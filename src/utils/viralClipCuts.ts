@@ -521,8 +521,6 @@ const MONEY_BRIDGE = /^(hundred|thousand|million|billion|trillion|mil|mill[oó]n
 /** True when the number at `i` is an amount of money: its coin comes right after it (past "mil", "million", "de"…). */
 function viralNumberIsMoney(words: ViralCutWord[], i: number): boolean {
   const bare = (k: number) => String(words[k]?.word || '').replace(/[^\p{L}\s]/gu, '').trim();
-  // "25,000 pieces of eight", "300 piezas de a ocho" (the Spanish silver coin)
-  if (/^(pieces|piezas|reales)$/i.test(bare(i + 1)) && /^(of|de)$/i.test(bare(i + 2)) && (/^(eight|ocho)$/i.test(bare(i + 3)) || (/^a$/i.test(bare(i + 3)) && /^ocho$/i.test(bare(i + 4))))) return true;
   for (let k = i + 1; k <= i + 4 && k < words.length; k++) {
     const w = bare(k);
     if (!w) return false;
@@ -611,7 +609,7 @@ export function spellOutViralCaptionNumbers(words: ViralCutWord[], lang: string 
  * A caption's text with its numbers in words, by the same rule as spellOutViralCaptionNumbers (years, dates,
  * money and percentages stay in digits). Line breaks are kept. `before` and `after` are the neighbouring
  * captions' texts: a date or a coin cut off by the caption break still counts ("December / 27, 1715",
- * "120,000 pieces / of eight"). A spelled figure gets a capital only where it opens a sentence: after ". ",
+ * "5,000 / dollars"). A spelled figure gets a capital only where it opens a sentence: after ". ",
  * "! ", "? ", or at the very start when `sentenceStart` says so (a documentary caption is often the middle of
  * a sentence: "roughly / eleven thousand registered…").
  */
