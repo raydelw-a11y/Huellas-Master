@@ -36153,7 +36153,7 @@ function decodeViralTrailerAudio(ffmpegBin: string, args: string[]): Promise<Flo
 
 // «Tú estás ahí» speaks to the viewer, close and contained; «El misterio» low and slow, as if telling a secret
 const VIRAL_TRAILER_VOICE_STYLE_POV =
-  'Speak as the narrator of a first-person film trailer, talking quietly and directly to the listener, close to the microphone: ' +
+  'Speak as the narrator of a first-person trailer, talking directly to the listener: ' +
   'plain and natural, like a person calmly telling a friend what is happening to them, at a normal conversational pace ' +
   '(about two and a quarter words per second). Not dramatic, not theatrical, no whispering, no breathy pauses, never slow, never shouting.';
 const VIRAL_TRAILER_VOICE_STYLE_MYSTERY =
@@ -36316,26 +36316,42 @@ async function ensureViralTrailerVoiceLine(
   const pcm = trimAndLevelTrailerVoice(applyMicroFade(extractPcmFromWav(result.buffer), 288));
   let durSec = Number((pcm.length / 48000).toFixed(3));
   if (!(durSec > 0.3)) throw new Error('La voz devolvió una línea vacía.');
+  // A line repeated or dragged out is asked again before it is sped up (the speed-up would hide it)
+  if (durSec > 1.6 * (String(text || '').length / 15) + 1) {
+    console.warn(`[Tráiler] La voz alargó una línea (${durSec} s, intento ${attempt}): «${text.slice(0, 60)}…»`);
+    if (attempt >= 3) {
+      throw new Error(`La voz repitió o alargó esta línea tres veces seguidas: «${text.slice(0, 80)}». Vuelve a montar el tráiler.`);
+    }
+    continue;
+  }
   fs.writeFileSync(wav, pcmToWav(pcm, 24000));
+  let tempoFailed = false;
   // The voice service does not follow a pace asked in words: a line slower than the minimum is sped up without
   // changing its pitch (atempo, at most ×1.35)
   const wordCount = text.split(/\s+/).filter(Boolean).length;
   if (minWps > 0 && wordCount >= 3 && wordCount / durSec < minWps) {
     const factor = Math.min(1.35, minWps / (wordCount / durSec));
     if (factor > 1.03) {
-      const tmp = wav.replace(/\.wav$/, '.tempo.wav');
+      const tmp = wav.replace(/\.wav$/, `.tempo-${process.pid}-${Date.now()}.wav`);
       try {
-        execFileSync(
-          getFfmpegPath(),
-          ['-hide_banner', '-loglevel', 'error', '-y', '-i', wav, '-filter:a', `atempo=${factor.toFixed(3)}`, '-ar', '24000', '-ac', '1', '-c:a', 'pcm_s16le', tmp],
-          { timeout: 60000 }
+        await new Promise<void>((resolve, reject) =>
+          execFile(
+            getFfmpegPath(),
+            ['-hide_banner', '-loglevel', 'error', '-y', '-i', wav, '-filter:a', `atempo=${factor.toFixed(3)}`, '-ar', '24000', '-ac', '1', '-c:a', 'pcm_s16le', tmp],
+            { timeout: 60000 },
+            (err) => (err ? reject(err) : resolve())
+          )
         );
         const sped = extractPcmFromWav(fs.readFileSync(tmp));
-        if (sped.length > 4800) {
+        // (what comes back has to be about the length expected: never a cut file)
+        if (sped.length > (pcm.length / factor) * 0.9) {
           fs.writeFileSync(wav, pcmToWav(sped, 24000));
           durSec = Number((sped.length / 48000).toFixed(3));
+        } else {
+          tempoFailed = true;
         }
       } catch (err: any) {
+        tempoFailed = true;
         console.warn(`[Tráiler] No se pudo acelerar la voz (${err?.message || err}); queda como la dio el servicio.`);
       } finally {
         try {
@@ -36355,7 +36371,8 @@ async function ensureViralTrailerVoiceLine(
     }
     continue;
   }
-  writeFileAtomicUtf8(metaFile, JSON.stringify({ text, durSec, words, provider: result.providerUsed, at: Date.now() }));
+  // (a line that could not be sped up is not kept: the next montage asks for it again)
+  if (!tempoFailed) writeFileAtomicUtf8(metaFile, JSON.stringify({ text, durSec, words, provider: result.providerUsed, at: Date.now() }));
   return { file: wav, durSec, words, fresh: true };
   }
 }
