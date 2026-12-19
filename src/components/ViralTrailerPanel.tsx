@@ -269,6 +269,9 @@ export function ViralTrailerPanel(props: {
   const [textsDirty, setTextsDirty] = useState(false);
   const [editTexts, setEditTexts] = useState(false);
   const [offline, setOffline] = useState(false);
+  // The Mac's server answers for another trailer than this one: it is older than trailers 3 and 4 (12/18/2026) and
+  // would take this one for trailer 1, so nothing here may be asked of it until it is restarted
+  const [serverLacksSlot, setServerLacksSlot] = useState(false);
   // The trailer's own switches, kept on the Mac (captions on or off); they count from the next montage
   const [settings, setSettings] = useState<{ captionsOff: boolean; lang: ViralLang; povEngine?: 'VIDS' | 'GEMINI' } | null>(null);
   // The language of the next montage (12/09/2026): its voice, captions, cards, title and publication texts
@@ -329,6 +332,11 @@ export function ViralTrailerPanel(props: {
       // An answer for the documentary shown before is dropped: nothing of it stays under this one
       if (docId !== docIdRef.current) return null;
       if (!data?.ok) throw new Error('not ready');
+      if (Number(data.slot || 1) !== slot) {
+        setServerLacksSlot(true);
+        return null;
+      }
+      setServerLacksSlot(false);
       setOffline(false);
       const shownLang: ViralLang = viralLangOf(data.settings?.lang);
       if (!textsDirtyRef.current) setTexts(textsOf(shownLang === 'en' ? data.textsEn || {} : data.texts));
@@ -928,6 +936,20 @@ export function ViralTrailerPanel(props: {
   })();
   const field = 'w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-slate-100';
 
+  if (serverLacksSlot) {
+    return (
+      <div data-viral-trailer-panel={slot} className="bg-[#14110d] border border-amber-500/25 rounded-2xl p-4 space-y-3 text-xs scroll-mt-4">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="font-bold text-amber-300">🎬 Tráileres del documental</span>
+          {props.slotTabs}
+        </div>
+        <p className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-2.5 py-1.5 text-[11px] text-sky-200">
+          El Tráiler {slot} ({TEMPLATE_NAME[fixedTemplateOf(slot) || 'epic']}) estará disponible cuando se reinicie el servidor de la Mac con la
+          versión nueva. Mientras tanto no se puede pedir ni montar.
+        </p>
+      </div>
+    );
+  }
   return (
     <div data-viral-trailer-panel={slot} className="bg-[#14110d] border border-amber-500/25 rounded-2xl p-4 space-y-3 text-xs scroll-mt-4">
       <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -1527,9 +1549,9 @@ export function ViralTrailerPanel(props: {
                 <textarea className={`${field} leading-snug`} rows={2} value={recipe.pov.sheet} onChange={(e) => edit((r) => void (r.pov!.sheet = e.target.value))} />
               </label>
               <span className="block text-[11px] text-slate-400">
-                Escenas propias ({recipe.pov.shots.length}): primer fotograma y lo que pasa, en inglés. Solo se crean las que usa el montaje.
+                Escenas propias ({(recipe.pov.shots || []).length}): primer fotograma y lo que pasa, en inglés. Solo se crean las que usa el montaje.
               </span>
-              {recipe.pov.shots.map((sh, k) => (
+              {(recipe.pov.shots || []).map((sh, k) => (
                 <div key={sh.n} className="grid grid-cols-1 sm:grid-cols-2 gap-1 border-l-2 border-sky-500/30 pl-2">
                   <span className="sm:col-span-2 text-[10px] font-bold text-sky-300">Escena {sh.n}</span>
                   <textarea className={`${field} leading-snug`} rows={2} value={sh.image} onChange={(e) => edit((r) => void (r.pov!.shots[k].image = e.target.value))} />
@@ -1706,13 +1728,20 @@ export function ViralTrailerPanel(props: {
               {slot === 3 && jobRunning && (
                 <button
                   type="button"
-                  onClick={() =>
-                    void fetch(api('/api/viral-clips/trailer/stop'), {
-                      method: 'POST',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({ docId, slot }),
-                    }).then(() => notify('⏹️ Parando el Tráiler 3: las escenas ya hechas se guardan y se usan la próxima vez.'))
-                  }
+                  onClick={async () => {
+                    try {
+                      const r = await fetch(api('/api/viral-clips/trailer/stop'), {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ docId, slot }),
+                      });
+                      const data = r.ok ? await r.json() : null;
+                      if (!data?.ok) throw new Error(data?.error || `HTTP ${r.status}`);
+                      notify('⏹️ Parando el Tráiler 3: las escenas ya hechas se guardan y se usan la próxima vez.');
+                    } catch (e: any) {
+                      notify(`⚠️ No se pudo parar el Tráiler 3: ${e?.message || e}`);
+                    }
+                  }}
                   className="px-2.5 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-200 text-[11px] font-bold"
                 >
                   ⏹️ Parar

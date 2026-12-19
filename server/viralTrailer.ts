@@ -498,10 +498,39 @@ export function planPovTrailer(
   if (!(min > 0) || first.totalSec >= min - 1e-6) return first;
   const nBody = recipe.lines.length - 2;
   const deficit = Math.ceil((min - first.totalSec) / first.beatSec - 1e-6);
-  const extra: number[] = new Array(nBody).fill(0);
-  for (let k = 0; k < deficit; k++) extra[k % nBody]++;
+  // Each line can only grow while its shots stay within what Vids or Gemini makes (its free beats); the end card too
+  const room = povLineRoom(recipe, voice, opts.maxShotSec);
+  const extra: number[] = new Array(nBody + 1).fill(0);
+  for (let k = 0, i = 0, idle = 0; k < deficit && idle <= nBody; i = (i + 1) % (nBody + 1)) {
+    if (extra[i] < room[i]) {
+      extra[i]++;
+      k++;
+      idle = 0;
+    } else idle++;
+  }
   const longer = planPov(recipe, voice, extra, opts.maxShotSec);
   return { ...longer, stretchedSec: Number((longer.totalSec - first.totalSec).toFixed(3)) };
+}
+
+/** How many beats each line (and, last, the end card) of a «Tú estás ahí» trailer can still grow. */
+function povLineRoom(recipe: TrailerRecipe, voice: TrailerVoiceLine[], maxShotSecIn?: number): number[] {
+  const beat = trailerBeatSec(Math.min(96, Number(recipe.bpm) || 90));
+  const maxBeats = Math.max(1, Math.floor(Math.max(4, Number(maxShotSecIn) || 14) / beat + 1e-6));
+  const lines = recipe.lines;
+  const nBody = lines.length - 2;
+  const out: number[] = [];
+  for (let i = 0; i < nBody; i++) {
+    const clips = (lines[i].clips || []).filter((n) => Number(n) > 0).length;
+    out.push(Math.max(0, clips * maxBeats - povBodyBeats(i, voice, beat)));
+  }
+  const closing = lines.length - 1;
+  out.push(Math.max(0, maxBeats - Math.ceil((1.5 + (voice[closing]?.durSec || 0) + 1.6) / beat - 1e-6)));
+  return out;
+}
+/** Beats a body line of a «Tú estás ahí» trailer takes before any stretching: its voice and the air around it. */
+function povBodyBeats(i: number, voice: TrailerVoiceLine[], beat: number): number {
+  const lead = i === 0 ? 1.6 : 0.55;
+  return Math.max(i === 0 ? 8 : 6, Math.ceil((lead + (voice[i]?.durSec || 0) + 1.3) / beat - 1e-6));
 }
 
 function planPov(recipe: TrailerRecipe, voice: TrailerVoiceLine[], extraBeats: number[], maxShotSecIn?: number): TrailerTimeline {
@@ -509,6 +538,8 @@ function planPov(recipe: TrailerRecipe, voice: TrailerVoiceLine[], extraBeats: n
   const bpm = 60 / beat;
   const lines = recipe.lines;
   const maxShot = Math.max(4, Number(maxShotSecIn) || 14);
+  // Whole beats: no shot may be longer than this
+  const maxBeats = Math.max(1, Math.floor(maxShot / beat + 1e-6));
   if (lines.length < 5) throw new Error('El tráiler «Tú estás ahí» necesita al menos tres líneas, la pregunta y el cierre.');
   if (voice.length !== lines.length) throw new Error('Falta la voz de alguna línea del tráiler.');
   const closing = lines.length - 1;
@@ -523,8 +554,8 @@ function planPov(recipe: TrailerRecipe, voice: TrailerVoiceLine[], extraBeats: n
     const clips = (lines[i].clips || []).map(Number).filter((n) => Number.isFinite(n) && n > 0);
     if (clips.length === 0) throw new Error(`La línea ${i + 1} del tráiler no tiene escenas.`);
     const total = beats * beat;
-    const n = Math.min(clips.length, Math.max(1, Math.ceil(total / maxShot - 1e-6)));
-    if (total / n > maxShot + 1e-6) throw new Error(`La línea ${i + 1} del tráiler dura ${total.toFixed(1)} s y necesita otra escena (cada escena dura como mucho ${maxShot} s).`);
+    const n = Math.min(clips.length, Math.max(1, Math.ceil(beats / maxBeats)));
+    if (Math.ceil(beats / n) > maxBeats) throw new Error(`La línea ${i + 1} del tráiler dura ${total.toFixed(1)} s y necesita otra escena (cada escena dura como mucho ${maxShot} s).`);
     const base = Math.floor(beats / n);
     clips.slice(0, n).forEach((clip, k) => {
       const durSec = (base + (k < beats - base * n ? 1 : 0)) * beat;
@@ -536,7 +567,7 @@ function planPov(recipe: TrailerRecipe, voice: TrailerVoiceLine[], extraBeats: n
     const blockStart = t;
     // The first shot breathes before the voice: the place is heard first
     const lead = i === 0 ? 1.6 : 0.55;
-    const beats = Math.max(i === 0 ? 8 : 6, Math.ceil((lead + voice[i].durSec + 1.3) / beat - 1e-6)) + Math.max(0, Math.round(extraBeats[i] || 0));
+    const beats = povBodyBeats(i, voice, beat) + Math.max(0, Math.round(extraBeats[i] || 0));
     shotsOfLine(i, beats, 'body');
     voiceAt.push({ line: i, startSec: blockStart + lead, durSec: voice[i].durSec });
     const p = nBody > 1 ? i / (nBody - 1) : 0;
@@ -553,7 +584,7 @@ function planPov(recipe: TrailerRecipe, voice: TrailerVoiceLine[], extraBeats: n
   // End card: its one boom, and the title
   const endStart = t;
   const endLead = 1.5;
-  const endBeats = Math.ceil((endLead + voice[closing].durSec + 1.6) / beat - 1e-6);
+  const endBeats = Math.ceil((endLead + voice[closing].durSec + 1.6) / beat - 1e-6) + Math.max(0, Math.round(extraBeats[nBody] || 0));
   const endDur = endBeats * beat;
   const hero = (recipe.hero || []).map(Number).find((n) => Number.isFinite(n) && n > 0);
   if (hero === undefined) throw new Error('El tráiler no tiene escena para la pantalla final.');

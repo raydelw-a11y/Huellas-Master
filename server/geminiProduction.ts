@@ -1474,7 +1474,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   const povKey = (shot: PovShotOrder, engine: string) => `${engine}|${cleanFlowPrompt(shot.imagePrompt)}|${cleanFlowPrompt(shot.videoPrompt)}`;
 
   async function runPovShots(spec: PovRunSpec): Promise<PovRunResult> {
-    if (povActiveTid && povActiveTid !== spec.tid) return { ok: false, error: 'Gemini ya está haciendo las escenas de otro Tráiler 3: espera a que termine.' };
+    if (povActiveTid) return { ok: false, error: 'Gemini ya está haciendo las escenas de un Tráiler 3: espera a que termine.' };
     if (activeDocId) return { ok: false, error: 'La producción automática de un documental está usando Gemini (solo hace un video a la vez): espera a que termine o párala, y vuelve a pedir el Tráiler 3.' };
     povActiveTid = spec.tid;
     let state: any = {};
@@ -1490,6 +1490,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       } catch {}
     };
     // An order that waits out «one video at a time» and Gemini's pauses, as the documentary's production does
+    // A wait that «Parar» cuts short
+    const wait = async (ms: number) => {
+      const until = Date.now() + ms;
+      while (Date.now() < until && !spec.cancelled()) await new Promise((r) => setTimeout(r, 1000));
+    };
     const ask = async (kind: OrderKind, prompt: string, attach: string[], timeoutMs: number, extra: Record<string, any> = {}): Promise<OrderOutcome> => {
       let busy = 0;
       let limit = 0;
@@ -1500,20 +1505,19 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         if (out.ok || spec.cancelled()) return out;
         if (out.restarted && restarted < 5) {
           restarted++;
-          await new Promise((r) => setTimeout(r, 15000));
+          await wait(15000);
           continue;
         }
         if (ONE_AT_A_TIME_RE.test(String(out.error || '')) && busy < 5) {
           busy++;
           spec.progress('Gemini sigue con otro video: se espera 3 minutos y se vuelve a pedir…', -1);
-          await new Promise((r) => setTimeout(r, 3 * 60 * 1000));
+          await wait(3 * 60 * 1000);
           continue;
         }
         if (kind !== 'VIDS' && isLimit(out) && limit < 4) {
           limit++;
           spec.progress(`Gemini pide esperar (${String(out.error || '').slice(0, 80)}); se vuelve a pedir en 30 minutos (${limit}/4)…`, -1);
-          const until = Date.now() + 30 * 60 * 1000;
-          while (Date.now() < until && !spec.cancelled()) await new Promise((r) => setTimeout(r, 2000));
+          await wait(30 * 60 * 1000);
           continue;
         }
         return out;
@@ -1551,13 +1555,16 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         const imageFile = path.join(outDir, `${base}_Imagen.jpg`);
         // A shot already made is kept while it is long enough (a new voice moves the cuts a little); a shorter one is
         // made again with its new length
-        if (st.key === key && st.done && fs.existsSync(videoFile) && (Number(st.seconds) || 0) >= Math.min(shot.seconds, 15) - 1.4) {
+        // (Gemini makes its own length: there a shot already made always stays)
+        if (st.key === key && st.done && fs.existsSync(videoFile) && (spec.engine !== 'VIDS' || (Number(st.seconds) || 0) >= Math.min(shot.seconds, 15) - 1.4)) {
           files[shot.n] = videoFile;
           continue;
         }
-        if (st.key === key && st.done) {
+        // A shot not finished gets its full tries again on every run (the last run may have stopped on it)
+        if (st.key === key) {
           st.done = false;
           st.attempts = 0;
+          st.imageAttempts = 0;
         }
         if (st.key !== key) {
           // another prompt or length: a fresh shot (its picture too when the picture's prompt changed)
@@ -1569,6 +1576,13 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         const pctBase = 2 + Math.round((i / total) * 96);
         for (;;) {
           if (spec.cancelled()) return { ok: false, error: 'Parado.' };
+          if (s2.attempts >= POV_MAX_VIDEO_ATTEMPTS) {
+            const last = (s2.reviews || [])[s2.reviews.length - 1];
+            return {
+              ok: false,
+              error: `La escena ${i + 1} del Tráiler 3 sigue mal tras ${s2.attempts} intentos${last?.summary ? ` («${String(last.summary).slice(0, 160)}»)` : ''}. Se paró el tráiler: revísala en 07_Viral_Clips/Trailer3_POV y vuelve a pulsar «Vista previa» para intentarlo de nuevo.`,
+            };
+          }
           if (!fs.existsSync(imageFile)) {
             s2.imageAttempts = (s2.imageAttempts || 0) + 1;
             spec.progress(`Tráiler 3 · escena ${i + 1} de ${total}: Gemini dibuja su primer fotograma…`, pctBase);
@@ -1584,13 +1598,6 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             }
             await writeMedia(outDir, `${base}_Imagen`, out.dataUrl, 'image');
             save();
-          }
-          if (s2.attempts >= POV_MAX_VIDEO_ATTEMPTS) {
-            const last = (s2.reviews || [])[s2.reviews.length - 1];
-            return {
-              ok: false,
-              error: `La escena ${i + 1} del Tráiler 3 sigue mal tras ${s2.attempts} intentos${last?.summary ? ` («${String(last.summary).slice(0, 160)}»)` : ''}. Se paró el tráiler: revísala en 07_Viral_Clips/Trailer3_POV y vuelve a pulsar «Vista previa» para intentarlo de nuevo.`,
-            };
           }
           s2.attempts += 1;
           save();
@@ -1610,8 +1617,16 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             state.vidsDocUrl = vidsDocUrl;
             save();
           }
-          if (spec.cancelled()) return { ok: false, error: 'Parado.' };
+          if (spec.cancelled()) {
+            s2.attempts -= 1;
+            save();
+            return { ok: false, error: 'Parado.' };
+          }
           if (!out.ok || !out.dataUrl) {
+            if (isLimit(out)) {
+              s2.attempts -= 1;
+              save();
+            }
             if (useVids && isLimit(out)) return { ok: false, error: `Vids llegó a su límite de uso («${String(out.error || '').slice(0, 120)}»). Cambia el Tráiler 3 a Gemini o vuelve a intentarlo más tarde.` };
             if (isLimit(out)) return { ok: false, error: `Gemini llegó a su límite de uso («${String(out.error || '').slice(0, 120)}»). Vuelve a intentarlo más tarde.` };
             s2.reviews = [...(s2.reviews || []), { verdict: 'bad', summary: String(out.error || 'no devolvió el video').slice(0, 200), at: Date.now() }].slice(-6);

@@ -4327,9 +4327,20 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 type="button"
                 role="tab"
                 aria-selected={viralSection === section}
-                disabled={section === 'clips' && Boolean(selectedDocId) && !isDocExported(selectedDocId)}
-                title={section === 'clips' && selectedDocId && !isDocExported(selectedDocId) ? 'Este documental aún no está exportado: por ahora solo sus tráileres' : tip}
-                onClick={() => chooseViralView(section === 'clips' ? 'clips' : trailerViewOf(trailerSlot))}
+                title={section === 'clips' && selectedDocId && !isDocExported(selectedDocId) ? 'Este documental aún no está exportado: se abren los clips del primero de la lista' : tip}
+                onClick={() => {
+                  // From a documentary not exported yet, «Viral Clips» opens the first exported one of the list
+                  if (section === 'clips' && selectedDocId && !isDocExported(selectedDocId)) {
+                    const first = docsByLastPublished.find((d) => isDocExported(d.id));
+                    if (first) {
+                      writeViralLastView(first.id, 'clips', Date.now());
+                      setViralSection('clips');
+                      setSelectedDocId(first.id);
+                    }
+                    return;
+                  }
+                  chooseViralView(section === 'clips' ? 'clips' : trailerViewOf(trailerSlot));
+                }}
                 className={`py-2.5 rounded-xl text-sm font-black cursor-pointer transition ${
                   viralSection === section
                     ? 'bg-amber-500 text-slate-950 shadow'

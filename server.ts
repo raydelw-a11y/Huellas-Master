@@ -29394,8 +29394,20 @@ function storeViralGeminiAnswer(docId: string, text: string): number {
       // Trailer 2's order asks for "slot": 2; without it, the trailer the last order was for (within the hour)
       const asked = viralTrailerAskedSlot.get(docId);
       const said = Number(parsed?.trailer?.slot);
+      // (12/18/2026) «Tú estás ahí» and «El misterio» always belong to trailers 3 and 4, whatever else the answer says;
+      // an «Épico» or «Línea del tiempo» only to 1 or 2
+      const tpl = String(parsed?.trailer?.template || '').toLowerCase();
+      const recent = asked && Date.now() - asked.at < 60 * 60 * 1000 ? asked.slot : 0;
       const slot: ViralTrailerSlot =
-        said >= 1 && said <= 4 ? (said as ViralTrailerSlot) : asked && Date.now() - asked.at < 60 * 60 * 1000 ? asked.slot : 1;
+        tpl === 'pov'
+          ? 3
+          : tpl === 'mystery'
+            ? 4
+            : said === 1 || said === 2
+              ? (said as ViralTrailerSlot)
+              : recent === 1 || recent === 2
+                ? recent
+                : 1;
       if (parsed?.trailer && typeof parsed.trailer === 'object') return saveViralTrailerDraft(viralTrailerId(docId, slot), parsed.trailer, 'gemini');
     } catch (e: any) {
       const asked = viralTrailerAskedSlot.get(docId);
@@ -35717,6 +35729,11 @@ function saveViralTrailerDraft(tid: string, raw: any, source: 'gemini' | 'manual
     throw new Error('El guion del tráiler llegó incompleto.');
   }
   if (recipe.template === 'pov' && (!recipe.pov || recipe.pov.shots.length < 4 || !recipe.pov.refPrompt)) throw new Error('El guion del Tráiler 3 llegó sin la persona o sin sus escenas.');
+  // Each trailer keeps its kind: 3 is always «Tú estás ahí», 4 «El misterio», and 1 and 2 never either of them
+  const fixedTpl = viralTrailerFixedTemplate(viralTrailerSlotOf(tid));
+  if (fixedTpl ? recipe.template !== fixedTpl : recipe.template === 'pov' || recipe.template === 'mystery') {
+    throw new Error(`Ese guion es de otra clase de tráiler (${VIRAL_TRAILER_TEMPLATE_NAME[recipe.template || 'epic']}): no se guarda en el Tráiler ${viralTrailerSlotOf(tid)}.`);
+  }
   // The publication texts are saved on their own (POST …/trailer/texts): a script edited on the page, or one
   // that came without them, keeps the ones the documentary already has
   const kept = viralTrailerTexts(tid);
@@ -35874,7 +35891,7 @@ function noteViralTrailerDraftError(docId: string, error: string): number {
 function buildViralTrailerOrder(doc: any, template: TrailerTemplate = 'epic', slot: ViralTrailerSlot = 1): string {
   const order = buildViralTrailerOrderBody(doc, template, viralTrailerId(String(doc?.id || ''), slot));
   // Trailer 2's answer says so, so it lands in its own place (the answer arrives as text, like every Gemini answer)
-  return slot === 1 ? order : order.replace('{"trailer":{"template":', `{"trailer":{"slot":${slot},"template":`);
+  return order.replace('{"trailer":{"template":', `{"trailer":{"slot":${slot},"template":`);
 }
 
 /**
@@ -36463,6 +36480,16 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   }
   if (!recipe.title) throw new Error('El tráiler no tiene título.');
   const template = viralTrailerTemplateOfRecipe(recipe);
+  // «Tú estás ahí»: its person, its scenes and the documentary's folder are checked before any voice is asked for
+  if (template === 'pov') {
+    if (!recipe.pov || recipe.pov.shots.length < 4) throw new Error('El guion del Tráiler 3 no trae sus escenas: pídelo de nuevo a Gemini.');
+    if (!recipe.lines[0] || recipe.lines[0].clips.length === 0) throw new Error('La primera frase del Tráiler 3 no tiene escena.');
+    const povRoot = viralTrailerDocRoot(doc);
+    if (!povRoot || !fs.existsSync(povRoot)) throw new Error('No se encontró la carpeta del documental en esta Mac.');
+  }
+  const stopIfAsked = () => {
+    if (job.cancelRequested) throw new Error('Parado.');
+  };
   const dir = viralTrailerDirFor(tid);
   const workDir = path.join(dir, 'trabajo');
   fs.mkdirSync(workDir, { recursive: true });
@@ -36483,6 +36510,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   };
   const voice: Array<TrailerVoiceLine & { file: string }> = [];
   for (let i = 0; i < recipe.lines.length; i++) {
+    stopIfAsked();
     setStep(`Voz del tráiler: línea ${i + 1} de ${recipe.lines.length}`, Math.round((i / recipe.lines.length) * 30));
     const line = await ensureViralTrailerVoiceLine(dir, recipe.lines[i].text, voiceCfg);
     voice.push(line);
@@ -36601,6 +36629,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
       cancelled: () => Boolean(job.cancelRequested),
     });
     if ('error' in result) throw new Error(result.error);
+    stopIfAsked();
     fileOf = new Map(Object.entries(result.files).map(([k, v]) => [Number(k), v]));
   } else {
     timeline = planTrailerTimeline(planBase, voice, { minTotalSec: VIRAL_TRAILER_MIN_SEC });
@@ -36771,6 +36800,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   console.log(`[Tráiler] Encuadre (escena:personas→posición): ${focusNotes.join(' ')}`);
 
   // 4. Sound: effects, score (or the trailer's own music track when it has one) and the voice on its timeline
+  stopIfAsked();
   setStep('Sonido del tráiler', 38);
   const sfxFile = path.join(workDir, 'efectos.wav');
   // Effects kept whole under the voice (12/10/2026)
@@ -37079,6 +37109,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     }
   }
   const coverSec = graphInput.cover ? 1 / TRAILER_FPS : 0;
+  stopIfAsked();
   setStep('Mezcla de sonido', 45);
   let integrated = NaN;
   {

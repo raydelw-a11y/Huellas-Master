@@ -48,6 +48,8 @@ export function reportViralTrailerPublished(docId: string, at: number, slot: Tra
   const v = Math.max(0, Number(at) || 0);
   const key = trailerKey(docId, slot);
   reportedHere.add(key);
+  // (a trailer 3 or 4 on screen is a made one: it counts for the "all published" label)
+  if (slot > 2) trailerMade.add(key);
   if (trailerMarks.get(key) === v) return;
   trailerMarks.set(key, v);
   notify();
