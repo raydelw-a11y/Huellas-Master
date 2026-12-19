@@ -538,15 +538,22 @@ export const HookLivePlayer = forwardRef<
   const readyRef = useRef(ready);
   readyRef.current = ready;
 
-  // A new mix: the player keeps its place
-  useEffect(() => {
+  // The sound at the Mac's address in use NOW. That address changes while the page stays open (a new tunnel each
+  // time the server restarts): the scenes, kept in the browser, went on playing while the sound still pointed at
+  // the old address and the gancho was seen but not heard until the page was reloaded (12/18/2026).
+  const soundUrlRef = useRef<string>('');
+  soundUrlRef.current = sound?.url || '';
+  /** Points the audio at the current address of the mix; true when it had to change (it then loads again). */
+  const applySoundSrc = useCallback((force = false): boolean => {
     const a = audioRef.current;
-    if (!a || !sound?.url) return;
-    const src = hookMedia(sound.url);
-    if (a.getAttribute('data-src') === src) return;
+    const url = soundUrlRef.current;
+    if (!a || !url) return false;
+    const src = hookMedia(url);
+    if (!force && a.getAttribute('data-src') === src) return false;
     a.setAttribute('data-src', src);
     a.src = src;
     a.load();
+    // A new mix (or a new address): the player keeps its place
     const onReady = () => {
       try {
         a.currentTime = clockRef.current;
@@ -554,7 +561,37 @@ export const HookLivePlayer = forwardRef<
       if (runningRef.current) void a.play().catch(() => {});
     };
     a.addEventListener('loadedmetadata', onReady, { once: true });
-  }, [sound?.url]);
+    return true;
+  }, []);
+  useEffect(() => {
+    applySoundSrc();
+  }, [sound?.url, applySoundSrc]);
+  // The sound would not load (the address it had is gone, or the Mac did not answer): it is asked again at the
+  // address in use now, a few times
+  useEffect(() => {
+    const a = audioRef.current;
+    if (!a) return;
+    let tries = 0;
+    let timer: number | null = null;
+    const onError = () => {
+      if (!a.getAttribute('data-src') || timer !== null || tries >= 4) return;
+      tries += 1;
+      timer = window.setTimeout(() => {
+        timer = null;
+        applySoundSrc(true);
+      }, 1500 * tries);
+    };
+    const onLoaded = () => {
+      tries = 0;
+    };
+    a.addEventListener('error', onError);
+    a.addEventListener('loadeddata', onLoaded);
+    return () => {
+      a.removeEventListener('error', onError);
+      a.removeEventListener('loadeddata', onLoaded);
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [applySoundSrc]);
 
   const sync = useCallback((t: number, playing: boolean) => {
     syncHookDecks({
@@ -613,6 +650,8 @@ export const HookLivePlayer = forwardRef<
     if (!wantRef.current || runningRef.current || !readyRef.current) return;
     runningRef.current = true;
     wallRef.current = { at: performance.now(), from: clockRef.current };
+    // (the Mac's address may have changed since the sound was loaded)
+    applySoundSrc();
     const a = audioRef.current;
     if (a && a.src) {
       try {
@@ -669,6 +708,7 @@ export const HookLivePlayer = forwardRef<
       cbRef.current.onPlay?.();
     }
     // Inside the tap that asked for it: the phone lets this sound play from now on, even if it waits for its scenes
+    applySoundSrc();
     const a = audioRef.current;
     if (a && a.src && !readyRef.current) {
       a.muted = true;
@@ -679,7 +719,7 @@ export const HookLivePlayer = forwardRef<
       a.muted = false;
     }
     startIfReadyRef.current();
-  }, [seek]);
+  }, [seek, applySoundSrc]);
 
   const pause = useCallback(() => {
     const was = wantRef.current;
