@@ -11968,8 +11968,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               kind: 'date_card',
               startSec: opening.startSec,
               durationSec: DOC_GRAPHIC_DEFAULT_DURATION.date_card,
-              // New documentaries: the year alone (reads the same in every language)
-              line1: neutralDates ? opening.line1 : `Año ${opening.line1}`,
+              // New documentaries: the year alone (reads the same in every language); never «Año» in English
+              line1: neutralDates || isDocEnglish(activeDoc) ? opening.line1 : `Año ${opening.line1}`,
               line2: opening.line2,
               position: 'lower_left',
               anchorSpoken: opening.spoken,

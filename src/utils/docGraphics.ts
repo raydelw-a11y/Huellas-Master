@@ -1760,6 +1760,8 @@ export function detectDateCardSuggestions(
       /(?:^|[.?!]\s+)((?:In|By|From|During|Until|Since|Around|Toward|Towards)\s+(?:the\s+year\s+)?(\d{3,4})(\s*(?:BC|B\.C\.))?)\b/g;
     for (const m of text.matchAll(yearLeadEn)) {
       const idx = (m.index || 0) + m[0].indexOf(m[1]);
+      // "Around 100 died…" is a count, not a year: a 3-digit number followed by a word is not a date
+      if (m[2].length < 4 && !m[3] && !/^\s*[,.;:]/.test(text.slice(idx + m[1].length))) continue;
       push(idx, yearText(m[2], m[3]), '', m[1], 0);
     }
     // 4) "Between 1522 and 1523," at the start of a sentence
