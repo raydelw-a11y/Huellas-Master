@@ -666,6 +666,15 @@ export default function DocGraphicsPanel(props: DocGraphicsPanelProps) {
                 </label>
               </div>
               <label className="flex flex-col gap-0.5 text-[10px] text-slate-400">
+                Nombre del punto de salida (opcional)
+                <input
+                  className={inputCls}
+                  value={selected.startLabel || ''}
+                  placeholder="Veracruz"
+                  onChange={(e) => replace(selected.id, { startLabel: e.target.value })}
+                />
+              </label>
+              <label className="flex flex-col gap-0.5 text-[10px] text-slate-400">
                 Nombre del destino (opcional)
                 <input
                   className={inputCls}

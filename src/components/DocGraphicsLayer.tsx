@@ -371,6 +371,20 @@ export default function DocGraphicsLayer({ graphics, t, aspect, stageW, stageH, 
                 appearFadeSec: 0.4,
               }
             : null;
+          const startLabelRow: GraphicTextRow | null = L.startLabel
+            ? {
+                text: L.startLabel.text,
+                font: 'Georgia',
+                fontPx: L.startLabel.fontPx,
+                letterSpacingEm: 0.08,
+                color: DOC_GRAPHIC_COLORS.labelText,
+                anchor: 'middle',
+                x: L.startLabel.x,
+                yCenter: L.startLabel.y,
+                appearSec: L.startLabel.appearSec,
+                appearFadeSec: 0.4,
+              }
+            : null;
           return (
             <g key={g.id} opacity={alpha}>
               {L.dashes
@@ -430,6 +444,7 @@ export default function DocGraphicsLayer({ graphics, t, aspect, stageW, stageH, 
                   style={{ paintOrder: 'stroke' }}
                 />
               ))}
+              {startLabelRow && <TextRow row={startLabelRow} t={editing ? Number.MAX_SAFE_INTEGER : t} withShadow design={design} pal={pal} />}
               {labelRow && <TextRow row={labelRow} t={editing ? Number.MAX_SAFE_INTEGER : t} withShadow design={design} pal={pal} />}
               {editing &&
                 L.pts.map((p, i) => (

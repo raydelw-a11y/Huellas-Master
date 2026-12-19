@@ -334,8 +334,8 @@ export function buildDocGraphicsAssEvents(input: BuildDocGraphicsInput): Graphic
         headEvent(t, Math.min(lay.drawEnd, t + frame), t);
       }
       headEvent(lay.drawEnd, gEnd, lay.drawEnd);
-      if (lay.label) {
-        const lb = lay.label;
+      for (const lb of [lay.startLabel, lay.label]) {
+        if (!lb) continue;
         textRowEvents(
           {
             text: lb.text,

@@ -82,6 +82,8 @@ export interface RouteMapGraphic extends DocGraphicBase {
   icon?: RouteIcon;
   /** Place name shown at the end of the route. */
   label?: string;
+  /** Place name shown at the start of the route (optional; shown with the start dot). */
+  startLabel?: string;
   /** Seconds the line takes to draw (default: from its length). */
   drawSec?: number;
   /** Places of the journey (from the Stage 8 [Route: ...] tag) and the ROUTE_MAP clip it belongs to. */
@@ -751,6 +753,7 @@ export interface RouteLayout {
   outlineWidth: number;
   startDot: { x: number; y: number; r: number; appearSec: number };
   label: { text: string; x: number; y: number; fontPx: number; appearSec: number } | null;
+  startLabel: { text: string; x: number; y: number; fontPx: number; appearSec: number } | null;
   icon: RouteIcon;
   iconSize: number;
 }
@@ -812,6 +815,16 @@ export function layoutRoute(g: RouteMapGraphic, stageW: number, stageH: number, 
         appearSec: Number((drawEnd + 0.1).toFixed(3)),
       }
     : null;
+  const first = pts[0];
+  const startLabel = String(g.startLabel || '').trim()
+    ? {
+        text: upperEs(g.startLabel || ''),
+        x: clamp(first.x, stageW * 0.12, stageW * 0.88),
+        y: first.y < stageH * 0.18 ? first.y + 28 : first.y - 28,
+        fontPx: labelPx,
+        appearSec: Number((g.startSec + 0.15).toFixed(3)),
+      }
+    : null;
   return {
     pts,
     length,
@@ -822,6 +835,7 @@ export function layoutRoute(g: RouteMapGraphic, stageW: number, stageH: number, 
     outlineWidth: 1.3,
     startDot: { x: pts[0].x, y: pts[0].y, r: 5.5, appearSec: g.startSec + 0.05 },
     label,
+    startLabel,
     icon: g.icon || 'ship',
     iconSize: isV ? 22 : 26,
   };
@@ -2334,6 +2348,7 @@ export function sanitizeDocGraphics(raw: unknown): DocGraphic[] {
           .map((p: any) => ({ xPct: clamp(Number(p.xPct), 0, 100), yPct: clamp(Number(p.yPct), 0, 100) })),
         icon: it.icon === 'arrow' || it.icon === 'dot' ? it.icon : 'ship',
         label: String(it.label || ''),
+        ...(String(it.startLabel || '').trim() ? { startLabel: String(it.startLabel) } : {}),
         ...(Number(it.drawSec) > 0 ? { drawSec: Number(it.drawSec) } : {}),
         ...(Array.isArray(it.places) ? { places: it.places.map((p: any) => String(p || '')).filter(Boolean).slice(0, 4) } : {}),
         ...(Number(it.clipNumber) > 0 ? { clipNumber: Number(it.clipNumber) } : {}),
