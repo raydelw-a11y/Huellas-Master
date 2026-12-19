@@ -3510,6 +3510,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     docId: string;
     voice: string;
     readings: Array<{ text: string; heard: string; startSec: number; endSec: number }>;
+    /** The server's status: 'ready' (the voice was listened to), 'failed' or 'not-needed' (it was not) */
+    status?: string;
   }>({ docId: '', voice: '', readings: [] });
   useEffect(() => {
     const docId = activeDoc?.id || '';
@@ -3530,7 +3532,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           return;
         }
         const readings = Array.isArray(data.readings) ? data.readings : [];
-        setVoiceNumberReadings({ docId, voice, readings });
+        setVoiceNumberReadings({ docId, voice, readings, status: String(data.status || '') });
       } catch {
         // Mac off or unreachable: the figures keep their usual words meanwhile
         if (!stopped && attempt < 90) timer = window.setTimeout(() => void load(attempt + 1), 30000);
@@ -3547,8 +3549,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     const lang = isDocEnglish(activeDoc) ? 'en' : 'es';
     // (the readings arrive only once the Mac has listened to this voice: then a figure with no reading was said the
     // usual way, and keeps its usual words instead of the hundreds form)
-    const readingsReady = lang === 'en' && voiceNumberReadings.docId === activeDoc?.id && voiceNumberReadings.voice === activeVoiceUrlForReadings;
-    const readings = readingsReady ? voiceNumberReadings.readings : [];
+    const readingsLoaded = lang === 'en' && voiceNumberReadings.docId === activeDoc?.id && voiceNumberReadings.voice === activeVoiceUrlForReadings;
+    const readingsReady = readingsLoaded && voiceNumberReadings.status === 'ready';
+    const readings = readingsLoaded ? voiceNumberReadings.readings : [];
     const map = new Map<string, string>();
     captions.forEach((c, i) => {
       const t = String(c?.text || '');
