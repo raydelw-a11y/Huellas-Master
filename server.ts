@@ -13847,10 +13847,37 @@ function resolveLocalFlowProjectFolder(
   return resolved;
 }
 
+/**
+ * ffmpeg at background priority (12/18/2026): a small launcher that runs it under `taskpolicy -b` (on this Mac `nice`
+ * does not lower anything). For work nobody is waiting for, such as the editor's automatic 9:16 analysis.
+ */
+let backgroundFfmpegLauncher = '';
+function getBackgroundFfmpegPath(): string {
+  const bin = getFfmpegPath();
+  if (!bin || process.platform !== 'darwin' || !fs.existsSync('/usr/sbin/taskpolicy')) return bin;
+  try {
+    const dir = path.join(os.homedir(), '.huellas-runtime');
+    const file = path.join(dir, `ffmpeg-fondo-${sha1Of(bin).slice(0, 10)}.sh`);
+    if (backgroundFfmpegLauncher !== file || !fs.existsSync(file)) {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(file, `#!/bin/sh\nexec /usr/sbin/taskpolicy -b '${bin.replace(/'/g, `'\\''`)}' "$@"\n`, { mode: 0o755 });
+      backgroundFfmpegLauncher = file;
+    }
+    return file;
+  } catch {
+    return bin;
+  }
+}
+
 app.post('/api/editor/auto-reframe-9x16', async (req, res) => {
   try {
     const { folderPath, forceRefresh } = req.body || {};
-    const ffmpegBin = getFfmpegPath();
+    // The editor asks by itself every time a documentary opens with a clip still without its 9:16 window (after every
+    // restart, every open tab does). That automatic run (12/18/2026, the load peaks after each restart): one clip at a
+    // time, ffmpeg at background priority, the earlier analyses kept, and no file brought down from iCloud. The
+    // «Auto-Reframe» button (forceRefresh) analyses everything again as before.
+    const automatic = !forceRefresh;
+    const ffmpegBin = automatic ? getBackgroundFfmpegPath() : getFfmpegPath();
     if (!ffmpegBin) {
       res.status(500).json({ error: 'FFmpeg no disponible en este servidor.' });
       return;
@@ -13973,7 +14000,8 @@ app.post('/api/editor/auto-reframe-9x16', async (req, res) => {
           String(clipNum),
         ];
         const legacy = legacyKeys.map((k) => cachedMap[k]).find(Boolean);
-        const existing = cachedMap[cacheKey] || ((legacy as any)?.verifiedAudit === true ? legacy : undefined);
+        // (the automatic run keeps an older analysis of the same file: v8 is for the button and the Viral Clips stretches)
+        const existing = cachedMap[cacheKey] || ((legacy as any)?.verifiedAudit === true || automatic ? legacy : undefined);
         if (
           existing &&
           ((existing as any).verifiedAudit === true ||
@@ -13990,6 +14018,17 @@ app.post('/api/editor/auto-reframe-9x16', async (req, res) => {
           continue;
         }
 
+        // The automatic run never brings a file down from iCloud (reading it would): it waits for the next time
+        if (automatic) {
+          let onlyInIcloud = false;
+          try {
+            onlyInIcloud = !(fs.statSync(info.filePath).blocks > 0);
+          } catch {}
+          if (onlyInIcloud) {
+            if (existing || legacy) results.push((existing || legacy) as SmartReframeClipResult);
+            continue;
+          }
+        }
         const parts = promptPartsByClipNum.get(clipNum) || { image: '', video: '', narration: '' };
         const analyzed = await analyzeClipSmartReframeByShots(
           ffmpegBin,
@@ -14011,17 +14050,24 @@ app.post('/api/editor/auto-reframe-9x16', async (req, res) => {
         cachedMap[cacheKey] = analyzed;
         for (const k of legacyKeys) delete cachedMap[k];
         results.push(analyzed);
+        // Kept after every clip: a restart in the middle no longer throws away what was done (12/18/2026)
+        saveCache();
       }
     };
+    const saveCache = () => {
+      try {
+        const tmp = `${cacheFilePath}.${process.pid}.tmp`;
+        fs.writeFileSync(tmp, JSON.stringify(cachedMap, null, 2), 'utf8');
+        fs.renameSync(tmp, cacheFilePath);
+      } catch {}
+    };
 
-    const concurrency = Math.min(4, Math.max(1, sortedNums.length));
+    const concurrency = automatic ? 1 : Math.min(4, Math.max(1, sortedNums.length));
     await Promise.all(Array.from({ length: concurrency }, () => runWorker()));
 
     results.sort((a, b) => a.clipNumber - b.clipNumber);
 
-    try {
-      fs.writeFileSync(cacheFilePath, JSON.stringify(cachedMap, null, 2), 'utf8');
-    } catch {}
+    saveCache();
 
     res.json({
       ok: true,
@@ -28634,7 +28680,14 @@ async function pushViralPublicCopy(docId: string): Promise<void> {
     // `savedAt` changes on every save: compare what matters
     const hash = viralPublicCopyHash(content);
     if (viralPublicCopyLastHash.get(docId) === hash) return;
-    writePublicDataCopy(fileName, JSON.parse(content));
+    // After a restart the hash above is empty: the copy already in docs/data is left alone when it says the same
+    // (12/18/2026: every restart rewrote ~20 copies with nothing new). GitHub's is still checked below.
+    let sameHere = false;
+    try {
+      const local = fs.readFileSync(path.join(process.cwd(), 'docs', 'data', fileName), 'utf8');
+      sameHere = Boolean(local) && viralPublicCopyHash(JSON.stringify(JSON.parse(local))) === hash;
+    } catch {}
+    if (!sameHere) writePublicDataCopy(fileName, JSON.parse(content));
     const token = getLocalGitHubToken();
     if (!token) return;
     const repoPath = `docs/data/${fileName}`;
