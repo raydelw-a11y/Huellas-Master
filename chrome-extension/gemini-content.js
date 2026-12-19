@@ -1016,13 +1016,15 @@
   ) {
     const wantCreateVideo = Boolean(extraTools && extraTools.enableCreateVideo);
     const wantQuickAnswers = Boolean(enableQuickAnswers);
-    // Every order runs on the Neon model (user decision 2026-11-25), whatever model it asks for; Hydrogen only as
-    // the second option when Neon did not answer an order (user decision 2026-12-07)
+    // Every order runs on the Neon model (user decision 2026-11-25), whatever model it asks for; Helium only as
+    // the second option when Neon did not answer an order (user decision 12/18/2026, in place of Hydrogen, the
+    // second option since 12/07/2026). Hydrogen is never chosen: an order that still asks for it runs on Helium.
     const wantNeonModel = true;
-    const modelKey = String(targetModelName || '').toUpperCase() === 'HYDROGEN' ? 'hydrogen' : 'neon';
-    const modelLabel = modelKey === 'hydrogen' ? 'Hydrogen' : 'Neon';
-    const modelRe = modelKey === 'hydrogen' ? /\bhydrogen\b/i : /\bneon\b/i;
-    const otherModelsRe = modelKey === 'hydrogen' ? /\b(carbon|neon|argon)\b/i : /\b(carbon|hydrogen|argon)\b/i;
+    const modelKey = /^(?:HELIUM|HYDROGEN)$/.test(String(targetModelName || '').toUpperCase()) ? 'helium' : 'neon';
+    const modelLabel = modelKey === 'helium' ? 'Helium' : 'Neon';
+    const modelRe = modelKey === 'helium' ? /\bhelium\b/i : /\bneon\b/i;
+    const otherModelsRe =
+      modelKey === 'helium' ? /\b(carbon|neon|hydrogen|argon)\b/i : /\b(carbon|helium|hydrogen|argon)\b/i;
     const wantHigh = !wantQuickAnswers && Boolean(enableHighModel) && !Boolean(enableArgonLow);
     const targetLevel = wantQuickAnswers ? 'QUICK_ANSWERS' : wantHigh ? 'HIGH' : 'LOW';
 
@@ -1551,7 +1553,7 @@
               btn: b,
               ok: wantNeonModel
                 ? modelRe.test(lbl) && !otherModelsRe.test(lbl)
-                : /\bauto(?:m[aá]tico)?\b/i.test(lbl) && !/\b(carbon|neon|hydrogen|argon)\b/i.test(lbl),
+                : /\bauto(?:m[aá]tico)?\b/i.test(lbl) && !/\b(carbon|neon|helium|hydrogen|argon)\b/i.test(lbl),
             };
           };
           let st = isAutoLabel();
@@ -1559,15 +1561,24 @@
             await closeAnyOpenOverlayMenus();
             if (st.btn.getAttribute('aria-expanded') !== 'true') st.btn.click();
             await sleep(450);
-            const row = Array.from(
+            const menuRows = Array.from(
               document.querySelectorAll('.cdk-overlay-popover gem-menu-item, .cdk-overlay-container gem-menu-item')
-            ).find(
-              (el) =>
-                el.offsetParent !== null &&
+            ).filter((el) => el.offsetParent !== null);
+            // The model's name is a line of its own under the description ("Everyday help / Helium / New"):
+            // that line first, so a description that names another model never picks the wrong row
+            const nameOnlyRe = modelKey === 'helium' ? /^helium$/i : /^neon$/i;
+            const row =
+              (wantNeonModel &&
+                menuRows.find((el) =>
+                  Array.from(el.querySelectorAll('*')).some(
+                    (c) => c.children.length === 0 && nameOnlyRe.test((c.textContent || '').replace(/\s+/g, ' ').trim())
+                  )
+                )) ||
+              menuRows.find((el) =>
                 (wantNeonModel ? modelRe : /^(?:[✓✔]\s*)?auto(?:m[aá]tico)?\b/i).test(
                   (el.innerText || '').replace(/\s+/g, ' ').trim()
                 )
-            );
+              );
             if (row && row.getAttribute('aria-checked') !== 'true') row.click();
             await sleep(450);
             await closeAnyOpenOverlayMenus();
@@ -2525,32 +2536,34 @@
             const canRetryThisOrder = Boolean(
               meta && meta.originalOrder && (Number(meta.originalOrder.__phantomRetries) || 0) < 2
             );
-            // Neon failed three times: one last try on Hydrogen, the second option (user request 12/15/2026),
-            // before giving up
-            const canTryHydrogen = Boolean(
+            // Neon failed three times: one last try on Helium, the second option (user request 12/15/2026; Helium
+            // in place of Hydrogen since 12/18/2026), before giving up. An order already on the second model (or
+            // one that tried Hydrogen before the extension was updated) is not sent again.
+            const canTrySecondModel = Boolean(
               meta &&
                 meta.originalOrder &&
                 !canRetryThisOrder &&
                 (looksLikeGeminiFailure || looksLikeGeminiRefusal) &&
-                String(meta.originalOrder.preferredModel || '').toUpperCase() !== 'HYDROGEN' &&
+                !/^(?:HELIUM|HYDROGEN)$/.test(String(meta.originalOrder.preferredModel || '').toUpperCase()) &&
+                !meta.originalOrder.__heliumTried &&
                 !meta.originalOrder.__hydrogenTried
             );
-            if (canTryHydrogen) {
+            if (canTrySecondModel) {
               isBusyWithOrder = false;
-              const hydrogenOrder = { ...meta.originalOrder, preferredModel: 'HYDROGEN', __hydrogenTried: true };
+              const heliumOrder = { ...meta.originalOrder, preferredModel: 'HELIUM', __heliumTried: true };
               try {
-                chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:hydrogen-retry', data: { stage: meta.stageNumber, failure: looksLikeGeminiFailure, text: String(looksLikeGeminiFailure ? failureProbe : resolvedText).slice(0, 120) } }).catch(() => {});
+                chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:helium-retry', data: { stage: meta.stageNumber, failure: looksLikeGeminiFailure, text: String(looksLikeGeminiFailure ? failureProbe : resolvedText).slice(0, 120) } }).catch(() => {});
               } catch {}
               reportStatus(
                 'WORKING',
-                '🔁 Gemini (Neon) falló tres veces; último intento con el modelo Hydrogen...',
+                '🔁 Gemini (Neon) falló tres veces; último intento con el modelo Helium...',
                 { stageNumber: meta.stageNumber }
               );
               chrome.runtime
                 .sendMessage({
                   type: 'GEMINI_NAVIGATE_AND_RESUME',
                   url: window.location.href.split(/[?#]/)[0],
-                  order: hydrogenOrder,
+                  order: heliumOrder,
                 })
                 .catch(() => {});
               return;
@@ -2565,7 +2578,7 @@
               } catch {}
               reportStatus(
                 'ERROR',
-                `⛔ Gemini dio error al generar la respuesta («${failureProbe.slice(0, 60)}»), también al reenviar la orden y con Hydrogen. No se guardó nada; vuelve a enviarla más tarde.`,
+                `⛔ Gemini dio error al generar la respuesta («${failureProbe.slice(0, 60)}»), también al reenviar la orden y con Helium. No se guardó nada; vuelve a enviarla más tarde.`,
                 meta
               );
               processNextQueuedPrompt();
@@ -5741,8 +5754,11 @@
         const wantHighThinking = false;
         // Every order (Deep Research and Create image included) runs on Neon (user decision 2026-11-25)
         const wantNeonModel = true;
-        // Hydrogen: the second option, asked by the Mac when Neon did not answer an order (12/07/2026)
-        const orderModelName = String(payload.preferredModel || '').toUpperCase() === 'HYDROGEN' ? 'Hydrogen' : 'Neon';
+        // Helium: the second option, asked by the Mac when Neon did not answer an order (12/18/2026, in place of
+        // Hydrogen); an order that still asks for Hydrogen runs on Helium
+        const orderModelName = /^(?:HELIUM|HYDROGEN)$/.test(String(payload.preferredModel || '').toUpperCase())
+          ? 'Helium'
+          : 'Neon';
         const desiredModeKey = payload.enableDeepResearch
           ? wantHighThinking
             ? 'CARBON4_HIGH_DEEP_RESEARCH'
@@ -7094,7 +7110,7 @@
           };
           const isVerifiedTargetModelLabel = (lbl) =>
             /\bneon\b/i.test(String(lbl || '')) &&
-            !/\b(carbon|hydrogen|argon)\b/i.test(String(lbl || ''));
+            !/\b(carbon|helium|hydrogen|argon)\b/i.test(String(lbl || ''));
 
           let cfgRes = await Promise.race([
             configureGeminiModelAndDeepResearch(
@@ -7141,7 +7157,7 @@
           await sleep(350);
 
           const liveDomLabel = readCurrentGeminiModeLabel();
-          const hasExplicitWrongModelInPill = /\b(carbon|hydrogen|argon)\b/i.test(liveDomLabel);
+          const hasExplicitWrongModelInPill = /\b(carbon|helium|hydrogen|argon)\b/i.test(liveDomLabel);
           verifiedModeBeforeSend =
             (isVerifiedTargetModelLabel(liveDomLabel) ? liveDomLabel : '') ||
             (cfgRes && cfgRes.verifiedModel) ||

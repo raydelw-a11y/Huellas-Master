@@ -42330,8 +42330,8 @@ function askGeminiInDocChat(
   docId: string,
   prompt: string,
   timeoutMs = 300000,
-  /** 'HYDROGEN': the second option, when Neon did not answer (12/07/2026) */
-  model: 'NEON' | 'HYDROGEN' = 'NEON'
+  /** 'HELIUM': the second option, when Neon did not answer (12/18/2026, in place of Hydrogen) */
+  model: 'NEON' | 'HELIUM' = 'NEON'
 ): Promise<{ ok: boolean; response?: string; error?: string; rateLimited?: boolean }> {
   const cleanPrompt = String(prompt || '').trim();
   if (!cleanPrompt) return Promise.resolve({ ok: false, error: 'Prompt vacío.' });
@@ -42393,13 +42393,14 @@ const langVersionHandlers = registerLangVersionRoutes(app, {
       doc?.downloadFolderName || '',
       `${doc?.title || ''} ${doc?.topic || ''}`.trim()
     ),
-  // Neon first; when it does not answer (an order Gemini never takes, a timeout), once more on Hydrogen
-  // (user decision 2026-12-07: "pon a Hydrogen como segunda opción")
+  // Neon first; when it does not answer (an order Gemini never takes, a timeout), once more on Helium
+  // (user decision 12/18/2026: «con gemini ya no usaremos hydrogen, sino helium, neon sigue siendo el principal»;
+  // Hydrogen was the second option since 12/07/2026)
   askGemini: async (prompt, timeoutMs, docId) => {
     if (!docId) return runInternalSilentGeminiCarbonLow(prompt, timeoutMs);
     let first = await askGeminiInDocChat(docId, prompt, timeoutMs);
     // Gemini's usage limit lifts in a few minutes: 1 minute and the same order again on Neon, up to 3 times
-    // (user decision 12/13/2026), never on to Hydrogen for it
+    // (user decision 12/13/2026), never on to Helium for it
     for (let wait = 1; first.rateLimited && wait <= 3; wait++) {
       console.warn(`[LangVersions] Gemini cortó por su límite de uso; se reenvía la orden en 1 minuto (${wait}/3).`);
       await new Promise((r) => setTimeout(r, 60_000));
@@ -42407,8 +42408,8 @@ const langVersionHandlers = registerLangVersionRoutes(app, {
     }
     if (first.rateLimited) return first;
     if (first.ok || /sesi[oó]n|login|wrong_browser/i.test(String(first.error || ''))) return first;
-    console.warn(`[LangVersions] Neon no respondió (${String(first.error || '').slice(0, 120)}); se reintenta con Hydrogen.`);
-    const second = await askGeminiInDocChat(docId, prompt, timeoutMs, 'HYDROGEN');
+    console.warn(`[LangVersions] Neon no respondió (${String(first.error || '').slice(0, 120)}); se reintenta con Helium.`);
+    const second = await askGeminiInDocChat(docId, prompt, timeoutMs, 'HELIUM');
     return second.ok ? second : first;
   },
   synthesize: (opts) => synthesizeSpeechCore({ ...opts, consistencyMode: true }),

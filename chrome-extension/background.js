@@ -5445,8 +5445,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     // Update (user decision 2026-11-25, later): EVERY order now runs on the Neon model, whatever it asks for
     // (older pages, external asks, Deep Research, Create image).
     const wantNeon = true;
-    // Hydrogen: the second option when Neon did not answer an order (user decision 2026-12-07)
-    const wantModelKey = rawTargetModel === 'HYDROGEN' ? 'HYDROGEN' : 'NEON';
+    // Helium: the second option when Neon did not answer an order (user decision 12/18/2026: «con gemini ya no
+    // usaremos hydrogen, sino helium, neon sigue siendo el principal»; Hydrogen was the second option since
+    // 12/07/2026). Hydrogen is never chosen again: an order that still asks for it (an older server or page, an
+    // order saved before the extension was reloaded) runs on Helium.
+    const wantModelKey = rawTargetModel === 'HELIUM' || rawTargetModel === 'HYDROGEN' ? 'HELIUM' : 'NEON';
     const wantAuto = true;
 
     (async () => {
@@ -6182,14 +6185,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                   });
                   const txt = (el) => (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
                   const wantRowKey = String(argVal || '').toUpperCase();
-                  const rowNameRe = wantRowKey === 'HYDROGEN' ? /\bhydrogen\b/i : /\bneon\b/i;
+                  const rowNameRe = wantRowKey === 'HELIUM' ? /\bhelium\b/i : /\bneon\b/i;
                   const rowStartRe =
-                    wantRowKey === 'HYDROGEN'
-                      ? /^(?:[✓✔]\s*)?(?:\d+(?:\.\d+)?\s*)?hydrogen\b/i
+                    wantRowKey === 'HELIUM'
+                      ? /^(?:[✓✔]\s*)?(?:\d+(?:\.\d+)?\s*)?helium\b/i
                       : /^(?:[✓✔]\s*)?(?:\d+(?:\.\d+)?\s*)?neon\b/i;
+                  // Gemini's rows read "Everyday help / Helium / New", "Deeper analysis / Neon" (12/18/2026): the
+                  // description comes first and the model's name is a line of its own, so that line is looked for
+                  // first (a description that names another model never picks the wrong row)
+                  const nameOnlyRe = wantRowKey === 'HELIUM' ? /^helium$/i : /^neon$/i;
+                  const hasNameLine = (el) =>
+                    Array.from(el.querySelectorAll('*')).some(
+                      (c) => c.children.length === 0 && nameOnlyRe.test((c.textContent || '').replace(/\s+/g, ' ').trim())
+                    );
                   const autoRow =
-                    wantRowKey === 'NEON' || wantRowKey === 'HYDROGEN'
-                      ? rows.find((el) => rowStartRe.test(txt(el))) || rows.find((el) => rowNameRe.test(txt(el)))
+                    wantRowKey === 'NEON' || wantRowKey === 'HELIUM'
+                      ? rows.find(hasNameLine) ||
+                        rows.find((el) => rowStartRe.test(txt(el))) ||
+                        rows.find((el) => rowNameRe.test(txt(el)))
                       : rows.find((el) => /^(?:[✓✔]\s*)?auto(?:m[aá]tico)?\b/i.test(txt(el)));
                   if (!autoRow) return { found: false, items: rows.map((el) => txt(el).slice(0, 40)) };
                   if (isItemChecked(autoRow)) return { found: true, alreadyChecked: true };
@@ -6805,13 +6818,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           thinkingVerified = true;
         }
         if (wantAuto) {
-          const modelName = wantNeon ? (wantModelKey === 'HYDROGEN' ? 'Hydrogen' : 'Neon') : 'Auto';
+          const modelName = wantNeon ? (wantModelKey === 'HELIUM' ? 'Helium' : 'Neon') : 'Auto';
           const isAutoModeLabel = (lbl) =>
             wantNeon
-              ? wantModelKey === 'HYDROGEN'
-                ? /\bhydrogen\b/i.test(lbl) && !/\b(carbon|neon|argon)\b/i.test(lbl)
-                : /\bneon\b/i.test(lbl) && !/\b(carbon|hydrogen|argon)\b/i.test(lbl)
-              : /\bauto(?:m[aá]tico)?\b/i.test(lbl) && !/\b(carbon|neon|hydrogen|argon)\b/i.test(lbl);
+              ? wantModelKey === 'HELIUM'
+                ? /\bhelium\b/i.test(lbl) && !/\b(carbon|neon|hydrogen|argon)\b/i.test(lbl)
+                : /\bneon\b/i.test(lbl) && !/\b(carbon|helium|hydrogen|argon)\b/i.test(lbl)
+              : /\bauto(?:m[aá]tico)?\b/i.test(lbl) && !/\b(carbon|neon|helium|hydrogen|argon)\b/i.test(lbl);
           const autoIsSelected = async () => {
             const ml = await runMainStep('READ_MODE_LABEL');
             return isAutoModeLabel(String((ml && ml.label) || ''));
@@ -9205,7 +9218,7 @@ async function runExternalGeminiAskOrder(task) {
     const isExpectedModeLabel = (rawLbl) => {
       const lbl = String(rawLbl || '');
       if (lbl !== undefined) {
-        return /\bneon\b/i.test(lbl) && !/\b(carbon|hydrogen|argon)\b/i.test(lbl);
+        return /\bneon\b/i.test(lbl) && !/\b(carbon|helium|hydrogen|argon)\b/i.test(lbl);
       }
       if (isQuickTarget) {
         return (
