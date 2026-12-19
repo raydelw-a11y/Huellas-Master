@@ -18721,7 +18721,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       const normalizedRaw = rawClips
         ? ensureOperationalHeaderInRawClips(activeDoc.rawClipsText, cleanOpHeader)
         : '';
-      const synced = syncAndAuditProductionClips({
+      const syncedFromTimeline = syncAndAuditProductionClips({
         rawVoiceoverWithPauses: activeDoc.voiceoverScript || '',
         timelineText: effectiveTimelineText,
         rawClipsText: normalizedRaw,
@@ -18735,6 +18735,22 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         references: activeDoc.references || [],
         includeNarrationInClip: activeDoc.promptConfig?.VOZ_NARRATIVA_EN_CLIPS !== 'EXCLUIR',
       });
+      // 12/19/2026: this background sync never drops a clip at the end that is really made (its file saved, or its
+      // prompts written by hand) only because the voice's timeline has fewer rows. The server keeps such clips
+      // anyway, so dropping them here only took them out of the page for a few seconds: Video 35's clip 139 (its
+      // archive map) left the YouTube credits and came back on every load, and the restore time was stamped anew.
+      const keptTailClips =
+        syncedFromTimeline.length > 0
+          ? (activeDoc.clips || []).filter(
+              (c) =>
+                Number(c.clipNumber) > Math.max(0, ...syncedFromTimeline.map((sc) => Number(sc.clipNumber) || 0)) &&
+                (String(c.videoSavedFileName || '').trim() !== '' || isClipRealAuthored(c))
+            )
+          : [];
+      const synced =
+        keptTailClips.length > 0
+          ? [...syncedFromTimeline, ...keptTailClips].sort((x, y) => Number(x.clipNumber) - Number(y.clipNumber))
+          : syncedFromTimeline;
 
       lastBgProdSyncSigRef.current = sig;
       if (synced.length > 0 || didGenerateTimeline || needsOpHeaderHeal) {
