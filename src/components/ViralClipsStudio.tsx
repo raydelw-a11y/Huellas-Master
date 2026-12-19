@@ -1462,13 +1462,14 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   // Viral Clips or Tráileres: each shows only its own options (12/10/2026)
   const [viralSection, setViralSection] = useState<'clips' | 'trailers'>('clips');
   // A documentary that is not exported yet has no viral clips, but its trailers can be made (12/18/2026, the user's
-  // choice): the trailers section lists every documentary, the not exported ones last
+  // choice): the trailers section lists every documentary, in the list's usual order (12/19/2026: the newest one still
+  // unpublished first, the finished ones at the bottom; it had put the not exported ones after every other one)
   const isDocExported = (docId: string) => !exportedDocIds || exportedDocIds.size === 0 || exportedDocIds.has(docId);
   const docsForSelector = useMemo(
     () =>
       exportedDocIds && exportedDocIds.size > 0
         ? viralSection === 'trailers'
-          ? [...docsByLastPublished.filter((d) => exportedDocIds.has(d.id)), ...docsByLastPublished.filter((d) => !exportedDocIds.has(d.id))]
+          ? docsByLastPublished
           : docsByLastPublished.filter((d) => exportedDocIds.has(d.id))
         : docsByLastPublished,
     [docsByLastPublished, exportedDocIds, viralSection]
