@@ -1,7 +1,7 @@
 {
   "docId": "doc-1796304464154-ixuz",
-  "savedAt": 1797197423519,
-  "selectedClipId": "vc-1796603235469-0",
+  "savedAt": 1797707845188,
+  "selectedClipId": "vc-1796603235473-1",
   "selectedClipAt": 1796603235832,
   "youtubeUrl": "https://youtu.be/Jt44pw0ulMM",
   "docStyle": {
@@ -85,7 +85,7 @@
     {
       "id": "vc-1796603235473-1",
       "rank": 2,
-      "title": "Matanzas 1628: la única flota del tesoro capturada entera",
+      "title": "Matanzas 1628: The Only Treasure Fleet Ever Captured Whole",
       "viralityScore": 97,
       "scoreBreakdown": {
         "hook": 95,
@@ -98,10 +98,10 @@
       "startSec": 1098.44,
       "endSec": 1184.73,
       "durationSec": 86.3,
-      "hookBannerText": "CUBA, 1628: LA ÚNICA FLOTA CAPTURADA INTACTA",
-      "socialCaption": "Al revisar dos siglos de archivos navales se derrumba el mito cinematográfico: las grandes derrotas de la Flota de Indias no fueron obra de piratas solitarios, sino de armadas estatales. En 1628, el almirante neerlandés Piet Hein acorraló en la bahía cubana de Matanzas a la Flota de Nueva España y se llevó un botín intacto de 11,5 millones de florines. ¿Qué ocurrió las otras veces en que potencias rivales atacaron los galeones?",
-      "hashtags": "#BahiaMatanzas #PietHein #HistoriaCuba #MitoPirata #ArmadaNeerlandesa",
-      "pinnedComment": "⚔️ ¿Te imaginabas que en más de 200 años solo UNA vez capturaron intacta una flota del tesoro? ¿Crees que las películas exageraron el poder de los piratas?",
+      "hookBannerText": "CUBA, 1628: THE ONLY TREASURE FLEET TAKEN INTACT",
+      "socialCaption": "Two centuries of naval records break the Hollywood myth: the Spanish Treasure Fleet's worst defeats came from state navies, not lone pirates. In 1628, Dutch admiral Piet Hein trapped the New Spain fleet in Cuba's Matanzas Bay and took its whole cargo, worth 11.5 million guilders. What happened the other times rival powers went after the galleons?",
+      "hashtags": "#MatanzasBay #DutchAdmiral #PirateMyth #NavalWarfare #CubanHistory",
+      "pinnedComment": "⚔️ Did you know that in more than 200 years only ONE treasure fleet was captured intact? Do you think movies exaggerate how powerful pirates were?",
       "wordsSource": "real",
       "reframeMode": "center_fill",
       "focusX": 50,
@@ -122,7 +122,8 @@
           "hashtags": "#MatanzasBay #DutchAdmiral #PirateMyth #NavalWarfare #CubanHistory",
           "pinnedComment": "⚔️ Did you know that in more than 200 years only ONE treasure fleet was captured intact? Do you think movies exaggerate how powerful pirates were?"
         }
-      }
+      },
+      "lang": "en"
     },
     {
       "id": "vc-1796603235473-2",
