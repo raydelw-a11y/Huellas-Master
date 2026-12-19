@@ -249,6 +249,7 @@ const sanitizeEditorialForDoc = (
 ): string => (isDocEnglish(doc) ? text : sanitizeBrandSafeEditorialText(text));
 import Stage1ProposalsPanel from './components/Stage1ProposalsPanel';
 import LanguagesStage from './components/LanguagesStage';
+import { channelHashtagFirst } from './utils/hashtags';
 import GeminiProductionPanel from './components/GeminiProductionPanel';
 import DesignStage from './components/DesignStage';
 import {
@@ -336,7 +337,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '09:09 PM - 12/18/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '09:24 PM - 12/18/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -646,44 +647,9 @@ function fitYoutubeTitle(title: string): string {
   return `${base}${suffix}`.slice(0, YOUTUBE_TITLE_MAX_CHARS);
 }
 
-/** YouTube and Facebook descriptions carry exactly this many hashtags (user decision 12/18/2026; was 5). */
-const DESCRIPTION_HASHTAG_COUNT = 3;
-
-/**
- * The hashtag line of a new YouTube/Facebook description: the channel hashtag first — #DocumentalEnEspañol
- * (#HistoryDocumentary for English documentaries) — then the documentary's own ones, DESCRIPTION_HASHTAG_COUNT in
- * all (repeats and other generic "documentary" hashtags dropped). Only used on text Gemini has just written:
- * descriptions already saved are never rewritten.
- */
+/** The channel hashtag first and 3 in all, on a description Gemini has just written (src/utils/hashtags.ts). */
 function ensureDocumentalEnEspanolHashtag(text: string, doc?: { primaryLanguage?: string | null } | null): string {
-  const raw = String(text || '');
-  if (!raw.trim()) return raw;
-  const english = isDocEnglish(doc);
-  const required = english ? '#HistoryDocumentary' : '#DocumentalEnEspañol';
-  const isChannelTag = (t: string) => (english ? /^#HistoryDocumentary$/i : /^#DocumentalEnEspa(?:ñ|n)ol$/i).test(t);
-  const isGenericTag = (t: string) => (english ? /^#(?:History)?Documentar/i : /^#Documental/i).test(t);
-  const tagRe = /#[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9_]+/g;
-  const lines = raw.split(/\r?\n/);
-  let idx = -1;
-  for (let i = lines.length - 1; i >= 0; i--) {
-    if ((lines[i].match(tagRe) || []).length >= 2) {
-      idx = i;
-      break;
-    }
-  }
-  if (idx === -1) return raw;
-  const tags = lines[idx].match(tagRe) || [];
-  const seen = new Set<string>();
-  const own: string[] = [];
-  for (const t of tags) {
-    if (isChannelTag(t) || isGenericTag(t)) continue;
-    const k = t.toLowerCase();
-    if (seen.has(k)) continue;
-    seen.add(k);
-    own.push(t);
-  }
-  lines[idx] = [required, ...own].slice(0, DESCRIPTION_HASHTAG_COUNT).join(' ');
-  return lines.join('\n');
+  return channelHashtagFirst(text, isDocEnglish(doc));
 }
 
 /** Facebook / TikTok (9:16) descriptions accept at most 4000 characters. */

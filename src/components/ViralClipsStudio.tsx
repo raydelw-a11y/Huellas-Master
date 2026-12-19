@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { HASHTAG_COUNT, SAVED_HASHTAG_MAX, limitHashtags } from '../utils/hashtags';
 import {
   computeViralClipCuts,
   computeViralPieceHolds,
@@ -569,29 +570,9 @@ function buildViralDescription(caption: string, hashtags: string, place: ViralLi
     .join('\n\n');
 }
 
-/** A new clip's description carries exactly 3 hashtags (user decision 12/18/2026; it was 5). */
-const VIRAL_HASHTAG_COUNT = 3;
-/** Clips saved before 12/18/2026 keep their 5 hashtags: what is already saved or published is never cut. */
-const VIRAL_HASHTAG_SAVED_MAX = 5;
-
-/** At most `max` hashtags (extra ones are dropped, duplicates removed). */
-function limitHashtags(raw: string, max: number = VIRAL_HASHTAG_COUNT): string {
-  const tags = String(raw || '')
-    .split(/[\s,]+/)
-    .map((t) => t.trim())
-    .filter(Boolean)
-    .map((t) => (t.startsWith('#') ? t : `#${t}`));
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const t of tags) {
-    const k = t.toLowerCase();
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(t);
-    if (out.length >= max) break;
-  }
-  return out.join(' ');
-}
+/** A new clip carries exactly 3 hashtags; clips saved before 12/18/2026 keep their 5 (src/utils/hashtags.ts). */
+const VIRAL_HASHTAG_COUNT = HASHTAG_COUNT;
+const VIRAL_HASHTAG_SAVED_MAX = SAVED_HASHTAG_MAX;
 
 /** Where a clip list came from: Gemini Web, or the local engine (ids `viral-clip-…` come from the Mac's engine). */
 function viralClipsOrigin(clips: ViralClipSuggestion[]): 'gemini' | 'local' | '' {
