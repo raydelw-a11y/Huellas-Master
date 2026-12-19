@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-19T19:08:39.821Z",
+    "updatedAt": "2026-12-19T19:13:44.557Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -249,7 +249,7 @@
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"un pastor indígena llamado Diego Gualpa\",\"a\":\"Diego Gualpa\",\"b\":\"Pastor andino, Cerro Rico\"},{\"kind\":\"name\",\"spoken\":\"en 1546, Juan de Tolosa descubrió\",\"a\":\"Juan de Tolosa\",\"b\":\"Explorador minero, Zacatecas\"},{\"kind\":\"name\",\"spoken\":\"el corsario francés Jean Fleury, natural\",\"a\":\"Jean Fleury\",\"b\":\"Corsario normando, Honfleur\"},{\"kind\":\"name\",\"spoken\":\"los barcos: Pedro Menéndez de\",\"a\":\"Pedro Menéndez de Avilés\",\"b\":\"Capitán general, Flota Indias\"},{\"kind\":\"name\",\"spoken\":\"el exdominico inglés Thomas Gage cruzó\",\"a\":\"Thomas Gage\",\"b\":\"Cronista viajero, Portobelo\"},{\"kind\":\"name\",\"spoken\":\"el oidor madrileño Eugenio de Salazar\",\"a\":\"Eugenio de Salazar\",\"b\":\"Oidor real, Santo Domingo\"},{\"kind\":\"name\",\"spoken\":\"encabezada por Francisco Núñez Melián acudió\",\"a\":\"Francisco Núñez Melián\",\"b\":\"Capitán salvamento, La Habana\"},{\"kind\":\"name\",\"spoken\":\"sino el almirante neerlandés Piet Hein,\",\"a\":\"Piet Hein\",\"b\":\"Almirante, Compañía Indias Occidentales\"},{\"kind\":\"thesis\",\"spoken\":\"pese a la leyenda de los piratas,\",\"a\":\"Piratas saqueaban flotas españolas a voluntad\",\"b\":\"Más del 96 % llegó a puerto\"},{\"kind\":\"thesis\",\"spoken\":\"el causante más recurrente no\",\"a\":\"Los piratas eran la mayor amenaza\",\"b\":\"Los huracanes causaron los peores colapsos\"},{\"kind\":\"stamp\",\"spoken\":\"que prohibió de forma tajante navegar fuera\",\"a\":\"CONVOY OBLIGATORIO\"},{\"kind\":\"stamp\",\"spoken\":\"un enemigo capturó intacto el cargamento\",\"a\":\"ÚNICA CAPTURA\"},{\"kind\":\"name\",\"spoken\":\"la marina inglesa del almirante Robert Blake,\",\"a\":\"Robert Blake\",\"b\":\"Almirante, Marina inglesa\"},{\"kind\":\"name\",\"spoken\":\"Londres, Isaac Newton, entonces al frente\",\"a\":\"Isaac Newton\",\"b\":\"Director, Casa Moneda Londres\"},{\"kind\":\"name\",\"spoken\":\"Escuela de Salamanca Martín de Azpilcueta\",\"a\":\"Martín de Azpilcueta\",\"b\":\"Jurista teólogo, Escuela Salamanca\"}]",
       "FIELD_CLEARED_AT_rawClipsText": "0",
-      "PROMPTS_RESTORED_AT": "1797707319821",
+      "PROMPTS_RESTORED_AT": "1797707624557",
       "FIELD_CLEARED_AT_correctedSrt": "0",
       "CAPTIONS_ON_16X9": "NO",
       "GANCHO_DURACION_SEG": "53",
@@ -12327,16 +12327,7 @@
       }
     ],
     "thumbnailPsychVariant": "A",
-    "rev": 1797470884935,
-    "_k": {
-      "lin": "tccc990.228820",
-      "seq": 2,
-      "at": "2026-12-19T19:08:39.821Z",
-      "c": {
-        "promptConfig": 1797470884935,
-        "clips": 1797470884935
-      }
-    }
+    "rev": 1797693732840
   },
   {
     "id": "doc-1797317860301-2lxy",
@@ -20090,16 +20081,7 @@
         "title": "The Sunrise Raid on Spain's 1715 Salvage Camp That Sparked Pirate Rule | Full Documentary"
       }
     ],
-    "rev": 1797693732834,
-    "_k": {
-      "lin": "tccc990.228819",
-      "seq": 1,
-      "at": "2026-12-19T19:08:23.182Z",
-      "c": {
-        "clips": 1797693732834,
-        "promptConfig": 1797693732834
-      }
-    }
+    "rev": 1797693732836
   },
   {
     "id": "doc-1797699974934-35rs",
@@ -20205,8 +20187,8 @@
     "pinnedComment": "",
     "downloadFolderName": "Video 36 Anne Bonny and Mary Read",
     "downloadFolderPath": "/Users/raydelsantana/Library/Mobile Documents/com~apple~CloudDocs/0YouTube/Huellas de la Humanidad/Videos/Video 36 Anne Bonny and Mary Read",
-    "rev": 1797693732826,
-    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER"
+    "flowVideoEngine": "HYBRID_PEOPLE_OMNI_REST_LOWER",
+    "rev": 1797693732837
   },
   {
     "id": "doc-1795222673241-r5vg",
@@ -20438,18 +20420,15 @@
         "videoPrompt": "Clip 48: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing an extreme close-up from a low angle with a slow pan across hand-carved medieval mason chisel grooves etched deep into a weathered 1209 limestone ashlar block as amber dusk shimmers on the dark river tide beyond. Solid, non-deforming limestone texture and rigid 3D geometry. All stone surfaces and embankments remain 100% gravity-locked and stationary with zero self-moving objects. Steady warm twilight glow fading gently with zero sudden flashes, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of calm rhythmic lapping of the evening tide against ancient stone, soft river wind fading into quiet stillness. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_48_generate_a_video_in_16_9",
         "narrationSegment": "río. [pausa: 1.5s] Cada historia deja una huella. Aquí seguimos sus rastros.",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": true,
-        "videoReady": true,
+        "imageReady": false,
+        "videoReady": false,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": [],
-        "videoSavedFileName": "48_Gemini_Create_photorealistic_image_16_4K.mp4",
-        "videoDiscardOverriddenAt": 1797654870951,
-        "videoSavedAt": 1797654870951
+        "videoAuditIssues": []
       }
     ],
     "capcutRawSrt": "",
@@ -20698,15 +20677,7 @@
         "at": 1797568570117
       }
     },
-    "rev": 1797662185381,
-    "_k": {
-      "lin": "overlay",
-      "seq": 0,
-      "at": "",
-      "c": {
-        "clips": "store-start"
-      }
-    }
+    "rev": 1797693732838
   },
   {
     "id": "doc-1795644959273-rmqo",
