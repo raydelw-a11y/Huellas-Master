@@ -82,6 +82,7 @@ import {
   timelineToMasterTime,
   normalizeViralClipSpeed,
   spellOutViralCaptionNumbers,
+  spellOutCaptionTextNumbers,
 } from './src/utils/viralClipCuts';
 import {
   extractCleanPcmFromGeminiAudio,
@@ -31940,7 +31941,7 @@ async function renderViralClipMp4Internal(params: {
       const L = VIRAL_TITLE_LOOK;
       const bigTextW = outW * L.bigTextWFrac;
       const bigFont = outH * L.bigFontHFrac;
-      const titleLines = showHookBanner ? splitViralTitleLines(hookBannerText, titleWidthFactor) : [];
+      const titleLines = showHookBanner ? splitViralTitleLines(viralOnScreenNumbers(hookBannerText, params.lang), titleWidthFactor) : [];
       const smallLines = buildViralSmallTitleLines(titleLines, titleWidthFactor);
       const timeline = computeViralTitleTimeline(totalClipDurSec, {
         hasTitle: titleLines.length > 0,
@@ -36642,6 +36643,18 @@ function normalizeViralTrailerRecipe(raw: any, hasClip: (n: number) => boolean, 
  * A script as it is mounted in one language: English swaps in each line's, card's and the title's English
  * version (every line must have one: the script is asked again otherwise). Scenes, music and the rest stay.
  */
+/**
+ * Figures in a title or a black card written as in the documentaries' captions (12/19/2026, the user: the Tráiler 4
+ * of Video 33 showed «11000 SHIPS»): «11 THOUSAND SHIPS», «SIX BANKRUPTCIES»; years, money and percentages stay in
+ * digits. A text in capitals stays in capitals.
+ */
+function viralOnScreenNumbers(text: string, lang?: string): string {
+  const raw = String(text ?? '');
+  if (!/\d/.test(raw)) return raw;
+  const out = spellOutCaptionTextNumbers(raw, viralLangOf(lang) === 'en' ? 'en' : 'es');
+  return raw === raw.toUpperCase() ? out.toUpperCase() : out;
+}
+
 function localizeViralTrailerRecipe(recipe: TrailerRecipe, lang: ViralLang): TrailerRecipe {
   if (lang !== 'en') return recipe;
   if (!recipe.lines.length || recipe.lines.some((l) => !l.en?.text)) {
@@ -36699,7 +36712,13 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   const trailerLang: ViralLang = readViralTrailerSettings(tid).lang;
   // (the bilingual script is what the finished trailer keeps: the page edits it; the montage uses its language's)
   const bilingualRecipe = normalizeViralTrailerRecipe(rawRecipe, (n) => fileOf.has(n), (n) => stills.has(n));
-  const recipe = localizeViralTrailerRecipe(bilingualRecipe, trailerLang);
+  const recipeLocal = localizeViralTrailerRecipe(bilingualRecipe, trailerLang);
+  // (its title and black cards show their figures as the captions do)
+  const recipe: TrailerRecipe = {
+    ...recipeLocal,
+    title: viralOnScreenNumbers(recipeLocal.title, trailerLang),
+    cards: recipeLocal.cards.map((c) => ({ ...c, text: viralOnScreenNumbers(c.text, trailerLang) })),
+  };
   if (recipe.template !== 'pov' && recipe.lines[0] && (recipe.lines[0].clips.length === 0 || stills.has(recipe.lines[0].clips[0]))) {
     throw new Error('El tráiler tiene que abrir con una escena con movimiento, no con una imagen fija.');
   }
