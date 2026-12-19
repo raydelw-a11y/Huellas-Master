@@ -9672,6 +9672,8 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
       error: 'Ya hay una exportación en curso. Espera a que termine antes de iniciar otra.',
     });
   }
+  // The copies being made right now share the video engine with the export: stopped (they wait in the queue)
+  stopActivePreviewProxies();
   lane.state = {
     running: true,
     progressPct: 1,
@@ -14640,6 +14642,18 @@ let previewProxyResumeTimer: NodeJS.Timeout | null = null;
  * (VideoToolbox) as the copies: two copies beside an 8K export left it almost stopped for 10 minutes
  * (12/19/2026, Video 35, load 442). The copies wait in the queue and start again when it is free.
  */
+/** Stops the copies being made right now (they are made again later, when the queue is free) */
+function stopActivePreviewProxies(): number {
+  let n = 0;
+  for (const proc of Array.from(activePreviewProxyProcs)) {
+    try {
+      (proc as any).__previewStop?.();
+      n++;
+    } catch {}
+  }
+  return n;
+}
+
 function previewProxyQueueHoldReason(): PreviewProxyHold {
   return previewProxyHoldReasonFor({
     pausedByHand: previewProxyQueuePausedByHand,
@@ -14755,16 +14769,21 @@ function runFfmpegPreviewTranscode(args: string[]): Promise<PreviewTranscodeOutc
     // A copy that runs past 45 s (a paused process, a very busy Mac) is given up. Before 12/19/2026 a copy given
     // up this way was started again at once with the CPU encoder (libx264), which is why a copy paused by hand
     // «disappeared» and another started a few seconds later.
+    // (the job ends when the process has really gone — 'close' — so two copies never overlap a third; if it does
+    // not go within 10 s of the kill, the job is let go anyway)
+    let giveUpTimer: NodeJS.Timeout | null = null;
     const timer = setTimeout(() => {
       stoppedOnPurpose = true;
       try {
         proc.kill('SIGKILL');
       } catch {}
-      finish('stopped');
+      giveUpTimer = setTimeout(() => finish('stopped'), 10_000);
     }, 45_000);
-    proc.on('close', (code) => {
+    proc.on('close', (code, signal) => {
       clearTimeout(timer);
-      finish(code === 0 ? 'ok' : stoppedOnPurpose ? 'stopped' : 'failed');
+      if (giveUpTimer) clearTimeout(giveUpTimer);
+      // Killed from outside (kill -9, memory pressure): stopped, never retried with the heavier CPU encoder
+      finish(code === 0 ? 'ok' : stoppedOnPurpose || signal ? 'stopped' : 'failed');
     });
     proc.on('error', () => {
       clearTimeout(timer);
@@ -14825,6 +14844,8 @@ function enqueuePreviewProxyBuild(
       try {
         await fsp.mkdir(PREVIEW_PROXY_CACHE_DIR, { recursive: true });
         if (fs.existsSync(proxyPath)) return;
+        // Put on hold meanwhile (an export started, a pause by hand): not started; the editor asks again later
+        if (previewProxyQueueHoldReason()) return;
 
         const baseInputArgs = ['-nostdin', '-y', '-i', sourcePath, '-vf', scaleFilter];
         const audioAndMuxArgs = ['-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-ac', '2', '-movflags', '+faststart', tmpPath];
@@ -15038,7 +15059,7 @@ app.head('/api/assets/official-outro-poster', (req, res) => {
 
 // The preview copies' queue: see it, pause it, resume it or empty it without restarting the server.
 // GET → state. POST { action: 'pause' | 'resume' | 'clear' | 'stop' }: 'pause' holds new copies (until 'resume' or
-// a restart); 'clear' empties the waiting ones; 'stop' empties them and also stops the ones being made now.
+// a restart); 'clear' empties the waiting ones; 'stop' empties them, stops the ones being made now and pauses.
 function previewProxyQueueState() {
   return {
     ok: true,
@@ -15064,11 +15085,9 @@ app.post('/api/flow/preview-proxy-queue', (req, res) => {
     const dropped = queuedPreviewProxyTasks.splice(0, queuedPreviewProxyTasks.length);
     for (const t of dropped) queuedPreviewProxyKeys.delete(t.key);
     if (action === 'stop') {
-      for (const proc of Array.from(activePreviewProxyProcs)) {
-        try {
-          (proc as any).__previewStop?.();
-        } catch {}
-      }
+      // Also paused: otherwise an open editor would ask for them again within seconds ('resume' lets them go)
+      previewProxyQueuePausedByHand = true;
+      stopActivePreviewProxies();
     }
   } else {
     res.status(400).json({ ok: false, error: "action: 'pause', 'resume', 'clear' o 'stop'" });
