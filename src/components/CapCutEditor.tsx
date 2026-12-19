@@ -1,4 +1,5 @@
 import { isDocEnglish, usesNeutralGraphics, usesNeutralScreenGraphics } from '../utils/docLanguage';
+import { spellOutCaptionTextNumbers } from '../utils/viralClipCuts';
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import {
   Film,
@@ -3472,8 +3473,24 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       : 'original';
   });
 
+  // Numbers in words, as the gancho's and the Viral Clips' captions (user, 12/18/2026: Video 35 showed "11,000"
+  // and "2,500 sailors"); years, dates, money and percentages stay in digits. Each caption is read with its
+  // neighbours, so a date or a coin cut by the caption break still counts ("December / 27, 1715"). The view,
+  // the .srt and the export all take their text from formatCaptionTextCase.
+  const captionsSpelledByText = useMemo(() => {
+    const lang = isDocEnglish(activeDoc) ? 'en' : 'es';
+    const map = new Map<string, string>();
+    captions.forEach((c, i) => {
+      const t = String(c?.text || '');
+      if (!/\d/.test(t) || map.has(t)) return;
+      map.set(t, spellOutCaptionTextNumbers(t, lang, { before: captions[i - 1]?.text, after: captions[i + 1]?.text }));
+    });
+    return map;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [captions, activeDoc?.primaryLanguage]);
   const formatCaptionTextCase = (text: string): string => {
-    let raw = String(text || '');
+    const srcText = String(text || '');
+    let raw = captionsSpelledByText.get(srcText) ?? spellOutCaptionTextNumbers(srcText, isDocEnglish(activeDoc) ? 'en' : 'es');
     if (aspectRatio === '16:9') {
       raw = balanceCaptionsFor16x9(raw);
     }

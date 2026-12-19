@@ -9,7 +9,7 @@
 // la primera vez a partir del guion. El reloj del documental (voz, subtítulos, canciones, capítulos) no cuenta
 // el gancho: el gancho va delante y su duración se suma solo al video final.
 
-import { spellOutViralCaptionNumbers } from './viralClipCuts';
+import { spellOutCaptionTextNumbers } from './viralClipCuts';
 
 /** Valor de `promptConfig.UBICACION_INTRO_MARCA` para la Opción C. */
 export const INTRO_PLACEMENT_HOOK = 'INTRO_POST_GANCHO';
@@ -391,20 +391,14 @@ export function hookCaptions(
   const maxChars = Math.max(12, Math.round(num(opts.maxChars, 54)));
   const out: HookCaption[] = [];
   // Numbers go in words, as the documentary's captions (user, 12/18/2026: Video 35 showed "11 Spanish"):
-  // years, the day of a date and money stay in digits. The language comes from the spoken lines.
+  // years, the day of a date, money and percentages stay in digits. The language comes from the spoken lines.
   const lang = opts.lang || hookLinesLang(hook.audio.map((p) => (p.kind === 'voice' ? p.text : '')).join(' '));
   for (const p of hook.audio) {
     if (p.kind !== 'voice' || !(p.volume > 0.001)) continue;
     const dur = num(p.durSec, 0);
     if (!(dur > 0.2)) continue;
     let text = String(p.display || p.text || '').replace(/\s+/g, ' ').trim();
-    if (/\d/.test(text)) {
-      text = spellOutViralCaptionNumbers(text.split(' ').map((word) => ({ word, start: 0, end: 0 })), lang)
-        .map((w) => w.word)
-        .join(' ')
-        // A sentence that opened with a figure opens with a capital ("Two thousand five hundred people…")
-        .replace(/(^|[.!?…]\s+)(\p{Ll})/gu, (_m, a: string, b: string) => a + b.toLocaleUpperCase(lang === 'en' ? 'en-US' : 'es-ES'));
-    }
+    text = spellOutCaptionTextNumbers(text, lang, { sentenceStart: true });
     if (opts.plain) {
       text = text
         .split(' ')

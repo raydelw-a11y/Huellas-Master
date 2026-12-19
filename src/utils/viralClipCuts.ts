@@ -521,6 +521,8 @@ const MONEY_BRIDGE = /^(hundred|thousand|million|billion|trillion|mil|mill[oó]n
 /** True when the number at `i` is an amount of money: its coin comes right after it (past "mil", "million", "de"…). */
 function viralNumberIsMoney(words: ViralCutWord[], i: number): boolean {
   const bare = (k: number) => String(words[k]?.word || '').replace(/[^\p{L}\s]/gu, '').trim();
+  // "25,000 pieces of eight", "300 piezas de a ocho" (the Spanish silver coin)
+  if (/^(pieces|piezas|reales)$/i.test(bare(i + 1)) && /^(of|de)$/i.test(bare(i + 2)) && (/^(eight|ocho)$/i.test(bare(i + 3)) || (/^a$/i.test(bare(i + 3)) && /^ocho$/i.test(bare(i + 4))))) return true;
   for (let k = i + 1; k <= i + 4 && k < words.length; k++) {
     const w = bare(k);
     if (!w) return false;
@@ -531,13 +533,37 @@ function viralNumberIsMoney(words: ViralCutWord[], i: number): boolean {
   }
   return false;
 }
+/** True when the number at `i` is a percentage: "percent", "per cent", "por ciento" or a lone "%" comes right after it. */
+function viralNumberIsPercent(words: ViralCutWord[], i: number): boolean {
+  const bare = (k: number) => String(words[k]?.word || '').replace(/[^\p{L}%]/gu, '').toLowerCase();
+  const a = bare(i + 1);
+  return a === '%' || a === 'percent' || a === 'percentage' || ((a === 'per' || a === 'por') && /^(cent|ciento)$/.test(bare(i + 2)));
+}
+/** Words that give a figure its size ("5 thousand", "12 million", "11 mil", "3 millones"). */
+const CAPTION_SCALE_WORD = /^(thousands?|millions?|billions?|trillions?|mil|mill[oó]n|millones|billones)$/i;
+/**
+ * A round amount of thousands or millions written in digits, as figure + word ("11,000" → "11 thousand",
+ * "120.000" → "120 mil", "5,000,000" → "5 million"); null for anything else. Only figures written with their
+ * separators (or of five digits or more), so a year ("2000") is never taken for one; 1,000 is left to the words.
+ */
+function captionRoundScale(raw: string, spanish: boolean): string | null {
+  const m = String(raw).match(/^(\d{1,3}(?:[.,]\d{3})+|\d{5,})(\D*)$/);
+  if (!m || (!/^\d+$/.test(m[1]) && !/^\d{1,3}([.,])\d{3}(?:\1\d{3})*$/.test(m[1]))) return null;
+  const n = Number(m[1].replace(/[.,]/g, ''));
+  if (!Number.isFinite(n) || n <= 1000) return null;
+  const tail = m[2];
+  if (n % 1e9 === 0) return `${n / 1e9} ${spanish ? 'mil millones' : 'billion'}${tail}`;
+  if (n % 1e6 === 0) return `${n / 1e6} ${spanish ? (n === 1e6 ? 'millón' : 'millones') : 'million'}${tail}`;
+  if (n % 1e3 === 0) return `${n / 1e3} ${spanish ? 'mil' : 'thousand'}${tail}`;
+  return null;
+}
 const EN_MONTH_WORD = /^(january|february|march|april|may|june|july|august|september|october|november|december)\b/i;
 /**
  * The captions show numbers in words, as they are read (12/12/2026, the user's rule: "3,400" came out as a
  * caption; in English and in Spanish): each word that is a number becomes its words ("three thousand four
  * hundred", "tres mil cuatrocientos"), sharing the time the number took by their length. Years, the day of a
- * date, ordinals and money ("$5", "40 cents", "1.500 pesetas") stay in digits (see spellOutEnglishNumbers and
- * spellOutSpanishNumberWord).
+ * date, ordinals, money ("$5", "40 cents", "1.500 pesetas") and percentages ("96 percent", "96%", "96 por ciento";
+ * user, 12/18/2026) stay in digits (see spellOutEnglishNumbers and spellOutSpanishNumberWord).
  */
 export function spellOutViralCaptionNumbers(words: ViralCutWord[], lang: string = 'en'): ViralCutWord[] {
   const spanish = String(lang || '').toLowerCase() !== 'en';
@@ -547,15 +573,25 @@ export function spellOutViralCaptionNumbers(words: ViralCutWord[], lang: string 
     if (!/\d/.test(raw)) return void out.push(w);
     // Money keeps its format: "$5" (the converters leave it), and "40 cents", "1.500 pesetas", "5 million dollars"
     if (!/[.!?;:]$/.test(raw.trim()) && viralNumberIsMoney(words, i)) return void out.push(w);
+    // Money joined by a hyphen ("a 15-dollar detector") and percentages ("96%", "96 percent", "96 por ciento")
+    const joined = raw.match(/^\$?\d[\d.,]*-(\p{L}+)/u);
+    if (joined && MONEY_WORD.test(joined[1])) return void out.push(w);
+    if (/%/.test(raw) || (!/[.!?;:]$/.test(raw.trim()) && viralNumberIsPercent(words, i))) return void out.push(w);
     // The day of a date ("September 11", "11 September", "11 of September")
-    const prev = String(words[i - 1]?.word || '');
+    // A month joined by a dash to what came before still counts ("1716—December 27")
+    const prev = String(words[i - 1]?.word || '').split(/[—–]/).pop() || '';
     const next = String(words[i + 1]?.word || '');
     const next2 = String(words[i + 2]?.word || '');
     const bare = raw.replace(/[^\d]/g, '');
     if (!spanish && /^\d{1,2}\D*$/.test(raw.trim()) && Number(bare) >= 1 && Number(bare) <= 31 && (EN_MONTH_WORD.test(prev) || EN_MONTH_WORD.test(next) || (/^of$/i.test(next) && EN_MONTH_WORD.test(next2)))) {
       return void out.push(w);
     }
-    const spelled = spanish ? spellOutSpanishNumberWord(raw, next, next2, prev) : spellOutEnglishNumbers(raw);
+    // Thousands and millions (user, 12/18/2026: «5 thousand», «12 million»): a figure already followed by its
+    // word stays as it is ("6 million", "11 mil"), and a round amount in digits becomes figure + word
+    // ("11,000" → "11 thousand", "5.000.000" → "5 millones"); other amounts go in words ("2,500" → "two
+    // thousand five hundred")
+    if (CAPTION_SCALE_WORD.test(next.replace(/[^\p{L}]/gu, ''))) return void out.push(w);
+    const spelled = captionRoundScale(raw, spanish) ?? (spanish ? spellOutSpanishNumberWord(raw, next, next2, prev) : spellOutEnglishNumbers(raw));
     const parts = spelled.split(/\s+/).filter(Boolean);
     if (spelled === raw || parts.length === 0) return void out.push(w);
     const total = parts.reduce((n, p) => n + Math.max(1, p.replace(/[^\p{L}\p{N}]/gu, '').length), 0);
@@ -569,6 +605,49 @@ export function spellOutViralCaptionNumbers(words: ViralCutWord[], lang: string 
     });
   });
   return out;
+}
+
+/**
+ * A caption's text with its numbers in words, by the same rule as spellOutViralCaptionNumbers (years, dates,
+ * money and percentages stay in digits). Line breaks are kept. `before` and `after` are the neighbouring
+ * captions' texts: a date or a coin cut off by the caption break still counts ("December / 27, 1715",
+ * "120,000 pieces / of eight"). A spelled figure gets a capital only where it opens a sentence: after ". ",
+ * "! ", "? ", or at the very start when `sentenceStart` says so (a documentary caption is often the middle of
+ * a sentence: "roughly / eleven thousand registered…").
+ */
+export function spellOutCaptionTextNumbers(
+  text: string,
+  lang: string = 'en',
+  opts: { sentenceStart?: boolean; before?: string; after?: string } = {}
+): string {
+  const raw = String(text ?? '');
+  if (!/\d/.test(raw)) return raw;
+  const locale = String(lang || '').toLowerCase() === 'en' ? 'en-US' : 'es-ES';
+  const toWords = (t: string | undefined) => String(t ?? '').trim().split(/\s+/).filter(Boolean);
+  const lines = raw.split('\n');
+  return lines
+    .map((line, li) => {
+      if (!/\d/.test(line)) return line;
+      const lead = (line.match(/^\s*/) || [''])[0];
+      const words = toWords(line);
+      const pre = toWords(li > 0 ? lines[li - 1] : opts.before).slice(-4);
+      const post = toWords(li < lines.length - 1 ? lines[li + 1] : opts.after).slice(0, 5);
+      // Each word carries its own place as its time, so the spelled parts say which word they came from
+      const all = [...pre, ...words, ...post].map((word, i) => ({ word, start: i - pre.length, end: i - pre.length }));
+      let prevIdx = -1;
+      const out: string[] = [];
+      for (const w of spellOutViralCaptionNumbers(all, lang)) {
+        const k = Number(w.start);
+        if (k < 0 || k >= words.length) continue;
+        const first = k !== prevIdx;
+        prevIdx = k;
+        const src = words[k];
+        const opensSentence = k === 0 ? li === 0 && Boolean(opts.sentenceStart) : /[.!?…]["”’»)\]]*$/.test(words[k - 1] || '');
+        out.push(first && w.word !== src && /^\d/.test(src) && opensSentence ? w.word.replace(/^\p{Ll}/u, (c) => c.toLocaleUpperCase(locale)) : w.word);
+      }
+      return lead + out.join(' ');
+    })
+    .join('\n');
 }
 
 /**
