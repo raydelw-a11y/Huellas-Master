@@ -562,15 +562,20 @@ function buildViralPinnedComment(comment: string, place: ViralLinkPlace, youtube
   return [question, `${VIRAL_FACEBOOK_COMMENT_CLOSING_BY_LANG[lang] || VIRAL_FACEBOOK_COMMENT_CLOSING} 👉 ${link}`].filter(Boolean).join('\n\n');
 }
 
-/** Description as it is copied: the clip's text, the fixed closing paragraph of the network and the 5 hashtags. */
+/** Description as it is copied: the clip's text, the fixed closing paragraph of the network and its hashtags. */
 function buildViralDescription(caption: string, hashtags: string, place: ViralLinkPlace, lang: ViralLang = 'es'): string {
-  return [String(caption || '').trim(), VIRAL_DESCRIPTION_CTA_BY_LANG[lang]?.[place] || VIRAL_DESCRIPTION_CTA[place], limitToFiveHashtags(hashtags)]
+  return [String(caption || '').trim(), VIRAL_DESCRIPTION_CTA_BY_LANG[lang]?.[place] || VIRAL_DESCRIPTION_CTA[place], limitHashtags(hashtags, VIRAL_HASHTAG_SAVED_MAX)]
     .filter(Boolean)
     .join('\n\n');
 }
 
-/** Each clip's description carries exactly 5 hashtags (extra ones are dropped, duplicates removed). */
-function limitToFiveHashtags(raw: string): string {
+/** A new clip's description carries exactly 3 hashtags (user decision 12/18/2026; it was 5). */
+const VIRAL_HASHTAG_COUNT = 3;
+/** Clips saved before 12/18/2026 keep their 5 hashtags: what is already saved or published is never cut. */
+const VIRAL_HASHTAG_SAVED_MAX = 5;
+
+/** At most `max` hashtags (extra ones are dropped, duplicates removed). */
+function limitHashtags(raw: string, max: number = VIRAL_HASHTAG_COUNT): string {
   const tags = String(raw || '')
     .split(/[\s,]+/)
     .map((t) => t.trim())
@@ -583,7 +588,7 @@ function limitToFiveHashtags(raw: string): string {
     if (seen.has(k)) continue;
     seen.add(k);
     out.push(t);
-    if (out.length >= 5) break;
+    if (out.length >= max) break;
   }
   return out.join(' ');
 }
@@ -1719,7 +1724,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     ...c,
                     words: [],
                     transcriptExcerpt: '',
-                    hashtags: limitToFiveHashtags(c?.hashtags || ''),
+                    hashtags: limitHashtags(c?.hashtags || '', VIRAL_HASHTAG_SAVED_MAX),
                     pinnedComment: viralCommentQuestionOnly(c?.pinnedComment || '') || String(c?.pinnedComment || ''),
                   })),
                   readViralPublishedQueue()[selectedDocId]
@@ -1818,13 +1823,13 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             setPendingGeminiTick((t) => t + 1);
           }
           if (saved.length > 0) {
-            // Lists saved before the 5-hashtag rule can carry 6 or more: keep exactly 5
+            // Lists saved before the 5-hashtag rule can carry 6 or more: keep at most 5 (3 for clips made since 12/18/2026)
             // Older lists also carry a YouTube line in the pinned comment: it is kept as the question alone
             // (the box then shows what the clip really carries; the link is added when copying for Facebook)
             setViralClips(
               saved.map((c: any) => ({
                 ...c,
-                hashtags: limitToFiveHashtags(c?.hashtags || ''),
+                hashtags: limitHashtags(c?.hashtags || '', VIRAL_HASHTAG_SAVED_MAX),
                 pinnedComment: viralCommentQuestionOnly(c?.pinnedComment || '') || String(c?.pinnedComment || ''),
               }))
             );
@@ -2109,7 +2114,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
         segments: pieces.length > 1 ? pieces : undefined,
         hookBannerText: String(c.hookBannerText || c.title || '').toUpperCase(),
         socialCaption: c.socialCaption || '',
-        hashtags: limitToFiveHashtags(c.hashtags || '#HistoriaMedieval #DatosCuriosos #CulturaGeneral #EdadMedia #HistoriaUniversal'),
+        hashtags: limitHashtags(c.hashtags || '#HistoriaMedieval #DatosCuriosos #CulturaGeneral'),
         pinnedComment: String(c.pinnedComment || '').trim(),
         // Both languages' texts (12/09/2026): the selector swaps them (English first since 12/10/2026, see below)
         lang: 'es' as ViralLang,
@@ -2118,7 +2123,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             title: c.title,
             hookBannerText: String(c.hookBannerText || c.title || '').toUpperCase(),
             socialCaption: c.socialCaption,
-            hashtags: limitToFiveHashtags(c.hashtags || ''),
+            hashtags: limitHashtags(c.hashtags || ''),
             pinnedComment: c.pinnedComment,
           });
           const enRaw = cleanViralClipLangTexts(c.en);
@@ -2126,7 +2131,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             ? {
                 ...enRaw,
                 ...(enRaw.hookBannerText ? { hookBannerText: enRaw.hookBannerText.toUpperCase() } : {}),
-                ...(enRaw.hashtags ? { hashtags: limitToFiveHashtags(enRaw.hashtags) } : {}),
+                ...(enRaw.hashtags ? { hashtags: limitHashtags(enRaw.hashtags) } : {}),
               }
             : null;
           return { ...(es ? { es } : {}), ...(en ? { en } : {}) };
@@ -2598,7 +2603,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
           setViralClips(
             data.clips.map((c: ViralClipSuggestion) => ({
               ...c,
-              hashtags: limitToFiveHashtags(c.hashtags || ''),
+              hashtags: limitHashtags(c.hashtags || ''),
               origin: 'local' as const,
             }))
           );
@@ -4886,7 +4891,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     targetDurationRange === '60_90'
                       ? ' (HARD MINIMUM: never a clip under 62 seconds, because TikTok only pays for videos longer than one minute; reach the length with more real content of the same story, joining pieces if needed, never with filler)'
                       : ''
-                  }.${publishedBlock} CLIP STRUCTURE: a clip is built from 1 to 4 pieces ("segments") of the transcript, ALWAYS in chronological order (never a flash-forward, hook teaser or any later moment placed before an earlier one). Use several pieces only when cutting out filler, a tangent or a slow passage makes the clip stronger: skip what is in between and keep the best lines. Every piece starts at the beginning of a phrase and ends at the end of a phrase (never in the middle of a sentence), is at least 4 seconds long, and the pieces together must read as one clear, self-contained story. FORBIDDEN LINES (never inside any piece, not even partly): the documentary's YouTube hook that promises what the video will show ("En los próximos minutos descubrirás…" and whatever that sentence goes on to say), the full channel call ("Si quieres seguir cruzando el umbral del tiempo para vivir la historia desde dentro, dale like a este video, compártelo y suscríbete…"), the short slogan ("Cada historia deja una huella. Aquí seguimos sus rastros."), and the closing invitation ("Déjanos saber en los comentarios…"), and their English versions in an English transcript. End the piece before such a line or start it after; a clip must never open, close or pass through one of them. The first piece opens with the strongest possible line, because the first 3 seconds decide whether people keep watching. If the moment already works as one continuous stretch, use a single piece. The clip length is the SUM of its pieces. CRITICAL OUTPUT LANGUAGE REQUIREMENT: Return ONLY a valid JSON object (no markdown commentary) where all audience-facing text fields ("title", "viralityReason", "hookBannerText", "socialCaption", "hashtags", "pinnedComment") are written in Neutral Spanish, and every clip ALSO carries "en", the same five publication texts written natively in American English for an English-speaking audience (each clip is published in Spanish or in English; not a word-for-word translation, same rules as below: "hookBannerText" UPPERCASE max 55 characters, exactly 5 hashtags of EXACTLY TWO English words in CamelCase, "pinnedComment" starting with one emoji). ${properNamesRule('English')} JSON shape: {"clips":[{"title":"...","viralityScore":96,"viralityReason":"...","segments":[{"startSec":120.5,"endSec":138.2},{"startSec":146.0,"endSec":171.4}],"hookBannerText":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres #Cuatro #Cinco","pinnedComment":"...","en":{"title":"...","hookBannerText":"...","socialCaption":"...","hashtags":"#WordOne #WordTwo #WordThree #WordFour #WordFive","pinnedComment":"..."}}]}. EVERY clip has its OWN publication text, written for that clip only, for a COLD VIEWER who has never seen the channel or the documentary and scrolls past in 2 seconds: every text must say WHERE and WHEN (or WHO) it happens and why it matters, never vague abstractions like "El lujo mortal" or "La gran paradoja", never pronouns or references that only make sense inside the documentary ("él", "esto", "la fortaleza" without naming it). "hookBannerText" is the on-screen title shown during the first 8 seconds (UPPERCASE, max 55 characters): it names the concrete place/era or protagonist AND the intrigue, e.g. "PARÍS, AÑO 1200: EL LUJO QUE ENVENENABA A LOS REYES". "title" is a clear headline for that clip (max 70 characters), also with place/era or protagonist, used only as the clip name and NEVER repeated inside the description. "socialCaption" is 2 or 3 short sentences in this order: (1) the context in one line (where, when, who, e.g. "En el París del año 1200, dentro de la fortaleza del Louvre…"), (2) the specific fact or revelation this clip shows, (3) an open question or curiosity gap about what the full documentary explains, so the viewer wants to watch it; it must not start with or contain the title, and it must NOT include links or invitations like "mira el video completo" or "enlace en la bio" (a fixed closing paragraph with that invitation is added automatically). "hashtags" holds EXACTLY 5 hashtags specific to that clip (no generic repeats across all clips, never more than 5, never fewer), and EVERY hashtag is made of EXACTLY TWO Spanish words joined in CamelCase with no spaces or accents (e.g. #HistoriaMedieval #EdadMedia #DatosCuriosos), never a single-word hashtag like #Historia or #Reels. "pinnedComment" is the comment the channel pins under that clip: 1 or 2 short sentences starting with one emoji, with a concrete, easy question about the clip's topic that makes people want to answer (an opinion, a choice, or "¿sabías que…?"), and nothing else: it must NOT mention YouTube, the channel, the full documentary or any link (the page adds that where it belongs); no hashtags, different for every clip.${styleRequest}${graphicsRequest} TIMESTAMPED TRANSCRIPT: ${formattedTranscript}`;
+                  }.${publishedBlock} CLIP STRUCTURE: a clip is built from 1 to 4 pieces ("segments") of the transcript, ALWAYS in chronological order (never a flash-forward, hook teaser or any later moment placed before an earlier one). Use several pieces only when cutting out filler, a tangent or a slow passage makes the clip stronger: skip what is in between and keep the best lines. Every piece starts at the beginning of a phrase and ends at the end of a phrase (never in the middle of a sentence), is at least 4 seconds long, and the pieces together must read as one clear, self-contained story. FORBIDDEN LINES (never inside any piece, not even partly): the documentary's YouTube hook that promises what the video will show ("En los próximos minutos descubrirás…" and whatever that sentence goes on to say), the full channel call ("Si quieres seguir cruzando el umbral del tiempo para vivir la historia desde dentro, dale like a este video, compártelo y suscríbete…"), the short slogan ("Cada historia deja una huella. Aquí seguimos sus rastros."), and the closing invitation ("Déjanos saber en los comentarios…"), and their English versions in an English transcript. End the piece before such a line or start it after; a clip must never open, close or pass through one of them. The first piece opens with the strongest possible line, because the first 3 seconds decide whether people keep watching. If the moment already works as one continuous stretch, use a single piece. The clip length is the SUM of its pieces. CRITICAL OUTPUT LANGUAGE REQUIREMENT: Return ONLY a valid JSON object (no markdown commentary) where all audience-facing text fields ("title", "viralityReason", "hookBannerText", "socialCaption", "hashtags", "pinnedComment") are written in Neutral Spanish, and every clip ALSO carries "en", the same five publication texts written natively in American English for an English-speaking audience (each clip is published in Spanish or in English; not a word-for-word translation, same rules as below: "hookBannerText" UPPERCASE max 55 characters, exactly 3 hashtags of EXACTLY TWO English words in CamelCase, "pinnedComment" starting with one emoji). ${properNamesRule('English')} JSON shape: {"clips":[{"title":"...","viralityScore":96,"viralityReason":"...","segments":[{"startSec":120.5,"endSec":138.2},{"startSec":146.0,"endSec":171.4}],"hookBannerText":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres","pinnedComment":"...","en":{"title":"...","hookBannerText":"...","socialCaption":"...","hashtags":"#WordOne #WordTwo #WordThree","pinnedComment":"..."}}]}. EVERY clip has its OWN publication text, written for that clip only, for a COLD VIEWER who has never seen the channel or the documentary and scrolls past in 2 seconds: every text must say WHERE and WHEN (or WHO) it happens and why it matters, never vague abstractions like "El lujo mortal" or "La gran paradoja", never pronouns or references that only make sense inside the documentary ("él", "esto", "la fortaleza" without naming it). "hookBannerText" is the on-screen title shown during the first 8 seconds (UPPERCASE, max 55 characters): it names the concrete place/era or protagonist AND the intrigue, e.g. "PARÍS, AÑO 1200: EL LUJO QUE ENVENENABA A LOS REYES". "title" is a clear headline for that clip (max 70 characters), also with place/era or protagonist, used only as the clip name and NEVER repeated inside the description. "socialCaption" is 2 or 3 short sentences in this order: (1) the context in one line (where, when, who, e.g. "En el París del año 1200, dentro de la fortaleza del Louvre…"), (2) the specific fact or revelation this clip shows, (3) an open question or curiosity gap about what the full documentary explains, so the viewer wants to watch it; it must not start with or contain the title, and it must NOT include links or invitations like "mira el video completo" or "enlace en la bio" (a fixed closing paragraph with that invitation is added automatically). "hashtags" holds EXACTLY 3 hashtags specific to that clip (no generic repeats across all clips, never more than 3, never fewer), and EVERY hashtag is made of EXACTLY TWO Spanish words joined in CamelCase with no spaces or accents (e.g. #HistoriaMedieval #EdadMedia #DatosCuriosos), never a single-word hashtag like #Historia or #Reels. "pinnedComment" is the comment the channel pins under that clip: 1 or 2 short sentences starting with one emoji, with a concrete, easy question about the clip's topic that makes people want to answer (an opinion, a choice, or "¿sabías que…?"), and nothing else: it must NOT mention YouTube, the channel, the full documentary or any link (the page adds that where it belongs); no hashtags, different for every clip.${styleRequest}${graphicsRequest} TIMESTAMPED TRANSCRIPT: ${formattedTranscript}`;
                   // A documentary's order goes to ITS Gemini chat (same conversation as its stages, so Gemini
                   // knows the documentary); other sources (MP4, YouTube link) use a new chat. The answer comes back
                   // to this screen (VIRAL_CLIPS_GEMINI_STAGE), never into a stage.
@@ -5642,13 +5647,19 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                         className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-200 outline-none"
                       />
                       <span className="text-[11px] font-bold text-slate-300 block">
-                        Hashtags (5): {limitToFiveHashtags(selectedClip.hashtags).split(' ').filter(Boolean).length}/5
+                        Hashtags ({VIRAL_HASHTAG_COUNT}): {limitHashtags(selectedClip.hashtags, VIRAL_HASHTAG_SAVED_MAX).split(' ').filter(Boolean).length}/{VIRAL_HASHTAG_COUNT}
                       </span>
                       <input
                         type="text"
                         value={selectedClip.hashtags}
                         onChange={(e) => updateSelectedClip({ hashtags: e.target.value })}
-                        onBlur={(e) => updateSelectedClip({ hashtags: limitToFiveHashtags(e.target.value) })}
+                        onFocus={(e) => {
+                          e.currentTarget.dataset.before = e.currentTarget.value;
+                        }}
+                        onBlur={(e) => {
+                          // Only a change made here is trimmed to 3: just looking at an older clip keeps its 5
+                          if (e.currentTarget.value !== (e.currentTarget.dataset.before ?? '')) updateSelectedClip({ hashtags: limitHashtags(e.currentTarget.value) });
+                        }}
                         className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-sky-300 font-mono"
                       />
                       <span className="text-[11px] font-bold text-slate-300 block">Pregunta del comentario fijado:</span>

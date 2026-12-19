@@ -1143,7 +1143,7 @@ export function ViralTrailerPanel(props: {
                       setTexts({ ...texts, hashtags: e.target.value });
                       setTextsDirty(true);
                     }}
-                    placeholder="5 hashtags de dos palabras (#NuevaYork #HistoriaReal …)"
+                    placeholder="3 hashtags de dos palabras (#NuevaYork #HistoriaReal #RascacielosAntiguos)"
                   />
                   <textarea
                     className={`${field} leading-snug text-base sm:text-xs`}

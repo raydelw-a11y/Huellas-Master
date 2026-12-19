@@ -4494,14 +4494,14 @@ All generated publication copy, chapters, disclaimers, slogans, hashtags, pinned
 4. Mandatory Spanish section "Capítulos:" with 10 chronological Spanish chapters from 00:00 to before ${resolvedFinalDuration11} (00:00 must name the opening story beat, NEVER "Prólogo" or "Introducción").
 5. Verbatim Spanish AI Disclaimer: (Nota: Este documental inmersivo ha sido recreado utilizando herramientas de inteligencia artificial generativa basándonos estrictamente en registros históricos de la época. Es posible que existan incongruencias o errores visuales).
 6. Verbatim Spanish Slogan: Cada historia deja una huella. Aquí seguimos sus rastros.
-7. Exactly 5 Spanish hashtags in #CamelCase composed of TWO WORDS each. One of the 5 MUST be exactly #DocumentalEnEspañol (verbatim, always included); the other 4 must relate specifically to this documentary (its event, protagonists, place or era), never generic like #DocumentalHistorico.]
+7. Exactly 3 Spanish hashtags in #CamelCase composed of TWO WORDS each, never more and never fewer. The FIRST one MUST be exactly #DocumentalEnEspañol (verbatim, always first); the other 2 must relate specifically to this documentary (its event, protagonists, place or era), never generic like #DocumentalHistorico.]
 
 ===SECCION_FACEBOOK===
 [Deliver the SPANISH FACEBOOK METADATA in continuous format separated ONLY by braille blank lines (⠀):
 1. ZERO section labels anywhere.
 2. NO Chapters section and NO SEO Tags block.
 3. Total length ~2800 to 3000 characters.
-4. Line 1: Ultra-specific Spanish Title (obeying Historical Specificity + Magnetic Hook without "| Documental Completo") + braille line (⠀) + EXACTLY 3 Spanish paragraphs separated by braille lines (⠀) + braille line (⠀) + verbatim Spanish AI Disclaimer: (Nota: Este video inmersivo ha sido recreado utilizando herramientas de inteligencia artificial generativa basándonos estrictamente en registros históricos de la época. Es posible que existan incongruencias o errores visuales). + braille line (⠀) + verbatim Spanish Slogan: Cada historia deja una huella. Aquí seguimos sus rastros. + braille line (⠀) + 5 two-word #CamelCase Spanish hashtags.]
+4. Line 1: Ultra-specific Spanish Title (obeying Historical Specificity + Magnetic Hook without "| Documental Completo") + braille line (⠀) + EXACTLY 3 Spanish paragraphs separated by braille lines (⠀) + braille line (⠀) + verbatim Spanish AI Disclaimer: (Nota: Este video inmersivo ha sido recreado utilizando herramientas de inteligencia artificial generativa basándonos estrictamente en registros históricos de la época. Es posible que existan incongruencias o errores visuales). + braille line (⠀) + verbatim Spanish Slogan: Cada historia deja una huella. Aquí seguimos sus rastros. + braille line (⠀) + 3 two-word #CamelCase Spanish hashtags, #DocumentalEnEspañol first.]
 
 ===SECCION_COMENTARIO===
 [Deliver EXCLUSIVELY the SPANISH PINNED COMMENT without any label or quotes: concise (~350 to 500 characters max, ~60 to 85 words, 1 single paragraph of EXACTLY 3 Spanish sentences: 1) brief human connection between that historical event and today without summarizing the video; 2) warm direct question "¿...?" inviting viewers to share a family memory or opinion; 3) warm closing like "Cuéntanos tu historia o reflexión aquí abajo, te leemos en los comentarios.". Forbidden "dale like" or "suscríbete", zero exclamation marks (!), years in digits, centuries/monarchs in Roman numerals.]
@@ -4521,13 +4521,13 @@ ${chaptersTimelineGuide ? `\nReal Documentary Timestamp Guide:\n${chaptersTimeli
 CRITICAL OUTPUT LANGUAGE REQUIREMENT: Write the entire deliverable 100% in SPANISH.
 Generate STAGE 11: YOUTUBE PUBLICATION METADATA in continuous format separated ONLY by braille blank lines (⠀), obeying these unbreakable rules:
 1. NO TITLE LINE AT THE TOP (title is stored in a separate field) and ZERO section labels (forbidden "Título:", "Descripción:", "Nota IA:", "Slogan:", "Hashtags:") and ZERO conversational intros ("Here is...", "Aquí tienes..."), with the SINGLE mandatory exception of "Capítulos:". No markdown code blocks (\`\`\`).
-2. Total length ~2800 to 3000 characters from Paragraph 1 through the 5th hashtag.
+2. Total length ~2800 to 3000 characters from Paragraph 1 through the 3rd hashtag.
 3. Spanish description divided into EXACTLY 3 dense paragraphs separated by a braille line (⠀).
 4. Mandatory "Capítulos:" section with 10 chronological Spanish chapters starting at 00:00 (NEVER write "Prólogo" or "Introducción").
 5. Verbatim Spanish AI Note: (Nota: Este documental inmersivo ha sido recreado utilizando herramientas de inteligencia artificial generativa basándonos estrictamente en registros históricos de la época. Es posible que existan incongruencias o errores visuales).
 6. Verbatim Spanish Slogan: Cada historia deja una huella. Aquí seguimos sus rastros.
-7. Exactly 5 two-word #CamelCase Spanish hashtags at the very end. One of the 5 MUST be exactly #DocumentalEnEspañol (verbatim, always included); the other 4 must relate specifically to this documentary (its event, protagonists, place or era), never generic like #DocumentalHistorico.
-8. Strictly FORBIDDEN to add any closing remark after the 5th hashtag.`;
+7. Exactly 3 two-word #CamelCase Spanish hashtags at the very end, never more and never fewer. The FIRST one MUST be exactly #DocumentalEnEspañol (verbatim, always first); the other 2 must relate specifically to this documentary (its event, protagonists, place or era), never generic like #DocumentalHistorico.
+8. Strictly FORBIDDEN to add any closing remark after the 3rd hashtag.`;
     } else if (stageNumber === 112) {
       const selectedPublishTitle = (doc.publishTitle || '').trim();
       stagePrompt = `[STAGE_112_FACEBOOK_METADATA]
@@ -4543,12 +4543,12 @@ CRITICAL OUTPUT LANGUAGE REQUIREMENT: Write the entire deliverable 100% in SPANI
 Generate STAGE 11: FACEBOOK PUBLICATION METADATA in continuous format separated ONLY by braille blank lines (⠀), obeying these unbreakable rules:
 1. ZERO section labels and ZERO conversational intros. No markdown code blocks (\`\`\`).
 2. NO Chapters section and NO SEO Tags block.
-3. Total length ~2800 to 3000 characters from Title through the 5th hashtag. HARD FACEBOOK / TIKTOK LIMIT: the ENTIRE text, from the title through the 5th hashtag and counting spaces and braille lines, must be 4000 characters or fewer; never exceed it.
+3. Total length ~2800 to 3000 characters from Title through the 3rd hashtag. HARD FACEBOOK / TIKTOK LIMIT: the ENTIRE text, from the title through the 3rd hashtag and counting spaces and braille lines, must be 4000 characters or fewer; never exceed it.
 4. ${selectedPublishTitle ? `On Line 1 write EXACTLY this Spanish title: "${selectedPublishTitle.replace(/\s*\|\s*(?:Documental\s+Completo|Full\s+Documentary)\s*$/i, '')}"` : specificTitleLaw11.replace(/\s*\|\s*Documental Completo/g, '')}
 5. Spanish description divided into EXACTLY 3 paragraphs separated by a braille line (⠀).
 6. Verbatim Spanish AI Note: (Nota: Este video inmersivo ha sido recreado utilizando herramientas de inteligencia artificial generativa basándonos estrictamente en registros históricos de la época. Es posible que existan incongruencias o errores visuales).
 7. Verbatim Spanish Slogan: Cada historia deja una huella. Aquí seguimos sus rastros.
-8. Exactly 5 two-word #CamelCase Spanish hashtags at the end, with ZERO text after the 5th hashtag. One of the 5 MUST be exactly #DocumentalEnEspañol (verbatim, always included); the other 4 must relate specifically to this documentary (its event, protagonists, place or era), never generic like #DocumentalHistorico.`;
+8. Exactly 3 two-word #CamelCase Spanish hashtags at the end, never more and never fewer, with ZERO text after the 3rd hashtag. The FIRST one MUST be exactly #DocumentalEnEspañol (verbatim, always first); the other 2 must relate specifically to this documentary (its event, protagonists, place or era), never generic like #DocumentalHistorico.`;
     } else if (stageNumber === 113) {
       stagePrompt = `[STAGE_113_PINNED_COMMENT]
 Act as Community & Retention Strategist for the Spanish-language documentary channel "Huellas de la Humanidad".

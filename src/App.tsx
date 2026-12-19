@@ -552,7 +552,7 @@ function cleanStage11SingleMetadataText(raw: string): string {
     )
     .trim();
 
-  // In YouTube (111) and Facebook (112) metadata, the description strictly ends at the 5 #Hashtags line.
+  // In YouTube (111) and Facebook (112) metadata, the description strictly ends at the line of hashtags.
   // If there is a line with >= 3 #Hashtags, remove any non-hashtag conversational text after it.
   const lines = clean.split('\n');
   let lastHashtagLineIdx = -1;
@@ -646,32 +646,43 @@ function fitYoutubeTitle(title: string): string {
   return `${base}${suffix}`.slice(0, YOUTUBE_TITLE_MAX_CHARS);
 }
 
+/** YouTube and Facebook descriptions carry exactly this many hashtags (user decision 12/18/2026; was 5). */
+const DESCRIPTION_HASHTAG_COUNT = 3;
+
 /**
- * The channel hashtag always goes in: #DocumentalEnEspañol (#HistoryDocumentary for English documentaries). It
- * replaces the generic hashtag (or the last one) when Gemini left it out.
+ * The hashtag line of a new YouTube/Facebook description: the channel hashtag first — #DocumentalEnEspañol
+ * (#HistoryDocumentary for English documentaries) — then the documentary's own ones, DESCRIPTION_HASHTAG_COUNT in
+ * all (repeats and other generic "documentary" hashtags dropped). Only used on text Gemini has just written:
+ * descriptions already saved are never rewritten.
  */
 function ensureDocumentalEnEspanolHashtag(text: string, doc?: { primaryLanguage?: string | null } | null): string {
   const raw = String(text || '');
+  if (!raw.trim()) return raw;
   const english = isDocEnglish(doc);
   const required = english ? '#HistoryDocumentary' : '#DocumentalEnEspañol';
-  if (english) {
-    if (!raw.trim() || /#HistoryDocumentary\b/i.test(raw)) return raw;
-  } else if (!raw.trim() || /#DocumentalEnEspa(?:ñ|n)ol\b/i.test(raw)) {
-    return raw.replace(/#DocumentalEnEspanol\b/gi, '#DocumentalEnEspañol');
-  }
+  const isChannelTag = (t: string) => (english ? /^#HistoryDocumentary$/i : /^#DocumentalEnEspa(?:ñ|n)ol$/i).test(t);
+  const isGenericTag = (t: string) => (english ? /^#(?:History)?Documentar/i : /^#Documental/i).test(t);
+  const tagRe = /#[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9_]+/g;
   const lines = raw.split(/\r?\n/);
   let idx = -1;
   for (let i = lines.length - 1; i >= 0; i--) {
-    if ((lines[i].match(/#[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9_]+/g) || []).length >= 2) {
+    if ((lines[i].match(tagRe) || []).length >= 2) {
       idx = i;
       break;
     }
   }
   if (idx === -1) return raw;
-  const tags = lines[idx].match(/#[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9_]+/g) || [];
-  const generic =
-    tags.find((t) => (english ? /^#(?:History)?Documentar/i : /^#Documental/i).test(t)) || tags[tags.length - 1];
-  lines[idx] = lines[idx].replace(generic, required);
+  const tags = lines[idx].match(tagRe) || [];
+  const seen = new Set<string>();
+  const own: string[] = [];
+  for (const t of tags) {
+    if (isChannelTag(t) || isGenericTag(t)) continue;
+    const k = t.toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k);
+    own.push(t);
+  }
+  lines[idx] = [required, ...own].slice(0, DESCRIPTION_HASHTAG_COUNT).join(' ');
   return lines.join('\n');
 }
 
@@ -30800,7 +30811,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                   }
                 }
                 if (hashtagLineIdx === -1 || hashtagLineIdx >= lines.length - 1) {
-                  alert('No se detectaron bloques adicionales después de la línea de los 5 hashtags.');
+                  alert('No se detectaron bloques adicionales después de la línea de los 3 hashtags.');
                   return;
                 }
                 const cleanMain = lines.slice(0, hashtagLineIdx + 1).join('\n').trim();
@@ -31038,7 +31049,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             </h4>
                           </div>
                           <p className="text-[11px] text-slate-400 mt-1">
-                            3000 chars • 3 Párrafos + 10 Capítulos: + Nota IA + Slogan + 5 Hashtags (Sin Título)
+                            3000 chars • 3 Párrafos + 10 Capítulos: + Nota IA + Slogan + 3 Hashtags (Sin Título)
                           </p>
                         </div>
 
@@ -31096,7 +31107,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             { allowClearFields: ['rawYoutubeMetadata'], source: 'user-textarea', src: 'user' }
                           )
                         }
-                        placeholder="Pega o genera aquí la Metadata de YouTube en formato Todo Corrido con líneas braille (⠀): Título, 3 párrafos, sección 'Capítulos:' con 10 capítulos (00:00 como parte de la historia), Nota IA, Slogan y 5 Hashtags de dos palabras..."
+                        placeholder="Pega o genera aquí la Metadata de YouTube en formato Todo Corrido con líneas braille (⠀): Título, 3 párrafos, sección 'Capítulos:' con 10 capítulos (00:00 como parte de la historia), Nota IA, Slogan y 3 Hashtags de dos palabras (#DocumentalEnEspañol primero)..."
                         className="w-full bg-slate-950 border border-slate-800 focus:border-red-400/60 rounded-xl p-4 text-xs font-mono text-slate-100 leading-relaxed outline-none"
                       />
                     </div>
@@ -31114,7 +31125,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             </h4>
                           </div>
                           <p className="text-[11px] text-slate-400 mt-1">
-                            3000 chars • Título + 3 Párrafos + Nota IA + Slogan + 5 Hashtags (Sin Capítulos • Sin Tags)
+                            3000 chars • Título + 3 Párrafos + Nota IA + Slogan + 3 Hashtags (Sin Capítulos • Sin Tags)
                           </p>
                         </div>
 
@@ -31152,7 +31163,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             { allowClearFields: ['rawFacebookMetadata'], source: 'user-textarea', src: 'user' }
                           )
                         }
-                        placeholder="Pega o genera aquí la Metadata de Facebook en formato Todo Corrido con líneas braille (⠀): Título, 3 párrafos, Nota IA, Slogan y 5 Hashtags de dos palabras (sin capítulos ni bloque de tags)..."
+                        placeholder="Pega o genera aquí la Metadata de Facebook en formato Todo Corrido con líneas braille (⠀): Título, 3 párrafos, Nota IA, Slogan y 3 Hashtags de dos palabras, #DocumentalEnEspañol primero (sin capítulos ni bloque de tags)..."
                         className="w-full bg-slate-950 border border-slate-800 focus:border-blue-400/60 rounded-xl p-4 text-xs font-mono text-slate-100 leading-relaxed outline-none"
                       />
                     </div>

@@ -309,7 +309,7 @@ const ENGLISH_RULES: Rule[] = [
       `${v}AI ${kind}: (Note: This immersive ${what === 'video' ? 'video' : 'documentary'} was recreated using generative artificial intelligence tools, based strictly on historical records of the period. Visual inconsistencies or errors may exist).`,
   ],
   [/(verbatim )Spanish Slogan:/gi, (_m: string, v: string) => `${v}Slogan:`],
-  ['Exactly 5 Spanish hashtags in #CamelCase', 'Exactly 5 English hashtags in #CamelCase'],
+  ['Exactly 3 Spanish hashtags in #CamelCase', 'Exactly 3 English hashtags in #CamelCase'],
   ['two-word #CamelCase Spanish hashtags', 'two-word #CamelCase English hashtags'],
   ['#DocumentalEnEspañol', '#HistoryDocumentary'],
   ['never generic like #DocumentalHistorico', 'never generic like #HistoryVideo'],

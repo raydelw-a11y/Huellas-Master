@@ -30953,7 +30953,7 @@ app.post('/api/viral-clips/analyze', async (req, res) => {
         socialCaption: `🔥 ${p.bestTeaserSeg.text.trim()}\n\nUn episodio fascinante de "${
           title || 'Huellas de la Humanidad'
         }".`,
-        hashtags: '#HistoriaUniversal #DatosCuriosos #CulturaGeneral #DocumentalHistorico #ViajeEnElTiempo',
+        hashtags: '#HistoriaUniversal #DatosCuriosos #CulturaGeneral',
       };
     });
 
@@ -31008,7 +31008,7 @@ app.post('/api/viral-clips/analyze', async (req, res) => {
         segments: pieces.length > 1 ? pieces : undefined,
         hookBannerText: String(c.hookBannerText || c.title || '').toUpperCase(),
         socialCaption: String(c.socialCaption || ''),
-        hashtags: String(c.hashtags || '#HistoriaUniversal #DatosCuriosos #CulturaGeneral #DocumentalHistorico #ViajeEnElTiempo'),
+        hashtags: String(c.hashtags || '#HistoriaUniversal #DatosCuriosos #CulturaGeneral'),
         transcriptExcerpt,
         words,
         reframeMode: 'center_fill' as 'center_fill' | 'fit_blur' | 'auto_pan',
@@ -35968,12 +35968,12 @@ function buildViralTrailerOrderBody(doc: any, template: TrailerTemplate, tid: st
   }
   if (scenes.length < 20) throw new Error('Las escenas de este documental no están en esta Mac: no hay con qué montar el tráiler.');
   const title = clean(doc.publishTitle || doc.title).replace(/^video\s*\d+\s*[—–:-]?\s*/i, '');
-  const publicationTexts = `PUBLICATION TEXTS (neutral Spanish, for a cold viewer who has never seen the channel): "socialCaption" is 2 or 3 short sentences: where, when and who; the strongest fact of the trailer; and an open question that makes people want the full documentary. No links and no invitations like "mira el video completo" (a fixed closing paragraph is added automatically). "hashtags" holds EXACTLY 5 hashtags about this documentary, each made of EXACTLY TWO Spanish words joined in CamelCase without accents (#NuevaYork #HistoriaReal), and no word repeated between hashtags. "pinnedComment" is 1 or 2 short sentences starting with one emoji, with a concrete, easy question about the topic that people want to answer; it must not mention YouTube, the channel, the documentary or any link.`;
+  const publicationTexts = `PUBLICATION TEXTS (neutral Spanish, for a cold viewer who has never seen the channel): "socialCaption" is 2 or 3 short sentences: where, when and who; the strongest fact of the trailer; and an open question that makes people want the full documentary. No links and no invitations like "mira el video completo" (a fixed closing paragraph is added automatically). "hashtags" holds EXACTLY 3 hashtags about this documentary, each made of EXACTLY TWO Spanish words joined in CamelCase without accents (#NuevaYork #HistoriaReal), and no word repeated between hashtags. "pinnedComment" is 1 or 2 short sentences starting with one emoji, with a concrete, easy question about the topic that people want to answer; it must not mention YouTube, the channel, the documentary or any link.`;
   // Every trailer can be mounted in Spanish or in English (12/09/2026): the same script comes in both
   const englishVersion = (withCards: boolean) =>
     `ENGLISH VERSION: this trailer is also published in English. Add "en" with the SAME lines in the SAME order (exactly one English line for each Spanish line, same meaning and same scenes), written natively in American English to be spoken by a narrator (not a word-for-word translation; each about as long as the Spanish one; numbers in words in "text" as they are spoken, digits in "display" when the line has numbers). The last English line is exactly: "The full documentary, now on YouTube." The English "title" in capitals, at most 36 characters, as NAME: PROMISE.${
       withCards ? ' "cards" has the same 3 cards in English, in capitals, at most 18 characters each.' : ''
-    } Its "socialCaption", "hashtags" (EXACTLY 5, each of EXACTLY TWO English words in CamelCase, no word repeated) and "pinnedComment" (starting with one emoji, a concrete question) follow the same rules as the Spanish ones, written for an English-speaking audience. ${properNamesRule('English')}`;
+    } Its "socialCaption", "hashtags" (EXACTLY 3, each of EXACTLY TWO English words in CamelCase, no word repeated) and "pinnedComment" (starting with one emoji, a concrete question) follow the same rules as the Spanish ones, written for an English-speaking audience. ${properNamesRule('English')}`;
   // The documentary's other trailer, when it has one: this one must not repeat it
   const otherRule = viralTrailerOtherRule(tid, template);
   if (template === 'timeline') {
@@ -36001,7 +36001,7 @@ function buildViralTrailerOrderBody(doc: any, template: TrailerTemplate, tid: st
       publicationTexts,
       englishVersion(false),
       clean(BRAND_SAFETY_LEXICAL_RULE_EN),
-      `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"trailer":{"template":"timeline","title":"...","lines":[{"year":"1325","text":"...","display":"...","clips":[1,2,3]}],"rush":[...],"burst":[...],"hero":[...],"musicPrompt":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres #Cuatro #Cinco","pinnedComment":"...","en":{"title":"...","lines":[{"text":"...","display":"..."}],"socialCaption":"...","hashtags":"#WordOne #WordTwo #WordThree #WordFour #WordFive","pinnedComment":"..."}}}`,
+      `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"trailer":{"template":"timeline","title":"...","lines":[{"year":"1325","text":"...","display":"...","clips":[1,2,3]}],"rush":[...],"burst":[...],"hero":[...],"musicPrompt":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres","pinnedComment":"...","en":{"title":"...","lines":[{"text":"...","display":"..."}],"socialCaption":"...","hashtags":"#WordOne #WordTwo #WordThree","pinnedComment":"..."}}}`,
       `SCENES OF THE DOCUMENTARY: ${scenes.join('   ')}`,
     ]
       .filter(Boolean)
@@ -36046,7 +36046,7 @@ function buildViralTrailerOrderBody(doc: any, template: TrailerTemplate, tid: st
     publicationTexts,
     englishVersion(true),
     clean(BRAND_SAFETY_LEXICAL_RULE_EN),
-    `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"trailer":{"template":"epic","title":"...","lines":[{"text":"...","display":"...","clips":[1,2,3]}],"cards":[{"afterLine":1,"text":"..."}],"burst":[...],"hero":[...],"musicPrompt":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres #Cuatro #Cinco","pinnedComment":"...","en":{"title":"...","lines":[{"text":"...","display":"..."}],"cards":[{"text":"..."}],"socialCaption":"...","hashtags":"#WordOne #WordTwo #WordThree #WordFour #WordFive","pinnedComment":"..."}}}`,
+    `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"trailer":{"template":"epic","title":"...","lines":[{"text":"...","display":"...","clips":[1,2,3]}],"cards":[{"afterLine":1,"text":"..."}],"burst":[...],"hero":[...],"musicPrompt":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres","pinnedComment":"...","en":{"title":"...","lines":[{"text":"...","display":"..."}],"cards":[{"text":"..."}],"socialCaption":"...","hashtags":"#WordOne #WordTwo #WordThree","pinnedComment":"..."}}}`,
     `SCENES OF THE DOCUMENTARY: ${scenes.join('   ')}`,
   ];
   return rules.filter(Boolean).join('   |   ');
@@ -39727,7 +39727,7 @@ app.post('/api/viral-clips/publish-instagram', async (req, res) => {
     }
     saveViralStore(store);
 
-    // Instagram text: title + the clip's description + its 5 hashtags (no "comment a word" call to action)
+    // Instagram text: title + the clip's description + its hashtags (no "comment a word" call to action)
     const fullCaption = `${String(caption || '').trim()}\n\n${String(hashtags || '').trim()}`.trim();
 
     let reelResult: { mediaId: string; permalink?: string } | undefined;

@@ -2779,7 +2779,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       `(2) [[1]] is the video TITLE: a natural, compelling YouTube title in ${lang.english} with the same meaning and hook, at most 100 characters; if it ends with a label after a vertical bar (like "Documental Completo"), keep the bar and translate the label.`,
       `(3) The other lines are the description, line by line: never merge, split, drop or reorder lines. Natural, fluent ${lang.english}, as written by a native speaker.`,
       `(4) A line that starts with a time (like 00:00 or 1:02:30) is a chapter: keep the time exactly as it is and translate only the chapter title.`,
-      `(5) A line of hashtags stays a line of hashtags: the same number of them, each translated into ${lang.english}, each starting with # and written without spaces.`,
+      `(5) A line of hashtags stays a line of hashtags: the same number of them and in the same order, each translated into ${lang.english}, each starting with # and written without spaces. #DocumentalEnEspañol (or #HistoryDocumentary) becomes the hashtag for "documentary in ${lang.english}", written in ${lang.english}, and stays first.`,
       `(6) ${properNamesRule(lang.english)} The channel name "Huellas de la Humanidad" stays in Spanish. Years, dates and figures in digits${lang.rtl ? ' (Western digits 0-9)' : ''}.`,
       `LINES:`,
       ...wanted.map((t, i) => `[[${i + 1}]] ${t}`),
