@@ -12552,10 +12552,21 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                   references: freshDoc.references || [],
                 });
               }
+              // 12/19/2026: the restore time changes only when the rescue really changes the prompts. A clip that does
+              // not look hand-written got its disk prompts again on every load (same text) and the time was stamped
+              // anew: every reload of a GitHub Pages tab wrote PROMPTS_RESTORED_AT into the documentary.
+              const rescuePromptSig = (cs: unknown) =>
+                Array.isArray(cs)
+                  ? JSON.stringify(cs.map((c: any) => [c?.clipNumber, c?.id, c?.imagePrompt || '', c?.videoPrompt || '']))
+                  : '';
+              const promptsReallyRescued =
+                rescuedPromptsCount > 0 &&
+                (rescuePromptSig(mergedClips) !== rescuePromptSig(freshDoc.clips) ||
+                  (!!rebuiltRaw && rebuiltRaw !== freshDoc.rawClipsText));
               updateActiveDoc({
                 clips: mergedClips,
                 ...(rebuiltRaw ? { rawClipsText: rebuiltRaw } : {}),
-                ...(rescuedPromptsCount > 0
+                ...(promptsReallyRescued
                   ? {
                       promptConfig: {
                         ...(freshDoc.promptConfig || {}),
