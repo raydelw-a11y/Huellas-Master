@@ -7405,7 +7405,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   // Outro (user, 12/19/2026: the voice used to end right on the cut, or a few tenths into the Outro). Called right
   // after the clips were fitted to the voice, so the last clip ends exactly on the last word: it gets the 2 s more.
   // Its picture is stretched over the longer slot (preview and export alike). A clip cut by hand keeps its own cut.
-  const addVoiceTailToLastClip = (items: TimelineClipItem[]) => {
+  const addVoiceTailToLastClip = (items: TimelineClipItem[], addSec: number = VOICE_TAIL_SEC) => {
     const last = items[items.length - 1];
     if (!last) return;
     const { standardClipSec: stdDur } = getStage1ClipDurations(activeDoc);
@@ -7417,7 +7417,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     ) {
       return;
     }
-    const next = Number(((Number(last.duration) || stdDur) + VOICE_TAIL_SEC).toFixed(2));
+    if (!(addSec > 0)) return;
+    const next = Number(((Number(last.duration) || stdDur) + addSec).toFixed(2));
     last.duration = next;
     last.originalSlotDuration = next;
   };
@@ -7900,7 +7901,12 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         // Same guard as in Opción B: never fit to a voice length that halves the clips
         if (exactNarratedSpanSec >= narratedClips.length * stdDur * 0.5) {
           scaleClipsToExactSpan(narratedClips, exactNarratedSpanSec, false);
-          addVoiceTailToLastClip(narratedClips);
+          // Measured against where the voice really plays (its start on the timeline + its length): the fit can
+          // end a little before it (Video 35: the voice went on ~1 s after the fitted end)
+          const bodyEndSec =
+            (Number(fixedIntroClip.duration) || 8) + cleanBody.reduce((acc, c) => acc + (Number(c.duration) || 0), 0);
+          const voiceEndOnTimelineSec = Math.max(voiceTimelineEndSec, voiceStartOffsetSec + effectiveVoiceDurationSec);
+          addVoiceTailToLastClip(narratedClips, Number((voiceEndOnTimelineSec + VOICE_TAIL_SEC - bodyEndSec).toFixed(2)));
         }
       }
     } else if (isFullScheduleReviewed && targetVoiceDur > 10 && cleanBody.length > firstNarratedIdx) {
@@ -11891,6 +11897,39 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         .map((c) => ({ start: c.start, end: c.end, text: c.text, wordStarts: getCaptionWordStarts(c) })),
     [captions]
   );
+  // Final pass of the 2 s after the last word: once the timeline is laid out (the clips cut by hand get back their
+  // own length after the fit, which moved the end by a few tenths: the Video 35 ended 0.39 s before its voice),
+  // the last clip with voice is lengthened by what is missing, measured against where the voice really plays.
+  useEffect(() => {
+    if (!activeDoc?.id || isVideo76Doc || !(effectiveVoiceDurationSec > 20)) return;
+    if (introPlacementMode === 'INTRO_POST_SLOGAN' && !isHookDoc) return;
+    const body = clipsWithTimelineBounds.filter((c) => !isBrandClip(c));
+    if (body.length < 10) return;
+    const last = body[body.length - 1];
+    const voiceEndSec = voiceStartOffsetSec + effectiveVoiceDurationSec;
+    // Only a timeline already fitted to this voice (a partial one keeps its natural lengths)
+    if (Math.abs(last.end - voiceEndSec) > 20) return;
+    const { standardClipSec: stdDur } = getStage1ClipDurations(activeDoc);
+    if (
+      last.partLabel ||
+      (Number(last.trimStart) || 0) > 0.05 ||
+      Math.abs((Number(last.speed) || 1) - 1) > 0.01 ||
+      isClipShortenedToItsCut(last, stdDur)
+    ) {
+      return;
+    }
+    const missing = Number((voiceEndSec + VOICE_TAIL_SEC - last.end).toFixed(2));
+    if (missing <= 0.05) return;
+    setTimelineClips((prev) =>
+      prev.map((c) => {
+        if (c.id !== last.id) return c;
+        const next = Number(((Number(c.duration) || stdDur) + missing).toFixed(2));
+        return { ...c, duration: next, originalSlotDuration: next };
+      })
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clipsWithTimelineBounds, voiceStartOffsetSec, effectiveVoiceDurationSec, introPlacementMode, isHookDoc, isVideo76Doc, activeDoc?.id]);
+
   // Where the narration starts its closing call ("Let us know in the comments…"): the music rises from there
   const closingCallSec = useMemo(
     () => findClosingCallSec(timedCaptionsForGraphics, CLOSING_CALL_PHRASES, CLOSING_CALL_MAX_BEFORE_END_SEC),
