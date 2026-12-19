@@ -572,13 +572,6 @@ function captionRoundScale(raw: string, spanish: boolean): string | null {
 }
 const EN_MONTH_WORD = /^(january|february|march|april|may|june|july|august|september|october|november|december)\b/i;
 /**
- * The captions show numbers in words, as they are read (12/12/2026, the user's rule: "3,400" came out as a
- * caption; in English and in Spanish): each word that is a number becomes its words ("three thousand four
- * hundred", "tres mil cuatrocientos"), sharing the time the number took by their length. Years, the day of a
- * date, ordinals, money ("$5", "40 cents", "1.500 pesetas") and percentages ("96 percent", "96%", "96 por ciento";
- * user, 12/18/2026) stay in digits (see spellOutEnglishNumbers and spellOutSpanishNumberWord).
- */
-/**
  * English hundreds that are not round thousands, as they are said (the user, 12/19/2026: «2500 SAILORS» →
  * «twenty-five hundred sailors»): 1,100 to 9,900 ending in 00. A four-digit year stays in digits (null).
  */
@@ -593,6 +586,13 @@ function englishHundreds(raw: string): string | null {
   return `${head} hundred${m[3]}`;
 }
 
+/**
+ * The captions show numbers in words, as they are read (12/12/2026, the user's rule: "3,400" came out as a
+ * caption; in English and in Spanish): each word that is a number becomes its words ("three thousand four
+ * hundred", "tres mil cuatrocientos"), sharing the time the number took by their length. Years, the day of a
+ * date, ordinals, money ("$5", "40 cents", "1.500 pesetas") and percentages ("96 percent", "96%", "96 por ciento";
+ * user, 12/18/2026) stay in digits (see spellOutEnglishNumbers and spellOutSpanishNumberWord).
+ */
 export function spellOutViralCaptionNumbers(
   words: ViralCutWord[],
   lang: string = 'en',
