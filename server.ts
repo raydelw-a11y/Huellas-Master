@@ -17188,6 +17188,10 @@ app.get('/api/flow/list-folder-media', async (req, res) => {
               fileName: entry,
               url: `/api/flow/serve-folder-file?filePath=${encodeURIComponent(full)}&v=${Math.floor(st.mtimeMs)}`,
             });
+          } else if (/tr[aá_]iler|teaser/i.test(entry.normalize('NFC'))) {
+            // The trailers' song and voice are not the documentary's narration (the Video 35 editor played the
+            // Tráiler 3 song as its voice, 12/19/2026)
+            continue;
           } else {
             voiceoverFiles.push({
               fileName: entry,

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { buildQuoteSourcesBlock } from './utils/quoteSources';
+import { pickFolderVoiceFile } from './utils/folderVoiceFile';
 import { flushSync, createPortal } from 'react-dom';
 import {
   Film,
@@ -337,7 +338,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '09:18 AM - 12/19/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '09:52 AM - 12/19/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -12622,8 +12623,10 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
               return changed ? next : prev;
             });
           }
-          if (Array.isArray(data.voiceoverFiles) && data.voiceoverFiles.length > 0) {
-            const candidateVoiceUrl = prefixUrl(data.voiceoverFiles[0].url);
+          // (the narration by its name: the folder also keeps the trailers' song and voice)
+          const folderVoiceFile = Array.isArray(data.voiceoverFiles) ? pickFolderVoiceFile<{ fileName?: string; url: string }>(data.voiceoverFiles) : null;
+          if (folderVoiceFile) {
+            const candidateVoiceUrl = prefixUrl(folderVoiceFile.url);
             if (!isUnusableAudioUrlForCurrentRuntime(candidateVoiceUrl)) {
               setFolderVoiceoverUrl((prev) => prev || candidateVoiceUrl);
             }
