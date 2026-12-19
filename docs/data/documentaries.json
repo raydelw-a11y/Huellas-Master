@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-15T06:57:40.301Z",
-    "updatedAt": "2026-12-19T01:21:47.606Z",
+    "updatedAt": "2026-12-19T01:24:10.118Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -4252,13 +4252,13 @@
         "pauseNotes": "Contiene [pausa: 1.6s] en la locución",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": true,
-        "recreated": false,
+        "reviewedForEditor": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "93_gemini_4K.mp4",
-        "videoSavedAt": 1797423088448,
-        "videoAuditStatus": "approved",
+        "videoSavedFileName": "93_Gemini_Create_photorealistic_image_16_4K.mp4",
+        "videoSavedAt": 1797643450117,
+        "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reframe9x16Mode": "auto_focus",
@@ -4267,7 +4267,8 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.79,
         "reframeReason": "Enfoque inteligente IA en tercio izquierdo (29%)",
-        "reviewedUpdatedAt": 1797542809964
+        "reviewedUpdatedAt": 1797643450117,
+        "videoDiscardOverriddenAt": 1797643450117
       },
       {
         "id": "clip-94-1797366685022-94",
@@ -7751,7 +7752,7 @@
         "title": "The Sunrise Raid on Spain's 1715 Salvage Camp That Sparked Pirate Rule | Full Documentary"
       }
     ],
-    "rev": 1797636372332
+    "rev": 1797636372333
   },
   {
     "id": "doc-1795222673241-r5vg",
