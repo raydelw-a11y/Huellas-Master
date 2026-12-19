@@ -91,9 +91,12 @@ export const CLOSING_MUSIC_RAMP_SEC = 3;
 /** How the closing call to the audience starts in the narration (the last one in the narration counts). */
 export const CLOSING_CALL_PHRASES: readonly string[] = [
   'let us know in the comments',
+  'let me know in the comments',
   'tell us in the comments',
   'déjanos saber en los comentarios',
+  'déjanos en los comentarios',
   'cuéntanos en los comentarios',
+  'dinos en los comentarios',
 ];
 /** The call is only taken this close to the end of the narration (it opens the closing paragraph). */
 export const CLOSING_CALL_MAX_BEFORE_END_SEC = 150;
@@ -125,24 +128,37 @@ export function musicBlockVolumeFilter(
   clip1?: MusicBlockRamp | null,
   closing?: MusicBlockRamp | null
 ): string {
+  // A song silenced by hand stays silent, as in the editor
+  if (!(trackVol > 0)) return `volume=${(0).toFixed(4)}`;
   const B = trackVol.toFixed(4);
+  const num = (v: number) => v.toFixed(3);
+  const since = (a: number) => (a >= 0 ? `(t-${num(a)})` : `(t+${num(-a)})`);
   const smooth = (a: number, b: number) => {
-    const x = `((t-${a.toFixed(3)})/${(b - a).toFixed(3)})`;
+    const x = `(${since(a)}/${num(b - a)})`;
     return `${x}*${x}*(3-2*${x})`;
   };
-  let expr = '';
+  let clip1Expr = '';
   if (clip1 && clip1.volume > trackVol && Number.isFinite(clip1.rampEndSec)) {
     const a = Math.max(0, Number(clip1.rampStartSec) || 0);
     const b = Math.max(a + 0.1, clip1.rampEndSec);
     const P = clip1.volume.toFixed(4);
-    expr = `if(lt(t,${a.toFixed(3)}),${P},if(lt(t,${b.toFixed(3)}),${P}+(${B}-${P})*${smooth(a, b)},${B}))`;
+    clip1Expr = `if(lt(t,${num(a)}),${P},if(lt(t,${num(b)}),${P}+(${B}-${P})*${smooth(a, b)},${B}))`;
   }
+  let closingExpr = '';
   if (closing && closing.volume > trackVol && Number.isFinite(closing.rampStartSec)) {
-    const a = Math.max(0, closing.rampStartSec);
-    const b = Math.max(a + 0.1, Number.isFinite(closing.rampEndSec) ? closing.rampEndSec : a + CLOSING_MUSIC_RAMP_SEC);
+    // Times on the block's clock: a block that starts after the call (or during its fade) takes the curve from
+    // where it is, the same as the editor
+    const a = closing.rampStartSec;
+    const b = Number.isFinite(closing.rampEndSec) && closing.rampEndSec > a ? closing.rampEndSec : a + CLOSING_MUSIC_RAMP_SEC;
     const C = closing.volume.toFixed(4);
-    expr = `if(lt(t,${a.toFixed(3)}),${expr || B},if(lt(t,${b.toFixed(3)}),${B}+(${C}-${B})*${smooth(a, b)},${C}))`;
+    if (b <= 0) closingExpr = C;
+    else {
+      const rising = `if(lt(t,${num(b)}),${B}+(${C}-${B})*${smooth(a, b)},${C})`;
+      closingExpr = a > 0 ? `if(lt(t,${num(a)}),${B},${rising})` : rising;
+    }
   }
+  // Both in one block (a short documentary): the louder of the two at each moment
+  const expr = clip1Expr && closingExpr ? `max(${clip1Expr},${closingExpr})` : clip1Expr || closingExpr;
   return expr ? `volume='${expr}':eval=frame` : `volume=${B}`;
 }
 

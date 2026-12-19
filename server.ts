@@ -11844,13 +11844,17 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
                   clip1BoostRampEndSec: Number(mt.clip1BoostRampEndSec),
                 }
               : {}),
-            ...(Number(mt.closingBoostVolume) > 0 && Number.isFinite(Number(mt.closingBoostRampStartSec))
+            ...(typeof mt.closingBoostVolume === 'number' &&
+            mt.closingBoostVolume > 0 &&
+            typeof mt.closingBoostRampStartSec === 'number' &&
+            Number.isFinite(mt.closingBoostRampStartSec)
               ? {
-                  closingBoostVolume: Math.min(1, Number(mt.closingBoostVolume)),
-                  closingBoostRampStartSec: Number(mt.closingBoostRampStartSec),
-                  closingBoostRampEndSec: Number.isFinite(Number(mt.closingBoostRampEndSec))
-                    ? Number(mt.closingBoostRampEndSec)
-                    : Number(mt.closingBoostRampStartSec) + CLOSING_MUSIC_RAMP_SEC,
+                  closingBoostVolume: Math.min(1, mt.closingBoostVolume),
+                  closingBoostRampStartSec: mt.closingBoostRampStartSec,
+                  closingBoostRampEndSec:
+                    typeof mt.closingBoostRampEndSec === 'number' && Number.isFinite(mt.closingBoostRampEndSec)
+                      ? mt.closingBoostRampEndSec
+                      : mt.closingBoostRampStartSec + CLOSING_MUSIC_RAMP_SEC,
                 }
               : {}),
           });

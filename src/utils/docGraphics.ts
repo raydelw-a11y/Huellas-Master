@@ -1884,11 +1884,14 @@ export function findClosingCallSec(
   phrases: readonly string[],
   maxBeforeEndSec: number
 ): number | null {
-  if (!Array.isArray(captions) || captions.length === 0) return null;
-  const narrationEnd = captions.reduce((m, c) => Math.max(m, Number(c.end) || 0), 0);
+  if (!Array.isArray(captions) || captions.length === 0 || !(maxBeforeEndSec > 0)) return null;
+  const narrationEnd = captions.reduce((m, c) => Math.max(m, Number(c.end) || Number(c.start) || 0), 0);
+  if (!(narrationEnd > 0)) return null;
+  // Only the end of the narration is looked at
+  const tail = captions.filter((c) => (Number(c.end) || Number(c.start) || 0) >= narrationEnd - maxBeforeEndSec);
   let best: number | null = null;
   for (const phrase of phrases) {
-    const hit = findSpokenInCaptions(phrase, captions, { nearSec: narrationEnd, probeWords: 6, minWords: 4 });
+    const hit = findSpokenInCaptions(phrase, tail, { nearSec: narrationEnd, probeWords: 6, minWords: 4 });
     if (!hit || hit.startSec < narrationEnd - maxBeforeEndSec) continue;
     if (best === null || hit.startSec > best) best = hit.startSec;
   }

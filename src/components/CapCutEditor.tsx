@@ -12617,8 +12617,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       }
     }
     // Closing call to the audience: the music fades up to -16 dB from its first word and stays there
+    // (in a short documentary the louder of the two rises wins)
     if (closingCallSec !== null && currentTime >= closingCallSec) {
-      targetBasePct = closingMusicPct(rawBasePct, currentTime, closingCallSec);
+      targetBasePct = Math.max(targetBasePct, closingMusicPct(rawBasePct, currentTime, closingCallSec));
     }
 
     const fadeInSec = Math.max(0, activeMusicAtPlayhead.fadeInSec ?? 5);
