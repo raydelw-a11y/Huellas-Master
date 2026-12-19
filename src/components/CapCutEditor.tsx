@@ -3500,8 +3500,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     let stopped = false;
     let timer: number | undefined;
     const load = async (attempt: number) => {
+      // '' is this page's own server (the Mac at localhost:4200, or the tunnel page itself): ask it there
       const origin = getEditorPrimaryServerOrigin();
-      if (!origin) return;
       try {
         const resp = await fetch(`${origin}/api/voice-check/number-readings?docId=${encodeURIComponent(docId)}`, { cache: 'no-store' });
         const data = resp.ok ? await resp.json().catch(() => null) : null;
