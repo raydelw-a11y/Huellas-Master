@@ -36154,8 +36154,8 @@ function decodeViralTrailerAudio(ffmpegBin: string, args: string[]): Promise<Flo
 // «Tú estás ahí» speaks to the viewer, close and contained; «El misterio» low and slow, as if telling a secret
 const VIRAL_TRAILER_VOICE_STYLE_POV =
   'Speak as the narrator of a first-person film trailer, talking quietly and directly to the listener, close to the microphone: ' +
-  'intimate, tense and contained, as if describing what is happening to them right now, at a natural steady pace ' +
-  '(about two and a half words per second). Never slow, never drawn out, never cheerful, never casual, never shouting.';
+  'plain and natural, like a person calmly telling a friend what is happening to them, at a normal conversational pace ' +
+  '(about two and a half words per second). Not dramatic, not theatrical, no whispering, no breathy pauses, never slow, never shouting.';
 const VIRAL_TRAILER_VOICE_STYLE_MYSTERY =
   'Speak as the narrator of a mystery film teaser: a deep, low, unhurried voice, almost a whisper with weight, as if revealing a secret. ' +
   'Leave silence around the key words. Grave and unsettling. Never cheerful, never casual, never rushed, never theatrical.';
@@ -36278,14 +36278,16 @@ function viralTrailerVoiceLineLooksWrong(text: string, durSec: number, words: Tr
 async function ensureViralTrailerVoiceLine(
   dir: string,
   text: string,
-  cfg: { voice: string; language: string; style?: string; speed?: string }
+  cfg: { voice: string; language: string; style?: string; speed?: string; minWordsPerSec?: number }
 ): Promise<TrailerVoiceLine & { file: string; fresh: boolean }> {
   const voiceDir = path.join(dir, 'voz');
   fs.mkdirSync(voiceDir, { recursive: true });
   const style = cfg.style || VIRAL_TRAILER_VOICE_STYLE;
   const speed = cfg.speed || 'fast';
   // (the trailers made before 12/18/2026 keep their voices: their key is the same as before)
-  const key = sha1Of(`v2|${speed}|${cfg.voice}|${cfg.language}|${style}|${text}`).slice(0, 16);
+  // (a minimum pace is part of the key: a line spoken slower than it is sped up, 12/19/2026)
+  const minWps = Number(cfg.minWordsPerSec) > 0 ? Number(cfg.minWordsPerSec) : 0;
+  const key = sha1Of(`v2|${speed}|${cfg.voice}|${cfg.language}|${style}|${text}${minWps ? `|wps${minWps}` : ''}`).slice(0, 16);
   const wav = path.join(voiceDir, `${key}.wav`);
   const metaFile = path.join(voiceDir, `${key}.json`);
   if (fs.existsSync(wav) && fs.existsSync(metaFile)) {
@@ -36312,9 +36314,36 @@ async function ensureViralTrailerVoiceLine(
     customStyleDescription: style,
   });
   const pcm = trimAndLevelTrailerVoice(applyMicroFade(extractPcmFromWav(result.buffer), 288));
-  const durSec = Number((pcm.length / 48000).toFixed(3));
+  let durSec = Number((pcm.length / 48000).toFixed(3));
   if (!(durSec > 0.3)) throw new Error('La voz devolvió una línea vacía.');
   fs.writeFileSync(wav, pcmToWav(pcm, 24000));
+  // The voice service does not follow a pace asked in words: a line slower than the minimum is sped up without
+  // changing its pitch (atempo, at most ×1.35)
+  const wordCount = text.split(/\s+/).filter(Boolean).length;
+  if (minWps > 0 && wordCount >= 3 && wordCount / durSec < minWps) {
+    const factor = Math.min(1.35, minWps / (wordCount / durSec));
+    if (factor > 1.03) {
+      const tmp = wav.replace(/\.wav$/, '.tempo.wav');
+      try {
+        execFileSync(
+          getFfmpegPath(),
+          ['-hide_banner', '-loglevel', 'error', '-y', '-i', wav, '-filter:a', `atempo=${factor.toFixed(3)}`, '-ar', '24000', '-ac', '1', '-c:a', 'pcm_s16le', tmp],
+          { timeout: 60000 }
+        );
+        const sped = extractPcmFromWav(fs.readFileSync(tmp));
+        if (sped.length > 4800) {
+          fs.writeFileSync(wav, pcmToWav(sped, 24000));
+          durSec = Number((sped.length / 48000).toFixed(3));
+        }
+      } catch (err: any) {
+        console.warn(`[Tráiler] No se pudo acelerar la voz (${err?.message || err}); queda como la dio el servicio.`);
+      } finally {
+        try {
+          fs.unlinkSync(tmp);
+        } catch {}
+      }
+    }
+  }
   const words = await alignViralTrailerLine(wav, text, durSec, cfg.language === 'en' ? 'en' : 'es');
   if (viralTrailerVoiceLineLooksWrong(text, durSec, words)) {
     console.warn(`[Tráiler] La voz repitió o alargó una línea (${durSec} s, intento ${attempt}): «${text.slice(0, 60)}…»`);
@@ -36539,7 +36568,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     voice: String(doc.selectedVoice || 'Charon'),
     language: trailerLang === 'en' ? 'en' : isDocEnglish(doc) ? 'es-la' : String(doc.selectedLanguage || 'es-la'),
     ...(template === 'pov'
-      ? { style: VIRAL_TRAILER_VOICE_STYLE_POV }
+      ? { style: VIRAL_TRAILER_VOICE_STYLE_POV, minWordsPerSec: 2.5 }
       : template === 'mystery'
         ? { style: VIRAL_TRAILER_VOICE_STYLE_MYSTERY, speed: 'medium' }
         : {}),
