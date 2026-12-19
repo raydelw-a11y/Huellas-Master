@@ -35648,31 +35648,42 @@ const VIRAL_TRAILER_OLD_SONGS = ['musica.mp3', 'musica.wav', 'musica.m4a'];
 /** What trailer 2's files carry in their names in the documentary's folder ('' for trailer 1). */
 const viralTrailerFileMark = (slot: ViralTrailerSlot): string => (slot === 1 ? '' : `${slot}_`);
 
-/** The trailer's song: in the documentary's 02_Audio, or (older trailers, or no folder) next to the work files. */
+/** Where the trailers' songs live (12/19/2026): 07_Viral_Clips/Canciones_Tráileres. Never in 02_Audio, where the Mac
+ *  would take a file not named «Canción_NN_…» for the documentary's voice; the ones left there before are still read. */
+const viralTrailerSongDir = (doc: any): string => {
+  const { clipsDir } = viralTrailerPlaces(doc);
+  return clipsDir ? path.join(clipsDir, 'Canciones_Tráileres') : '';
+};
+
+/** The trailer's song: in 07_Viral_Clips/Canciones_Tráileres (or, older trailers, in 02_Audio or next to the work files). */
 function findViralTrailerSong(doc: any, dir: string, slot: ViralTrailerSlot = 1): string {
   const { audioDir } = viralTrailerPlaces(doc);
   const re = viralTrailerSongRe(slot);
-  try {
-    if (audioDir && fs.existsSync(audioDir)) {
-      const hit = fs.readdirSync(audioDir).find((n) => re.test(n.normalize('NFC')));
-      if (hit && viralTrailerFileHere(path.join(audioDir, hit))) return path.join(audioDir, hit);
-    }
-  } catch {}
+  for (const where of [viralTrailerSongDir(doc), audioDir]) {
+    try {
+      if (where && fs.existsSync(where)) {
+        const hit = fs.readdirSync(where).find((n) => re.test(n.normalize('NFC')));
+        if (hit && viralTrailerFileHere(path.join(where, hit))) return path.join(where, hit);
+      }
+    } catch {}
+  }
   return VIRAL_TRAILER_OLD_SONGS.map((n) => path.join(dir, n)).find((f) => fs.existsSync(f)) || '';
 }
 
-/** Puts a song in its place (replacing the one before it). Returns the file. */
+/** Puts a song in its place (replacing the one before it, also an older one left in 02_Audio). Returns the file. */
 function storeViralTrailerSong(doc: any, dir: string, data: Buffer | string, ext: string, slot: ViralTrailerSlot = 1): string {
   const { audioDir, tag } = viralTrailerPlaces(doc);
+  const songDir = viralTrailerSongDir(doc);
   const re = viralTrailerSongRe(slot);
-  const target = audioDir ? path.join(audioDir, `Canción_Tráiler_${viralTrailerFileMark(slot)}${tag}.${ext}`) : path.join(dir, `musica.${ext}`);
+  const target = songDir ? path.join(songDir, `Canción_Tráiler_${viralTrailerFileMark(slot)}${tag}.${ext}`) : path.join(dir, `musica.${ext}`);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   const tmp = `${target}.nueva`;
   if (typeof data === 'string') fs.copyFileSync(data, tmp);
   else fs.writeFileSync(tmp, data);
   try {
-    if (audioDir) {
-      for (const n of fs.readdirSync(audioDir)) if (re.test(n.normalize('NFC'))) fs.unlinkSync(path.join(audioDir, n));
+    for (const where of [songDir, audioDir]) {
+      if (!where || !fs.existsSync(where)) continue;
+      for (const n of fs.readdirSync(where)) if (re.test(n.normalize('NFC')) && path.join(where, n) !== data) fs.unlinkSync(path.join(where, n));
     }
     for (const n of VIRAL_TRAILER_OLD_SONGS) if (fs.existsSync(path.join(dir, n)) && path.join(dir, n) !== data) fs.unlinkSync(path.join(dir, n));
   } catch {}
