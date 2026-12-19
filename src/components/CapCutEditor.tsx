@@ -1022,6 +1022,9 @@ const defaultSongFades = (trackIdx: number, trackCount: number) => ({
   fadeOutSec: trackIdx >= trackCount - 1 ? 0 : DEFAULT_SONG_FADE_SEC,
 });
 
+/** Picture kept after the narration's last word, before the Outro (user, 12/19/2026). */
+export const VOICE_TAIL_SEC = 2;
+
 // Canción 1 a 50% durante el Clip 1, con rampa suave hacia su volumen normal
 export const CLIP1_SONG_BOOST_PCT = 50;
 export const CLIP1_BOOST_RAMP_BEFORE_SEC = 1;
@@ -7386,6 +7389,27 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     });
   };
 
+  // The last clip with voice keeps at least VOICE_TAIL_SEC of picture after the narration's last word, before the
+  // Outro (user, 12/19/2026: the voice used to end right on the cut, or a few tenths into the Outro). Called right
+  // after the clips were fitted to the voice, so the last clip ends exactly on the last word: it gets the 2 s more.
+  // Its picture is stretched over the longer slot (preview and export alike). A clip cut by hand keeps its own cut.
+  const addVoiceTailToLastClip = (items: TimelineClipItem[]) => {
+    const last = items[items.length - 1];
+    if (!last) return;
+    const { standardClipSec: stdDur } = getStage1ClipDurations(activeDoc);
+    if (
+      last.partLabel ||
+      (Number(last.trimStart) || 0) > 0.05 ||
+      Math.abs((Number(last.speed) || 1) - 1) > 0.01 ||
+      isClipShortenedToItsCut(last, stdDur)
+    ) {
+      return;
+    }
+    const next = Number(((Number(last.duration) || stdDur) + VOICE_TAIL_SEC).toFixed(2));
+    last.duration = next;
+    last.originalSlotDuration = next;
+  };
+
   // The duration a hand-edited clip (trimmed, slowed or split) goes back to before the timeline is fitted to the
   // voice. Unedited clips go back to the standard slot first; these kept the value of the previous fit and were
   // fitted again from it, so they drifted a little every time the timeline was rebuilt (a clip made to cover its
@@ -7776,6 +7800,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           // length (another documentary's, or an audio still loading): the clips keep their own length
           if (postTargetSpan >= postClips.length * stdDur * 0.5) {
             scaleClipsToExactSpan(postClips, postTargetSpan, false);
+            addVoiceTailToLastClip(postClips);
           }
         }
       }
@@ -7863,6 +7888,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         // Same guard as in Opción B: never fit to a voice length that halves the clips
         if (exactNarratedSpanSec >= narratedClips.length * stdDur * 0.5) {
           scaleClipsToExactSpan(narratedClips, exactNarratedSpanSec, false);
+          addVoiceTailToLastClip(narratedClips);
         }
       }
     } else if (isFullScheduleReviewed && targetVoiceDur > 10 && cleanBody.length > firstNarratedIdx) {
