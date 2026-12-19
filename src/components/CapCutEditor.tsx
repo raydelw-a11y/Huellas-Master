@@ -2100,6 +2100,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   // Warning before exporting the documentary with captions, Intro or Outro on (user, 12/19/2026: the Video 35 went
   // out with its captions burned in after they were left on from a check; YouTube carries captions in several
   // languages). Answer: 'off' = turn them off (in the documentary too) and export; 'keep' = export as it is.
+  const exportExtrasAskOpenRef = useRef(false);
   const [exportExtrasAsk, setExportExtrasAsk] = useState<{
     captions: boolean;
     intro: boolean;
@@ -11655,6 +11656,15 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     return decoratePlaybackPreviewUrl(rewriteMediaBridgeUrl(clip.videoUrl), quality);
   };
 
+  // Another documentary while the export warning is open: that export is cancelled
+  useEffect(() => {
+    setExportExtrasAsk((cur) => {
+      if (cur) cur.resolve('cancel');
+      return null;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeDoc?.id]);
+
   // Another documentary or another quality: every clip tries its original again
   useEffect(() => {
     nativeFallbackIdsRef.current = new Set();
@@ -17798,47 +17808,6 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       alert(`${blockMsg}\n\n${missingForExport.map((m) => `• ${m}`).join('\n')}\n\nCompleta lo que falta y vuelve a exportar.`);
       return;
     }
-    // The documentary's 16:9 video with captions, Intro or Outro on: asked first (never for Viral Clips, trailers
-    // or the 9:16 version, where the captions are burned on purpose, nor for "solo audio")
-    let exportCaptionsOn = burnInCaptions;
-    let exportHiddenBrandRanges = payloadHiddenBrandRanges;
-    if (!stemOnly && payloadAspect === '16:9') {
-      const extrasOn = { captions: burnInCaptions, intro: showOfficialIntro, outro: showOfficialOutro };
-      if (extrasOn.captions || extrasOn.intro || extrasOn.outro) {
-        const answer = await new Promise<'off' | 'keep' | 'cancel'>((resolve) =>
-          setExportExtrasAsk({ ...extrasOn, resolve })
-        );
-        setExportExtrasAsk(null);
-        if (answer === 'cancel') {
-          setStatusMessage('Exportación cancelada: no se ha cambiado nada.');
-          return;
-        }
-        if (answer === 'off') {
-          // Off in the documentary too (one save, so the three keys never overwrite each other), and in this export
-          if (activeDoc) {
-            updateActiveDoc({
-              promptConfig: {
-                ...(activeDoc.promptConfig || {}),
-                ...(extrasOn.captions ? { CAPTIONS_ON_16X9: 'NO' } : {}),
-                ...(extrasOn.intro ? { [SHOW_INTRO_KEY]: false } : {}),
-                ...(extrasOn.outro ? { [SHOW_OUTRO_KEY]: false } : {}),
-              } as any,
-            });
-          }
-          exportCaptionsOn = false;
-          exportHiddenBrandRanges = hiddenBrandClipRanges(clipsWithTimelineBounds, true, true);
-          setStatusMessage(
-            `Apagado en este documental: ${[
-              extrasOn.captions ? 'subtítulos' : '',
-              extrasOn.intro ? 'Intro' : '',
-              extrasOn.outro ? 'Outro' : '',
-            ]
-              .filter(Boolean)
-              .join(', ')}. Exportando sin ellos.`
-          );
-        }
-      }
-    }
     // Ask once (needs a user gesture) for permission to show the "8K export stopped" browser notification.
     try {
       if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
@@ -17886,6 +17855,51 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       return;
     }
 
+    // The documentary's 16:9 video with captions, Intro or Outro on: asked first (never for Viral Clips, trailers
+    // or the 9:16 version, where the captions are burned on purpose, nor for "solo audio")
+    let exportCaptionsOn = burnInCaptions;
+    let exportHiddenBrandRanges = payloadHiddenBrandRanges;
+    if (!stemOnly && payloadAspect === '16:9') {
+      const extrasOn = { captions: burnInCaptions, intro: showOfficialIntro, outro: showOfficialOutro };
+      if (extrasOn.captions || extrasOn.intro || extrasOn.outro) {
+        // (a second press while the warning is open does nothing)
+        if (exportExtrasAskOpenRef.current) return;
+        exportExtrasAskOpenRef.current = true;
+        const answer = await new Promise<'off' | 'keep' | 'cancel'>((resolve) =>
+          setExportExtrasAsk({ ...extrasOn, resolve })
+        );
+        setExportExtrasAsk(null);
+        exportExtrasAskOpenRef.current = false;
+        if (answer === 'cancel') {
+          setStatusMessage('Exportación cancelada: no se ha cambiado nada.');
+          return;
+        }
+        if (answer === 'off') {
+          // Off in the documentary too (one save, so the three keys never overwrite each other), and in this export
+          if (activeDoc) {
+            updateActiveDoc({
+              promptConfig: {
+                ...(activeDoc.promptConfig || {}),
+                ...(extrasOn.captions ? { CAPTIONS_ON_16X9: 'NO' } : {}),
+                ...(extrasOn.intro ? { [SHOW_INTRO_KEY]: false } : {}),
+                ...(extrasOn.outro ? { [SHOW_OUTRO_KEY]: false } : {}),
+              } as any,
+            });
+          }
+          exportCaptionsOn = false;
+          exportHiddenBrandRanges = hiddenBrandClipRanges(clipsWithTimelineBounds, true, true);
+          setStatusMessage(
+            `Apagado en este documental: ${[
+              extrasOn.captions ? 'subtítulos' : '',
+              extrasOn.intro ? 'Intro' : '',
+              extrasOn.outro ? 'Outro' : '',
+            ]
+              .filter(Boolean)
+              .join(', ')}. Exportando sin ellos.`
+          );
+        }
+      }
+    }
     const preset = RESOLUTION_PRESETS[exportResolution];
     const width = aspectRatio === '16:9' ? preset.width16x9 : preset.width9x16;
     const height = aspectRatio === '16:9' ? preset.height16x9 : preset.height9x16;
@@ -19965,8 +19979,10 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               ]
                 .filter(Boolean)
                 .join(', ')
+                .replace(/, (Intro)$/, ' e $1')
                 .replace(/, ([^,]*)$/, ' y $1')}{' '}
-              {Number(exportExtrasAsk.captions) + Number(exportExtrasAsk.intro) + Number(exportExtrasAsk.outro) > 1
+              {exportExtrasAsk.captions ||
+              Number(exportExtrasAsk.intro) + Number(exportExtrasAsk.outro) > 1
                 ? 'están encendidos'
                 : 'está encendido'}
             </div>
