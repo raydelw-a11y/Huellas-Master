@@ -13852,6 +13852,8 @@ function resolveLocalFlowProjectFolder(
  * does not lower anything). For work nobody is waiting for, such as the editor's automatic 9:16 analysis.
  */
 let backgroundFfmpegLauncher = '';
+// Folders whose automatic 9:16 analysis is running now (one at a time per folder)
+const autoReframeRunningFolders = new Set<string>();
 function getBackgroundFfmpegPath(): string {
   const bin = getFfmpegPath();
   if (!bin || process.platform !== 'darwin' || !fs.existsSync('/usr/sbin/taskpolicy')) return bin;
@@ -14020,7 +14022,7 @@ app.post('/api/editor/auto-reframe-9x16', async (req, res) => {
 
         // The automatic run never brings a file down from iCloud (reading it would): it waits for the next time
         if (automatic) {
-          let onlyInIcloud = false;
+          let onlyInIcloud = true;
           try {
             onlyInIcloud = !(fs.statSync(info.filePath).blocks > 0);
           } catch {}
@@ -14056,14 +14058,30 @@ app.post('/api/editor/auto-reframe-9x16', async (req, res) => {
     };
     const saveCache = () => {
       try {
-        const tmp = `${cacheFilePath}.${process.pid}.tmp`;
+        const tmp = `${cacheFilePath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 7)}.tmp`;
         fs.writeFileSync(tmp, JSON.stringify(cachedMap, null, 2), 'utf8');
         fs.renameSync(tmp, cacheFilePath);
       } catch {}
     };
 
     const concurrency = automatic ? 1 : Math.min(4, Math.max(1, sortedNums.length));
-    await Promise.all(Array.from({ length: concurrency }, () => runWorker()));
+    // After a restart every open tab asks at once: one automatic run per folder; the others answer with what is kept
+    if (automatic && autoReframeRunningFolders.has(cacheFilePath)) {
+      for (const num of sortedNums) {
+        const fileName = clipFilesByNum.get(num)!.fileName;
+        const kept = cachedMap[`v8_${num}_${fileName}`] || cachedMap[`v7_${num}_${fileName}`] || cachedMap[`v6_${num}_${fileName}`];
+        if (kept) results.push(kept);
+      }
+      results.sort((a, b) => a.clipNumber - b.clipNumber);
+      res.json({ ok: true, totalAnalyzed: results.length, results, busy: true });
+      return;
+    }
+    if (automatic) autoReframeRunningFolders.add(cacheFilePath);
+    try {
+      await Promise.all(Array.from({ length: concurrency }, () => runWorker()));
+    } finally {
+      if (automatic) autoReframeRunningFolders.delete(cacheFilePath);
+    }
 
     results.sort((a, b) => a.clipNumber - b.clipNumber);
 
