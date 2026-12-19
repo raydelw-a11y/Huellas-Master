@@ -36651,24 +36651,7 @@ function normalizeViralTrailerRecipe(raw: any, hasClip: (n: number) => boolean, 
 function viralOnScreenNumbers(text: string, lang?: string): string {
   const raw = String(text ?? '');
   if (!/\d/.test(raw)) return raw;
-  const en = viralLangOf(lang) === 'en';
-  // In English, hundreds that are not round thousands go as hundreds (the user, 12/19/2026: «2500 SAILORS» →
-  // «TWENTY-FIVE HUNDRED SAILORS»), only before a word (a year alone, «SEVILLA · 1500», stays)
-  const tens = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
-  const ones = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
-  const upTo99 = (n: number) => (n < 20 ? ones[n] : tens[Math.floor(n / 10)] + (n % 10 ? `-${ones[n % 10]}` : ''));
-  const hundreds = en
-    ? raw.replace(/(^|[^\d.,])(\d{1,2}),?(\d)00(?=\s+[A-Za-zÀ-ÿ])/g, (m, pre, a, b) => {
-        const n = Number(`${a}${b}00`);
-        if (n < 1100 || n % 1000 === 0 || n > 9900) return m;
-        if (!/,/.test(m) && n >= 1000 && n <= 2100) {
-          // (a four-digit figure in that range may be a year: only as hundreds when no word says it is a date)
-          if (/\b(in|en|año|year|since|desde)\s*$/i.test(pre === '' ? '' : raw.slice(0, raw.indexOf(m) + pre.length))) return m;
-        }
-        return `${pre}${upTo99(Math.floor(n / 100))} hundred`;
-      })
-    : raw;
-  const out = spellOutCaptionTextNumbers(hundreds, en ? 'en' : 'es');
+  const out = spellOutCaptionTextNumbers(raw, viralLangOf(lang) === 'en' ? 'en' : 'es');
   return raw === raw.toUpperCase() ? out.toUpperCase() : out;
 }
 

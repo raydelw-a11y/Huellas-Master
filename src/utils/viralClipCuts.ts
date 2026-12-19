@@ -578,6 +578,21 @@ const EN_MONTH_WORD = /^(january|february|march|april|may|june|july|august|septe
  * date, ordinals, money ("$5", "40 cents", "1.500 pesetas") and percentages ("96 percent", "96%", "96 por ciento";
  * user, 12/18/2026) stay in digits (see spellOutEnglishNumbers and spellOutSpanishNumberWord).
  */
+/**
+ * English hundreds that are not round thousands, as they are said (the user, 12/19/2026: «2500 SAILORS» →
+ * «twenty-five hundred sailors»): 1,100 to 9,900 ending in 00. A four-digit year stays in digits (null).
+ */
+function englishHundreds(raw: string): string | null {
+  const m = String(raw || '').match(/^(\d{1,2}),?(\d)00([^\d]*)$/);
+  if (!m) return null;
+  const n = Number(`${m[1]}${m[2]}00`);
+  if (n < 1100 || n > 9900 || n % 1000 === 0) return null;
+  // (written without a comma between 1000 and 2099 it reads as a year: the year rule keeps it)
+  if (!/,/.test(raw) && n >= 1000 && n <= 2099) return null;
+  const head = spellOutEnglishNumbers(String(Math.floor(n / 100)));
+  return `${head} hundred${m[3]}`;
+}
+
 export function spellOutViralCaptionNumbers(
   words: ViralCutWord[],
   lang: string = 'en',
@@ -612,7 +627,7 @@ export function spellOutViralCaptionNumbers(
     // A figure that goes in words is written as the voice said it, when that is known ("twenty-five hundred");
     // one the rules keep in digits (a year, a date) stays so however it was read
     const round = captionRoundScale(raw, spanish);
-    const usual = round ?? (spanish ? spellOutSpanishNumberWord(raw, next, next2, prev) : spellOutEnglishNumbers(raw));
+    const usual = round ?? (spanish ? spellOutSpanishNumberWord(raw, next, next2, prev) : englishHundreds(raw) ?? spellOutEnglishNumbers(raw));
     const heard = !round && usual !== raw && heardAt ? heardAt(i) : null;
     const spelled = (heard ? heardNumberWords(heard, raw, spanish) : null) ?? usual;
     const parts = spelled.split(/\s+/).filter(Boolean);
