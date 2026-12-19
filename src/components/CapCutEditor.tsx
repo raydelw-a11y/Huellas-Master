@@ -5944,6 +5944,18 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     prerolled: boolean;
   }>({ key: '', armed: false, prerolled: false });
   const lastPrimaryDriftSeekMsRef = useRef<number>(0);
+  // Native quality (the original 4K files): the clips whose original was not ready in time play from their 720p
+  // copy for the rest of the session, so the picture never holds on the last frame waiting for them (12/19/2026,
+  // Video 35 on a busy Mac: the next clip reached its cut without a single frame loaded, up to 3 s). The export is
+  // always made from the originals.
+  const nativeFallbackIdsRef = useRef<Set<string>>(new Set());
+  const [, setNativeFallbackTick] = useState(0);
+  const activeStarvedSinceRef = useRef<{ id: string; at: number } | null>(null);
+  const useClipPreviewCopy = (clipId: string | undefined | null) => {
+    if (!clipId || nativeFallbackIdsRef.current.has(clipId)) return;
+    nativeFallbackIdsRef.current.add(clipId);
+    setNativeFallbackTick((n) => n + 1);
+  };
   const cinemaAmbienceActiveRef = useRef<boolean>(false);
   const lastAutoScrollMsRef = useRef<number>(0);
   const lastPersistedPlayheadMsRef = useRef<number>(0);
@@ -11601,6 +11613,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
 
   const getClipEffectiveVideoUrl = (
     clip?: {
+      id?: string;
       videoUrl?: string;
       opticalFlowUrl?: string;
       smoothSlowMo?: boolean;
@@ -11608,16 +11621,26 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     } | null
   ): string => {
     if (!clip?.videoUrl) return '';
+    // (native quality: a clip whose original did not load in time plays from its 720p copy)
+    const quality =
+      previewQuality === 'high' && clip.id && nativeFallbackIdsRef.current.has(clip.id) ? 'medium' : previewQuality;
     if (
       clip.opticalFlowUrl &&
       /_of[234]/.test(clip.opticalFlowUrl) &&
       clip.smoothSlowMo !== false &&
       Number(clip.speed ?? 1) < 0.99
     ) {
-      return decoratePlaybackPreviewUrl(rewriteMediaBridgeUrl(clip.opticalFlowUrl), previewQuality);
+      return decoratePlaybackPreviewUrl(rewriteMediaBridgeUrl(clip.opticalFlowUrl), quality);
     }
-    return decoratePlaybackPreviewUrl(rewriteMediaBridgeUrl(clip.videoUrl), previewQuality);
+    return decoratePlaybackPreviewUrl(rewriteMediaBridgeUrl(clip.videoUrl), quality);
   };
+
+  // Another documentary or another quality: every clip tries its original again
+  useEffect(() => {
+    nativeFallbackIdsRef.current = new Set();
+    activeStarvedSinceRef.current = null;
+    setNativeFallbackTick((n) => n + 1);
+  }, [activeDoc?.id, previewQuality]);
 
   // Loudness of each clip's own audio, measured once by the Mac and remembered there. The preview levels every
   // clip to the common foley loudness with it, exactly as the export does (see utils/audioMix).
@@ -14017,6 +14040,33 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           nextClipIdx >= 0 && nextClipIdx + 1 < currentBoundsClips.length
             ? currentBoundsClips[nextClipIdx + 1]
             : null;
+        // Native quality: the next clip's original still has no picture to play 1.5 s before its cut (after some
+        // seconds of loading) → it is taken from its 720p copy instead. The same for the clip playing now when its
+        // original stalls for more than 0.6 s.
+        if (previewQuality === 'high' && isPlayingRef.current) {
+          if (
+            standbyVid &&
+            standbyVid !== vid &&
+            nextClip?.videoUrl &&
+            nextClip.id &&
+            !isOfficialClipIdentity(nextClip) &&
+            curClip.end - next > 0 &&
+            curClip.end - next <= 1.5 &&
+            standbyVid.readyState < 3
+          ) {
+            useClipPreviewCopy(nextClip.id);
+          }
+          if (vid && activeDeckHoldsCurClip && curClip?.id && !isOfficialClipIdentity(curClip)) {
+            const starved = !vid.paused && vid.readyState < 3 && !vid.ended;
+            const since = activeStarvedSinceRef.current;
+            if (!starved) activeStarvedSinceRef.current = null;
+            else if (!since || since.id !== curClip.id) activeStarvedSinceRef.current = { id: curClip.id, at: nowMs };
+            else if (nowMs - since.at > 600 && curClip.end - next > 1.2) {
+              activeStarvedSinceRef.current = null;
+              useClipPreviewCopy(curClip.id);
+            }
+          }
+        }
         if (standbyVid && standbyVid !== vid && nextClip?.videoUrl) {
           const timeToCut = curClip.end - next;
           if (timeToCut > 0 && timeToCut <= 0.11) {
