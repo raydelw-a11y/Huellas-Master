@@ -397,6 +397,7 @@ function planMystery(recipe: TrailerRecipe, voice: TrailerVoiceLine[], extraBeat
   };
   // The opening: no boom, only the floor falling away under the first picture
   sfx.push({ kind: 'subdrop', t: 0.05, dur: 2.2, gain: 0.55 });
+  let lastBlockStart = 0;
   for (let i = 0; i < nBody; i++) {
     // The black card that opens this clue (the enigma has none: a trailer never opens on a still picture)
     const card = i > 0 ? (recipe.cards || []).find((c) => Number(c.afterLine) === i && String(c.text || '').trim()) : undefined;
@@ -408,6 +409,7 @@ function planMystery(recipe: TrailerRecipe, voice: TrailerVoiceLine[], extraBeat
       t = Number((t + dur).toFixed(6));
     }
     const blockStart = t;
+    if (i === nBody - 1) lastBlockStart = blockStart;
     const lead = i === 0 ? 0.7 : 0.45;
     const beats = Math.max(i === 0 ? 9 : 7, Math.ceil((lead + voice[i].durSec + 0.9) / beat - 1e-6)) + Math.max(0, Math.round(extraBeats[i] || 0));
     const clips = uniqueClips(lines[i].clips, used);
@@ -423,17 +425,29 @@ function planMystery(recipe: TrailerRecipe, voice: TrailerVoiceLine[], extraBeat
       t = Number((t + durSec).toFixed(6));
     });
     voiceAt.push({ line: i, startSec: blockStart + lead, durSec: voice[i].durSec });
-    // The heartbeat: from the first clue, every two beats, then every beat in the last clue; louder clue by clue
-    if (i > 0) {
-      const every = i === nBody - 1 ? 1 : 2;
-      // (louder since 12/19/2026, the user: the heartbeat before the black screen near the end was hardly heard; the
-      // last clue's, right before that silence, the loudest)
-      // (12/20/2026: louder from the first clue and rendered on its own buffer so the question's boom never pulls it down)
-      const g = i === nBody - 1 ? 1.05 : 0.56 + 0.34 * ((i - 1) / Math.max(1, nBody - 3));
-      // (12/20/2026, still too quiet: the heartbeat goes in the accents stem, which does not give way under the voice)
-      for (let b = 0; b * beat < t - blockStart - 0.2; b += every) sfx.push({ kind: 'pulse', t: blockStart + b * beat, gain: g, accent: true });
-    }
     sections.push({ startSec: blockStart, endSec: t, level: i < nBody / 2 ? 1 : 2 });
+  }
+  // Heartbeat (12/20/2026): starts at 0:00 (every two beats, then every beat in the last clue) and rises smoothly
+  // in dB beat by beat until reaching its peak right before the silent black screen
+  {
+    const silenceStart = t;
+    const lastBeat = Math.round(lastBlockStart / beat);
+    const pulseTimes: number[] = [];
+    for (let b = 0; b < lastBeat; b += 2) {
+      const pt = b * beat;
+      if (pt < silenceStart - 0.2) pulseTimes.push(pt);
+    }
+    for (let b = lastBeat; b * beat < silenceStart - 0.2; b += 1) {
+      pulseTimes.push(b * beat);
+    }
+    const lastPulseT = pulseTimes.length ? pulseTimes[pulseTimes.length - 1] : 1;
+    const gStart = 0.34;
+    const gEnd = 1.05;
+    for (const pt of pulseTimes) {
+      const u = lastPulseT > 0 ? Math.max(0, Math.min(1, pt / lastPulseT)) : 1;
+      const g = Number((gStart * Math.pow(gEnd / gStart, u)).toFixed(4));
+      sfx.push({ kind: 'pulse', t: Number(pt.toFixed(6)), gain: g, accent: true });
+    }
   }
   // One second of total silence on black, then the question lands with a boom on its first word
   {
