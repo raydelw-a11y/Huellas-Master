@@ -2538,10 +2538,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     const paceTempo = planPaceEvening(
       takes.map((t) => ({ take: t.take, at: t.t0 + t.pcm.length / SR / 2, chars: t.chars, voicedSec: voicedSeconds(t.pcm, SR) }))
     );
-    const plan = planVoicePlacement(
-      takes.map((t, i) => ({ start: t.seg.start, dur: t.pcm.length / SR / paceTempo[i] })),
-      { endSec }
-    );
+    const placeSegs = takes.map((t, i) => ({ start: t.seg.start, dur: t.pcm.length / SR / paceTempo[i] }));
+    let plan = planVoicePlacement(placeSegs, { endSec });
     // Once per run: a paragraph whose sentences, even 15% faster and pushing one another inside it, still reach the
     // next paragraph more than 2 s late (or leave any sentence more than 5 s late) is shortened; the .srt follows
     // the new text, and the voice is made again (only the recordings whose text changed are asked again).
@@ -2605,6 +2603,17 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       if (over.length > 0 && (await shortenOverflowing(doc, lang, over, job)) > 0) {
         await runSrt(doc, lang, { status: 'running', step: '', done: 0, total: 0, error: '', startedAt: Date.now() } as LangJob);
         return runVoice(doc, lang, job, 1);
+      }
+    }
+    // A voice that, once shortened, still runs past the end of the video plays the sentences that do not fit
+    // faster, step by step up to 30%, until it ends with the video (12/19/2026: the Arabic of the Video 35 ran 84 s
+    // long at 15% and YouTube refused the track; the user asked to speed the voice up a little)
+    if (videoSec > 0) {
+      const overEnd = () => plan[plan.length - 1].at + plan[plan.length - 1].outDur - videoSec;
+      for (const maxTempo of [1.2, 1.25, 1.3]) {
+        if (overEnd() <= 0.5) break;
+        plan = planVoicePlacement(placeSegs, { endSec, maxTempo });
+        console.log(`[LangVersions] ${lang.code}: la voz no cabía en el video; frases hasta ×${maxTempo} (sobran ${Math.max(0, overEnd()).toFixed(1)} s).`);
       }
     }
     const lastEnd = plan[plan.length - 1].at + plan[plan.length - 1].outDur;
