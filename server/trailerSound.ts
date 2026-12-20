@@ -445,9 +445,10 @@ function addPulse(out: Stereo, t: number, gain: number) {
       if (i >= out[0].length) break;
       const tt = n / TRAILER_SR;
       phase += (46 + 22 * Math.exp(-tt / 0.03)) / TRAILER_SR;
-      knockPhase += (90 + 50 * Math.exp(-tt / 0.012)) / TRAILER_SR;
+      // (12/20/2026: a louder, higher knock, the part a phone speaker plays; the 46 Hz body is only felt)
+      knockPhase += (120 + 70 * Math.exp(-tt / 0.012)) / TRAILER_SR;
       const env = (1 - Math.exp(-tt / 0.004)) * Math.exp(-tt / 0.09);
-      const v = Math.tanh(1.8 * (0.85 * Math.sin(2 * Math.PI * phase) + 0.35 * Math.sin(2 * Math.PI * knockPhase) * Math.exp(-tt / 0.04)) * env) * 0.7;
+      const v = Math.tanh(1.8 * (0.85 * Math.sin(2 * Math.PI * phase) + 0.75 * Math.sin(2 * Math.PI * knockPhase) * Math.exp(-tt / 0.05)) * env) * 0.7;
       out[0][i] += gain * b.a * v;
       out[1][i] += gain * b.a * v;
     }
