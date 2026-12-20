@@ -210,6 +210,7 @@ async function main() {
     return finish(3);
   }
   const incoming = new Set(head === target ? [] : zList(gitRaw('diff', '--name-only', '-z', head, target)));
+  let untrackedToMove = [];
   // the fast-forward's files; after a reset (HEAD already is origin/main) the two documentaries.json and the stale
   // copies of committed files. Data the app writes on this Mac and the fast-forward does not touch is left as it is.
   const modified = [...new Set(entries.map((e) => e.p))];
@@ -224,11 +225,19 @@ async function main() {
   if (head !== target) {
     const added = new Set(zList(gitRaw('diff', '--name-only', '-z', '--diff-filter=A', head, target)));
     const untracked = zList(gitRaw('ls-files', '--others', '-z')).filter((p) => added.has(p));
-    if (untracked.length) {
-      say('hay archivos sin seguimiento que origin/main trae como nuevos: no se toca nada');
-      untracked.slice(0, 20).forEach((p) => say(`  ${p}`));
+    // 12/20/2026: the server writes a public copy (docs/data/viral_clips_*.json) before pushing it, so a new one is
+    // untracked here until the fast-forward brings the same bytes: that one is set aside (a copy is kept) and the
+    // fast-forward writes it again. Untracked files with other bytes are local work: they stop it (or are kept and set
+    // aside with --backup-unknown).
+    const same = untracked.filter((p) => diskBlob(p) === blobAt(target, p));
+    const other = untracked.filter((p) => !same.includes(p));
+    if (other.length && !BACKUP_UNKNOWN) {
+      say('hay archivos sin seguimiento que origin/main trae como nuevos, con otro contenido: no se toca nada');
+      other.slice(0, 20).forEach((p) => say(`  ${p}`));
+      say('revísalos o repite con --backup-unknown (guarda una copia en foreign/ antes)');
       return finish(3);
     }
+    untrackedToMove = untracked.map((p) => ({ p, same: same.includes(p) }));
   }
   if (head === target && !blocking.length) {
     say(`ya está al día (${head.slice(0, 9)})${leftAlone.length ? `; ${leftAlone.length} archivo(s) de datos propios de esta Mac, sin tocar` : ''}`);
@@ -254,6 +263,7 @@ async function main() {
     say('no se toca nada: revisa esos archivos o repite con --backup-unknown (guarda una copia en foreign/ antes)');
     return finish(3);
   }
+  untrackedToMove.forEach((x) => say(`  ${x.p}: sin seguimiento, ${x.same ? 'igual que el que trae origin (se aparta y el avance lo vuelve a escribir)' : 'con otro contenido (se guarda en foreign/ y se aparta)'}`));
   if (DRY) {
     say(head === target ? 'se pondrían al día esos archivos' : `se avanzaría a ${target.slice(0, 9)}`);
     return finish(0);
@@ -316,6 +326,18 @@ async function main() {
   const toHead = all.filter((x) => !blobAt(target, x.p) && blobAt(head, x.p)).map((x) => x.p);
   if (toTarget.length) git('checkout', target, '--', ...toTarget);
   if (toHead.length) git('checkout', head, '--', ...toHead);
+  if (untrackedToMove.length) {
+    fs.mkdirSync(FOREIGN, { recursive: true });
+    const dir = fs.mkdtempSync(path.join(FOREIGN, `update-main-sin-seguimiento-${Date.now()}-`));
+    for (const x of untrackedToMove) {
+      const src = path.join(ROOT, x.p);
+      const dst = path.join(dir, x.p);
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      fs.copyFileSync(src, dst, fs.constants.COPYFILE_EXCL);
+      fs.unlinkSync(src);
+    }
+    say(`  ${untrackedToMove.length} archivo(s) sin seguimiento apartados (copia en ${dir})`);
+  }
   if (head !== target) {
     const m = gitRun('merge', '--ff-only', '--quiet', target);
     if (m.status !== 0) {
