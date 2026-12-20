@@ -8651,6 +8651,54 @@ async function huellasFailRemoteOrderOfClosedTab(closedTabId) {
   huellasDebugLog('bg:order-tab-closed-reported', { tabId: closedTabId, commandId: info.commandId, stage: stageNumber });
 }
 
+// A Gemini tab that stopped running its script in the middle of a server order (frozen behind another session's tab
+// from 9:29 PM on 12/19/2026, or one that never took the order): no message at all from the tab — not even its
+// keep-alive, every 15 s (once a minute at worst in a hidden tab) — for 150 s. The order is answered at once as failed,
+// so the server moves on instead of waiting out its 300 s.
+const huellasTabLastMsgAt = new Map();
+const huellasBgStartedAt = Date.now();
+const HUELLAS_SILENT_ORDER_TAB_MS = 150000;
+chrome.runtime.onMessage.addListener((_m, sender) => {
+  if (sender && sender.tab && sender.tab.id) huellasTabLastMsgAt.set(sender.tab.id, Date.now());
+  return false;
+});
+async function huellasCheckSilentOrderTabs() {
+  let keys = [];
+  try {
+    keys = chrome.storage.local.getKeys
+      ? await chrome.storage.local.getKeys()
+      : Object.keys((await chrome.storage.local.get(null)) || {});
+  } catch {}
+  keys = keys.filter((k) => String(k).startsWith('huellasRemoteStage_'));
+  if (!keys.length) return;
+  const marks = (await chrome.storage.local.get(keys).catch(() => null)) || {};
+  const now = Date.now();
+  for (const key of keys) {
+    const info = marks[key];
+    const stageNumber = Number((info && info.stageNumber) || 0);
+    if (!info || !info.commandId || (stageNumber !== 980 && stageNumber !== 970)) continue;
+    const tabId = Number(key.slice('huellasRemoteStage_'.length));
+    // (a background just restarted has heard nothing yet: it counts from its own start)
+    const last = Math.max(Number(info.startedAt) || 0, huellasTabLastMsgAt.get(tabId) || 0, huellasBgStartedAt);
+    if (!tabId || now - last < HUELLAS_SILENT_ORDER_TAB_MS) continue;
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    const silentS = Math.round((now - last) / 1000);
+    const outcome = await forwardRemoteStageResultIfAny(
+      {
+        stageNumber,
+        text: '',
+        failed: true,
+        error: `La pestaña de Gemini no dio señales en ${silentS} s (congelada u oculta): la orden no se envió o no se leyó.`,
+      },
+      { tab: { id: tabId, url: (tab && tab.url) || '' } }
+    ).catch(() => null);
+    huellasDebugLog('bg:order-tab-silent', { tabId, commandId: info.commandId, stage: stageNumber, silentS, active: tab ? Boolean(tab.active) : null, saved: Boolean(outcome && outcome.saved) });
+  }
+}
+setInterval(() => {
+  void huellasCheckSilentOrderTabs().catch(() => {});
+}, 30000);
+
 async function runPendingGeminiCommandOrder(cmd) {
   if (!cmd || !cmd.action) return;
   // Rescue of a language thumbnail (12/14/2026): Gemini made the picture but its capture never reached the app
