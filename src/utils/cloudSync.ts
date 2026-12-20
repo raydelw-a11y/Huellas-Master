@@ -3056,11 +3056,51 @@ export function pickVideoAnalysisSections(
         if (!wanted.includes(st.n)) return;
         parts.push(body.slice(st.at, i + 1 < starts.length ? starts[i + 1].at : body.length).trim());
       });
-      picked = parts.join('\n');
+      const joined = parts.join('\n');
+      if (joined.length <= maxPerVideo || parts.length <= 1) {
+        picked = joined.slice(0, maxPerVideo);
+      } else {
+        // Fair per-section budget (water-filling) so verbose early sections (e.g. 2) never wipe out tail sections (5, 6, 7)
+        const usable = Math.max(parts.length * 80, maxPerVideo - Math.max(0, parts.length - 1));
+        const caps = new Array<number>(parts.length).fill(0);
+        let remaining = usable;
+        const pending = new Set<number>(parts.map((_, idx) => idx));
+        while (pending.size > 0) {
+          const share = Math.floor(remaining / pending.size);
+          let anyFit = false;
+          for (const idx of Array.from(pending)) {
+            if (parts[idx].length <= share) {
+              caps[idx] = parts[idx].length;
+              remaining -= parts[idx].length;
+              pending.delete(idx);
+              anyFit = true;
+            }
+          }
+          if (!anyFit) {
+            let extra = remaining - share * pending.size;
+            for (const idx of pending) {
+              caps[idx] = share + (extra > 0 ? 1 : 0);
+              if (extra > 0) extra--;
+            }
+            break;
+          }
+        }
+        picked = parts
+          .map((p, idx) => {
+            const cap = caps[idx];
+            if (p.length <= cap) return p;
+            const cut = p.slice(0, Math.max(1, cap - 1));
+            const nl = cut.lastIndexOf('\n');
+            const trimmed = nl > cap * 0.65 ? cut.slice(0, nl) : cut.replace(/\s+\S*$/, '');
+            return `${(trimmed || cut).trimEnd()}…`;
+          })
+          .join('\n')
+          .slice(0, maxPerVideo);
+      }
     } else {
-      picked = body.trim();
+      picked = body.trim().slice(0, maxPerVideo);
     }
-    if (picked) out.push(`${header}\n${picked.slice(0, maxPerVideo)}`);
+    if (picked) out.push(`${header}\n${picked}`);
   }
   return out.join('\n\n').slice(0, maxTotal);
 }
@@ -3486,7 +3526,8 @@ ${paso1Mode === 'IDEAS' ? ideasSpec : `${proposalsSpec}\n\n${section1}`}`;
     const paso2VideosBlock = videoAnalysesBlockFor(
       [1, 2, 3, 5, 6],
       'THEIR FACTS, SOURCES, DOUBTFUL CLAIMS AND GAPS',
-      'The facts of the videos about our subject are claims to verify, never sources: cross-check every one against primary sources, correct their errors (section 4 of the dossier) and cover what they leave out. Ignore the videos about other subjects.'
+      'The facts of the videos about our subject are claims to verify, never sources: cross-check every one against primary sources, correct their errors (section 4 of the dossier) and cover what they leave out. Ignore the videos about other subjects.',
+      16000
     );
     const hasAudienceMaterial = Boolean(selectedAudienceQuestions || youtubeCommentsResearchBlock);
 
