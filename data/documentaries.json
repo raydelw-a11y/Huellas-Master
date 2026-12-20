@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-09T02:18:02.450Z",
-    "updatedAt": "2026-12-20T17:43:50.616Z",
+    "updatedAt": "2026-12-20T17:45:04.754Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -9499,7 +9499,7 @@
       }
     ],
     "thumbnailPsychVariant": "A",
-    "rev": 1797787201519
+    "rev": 1797787201520
   },
   {
     "id": "doc-1797317860301-2lxy",
