@@ -1737,7 +1737,9 @@
       const probe = String(t || '').replace(/\s+/g, ' ').trim();
       if (probe.length >= 160) return false;
       if (
-        /^(?:gemini said\s*)?(?:an error occurred|something went wrong|se ha producido un error|se produjo un error|ha ocurrido un error|ocurri[oó] un error|algo sali[oó] mal)\b/i.test(
+        // «You stopped this response» is a cut answer, not an answer: Video 36's Stage 1 Step 1 ended in it with the
+        // Mac under memory pressure (12/19/2026) and nothing marked it as a failure
+        /^(?:gemini said\s*)?(?:you stopped this response|(?:has )?detuviste esta respuesta|has detenido esta respuesta|an error occurred|something went wrong|se ha producido un error|se produjo un error|ha ocurrido un error|ocurri[oó] un error|algo sali[oó] mal)\b/i.test(
           probe
         ) ||
         // Gemini's other short failure replies (Etapa 12's design order got both on 12/15/2026 and they were
@@ -2536,13 +2538,13 @@
             const canRetryThisOrder = Boolean(
               meta && meta.originalOrder && (Number(meta.originalOrder.__phantomRetries) || 0) < 2
             );
-            // Neon failed three times: one last try on Helium, the second option (user request 12/15/2026; Helium
-            // in place of Hydrogen since 12/18/2026), before giving up. An order already on the second model (or
-            // one that tried Hydrogen before the extension was updated) is not sent again.
+            // Neon failed once: last try on Helium, the second option (user request 12/15/2026; Helium in place of
+            // Hydrogen since 12/18/2026; after ONE Neon failure instead of three since 12/19/2026, user request),
+            // before giving up. An order already on the second model (or one that tried Hydrogen before the
+            // extension was updated) is not sent again.
             const canTrySecondModel = Boolean(
               meta &&
                 meta.originalOrder &&
-                !canRetryThisOrder &&
                 (looksLikeGeminiFailure || looksLikeGeminiRefusal) &&
                 !/^(?:HELIUM|HYDROGEN)$/.test(String(meta.originalOrder.preferredModel || '').toUpperCase()) &&
                 !meta.originalOrder.__heliumTried &&
@@ -2550,13 +2552,14 @@
             );
             if (canTrySecondModel) {
               isBusyWithOrder = false;
-              const heliumOrder = { ...meta.originalOrder, preferredModel: 'HELIUM', __heliumTried: true };
+              // __phantomRetries at the limit: Helium is the last try, it is not resent if it fails too
+              const heliumOrder = { ...meta.originalOrder, preferredModel: 'HELIUM', __heliumTried: true, __phantomRetries: 2 };
               try {
                 chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:helium-retry', data: { stage: meta.stageNumber, failure: looksLikeGeminiFailure, text: String(looksLikeGeminiFailure ? failureProbe : resolvedText).slice(0, 120) } }).catch(() => {});
               } catch {}
               reportStatus(
                 'WORKING',
-                '🔁 Gemini (Neon) falló tres veces; último intento con el modelo Helium...',
+                '🔁 Gemini (Neon) falló; último intento con el modelo Helium...',
                 { stageNumber: meta.stageNumber }
               );
               chrome.runtime
@@ -2578,7 +2581,7 @@
               } catch {}
               reportStatus(
                 'ERROR',
-                `⛔ Gemini dio error al generar la respuesta («${failureProbe.slice(0, 60)}»), también al reenviar la orden y con Helium. No se guardó nada; vuelve a enviarla más tarde.`,
+                `⛔ Gemini dio error al generar la respuesta («${failureProbe.slice(0, 60)}»), también con Helium. No se guardó nada; vuelve a enviarla más tarde.`,
                 meta
               );
               processNextQueuedPrompt();
