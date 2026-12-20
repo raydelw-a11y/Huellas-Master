@@ -531,6 +531,14 @@ export function thumbnailMarksStampedKey(orientation: 'vertical' | 'horizontal')
   return orientation === 'vertical' ? 'THUMBNAIL_MARKS_STAMPED_9X16' : 'THUMBNAIL_MARKS_STAMPED_16X9';
 }
 
+/** The official thumbnail of that orientation was saved without the logo and the badge. */
+export function isOfficialThumbnailMarksOff(
+  doc: { promptConfig?: Record<string, any> | null } | null | undefined,
+  orientation: 'vertical' | 'horizontal'
+): boolean {
+  return String(doc?.promptConfig?.[thumbnailMarksStampedKey(orientation)] || '').trim().toUpperCase() === 'OFF';
+}
+
 export interface ThumbnailAbTestPair {
   option: ThumbnailOptionId;
   title: string;

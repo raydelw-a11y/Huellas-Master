@@ -117,6 +117,7 @@ import {
   normalizeThumbnailOptionId,
   THUMBNAIL_BRAND_MARKS_KEY,
   isThumbnailBrandMarksOn,
+  thumbnailMarksStampedKey,
   BrollCameraMotion,
   isClipDiscardOverridden,
   getEffectiveClipDiscardedFileName,
@@ -340,7 +341,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '10:03 AM - 12/20/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '10:27 AM - 12/20/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -17130,6 +17131,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       promptConfig: {
         ...(curDoc.promptConfig || {}),
         THUMBNAIL_PREVIEWS_MAP_JSON: JSON.stringify(nextPreviewMap),
+        // Whether the official file carries the logo and the badge (Etapa 11 copies its corners only then)
+        [thumbnailMarksStampedKey(orientation)]: isThumbnailBrandMarksOn(curDoc) ? 'ON' : 'OFF',
       },
     });
     // One file per orientation
@@ -24434,6 +24437,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           thumbnailHorizontalImageUrl: syncSafeUrl,
                           thumbnailImageUrl: syncSafeUrl || activeDoc.thumbnailImageUrl,
                           thumbnailReady: true,
+                          // A file of our own: whether it has the logo is unknown, Etapa 11 goes back to copying corners
+                          promptConfig: { ...(activeDoc.promptConfig || {}), [thumbnailMarksStampedKey('horizontal')]: '' },
                         });
                         await handleSaveAnyFileToChosenFolder(
                           'Miniatura_Horizontal_16x9.png',
@@ -24446,6 +24451,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           thumbnailVerticalImageUrl: syncSafeUrl,
                           thumbnailImageUrl: effectiveHorizontalThumb || syncSafeUrl || activeDoc.thumbnailImageUrl,
                           thumbnailReady: true,
+                          promptConfig: { ...(activeDoc.promptConfig || {}), [thumbnailMarksStampedKey('vertical')]: '' },
                         });
                         await handleSaveAnyFileToChosenFolder(
                           'Miniatura_Vertical_9x16.png',
@@ -24460,7 +24466,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                       <div className="bg-[#14120f] border border-slate-800 rounded-2xl p-6 flex flex-col justify-between gap-4">
                         {/* Logo switch (per documentary, off by default since 12/20/2026): channel logo + 8K/HD badge */}
                         <label
-                          className="flex items-start gap-2 rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 cursor-pointer"
+                          className={`flex items-start gap-2 rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 ${
+                            thumbsLocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+                          }`}
                           title="Solo cambia las miniaturas nuevas: las ya guardadas se quedan como están"
                         >
                           <input
@@ -24483,8 +24491,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           <span className="text-[11px] leading-snug">
                             <strong className="text-amber-200">Logos en la miniatura</strong>{' '}
                             <span className="text-slate-400">
-                              (logo del canal arriba a la izquierda + sello {currentOrientation === 'VERTICAL_9X16' ? 'HD' : '8K'} arriba a la
-                              derecha).{' '}
+                              (logo del canal arriba a la izquierda + sello 8K en 16:9 / HD en 9:16 arriba a la derecha).{' '}
                               {isThumbnailBrandMarksOn(activeDoc)
                                 ? 'Encendido: Gemini deja libres las dos esquinas de arriba y la app pone ahí los logos.'
                                 : 'Apagado: la miniatura va sin logos y Gemini usa toda la imagen.'}{' '}

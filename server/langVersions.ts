@@ -2,7 +2,7 @@ import { CHANNEL_SLOGAN, PRIMARY_LANGUAGE_PROMPT_NAME, docPrimaryLanguage, usesN
 import { MEMBER_JOIN_URL, stripMemberFooter, withMemberFooter } from '../src/utils/memberFooter';
 import { properNamesRule, spellOutEnglishNumbers } from '../src/utils/translationRules';
 import { spellOutCaptionTextNumbers } from '../src/utils/viralClipCuts';
-import { isThumbnailBrandMarksOn, thumbnailMarksStampedKey } from '../src/types';
+import { isOfficialThumbnailMarksOff } from '../src/types';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -2997,7 +2997,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
   // The official thumbnail was saved without the logo and the badge (Etapa 3 logo switch off): no corner is copied
   // and Gemini is not told about marks. Thumbnails saved before the switch have no key and keep the old behaviour.
   const officialHasNoMarks = (doc: any, orientation: 'horizontal' | 'vertical'): boolean =>
-    String(doc?.promptConfig?.[thumbnailMarksStampedKey(orientation)] || '').toUpperCase() === 'OFF';
+    isOfficialThumbnailMarksOff(doc, orientation);
 
   const runThumbnail = async (doc: any, lang: LangVersionDef, orientation: 'horizontal' | 'vertical', job: LangJob) => {
     const root = docRoot(doc);
@@ -3172,7 +3172,12 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         );
         if (!stamped) return fail('La miniatura llegó, pero no se le pudieron poner el logo y el sello de la miniatura oficial.');
       } else {
-        stamped = await deps.stampThumbnail(raw, parsed.orientation, isThumbnailBrandMarksOn(doc));
+        // Same marks as the Spanish thumbnail was saved with (documentaries from before the switch: with them)
+        stamped = await deps.stampThumbnail(
+          raw,
+          parsed.orientation,
+          !(doc?.langThumbNoCorners === true || officialHasNoMarks(doc, parsed.orientation))
+        );
         // The stamping returns the same buffer when it could not finish: nothing is saved then
         if (stamped === raw) return fail('La miniatura llegó, pero no se le pudieron poner el logo y el sello.');
       }

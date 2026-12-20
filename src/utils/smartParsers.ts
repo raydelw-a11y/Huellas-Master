@@ -7811,13 +7811,14 @@ export function cleanAndNormalizeStage5ThumbnailPrompt(
     ' '
   );
   // The same request written as a clause inside the prompt (", the top-right corner left completely clean and empty
-  // with no text, no badge and no logo in that corner"): only removed when the marks are off, it is harmless otherwise
-  if (!brandMarks) {
-    pr = pr.replace(
-      /,?\s*the\s+top[- ](?:right|left)\s+corner\s+(?:is\s+)?left\s+completely\s+clean\s+and\s+empty\s*,?\s*with\s+no\s+text\s*,\s*no\s+(?:badge|emblem)\s+and\s+no\s+logo\s+in\s+that\s+corner/gi,
-      ''
-    );
-  }
+  // with no text, no badge and no logo in that corner"): always removed, the sentences below say it once when the
+  // marks are on
+  pr = pr.replace(
+    /,?\s*the\s+top[- ](?:right|left)\s+corner\s+(?:is\s+)?left\s+completely\s+clean\s+and\s+empty\s*,?\s*with\s+no\s+text\s*,\s*no\s+(?:badge|emblem)\s+and\s+no\s+logo\s+in\s+that\s+corner/gi,
+    ''
+  );
+  // The "no marks" sentence (logo switch off) is added again below exactly once
+  pr = pr.replace(/\s*No\s+logo,\s+emblem,\s+badge\s+or\s+watermark\s+anywhere\s+on\s+the\s+image\.?/gi, ' ');
   // The model sentence is added again below exactly once
   pr = pr.replace(/\s*(?:Generate|Create|Use)\s+(?:this\s+image\s+)?(?:with\s+)?(?:the\s+)?Nano\s+Banana\s+[\d.]+(?:\s+image\s+model)?\s*\.?/gi, ' ');
 
@@ -7885,7 +7886,7 @@ export function cleanAndNormalizeStage5ThumbnailPrompt(
     THUMBNAIL_IMAGE_MODEL_SENTENCE,
     overlaySentence,
     brandMarks ? rightLogoSentence : '',
-    brandMarks ? leftLogoSentence : '',
+    brandMarks ? leftLogoSentence : 'No logo, emblem, badge or watermark anywhere on the image.',
     closingSentence,
   ]
     .filter(Boolean)

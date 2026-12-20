@@ -3930,7 +3930,7 @@ Then apply the 5 CTR neuropsychology laws:
 3. CURIOSITY GAP: Each of the 6 options must depict a distinct concrete physical scene, period prop, and historical setting from THIS documentary (FORBIDDEN to write vague phrases like "shadowy betrayal" or "enigmatic forbidden historical detail"). The image raises the question; the on-screen hook (when there is one) sharpens it; neither reveals the answer.
 4. COLOR PSYCHOLOGY & HIGH CONTRAST: Dramatic but NATURAL chiaroscuro: a warm key light that really exists in the scene (fire, oil lamp, candle, a window, low sun) on the focal subject against deep real shadows, adapted to the real light of the story's setting. FORBIDDEN: neon, glowing, teal-and-orange or video-game color grading, and light with no source in the scene.
 5. UNBREAKABLE TECHNICAL RULES INSIDE EVERY "PROMPT:" (SINGLE LINE, 100% PURE ENGLISH — ZERO SPANISH PROSE):
-   - 100% ENGLISH LANGUAGE: Inside "PROMPT:" it is STRICTLY FORBIDDEN to write Spanish prose or copy Spanish topic labels; the ONLY Spanish words allowed inside "PROMPT:" are the quoted on-screen text overlay and the brand logo sub-text "Huellas de la Humanidad".
+   - 100% ENGLISH LANGUAGE: Inside "PROMPT:" it is STRICTLY FORBIDDEN to write Spanish prose or copy Spanish topic labels; the ONLY Spanish words allowed inside "PROMPT:" are the quoted on-screen text overlay${isThumbnailBrandMarksOn(doc) ? ' and the brand logo sub-text "Huellas de la Humanidad"' : ''}.
    - Start literally with: "Thumbnail: Create an image in ${aspectPhrase} "
    - ${
      hasUserOverlay
