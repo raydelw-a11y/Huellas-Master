@@ -14654,8 +14654,9 @@ let activePreviewProxyWorkers = 0;
 const activePreviewProxyProcs = new Set<ChildProcess>();
 /** Paused by hand through the API (POST /api/flow/preview-proxy-queue) until resumed or the server restarts */
 let previewProxyQueuePausedByHand = false;
-/** Above this load (1-minute average) no new copy starts: the Mac is busy with something heavier */
-const PREVIEW_PROXY_MAX_LOAD = 16;
+/** Above this load (1-minute average) no new copy starts: the Mac is busy with something heavier (32 = the limit for
+ * starting heavy work on this Mac since 12/20/2026, ~/.claude/CLAUDE.md §7) */
+const PREVIEW_PROXY_MAX_LOAD = 32;
 let previewProxyResumeTimer: NodeJS.Timeout | null = null;
 
 /**
