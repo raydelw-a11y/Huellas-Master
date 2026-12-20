@@ -3099,10 +3099,36 @@ async function huellasShouldRaiseOrderWindow(tab, fromWindowId) {
     return false;
   }
 }
+// A tab of another session in the order tab's window (a tab group: Claude in Chrome, e.g. YouTube Studio) takes
+// the front back within a second, and the order tab stays hidden and frozen: from 9:29 PM on 12/19/2026 no order of
+// Etapa 11 even went out (48 pieces, 300 s timeouts on Neon and Helium). Such an order tab gets a window of its own,
+// same place and size, without taking the focus.
+async function huellasGiveOrderTabOwnWindow(tab) {
+  try {
+    const others = await chrome.tabs.query({ windowId: tab.windowId });
+    const foreign = others.filter((t) => t.id !== tab.id && typeof t.groupId === 'number' && t.groupId !== -1);
+    if (!foreign.length) return tab;
+    const win = await chrome.windows.get(tab.windowId);
+    const created = await chrome.windows.create({
+      tabId: tab.id,
+      focused: false,
+      ...(win && win.state === 'normal'
+        ? { left: win.left, top: win.top, width: win.width, height: win.height }
+        : {}),
+    });
+    huellasDebugLog('bg:order-tab-own-window', { tabId: tab.id, fromWindowId: tab.windowId, windowId: created && created.id, foreignTabs: foreign.length });
+    return (await chrome.tabs.get(tab.id).catch(() => null)) || tab;
+  } catch (err) {
+    huellasDebugLog('bg:order-tab-own-window-failed', { tabId: tab && tab.id, error: String((err && err.message) || err) });
+    return tab;
+  }
+}
+
 async function huellasShowOrderTab(tabId, opts = {}) {
   try {
-    const tab = await chrome.tabs.get(tabId);
+    let tab = await chrome.tabs.get(tabId);
     if (!tab) return false;
+    tab = await huellasGiveOrderTabOwnWindow(tab);
     // A new order to a tab that is still in front from the previous one cancels that order's pending return, and
     // keeps where to return to for when this order ends. Before 2.9.65 the early exit below skipped it: two
     // language orders in a row (Video 34, Etapa 11, 12/13/2026) and the tab went away 3 s after the second was
