@@ -432,23 +432,28 @@ function addToll(out: Stereo, t: number, gain: number, rnd: () => number) {
 function addPulse(out: Stereo, t: number, gain: number) {
   const beats = [
     { at: 0, a: 1 },
-    { at: 0.26, a: 0.7 },
+    { at: 0.26, a: 0.78 },
   ];
   for (const b of beats) {
     const start = Math.round((t + b.at) * TRAILER_SR);
-    const len = Math.round(0.42 * TRAILER_SR);
+    const len = Math.round(0.46 * TRAILER_SR);
     let phase = 0;
+    let bodyPhase = 0;
     let knockPhase = 0;
     for (let n = 0; n < len; n++) {
       const i = start + n;
       if (i < 0) continue;
       if (i >= out[0].length) break;
       const tt = n / TRAILER_SR;
-      phase += (46 + 22 * Math.exp(-tt / 0.03)) / TRAILER_SR;
-      // (12/20/2026: a louder, higher knock, the part a phone speaker plays; the 46 Hz body is only felt)
-      knockPhase += (120 + 70 * Math.exp(-tt / 0.012)) / TRAILER_SR;
-      const env = (1 - Math.exp(-tt / 0.004)) * Math.exp(-tt / 0.09);
-      const v = Math.tanh(1.8 * (0.85 * Math.sin(2 * Math.PI * phase) + 0.75 * Math.sin(2 * Math.PI * knockPhase) * Math.exp(-tt / 0.05)) * env) * 0.7;
+      phase += (52 + 28 * Math.exp(-tt / 0.035)) / TRAILER_SR;
+      bodyPhase += (105 + 55 * Math.exp(-tt / 0.025)) / TRAILER_SR;
+      knockPhase += (175 + 95 * Math.exp(-tt / 0.012)) / TRAILER_SR;
+      const env = (1 - Math.exp(-tt / 0.004)) * Math.exp(-tt / 0.115);
+      const sig =
+        0.72 * Math.sin(2 * Math.PI * phase) +
+        0.85 * Math.sin(2 * Math.PI * bodyPhase) * Math.exp(-tt / 0.09) +
+        0.45 * Math.sin(2 * Math.PI * knockPhase) * Math.exp(-tt / 0.035);
+      const v = Math.tanh(2.1 * sig * env) * 0.9;
       out[0][i] += gain * b.a * v;
       out[1][i] += gain * b.a * v;
     }
@@ -797,9 +802,12 @@ export function renderTrailerSound(opts: {
   // the other effects, so a strong boom that brings a stem down to its ceiling does not take the clock with it
   const clock: Stereo = [new Float32Array(total), new Float32Array(total)];
   let hasClock = false;
+  // Accent heartbeats (12/20/2026): own buffer so the question's boom never pulls them down to fit the ceiling
+  const pulse: Stereo = [new Float32Array(total), new Float32Array(total)];
+  let hasPulse = false;
   for (const e of [...opts.events].sort((a, b) => a.t - b.t)) {
     const g = e.gain ?? 1;
-    const toAccents = Boolean(e.accent && opts.accentFile);
+    const toAccents = Boolean(e.accent && opts.accentFile && e.kind !== 'pulse' && e.kind !== 'tick');
     if (toAccents) hasAccent = true;
     const sfx = toAccents ? acc : sfxMain;
     // Nothing strikes on the file's very first samples: the AAC encoder overshoots there (measured
@@ -816,28 +824,46 @@ export function renderTrailerSound(opts: {
       addTick(opts.accentFile ? clock : sfx, t, g, Boolean(e.tock), rnd, opts.tickVoice);
     }
     else if (e.kind === 'toll') addToll(sfx, t, g, rnd);
-    else if (e.kind === 'pulse') addPulse(sfx, t, g);
+    else if (e.kind === 'pulse') {
+      if (e.accent && opts.accentFile) {
+        hasPulse = true;
+        addPulse(pulse, t, g);
+      } else {
+        addPulse(sfxMain, t, g);
+      }
+    }
   }
   addReverb(sfx, 0.5);
   applySilences(sfx, opts.silences);
   let accentWritten = false;
-  if ((hasAccent || hasClock) && opts.accentFile) {
+  if ((hasAccent || hasClock || hasPulse) && opts.accentFile) {
     if (hasAccent) {
       addReverb(acc, 0.5);
       applySilences(acc, opts.silences);
     }
     // Never louder than the effects stem's ceiling, and the same short fade at the end
-    const peak = peakOf(acc);
+    const peak = hasAccent ? peakOf(acc) : 0;
     const k = peak > 0.92 ? 0.92 / peak : 1;
     if (hasClock) {
       // A little room only: a clock is a dry sound
       addReverb(clock, 0.16);
       applySilences(clock, opts.silences);
     }
+    let kPulse = 1;
+    if (hasPulse) {
+      // Tight dark room so the heartbeat stays punchy and never gets ducked by the question's boom
+      addReverb(pulse, 0.22);
+      applySilences(pulse, opts.silences);
+      const pulsePeak = peakOf(pulse);
+      kPulse = pulsePeak > 0.88 ? 0.88 / pulsePeak : 1;
+    }
     const fade = Math.round(0.06 * TRAILER_SR);
     acc.forEach((ch, c) => {
       for (let i = 0; i < ch.length; i++) {
-        const v = ch[i] * k + (hasClock ? clock[c][i] * TRAILER_CLOCK_LEVEL : 0);
+        const v =
+          (hasAccent ? ch[i] * k : 0) +
+          (hasClock ? clock[c][i] * TRAILER_CLOCK_LEVEL : 0) +
+          (hasPulse ? pulse[c][i] * kPulse : 0);
         ch[i] = Math.max(-0.98, Math.min(0.98, v)) * (i > ch.length - fade ? (ch.length - i) / fade : 1);
       }
     });

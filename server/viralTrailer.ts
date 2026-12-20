@@ -428,7 +428,8 @@ function planMystery(recipe: TrailerRecipe, voice: TrailerVoiceLine[], extraBeat
       const every = i === nBody - 1 ? 1 : 2;
       // (louder since 12/19/2026, the user: the heartbeat before the black screen near the end was hardly heard; the
       // last clue's, right before that silence, the loudest)
-      const g = i === nBody - 1 ? 1.15 : 0.4 + 0.45 * ((i - 1) / Math.max(1, nBody - 2));
+      // (12/20/2026: louder from the first clue and rendered on its own buffer so the question's boom never pulls it down)
+      const g = i === nBody - 1 ? 1.05 : 0.56 + 0.34 * ((i - 1) / Math.max(1, nBody - 3));
       // (12/20/2026, still too quiet: the heartbeat goes in the accents stem, which does not give way under the voice)
       for (let b = 0; b * beat < t - blockStart - 0.2; b += every) sfx.push({ kind: 'pulse', t: blockStart + b * beat, gain: g, accent: true });
     }
