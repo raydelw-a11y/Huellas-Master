@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-15T06:57:40.301Z",
-    "updatedAt": "2026-12-20T18:59:35.755Z",
+    "updatedAt": "2026-12-20T19:03:45.542Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -7747,7 +7747,7 @@
         "title": "Why Spain's 1715 Treasure Still Washes Ashore | Documentary"
       }
     ],
-    "rev": 1797789986930
+    "rev": 1797793291943
   },
   {
     "id": "doc-1795401867074-v32r",
