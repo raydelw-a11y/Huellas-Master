@@ -13651,6 +13651,444 @@ async function runExternalCopilotAskOrder(task) {
   }
 }
 
+// ============================================================================
+// FACEBOOK GROUP COVER AUTOMATION (uses chrome.debugger file chooser intercept)
+// ============================================================================
+const claimedFacebookTaskIds = new Set();
+
+function fbSleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fbWaitTabComplete(tabId, timeoutMs = 25000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const tab = await chrome.tabs.get(tabId);
+      if (tab && tab.status === 'complete') return tab;
+    } catch {
+      return null;
+    }
+    await fbSleep(350);
+  }
+  try {
+    return await chrome.tabs.get(tabId);
+  } catch {
+    return null;
+  }
+}
+
+async function fbEval(target, expression) {
+  const res = await chrome.debugger.sendCommand(target, 'Runtime.evaluate', {
+    expression,
+    returnByValue: true,
+    awaitPromise: true,
+  });
+  if (res && res.exceptionDetails) {
+    throw new Error(
+      String(
+        (res.exceptionDetails.exception && res.exceptionDetails.exception.description) ||
+          res.exceptionDetails.text ||
+          'Runtime.evaluate exception'
+      ).slice(0, 180)
+    );
+  }
+  return res && res.result ? res.result.value : undefined;
+}
+
+async function fbTrustedClick(target, x, y) {
+  const cx = Math.round(Number(x) || 0);
+  const cy = Math.round(Number(y) || 0);
+  await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {
+    type: 'mouseMoved',
+    x: cx,
+    y: cy,
+    button: 'none',
+  });
+  await fbSleep(60);
+  await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {
+    type: 'mousePressed',
+    x: cx,
+    y: cy,
+    button: 'left',
+    buttons: 1,
+    clickCount: 1,
+  });
+  await fbSleep(70);
+  await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {
+    type: 'mouseReleased',
+    x: cx,
+    y: cy,
+    button: 'left',
+    buttons: 0,
+    clickCount: 1,
+  });
+}
+
+async function reportFacebookTaskResult(requestId, payload) {
+  try {
+    await fetch('http://localhost:4200/api/facebook/task-result', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requestId, ...payload }),
+    });
+  } catch {}
+}
+
+async function runFacebookGroupCoverTask(task, presence) {
+  const groupUrl = String(task?.groupUrl || '').trim();
+  const imagePath = String(task?.imagePath || '').trim();
+  if (
+    !/^https:\/\/(?:www\.|m\.)?facebook\.com\/groups\/[A-Za-z0-9._-]+/i.test(groupUrl) ||
+    !imagePath.startsWith('/') ||
+    /(^|\/)\.\.?(\/|$)/.test(imagePath) ||
+    !/\.(png|jpe?g|webp)$/i.test(imagePath)
+  ) {
+    await reportFacebookTaskResult(task.id, {
+      ok: false,
+      error: 'Parámetros inválidos (groupUrl o imagePath).',
+    });
+    return;
+  }
+
+  activeExternalAskCount += 1;
+  let tabId = null;
+  let attachedHere = false;
+  let interceptEnabled = false;
+  let onDebuggerEvent = null;
+
+  try {
+    const groupMatch = groupUrl.match(/\/groups\/([^/?#]+)/i);
+    const groupKey = groupMatch ? groupMatch[1].toLowerCase() : '';
+    const existingTabs = await chrome.tabs
+      .query({ url: ['https://www.facebook.com/groups/*', 'https://facebook.com/groups/*'] })
+      .catch(() => []);
+    const matchingTabs = existingTabs.filter((t) =>
+      String(t.url || '').toLowerCase().includes(`/groups/${groupKey}`)
+    );
+    const preferredTab =
+      matchingTabs.find((t) => presence?.anchorWindowId && t.windowId === presence.anchorWindowId) ||
+      matchingTabs[0] ||
+      null;
+
+    if (preferredTab && preferredTab.id) {
+      tabId = preferredTab.id;
+      await chrome.tabs.update(tabId, { active: true }).catch(() => {});
+      await fbWaitTabComplete(tabId, 15000);
+    } else {
+      const createOpts = { url: groupUrl, active: true };
+      if (presence?.anchorWindowId) createOpts.windowId = presence.anchorWindowId;
+      const created = await chrome.tabs.create(createOpts);
+      tabId = created.id;
+      await fbWaitTabComplete(tabId, 25000);
+    }
+
+    const attachDebuggerToTab = async (candidateTabId) => {
+      try {
+        await chrome.debugger.attach({ tabId: candidateTabId }, '1.3');
+        return { attachedHere: true, tabId: candidateTabId };
+      } catch (err) {
+        const msg = String((err && err.message) || err);
+        if (/already attached to this tab/i.test(msg)) {
+          return { attachedHere: false, tabId: candidateTabId };
+        }
+        if (/another debugger is already attached/i.test(msg)) {
+          const freshOpts = { url: groupUrl, active: true };
+          if (presence?.anchorWindowId) freshOpts.windowId = presence.anchorWindowId;
+          const freshTab = await chrome.tabs.create(freshOpts);
+          await fbWaitTabComplete(freshTab.id, 25000);
+          await chrome.debugger.attach({ tabId: freshTab.id }, '1.3');
+          return { attachedHere: true, tabId: freshTab.id };
+        }
+        throw err;
+      }
+    };
+
+    const attached = await attachDebuggerToTab(tabId);
+    tabId = attached.tabId;
+    attachedHere = attached.attachedHere;
+    const target = { tabId };
+
+    // Wait for either the cover edit button, an already-open Upload photo menu, or a login prompt
+    const readyDeadline = Date.now() + 22000;
+    let readyState = null;
+    while (Date.now() < readyDeadline) {
+      readyState = await fbEval(
+        target,
+        `(() => {
+          const email = document.querySelector('input[name="email"]');
+          const pass = document.querySelector('input[name="pass"]');
+          if (email && pass && email.offsetParent !== null) return { state: 'login' };
+          const visible = (el) => {
+            if (!el) return false;
+            const r = el.getBoundingClientRect();
+            return r.width > 12 && r.height > 12;
+          };
+          const items = Array.from(document.querySelectorAll('[role="menuitem"], [role="button"], button'));
+          const uploadItem = items.find((el) => visible(el) && /^(upload photo|subir foto)$/i.test((el.innerText || el.textContent || '').trim()));
+          if (uploadItem) {
+            const r = uploadItem.getBoundingClientRect();
+            return { state: 'upload_ready', x: r.left + r.width / 2, y: r.top + r.height / 2 };
+          }
+          const editBtn = items.find((el) => {
+            if (!visible(el)) return false;
+            const aria = (el.getAttribute('aria-label') || '').trim();
+            const txt = (el.innerText || el.textContent || '').trim();
+            if (/edit group cover photo|editar foto de portada|add cover photo|añadir foto de portada|update cover photo|actualizar foto de portada/i.test(aria) ||
+                /edit group cover photo|editar foto de portada|add cover photo|añadir foto de portada|update cover photo|actualizar foto de portada/i.test(txt)) {
+              return true;
+            }
+            const r = el.getBoundingClientRect();
+            return /^(edit|editar)$/i.test(txt) && r.top > 50 && r.top < 620 && r.width < 180 && Boolean(el.closest('[role="main"]'));
+          });
+          if (editBtn) {
+            editBtn.scrollIntoView({ block: 'center', inline: 'center' });
+            const r = editBtn.getBoundingClientRect();
+            return { state: 'edit_btn', x: r.left + r.width / 2, y: r.top + r.height / 2 };
+          }
+          return { state: 'waiting' };
+        })()`
+      );
+      if (readyState && readyState.state !== 'waiting') break;
+      await fbSleep(450);
+    }
+
+    if (!readyState || readyState.state === 'waiting') {
+      throw new Error('No apareció el botón para editar la foto de portada del grupo (verifica que eres administrador).');
+    }
+    if (readyState.state === 'login') {
+      throw new Error('Facebook no tiene sesión iniciada en Chrome.');
+    }
+
+    // Open cover edit menu if Upload photo is not already visible
+    let uploadCoords = readyState.state === 'upload_ready' ? { x: readyState.x, y: readyState.y } : null;
+    if (!uploadCoords) {
+      await fbTrustedClick(target, readyState.x, readyState.y);
+      const menuDeadline = Date.now() + 9000;
+      while (Date.now() < menuDeadline) {
+        const foundUpload = await fbEval(
+          target,
+          `(() => {
+            const visible = (el) => {
+              if (!el) return false;
+              const r = el.getBoundingClientRect();
+              return r.width > 12 && r.height > 12;
+            };
+            const items = Array.from(document.querySelectorAll('[role="menuitem"], [role="button"], button'));
+            const el = items.find((n) => visible(n) && /^(upload photo|subir foto)$/i.test((n.innerText || n.textContent || '').trim()));
+            if (!el) return null;
+            el.scrollIntoView({ block: 'center', inline: 'center' });
+            const r = el.getBoundingClientRect();
+            return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+          })()`
+        );
+        if (foundUpload) {
+          uploadCoords = foundUpload;
+          break;
+        }
+        await fbSleep(250);
+      }
+    }
+
+    if (!uploadCoords) {
+      throw new Error('No se encontró la opción "Upload photo / Subir foto" en el menú de portada.');
+    }
+
+    // Intercept the native file chooser via CDP so Facebook hands us the exact backendNodeId
+    await chrome.debugger.sendCommand(target, 'Page.enable');
+    await chrome.debugger.sendCommand(target, 'Page.setInterceptFileChooserDialog', { enabled: true });
+    interceptEnabled = true;
+
+    let resolveChooser = null;
+    const chooserPromise = new Promise((resolve) => {
+      resolveChooser = resolve;
+    });
+    onDebuggerEvent = (source, method, params) => {
+      if (source && source.tabId === tabId && method === 'Page.fileChooserOpened') {
+        if (resolveChooser) {
+          const fn = resolveChooser;
+          resolveChooser = null;
+          fn(params || {});
+        }
+      }
+    };
+    chrome.debugger.onEvent.addListener(onDebuggerEvent);
+
+    await fbTrustedClick(target, uploadCoords.x, uploadCoords.y);
+
+    const chooserParams = await Promise.race([
+      chooserPromise,
+      fbSleep(7000).then(() => null),
+    ]);
+
+    if (chooserParams && typeof chooserParams.backendNodeId === 'number') {
+      await chrome.debugger.sendCommand(target, 'DOM.setFileInputFiles', {
+        files: [imagePath],
+        backendNodeId: chooserParams.backendNodeId,
+      });
+    } else {
+      // Fallback: locate the group cover file input directly (excluding comment composer inputs)
+      const fallbackInput = await chrome.debugger.sendCommand(target, 'Runtime.evaluate', {
+        expression: `(() => {
+          const inputs = Array.from(document.querySelectorAll('input[type="file"]'))
+            .filter((i) => !i.closest('form'));
+          const imageInputs = inputs.filter((i) => /image\\//i.test(i.accept || ''));
+          return imageInputs.length ? imageInputs[imageInputs.length - 1] : (inputs[inputs.length - 1] || null);
+        })()`,
+      });
+      const objectId = fallbackInput && fallbackInput.result && fallbackInput.result.objectId;
+      if (!objectId) {
+        throw new Error('Facebook no abrió el selector de archivos ni expuso un input[type=file] para la portada.');
+      }
+      await chrome.debugger.sendCommand(target, 'DOM.setFileInputFiles', {
+        files: [imagePath],
+        objectId,
+      });
+    }
+
+    if (onDebuggerEvent) {
+      chrome.debugger.onEvent.removeListener(onDebuggerEvent);
+      onDebuggerEvent = null;
+    }
+    if (interceptEnabled) {
+      await chrome.debugger.sendCommand(target, 'Page.setInterceptFileChooserDialog', { enabled: false }).catch(() => {});
+      interceptEnabled = false;
+    }
+
+    // Wait for an ENABLED & visible "Save changes / Guardar cambios" button (Facebook also keeps a hidden aria-disabled="true" twin earlier in the DOM)
+    const saveDeadline = Date.now() + 28000;
+    let saveCoords = null;
+    while (Date.now() < saveDeadline) {
+      const btn = await fbEval(
+        target,
+        `(() => {
+          const isInteractable = (el) => {
+            if (!el) return false;
+            if (Boolean(el.disabled) || el.getAttribute('aria-disabled') === 'true') return false;
+            const cs = getComputedStyle(el);
+            if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') < 0.15) return false;
+            const r = el.getBoundingClientRect();
+            return r.width > 20 && r.height > 15;
+          };
+          const buttons = Array.from(document.querySelectorAll('[role="button"], button'));
+          const candidate = buttons.find((el) => {
+            if (!isInteractable(el)) return false;
+            const txt = (el.innerText || el.textContent || '').trim();
+            const aria = (el.getAttribute('aria-label') || '').trim();
+            return /^(save changes|guardar cambios)$/i.test(txt) || /^(save changes|guardar cambios)$/i.test(aria);
+          });
+          if (!candidate) return null;
+          const r = candidate.getBoundingClientRect();
+          return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        })()`
+      );
+      if (btn) {
+        saveCoords = { x: btn.x, y: btn.y };
+        break;
+      }
+      await fbSleep(400);
+    }
+
+    if (!saveCoords) {
+      throw new Error('La imagen se seleccionó pero no apareció habilitado el botón "Save changes / Guardar cambios".');
+    }
+
+    // Give Facebook a brief beat to settle the uploaded preview, then click Save changes
+    await fbSleep(1400);
+    const freshSave = await fbEval(
+      target,
+      `(() => {
+        const isInteractable = (el) => {
+          if (!el) return false;
+          if (Boolean(el.disabled) || el.getAttribute('aria-disabled') === 'true') return false;
+          const cs = getComputedStyle(el);
+          if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') < 0.15) return false;
+          const r = el.getBoundingClientRect();
+          return r.width > 20 && r.height > 15;
+        };
+        const buttons = Array.from(document.querySelectorAll('[role="button"], button'));
+        const candidate = buttons.find((el) => {
+          if (!isInteractable(el)) return false;
+          const txt = (el.innerText || el.textContent || '').trim();
+          const aria = (el.getAttribute('aria-label') || '').trim();
+          return /^(save changes|guardar cambios)$/i.test(txt) || /^(save changes|guardar cambios)$/i.test(aria);
+        });
+        if (!candidate) return null;
+        candidate.scrollIntoView({ block: 'center', inline: 'center' });
+        const r = candidate.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      })()`
+    );
+    const clickTarget = freshSave || saveCoords;
+    await fbTrustedClick(target, clickTarget.x, clickTarget.y);
+
+    // Wait for enabled Save changes to disappear (upload + save finished)
+    const confirmDeadline = Date.now() + 30000;
+    let savedConfirmed = false;
+    while (Date.now() < confirmDeadline) {
+      const done = await fbEval(
+        target,
+        `(() => {
+          const isInteractable = (el) => {
+            if (!el) return false;
+            if (Boolean(el.disabled) || el.getAttribute('aria-disabled') === 'true') return false;
+            const cs = getComputedStyle(el);
+            if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') < 0.15) return false;
+            const r = el.getBoundingClientRect();
+            return r.width > 15 && r.height > 15;
+          };
+          const buttons = Array.from(document.querySelectorAll('[role="button"], button'));
+          const stillSaving = buttons.some((el) => {
+            if (!isInteractable(el)) return false;
+            const txt = (el.innerText || el.textContent || '').trim();
+            const aria = (el.getAttribute('aria-label') || '').trim();
+            return /^(save changes|guardar cambios)$/i.test(txt) || /^(save changes|guardar cambios)$/i.test(aria);
+          });
+          return !stillSaving;
+        })()`
+      );
+      if (done) {
+        savedConfirmed = true;
+        break;
+      }
+      await fbSleep(500);
+    }
+
+    huellasDebugLog('bg:facebook-cover', {
+      tabId,
+      groupUrl,
+      file: imagePath.split('/').pop(),
+      savedConfirmed,
+    });
+    await reportFacebookTaskResult(task.id, {
+      ok: true,
+      groupUrl,
+      status: savedConfirmed ? 'saved' : 'save_clicked',
+    });
+  } catch (err) {
+    await reportFacebookTaskResult(task.id, {
+      ok: false,
+      groupUrl,
+      error: String((err && err.message) || err).slice(0, 260),
+    });
+  } finally {
+    if (onDebuggerEvent) {
+      try {
+        chrome.debugger.onEvent.removeListener(onDebuggerEvent);
+      } catch {}
+    }
+    if (interceptEnabled && tabId) {
+      await chrome.debugger
+        .sendCommand({ tabId }, 'Page.setInterceptFileChooserDialog', { enabled: false })
+        .catch(() => {});
+    }
+    if (attachedHere && tabId) {
+      await chrome.debugger.detach({ tabId }).catch(() => {});
+    }
+    activeExternalAskCount = Math.max(0, activeExternalAskCount - 1);
+  }
+}
+
 // This copy of the background (12/16/2026): the Mac compares its start with the last one to know that the extension
 // restarted, and asks again at once the production orders it had taken (they were waiting for their time-out).
 // `fresh`: the extension was (re)loaded, which cuts off the scripts in its tabs; storage.session is emptied by a
@@ -13899,6 +14337,41 @@ async function checkExtensionAutoReloadFromLocalServer(isStartup = false) {
           });
         } else {
           claimedExternalAskIds.delete(copilotTask.id);
+        }
+      }
+
+      const facebookTasks = Array.isArray(data?.pendingFacebookTasks) ? data.pendingFacebookTasks : [];
+      for (const fbTask of facebookTasks) {
+        if (!fbTask || !fbTask.id || claimedFacebookTaskIds.has(fbTask.id)) continue;
+        claimedFacebookTaskIds.add(fbTask.id);
+        const claimRes = await fetch('http://localhost:4200/api/facebook/task-claim', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: fbTask.id,
+            hasAppWindow: presence.hasAppWindow,
+            hasWorkspace: presence.hasWorkspace,
+          }),
+        })
+          .then((r) => r.json())
+          .catch(() => null);
+        if (claimRes && claimRes.ok) {
+          if (fbTask.action === 'SET_GROUP_COVER') {
+            runFacebookGroupCoverTask(fbTask, presence).catch((err) => {
+              reportFacebookTaskResult(fbTask.id, {
+                ok: false,
+                groupUrl: fbTask.groupUrl,
+                error: String(err?.message || err),
+              });
+            });
+          } else {
+            reportFacebookTaskResult(fbTask.id, {
+              ok: false,
+              error: `Acción de Facebook no soportada: ${String(fbTask.action || '')}`,
+            });
+          }
+        } else {
+          claimedFacebookTaskIds.delete(fbTask.id);
         }
       }
     }

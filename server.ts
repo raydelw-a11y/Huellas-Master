@@ -40829,6 +40829,9 @@ function extensionReloadHoldReason(now = Date.now()): string {
   ]) {
     for (const a of asks.values()) if (a.claimed) return 'una pregunta externa';
   }
+  for (const fb of pendingFacebookTasks.values()) {
+    if (fb.claimed) return 'una tarea de Facebook';
+  }
   return '';
 }
 
@@ -40879,6 +40882,24 @@ const pendingExternalChatGptAsks = new Map<string, PendingExternalGeminiAsk>();
 const pendingExternalClaudeAsks = new Map<string, PendingExternalGeminiAsk>();
 const pendingExternalGrokAsks = new Map<string, PendingExternalGeminiAsk>();
 const pendingExternalCopilotAsks = new Map<string, PendingExternalGeminiAsk>();
+
+interface PendingFacebookTask {
+  id: string;
+  action: 'SET_GROUP_COVER';
+  groupUrl: string;
+  imagePath: string;
+  createdAt: number;
+  claimed: boolean;
+  resolve: (result: {
+    ok: boolean;
+    groupUrl?: string;
+    status?: string;
+    error?: string;
+  }) => void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+const pendingFacebookTasks = new Map<string, PendingFacebookTask>();
 let lastHuellasAppWindowPollAt = 0;
 
 function runAppleScriptInRunningChromiumBrowsers(buildScriptForBrowser: (browserApp: string) => string) {
@@ -41388,6 +41409,12 @@ app.get('/api/extension/fingerprint', (req, res) => {
   const unclaimedClaudeAsks: Array<{ id: string; prompt: string }> = [];
   const unclaimedGrokAsks: Array<{ id: string; prompt: string }> = [];
   const unclaimedCopilotAsks: Array<{ id: string; prompt: string }> = [];
+  const unclaimedFacebookTasks: Array<{
+    id: string;
+    action: 'SET_GROUP_COVER';
+    groupUrl: string;
+    imagePath: string;
+  }> = [];
   if (canDeliverOrdersToCaller) {
     for (const item of pendingExternalGeminiAsks.values()) {
       if (!item.claimed) {
@@ -41422,6 +41449,16 @@ app.get('/api/extension/fingerprint', (req, res) => {
       if (!item.claimed) {
         if (!nextExternalCopilotAsk) nextExternalCopilotAsk = { id: item.id, prompt: item.prompt };
         unclaimedCopilotAsks.push({ id: item.id, prompt: item.prompt });
+      }
+    }
+    for (const fb of pendingFacebookTasks.values()) {
+      if (!fb.claimed) {
+        unclaimedFacebookTasks.push({
+          id: fb.id,
+          action: fb.action,
+          groupUrl: fb.groupUrl,
+          imagePath: fb.imagePath,
+        });
       }
     }
   }
@@ -41466,6 +41503,7 @@ app.get('/api/extension/fingerprint', (req, res) => {
     pendingExternalGrokAsks: unclaimedGrokAsks,
     pendingExternalCopilotAsk: nextExternalCopilotAsk,
     pendingExternalCopilotAsks: unclaimedCopilotAsks,
+    pendingFacebookTasks: unclaimedFacebookTasks,
     activeExternalAskIds,
     pendingGeminiCommands: pendingCommandsList,
     // why the extension must not reload itself for new code right now ('' = it may)
@@ -43768,6 +43806,114 @@ app.post('/api/copilot-web/ask-external', async (req, res) => {
 
     setTimeout(() => {
       const current = pendingExternalCopilotAsks.get(id);
+      if (current && !current.claimed && Date.now() - lastHuellasAppWindowPollAt > 5000) {
+        wakeExtensionInHuellasAppBrowser();
+      }
+    }, 2200);
+  });
+
+  const outcome = await resultPromise;
+  res.status(outcome.ok ? 200 : 504).json(outcome);
+});
+
+app.post('/api/facebook/task-claim', (req, res) => {
+  const id = String(req.body?.id || '').trim();
+  const item = pendingFacebookTasks.get(id);
+  if (!item) {
+    res.json({ ok: false, error: 'not_found' });
+    return;
+  }
+  const hasAppWindow = Boolean(req.body?.hasAppWindow);
+  const hasWorkspace = Boolean(req.body?.hasWorkspace);
+  const allowFallback = Date.now() - lastHuellasAppWindowPollAt > 15000;
+  if (!hasAppWindow && !(allowFallback && hasWorkspace)) {
+    res.status(409).json({ ok: false, error: 'wrong_browser_profile' });
+    return;
+  }
+  if (item.claimed) {
+    res.status(409).json({ ok: false, error: 'already_claimed' });
+    return;
+  }
+  item.claimed = true;
+  res.json({ ok: true, id });
+});
+
+app.post('/api/facebook/task-result', (req, res) => {
+  const id = String(req.body?.requestId || req.body?.id || '').trim();
+  const item = pendingFacebookTasks.get(id);
+  if (!item) {
+    res.json({ ok: false, error: 'already_resolved_or_not_found' });
+    return;
+  }
+  clearTimeout(item.timer);
+  pendingFacebookTasks.delete(id);
+  item.resolve({
+    ok: Boolean(req.body?.ok !== false),
+    groupUrl: req.body?.groupUrl ? String(req.body.groupUrl) : item.groupUrl,
+    status: req.body?.status ? String(req.body.status) : undefined,
+    error: req.body?.error ? String(req.body.error) : undefined,
+  });
+  res.json({ ok: true });
+});
+
+app.post('/api/facebook/set-group-cover', async (req, res) => {
+  const groupUrl = String(req.body?.groupUrl || '').trim();
+  const rawImagePath = String(req.body?.imagePath || '').trim();
+  if (!/^https:\/\/(?:www\.|m\.)?facebook\.com\/groups\/[A-Za-z0-9._-]+/i.test(groupUrl)) {
+    res.status(400).json({ ok: false, error: 'groupUrl inválido (debe ser https://www.facebook.com/groups/...).' });
+    return;
+  }
+  if (!rawImagePath || !/\.(png|jpe?g|webp)$/i.test(rawImagePath)) {
+    res.status(400).json({ ok: false, error: 'imagePath inválido (debe apuntar a un archivo .png, .jpg o .webp).' });
+    return;
+  }
+  const resolvedImagePath = path.resolve(rawImagePath);
+  if (!fs.existsSync(resolvedImagePath) || !fs.statSync(resolvedImagePath).isFile()) {
+    res.status(404).json({ ok: false, error: `No existe la imagen en disco: ${resolvedImagePath}` });
+    return;
+  }
+
+  const timeoutMs = Math.min(Math.max(Number(req.body?.timeoutMs) || 120000, 15000), 240000);
+  const id = `fb_cover_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+  const resultPromise = new Promise<{
+    ok: boolean;
+    groupUrl?: string;
+    status?: string;
+    error?: string;
+  }>((resolve) => {
+    const timer = setTimeout(() => {
+      pendingFacebookTasks.delete(id);
+      resolve({
+        ok: false,
+        groupUrl,
+        error: `Timeout esperando actualización de portada en Facebook tras ${Math.round(timeoutMs / 1000)}s.`,
+      });
+    }, timeoutMs);
+
+    pendingFacebookTasks.set(id, {
+      id,
+      action: 'SET_GROUP_COVER',
+      groupUrl,
+      imagePath: resolvedImagePath,
+      createdAt: Date.now(),
+      claimed: false,
+      resolve,
+      timer,
+    });
+
+    res.on('close', () => {
+      if (res.writableEnded) return;
+      const aborted = pendingFacebookTasks.get(id);
+      if (aborted) {
+        clearTimeout(aborted.timer);
+        pendingFacebookTasks.delete(id);
+      }
+    });
+
+    wakeExtensionInHuellasAppBrowser();
+    setTimeout(() => {
+      const current = pendingFacebookTasks.get(id);
       if (current && !current.claimed && Date.now() - lastHuellasAppWindowPollAt > 5000) {
         wakeExtensionInHuellasAppBrowser();
       }
