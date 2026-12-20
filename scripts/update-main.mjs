@@ -122,6 +122,31 @@ function statusEntries() {
   return out;
 }
 
+/**
+ * The Mac's server serves dist/index.html and the sessions publish from their own worktrees (docs/index.html only):
+ * without this copy localhost kept the page of the last build made in this folder (12/19/2026: 7:34 PM build while
+ * GitHub Pages had 11:18 PM). The page is one file; the previous one is kept beside it.
+ */
+function syncServedPage() {
+  try {
+    const pub = path.join(ROOT, 'docs', 'index.html');
+    const served = path.join(ROOT, 'dist', 'index.html');
+    if (fs.existsSync(pub) && fs.existsSync(path.dirname(served))) {
+      const a = fs.readFileSync(pub);
+      const b = fs.existsSync(served) ? fs.readFileSync(served) : Buffer.alloc(0);
+      if (!a.equals(b)) {
+        if (b.length) fs.writeFileSync(`${served}.anterior`, b);
+        fs.writeFileSync(`${served}.tmp`, a);
+        fs.renameSync(`${served}.tmp`, served);
+        const ver = (a.toString('utf8').match(/app-build-version" content="(\d+)/) || [])[1] || '?';
+        say(`  página de localhost al día: dist/index.html = docs/index.html (versión ${ver}; la anterior en dist/index.html.anterior)`);
+      }
+    }
+  } catch (err) {
+    say(`  no se pudo poner al día dist/index.html: ${err?.message || err}`);
+  }
+}
+
 async function main() {
   if (!DRY) {
     if (!fs.existsSync(LOCK)) {
@@ -191,6 +216,7 @@ async function main() {
   }
   if (head === target && !blocking.length) {
     say(`ya está al día (${head.slice(0, 9)})${leftAlone.length ? `; ${leftAlone.length} archivo(s) de datos propios de esta Mac, sin tocar` : ''}`);
+    if (!DRY) syncServedPage();
     return finish(0);
   }
 
@@ -285,6 +311,7 @@ async function main() {
     return finish(3);
   }
   say(`al día: ${now.slice(0, 9)} (= origin/main)`);
+  syncServedPage();
   if (leftAlone.length) say(`  ${leftAlone.length} archivo(s) de datos propios de esta Mac, sin tocar (el avance no los cambia)`);
   return finish(0);
 }
