@@ -1,6 +1,6 @@
 {
   "docId": "doc-1796304464154-ixuz",
-  "savedAt": 1797732931385,
+  "savedAt": 1797733299104,
   "selectedClipId": "vc-1796603235473-1",
   "selectedClipAt": 1796603235832,
   "youtubeUrl": "https://youtu.be/Jt44pw0ulMM",
@@ -124,8 +124,7 @@
         }
       },
       "lang": "en",
-      "coverSec": 30.7,
-      "coverDocSec": 1139.172
+      "downloaded": true
     },
     {
       "id": "vc-1796603235473-2",
