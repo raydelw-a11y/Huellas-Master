@@ -62,18 +62,21 @@ async function getOfficialLogoDataUrl(): Promise<string> {
 export async function stampBrandMarksOnThumbnail(
   dataUrl: string,
   orientation: 'vertical' | 'horizontal',
-  officialLogoDataUrl?: string
+  officialLogoDataUrl?: string,
+  // The documentary's Etapa 3 logo switch (isThumbnailBrandMarksOn): off = only enlarged to 8K, no logo and no badge
+  withMarks = true
 ): Promise<string> {
   if (!dataUrl || !dataUrl.startsWith('data:image/')) return dataUrl;
   try {
     const g = THUMBNAIL_BRAND_GEOMETRY[orientation];
-    const logoSrc =
-      officialLogoDataUrl && officialLogoDataUrl.startsWith('data:image/')
+    const logoSrc = !withMarks
+      ? ''
+      : officialLogoDataUrl && officialLogoDataUrl.startsWith('data:image/')
         ? officialLogoDataUrl
         : await getOfficialLogoDataUrl();
     const [base, badge, logo] = await Promise.all([
       loadImage(dataUrl),
-      loadImage(orientation === 'vertical' ? hdBadgeUrl : k8BadgeUrl),
+      withMarks ? loadImage(orientation === 'vertical' ? hdBadgeUrl : k8BadgeUrl) : Promise.resolve(null),
       logoSrc ? loadImage(logoSrc).catch(() => null) : Promise.resolve(null),
     ]);
     const srcW = base.naturalWidth;

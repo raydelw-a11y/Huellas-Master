@@ -17,6 +17,7 @@ import {
   TTSRecord,
   TTSSegmentTiming,
   BrollCameraMotion,
+  isThumbnailBrandMarksOn,
 } from '../types';
 
 export function normalizeFolderServedMediaUrl(rawUrl: string): string {
@@ -3936,9 +3937,14 @@ Then apply the 5 CTR neuropsychology laws:
        ? `Include verbatim: '${userOverlayEnglishClause}'`
        : `Include that option's Spanish overlay text using verbatim: 'bold high-contrast cinematic documentary typography text overlay ${overlayPositionPhrase} reading "SINGLE LINE"' (or if TEXTO_PANTALLA has 2 lines separated by " / ", use: 'bold high-contrast cinematic documentary typography text overlay ${overlayPositionPhrase} stacked across 2 exact separate lines (Line 1: "FIRST" / Line 2: "SECOND")'); when that option's TEXTO_PANTALLA is NONE, write no overlay sentence at all and include instead verbatim: 'strictly no text overlay words anywhere on the image'`
    }
-   - Include verbatim: '${HD_BADGE_EMPTY_CORNER_CLAUSE}' (our app stamps the official "${badgeLabel}" badge there afterwards)
+${
+  isThumbnailBrandMarksOn(doc)
+    ? `   - Include verbatim: '${HD_BADGE_EMPTY_CORNER_CLAUSE}' (our app stamps the official "${badgeLabel}" badge there afterwards)
    - Include verbatim: '${LOGO_EMPTY_CORNER_CLAUSE}' (our app stamps the official page logo there afterwards)
-   - ANTI-FILTER & ZERO PERSON NAMES SHIELD (MANDATORY): Strictly FORBIDDEN to write any real or fictional person's given name, surname, full name, alias, title + name, possessive (e.g., write "the inventor's", NEVER "Edison's"), or @Tag anywhere inside "PROMPT:". Always describe the character solely by physical traits, approximate adult age, historical role, and period attire as an anonymous historical reenactment actor ("portrayed by an anonymous historical reenactment actor in authentic period attire (no real public figures or prominent people)").
+`
+    : `   - The whole frame is yours, corners included: our app adds no logo and no badge, so do NOT draw any logo, emblem, badge or watermark anywhere.
+`
+}   - ANTI-FILTER & ZERO PERSON NAMES SHIELD (MANDATORY): Strictly FORBIDDEN to write any real or fictional person's given name, surname, full name, alias, title + name, possessive (e.g., write "the inventor's", NEVER "Edison's"), or @Tag anywhere inside "PROMPT:". Always describe the character solely by physical traits, approximate adult age, historical role, and period attire as an anonymous historical reenactment actor ("portrayed by an anonymous historical reenactment actor in authentic period attire (no real public figures or prominent people)").
    - PHOTOGRAPHIC REALISM (MANDATORY): describe the image as a real photograph taken on location (real camera, real lens, natural light from the scene's own sources, real textures), NEVER with words that pull toward a render ("epic", "hyper-detailed", "octane", "unreal", "concept art", "glowing").
    - End verbatim with: 'Shot as a real photograph, not a render: a genuine documentary film still captured on a full-frame cinema camera with a real 35mm lens, natural motivated light coming only from light sources inside the scene, real skin texture with pores and imperfections, real fabric weave, dust and weathered surfaces, subtle film grain, true-to-life muted colors, safe framing composition, 8k resolution, sharp focus, no modern objects. Strictly NOT a 3D render, NOT CGI, NOT a video game or Unreal Engine look, NOT digital painting or illustration, no plastic or waxy skin, no oversaturated colors, no HDR glow, no unintended floating text, no music.'
 

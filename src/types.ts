@@ -516,6 +516,21 @@ export function normalizeThumbnailOptionId(raw: unknown): ThumbnailOptionId {
   return (THUMBNAIL_OPTION_IDS as string[]).includes(u) ? (u as ThumbnailOptionId) : 'A';
 }
 
+/**
+ * Etapa 3 switch (per documentary, 12/20/2026): stamp the channel logo (top-left) and the 8K/HD badge (top-right) on
+ * new thumbnails. OFF unless the documentary's promptConfig says "ON"; with it off Gemini may use the whole picture.
+ * Thumbnails already saved keep whatever they were made with.
+ */
+export const THUMBNAIL_BRAND_MARKS_KEY = 'THUMBNAIL_BRAND_MARKS';
+export function isThumbnailBrandMarksOn(doc?: { promptConfig?: Record<string, any> | null } | null): boolean {
+  return String(doc?.promptConfig?.[THUMBNAIL_BRAND_MARKS_KEY] || '').trim().toUpperCase() === 'ON';
+}
+
+/** promptConfig key saying whether the official thumbnail file of that orientation was stamped ('ON') or not ('OFF'). */
+export function thumbnailMarksStampedKey(orientation: 'vertical' | 'horizontal'): string {
+  return orientation === 'vertical' ? 'THUMBNAIL_MARKS_STAMPED_9X16' : 'THUMBNAIL_MARKS_STAMPED_16X9';
+}
+
 export interface ThumbnailAbTestPair {
   option: ThumbnailOptionId;
   title: string;

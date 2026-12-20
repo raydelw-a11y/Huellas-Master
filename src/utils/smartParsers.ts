@@ -7736,7 +7736,9 @@ export function extractOverlayFromStage5PromptText(promptText: string): string {
 export function cleanAndNormalizeStage5ThumbnailPrompt(
   rawInputPrompt: string,
   orientation: 'HORIZONTAL_16X9' | 'VERTICAL_9X16',
-  overlayText: string
+  overlayText: string,
+  // Etapa 3 logo switch (isThumbnailBrandMarksOn): with the marks off the two top corners are not kept empty
+  brandMarks = true
 ): string {
   let pr = String(rawInputPrompt || '')
     .replace(/\r\n/g, '\n')
@@ -7808,6 +7810,14 @@ export function cleanAndNormalizeStage5ThumbnailPrompt(
     /\s*The\s+top[- ](?:right|left)\s+corner\s+is\s+left\s+completely\s+clean\s+and\s+empty[^.]*\.?/gi,
     ' '
   );
+  // The same request written as a clause inside the prompt (", the top-right corner left completely clean and empty
+  // with no text, no badge and no logo in that corner"): only removed when the marks are off, it is harmless otherwise
+  if (!brandMarks) {
+    pr = pr.replace(
+      /,?\s*the\s+top[- ](?:right|left)\s+corner\s+(?:is\s+)?left\s+completely\s+clean\s+and\s+empty\s*,?\s*with\s+no\s+text\s*,\s*no\s+(?:badge|emblem)\s+and\s+no\s+logo\s+in\s+that\s+corner/gi,
+      ''
+    );
+  }
   // The model sentence is added again below exactly once
   pr = pr.replace(/\s*(?:Generate|Create|Use)\s+(?:this\s+image\s+)?(?:with\s+)?(?:the\s+)?Nano\s+Banana\s+[\d.]+(?:\s+image\s+model)?\s*\.?/gi, ' ');
 
@@ -7870,7 +7880,14 @@ export function cleanAndNormalizeStage5ThumbnailPrompt(
   const closingSentence =
     THUMBNAIL_PHOTO_REALISM_CLOSING;
 
-  return [pr, THUMBNAIL_IMAGE_MODEL_SENTENCE, overlaySentence, rightLogoSentence, leftLogoSentence, closingSentence]
+  return [
+    pr,
+    THUMBNAIL_IMAGE_MODEL_SENTENCE,
+    overlaySentence,
+    brandMarks ? rightLogoSentence : '',
+    brandMarks ? leftLogoSentence : '',
+    closingSentence,
+  ]
     .filter(Boolean)
     .join(' ')
     .replace(/\s+/g, ' ')

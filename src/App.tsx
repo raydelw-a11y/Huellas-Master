@@ -115,6 +115,8 @@ import {
   THUMBNAIL_OPTION_IDS,
   AB_TEST_PAIR_COUNT,
   normalizeThumbnailOptionId,
+  THUMBNAIL_BRAND_MARKS_KEY,
+  isThumbnailBrandMarksOn,
   BrollCameraMotion,
   isClipDiscardOverridden,
   getEffectiveClipDiscardedFileName,
@@ -338,7 +340,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '12:14 AM - 12/20/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '10:03 AM - 12/20/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -1116,10 +1118,11 @@ function buildOrUpdateThumbnailPrompt(
     ? 'centered and middle-justified right in the middle center of the image'
     : 'positioned in the bottom-left area of the image';
   const textPositionClause = formatThumbnailOverlayClause(overlayText, positionOnlyPhrase);
-  // The official logo (top-left) and the HD/8K badge (top-right) are stamped afterwards by the app
-  // (src/utils/hdBadge.ts), so the AI leaves both top corners empty
-  const rightLogoClause = HD_BADGE_EMPTY_CORNER_CLAUSE;
-  const leftLogoClause = LOGO_EMPTY_CORNER_CLAUSE;
+  // With the Etapa 3 logo switch on, the official logo (top-left) and the HD/8K badge (top-right) are stamped
+  // afterwards by the app (src/utils/hdBadge.ts), so the AI leaves both top corners empty; off, it uses the whole picture
+  const cornerClauses = isThumbnailBrandMarksOn(doc)
+    ? `${HD_BADGE_EMPTY_CORNER_CLAUSE}, ${LOGO_EMPTY_CORNER_CLAUSE}, `
+    : '';
   const closingClause =
     'portrayed by an anonymous historical reenactment actor in authentic period attire (no real public figures or prominent people), cinematic documentary realism, 8k resolution, sharp focus, safe framing composition, no modern objects, no CGI look, no unintended floating text, no music.';
 
@@ -1128,8 +1131,8 @@ function buildOrUpdateThumbnailPrompt(
     const sceneContext = extractCleanEnglishThumbnailSceneFromDoc(doc);
     const seedPrompt = `Thumbnail: Create an image in ${aspectPhrase} with an ultra-clean 3-element composition readable in 13 milliseconds on mobile set inside ${sceneContext}, featuring the decisive moment of the story frozen in tension, a historical character in the midground reacting with stunned realization to something just off-frame (their gaze directed at the story element, never at the camera) beside the key period object of the story, dramatic high-impact chiaroscuro contrast with warm golden-amber rim lighting against a deep cold midnight-cyan background, ${
       textPositionClause ? `${textPositionClause}, ` : ''
-    }${rightLogoClause}, ${leftLogoClause}, ${closingClause}`;
-    return cleanAndNormalizeStage5ThumbnailPrompt(seedPrompt, orientation, overlayText);
+    }${cornerClauses}${closingClause}`;
+    return cleanAndNormalizeStage5ThumbnailPrompt(seedPrompt, orientation, overlayText, isThumbnailBrandMarksOn(doc));
   }
 
   const effectiveOverlay =
@@ -1139,7 +1142,7 @@ function buildOrUpdateThumbnailPrompt(
       ? ''
       : extractOverlayFromStage5PromptText(rawTrimmed);
 
-  return cleanAndNormalizeStage5ThumbnailPrompt(rawTrimmed, orientation, effectiveOverlay);
+  return cleanAndNormalizeStage5ThumbnailPrompt(rawTrimmed, orientation, effectiveOverlay, isThumbnailBrandMarksOn(doc));
 }
 
 function extractDocVideoNumFromAnyText(text?: string): string {
@@ -1263,22 +1266,23 @@ function buildPsychologicalThumbnailVariantPrompt(
     : 'positioned in the bottom-left area of the image';
   const textPositionClause = formatThumbnailOverlayClause(effectiveRawOverlay, positionOnlyPhrase);
   const textPart = textPositionClause ? `${textPositionClause}, ` : '';
-  // The official logo (top-left) and the HD/8K badge (top-right) are stamped afterwards by the app
-  // (src/utils/hdBadge.ts), so the AI leaves both top corners empty
-  const rightLogoClause = HD_BADGE_EMPTY_CORNER_CLAUSE;
-  const leftLogoClause = LOGO_EMPTY_CORNER_CLAUSE;
+  // With the Etapa 3 logo switch on, the official logo (top-left) and the HD/8K badge (top-right) are stamped
+  // afterwards by the app (src/utils/hdBadge.ts), so the AI leaves both top corners empty; off, it uses the whole picture
+  const cornerClauses = isThumbnailBrandMarksOn(doc)
+    ? `${HD_BADGE_EMPTY_CORNER_CLAUSE}, ${LOGO_EMPTY_CORNER_CLAUSE}, `
+    : '';
   const closingClause =
     'portrayed by an anonymous historical reenactment actor in authentic period attire (no real public figures or prominent people), cinematic documentary realism, 8k resolution, sharp focus, safe framing composition, no modern objects, no CGI look, no unintended floating text, no music.';
 
   const sceneContext = extractCleanEnglishThumbnailSceneFromDoc(doc);
 
   if (variant === 'A') {
-    return `Thumbnail: Create an image in ${aspectPhrase} with an ultra-clean 3-element composition readable in 13 milliseconds on mobile set inside ${sceneContext}, featuring a dramatic macro close-up of the decisive period-accurate object of the story occupying 60% of the frame, worn and scarred with a hint of something wrong or unexplained about it, a weathered hand entering the frame toward it, illuminated by blazing warm golden-amber rim light against a deep cold midnight-cyan background, ${textPart}${rightLogoClause}, ${leftLogoClause}, ${closingClause}`;
+    return `Thumbnail: Create an image in ${aspectPhrase} with an ultra-clean 3-element composition readable in 13 milliseconds on mobile set inside ${sceneContext}, featuring a dramatic macro close-up of the decisive period-accurate object of the story occupying 60% of the frame, worn and scarred with a hint of something wrong or unexplained about it, a weathered hand entering the frame toward it, illuminated by blazing warm golden-amber rim light against a deep cold midnight-cyan background, ${textPart}${cornerClauses}${closingClause}`;
   }
   if (variant === 'B') {
-    return `Thumbnail: Create an image in ${aspectPhrase} with an ultra-clean 3-element composition readable in 13 milliseconds on mobile set inside ${sceneContext}, seen from a vertiginous low angle, a tiny historical figure dwarfed by something enormous and dangerous from the story looming over them, conveying overwhelming scale and imminent danger, the figure lit by warm amber light against cold abyssal blue shadows, ${textPart}${rightLogoClause}, ${leftLogoClause}, ${closingClause}`;
+    return `Thumbnail: Create an image in ${aspectPhrase} with an ultra-clean 3-element composition readable in 13 milliseconds on mobile set inside ${sceneContext}, seen from a vertiginous low angle, a tiny historical figure dwarfed by something enormous and dangerous from the story looming over them, conveying overwhelming scale and imminent danger, the figure lit by warm amber light against cold abyssal blue shadows, ${textPart}${cornerClauses}${closingClause}`;
   }
-  return `Thumbnail: Create an image in ${aspectPhrase} with an ultra-clean 3-element composition readable in 13 milliseconds on mobile set inside ${sceneContext}, showing a historical character in three-quarter profile reacting with fear and disbelief to something half-hidden in the shadows of the dramatic period setting, their gaze fixed on it and never on the camera, the hidden thing barely revealed by a sliver of blazing amber firelight against deep midnight-blue shadows, ${textPart}${rightLogoClause}, ${leftLogoClause}, ${closingClause}`;
+  return `Thumbnail: Create an image in ${aspectPhrase} with an ultra-clean 3-element composition readable in 13 milliseconds on mobile set inside ${sceneContext}, showing a historical character in three-quarter profile reacting with fear and disbelief to something half-hidden in the shadows of the dramatic period setting, their gaze fixed on it and never on the camera, the hidden thing barely revealed by a sliver of blazing amber firelight against deep midnight-blue shadows, ${textPart}${cornerClauses}${closingClause}`;
 }
 
 const STAGES_LIST = [
@@ -16012,7 +16016,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         const stampedCapture = await stampBrandMarksOnThumbnail(
           rawCapturedDataUrl,
           capturedOrientation === 'VERTICAL_9X16' ? 'vertical' : 'horizontal',
-          officialLogoUrl
+          officialLogoUrl,
+          isThumbnailBrandMarksOn(curViewingDoc)
         );
         const sourceLabel = 'Gemini Web';
         // If the logo and badge could not be put on, the raw image comes back unchanged: it is not kept or saved
@@ -17091,7 +17096,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     const isVert = orientation === 'vertical';
     const rawVariant = String(curDoc.thumbnailPsychVariant || 'A').toUpperCase();
     const opt = normalizeThumbnailOptionId(rawVariant);
-    const stamped = await stampBrandMarksOnThumbnail(rawDataUrl, orientation, officialLogoUrl);
+    const stamped = await stampBrandMarksOnThumbnail(rawDataUrl, orientation, officialLogoUrl, isThumbnailBrandMarksOn(curDoc));
     if (!stamped || stamped === rawDataUrl) {
       setBridgeStatusType('ERROR');
       setBridgeStatusMsg('⚠️ No se pudieron estampar el logo y el sello en la imagen original.');
@@ -24453,6 +24458,40 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
 
                     return (
                       <div className="bg-[#14120f] border border-slate-800 rounded-2xl p-6 flex flex-col justify-between gap-4">
+                        {/* Logo switch (per documentary, off by default since 12/20/2026): channel logo + 8K/HD badge */}
+                        <label
+                          className="flex items-start gap-2 rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 cursor-pointer"
+                          title="Solo cambia las miniaturas nuevas: las ya guardadas se quedan como están"
+                        >
+                          <input
+                            type="checkbox"
+                            className="mt-0.5 accent-amber-400 cursor-pointer"
+                            checked={isThumbnailBrandMarksOn(activeDoc)}
+                            disabled={thumbsLocked}
+                            onChange={(e) =>
+                              updateActiveDoc(
+                                {
+                                  promptConfig: {
+                                    ...(activeDoc.promptConfig || {}),
+                                    [THUMBNAIL_BRAND_MARKS_KEY]: e.target.checked ? 'ON' : 'OFF',
+                                  },
+                                },
+                                { source: 'thumbnail-brand-marks' }
+                              )
+                            }
+                          />
+                          <span className="text-[11px] leading-snug">
+                            <strong className="text-amber-200">Logos en la miniatura</strong>{' '}
+                            <span className="text-slate-400">
+                              (logo del canal arriba a la izquierda + sello {currentOrientation === 'VERTICAL_9X16' ? 'HD' : '8K'} arriba a la
+                              derecha).{' '}
+                              {isThumbnailBrandMarksOn(activeDoc)
+                                ? 'Encendido: Gemini deja libres las dos esquinas de arriba y la app pone ahí los logos.'
+                                : 'Apagado: la miniatura va sin logos y Gemini usa toda la imagen.'}{' '}
+                              Solo cambia las miniaturas nuevas.
+                            </span>
+                          </span>
+                        </label>
                         <div className="flex items-center justify-between flex-wrap gap-2">
                           <div>
                             <h3 className="text-base font-bold text-amber-300">

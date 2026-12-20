@@ -2,6 +2,7 @@ import { CHANNEL_SLOGAN, PRIMARY_LANGUAGE_PROMPT_NAME, docPrimaryLanguage, usesN
 import { MEMBER_JOIN_URL, stripMemberFooter, withMemberFooter } from '../src/utils/memberFooter';
 import { properNamesRule, spellOutEnglishNumbers } from '../src/utils/translationRules';
 import { spellOutCaptionTextNumbers } from '../src/utils/viralClipCuts';
+import { isThumbnailBrandMarksOn, thumbnailMarksStampedKey } from '../src/types';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -304,7 +305,7 @@ export interface LangVersionDeps {
     paceWordCount?: number;
   }) => Promise<{ buffer: Buffer; providerUsed: string }>;
   ffmpegPath: () => string;
-  stampThumbnail: (img: Buffer, orientation: 'vertical' | 'horizontal') => Promise<Buffer>;
+  stampThumbnail: (img: Buffer, orientation: 'vertical' | 'horizontal', withMarks?: boolean) => Promise<Buffer>;
   /** Where the logo and the badge sit on a stamped thumbnail, as fractions of the frame */
   thumbMarkRects?: (orientation: 'vertical' | 'horizontal') => FrameRect[];
   enqueueGeminiOrder: (cmd: Record<string, any>) => void;
@@ -2993,6 +2994,11 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     return false;
   };
 
+  // The official thumbnail was saved without the logo and the badge (Etapa 3 logo switch off): no corner is copied
+  // and Gemini is not told about marks. Thumbnails saved before the switch have no key and keep the old behaviour.
+  const officialHasNoMarks = (doc: any, orientation: 'horizontal' | 'vertical'): boolean =>
+    String(doc?.promptConfig?.[thumbnailMarksStampedKey(orientation)] || '').toUpperCase() === 'OFF';
+
   const runThumbnail = async (doc: any, lang: LangVersionDef, orientation: 'horizontal' | 'vertical', job: LangJob) => {
     const root = docRoot(doc);
     if (!root) throw new Error('No se encontró la carpeta del documental en este Mac.');
@@ -3019,7 +3025,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     const lines = text.split('\n').map((l) => normText(l)).filter(Boolean);
     const prompt = oneLine([
       `Edit the attached image and return the edited image. It is a YouTube thumbnail.`,
-      doc?.langThumbNoCorners === true
+      doc?.langThumbNoCorners === true || officialHasNoMarks(doc, orientation)
         ? `Keep the picture exactly as it is: the same scene, composition, framing, people, objects, colours, lighting and any emblem or logo it shows, untouched.`
         : doc?.langThumbNoBadge === true
         ? `Keep the picture exactly as it is: the same scene, composition, framing, people, objects, colours and lighting, and also the small channel logo in the top-left corner, untouched.`
@@ -3162,11 +3168,11 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
           officialFile,
           parsed.orientation,
           doc?.langThumbNoBadge === true,
-          doc?.langThumbNoCorners === true
+          doc?.langThumbNoCorners === true || officialHasNoMarks(doc, parsed.orientation)
         );
         if (!stamped) return fail('La miniatura llegó, pero no se le pudieron poner el logo y el sello de la miniatura oficial.');
       } else {
-        stamped = await deps.stampThumbnail(raw, parsed.orientation);
+        stamped = await deps.stampThumbnail(raw, parsed.orientation, isThumbnailBrandMarksOn(doc));
         // The stamping returns the same buffer when it could not finish: nothing is saved then
         if (stamped === raw) return fail('La miniatura llegó, pero no se le pudieron poner el logo y el sello.');
       }

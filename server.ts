@@ -270,7 +270,7 @@ import {
   withNewerArchiveFields,
 } from './src/utils/archiveImages';
 import type { ArchiveImageCredit, ThumbnailOptionId } from './src/types';
-import { normalizeThumbnailOptionId } from './src/types';
+import { isThumbnailBrandMarksOn, normalizeThumbnailOptionId, thumbnailMarksStampedKey } from './src/types';
 import {
   getHuellasStoreRoot,
   replyWithClientLocalAudio,
@@ -15725,7 +15725,13 @@ const THUMB_BRAND_GEOMETRY = {
   vertical: { refW: 3072, refH: 5504, logo: { x: 100, y: 110, w: 415 }, badge: { x: 2550, y: 165, w: 430 } },
   horizontal: { refW: 5504, refH: 3072, logo: { x: 165, y: 92, w: 530 }, badge: { x: 5065, y: 80, w: 370 } },
 };
-async function stampBrandMarksOnThumbnailServer(img: Buffer, orientation: 'vertical' | 'horizontal'): Promise<Buffer> {
+// withMarks = false (the documentary's Etapa 3 logo switch off, the default since 12/20/2026): the capture is only
+// enlarged to 8K, with no logo and no badge
+async function stampBrandMarksOnThumbnailServer(
+  img: Buffer,
+  orientation: 'vertical' | 'horizontal',
+  withMarks = true
+): Promise<Buffer> {
   const g = THUMB_BRAND_GEOMETRY[orientation];
   const badgeFile = THUMB_BADGE_FILES[orientation];
   const tmpBase = path.join(os.tmpdir(), `huellas_brand_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`);
@@ -15735,12 +15741,12 @@ async function stampBrandMarksOnThumbnailServer(img: Buffer, orientation: 'verti
   try {
     fs.writeFileSync(tmpIn, img);
     const marks: Array<{ file: string; box: { x: number; y: number; w: number }; shadow?: boolean }> = [];
-    const logoDataUrl = resolveOfficialLogoPayloadServer().logoDataUrl;
+    const logoDataUrl = withMarks ? resolveOfficialLogoPayloadServer().logoDataUrl : '';
     if (logoDataUrl && logoDataUrl.startsWith('data:image/')) {
       fs.writeFileSync(tmpLogo, Buffer.from(logoDataUrl.replace(/^data:[^;]+;base64,/, ''), 'base64'));
       marks.push({ file: tmpLogo, box: g.logo, shadow: true });
     }
-    if (fs.existsSync(badgeFile)) marks.push({ file: badgeFile, box: g.badge });
+    if (withMarks && fs.existsSync(badgeFile)) marks.push({ file: badgeFile, box: g.badge });
     const args = ['-loglevel', 'error', '-y', '-i', tmpIn];
     marks.forEach((m) => args.push('-i', m.file));
     // scale2ref: iw = the thumbnail width, main_w/main_h = the mark being scaled
@@ -15890,8 +15896,14 @@ app.post('/api/gemini-web/save-captured-thumbnail', async (req, res) => {
 
     const isVerticalCapture =
       String(req.body?.orientation || doc?.thumbnailOrientation || '').toUpperCase() === 'VERTICAL_9X16';
-    // Every thumbnail carries the official logo (top-left) and the HD (9:16) / 8K (16:9) badge (top-right)
-    const stampedBuffer = await stampBrandMarksOnThumbnailServer(imgBuffer, isVerticalCapture ? 'vertical' : 'horizontal');
+    // The official logo (top-left) and the HD (9:16) / 8K (16:9) badge (top-right) only when the documentary's
+    // Etapa 3 logo switch is on; the picture is enlarged to 8K either way
+    const brandMarksAtCapture = isThumbnailBrandMarksOn(doc);
+    const stampedBuffer = await stampBrandMarksOnThumbnailServer(
+      imgBuffer,
+      isVerticalCapture ? 'vertical' : 'horizontal',
+      brandMarksAtCapture
+    );
     // The file in 03_Miniaturas is only written when the image is finished (8K + logo + badge): if the stamping
     // failed, the function returns the same raw buffer and nothing is saved to the folder.
     const thumbnailIsFinished = stampedBuffer !== imgBuffer;
@@ -16025,6 +16037,11 @@ app.post('/api/gemini-web/save-captured-thumbnail', async (req, res) => {
         ...(cur.promptConfig || {}),
         THUMBNAIL_PREVIEWS_MAP_JSON: JSON.stringify(prevMap),
         ...(sameOrder ? { REMOTE_GEMINI_STAGE_STATUS: 'completed', REMOTE_GEMINI_STAGE_ERROR: '' } : {}),
+        // Whether the official file in 03_Miniaturas carries the logo and the badge (Etapa 11 copies its corners
+        // only then); a documentary without this key has thumbnails made before the switch, all with the marks
+        ...(savedPaths.length > 0
+          ? { [thumbnailMarksStampedKey(isVerticalCapture ? 'vertical' : 'horizontal')]: brandMarksAtCapture ? 'ON' : 'OFF' }
+          : {}),
       },
       ...(resolvedRoot && sameFolder
         ? {
@@ -42137,7 +42154,8 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
             ? cleanAndNormalizeStage5ThumbnailPrompt(
                 blk.rawPrompt,
                 thumbOrientationSrv,
-                triggerOverlay
+                triggerOverlay,
+                isThumbnailBrandMarksOn(list[idx])
               )
             : '';
           if (normalizedPrompt && !parsedTriggers.some((t) => t.id === blk.id)) {
@@ -42169,7 +42187,8 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
           extraPatch.thumbnailPrompt = cleanAndNormalizeStage5ThumbnailPrompt(
             chosen.prompt,
             thumbOrientationSrv,
-            resolvedActiveOverlay
+            resolvedActiveOverlay,
+            isThumbnailBrandMarksOn(list[idx])
           );
           // Repeated texts are not separate options (Etapa 5 repeats the chosen text in its three prompts)
           const distinctOverlays = overlays.filter(
@@ -42185,7 +42204,8 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
           extraPatch.thumbnailPrompt = cleanAndNormalizeStage5ThumbnailPrompt(
             sharedParsed.directEnglishCandidate,
             thumbOrientationSrv,
-            existingUserOv
+            existingUserOv,
+            isThumbnailBrandMarksOn(list[idx])
           );
         }
       } else if (stageNumber === 6) {
@@ -42244,7 +42264,8 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
             extraPatch.thumbnailPrompt = cleanAndNormalizeStage5ThumbnailPrompt(
               String(list[idx].thumbnailPrompt || ''),
               orient101,
-              chosenOv
+              chosenOv,
+              isThumbnailBrandMarksOn(list[idx])
             );
           }
         }
@@ -43087,7 +43108,7 @@ const langVersionHandlers = registerLangVersionRoutes(app, {
   },
   synthesize: (opts) => synthesizeSpeechCore({ ...opts, consistencyMode: true }),
   ffmpegPath: () => getFfmpegPath(),
-  stampThumbnail: (img, orientation) => stampBrandMarksOnThumbnailServer(img, orientation),
+  stampThumbnail: (img, orientation, withMarks) => stampBrandMarksOnThumbnailServer(img, orientation, withMarks !== false),
   thumbMarkRects: (orientation) => thumbBrandMarkRectsServer(orientation),
   enqueueGeminiOrder: (cmd) => {
     pendingGeminiCommands.set(String(cmd.commandId), cmd as PendingGeminiCommandItem);
