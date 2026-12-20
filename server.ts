@@ -12628,9 +12628,13 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
               fs.writeFileSync(
                 path.join(fs.existsSync(seoDir) ? seoDir : targetRoot, shiftedName),
                 // (without the seconds of an Intro / Outro the documentary does not carry)
-                brandSkipMode
-                  ? remapSrtToFinalVideo(String(srtContent), brandSkipRanges, hookResult.hookSec)
-                  : shiftSrtText(String(srtContent), hookResult.hookSec),
+                // (with the gancho's own spoken lines in front: the file must carry everything the video says)
+                prependHookVoiceToSrt(
+                  brandSkipMode
+                    ? remapSrtToFinalVideo(String(srtContent), brandSkipRanges, hookResult.hookSec)
+                    : shiftSrtText(String(srtContent), hookResult.hookSec),
+                  String(docId)
+                ),
                 'utf8'
               );
             } catch {}
@@ -12653,7 +12657,8 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
         const finalSrtPath = path.join(fs.existsSync(seoDirFinal) ? seoDirFinal : targetRoot, 'Subtitulos_video_final.srt');
         if (brandSkipMode && srtContent) {
           const hookSecForSrt = hookBlockInfo && 'sec' in hookBlockInfo ? Number(hookBlockInfo.sec) || 0 : 0;
-          fs.writeFileSync(finalSrtPath, remapSrtToFinalVideo(String(srtContent), brandSkipRanges, hookSecForSrt), 'utf8');
+          const finalSrt = remapSrtToFinalVideo(String(srtContent), brandSkipRanges, hookSecForSrt);
+          fs.writeFileSync(finalSrtPath, hookSecForSrt > 0 && docId ? prependHookVoiceToSrt(finalSrt, String(docId)) : finalSrt, 'utf8');
         } else if (fs.existsSync(finalSrtPath)) {
           fs.unlinkSync(finalSrtPath);
         }
@@ -39333,6 +39338,39 @@ async function renderHookBlockVideo(opts: {
       fs.rmSync(workDir, { recursive: true, force: true });
     } catch {}
   }
+}
+
+/**
+ * Puts the gancho's spoken lines in front of a subtitles text that already follows the finished video's clock
+ * (the gancho starts at 0:00). Each line is a subtitle of its own, at the time it is spoken in the gancho; the
+ * cues are numbered again. Without a gancho with voice, the text is returned as is.
+ */
+function prependHookVoiceToSrt(srt: string, docId: string): string {
+  let lines: { start: number; end: number; text: string }[] = [];
+  try {
+    const hook = JSON.parse(fs.readFileSync(hookBlockFile(docId), 'utf8'));
+    for (const p of Array.isArray(hook?.audio) ? hook.audio : []) {
+      if (p?.kind !== 'voice' || !(Number(p.volume) > 0.001) || !(Number(p.durSec) > 0.2)) continue;
+      const text = String(p.display || p.text || '').replace(/\s+/g, ' ').trim();
+      if (!text) continue;
+      const start = Math.max(0, Number(p.startSec) || 0);
+      lines.push({ start, end: start + Number(p.durSec), text });
+    }
+  } catch {
+    return srt;
+  }
+  if (lines.length === 0) return srt;
+  lines = lines.sort((a, b) => a.start - b.start);
+  const fmt = (sec: number) => shiftSrtText('00:00:00,000', sec);
+  const blocks = String(srt || '')
+    .replace(/\r/g, '')
+    .trim()
+    .split(/\n\s*\n/)
+    .map((b) => b.split('\n'))
+    .filter((l) => l.length >= 2)
+    .map((l) => (/-->/.test(l[0]) ? l : l.slice(1)));
+  const out = [...lines.map((l) => [`${fmt(l.start)} --> ${fmt(l.end)}`, l.text]), ...blocks];
+  return out.map((l, i) => `${i + 1}\n${l.join('\n')}`).join('\n\n') + '\n';
 }
 
 /** Shifts every time of an SRT text by `offsetSec`. */

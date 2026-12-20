@@ -1685,6 +1685,11 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       return [];
     }
   };
+  /** True when the subtitles already start with the gancho's spoken lines (same text, same times) */
+  const hookLinesAlreadyIn = (lines: Cue[], cues: Cue[]) =>
+    lines.length > 0 &&
+    cues.length >= lines.length &&
+    lines.every((l, i) => Math.abs(cues[i].start - l.start) < 0.5 && normText(cues[i].text) === l.text);
   /** Sentences of a clock whose first `hookLines` cues are the gancho's lines (each one a sentence of its own) */
   const baseFromCues = (cues: Cue[], hookLines: number) => {
     const hookCueSet = new Set(cues.slice(0, hookLines));
@@ -1708,7 +1713,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         let hookLines = 0;
         if (timing.info.hookSec > 0) {
           const lines = hookVoiceLines(doc);
-          if (lines.length > 0 && lines[lines.length - 1].end <= cues[0].start + 0.5) {
+          if (hookLinesAlreadyIn(lines, cues)) hookLines = lines.length;
+          else if (lines.length > 0 && lines[lines.length - 1].end <= cues[0].start + 0.5) {
             hookLines = lines.length;
             cues = [...lines, ...cues];
           }
@@ -1768,7 +1774,9 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     const exportHadHook = finals.some((f) => path.basename(f) === 'Subtitulos_con_gancho.srt');
     if (path.basename(file) !== 'Subtitulos.srt' && exportHadHook) {
       const lines = hookVoiceLines(doc);
-      if (lines.length > 0 && lines[lines.length - 1].end <= cues[0].start + 0.5) {
+      // (exports since 12/19/2026 already write them at the head of the file)
+      if (hookLinesAlreadyIn(lines, cues)) hookLines = lines.length;
+      else if (lines.length > 0 && lines[lines.length - 1].end <= cues[0].start + 0.5) {
         hookLines = lines.length;
         cues = [...lines, ...cues];
       }
