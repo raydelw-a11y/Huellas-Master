@@ -1,0 +1,434 @@
+{
+  "docId": "doc-1797317860301-2lxy",
+  "savedAt": 1797744396382,
+  "selectedClipId": "vc-1797744365733-0",
+  "selectedClipAt": 1797744365822,
+  "youtubeUrl": "https://youtu.be/3X8UjhvIjiE",
+  "docStyle": {
+    "titleFont": "almendra",
+    "captionFont": "im_fell",
+    "titleColor": "#F6EFE0",
+    "titleAccentColor": "#D4A024",
+    "captionColor": "#F6EFE0",
+    "captionActiveColor": "#D4A024",
+    "texture": "worn",
+    "textureAmount": 22,
+    "outline": "thin",
+    "shadow": "soft",
+    "titleAnimation": "unfold",
+    "captionAnimation": "highlight",
+    "titleShrink": "glide",
+    "captionEdge": "classic",
+    "source": "gemini",
+    "reason": "La caligrafía virreinal y la imprenta antigua sobre pergamino cálido, oro de escudo, azul tormenta atlántico y lacre carmesí evocan los registros marítimos y la vida cotidiana a bordo de la Flota de Indias de 1715."
+  },
+  "clips": [
+    {
+      "id": "vc-1797744365733-0",
+      "rank": 1,
+      "title": "July 31, 1715: The Night 11 Spanish Galleons Shattered on Reefs",
+      "viralityScore": 98,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Clímax dramático con testimonios reales bajo juramento, cañones sueltos, olas como flechas y el hundimiento de 1300 cofres de plata.",
+      "structureMode": "continuous",
+      "startSec": 719.34,
+      "endSec": 801.25,
+      "durationSec": 81.9,
+      "hookBannerText": "JULY 31, 1715: THE NIGHT 11 TREASURE SHIPS SHATTERED",
+      "socialCaption": "On July 30, 1715, storm clouds turned noon into night in the Florida Strait as cannons and livestock tore loose inside pitching hulls. Before dawn on July 31, all 11 Spanish ships slammed into Florida's reefs, sending over 1,300 chests of silver to the seafloor. How did the survivors make it through the morning?",
+      "hashtags": "#FloridaHistory #ShipwreckDisaster #TreasureShips",
+      "pinnedComment": "🌊 Did you know all 11 Spanish treasure ships were wiped out in a single pre-dawn hurricane?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "31 de julio de 1715: la noche en que 11 galeones se destrozaron",
+          "hookBannerText": "31 DE JULIO DE 1715: LA NOCHE QUE DESTRUYÓ 11 BARCOS",
+          "socialCaption": "El 30 de julio de 1715, un huracán convirtió el mediodía en noche sobre el estrecho de Florida mientras cañones y ganado se soltaban en las bodegas. En la madrugada del 31, los 11 barcos españoles fueron arrojados contra los arrecifes, hundiendo más de 1300 cofres de plata y al comandante Ubilla. ¿Cómo sobrevivieron los náufragos al llegar a la playa?",
+          "hashtags": "#DesastreNaval #CostaTesoro #Huracan1715",
+          "pinnedComment": "🌊 ¿Sabías que 11 galeones cargados de plata se hundieron en una sola noche frente a Florida?"
+        },
+        "en": {
+          "title": "July 31, 1715: The Night 11 Spanish Galleons Shattered on Reefs",
+          "hookBannerText": "JULY 31, 1715: THE NIGHT 11 TREASURE SHIPS SHATTERED",
+          "socialCaption": "On July 30, 1715, storm clouds turned noon into night in the Florida Strait as cannons and livestock tore loose inside pitching hulls. Before dawn on July 31, all 11 Spanish ships slammed into Florida's reefs, sending over 1,300 chests of silver to the seafloor. How did the survivors make it through the morning?",
+          "hashtags": "#FloridaHistory #ShipwreckDisaster #TreasureShips",
+          "pinnedComment": "🌊 Did you know all 11 Spanish treasure ships were wiped out in a single pre-dawn hurricane?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797744365733-1",
+      "rank": 2,
+      "title": "Florida 1715: The One Captain Who Broke Formation and Survived",
+      "viralityScore": 97,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Narrativa de suspenso perfecta sobre el capitán del Grifón que leyó las señales del huracán, rompió formación y fue el único en llegar a Francia.",
+      "structureMode": "continuous",
+      "startSec": 648.54,
+      "endSec": 719.54,
+      "durationSec": 71,
+      "hookBannerText": "1715: THE ONE CAPTAIN WHO ESCAPED THE HURRICANE",
+      "socialCaption": "On July 29, 1715, long oily swells and stagnant heat in the Florida Strait warned veteran sailors of an approaching hurricane. Only Captain Antoine d'Aire aboard the sleek French frigate Grifón broke formation for deep water and reached France safely. What happened to the 11 Spanish ships left behind?",
+      "hashtags": "#HurricaneHistory #MaritimeStory #SurvivalStory",
+      "pinnedComment": "🧭 Would you have stayed with the convoy or broken formation like Captain d'Aire?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Florida 1715: el único capitán que desobedeció y se salvó",
+          "hookBannerText": "1715: EL ÚNICO CAPITÁN QUE ESCAPÓ DEL HURACÁN",
+          "socialCaption": "El 29 de julio de 1715, en el estrecho de Florida, las olas aceitosas y el calor sofocante anunciaron un huracán inminente. Solo el capitán Antoine d'Aire, a bordo de la fragata francesa Grifón, rompió la formación hacia aguas profundas y llegó a salvo a Francia. ¿Qué ocurrió con los 11 barcos españoles que quedaron atrás?",
+          "hashtags": "#Naufragio1715 #HistoriaMaritima #DecisionesClave",
+          "pinnedComment": "🧭 ¿Habrías seguido las órdenes de la flota o roto la formación como el capitán del Grifón?"
+        },
+        "en": {
+          "title": "Florida 1715: The One Captain Who Broke Formation and Survived",
+          "hookBannerText": "1715: THE ONE CAPTAIN WHO ESCAPED THE HURRICANE",
+          "socialCaption": "On July 29, 1715, long oily swells and stagnant heat in the Florida Strait warned veteran sailors of an approaching hurricane. Only Captain Antoine d'Aire aboard the sleek French frigate Grifón broke formation for deep water and reached France safely. What happened to the 11 Spanish ships left behind?",
+          "hashtags": "#HurricaneHistory #MaritimeStory #SurvivalStory",
+          "pinnedComment": "🧭 Would you have stayed with the convoy or broken formation like Captain d'Aire?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797744365734-2",
+      "rank": 3,
+      "title": "Palmar de Ays 1716: The Sunrise Raid That Sparked Pirate Nassau",
+      "viralityScore": 97,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Conecta el naufragio de 1715 directamente con el nacimiento de la Edad de Oro de la Piratería, Barbanegra y Charles Vane.",
+      "structureMode": "continuous",
+      "startSec": 1038.61,
+      "endSec": 1136.88,
+      "durationSec": 86.7,
+      "segments": [
+        {
+          "startSec": 1038.61,
+          "endSec": 1070.87
+        },
+        {
+          "startSec": 1082.45,
+          "endSec": 1136.88
+        }
+      ],
+      "hookBannerText": "1716: THE FLORIDA RAID THAT LAUNCHED BLACKBEARD",
+      "socialCaption": "In early 1716, Jamaican privateers Henry Jennings and John Wills raided Spain's Palmar de Ays salvage camp at sunrise and took everything on the beach. The diplomatic fallout outlawed hundreds of sailors who fled to Nassau, fueling the peak careers of Blackbeard, Sam Bellamy, and Charles Vane. How did the British finally end pirate Nassau?",
+      "hashtags": "#PirateHistory #BlackbeardLegend #GoldenAge",
+      "pinnedComment": "🏴‍☠️ Did you know the 1715 treasure raid directly fueled the rise of Blackbeard and pirate Nassau?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Palmar de Ays 1716: el asalto que dio origen al Nasáu pirata",
+          "hookBannerText": "1716: EL ASALTO EN FLORIDA QUE CREÓ A BARBANEGRA",
+          "socialCaption": "A comienzos de 1716, los corsarios Henry Jennings y John Wills asaltaron al amanecer el campamento español de Palmar de Ays y se llevaron toda la plata. La crisis diplomática en Londres dejó fuera de la ley a cientos de marinos jamaicanos que huyeron a Nasáu, impulsando la era de Barbanegra y Charles Vane. ¿Cómo terminó aquel nido de piratas?",
+          "hashtags": "#EdadPirata #BarbanegraReal #HistoriaNasau",
+          "pinnedComment": "🏴‍☠️ ¿Sabías que el auge pirata de Nasáu y Barbanegra comenzó con el robo de la plata de 1715?"
+        },
+        "en": {
+          "title": "Palmar de Ays 1716: The Sunrise Raid That Sparked Pirate Nassau",
+          "hookBannerText": "1716: THE FLORIDA RAID THAT LAUNCHED BLACKBEARD",
+          "socialCaption": "In early 1716, Jamaican privateers Henry Jennings and John Wills raided Spain's Palmar de Ays salvage camp at sunrise and took everything on the beach. The diplomatic fallout outlawed hundreds of sailors who fled to Nassau, fueling the peak careers of Blackbeard, Sam Bellamy, and Charles Vane. How did the British finally end pirate Nassau?",
+          "hashtags": "#PirateHistory #BlackbeardLegend #GoldenAge",
+          "pinnedComment": "🏴‍☠️ Did you know the 1715 treasure raid directly fueled the rise of Blackbeard and pirate Nassau?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797744365734-3",
+      "rank": 4,
+      "title": "1715 Galleons: Three Distinct Worlds Dining Feet Apart",
+      "viralityScore": 96,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Muestra la desigualdad extrema a bordo mediante objetos concretos recuperados del fondo marino: platos de plata frente a cuencos de madera.",
+      "structureMode": "continuous",
+      "startSec": 449.31,
+      "endSec": 533.99,
+      "durationSec": 84.7,
+      "hookBannerText": "1715 GALLEONS: SILVER PLATES ABOVE, PRISON BELOW",
+      "socialCaption": "Aboard Spain's 1715 Treasure Fleet, a single mealtime exposed the rigid class divide carved into the ship's timber. While wealthy passengers dined off silver plates and crystal goblets in breezy stern cabins, common sailors slept on bare planks between gun carriages below. How did they endure weeks at sea like that?",
+      "hashtags": "#LifeAtSea #ColonialHistory #GalleonLife",
+      "pinnedComment": "🍽️ Which detail surprised you most: the green onion bottles or sailors sleeping between cannons?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Galeones de 1715: tres mundos cenando a pasos de distancia",
+          "hookBannerText": "GALEONES DE 1715: PLATA ARRIBA, PRISIÓN FLOTANTE ABAJO",
+          "socialCaption": "A bordo de la Flota del Tesoro de 1715, una sola cena bastaba para revelar la brutal división social de la época. Mientras los ricos bebían cacao especiado en copas de cristal y comían en platos de plata en la popa, debajo los marineros dormían sobre tablas entre cañones. ¿Cómo sobrevivían semanas enteras en esas condiciones?",
+          "hashtags": "#VidaMaritima #GaleonEspanol #HistoriaSocial",
+          "pinnedComment": "🍽️ ¿Qué te sorprende más de la vida en un galeón: las copas de cristal en popa o dormir entre cañones?"
+        },
+        "en": {
+          "title": "1715 Galleons: Three Distinct Worlds Dining Feet Apart",
+          "hookBannerText": "1715 GALLEONS: SILVER PLATES ABOVE, PRISON BELOW",
+          "socialCaption": "Aboard Spain's 1715 Treasure Fleet, a single mealtime exposed the rigid class divide carved into the ship's timber. While wealthy passengers dined off silver plates and crystal goblets in breezy stern cabins, common sailors slept on bare planks between gun carriages below. How did they endure weeks at sea like that?",
+          "hashtags": "#LifeAtSea #ColonialHistory #GalleonLife",
+          "pinnedComment": "🍽️ Which detail surprised you most: the green onion bottles or sailors sleeping between cannons?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797744365735-4",
+      "rank": 5,
+      "title": "Florida 1961–2025: How a $15 Detector Found the Carpet of Gold",
+      "viralityScore": 96,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Gancho moderno irresistible: un contratista con un detector de minas de 15 dólares descubre millones y el mar sigue devolviendo monedas en 2025.",
+      "structureMode": "continuous",
+      "startSec": 1175.58,
+      "endSec": 1296.64,
+      "durationSec": 70.6,
+      "segments": [
+        {
+          "startSec": 1175.58,
+          "endSec": 1224.26
+        },
+        {
+          "startSec": 1274.77,
+          "endSec": 1296.64
+        }
+      ],
+      "hookBannerText": "FLORIDA: A $15 DETECTOR FOUND MILLIONS IN GOLD",
+      "socialCaption": "After World War II, contractor Kip Wagner kept finding 1715 silver coins on Florida beaches and used a $15 war-surplus mine detector to uncover thousands more. Because the wrecks lie in shallow water, storms still scour the sand—yielding over 1,000 coins worth $1 million in 2025 alone. How much of the 1715 fleet is still buried out there?",
+      "hashtags": "#TreasureHunting #GoldCoins #TreasureCoast",
+      "pinnedComment": "💰 If you found a 1715 gold coin while walking on a Florida beach, what would you do first?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Florida 1961–2025: un detector de $15 halló la Alfombra de Oro",
+          "hookBannerText": "FLORIDA: UN DETECTOR DE $15 HALLÓ MILLONES EN ORO",
+          "socialCaption": "Tras la Segunda Guerra Mundial, el contratista Kip Wagner encontró monedas de 1715 en las playas de Florida y usó un detector de minas de 15 dólares para hallar miles de piezas. Décadas después, las tormentas siguen moviendo la arena y solo en 2025 se recuperaron más de mil monedas valoradas en un millón de dólares. ¿Cuánto tesoro sigue esperando bajo el agua?",
+          "hashtags": "#BuscadoresTesoro #MonedasOro #CostaFlorida",
+          "pinnedComment": "💰 Si encontraras una moneda de oro de 1715 caminando por la playa, ¿qué harías primero?"
+        },
+        "en": {
+          "title": "Florida 1961–2025: How a $15 Detector Found the Carpet of Gold",
+          "hookBannerText": "FLORIDA: A $15 DETECTOR FOUND MILLIONS IN GOLD",
+          "socialCaption": "After World War II, contractor Kip Wagner kept finding 1715 silver coins on Florida beaches and used a $15 war-surplus mine detector to uncover thousands more. Because the wrecks lie in shallow water, storms still scour the sand—yielding over 1,000 coins worth $1 million in 2025 alone. How much of the 1715 fleet is still buried out there?",
+          "hashtags": "#TreasureHunting #GoldCoins #TreasureCoast",
+          "pinnedComment": "💰 If you found a 1715 gold coin while walking on a Florida beach, what would you do first?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797744365735-5",
+      "rank": 6,
+      "title": "Havana 1715: Why Spain's 96% Safe Fleet Sailed Into a Hurricane",
+      "viralityScore": 95,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Contrasta una tasa histórica de seguridad del 96% con la desesperación financiera del rey Felipe V que empujó a 11 barcos al desastre.",
+      "structureMode": "continuous",
+      "startSec": 65.95,
+      "endSec": 141.76,
+      "durationSec": 75.8,
+      "hookBannerText": "1715: WHY SPAIN'S SAFEST FLEET SAILED INTO A STORM",
+      "socialCaption": "In July 1715, 11 Spanish treasure ships left Havana with 2,500 people right at the peak of hurricane season. After a decade of war, King Philip V's near-bankrupt treasury forced the convoy to ship years of silver, gold, and emeralds immediately. What happened when those overloaded ships met the reefs of Florida?",
+      "hashtags": "#TreasureFleet #SpanishHistory #MaritimeDisaster",
+      "pinnedComment": "⚓ Would you have risked sailing on a 96% safe convoy right in the middle of hurricane season?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "La Habana 1715: por qué la flota del tesoro desafió a un huracán",
+          "hookBannerText": "1715: POR QUÉ LA FLOTA MÁS SEGURA SALIÓ EN HURACANES",
+          "socialCaption": "En julio de 1715, 11 barcos españoles zarparon de La Habana con 2500 personas en plena temporada de huracanes. Tras una década de guerra, la bancarrota de Felipe V obligó a enviar años de plata, oro y esmeraldas sin esperar un clima seguro. ¿Qué ocurrió cuando el convoy quedó atrapado por el mal tiempo en el estrecho de Florida?",
+          "hashtags": "#FlotaTesoro #HistoriaEspana #LaHabana",
+          "pinnedComment": "⚓ ¿Te habrías embarcado en una flota con un 96% de éxito histórico sabiendo que se acercaba un huracán?"
+        },
+        "en": {
+          "title": "Havana 1715: Why Spain's 96% Safe Fleet Sailed Into a Hurricane",
+          "hookBannerText": "1715: WHY SPAIN'S SAFEST FLEET SAILED INTO A STORM",
+          "socialCaption": "In July 1715, 11 Spanish treasure ships left Havana with 2,500 people right at the peak of hurricane season. After a decade of war, King Philip V's near-bankrupt treasury forced the convoy to ship years of silver, gold, and emeralds immediately. What happened when those overloaded ships met the reefs of Florida?",
+          "hashtags": "#TreasureFleet #SpanishHistory #MaritimeDisaster",
+          "pinnedComment": "⚓ Would you have risked sailing on a 96% safe convoy right in the middle of hurricane season?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797744365735-6",
+      "rank": 7,
+      "title": "Florida 1715: 300 Breath-Hold Divers Salvaged 5 Million Pesos",
+      "viralityScore": 95,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Historia poco conocida y fascinante sobre el rescate extremo sin equipo de buceo realizado por trabajadores indígenas y afrocaribeños.",
+      "structureMode": "continuous",
+      "startSec": 895.36,
+      "endSec": 971.72,
+      "durationSec": 76.4,
+      "hookBannerText": "1715: BREATH-HOLD DIVERS RECOVER 5 MILLION PESOS",
+      "socialCaption": "After the 1715 shipwreck in Florida, Admiral Francisco Salmón sent an open launch 360 miles to Havana for help. Roughly 300 Indigenous and enslaved Afro-Caribbean divers gripped heavy stones and plunged up to 50 feet without breathing gear, recovering 5 million pesos. Who heard about the silver and came to steal it?",
+      "hashtags": "#UnderwaterHistory #SalvageDivers #SpanishSilver",
+      "pinnedComment": "🤿 Can you imagine diving 50 feet into churning reef water on a single breath?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Florida 1715: 300 buzos a pulmón rescataron 5 millones de pesos",
+          "hookBannerText": "1715: BUZOS A PULMÓN RESCATAN 5 MILLONES EN FLORIDA",
+          "socialCaption": "Tras el naufragio de 1715 en Florida, el almirante Francisco Salmón envió una lancha 360 millas hasta La Habana para traer ayuda. Unos 300 buzos indígenas y afrocaribeños se sumergieron sin equipo, aferrados a piedras pesadas, para rescatar 5 millones de pesos entre arrecifes agitados. ¿Quiénes se enteraron de esa fortuna y atacaron el campamento?",
+          "hashtags": "#RescateSubmarino #HistoriaCaribe #PlataEspanola",
+          "pinnedComment": "🤿 ¿Te imaginas bajar hasta 15 metros sin oxígeno entre arrecifes solo sujetando una piedra?"
+        },
+        "en": {
+          "title": "Florida 1715: 300 Breath-Hold Divers Salvaged 5 Million Pesos",
+          "hookBannerText": "1715: BREATH-HOLD DIVERS RECOVER 5 MILLION PESOS",
+          "socialCaption": "After the 1715 shipwreck in Florida, Admiral Francisco Salmón sent an open launch 360 miles to Havana for help. Roughly 300 Indigenous and enslaved Afro-Caribbean divers gripped heavy stones and plunged up to 50 feet without breathing gear, recovering 5 million pesos. Who heard about the silver and came to steal it?",
+          "hashtags": "#UnderwaterHistory #SalvageDivers #SpanishSilver",
+          "pinnedComment": "🤿 Can you imagine diving 50 feet into churning reef water on a single breath?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797744365735-7",
+      "rank": 8,
+      "title": "Florida Strait 1715: Fouled Water, Moldy Rations, and Scurvy",
+      "viralityScore": 94,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Descripción sensorial muy cruda y vívida del olor, el agua estancada y la comida con moho que atrapa la atención de inmediato.",
+      "structureMode": "continuous",
+      "startSec": 540.81,
+      "endSec": 614.66,
+      "durationSec": 73.9,
+      "hookBannerText": "1715: THE DISGUSTING REALITY OF GALLEON RATIONS",
+      "socialCaption": "In the July humidity of the Florida Strait in 1715, life below decks was a relentless sensory ordeal. Drinking water turned foul in wooden casks, hard biscuits spoiled into coarse gruel, and penned livestock added to the stench. What happened when scurvy and fevers swept through the overcrowded hulls?",
+      "hashtags": "#NavalHistory #HistoricalFacts #SailingLife",
+      "pinnedComment": "🤢 Could you have survived weeks at sea eating boiled ship's biscuit and holding your nose to drink water?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Estrecho de Florida 1715: agua podrida, galletas y escorbuto",
+          "hookBannerText": "1715: EL INFIERNO DE COMER Y BEBER EN UN GALEÓN",
+          "socialCaption": "En el calor húmedo del estrecho de Florida en julio de 1715, la vida bajo cubierta era una tortura para los sentidos. El agua en barriles se pudría en semanas, el bizcocho se llenaba de moho y el ganado encerrado para los ricos empeoraba el hedor. ¿Qué pasaba cuando el escorbuto y las fiebres golpeaban en alta mar?",
+          "hashtags": "#HistoriaNaval #VidaBordo #SigloXVIII",
+          "pinnedComment": "🤢 ¿Crees que habrías resistido beber agua estancada tapándote la nariz durante semanas?"
+        },
+        "en": {
+          "title": "Florida Strait 1715: Fouled Water, Moldy Rations, and Scurvy",
+          "hookBannerText": "1715: THE DISGUSTING REALITY OF GALLEON RATIONS",
+          "socialCaption": "In the July humidity of the Florida Strait in 1715, life below decks was a relentless sensory ordeal. Drinking water turned foul in wooden casks, hard biscuits spoiled into coarse gruel, and penned livestock added to the stench. What happened when scurvy and fevers swept through the overcrowded hulls?",
+          "hashtags": "#NavalHistory #HistoricalFacts #SailingLife",
+          "pinnedComment": "🤢 Could you have survived weeks at sea eating boiled ship's biscuit and holding your nose to drink water?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1797744365736-8",
+      "rank": 9,
+      "title": "Caribbean 1715: Shipworms, Smuggling, and Hidden Millions",
+      "viralityScore": 93,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 92,
+        "emotion": 94,
+        "completeness": 91
+      },
+      "viralityReason": "Combina un dato biológico llamativo (la broma que devora los cascos) con el fraude fiscal masivo que multiplicaba el tesoro real.",
+      "structureMode": "continuous",
+      "startSec": 221.2,
+      "endSec": 294.85,
+      "durationSec": 73.7,
+      "hookBannerText": "1715: THE SECRET SMUGGLING THAT SANK THE FLEET",
+      "socialCaption": "In Havana's warm harbor in 1715, months of delay let tropical rot and shipworms eat away at Spain's treasure galleons. Worse yet, commanders and sailors alike packed the hulls with undeclared silver and illegally melted gold to dodge royal taxes. How much hidden wealth actually went down with those ships?",
+      "hashtags": "#HiddenGold #SpanishGalleons #ShipwreckHistory",
+      "pinnedComment": "🪙 Do you think the true value of the 1715 treasure will ever be known?",
+      "lang": "en",
+      "textsByLang": {
+        "es": {
+          "title": "Caribe 1715: gusanos, contrabando y millones ocultos en la flota",
+          "hookBannerText": "1715: EL CONTRABANDO QUE HUNDIÓ A LA FLOTA DEL TESORO",
+          "socialCaption": "En el puerto de La Habana de 1715, meses de espera en aguas cálidas pudrieron los cascos de los galeones españoles con gusanos marinos. Para empeorar la sobrecarga, desde comandantes hasta marineros ocultaban plata y lingotes fundidos en secreto para evadir el impuesto real. ¿Cuánto tesoro sin registrar terminó realmente en el fondo del mar?",
+          "hashtags": "#ContrabandoReal #GaleonesEspanoles #TesorosHundidos",
+          "pinnedComment": "🪙 Si hubieras sido marinero en 1715, ¿habrías pagado el impuesto real o escondido tu oro a bordo?"
+        },
+        "en": {
+          "title": "Caribbean 1715: Shipworms, Smuggling, and Hidden Millions",
+          "hookBannerText": "1715: THE SECRET SMUGGLING THAT SANK THE FLEET",
+          "socialCaption": "In Havana's warm harbor in 1715, months of delay let tropical rot and shipworms eat away at Spain's treasure galleons. Worse yet, commanders and sailors alike packed the hulls with undeclared silver and illegally melted gold to dodge royal taxes. How much hidden wealth actually went down with those ships?",
+          "hashtags": "#HiddenGold #SpanishGalleons #ShipwreckHistory",
+          "pinnedComment": "🪙 Do you think the true value of the 1715 treasure will ever be known?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    }
+  ]
+}
