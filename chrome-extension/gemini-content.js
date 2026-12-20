@@ -95,6 +95,8 @@
 
   let activeWatchTimer = null;
   let isBusyWithOrder = false;
+  // Raised by ABANDON_ORDER: a resume of an order already under way (after a reload) stops at its next step
+  let abandonGeneration = 0;
   const promptQueue = [];
   let lastConfiguredModelMode = null;
   // Set when an order goes out without the model or its level confirmed: every later status of that order
@@ -123,6 +125,25 @@
     try {
       chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:status', data: { status, message, ...extra } }).catch(() => {});
     } catch {}
+    // An order that ends in an error is told to the background too: a question the server asked (Etapa 11, stage 980)
+    // or a Viral Clips order (970) learns it at once and moves on (to Helium), instead of waiting out its 5 minutes
+    // (12/19/2026: 22 orders, 43 minutes of waiting after the extension had already given up)
+    if (status === 'ERROR' && extra && Number(extra.stageNumber)) {
+      try {
+        const failedOrder = (extra && extra.originalOrder) || null;
+        chrome.runtime
+          .sendMessage({
+            type: 'GEMINI_ORDER_FAILED',
+            stageNumber: Number(extra.stageNumber),
+            error: String(message || '').slice(0, 300),
+            heliumTried: Boolean(
+              failedOrder &&
+                (failedOrder.__heliumTried || /^(?:HELIUM|HYDROGEN)$/i.test(String(failedOrder.preferredModel || '')))
+            ),
+          })
+          .catch(() => {});
+      } catch {}
+    }
     chrome.runtime.sendMessage({
       type: 'BRIDGE_STATUS',
       service: 'GEMINI',
@@ -1802,7 +1823,11 @@
         ? `🖼️ Gemini Web (Create image + Logo Oficial) está creando la Miniatura Opción ${
             (meta && meta.optionLabel) || 'A'
           }...`
-        : 'Gemini Web (modelo Neon) está redactando la respuesta...',
+        : `Gemini Web (modelo ${
+            /^(?:HELIUM|HYDROGEN)$/i.test(String((meta && meta.originalOrder && meta.originalOrder.preferredModel) || ''))
+              ? 'Helium'
+              : 'Neon'
+          }) está redactando la respuesta...`,
       meta
     );
 
@@ -1815,9 +1840,15 @@
     // Even in a hidden page the reply turn appears within ~15 s (first as a thought title) and its text then
     // grows as it is written, so 3 minutes of "Stop" with no reply turn is a stuck page, not a slow answer.
     // Thinking High orders are given their whole time limit before the chat is reloaded.
+    // Etapa 11's questions (stage 980): 2 minutes. A healthy Neon shows its reply turn within 97 s (p99 of 594
+    // answers, 12/13–12/19/2026); past that, in the documentary's long chat, the order was never even stored by
+    // Gemini (Video 35, 12/19/2026), and the server moves on to Helium once told.
+    const quickFailStage = stageNumInit === 980;
     const unpaintedStuckAfterMs =
       (meta && meta.enableHighModel) || stageNumInit === 10 || stageNumInit === 975
         ? maxTimeoutMs
+        : quickFailStage
+        ? Math.min(maxTimeoutMs, 120000)
         : Math.min(maxTimeoutMs, 180000);
     let unpaintedReloadRequested = false;
     const canReloadForUnpainted = () =>
@@ -2069,6 +2100,28 @@
           elapsedMs,
           responses: currentCount,
           userQueries: currentUserQueryCount,
+        });
+        return;
+      }
+
+      // Stuck on the thinking header (stage 980): "Stop" on, the reply holds only Gemini's thought title (42–91
+      // characters) and it has not grown for 90 s. Neon stayed like that for 2–15 minutes in Video 35's chat
+      // (12/19/2026) while a healthy answer starts writing within ~135 s (p99). Reload once without resending: the
+      // fresh page shows the real state (the answer, «You stopped this response», or no order at all).
+      if (
+        quickFailStage &&
+        canReloadForUnpainted() &&
+        stillStreamingRaw &&
+        hasSubmittedNewUserTurn &&
+        elapsedMs >= unpaintedStuckAfterMs &&
+        maxObservedLen < 200 &&
+        elapsedMs - lastTextGrowthAtMs >= 90000
+      ) {
+        reloadChatWithoutResending('stuck-thinking-header', lastUserQueryText, {
+          elapsedMs,
+          responses: currentCount,
+          userQueries: currentUserQueryCount,
+          len: String((latest && latest.text) || '').length,
         });
         return;
       }
@@ -2562,6 +2615,10 @@
                 '🔁 Gemini (Neon) falló; último intento con el modelo Helium...',
                 { stageNumber: meta.stageNumber }
               );
+              // A server order gets more time for this last try, and the server does not try Helium again after it
+              try {
+                chrome.runtime.sendMessage({ type: 'GEMINI_ORDER_RETRYING', stageNumber: Number(meta.stageNumber) || 0, model: 'HELIUM' }).catch(() => {});
+              } catch {}
               chrome.runtime
                 .sendMessage({
                   type: 'GEMINI_NAVIGATE_AND_RESUME',
@@ -2676,10 +2733,10 @@
       // Never cut off a response that is STILL actively streaming fresh characters (up to 40 min absolute safety ceiling)
       if (
         elapsedMs >= maxTimeoutMs &&
-        !(stillStreaming && elapsedMs - lastTextGrowthAtMs < 45000 && elapsedMs < 2400000) &&
+        !(stillStreaming && elapsedMs - lastTextGrowthAtMs < 45000 && elapsedMs < 2400000 && !(quickFailStage && maxObservedLen < 200)) &&
         // Still thinking (no answer text yet): the thought titles get shorter and longer, so "no growth" says
         // nothing. Keep waiting up to the 40 min ceiling.
-        !(stillStreaming && isThinkingOnlyText(latest.text) && elapsedMs < 2400000)
+        !(stillStreaming && isThinkingOnlyText(latest.text) && elapsedMs < 2400000 && !quickFailStage)
       ) {
         // Nothing to hand over at the time limit (no answer, or only Gemini's thinking label): before giving
         // up, reload the chat once without resending — the answer may be on Gemini's server and simply never
@@ -2773,6 +2830,25 @@
           reportStatus(
             'ERROR',
             '⚠️ Gemini seguía pensando y no llegó a escribir la respuesta a tiempo. Vuelve a enviar la orden.',
+            meta
+          );
+          processNextQueuedPrompt();
+          return;
+        }
+        // Stage 980 at its time limit with "Stop" still on and only a thought title (or Gemini's own error / «You
+        // stopped this response») is not an answer: a tab left on Neon's thinking header handed 65 characters over
+        // as the «complete answer» 12 minutes after its order (Video 35, 12/19/2026)
+        if (
+          quickFailStage &&
+          finalLatest.text &&
+          ((isGeminiStillGenerating() && String(finalLatest.text).length < 200) || isGeminiFailureTurn(finalLatest.text))
+        ) {
+          try {
+            chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:timeout-no-answer', data: { stage: meta && meta.stageNumber, len: String(finalLatest.text).length } }).catch(() => {});
+          } catch {}
+          reportStatus(
+            'ERROR',
+            '⚠️ Gemini no llegó a escribir la respuesta a tiempo (seguía pensando o dio error). No se guardó nada.',
             meta
           );
           processNextQueuedPrompt();
@@ -6516,6 +6592,30 @@
       return false;
     }
 
+    // The server gave up on this tab's order and sent the next one (background: huellasAbandonSupersededOrder): stop
+    // watching it, so its late answer is never handed over, and leave the page to the background's reload
+    if (msg.action === 'ABANDON_ORDER') {
+      abandonGeneration++;
+      try {
+        if (activeWatchTimer) clearInterval(activeWatchTimer);
+      } catch {}
+      try {
+        chrome.runtime.sendMessage({ type: 'GEMINI_RELEASE_AWAKE', why: 'order-abandoned' }).catch(() => {});
+      } catch {}
+      activeWatchTimer = null;
+      window.__HUELLAS_GEMINI_ACTIVE_WATCH_TIMER__ = null;
+      isBusyWithOrder = false;
+      try {
+        sessionStorage.removeItem('huellasUnpaintedWatchToken');
+      } catch {}
+      try {
+        chrome.storage.local.remove('huellasActiveGeminiStageOrder').catch(() => {});
+      } catch {}
+      reportStatus('WORKING', '⏹️ Orden anterior abandonada: el servidor ya pasó a la siguiente.', {});
+      sendResponse({ ok: true });
+      return false;
+    }
+
     if (msg.action === 'SEND_PROMPT') {
       const ok = handleSendPrompt(msg);
       sendResponse({ handled: ok });
@@ -7395,8 +7495,53 @@
     } catch {}
     const meta = rec.meta || {};
     const startedAt = Date.now();
+    const myAbandonGen = abandonGeneration;
     const giveUp = (why, extra) => {
+      // The server already gave this order up (ABANDON_ORDER): nothing more is sent for it
+      if (myAbandonGen !== abandonGeneration) return;
       logResume({ stage: meta.stageNumber, matched: false, why, ...(extra || {}) });
+      // The order is not in the chat after the reload: Gemini never stored it, so sending it again cannot leave it
+      // twice. A Neon order goes once to Helium, the second option (user rule: Helium after ONE Neon failure). In
+      // Video 35's chat Neon lost 6 orders like this on 12/19/2026 while Helium answered the same ones in ~20 s.
+      // Only for the server's questions (980) and Viral Clips (970): the documentary's stages keep their own handling
+      const lostOrder = meta && meta.originalOrder;
+      const lostStage = Number(meta && meta.stageNumber) || 0;
+      if (
+        (why === 'order-not-in-chat' || why === 'only-the-previous-answer') &&
+        (lostStage === 980 || lostStage === 970) &&
+        lostOrder &&
+        !/^(?:HELIUM|HYDROGEN)$/i.test(String(lostOrder.preferredModel || '')) &&
+        !lostOrder.__heliumTried &&
+        !lostOrder.__hydrogenTried
+      ) {
+        const heliumOrder = { ...lostOrder, preferredModel: 'HELIUM', __heliumTried: true, __phantomRetries: 2 };
+        try {
+          chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:helium-retry', data: { stage: meta.stageNumber, lost: why } }).catch(() => {});
+        } catch {}
+        reportStatus('WORKING', '🔁 Gemini (Neon) no guardó la orden; último intento con el modelo Helium...', { stageNumber: meta.stageNumber });
+        try {
+          chrome.runtime.sendMessage({ type: 'GEMINI_ORDER_RETRYING', stageNumber: lostStage, model: 'HELIUM' }).catch(() => {});
+        } catch {}
+        // The order stays "busy" until the page is replaced; if the resend cannot start, it ends as an error
+        const resendFailed = () => {
+          if (myAbandonGen !== abandonGeneration) return;
+          endAsError();
+        };
+        chrome.runtime
+          .sendMessage({
+            type: 'GEMINI_NAVIGATE_AND_RESUME',
+            url: window.location.href.split(/[?#]/)[0],
+            order: heliumOrder,
+          })
+          .then((r) => {
+            if (!r || !r.ok) resendFailed();
+          })
+          .catch(resendFailed);
+        return;
+      }
+      endAsError();
+    };
+    const endAsError = () => {
       isBusyWithOrder = false;
       try {
         chrome.storage.local.remove('huellasActiveGeminiStageOrder').catch(() => {});
@@ -7508,6 +7653,8 @@
     // From here the usual watcher finishes the job: it hands the answer over when it is complete, keeps
     // waiting if Gemini is still writing, and resends the order if the chat has no reply for it at all.
     const previousTurn = answered ? { text: '', images: [] } : extractLatestGeminiResponse();
+    // The server gave this order up meanwhile (ABANDON_ORDER): do not start watching it again
+    if (myAbandonGen !== abandonGeneration) return;
     watchForNewResponse(answered ? responsesNow.length - 1 : responsesNow.length, previousTurn.text, {
       ...meta,
       initialUserQueries: Math.max(0, turns.userTurns.length - 1),

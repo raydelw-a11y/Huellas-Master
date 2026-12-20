@@ -41842,6 +41842,14 @@ async function handleRemoteGeminiStageTrigger(trigger: any) {
   }
 }
 
+// The extension moved a question of the documentary's chat (stage 980) on to Helium, its last try: 4 more minutes for
+// it, and no second Helium try afterwards (12/19/2026)
+app.post('/api/gemini-web/remote-stage-progress', (req, res) => {
+  const waiting = pendingDocChatAsks.get(String(req.body?.remoteCommandId || '').trim());
+  if (waiting && req.body?.heliumTried === true && waiting.extendForHelium) waiting.extendForHelium();
+  res.json({ ok: Boolean(waiting) });
+});
+
 app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
   const remoteCommandId = String(req.body?.remoteCommandId || '').trim();
   const docId = String(req.body?.docId || '').trim();
@@ -41850,9 +41858,19 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
   const trimmed = text.trim();
   if (remoteCommandId) pendingGeminiCommands.delete(remoteCommandId);
   let stageResultNotSaved = false;
+  // Gemini's own short failure replies, never an answer (12/19/2026: the list grew with the replies seen in the
+  // extension's log since 12/11 — «I'm having a hard time…», «(1211)», «No puedo ayudarte con eso.», «You stopped
+  // this response»)
   const isError =
     trimmed.length < 400 &&
-    /encountering an error|something went wrong|algo sali[oó] mal|se produjo un error|try something else/i.test(trimmed);
+    /encountering an error|something went wrong|algo sali[oó] mal|se produjo un error|try something else|having a hard time (?:fulfilling|completing)|no se ha podido generar contenido|^\s*(?:gemini said\s*)?no puedo ayudarte con eso\.?\s*$|(?:i'm|i am) (?:just|only) a language model|solo soy un modelo de lenguaje|^\s*(?:gemini said\s*)?(?:you stopped this response|(?:has )?detuviste esta respuesta|has detenido esta respuesta)\.?\s*$/i.test(
+      trimmed
+    );
+  // The extension gave up on the order (gemini-content.js → GEMINI_ORDER_FAILED, 12/19/2026): its reason, and whether
+  // Helium was already tried there
+  const failedByExtension = req.body?.failed === true;
+  const extensionError = String(req.body?.error || '').trim().slice(0, 300);
+  const heliumTriedByExtension = req.body?.heliumTried === true;
   const minValidLen = stageNumber === 101 || stageNumber === 115 ? 6 : 50;
   // A clip review of the production in Gemini web (server/geminiProduction.ts): never a stage, nothing is written
   if (geminiProdHandlers.handleRemoteResult(req.body)) {
@@ -41869,8 +41887,13 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
       // Gemini stopped on its usage limit («Demasiadas solicitudes… (1155)»): the extension says so at once
       // (rateLimited: true), instead of the order waiting out its 5 minutes (12/13/2026)
       if (req.body?.rateLimited === true) waiting.resolve({ ok: false, rateLimited: true, error: 'Gemini cortó por su límite de uso.' });
-      else if (trimmed && !isError) waiting.resolve({ ok: true, response: text });
-      else waiting.resolve({ ok: false, error: isError ? trimmed.slice(0, 300) : 'Gemini respondió vacío.' });
+      else if (trimmed && !isError && !failedByExtension) waiting.resolve({ ok: true, response: text });
+      else
+        waiting.resolve({
+          ok: false,
+          error: isError ? trimmed.slice(0, 300) : extensionError || 'Gemini respondió vacío.',
+          heliumTried: heliumTriedByExtension,
+        });
     }
     res.json({ ok: Boolean(waiting) });
     return;
@@ -41879,7 +41902,7 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
   // and its Viral Clips screen turns it into the clip list; the documentaries file is not touched.
   if (stageNumber === VIRAL_GEMINI_STAGE_NUMBER) {
     const viralOrder = viralGeminiOrders.get(remoteCommandId);
-    const valid = Boolean(docId) && trimmed.length >= 50 && !isError;
+    const valid = Boolean(docId) && trimmed.length >= 50 && !isError && !failedByExtension;
     if (valid) {
       try {
         storeViralGeminiAnswer(docId, text);
@@ -41893,7 +41916,7 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
       }
     } else if (viralOrder) {
       viralOrder.status = 'failed';
-      viralOrder.error = isError ? trimmed.slice(0, 300) : 'Gemini respondió vacío.';
+      viralOrder.error = isError ? trimmed.slice(0, 300) : extensionError || 'Gemini respondió vacío.';
     }
     res.json({ ok: valid });
     return;
@@ -42882,15 +42905,27 @@ function runInternalSilentGeminiCarbonLow(
 const DOC_CHAT_ASK_STAGE_NUMBER = 980;
 const pendingDocChatAsks = new Map<
   string,
-  { resolve: (r: { ok: boolean; response?: string; error?: string; rateLimited?: boolean }) => void; timer: NodeJS.Timeout }
+  {
+    resolve: (r: { ok: boolean; response?: string; error?: string; rateLimited?: boolean; heliumTried?: boolean }) => void;
+    timer: NodeJS.Timeout;
+    /** the extension moved the order on to Helium: more time, and no second Helium try here (12/19/2026) */
+    extendForHelium?: () => void;
+  }
 >();
+// A documentary's last question whose time ran out with no answer: the next question for it carries its id
+// (supersedesCommandId) so the extension stops that old order, reloads its tab and never takes its late reply as an
+// answer (Video 35, 12/19/2026: a second tab opened on the same chat and the old one handed over 65 characters
+// 12 minutes later)
+const timedOutDocChatAsk = new Map<string, string[]>();
 function askGeminiInDocChat(
   docId: string,
   prompt: string,
   timeoutMs = 300000,
   /** 'HELIUM': the second option, when Neon did not answer (12/18/2026, in place of Hydrogen) */
-  model: 'NEON' | 'HELIUM' = 'NEON'
-): Promise<{ ok: boolean; response?: string; error?: string; rateLimited?: boolean }> {
+  model: 'NEON' | 'HELIUM' = 'NEON',
+  /** probe: a diagnosis question (no second try in the extension); newChat: asked in a new chat, not the documentary's */
+  opts: { probe?: boolean; newChat?: boolean } = {}
+): Promise<{ ok: boolean; response?: string; error?: string; rateLimited?: boolean; heliumTried?: boolean }> {
   const cleanPrompt = String(prompt || '').trim();
   if (!cleanPrompt) return Promise.resolve({ ok: false, error: 'Prompt vacío.' });
   const doc = readDocumentaries().find((d) => d && d.id === docId);
@@ -42898,15 +42933,37 @@ function askGeminiInDocChat(
   const boundedTimeout = Math.min(Math.max(Number(timeoutMs) || 300000, 30000), 600000);
   const now = Date.now();
   const commandId = `docask-${now}-${Math.random().toString(36).slice(2, 7)}`;
-  const docChatUrl = String(doc.geminiChatUrl || doc.promptConfig?.GEMINI_CHAT_URL || '').trim();
+  const docChatUrl = opts.newChat ? '' : String(doc.geminiChatUrl || doc.promptConfig?.GEMINI_CHAT_URL || '').trim();
   const useDocChat = Boolean(docChatUrl);
   return new Promise((resolve) => {
-    const timer = setTimeout(() => {
+    // (a question in a new chat — a diagnosis probe — never shares the documentary's tab: it leaves this list alone)
+    const supersededIds = opts.newChat ? [] : timedOutDocChatAsk.get(docId) || [];
+    if (!opts.newChat) timedOutDocChatAsk.delete(docId);
+    const supersedesCommandId = supersededIds.join(',');
+    let heliumTried = false;
+    const expire = () => {
       pendingDocChatAsks.delete(commandId);
+      const wasClaimed = Boolean(pendingGeminiCommands.get(commandId)?.claimedAt);
       pendingGeminiCommands.delete(commandId);
-      resolve({ ok: false, error: `Timeout esperando respuesta de Gemini Web tras ${Math.round(boundedTimeout / 1000)}s.` });
-    }, boundedTimeout);
-    pendingDocChatAsks.set(commandId, { resolve, timer });
+      // Only an order a tab took can be left running there; one never taken is simply dropped
+      if (!opts.newChat) {
+        const ids = [...supersededIds.filter(Boolean), ...(wasClaimed ? [commandId] : [])].slice(-5);
+        if (ids.length) timedOutDocChatAsk.set(docId, ids);
+      }
+      resolve({ ok: false, error: `Timeout esperando respuesta de Gemini Web tras ${Math.round(boundedTimeout / 1000)}s.`, heliumTried });
+    };
+    const entry: {
+      resolve: typeof resolve;
+      timer: NodeJS.Timeout;
+      extendForHelium?: () => void;
+    } = { resolve, timer: setTimeout(expire, boundedTimeout) };
+    entry.extendForHelium = () => {
+      if (heliumTried) return;
+      heliumTried = true;
+      clearTimeout(entry.timer);
+      entry.timer = setTimeout(expire, 240000);
+    };
+    pendingDocChatAsks.set(commandId, entry);
     pendingGeminiCommands.set(commandId, {
       commandId,
       docId,
@@ -42935,10 +42992,45 @@ function askGeminiInDocChat(
       createdAt: now,
       remoteStage: true,
       remoteCommandId: commandId,
+      ...(supersedesCommandId ? { supersedesCommandId } : {}),
+      // A diagnosis question is answered as it comes: no Helium retry and no resend in the extension
+      ...(opts.probe ? { __heliumTried: true, __phantomRetries: 2 } : {}),
     });
     if (Date.now() - lastHuellasAppWindowPollAt > 5000) wakeExtensionInHuellasAppBrowser();
   });
 }
+
+// Diagnosis of Gemini in a documentary's chat (12/19/2026, Neon failing in Video 35's chat): one question on Neon or
+// Helium, in the documentary's own chat or in a new one, with no second try and NOTHING saved. Answers how long it
+// took and how it ended, e.g. curl -s -X POST localhost:4200/api/gemini-web/doc-chat-probe -H 'Content-Type:
+// application/json' -d '{"docId":"…","prompt":"…","model":"NEON","inDocChat":true}' (without inDocChat: a new chat)
+app.post('/api/gemini-web/doc-chat-probe', async (req, res) => {
+  const docId = String(req.body?.docId || '').trim();
+  const prompt = String(req.body?.prompt || '');
+  const model: 'NEON' | 'HELIUM' = String(req.body?.model || 'NEON').toUpperCase() === 'HELIUM' ? 'HELIUM' : 'NEON';
+  // A new chat unless the documentary's own chat is asked for explicitly (inDocChat: true)
+  const newChat = req.body?.inDocChat !== true;
+  if (!docId || prompt.trim().length < 20) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
+  if (!newChat) {
+    for (const v of pendingGeminiCommands.values()) {
+      if (v.docId === docId && Number(v.stageNumber) === DOC_CHAT_ASK_STAGE_NUMBER) {
+        return res.status(409).json({ ok: false, error: 'Ya hay una pregunta en curso en el chat de ese documental.' });
+      }
+    }
+  }
+  const t0 = Date.now();
+  const r = await askGeminiInDocChat(docId, prompt, Number(req.body?.timeoutMs) || 300000, model, { probe: true, newChat });
+  console.log(`[DocChatProbe] ${docId} ${model}${newChat ? ' (chat nuevo)' : ''}: ${r.ok ? 'respondió' : `falló (${String(r.error || '').slice(0, 80)})`} en ${Math.round((Date.now() - t0) / 1000)} s.`);
+  res.json({
+    ok: r.ok,
+    model,
+    newChat,
+    ms: Date.now() - t0,
+    error: r.error || '',
+    responseLen: String(r.response || '').length,
+    head: String(r.response || '').slice(0, 160),
+  });
+});
 
 // Other-language versions for YouTube (thumbnail, .srt and narrator's voice): server/langVersions.ts.
 // Extra files made by hand and saved in the documentary's 08_Idiomas folder; never part of the editor or the export.
@@ -42966,6 +43058,8 @@ const langVersionHandlers = registerLangVersionRoutes(app, {
     }
     if (first.rateLimited) return first;
     if (first.ok || /sesi[oó]n|login|wrong_browser/i.test(String(first.error || ''))) return first;
+    // The extension already tried Helium for this order (one Neon failure → Helium, 12/19/2026): not a third time
+    if (first.heliumTried) return first;
     console.warn(`[LangVersions] Neon no respondió (${String(first.error || '').slice(0, 120)}); se reintenta con Helium.`);
     const second = await askGeminiInDocChat(docId, prompt, timeoutMs, 'HELIUM');
     return second.ok ? second : first;

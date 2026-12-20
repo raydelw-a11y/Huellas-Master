@@ -8034,6 +8034,61 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // Gemini stopped on its usage limit («Demasiadas solicitudes… (1155)»): a question asked by the server in the
   // documentary's chat (stage 980) is answered at once as rate-limited, so the server waits 1 minute and resends
   // it in Neon instead of waiting out its 5 minutes. Other remote orders keep their current handling (12/13/2026)
+  // An order of this tab ended in an error (gemini-content.js, reportStatus): a server order — Etapa 11's questions
+  // in the documentary's chat (stage 980) or a Viral Clips order (970) — is answered at once as failed, so the server
+  // moves on (to Helium) instead of waiting out its 5 minutes (12/19/2026: 22 orders, 43 minutes lost). The rate-limit
+  // report below goes first: this one waits a moment and acts only while the order's mark is still on the tab.
+  // The extension moved an order of this tab on to Helium (its last try): a server question (980) gets more time
+  // for it and the server does not try Helium again afterwards (12/19/2026)
+  if (message.type === 'GEMINI_ORDER_RETRYING' && sender?.tab?.id) {
+    (async () => {
+      const key = `huellasRemoteStage_${sender.tab.id}`;
+      const st = await chrome.storage.local.get(key).catch(() => null);
+      const info = st && st[key];
+      if (!info || !info.commandId || Number(info.stageNumber) !== 980 || Number(message.stageNumber) !== 980) return { ok: false, skipped: true };
+      const r = await fetch('http://localhost:4200/api/gemini-web/remote-stage-progress', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ remoteCommandId: info.commandId, heliumTried: String(message.model || '').toUpperCase() === 'HELIUM' }),
+      }).catch(() => null);
+      huellasDebugLog('bg:order-retrying-reported', { tabId: sender.tab.id, commandId: info.commandId, ok: Boolean(r && r.ok) });
+      return { ok: Boolean(r && r.ok) };
+    })()
+      .then((r) => sendResponse(r))
+      .catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+  if (message.type === 'GEMINI_ORDER_FAILED' && sender?.tab?.id) {
+    (async () => {
+      const key = `huellasRemoteStage_${sender.tab.id}`;
+      // The order's mark as it is now, and again after the moment: a new order given to this tab meanwhile has
+      // another commandId and is never failed by this report
+      const before = await chrome.storage.local.get(key).catch(() => null);
+      const firstId = String((before && before[key] && before[key].commandId) || '');
+      await sleep(1500);
+      const st = await chrome.storage.local.get(key).catch(() => null);
+      const info = st && st[key];
+      const stageNumber = Number((info && info.stageNumber) || 0);
+      if (
+        !info ||
+        !info.commandId ||
+        info.commandId !== firstId ||
+        stageNumber !== Number(message.stageNumber) ||
+        (stageNumber !== 980 && stageNumber !== 970)
+      ) {
+        return { ok: false, skipped: true };
+      }
+      const outcome = await forwardRemoteStageResultIfAny(
+        { stageNumber, text: '', failed: true, error: String(message.error || ''), heliumTried: Boolean(message.heliumTried) },
+        sender
+      ).catch(() => null);
+      huellasDebugLog('bg:order-failed-reported', { tabId: sender.tab.id, commandId: info.commandId, stage: stageNumber, saved: Boolean(outcome && outcome.saved) });
+      return { ok: Boolean(outcome && outcome.saved) };
+    })()
+      .then((r) => sendResponse(r))
+      .catch(() => sendResponse({ ok: false }));
+    return true;
+  }
   if (message.type === 'GEMINI_RATE_LIMITED' && sender?.tab?.id) {
     (async () => {
       const key = `huellasRemoteStage_${sender.tab.id}`;
@@ -8495,6 +8550,81 @@ async function cleanupActiveExternalAskWindow(requestId, fallbackWinId, fallback
   }
 }
 
+// The server gave up waiting for an order (its time ran out) and sends the next one for the same documentary
+// (supersedesCommandId): the tab still watching the old order stops, loses the order's mark and is reloaded, so Gemini
+// stops writing there. Otherwise that tab stays "busy", the next order opens a second tab on the same chat, and the
+// old one later hands over a stray «answer» (Video 35, 12/19/2026: 65 characters, 12 minutes after its order).
+async function huellasAbandonSupersededOrder(oldCommandIds) {
+  // one id, or several separated by commas (the server keeps the last few that ran out of time)
+  const ids = String(oldCommandIds || '')
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean);
+  if (!ids.length) return;
+  let keys = [];
+  try {
+    keys = chrome.storage.local.getKeys
+      ? await chrome.storage.local.getKeys()
+      : Object.keys((await chrome.storage.local.get(null)) || {});
+  } catch {}
+  keys = keys.filter((k) => String(k).startsWith('huellasRemoteStage_'));
+  if (!keys.length) return;
+  const marks = (await chrome.storage.local.get(keys).catch(() => null)) || {};
+  for (const key of keys) {
+    const info = marks[key];
+    if (!info || !ids.includes(info.commandId)) continue;
+    const tabId = Number(key.slice('huellasRemoteStage_'.length));
+    await chrome.storage.local.remove(key).catch(() => {});
+    if (!tabId) continue;
+    // A reload of that order still pending (gemini-content.js, reloadChatWithoutResending) is dropped too, so the
+    // reloaded page does not pick the old order up again
+    try {
+      const w = await chrome.storage.local.get('huellasGeminiUnpaintedWatch');
+      const rec = w && w.huellasGeminiUnpaintedWatch;
+      const recMeta = (rec && rec.meta) || {};
+      if (rec && Number(recMeta.stageNumber) === Number(info.stageNumber) && String(recMeta.docId || '') === String(info.docId || '')) {
+        await chrome.storage.local.remove('huellasGeminiUnpaintedWatch');
+      }
+    } catch {}
+    const r = await chrome.tabs.sendMessage(tabId, { target: 'GEMINI', action: 'ABANDON_ORDER' }).catch(() => null);
+    let reloaded = false;
+    try {
+      // Listening before the reload starts, so its "complete" is never missed
+      const loaded = waitForGeminiTabLoadComplete(tabId, 20000);
+      await chrome.tabs.reload(tabId);
+      reloaded = true;
+      await loaded;
+      await sleep(1500);
+    } catch {}
+    huellasDebugLog('bg:abandoned-old-order', { tabId, commandId: info.commandId, stopped: Boolean(r && r.ok), reloaded });
+  }
+}
+
+// A Gemini tab closed in the middle of a server order (Etapa 11's questions, Viral Clips): the server learns it now
+// instead of waiting out its time (12/19/2026)
+async function huellasFailRemoteOrderOfClosedTab(closedTabId) {
+  const key = `huellasRemoteStage_${closedTabId}`;
+  const st = await chrome.storage.local.get(key).catch(() => null);
+  const info = st && st[key];
+  await chrome.storage.local.remove(key).catch(() => {});
+  const stageNumber = Number((info && info.stageNumber) || 0);
+  if (!info || !info.commandId || (stageNumber !== 980 && stageNumber !== 970)) return;
+  if (Date.now() - Number(info.startedAt || 0) > 2 * 60 * 60 * 1000) return;
+  await fetch('http://localhost:4200/api/gemini-web/remote-stage-result', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      remoteCommandId: info.commandId,
+      docId: info.docId,
+      stageNumber,
+      text: '',
+      failed: true,
+      error: 'Se cerró la pestaña de Gemini con la orden en curso.',
+    }),
+  }).catch(() => {});
+  huellasDebugLog('bg:order-tab-closed-reported', { tabId: closedTabId, commandId: info.commandId, stage: stageNumber });
+}
+
 async function runPendingGeminiCommandOrder(cmd) {
   if (!cmd || !cmd.action) return;
   // Rescue of a language thumbnail (12/14/2026): Gemini made the picture but its capture never reached the app
@@ -8522,6 +8652,7 @@ async function runPendingGeminiCommandOrder(cmd) {
   let targetTab = null;
   let finalCmd = cmd;
 
+  if (cmd.action === 'SEND_PROMPT' && cmd.supersedesCommandId) await huellasAbandonSupersededOrder(cmd.supersedesCommandId);
   if (cmd.action === 'SEND_PROMPT') {
     const presence = await getHuellasBrowserProfilePresence().catch(() => null);
     const anchorWinId =
@@ -8648,6 +8779,7 @@ async function storeParallelVideoAnalysisIfAny(message, sender) {
 // A closed tab never keeps a parallel-analysis reservation (tab ids can repeat after Chrome restarts)
 chrome.tabs.onRemoved.addListener((closedTabId) => {
   chrome.storage.local.remove(`huellasParallelAnalysis_${closedTabId}`).catch(() => {});
+  void huellasFailRemoteOrderOfClosedTab(closedTabId).catch(() => {});
 });
 
 async function forwardRemoteStageResultIfAny(message, sender) {
@@ -8677,6 +8809,7 @@ async function forwardRemoteStageResultIfAny(message, sender) {
     continuationRound: Number(message.continuationRound || 0),
     text: message.text || '',
     ...(message.rateLimited ? { rateLimited: true } : {}),
+    ...(message.failed ? { failed: true, error: String(message.error || '').slice(0, 300), heliumTried: Boolean(message.heliumTried) } : {}),
     chatUrl: sender?.tab?.url || '',
   });
   let saved = false;
