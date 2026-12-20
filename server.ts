@@ -175,6 +175,12 @@ import {
   type HookBlock,
 } from './src/utils/hookBlock';
 import {
+  buildHookConceptOrder,
+  normalizeHookConcept,
+  parseHookConceptAnswer,
+  type PriorHookSummary,
+} from './src/utils/hookConcept';
+import {
   VIRAL_FONT_FILES,
   VIRAL_PLAIN_STYLE,
   VIRAL_CAPTION_BOX_PAD_CAPS,
@@ -29565,6 +29571,16 @@ app.get('/api/viral-clips/look-916', (req, res) => {
 // Gemini Web's answer to a Viral Clips order. The page stores it here as soon as it arrives (whatever screen
 // is open), and the Viral Clips studio turns it into the clip list when it is (or next gets) opened.
 function storeViralGeminiAnswer(docId: string, text: string): number {
+  // A bespoke hook concept ({"conceptoGancho":{...}}) becomes concepto.json in data/hook-blocks/<doc>/
+  if (/"(?:conceptoGancho|concepto_gancho|hookConcept)"\s*:/.test(text)) {
+    try {
+      const concept = parseHookConceptAnswer(text);
+      if (concept) return saveHookBlockConcept(docId, concept, 'gemini');
+      return noteHookBlockConceptError(docId, 'Gemini devolvió un concepto de gancho vacío o incompleto.');
+    } catch (e: any) {
+      return noteHookBlockConceptError(docId, String(e?.message || 'Gemini devolvió un concepto de gancho que no se pudo leer.'));
+    }
+  }
   // A gancho script ({"gancho":{...}}) is not a clip list either: it becomes the gancho's draft
   if (/"gancho"\s*:/.test(text)) {
     try {
@@ -38602,6 +38618,7 @@ const HOOK_BLOCKS_DIR = path.join(DATA_DIR, 'hook-blocks');
 const hookBlockDirFor = (docId: string) => path.join(HOOK_BLOCKS_DIR, viralTrailerDirName(docId));
 const hookBlockFile = (docId: string) => path.join(hookBlockDirFor(docId), 'gancho.json');
 const hookBlockDraftFile = (docId: string) => path.join(hookBlockDirFor(docId), 'receta.json');
+const hookBlockConceptFile = (docId: string) => path.join(hookBlockDirFor(docId), 'concepto.json');
 const hookBlockFileUrl = (docId: string, name: string, v?: number) =>
   `/api/hook-block/file/${viralTrailerDirName(docId)}/${encodeURIComponent(name)}${v ? `?v=${v}` : ''}`;
 
@@ -38970,6 +38987,122 @@ function noteHookBlockDraftError(docId: string, error: string): number {
     fs.mkdirSync(hookBlockDirFor(docId), { recursive: true });
     const prev = readJsonSafe(hookBlockDraftFile(docId)) || {};
     writeFileAtomicUtf8(hookBlockDraftFile(docId), JSON.stringify({ ...prev, error: error.slice(0, 300), errorAt: at }));
+  } catch {}
+  return at;
+}
+
+/** Collects previous documentaries' hook concepts (or recipes) so Gemini never repeats a hook idea or style. */
+function collectPriorHookSummaries(excludeDocId: string): PriorHookSummary[] {
+  const out: PriorHookSummary[] = [];
+  if (!fs.existsSync(HOOK_BLOCKS_DIR)) return out;
+  const allDocs = readDocumentaries() || [];
+  const docTitleByDir = new Map<string, string>();
+  for (const d of allDocs) {
+    if (d?.id) docTitleByDir.set(viralTrailerDirName(String(d.id)), String(d.title || d.publishTitle || d.id));
+  }
+  const excludeDir = viralTrailerDirName(excludeDocId);
+  let dirs: string[] = [];
+  try {
+    dirs = fs.readdirSync(HOOK_BLOCKS_DIR);
+  } catch {
+    return out;
+  }
+  for (const dirName of dirs) {
+    if (!dirName || dirName.startsWith('_') || dirName === excludeDir) continue;
+    const full = path.join(HOOK_BLOCKS_DIR, dirName);
+    try {
+      if (!fs.statSync(full).isDirectory()) continue;
+    } catch {
+      continue;
+    }
+    const docTitle = docTitleByDir.get(dirName) || dirName;
+    const conceptRec = readJsonSafe(path.join(full, 'concepto.json'));
+    if (conceptRec?.concept) {
+      out.push({
+        docTitle,
+        title: conceptRec.concept.title,
+        hookType: conceptRec.concept.hookType,
+        visualDevice: conceptRec.concept.visualDevice,
+        openingLine: conceptRec.concept.beats?.find((b: any) => b?.voiceLine)?.voiceLine,
+      });
+      continue;
+    }
+    const draftRec = readJsonSafe(path.join(full, 'receta.json'));
+    const hookRec = readJsonSafe(path.join(full, 'gancho.json'));
+    const recipe = draftRec?.recipe || hookRec?.recipe;
+    if (recipe && Array.isArray(recipe.lines) && recipe.lines.length > 0) {
+      out.push({
+        docTitle,
+        title: 'Recorrido rápido clásico',
+        hookType: 'Recorrido cronológico con progresión de años y ráfaga final',
+        openingLine: String(recipe.lines[0]?.text || ''),
+      });
+    }
+  }
+  return out;
+}
+
+/** Builds the bespoke creative-director prompt for a documentary's unique cold-open concept (works before or after clips exist). */
+function buildHookBlockConceptOrder(doc: any, scenesDoc: any): { prompt: string; hasScenes: boolean; sceneCount: number; priorCount: number } {
+  const clean = (t: any) => String(t || '').replace(/\s+/g, ' ').replace(/\|/g, '/').trim();
+  const catalog = hookSceneCatalog(scenesDoc);
+  const title = clean(scenesDoc.publishTitle || scenesDoc.title || doc.title);
+  const storyExcerpt =
+    clean(scenesDoc.voiceoverScript || doc.voiceoverScript) ||
+    clean(doc.promptConfig?.ETAPA1_PASO4_RESULT || doc.promptConfig?.ETAPA1_PASO3_RESULT || doc.promptConfig?.PROPOSICION_ESCALETA) ||
+    clean(doc.deepResearchResult || scenesDoc.deepResearchResult);
+  if (!storyExcerpt && !clean(doc.topic || scenesDoc.topic) && catalog.length === 0) {
+    throw new Error('Este documental todavía no tiene tema, guion ni escenas para diseñar un concepto de gancho.');
+  }
+  const design = docGraphicsDesignOf(doc) || docGraphicsDesignOf(scenesDoc);
+  const designSummary = design
+    ? `posterFont=${design.posterFont}, textFont=${design.textFont}, accent=${design.accent}, paper=${design.paper}, tape=${design.tape}, mark=${design.mark}${design.reason ? ` (${design.reason})` : ''}`
+    : '';
+  const trailerLines: string[] = ([1, 2] as const)
+    .flatMap((slot) => {
+      const tid = viralTrailerId(String(scenesDoc.id), slot);
+      return (
+        readJsonSafe(viralTrailerDraftFile(tid))?.recipe?.lines ||
+        readJsonSafe(path.join(viralTrailerDirFor(tid), 'trailer.json'))?.recipe?.lines ||
+        []
+      ).slice(0, 10);
+    })
+    .map((l: any) => clean(l?.text))
+    .filter(Boolean);
+  const priorHooks = collectPriorHookSummaries(String(doc.id));
+  const prompt = buildHookConceptOrder({
+    title,
+    era: String(doc.historicalTime || doc.promptConfig?.TIEMPO_EPOCA || ''),
+    place: String(doc.historicalLocation || doc.promptConfig?.LUGAR_HISTORICO || ''),
+    topic: String(doc.topic || scenesDoc.topic || ''),
+    storyExcerpt,
+    designSummary,
+    isEnglishDoc: isDocEnglish(scenesDoc) || isDocEnglish(doc),
+    scenes: catalog.map((s) => ({ clip: s.clip, still: s.still, image: s.image, voice: s.voice })),
+    priorHooks,
+    trailerLines,
+    brandSafetyRule: BRAND_SAFETY_LEXICAL_RULE_EN,
+  });
+  return { prompt, hasScenes: catalog.length > 0, sceneCount: catalog.length, priorCount: priorHooks.length };
+}
+
+function saveHookBlockConcept(docId: string, raw: any, source: 'gemini' | 'manual'): number {
+  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+  if (!doc) throw new Error('No se encontró el documental.');
+  const concept = normalizeHookConcept(raw);
+  if (!concept) throw new Error('El concepto del gancho llegó vacío.');
+  const at = Date.now();
+  fs.mkdirSync(hookBlockDirFor(docId), { recursive: true });
+  writeFileAtomicUtf8(hookBlockConceptFile(docId), JSON.stringify({ concept, at, source }));
+  return at;
+}
+
+function noteHookBlockConceptError(docId: string, error: string): number {
+  const at = Date.now();
+  try {
+    fs.mkdirSync(hookBlockDirFor(docId), { recursive: true });
+    const prev = readJsonSafe(hookBlockConceptFile(docId)) || {};
+    writeFileAtomicUtf8(hookBlockConceptFile(docId), JSON.stringify({ ...prev, error: error.slice(0, 300), errorAt: at }));
   } catch {}
   return at;
 }
@@ -39592,6 +39725,7 @@ app.get('/api/hook-block', (req, res) => {
     if (!doc) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
     const hook = readHookBlock(docId);
     const draft = readJsonSafe(hookBlockDraftFile(docId)) || null;
+    const concept = readJsonSafe(hookBlockConceptFile(docId)) || null;
     const song = findHookSong(docId);
     const preview = readJsonSafe(path.join(hookBlockDirFor(docId), 'vista.json'));
     const previewOk = preview?.fileName && fs.existsSync(path.join(hookBlockDirFor(docId), String(preview.fileName)));
@@ -39632,6 +39766,7 @@ app.get('/api/hook-block', (req, res) => {
       hook,
       durationSec: hookDurationSec(hook),
       draft,
+      concept,
       job: hookBlockJobs.get(docId) || null,
       song: song ? path.basename(song) : '',
       preview: previewOk
@@ -39694,6 +39829,39 @@ app.post('/api/hook-block/recipe', (req, res) => {
     res.json({ ok: true, at, draft: readJsonSafe(hookBlockDraftFile(docId)) });
   } catch (err: any) {
     res.status(400).json({ ok: false, error: String(err?.message || 'No se pudo guardar el guion del gancho.') });
+  }
+});
+
+// Bespoke per-documentary hook concept order for Gemini (Option 1 — no closed templates)
+app.get('/api/hook-block/concept-order', (req, res) => {
+  try {
+    const docId = String(req.query.docId || '');
+    const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+    if (!doc) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
+    const scenesFrom = String(req.query.scenesFrom || readHookBlock(docId)?.scenesFrom || readJsonSafe(hookBlockDraftFile(docId))?.scenesFrom || '');
+    const out = buildHookBlockConceptOrder(doc, hookScenesDoc(docId, scenesFrom));
+    res.json({ ok: true, ...out });
+  } catch (err: any) {
+    res.status(400).json({ ok: false, error: String(err?.message || 'No se pudo preparar el pedido del concepto.') });
+  }
+});
+
+// Saves or clears a bespoke hook concept (data/hook-blocks/<doc>/concepto.json)
+app.post('/api/hook-block/concept', (req, res) => {
+  try {
+    const docId = String(req.body?.docId || '');
+    if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
+    if (req.body?.clear) {
+      try {
+        fs.unlinkSync(hookBlockConceptFile(docId));
+      } catch {}
+      return res.json({ ok: true, concept: null });
+    }
+    if (!req.body?.concept) return res.status(400).json({ ok: false, error: 'Falta el concepto.' });
+    const at = saveHookBlockConcept(docId, req.body.concept, 'manual');
+    res.json({ ok: true, at, concept: readJsonSafe(hookBlockConceptFile(docId)) });
+  } catch (err: any) {
+    res.status(400).json({ ok: false, error: String(err?.message || 'No se pudo guardar el concepto del gancho.') });
   }
 });
 

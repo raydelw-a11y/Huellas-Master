@@ -24,6 +24,7 @@ import {
   type HookWordPiece,
   isHookBlockShown,
 } from '../utils/hookBlock';
+import { formatHookConceptBrief, type HookConcept, type HookConceptRecord } from '../utils/hookConcept';
 
 // Gancho (Opción C del Intro Oficial): the short trailer that opens the documentary, in front of the Intro.
 // This panel lives in the video editor: a bar that says what the gancho is, and a work screen with its player,
@@ -56,6 +57,7 @@ interface HookServerState {
   hook: HookBlock | null;
   durationSec: number;
   draft: { recipe?: HookRecipe; at?: number; source?: string; error?: string; errorAt?: number } | null;
+  concept?: HookConceptRecord | null;
   job: HookJob | null;
   song: string;
   preview: { url: string; lightUrl?: string; turnedUrl?: string; builtAt: number; hookUpdatedAt?: number; durationSec?: number; lufs?: number | null; provisionalMusic?: boolean } | null;
@@ -341,6 +343,9 @@ export function HookBlockPanel(props: {
   const [recipe, setRecipe] = useState<HookRecipe | null>(null);
   const [recipeDirty, setRecipeDirty] = useState<boolean>(false);
   const [waitingScriptSince, setWaitingScriptSince] = useState<number>(0);
+  const [concept, setConcept] = useState<HookConcept | null>(null);
+  const [waitingConceptSince, setWaitingConceptSince] = useState<number>(0);
+  const [copiedConcept, setCopiedConcept] = useState<boolean>(false);
   const [busy, setBusy] = useState<string>('');
   const [songNote, setSongNote] = useState<string>('');
   const [scenePickerFor, setScenePickerFor] = useState<string>('');
@@ -415,6 +420,7 @@ export function HookBlockPanel(props: {
     firstLoadDoneRef.current = true;
     if (data.hook) setHook(normalizeHookBlock(data.hook));
     if (data.draft?.recipe || data.hook?.recipe) setRecipe((data.draft?.recipe || data.hook?.recipe) as HookRecipe);
+    if (data.concept?.concept) setConcept(data.concept.concept);
   }, [load]);
 
   useEffect(() => {
@@ -422,6 +428,8 @@ export function HookBlockPanel(props: {
     setHook(null);
     setRecipe(null);
     setRecipeDirty(false);
+    setConcept(null);
+    setWaitingConceptSince(0);
     setSelection(null);
     setSound(null);
     setMacDown(false);
@@ -459,10 +467,10 @@ export function HookBlockPanel(props: {
   const proxiesTotal = server?.proxies?.total ?? 0;
   const proxiesPending = open && proxiesTotal > 0 && proxiesReady < proxiesTotal;
   useEffect(() => {
-    if (!docId || (!jobRunning && !waitingScriptSince && !proxiesPending)) return;
+    if (!docId || (!jobRunning && !waitingScriptSince && !waitingConceptSince && !proxiesPending)) return;
     const timer = window.setInterval(() => void load(false), jobRunning || proxiesPending ? 2000 : 4000);
     return () => window.clearInterval(timer);
-  }, [docId, jobRunning, waitingScriptSince, proxiesPending, load]);
+  }, [docId, jobRunning, waitingScriptSince, waitingConceptSince, proxiesPending, load]);
 
   // A finished job: its result is taken in
   useEffect(() => {
@@ -505,6 +513,24 @@ export function HookBlockPanel(props: {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [server?.draft?.at, server?.draft?.errorAt, waitingScriptSince, server]);
+
+  // The bespoke concept Gemini proposed arrives in concepto.json
+  useEffect(() => {
+    if (!waitingConceptSince) return;
+    const rec = server?.concept;
+    if (rec?.concept && Number(rec.at) > waitingConceptSince) {
+      setConcept(rec.concept);
+      setWaitingConceptSince(0);
+      notify(`🎨 Gemini propuso el concepto único «${rec.concept.title}». Revísalo y cópialo cuando quieras diseñarlo a medida.`);
+    } else if (rec?.error && Number(rec.errorAt) > waitingConceptSince) {
+      setWaitingConceptSince(0);
+      notify(`⚠️ El concepto del gancho no se pudo leer: ${rec.error}`);
+    } else if (Date.now() - waitingConceptSince > SCRIPT_WAIT_MS) {
+      setWaitingConceptSince(0);
+      notify('⚠️ Gemini no respondió con el concepto del gancho. Vuelve a pedirlo.');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [server?.concept?.at, server?.concept?.errorAt, waitingConceptSince, server]);
 
   // ---------------------------------------------------------------------------------------------------
   // Sound: the Mac mixes it; the player plays that file
@@ -888,6 +914,90 @@ export function HookBlockPanel(props: {
       notify(`⚠️ ${String(e?.message || e)}`);
     } finally {
       setBusy('');
+    }
+  };
+
+  const askGeminiConcept = async () => {
+    if (!docId || busy) return;
+    setBusy('concept');
+    try {
+      const resp = await fetch(hookApi(`/api/hook-block/concept-order?docId=${encodeURIComponent(docId)}`), { cache: 'no-store' });
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data?.ok || !data.prompt) throw new Error(data?.error || 'La Mac no pudo preparar el pedido del concepto.');
+      const docChatUrl = String(doc?.geminiChatUrl || doc?.promptConfig?.GEMINI_CHAT_URL || '').trim();
+      const useDocChat = Boolean(docChatUrl);
+      const payload: any = {
+        action: 'SEND_PROMPT',
+        prompt: String(data.prompt),
+        stageNumber: HOOK_GEMINI_STAGE,
+        taskType: 'VIRAL_CLIPS',
+        docId,
+        videoName: useDocChat ? String(doc?.geminiChatTitle || doc?.title || '') : '',
+        deepResearchVideoName: '',
+        geminiChatUrl: useDocChat ? docChatUrl : '',
+        geminiDeepResearchChatUrl: '',
+        notebookName: useDocChat ? 'Huellas de la Humanidad' : '',
+        standaloneNewChat: !useDocChat,
+        noNotebook: !useDocChat,
+        enableHighModel: false,
+        enableArgonLow: true,
+        enableCarbonLow: true,
+        preferredModel: 'CARBON_4_LOW',
+        thinkingLevel: 'LOW',
+        enableDeepResearch: false,
+        enableCreateImage: false,
+        autoSubmit: true,
+        focusTab: false,
+      };
+      const since = Date.now();
+      const scopeHint = data.hasScenes
+        ? `${data.sceneCount} escenas y ${data.priorCount} ganchos previos`
+        : `el guion/historia y ${data.priorCount} ganchos previos`;
+      if (isHuellasExtensionDetected()) {
+        sendCommandToWebBridge('GEMINI', payload);
+        notify(`🎨 Pedido a Gemini: concepto único de gancho (usando ${scopeHint}). Aparecerá aquí al responder.`);
+      } else {
+        const sent = await fetch(hookApi('/api/viral-clips/gemini-order'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ docId, payload }),
+        });
+        const ok = await sent.json().catch(() => null);
+        if (!sent.ok || !ok?.ok) throw new Error(ok?.error || 'La Mac no responde: desde este dispositivo Gemini se pide a través de la Mac.');
+        notify(`📡 Pedido entregado a la Mac: Gemini diseñará un concepto único (usando ${scopeHint}).`);
+      }
+      setWaitingConceptSince(since);
+    } catch (e: any) {
+      notify(`⚠️ ${String(e?.message || e)}`);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const copyConceptBrief = async () => {
+    if (!concept) return;
+    const text = formatHookConceptBrief(concept, String(doc?.title || doc?.publishTitle || docId), docId);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedConcept(true);
+      notify('📋 Concepto único copiado. Pégalo en el chat para diseñarlo a medida para este documental.');
+      window.setTimeout(() => setCopiedConcept(false), 2500);
+    } catch {
+      notify('⚠️ No se pudo copiar automáticamente al portapapeles.');
+    }
+  };
+
+  const clearConcept = async () => {
+    if (!docId || busy) return;
+    try {
+      await fetch(hookApi('/api/hook-block/concept'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId, clear: true }),
+      });
+      setConcept(null);
+    } catch (e: any) {
+      notify(`⚠️ No se pudo limpiar el concepto: ${String(e?.message || e)}`);
     }
   };
 
@@ -1351,6 +1461,115 @@ export function HookBlockPanel(props: {
 
           {tab === 'script' && (
             <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3 text-[12px]">
+              {/* Concepto único a medida (Opción 1: Gemini propone según historia/época/lugar sin repetir anteriores) */}
+              <div className="rounded-xl border border-fuchsia-500/35 bg-fuchsia-950/15 p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div>
+                    <div className="text-[11px] font-black uppercase tracking-wider text-fuchsia-300">
+                      🎨 Concepto único del gancho (a medida para este documental)
+                    </div>
+                    <p className="text-[11px] text-slate-400">
+                      Gemini diseña un tipo y estilo irrepetible según la historia, época y lugar (revisando los ganchos anteriores para no repetir) para diseñarlo juntos a medida.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      className={`${btn} bg-fuchsia-500 hover:bg-fuchsia-400 border-fuchsia-300 text-slate-950`}
+                      onClick={askGeminiConcept}
+                      disabled={Boolean(busy) || Boolean(waitingConceptSince)}
+                    >
+                      {waitingConceptSince
+                        ? '⏳ Gemini diseñando concepto…'
+                        : concept
+                        ? '🔄 Pedir otro concepto único a Gemini'
+                        : '🎨 Pedir concepto único a Gemini'}
+                    </button>
+                    {concept && (
+                      <>
+                        <button type="button" className={btnDark} onClick={() => void copyConceptBrief()}>
+                          {copiedConcept ? '✅ Copiado' : '📋 Copiar concepto para diseñarlo'}
+                        </button>
+                        <button type="button" className={btnRed} onClick={() => void clearConcept()} title="Borrar el concepto guardado">
+                          🗑
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+                {concept && (
+                  <div className="space-y-2 pt-2 border-t border-fuchsia-500/20">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-[13px] font-black text-fuchsia-200">{concept.title}</span>
+                      <span className="px-2 py-0.5 rounded bg-fuchsia-500/20 border border-fuchsia-400/40 text-[10px] font-bold text-fuchsia-100">
+                        {concept.hookType}
+                      </span>
+                      {concept.estimatedSec && (
+                        <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-[10px] font-mono text-slate-300">
+                          ~{concept.estimatedSec}s
+                        </span>
+                      )}
+                      {concept.closingWord && (
+                        <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-[10px] font-black text-amber-200">
+                          Cierre: {concept.closingWord}
+                        </span>
+                      )}
+                    </div>
+                    {concept.whyThisDoc && (
+                      <p className="text-[11px] text-slate-200 leading-relaxed">
+                        <strong className="text-fuchsia-300">Por qué solo encaja aquí:</strong> {concept.whyThisDoc}
+                      </p>
+                    )}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                      {concept.visualDevice && (
+                        <div className="rounded-lg bg-slate-950/70 border border-slate-800 p-2 text-[11px] text-slate-200">
+                          <div className="text-[10px] font-black uppercase text-sky-300 mb-0.5">🎬 Diseño visual y montaje</div>
+                          {concept.visualDevice}
+                        </div>
+                      )}
+                      {concept.soundAndMusic && (
+                        <div className="rounded-lg bg-slate-950/70 border border-slate-800 p-2 text-[11px] text-slate-200">
+                          <div className="text-[10px] font-black uppercase text-emerald-300 mb-0.5">🎵 Sonido, voz y música</div>
+                          {concept.soundAndMusic}
+                        </div>
+                      )}
+                    </div>
+                    {concept.customNotes && (
+                      <div className="rounded-lg bg-amber-950/25 border border-amber-500/35 p-2 text-[11px] text-amber-100">
+                        <strong className="text-amber-300">✨ Recurso especial a diseñar a medida:</strong> {concept.customNotes}
+                      </div>
+                    )}
+                    {concept.beats.length > 0 && (
+                      <div className="space-y-1">
+                        <div className="text-[10px] font-black uppercase text-slate-400">Escaleta segundo a segundo</div>
+                        <div className="divide-y divide-slate-800/80 rounded-lg border border-slate-800 bg-slate-950/60">
+                          {concept.beats.map((b, bi) => (
+                            <div key={bi} className="p-2 text-[11px] space-y-0.5">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-mono font-black text-fuchsia-300">{b.timeRange}</span>
+                                {b.clips && b.clips.length > 0 && (
+                                  <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono text-[10px] text-amber-300">
+                                    Clips: {b.clips.join(', ')}
+                                  </span>
+                                )}
+                                {b.textOnScreen && (
+                                  <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-400/35 text-[10px] font-bold text-sky-200">
+                                    Texto: {b.textOnScreen}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-slate-200">{b.visual}</div>
+                              {b.voiceLine && <div className="text-amber-200/95 italic">🎙️ «{b.voiceLine}»</div>}
+                              {b.sound && <div className="text-slate-400 text-[10px]">🔊 {b.sound}</div>}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
               <div className="flex items-center gap-2 flex-wrap">
                 <button type="button" className={btnAmber} onClick={askGemini} disabled={Boolean(busy) || Boolean(waitingScriptSince)}>
                   {waitingScriptSince ? '⏳ Esperando a Gemini…' : recipe ? '🔄 Pedir otro guion a Gemini' : '✍️ Pedir el guion a Gemini'}
