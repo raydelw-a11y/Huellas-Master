@@ -39347,12 +39347,16 @@ async function renderHookBlockVideo(opts: {
  */
 function prependHookVoiceToSrt(srt: string, docId: string): string {
   let lines: { start: number; end: number; text: string }[] = [];
+  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+  const lang = docPrimaryLanguage(doc) === 'es' ? 'es' : 'en';
   try {
     const hook = JSON.parse(fs.readFileSync(hookBlockFile(docId), 'utf8'));
     for (const p of Array.isArray(hook?.audio) ? hook.audio : []) {
       if (p?.kind !== 'voice' || !(Number(p.volume) > 0.001) || !(Number(p.durSec) > 0.2)) continue;
-      const text = String(p.display || p.text || '').replace(/\s+/g, ' ').trim();
-      if (!text) continue;
+      const raw = String(p.display || p.text || '').replace(/\s+/g, ' ').trim();
+      if (!raw) continue;
+      // (numbers by the documentary's own captions rule: in words, years/dates/money/percent in digits)
+      const text = spellOutCaptionTextNumbers(raw, lang, { sentenceStart: true, heardKnown: true });
       const start = Math.max(0, Number(p.startSec) || 0);
       lines.push({ start, end: start + Number(p.durSec), text });
     }

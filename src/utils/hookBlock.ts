@@ -398,7 +398,8 @@ export function hookCaptions(
     const dur = num(p.durSec, 0);
     if (!(dur > 0.2)) continue;
     let text = String(p.display || p.text || '').replace(/\s+/g, ' ').trim();
-    text = spellOutCaptionTextNumbers(text, lang, { sentenceStart: true });
+    // (heardKnown: the voice's own words are known, so a figure is written the way it is spoken)
+    text = spellOutCaptionTextNumbers(text, lang, { sentenceStart: true, heardKnown: true });
     if (opts.plain) {
       text = text
         .split(' ')

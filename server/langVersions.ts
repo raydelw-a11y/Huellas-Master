@@ -1,6 +1,7 @@
 import { PRIMARY_LANGUAGE_PROMPT_NAME, docPrimaryLanguage, usesNeutralGraphics } from '../src/utils/docLanguage';
 import { MEMBER_JOIN_URL, stripMemberFooter, withMemberFooter } from '../src/utils/memberFooter';
 import { properNamesRule, spellOutEnglishNumbers } from '../src/utils/translationRules';
+import { spellOutCaptionTextNumbers } from '../src/utils/viralClipCuts';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -1675,7 +1676,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       const lines: Cue[] = [];
       for (const p of Array.isArray(hook?.audio) ? hook.audio : []) {
         if (p?.kind !== 'voice' || !(Number(p.volume) > 0.001) || !(Number(p.durSec) > 0.2)) continue;
-        const text = normText(p.display || p.text || '');
+        // (numbers as in the documentary's captions, the same text the export writes at the head of its .srt)
+        const text = normText(spellOutCaptionTextNumbers(normText(p.display || p.text || ''), primaryCodeOf(doc) === 'es' ? 'es' : 'en', { sentenceStart: true, heardKnown: true }));
         if (!text) continue;
         const start = Math.max(0, Number(p.startSec) || 0);
         lines.push({ start, end: start + Number(p.durSec), text });
