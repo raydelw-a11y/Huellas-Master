@@ -1358,6 +1358,15 @@ export function ViralTrailerPanel(props: {
             const last = i === n - 1;
             const question = i === n - 2;
             const climax = timeline && i === n - 3;
+            // The closing line is no longer spoken (12/20/2026): the end card already says it in text, so it is not
+            // shown as a line to edit
+            if (last) {
+              return (
+                <p key={i} className="text-[11px] text-slate-400">
+                  Cierre: la pantalla final dice en texto que el documental completo está en YouTube (sin voz).
+                </p>
+              );
+            }
             const name = mystery
               ? i === 0
                 ? 'El enigma'
