@@ -171,8 +171,15 @@ async function main() {
     return finish(3);
   }
   const incoming = new Set(head === target ? [] : zList(gitRaw('diff', '--name-only', '-z', head, target)));
-  // after a reset HEAD already is origin/main and every modified data file is a stale copy to settle
-  const blocking = [...new Set(entries.map((e) => e.p))].filter((p) => head === target || incoming.has(p));
+  // the fast-forward's files; after a reset (HEAD already is origin/main) the two documentaries.json and the stale
+  // copies of committed files. Data the app writes on this Mac and the fast-forward does not touch is left as it is.
+  const modified = [...new Set(entries.map((e) => e.p))];
+  const isStale = (p) => {
+    const d = diskBlob(p);
+    return !!d && d !== '?' && d !== blobAt(target, p) && committedBlobs(target, p).has(d);
+  };
+  const blocking = modified.filter((p) => (head === target ? DOC_FILES.has(p) || isStale(p) : incoming.has(p)));
+  const leftAlone = modified.filter((p) => !blocking.includes(p));
   if (head !== target) {
     const added = new Set(zList(gitRaw('diff', '--name-only', '-z', '--diff-filter=A', head, target)));
     const untracked = zList(gitRaw('ls-files', '--others', '-z')).filter((p) => added.has(p));
@@ -183,7 +190,7 @@ async function main() {
     }
   }
   if (head === target && !blocking.length) {
-    say(`ya está al día (${head.slice(0, 9)})`);
+    say(`ya está al día (${head.slice(0, 9)})${leftAlone.length ? `; ${leftAlone.length} archivo(s) de datos propios de esta Mac, sin tocar` : ''}`);
     return finish(0);
   }
 
@@ -271,12 +278,14 @@ async function main() {
     }
   }
   const now = git('rev-parse', 'HEAD');
-  const left = statusEntries();
+  const touched = new Set([...incoming, ...all.map((x) => x.p)]);
+  const left = statusEntries().filter((e) => touched.has(e.p) || !isData(e.p) || (e.x !== ' ' && e.x !== '?'));
   if (now !== target || left.length) {
     say(`HEAD quedó en ${now.slice(0, 9)} (esperado ${target.slice(0, 9)}); siguen modificados: ${left.map((e) => e.p).join(', ') || 'nada'}`);
     return finish(3);
   }
-  say(`al día: ${now.slice(0, 9)} (= origin/main), sin archivos modificados`);
+  say(`al día: ${now.slice(0, 9)} (= origin/main)`);
+  if (leftAlone.length) say(`  ${leftAlone.length} archivo(s) de datos propios de esta Mac, sin tocar (el avance no los cambia)`);
   return finish(0);
 }
 
