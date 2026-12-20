@@ -36779,6 +36779,16 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   for (let i = 0; i < recipe.lines.length; i++) {
     stopIfAsked();
     setStep(`Voz del tráiler: línea ${i + 1} de ${recipe.lines.length}`, Math.round((i / recipe.lines.length) * 30));
+    // The closing line («The full documentary, now on YouTube») is no longer spoken (the user, 12/20/2026): the end
+    // card shows it in text; a silence of the same length keeps the end card as long as before
+    if (i === recipe.lines.length - 1) {
+      const quietFile = path.join(dir, 'voz', 'cierre_silencio.wav');
+      const quietSec = 2.6;
+      fs.mkdirSync(path.dirname(quietFile), { recursive: true });
+      if (!fs.existsSync(quietFile)) fs.writeFileSync(quietFile, pcmToWav(Buffer.alloc(Math.round(quietSec * 24000) * 2), 24000));
+      voice.push({ file: quietFile, durSec: quietSec, words: [] });
+      continue;
+    }
     const line = await ensureViralTrailerVoiceLine(dir, recipe.lines[i].text, voiceCfg);
     voice.push(line);
     if (line.fresh && i < recipe.lines.length - 1) await new Promise((r) => setTimeout(r, 6500));
