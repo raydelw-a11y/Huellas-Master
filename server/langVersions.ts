@@ -1,4 +1,4 @@
-import { PRIMARY_LANGUAGE_PROMPT_NAME, docPrimaryLanguage, usesNeutralGraphics } from '../src/utils/docLanguage';
+import { CHANNEL_SLOGAN, PRIMARY_LANGUAGE_PROMPT_NAME, docPrimaryLanguage, usesNeutralGraphics } from '../src/utils/docLanguage';
 import { MEMBER_JOIN_URL, stripMemberFooter, withMemberFooter } from '../src/utils/memberFooter';
 import { properNamesRule, spellOutEnglishNumbers } from '../src/utils/translationRules';
 import { spellOutCaptionTextNumbers } from '../src/utils/viralClipCuts';
@@ -1835,12 +1835,30 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       ...lines.map((t, i) => `[[${i + 1}]] ${t}`),
     ]);
 
+  /** The channel's slogan in Spanish is fixed (CHANNEL_SLOGAN): Gemini wrote «Aquí, seguimos su rastro» for the
+   * English «Here, we follow its trail» (Video 35, 12/20/2026; the user wants «sus rastros»). Applied to each
+   * translated sentence and to the translated description. */
+  const fixChannelSlogan = (text: string, code: string): string => {
+    if (code !== 'es' || !text) return text;
+    const [first, second] = CHANNEL_SLOGAN.es.split(/(?<=\.)\s+/);
+    return text
+      .replace(/Cada historia deja (?:una|su) huella\.?\s*Aqu[ií],?\s*(?:le\s+)?seguimos\s+(?:su|sus|el|los)\s+rastros?\.?/gi, CHANNEL_SLOGAN.es)
+      .replace(/^\s*Aqu[ií],?\s*(?:le\s+)?seguimos\s+(?:su|sus|el|los)\s+rastros?\.?\s*$/i, second)
+      .replace(/^\s*Cada historia deja (?:una|su) huella\.?\s*$/i, first);
+  };
+
   /** Makes sure every sentence has its translation (only the missing ones are asked). */
   const ensureTranslation = async (doc: any, lang: LangVersionDef, base: BaseTiming, job: LangJob): Promise<Record<string, string>> => {
     const wanted = new Map<string, string>();
     for (const s of base.sentences) if (!wanted.has(s.key)) wanted.set(s.key, s.text);
     let cache = readCache(doc.id, lang.code);
     const missingKeys = () => Array.from(wanted.keys()).filter((k) => !normText(cache.sentences[k] || ''));
+    // Translations made before the slogan rule are put right without asking Gemini again
+    if (Object.values(cache.sentences).some((t) => fixChannelSlogan(t, lang.code) !== t)) {
+      cache = patchCache(doc.id, lang.code, (c) => {
+        for (const k of Object.keys(c.sentences)) c.sentences[k] = fixChannelSlogan(c.sentences[k], lang.code);
+      });
+    }
     const totalMissing = missingKeys().length;
     if (totalMissing === 0) return cache.sentences;
     job.total = totalMissing;
@@ -1896,7 +1914,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
               );
               if (round < 2) return;
             }
-            c.sentences[k] = t;
+            c.sentences[k] = fixChannelSlogan(t, lang.code);
           });
         });
         job.done = totalMissing - missingKeys().length;
@@ -2821,7 +2839,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     job.done = 1;
     const title = String(got.get(1) || '');
     let n = 1;
-    const description = descLines.map((l) => (isBlankLine(l) ? l : String(got.get(++n) || ''))).join('\n');
+    const description = fixChannelSlogan(descLines.map((l) => (isBlankLine(l) ? l : String(got.get(++n) || ''))).join('\n'), lang.code);
     patchCache(doc.id, lang.code, (c) => {
       c.seo = { source: src.key, title, description, at: Date.now() };
     });
