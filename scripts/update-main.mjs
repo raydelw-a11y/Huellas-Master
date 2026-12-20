@@ -183,13 +183,27 @@ async function main() {
   }
 
   const entries = statusEntries();
-  const staged = entries.filter((e) => e.x !== ' ' && e.x !== '?');
+  // 12/20/2026: a session that compiled and published from this folder leaves its files "modified" against an older
+  // HEAD with exactly origin/main's bytes: those are not work in progress. A file counts as already published when
+  // its bytes on disk are the target's and its index entry is HEAD's or the target's.
+  const indexBlob = (p) => (git('ls-files', '-s', '--', p).split(/\s+/)[1] || '');
+  const published = new Set(
+    entries
+      .filter((e) => {
+        const t = blobAt(target, e.p);
+        if (!t || diskBlob(e.p) !== t) return false;
+        const ix = indexBlob(e.p);
+        return ix === t || ix === blobAt(head, e.p);
+      })
+      .map((e) => e.p)
+  );
+  const staged = entries.filter((e) => e.x !== ' ' && e.x !== '?' && !published.has(e.p));
   if (staged.length) {
     say('hay cambios añadidos al índice (git add) en la carpeta: no se toca nada');
     staged.slice(0, 20).forEach((e) => say(`  ${e.x}${e.y} ${e.p}`));
     return finish(3);
   }
-  const code = entries.filter((e) => !isData(e.p));
+  const code = entries.filter((e) => !isData(e.p) && !published.has(e.p));
   if (code.length) {
     say('hay código modificado en la carpeta (otra sesión a medias): no se toca nada');
     code.slice(0, 20).forEach((e) => say(`  ${e.x}${e.y} ${e.p}`));
@@ -203,7 +217,9 @@ async function main() {
     const d = diskBlob(p);
     return !!d && d !== '?' && d !== blobAt(target, p) && committedBlobs(target, p).has(d);
   };
-  const blocking = modified.filter((p) => (head === target ? DOC_FILES.has(p) || isStale(p) : incoming.has(p)));
+  const blocking = modified.filter((p) =>
+    published.has(p) && !DOC_FILES.has(p) ? true : head === target ? DOC_FILES.has(p) || isStale(p) : incoming.has(p)
+  );
   const leftAlone = modified.filter((p) => !blocking.includes(p));
   if (head !== target) {
     const added = new Set(zList(gitRaw('diff', '--name-only', '-z', '--diff-filter=A', head, target)));
@@ -226,6 +242,7 @@ async function main() {
     const disk = diskBlob(p);
     const inTarget = blobAt(target, p);
     if (DOC_FILES.has(p)) plan.push({ p, disk, how: 'import-foreign' });
+    else if (published.has(p)) plan.push({ p, disk, how: isData(p) ? 'igual-que-origin' : 'código ya publicado (igual que origin)' });
     else if (disk === inTarget) plan.push({ p, disk, how: 'igual-que-origin' });
     else if (disk && disk !== '?' && committedBlobs(target, p).has(disk)) plan.push({ p, disk, how: 'version-vieja' });
     else unknown.push({ p, disk });
@@ -284,7 +301,11 @@ async function main() {
     say(`cambiaron mientras tanto: ${moved.map((x) => x.p).join(', ')}. No se toca nada; repite.`);
     return finish(3);
   }
-  if (git('rev-parse', 'HEAD') !== head || statusEntries().some((e) => !isData(e.p) || (e.x !== ' ' && e.x !== '?'))) {
+  const planned = new Set(all.map((x) => x.p));
+  if (
+    git('rev-parse', 'HEAD') !== head ||
+    statusEntries().some((e) => !planned.has(e.p) && (!isData(e.p) || (e.x !== ' ' && e.x !== '?')))
+  ) {
     say('la carpeta cambió mientras tanto (HEAD, índice o código): no se toca nada; repite.');
     return finish(3);
   }
