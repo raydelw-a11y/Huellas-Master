@@ -66,6 +66,9 @@ const USAGE = `Uso: npm run docs -- <orden> [opciones]
   backup [etiqueta]                        copia con nombre; con el servidor apagado, copia directa del archivo vivo
   import-foreign <archivo> [--doc id] [--apply] [--force] [--paths ruta…]
                                            guarda una copia en foreign/ y propone los cambios del archivo (a tres bandas)
+  update-main [--owner "<sesión>"] [--dry-run] [--backup-unknown]
+                                           pone la carpeta principal al día con origin/main sin perder nada (en vez de
+                                           git reset): turno con claude-lock, import-foreign de los dos documentaries.json
   conflicts [--doc id] [--days N] [--limit N]
                                            lo que el filtro de copias viejas habría dejado fuera (modo registro),
                                            con el valor que llegó y el que se habría conservado (N días: 7; hasta 30)
@@ -112,10 +115,11 @@ interface Args {
   paths: string[] | null;
 }
 
-const VALUE_FLAGS = new Set(['rev', 'limit', 'doc', 'days', 'target', 'mirror', 'store-dir', 'port', 'live', 'base-rev', 'clear', 'as']);
-const BOOL_FLAGS = new Set(['dry-run', 'json', 'apply', 'force', 'help', 'prev-current', 'unlock']);
+const VALUE_FLAGS = new Set(['rev', 'limit', 'doc', 'days', 'target', 'mirror', 'store-dir', 'port', 'live', 'base-rev', 'clear', 'as', 'owner']);
+const BOOL_FLAGS = new Set(['dry-run', 'json', 'apply', 'force', 'help', 'prev-current', 'unlock', 'backup-unknown']);
 const WRITE_FLAGS = ['base-rev', 'prev-current', 'force', 'clear', 'unlock', 'as', 'json'] as const;
 const COMMAND_FLAGS: Record<string, readonly string[]> = {
+  'update-main': ['owner', 'dry-run', 'backup-unknown'],
   list: ['json'],
   get: ['json', 'rev'],
   set: [...WRITE_FLAGS],
@@ -1503,6 +1507,19 @@ async function main(argv: string[]): Promise<number> {
   }
   try {
     switch (args.command) {
+      case 'update-main': {
+        // 12/19/2026: its own script (git + claude-lock + import-foreign), run as a child with the raw options
+        const { spawnSync } = await import('node:child_process');
+        const { fileURLToPath } = await import('node:url');
+        const forward = [
+          ...(args.values.get('owner') ? ['--owner', String(args.values.get('owner'))] : []),
+          ...(args.bools.has('dry-run') ? ['--dry-run'] : []),
+          ...(args.bools.has('backup-unknown') ? ['--backup-unknown'] : []),
+        ];
+        const script = path.join(path.dirname(fileURLToPath(import.meta.url)), 'update-main.mjs');
+        const r = spawnSync(process.execPath, [script, ...forward], { stdio: 'inherit' });
+        return r.status ?? 3;
+      }
       case 'list':
         return await cmdList(base, args);
       case 'get':
