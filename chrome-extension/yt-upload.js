@@ -5,6 +5,9 @@
 // Desde el 12/14/2026 también la pista de audio de un idioma (Etapa 11): un .mp3 o .wav dentro de una carpeta
 // 08_Idiomas, entregado a la ventana «<Idioma> Audio» de la página Languages (input #audio-file-loader), que el
 // usuario abre con «Add» en la fila Audio. El archivo pesa más de lo que el conector de Chrome puede subir.
+// Desde el 12/19/2026 (2.9.106) también la miniatura principal del documental: un .png/.jpg dentro de 03_Miniaturas,
+// entregado a la ranura `&slot=N` (1–3) de la ventana del A/B («Experiments») si está abierta, o si no a la
+// miniatura de la página «Video details». El PNG a 8K pesa ~45 MB (YouTube admite 50).
 (async () => {
   const out = document.getElementById('out');
   const say = (state, text) => {
@@ -17,8 +20,10 @@
     const isLangAudio = /^\/.*\/08_Idiomas\/[^/]+\/[^/]+\.(mp3|wav)$/i.test(filePath);
     // and its thumbnail at full size (12/15/2026), to the language window's picture box (input#file-loader)
     const isLangThumb = /^\/.*\/08_Idiomas\/[^/]+\/[^/]+\.(png|jpe?g)$/i.test(filePath);
-    if ((!isVideo && !isLangAudio && !isLangThumb) || filePath.includes('/../')) {
-      say('ERROR', 'ruta no permitida (solo .mp4 dentro de 06_Video_Final o audio/miniatura dentro de 08_Idiomas)');
+    const isDocThumb = /^\/.*\/03_Miniaturas\/[^/]+\.(png|jpe?g)$/i.test(filePath);
+    const slot = Math.min(3, Math.max(1, parseInt(new URLSearchParams(location.search).get('slot') || '1', 10) || 1));
+    if ((!isVideo && !isLangAudio && !isLangThumb && !isDocThumb) || filePath.includes('/../')) {
+      say('ERROR', 'ruta no permitida (solo .mp4 dentro de 06_Video_Final, miniatura dentro de 03_Miniaturas o audio/miniatura dentro de 08_Idiomas)');
       return;
     }
     const tabs = await chrome.tabs.query({ url: 'https://studio.youtube.com/*' });
@@ -27,8 +32,16 @@
       return;
     }
     // The audio picker lives inside the page's components: looked for through their shadow roots too
+    // (the A/B window's file boxes are in its pairs' order; the page's own one sits in ytcp-video-thumbnail-editor)
+    const deepFind = `function f(r,sel,out){for(const e of r.querySelectorAll(sel))out.push(e);for(const e of r.querySelectorAll('*')){if(e.shadowRoot)f(e.shadowRoot,sel,out);}return out;}`;
+    const docThumbExpr = `(function(){${deepFind}
+      const dlg=f(document,'tp-yt-paper-dialog, ytcp-dialog',[]).find(d=>d.offsetParent!==null&&/A\\/B test/.test(d.innerText||''));
+      if(dlg){const ins=f(dlg,'input[type=file]',[]);return ins[${slot - 1}]||null;}
+      return f(document,'ytcp-video-thumbnail-editor input[type=file]',[])[0]||null;})()`;
     const expression = isVideo
       ? "document.querySelector('ytcp-uploads-file-picker input[type=file]') || document.querySelector('input[type=file]')"
+      : isDocThumb
+      ? docThumbExpr
       : `(function f(r){const i=r.querySelector('${
           isLangThumb ? 'ytgn-language-dialog input#file-loader[type=file]' : 'input#audio-file-loader[type=file]'
         }');if(i)return i;for(const e of r.querySelectorAll('*')){if(e.shadowRoot){const x=f(e.shadowRoot);if(x)return x;}}return null;})(document)`;
@@ -64,6 +77,8 @@
       'ERROR',
       isVideo
         ? 'la ventana «Upload videos» no está abierta en YouTube Studio'
+        : isDocThumb
+        ? 'no está abierta la página «Video details» del video ni su ventana A/B en YouTube Studio'
         : isLangThumb
         ? 'la ventana del idioma no está abierta en YouTube Studio (Languages → el idioma)'
         : 'la ventana «Audio» del idioma no está abierta en YouTube Studio (Languages → el idioma → Audio → Add)'
