@@ -42917,6 +42917,17 @@ const pendingDocChatAsks = new Map<
 // answer (Video 35, 12/19/2026: a second tab opened on the same chat and the old one handed over 65 characters
 // 12 minutes later)
 const timedOutDocChatAsk = new Map<string, string[]>();
+// A documentary whose chat just failed on Neon goes straight to Helium for its next questions, for 6 hours (12/19/2026:
+// in Video 35's chat Neon lost 8 of 12 questions — the order never stored — while Helium answered every one in ~30 s,
+// and Neon in a new chat answered fine). Neon stays the first choice everywhere else (user decision 12/18/2026).
+const DOC_CHAT_HELIUM_STICKY_MS = 6 * 60 * 60 * 1000;
+const docChatHeliumUntil = new Map<string, number>();
+function markDocChatNeonFailed(docId: string, why: string) {
+  if (!docId) return;
+  const already = (docChatHeliumUntil.get(docId) || 0) > Date.now();
+  docChatHeliumUntil.set(docId, Date.now() + DOC_CHAT_HELIUM_STICKY_MS);
+  if (!already) console.warn(`[DocChatAsk] ${docId}: Neon falló en el chat del documental (${why.slice(0, 80)}); sus preguntas van a Helium 6 h.`);
+}
 function askGeminiInDocChat(
   docId: string,
   prompt: string,
@@ -42960,6 +42971,7 @@ function askGeminiInDocChat(
     entry.extendForHelium = () => {
       if (heliumTried) return;
       heliumTried = true;
+      if (model === 'NEON' && !opts.newChat && !opts.probe) markDocChatNeonFailed(docId, 'la extensión pasó a Helium');
       clearTimeout(entry.timer);
       entry.timer = setTimeout(expire, 240000);
     };
@@ -43048,6 +43060,8 @@ const langVersionHandlers = registerLangVersionRoutes(app, {
   // Hydrogen was the second option since 12/07/2026)
   askGemini: async (prompt, timeoutMs, docId) => {
     if (!docId) return runInternalSilentGeminiCarbonLow(prompt, timeoutMs);
+    // Neon failed in this documentary's chat a moment ago: straight to Helium (6 h, see markDocChatNeonFailed)
+    if ((docChatHeliumUntil.get(docId) || 0) > Date.now()) return askGeminiInDocChat(docId, prompt, timeoutMs, 'HELIUM');
     let first = await askGeminiInDocChat(docId, prompt, timeoutMs);
     // Gemini's usage limit lifts in a few minutes: 1 minute and the same order again on Neon, up to 3 times
     // (user decision 12/13/2026), never on to Helium for it
@@ -43058,6 +43072,8 @@ const langVersionHandlers = registerLangVersionRoutes(app, {
     }
     if (first.rateLimited) return first;
     if (first.ok || /sesi[oó]n|login|wrong_browser/i.test(String(first.error || ''))) return first;
+    // (not for a failure of the Mac side: a frozen or closed Gemini tab says nothing about Neon)
+    if (!/no dio se[ñn]ales|se cerr[oó] la pesta[ñn]a/i.test(String(first.error || ''))) markDocChatNeonFailed(docId, String(first.error || ''));
     // The extension already tried Helium for this order (one Neon failure → Helium, 12/19/2026): not a third time
     if (first.heliumTried) return first;
     console.warn(`[LangVersions] Neon no respondió (${String(first.error || '').slice(0, 120)}); se reintenta con Helium.`);
