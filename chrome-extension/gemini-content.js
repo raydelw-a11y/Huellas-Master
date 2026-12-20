@@ -2432,15 +2432,24 @@
 
             // Stage 8 Auto-Continuation (when 130-160+ clips exceed Gemini's single-turn output token limit)
             if (stageNum === 8) {
-              // Trim any half-cut trailing line after the last complete "Clip K ... fix the name" so continuation never leaves broken stubs
+              // Trim any half-cut trailing line after the last complete scene ("Clip K ... fix the name" OR standalone
+              // image-only B-roll/archive line "Image K ... [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] ... fix the name")
               const sanitizeStage8Chunk = (chunkText) => {
                 const lines = String(chunkText || '').replace(/\r\n/g, '\n').split('\n');
                 let lastCompleteClipIdx = -1;
                 let lastClipNum = 0;
                 for (let li = 0; li < lines.length; li++) {
                   const ln = lines[li].trim();
-                  const m = ln.match(/^(?:[#*\-\d.)\s]*)(?:Clip)\s*\[?0*(\d+)\]?\s*(?:[\(\[][^\)\]]*[\)\]])?\s*[:\-–]/i);
-                  if (m && /fix\s+the\s+name/i.test(ln)) {
+                  if (!/fix\s+the\s+name/i.test(ln)) continue;
+                  const mClip = ln.match(
+                    /^(?:[#*\-\d.)\s]*)(?:Clip)\s*\[?0*(\d+)\]?\s*(?:[\(\[][^\)\]]*[\)\]])?\s*[:\-–]/i
+                  );
+                  const mImgOnly =
+                    !mClip && /IMAGE\s+ONLY\s*[—–-]\s*DO\s+NOT\s+GENERATE\s+VIDEO\s+CLIP/i.test(ln)
+                      ? ln.match(/^(?:[#*\-\d.)\s]*)(?:Image|Imagen)\s*\[?0*(\d+)\]?\s*[:\-–]/i)
+                      : null;
+                  const m = mClip || mImgOnly;
+                  if (m) {
                     const parsedN = parseInt(m[1], 10);
                     if (parsedN > 0) {
                       lastCompleteClipIdx = li;
@@ -2465,9 +2474,16 @@
               const expectedClips = Number(meta && meta.expectedClipCount) || 0;
               const contRound = Number(meta && meta.continuationRound) || 0;
               let maxGenClipNum = 0;
-              const clipRe = /(?:^|\n)\s*(?:[#*\-\d.)\s]*)(?:Clip)\s*\[?0*(\d+)\]?\s*(?:[\(\[][^\)\]]*[\)\]])?\s*[:\-–][^\n]*fix\s+the\s+name/gi;
+              const clipRe =
+                /(?:^|\n)\s*(?:[#*\-\d.)\s]*)(?:Clip)\s*\[?0*(\d+)\]?\s*(?:[\(\[][^\)\]]*[\)\]])?\s*[:\-–][^\n]*fix\s+the\s+name/gi;
               let cm;
               while ((cm = clipRe.exec(combinedStage8)) !== null) {
+                const n = parseInt(cm[1], 10);
+                if (n > maxGenClipNum) maxGenClipNum = n;
+              }
+              const imgOnlyRe =
+                /(?:^|\n)\s*(?:[#*\-\d.)\s]*)(?:Image|Imagen)\s*\[?0*(\d+)\]?\s*[:\-–][^\n]*IMAGE\s+ONLY\s*[—–-]\s*DO\s+NOT\s+GENERATE\s+VIDEO\s+CLIP[^\n]*fix\s+the\s+name/gi;
+              while ((cm = imgOnlyRe.exec(combinedStage8)) !== null) {
                 const n = parseInt(cm[1], 10);
                 if (n > maxGenClipNum) maxGenClipNum = n;
               }
@@ -2502,6 +2518,97 @@
                 const durLineMatch = masterStage8Prompt.match(/-\s*Clips\s+02\s+through[^\n]+/i);
                 // English documentaries carry this marker at the end of the first message (Huellas Master app)
                 const isEnglishDocStage8 = /LANGUAGE OF THIS DOCUMENTARY: ENGLISH/.test(masterStage8Prompt);
+                const hasRealArchiveRows =
+                  /REAL ARCHIVE PHOTO ROWS|\[REAL ARCHIVE PHOTO ROW/i.test(masterStage8Prompt) ||
+                  sliceTimelineRows.some((r) => r.includes('◆'));
+                // Preserve cinematography catalogue, optics, two-shot rules, and pending support shots (incl. SCALE_MODEL)
+                let stage8CatalogueReminder = '';
+                if (/CINEMATOGRAPHY CATALOGUE/i.test(masterStage8Prompt)) {
+                  const quotaFullM = masterStage8Prompt.match(
+                    /HISTORICAL SUPPORT SHOTS\s*\(EXACTLY\s+(\d+)\s+IN THIS DOCUMENTARY/i
+                  );
+                  const quotaContM = masterStage8Prompt.match(
+                    /HISTORICAL SUPPORT SHOTS STILL PENDING\s*\(\d+\s+OF\s+(\d+)\s+LEFT\)/i
+                  );
+                  const supportQuota = quotaFullM
+                    ? parseInt(quotaFullM[1], 10)
+                    : quotaContM
+                    ? parseInt(quotaContM[1], 10)
+                    : 0;
+                  const usedSupportSet = new Set();
+                  const prevUsedLine = masterStage8Prompt.match(/Already used before Clip\s+\d+:\s*([^\n(]+)/i);
+                  if (prevUsedLine && !/none yet/i.test(prevUsedLine[1])) {
+                    prevUsedLine[1]
+                      .split(',')
+                      .map((s) => s.trim().toUpperCase())
+                      .filter((s) => /^[A-Z_]+$/.test(s))
+                      .forEach((s) => usedSupportSet.add(s));
+                  }
+                  const supTagRe = /\[Support:\s*([A-Z_]+)\s*\]/gi;
+                  let sm;
+                  while ((sm = supTagRe.exec(combinedStage8)) !== null) {
+                    usedSupportSet.add(sm[1].toUpperCase());
+                  }
+                  const usedSupportTypes = Array.from(usedSupportSet);
+                  const remainingSupport = Math.max(0, supportQuota - usedSupportTypes.length);
+                  const hasArchiveDone =
+                    /\[Archive:\s*[A-Z_]+\s*\]/i.test(combinedStage8) ||
+                    !/ONE PERIOD ARCHIVAL IMAGE/i.test(masterStage8Prompt);
+                  const hasSelectiveColourDone =
+                    /black-and-white image with selective colou?r|monochrome with selective colou?r/i.test(
+                      combinedStage8
+                    ) || !/SELECTIVE COLOUR AT THE CLIMAX/i.test(masterStage8Prompt);
+                  const needsScaleModel = supportQuota >= 2 && !usedSupportSet.has('SCALE_MODEL');
+                  const needsRouteMap =
+                    /MUST be (?:the |\[Support:\s*)?ROUTE_MAP/i.test(masterStage8Prompt) &&
+                    !usedSupportSet.has('ROUTE_MAP');
+                  const isLastBatch = batchEndClip >= expectedClips;
+                  const catParts = [
+                    `- KEEP THE FULL CINEMATOGRAPHY CATALOGUE & OPTICS IN THIS BATCH (CLIPS ${nextStartClip}..${batchEndClip}): Open EVERY Clip NN right after "showing" with shot size + ONE camera movement (vary shot size, angle, and camera movement across consecutive scenes; never collapse into repetitive locked-off static prompts). Include ONE short lens phrase in EVERY Image NN ("wide-angle lens", "35mm lens", "50mm lens", "85mm portrait lens, shallow depth of field", "telephoto lens", "macro lens", or "deep focus"). Keep the ONE OR TWO SHOTS PER CLIP rule ("[Shots: 2]" + "first shot, ..., then a hard cut to a second shot, ..." when a row's narration holds two distinct beats; never on ★, ◆, or support shots).`,
+                  ];
+                  if (supportQuota > 0) {
+                    if (remainingSupport > 0) {
+                      catParts.push(
+                        `- HISTORICAL SUPPORT SHOTS STILL PENDING (${remainingSupport} OF ${supportQuota} LEFT): Already used before Clip ${nextStartClip}: ${
+                          usedSupportTypes.length ? usedSupportTypes.join(', ') : 'none yet'
+                        } (NEVER repeat any used type). Spread ${remainingSupport} more distinct support shot${
+                          remainingSupport === 1 ? '' : 's'
+                        } across Clips ${nextStartClip}..${expectedClips - 1}, at least 3 scenes away from ★/◆ rows, zero people, Clip NN = "a static, locked-off scene in which nothing inside the frame moves" + ONE slow camera move + [Model: Veo 3.1 - Lite [Lower Priority]], tagged "[Support: TYPE] [Era: YYYY]" in BOTH Image NN and Clip NN.${
+                          needsScaleModel
+                            ? ' MANDATORY PENDING — SCALE_MODEL: no scale model has appeared yet, so one remaining support shot MUST be [Support: SCALE_MODEL] [Era: YYYY] (a hand-built architectural, maritime or tactical scale model / diorama of the key building, ship, fleet, harbor, city or battlefield).'
+                            : ''
+                        }${
+                          needsRouteMap
+                            ? ' If a remaining scene narrates a journey, one remaining support shot MUST be [Support: ROUTE_MAP] with "[Route: Place > Place]" (static locked-off tripod shot, the camera does not move at all and the map does not move).'
+                            : ''
+                        }${
+                          isLastBatch
+                            ? ` THIS IS THE LAST BATCH: place ALL ${remainingSupport} remaining support shot${
+                                remainingSupport === 1 ? '' : 's'
+                              } inside Clips ${nextStartClip}..${batchEndClip - 1}.`
+                            : ''
+                        }`
+                      );
+                    } else {
+                      catParts.push(
+                        `- HISTORICAL SUPPORT SHOTS: All ${supportQuota} support shots (${usedSupportTypes.join(', ')}) are already placed; do NOT add extra [Support: ...] shots.`
+                      );
+                    }
+                  }
+                  if (!hasArchiveDone) {
+                    catParts.push(
+                      `- ONE PERIOD ARCHIVAL IMAGE STILL PENDING: place "[Archive: KEY] [Era: YYYY]" right before "[Time:" on ONE ★ Static B-Roll row in the authentic period medium for that scene's year (plain unlettered margins).${
+                        isLastBatch ? ' THIS IS THE LAST BATCH: place it on a remaining ★ row.' : ''
+                      }`
+                    );
+                  }
+                  if (!hasSelectiveColourDone) {
+                    catParts.push(
+                      `- SELECTIVE COLOUR AT THE CLIMAX STILL PENDING: apply "black-and-white image with selective colour, only the [one key element] keeps its natural colour" on the single highest-tension climax scene (never ★, ◆, support shot, or the final scene).`
+                    );
+                  }
+                  stage8CatalogueReminder = `\n${catParts.join('\n')}`;
+                }
                 const sliceBlock =
                   sliceTimelineRows.length > 0
                     ? `\nExact Pre-Numbered Timeline Rows to generate in this batch (copy each exact (MM:SS - MM:SS) timestamp verbatim — ${isEnglishDocStage8 ? 'ZERO narration text' : 'ZERO Spanish'} inside Image N or Clip N):\n"""\n${sliceTimelineRows.join('\n')}\n"""`
@@ -2515,7 +2622,11 @@
                   batchEndClip >= expectedClips && graphicsAt >= 0
                     ? `\n\nTHIS IS THE LAST PART: right after Clip ${expectedClips}, write the on-screen graphics block ONCE for the WHOLE documentary (all ${expectedClips} scenes, taking the narration excerpts word for word from the ${isEnglishDocStage8 ? 'English' : 'Spanish'} narration table of the first message):\n${masterStage8Prompt.slice(graphicsAt).trim()}`
                     : '';
-                const contPrompt = `Continue Stage 8 in 100% PURE ENGLISH starting EXACTLY at Image ${nextStartClip < 10 ? '0' + nextStartClip : nextStartClip} and Clip ${nextStartClip < 10 ? '0' + nextStartClip : nextStartClip} through Image ${batchEndClip} and Clip ${batchEndClip} (out of ${expectedClips} total clips). Do NOT repeat the 9-line operational header or clips 1..${maxGenClipNum}. ${refsLineMatch ? refsLineMatch[0] : ''} ${durLineMatch ? durLineMatch[0] : ''}${sliceBlock}\nKeep the exact single-line format for every Image N (ending in "no text.") and every Clip N ("Clip NN (MM:SS - MM:SS): Create a cinematic {D}-second video showing ... [Duration: {D}s] [Model: Omni 1.2 Flash or Veo 3.1 - Lite [Lower Priority]] fix the name"), honoring every ★ [MANDATORY STATIC B-ROLL CAMERA CLIP] row with its "[B-Roll: STATIC_...] [Duration: {D}s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name" tag and 100% frozen still plate, zero Spanish words inside prompts, and zero duplicate consecutive settings.${stage8GraphicsTail}`;
+                const contPrompt = `Continue Stage 8 in 100% PURE ENGLISH starting EXACTLY at Image ${nextStartClip < 10 ? '0' + nextStartClip : nextStartClip} and Clip ${nextStartClip < 10 ? '0' + nextStartClip : nextStartClip} through Image ${batchEndClip} and Clip ${batchEndClip} (out of ${expectedClips} total clips). Do NOT repeat the 9-line operational header or clips 1..${maxGenClipNum}. ${refsLineMatch ? refsLineMatch[0] : ''} ${durLineMatch ? durLineMatch[0] : ''}${sliceBlock}\nKeep the exact single-line format for every Image N (ending in "no text.") and every Clip N ("Clip NN (MM:SS - MM:SS): Create a cinematic {D}-second video showing ... [Duration: {D}s] [Model: Omni 1.2 Flash or Veo 3.1 - Lite [Lower Priority]] fix the name"), honoring every ★ [MANDATORY IMAGE-ONLY STATIC B-ROLL PLATE] row with ONLY "Image NN: ... [Time: MM:SS - MM:SS] [Duration: {D}s] [Model: Nano Banana 3] [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] [B-Roll: STATIC_...] fix the name" (NO "Clip NN:" line)${
+                  hasRealArchiveRows
+                    ? ', every ◆ [REAL ARCHIVE PHOTO ROW] with ONLY "Image NN: ... [Real Archive Search: phrase 1 | phrase 2 | phrase 3] [Time: MM:SS - MM:SS] [Duration: {D}s] [Model: Nano Banana 3] [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] [B-Roll: STATIC_...] fix the name" (NO "Clip NN:" line and NO [Archive:]/[Support:] tags)'
+                    : ''
+                }, ${isEnglishDocStage8 ? 'zero narration quotes' : 'zero Spanish words'} inside prompts, zero person proper names, and zero duplicate consecutive settings.${stage8CatalogueReminder}${stage8GraphicsTail}`;
                 // Gemini stays in front for every batch (a hidden tab can stop drawing the answer)
                 try {
                   chrome.runtime.sendMessage({ type: 'GEMINI_ORDER_TAB_FRONT', stage: 8 }).catch(() => {});

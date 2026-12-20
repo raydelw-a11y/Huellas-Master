@@ -46,7 +46,6 @@ import {
   balanceCaptionsFor16x9,
   detectPromptSceneHasHumanSubjects,
 } from './src/utils/smartParsers';
-import { buildShotDirectionClause } from './src/utils/shotCatalogue';
 import { previewProxyHoldReasonFor, type PreviewProxyHold } from './src/utils/previewProxyQueue';
 import { CHANNEL_SLOGAN, docPrimaryLanguage, isDocEnglish } from './src/utils/docLanguage';
 import {

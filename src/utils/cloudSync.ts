@@ -5,7 +5,13 @@ import { isLocalRuntimeOrigin, isWorkstationOnlyAudioUrl, isNonPortableAudioUrl,
 import { mergeDocGraphicsDesign } from './docGraphicsDesign';
 import { lowerClipsFloor, stampAfterMerge, type StampFloor } from '../sync/core/copyStamp';
 import { retagLikeServer, tabId as syncTabId } from '../sync/provenance';
-import { buildShotDirectionClause } from './shotCatalogue';
+import {
+  buildShotDirectionClause,
+  buildShotDirectionContinuationClause,
+  extractShotPlanTags,
+  SHOT_CATALOGUE_SELECTIVE_COLOUR_REGEX,
+  type ShotPlanStoredTags,
+} from './shotCatalogue';
 import { isHookIntroPlacement } from './hookBlock';
 import { isOfficialIntroShown, isOfficialOutroShown } from './brandClips';
 import {
@@ -3089,7 +3095,8 @@ export function targetDurationForRecordedVoice(
 export function buildStagePromptText(
   stageNumber: number,
   doc: DocumentaryProject,
-  customInstruction?: string
+  customInstruction?: string,
+  stageOpts?: { stage8StartClip?: number }
 ): string {
   const { clip1Sec, standardClipSec } = getStage1ClipDurations(doc);
   const clipDurationLabel = `${standardClipSec} seconds`;
@@ -4143,34 +4150,48 @@ UNBREAKABLE STAGE 7 RULES:
         }
       }
     }
+    const requestedStartClip =
+      stageOpts?.stage8StartClip && stageOpts.stage8StartClip > 1 && expectedTotalClips > 1
+        ? Math.min(expectedTotalClips, Math.floor(stageOpts.stage8StartClip))
+        : 1;
+    const isStage8Resume = requestedStartClip > 1 && tlSentences.length > 0;
     const preNumberedTimelineRows =
       tlSentences.length > 0
         ? [
-            `Clip 01 (${c1RangeLabel}) [Stage 1 Flow Duration: ${c1Dur}s — Silent Visual Hook${
-              introIsHook
-                ? ' — OPENING SHOT OF THE HOOK TRAILER that plays before the Intro: its time range is counted inside that trailer, not in the documentary; no on-screen text'
-                : ''
-            }]: ${
-              cleanHookProposal || 'Silent atmospheric historical opening visual hook establishing the central tension'
-            }`,
-            ...tlSentences.map((s, idx) => {
-              const num = idx + 2;
-              const numLabel = num < 10 ? `0${num}` : `${num}`;
-              const needsOff = tlSentences[0].start < 2.0 && !clip1Marker;
-              const st = needsOff ? s.start + clip2StartSec : s.start;
-              const en = needsOff ? s.end + clip2StartSec : s.end;
-              const brollMot = periodicBrollTargets.get(num);
-              const archiveMot = realArchiveSlots.has(num)
-                ? (doc.clips || []).find((c) => Number(c?.clipNumber) === num)?.brollCameraMotion || inferArchiveRowMotion(num)
-                : null;
-              const archiveSuffix = archiveMot
-                ? ` ◆ [REAL ARCHIVE PHOTO ROW — Output ONLY "Image ${numLabel}: Create an image ... [Real Archive Search: phrase 1 | phrase 2 | phrase 3] [Time: ${fmtMmSs(st)} - ${fmtMmSs(en)}] [Duration: ${standardClipSec}s] [Model: Nano Banana 3] [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] [B-Roll: ${BROLL_MOTION_TAG_BY_KEY[archiveMot as keyof typeof BROLL_MOTION_TAG_BY_KEY] || 'STATIC_ZOOM_IN'}] fix the name" and DO NOT output a "Clip ${numLabel}:" line! The still plate is only the fallback; strictly zero live people, zero readable text]`
-                : '';
-              const brollSuffix = archiveSuffix ? archiveSuffix : brollMot
-                ? ` ★ [MANDATORY IMAGE-ONLY STATIC B-ROLL PLATE — Output ONLY "Image ${numLabel}: Create an image ... [Time: ${fmtMmSs(st)} - ${fmtMmSs(en)}] [Duration: ${standardClipSec}s] [Model: Nano Banana 3] [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] [B-Roll: ${BROLL_MOTION_TAG_BY_KEY[brollMot]}] fix the name" and DO NOT output a "Clip ${numLabel}:" line! Strictly zero live people, zero readable text; 4K 60fps ${BROLL_MOTION_ENGLISH_PHRASE[brollMot]} is rendered locally in our editor]`
-                : '';
-              return `Clip ${numLabel} (${fmtMmSs(st)} - ${fmtMmSs(en)}) [Stage 1 Flow Duration: ${standardClipSec}s]: "${s.text}"${brollSuffix}`;
-            }),
+            ...(isStage8Resume
+              ? []
+              : [
+                  `Clip 01 (${c1RangeLabel}) [Stage 1 Flow Duration: ${c1Dur}s — Silent Visual Hook${
+                    introIsHook
+                      ? ' — OPENING SHOT OF THE HOOK TRAILER that plays before the Intro: its time range is counted inside that trailer, not in the documentary; no on-screen text'
+                      : ''
+                  }]: ${
+                    cleanHookProposal || 'Silent atmospheric historical opening visual hook establishing the central tension'
+                  }`,
+                ]),
+            ...tlSentences
+              .map((s, idx) => {
+                const num = idx + 2;
+                if (isStage8Resume && num < requestedStartClip) return null;
+                const numLabel = num < 10 ? `0${num}` : `${num}`;
+                const needsOff = tlSentences[0].start < 2.0 && !clip1Marker;
+                const st = needsOff ? s.start + clip2StartSec : s.start;
+                const en = needsOff ? s.end + clip2StartSec : s.end;
+                const brollMot = periodicBrollTargets.get(num);
+                const archiveMot = realArchiveSlots.has(num)
+                  ? (doc.clips || []).find((c) => Number(c?.clipNumber) === num)?.brollCameraMotion || inferArchiveRowMotion(num)
+                  : null;
+                const archiveSuffix = archiveMot
+                  ? ` ◆ [REAL ARCHIVE PHOTO ROW — Output ONLY "Image ${numLabel}: Create an image ... [Real Archive Search: phrase 1 | phrase 2 | phrase 3] [Time: ${fmtMmSs(st)} - ${fmtMmSs(en)}] [Duration: ${standardClipSec}s] [Model: Nano Banana 3] [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] [B-Roll: ${BROLL_MOTION_TAG_BY_KEY[archiveMot as keyof typeof BROLL_MOTION_TAG_BY_KEY] || 'STATIC_ZOOM_IN'}] fix the name" and DO NOT output a "Clip ${numLabel}:" line! The still plate is only the fallback; strictly zero live people, zero readable text]`
+                  : '';
+                const brollSuffix = archiveSuffix
+                  ? archiveSuffix
+                  : brollMot
+                  ? ` ★ [MANDATORY IMAGE-ONLY STATIC B-ROLL PLATE — Output ONLY "Image ${numLabel}: Create an image ... [Time: ${fmtMmSs(st)} - ${fmtMmSs(en)}] [Duration: ${standardClipSec}s] [Model: Nano Banana 3] [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] [B-Roll: ${BROLL_MOTION_TAG_BY_KEY[brollMot]}] fix the name" and DO NOT output a "Clip ${numLabel}:" line! Strictly zero live people, zero readable text; 4K 60fps ${BROLL_MOTION_ENGLISH_PHRASE[brollMot]} is rendered locally in our editor]`
+                  : '';
+                return `Clip ${numLabel} (${fmtMmSs(st)} - ${fmtMmSs(en)}) [Stage 1 Flow Duration: ${standardClipSec}s]: "${s.text}"${brollSuffix}`;
+              })
+              .filter((row): row is string => Boolean(row)),
           ].join('\n')
         : doc.timelineFormattedText || doc.voiceoverScript || '';
     const periodicBrollClause =
@@ -4193,19 +4214,65 @@ UNBREAKABLE STAGE 7 RULES:
             expectedTotalClips * standardClipSec
           )
         : 0;
-    const shotDirectionClause =
-      tlSentences.length > 0
-        ? buildShotDirectionClause({
-            totalDocSec: stage8TotalDocSec,
-            expectedTotalClips,
-            brollSceneNumbers: Array.from(periodicBrollTargets.keys())
-              .filter((n) => !realArchiveSlots.has(n))
-              .sort((a, b) => a - b),
-          })
-        : '';
+    const plannedBrollSceneNums = Array.from(periodicBrollTargets.keys())
+      .filter((n) => !realArchiveSlots.has(n))
+      .sort((a, b) => a - b);
+    let shotDirectionClause = '';
+    if (tlSentences.length > 0) {
+      if (isStage8Resume) {
+        const usedTypesSet = new Set<string>();
+        let hasArchiveAlready = false;
+        let hasSelectiveColourAlready = false;
+        try {
+          const stored: ShotPlanStoredTags = JSON.parse(String(doc.promptConfig?.SHOT_PLAN_TAGS_JSON || '{}'));
+          for (const s of stored.support || []) {
+            if (s.num < requestedStartClip && s.type) usedTypesSet.add(String(s.type).toUpperCase());
+          }
+          if ((stored.archive || []).some((a) => a.num < requestedStartClip)) hasArchiveAlready = true;
+          if (stored.hasSelectiveColour) hasSelectiveColourAlready = true;
+        } catch {}
+        try {
+          const routePlans = JSON.parse(String(doc.promptConfig?.ROUTE_MAP_PLAN || '[]'));
+          if (Array.isArray(routePlans) && routePlans.some((r: any) => Number(r?.clipNumber) < requestedStartClip)) {
+            usedTypesSet.add('ROUTE_MAP');
+          }
+        } catch {}
+        const rawExtracted = extractShotPlanTags(doc.rawClipsText || '');
+        for (const s of rawExtracted.support) {
+          if (s.num < requestedStartClip) usedTypesSet.add(s.type);
+        }
+        if (rawExtracted.archive.some((a) => a.num < requestedStartClip)) hasArchiveAlready = true;
+        if (rawExtracted.hasSelectiveColour) hasSelectiveColourAlready = true;
+        for (const c of doc.clips || []) {
+          if (Number(c.clipNumber) >= requestedStartClip) continue;
+          const combined = `${c.imagePrompt || ''} ${c.videoPrompt || ''}`;
+          if (/\bscale model\b|\bdiorama\b/i.test(combined)) usedTypesSet.add('SCALE_MODEL');
+          if (SHOT_CATALOGUE_SELECTIVE_COLOUR_REGEX.test(combined)) hasSelectiveColourAlready = true;
+        }
+        shotDirectionClause = buildShotDirectionContinuationClause({
+          totalDocSec: stage8TotalDocSec,
+          expectedTotalClips,
+          nextStartClip: requestedStartClip,
+          batchEndClip: expectedTotalClips,
+          brollSceneNumbers: plannedBrollSceneNums,
+          usedSupportTypes: Array.from(usedTypesSet),
+          hasArchiveAlready,
+          hasSelectiveColourAlready,
+        });
+      } else {
+        shotDirectionClause = buildShotDirectionClause({
+          totalDocSec: stage8TotalDocSec,
+          expectedTotalClips,
+          brollSceneNumbers: plannedBrollSceneNums,
+        });
+      }
+    }
+    const startClipLabel = requestedStartClip < 10 ? `0${requestedStartClip}` : `${requestedStartClip}`;
     const expectedClipsClause =
       expectedTotalClips > 1
-        ? `\nMANDATORY 1:1 EXACT SCENE COUNT & TIMESTAMPS: The pre-numbered Timeline table below omits fixed Brand Intro/Outro MP4s and contains EXACTLY ${expectedTotalClips} production scenes (Clip 01 = ${c1RangeLabel} silent visual Hook of ${c1Dur}s in Flow; Scenes 02..${expectedTotalClips} = ${tlSentences.length} spoken segments starting at ${c2StartLabel} of ${standardClipSec}s each). Output 1 Image+Clip pair for every regular scene and ONLY 1 standalone "Image NN:" line (with [Time: MM:SS - MM:SS] and [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP]) for Static B-Roll scenes, covering scene numbers 01 through ${expectedTotalClips} with zero skipped numbers, copying each row's exact (MM:SS - MM:SS) range verbatim without ever recalculating a 10s grid, grouping lines, or stopping early.`
+        ? isStage8Resume
+          ? `\nMANDATORY RESUME RANGE & EXACT TIMESTAMPS: Clips 01..${requestedStartClip - 1} are ALREADY generated — DO NOT repeat the 9-line operational header or clips 01..${requestedStartClip - 1}. Output ONLY scenes ${startClipLabel} through ${expectedTotalClips} (out of ${expectedTotalClips} total scenes), with 1 Image+Clip pair for every regular scene and ONLY 1 standalone "Image NN:" line (with [Time: MM:SS - MM:SS] and [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP]) for ★/◆ rows, zero skipped numbers, copying each row's exact (MM:SS - MM:SS) range verbatim without recalculating or stopping early.`
+          : `\nMANDATORY 1:1 EXACT SCENE COUNT & TIMESTAMPS: The pre-numbered Timeline table below omits fixed Brand Intro/Outro MP4s and contains EXACTLY ${expectedTotalClips} production scenes (Clip 01 = ${c1RangeLabel} silent visual Hook of ${c1Dur}s in Flow; Scenes 02..${expectedTotalClips} = ${tlSentences.length} spoken segments starting at ${c2StartLabel} of ${standardClipSec}s each). Output 1 Image+Clip pair for every regular scene and ONLY 1 standalone "Image NN:" line (with [Time: MM:SS - MM:SS] and [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP]) for Static B-Roll scenes, covering scene numbers 01 through ${expectedTotalClips} with zero skipped numbers, copying each row's exact (MM:SS - MM:SS) range verbatim without ever recalculating a 10s grid, grouping lines, or stopping early.`
         : '';
     const refsListText =
       Array.isArray(doc.references) && doc.references.length > 0
@@ -4221,7 +4288,11 @@ UNBREAKABLE STAGE 7 RULES:
             .join(', ')
         : 'Use anonymous period character role descriptions (ZERO proper person names) and locations from the script';
     stagePrompt = `Act as a historian, film director, and professional journalist.
-Generate STAGE 8: INITIAL IMAGE PROMPTS (Nano Banana 3) AND VIDEO CLIP PROMPTS (Hybrid Mode: Omni 1.2 Flash when people appear / Veo 3.1 - Lite [Lower Priority] for scenes without people) 100% IN PURE ENGLISH for the documentary "${cleanStage8Topic}" (${cleanStage8Time}, ${cleanStage8Loc}).
+${
+  isStage8Resume
+    ? `CONTINUE STAGE 8 starting EXACTLY at Image ${startClipLabel} and Clip ${startClipLabel} through Clip ${expectedTotalClips} (out of ${expectedTotalClips} total scenes — do NOT repeat the 9-line operational header or clips 01..${requestedStartClip - 1}): INITIAL IMAGE PROMPTS (Nano Banana 3) AND VIDEO CLIP PROMPTS (Hybrid Mode: Omni 1.2 Flash when people appear / Veo 3.1 - Lite [Lower Priority] for scenes without people) 100% IN PURE ENGLISH for the documentary "${cleanStage8Topic}" (${cleanStage8Time}, ${cleanStage8Loc}).`
+    : `Generate STAGE 8: INITIAL IMAGE PROMPTS (Nano Banana 3) AND VIDEO CLIP PROMPTS (Hybrid Mode: Omni 1.2 Flash when people appear / Veo 3.1 - Lite [Lower Priority] for scenes without people) 100% IN PURE ENGLISH for the documentary "${cleanStage8Topic}" (${cleanStage8Time}, ${cleanStage8Loc}).`
+}
 Mandatory visual references (Locations & Anonymous Role Sheets from Stage 4): ${refsListText}.
 Stage 1 Selected Clip Durations (MANDATORY inside EVERY video prompt):
 - Clip 01 (${c1RangeLabel}): ${c1Dur} seconds in Google Flow -> write "Create a cinematic ${c1Dur}-second video showing ..." AND place "[Duration: ${c1Dur}s]" right before "[Model: ...] fix the name".
@@ -4229,12 +4300,14 @@ Stage 1 Selected Clip Durations (MANDATORY inside EVERY video prompt):
 Pre-Numbered 1:1 Voiceover Timeline Table (Spanish narration provided strictly so each English visual scene matches that exact spoken phrase in meaning and time — NEVER copy Spanish words or person proper names into Image N or Clip N):
 """
 ${preNumberedTimelineRows}
-"""
-Your output MUST BEGIN MANDATORILY AND VERBATIM with this exact 9-line English operational header:
-${opHeader}
+"""${
+  isStage8Resume
+    ? `\nBegin your output directly on "Image ${startClipLabel}:" (do NOT repeat the 9-line operational header or clips 01..${requestedStartClip - 1}).`
+    : `\nYour output MUST BEGIN MANDATORILY AND VERBATIM with this exact 9-line English operational header:\n${opHeader}`
+}
 
 CRITICAL LANGUAGE, DURATION, OMNI 1.2 FLASH ZERO-PERSON-NAMES & SAFETY LAWS FOR GOOGLE FLOW:
-- Write EVERY Image N and EVERY Clip N on its own separate line (zero-padded 01..09 for 1..9, NO ** bold markdown, NO bullets) 100% IN PURE ENGLISH from Clip 01 through Clip ${expectedTotalClips || 'N'}, where each Image N + Clip N visually depicts the exact historical moment, action, place, or object described in that numbered row's narration.
+- Write EVERY Image N and EVERY Clip N on its own separate line (zero-padded 01..09 for 1..9, NO ** bold markdown, NO bullets) 100% IN PURE ENGLISH from Clip ${isStage8Resume ? startClipLabel : '01'} through Clip ${expectedTotalClips || 'N'}, where each Image N + Clip N visually depicts the exact historical moment, action, place, or object described in that numbered row's narration.
 - STRICTLY ZERO PERSON PROPER NAMES, SURNAMES, ALIASES, OR PERSON POSSESSIVES IN BOTH Image N AND Clip N (UNBREAKABLE OMNI 1.2 FLASH RULE): Omni 1.2 Flash strictly blocks any prompt or batch containing real or fictional person names. NEVER write first names, surnames, full names, royal/political/medical titles + names (e.g., forbidden: "Alexander Fleming", "Florey", "Dr. Menocal", "Thomas Edison", "@Alexander_Fleming"), or person possessives (write "the scientist's laboratory" or "the inventor's workbench", NEVER "Fleming's" or "Edison's") anywhere in Image N or Clip N.
 - @REFERENCE HANDLE RULES: In Image N, use @Location_Name tags and ONLY anonymous role @Tags that contain ZERO proper person names (e.g., @Scottish_Bacteriologist_1928, @Young_Clinical_Physician); if a character has no anonymous @Role_Tag, describe them solely by adult age, physical features, historical profession, and period attire without '@'. In Clip N (video prompts), STRICTLY NEVER include ANY @Reference tags (zero @Person and zero @Location tags) — describe people solely by their anonymous role and attire from Image N (e.g., "the 47-year-old silver-haired Scottish bacteriologist in the white lab coat").
 - STRICTLY ZERO SPANISH INSIDE PROMPTS: Never embed, quote, or append the Spanish voiceover sentence or Spanish UI labels inside Image N or Clip N.

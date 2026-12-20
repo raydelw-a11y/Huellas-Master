@@ -40,7 +40,13 @@ import {
   X as CloseIcon,
 } from 'lucide-react';
 import PromptGenerator from './components/PromptGenerator';
-import { auditShotPlan, extractRoutePlans } from './utils/shotCatalogue';
+import {
+  auditShotPlan,
+  extractRoutePlans,
+  extractShotPlanTags,
+  mergeShotPlanTags,
+  type ShotPlanStoredTags,
+} from './utils/shotCatalogue';
 import {
   ARCHIVE_REAL_INTERVAL_KEY,
   ARCHIVE_REAL_INTERVAL_DEFAULT_MIN,
@@ -341,7 +347,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '02:03 PM - 12/20/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '03:06 PM - 12/20/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -7404,10 +7410,22 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         activeDoc.confirmedFinalDuration || '02:00'
       );
       // Check what Gemini delivered against the quotas the page asked for (support shots, period archival
-      // image, eras). The tags are read from Gemini's raw answer because the parser drops them.
+      // image, eras). Tags are extracted from Gemini's raw answer and merged across continuations because the parser drops them.
+      let prevShotPlanTags: ShotPlanStoredTags | null = null;
+      try {
+        prevShotPlanTags = JSON.parse(String(activeDoc.promptConfig?.SHOT_PLAN_TAGS_JSON || 'null'));
+      } catch {
+        prevShotPlanTags = null;
+      }
+      const mergedShotPlanTags = mergeShotPlanTags(
+        prevShotPlanTags,
+        extractShotPlanTags(stage8Text),
+        coveredClipNums
+      );
       const shotPlanAudit = auditShotPlan(clipsForDoc, {
         totalDocSec: clipsForDoc.length * standardClipSec,
         rawText: stage8Text,
+        previousTags: mergedShotPlanTags,
       });
       if (extraBrollDemoted.length > 0) {
         shotPlanAudit.warnings.push(
@@ -7457,6 +7475,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         promptConfig: {
           ...(activeDoc.promptConfig || {}),
           SHOT_PLAN_AUDIT: shotPlanSummary,
+          SHOT_PLAN_TAGS_JSON: JSON.stringify(mergedShotPlanTags),
           // Journeys the editor animates over the ROUTE_MAP support shots (the [Route: ...] tags are
           // dropped from the stored prompts, so they are kept here)
           ROUTE_MAP_PLAN: JSON.stringify(stage8RoutePlans),
@@ -16300,6 +16319,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       enableArgonLow?: boolean;
       skipModelSwitch?: boolean;
       overridePromptConfig?: Record<string, string>;
+      stage8StartClip?: number;
     }
   ) => {
     const baseDoc = activeDocRef.current || activeDoc;
@@ -16517,7 +16537,12 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             },
           } as DocumentaryProject)
         : docForPayload;
-    const promptText = buildStagePromptText(stageNum, docForPrompt, aiCustomInstruction);
+    const promptText = buildStagePromptText(
+      stageNum,
+      docForPrompt,
+      aiCustomInstruction,
+      stageNum === 8 && options?.stage8StartClip ? { stage8StartClip: options.stage8StartClip } : undefined
+    );
     navigator.clipboard.writeText(promptText).catch(() => {});
 
     // When starting research in Stage 1 (Parte 1 or Parte 2), automatically paste the compiled prompt into its text box and persist the selected library video!
@@ -16768,6 +16793,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         ? `🎬 Etapa 1 · Paso 3: enviando a Gemini Web (modelo Neon, sin Deep Research) el diseño narrativo sobre la investigación...`
         : stageNum === STAGE1_PASO4_STAGE
         ? `✅ Etapa 1 · Paso 4: enviando a Gemini Web (modelo Neon, sin Deep Research) la comprobación del diseño contra las fuentes...`
+        : stageNum === 8 && options?.stage8StartClip && options.stage8StartClip > 1
+        ? `🔄 Continuando Etapa 6 desde el Clip ${options.stage8StartClip} hasta el ${stage8ExpectedClipCount || '?'} en Gemini Web (manteniendo el catálogo completo y tomas de apoyo pendientes)...`
         : stageNum === 8 && stage8ExpectedClipCount > 0
         ? `⚡ Enviando Etapa 6 (${stage8ExpectedClipCount} clips posibles) a Gemini Web en modelo Neon (ventana extendida hasta 20 min con auto-continuación sin reinicios)...`
         : `⚡ Enviando prompt a Gemini Web en el modelo ${geminiModelName}...`
@@ -17025,7 +17052,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     );
   };
 
-  const handleGenerateWithGemini = async (stageNum: number, extraPromptConfig?: Record<string, string>) => {
+  const handleGenerateWithGemini = async (
+    stageNum: number,
+    extraPromptConfig?: Record<string, string>,
+    stageOpts?: { stage8StartClip?: number }
+  ) => {
     if (!activeDoc) return;
     if ((stageNum === 10 || stageNum === 1 || stageNum === 2 || stageNum === 3) && !confirmResearchAnalysesReady()) {
       return;
@@ -17061,7 +17092,12 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     handleSendStageToGeminiWeb(
       stageNum,
       undefined,
-      mergedOverride ? { overridePromptConfig: mergedOverride } : undefined
+      mergedOverride || stageOpts?.stage8StartClip
+        ? {
+            ...(mergedOverride ? { overridePromptConfig: mergedOverride } : {}),
+            ...(stageOpts?.stage8StartClip ? { stage8StartClip: stageOpts.stage8StartClip } : {}),
+          }
+        : undefined
     );
   };
 
@@ -25710,14 +25746,53 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             Esta etapa es manual: pulsa <strong className="text-amber-300">Generar Prompts en Gemini</strong> o pega tus bloques <code className="text-purple-300">Image N:</code> y <code className="text-purple-300">Clip N:</code>.
                           </p>
                         </div>
-                        <button
-                          disabled={aiGenerating}
-                          onClick={() => handleGenerateWithGemini(8)}
-                          className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] flex items-center gap-1.5 cursor-pointer shrink-0 shadow"
-                        >
-                          <Wand2 className="w-3.5 h-3.5" />
-                          {aiGenerating ? 'Generando en Gemini...' : '✨ Generar Prompts en Gemini'}
-                        </button>
+                        <div className="flex items-center gap-2 flex-wrap shrink-0">
+                          {(() => {
+                            const narrCount = parseTimelineTextToSentences(
+                              activeDoc.timelineFormattedText || ''
+                            ).filter(
+                              (s) =>
+                                !/^\[SIN\s+VOZ\s+NARRATIVA[^\]]*(?:Intro\s+Oficial|Outro\s+Oficial|Clip\s+1)/i.test(
+                                  (s.text || '').trim()
+                                )
+                            ).length;
+                            const expectedTotal = narrCount > 0 ? narrCount + 1 : activeDoc.clips?.length || 0;
+                            if (expectedTotal <= 1 || !Array.isArray(activeDoc.clips) || activeDoc.clips.length === 0) {
+                              return null;
+                            }
+                            const filledNums = new Set(
+                              activeDoc.clips
+                                .filter((c) => Boolean((c.imagePrompt || '').trim()))
+                                .map((c) => Number(c.clipNumber))
+                            );
+                            if (filledNums.size === 0 || filledNums.size >= expectedTotal) return null;
+                            let firstMissing = 1;
+                            while (firstMissing <= expectedTotal && filledNums.has(firstMissing)) firstMissing++;
+                            if (firstMissing <= 1 || firstMissing > expectedTotal) return null;
+                            return (
+                              <button
+                                type="button"
+                                disabled={aiGenerating}
+                                onClick={() =>
+                                  handleGenerateWithGemini(8, undefined, { stage8StartClip: firstMissing })
+                                }
+                                className="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-[11px] flex items-center gap-1.5 cursor-pointer shrink-0 shadow"
+                                title="Continúa la Etapa 6 en Gemini desde el primer clip vacío conservando el catálogo cinematográfico y las tomas de apoyo pendientes (incluida la maqueta SCALE_MODEL)."
+                              >
+                                <Wand2 className="w-3.5 h-3.5" />
+                                {`🔄 Continuar desde Clip ${firstMissing} (${filledNums.size}/${expectedTotal})`}
+                              </button>
+                            );
+                          })()}
+                          <button
+                            disabled={aiGenerating}
+                            onClick={() => handleGenerateWithGemini(8)}
+                            className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] flex items-center gap-1.5 cursor-pointer shrink-0 shadow"
+                          >
+                            <Wand2 className="w-3.5 h-3.5" />
+                            {aiGenerating ? 'Generando en Gemini...' : '✨ Generar Prompts en Gemini'}
+                          </button>
+                        </div>
                       </div>
 
                       {/* Motor de Video para Google Flow Agent (Modo Híbrido: Omni 1.2 Flash con Personas / Lower Priority sin Personas) */}

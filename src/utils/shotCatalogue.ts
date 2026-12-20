@@ -19,7 +19,7 @@ export type SupportShotType = (typeof SUPPORT_SHOT_TYPES)[number];
 
 const SUPPORT_SHOT_DESCRIPTIONS: Record<SupportShotType, string> = {
   MAP: 'an antique map or atlas page of the place being narrated',
-  SCALE_MODEL: 'a hand-built architectural or tactical scale model (diorama) of the building, city or battlefield',
+  SCALE_MODEL: 'a hand-built architectural, maritime or tactical scale model (diorama) of the building, ship, fleet, harbor, city or battlefield',
   INK_DRAWING: 'a black-and-white ink, charcoal or engraved drawing on paper',
   DOCUMENT: 'a period letter, decree, ledger or open book on a desk by candlelight',
   MUSEUM_OBJECT: 'one single period artifact (crown, seal, weapon, coin, tool) isolated on a dark background',
@@ -153,7 +153,11 @@ export function buildShotDirectionClause(opts: {
             : ''
         }. Never choose Clip 01, the slogan scene or the final scene. Types: ${SUPPORT_SHOT_TYPES.map(
           (t) => `${t} (${SUPPORT_SHOT_DESCRIPTIONS[t]})`
-        ).join('; ')}. A support shot is a normal Image NN + Clip NN pair with zero people. Its Clip NN is camera movement ONLY: write "a static, locked-off scene in which nothing inside the frame moves" plus ONE slow camera movement (slow dolly-in, slow pan, slow tilt or slow dolly-out), and use [Model: Veo 3.1 - Lite [Lower Priority]]. In BOTH its Image NN and its Clip NN write the tags "[Support: TYPE] [Era: YYYY]" immediately before "[Duration:" (for Image NN, immediately before "fix the name"), where YYYY is the approximate year narrated in that scene (negative for BC). Every map, drawing, document or artwork in a support shot must be of a medium that already existed in that year, with plain unlettered margins. When the story narrates a journey (a voyage, a march, a migration, a trade route), one of the support shots MUST be the ROUTE_MAP of that journey, placed on the scene whose narration tells it. A ROUTE_MAP is the exception to the camera rule: its Clip NN is "a static locked-off tripod shot, the camera does not move at all and the map does not move", because the editor draws the moving route over the map; in its Image NN write the tag "[Route: Place > Place]" immediately before "[Support:", with 2 to 4 real place names of the journey in English, in the order of travel (departure first, arrival last), each one a place that is drawn inside the map.`
+        ).join('; ')}. A support shot is a normal Image NN + Clip NN pair with zero people. Its Clip NN is camera movement ONLY: write "a static, locked-off scene in which nothing inside the frame moves" plus ONE slow camera movement (slow dolly-in, slow pan, slow tilt or slow dolly-out), and use [Model: Veo 3.1 - Lite [Lower Priority]]. In BOTH its Image NN and its Clip NN write the tags "[Support: TYPE] [Era: YYYY]" immediately before "[Duration:" (for Image NN, immediately before "fix the name"), where YYYY is the approximate year narrated in that scene (negative for BC). Every map, drawing, document or artwork in a support shot must be of a medium that already existed in that year, with plain unlettered margins.${
+          quota >= 2
+            ? ' MANDATORY SCALE MODEL: one of the support shots MUST be SCALE_MODEL (a hand-built architectural, maritime or tactical scale model / diorama of the key building, ship, fleet, harbor, city, structure or site of the story), placed on a scene whose narration introduces or explains that place, vessel or structure.'
+            : ''
+        } When the story narrates a journey (a voyage, a march, a migration, a trade route), one of the support shots MUST be the ROUTE_MAP of that journey, placed on the scene whose narration tells it. A ROUTE_MAP is the exception to the camera rule: its Clip NN is "a static locked-off tripod shot, the camera does not move at all and the map does not move", because the editor draws the moving route over the map; in its Image NN write the tag "[Route: Place > Place]" immediately before "[Support:", with 2 to 4 real place names of the journey in English, in the order of travel (departure first, arrival last), each one a place that is drawn inside the map.`
       : '';
 
   const archive = hasBroll
@@ -184,6 +188,30 @@ export interface ShotPlanClipLike {
   isStaticBroll?: boolean;
 }
 
+export interface ShotPlanSupportTag {
+  num: number;
+  type: string;
+  era: number | null;
+}
+
+export interface ShotPlanArchiveTag {
+  num: number;
+  key: string;
+  era: number | null;
+}
+
+export interface ShotPlanStoredTags {
+  support: ShotPlanSupportTag[];
+  archive: ShotPlanArchiveTag[];
+  hasSelectiveColour?: boolean;
+}
+
+export const SHOT_CATALOGUE_OPTICS_REGEX =
+  /\b(?:wide-angle lens|35mm lens|50mm lens|85mm portrait lens|telephoto lens|macro lens|deep focus)\b/i;
+
+export const SHOT_CATALOGUE_SELECTIVE_COLOUR_REGEX =
+  /black-and-white image with selective colou?r|monochrome with selective colou?r/i;
+
 /**
  * The page's prompt parser rewrites every prompt and drops unknown tags, so the support / archive / era
  * tags are read from Gemini's raw answer, scene by scene, before that happens.
@@ -201,6 +229,124 @@ export function extractShotPlanTextByScene(rawText: string): Map<number, string>
   return byScene;
 }
 
+/** Extracts [Support: TYPE] / [Archive: KEY] / [Era: YYYY] and selective colour from raw Stage 8 text. */
+export function extractShotPlanTags(rawText: string): ShotPlanStoredTags {
+  const support: ShotPlanSupportTag[] = [];
+  const archive: ShotPlanArchiveTag[] = [];
+  let hasSelectiveColour = false;
+  for (const [num, txt] of extractShotPlanTextByScene(rawText || '')) {
+    const eraM = txt.match(/\[Era:\s*(-?\d{1,5})\s*\]/i);
+    const era = eraM ? Number(eraM[1]) : null;
+    const supM = txt.match(/\[Support:\s*([A-Z_]+)\s*\]/i);
+    if (supM) support.push({ num, type: supM[1].toUpperCase(), era });
+    const archM = txt.match(/\[Archive:\s*([A-Z_]+)\s*\]/i);
+    if (archM) archive.push({ num, key: archM[1].toUpperCase(), era });
+    if (SHOT_CATALOGUE_SELECTIVE_COLOUR_REGEX.test(txt)) hasSelectiveColour = true;
+  }
+  support.sort((a, b) => a.num - b.num);
+  archive.sort((a, b) => a.num - b.num);
+  return { support, archive, hasSelectiveColour };
+}
+
+/** Merges previously stored shot-plan tags with a newly arrived continuation batch covering `coveredClipNums`. */
+export function mergeShotPlanTags(
+  prev: ShotPlanStoredTags | null | undefined,
+  incoming: ShotPlanStoredTags,
+  coveredClipNums: Set<number>
+): ShotPlanStoredTags {
+  const keptSupport = (prev?.support || []).filter((s) => s.num > 0 && !coveredClipNums.has(s.num));
+  const keptArchive = (prev?.archive || []).filter((a) => a.num > 0 && !coveredClipNums.has(a.num));
+  return {
+    support: [...keptSupport, ...incoming.support].sort((a, b) => a.num - b.num),
+    archive: [...keptArchive, ...incoming.archive].sort((a, b) => a.num - b.num),
+    hasSelectiveColour: Boolean(prev?.hasSelectiveColour || incoming.hasSelectiveColour),
+  };
+}
+
+/**
+ * Compact Stage 8 continuation clause: keeps the full cinematography catalogue, optics, two-shot rule,
+ * and remaining historical support shots (including mandatory SCALE_MODEL) active on batches 2..N.
+ */
+export function buildShotDirectionContinuationClause(opts: {
+  totalDocSec: number;
+  expectedTotalClips: number;
+  nextStartClip: number;
+  batchEndClip: number;
+  brollSceneNumbers: number[];
+  usedSupportTypes?: string[];
+  hasArchiveAlready?: boolean;
+  hasSelectiveColourAlready?: boolean;
+}): string {
+  const quota = getSupportShotQuota(opts.totalDocSec);
+  const usedUnique = Array.from(
+    new Set((opts.usedSupportTypes || []).map((t) => String(t || '').trim().toUpperCase()).filter(Boolean))
+  );
+  const remainingSupport = Math.max(0, quota - usedUnique.length);
+  const isLastBatch = opts.batchEndClip >= opts.expectedTotalClips;
+  const remainingBroll = opts.brollSceneNumbers.filter(
+    (n) => n >= opts.nextStartClip && n <= opts.batchEndClip
+  );
+  const needsScaleModel = quota >= 2 && !usedUnique.includes('SCALE_MODEL');
+  const needsRouteMap = quota >= 1 && !usedUnique.includes('ROUTE_MAP');
+  const unusedTypes = SUPPORT_SHOT_TYPES.filter((t) => !usedUnique.includes(t));
+
+  const parts: string[] = [
+    `- KEEP THE FULL CINEMATOGRAPHY CATALOGUE & OPTICS IN THIS BATCH (CLIPS ${opts.nextStartClip}..${opts.batchEndClip}): Open EVERY Clip NN right after "showing" with a shot size and ONE camera movement (vary shot size, angle, and camera movement across consecutive scenes; never collapse into repetitive locked-off static prompts). In EVERY Image NN include ONE short lens phrase ("wide-angle lens", "35mm lens", "50mm lens", "85mm portrait lens, shallow depth of field", "telephoto lens", "macro lens", or "deep focus"). Keep the ONE OR TWO SHOTS PER CLIP rule (write "[Shots: 2]" + "first shot, ..., then a hard cut to a second shot, ..." when a row's narration holds two distinct beats; never on ★, ◆, or support shots).`,
+  ];
+
+  if (quota > 0) {
+    if (remainingSupport > 0) {
+      parts.push(
+        `- HISTORICAL SUPPORT SHOTS STILL PENDING (${remainingSupport} OF ${quota} LEFT): Already used before Clip ${opts.nextStartClip}: ${
+          usedUnique.length > 0 ? usedUnique.join(', ') : 'none yet'
+        } (NEVER repeat any already-used type). Spread ${remainingSupport} more distinct support shot${
+          remainingSupport === 1 ? '' : 's'
+        } across Clips ${opts.nextStartClip}..${opts.expectedTotalClips - 1} using unused types from: ${unusedTypes
+          .map((t) => `${t} (${SUPPORT_SHOT_DESCRIPTIONS[t]})`)
+          .join('; ')}.${
+          remainingBroll.length > 0
+            ? ` Keep every support shot at least ${SUPPORT_SHOT_MIN_GAP_FROM_BROLL} scenes away from ★/◆ rows (${remainingBroll.join(', ')}).`
+            : ''
+        } Format: zero people, Clip NN = "a static, locked-off scene in which nothing inside the frame moves" + ONE slow camera move + [Model: Veo 3.1 - Lite [Lower Priority]], and write "[Support: TYPE] [Era: YYYY]" in BOTH Image NN and Clip NN.${
+          needsScaleModel
+            ? ' MANDATORY PENDING — SCALE_MODEL: no scale model has appeared yet, so one of the remaining support shots MUST be [Support: SCALE_MODEL] [Era: YYYY] (a hand-built architectural, maritime or tactical scale model / diorama of the key building, ship, fleet, harbor, city or battlefield).'
+            : ''
+        }${
+          needsRouteMap
+            ? ' If a remaining scene narrates a journey, one remaining support shot MUST be [Support: ROUTE_MAP] with "[Route: Place > Place]" (static locked-off tripod shot, the camera does not move at all and the map does not move).'
+            : ''
+        }${
+          isLastBatch
+            ? ` THIS IS THE LAST BATCH: you MUST place ALL ${remainingSupport} remaining support shot${
+                remainingSupport === 1 ? '' : 's'
+              } inside Clips ${opts.nextStartClip}..${opts.batchEndClip - 1}.`
+            : ''
+        }`
+      );
+    } else {
+      parts.push(
+        `- HISTORICAL SUPPORT SHOTS: All ${quota} support shots (${usedUnique.join(', ')}) were already placed in earlier clips; do NOT add extra [Support: ...] shots.`
+      );
+    }
+  }
+
+  if (opts.brollSceneNumbers.length > 0 && !opts.hasArchiveAlready) {
+    parts.push(
+      `- ONE PERIOD ARCHIVAL IMAGE STILL PENDING: choose ONE ★ Static B-Roll row in the remaining clips and design it in the authentic period medium for that scene's year with tags "[Archive: KEY] [Era: YYYY]" right before "[Time:" (plain unlettered margins).${
+        isLastBatch ? ' THIS IS THE LAST BATCH: place it on one of the remaining ★ rows.' : ''
+      }`
+    );
+  }
+
+  if (!opts.hasSelectiveColourAlready) {
+    parts.push(
+      `- SELECTIVE COLOUR AT THE CLIMAX STILL PENDING: on the single highest-tension climax scene (never ★, ◆, support shot, or the final scene), use "black-and-white image with selective colour, only the [one key element] keeps its natural colour" in Image NN and keep that look in Clip NN.`
+    );
+  }
+
+  return `\n${parts.join('\n')}`;
+}
+
 /** true when a clip prompt (raw from Gemini or already cleaned by the page) is a two-shot clip. */
 export function isTwoShotClipText(text: string | undefined | null): boolean {
   const t = String(text || '');
@@ -214,7 +360,7 @@ export function isTwoShotClipText(text: string | undefined | null): boolean {
 /** Counts what Gemini actually delivered and returns one Spanish warning per broken rule. */
 export function auditShotPlan(
   clips: ShotPlanClipLike[],
-  opts: { totalDocSec: number; rawText?: string }
+  opts: { totalDocSec: number; rawText?: string; previousTags?: ShotPlanStoredTags | null }
 ): {
   supportCount: number;
   archiveCount: number;
@@ -222,6 +368,7 @@ export function auditShotPlan(
   warnings: string[];
   twoShotCount: number;
   twoShotClips: number[];
+  hasScaleModel: boolean;
 } {
   const rawByScene = extractShotPlanTextByScene(opts.rawText || '');
   const warnings: string[] = [];
@@ -234,17 +381,31 @@ export function auditShotPlan(
     return m ? Number(m[1]) : null;
   };
   const brollNums = sorted.filter((c) => c.isStaticBroll).map((c) => c.clipNumber);
+  const prevSupportByNum = new Map<number, ShotPlanSupportTag>(
+    (opts.previousTags?.support || []).map((s) => [s.num, s])
+  );
+  const prevArchiveByNum = new Map<number, ShotPlanArchiveTag>(
+    (opts.previousTags?.archive || []).map((a) => [a.num, a])
+  );
 
   const support = sorted
     .map((c) => {
-      const m = textOf(c).match(/\[Support:\s*([A-Z_]+)\s*\]/i);
-      return m ? { num: c.clipNumber, type: m[1].toUpperCase(), era: eraOf(textOf(c)), clip: c } : null;
+      const txt = textOf(c);
+      const m = txt.match(/\[Support:\s*([A-Z_]+)\s*\]/i);
+      if (m) return { num: c.clipNumber, type: m[1].toUpperCase(), era: eraOf(txt), clip: c };
+      const prev = prevSupportByNum.get(c.clipNumber);
+      if (prev) return { num: c.clipNumber, type: prev.type.toUpperCase(), era: prev.era, clip: c };
+      return null;
     })
     .filter((s): s is NonNullable<typeof s> => Boolean(s));
   const archive = sorted
     .map((c) => {
-      const m = textOf(c).match(/\[Archive:\s*([A-Z_]+)\s*\]/i);
-      return m ? { num: c.clipNumber, key: m[1].toUpperCase(), era: eraOf(textOf(c)) } : null;
+      const txt = textOf(c);
+      const m = txt.match(/\[Archive:\s*([A-Z_]+)\s*\]/i);
+      if (m) return { num: c.clipNumber, key: m[1].toUpperCase(), era: eraOf(txt) };
+      const prev = prevArchiveByNum.get(c.clipNumber);
+      if (prev) return { num: c.clipNumber, key: prev.key.toUpperCase(), era: prev.era };
+      return null;
     })
     .filter((s): s is NonNullable<typeof s> => Boolean(s));
 
@@ -278,9 +439,26 @@ export function auditShotPlan(
       warnings.push(`Clip ${s.num}: usa fotografía en una escena de ${s.era} (anacronismo).`);
     }
   }
+  const hasScaleModel =
+    seenTypes.has('SCALE_MODEL') ||
+    sorted.some((c) => /\bscale model\b|\bdiorama\b/i.test(`${c.imagePrompt || ''} ${c.videoPrompt || ''}`));
+  if (quota >= 2 && !hasScaleModel) {
+    warnings.push('Tomas de apoyo: faltó el clip tipo maqueta (SCALE_MODEL).');
+  }
   for (let i = 1; i < support.length; i++) {
     if (support[i].num - support[i - 1].num === 1) {
       warnings.push(`Tomas de apoyo seguidas en los clips ${support[i - 1].num} y ${support[i].num}.`);
+    }
+  }
+
+  // Detect catalogue drop-off across continuation batches (e.g. Video 35 clips 39..139 missing lens optics)
+  const regularWithPrompt = sorted.filter((c) => !c.isStaticBroll && Boolean((c.imagePrompt || '').trim()));
+  if (regularWithPrompt.length >= 20) {
+    const missingLens = regularWithPrompt.filter((c) => !SHOT_CATALOGUE_OPTICS_REGEX.test(c.imagePrompt || ''));
+    if (missingLens.length >= Math.ceil(regularWithPrompt.length * 0.25)) {
+      warnings.push(
+        `Catálogo de cinematografía: ${missingLens.length} de ${regularWithPrompt.length} clips normales llegaron sin óptica del catálogo (posible pérdida en un lote de continuación).`
+      );
     }
   }
 
@@ -320,6 +498,7 @@ export function auditShotPlan(
     warnings,
     twoShotCount: twoShotNums.length,
     twoShotClips: twoShotNums,
+    hasScaleModel,
   };
 }
 
