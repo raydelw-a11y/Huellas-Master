@@ -91,6 +91,13 @@ Varias sesiones y conversaciones (Antigravity y Claude Code) trabajan sobre esta
 6. **Regla de restauración**: Un archivo de datos del repositorio se restaura desde HEAD solo después de que `npm run docs -- import-foreign <archivo>` termine con código 0 Y `/api/status.docStore.outcome` sea on, off o fallback. Con cualquier otro resultado (script ausente, 404, conexión rechazada, o outcome legacy, compare, legacy-seed-refused, legacy-boot-failed o legacy-reverted) nunca se restaura: el archivo puede ser el vivo; pregunta al dueño.
 7. **Parar el almacén** (solo con permiso del dueño): `sync.docStore: 'off'` explícito en `data/config.json` (edición atómica, nunca imprimir el archivo) y reinicio. Nunca borrar la clave.
 
+# Producción Automática en Google Flow (Sin Extensión de Chrome)
+- **Runbook completo (Skill disponible para todos los chats)**: `.agents/skills/google-flow-production/SKILL.md` (`google-flow-production`). Léelo siempre antes de operar Google Flow en cualquier documental.
+- **Resumen operativo obligatorio**:
+  1. **Sin extensión**: operar `https://flow.google.com/` directamente vía Chrome DevTools MCP (`background: true`, sin robar foco y sin tocar `chrome-extension/`; si aparece CAPTCHA/login, parar y avisar al usuario).
+  2. **Modelos**: **todas las imágenes** (`@Referencias`, `Inicial_N`, `Broll_N`) con **Nano Banana 3** (`0 cr`); **clips SIN personas** con **Veo 3.1 - Lite [Lower Priority]** (`0 cr`); **clips CON personas** con **Omni 1.2 Flash** usando su `Inicial_N`.
+  3. **Evaluación previa + lotes + descargas**: máximo **10 prompts por lote** al Agente de Flow (pegar vía `ClipboardEvent('paste')` y pulsar `Start generation` con `take_snapshot` + `click` nativo CDP). **Evaluar `@Referencias` e `Inicial_N` en Gemini** con la rúbrica `imageCheck` de Vids (máx. 2 intentos, `0 cr`) **antes** de generar clips. **NO guardar permanentemente** `@Referencias` ni `Inicial_N` en disco (se quedan en Flow); descargar a `05_Clips_Video/` únicamente los videos `Clip_N` y `Broll_N`.
+
 # Hora de Actualización al Final del Mensaje
 - Cuando una sesión o conversación publique un cambio en la página (build + push), debe **terminar su mensaje con la hora de actualización** que el usuario verá en la esquina, en una línea propia y con el mismo formato: `Actualizado: [hora] - [MM/DD/YYYY]` (hora de Nueva York).
 - Esa hora es la del build realmente publicado: léela de `docs/index.html` después de compilar y comprueba que `git show origin/main:docs/index.html` lleva la misma; no la escribas de memoria ni uses la hora del reloj.
