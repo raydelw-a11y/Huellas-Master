@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T17:32:46.025Z",
+    "updatedAt": "2026-12-21T17:34:13.395Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3128,12 +3128,15 @@
         "videoPrompt": "Clip 19: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, low angle, slow dolly-in toward the elevated dark timber bench where the 52-year-old Vice-Admiralty court commissioner in a powdered wig and black Georgian robe sits flanked by 2 48-year-old Admiralty officers in navy wool coats with brass buttons, calmly leaning together over heavy open leather-bound statute volumes and exchanging quiet grave nods under steady morning sunbeams. Smooth controlled fluid-head camera motion preserving rigid 3D courtroom geometry, unhurried measured posture across the full 8 seconds, fixed subject count of 3 men, stationary books and bench, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of dry leather book page turning, quiet sleeve brush against wool, hushed courtroom acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_19_generate_a_video_in_16_9",
         "narrationSegment": "Jago de la Vega in the parish of St. Catherine. Through the Piracy Act of 1698, reinforced by",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "19_Clip_Flow_1080p_adult_historical_figure_52_4K.mp4",
+        "videoSavedAt": 1797874453395,
+        "videoDiscardOverriddenAt": 1797874453395
       },
       {
         "id": "clip-20-1797829971183-20",
@@ -9952,7 +9955,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797873475140
+    "rev": 1797873475141
   },
   {
     "id": "doc-1797190220439-beac",
