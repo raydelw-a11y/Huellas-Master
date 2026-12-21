@@ -215,7 +215,7 @@ export class CdpConnection {
     });
   }
 
-  static connect(wsUrl: string, timeoutMs = 8000): Promise<CdpConnection> {
+  static connect(wsUrl: string, timeoutMs = 60000): Promise<CdpConnection> {
     return new Promise((resolve, reject) => {
       const WS = (globalThis as any).WebSocket;
       if (typeof WS !== 'function') {
@@ -273,6 +273,10 @@ export class CdpConnection {
     });
   }
 
+  isOpen(): boolean {
+    return !this.closed && this.ws?.readyState === 1;
+  }
+
   close() {
     this.closed = true;
     try {
@@ -280,6 +284,8 @@ export class CdpConnection {
     } catch {}
   }
 }
+
+let sharedFlowCdp: { wsUrl: string; conn: CdpConnection } | null = null;
 
 /** High-level Google Flow browser driver operating strictly via CDP (no extension scripts on flow.google.com). */
 export class FlowCdpDriver {
@@ -296,12 +302,24 @@ export class FlowCdpDriver {
     if (!ep.ok || !ep.browserWsUrl) {
       throw new Error(ep.hint || DEFAULT_CDP_HINT);
     }
-    const cdp = await CdpConnection.connect(ep.browserWsUrl, 10000);
+    if (sharedFlowCdp && sharedFlowCdp.wsUrl === ep.browserWsUrl && sharedFlowCdp.conn.isOpen()) {
+      return new FlowCdpDriver(sharedFlowCdp.conn);
+    }
+    const cdp = await CdpConnection.connect(ep.browserWsUrl, 60000);
+    sharedFlowCdp = { wsUrl: ep.browserWsUrl, conn: cdp };
     return new FlowCdpDriver(cdp);
   }
 
-  close() {
-    this.cdp.close();
+  close(forceSocketClose = false) {
+    if (this.sessionId && this.cdp.isOpen()) {
+      const sid = this.sessionId;
+      this.sessionId = '';
+      void this.cdp.send('Target.detachFromTarget', { sessionId: sid }).catch(() => {});
+    }
+    if (forceSocketClose) {
+      if (sharedFlowCdp?.conn === this.cdp) sharedFlowCdp = null;
+      this.cdp.close();
+    }
   }
 
   private async sleep(ms: number) {
@@ -396,14 +414,30 @@ export class FlowCdpDriver {
       if (/accounts\\.google\\.com|ServiceLogin|signin/i.test(url)) {
         return { blocked: true, reason: 'Google Flow pide iniciar sesión en Chrome.' };
       }
-      const hasCaptcha = Boolean(
-        document.querySelector('iframe[src*="recaptcha"], iframe[src*="turnstile"], iframe[src*="hcaptcha"], .g-recaptcha, [data-sitekey]')
+      const isVisibleBox = (el, minW, minH) => {
+        if (!el) return false;
+        const st = getComputedStyle(el);
+        if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity || '1') < 0.05) return false;
+        const r = el.getBoundingClientRect();
+        return r.width >= minW && r.height >= minH && r.bottom > 0 && r.right > 0;
+      };
+      // Google Flow always mounts a hidden reCAPTCHA Enterprise v3 /anchor telemetry iframe (visibility: hidden).
+      // Only flag an actual interactive challenge frame (bframe, turnstile, hcaptcha, or visible widget).
+      const challengeFrames = Array.from(
+        document.querySelectorAll('iframe[src*="recaptcha"], iframe[src*="turnstile"], iframe[src*="hcaptcha"]')
+      ).filter((f) => {
+        const src = String(f.getAttribute('src') || '');
+        if (/recaptcha\\/(?:enterprise|api2)\\/anchor/i.test(src)) return false;
+        return isVisibleBox(f, 80, 80);
+      });
+      const visibleWidget = Array.from(document.querySelectorAll('.g-recaptcha, [data-sitekey]')).some(
+        (el) => !el.closest('.grecaptcha-badge') && isVisibleBox(el, 100, 50)
       );
-      if (hasCaptcha) {
+      if (challengeFrames.length > 0 || visibleWidget) {
         return { blocked: true, reason: 'Google Flow mostró una verificación anti-bot / CAPTCHA. Complétala manualmente en Chrome.' };
       }
       const txt = (document.body?.innerText || '').slice(0, 1500);
-      if (/verify you are human|unusual traffic|sign in to continue/i.test(txt)) {
+      if (/verify you are human|unusual traffic|i'm not a robot|sign in to continue/i.test(txt)) {
         return { blocked: true, reason: 'Google Flow mostró un aviso de verificación o inicio de sesión en Chrome.' };
       }
       return { blocked: false, reason: '' };
@@ -668,12 +702,18 @@ export class FlowCdpDriver {
   async openAllMedia(projectUrl?: string): Promise<void> {
     const cleanProj = String(projectUrl || '').trim().split('/chat/')[0];
     const curUrl = await this.evalJson<string>(`(() => location.href)()`);
-    if (cleanProj && curUrl !== cleanProj) {
+    if (cleanProj && !curUrl.startsWith(cleanProj)) {
       await this.evalJson(`(() => {
-        const link = Array.from(document.querySelectorAll('a')).find(a => /All media/i.test(a.innerText || ''));
+        const link = Array.from(document.querySelectorAll('a, button')).find(a => /^All media$/i.test((a.innerText || a.getAttribute('aria-label') || '').trim()));
         if (link) link.click();
       })()`);
       await this.sleep(1200);
+    } else {
+      await this.evalJson(`(() => {
+        const btn = Array.from(document.querySelectorAll('button, a')).find(a => /^All media$/i.test((a.innerText || a.getAttribute('aria-label') || '').trim()));
+        if (btn) btn.click();
+      })()`);
+      await this.sleep(400);
     }
     await this.dismissWelcomePopups();
   }
@@ -684,12 +724,13 @@ export class FlowCdpDriver {
    */
   async fetchMediaImageDataUrl(exactName: string, projectUrl?: string): Promise<string> {
     await this.openAllMedia(projectUrl);
-    // Scroll All media from top to bottom looking for button[aria-label="<exactName>"]
+    // Scroll All media from top to bottom looking for button[aria-label="<exactName>"] (normalizing zero-padding 01 vs 1)
     const imgSrc = await this.evalJson<string>(`(async () => {
-      const target = ${JSON.stringify(exactName)};
+      const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
+      const target = normName(${JSON.stringify(exactName)});
       const findImgForName = () => {
         const labelBtn = Array.from(document.querySelectorAll('button')).find(
-          b => (b.getAttribute('aria-label') || '').trim() === target || (b.innerText || '').trim() === target
+          b => normName(b.getAttribute('aria-label')) === target || normName(b.innerText) === target
         );
         if (!labelBtn) return '';
         let node = labelBtn.parentElement;
@@ -760,10 +801,11 @@ export class FlowCdpDriver {
 
     // Find the video card by button[aria-label="<exactClipName>"], hover/select it, click Download -> 1080p
     const located = await this.evalJson<{ ok: boolean; tilePoint?: { x: number; y: number }; error?: string }>(`(async () => {
-      const target = ${JSON.stringify(exactClipName)};
+      const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
+      const target = normName(${JSON.stringify(exactClipName)});
       const findTile = () => {
         const labelBtn = Array.from(document.querySelectorAll('button')).find(
-          b => (b.getAttribute('aria-label') || '').trim() === target || (b.innerText || '').trim() === target
+          b => normName(b.getAttribute('aria-label')) === target || normName(b.innerText) === target
         );
         if (!labelBtn) return null;
         labelBtn.scrollIntoView({ block: 'center', inline: 'center' });
@@ -807,9 +849,10 @@ export class FlowCdpDriver {
 
     // Click Download button and then click "1080p" menu item (strictly avoiding 4K/720p)
     const dlClicked = await this.evalJson<{ ok: boolean; error?: string }>(`(async () => {
-      const target = ${JSON.stringify(exactClipName)};
+      const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
+      const target = normName(${JSON.stringify(exactClipName)});
       const labelBtn = Array.from(document.querySelectorAll('button')).find(
-        b => (b.getAttribute('aria-label') || '').trim() === target || (b.innerText || '').trim() === target
+        b => normName(b.getAttribute('aria-label')) === target || normName(b.innerText) === target
       );
       let dlBtn = null;
       let node = labelBtn?.parentElement;
@@ -937,7 +980,7 @@ export function buildFlowVideosBatchPrompt(
     `Generate ALL ${clips.length} of these ${aspect} video clips using ${modelLabel}${costNote}.`,
     'For each clip, use its matching @Inicial_N starting-frame image already in this project as the exact first frame.',
     `Mandatory: rename every generated video strictly to its exact name (${names.join(', ')}).`,
-    'Single continuous shot per clip, strictly no shot changes, no text, no spoken voice, no human speech, no music.',
+    'Follow each clip prompt strictly (single continuous shot OR exact two-shot hard cut when specified in that clip prompt). No text, no spoken voice, no human speech, no music.',
   ].join('\n');
   const body = clips
     .map((c) => {

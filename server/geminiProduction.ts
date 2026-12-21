@@ -973,9 +973,12 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         return rawPath;
       };
 
+      say(
+        job,
+        '🌐 Conectando con Google Flow en Chrome vía CDP (sin extensión) — si Chrome muestra «Permitir depuración remota», pulsa Permitir una sola vez…'
+      );
       const driver = await FlowCdpDriver.open(deps.dataDir);
       try {
-        say(job, '🌐 Conectando con Google Flow en Chrome vía CDP (sin extensión)…');
         await driver.attachToFlowTab(job.flowProjectUrl);
         const proj = await driver.ensureProject(String(doc.title || job.docId), flowAspect, job.flowProjectUrl);
         if (proj.blocked?.blocked) {
