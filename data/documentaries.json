@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T14:19:59.671Z",
+    "updatedAt": "2026-12-21T14:22:13.689Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -8167,8 +8167,8 @@
           "Caribbean trade map 1720",
           "London harbor engraving 1720"
         ],
-        "archiveStatus": "pending",
-        "archiveUpdatedAt": 1797862799671
+        "archiveStatus": "error",
+        "archiveUpdatedAt": 1797862933301
       },
       {
         "id": "clip-319-1797829971214-319",
@@ -8759,7 +8759,7 @@
           "Anglican vestry register manuscript 1720"
         ],
         "archiveStatus": "pending",
-        "archiveUpdatedAt": 1797861611639
+        "archiveUpdatedAt": 1797862933689
       },
       {
         "id": "clip-353-1797829971218-353",
@@ -9474,7 +9474,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797861767457
+    "rev": 1797861767459
   },
   {
     "id": "doc-1797190220439-beac",
