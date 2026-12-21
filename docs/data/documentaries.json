@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T13:41:50.119Z",
+    "updatedAt": "2026-12-21T13:43:19.527Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5407,8 +5407,8 @@
           "Fort Nassau Bahamas engraving",
           "New Providence colonial fort plan"
         ],
-        "archiveStatus": "pending",
-        "archiveUpdatedAt": 1797860510119
+        "archiveStatus": "error",
+        "archiveUpdatedAt": 1797860570029
       },
       {
         "id": "clip-161-1797829971196-161",
@@ -5931,7 +5931,7 @@
           "colonial Jamaica storm engraving 1722"
         ],
         "archiveStatus": "pending",
-        "archiveUpdatedAt": 1797860435185
+        "archiveUpdatedAt": 1797860570812
       },
       {
         "id": "clip-191-1797829971199-191",
@@ -9389,7 +9389,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797836341286
+    "rev": 1797836341289
   },
   {
     "id": "doc-1797190220439-beac",
