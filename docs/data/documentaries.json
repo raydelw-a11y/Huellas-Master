@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T16:22:05.112Z",
+    "updatedAt": "2026-12-21T16:30:37.028Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1797870111887",
+      "PROMPTS_RESTORED_AT": "1797870547179",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false"
@@ -2715,11 +2715,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "reframe9x16Mode": "auto_focus",
-        "reframeFocusXStart": 29,
-        "reframeFocusXEnd": 29,
+        "reframeFocusXStart": 43,
+        "reframeFocusXEnd": 43,
         "reframeFocusY": 50,
         "reframeConfidence": 0.82,
-        "reframeReason": "Clip con corte en 3.96 s: plano 1 al 29% y plano 2 al 47% (ventana fija en cada plano, cambia en el corte)",
+        "reframeReason": "Clip con corte en 4.00 s: plano 1 al 43% y plano 2 al 51% (ventana fija en cada plano, cambia en el corte)",
         "frameKeys9x16": [
           {
             "t": 0,
@@ -2773,7 +2773,13 @@
         "videoAuditIssues": [],
         "videoSavedFileName": "06_Clip_Flow_1080p_closeup_scholar_hands_leather_cover_4K.mp4",
         "videoSavedAt": 1797868607368,
-        "videoDiscardOverriddenAt": 1797868607368
+        "videoDiscardOverriddenAt": 1797868607368,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Clip con corte en 3.83 s: plano 1 al 50% y plano 2 al 50% (ventana fija en cada plano, cambia en el corte)"
       },
       {
         "id": "clip-7-1797829971182-7",
@@ -2821,7 +2827,13 @@
             "f": 50,
             "src": 4.167
           }
-        ]
+        ],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 35,
+        "reframeFocusXEnd": 35,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Clip con corte en 4.17 s: plano 1 al 35% y plano 2 al 50% (ventana fija en cada plano, cambia en el corte)"
       },
       {
         "id": "clip-8-1797829971182-8",
@@ -2844,7 +2856,13 @@
         "videoAuditIssues": [],
         "videoSavedFileName": "08_Clip_Flow_1080p_open_courtroom_doors_vice_admiralty_4K.mp4",
         "videoSavedAt": 1797868769699,
-        "videoDiscardOverriddenAt": 1797868769699
+        "videoDiscardOverriddenAt": 1797868769699,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-9-1797829971182-9",
@@ -2867,7 +2885,13 @@
         "videoAuditIssues": [],
         "videoSavedFileName": "09_Clip_Flow_1080p_historian_desk_scrolls_quills_candle_4K.mp4",
         "videoSavedAt": 1797868852342,
-        "videoDiscardOverriddenAt": 1797868852342
+        "videoDiscardOverriddenAt": 1797868852342,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-10-1797829971183-10",
@@ -2890,7 +2914,13 @@
         "videoAuditIssues": [],
         "videoSavedFileName": "10_Clip_Flow_1080p_dusk_coast_corridor_courtroom_guards_4K.mp4",
         "videoSavedAt": 1797868935624,
-        "videoDiscardOverriddenAt": 1797868935624
+        "videoDiscardOverriddenAt": 1797868935624,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 84,
+        "reframeFocusXEnd": 84,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.98,
+        "reframeReason": "Enfoque inteligente IA en tercio derecho (84%)"
       },
       {
         "id": "clip-11-1797829971183-11",
@@ -9874,7 +9904,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797868577698
+    "rev": 1797870687706
   },
   {
     "id": "doc-1797190220439-beac",
