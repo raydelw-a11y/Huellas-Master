@@ -3677,10 +3677,14 @@ FORMAT (mandatory), with the labels exactly as written:
    - ${
      durationIsFixed
        ? `The producer fixed ~${minutesLabel} minutes: write RECOMENDACIÓN_DURACIÓN_TOTAL: ${totalTargetSec} and say in the justification whether the verified material is enough (or too much) for that duration.`
-       : 'Evaluate how much verified material the dossier holds (events, micro-stories, turning points, chronological span, open questions) and recommend the duration it can sustain WITHOUT padding (600s = 10 min, 900s = 15 min, 1200s = 20 min, 1800s = 30 min, 3600s = 1 hour, 7200s = 2 hours).'
+       : 'Evaluate how much verified material the dossier holds (events, micro-stories, turning points, chronological span, open questions) and recommend the duration it can sustain WITHOUT padding (600s = 10 min, 900s = 15 min, 1200s = 20 min, 1800s = 30 min, 2400s = 40 min, 2700s = 45 min, 3600s = 1 hour, 7200s = 2 hours).'
    }
-   - RECOMENDACIÓN_DURACIÓN_TOTAL: [Write EXACTLY one of these values in seconds: 600 | 900 | 1200 | 1800 | 3600 | 7200]
-   - DURACIÓN TOTAL SUGERIDA: [e.g., 15 minutos (900s)]
+   - RECOMENDACIÓN_DURACIÓN_TOTAL: ${
+     durationIsFixed
+       ? String(totalTargetSec)
+       : '[Write EXACTLY one of these values in seconds: 600 | 900 | 1200 | 1800 | 2400 | 2700 | 3600 | 7200]'
+   }
+   - DURACIÓN TOTAL SUGERIDA: [e.g., ${durationIsFixed ? `${minutesLabel} minutos (${totalTargetSec}s)` : '20 minutos (1200s)'}]
    - JUSTIFICACIÓN DE DURACIÓN: [In Spanish: why that duration fits the material of the dossier].`;
   } else if (stageNumber === STAGE1_PASO2_EXPAND_STAGE) {
     // Targeted short Deep Research expansion: adds NEW verified material (continuing [n] numbering) so a documentary

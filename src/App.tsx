@@ -349,7 +349,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '10:40 PM - 12/20/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '11:36 PM - 12/20/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -1796,16 +1796,21 @@ function computeStage1RecommendedDuration(
   } | null,
   propositionParts?: Stage1PropositionPart[]
 ): Stage1DurationSuggestion {
-  const VALID_TIERS = [600, 900, 1200, 1800, 3600, 7200];
+  const VALID_TIERS = [600, 900, 1200, 1800, 2400, 2700, 3600, 7200];
   const TIER_LABELS: Record<number, string> = {
     600: '10 minutos (600s)',
     900: '15 minutos (900s)',
     1200: '20 minutos (1200s)',
     1800: '30 minutos (1800s)',
+    2400: '40 minutos (2400s)',
+    2700: '45 minutos (2700s)',
     3600: '1 hora (3600s)',
     7200: '2 horas (7200s)',
   };
   const snapToValidTier = (sec: number): number => {
+    if (Number.isFinite(sec) && sec >= 300 && sec <= 14400) {
+      return Math.round(sec / 60) * 60;
+    }
     return VALID_TIERS.reduce((best, curr) =>
       Math.abs(curr - sec) < Math.abs(best - sec) ? curr : best
     );
@@ -1838,7 +1843,7 @@ function computeStage1RecommendedDuration(
   let aiSuggestedSec: number | null = null;
   let aiJustification = '';
   const explicitSecMatch = rawStep1Text.match(
-    /(?:RECOMENDACI[OÓ]N_DURACI[OÓ]N_TOTAL|RECOMMENDED_TOTAL_DURATION)\s*:\s*(\d{3,4})/i
+    /(?:RECOMENDACI[OÓ]N_DURACI[OÓ]N_TOTAL|RECOMMENDED_TOTAL_DURATION)\s*:\s*(\d{3,5})/i
   );
   if (explicitSecMatch?.[1]) {
     aiSuggestedSec = snapToValidTier(parseInt(explicitSecMatch[1], 10));
@@ -1848,8 +1853,8 @@ function computeStage1RecommendedDuration(
     );
     if (textSuggestedMatch?.[1]) {
       const line = textSuggestedMatch[1];
-      const secMatch = line.match(/\b(600|900|1200|1800|3600|7200)\s*s?\b/i);
-      const minMatch = line.match(/\b(10|15|20|30|60|120)\s*(?:min|minutos|minutes)\b/i);
+      const secMatch = line.match(/\b(\d{3,5})\s*s\b/i);
+      const minMatch = line.match(/\b(\d{1,3})\s*(?:min|minutos|minutes)\b/i);
       const hourMatch = line.match(/\b(1|2)\s*(?:hora|hour)/i);
       if (secMatch?.[1]) {
         aiSuggestedSec = snapToValidTier(parseInt(secMatch[1], 10));
@@ -1931,13 +1936,25 @@ function computeStage1RecommendedDuration(
   const recommendedLabel = TIER_LABELS[recommendedSeconds] || `${recommendedMinutes} minutos (${recommendedSeconds}s)`;
 
   const alternativeSeconds =
-    recommendedSeconds === 1200
+    recommendedSeconds === 600
+      ? 900
+      : recommendedSeconds === 900
+      ? 1200
+      : recommendedSeconds === 1200
       ? 1800
       : recommendedSeconds === 1800
       ? 1200
-      : recommendedSeconds === 900
-      ? 1200
-      : 900;
+      : recommendedSeconds === 2400
+      ? 1800
+      : recommendedSeconds === 2700
+      ? 1800
+      : recommendedSeconds === 3600
+      ? 2400
+      : recommendedSeconds > 3600
+      ? 3600
+      : recommendedSeconds > 1800
+      ? 1800
+      : 1200;
   const alternativeLabel = TIER_LABELS[alternativeSeconds] || `${Math.round(alternativeSeconds / 60)} minutos (${alternativeSeconds}s)`;
 
   const { clip1Sec, standardClipSec } = getStage1ClipDurations(doc);
@@ -21890,11 +21907,13 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                               <option value="900">15 minutos (900s)</option>
                               <option value="1200">20 minutos (1200s)</option>
                               <option value="1800">30 minutos (1800s)</option>
+                              <option value="2400">40 minutos (2400s)</option>
+                              <option value="2700">45 minutos (2700s)</option>
                               <option value="3600">1 hora (3600s)</option>
                               <option value="7200">2 horas (7200s)</option>
                               {!isDurationFree &&
                                 Number(activeDoc.targetDurationSeconds) > 0 &&
-                                ![600, 900, 1200, 1800, 3600, 7200].includes(
+                                ![600, 900, 1200, 1800, 2400, 2700, 3600, 7200].includes(
                                   Number(activeDoc.targetDurationSeconds)
                                 ) && (
                                   <option value={String(Number(activeDoc.targetDurationSeconds))}>

@@ -588,13 +588,16 @@ export function parseStage1NarrativeDesign(rawAnswer: string): Stage1NarrativeDe
   };
 }
 
-/** "RECOMENDACIÓN_DURACIÓN_TOTAL: 1200" -> 1200 (one of the studio durations), 0 when the answer has none. */
+/** "RECOMENDACIÓN_DURACIÓN_TOTAL: 2400" -> 2400 (exact minutes when valid, 300–14400s), 0 when the answer has none. */
 export function parseStage1DurationRecommendation(rawAnswer: string): number {
   const text = String(rawAnswer || '');
-  const m = text.match(/(?:RECOMENDACI[OÓ]N_DURACI[OÓ]N_TOTAL|RECOMMENDED_TOTAL_DURATION)\**\s*:\s*\**\s*(\d{3,4})/i);
+  const m = text.match(/(?:RECOMENDACI[OÓ]N_DURACI[OÓ]N_TOTAL|RECOMMENDED_TOTAL_DURATION)\**\s*:\s*\**\s*(\d{3,5})/i);
   if (!m) return 0;
   const sec = parseInt(m[1], 10);
-  const tiers = [600, 900, 1200, 1800, 3600, 7200];
+  if (Number.isFinite(sec) && sec >= 300 && sec <= 14400) {
+    return Math.round(sec / 60) * 60;
+  }
+  const tiers = [600, 900, 1200, 1800, 2400, 2700, 3600, 7200];
   return tiers.reduce((best, t) => (Math.abs(t - sec) < Math.abs(best - sec) ? t : best), tiers[0]);
 }
 
