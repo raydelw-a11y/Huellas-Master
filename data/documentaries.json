@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T12:27:07.750Z",
+    "updatedAt": "2026-12-21T12:28:49.726Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -33,8 +33,8 @@
       "CAPTIONS_ON_16X9": "NO",
       "FIELD_CLEARED_AT_sectionsStructure": "0",
       "GEMINI_CHAT_URL": "https://gemini.google.com/app/00267913eb2633c2",
-      "REMOTE_GEMINI_STAGE_STATUS": "completed",
-      "REMOTE_GEMINI_STAGE_ERROR": "",
+      "REMOTE_GEMINI_STAGE_STATUS": "failed",
+      "REMOTE_GEMINI_STAGE_ERROR": "Tiempo de espera agotado (180s) esperando la imagen en Gemini Web.",
       "FIELD_CLEARED_AT_deepResearchPrompt": "0",
       "TIPOLOGIA_VIDEO": "Un suceso histórico + Un misterio sin resolver",
       "TIEMPO_EPOCA": "1718–1724 / 18th century",
@@ -10668,7 +10668,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797836341190
+    "rev": 1797836341191
   },
   {
     "id": "doc-1797190220439-beac",
