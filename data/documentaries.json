@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T18:23:48.353Z",
+    "updatedAt": "2026-12-21T18:26:08.699Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3453,12 +3453,15 @@
         "videoPrompt": "Clip 30: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, shot through a window, slow dolly-in closing gently through wooden window shutters inside a 1721 Kingston brick-and-timber print shop as the 42-year-old colonial printer in rolled white linen sleeves, dark waistcoat, and heavy canvas apron pulls the heavy horizontal oak press bar smoothly backward to press inked type onto unbound rag-paper sheets, holding firm briefly before easing forward. Rigid 3D window frame and screw press geometry, unhurried continuous mechanical action, fixed subject count of 1 person, stationary wooden cases and shelves, steady morning daylight, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of deep wooden screw groan, firm mechanical press thump, crisp hinge release, soft paper peel. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_30_generate_a_video_in_16_9",
         "narrationSegment": "May 1721, the same shop issued The Tryals of Captain John Rackam, and Other Pirates. That context",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "30_Clip_Flow_1080p_42_year_old_colonial_4K.mp4",
+        "videoSavedAt": 1797877568699,
+        "videoDiscardOverriddenAt": 1797877568699
       },
       {
         "id": "clip-31-1797829971185-31",
@@ -10096,7 +10099,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797873475416
+    "rev": 1797873475417
   },
   {
     "id": "doc-1797190220439-beac",
