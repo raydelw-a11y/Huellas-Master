@@ -349,7 +349,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '1:56 AM - 12/21/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '8:14 AM - 12/21/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -8276,8 +8276,23 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     };
   }, [activeDoc?.id]);
 
+  const isStageDisabledByHook = (
+    doc: DocumentaryProject | null | undefined,
+    stageNum: number
+  ): boolean => stageNum === 7 && isHookIntroPlacement(doc);
+
+  // If the user switches to a documentary with Gancho (or turns Gancho on while inside Stage 5), move directly to Stage 6
+  useEffect(() => {
+    if (activeStage === 7 && isHookIntroPlacement(activeDoc)) {
+      setActiveStage(8);
+    }
+  }, [activeStage, activeDoc?.id, activeDoc?.promptConfig?.UBICACION_INTRO_MARCA]);
+
   // Gate Stages 2-12 until the Documentary Download Folder is selected in Stage 1 (on Mac desktop; mobile cloud mode can navigate freely)
   const handleTrySelectStage = (targetStage: number) => {
+    if (isStageDisabledByHook(activeDoc, targetStage)) {
+      return false;
+    }
     if (targetStage > 1 && !hasSelectedDocFolder && !isCloudMode) {
       alert(
         '🔒 Paso Obligatorio en Etapa 1: Primero debes seleccionar la Carpeta de Descarga del Documental en la Etapa 1 antes de poder entrar a las demás etapas.'
@@ -20084,22 +20099,27 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           <div className="w-full min-w-0 pt-1 mt-0.5 border-t border-amber-500/20 flex items-center justify-start md:justify-center gap-1.5 overflow-x-auto flex-nowrap pb-0.5 [-webkit-overflow-scrolling:touch]">
             {STAGES_LIST.map((st) => {
               const IconComp = st.icon;
-              const done = isStageDone(activeDoc, st.num);
+              const isDisabledByHook = isStageDisabledByHook(activeDoc, st.num);
+              const done = !isDisabledByHook && isStageDone(activeDoc, st.num);
               const isCurrent = activeStage === st.num;
               const isLocked = st.num > 1 && !hasSelectedDocFolder;
+              const isUnavailable = isLocked || isDisabledByHook;
               return (
                 <button
                   key={`compact-st-${st.num}`}
                   type="button"
+                  disabled={isDisabledByHook}
                   onClick={() => handleTrySelectStage(st.num)}
                   title={
-                    isLocked
+                    isDisabledByHook
+                      ? 'No aplica con el Gancho de apertura activo (la voz entra directo sin letrero mudo de Clip 1)'
+                      : isLocked
                       ? `🔒 Bloqueado: Selecciona primero la Carpeta de Descarga en la Etapa 1`
                       : `${st.title} — ${st.subtitle}`
                   }
                   className={`h-7 px-2.5 rounded-lg flex flex-row items-center justify-center gap-1 border transition shrink-0 ${
-                    isLocked
-                      ? 'bg-slate-950/60 text-slate-600 border-slate-900 opacity-50 cursor-not-allowed'
+                    isUnavailable
+                      ? 'bg-slate-950/60 text-slate-600 border-slate-900 opacity-45 cursor-not-allowed'
                       : isCurrent
                       ? 'bg-amber-500 text-slate-950 border-amber-300 font-black shadow-md shadow-amber-500/25 cursor-pointer'
                       : done
@@ -20110,7 +20130,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                   <span className="text-[11px] leading-none font-black">{st.displayNum}</span>
                   <IconComp
                     className={`w-3.5 h-3.5 shrink-0 ${
-                      isLocked
+                      isUnavailable
                         ? 'text-slate-600'
                         : isCurrent
                         ? 'text-slate-950'
@@ -20900,22 +20920,28 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             >
               {STAGES_LIST.map((st) => {
                 const IconComp = st.icon;
-                const done = isStageDone(activeDoc, st.num);
+                const isDisabledByHook = isStageDisabledByHook(activeDoc, st.num);
+                const done = !isDisabledByHook && isStageDone(activeDoc, st.num);
                 const isCurrent = activeStage === st.num;
                 const isLocked = st.num > 1 && !hasSelectedDocFolder;
+                const isUnavailable = isLocked || isDisabledByHook;
                 const cleanTitle = st.title.replace(/^\d+\.\s*/, '');
                 return (
                   <button
                     key={st.num}
+                    type="button"
+                    disabled={isDisabledByHook}
                     onClick={() => handleTrySelectStage(st.num)}
                     title={
-                      isLocked
+                      isDisabledByHook
+                        ? 'No aplica con el Gancho de apertura activo (la voz entra directo sin letrero mudo de Clip 1)'
+                        : isLocked
                         ? `🔒 Bloqueado: Selecciona primero la Carpeta de Descarga del Documental en la Etapa 1`
                         : `${st.title} — ${st.subtitle}`
                     }
                     className={`shrink-0 w-[215px] md:w-auto px-3 py-2 rounded-xl flex flex-col justify-between gap-1 text-left transition border ${
-                      isLocked
-                        ? 'bg-slate-950/50 text-slate-600 border-slate-900 opacity-50 cursor-not-allowed'
+                      isUnavailable
+                        ? 'bg-slate-950/50 text-slate-600 border-slate-900 opacity-45 cursor-not-allowed'
                         : isCurrent
                         ? 'bg-amber-500 text-slate-950 border-amber-400 font-bold shadow-md shadow-amber-500/15 cursor-pointer'
                         : done
@@ -20927,7 +20953,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                       <div className="flex items-center gap-1.5 min-w-0 flex-1">
                         <span
                           className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-black leading-none shrink-0 ${
-                            isCurrent
+                            isUnavailable
+                              ? 'bg-slate-900/80 text-slate-600'
+                              : isCurrent
                               ? 'bg-slate-950/15 text-slate-950'
                               : done
                               ? 'bg-emerald-500/15 text-emerald-300'
@@ -20937,7 +20965,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           <span>{st.displayNum}</span>
                           <IconComp
                             className={`w-3.5 h-3.5 shrink-0 ${
-                              isLocked
+                              isUnavailable
                                 ? 'text-slate-600'
                                 : isCurrent
                                 ? 'text-slate-950'
@@ -20947,11 +20975,15 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             }`}
                           />
                         </span>
-                        <span className="text-xs font-bold leading-snug">
+                        <span className={`text-xs font-bold leading-snug ${isDisabledByHook ? 'line-through text-slate-500' : ''}`}>
                           {cleanTitle}
                         </span>
                       </div>
-                      {isLocked ? (
+                      {isDisabledByHook ? (
+                        <span className="text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-slate-900 text-slate-500 border border-slate-800 shrink-0">
+                          Gancho
+                        </span>
+                      ) : isLocked ? (
                         <Lock className="w-3.5 h-3.5 shrink-0 text-amber-500/70" />
                       ) : done ? (
                         <CheckCircle2
@@ -20969,10 +21001,14 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                     </div>
                     <div
                       className={`text-[10.5px] leading-snug w-full ${
-                        isCurrent ? 'text-slate-900 font-semibold' : 'text-slate-300/90'
+                        isDisabledByHook
+                          ? 'text-slate-500'
+                          : isCurrent
+                          ? 'text-slate-900 font-semibold'
+                          : 'text-slate-300/90'
                       }`}
                     >
-                      {st.subtitle}
+                      {isDisabledByHook ? 'Deshabilitada (Gancho activo)' : st.subtitle}
                     </div>
                   </button>
                 );
@@ -20992,12 +21028,20 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                 STAGES_LIST.findIndex((s) => s.num === activeStage)
               );
               const currentStageMeta = STAGES_LIST[currentStageIdx] || STAGES_LIST[0];
-              const prevStageMeta =
-                currentStageIdx > 0 ? STAGES_LIST[currentStageIdx - 1] : null;
-              const nextStageMeta =
-                currentStageIdx < STAGES_LIST.length - 1
-                  ? STAGES_LIST[currentStageIdx + 1]
-                  : null;
+              let prevStageMeta: (typeof STAGES_LIST)[number] | null = null;
+              for (let i = currentStageIdx - 1; i >= 0; i--) {
+                if (!isStageDisabledByHook(activeDoc, STAGES_LIST[i].num)) {
+                  prevStageMeta = STAGES_LIST[i];
+                  break;
+                }
+              }
+              let nextStageMeta: (typeof STAGES_LIST)[number] | null = null;
+              for (let i = currentStageIdx + 1; i < STAGES_LIST.length; i++) {
+                if (!isStageDisabledByHook(activeDoc, STAGES_LIST[i].num)) {
+                  nextStageMeta = STAGES_LIST[i];
+                  break;
+                }
+              }
               return (
                 <div className="bg-[#16130f] border border-amber-500/25 rounded-2xl px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 w-full max-w-full min-w-0">
                   <div className="min-w-0 flex-1">
@@ -25761,6 +25805,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                 ETAPA 7: TEXTO EN PANTALLA DEL CLIP 1 (PRIMEROS 6 SEGUNDOS)
             =============================================================== */}
             {activeStage === 7 && (
+              isHookIntroPlacement(activeDoc) ? (
+                <div className="bg-[#14120f] border border-slate-800 rounded-2xl p-6 text-sm text-slate-400">
+                  Etapa 5 deshabilitada porque este documental usa el <strong className="text-slate-200">Gancho de apertura</strong> (la voz narrativa entra directo tras el Intro, sin letrero mudo de Clip 1).
+                </div>
+              ) : (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div className="bg-[#14120f] border border-slate-800 rounded-2xl p-6 space-y-4">
                   <div className="flex items-center justify-between">
@@ -25920,6 +25969,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                   </button>
                 </div>
               </div>
+              )
             )}
 
             {/* ===============================================================

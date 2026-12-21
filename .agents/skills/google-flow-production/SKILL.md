@@ -83,18 +83,27 @@ Image @Tag_1 [Image Name: @Tag_1]: <prompt completo 6-view ...> fix the name to 
 
 ---
 
-## 3. Paso a Paso: Imágenes Iniciales, B-Rolls y Clips (Etapa 6)
+## 3. Paso a Paso: Producción por Lotes Cerrados de 10 (Etapa 6)
 
-1. **Bloque A — Imágenes iniciales (`Inicial_N`) y B-Rolls estáticos (`Broll_N`) con Nano Banana 3 (lotes de hasta 10)**:
-   - Enviar en lotes de hasta 10 indicando explícitamente `Use Nano Banana 3 (16:9 horizontal, 1 image per prompt, 0 credits)`.
-   - Referenciar personajes y lugares ya creados en `All media` por su `@Tag` exacto.
-   - Para imágenes iniciales: renombrar estrictamente a `Inicial_<N>_create_an_image_in_16_9` (no se descargan).
-   - Para B-Rolls estáticos: incluir `[IMAGE ONLY — DO NOT GENERATE VIDEO CLIP]` y renombrar a `Broll_<N>_create_an_image_in_16_9` (estos sí se descargan a `05_Clips_Video/`).
-2. **Bloque B — Videos de clips (`Clip_N`) según presencia de personas (lotes de hasta 10)**:
-   - **Separar siempre los lotes por modelo** para que el Agente de Flow no mezcle motores:
-     - **Lotes SIN personas**: pedir explícitamente **`Veo 3.1 - Lite [Lower Priority]`** (`0 credits`, `16:9`, duración solicitada, usando `@Inicial_<N>_create_an_image_in_16_9` como starting frame) y renombrar a `Clip_<N>_generate_a_video_in_16_9`.
-     - **Lotes CON personas**: pedir explícitamente **`Omni 1.2 Flash`** (`16:9`, duración solicitada, usando `@Inicial_<N>_create_an_image_in_16_9` como starting frame) y renombrar a `Clip_<N>_generate_a_video_in_16_9`.
-   - Recordar incluir siempre en cada prompt de video: `single continuous shot, strictly no shot changes, no text, no spoken voice, no human speech, no music`.
-3. **Descarga selectiva**:
-   - Descargar únicamente los videos `Clip_<N>` aprobados y los `Broll_<N>` estáticos a la carpeta `05_Clips_Video/` del documental (nunca descargar `@Referencias` ni `Inicial_<N>`).
-   - Si algún clip sale con artefactos o falla, regenerarlo directamente en el mismo chat (`redo clip <N> ...`) antes de descargarlo.
+**Regla de flujo cerrado por cada lote de hasta 10 clips** (nunca avanzar al siguiente lote hasta cerrar y aprobar en 1080p el lote actual):
+
+1. **Paso A — Enviar los 10 prompts de imágenes iniciales (`Inicial_N` / `Broll_N`) a Flow**:
+   - Usar **Nano Banana 3** (`16:9` u orientación del documental, `1` imagen por prompt, `0 cr`).
+   - Referenciar los personajes y lugares de `All media` por su `@Tag` exacto.
+   - Imágenes iniciales: renombrar a `Inicial_<N>_create_an_image_in_16_9` (no se guardan permanentemente en disco).
+   - B-Rolls estáticos: incluir `[IMAGE ONLY — DO NOT GENERATE VIDEO CLIP]` y renombrar a `Broll_<N>_create_an_image_in_16_9`.
+2. **Paso B — Revisión en Gemini (`imageCheck`) + `redo` hasta que las 10 queden ✅**:
+   - Pasar las 10 imágenes recién creadas a **Gemini** con la rúbrica `imageReviewPrompt` / `parseImageReview` de `server/geminiProduction.ts` (misma evaluación que Vids).
+   - Para cualquiera que salga con problemas (`❌`), mandar **`redo`** en Flow (Nano Banana 3, `0 cr`, máx. 2 intentos) y volver a evaluar hasta que las **10/10 estén ✅**.
+   - Los `Broll_N` aprobados se descargan ya a `05_Clips_Video/` (no llevan video).
+3. **Paso C — Generar los videos de ese mismo lote en Flow (solo cuando las imágenes están ✅)**:
+   - Separar explícitamente por modelo para que Flow no mezcle motores:
+     - **Clips SIN personas** → **`Veo 3.1 - Lite [Lower Priority]`** (`0 credits`, `16:9`, duración solicitada, usando `@Inicial_<N>_create_an_image_in_16_9` como fotograma inicial) y renombrar a `Clip_<N>_generate_a_video_in_16_9`.
+     - **Clips CON personas** → **`Omni 1.2 Flash`** (`16:9`, duración solicitada, usando `@Inicial_<N>_create_an_image_in_16_9` como fotograma inicial) y renombrar a `Clip_<N>_generate_a_video_in_16_9`.
+   - Mantener siempre en cada prompt de video: `single continuous shot, strictly no shot changes, no text, no spoken voice, no human speech, no music`.
+4. **Paso D — Revisión de videos en Gemini + `redo` + descarga en 1080p**:
+   - Descargar los clips terminados del lote en **1080p** (seleccionando explícitamente descarga **1080p**, nunca 720p) y enviarlos a **Gemini** para revisión de video (coherencia con guion, sin deformaciones de personas/manos, sin texto, sin saltos de plano).
+   - Para cualquier clip con problemas (`❌`), mandar **`redo`** en Flow (si la causa fue la imagen inicial, rehacer primero la `Inicial_N` en Nano Banana 3 y después el video) y volver a revisar hasta que **todos los clips del lote queden ✅** y guardados en **1080p** en `05_Clips_Video/`.
+5. **Paso E — Avanzar al siguiente lote de 10**:
+   - Únicamente cuando los 10 clips del lote actual están aprobados y guardados en **1080p** en `05_Clips_Video/`, pasar al siguiente lote de 10 (`Clips 11–20`, `21–30`, etc.).
+   - Recordatorio: **nunca** guardar permanentemente `@Referencias` ni `Inicial_N` en `04_Referencias/` o `05_Clips_Video/`; solo `Clip_N` (en **1080p**) y `Broll_N`.
