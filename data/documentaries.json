@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T17:27:20.046Z",
+    "updatedAt": "2026-12-21T17:28:14.767Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3017,12 +3017,15 @@
         "videoPrompt": "Clip 14: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a medium shot, shot through a grille of wooden dock balusters, slow dolly-in toward the 52-year-old Vice-Admiralty court commissioner in a powdered wig and black Georgian robe pausing thoughtfully mid-stroke as he lowers his white goose-quill pen onto an open unlettered parchment ledger inside a quiet timber-and-brick hall, then a hard cut to a second shot, an extreme wide shot, aerial bird's-eye view, lateral tracking shot tracking a lone cramped 12-ton single-masted wooden colonial sloop carving crisp white wake foam across bright deep-turquoise Caribbean sea beneath billowing trade-wind cumulus clouds, with distant deck details too far to identify individuals. Smooth controlled fluid-head motion, rigid 3D courtroom and hull geometry, unhurried continuous motion, fixed subject count, steady warm daylight, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of faint quill tap on parchment, quiet hall resonance, sweeping trade wind and sloop wake. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_14_generate_a_video_in_16_9",
         "narrationSegment": "sentencing with just three words: \"quick with Child.\" How did a modest two-month coastal cruise out of a",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "14_Clip_Flow_1080p_adult_historical_figure_52_4K.mp4",
+        "videoSavedAt": 1797874094767,
+        "videoDiscardOverriddenAt": 1797874094767
       },
       {
         "id": "clip-15-1797829971183-15",
@@ -9940,7 +9943,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797873475136
+    "rev": 1797873475137
   },
   {
     "id": "doc-1797190220439-beac",
