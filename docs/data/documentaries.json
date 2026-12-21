@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T13:25:40.374Z",
+    "updatedAt": "2026-12-21T13:25:48.711Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -2773,7 +2773,7 @@
           "Old King's House Jamaica engraving"
         ],
         "archiveStatus": "pending",
-        "archiveUpdatedAt": 1797859540023
+        "archiveUpdatedAt": 1797859548711
       },
       {
         "id": "clip-12-1797829971183-12",
@@ -9287,7 +9287,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797836341206
+    "rev": 1797836341208
   },
   {
     "id": "doc-1797190220439-beac",
