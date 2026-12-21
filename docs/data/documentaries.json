@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T03:32:29.560Z",
+    "updatedAt": "2026-12-21T03:33:15.235Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -24,7 +24,7 @@
       "UBICACION_INTRO_MARCA": "INTRO_POST_GANCHO",
       "MOSTRAR_INTRO": false,
       "MOSTRAR_OUTRO": false,
-      "DURACION_TOTAL_SEGUNDOS": "1200",
+      "DURACION_TOTAL_SEGUNDOS": "2400",
       "DURACION_MANUAL_CONFIRMADA": "SI",
       "SELECTED_VIDEO_ANALYSES_IDS": "gPjFMEJSVQQ,w3RXSNGZTuo,ki6EvOWfJFQ,KYCY_hK6-j8,pX7F-Hxvr80",
       "TEMA_VIDEO": "The real Anne Bonny and Mary Read—the two women who sailed out of Nassau in 1720 aboard the stolen sloop William with Jack Rackham (\"Calico Jack\"), were captured off Jamaica by pirate hunter Jonathan Barnet, stood trial at Spanish Town in November 1720, and escaped the gallows—examined through a forensic comparison of what the sworn 1720 court transcripts and Governor Woodes Rogers's 1718 royal pardon and 1720 proclamations (against the backdrop of Nassau as a pirate base) actually prove versus what originates solely in Captain Charles Johnson's 1724 book, answering the central question of who these two women truly were once three centuries of literary invention are stripped away. Editorial and visual guidelines: tell the doubtful as doubtful; the 1720 Jamaica trial and Rackham's hanging are narrated, never shown (no wounds or executions on screen); spectacle belongs to storms, sea fights, boardings, and shipwrecks seen at scale; introduce people by trade and place.",
@@ -65,7 +65,7 @@
     "typology": "Un suceso histórico + Un misterio sin resolver",
     "historicalTime": "1718–1724 / 18th century",
     "historicalLocation": "Nassau, Bahamas and Spanish Town, Jamaica",
-    "targetDurationSeconds": 1200,
+    "targetDurationSeconds": 2400,
     "clipDurationMode": "8_SEGUNDOS",
     "clip1SyncMode": "VOZ_EN_CLIP_2",
     "clip1DurationSeconds": 6,
@@ -136,7 +136,7 @@
     "geminiChatUrl": "https://gemini.google.com/app/00267913eb2633c2",
     "geminiChatTitle": "Video 36 Anne Bonny and Mary Read",
     "geminiDeepResearchChatUrl": "https://gemini.google.com/app/e72de2b0f19d0043",
-    "rev": 1797819871763
+    "rev": 1797819871766
   },
   {
     "id": "doc-1797317860301-2lxy",
