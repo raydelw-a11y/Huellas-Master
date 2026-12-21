@@ -1358,15 +1358,104 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             }
 
             // STEP C: Generate videos for THIS batch split strictly by model (Lower Priority without people / Omni 1.2 Flash with people),
-            // skipping any Clip_N that ALREADY exists rendered in Flow (0 extra credits on resume!) and waiting until
+            // deleting & regenerating immediately any clip already rejected (❌ + replaceVideo) whose old copy is still in Flow,
+            // skipping any valid Clip_N that ALREADY exists rendered in Flow (0 extra credits on resume!) and waiting until
             // ALL video tiles finish rendering (0% -> 100% -> thumbnail) before starting 1080p downloads.
             const videoBatch = batch.filter((c) => !c.isStaticBroll);
             const expectedVideoNames = videoBatch.map((c) => flowVideoClipName(Number(c.clipNumber), flowAspect));
             const existingVideos = await driver.findExistingMediaNames(expectedVideoNames, { projectUrl: job.flowProjectUrl });
-            const missingVideos = videoBatch.filter((c) => !existingVideos.found.has(flowVideoClipName(Number(c.clipNumber), flowAspect)));
-            if (missingVideos.length < videoBatch.length) {
-              say(job, `♻️ Lote ${bi + 1}/${clipBatches.length}: ${videoBatch.length - missingVideos.length}/${videoBatch.length} video(s) ya existen en Flow (0 cr extra).`);
+            const staleBadVideos = videoBatch.filter((c) => {
+              const st = stateOf(c);
+              const vn = flowVideoClipName(Number(c.clipNumber), flowAspect);
+              return Boolean(st.replaceVideo) && st.review?.verdict === 'bad' && existingVideos.found.has(vn);
+            });
+            const staleBadSet = new Set(staleBadVideos.map((c) => Number(c.clipNumber)));
+            const missingVideos = videoBatch.filter(
+              (c) => !staleBadSet.has(Number(c.clipNumber)) && !existingVideos.found.has(flowVideoClipName(Number(c.clipNumber), flowAspect))
+            );
+            const reusedCount = videoBatch.length - missingVideos.length - staleBadVideos.length;
+            if (reusedCount > 0) {
+              say(job, `♻️ Lote ${bi + 1}/${clipBatches.length}: ${reusedCount}/${videoBatch.length} video(s) ya existen en Flow (0 cr extra).`);
             }
+
+            if (staleBadVideos.length > 0) {
+              if (stopNow()) return;
+              const staleImgCause = staleBadVideos.filter(
+                (c) => stateOf(c).review?.cause === 'imagen' && (stateOf(c).imageChecks || 0) < MAX_IMAGE_CHECKS
+              );
+              if (staleImgCause.length > 0) {
+                say(
+                  job,
+                  `🔁 Lote ${bi + 1}/${clipBatches.length}: borrando y rehaciendo ${staleImgCause.length} imagen(es) inicial(es) de clips con ❌ previos…`
+                );
+                const rStaleImg = await driver.sendPromptAndWait(
+                  buildFlowDeleteAndRedoPrompt(
+                    staleImgCause.map((c) => ({
+                      oldName: flowInitialImageName(Number(c.clipNumber), flowAspect, false),
+                      kind: 'image' as const,
+                      fixReason: stateOf(c).review?.summary || 'Corregir fallo detectado en revisión previa.',
+                      prompt: cleanFlowPrompt(c.imagePrompt),
+                      modelLabel: 'Nano Banana 3',
+                    })),
+                    flowAspect
+                  ),
+                  { timeoutMs: 6 * 60 * 1000, shouldStop: stopNow }
+                );
+                if (rStaleImg.blocked) {
+                  halted = true;
+                  job.phase = 'error';
+                  job.lastError = rStaleImg.blockedReason || 'Google Flow pidió verificación en Chrome.';
+                  say(job, `⚠️ ${job.lastError}`);
+                  return;
+                }
+                await driver.waitForMediaItemsReady(
+                  staleImgCause.map((c) => flowInitialImageName(Number(c.clipNumber), flowAspect, false)),
+                  { projectUrl: job.flowProjectUrl, timeoutMs: 6 * 60 * 1000, shouldStop: stopNow }
+                );
+              }
+
+              for (const c of staleBadVideos) {
+                const st = stateOf(c);
+                st.video = 'working';
+                st.videoAttempts += 1;
+              }
+              job.current = { kind: 'video', clip: Number(staleBadVideos[0].clipNumber), since: Date.now() };
+              say(
+                job,
+                `🔁 Lote ${bi + 1}/${clipBatches.length}: borrando ${staleBadVideos.length} clip(s) marcados previamente con ❌ en Flow y regenerando antes de descargar…`
+              );
+              const staleRes = await driver.sendPromptAndWait(
+                buildFlowDeleteAndRedoPrompt(
+                  staleBadVideos.map((c) => {
+                    const n = Number(c.clipNumber);
+                    const eng = resolveClipFlowVideoEngine(c, doc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER', doc.references);
+                    return {
+                      oldName: flowVideoClipName(n, flowAspect),
+                      kind: 'video' as const,
+                      fixReason: stateOf(c).review?.summary || 'Corregir fallo detectado en revisión previa.',
+                      prompt: cleanFlowPrompt(c.videoPrompt || c.imagePrompt),
+                      modelLabel: eng === 'OMNI_1_1_FLASH' ? 'Omni 1.2 Flash' : 'Veo 3.1 - Lite [Lower Priority]',
+                      startingFrame: flowInitialImageName(n, flowAspect, false),
+                      durationSec: clipSeconds(c, fallbackSec),
+                    };
+                  }),
+                  flowAspect
+                ),
+                { timeoutMs: 12 * 60 * 1000, shouldStop: stopNow }
+              );
+              if (staleRes.blocked) {
+                halted = true;
+                job.phase = 'error';
+                job.lastError = staleRes.blockedReason || 'Google Flow pidió verificación en Chrome.';
+                say(job, `⚠️ ${job.lastError}`);
+                return;
+              }
+              if (!staleRes.ok) {
+                say(job, `⚠️ Lote ${bi + 1} (redo previos): ${staleRes.error}`);
+              }
+              saveJob(job);
+            }
+
             const lowerClips = missingVideos.filter(
               (c) => resolveClipFlowVideoEngine(c, doc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER', doc.references) !== 'OMNI_1_1_FLASH'
             );
@@ -1412,7 +1501,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               saveJob(job);
             }
 
-            if (videoBatch.length > 0 && (missingVideos.length > 0 || existingVideos.activePercentCount > 0)) {
+            if (videoBatch.length > 0 && (missingVideos.length > 0 || staleBadVideos.length > 0 || existingVideos.activePercentCount > 0)) {
               say(job, `⏳ Lote ${bi + 1}/${clipBatches.length}: esperando a que terminen de renderizar los ${videoBatch.length} video(s) en Flow antes de bajar en 1080p…`);
               const readyVid = await driver.waitForMediaItemsReady(expectedVideoNames, {
                 projectUrl: job.flowProjectUrl,
@@ -1454,6 +1543,17 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 return null;
               };
 
+              const alreadySavedFile = (clipObj: any): string | null => {
+                if (vRound !== 0) return null;
+                const cst = stateOf(clipObj);
+                if (cst.replaceVideo || cst.review || !cst.videoFile) return null;
+                const fp = path.join(clipsDir, cst.videoFile);
+                try {
+                  if (fs.existsSync(fp) && fs.statSync(fp).size > 50_000) return cst.videoFile;
+                } catch {}
+                return null;
+              };
+
               for (let idx = 0; idx < clipsToVerify.length; idx++) {
                 if (stopNow()) return;
                 const c = clipsToVerify[idx];
@@ -1462,86 +1562,90 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 const vidName = flowVideoClipName(n, flowAspect);
                 job.current = { kind: 'video', clip: n, since: Date.now() };
 
-                if (!pendingUpscale || pendingUpscale.clipNum !== n) {
-                  const err = await kickUpscale(c);
-                  if (err) {
+                let savedFile = alreadySavedFile(c) || '';
+                if (savedFile) {
+                  say(job, `♻️ Clip ${n}: video 1080p ya guardado en disco (${savedFile}); pasando directo a revisión…`);
+                } else {
+                  if (!pendingUpscale || pendingUpscale.clipNum !== n) {
+                    const err = await kickUpscale(c);
+                    if (err) {
+                      batchDownloadFailures += 1;
+                      st.video = 'error';
+                      st.note = err;
+                      say(job, `⚠️ Clip ${n}: ${st.note}`);
+                      saveJob(job);
+                      continue;
+                    }
+                  }
+
+                  // While the first upscaled clip of this batch runs in Flow, pre-send the NEXT batch's 10 Inicial_N images (0 cr)
+                  // so Flow generates them in parallel without ever running 2 upscaling jobs simultaneously!
+                  if (vRound === 0 && bi + 1 < clipBatches.length && !preGeneratedImgBatches.has(bi + 1)) {
+                    const nextBatch = clipBatches[bi + 1];
+                    const nextNums = nextBatch.map((x) => Number(x.clipNumber));
+                    say(
+                      job,
+                      `⚡ Aprovechando upscaling de Clip ${n}: pre-enviando ${nextBatch.length} imagen(es) inicial(es) del Lote ${bi + 2} (Clips ${nextNums[0]}–${nextNums[nextNums.length - 1]}, Nano Banana 3 · 0 cr)…`
+                    );
+                    for (const nc of nextBatch) {
+                      const nst = stateOf(nc);
+                      nst.image = 'working';
+                      nst.imageAttempts += 1;
+                    }
+                    const preRes = await driver.sendPromptNonBlocking(
+                      buildFlowInitialImagesBatchPrompt(
+                        nextBatch.map((x) => ({
+                          clipNumber: Number(x.clipNumber),
+                          imagePrompt: cleanFlowPrompt(x.imagePrompt),
+                          isStaticBroll: Boolean(x.isStaticBroll),
+                        })),
+                        flowAspect
+                      )
+                    );
+                    if (preRes.ok) {
+                      preGeneratedImgBatches.add(bi + 1);
+                    } else if (preRes.blocked) {
+                      halted = true;
+                      job.phase = 'error';
+                      job.lastError = preRes.blockedReason || 'Google Flow pidió verificación en Chrome.';
+                      say(job, `⚠️ ${job.lastError}`);
+                      return;
+                    }
+                  }
+
+                  const activeDl = pendingUpscale!;
+                  pendingUpscale = null;
+                  const dl = await driver.waitForDownloadedFile(activeDl.vidName, flowDlDir, activeDl.beforeFiles, {
+                    timeoutMs: 5 * 60 * 1000,
+                    shouldStop: stopNow,
+                  });
+                  if (!dl.ok || !dl.filePath) {
                     batchDownloadFailures += 1;
                     st.video = 'error';
-                    st.note = err;
+                    st.note = dl.error || 'No se pudo descargar en 1080p desde Flow.';
                     say(job, `⚠️ Clip ${n}: ${st.note}`);
                     saveJob(job);
                     continue;
                   }
-                }
-
-                // While the first clip of this batch upscales to 1080p, pre-send the NEXT batch's 10 Inicial_N images (0 cr)
-                // so Flow generates them in parallel without ever running 2 upscaling jobs simultaneously!
-                if (vRound === 0 && idx === 0 && bi + 1 < clipBatches.length && !preGeneratedImgBatches.has(bi + 1)) {
-                  const nextBatch = clipBatches[bi + 1];
-                  const nextNums = nextBatch.map((x) => Number(x.clipNumber));
-                  say(
-                    job,
-                    `⚡ Aprovechando upscaling de Clip ${n}: pre-enviando ${nextBatch.length} imagen(es) inicial(es) del Lote ${bi + 2} (Clips ${nextNums[0]}–${nextNums[nextNums.length - 1]}, Nano Banana 3 · 0 cr)…`
-                  );
-                  for (const nc of nextBatch) {
-                    const nst = stateOf(nc);
-                    nst.image = 'working';
-                    nst.imageAttempts += 1;
+                  try {
+                    const dataUrl = `data:video/mp4;base64,${fs.readFileSync(dl.filePath).toString('base64')}`;
+                    const saved = await saveChecked('05_Clips_Video', `${pad(n)}_Clip_Flow_1080p_${slugFor(c)}`, dataUrl, 'video');
+                    savedFile = saved.fileName;
+                  } finally {
+                    fs.rmSync(dl.filePath, { force: true });
                   }
-                  const preRes = await driver.sendPromptNonBlocking(
-                    buildFlowInitialImagesBatchPrompt(
-                      nextBatch.map((x) => ({
-                        clipNumber: Number(x.clipNumber),
-                        imagePrompt: cleanFlowPrompt(x.imagePrompt),
-                        isStaticBroll: Boolean(x.isStaticBroll),
-                      })),
-                      flowAspect
-                    )
-                  );
-                  if (preRes.ok) {
-                    preGeneratedImgBatches.add(bi + 1);
-                  } else if (preRes.blocked) {
-                    halted = true;
-                    job.phase = 'error';
-                    job.lastError = preRes.blockedReason || 'Google Flow pidió verificación en Chrome.';
-                    say(job, `⚠️ ${job.lastError}`);
-                    return;
-                  }
+                  st.video = 'done';
+                  st.videoFile = savedFile;
+                  st.replaceVideo = undefined;
+                  st.note = '';
+                  st.updatedAt = Date.now();
+                  deps.linkClipVideo?.(job.docId, root, n, savedFile);
+                  say(job, `✅ Clip ${n}: guardado en 1080p (${savedFile}).`);
                 }
-
-                const activeDl = pendingUpscale!;
-                pendingUpscale = null;
-                const dl = await driver.waitForDownloadedFile(activeDl.vidName, flowDlDir, activeDl.beforeFiles, {
-                  timeoutMs: 5 * 60 * 1000,
-                  shouldStop: stopNow,
-                });
-                if (!dl.ok || !dl.filePath) {
-                  batchDownloadFailures += 1;
-                  st.video = 'error';
-                  st.note = dl.error || 'No se pudo descargar en 1080p desde Flow.';
-                  say(job, `⚠️ Clip ${n}: ${st.note}`);
-                  saveJob(job);
-                  continue;
-                }
-                let savedFile = '';
-                try {
-                  const dataUrl = `data:video/mp4;base64,${fs.readFileSync(dl.filePath).toString('base64')}`;
-                  const saved = await saveChecked('05_Clips_Video', `${pad(n)}_Clip_Flow_1080p_${slugFor(c)}`, dataUrl, 'video');
-                  savedFile = saved.fileName;
-                } finally {
-                  fs.rmSync(dl.filePath, { force: true });
-                }
-                st.video = 'done';
-                st.videoFile = savedFile;
-                st.replaceVideo = undefined;
-                st.note = '';
-                st.updatedAt = Date.now();
-                deps.linkClipVideo?.(job.docId, root, n, savedFile);
-                say(job, `✅ Clip ${n}: guardado en 1080p (${savedFile}).`);
 
                 // Immediately kick off the NEXT clip's 1080p upscale BEFORE Gemini reviews the current clip
                 // (strictly 1 upscale active at a time, fully overlapped with Gemini review!)
-                if (idx + 1 < clipsToVerify.length && !stopNow()) {
+                if (idx + 1 < clipsToVerify.length && !stopNow() && !pendingUpscale && !alreadySavedFile(clipsToVerify[idx + 1])) {
                   const nextErr = await kickUpscale(clipsToVerify[idx + 1]);
                   if (nextErr) {
                     say(job, `⚠️ Clip ${Number(clipsToVerify[idx + 1].clipNumber)}: aviso al pre-iniciar 1080p (${nextErr}); se reintentará.`);
@@ -1578,7 +1682,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 st.reviews = [...(st.reviews || []), review].slice(-6);
                 const icon = review.verdict === 'ok' ? '✅' : review.verdict === 'warn' ? '⚠️' : '❌';
                 say(job, `${icon} Clip ${n}: ${review.summary.slice(0, 220)}`);
-                if (review.verdict === 'bad' && vRound < MAX_VIDEO_ATTEMPTS - 1) {
+                if (review.verdict === 'bad' && vRound < MAX_VIDEO_ATTEMPTS - 1 && (st.videoAttempts || 0) < MAX_VIDEO_ATTEMPTS) {
                   const marker = replaceMarkerFor(clipsDir, savedFile);
                   keepCopyOut(savedFull, rejectDir);
                   if (marker) st.replaceVideo = marker;
