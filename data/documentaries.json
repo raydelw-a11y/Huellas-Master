@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T19:28:14.360Z",
+    "updatedAt": "2026-12-21T19:30:44.874Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3626,12 +3626,15 @@
         "videoPrompt": "Clip 36: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, ground-level, lateral tracking shot moving smoothly along a sunlit empty cobblestone lane in colonial Spanish Town flanked by whitewashed masonry courtyard walls, closed mahogany gates, louvered shutters, and swaying overhanging hibiscus blossoms casting crisp dappled shadows across stone. Smooth controlled fluid-head camera motion preserving rigid 3D architectural lines, stationary walls and gates, steady midday tropical sunlight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of gentle breeze shaking garden leaves, faint distant church bell echo, quiet stone lane stillness. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_36_generate_a_video_in_16_9",
         "narrationSegment": "abstract—reads: \"Run away, this month past, from WILLIAM ASSAM of Spanish Town, a Negro man slave named",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "36_Clip_Flow_1080p_quiet_cobblestone_lane_inside_4K.mp4",
+        "videoSavedAt": 1797881444874,
+        "videoDiscardOverriddenAt": 1797881444874
       },
       {
         "id": "clip-37-1797829971185-37",
@@ -10165,7 +10168,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797873475711
+    "rev": 1797873475712
   },
   {
     "id": "doc-1797190220439-beac",
