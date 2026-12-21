@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T13:50:34.879Z",
+    "updatedAt": "2026-12-21T13:51:23.362Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5937,8 +5937,8 @@
           "Port Royal Jamaica map 1720",
           "colonial Jamaica storm engraving 1722"
         ],
-        "archiveStatus": "pending",
-        "archiveUpdatedAt": 1797861034879
+        "archiveStatus": "error",
+        "archiveUpdatedAt": 1797861082408
       },
       {
         "id": "clip-191-1797829971199-191",
@@ -6616,7 +6616,7 @@
           "trade goods shipping ledger engraving"
         ],
         "archiveStatus": "pending",
-        "archiveUpdatedAt": 1797860752566
+        "archiveUpdatedAt": 1797861083362
       },
       {
         "id": "clip-230-1797829971204-230",
@@ -9435,7 +9435,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797836341310
+    "rev": 1797836341312
   },
   {
     "id": "doc-1797190220439-beac",
