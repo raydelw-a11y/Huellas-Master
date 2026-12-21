@@ -1528,7 +1528,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             for (let vRound = 0; vRound < MAX_VIDEO_ATTEMPTS && clipsToVerify.length > 0; vRound++) {
               if (stopNow()) return;
               const redoVideos: Array<{ clip: any; review: ClipReview }> = [];
-              let pendingUpscale: { clipNum: number; vidName: string; beforeFiles: Set<string> } | null = null;
+              let pendingUpscale: { clipNum: number; vidName: string; beforeFiles: Map<string, number> } | null = null;
               batchDownloadFailures = 0;
 
               const kickUpscale = async (clipObj: any): Promise<string | null> => {

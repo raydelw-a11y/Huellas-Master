@@ -72,6 +72,7 @@ export async function launchDedicatedFlowChrome(
     [
       `--remote-debugging-port=${FLOW_DEDICATED_CDP_PORT}`,
       `--user-data-dir=${profileDir}`,
+      '--window-size=1440,1000',
       '--mute-audio',
       '--disable-accelerated-video-decode',
       '--disable-accelerated-video-encode',
@@ -820,6 +821,7 @@ export class FlowCdpDriver {
         return { ok: false, insertedLen, error: 'Botón Start generation no disponible o deshabilitado.' };
       }
       sendBtn.scrollIntoView({ block: 'center', inline: 'center' });
+      await new Promise(r => setTimeout(r, 450));
       const r = sendBtn.getBoundingClientRect();
       return { ok: insertedLen >= Math.min(50, promptText.length), insertedLen, rect: { x: r.left + r.width / 2, y: r.top + r.height / 2 } };
     })()`);
@@ -828,9 +830,22 @@ export class FlowCdpDriver {
       return { ok: false, error: pasted?.error || 'No se pudo pegar el prompt en Google Flow.' };
     }
 
-    // Native trusted CDP pointer click (required by Angular Material button in Flow)
+    // Native trusted CDP pointer click (required by Angular Material button in Flow), retrying once if layout shifted
     await this.nativeClickPoint(pasted.rect.x, pasted.rect.y);
-    await this.sleep(2000);
+    await this.sleep(1500);
+    const retryPt = await this.evalJson<{ x: number; y: number } | null>(`(() => {
+      const box = document.querySelector('[role="textbox"][contenteditable="true"]');
+      if (!box || (box.innerText || '').trim().length < 40) return null;
+      const sendBtn = document.querySelector('button[aria-label="Start generation"]')
+        || Array.from(document.querySelectorAll('button')).find(b => (b.innerText || '').trim() === 'arrow_forward');
+      if (!sendBtn || sendBtn.disabled) return null;
+      const r = sendBtn.getBoundingClientRect();
+      return r.width > 4 && r.height > 4 ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+    })()`).catch(() => null);
+    if (retryPt) {
+      await this.nativeClickPoint(retryPt.x, retryPt.y);
+      await this.sleep(1500);
+    }
 
     // Wait for Flow Agent to finish working
     const startMs = Date.now();
@@ -901,13 +916,35 @@ export class FlowCdpDriver {
     } catch {}
   }
 
-  /** Collapses the bottom Flow chat drawer if expanded so all All media tiles are unobstructed. */
+  /** Collapses the bottom Flow chat drawer and clears any tall unsent draft so All media tiles are never occluded. */
   async collapseChatCard(): Promise<void> {
     await this.evalJson(`(() => {
       const collapse = document.querySelector('button[aria-label="Collapse card"]');
       if (collapse) collapse.click();
+      const box = document.querySelector('[role="textbox"][contenteditable="true"]');
+      if (box) {
+        const boxRect = box.getBoundingClientRect();
+        const txt = (box.innerText || '').trim();
+        if (txt.length > 40 || boxRect.height > 120) {
+          const card = box.closest('form, [class*=composer], [class*=chat], [class*=card]') || box.parentElement?.parentElement;
+          const clearBtn = card && Array.from(card.querySelectorAll('button')).find(b =>
+            /^close$/i.test((b.innerText || '').trim()) || /clear|close/i.test(b.getAttribute('aria-label') || '')
+          );
+          if (clearBtn) {
+            clearBtn.click();
+          } else {
+            box.focus();
+            const sel = window.getSelection();
+            const range = document.createRange();
+            range.selectNodeContents(box);
+            sel.removeAllRanges();
+            sel.addRange(range);
+            document.execCommand('delete', false);
+          }
+        }
+      }
     })()`).catch(() => {});
-    await this.sleep(200);
+    await this.sleep(250);
   }
 
   /**
@@ -1158,16 +1195,43 @@ export class FlowCdpDriver {
         return { ok: false, insertedLen, error: 'Botón Start generation no disponible o deshabilitado.' };
       }
       sendBtn.scrollIntoView({ block: 'center', inline: 'center' });
+      await new Promise(r => setTimeout(r, 450));
       const r = sendBtn.getBoundingClientRect();
       return { ok: insertedLen >= Math.min(50, promptText.length), insertedLen, rect: { x: r.left + r.width / 2, y: r.top + r.height / 2 } };
     })()`);
 
     if (!pasted?.ok || !pasted.rect) {
+      await this.collapseChatCard();
       return { ok: false, error: pasted?.error || 'No se pudo pegar el prompt en Google Flow.' };
     }
     await this.nativeClickPoint(pasted.rect.x, pasted.rect.y);
-    await this.sleep(1500);
-    return { ok: true };
+    await this.sleep(1400);
+
+    // Verify the prompt actually left the composer; retry once with fresh coordinates if Flow's layout shifted
+    for (let retry = 0; retry < 2; retry++) {
+      const stillPending = await this.evalJson<{ remaining: number; rect?: { x: number; y: number } }>(`(() => {
+        const box = document.querySelector('[role="textbox"][contenteditable="true"]');
+        const remaining = (box?.innerText || '').trim().length;
+        if (remaining < 40) return { remaining };
+        const sendBtn = document.querySelector('button[aria-label="Start generation"]')
+          || Array.from(document.querySelectorAll('button')).find(b => (b.innerText || '').trim() === 'arrow_forward');
+        if (!sendBtn || sendBtn.disabled) return { remaining };
+        const r = sendBtn.getBoundingClientRect();
+        return { remaining, rect: r.width > 4 && r.height > 4 ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : undefined };
+      })()`).catch(() => ({ remaining: 0, rect: undefined }));
+      if (!stillPending || stillPending.remaining < 40) {
+        await this.collapseChatCard();
+        return { ok: true };
+      }
+      if (retry === 0 && stillPending.rect) {
+        await this.nativeClickPoint(stillPending.rect.x, stillPending.rect.y);
+        await this.sleep(1500);
+      }
+    }
+
+    // Never leave an unsent 500px-tall draft blocking All media clicks
+    await this.collapseChatCard();
+    return { ok: false, error: 'Google Flow no envió el prompt pre-enviado (se limpió el borrador para no tapar All media).' };
   }
 
   /** Waits until any currently-running Flow Agent generation finishes (e.g. a batch pre-sent during 1080p upscaling). */
@@ -1199,9 +1263,24 @@ export class FlowCdpDriver {
     exactClipName: string,
     downloadDir: string,
     opts: { projectUrl?: string } = {}
-  ): Promise<{ ok: boolean; beforeFiles?: Set<string>; error?: string }> {
+  ): Promise<{ ok: boolean; beforeFiles?: Map<string, number>; error?: string }> {
     fs.mkdirSync(downloadDir, { recursive: true });
     await this.ensureMuted();
+
+    // Remove any stale orphaned temp downloads matching this exact clip (e.g. left over from a prior crash)
+    // so Chrome overwriting the same filename is NEVER missed.
+    const normClipPrefix = String(exactClipName || '')
+      .trim()
+      .replace(/^Clip_0*(\d+)_/i, 'clip_$1_')
+      .toLowerCase();
+    for (const f of fs.readdirSync(downloadDir)) {
+      const lf = f.toLowerCase().replace(/^clip_0*(\d+)_/i, 'clip_$1_');
+      if (normClipPrefix && lf.startsWith(normClipPrefix)) {
+        try {
+          fs.rmSync(path.join(downloadDir, f), { force: true });
+        } catch {}
+      }
+    }
 
     // Configure isolated temp download directory via CDP (browser-level)
     await this.cdp.send('Browser.setDownloadBehavior', {
@@ -1210,12 +1289,20 @@ export class FlowCdpDriver {
       eventsEnabled: true,
     });
 
-    const beforeFiles = new Set(fs.readdirSync(downloadDir));
+    const beforeFiles = new Map<string, number>();
+    for (const f of fs.readdirSync(downloadDir)) {
+      try {
+        beforeFiles.set(f, fs.statSync(path.join(downloadDir, f)).mtimeMs);
+      } catch {
+        beforeFiles.set(f, 0);
+      }
+    }
     await this.closeOverlays();
     await this.openAllMedia(opts.projectUrl);
     await this.collapseChatCard();
 
-    // Find the video tile by button[aria-label="<exactClipName>"]
+    // Find the video tile by button[aria-label="<exactClipName>"] and scroll it into the TOP unobstructed zone
+    // (never center, so the bottom chat bar never covers the tile or its More options / 1080p menu).
     const located = await this.evalJson<{ ok: boolean; tilePoint?: { x: number; y: number }; error?: string }>(`(async () => {
       const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
       const target = normName(${JSON.stringify(exactClipName)});
@@ -1224,7 +1311,7 @@ export class FlowCdpDriver {
           b => normName(b.getAttribute('aria-label')) === target || normName(b.innerText) === target
         );
         if (!labelBtn) return null;
-        labelBtn.scrollIntoView({ block: 'center', inline: 'center' });
+        labelBtn.scrollIntoView({ block: 'start', inline: 'center' });
         let node = labelBtn.parentElement;
         for (let i = 0; i < 5 && node; i++) {
           const img = node.querySelector('img');
@@ -1249,10 +1336,11 @@ export class FlowCdpDriver {
         }
       }
       if (!el) return { ok: false, error: 'No se encontró el clip en All media: ' + target };
-      el.scrollIntoView({ block: 'center', inline: 'center' });
+      el.scrollIntoView({ block: 'start', inline: 'center' });
+      if (scroller) scroller.scrollTop = Math.max(0, scroller.scrollTop - 80);
       await new Promise(r => setTimeout(r, 250));
       const r = el.getBoundingClientRect();
-      return { ok: true, tilePoint: { x: r.left + r.width / 2, y: r.top + r.height / 2 } };
+      return { ok: true, tilePoint: { x: r.left + r.width / 2, y: Math.max(90, r.top + Math.min(r.height * 0.35, 140)) } };
     })()`);
 
     if (!located?.ok || !located.tilePoint) {
@@ -1344,21 +1432,29 @@ export class FlowCdpDriver {
   async waitForDownloadedFile(
     exactClipName: string,
     downloadDir: string,
-    beforeFiles: Set<string>,
+    beforeFiles: Map<string, number> | Set<string>,
     opts: { timeoutMs?: number; shouldStop?: () => boolean } = {}
   ): Promise<{ ok: boolean; filePath?: string; error?: string }> {
     const timeoutMs = opts.timeoutMs || 5 * 60 * 1000;
     const shouldStop = opts.shouldStop || (() => false);
     const startMs = Date.now();
+    const isFreshDownload = (f: string): boolean => {
+      if (/\.(crdownload|tmp|part)$/i.test(f) || !/\.(mp4|mov|webm)$/i.test(f)) return false;
+      if (beforeFiles instanceof Map) {
+        if (!beforeFiles.has(f)) return true;
+        try {
+          const curMtime = fs.statSync(path.join(downloadDir, f)).mtimeMs;
+          return curMtime > (beforeFiles.get(f) || 0) + 500;
+        } catch {
+          return false;
+        }
+      }
+      return !beforeFiles.has(f);
+    };
     while (Date.now() - startMs < timeoutMs) {
       if (shouldStop()) return { ok: false, error: 'Parado.' };
       const nowFiles = fs.readdirSync(downloadDir);
-      const completed = nowFiles.find(
-        (f) =>
-          !beforeFiles.has(f) &&
-          !/\.(crdownload|tmp|part)$/i.test(f) &&
-          /\.(mp4|mov|webm)$/i.test(f)
-      );
+      const completed = nowFiles.find(isFreshDownload);
       if (completed) {
         const full = path.join(downloadDir, completed);
         try {
