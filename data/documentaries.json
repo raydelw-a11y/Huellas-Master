@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T18:05:14.413Z",
+    "updatedAt": "2026-12-21T18:05:47.213Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3232,12 +3232,15 @@
         "videoPrompt": "Clip 23: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a wide establishing shot, aerial bird's-eye view, crane down smoothly over open emerald Caribbean trade lanes where two distant 18th-century wooden merchant sloops track steadily across gentle whitecaps with taut white canvas sails, then a hard cut to a second shot, a medium shot, shot through a doorway, slow dolly-in peering into a sunlit 1718 Kingston brick-and-timber print workshop where a 42-year-old colonial printer with ink-stained hands, rolled white linen sleeves, dark waistcoat, and heavy canvas apron steps smoothly beside a tall wooden screw printing press resting stationary on plank floors. Rigid 3D marine and workshop geometry, unhurried continuous movement, fixed subject count per shot, stationary timber press and type racks, steady natural light, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of rushing trade wind over open water, echoing wooden doorway step, faint creak of timber screw frame. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_23_generate_a_video_in_16_9",
         "narrationSegment": "sea lanes. [pausa: 1.5s] We can read those courtroom voices today because of an immigrant",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "23_Clip_Flow_1080p_sunlit_expanse_emerald_turquoise_4K.mp4",
+        "videoSavedAt": 1797876347213,
+        "videoDiscardOverriddenAt": 1797876347213
       },
       {
         "id": "clip-24-1797829971184-24",
@@ -9994,7 +9997,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797873475295
+    "rev": 1797873475296
   },
   {
     "id": "doc-1797190220439-beac",
