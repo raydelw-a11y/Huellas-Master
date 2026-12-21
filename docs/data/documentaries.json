@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T19:37:14.439Z",
+    "updatedAt": "2026-12-21T19:40:17.501Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3753,12 +3753,15 @@
         "videoPrompt": "Clip 41: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an insert shot of hands at work, high angle, static locked-off tripod shot centered over a sunlit clerk's desk inside a Georgian brick-and-timber hall as a 38-year-old court clerk's hands in black wool cuffs glide a trimmed goose-quill pen rhythmically left to right across thick cream parchment, laying down faint blurred unlettered sepia ink lines beside a stationary brass inkwell and wooden rule. Solid non-deforming desk and parchment, unhurried continuous writing motion across the full 8 seconds, fixed subject count of 1 pair of hands, steady warm window light, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of crisp rhythmic quill scratch on rough parchment, faint dip inside brass inkpot, quiet room tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_41_generate_a_video_in_16_9",
         "narrationSegment": "That legal label mattered: under English law, \"spinster\" denoted an unmarried woman, colliding",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "41_Clip_Flow_1080p_hands_38_year_old_4K.mp4",
+        "videoSavedAt": 1797882017501,
+        "videoDiscardOverriddenAt": 1797882017501
       },
       {
         "id": "clip-42-1797829971186-42",
@@ -10192,7 +10195,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797873475730
+    "rev": 1797873475731
   },
   {
     "id": "doc-1797190220439-beac",
