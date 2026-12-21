@@ -26042,9 +26042,8 @@ function enqueueVideoAnalysisGeminiOrder(v: {
   title: string;
   thinking?: 'HIGH' | 'LOW';
 }): void {
-  // Always Low: with High, Gemini sometimes answers without opening the video (user decision 2026-11-23), and
-  // since 2026-11-24 Thinking level High is not used anywhere
-  const high = false;
+  // Helium + Thinking level High across all orders (user decision 12/20/2026, Video 36 production test)
+  const high = true;
   const commandId = `va_${v.videoId}_${Date.now().toString(36)}`;
   pendingGeminiCommands.set(commandId, {
     commandId,
@@ -26053,11 +26052,10 @@ function enqueueVideoAnalysisGeminiOrder(v: {
     prompt: buildVideoAnalysisPrompt(v.url, v.title),
     stageNumber: VIDEO_ANALYSIS_GEMINI_STAGE,
     taskType: 'VIDEO_ANALYSIS',
-    // Thinking level Low for video analyses; High only when that analysis asks for it
     enableHighModel: high,
     enableArgonLow: !high,
     enableCarbonLow: !high,
-    preferredModel: 'NEON', // every Gemini order runs on Neon (user decision 2026-11-25)
+    preferredModel: 'HELIUM',
     thinkingLevel: high ? 'HIGH' : 'LOW',
     enableDeepResearch: false,
     enableCreateImage: false,
@@ -29684,11 +29682,11 @@ app.post('/api/viral-clips/gemini-order', (req, res) => {
       notebookName: useDocChat ? 'Huellas de la Humanidad' : '',
       standaloneNewChat: !useDocChat,
       noNotebook: !useDocChat,
-      enableHighModel: false,
-      enableArgonLow: true,
-      enableCarbonLow: true,
-      preferredModel: String(p.preferredModel || 'CARBON_4_LOW'),
-      thinkingLevel: 'LOW',
+      enableHighModel: true,
+      enableArgonLow: false,
+      enableCarbonLow: false,
+      preferredModel: String(p.preferredModel || 'HELIUM'),
+      thinkingLevel: 'HIGH',
       enableDeepResearch: false,
       enableCreateImage: false,
       skipModelSwitch: false,
@@ -41967,11 +41965,11 @@ function enqueueRemoteGeminiStageFromDoc(doc: any): boolean {
         aspectRatio: String(cmd.aspectRatio || '16:9'),
         stageNumber: 505,
         taskType: 'THUMBNAIL_IMAGE_GENERATION',
-        enableHighModel: false,
-        enableArgonLow: true,
-        enableCarbonLow: true,
-        preferredModel: 'NEON', // thumbnail images are created on Gemini's Neon model (user decision 2026-11-25)
-        thinkingLevel: 'LOW',
+        enableHighModel: true,
+        enableArgonLow: false,
+        enableCarbonLow: false,
+        preferredModel: 'HELIUM', // every Gemini order runs on Helium + High (user decision 12/20/2026)
+        thinkingLevel: 'HIGH',
         enableDeepResearch: false,
         enableCreateImage: true,
         standaloneNewChat: true,
@@ -42021,23 +42019,12 @@ function enqueueRemoteGeminiStageFromDoc(doc: any): boolean {
         ? { expectedClipCount: Number(cmd.expectedClipCount) }
         : {}),
       taskType: cmd.taskType || 'STAGE_GENERATION',
-      // Etapa 1 (Paso 1 = 10, deep research = 1/2/3) also runs with Thinking level Low (High is not used anywhere)
-      ...([10, 1, 2, 3].includes(resolvedStageNum)
-        ? {
-            enableHighModel: false,
-            enableArgonLow: true,
-            enableCarbonLow: true,
-            preferredModel: 'NEON', // every Gemini order runs on Neon (user decision 2026-11-25)
-            thinkingLevel: 'LOW',
-          }
-        : {
-            enableHighModel: false,
-            enableArgonLow: true,
-            enableCarbonLow: true,
-            // Every stage runs on Gemini's Neon model (user decision 2026-11-25)
-            preferredModel: 'NEON',
-            thinkingLevel: 'LOW',
-          }),
+      // Every stage runs on Helium + Thinking level High (user decision 12/20/2026, Video 36 production test)
+      enableHighModel: true,
+      enableArgonLow: false,
+      enableCarbonLow: false,
+      preferredModel: 'HELIUM',
+      thinkingLevel: 'HIGH',
       enableDeepResearch: Boolean(cmd.enableDeepResearch),
       skipModelSwitch: false,
       autoSubmit: true,
@@ -43184,17 +43171,17 @@ function markDocChatNeonFailed(docId: string, why: string) {
 function askGeminiInDocChat(
   docId: string,
   prompt: string,
-  timeoutMs = 300000,
-  /** 'HELIUM': the second option, when Neon did not answer (12/18/2026, in place of Hydrogen) */
-  model: 'NEON' | 'HELIUM' = 'NEON',
+  timeoutMs = 360000,
+  /** 'HELIUM': primary model across all orders since 12/20/2026 (Video 36 production test) */
+  model: 'NEON' | 'HELIUM' = 'HELIUM',
   /** probe: a diagnosis question (no second try in the extension); newChat: asked in a new chat, not the documentary's */
-  opts: { probe?: boolean; newChat?: boolean } = {}
+  opts: { probe?: boolean; newChat?: boolean; thinkingLevel?: 'LOW' | 'MEDIUM' | 'HIGH' } = {}
 ): Promise<{ ok: boolean; response?: string; error?: string; rateLimited?: boolean; heliumTried?: boolean }> {
   const cleanPrompt = String(prompt || '').trim();
   if (!cleanPrompt) return Promise.resolve({ ok: false, error: 'Prompt vacío.' });
   const doc = readDocumentaries().find((d) => d && d.id === docId);
   if (!doc) return Promise.resolve({ ok: false, error: 'No se encontró el documental.' });
-  const boundedTimeout = Math.min(Math.max(Number(timeoutMs) || 300000, 30000), 600000);
+  const boundedTimeout = Math.min(Math.max(Number(timeoutMs) || 360000, 30000), 600000);
   const now = Date.now();
   const commandId = `docask-${now}-${Math.random().toString(36).slice(2, 7)}`;
   const docChatUrl = opts.newChat ? '' : String(doc.geminiChatUrl || doc.promptConfig?.GEMINI_CHAT_URL || '').trim();
@@ -43243,12 +43230,14 @@ function askGeminiInDocChat(
       notebookName: useDocChat ? 'Huellas de la Humanidad' : '',
       standaloneNewChat: !useDocChat,
       noNotebook: !useDocChat,
-      enableHighModel: false,
-      enableArgonLow: true,
-      enableCarbonLow: true,
+      enableHighModel: (opts.thinkingLevel || 'HIGH') === 'HIGH',
+      enableArgonLow: (opts.thinkingLevel || 'HIGH') === 'LOW',
+      enableCarbonLow: (opts.thinkingLevel || 'HIGH') === 'LOW',
       preferredModel: model,
       targetModel: model,
-      thinkingLevel: 'LOW',
+      thinkingLevel: opts.thinkingLevel || 'HIGH',
+      ...(model === 'NEON' ? { __allowNeon: true } : {}),
+      ...(opts.thinkingLevel === 'MEDIUM' ? { __fallbackMediumTried: true } : {}),
       enableDeepResearch: false,
       enableCreateImage: false,
       skipModelSwitch: false,
@@ -43272,7 +43261,7 @@ function askGeminiInDocChat(
 app.post('/api/gemini-web/doc-chat-probe', async (req, res) => {
   const docId = String(req.body?.docId || '').trim();
   const prompt = String(req.body?.prompt || '');
-  const model: 'NEON' | 'HELIUM' = String(req.body?.model || 'NEON').toUpperCase() === 'HELIUM' ? 'HELIUM' : 'NEON';
+  const model: 'NEON' | 'HELIUM' = String(req.body?.model || 'HELIUM').toUpperCase() === 'NEON' ? 'NEON' : 'HELIUM';
   // A new chat unless the documentary's own chat is asked for explicitly (inDocChat: true)
   const newChat = req.body?.inDocChat !== true;
   if (!docId || prompt.trim().length < 20) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
@@ -43308,29 +43297,23 @@ const langVersionHandlers = registerLangVersionRoutes(app, {
       doc?.downloadFolderName || '',
       `${doc?.title || ''} ${doc?.topic || ''}`.trim()
     ),
-  // Neon first; when it does not answer (an order Gemini never takes, a timeout), once more on Helium
-  // (user decision 12/18/2026: «con gemini ya no usaremos hydrogen, sino helium, neon sigue siendo el principal»;
-  // Hydrogen was the second option since 12/07/2026)
+  // Helium + High first across all orders (user decision 12/20/2026); if it fails once, retry once on Helium + Medium.
   askGemini: async (prompt, timeoutMs, docId) => {
     if (!docId) return runInternalSilentGeminiCarbonLow(prompt, timeoutMs);
-    // Neon failed in this documentary's chat a moment ago: straight to Helium (6 h, see markDocChatNeonFailed)
-    if ((docChatHeliumUntil.get(docId) || 0) > Date.now()) return askGeminiInDocChat(docId, prompt, timeoutMs, 'HELIUM');
-    let first = await askGeminiInDocChat(docId, prompt, timeoutMs);
-    // Gemini's usage limit lifts in a few minutes: 1 minute and the same order again on Neon, up to 3 times
-    // (user decision 12/13/2026), never on to Helium for it
+    const effectiveTimeout = Math.max(Number(timeoutMs) || 0, 360000);
+    let first = await askGeminiInDocChat(docId, prompt, effectiveTimeout, 'HELIUM', { thinkingLevel: 'HIGH' });
+    // Gemini's usage limit lifts in a few minutes: 1 minute and the same order again, up to 3 times
     for (let wait = 1; first.rateLimited && wait <= 3; wait++) {
       console.warn(`[LangVersions] Gemini cortó por su límite de uso; se reenvía la orden en 1 minuto (${wait}/3).`);
       await new Promise((r) => setTimeout(r, 60_000));
-      first = await askGeminiInDocChat(docId, prompt, timeoutMs);
+      first = await askGeminiInDocChat(docId, prompt, effectiveTimeout, 'HELIUM', { thinkingLevel: 'HIGH' });
     }
     if (first.rateLimited) return first;
     if (first.ok || /sesi[oó]n|login|wrong_browser/i.test(String(first.error || ''))) return first;
-    // (not for a failure of the Mac side: a frozen or closed Gemini tab says nothing about Neon)
-    if (!/no dio se[ñn]ales|se cerr[oó] la pesta[ñn]a/i.test(String(first.error || ''))) markDocChatNeonFailed(docId, String(first.error || ''));
-    // The extension already tried Helium for this order (one Neon failure → Helium, 12/19/2026): not a third time
+    // The extension already tried Helium · Medium for this order: not a third time
     if (first.heliumTried) return first;
-    console.warn(`[LangVersions] Neon no respondió (${String(first.error || '').slice(0, 120)}); se reintenta con Helium.`);
-    const second = await askGeminiInDocChat(docId, prompt, timeoutMs, 'HELIUM');
+    console.warn(`[LangVersions] Helium · High no respondió (${String(first.error || '').slice(0, 120)}); se reintenta con Helium · Medium.`);
+    const second = await askGeminiInDocChat(docId, prompt, effectiveTimeout, 'HELIUM', { thinkingLevel: 'MEDIUM' });
     return second.ok ? second : first;
   },
   synthesize: (opts) => synthesizeSpeechCore({ ...opts, consistencyMode: true }),

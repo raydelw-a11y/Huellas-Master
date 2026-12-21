@@ -341,6 +341,10 @@
       '.action-buttons',
       'sources-carousel',
       'sources-list',
+      'source-footnote',
+      '[data-turn-source-index]',
+      'source-inline-chips',
+      'source-inline-chip',
       '.citation-marker',
       'sup.citation',
       'button',
@@ -1037,17 +1041,21 @@
   ) {
     const wantCreateVideo = Boolean(extraTools && extraTools.enableCreateVideo);
     const wantQuickAnswers = Boolean(enableQuickAnswers);
-    // Every order runs on the Neon model (user decision 2026-11-25), whatever model it asks for; Helium only as
-    // the second option when Neon did not answer an order (user decision 12/18/2026, in place of Hydrogen, the
-    // second option since 12/07/2026). Hydrogen is never chosen: an order that still asks for it runs on Helium.
+    // Every order runs on Helium + Thinking level High (user decision 12/20/2026, Video 36 production test),
+    // with Neon only if explicitly passed as targetModelName === 'NEON' (e.g. diagnostic probe).
     const wantNeonModel = true;
-    const modelKey = /^(?:HELIUM|HYDROGEN)$/.test(String(targetModelName || '').toUpperCase()) ? 'helium' : 'neon';
+    const modelKey = /^NEON$/i.test(String(targetModelName || '').trim()) ? 'neon' : 'helium';
     const modelLabel = modelKey === 'helium' ? 'Helium' : 'Neon';
     const modelRe = modelKey === 'helium' ? /\bhelium\b/i : /\bneon\b/i;
     const otherModelsRe =
       modelKey === 'helium' ? /\b(carbon|neon|hydrogen|argon)\b/i : /\b(carbon|helium|hydrogen|argon)\b/i;
-    const wantHigh = !wantQuickAnswers && Boolean(enableHighModel) && !Boolean(enableArgonLow);
-    const targetLevel = wantQuickAnswers ? 'QUICK_ANSWERS' : wantHigh ? 'HIGH' : 'LOW';
+    const explicitLevel = String((extraTools && extraTools.thinkingLevel) || '').trim().toUpperCase();
+    const wantMedium = !wantQuickAnswers && explicitLevel === 'MEDIUM';
+    const wantHigh =
+      !wantQuickAnswers &&
+      !wantMedium &&
+      (explicitLevel ? explicitLevel === 'HIGH' : Boolean(enableHighModel) && !Boolean(enableArgonLow));
+    const targetLevel = wantQuickAnswers ? 'QUICK_ANSWERS' : wantHigh ? 'HIGH' : wantMedium ? 'MEDIUM' : 'LOW';
 
     const triggerHoverAndClick = (el, alsoClick = true) => {
       if (!el) return;
@@ -1537,8 +1545,8 @@
           enableCreateVideo: wantCreateVideo,
           videoDuration: String((extraTools && extraTools.videoDuration) || '10'),
           aspectRatio: String(aspectRatio || ''),
-          enableArgonLow: !wantQuickAnswers && !wantHigh,
-          enableCarbonLow: !wantQuickAnswers && !wantHigh,
+          enableArgonLow: !wantQuickAnswers && !wantHigh && !wantMedium,
+          enableCarbonLow: !wantQuickAnswers && !wantHigh && !wantMedium,
           thinkingLevel: targetLevel,
         });
       } catch {}
@@ -1813,21 +1821,24 @@
         ? 480000
         : stageNumInit === 992
         ? 420000
+        : meta && meta.enableHighModel
+        ? 360000
         : 180000;
 
+    const statusModelName =
+      meta && meta.originalOrder && meta.originalOrder.__allowNeon && /^NEON$/i.test(String(meta.originalOrder.preferredModel || ''))
+        ? 'Neon'
+        : 'Helium';
+    const statusLevelLabel = meta && meta.enableHighModel ? 'High' : 'Medium';
     reportStatus(
       'GENERATING',
       isDeepResearch
-        ? '🔬 Gemini Web (modelo Neon + Deep Research) preparando el Plan de Investigación...'
+        ? `🔬 Gemini Web (modelo ${statusModelName} · ${statusLevelLabel} + Deep Research) preparando el Plan de Investigación...`
         : isImageOrder
         ? `🖼️ Gemini Web (Create image + Logo Oficial) está creando la Miniatura Opción ${
             (meta && meta.optionLabel) || 'A'
           }...`
-        : `Gemini Web (modelo ${
-            /^(?:HELIUM|HYDROGEN)$/i.test(String((meta && meta.originalOrder && meta.originalOrder.preferredModel) || ''))
-              ? 'Helium'
-              : 'Neon'
-          }) está redactando la respuesta...`,
+        : `Gemini Web (modelo ${statusModelName} · ${statusLevelLabel}) está redactando la respuesta...`,
       meta
     );
 
@@ -2664,11 +2675,11 @@
                   prevMaxClipNum: maxGenClipNum,
                   accumulatedStage8Text: combinedStage8,
                   taskType: (meta && meta.taskType) || 'STAGE_GENERATION',
-                  enableHighModel: false,
-                  enableArgonLow: true,
-                  enableCarbonLow: true,
-                  preferredModel: 'NEON',
-                  thinkingLevel: 'LOW',
+                  enableHighModel: true,
+                  enableArgonLow: false,
+                  enableCarbonLow: false,
+                  preferredModel: 'HELIUM',
+                  thinkingLevel: 'HIGH',
                   enableDeepResearch: false,
                   skipModelSwitch: true,
                   sameTabAlreadyPositioned: true,
@@ -2702,31 +2713,37 @@
             const canRetryThisOrder = Boolean(
               meta && meta.originalOrder && (Number(meta.originalOrder.__phantomRetries) || 0) < 2
             );
-            // Neon failed once: last try on Helium, the second option (user request 12/15/2026; Helium in place of
-            // Hydrogen since 12/18/2026; after ONE Neon failure instead of three since 12/19/2026, user request),
-            // before giving up. An order already on the second model (or one that tried Hydrogen before the
-            // extension was updated) is not sent again.
+            // Helium · High failed once: last try on Helium · Medium (user decision 12/20/2026) before giving up.
+            // An order already on the fallback try is not sent again.
             const canTrySecondModel = Boolean(
               meta &&
                 meta.originalOrder &&
                 (looksLikeGeminiFailure || looksLikeGeminiRefusal) &&
-                !/^(?:HELIUM|HYDROGEN)$/.test(String(meta.originalOrder.preferredModel || '').toUpperCase()) &&
+                !meta.originalOrder.__fallbackMediumTried &&
                 !meta.originalOrder.__heliumTried &&
                 !meta.originalOrder.__hydrogenTried
             );
             if (canTrySecondModel) {
               isBusyWithOrder = false;
-              // __phantomRetries at the limit: Helium is the last try, it is not resent if it fails too
-              const heliumOrder = { ...meta.originalOrder, preferredModel: 'HELIUM', __heliumTried: true, __phantomRetries: 2 };
+              // __phantomRetries at the limit: Helium · Medium is the last try, it is not resent if it fails too
+              const fallbackOrder = {
+                ...meta.originalOrder,
+                preferredModel: 'HELIUM',
+                thinkingLevel: 'MEDIUM',
+                enableHighModel: false,
+                __fallbackMediumTried: true,
+                __heliumTried: true,
+                __phantomRetries: 2,
+              };
               try {
-                chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:helium-retry', data: { stage: meta.stageNumber, failure: looksLikeGeminiFailure, text: String(looksLikeGeminiFailure ? failureProbe : resolvedText).slice(0, 120) } }).catch(() => {});
+                chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:helium-medium-retry', data: { stage: meta.stageNumber, failure: looksLikeGeminiFailure, text: String(looksLikeGeminiFailure ? failureProbe : resolvedText).slice(0, 120) } }).catch(() => {});
               } catch {}
               reportStatus(
                 'WORKING',
-                '🔁 Gemini (Neon) falló; último intento con el modelo Helium...',
+                '🔁 Gemini (Helium · High) falló; último intento con Helium · Medium...',
                 { stageNumber: meta.stageNumber }
               );
-              // A server order gets more time for this last try, and the server does not try Helium again after it
+              // A server order gets more time for this last try, and the server does not retry again after it
               try {
                 chrome.runtime.sendMessage({ type: 'GEMINI_ORDER_RETRYING', stageNumber: Number(meta.stageNumber) || 0, model: 'HELIUM' }).catch(() => {});
               } catch {}
@@ -2734,7 +2751,7 @@
                 .sendMessage({
                   type: 'GEMINI_NAVIGATE_AND_RESUME',
                   url: window.location.href.split(/[?#]/)[0],
-                  order: heliumOrder,
+                  order: fallbackOrder,
                 })
                 .catch(() => {});
               return;
@@ -2749,7 +2766,7 @@
               } catch {}
               reportStatus(
                 'ERROR',
-                `⛔ Gemini dio error al generar la respuesta («${failureProbe.slice(0, 60)}»), también con Helium. No se guardó nada; vuelve a enviarla más tarde.`,
+                `⛔ Gemini dio error al generar la respuesta («${failureProbe.slice(0, 60)}»), también con Helium · Medium. No se guardó nada; vuelve a enviarla más tarde.`,
                 meta
               );
               processNextQueuedPrompt();
@@ -4855,11 +4872,93 @@
       );
       let body = null;
       bodies.forEach((b) => {
-        if (!body || (b.innerText || '').length > (body.innerText || '').length) body = b;
+        if (!body || (b.textContent || '').length > (body.textContent || '').length) body = b;
       });
-      // Live innerText keeps paragraphs/line breaks (a detached clone would lose them). While the research is
-      // still running the panel only holds "thinking" logs, so no body is found and nothing is captured.
-      const text = body ? (body.innerText || '').trim() : '';
+      // Clone-walk extraction (verified live 12/20/2026): live body.innerText drops <source-footnote>
+      // <sup data-turn-source-index="N"> citations (leaving broken "\n." breaks) AND truncates unpainted
+      // background reports (e.g. 6,031 vs 26,857 chars). Cloning preserves full DOM text and inline [N].
+      let text = '';
+      if (body) {
+        try {
+          const clone = body.cloneNode(true);
+          clone.querySelectorAll('source-footnote').forEach((fn) => {
+            const sup = fn.querySelector('[data-turn-source-index]') || fn;
+            const idx = String(sup.getAttribute('data-turn-source-index') || '').trim();
+            fn.replaceWith(document.createTextNode(idx ? `[${idx}]` : ''));
+          });
+          clone.querySelectorAll('sup[data-turn-source-index]').forEach((sup) => {
+            const idx = String(sup.getAttribute('data-turn-source-index') || '').trim();
+            sup.replaceWith(document.createTextNode(idx ? `[${idx}]` : ''));
+          });
+          clone
+            .querySelectorAll(
+              'button, mat-icon, svg, script, style, source-inline-chips, source-inline-chip, [class*="thinking" i], thinking-panel, [data-test-id*="thinking" i]'
+            )
+            .forEach((n) => n.remove());
+          const drBlockTags = new Set([
+            'P',
+            'DIV',
+            'LI',
+            'UL',
+            'OL',
+            'PRE',
+            'CODE-BLOCK',
+            'BLOCKQUOTE',
+            'H1',
+            'H2',
+            'H3',
+            'H4',
+            'H5',
+            'H6',
+            'TR',
+            'HR',
+            'SECTION',
+            'ARTICLE',
+            'TABLE',
+            'THEAD',
+            'TBODY',
+          ]);
+          const pieces = [];
+          const walkDr = (node) => {
+            if (!node) return;
+            if (node.nodeType === Node.TEXT_NODE) {
+              pieces.push(node.nodeValue || '');
+              return;
+            }
+            if (node.nodeType !== Node.ELEMENT_NODE) return;
+            const tag = node.tagName ? node.tagName.toUpperCase() : '';
+            if (tag === 'BR') {
+              pieces.push('\n');
+              return;
+            }
+            if (tag === 'TD' || tag === 'TH') {
+              if (pieces.length && !pieces[pieces.length - 1].endsWith('\n') && !pieces[pieces.length - 1].endsWith(' | ')) {
+                pieces.push(' | ');
+              }
+              for (let i = 0; i < node.childNodes.length; i++) walkDr(node.childNodes[i]);
+              return;
+            }
+            const isBlock = drBlockTags.has(tag);
+            if (isBlock && pieces.length > 0 && !pieces[pieces.length - 1].endsWith('\n')) {
+              pieces.push('\n');
+            }
+            for (let i = 0; i < node.childNodes.length; i++) walkDr(node.childNodes[i]);
+            if (isBlock && pieces.length > 0 && !pieces[pieces.length - 1].endsWith('\n')) {
+              pieces.push('\n');
+            }
+          };
+          walkDr(clone);
+          text = pieces
+            .join('')
+            .replace(/\r\n/g, '\n')
+            .replace(/[ \t]+\n/g, '\n')
+            .replace(/\n{3,}/g, '\n\n')
+            .replace(/\n[ \t]*([.,;:])/g, '$1')
+            .replace(/[ \t]+([.,;:])/g, '$1')
+            .trim();
+        } catch {}
+        if (!text) text = (body.innerText || '').trim();
+      }
       const hasReportActions = Array.from(panel.querySelectorAll('button, [role="button"]')).some((b) => {
         const s = `${b.innerText || ''} ${b.getAttribute('aria-label') || ''}`;
         return /\b(export|exportar|docs|share|compartir|copy|copiar|download|descargar)\b/i.test(s);
@@ -4891,7 +4990,8 @@
 
   function watchDeepResearchOrder(initialCount, initialLastText, meta) {
     const startedAt = Number(meta && meta.resumeStartedAt) || Date.now();
-    const MAX_TOTAL_MS = 60 * 60 * 1000;
+    // 120 min (aligned with the 2 h ceiling in background.js and server.ts; 60 min expired on Video 36)
+    const MAX_TOTAL_MS = 120 * 60 * 1000;
     // 20 min (12 until 12/15/2026): with a long order the plan can take several minutes, a tab left in the
     // background is painted late, and on Video 35 the plan showed up after the 12-minute error with no one watching
     const MAX_PLAN_WAIT_MS = 20 * 60 * 1000;
@@ -5047,7 +5147,7 @@
         persistActiveOrder();
       }
       if (now - startedAt > MAX_TOTAL_MS) {
-        finish(false, '', [], '⛔ Deep Research superó 60 minutos sin un informe final. No se rellenó nada en la página.');
+        finish(false, '', [], '⛔ Deep Research superó 120 minutos sin un informe final. No se rellenó nada en la página.');
         return;
       }
 
@@ -5087,9 +5187,12 @@
           reportStatus('GENERATING', '🚀 "Start research" pulsado. Gemini Deep Research está investigando (puede tardar varios minutos)...', meta);
           return;
         }
-        // Research already browsing sources (started by hand or before a reload): no plan to wait for.
-        // The same when the button we could not press is gone: someone pressed it by hand.
-        if (submitted && (startClickFailedAt || isDeepResearchActivelyBrowsing())) {
+        // Research already browsing sources (started by hand, auto-started without "Start research" button,
+        // or before a reload): no plan button to wait for.
+        const hasOpenDrPanel = Array.from(document.querySelectorAll('deep-research-immersive-panel')).some(
+          (el) => el.getBoundingClientRect().width > 50
+        );
+        if (submitted && (startClickFailedAt || hasOpenDrPanel || isDeepResearchActivelyBrowsing())) {
           phase = 'RESEARCHING';
           planClickedAt = now;
           lastText = '';
@@ -5920,7 +6023,7 @@
           watchDeepResearchOrder(getModelResponseElements().length, extractLatestGeminiResponse().text, {
             stageNumber: payload.stageNumber,
             taskType: payload.taskType || 'STAGE_GENERATION',
-            enableHighModel: false,
+            enableHighModel: true,
             enableDeepResearch: true,
             targetChatTitle: chatState.targetChatTitle,
             docId: payload.docId || '',
@@ -5939,16 +6042,18 @@
         const wantCreateImage = !prodPlainImage && Boolean(payload.enableCreateImage || payload.mediaType === 'THUMBNAILS');
         // Production in Gemini web (12/15/2026): «Create video» (10 s, landscape) for the clips of a documentary
         const wantCreateVideo = Boolean(payload.enableCreateVideo);
-        // Thinking level High is not used anywhere (user decision 2026-11-24): an order that still asks for it
-        // (a page that was not reloaded) runs on Low.
-        const wantHighThinking = false;
-        // Every order (Deep Research and Create image included) runs on Neon (user decision 2026-11-25)
+        // Every order runs on Helium + Thinking level High (user decision 12/20/2026, Video 36 production test).
+        // Medium is only used by the automatic single-shot fallback (__fallbackMediumTried).
+        const requestedLevel = String(payload.thinkingLevel || '').trim().toUpperCase();
+        const resolvedThinkingLevel =
+          payload.__fallbackMediumTried && requestedLevel === 'MEDIUM' ? 'MEDIUM' : 'HIGH';
+        const wantHighThinking = resolvedThinkingLevel === 'HIGH';
         const wantNeonModel = true;
-        // Helium: the second option, asked by the Mac when Neon did not answer an order (12/18/2026, in place of
-        // Hydrogen); an order that still asks for Hydrogen runs on Helium
-        const orderModelName = /^(?:HELIUM|HYDROGEN)$/.test(String(payload.preferredModel || '').toUpperCase())
-          ? 'Helium'
-          : 'Neon';
+        // Neon is only used if explicitly forced with __allowNeon (e.g. diagnostic probe).
+        const orderModelName =
+          payload.__allowNeon && /^NEON$/i.test(String(payload.preferredModel || '').trim())
+            ? 'Neon'
+            : 'Helium';
         const desiredModeKey = payload.enableDeepResearch
           ? wantHighThinking
             ? 'CARBON4_HIGH_DEEP_RESEARCH'
@@ -6007,7 +6112,11 @@
               String(payload.aspectRatio || ''),
               false,
               wantNeonModel ? orderModelName.toUpperCase() : '',
-              { enableCreateVideo: wantCreateVideo, videoDuration: String(payload.videoDuration || '10') }
+              {
+                enableCreateVideo: wantCreateVideo,
+                videoDuration: String(payload.videoDuration || '10'),
+                thinkingLevel: resolvedThinkingLevel,
+              }
             );
           const modelConfirmed = (r) => Boolean(r && r.thinkingOk && r.levelOk);
           let cfgResult = await runModelConfig();
@@ -6028,7 +6137,9 @@
             } catch {}
             reportStatus(
               'WORKING',
-              `🔁 No se pudo confirmar el modelo ${orderModelName} · ${wantHighThinking ? 'High' : 'Low'} en Gemini; reintentando${
+              `🔁 No se pudo confirmar el modelo ${orderModelName} · ${
+                resolvedThinkingLevel === 'HIGH' ? 'High' : resolvedThinkingLevel === 'MEDIUM' ? 'Medium' : 'Low'
+              } en Gemini; reintentando${
                 frontInfo && frontInfo.method === 'brought-to-front' ? ' con la pestaña de Gemini al frente' : ''
               }...`,
               { stageNumber: payload.stageNumber }
@@ -6258,14 +6369,18 @@
             let again = null;
             try {
               again = await configureGeminiModelAndDeepResearch(
+                wantHighThinking,
                 false,
-                false,
-                true,
+                !wantHighThinking,
                 wantCreateImage,
                 String(payload.aspectRatio || '16:9'),
                 false,
                 orderModelName.toUpperCase(),
-                { enableCreateVideo: wantCreateVideo, videoDuration: String(payload.videoDuration || '10') }
+                {
+                  enableCreateVideo: wantCreateVideo,
+                  videoDuration: String(payload.videoDuration || '10'),
+                  thinkingLevel: resolvedThinkingLevel,
+                }
               );
             } catch {}
             if (wantCreateVideo && (!again || !again.createVideoOk)) {
@@ -6539,7 +6654,7 @@
             accumulatedStage8Text: String(payload.accumulatedStage8Text || ''),
             rawOriginalStage8Prompt: String(payload.rawOriginalStage8Prompt || basePrompt || ''),
             remoteCommandId: String(payload.remoteCommandId || payload.commandId || ''),
-            enableHighModel: Boolean(payload.enableHighModel),
+            enableHighModel: wantHighThinking,
             enableDeepResearch: Boolean(payload.enableDeepResearch),
             enableCreateImage: wantCreateImage,
             standaloneNewChat: isStandaloneNoNotebook,
@@ -7323,18 +7438,19 @@
             return [aria, inner].filter(Boolean).join(' · ');
           };
           const isVerifiedTargetModelLabel = (lbl) =>
-            /\bneon\b/i.test(String(lbl || '')) &&
-            !/\b(carbon|helium|hydrogen|argon)\b/i.test(String(lbl || ''));
+            /\bhelium\b/i.test(String(lbl || '')) &&
+            !/\b(carbon|neon|hydrogen|argon)\b/i.test(String(lbl || ''));
 
           let cfgRes = await Promise.race([
             configureGeminiModelAndDeepResearch(
-              wantHigh,
+              true,
               false,
-              !wantQuickAnswers && !wantHigh,
+              false,
               false,
               '',
-              wantQuickAnswers,
-              'NEON'
+              false,
+              'HELIUM',
+              { thinkingLevel: 'HIGH' }
             ),
             sleep(25000),
           ]);
@@ -7344,13 +7460,14 @@
             await sleep(500);
             cfgRes = await Promise.race([
               configureGeminiModelAndDeepResearch(
-                wantHigh,
+                true,
                 false,
-                !wantQuickAnswers && !wantHigh,
+                false,
                 false,
                 '',
-                wantQuickAnswers,
-                'NEON'
+                false,
+                'HELIUM',
+                { thinkingLevel: 'HIGH' }
               ),
               sleep(20000),
             ]);
@@ -7621,15 +7738,23 @@
         (why === 'order-not-in-chat' || why === 'only-the-previous-answer') &&
         (lostStage === 980 || lostStage === 970) &&
         lostOrder &&
-        !/^(?:HELIUM|HYDROGEN)$/i.test(String(lostOrder.preferredModel || '')) &&
+        !lostOrder.__fallbackMediumTried &&
         !lostOrder.__heliumTried &&
         !lostOrder.__hydrogenTried
       ) {
-        const heliumOrder = { ...lostOrder, preferredModel: 'HELIUM', __heliumTried: true, __phantomRetries: 2 };
+        const fallbackOrder = {
+          ...lostOrder,
+          preferredModel: 'HELIUM',
+          thinkingLevel: 'MEDIUM',
+          enableHighModel: false,
+          __fallbackMediumTried: true,
+          __heliumTried: true,
+          __phantomRetries: 2,
+        };
         try {
-          chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:helium-retry', data: { stage: meta.stageNumber, lost: why } }).catch(() => {});
+          chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:helium-medium-retry', data: { stage: meta.stageNumber, lost: why } }).catch(() => {});
         } catch {}
-        reportStatus('WORKING', '🔁 Gemini (Neon) no guardó la orden; último intento con el modelo Helium...', { stageNumber: meta.stageNumber });
+        reportStatus('WORKING', '🔁 Gemini (Helium · High) no guardó la orden; último intento con Helium · Medium...', { stageNumber: meta.stageNumber });
         try {
           chrome.runtime.sendMessage({ type: 'GEMINI_ORDER_RETRYING', stageNumber: lostStage, model: 'HELIUM' }).catch(() => {});
         } catch {}
@@ -7642,7 +7767,7 @@
           .sendMessage({
             type: 'GEMINI_NAVIGATE_AND_RESUME',
             url: window.location.href.split(/[?#]/)[0],
-            order: heliumOrder,
+            order: fallbackOrder,
           })
           .then((r) => {
             if (!r || !r.ok) resendFailed();

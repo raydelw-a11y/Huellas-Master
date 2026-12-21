@@ -5445,14 +5445,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'GEMINI_HARDWARE_CONFIGURE_MODEL_AND_TOOLS' && sender?.tab?.id) {
     const geminiTabId = sender.tab.id;
     const rawTargetModel = String(message.targetModel || '').trim().toUpperCase();
+    const rawLevel = String(message.thinkingLevel || '').trim().toUpperCase();
     const wantQuickAnswers =
       rawTargetModel === 'QUICK_ANSWERS' ||
-      String(message.thinkingLevel || '').toUpperCase() === 'QUICK_ANSWERS' ||
+      rawLevel === 'QUICK_ANSWERS' ||
       Boolean(message.enableQuickAnswers);
+    const wantMedium = !wantQuickAnswers && rawLevel === 'MEDIUM';
     const wantHigh =
       !wantQuickAnswers &&
+      !wantMedium &&
       (rawTargetModel === 'CARBON_HIGH' ||
-        String(message.thinkingLevel || '').toUpperCase() === 'HIGH' ||
+        rawLevel === 'HIGH' ||
         (Boolean(message.enableHighModel) &&
           !Boolean(message.enableCarbonLow) &&
           !Boolean(message.enableArgonLow)));
@@ -5462,20 +5465,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const enableCreateVideo = Boolean(message.enableCreateVideo) && !enableCreateImage;
     const videoDuration = String(message.videoDuration || '10').replace(/[^0-9]/g, '') || '10';
     const aspectRatio = String(message.aspectRatio || '').trim();
-    const targetLevel = wantQuickAnswers ? 'QUICK_ANSWERS' : wantHigh ? 'HIGH' : 'LOW';
-    // Every order runs on Gemini's "Auto" model (user decision 2026-11-25): with 4 Carbon + Thinking level Low a
-    // long order sat for minutes without an answer, and Auto answered the same order in under a minute.
-    // Whatever model an order still asks for (older page, external asks), Auto is what gets selected.
-    // Exception (user decision 2026-11-25): the Stage 3 buttons "3 Opciones de Texto en Pantalla" and
-    // "Generar Prompt con Gemini" ask for the Neon model by name (targetModel 'NEON').
-    // Update (user decision 2026-11-25, later): EVERY order now runs on the Neon model, whatever it asks for
-    // (older pages, external asks, Deep Research, Create image).
+    const targetLevel = wantQuickAnswers ? 'QUICK_ANSWERS' : wantHigh ? 'HIGH' : wantMedium ? 'MEDIUM' : 'LOW';
+    // Every order now runs on Helium + Thinking level High (user decision 12/20/2026, Video 36 production test),
+    // with Neon only if explicitly forced via targetModel === 'NEON' (e.g. diagnostic probe).
     const wantNeon = true;
-    // Helium: the second option when Neon did not answer an order (user decision 12/18/2026: «con gemini ya no
-    // usaremos hydrogen, sino helium, neon sigue siendo el principal»; Hydrogen was the second option since
-    // 12/07/2026). Hydrogen is never chosen again: an order that still asks for it (an older server or page, an
-    // order saved before the extension was reloaded) runs on Helium.
-    const wantModelKey = rawTargetModel === 'HELIUM' || rawTargetModel === 'HYDROGEN' ? 'HELIUM' : 'NEON';
+    const wantModelKey = rawTargetModel === 'NEON' ? 'NEON' : 'HELIUM';
     const wantAuto = true;
 
     (async () => {
@@ -6341,7 +6335,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 }
 
                 if (op === 'CLICK_THINKING_OPTION_DOM') {
-                  const wantHighOpt = argVal === 'HIGH';
+                  const wantOpt = String(argVal || '').trim().toUpperCase();
+                  const wantHighOpt = wantOpt === 'HIGH';
+                  const wantMediumOpt = wantOpt === 'MEDIUM';
                   const allItems = Array.from(
                     document.querySelectorAll(
                       '.cdk-overlay-popover gem-menu-item, .cdk-overlay-popover [role="menuitemradio"], .cdk-overlay-container [role="menuitemradio"], .cdk-overlay-container [role="menuitem"]'
@@ -6356,6 +6352,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                           (/\bhigh\b/i.test(txt) && /extra\s+thorough/i.test(txt)) ||
                           (/^(?:[✓✔]\s*)?(?:high|alto)\b/i.test(txt) &&
                             !/thinking\s*level|nivel\s*de\s*pensamiento|low|medium|pro|flash|argon|carbon/i.test(txt))
+                        );
+                      })
+                    : wantMediumOpt
+                    ? allItems.find((el) => {
+                        const val = (el.getAttribute('value') || '').trim().toLowerCase();
+                        const txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+                        return (
+                          val === 'medium' ||
+                          (/\bmedium\b/i.test(txt) && /balanced\s+depth/i.test(txt)) ||
+                          (/^(?:[✓✔]\s*)?(?:medium|medio)\b/i.test(txt) &&
+                            !/thinking\s*level|nivel\s*de\s*pensamiento|low|high|pro|flash|argon|carbon/i.test(txt))
                         );
                       })
                     : allItems.find((el) => {
@@ -6884,12 +6891,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           thinkingVerified = autoOk;
           verifiedModelLabel = autoOk ? modelName : '';
 
-          // Thinking level: the model picker keeps its own "Thinking level" (Low / Medium / High) and the
-          // pill does not always show it, so it is read inside the menu. Orders run on Low (user decision
-          // 2026-11-24: "siempre Low, nunca High"); the level is set and then read again before answering.
+          // Thinking level: the model picker keeps its own "Thinking level" (Low / Medium / High) and resets to Low
+          // in every new tab, so it is always read, set to targetLevel (High by default since 12/20/2026; Medium on
+          // fallback), and re-read before answering.
           if (autoOk && !wantQuickAnswers) {
-            const wantLevelKey = targetLevel === 'HIGH' ? 'high' : 'low';
-            const wantLevelName = targetLevel === 'HIGH' ? 'High' : 'Low';
+            const wantLevelKey = targetLevel === 'HIGH' ? 'high' : targetLevel === 'MEDIUM' ? 'medium' : 'low';
+            const wantLevelName = targetLevel === 'HIGH' ? 'High' : targetLevel === 'MEDIUM' ? 'Medium' : 'Low';
             const currentLevelName = (st) =>
               st ? (st.low === true ? 'Low' : st.medium === true ? 'Medium' : st.high === true ? 'High' : '') : '';
             const hasLevelRows = (st) => Boolean(st && (st.low !== null || st.medium !== null || st.high !== null));
@@ -6962,7 +6969,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               }
               await runMainStep('EXPAND_THINKING_SUBMENU_DOM');
               await sleep(300);
-              await runMainStep('CLICK_THINKING_OPTION_DOM', targetLevel === 'HIGH' ? 'HIGH' : 'LOW');
+              await runMainStep('CLICK_THINKING_OPTION_DOM', targetLevel === 'HIGH' ? 'HIGH' : targetLevel === 'MEDIUM' ? 'MEDIUM' : 'LOW');
               await sleep(420);
               st = await readLevels();
               if (st && st[wantLevelKey] === true) {
@@ -9417,15 +9424,15 @@ async function runExternalGeminiAskOrder(task) {
     }
     await sleep(600);
 
-    const resolvedTargetModel = String(task.targetModel || 'QUICK_ANSWERS').trim().toUpperCase();
-    const isQuickTarget = resolvedTargetModel === 'QUICK_ANSWERS';
-    const isHighTarget = resolvedTargetModel === 'CARBON_HIGH';
-    // Every Gemini order runs on the Neon model (user decision 2026-11-25)
-    const expectedCanonicalModel = 'Neon';
+    const resolvedTargetModel = String(task.targetModel || 'HELIUM').trim().toUpperCase();
+    const isQuickTarget = false;
+    const isHighTarget = true;
+    // Every Gemini order now runs on Helium + Thinking level High (user decision 12/20/2026)
+    const expectedCanonicalModel = 'Helium';
     const isExpectedModeLabel = (rawLbl) => {
       const lbl = String(rawLbl || '');
       if (lbl !== undefined) {
-        return /\bneon\b/i.test(lbl) && !/\b(carbon|helium|hydrogen|argon)\b/i.test(lbl);
+        return /\bhelium\b/i.test(lbl) && !/\b(carbon|neon|hydrogen|argon)\b/i.test(lbl);
       }
       if (isQuickTarget) {
         return (
@@ -9449,13 +9456,9 @@ async function runExternalGeminiAskOrder(task) {
 
     const orderPayload = {
       target: 'GEMINI',
-      action: isQuickTarget
-        ? 'ASK_EXTERNAL_QUICK_ANSWERS'
-        : isHighTarget
-          ? 'ASK_EXTERNAL_CARBON_HIGH'
-          : 'ASK_EXTERNAL_CARBON_LOW',
-      targetModel: resolvedTargetModel,
-      thinkingLevel: isQuickTarget ? 'QUICK_ANSWERS' : isHighTarget ? 'HIGH' : 'LOW',
+      action: 'ASK_EXTERNAL_CARBON_HIGH',
+      targetModel: 'HELIUM',
+      thinkingLevel: 'HIGH',
       requestId: task.id,
       prompt: task.prompt,
     };

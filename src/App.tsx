@@ -347,7 +347,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '06:27 PM - 12/20/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '09:20 PM - 12/20/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -5323,11 +5323,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           logoDataUrl: data.dataUrl,
           stageNumber: CLIP_IDENTIFY_STAGE,
           taskType: 'CLIP_IDENTIFY',
-          enableHighModel: false,
-          enableArgonLow: true,
-          enableCarbonLow: true,
-          preferredModel: 'NEON', // every Gemini order runs on Neon (user decision 2026-11-25)
-          thinkingLevel: 'LOW',
+          enableHighModel: true,
+          enableArgonLow: false,
+          enableCarbonLow: false,
+          preferredModel: 'HELIUM', // every Gemini order runs on Helium + High (user decision 12/20/2026)
+          thinkingLevel: 'HIGH',
           enableDeepResearch: false,
           enableCreateImage: false,
           autoSubmit: true,
@@ -5438,11 +5438,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         logoDataUrl: data.dataUrl,
         stageNumber: ROUTE_LOCATE_STAGE,
         taskType: 'ROUTE_LOCATE',
-        enableHighModel: false,
-        enableArgonLow: true,
-        enableCarbonLow: true,
-        preferredModel: 'NEON', // every Gemini order runs on Neon (user decision 2026-11-25)
-        thinkingLevel: 'LOW',
+        enableHighModel: true,
+        enableArgonLow: false,
+        enableCarbonLow: false,
+        preferredModel: 'HELIUM', // every Gemini order runs on Helium + High (user decision 12/20/2026)
+        thinkingLevel: 'HIGH',
         enableDeepResearch: false,
         enableCreateImage: false,
         autoSubmit: true,
@@ -5557,11 +5557,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         prompt,
         stageNumber: GRAPHICS_DESIGN_STAGE,
         taskType: 'GRAPHICS_DESIGN',
-        enableHighModel: false,
-        enableArgonLow: true,
-        enableCarbonLow: true,
-        preferredModel: 'NEON', // every Gemini order runs on Neon (user decision 2026-11-25)
-        thinkingLevel: 'LOW',
+        enableHighModel: true,
+        enableArgonLow: false,
+        enableCarbonLow: false,
+        preferredModel: 'HELIUM', // every Gemini order runs on Helium + High (user decision 12/20/2026)
+        thinkingLevel: 'HIGH',
         enableDeepResearch: false,
         enableCreateImage: false,
         autoSubmit: true,
@@ -14680,11 +14680,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         option: effectiveOptionLabel,
         optionLabel: effectiveOptionLabel,
         aspectRatio: currentOrientation === 'VERTICAL_9X16' ? '9:16' : '16:9',
-        enableHighModel: false,
-        enableArgonLow: true,
-        enableCarbonLow: true,
-        preferredModel: 'NEON', // thumbnail images are created on Gemini's Neon model (user decision 2026-11-25)
-        thinkingLevel: 'LOW' as const,
+        enableHighModel: true,
+        enableArgonLow: false,
+        enableCarbonLow: false,
+        preferredModel: 'HELIUM', // every Gemini order runs on Helium + High (user decision 12/20/2026)
+        thinkingLevel: 'HIGH' as const,
         enableDeepResearch: false,
         videoName: '',
         deepResearchVideoName: '',
@@ -14865,11 +14865,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       aspectRatio: currentOrientation === 'VERTICAL_9X16' ? '9:16' : '16:9',
       stageNumber: 505,
       taskType: 'THUMBNAIL_IMAGE_GENERATION',
-      enableHighModel: false,
-      enableArgonLow: true,
-      enableCarbonLow: true,
-      preferredModel: 'NEON', // thumbnail images are created on Gemini's Neon model (user decision 2026-11-25)
-      thinkingLevel: 'LOW',
+      enableHighModel: true,
+      enableArgonLow: false,
+      enableCarbonLow: false,
+      preferredModel: 'HELIUM', // every Gemini order runs on Helium + High (user decision 12/20/2026)
+      thinkingLevel: 'HIGH',
       enableDeepResearch: false,
       enableCreateImage: true,
       mediaType: 'THUMBNAILS',
@@ -15900,11 +15900,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                 aspectRatio: retryOrientation === 'VERTICAL_9X16' ? '9:16' : '16:9',
                 stageNumber: 505,
                 taskType: 'THUMBNAIL_IMAGE_GENERATION',
-                enableHighModel: false,
-                enableArgonLow: true,
-                enableCarbonLow: true,
-                preferredModel: 'NEON', // thumbnail images are created on Gemini's Neon model (user decision 2026-11-25)
-                thinkingLevel: 'LOW',
+                enableHighModel: true,
+                enableArgonLow: false,
+                enableCarbonLow: false,
+                preferredModel: 'HELIUM', // every Gemini order runs on Helium + High (user decision 12/20/2026)
+                thinkingLevel: 'HIGH',
                 enableDeepResearch: false,
                 enableCreateImage: true,
                 mediaType: 'THUMBNAILS',
@@ -16330,7 +16330,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       updateActiveDoc({ primaryLanguageLocked: true });
     }
     // Every stage and every Gemini Web order runs on Gemini's Neon model (user decision 2026-11-25)
-    const geminiModelName = 'Neon';
+    const geminiModelName = 'Helium · High';
     const currentDoc = options?.overridePromptConfig
       ? {
           ...baseDoc,
@@ -16598,13 +16598,12 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           prompt: promptText,
           ...(stage8ExpectedClipCount > 0 ? { expectedClipCount: stage8ExpectedClipCount } : {}),
           taskType: isPart1Remote ? 'STAGE1_PART1_DEFINITION' : 'STAGE_GENERATION',
-          // Every stage runs with Thinking level Low (user decision 2026-11-24: High is no longer used anywhere)
-          enableHighModel: false,
-          enableArgonLow: true,
-          enableCarbonLow: true,
-          // Every stage runs on Gemini's Neon model (user decision 2026-11-25)
-          preferredModel: 'NEON',
-          thinkingLevel: 'LOW' as 'HIGH' | 'LOW',
+          // Every stage runs on Helium + Thinking level High (user decision 12/20/2026, Video 36 production test)
+          enableHighModel: true,
+          enableArgonLow: false,
+          enableCarbonLow: false,
+          preferredModel: 'HELIUM',
+          thinkingLevel: 'HIGH' as 'HIGH' | 'LOW',
           enableDeepResearch: remoteDeep,
           videoName: currentDoc.title || '',
           deepResearchVideoName: `${currentDoc.title || ''}_Deep Research`,
@@ -16631,20 +16630,20 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         setBridgeStatusType('WORKING');
         setBridgeStatusMsg(
           isPart1Remote
-            ? '📡 Enviando Paso 1 desde tu móvil a tu Mac (Gemini, modelo Neon)...'
+            ? '📡 Enviando Paso 1 desde tu móvil a tu Mac (Gemini, modelo Helium · High)...'
             : stageNum === STAGE1_PASO3_STAGE
-            ? '📡 Enviando Paso 3 (diseño narrativo) desde tu móvil a tu Mac (Gemini, modelo Neon)...'
+            ? '📡 Enviando Paso 3 (diseño narrativo) desde tu móvil a tu Mac (Gemini, modelo Helium · High)...'
             : stageNum === STAGE1_PASO4_STAGE
-            ? '📡 Enviando Paso 4 (comprobación del diseño) desde tu móvil a tu Mac (Gemini, modelo Neon)...'
+            ? '📡 Enviando Paso 4 (comprobación del diseño) desde tu móvil a tu Mac (Gemini, modelo Helium · High)...'
             : isDeepResearchRemote
-            ? '📡 Enviando Paso 2 desde tu móvil a tu Mac: Gemini en modelo Neon + Deep Research. El informe aparecerá aquí al terminar (10–20 min).'
+            ? '📡 Enviando Paso 2 desde tu móvil a tu Mac: Gemini en modelo Helium · High + Deep Research. El informe aparecerá aquí al terminar.'
             : stageNum === 5
             ? '📡 Enviando orden desde tu móvil a tu Mac: generando 3 disparadores neuropsicológicos y prompt de miniatura dentro del chat del documental...'
             : stageNum === 6
             ? '📡 Enviando orden desde tu móvil a tu Mac: generando prompts de @Referencias (@Personas y @Lugares — 6 Views) en Gemini Web...'
             : stageNum === 101
             ? '📡 Enviando orden desde tu móvil a tu Mac: generando 3 opciones cortas de texto en pantalla dentro del chat del documental...'
-            : '📡 Enviando orden de la etapa a tu Mac (Gemini, modelo Neon)...'
+            : '📡 Enviando orden de la etapa a tu Mac (Gemini, modelo Helium · High)...'
         );
         const nextDocsForRemote = documentaries.map((d) =>
           d.id === currentDoc.id ? freshCopyWith(d, remotePatch) : d
@@ -16669,7 +16668,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                 : stageNum === 5
                 ? `⏳ Tu Mac está redactando los 3 disparadores y el prompt en Gemini Web (modelo ${geminiModelName}). Se actualizará aquí automáticamente...`
                 : stageNum === 6
-                ? '⏳ Tu Mac está redactando los prompts de @Referencias (@Personas y @Lugares — 6 Views) en Gemini Web (modelo Neon). Aparecerán en esta caja automáticamente...'
+                ? '⏳ Tu Mac está redactando los prompts de @Referencias (@Personas y @Lugares — 6 Views) en Gemini Web (modelo Helium · High). Aparecerán en esta caja automáticamente...'
                 : stageNum === 101
                 ? `⏳ Tu Mac está generando las 3 opciones de texto en pantalla en Gemini Web (modelo ${geminiModelName})...`
                 : '⏳ Orden enviada a tu Mac. Ejecutando en Gemini Web y sincronizando resultado automáticamente...'
@@ -16758,8 +16757,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
 
     const isStage1Part1Low = stageNum === 10;
     const isResearchStage = stageNum === 1 || stageNum === 2 || stageNum === 3;
-    const useHighModel = false;
-    const useArgonLow = true;
+    const useHighModel = true;
+    const useArgonLow = false;
     const useDeepResearch = isStage1Part1Low
       ? false
       : options?.enableDeepResearch !== undefined
@@ -16780,23 +16779,23 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     try {
       sessionStorage.setItem(
         'huellas_ai_busy_until',
-        String(Date.now() + (useDeepResearch ? 70 : stageNum === 8 ? 25 : 10) * 60 * 1000)
+        String(Date.now() + (useDeepResearch ? 125 : stageNum === 8 ? 25 : 10) * 60 * 1000)
       );
     } catch {}
     setBridgeStatusType('WORKING');
     setBridgeStatusMsg(
       isStage1Part1Low
-        ? `⚡ Etapa 1 (Parte 1): Enviando a Gemini Web en modelo Neon (SIN Deep Research) para investigar video y determinar Definición Histórica y Calibración...`
+        ? `⚡ Etapa 1 (Parte 1): Enviando a Gemini Web en modelo Helium · High (SIN Deep Research) para investigar video y determinar Definición Histórica y Calibración...`
         : isResearchStage
-        ? `🔬 Etapa 1 (Parte 2): Enviando a Gemini Web en modelo Neon + Deep Research activo (con Auto-Iniciar Plan)...`
+        ? `🔬 Etapa 1 (Parte 2): Enviando a Gemini Web en modelo Helium · High + Deep Research activo (con Auto-Iniciar Plan)...`
         : stageNum === STAGE1_PASO3_STAGE
-        ? `🎬 Etapa 1 · Paso 3: enviando a Gemini Web (modelo Neon, sin Deep Research) el diseño narrativo sobre la investigación...`
+        ? `🎬 Etapa 1 · Paso 3: enviando a Gemini Web (modelo Helium · High, sin Deep Research) el diseño narrativo sobre la investigación...`
         : stageNum === STAGE1_PASO4_STAGE
-        ? `✅ Etapa 1 · Paso 4: enviando a Gemini Web (modelo Neon, sin Deep Research) la comprobación del diseño contra las fuentes...`
+        ? `✅ Etapa 1 · Paso 4: enviando a Gemini Web (modelo Helium · High, sin Deep Research) la comprobación del diseño contra las fuentes...`
         : stageNum === 8 && options?.stage8StartClip && options.stage8StartClip > 1
         ? `🔄 Continuando Etapa 6 desde el Clip ${options.stage8StartClip} hasta el ${stage8ExpectedClipCount || '?'} en Gemini Web (manteniendo el catálogo completo y tomas de apoyo pendientes)...`
         : stageNum === 8 && stage8ExpectedClipCount > 0
-        ? `⚡ Enviando Etapa 6 (${stage8ExpectedClipCount} clips posibles) a Gemini Web en modelo Neon (ventana extendida hasta 20 min con auto-continuación sin reinicios)...`
+        ? `⚡ Enviando Etapa 6 (${stage8ExpectedClipCount} clips posibles) a Gemini Web en modelo Helium · High (ventana extendida hasta 20 min con auto-continuación sin reinicios)...`
         : `⚡ Enviando prompt a Gemini Web en el modelo ${geminiModelName}...`
     );
     const targetVideoBaseName = String(currentCanonicalVideoName || currentDoc.title || '')
@@ -16815,13 +16814,12 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       ...(titleThumbs.length > 0 ? { attachPaths: titleThumbs.map((t) => t.path) } : {}),
       ...(stage8ExpectedClipCount > 0 ? { expectedClipCount: stage8ExpectedClipCount } : {}),
       taskType: isStage1Part1Low ? 'STAGE1_PART1_DEFINITION' : 'STAGE_GENERATION',
-      // Every stage runs with Thinking level Low (user decision 2026-11-24: High is no longer used anywhere,
-      // not for the image and clip prompts of Stage 8 nor for Etapa 1)
+      // Every stage runs on Helium + Thinking level High (user decision 12/20/2026, Video 36 production test)
       enableHighModel: useHighModel,
       enableArgonLow: useArgonLow,
-      enableCarbonLow: true,
-      preferredModel: 'NEON',
-      thinkingLevel: 'LOW',
+      enableCarbonLow: false,
+      preferredModel: 'HELIUM',
+      thinkingLevel: 'HIGH',
       enableDeepResearch: useDeepResearch,
       skipModelSwitch: Boolean(options?.skipModelSwitch),
       autoSubmit: true,
