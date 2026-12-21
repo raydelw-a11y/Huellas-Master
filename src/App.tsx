@@ -42,6 +42,7 @@ import {
 import PromptGenerator from './components/PromptGenerator';
 import {
   auditShotPlan,
+  auditStage6Prompts,
   extractRoutePlans,
   extractShotPlanTags,
   mergeShotPlanTags,
@@ -349,7 +350,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '8:42 AM - 12/21/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '9:16 AM - 12/21/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -7519,7 +7520,22 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           : `✅ Reparto de tomas: ${shotPlanAudit.supportCount} de ${shotPlanAudit.quota} tomas de apoyo, ${shotPlanAudit.archiveCount} imagen de archivo de época y ${shotPlanAudit.twoShotCount} clip${shotPlanAudit.twoShotCount === 1 ? '' : 's'} de dos tomas${
               shotPlanAudit.twoShotCount > 0 ? ` (${shotPlanAudit.twoShotClips.join(', ')})` : ''
             }.`;
-      setFlowStatusLog(shotPlanSummary);
+      const activeEngineModeForAudit =
+        activeDoc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER';
+      const fullStage6Audit = auditStage6Prompts(clipsForDoc, {
+        totalDocSec: clipsForDoc.length * standardClipSec,
+        rawText: stage8Text,
+        previousTags: mergedShotPlanTags,
+        classifyVideoClipHasPeople: (c) =>
+          resolveClipFlowVideoEngine(
+            c as DocumentaryClip,
+            activeEngineModeForAudit,
+            activeDoc.references || []
+          ) === 'OMNI_1_1_FLASH',
+      });
+      setFlowStatusLog(
+        fullStage6Audit.isComplete ? fullStage6Audit.summaryLine : shotPlanSummary
+      );
       updateActiveDoc({
         operationalHeader: cleanOpHeader,
         rawClipsText: rebuiltRaw,
@@ -7529,6 +7545,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           ...(activeDoc.promptConfig || {}),
           SHOT_PLAN_AUDIT: shotPlanSummary,
           SHOT_PLAN_TAGS_JSON: JSON.stringify(mergedShotPlanTags),
+          STAGE6_AUTO_AUDIT_SUMMARY: fullStage6Audit.summaryLine,
+          STAGE6_AUTO_AUDIT_AT: String(Date.now()),
           // Journeys the editor animates over the ROUTE_MAP support shots (the [Route: ...] tags are
           // dropped from the stored prompts, so they are kept here)
           ROUTE_MAP_PLAN: JSON.stringify(stage8RoutePlans),
@@ -7876,6 +7894,42 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       .filter(Boolean)
       .join('\n\n');
   }, [activeDoc?.clips, activeDoc?.promptConfig, activeDoc?.docGraphics, activeDoc?.deepResearchResult, activeDoc]);
+
+  // Auto-Auditoría viva de los prompts de Etapa 6 (clips totales, con/sin personas, B-Rolls, maqueta, archivo real y escenas redundantes)
+  const stage6AutoAudit = useMemo(() => {
+    if (activeStage !== 8 || !activeDoc) return null;
+    const clips = Array.isArray(activeDoc.clips) ? activeDoc.clips : [];
+    const hasAnyPrompt = clips.some(
+      (c) => Boolean((c.imagePrompt || '').trim() || (c.videoPrompt || '').trim())
+    );
+    if (!hasAnyPrompt) return null;
+    const { standardClipSec } = getStage1ClipDurations(activeDoc);
+    let storedTags: ShotPlanStoredTags | null = null;
+    try {
+      const rawTags = activeDoc.promptConfig?.SHOT_PLAN_TAGS_JSON;
+      if (typeof rawTags === 'string' && rawTags.trim()) {
+        storedTags = JSON.parse(rawTags) as ShotPlanStoredTags;
+      }
+    } catch {}
+    const engineMode = activeDoc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER';
+    const docRefs = activeDoc.references || [];
+    return auditStage6Prompts(clips, {
+      totalDocSec: clips.length * standardClipSec,
+      rawText: activeDoc.rawClipsText || '',
+      previousTags: storedTags,
+      classifyVideoClipHasPeople: (c) =>
+        resolveClipFlowVideoEngine(c as DocumentaryClip, engineMode, docRefs) === 'OMNI_1_1_FLASH',
+    });
+  }, [
+    activeStage,
+    activeDoc?.id,
+    activeDoc?.clips,
+    activeDoc?.rawClipsText,
+    activeDoc?.flowVideoEngine,
+    activeDoc?.references,
+    activeDoc?.promptConfig?.SHOT_PLAN_TAGS_JSON,
+    activeDoc?.clipDurationMode,
+  ]);
 
   // Automatically strip any unwanted Stage 12 closing chatter ("¡Metadata completada!...") and recover complete Stage 9 sections (YouTube, Facebook, Comentario Fijado, Tags) from the active Gemini tab
   useEffect(() => {
@@ -21483,6 +21537,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           )}
                         </div>
                       </div>
+
                       {(() => {
                         let storedJsonP1: string[] = [];
                         try {
@@ -23912,6 +23967,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         </div>
                       </div>
 
+
                       {(activeDoc.audioTracks || []).length === 0 ? (
                         <div className="text-center py-6 border border-dashed border-slate-800 rounded-xl text-xs text-slate-500 space-y-2">
                           <p>Aún no has generado audios para este documental.</p>
@@ -26097,14 +26153,17 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             const currentMode =
                               activeDoc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER';
                             const docRefsList = activeDoc.references || [];
-                            const omniCount = activeDoc.clips.filter(
+                            const brollCountTop = activeDoc.clips.filter((c) => isActiveStaticBroll(c)).length;
+                            const videoClipsTop = activeDoc.clips.filter((c) => !isActiveStaticBroll(c));
+                            const omniCount = videoClipsTop.filter(
                               (c) => resolveClipFlowVideoEngine(c, currentMode, docRefsList) === 'OMNI_1_1_FLASH'
                             ).length;
-                            const lowerCount = activeDoc.clips.length - omniCount;
+                            const lowerCount = videoClipsTop.length - omniCount;
                             return (
                               <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-slate-200">
                                 ⚡ <strong className="text-amber-300">{omniCount}</strong> con Personas (Omni Flash) • 🟢{' '}
-                                <strong className="text-emerald-300">{lowerCount}</strong> sin Personas (Lower Priority Gratis)
+                                <strong className="text-emerald-300">{lowerCount}</strong> sin Personas (Lower Priority Gratis) • 🖼️{' '}
+                                <strong className="text-sky-300">{brollCountTop}</strong> B-Roll
                               </span>
                             );
                           })()}
@@ -26350,6 +26409,336 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           )}
                         </div>
                       </div>
+
+                      {/* AUTO-AUDITORÍA AUTOMÁTICA DE PROMPTS DE ETAPA 6 */}
+                      {stage6AutoAudit && (() => {
+                        const a = stage6AutoAudit;
+                        const jumpToClip = (clipNum: number) => {
+                          setClipBatchFilter(0);
+                          setClipStatusFilter('ALL');
+                          setTimeout(() => {
+                            const el = document.getElementById(`prod-clip-card-${clipNum}`);
+                            el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                          }, 80);
+                        };
+                        const pendingOrErrorArchiveNums = [...a.realArchive.error, ...a.realArchive.pending];
+                        const hasIssues = a.warnings.length > 0;
+                        return (
+                          <div
+                            data-testid="stage6-auto-audit-panel"
+                            className={`rounded-xl p-3 border space-y-2.5 ${
+                              hasIssues
+                                ? 'bg-slate-950/95 border-amber-500/45'
+                                : 'bg-slate-950/95 border-emerald-500/45'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between flex-wrap gap-2">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span
+                                  className={`text-xs font-black ${
+                                    hasIssues ? 'text-amber-300' : 'text-emerald-300'
+                                  }`}
+                                >
+                                  {hasIssues ? '⚠️' : '✅'} Auto-Auditoría de Prompts (Etapa 6)
+                                </span>
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-slate-300">
+                                  {a.isComplete
+                                    ? `Completa · ${a.authoredClips}/${a.totalClips} clips`
+                                    : `En curso · ${a.authoredClips}/${a.totalClips} clips (faltan ${a.missingClips.length})`}
+                                </span>
+                                {a.twoShotCount > 0 && (
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-400/35 text-indigo-200">
+                                    🎞️ {a.twoShotCount} clips de 2 tomas
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                {pendingOrErrorArchiveNums.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const slots = (activeDoc.clips || [])
+                                        .filter(
+                                          (c) =>
+                                            pendingOrErrorArchiveNums.includes(c.clipNumber) &&
+                                            Array.isArray(c.archiveSearchTerms) &&
+                                            c.archiveSearchTerms.length > 0
+                                        )
+                                        .map((c) => ({
+                                          clipNumber: Number(c.clipNumber),
+                                          terms: c.archiveSearchTerms as string[],
+                                        }));
+                                      void requestArchiveAutoFill(activeDoc.id, slots.length ? slots : undefined, false);
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-[11px] cursor-pointer shadow"
+                                    title="Relanza en la Mac la búsqueda de imágenes de Archivo Real pendientes o con error"
+                                  >
+                                    🔄 Buscar/Reintentar Archivo Real ({pendingOrErrorArchiveNums.length})
+                                  </button>
+                                )}
+                                {a.emptyWithActorsClips.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const affected = new Set(a.emptyWithActorsClips);
+                                      const { clip1Sec: c1, standardClipSec: cStd } =
+                                        getStage1ClipDurations(activeDoc);
+                                      const engMode =
+                                        activeDoc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER';
+                                      const refsList = activeDoc.references || [];
+                                      const nextClips = (activeDoc.clips || []).map((c) => {
+                                        if (!affected.has(c.clipNumber)) return c;
+                                        const cleanedImg = (c.imagePrompt || '').replace(
+                                          /,?\s*portrayed\s+by\s+anonymous\s+mature\s+adult\s+historical\s+reenactment\s+actors\s+in\s+authentic\s+period\s+costume/gi,
+                                          ', with zero people present'
+                                        );
+                                        const updated: DocumentaryClip = { ...c, imagePrompt: cleanedImg };
+                                        const resolved = resolveClipFlowVideoEngine(
+                                          updated,
+                                          engMode,
+                                          refsList
+                                        );
+                                        const dur = c.clipNumber === 1 ? c1 : cStd;
+                                        return {
+                                          ...updated,
+                                          videoPrompt: updated.videoPrompt
+                                            ? applyClipFlowVideoEngineTag(
+                                                updated.videoPrompt,
+                                                resolved,
+                                                dur
+                                              )
+                                            : '',
+                                        };
+                                      });
+                                      const nextHeader = applyFlowVideoEngineToDirectiveText(
+                                        activeDoc.operationalHeader || DEFAULT_OPERATIONAL_HEADER,
+                                        engMode
+                                      );
+                                      const nextRaw = safeRebuildRawClipsText({
+                                        clips: nextClips,
+                                        previousRawText: activeDoc.rawClipsText || '',
+                                        operationalHeader: nextHeader,
+                                        engineMode: engMode,
+                                        clip1Sec: c1,
+                                        standardClipSec: cStd,
+                                        references: refsList,
+                                      });
+                                      updateActiveDoc({
+                                        clips: nextClips,
+                                        rawClipsText: nextRaw,
+                                      });
+                                      setFlowStatusLog(
+                                        `✅ Cláusula de actores eliminada en ${affected.size} escena(s) vacía(s) (Clips ${[...affected].slice(0, 8).join(', ')}${affected.size > 8 ? '…' : ''}).`
+                                      );
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] cursor-pointer shadow"
+                                    title="Quita la frase contradictoria de actores en escenas vacías y las reclasifica sin personas"
+                                  >
+                                    ✨ Limpiar actores en vacías ({a.emptyWithActorsClips.length})
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* 6 MÉTRICAS CLAVE DE AUTO-AUDITORÍA */}
+                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                              <div className="bg-slate-900/90 border border-slate-700/80 rounded-lg px-2.5 py-2">
+                                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">
+                                  🎬 Clips Totales
+                                </div>
+                                <div className="text-sm font-black text-white mt-0.5">
+                                  {a.authoredClips}
+                                  <span className="text-slate-400 font-bold text-xs">/{a.totalClips}</span>
+                                </div>
+                                <div className="text-[10px] text-slate-400">
+                                  {a.videoClipsCount} video · {a.brollCount} B-Roll
+                                </div>
+                              </div>
+
+                              <div className="bg-slate-900/90 border border-amber-500/35 rounded-lg px-2.5 py-2">
+                                <div className="text-[10px] font-bold text-amber-300 uppercase tracking-wide">
+                                  ⚡ Con Personas
+                                </div>
+                                <div className="text-sm font-black text-amber-200 mt-0.5">
+                                  {a.withPeopleCount}
+                                </div>
+                                <div className="text-[10px] text-slate-400">Omni 1.2 Flash</div>
+                              </div>
+
+                              <div className="bg-slate-900/90 border border-emerald-500/35 rounded-lg px-2.5 py-2">
+                                <div className="text-[10px] font-bold text-emerald-300 uppercase tracking-wide">
+                                  🟢 Sin Personas
+                                </div>
+                                <div className="text-sm font-black text-emerald-200 mt-0.5">
+                                  {a.withoutPeopleVideoCount}{' '}
+                                  <span className="text-[10px] font-bold text-slate-400">
+                                    ({a.totalWithoutPeopleCount} c/B-Roll)
+                                  </span>
+                                </div>
+                                <div className="text-[10px] text-slate-400">Lower Priority Gratis</div>
+                              </div>
+
+                              <div className="bg-slate-900/90 border border-sky-500/35 rounded-lg px-2.5 py-2">
+                                <div className="text-[10px] font-bold text-sky-300 uppercase tracking-wide">
+                                  🖼️ B-Rolls
+                                </div>
+                                <div className="text-sm font-black text-sky-200 mt-0.5">
+                                  {a.brollCount}
+                                </div>
+                                <div className="text-[10px] text-slate-400">
+                                  {a.brollAiCount} IA · {a.brollArchiveActiveCount} archivo
+                                </div>
+                              </div>
+
+                              <div
+                                className={`bg-slate-900/90 rounded-lg px-2.5 py-2 border ${
+                                  a.hasScaleModel ? 'border-emerald-500/40' : 'border-rose-500/50'
+                                }`}
+                              >
+                                <div className="text-[10px] font-bold text-slate-300 uppercase tracking-wide">
+                                  🏗️ Maqueta
+                                </div>
+                                <div className="text-sm font-black mt-0.5 flex items-center gap-1 flex-wrap">
+                                  {a.hasScaleModel ? (
+                                    <>
+                                      <span className="text-emerald-300">✅</span>
+                                      {a.scaleModelClips.map((cn) => (
+                                        <button
+                                          key={cn}
+                                          type="button"
+                                          onClick={() => jumpToClip(cn)}
+                                          className="text-xs font-black text-emerald-200 underline hover:text-white cursor-pointer"
+                                          title={`Ir al Clip ${cn} (Maqueta)`}
+                                        >
+                                          #{cn}
+                                        </button>
+                                      ))}
+                                    </>
+                                  ) : (
+                                    <span className="text-rose-300">❌ Falta</span>
+                                  )}
+                                </div>
+                                <div className="text-[10px] text-slate-400">
+                                  Apoyo: {a.supportShots.length}/{a.supportQuota || a.supportShots.length}
+                                  {a.epochArchiveShots.length > 0
+                                    ? ` · Época #${a.epochArchiveShots.map((e) => e.num).join(',')}`
+                                    : ''}
+                                </div>
+                              </div>
+
+                              <div
+                                className={`bg-slate-900/90 rounded-lg px-2.5 py-2 border ${
+                                  a.realArchive.error.length > 0 || a.realArchive.pending.length > 0
+                                    ? 'border-amber-500/50'
+                                    : 'border-violet-500/35'
+                                }`}
+                              >
+                                <div className="text-[10px] font-bold text-violet-300 uppercase tracking-wide">
+                                  🏛️ Archivo Real
+                                </div>
+                                <div className="text-sm font-black text-violet-200 mt-0.5">
+                                  {a.realArchive.found.length}
+                                  <span className="text-slate-400 font-bold text-xs">
+                                    /{a.realArchive.total}
+                                  </span>
+                                </div>
+                                <div className="text-[10px] text-slate-400">
+                                  {a.realArchive.total === 0
+                                    ? 'Sin huecos'
+                                    : `✅${a.realArchive.found.length} ⏳${a.realArchive.pending.length} ❌${a.realArchive.error.length} ⚪${a.realArchive.none.length}`}
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* REPETICIÓN DE ESCENAS REDUNDANTES + ALERTAS DE CALIDAD */}
+                            <div className="flex flex-col gap-1.5 text-[11px]">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span
+                                  className={`font-black ${
+                                    a.redundantPairs.length === 0 ? 'text-emerald-300' : 'text-amber-300'
+                                  }`}
+                                >
+                                  {a.redundantPairs.length === 0
+                                    ? '🔁 Escenas redundantes: ✅ Ninguna detectada'
+                                    : `🔁 Escenas redundantes (${a.redundantPairs.length} par${a.redundantPairs.length === 1 ? '' : 'es'} · ${a.nearRedundantCount} cerc. / ${a.globalRedundantCount} glob.):`}
+                                </span>
+                                {a.redundantPairs.slice(0, 8).map((p) => (
+                                  <button
+                                    key={`${p.clipA}-${p.clipB}`}
+                                    type="button"
+                                    onClick={() => jumpToClip(p.clipA)}
+                                    title={`Clip ${p.clipA}: ${p.previewA}\n---\nClip ${p.clipB}: ${p.previewB}`}
+                                    className={`px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold cursor-pointer ${
+                                      p.kind === 'near'
+                                        ? 'bg-amber-500/20 border-amber-400/50 text-amber-200 hover:bg-amber-500/35'
+                                        : 'bg-slate-900 border-slate-600 text-slate-200 hover:bg-slate-800'
+                                    }`}
+                                  >
+                                    #{p.clipA}↔#{p.clipB} ({Math.round(p.similarity * 100)}%)
+                                  </button>
+                                ))}
+                              </div>
+
+                              {(a.emptyWithActorsClips.length > 0 || a.policyRiskClips.length > 0 || pendingOrErrorArchiveNums.length > 0) && (
+                                <div className="flex items-center gap-2 flex-wrap pt-1 border-t border-slate-800/80 text-[10px]">
+                                  {pendingOrErrorArchiveNums.length > 0 && (
+                                    <span className="text-amber-200 font-semibold">
+                                      🏛️ Archivo sin completar en clips:{' '}
+                                      {pendingOrErrorArchiveNums.map((cn, idx) => (
+                                        <React.Fragment key={cn}>
+                                          {idx > 0 ? ', ' : ''}
+                                          <button
+                                            type="button"
+                                            onClick={() => jumpToClip(cn)}
+                                            className="underline font-black hover:text-white cursor-pointer"
+                                          >
+                                            #{cn}
+                                          </button>
+                                        </React.Fragment>
+                                      ))}
+                                    </span>
+                                  )}
+                                  {a.emptyWithActorsClips.length > 0 && (
+                                    <span className="text-amber-300 font-semibold">
+                                      🎭 {a.emptyWithActorsClips.length} escena(s) vacía(s) con frase de actores (ej.{' '}
+                                      {a.emptyWithActorsClips.slice(0, 5).map((cn, idx) => (
+                                        <React.Fragment key={cn}>
+                                          {idx > 0 ? ', ' : ''}
+                                          <button
+                                            type="button"
+                                            onClick={() => jumpToClip(cn)}
+                                            className="underline font-black hover:text-white cursor-pointer"
+                                          >
+                                            #{cn}
+                                          </button>
+                                        </React.Fragment>
+                                      ))}
+                                      {a.emptyWithActorsClips.length > 5 ? '…' : ''})
+                                    </span>
+                                  )}
+                                  {a.policyRiskClips.length > 0 && (
+                                    <span className="text-rose-300 font-semibold">
+                                      🛡️ Palabra sensible Flow:{' '}
+                                      {a.policyRiskClips.slice(0, 5).map((r, idx) => (
+                                        <React.Fragment key={r.num}>
+                                          {idx > 0 ? ', ' : ''}
+                                          <button
+                                            type="button"
+                                            onClick={() => jumpToClip(r.num)}
+                                            className="underline font-black hover:text-white cursor-pointer"
+                                          >
+                                            #{r.num} ({r.terms.join('/')})
+                                          </button>
+                                        </React.Fragment>
+                                      ))}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })()}
 
                       {lastClearedStage8Backup &&
                         lastClearedStage8Backup.docId === activeDoc.id &&

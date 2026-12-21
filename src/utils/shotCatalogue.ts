@@ -524,3 +524,432 @@ export function extractRoutePlans(rawText: string): RouteMapPlan[] {
   }
   return out.sort((a, b) => a.clipNumber - b.clipNumber);
 }
+
+// ============================================================================
+// AUTO-AUDITORÍA COMPLETA DE PROMPTS DE ETAPA 6 (Al llegar todos los prompts)
+// Cuenta clips, con/sin personas, B-Rolls, Maqueta (SCALE_MODEL), imágenes de
+// Archivo Real y detecta repetición de escenas redundantes + contradicciones.
+// ============================================================================
+
+export interface RedundantScenePair {
+  clipA: number;
+  clipB: number;
+  distance: number;
+  similarity: number;
+  kind: 'near' | 'global';
+  previewA: string;
+  previewB: string;
+}
+
+export interface Stage6AutoAuditClipLike extends ShotPlanClipLike {
+  timeRange?: string;
+  brollOrigin?: 'ai' | 'archive' | string;
+  archiveStatus?: 'pending' | 'found' | 'none' | 'error' | 'rejected' | string;
+  archiveSearchTerms?: string[];
+  archiveImage?: { title?: string; sourceUrl?: string; imageUrl?: string } | null;
+}
+
+export interface Stage6AutoAuditReport {
+  totalClips: number;
+  authoredClips: number;
+  missingClips: number[];
+  isComplete: boolean;
+  videoClipsCount: number;
+  withPeopleCount: number;
+  withoutPeopleVideoCount: number;
+  brollCount: number;
+  brollAiCount: number;
+  brollArchiveActiveCount: number;
+  totalWithoutPeopleCount: number;
+  hasScaleModel: boolean;
+  scaleModelClips: number[];
+  supportShots: Array<{ num: number; type: string; era: number | null }>;
+  supportQuota: number;
+  epochArchiveShots: Array<{ num: number; key: string; era: number | null }>;
+  twoShotCount: number;
+  twoShotClips: number[];
+  realArchive: {
+    total: number;
+    found: number[];
+    pending: number[];
+    error: number[];
+    none: number[];
+    rejected: number[];
+  };
+  redundantPairs: RedundantScenePair[];
+  nearRedundantCount: number;
+  globalRedundantCount: number;
+  emptyWithActorsClips: number[];
+  policyRiskClips: Array<{ num: number; terms: string[] }>;
+  warnings: string[];
+  summaryLine: string;
+}
+
+const REDUNDANCY_STOPWORDS = new Set([
+  'the', 'and', 'for', 'with', 'from', 'into', 'onto', 'over', 'under', 'across', 'along', 'beside',
+  'behind', 'inside', 'outside', 'near', 'through', 'around', 'beneath', 'above', 'below', 'between',
+  'toward', 'towards', 'against', 'upon', 'showing', 'depicting', 'displaying', 'holding', 'resting',
+  'standing', 'seated', 'sitting', 'looking', 'viewed', 'seen', 'create', 'image', 'horizontal',
+  'aspect', 'ratio', 'generate', 'video', 'seconds', 'shot', 'wide', 'angle', 'lens', 'macro', 'deep',
+  'focus', 'soft', 'warm', 'pale', 'dim', 'bright', 'dark', 'light', 'lighting', 'daylight', 'sunlight',
+  'moonlight', 'candlelight', 'steady', 'natural', 'cinematic', 'documentary', 'realism', 'safe',
+  'framing', 'composition', 'resolution', 'sharp', 'modern', 'objects', 'cgi', 'look', 'text', 'spoken',
+  'voice', 'human', 'speech', 'music', 'fix', 'name', 'people', 'present', 'zero', 'figures', 'empty',
+  'completely', 'still', 'archival', 'plate', 'structured', 'broll', 'only', 'not', 'clip', 'portrayed',
+  'anonymous', 'mature', 'adult', 'historical', 'reenactment', 'actors', 'authentic', 'period', 'costume',
+  'attire', 'figure', 'clean', 'uncluttered', 'rigid', 'architectural', 'perspective', 'stationary',
+  'props', 'clear', 'anatomical', 'separation', 'subjects', 'live', 'readable', 'strictly', 'two', 'one',
+  'three', 'four', 'five', 'small', 'large', 'old', 'aged', 'weathered', 'worn', 'faded', 'quiet', 'calm',
+  'heavy', 'thick', 'flat', 'open', 'closed', 'wooden', 'wood', 'stone', 'oak', 'linen', 'brass', 'iron',
+  'leather', 'paper', 'parchment', 'cream', 'brown', 'black', 'white', 'grey', 'gray', 'blue', 'green',
+  'red', 'crimson', 'golden', 'silver', 'table', 'desk', 'room', 'floor', 'wall', 'walls', 'water', 'sea',
+  'sky', 'air', 'sunlit', 'candlelit', 'moonlit',
+]);
+
+const STAGE6_POLICY_RISK_RE =
+  /\b(gallows|noose|hanging\s+(?:man|woman|body|corpse|prisoner|pirate)|bloody|bleeding|gore|corpse|dead\s+bod(?:y|ies)|decapitat(?:ed|ion)|slaughter|massacre|nude|naked|stabbed|shot\s+dead)\b/gi;
+
+const STAGE6_EMPTY_SCENE_RE =
+  /\b(zero\s+(?:live\s+|visible\s+(?:close-up\s+)?)?people|no\s+people\s+present|no\s+human\s+figures|strictly\s+empty\s+(?:environment|archival\s+documentary\s+plate)|empty\s+(?:diorama|room|shore|hall|desk|cell|wharf|street|courtroom|court|harbor|harbour|coast|coastline|deck|decks|pier|warehouse|study|vestry|stage))\b/i;
+
+function stripPromptBoilerplateForRedundancy(raw: string): string {
+  return String(raw || '')
+    .replace(/^(?:Image|Imagen)\s+\d+\s*:\s*/i, '')
+    .replace(/^Create\s+an\s+image\s+in\s+(?:16-9\s+horizontal|9-16\s+vertical)\s+aspect\s+ratio\s*/i, '')
+    .replace(/structured\s+as\s+a\s+completely\s+still\s+archival\s+documentary\s+B-roll\s+plate\s*/i, '')
+    .replace(/,?\s*portrayed\s+by\s+anonymous\s+mature\s+adult[\s\S]*$/i, '')
+    .replace(/,?\s*with\s+(?:no|zero)\s+people\s+present[\s\S]*$/i, '')
+    .replace(/,?\s*cinematic\s+documentary\s+realism[\s\S]*$/i, '')
+    .replace(/\[IMAGE\s+ONLY[^\]]*\]/gi, '')
+    .replace(/fix\s+the\s+name\s+to\s+\S+/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Detects visually redundant scenes across Stage 6 prompts using IDF-weighted cosine similarity
+ * on visual content tokens (after stripping Flow boilerplate):
+ * - `near` (distance <= 3 clips): threshold >= 0.50 (adjacent/nearby repetitions notice immediately in editing)
+ * - `global` (distance > 3 clips): threshold >= 0.68 (near-identical setups repeated elsewhere in the doc)
+ */
+export function detectRedundantPromptScenes(
+  clips: Array<{ clipNumber: number; imagePrompt?: string }>,
+  opts?: { nearThreshold?: number; globalThreshold?: number; nearDistance?: number; maxPairs?: number }
+): RedundantScenePair[] {
+  const nearThreshold = opts?.nearThreshold ?? 0.50;
+  const globalThreshold = opts?.globalThreshold ?? 0.68;
+  const nearDistance = opts?.nearDistance ?? 3;
+  const maxPairs = opts?.maxPairs ?? 20;
+
+  const docs = [...clips]
+    .filter((c) => Number.isFinite(c?.clipNumber) && (c.imagePrompt || '').trim().length >= 25)
+    .sort((a, b) => a.clipNumber - b.clipNumber)
+    .map((c) => {
+      const clean = stripPromptBoilerplateForRedundancy(c.imagePrompt || '');
+      const tokens = clean
+        .toLowerCase()
+        .replace(/[^a-z0-9áéíóúñü\s]/g, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length >= 3 && !REDUNDANCY_STOPWORDS.has(w) && !/^\d+$/.test(w));
+      return { n: c.clipNumber, clean, set: new Set(tokens) };
+    })
+    .filter((d) => d.set.size >= 4);
+
+  if (docs.length < 2) return [];
+
+  const df = new Map<string, number>();
+  for (const d of docs) {
+    for (const w of d.set) df.set(w, (df.get(w) || 0) + 1);
+  }
+  const N = docs.length;
+  const idfSq = new Map<string, number>();
+  for (const [w, count] of df.entries()) {
+    const val = Math.log((N + 1) / (count + 1)) + 1;
+    idfSq.set(w, val * val);
+  }
+
+  const norms = docs.map((d) => {
+    let sum = 0;
+    for (const w of d.set) sum += idfSq.get(w) || 1;
+    return Math.sqrt(sum);
+  });
+
+  const pairs: RedundantScenePair[] = [];
+  for (let i = 0; i < docs.length; i++) {
+    const a = docs[i];
+    const normA = norms[i];
+    if (!normA) continue;
+    for (let j = i + 1; j < docs.length; j++) {
+      const b = docs[j];
+      const normB = norms[j];
+      if (!normB) continue;
+      const distance = b.n - a.n;
+      let inter = 0;
+      for (const w of a.set) {
+        if (b.set.has(w)) inter += idfSq.get(w) || 1;
+      }
+      if (!inter) continue;
+      const similarity = inter / (normA * normB);
+      if (distance <= nearDistance && similarity >= nearThreshold) {
+        pairs.push({
+          clipA: a.n,
+          clipB: b.n,
+          distance,
+          similarity: Number(similarity.toFixed(2)),
+          kind: 'near',
+          previewA: a.clean.slice(0, 110),
+          previewB: b.clean.slice(0, 110),
+        });
+      } else if (distance > nearDistance && similarity >= globalThreshold) {
+        pairs.push({
+          clipA: a.n,
+          clipB: b.n,
+          distance,
+          similarity: Number(similarity.toFixed(2)),
+          kind: 'global',
+          previewA: a.clean.slice(0, 110),
+          previewB: b.clean.slice(0, 110),
+        });
+      }
+    }
+  }
+
+  return pairs
+    .sort((x, y) => {
+      if (x.kind !== y.kind) return x.kind === 'near' ? -1 : 1;
+      return y.similarity - x.similarity;
+    })
+    .slice(0, maxPairs);
+}
+
+/**
+ * Full automatic self-audit for Stage 6 prompts (runs automatically when all prompts arrive
+ * and live in the Stage 6 UI). Reports total clips, people vs no-people split, B-Rolls,
+ * scale model (maqueta), real archive images status, redundant scenes, and prompt contradictions.
+ */
+export function auditStage6Prompts(
+  clips: Stage6AutoAuditClipLike[],
+  opts: {
+    totalDocSec: number;
+    rawText?: string;
+    previousTags?: ShotPlanStoredTags | null;
+    classifyVideoClipHasPeople?: (clip: Stage6AutoAuditClipLike) => boolean;
+  }
+): Stage6AutoAuditReport {
+  const sorted = [...(Array.isArray(clips) ? clips : [])].sort((a, b) => a.clipNumber - b.clipNumber);
+  const baseAudit = auditShotPlan(sorted, {
+    totalDocSec: opts.totalDocSec,
+    rawText: opts.rawText,
+    previousTags: opts.previousTags,
+  });
+
+  const authored = sorted.filter((c) => Boolean((c.imagePrompt || '').trim() || (c.videoPrompt || '').trim()));
+  const missingClips = sorted
+    .filter((c) => !((c.imagePrompt || '').trim() || (c.videoPrompt || '').trim()))
+    .map((c) => c.clipNumber);
+  const isComplete = sorted.length > 0 && missingClips.length === 0;
+
+  let videoClipsCount = 0;
+  let withPeopleCount = 0;
+  let withoutPeopleVideoCount = 0;
+  let brollCount = 0;
+  let brollArchiveActiveCount = 0;
+
+  const defaultHasPeople = (c: Stage6AutoAuditClipLike) => {
+    const txt = `${c.imagePrompt || ''} ${c.videoPrompt || ''}`;
+    if (STAGE6_EMPTY_SCENE_RE.test(txt) && !/\b(standing|seated|walking|kneeling|speaking|captives|sailors|soldiers|crowd)\b/i.test(txt)) {
+      return false;
+    }
+    return /\b(portrayed\s+by\s+anonymous|man|woman|people|person|captain|sailor|soldier|crew\s+member|crowd|actors?)\b/i.test(txt);
+  };
+  const checkPeople = opts.classifyVideoClipHasPeople || defaultHasPeople;
+
+  for (const c of authored) {
+    const isBroll = Boolean(
+      c.isStaticBroll ||
+        /\[IMAGE\s+ONLY\s*[—–-]?\s*DO\s+NOT\s+GENERATE\s+VIDEO\s+CLIP\]/i.test(c.imagePrompt || '') ||
+        (!(c.videoPrompt || '').trim() && Boolean((c.imagePrompt || '').trim()))
+    );
+    if (isBroll) {
+      brollCount++;
+      if (c.brollOrigin === 'archive' && c.archiveStatus === 'found') brollArchiveActiveCount++;
+    } else {
+      videoClipsCount++;
+      if (checkPeople(c)) withPeopleCount++;
+      else withoutPeopleVideoCount++;
+    }
+  }
+  const brollAiCount = Math.max(0, brollCount - brollArchiveActiveCount);
+  const totalWithoutPeopleCount = withoutPeopleVideoCount + brollCount;
+
+  // Support shots & Maqueta (SCALE_MODEL) exact clip numbers
+  const rawByScene = extractShotPlanTextByScene(opts.rawText || '');
+  const prevSupportByNum = new Map<number, ShotPlanSupportTag>(
+    (opts.previousTags?.support || []).map((s) => [s.num, s])
+  );
+  const prevArchiveByNum = new Map<number, ShotPlanArchiveTag>(
+    (opts.previousTags?.archive || []).map((a) => [a.num, a])
+  );
+  const eraOf = (txt: string): number | null => {
+    const m = txt.match(/\[Era:\s*(-?\d{1,5})\s*\]/i);
+    return m ? Number(m[1]) : null;
+  };
+  const supportShots: Array<{ num: number; type: string; era: number | null }> = [];
+  const epochArchiveShots: Array<{ num: number; key: string; era: number | null }> = [];
+  const scaleModelSet = new Set<number>();
+
+  for (const c of sorted) {
+    const txt = `${rawByScene.get(c.clipNumber) || ''} ${c.imagePrompt || ''} ${c.videoPrompt || ''}`;
+    const sm = txt.match(/\[Support:\s*([A-Z_]+)\s*\]/i);
+    if (sm) {
+      const t = sm[1].toUpperCase();
+      supportShots.push({ num: c.clipNumber, type: t, era: eraOf(txt) });
+      if (t === 'SCALE_MODEL') scaleModelSet.add(c.clipNumber);
+    } else if (prevSupportByNum.has(c.clipNumber)) {
+      const prev = prevSupportByNum.get(c.clipNumber)!;
+      supportShots.push({ num: prev.num, type: prev.type.toUpperCase(), era: prev.era });
+      if (prev.type.toUpperCase() === 'SCALE_MODEL') scaleModelSet.add(c.clipNumber);
+    }
+    if (/\bscale\s+model\b|\bdiorama\b/i.test(`${c.imagePrompt || ''} ${c.videoPrompt || ''}`)) {
+      scaleModelSet.add(c.clipNumber);
+    }
+    const am = txt.match(/\[Archive:\s*([A-Z_]+)\s*\]/i);
+    if (am) {
+      epochArchiveShots.push({ num: c.clipNumber, key: am[1].toUpperCase(), era: eraOf(txt) });
+    } else if (prevArchiveByNum.has(c.clipNumber)) {
+      const prev = prevArchiveByNum.get(c.clipNumber)!;
+      epochArchiveShots.push({ num: prev.num, key: prev.key.toUpperCase(), era: prev.era });
+    }
+  }
+  const scaleModelClips = [...scaleModelSet].sort((a, b) => a - b);
+  const hasScaleModel = scaleModelClips.length > 0;
+
+  // Real Archive images breakdown
+  const realArchive = {
+    total: 0,
+    found: [] as number[],
+    pending: [] as number[],
+    error: [] as number[],
+    none: [] as number[],
+    rejected: [] as number[],
+  };
+  for (const c of sorted) {
+    const isSlot = Boolean(
+      c.archiveStatus ||
+        c.brollOrigin === 'archive' ||
+        c.archiveImage ||
+        (Array.isArray(c.archiveSearchTerms) && c.archiveSearchTerms.length > 0)
+    );
+    if (!isSlot) continue;
+    realArchive.total++;
+    const st = String(c.archiveStatus || (c.brollOrigin === 'archive' ? 'found' : 'pending'));
+    if (st === 'found') realArchive.found.push(c.clipNumber);
+    else if (st === 'pending') realArchive.pending.push(c.clipNumber);
+    else if (st === 'error') realArchive.error.push(c.clipNumber);
+    else if (st === 'none') realArchive.none.push(c.clipNumber);
+    else if (st === 'rejected') realArchive.rejected.push(c.clipNumber);
+    else realArchive.pending.push(c.clipNumber);
+  }
+
+  // Redundant scenes check
+  const redundantPairs = detectRedundantPromptScenes(authored);
+  const nearRedundantCount = redundantPairs.filter((p) => p.kind === 'near').length;
+  const globalRedundantCount = redundantPairs.filter((p) => p.kind === 'global').length;
+
+  // Prompt contradictions & Flow safety terms
+  const emptyWithActorsClips: number[] = [];
+  const policyRiskClips: Array<{ num: number; terms: string[] }> = [];
+  for (const c of authored) {
+    const ip = c.imagePrompt || '';
+    const vp = c.videoPrompt || '';
+    if (/portrayed\s+by\s+anonymous\s+mature\s+adult/i.test(ip) && STAGE6_EMPTY_SCENE_RE.test(`${ip} ${vp}`)) {
+      emptyWithActorsClips.push(c.clipNumber);
+    }
+    const pm = `${ip} ${vp}`.match(STAGE6_POLICY_RISK_RE);
+    if (pm && pm.length > 0) {
+      policyRiskClips.push({
+        num: c.clipNumber,
+        terms: [...new Set(pm.map((x) => x.toLowerCase()))],
+      });
+    }
+  }
+
+  const warnings: string[] = [...baseAudit.warnings];
+  if (missingClips.length > 0) {
+    warnings.push(
+      `Faltan ${missingClips.length} clip${missingClips.length === 1 ? '' : 's'} por generar (${missingClips
+        .slice(0, 8)
+        .join(', ')}${missingClips.length > 8 ? '…' : ''}).`
+    );
+  }
+  if (realArchive.error.length > 0) {
+    warnings.push(
+      `Archivo real: ${realArchive.error.length} búsqueda${realArchive.error.length === 1 ? '' : 's'} falló (clips ${realArchive.error.join(', ')}).`
+    );
+  }
+  if (realArchive.pending.length > 0) {
+    warnings.push(
+      `Archivo real: ${realArchive.pending.length} búsqueda${realArchive.pending.length === 1 ? '' : 's'} pendiente${realArchive.pending.length === 1 ? '' : 's'} (clips ${realArchive.pending.join(', ')}).`
+    );
+  }
+  if (redundantPairs.length > 0) {
+    const topStr = redundantPairs
+      .slice(0, 4)
+      .map((p) => `${p.clipA}↔${p.clipB} (${Math.round(p.similarity * 100)}%)`)
+      .join(', ');
+    warnings.push(
+      `Escenas redundantes: ${redundantPairs.length} par${redundantPairs.length === 1 ? '' : 'es'} muy similar${redundantPairs.length === 1 ? '' : 'es'} (${topStr}${redundantPairs.length > 4 ? '…' : ''}).`
+    );
+  }
+  if (emptyWithActorsClips.length > 0) {
+    warnings.push(
+      `Contradicción de actores en ${emptyWithActorsClips.length} escena${emptyWithActorsClips.length === 1 ? '' : 's'} vacía${emptyWithActorsClips.length === 1 ? '' : 's'} (clips ${emptyWithActorsClips.slice(0, 6).join(', ')}${emptyWithActorsClips.length > 6 ? '…' : ''}).`
+    );
+  }
+  if (policyRiskClips.length > 0) {
+    warnings.push(
+      `Palabras sensibles en Flow: ${policyRiskClips
+        .slice(0, 5)
+        .map((r) => `Clip ${r.num} (${r.terms.join('/')})`)
+        .join(', ')}.`
+    );
+  }
+
+  const maquetaLabel = hasScaleModel ? `Maqueta ✅ (Clip ${scaleModelClips.join(', ')})` : 'Maqueta ❌';
+  const archiveLabel =
+    realArchive.total > 0
+      ? `Archivo ${realArchive.found.length}/${realArchive.total} (⏳${realArchive.pending.length} ❌${realArchive.error.length})`
+      : 'Archivo 0';
+  const redLabel =
+    redundantPairs.length === 0 ? '0 redundantes ✅' : `${redundantPairs.length} redundante${redundantPairs.length === 1 ? '' : 's'} ⚠️`;
+  const summaryLine = `${warnings.length > 0 ? '⚠️' : '✅'} Auditoría Etapa 6: ${authored.length}/${sorted.length} clips (⚡${withPeopleCount} personas · 🟢${withoutPeopleVideoCount} sin personas · 🖼️${brollCount} B-Roll) · ${maquetaLabel} · ${archiveLabel} · ${redLabel}`;
+
+  return {
+    totalClips: sorted.length,
+    authoredClips: authored.length,
+    missingClips,
+    isComplete,
+    videoClipsCount,
+    withPeopleCount,
+    withoutPeopleVideoCount,
+    brollCount,
+    brollAiCount,
+    brollArchiveActiveCount,
+    totalWithoutPeopleCount,
+    hasScaleModel,
+    scaleModelClips,
+    supportShots,
+    supportQuota: baseAudit.quota,
+    epochArchiveShots,
+    twoShotCount: baseAudit.twoShotCount,
+    twoShotClips: baseAudit.twoShotClips,
+    realArchive,
+    redundantPairs,
+    nearRedundantCount,
+    globalRedundantCount,
+    emptyWithActorsClips,
+    policyRiskClips,
+    warnings,
+    summaryLine,
+  };
+}

@@ -23581,7 +23581,7 @@ async function searchOpenverseArchiveImages(term: string): Promise<ArchiveSearch
     if (width < OPENVERSE_MIN_WIDTH || height <= 0) continue;
     const title = String(r?.title || '').replace(/\s+/g, ' ').trim().slice(0, 160) || 'Sin título';
     const tags: string[] = (Array.isArray(r?.tags) ? r.tags : []).map((t: any) => String(t?.name || '')).filter(Boolean);
-    const tagYear = tags.map((t) => (t.match(/^(18[3-9]\d|19\d\d|20[0-2]\d)$/) || [])[1]).find(Boolean) || '';
+    const tagYear = tags.map((t) => (t.match(/^(1[4-9]\d\d|20[0-2]\d)$/) || [])[1]).find(Boolean) || '';
     const year = archiveYearFromText(title) || tagYear;
     const author = String(r?.creator || '').replace(/\s+/g, ' ').trim().slice(0, 120);
     const sourceUrl = String(r?.foreign_landing_url || '').trim();
@@ -23706,28 +23706,54 @@ async function searchArchiveImages(termsIn: any, yearIn?: any, limitIn?: any, pl
     library_of_congress: [],
     openverse: [],
   };
-  // Commons answers fast and takes every term at once; loc.gov is slow and times out when it gets several searches
-  // together, so its searches go one after another (12/09/2026)
-  const runPass = async (passTerms: string[], tiBase: number) => {
-    const runs = [
-      ...passTerms.map((term, i) => ({ label: 'Wikimedia Commons', term, ti: tiBase + i, p: searchCommonsArchiveImages(term) })),
-      ...passTerms.map((term, i) => ({ label: 'Openverse', term, ti: tiBase + i, p: searchOpenverseArchiveImages(term) })),
-    ];
-    const locRuns = passTerms.map((term, i) => ({ label: 'Library of Congress', term, ti: tiBase + i, p: null as any }));
-    const locChain = (async () => {
-      const out: PromiseSettledResult<ArchiveSearchHit[]>[] = [];
-      for (const r of locRuns) {
+  // Polite per-host sequential querying with 1 retry on 429 / Commons cirrussearch-too-busy-error:
+  // querying 3-4 terms simultaneously on Wikimedia Commons or Openverse triggers HTTP 429 / busy storms.
+  const runProviderSequential = async (
+    label: string,
+    passTerms: string[],
+    tiBase: number,
+    fn: (term: string) => Promise<ArchiveSearchHit[]>,
+    gapMs: number,
+    retryOnBusy: boolean
+  ) => {
+    const runs: Array<{ label: string; term: string; ti: number }> = [];
+    const settled: PromiseSettledResult<ArchiveSearchHit[]>[] = [];
+    for (let i = 0; i < passTerms.length; i++) {
+      const term = passTerms[i];
+      runs.push({ label, term, ti: tiBase + i });
+      if (i > 0 && gapMs > 0) await new Promise((r) => setTimeout(r, gapMs));
+      let attempt = 0;
+      while (true) {
         try {
-          out.push({ status: 'fulfilled', value: await searchLocArchiveImages(r.term) });
-        } catch (reason) {
-          out.push({ status: 'rejected', reason });
+          settled.push({ status: 'fulfilled', value: await fn(term) });
+          break;
+        } catch (reason: any) {
+          const isRetryable =
+            retryOnBusy &&
+            attempt === 0 &&
+            (reason instanceof ArchiveNetworkError || /429|busy|ratelimit|maxlag/i.test(String(reason?.message || reason)));
+          if (isRetryable) {
+            attempt++;
+            await new Promise((r) => setTimeout(r, 1800));
+            continue;
+          }
+          settled.push({ status: 'rejected', reason });
+          break;
         }
       }
-      return out;
-    })();
-    const settledCommons = await Promise.allSettled(runs.map((r) => r.p));
-    const settledLoc = await locChain;
-    return { runs: [...runs, ...locRuns], settled: [...settledCommons, ...settledLoc] };
+    }
+    return { runs, settled };
+  };
+  const runPass = async (passTerms: string[], tiBase: number) => {
+    const [commonsRes, openverseRes, locRes] = await Promise.all([
+      runProviderSequential('Wikimedia Commons', passTerms, tiBase, searchCommonsArchiveImages, 450, true),
+      runProviderSequential('Openverse', passTerms, tiBase, searchOpenverseArchiveImages, 450, true),
+      runProviderSequential('Library of Congress', passTerms, tiBase, searchLocArchiveImages, 200, false),
+    ]);
+    return {
+      runs: [...commonsRes.runs, ...openverseRes.runs, ...locRes.runs],
+      settled: [...commonsRes.settled, ...openverseRes.settled, ...locRes.settled],
+    };
   };
   let kept = 0;
   const takePass = ({ runs, settled }: Awaited<ReturnType<typeof runPass>>) => settled.forEach((s, i) => {
@@ -23735,23 +23761,32 @@ async function searchArchiveImages(termsIn: any, yearIn?: any, limitIn?: any, pl
     outcome.providerCalls++;
     if (s.status === 'fulfilled') {
       for (const hit of s.value) {
-        // Never a photo taken after the story's time (12/09/2026): a 2017 mall is not the 1999 concourse
+        // Never a photo taken after the story's time (12/09/2026): a 2017 mall is not the 1999 concourse.
+        // Pre-1840 engravings/maps (15xx-1829) span wider print dates than modern photography, while staying < 1840.
         const hitYear = archiveYearNumber(hit.year);
-        // (Commons may give the upload date: a title that dates the photo itself to the story's time still counts)
-        const titleYears = (String(hit.title || '').match(/\b(18[3-9]\d|19\d\d|20[0-2]\d)\b/g) || []).map(Number);
+        // (Commons may give the upload date: a title that dates the work itself still counts, incl. 1400-1829 prints)
+        const titleYears = (String(hit.title || '').match(/\b(1[4-9]\d\d|20[0-2]\d)\b/g) || []).map(Number);
         // (Openverse gives no date: only a year written in the title or the tags dates its photo)
         if (hit.provider === 'openverse' && !titleYears.length && !hitYear) continue;
-        if (targetYear && hitYear && hitYear > targetYear + 1) {
-          if (!titleYears.length || Math.max(...titleYears) > targetYear + 1) continue;
+        const isPrePhotoEra = Boolean((sceneYear && sceneYear < 1840) || (targetYear && targetYear < 1840));
+        const maxAllowedTargetYear = targetYear
+          ? isPrePhotoEra
+            ? Math.min(1839, targetYear + 35)
+            : targetYear + 1
+          : 0;
+        if (maxAllowedTargetYear && hitYear && hitYear > maxAllowedTargetYear) {
+          if (!titleYears.length || Math.min(...titleYears) > maxAllowedTargetYear) continue;
         }
-        // Nor one far from the scene's own year (12/11/2026): at most 12 years before it, 3 after it
+        // Nor one far from the scene's own year: modern photos -12/+3 yrs; pre-1840 prints/maps -45/+35 yrs (capped < 1840)
         if (sceneYear) {
           const photoYear = titleYears.length
             ? titleYears.reduce((best, y) => (Math.abs(y - sceneYear) < Math.abs(best - sceneYear) ? y : best), titleYears[0])
             : hitYear;
           // An undated photo cannot prove it shows the scene's time (most are recent uploads): left out
           if (!photoYear) continue;
-          if (photoYear < sceneYear - ARCHIVE_YEARS_BEFORE_SCENE || photoYear > sceneYear + ARCHIVE_YEARS_AFTER_SCENE) continue;
+          const yearsBefore = isPrePhotoEra ? 45 : ARCHIVE_YEARS_BEFORE_SCENE;
+          const yearsAfter = isPrePhotoEra ? Math.min(35, 1839 - sceneYear) : ARCHIVE_YEARS_AFTER_SCENE;
+          if (photoYear < sceneYear - yearsBefore || photoYear > sceneYear + yearsAfter) continue;
         }
         // And the photo must be about what the scene searched: its title shares a word of the term
         // (the search without years once brought a museum drone for a PATH train, clip 177)
@@ -24661,7 +24696,7 @@ async function runArchiveAutoFill(docId: string, job: ArchiveAutoFillJob): Promi
         else job.none++;
       }
       job.done++;
-      await new Promise((r) => setTimeout(r, 400));
+      await new Promise((r) => setTimeout(r, 1000));
     }
   } catch (e: any) {
     job.lastError = String(e?.message || e);

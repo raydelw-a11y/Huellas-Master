@@ -2357,7 +2357,9 @@ function finalizeCleanFlowPromptParagraph(
     );
   const declaredEmptyScene =
     !isTwoShotClip &&
-    (/\b(?:(?:with|strictly|and)\s+zero\s+people|zero\s+people\s+(?:present|visible)|strictly\s+empty\s+environment)\b/i.test(body) ||
+    (/\b(?:(?:with|strictly|and)\s+zero\s+(?:live\s+|visible\s+(?:close-up\s+)?)?people|zero\s+(?:live\s+|visible\s+(?:close-up\s+)?)?people\s*(?:present|visible)?|strictly\s+empty\s+(?:environment|archival\s+documentary\s+plate)|empty\s+(?:diorama|room|shore|hall|desk|cell|wharf|street|courtroom|court|harbor|harbour|coast|coastline|bay|deck|decks|pier|alley|lane|courtyard|vestry|stage|warehouse|library|study|archive|gallery|beach|island|spit|cabin|hold))\b/i.test(
+      body
+    ) ||
       (!isAppNormalizedBody && /\b(?:with\s+no\s+people|no\s+people\s+present)\b/i.test(body)));
 
   if (mode === 'image') {
@@ -7054,7 +7056,10 @@ function stripFlowPromptBoilerplateForSubjectCheck(rawPrompt: string): string {
     .replace(/strictly no morphing[^.]*\.?/gi, ' ')
     .replace(/objects and hands maintain solid physical persistence[^.]*\.?/gi, ' ')
     .replace(/natural human anatomy[^.]*\.?/gi, ' ')
-    .replace(/historian's\s+wooden\s+desk/gi, 'wooden desk')
+    .replace(/\bhistorian's\s+(?:[a-z]+\s+){0,2}(?:desk|table|study)\b/gi, 'wooden desk')
+    .replace(/\bmerchant\s+(?:sloops?|ships?|vessels?|desks?|tables?|ledgers?|warehouses?|harbors?|harbours?|ports?|docks?|wharfs?|wharves|fleets?|barks?|schooners?|brigs?|brigantines?|craft|cargo)\b/gi, 'wooden vessel')
+    .replace(/\b(?:clerk|magistrate|governor|captain|scholar|printer|notary|judge|admiral)(?:'s|’s)\s+(?:[a-z-]+\s+){0,2}(?:desk|table|surface|ledger|bench|quill|inkwell|room|office|mansion|house|palace|seal|proclamation|hall|study|cabin|log|journal|quarters|chair|press|workshop|court)\b/gi, 'wooden surface')
+    .replace(/\b(?:king|queen)(?:'s|’s)\s+(?:house|wharf|road|bench|seal|court|pardon|proclamation)\b/gi, 'colonial building')
     .replace(/,\s*with\s+subtle\s+ambient\s+foley\s+of\s+[\s\S]*$/i, ' ')
     .replace(/Ambient\s+Foley\s*:[\s\S]*$/i, ' ')
     .replace(/\s+/g, ' ')
@@ -7124,9 +7129,9 @@ function detectPromptSceneHasHumanSubjectsUncached(
     return false;
   }
 
-  // Mask negated human phrases (e.g. "zero human hands", "without any people", "no human figures") before positive match
+  // Mask negated human phrases (e.g. "zero human hands", "zero visible close-up people", "without any people") before positive match
   const maskedNegations = combined.replace(
-    /\b(?:zero|no|without(?:\s+any)?|devoid\s+of)\s+(?:live\s+|moving\s+|visible\s+|human\s+)?(?:people|persons|humans|men|women|adults|figures|characters|actors|hands|silhouettes|subjects|presence)\b/gi,
+    /\b(?:zero|no|without(?:\s+any)?|devoid\s+of)\s+(?:live\s+|moving\s+|visible\s+(?:close-up\s+)?|human\s+)?(?:people|persons|humans|men|women|adults|figures|characters|actors|hands|silhouettes|subjects|presence)\b/gi,
     ' '
   );
 
