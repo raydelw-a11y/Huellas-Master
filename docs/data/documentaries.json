@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T13:46:04.135Z",
+    "updatedAt": "2026-12-21T13:46:45.920Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -2772,8 +2772,9 @@
           "St Jago de la Vega colonial map 1720",
           "Old King's House Jamaica engraving"
         ],
-        "archiveStatus": "pending",
-        "archiveUpdatedAt": 1797860764135
+        "archiveStatus": "none",
+        "archiveUpdatedAt": 1797860805442,
+        "archiveCandidates": []
       },
       {
         "id": "clip-12-1797829971183-12",
@@ -3261,8 +3262,8 @@
           "18th century Jamaican trial pamphlet cover",
           "piracy trial indictment parchment 1720"
         ],
-        "archiveStatus": "error",
-        "archiveUpdatedAt": 1797860477428
+        "archiveStatus": "pending",
+        "archiveUpdatedAt": 1797860805920
       },
       {
         "id": "clip-40-1797829971185-40",
@@ -9410,7 +9411,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797836341296
+    "rev": 1797836341298
   },
   {
     "id": "doc-1797190220439-beac",
