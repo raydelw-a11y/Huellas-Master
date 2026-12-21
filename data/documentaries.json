@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T14:15:54.104Z",
+    "updatedAt": "2026-12-21T14:17:27.946Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -4874,8 +4874,8 @@
           "colonial Bahamas Cuba sea chart",
           "Caribbean merchant ship 1718 engraving"
         ],
-        "archiveStatus": "pending",
-        "archiveUpdatedAt": 1797862554104
+        "archiveStatus": "error",
+        "archiveUpdatedAt": 1797862609868
       },
       {
         "id": "clip-130-1797829971193-130",
@@ -5414,8 +5414,8 @@
           "Fort Nassau Bahamas engraving",
           "New Providence colonial fort plan"
         ],
-        "archiveStatus": "error",
-        "archiveUpdatedAt": 1797861494948
+        "archiveStatus": "pending",
+        "archiveUpdatedAt": 1797862610318
       },
       {
         "id": "clip-161-1797829971196-161",
@@ -9474,7 +9474,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797861767441
+    "rev": 1797861767445
   },
   {
     "id": "doc-1797190220439-beac",
