@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T19:23:03.896Z",
+    "updatedAt": "2026-12-21T19:25:15.398Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3586,12 +3586,15 @@
         "videoPrompt": "Clip 34: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, eye-level, slow pan sliding evenly from charred oak rum barrels and tarred hemp cables across a sunlit wooden wharf crate displaying worn colonial silver coins resting beside a blank unlettered ledger sheet against sparkling out-of-focus harbor water. Smooth controlled fluid-head camera motion preserving rigid 3D crate and plank perspective, all coins, ledger pages, and casks 100% gravity-locked and stationary, steady sunlight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of lapping harbor waves under timber piers, light wind across canvas, subtle dock creak. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_34_generate_a_video_in_16_9",
         "narrationSegment": "owned by Port Royal mariner John Price, described as low of stature and speaking good English. Another",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "34_Clip_Flow_1080p_weathered_18th_century_Port_4K.mp4",
+        "videoSavedAt": 1797881115398,
+        "videoDiscardOverriddenAt": 1797881115398
       },
       {
         "id": "clip-35-1797829971185-35",
@@ -10159,7 +10162,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797873475709
+    "rev": 1797873475710
   },
   {
     "id": "doc-1797190220439-beac",
