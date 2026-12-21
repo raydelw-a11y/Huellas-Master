@@ -178,6 +178,14 @@ const ENGLISH_RULES: Rule[] = [
     'deliver the dossier in Spanish organized in exactly these 8 sections, with these exact headers:',
     'deliver the dossier in English organized in exactly these 8 sections, with these exact headers (keep the headers exactly as written, in Spanish: the app reads them):',
   ],
+  [
+    'Deliver the entire research expansion in clear, rigorous Documentary Spanish: it will be appended directly to the existing Step 2 dossier to feed Step 3 (Narrative Design) and Stage 2 (Voiceover Script).',
+    'Deliver the entire research expansion in clear, rigorous documentary English: it will be appended directly to the existing Step 2 dossier to feed Step 3 (Narrative Design) and Stage 2 (Voiceover Script).',
+  ],
+  [
+    'Deliver the expansion in Spanish organized in exactly these 4 sections, with these exact headers:',
+    'Deliver the expansion in English organized in exactly these 4 sections, with these exact headers (keep the headers exactly as written, in Spanish: the app reads them):',
+  ],
   ['translated into Spanish when the original is in another language', 'translated into English when the original is in another language'],
 
   // --- Etapa 1 · Paso 3 and Paso 4 -------------------------------------------------------------------------------

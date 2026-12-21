@@ -97,11 +97,13 @@ import {
 } from './promptLanguage';
 import { fieldsOwnedByRecordedVoice } from './recordedVoiceGuard';
 import {
+  STAGE1_PASO2_EXPAND_STAGE,
   STAGE1_PASO3_STAGE,
   STAGE1_PASO4_RESULT_KEY,
   STAGE1_PASO4_STAGE,
   STAGE1_PROPOSAL_SELECTED_KEY,
   STAGE1_PROTOCOL_TYPOLOGIES,
+  nextDossierReferenceNumber,
   parseStage1Check,
   readStoredStage1Proposals,
   resolveStage1Paso1Mode,
@@ -3680,6 +3682,65 @@ FORMAT (mandatory), with the labels exactly as written:
    - RECOMENDACIÓN_DURACIÓN_TOTAL: [Write EXACTLY one of these values in seconds: 600 | 900 | 1200 | 1800 | 3600 | 7200]
    - DURACIÓN TOTAL SUGERIDA: [e.g., 15 minutos (900s)]
    - JUSTIFICACIÓN DE DURACIÓN: [In Spanish: why that duration fits the material of the dossier].`;
+  } else if (stageNumber === STAGE1_PASO2_EXPAND_STAGE) {
+    // Targeted short Deep Research expansion: adds NEW verified material (continuing [n] numbering) so a documentary
+    // can sustain a longer producer-chosen runtime without padding or overwriting the base dossier.
+    const cleanTopic = (doc.topic || '').trim();
+    const cleanTypology = (doc.typology || '').trim();
+    const cleanTime = (doc.historicalTime || '').trim();
+    const cleanLoc = (doc.historicalLocation || '').trim();
+    const targetMinutes = Math.max(10, Math.round((doc.targetDurationSeconds || 1800) / 60));
+    const prevSuggestedSec = Number(doc.promptConfig?.SUGGESTED_DURATION_SECONDS || 0);
+    const prevSuggestedMin = prevSuggestedSec > 0 ? Math.round(prevSuggestedSec / 60) : 0;
+    const prevDurationReason = String(doc.promptConfig?.SUGGESTED_DURATION_REASON || '').trim();
+    const existingDossier = researchForVoiceoverScript(doc.deepResearchResult || '').trim().slice(0, 65000);
+    const nextRefNum = nextDossierReferenceNumber(existingDossier);
+    stagePrompt = `Act as a Master Historian and Chief Documentary Investigator for "Huellas de la Humanidad".
+This is STAGE 1 — TARGETED RESEARCH EXPANSION (SHORT DEEP RESEARCH).
+The producer already completed Step 2 Deep Research (base dossier below), which Step 3 estimated could sustain ${
+      prevSuggestedMin > 0 ? `~${prevSuggestedMin} minutes` : 'a shorter runtime'
+    }. The producer wants to expand this documentary to **${targetMinutes} minutes** WITHOUT padding, repetition, or unverified folklore.
+
+CRITICAL OUTPUT LANGUAGE REQUIREMENT:
+Deliver the entire research expansion in clear, rigorous Documentary Spanish: it will be appended directly to the existing Step 2 dossier to feed Step 3 (Narrative Design) and Stage 2 (Voiceover Script).
+
+================================================================================
+🏛️ DOCUMENTARY TARGET & GAP TO COVER
+================================================================================
+- Protocol Typology: ${cleanTypology || 'see base dossier'}
+- Central Documentary Topic: ${cleanTopic || 'see base dossier'}
+- Historical Time / Era: ${cleanTime || 'see base dossier'}
+- Historical Location (City, Country): ${cleanLoc || 'see base dossier'}
+- Previous Duration Estimate: ${prevSuggestedMin > 0 ? `${prevSuggestedMin} minutes` : 'not set'}${
+      prevDurationReason ? `\n- Step 3 Duration Assessment: ${prevDurationReason}` : ''
+    }
+- New Target Duration Chosen by Producer: **${targetMinutes} minutes** (${targetMinutes * 60} seconds)
+- Next Reference Number to Start From: **[${nextRefNum}]** (NEVER reuse [1]..[${nextRefNum - 1}] for new sources!)
+
+================================================================================
+📚 EXISTING BASE DOSSIER (DO NOT REPEAT — ONLY ADD NEW VERIFIED MATERIAL)
+================================================================================
+${existingDossier || '(Base dossier empty.)'}
+
+================================================================================
+🔬 TARGETED EXPANSION TASK (SHORT, HIGH-YIELD DEEP RESEARCH)
+================================================================================
+Investigate ONLY substantive, verifiable new historical layers that naturally belong to this documentary and give it genuine weight for ${targetMinutes} minutes—such as deeper socioeconomic/geopolitical context, daily material life and sensory scale, key secondary figures or rival networks, legal/institutional mechanisms, contemporaneous parallels, and documented aftermath/historiography.
+STRICT RULES:
+- NEVER repeat facts, micro-stories, quotes, or sources already present in the base dossier above.
+- Put a numbered citation [n] (starting at [${nextRefNum}]) right after every new date, figure, name, and quote. Mark uncertain points with "(incierto)".
+- Favour archives, primary chronicles, academic books, university journals, and museum/encyclopedia sources. NEVER cite Wikipedia, Wikitia, or unsourced fan blogs.
+- Follow YouTube-safe historical prose (avoid graphic gore).
+
+Deliver the expansion in Spanish organized in exactly these 4 sections, with these exact headers:
+1. AMPLIACIÓN DE CRÓNICA Y CONTEXTO HISTÓRICO:
+   - 3 to 5 substantive new thematic blocks (with clear subheadings) that expand the historical canvas for a ${targetMinutes}-minute documentary: concrete dates, verified numbers, period prices/wages, institutions, daily life, and sensory physical detail, each with [${nextRefNum}]+ citations.
+2. NUEVAS MICRO-HISTORIAS:
+   - 3 to 5 new documented human micro-stories (NOT already in section 2 of the base dossier), with verified names (or trade and place when unnamed) and [${nextRefNum}]+ citations.
+3. NUEVAS CITAS PARA PANTALLA:
+   - 2 to 4 short verbatim primary-source quotes (at most 30 words each, NOT already in section 7 of the base dossier), translated into Spanish when the original is in another language, formatted as: 1. «<cita exacta>» — <autor>, <obra o documento>, <año> [n].
+4. REFERENCIAS ADICIONALES:
+   - Numbered starting strictly at [${nextRefNum}], [${nextRefNum + 1}], ... one per line: [n] <autor o institución>, «<título>», <año o fecha>. <URL si existe>. Do NOT repeat references [1]–[${nextRefNum - 1}].`;
   } else if (stageNumber === STAGE1_PASO4_STAGE) {
     // Paso 4 — fact-check of the design the producer chose in Paso 3 against the Paso 2 dossier (and the errors
     // found in the marked videos), plus the @characters and @locations for the Etapa 4 reference images.

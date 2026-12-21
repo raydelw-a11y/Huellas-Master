@@ -207,6 +207,7 @@ import { clientBuild, setMinTag, srcFor, stampDoc, stampForSave, tagUntagged } f
 import { nextDocTagVer, noteDocReplaced, noteRawServerDoc, rawServerDoc, setShadowCanPost, shadowActive, shadowObserve } from './sync/shadow';
 import { putWithRetry } from './sync/putRetry';
 import {
+  STAGE1_PASO2_EXPAND_STAGE,
   STAGE1_PASO2_SOURCE_KEY,
   STAGE1_PASO3_RESULT_KEY,
   STAGE1_PASO3_SOURCE_KEY,
@@ -215,6 +216,7 @@ import {
   STAGE1_PASO4_SOURCE_KEY,
   STAGE1_PASO4_STAGE,
   STAGE1_PASO4_REFS_KEY,
+  appendDeepResearchExpansion,
   stage1CheckMayReplaceReferences,
   stage1ReferencesFingerprint,
   stage1ReferencesText,
@@ -347,7 +349,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '10:06 PM - 12/20/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '10:40 PM - 12/20/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -7004,6 +7006,40 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         };
       }
       updateActiveDoc(patch);
+    } else if (stageNum === STAGE1_PASO2_EXPAND_STAGE) {
+      // Targeted short Deep Research expansion: append verified new material without overwriting the base dossier
+      const trimmedExpansion = String(text || '').trim();
+      const looksLikeGeminiError =
+        trimmedExpansion.length < 400 &&
+        /encountering an error|something went wrong|algo sali[oó] mal|se produjo un error|try something else|intentar otra cosa/i.test(
+          trimmedExpansion
+        );
+      if (trimmedExpansion.length > 100 && !looksLikeGeminiError) {
+        const targetMin = Math.round((activeDoc.targetDurationSeconds || 1800) / 60);
+        const mergedDossier = appendDeepResearchExpansion(
+          activeDoc.deepResearchResult || '',
+          trimmedExpansion,
+          targetMin
+        );
+        updateActiveDoc({
+          deepResearchResult: mergedDossier,
+          promptConfig: {
+            ...(activeDoc.promptConfig || {}),
+            INVESTIGACION_COMPLETADA: 'SI',
+            [STAGE1_PASO2_SOURCE_KEY]: stage1Paso2SourceFingerprint(activeDoc),
+            DEEP_RESEARCH_RESULT_UPDATED_AT: String(Date.now()),
+          },
+        });
+        setBridgeStatusType('SUCCESS');
+        setBridgeStatusMsg(
+          `✅ Ampliación de investigación anexada al dossier (${Math.round(mergedDossier.length / 1000)}k caracteres). Pulsa «🔁 Rehacer Paso 3 para ${targetMin} min» para recalcular los actos.`
+        );
+      } else {
+        setBridgeStatusType('ERROR');
+        setBridgeStatusMsg(
+          '⚠️ La ampliación de Deep Research llegó vacía o con error; el dossier anterior se conservó intacto.'
+        );
+      }
     } else if (stageNum === STAGE1_PASO3_STAGE) {
       // Etapa 1 · Paso 3 (narrative design): its recommended hook, outline and climax become the chosen design
       const paso3 = stage1Paso3AnswerPatch(activeDoc, text);
@@ -15378,7 +15414,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         if (msg.status === 'ERROR') {
           setBridgeStatusType('ERROR');
           const failedStage = Number(msg.stageNumber) || 0;
-          if (msg.service === 'GEMINI' && [10, 1, 2, 3, STAGE1_PASO3_STAGE, STAGE1_PASO4_STAGE].includes(failedStage)) {
+          if (msg.service === 'GEMINI' && [10, 1, 2, 3, STAGE1_PASO2_EXPAND_STAGE, STAGE1_PASO3_STAGE, STAGE1_PASO4_STAGE].includes(failedStage)) {
             const failedDocId = String(msg.docId || activeDocRef.current?.id || '');
             if (failedDocId) {
               setStage1StepFailure({
@@ -15500,6 +15536,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             2: 'deepResearchResult',
             3: 'deepResearchResult',
             10: 'deepResearchPrompt',
+            [STAGE1_PASO2_EXPAND_STAGE]: 'deepResearchResult',
             [STAGE1_PASO3_STAGE]: STAGE1_PASO3_RESULT_KEY,
             [STAGE1_PASO4_STAGE]: STAGE1_PASO4_RESULT_KEY,
             4: 'voiceoverScript',
@@ -16565,8 +16602,10 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         typeof window !== 'undefined' &&
         /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname);
       const isRemoteResearchStage =
-        stageNum === 10 || stageNum === 1 || stageNum === 2 || stageNum === 3;
-      const isDeepResearchRemote = stageNum === 1 || stageNum === 2 || stageNum === 3;
+        stageNum === 10 || stageNum === 1 || stageNum === 2 || stageNum === 3 || stageNum === STAGE1_PASO2_EXPAND_STAGE;
+      const isDeepResearchRemote =
+        stageNum === 1 || stageNum === 2 || stageNum === 3 || stageNum === STAGE1_PASO2_EXPAND_STAGE;
+      const isExpandRemote = stageNum === STAGE1_PASO2_EXPAND_STAGE;
       // MÓVIL (GitHub Pages, sin extensión): enviar la orden de CUALQUIER etapa a la Mac vía ntfy (aviso ligero) + GitHub (prompt completo)
       if (!isLocalOriginForRemote) {
         const isPart1Remote = stageNum === 10;
@@ -16605,13 +16644,16 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           preferredModel: 'HELIUM',
           thinkingLevel: 'HIGH' as 'HIGH' | 'LOW',
           enableDeepResearch: remoteDeep,
-          videoName: currentDoc.title || '',
-          deepResearchVideoName: `${currentDoc.title || ''}_Deep Research`,
-          geminiChatUrl: getDocMainChatUrl(currentDoc),
-          geminiDeepResearchChatUrl: getDocDeepResearchChatUrl(currentDoc),
+          videoName: isExpandRemote ? '' : currentDoc.title || '',
+          deepResearchVideoName: isExpandRemote ? '' : `${currentDoc.title || ''}_Deep Research`,
+          geminiChatUrl: isExpandRemote ? '' : getDocMainChatUrl(currentDoc),
+          geminiDeepResearchChatUrl: isExpandRemote ? '' : getDocDeepResearchChatUrl(currentDoc),
+          ...(isExpandRemote
+            ? { standaloneNewChat: true, noNotebook: true, notebookName: '', preserveExistingChatUrl: true }
+            : {}),
         };
         const remotePatch: Partial<DocumentaryProject> = {
-          ...(isRemoteResearchStage ? { sectionsStructure: promptText } : {}),
+          ...(isRemoteResearchStage && !isExpandRemote ? { sectionsStructure: promptText } : {}),
           promptConfig: {
             ...(baseDoc.promptConfig || {}),
             ...lockedVideoPromptPatch,
@@ -16635,6 +16677,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             ? '📡 Enviando Paso 3 (diseño narrativo) desde tu móvil a tu Mac (Gemini, modelo Helium · High)...'
             : stageNum === STAGE1_PASO4_STAGE
             ? '📡 Enviando Paso 4 (comprobación del diseño) desde tu móvil a tu Mac (Gemini, modelo Helium · High)...'
+            : stageNum === STAGE1_PASO2_EXPAND_STAGE
+            ? '📡 Enviando ampliación de investigación desde tu móvil a tu Mac (Helium · High + Deep Research corta). Se anexará al dossier actual al terminar.'
             : isDeepResearchRemote
             ? '📡 Enviando Paso 2 desde tu móvil a tu Mac: Gemini en modelo Helium · High + Deep Research. El informe aparecerá aquí al terminar.'
             : stageNum === 5
@@ -16663,7 +16707,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             setBridgeStatusMsg(
               isPart1Remote
                 ? '⏳ Orden enviada a tu Mac. Ejecutando Paso 1 en Gemini Web...'
-                : isDeepResearchRemote
+                : stageNum === STAGE1_PASO2_EXPAND_STAGE
+            ? '📡 Enviando ampliación de investigación desde tu móvil a tu Mac (Helium · High + Deep Research corta). Se anexará al dossier actual al terminar.'
+            : isDeepResearchRemote
                 ? '⏳ Orden enviada a tu Mac. Gemini Deep Research en curso; el resultado se sincronizará automáticamente en esta caja.'
                 : stageNum === 5
                 ? `⏳ Tu Mac está redactando los 3 disparadores y el prompt en Gemini Web (modelo ${geminiModelName}). Se actualizará aquí automáticamente...`
@@ -16756,11 +16802,14 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     }
 
     const isStage1Part1Low = stageNum === 10;
-    const isResearchStage = stageNum === 1 || stageNum === 2 || stageNum === 3;
+    const isResearchExpandStage = stageNum === STAGE1_PASO2_EXPAND_STAGE;
+    const isResearchStage = stageNum === 1 || stageNum === 2 || stageNum === 3 || isResearchExpandStage;
     const useHighModel = true;
     const useArgonLow = false;
     const useDeepResearch = isStage1Part1Low
       ? false
+      : isResearchExpandStage
+      ? true
       : options?.enableDeepResearch !== undefined
       ? options.enableDeepResearch
       : isResearchStage
@@ -16786,6 +16835,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     setBridgeStatusMsg(
       isStage1Part1Low
         ? `⚡ Etapa 1 (Parte 1): Enviando a Gemini Web en modelo Helium · High (SIN Deep Research) para investigar video y determinar Definición Histórica y Calibración...`
+        : isResearchExpandStage
+        ? `🔬 Ampliación de investigación (${Math.round((currentDoc.targetDurationSeconds || 1800) / 60)} min): enviando Deep Research corta a Gemini Web en chat nuevo limpio (Helium · High + Deep Research). Se anexará al dossier actual sin borrar lo anterior...`
         : isResearchStage
         ? `🔬 Etapa 1 (Parte 2): Enviando a Gemini Web en modelo Helium · High + Deep Research activo (con Auto-Iniciar Plan)...`
         : stageNum === STAGE1_PASO3_STAGE
@@ -16804,11 +16855,18 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     sendCommandToWebBridge('GEMINI', {
       action: 'SEND_PROMPT',
       docId: currentDoc.id,
-      videoName: targetVideoBaseName,
-      deepResearchVideoName: targetVideoBaseName ? `${targetVideoBaseName}_Deep Research` : '',
-      geminiChatUrl: getDocMainChatUrl(currentDoc),
-      geminiDeepResearchChatUrl: getDocDeepResearchChatUrl(currentDoc),
-      notebookName: 'Huellas de la Humanidad',
+      videoName: isResearchExpandStage ? '' : targetVideoBaseName,
+      deepResearchVideoName: isResearchExpandStage
+        ? ''
+        : targetVideoBaseName
+        ? `${targetVideoBaseName}_Deep Research`
+        : '',
+      geminiChatUrl: isResearchExpandStage ? '' : getDocMainChatUrl(currentDoc),
+      geminiDeepResearchChatUrl: isResearchExpandStage ? '' : getDocDeepResearchChatUrl(currentDoc),
+      notebookName: isResearchExpandStage ? '' : 'Huellas de la Humanidad',
+      ...(isResearchExpandStage
+        ? { standaloneNewChat: true, noNotebook: true, preserveExistingChatUrl: true }
+        : {}),
       prompt: promptText,
       stageNumber: stageNum,
       ...(titleThumbs.length > 0 ? { attachPaths: titleThumbs.map((t) => t.path) } : {}),
@@ -21953,8 +22011,84 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                       const isAlternativeActive =
                         !isDurationFreeNow &&
                         Number(activeDoc.targetDurationSeconds || 900) === durRec.alternativeSeconds;
+                      const activeTargetSec = Number(activeDoc.targetDurationSeconds || 0);
+                      const activeTargetMin = Math.round(activeTargetSec / 60);
+                      const hasPaso2Dossier = Boolean(String(activeDoc.deepResearchResult || '').trim());
+                      const hasPaso3Done = /RECOMENDACI[OÓ]N_DURACI[OÓ]N_TOTAL|DURACI[OÓ]N\s+TOTAL\s+SUGERIDA/i.test(
+                        String(activeDoc.promptConfig?.[STAGE1_PASO3_RESULT_KEY] || '')
+                      );
+                      const needsMoreResearchForDuration =
+                        hasPaso2Dossier &&
+                        hasPaso3Done &&
+                        !isDurationFreeNow &&
+                        activeTargetSec > durRec.recommendedSeconds;
+                      const hasAlreadyExpanded = /AMPLIACI[OÓ]N DE INVESTIGACI[OÓ]N/i.test(
+                        String(activeDoc.deepResearchResult || '')
+                      );
+                      const isExpandingNow = aiGenerating && aiGeneratingStage === STAGE1_PASO2_EXPAND_STAGE;
+                      const isRedesigningPaso3Now = aiGenerating && aiGeneratingStage === STAGE1_PASO3_STAGE;
 
                       return (
+                        <div className="space-y-3">
+                          {needsMoreResearchForDuration && (
+                            <div className="bg-gradient-to-r from-purple-950/70 via-slate-950 to-amber-950/50 border-2 border-purple-500/60 rounded-xl p-3.5 sm:p-4 space-y-2.5 shadow-lg">
+                              <div className="flex items-start justify-between flex-wrap gap-2">
+                                <div className="space-y-1 max-w-2xl">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="px-2 py-0.5 rounded-full bg-purple-500 text-slate-950 text-[10px] font-black uppercase">
+                                      🔬 Ampliación para {activeTargetMin} minutos
+                                    </span>
+                                    {hasAlreadyExpanded && (
+                                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-[10px] font-bold">
+                                        ✓ Dossier ya ampliado
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-xs text-slate-200 leading-relaxed">
+                                    Elegiste <strong className="text-amber-300">{activeTargetMin} minutos</strong>, pero el Paso 3 sugirió{' '}
+                                    <strong className="text-emerald-300">{durRec.recommendedMinutes} minutos</strong> con el dossier actual.{' '}
+                                    {hasAlreadyExpanded
+                                      ? `Ya anexaste material nuevo al dossier: pulsa «Rehacer Paso 3 para ${activeTargetMin} min» para recalcular los actos (o pide otra ampliación si hace falta más).`
+                                      : `Para cubrir ${activeTargetMin} min sin relleno, lanza una Deep Research corta que anexe material nuevo verificado al dossier actual (sin borrar nada) y luego rehace el Paso 3.`}
+                                  </p>
+                                </div>
+                                <div className="flex items-center gap-2 flex-wrap shrink-0">
+                                  <button
+                                    type="button"
+                                    disabled={aiGenerating}
+                                    onClick={() =>
+                                      void handleSendStageToGeminiWeb(STAGE1_PASO2_EXPAND_STAGE, undefined, {
+                                        enableDeepResearch: true,
+                                      })
+                                    }
+                                    className="px-3.5 py-2 rounded-xl font-black text-xs bg-gradient-to-r from-purple-500 via-indigo-500 to-amber-400 hover:from-purple-400 hover:via-indigo-400 hover:to-amber-300 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 cursor-pointer shadow-lg shadow-purple-500/25 transition"
+                                  >
+                                    {isExpandingNow
+                                      ? '🔬 Ampliando investigación en Deep Research...'
+                                      : `🔬 Ampliar investigación para ${activeTargetMin} min (Deep Research corta)`}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={aiGenerating}
+                                    onClick={() => void handleGenerateWithGemini(STAGE1_PASO3_STAGE)}
+                                    className="px-3 py-2 rounded-xl font-bold text-xs bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/60 text-sky-200 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition"
+                                  >
+                                    {isRedesigningPaso3Now
+                                      ? 'Diseñando en Gemini...'
+                                      : `🔁 Rehacer Paso 3 para ${activeTargetMin} min`}
+                                  </button>
+                                </div>
+                              </div>
+                              {stage1StepFailure &&
+                                stage1StepFailure.docId === activeDoc.id &&
+                                stage1StepFailure.stage === STAGE1_PASO2_EXPAND_STAGE && (
+                                  <div className="bg-rose-950/60 border border-rose-500/50 rounded-lg px-3 py-2 text-xs text-rose-200 break-words">
+                                    ⚠️ {stage1StepFailure.message}
+                                  </div>
+                                )}
+                            </div>
+                          )}
+
                         <div className="bg-gradient-to-br from-amber-500/15 via-slate-950 to-emerald-950/30 border-2 border-amber-500/50 rounded-xl p-4 space-y-3 shadow-lg">
                           <div className="flex items-start justify-between flex-wrap gap-2">
                             <div className="space-y-1">
@@ -22043,6 +22177,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                               {durRec.factors.desenlaceYClimax}
                             </div>
                           </div>
+                        </div>
                         </div>
                       );
                     })()}

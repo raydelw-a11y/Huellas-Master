@@ -49,11 +49,13 @@ import {
 import { previewProxyHoldReasonFor, type PreviewProxyHold } from './src/utils/previewProxyQueue';
 import { CHANNEL_SLOGAN, docPrimaryLanguage, isDocEnglish } from './src/utils/docLanguage';
 import {
+  STAGE1_PASO2_EXPAND_STAGE,
   STAGE1_PASO2_SOURCE_KEY,
   STAGE1_PASO3_RESULT_KEY,
   STAGE1_PASO3_STAGE,
   STAGE1_PASO4_RESULT_KEY,
   STAGE1_PASO4_REFS_KEY,
+  appendDeepResearchExpansion,
   stage1CheckMayReplaceReferences,
   stage1ReferencesFingerprint,
   stage1ReferencesText,
@@ -42248,6 +42250,7 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
         115: 'publishTitle',
         12: 'commentReplies',
         // Etapa 1 Pasos 3 and 4 live inside promptConfig (see stage1PasoConfig below)
+        [STAGE1_PASO2_EXPAND_STAGE]: 'deepResearchResult',
         [STAGE1_PASO3_STAGE]: STAGE1_PASO3_RESULT_KEY,
         [STAGE1_PASO4_STAGE]: STAGE1_PASO4_RESULT_KEY,
       };
@@ -42280,7 +42283,7 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
               String(existingVal || '')
             ));
         const isAlreadyFilled =
-          isBadStage5Existing || isStage8Continuation
+          isBadStage5Existing || isStage8Continuation || stageNumber === STAGE1_PASO2_EXPAND_STAGE
             ? false
             : Array.isArray(existingVal)
               ? existingVal.length > 0
@@ -42298,6 +42301,16 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
       if (stageNumber === 1 || stageNumber === 2 || stageNumber === 3) {
         // What Paso 2 researched: if the topic changes later, the screen shows it as out of date
         stage1PasoConfig[STAGE1_PASO2_SOURCE_KEY] = stage1Paso2SourceFingerprint(list[idx]);
+      } else if (stageNumber === STAGE1_PASO2_EXPAND_STAGE) {
+        const targetMin = Math.round((Number(list[idx].targetDurationSeconds) || 1800) / 60);
+        extraPatch.deepResearchResult = appendDeepResearchExpansion(
+          String(list[idx].deepResearchResult || ''),
+          sanitizeForThisDoc(text),
+          targetMin
+        );
+        stage1PasoConfig.INVESTIGACION_COMPLETADA = 'SI';
+        stage1PasoConfig[STAGE1_PASO2_SOURCE_KEY] = stage1Paso2SourceFingerprint(list[idx]);
+        stage1PasoConfig.DEEP_RESEARCH_RESULT_UPDATED_AT = String(Date.now());
       } else if (stageNumber === STAGE1_PASO3_STAGE) {
         const paso3 = stage1Paso3AnswerPatch(list[idx], sanitizeForThisDoc(text));
         Object.assign(stage1PasoConfig, paso3 ? paso3.promptConfig : { [fieldKey]: sanitizeForThisDoc(text) });

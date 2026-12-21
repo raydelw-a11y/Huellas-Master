@@ -443,9 +443,40 @@ export const STAGE1_PASO3_SOURCE_KEY = 'ETAPA1_PASO3_SOURCE_FP';
 export const STAGE1_PASO4_SOURCE_KEY = 'ETAPA1_PASO4_SOURCE_FP';
 /** Fingerprint of the reference list the Comprobación (Paso 4) wrote: tells an untouched list from an edited one. */
 export const STAGE1_PASO4_REFS_KEY = 'ETAPA1_PASO4_REFS_FP';
-/** Etapa 1 step numbers sent to Gemini: Paso 1 = 10, Paso 2 = 1 (Deep Research), Paso 3 = 13, Paso 4 = 14. */
+/** Etapa 1 step numbers sent to Gemini: Paso 1 = 10, Paso 2 = 1 (Deep Research), Paso 2 Ampliación = 15, Paso 3 = 13, Paso 4 = 14. */
+export const STAGE1_PASO2_EXPAND_STAGE = 15;
 export const STAGE1_PASO3_STAGE = 13;
 export const STAGE1_PASO4_STAGE = 14;
+
+/** Next unused reference number [n] for appending a targeted research expansion without colliding with existing citations. */
+export function nextDossierReferenceNumber(dossier: string): number {
+  const txt = String(dossier || '');
+  let maxNum = 0;
+  for (const m of txt.matchAll(/\[(\d{1,3})\]/g)) {
+    const n = Number(m[1]);
+    if (Number.isFinite(n) && n > maxNum && n < 500) maxNum = n;
+  }
+  return maxNum + 1;
+}
+
+/** Appends a targeted Deep Research expansion to the existing dossier without overwriting earlier verified research. */
+export function appendDeepResearchExpansion(
+  existingDossier: string,
+  expansionText: string,
+  targetMinutes: number
+): string {
+  const base = String(existingDossier || '').trim();
+  const addition = String(expansionText || '').trim();
+  if (!addition) return base;
+  if (!base) return addition;
+  const minsLabel = Number.isFinite(targetMinutes) && targetMinutes > 0 ? `${Math.round(targetMinutes)} MINUTOS` : 'AMPLIADO';
+  const banner = [
+    '================================================================================',
+    `AMPLIACIÓN DE INVESTIGACIÓN (OBJETIVO: ${minsLabel})`,
+    '================================================================================',
+  ].join('\n');
+  return `${base}\n\n${banner}\n\n${addition}`;
+}
 
 /** Short fingerprint of some texts (spaces collapsed), to know whether what a step was built on changed. */
 export function stage1Fingerprint(...parts: unknown[]): string {
