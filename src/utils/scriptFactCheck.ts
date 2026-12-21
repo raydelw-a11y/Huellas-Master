@@ -186,6 +186,20 @@ const DEMONYMS = new Set(
 
 const NAME_CONNECTORS = new Set(['of', 'the', 'de', 'del', 'la', 'las', 'los', 'y', 'and', '&', 'van', 'von', 'da', 'di']);
 
+// Words capitalized only because they open a sentence before a proper noun ("Defending Nassau", "Matching Lawes",
+// "Despite Jamaica", "Aunque España") — never part of the proper name itself.
+const SENTENCE_STARTER_COMMON = new Set(
+  (
+    'despite although meanwhile however according remember consider compare unlike amid alongside beside around ' +
+    'within without toward towards nearly almost roughly earlier later today instead both neither either whether ' +
+    'perhaps already soon finally eventually first second third next last across behind beyond beneath above below ' +
+    'otra aunque mientras embargo ademas segun sobre hacia contra tras bajo ante cerca apenas casi luego pronto ' +
+    'finalmente primero segundo tercero'
+  ).split(/\s+/)
+);
+const SENTENCE_STARTER_SUFFIX_RE =
+  /^(?:[A-Z][a-z]{3,}(?:ing|ly)|[A-ZÁÉÍÓÚÑ][a-záéíóúñ]{3,}(?:ando|iendo|mente))$/;
+
 interface FoundName {
   text: string;
   words: string[];
@@ -238,7 +252,14 @@ function extractNames(text: string): FoundName[] {
     i = j;
     // A lone capitalized word that opens a sentence is just the sentence start
     let words = seq.map((s) => s.w.replace(/[.,;:’']+$/g, '').replace(/['’]s$/i, ''));
-    while (words.length && CAPITALIZED_COMMON.has(foldAccents(words[0].toLowerCase()))) {
+    while (
+      words.length &&
+      (CAPITALIZED_COMMON.has(foldAccents(words[0].toLowerCase())) ||
+        (seq[0]?.sentenceStart &&
+          words.length >= 2 &&
+          (SENTENCE_STARTER_COMMON.has(foldAccents(words[0].toLowerCase())) ||
+            SENTENCE_STARTER_SUFFIX_RE.test(words[0]))))
+    ) {
       words = words.slice(1);
       seq.shift();
     }
@@ -263,7 +284,39 @@ function trigrams(words: string[]): string[] {
   return out;
 }
 
-const QUOTE_RE = /["“«]([^"”»]{12,600})["”»]/g;
+/**
+ * Extracts real quoted spans («…», “…”, and straight "…") without ever crossing a closing straight quote
+ * with the opening straight quote of a later phrase. Scanning paragraph by paragraph pairs every straight
+ * quote from length 1 upward so short quoted labels ("spinsters", "alias Bonn,") are consumed as pairs
+ * instead of leaving their closing quote to match normal prose before the next quote.
+ */
+function extractQuotedSpans(text: string): Array<{ text: string; offset: number }> {
+  const spans: Array<{ text: string; offset: number }> = [];
+  const dirRe = /«([^»\n]{1,600})»|“([^”\n]{1,600})”/g;
+  let dm: RegExpExecArray | null;
+  while ((dm = dirRe.exec(text))) {
+    const inner = dm[1] ?? dm[2] ?? '';
+    if (inner) spans.push({ text: inner, offset: dm.index });
+  }
+  let cursor = 0;
+  for (const para of text.split('\n')) {
+    const quotePositions: number[] = [];
+    for (let i = 0; i < para.length; i++) {
+      if (para[i] === '"') quotePositions.push(i);
+    }
+    for (let k = 0; k + 1 < quotePositions.length; k += 2) {
+      const start = quotePositions[k];
+      const end = quotePositions[k + 1];
+      const inner = para.slice(start + 1, end);
+      if (inner.length >= 1 && inner.length <= 600) {
+        spans.push({ text: inner, offset: cursor + start });
+      }
+    }
+    cursor += para.length + 1;
+  }
+  spans.sort((a, b) => a.offset - b.offset);
+  return spans;
+}
 
 /** The phrases a Step 4 item puts in quotes (what the design said that the research does not back). */
 function quotedPhrases(item: string): string[] {
@@ -274,8 +327,18 @@ function quotedPhrases(item: string): string[] {
 
 /** The wording the Step 4 check advises inside an item, when it gives one. */
 function advisedWording(item: string): string {
-  const m = item.match(/(?:recommended[^"“«:]{0,30}wording|redacci[oó]n recomendada)[^"“«]{0,10}["“«]([^"”»]{6,300})["”»]/i);
-  return m ? m[1] : '';
+  const explicit = item.match(
+    /(?:recommended[^"“«:]{0,30}wording|redacci[oó]n recomendada)[^"“«]{0,10}["“«]([^"”»]{6,300})["”»]/i
+  );
+  if (explicit) return explicit[1];
+  // Step 4 also writes: '"flagged phrase" (Acto 1) — attribute clearly: "according to a modern press summary of The Tryals" [48]'
+  // or '"leaving zero casualties" (Gancho) — "leaving no recorded casualties"'
+  const dashIdx = item.search(/\s[—–]\s|\s->\s|→/);
+  if (dashIdx >= 0) {
+    const afterQuote = item.slice(dashIdx).match(/["“«]([^"”»]{6,300})["”»]/);
+    if (afterQuote) return afterQuote[1];
+  }
+  return '';
 }
 
 interface Stage1CheckLike {
@@ -397,10 +460,8 @@ export function checkScriptAgainstResearch(
 
   // 3) Quotes: a quote must be in the research almost word for word
   if (sameLanguage) {
-    QUOTE_RE.lastIndex = 0;
-    let q: RegExpExecArray | null;
-    while ((q = QUOTE_RE.exec(script))) {
-      const qWords = wordsOf(q[1]);
+    for (const q of extractQuotedSpans(script)) {
+      const qWords = wordsOf(q.text);
       if (qWords.length < 5) continue;
       result.checked.quotes++;
       const grams = trigrams(qWords);
@@ -410,13 +471,13 @@ export function checkScriptAgainstResearch(
       push({
         kind: 'quote',
         severity: hit < 0.35 ? 'error' : 'review',
-        text: q[1].length > 160 ? `${q[1].slice(0, 157)}…` : q[1],
-        context: sentenceAround(script, q.index),
+        text: q.text.length > 160 ? `${q.text.slice(0, 157)}…` : q.text,
+        context: sentenceAround(script, q.offset),
         detail:
           hit < 0.35
             ? 'Esta cita no está en la investigación: una cita siempre debe copiarse de las fuentes.'
             : `La cita está cambiada respecto a la investigación (coincide un ${Math.round(hit * 100)} %).`,
-        offset: q.index,
+        offset: q.offset,
       });
     }
   }
