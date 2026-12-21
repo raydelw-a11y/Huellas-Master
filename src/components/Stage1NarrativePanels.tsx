@@ -263,7 +263,8 @@ export function Stage1DesignPanel({
             Con la investigación del Paso 2 ya hecha, Gemini escribe <strong>3 ganchos</strong>,{' '}
             <strong>2 escaletas</strong> y <strong>el clímax</strong>, citando con <code className="text-amber-300">[n]</code>{' '}
             las fuentes de la investigación, y propone la duración según el material encontrado. Antes de pulsar,
-            revisa arriba la <strong>⏱️ Calibración</strong> (Intro, Clip 1 y duración).
+            revisa arriba la <strong>⏱️ Calibración</strong> (Intro, Outro y Clips); abajo podrás ajustar la{' '}
+            <strong>Duración Total</strong> si prefieres otra.
           </p>
         </div>
         <button

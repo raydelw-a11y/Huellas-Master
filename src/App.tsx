@@ -347,7 +347,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '09:48 PM - 12/20/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '10:06 PM - 12/20/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -21659,134 +21659,6 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-full min-w-0">
-                      {(() => {
-                        const isDurationFree =
-                          activeDoc.promptConfig?.DURACION_MANUAL_CONFIRMADA === 'NO' &&
-                          !String(activeDoc.promptConfig?.[STAGE1_PASO3_RESULT_KEY] || '').trim();
-                        return (
-                      <div className="min-w-0">
-                        <label className="block text-xs font-semibold text-slate-300 mb-1">
-                          Duración Total del Documental
-                        </label>
-                        <select
-                          value={
-                            isDurationFree
-                              ? 'AUTO'
-                              : Number(activeDoc.targetDurationSeconds) > 0
-                              ? String(Number(activeDoc.targetDurationSeconds))
-                              : '900'
-                          }
-                          onChange={(e) => {
-                            if (e.target.value === 'AUTO') {
-                              updateActiveDoc({
-                                promptConfig: {
-                                  ...(activeDoc.promptConfig || {}),
-                                  DURACION_MANUAL_CONFIRMADA: 'NO',
-                                },
-                              });
-                              return;
-                            }
-                            const nextSec = parseInt(e.target.value || '900', 10);
-                            updateActiveDoc({
-                              targetDurationSeconds: nextSec,
-                              promptConfig: {
-                                ...(activeDoc.promptConfig || {}),
-                                DURACION_TOTAL_SEGUNDOS: String(nextSec),
-                                DURACION_MANUAL_CONFIRMADA: 'SI',
-                              },
-                            });
-                          }}
-                          className="w-full max-w-full min-w-0 truncate bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm font-bold text-amber-300 cursor-pointer"
-                        >
-                          <option value="AUTO">
-                            ✨ Libre (el Paso 3 la sugiere según la investigación)
-                          </option>
-                          <option value="600">10 minutos (600s)</option>
-                          <option value="900">15 minutos (900s)</option>
-                          <option value="1200">20 minutos (1200s)</option>
-                          <option value="1800">30 minutos (1800s)</option>
-                          <option value="3600">1 hora (3600s)</option>
-                          <option value="7200">2 horas (7200s)</option>
-                          {!isDurationFree &&
-                            Number(activeDoc.targetDurationSeconds) > 0 &&
-                            ![600, 900, 1200, 1800, 3600, 7200].includes(
-                              Number(activeDoc.targetDurationSeconds)
-                            ) && (
-                              <option value={String(Number(activeDoc.targetDurationSeconds))}>
-                                {`${
-                                  Math.round((Number(activeDoc.targetDurationSeconds) / 60) * 10) / 10
-                                } minutos (${Number(activeDoc.targetDurationSeconds)}s) — escrita a mano`}
-                              </option>
-                            )}
-                        </select>
-                        {/* Duración escrita con números (minutos; admite decimales como 19.5) */}
-                        <div className="flex items-center gap-2 mt-1.5 min-w-0">
-                          <span className="text-[11px] text-slate-400 shrink-0">O escribe los minutos:</span>
-                          <input
-                            key={`dur-min-${activeDoc.id}-${isDurationFree ? 'auto' : activeDoc.targetDurationSeconds || 900}`}
-                            type="number"
-                            inputMode="decimal"
-                            min={1}
-                            max={240}
-                            step={0.5}
-                            placeholder="Libre"
-                            defaultValue={
-                              isDurationFree
-                                ? ''
-                                : Math.round(((Number(activeDoc.targetDurationSeconds) || 900) / 60) * 10) / 10
-                            }
-                            aria-label="Duración total en minutos"
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-                            }}
-                            onBlur={(e) => {
-                              const rawVal = String(e.target.value || '').trim();
-                              if (!rawVal) {
-                                if (activeDoc.promptConfig?.DURACION_MANUAL_CONFIRMADA !== 'NO') {
-                                  updateActiveDoc({
-                                    promptConfig: {
-                                      ...(activeDoc.promptConfig || {}),
-                                      DURACION_MANUAL_CONFIRMADA: 'NO',
-                                    },
-                                  });
-                                }
-                                return;
-                              }
-                              const minutes = parseFloat(rawVal.replace(',', '.'));
-                              if (!Number.isFinite(minutes) || minutes < 1 || minutes > 240) return;
-                              const nextSec = Math.round(minutes * 60);
-                              if (
-                                nextSec === Number(activeDoc.targetDurationSeconds) &&
-                                activeDoc.promptConfig?.DURACION_MANUAL_CONFIRMADA === 'SI'
-                              ) {
-                                return;
-                              }
-                              updateActiveDoc({
-                                targetDurationSeconds: nextSec,
-                                promptConfig: {
-                                  ...(activeDoc.promptConfig || {}),
-                                  DURACION_TOTAL_SEGUNDOS: String(nextSec),
-                                  DURACION_MANUAL_CONFIRMADA: 'SI',
-                                },
-                              });
-                            }}
-                            className="w-24 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-sm font-bold text-amber-300"
-                          />
-                          <span className="text-[11px] text-slate-500">min (Enter o salir del campo para guardar)</span>
-                        </div>
-                        <span className="text-[11px] text-slate-500">
-                          {isOfficialIntroShown(activeDoc) && isOfficialOutroShown(activeDoc)
-                            ? 'Incluye Intro (8s) y Outro (8s)'
-                            : isOfficialIntroShown(activeDoc)
-                            ? 'Incluye Intro (8s); sin Outro'
-                            : isOfficialOutroShown(activeDoc)
-                            ? 'Sin Intro; incluye Outro (8s)'
-                            : 'Sin Intro ni Outro: toda la duración es del documental'}
-                        </span>
-                      </div>
-                        );
-                      })()}
-
                       <div className="min-w-0">
                         <label className="block text-xs font-semibold text-slate-300 mb-1">
                           Duración de cada Clip (desde Clip 2)
@@ -21817,10 +21689,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           <option value="10_SEGUNDOS">10 segundos por clip (1 o 2 shots)</option>
                         </select>
                       </div>
-                    </div>
 
-                    {/* Clip 1 Sync & Voiceover Entry Configuration */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 max-w-full min-w-0">
                       <div className="min-w-0">
                         <label className="block text-xs font-semibold text-slate-300 mb-1">
                           Duración del Clip 1 (Segundos)
@@ -21846,7 +21715,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           className="w-full max-w-full min-w-0 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm font-bold text-amber-300"
                         />
                       </div>
-                      <div className="sm:col-span-2 min-w-0">
+                    </div>
+
+                    {/* Clip 1 Sync & Voiceover Entry Configuration */}
+                    <div className="pt-1 max-w-full min-w-0">
+                      <div className="min-w-0">
                         <label
                           className={`block text-xs font-semibold mb-1 ${
                             isHookIntroPlacement(activeDoc) ? 'text-slate-500' : 'text-slate-300'
@@ -21896,6 +21769,158 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         )}
                       </div>
                     </div>
+                  </div>
+
+                  {/* DURACIÓN TOTAL DEL DOCUMENTAL (DESPUÉS DEL PASO 3) */}
+                  <div
+                    style={stage1Slot(43, 'paso3')}
+                    className="bg-[#14120f] border border-slate-800 rounded-2xl p-3.5 sm:p-6 space-y-4 min-w-0 max-w-full overflow-hidden"
+                  >
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <h3 className="font-bold text-amber-300 text-base">
+                        ⏱️ Duración Total del Documental
+                      </h3>
+                      <span className="text-[11px] text-slate-400">
+                        Se ajusta con la sugerencia del Paso 3 (o fíjala aquí si prefieres otra)
+                      </span>
+                    </div>
+
+                    {(() => {
+                      const isDurationFree =
+                        activeDoc.promptConfig?.DURACION_MANUAL_CONFIRMADA === 'NO' &&
+                        !String(activeDoc.promptConfig?.[STAGE1_PASO3_RESULT_KEY] || '').trim();
+                      return (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-full min-w-0">
+                          <div className="min-w-0">
+                            <label className="block text-xs font-semibold text-slate-300 mb-1">
+                              Duración Total del Documental
+                            </label>
+                            <select
+                              value={
+                                isDurationFree
+                                  ? 'AUTO'
+                                  : Number(activeDoc.targetDurationSeconds) > 0
+                                  ? String(Number(activeDoc.targetDurationSeconds))
+                                  : '900'
+                              }
+                              onChange={(e) => {
+                                if (e.target.value === 'AUTO') {
+                                  updateActiveDoc({
+                                    promptConfig: {
+                                      ...(activeDoc.promptConfig || {}),
+                                      DURACION_MANUAL_CONFIRMADA: 'NO',
+                                    },
+                                  });
+                                  return;
+                                }
+                                const nextSec = parseInt(e.target.value || '900', 10);
+                                updateActiveDoc({
+                                  targetDurationSeconds: nextSec,
+                                  promptConfig: {
+                                    ...(activeDoc.promptConfig || {}),
+                                    DURACION_TOTAL_SEGUNDOS: String(nextSec),
+                                    DURACION_MANUAL_CONFIRMADA: 'SI',
+                                  },
+                                });
+                              }}
+                              className="w-full max-w-full min-w-0 truncate bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm font-bold text-amber-300 cursor-pointer"
+                            >
+                              <option value="AUTO">
+                                ✨ Libre (el Paso 3 la sugiere según la investigación)
+                              </option>
+                              <option value="600">10 minutos (600s)</option>
+                              <option value="900">15 minutos (900s)</option>
+                              <option value="1200">20 minutos (1200s)</option>
+                              <option value="1800">30 minutos (1800s)</option>
+                              <option value="3600">1 hora (3600s)</option>
+                              <option value="7200">2 horas (7200s)</option>
+                              {!isDurationFree &&
+                                Number(activeDoc.targetDurationSeconds) > 0 &&
+                                ![600, 900, 1200, 1800, 3600, 7200].includes(
+                                  Number(activeDoc.targetDurationSeconds)
+                                ) && (
+                                  <option value={String(Number(activeDoc.targetDurationSeconds))}>
+                                    {`${
+                                      Math.round((Number(activeDoc.targetDurationSeconds) / 60) * 10) / 10
+                                    } minutos (${Number(activeDoc.targetDurationSeconds)}s) — escrita a mano`}
+                                  </option>
+                                )}
+                            </select>
+                            <span className="block text-[11px] text-slate-500 mt-1">
+                              {isOfficialIntroShown(activeDoc) && isOfficialOutroShown(activeDoc)
+                                ? 'Incluye Intro (8s) y Outro (8s)'
+                                : isOfficialIntroShown(activeDoc)
+                                ? 'Incluye Intro (8s); sin Outro'
+                                : isOfficialOutroShown(activeDoc)
+                                ? 'Sin Intro; incluye Outro (8s)'
+                                : 'Sin Intro ni Outro: toda la duración es del documental'}
+                            </span>
+                          </div>
+
+                          {/* Duración escrita con números (minutos; admite decimales como 19.5) */}
+                          <div className="min-w-0">
+                            <label className="block text-xs font-semibold text-slate-300 mb-1">
+                              O escribe los minutos exactos
+                            </label>
+                            <div className="flex items-center gap-2 min-w-0">
+                              <input
+                                key={`dur-min-${activeDoc.id}-${isDurationFree ? 'auto' : activeDoc.targetDurationSeconds || 900}`}
+                                type="number"
+                                inputMode="decimal"
+                                min={1}
+                                max={240}
+                                step={0.5}
+                                placeholder="Libre"
+                                defaultValue={
+                                  isDurationFree
+                                    ? ''
+                                    : Math.round(((Number(activeDoc.targetDurationSeconds) || 900) / 60) * 10) / 10
+                                }
+                                aria-label="Duración total en minutos"
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                                }}
+                                onBlur={(e) => {
+                                  const rawVal = String(e.target.value || '').trim();
+                                  if (!rawVal) {
+                                    if (activeDoc.promptConfig?.DURACION_MANUAL_CONFIRMADA !== 'NO') {
+                                      updateActiveDoc({
+                                        promptConfig: {
+                                          ...(activeDoc.promptConfig || {}),
+                                          DURACION_MANUAL_CONFIRMADA: 'NO',
+                                        },
+                                      });
+                                    }
+                                    return;
+                                  }
+                                  const minutes = parseFloat(rawVal.replace(',', '.'));
+                                  if (!Number.isFinite(minutes) || minutes < 1 || minutes > 240) return;
+                                  const nextSec = Math.round(minutes * 60);
+                                  if (
+                                    nextSec === Number(activeDoc.targetDurationSeconds) &&
+                                    activeDoc.promptConfig?.DURACION_MANUAL_CONFIRMADA === 'SI'
+                                  ) {
+                                    return;
+                                  }
+                                  updateActiveDoc({
+                                    targetDurationSeconds: nextSec,
+                                    promptConfig: {
+                                      ...(activeDoc.promptConfig || {}),
+                                      DURACION_TOTAL_SEGUNDOS: String(nextSec),
+                                      DURACION_MANUAL_CONFIRMADA: 'SI',
+                                    },
+                                  });
+                                }}
+                                className="w-28 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm font-bold text-amber-300"
+                              />
+                              <span className="text-[11px] text-slate-400">
+                                min (Enter o salir para guardar; vacío = Libre)
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     {/* DURATION SUGGESTION: an estimate after Paso 1, adjusted by Paso 3 from the research material */}
                     {(() => {
@@ -21919,9 +21944,14 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         selectedAnalyzedVideoId
                       );
                       const durRec = computeStage1RecommendedDuration(activeDoc, refVideoForDur);
+                      const isDurationFreeNow =
+                        activeDoc.promptConfig?.DURACION_MANUAL_CONFIRMADA === 'NO' &&
+                        !String(activeDoc.promptConfig?.[STAGE1_PASO3_RESULT_KEY] || '').trim();
                       const isRecommendedActive =
+                        !isDurationFreeNow &&
                         Number(activeDoc.targetDurationSeconds || 900) === durRec.recommendedSeconds;
                       const isAlternativeActive =
+                        !isDurationFreeNow &&
                         Number(activeDoc.targetDurationSeconds || 900) === durRec.alternativeSeconds;
 
                       return (
