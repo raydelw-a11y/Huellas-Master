@@ -1,0 +1,977 @@
+// Google Flow CDP driver (without Chrome extension): talks directly to the user's open Chrome over Chrome's
+// official DevTools Protocol (CDP), keeping chrome-extension/ completely off flow.google.com.
+//
+// Supported official CDP connection mechanisms:
+// 1. Explicit URL via env HUELLAS_CHROME_CDP_URL or data/config.json → flowAutoCdpUrl (e.g. http://127.0.0.1:9222)
+// 2. Chrome's official remote-debugging DevToolsActivePort file written when the user enables
+//    chrome://inspect/#remote-debugging (or starts Chrome with --remote-debugging-port)
+//
+// Safety invariant: NEVER solves, clicks through, waits out, or bypasses any CAPTCHA, anti-bot gate, or login screen.
+// Whenever a sign-in or verification screen is detected (read-only DOM check), it halts immediately with
+// needsUserAction: true so the user handles it manually in Chrome.
+
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
+export interface FlowCdpEndpoint {
+  ok: boolean;
+  /** HTTP origin when listening on TCP (e.g. http://127.0.0.1:9222) */
+  httpBase?: string;
+  /** Browser-level WebSocket URL (e.g. ws://127.0.0.1:9222/devtools/browser/...) */
+  browserWsUrl?: string;
+  source?: 'env' | 'config' | 'devtools-active-port' | 'default-9222';
+  hint?: string;
+}
+
+export interface FlowCdpCheckResult {
+  ready: boolean;
+  source?: string;
+  hint: string;
+}
+
+export interface FlowGateStatus {
+  blocked: boolean;
+  reason: string;
+}
+
+export interface FlowSendResult {
+  ok: boolean;
+  blocked?: boolean;
+  blockedReason?: string;
+  summaryText?: string;
+  responseTail?: string;
+  chatUrl?: string;
+  projectUrl?: string;
+  error?: string;
+}
+
+export interface FlowMediaItem {
+  name: string;
+  imgSrc: string;
+  isVideo: boolean;
+}
+
+const DEFAULT_CDP_HINT =
+  'Activa «Depuración remota» en Chrome (abre chrome://inspect/#remote-debugging o inicia Chrome con --remote-debugging-port=9222) para que el servidor de la Mac opere Google Flow sin usar la extensión.';
+
+/** Reads Chrome's official DevToolsActivePort file if present and parses port + browser WS path. */
+export function parseDevToolsActivePortFile(filePath: string): { port: number; wsPath: string } | null {
+  try {
+    if (!fs.existsSync(filePath)) return null;
+    const raw = fs.readFileSync(filePath, 'utf8').trim();
+    const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (lines.length < 2) return null;
+    const port = Number(lines[0]);
+    const wsPath = lines[1];
+    if (!Number.isFinite(port) || port <= 0 || port > 65535 || !wsPath.startsWith('/')) return null;
+    return { port, wsPath };
+  } catch {
+    return null;
+  }
+}
+
+function readConfiguredCdpUrl(dataDir?: string): string {
+  const envUrl = String(process.env.HUELLAS_CHROME_CDP_URL || '').trim();
+  if (envUrl) return envUrl.replace(/\/+$/, '');
+  if (!dataDir) return '';
+  try {
+    const cfgPath = path.join(dataDir, 'config.json');
+    if (!fs.existsSync(cfgPath)) return '';
+    const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+    return String(parsed?.flowAutoCdpUrl || parsed?.flowAuto?.cdpUrl || '').trim().replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
+}
+
+async function fetchJsonVersion(httpBase: string, timeoutMs = 2000): Promise<{ webSocketDebuggerUrl?: string } | null> {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const r = await fetch(`${httpBase.replace(/\/+$/, '')}/json/version`, { signal: ctl.signal });
+    if (!r.ok) return null;
+    const j: any = await r.json().catch(() => null);
+    return j && typeof j === 'object' ? j : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/** Resolves the active official Chrome DevTools endpoint (no arbitrary port scanning). */
+export async function resolveFlowCdpEndpoint(dataDir?: string): Promise<FlowCdpEndpoint> {
+  const envUrl = String(process.env.HUELLAS_CHROME_CDP_URL || '').trim().replace(/\/+$/, '');
+  if (envUrl) {
+    if (/^wss?:\/\//i.test(envUrl)) {
+      return { ok: true, browserWsUrl: envUrl, source: 'env' };
+    }
+    const ver = await fetchJsonVersion(envUrl);
+    if (ver?.webSocketDebuggerUrl) {
+      return { ok: true, httpBase: envUrl, browserWsUrl: ver.webSocketDebuggerUrl, source: 'env' };
+    }
+    return { ok: false, hint: `No responde HUELLAS_CHROME_CDP_URL (${envUrl}). ${DEFAULT_CDP_HINT}` };
+  }
+
+  const cfgUrl = readConfiguredCdpUrl(dataDir);
+  if (cfgUrl) {
+    if (/^wss?:\/\//i.test(cfgUrl)) {
+      return { ok: true, browserWsUrl: cfgUrl, source: 'config' };
+    }
+    const ver = await fetchJsonVersion(cfgUrl);
+    if (ver?.webSocketDebuggerUrl) {
+      return { ok: true, httpBase: cfgUrl, browserWsUrl: ver.webSocketDebuggerUrl, source: 'config' };
+    }
+  }
+
+  // Standard Chrome macOS / Linux DevToolsActivePort written when user enables chrome://inspect/#remote-debugging
+  const candidateFiles = [
+    path.join(os.homedir(), 'Library', 'Application Support', 'Google', 'Chrome', 'DevToolsActivePort'),
+    path.join(os.homedir(), '.config', 'google-chrome', 'DevToolsActivePort'),
+  ];
+  for (const file of candidateFiles) {
+    const parsed = parseDevToolsActivePortFile(file);
+    if (!parsed) continue;
+    const httpBase = `http://127.0.0.1:${parsed.port}`;
+    const ver = await fetchJsonVersion(httpBase, 1500);
+    if (ver?.webSocketDebuggerUrl) {
+      return { ok: true, httpBase, browserWsUrl: ver.webSocketDebuggerUrl, source: 'devtools-active-port' };
+    }
+    // Chrome 136+ chrome://inspect/#remote-debugging exposes the browser WS directly even when /json/version is omitted
+    const wsUrl = `ws://127.0.0.1:${parsed.port}${parsed.wsPath}`;
+    return { ok: true, httpBase, browserWsUrl: wsUrl, source: 'devtools-active-port' };
+  }
+
+  // Standard documented default --remote-debugging-port=9222
+  const defaultBase = 'http://127.0.0.1:9222';
+  const ver9222 = await fetchJsonVersion(defaultBase, 1200);
+  if (ver9222?.webSocketDebuggerUrl) {
+    return { ok: true, httpBase: defaultBase, browserWsUrl: ver9222.webSocketDebuggerUrl, source: 'default-9222' };
+  }
+
+  return { ok: false, hint: DEFAULT_CDP_HINT };
+}
+
+export async function checkFlowCdpAvailability(dataDir?: string): Promise<FlowCdpCheckResult> {
+  const ep = await resolveFlowCdpEndpoint(dataDir);
+  if (!ep.ok || !ep.browserWsUrl) {
+    return { ready: false, hint: ep.hint || DEFAULT_CDP_HINT };
+  }
+  return {
+    ready: true,
+    source: ep.source,
+    hint: `Chrome CDP listo (${ep.source || 'cdp'}). La extensión no toca flow.google.com.`,
+  };
+}
+
+/** Minimal native-WebSocket Chrome DevTools Protocol client (zero npm dependencies, Node 22+). */
+export class CdpConnection {
+  private ws: WebSocket;
+  private nextId = 1;
+  private pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>();
+  private eventListeners = new Map<string, Set<(params: any, sessionId?: string) => void>>();
+  private closed = false;
+
+  private constructor(ws: WebSocket) {
+    this.ws = ws;
+    ws.addEventListener('message', (ev: any) => {
+      let msg: any;
+      try {
+        msg = JSON.parse(typeof ev.data === 'string' ? ev.data : String(ev.data || ''));
+      } catch {
+        return;
+      }
+      if (typeof msg.id === 'number') {
+        const p = this.pending.get(msg.id);
+        if (!p) return;
+        this.pending.delete(msg.id);
+        clearTimeout(p.timer);
+        if (msg.error) {
+          p.reject(new Error(msg.error.message || JSON.stringify(msg.error)));
+        } else {
+          p.resolve(msg.result);
+        }
+        return;
+      }
+      if (msg.method) {
+        const set = this.eventListeners.get(msg.method);
+        if (set) {
+          for (const fn of set) {
+            try {
+              fn(msg.params, msg.sessionId);
+            } catch {}
+          }
+        }
+      }
+    });
+    ws.addEventListener('close', () => {
+      this.closed = true;
+      for (const [, p] of this.pending) {
+        clearTimeout(p.timer);
+        p.reject(new Error('Conexión CDP cerrada.'));
+      }
+      this.pending.clear();
+    });
+  }
+
+  static connect(wsUrl: string, timeoutMs = 8000): Promise<CdpConnection> {
+    return new Promise((resolve, reject) => {
+      const WS = (globalThis as any).WebSocket;
+      if (typeof WS !== 'function') {
+        reject(new Error('WebSocket nativo no disponible en este runtime de Node.'));
+        return;
+      }
+      const ws = new WS(wsUrl);
+      const timer = setTimeout(() => {
+        try {
+          ws.close();
+        } catch {}
+        reject(new Error(`Tiempo agotado conectando a Chrome CDP (${wsUrl}).`));
+      }, timeoutMs);
+      ws.addEventListener('open', () => {
+        clearTimeout(timer);
+        resolve(new CdpConnection(ws));
+      });
+      ws.addEventListener('error', (err: any) => {
+        clearTimeout(timer);
+        reject(new Error(`Error conectando a Chrome CDP: ${String(err?.message || 'conexión rechazada')}`));
+      });
+    });
+  }
+
+  on(method: string, handler: (params: any, sessionId?: string) => void): () => void {
+    let set = this.eventListeners.get(method);
+    if (!set) {
+      set = new Set();
+      this.eventListeners.set(method, set);
+    }
+    set.add(handler);
+    return () => {
+      set?.delete(handler);
+    };
+  }
+
+  send<T = any>(method: string, params: Record<string, any> = {}, sessionId?: string, timeoutMs = 30000): Promise<T> {
+    if (this.closed) return Promise.reject(new Error('Conexión CDP cerrada.'));
+    const id = this.nextId++;
+    const payload: Record<string, any> = { id, method, params };
+    if (sessionId) payload.sessionId = sessionId;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`CDP timeout en ${method} (${Math.round(timeoutMs / 1000)}s).`));
+      }, timeoutMs);
+      this.pending.set(id, { resolve, reject, timer });
+      try {
+        this.ws.send(JSON.stringify(payload));
+      } catch (e: any) {
+        clearTimeout(timer);
+        this.pending.delete(id);
+        reject(new Error(String(e?.message || e)));
+      }
+    });
+  }
+
+  close() {
+    this.closed = true;
+    try {
+      this.ws.close();
+    } catch {}
+  }
+}
+
+/** High-level Google Flow browser driver operating strictly via CDP (no extension scripts on flow.google.com). */
+export class FlowCdpDriver {
+  private cdp: CdpConnection;
+  private sessionId = '';
+  private targetId = '';
+
+  private constructor(cdp: CdpConnection) {
+    this.cdp = cdp;
+  }
+
+  static async open(dataDir?: string): Promise<FlowCdpDriver> {
+    const ep = await resolveFlowCdpEndpoint(dataDir);
+    if (!ep.ok || !ep.browserWsUrl) {
+      throw new Error(ep.hint || DEFAULT_CDP_HINT);
+    }
+    const cdp = await CdpConnection.connect(ep.browserWsUrl, 10000);
+    return new FlowCdpDriver(cdp);
+  }
+
+  close() {
+    this.cdp.close();
+  }
+
+  private async sleep(ms: number) {
+    await new Promise((r) => setTimeout(r, ms));
+  }
+
+  /** Attaches to an existing Flow tab for this project (if open) or opens a background tab without stealing focus. */
+  async attachToFlowTab(preferredUrl?: string): Promise<{ targetId: string; url: string }> {
+    const res = await this.cdp.send<{ targetInfos: Array<{ targetId: string; type: string; url: string; title: string }> }>(
+      'Target.getTargets'
+    );
+    const pages = (res?.targetInfos || []).filter((t) => t.type === 'page');
+    const cleanPreferred = String(preferredUrl || '').trim();
+    let match = cleanPreferred
+      ? pages.find((t) => t.url.startsWith(cleanPreferred.split('/chat/')[0]))
+      : undefined;
+    if (!match) {
+      match = pages.find((t) => /^https:\/\/flow\.google\.com\//i.test(t.url));
+    }
+    if (!match) {
+      const created = await this.cdp.send<{ targetId: string }>('Target.createTarget', {
+        url: cleanPreferred || 'https://labs.google/fx/tools/flow',
+        background: true,
+      });
+      this.targetId = created.targetId;
+    } else {
+      this.targetId = match.targetId;
+    }
+    const attached = await this.cdp.send<{ sessionId: string }>('Target.attachToTarget', {
+      targetId: this.targetId,
+      flatten: true,
+    });
+    this.sessionId = attached.sessionId;
+    await this.cdp.send('Page.enable', {}, this.sessionId);
+    await this.cdp.send('Runtime.enable', {}, this.sessionId);
+
+    // Wait briefly for initial redirect labs.google -> flow.google.com
+    for (let i = 0; i < 20; i++) {
+      const cur = await this.evalJson<string>(`(() => location.href)()`);
+      if (cur && (/^https:\/\/flow\.google\.com\//i.test(cur) || /accounts\.google\.com/i.test(cur))) {
+        return { targetId: this.targetId, url: cur };
+      }
+      await this.sleep(500);
+    }
+    const finalUrl = (await this.evalJson<string>(`(() => location.href)()`)) || '';
+    return { targetId: this.targetId, url: finalUrl };
+  }
+
+  async evalJson<T = any>(expression: string, timeoutMs = 30000): Promise<T> {
+    const r = await this.cdp.send<any>(
+      'Runtime.evaluate',
+      {
+        expression,
+        awaitPromise: true,
+        returnByValue: true,
+      },
+      this.sessionId,
+      timeoutMs
+    );
+    if (r?.exceptionDetails) {
+      const msg = r.exceptionDetails.exception?.description || r.exceptionDetails.text || 'JS exception in Flow tab';
+      throw new Error(msg);
+    }
+    return r?.result?.value as T;
+  }
+
+  /** Dispatches a real trusted pointer click via CDP Input.dispatchMouseEvent at (x, y). */
+  async nativeClickPoint(x: number, y: number): Promise<void> {
+    await this.cdp.send(
+      'Input.dispatchMouseEvent',
+      { type: 'mouseMoved', x, y, button: 'none', clickCount: 0 },
+      this.sessionId
+    );
+    await this.sleep(40);
+    await this.cdp.send(
+      'Input.dispatchMouseEvent',
+      { type: 'mousePressed', x, y, button: 'left', clickCount: 1 },
+      this.sessionId
+    );
+    await this.sleep(45);
+    await this.cdp.send(
+      'Input.dispatchMouseEvent',
+      { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 },
+      this.sessionId
+    );
+  }
+
+  /** Read-only check for login screens, CAPTCHAs, or anti-bot gates. NEVER bypasses or clicks challenges. */
+  async checkGateOrLogin(): Promise<FlowGateStatus> {
+    return this.evalJson<FlowGateStatus>(`(() => {
+      const url = String(location.href || '');
+      if (/accounts\\.google\\.com|ServiceLogin|signin/i.test(url)) {
+        return { blocked: true, reason: 'Google Flow pide iniciar sesión en Chrome.' };
+      }
+      const hasCaptcha = Boolean(
+        document.querySelector('iframe[src*="recaptcha"], iframe[src*="turnstile"], iframe[src*="hcaptcha"], .g-recaptcha, [data-sitekey]')
+      );
+      if (hasCaptcha) {
+        return { blocked: true, reason: 'Google Flow mostró una verificación anti-bot / CAPTCHA. Complétala manualmente en Chrome.' };
+      }
+      const txt = (document.body?.innerText || '').slice(0, 1500);
+      if (/verify you are human|unusual traffic|sign in to continue/i.test(txt)) {
+        return { blocked: true, reason: 'Google Flow mostró un aviso de verificación o inicio de sesión en Chrome.' };
+      }
+      return { blocked: false, reason: '' };
+    })()`);
+  }
+
+  async dismissWelcomePopups(): Promise<void> {
+    await this.evalJson(`(() => {
+      for (const label of [/^Get started$/i, /^Skip$/i]) {
+        const b = Array.from(document.querySelectorAll('button')).find(x => label.test((x.innerText || '').trim()));
+        if (b) b.click();
+      }
+    })()`);
+  }
+
+  /** Opens an existing Flow project matching `projectTitle` (or `savedProjectUrl`) or creates & renames a new one. */
+  async ensureProject(
+    projectTitle: string,
+    aspectRatio: '16:9' | '9:16',
+    savedProjectUrl?: string
+  ): Promise<{ projectUrl: string; chatUrl: string; blocked?: FlowGateStatus }> {
+    const gate0 = await this.checkGateOrLogin();
+    if (gate0.blocked) return { projectUrl: '', chatUrl: '', blocked: gate0 };
+
+    const cleanTitle = String(projectTitle || '').trim();
+    const cleanSaved = String(savedProjectUrl || '').trim();
+
+    if (cleanSaved && /^https:\/\/flow\.google\.com\/project\/[a-z0-9-]+/i.test(cleanSaved)) {
+      const curUrl = await this.evalJson<string>(`(() => location.href)()`);
+      if (!curUrl.startsWith(cleanSaved.split('/chat/')[0])) {
+        await this.cdp.send('Page.navigate', { url: cleanSaved }, this.sessionId);
+        await this.sleep(2500);
+      }
+      const gate1 = await this.checkGateOrLogin();
+      if (gate1.blocked) return { projectUrl: '', chatUrl: '', blocked: gate1 };
+      await this.dismissWelcomePopups();
+      const info = await this.ensureChatOpen();
+      return { projectUrl: info.projectUrl, chatUrl: info.chatUrl };
+    }
+
+    // Check if we're already inside the project with this exact title
+    const curTitleMatch = await this.evalJson<{ matched: boolean; url: string }>(`(() => {
+      const inp = document.querySelector('input[aria-label="Editable text"]');
+      const val = String(inp?.value || '').trim();
+      const target = ${JSON.stringify(cleanTitle)};
+      const matched = Boolean(target && val.toLowerCase() === target.toLowerCase() && /\\/project\\/[a-z0-9-]+/i.test(location.href));
+      return { matched, url: location.href };
+    })()`);
+    if (curTitleMatch?.matched) {
+      await this.dismissWelcomePopups();
+      const info = await this.ensureChatOpen();
+      return { projectUrl: info.projectUrl, chatUrl: info.chatUrl };
+    }
+
+    // Navigate to Flow home -> Projects tab -> look for existing project by title, else create new project
+    await this.cdp.send('Page.navigate', { url: 'https://flow.google.com/' }, this.sessionId);
+    await this.sleep(2500);
+    const gateHome = await this.checkGateOrLogin();
+    if (gateHome.blocked) return { projectUrl: '', chatUrl: '', blocked: gateHome };
+
+    await this.evalJson(`(async () => {
+      const btn = Array.from(document.querySelectorAll('button')).find(b => /Projects/i.test(b.innerText || ''));
+      if (btn) btn.click();
+    })()`);
+    await this.sleep(1500);
+
+    const existingHref = await this.evalJson<string>(`(() => {
+      const target = ${JSON.stringify(cleanTitle.toLowerCase())};
+      if (!target) return '';
+      const links = Array.from(document.querySelectorAll('a[href*="/project/"]'));
+      for (const a of links) {
+        const containerText = String(a.closest('div, li, article')?.innerText || a.innerText || '').toLowerCase();
+        if (containerText.includes(target)) return a.href || a.getAttribute('href') || '';
+      }
+      return '';
+    })()`);
+
+    if (existingHref) {
+      const fullUrl = existingHref.startsWith('http') ? existingHref : `https://flow.google.com${existingHref}`;
+      await this.cdp.send('Page.navigate', { url: fullUrl }, this.sessionId);
+      await this.sleep(2500);
+      await this.dismissWelcomePopups();
+      const info = await this.ensureChatOpen();
+      return { projectUrl: info.projectUrl, chatUrl: info.chatUrl };
+    }
+
+    // Create a brand new project
+    await this.evalJson(`(() => {
+      const btn = Array.from(document.querySelectorAll('button')).find(b => /New project/i.test(b.innerText || ''));
+      if (btn) btn.click();
+    })()`);
+    await this.sleep(2500);
+    await this.dismissWelcomePopups();
+
+    // Rename project to exact documentary title
+    if (cleanTitle) {
+      await this.evalJson(`(() => {
+        const inp = document.querySelector('input[aria-label="Editable text"]');
+        if (!inp) return false;
+        inp.focus();
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+        if (setter) setter.call(inp, ${JSON.stringify(cleanTitle)});
+        else inp.value = ${JSON.stringify(cleanTitle)};
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+        inp.dispatchEvent(new Event('change', { bubbles: true }));
+        inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }));
+        inp.blur();
+        return true;
+      })()`);
+      await this.sleep(400);
+    }
+
+    // Select aspect ratio in Settings trigger
+    await this.evalJson(`(async () => {
+      const stBtn = document.querySelector('button[aria-label="Settings trigger"]');
+      if (stBtn) {
+        stBtn.click();
+        await new Promise(r => setTimeout(r, 350));
+        const opt = Array.from(document.querySelectorAll('button, [role="menuitem"], [role="option"]'))
+          .find(e => (e.innerText || '').includes(${JSON.stringify(aspectRatio)}));
+        if (opt) opt.click();
+        await new Promise(r => setTimeout(r, 200));
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+      }
+    })()`);
+    await this.sleep(400);
+
+    const urlNow = await this.evalJson<string>(`(() => location.href)()`);
+    const projMatch = urlNow.match(/^(https:\/\/flow\.google\.com\/project\/[a-z0-9-]+)/i);
+    return {
+      projectUrl: projMatch ? projMatch[1] : urlNow,
+      chatUrl: urlNow,
+    };
+  }
+
+  /** Ensures the Flow Agent chat textbox is open and ready (either full chat or project chat panel). */
+  async ensureChatOpen(): Promise<{ projectUrl: string; chatUrl: string }> {
+    const hasBox = await this.evalJson<boolean>(`(() => Boolean(document.querySelector('[role="textbox"][contenteditable="true"]')))()`);
+    if (!hasBox) {
+      await this.evalJson(`(() => {
+        const a = Array.from(document.querySelectorAll('a')).find(x => (x.getAttribute('href') || '').includes('/chat/'));
+        if (a) a.click();
+      })()`);
+      await this.sleep(1500);
+    }
+    const urlNow = await this.evalJson<string>(`(() => location.href)()`);
+    const projMatch = urlNow.match(/^(https:\/\/flow\.google\.com\/project\/[a-z0-9-]+)/i);
+    return { projectUrl: projMatch ? projMatch[1] : urlNow, chatUrl: urlNow };
+  }
+
+  /** Sends a prompt to the Flow Agent using ClipboardEvent('paste') + trusted CDP click on Start generation, then waits for completion. */
+  async sendPromptAndWait(
+    promptText: string,
+    opts: { timeoutMs?: number; shouldStop?: () => boolean } = {}
+  ): Promise<FlowSendResult> {
+    const timeoutMs = opts.timeoutMs || 6 * 60 * 1000;
+    const shouldStop = opts.shouldStop || (() => false);
+
+    const gate0 = await this.checkGateOrLogin();
+    if (gate0.blocked) return { ok: false, blocked: true, blockedReason: gate0.reason };
+
+    await this.ensureChatOpen();
+
+    // Capture baseline summary count so we detect the NEW Flow Agent response reliably
+    const beforeSummaries = await this.evalJson<number>(
+      `(() => ((document.body?.innerText || '').match(/Summary\\s*·\\s*\\d+/gi) || []).length)()`
+    );
+    const beforeLen = await this.evalJson<number>(`(() => (document.body?.innerText || '').length)()`);
+
+    const pasted = await this.evalJson<{ ok: boolean; insertedLen: number; rect?: { x: number; y: number }; error?: string }>(`(async () => {
+      const promptText = ${JSON.stringify(promptText)};
+      const box = document.querySelector('[role="textbox"][contenteditable="true"]');
+      if (!box) return { ok: false, insertedLen: 0, error: 'No se encontró la caja de prompt en Google Flow.' };
+      box.focus();
+      const sel = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(box);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      const dt = new DataTransfer();
+      dt.setData('text/plain', promptText);
+      box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      await new Promise(r => setTimeout(r, 300));
+      if ((box.innerText || '').trim().length < Math.min(80, promptText.length)) {
+        document.execCommand('insertText', false, promptText);
+        await new Promise(r => setTimeout(r, 300));
+      }
+      const insertedLen = (box.innerText || '').trim().length;
+      const sendBtn = document.querySelector('button[aria-label="Start generation"]')
+        || Array.from(document.querySelectorAll('button')).find(b => (b.innerText || '').trim() === 'arrow_forward');
+      if (!sendBtn || sendBtn.disabled) {
+        return { ok: false, insertedLen, error: 'Botón Start generation no disponible o deshabilitado.' };
+      }
+      sendBtn.scrollIntoView({ block: 'center', inline: 'center' });
+      const r = sendBtn.getBoundingClientRect();
+      return { ok: insertedLen >= Math.min(50, promptText.length), insertedLen, rect: { x: r.left + r.width / 2, y: r.top + r.height / 2 } };
+    })()`);
+
+    if (!pasted?.ok || !pasted.rect) {
+      return { ok: false, error: pasted?.error || 'No se pudo pegar el prompt en Google Flow.' };
+    }
+
+    // Native trusted CDP pointer click (required by Angular Material button in Flow)
+    await this.nativeClickPoint(pasted.rect.x, pasted.rect.y);
+    await this.sleep(2000);
+
+    // Wait for Flow Agent to finish working
+    const startMs = Date.now();
+    let sawWorking = false;
+    while (Date.now() - startMs < timeoutMs) {
+      if (shouldStop()) return { ok: false, error: 'Parado.' };
+      const gate = await this.checkGateOrLogin();
+      if (gate.blocked) return { ok: false, blocked: true, blockedReason: gate.reason };
+
+      const state = await this.evalJson<{
+        isWorking: boolean;
+        summaries: number;
+        textLen: number;
+        url: string;
+        tail: string;
+        lastSummary: string;
+      }>(`(() => {
+        const stopBtn = Array.from(document.querySelectorAll('button')).find(b =>
+          /^(stop|cancel)$/i.test((b.getAttribute('aria-label') || '').trim()) ||
+          /^(stop)$/i.test((b.innerText || '').trim())
+        );
+        const txt = document.body?.innerText || '';
+        const summaryMatches = txt.match(/Summary\\s*·\\s*[^\\n]+/gi) || [];
+        return {
+          isWorking: Boolean(stopBtn) || /Thinking\\s*·\\s*\\d+s/i.test(txt.slice(-400)),
+          summaries: summaryMatches.length,
+          textLen: txt.length,
+          url: location.href,
+          tail: txt.slice(-1400),
+          lastSummary: summaryMatches.length ? summaryMatches[summaryMatches.length - 1] : ''
+        };
+      })()`);
+
+      if (state.isWorking) sawWorking = true;
+
+      const gotNewSummary = state.summaries > beforeSummaries;
+      const gotTextReply = !state.isWorking && sawWorking && state.textLen > beforeLen + 40;
+      const finishedAfterGrace = !state.isWorking && Date.now() - startMs > 12000 && (gotNewSummary || state.textLen > beforeLen + 40);
+
+      if (!state.isWorking && (gotNewSummary || gotTextReply || finishedAfterGrace)) {
+        const projMatch = state.url.match(/^(https:\/\/flow\.google\.com\/project\/[a-z0-9-]+)/i);
+        return {
+          ok: true,
+          summaryText: state.lastSummary,
+          responseTail: state.tail,
+          chatUrl: state.url,
+          projectUrl: projMatch ? projMatch[1] : state.url,
+        };
+      }
+      await this.sleep(2500);
+    }
+
+    return { ok: false, error: `Google Flow no terminó en ${Math.round(timeoutMs / 60000)} minutos.` };
+  }
+
+  /** Navigates to All media inside the active Flow project. */
+  async openAllMedia(projectUrl?: string): Promise<void> {
+    const cleanProj = String(projectUrl || '').trim().split('/chat/')[0];
+    const curUrl = await this.evalJson<string>(`(() => location.href)()`);
+    if (cleanProj && curUrl !== cleanProj) {
+      await this.evalJson(`(() => {
+        const link = Array.from(document.querySelectorAll('a')).find(a => /All media/i.test(a.innerText || ''));
+        if (link) link.click();
+      })()`);
+      await this.sleep(1200);
+    }
+    await this.dismissWelcomePopups();
+  }
+
+  /**
+   * Fetches an image by its exact Flow media name (e.g. `@Female_Pirate_Boarder_A_1720` or `Inicial_1_create_an_image_in_16_9`)
+   * directly inside the authenticated Flow tab as a Data URL (for temporary Gemini `imageCheck` without permanent downloads).
+   */
+  async fetchMediaImageDataUrl(exactName: string, projectUrl?: string): Promise<string> {
+    await this.openAllMedia(projectUrl);
+    // Scroll All media from top to bottom looking for button[aria-label="<exactName>"]
+    const imgSrc = await this.evalJson<string>(`(async () => {
+      const target = ${JSON.stringify(exactName)};
+      const findImgForName = () => {
+        const labelBtn = Array.from(document.querySelectorAll('button')).find(
+          b => (b.getAttribute('aria-label') || '').trim() === target || (b.innerText || '').trim() === target
+        );
+        if (!labelBtn) return '';
+        let node = labelBtn.parentElement;
+        for (let i = 0; i < 5 && node; i++) {
+          const img = node.querySelector('img[src*="flow.google.com/asb/"], img[src^="https://"], img[src^="blob:"]');
+          if (img && img.src) return img.src;
+          node = node.parentElement;
+        }
+        return '';
+      };
+      const scroller = Array.from(document.querySelectorAll('div, main')).find(
+        el => el.scrollHeight > el.clientHeight + 100 && el.clientHeight > 300
+      );
+      if (scroller) scroller.scrollTop = 0;
+      await new Promise(r => setTimeout(r, 250));
+      let src = findImgForName();
+      if (src) return src;
+      if (scroller) {
+        const step = Math.max(400, scroller.clientHeight - 100);
+        for (let y = step; y <= scroller.scrollHeight + step; y += step) {
+          scroller.scrollTop = y;
+          await new Promise(r => setTimeout(r, 300));
+          src = findImgForName();
+          if (src) return src;
+        }
+      }
+      return '';
+    })()`);
+
+    if (!imgSrc) return '';
+
+    const dataUrl = await this.evalJson<string>(`(async () => {
+      const r = await fetch(${JSON.stringify(imgSrc)}, { credentials: 'include' });
+      if (!r.ok) return '';
+      const blob = await r.blob();
+      return await new Promise((resolve) => {
+        const fr = new FileReader();
+        fr.onload = () => resolve(typeof fr.result === 'string' ? fr.result : '');
+        fr.onerror = () => resolve('');
+        fr.readAsDataURL(blob);
+      });
+    })()`, 45000);
+    return String(dataUrl || '');
+  }
+
+  /**
+   * Downloads a generated video clip from Flow explicitly selecting the `1080p Upscaled` option (`0 credits` on Ultra)
+   * into `downloadDir` via CDP Browser.setDownloadBehavior and returns the saved file path.
+   */
+  async downloadVideo1080p(
+    exactClipName: string,
+    downloadDir: string,
+    opts: { projectUrl?: string; timeoutMs?: number; shouldStop?: () => boolean } = {}
+  ): Promise<{ ok: boolean; filePath?: string; error?: string }> {
+    const timeoutMs = opts.timeoutMs || 4 * 60 * 1000;
+    const shouldStop = opts.shouldStop || (() => false);
+    fs.mkdirSync(downloadDir, { recursive: true });
+
+    // Configure isolated temp download directory via CDP (browser-level)
+    await this.cdp.send('Browser.setDownloadBehavior', {
+      behavior: 'allow',
+      downloadPath: downloadDir,
+      eventsEnabled: true,
+    });
+
+    const beforeFiles = new Set(fs.readdirSync(downloadDir));
+    await this.openAllMedia(opts.projectUrl);
+
+    // Find the video card by button[aria-label="<exactClipName>"], hover/select it, click Download -> 1080p
+    const located = await this.evalJson<{ ok: boolean; tilePoint?: { x: number; y: number }; error?: string }>(`(async () => {
+      const target = ${JSON.stringify(exactClipName)};
+      const findTile = () => {
+        const labelBtn = Array.from(document.querySelectorAll('button')).find(
+          b => (b.getAttribute('aria-label') || '').trim() === target || (b.innerText || '').trim() === target
+        );
+        if (!labelBtn) return null;
+        labelBtn.scrollIntoView({ block: 'center', inline: 'center' });
+        let node = labelBtn.parentElement;
+        for (let i = 0; i < 5 && node; i++) {
+          const img = node.querySelector('img');
+          if (img) return img;
+          node = node.parentElement;
+        }
+        return labelBtn;
+      };
+      const scroller = Array.from(document.querySelectorAll('div, main')).find(
+        el => el.scrollHeight > el.clientHeight + 100 && el.clientHeight > 300
+      );
+      if (scroller) scroller.scrollTop = 0;
+      await new Promise(r => setTimeout(r, 250));
+      let el = findTile();
+      if (!el && scroller) {
+        const step = Math.max(400, scroller.clientHeight - 100);
+        for (let y = step; y <= scroller.scrollHeight + step; y += step) {
+          scroller.scrollTop = y;
+          await new Promise(r => setTimeout(r, 300));
+          el = findTile();
+          if (el) break;
+        }
+      }
+      if (!el) return { ok: false, error: 'No se encontró el clip en All media: ' + target };
+      el.scrollIntoView({ block: 'center', inline: 'center' });
+      await new Promise(r => setTimeout(r, 250));
+      const r = el.getBoundingClientRect();
+      return { ok: true, tilePoint: { x: r.left + r.width / 2, y: r.top + r.height / 2 } };
+    })()`);
+
+    if (!located?.ok || !located.tilePoint) {
+      return { ok: false, error: located?.error || `No se encontró ${exactClipName} en Flow.` };
+    }
+
+    // Hover & click tile to reveal its Download button
+    await this.nativeClickPoint(located.tilePoint.x, located.tilePoint.y);
+    await this.sleep(500);
+
+    // Click Download button and then click "1080p" menu item (strictly avoiding 4K/720p)
+    const dlClicked = await this.evalJson<{ ok: boolean; error?: string }>(`(async () => {
+      const target = ${JSON.stringify(exactClipName)};
+      const labelBtn = Array.from(document.querySelectorAll('button')).find(
+        b => (b.getAttribute('aria-label') || '').trim() === target || (b.innerText || '').trim() === target
+      );
+      let dlBtn = null;
+      let node = labelBtn?.parentElement;
+      for (let i = 0; i < 6 && node; i++) {
+        dlBtn = node.querySelector('button[aria-label="Download"], button[aria-label="Download media"]');
+        if (dlBtn) break;
+        node = node.parentElement;
+      }
+      if (!dlBtn) dlBtn = document.querySelector('button[aria-label="Download"], button[aria-label="Download media"]');
+      if (!dlBtn) return { ok: false, error: 'No apareció el botón Download en ' + target };
+      dlBtn.click();
+      await new Promise(r => setTimeout(r, 450));
+      const items = Array.from(document.querySelectorAll('[role="menuitem"], .mat-mdc-menu-item, .cdk-overlay-container button'));
+      const opt1080 = items.find(e => /\\b1080p\\b/i.test(e.innerText || '') && !/4k/i.test(e.innerText || ''));
+      if (!opt1080) {
+        return { ok: false, error: 'No apareció la opción 1080p en el menú de descarga (' + items.map(x => (x.innerText||'').trim()).join(', ') + ')' };
+      }
+      opt1080.click();
+      return { ok: true };
+    })()`);
+
+    if (!dlClicked?.ok) {
+      return { ok: false, error: dlClicked?.error || 'No se pudo iniciar la descarga 1080p en Flow.' };
+    }
+
+    // Wait for completed .mp4 file in downloadDir (Flow upscales to 1080p first, which can take ~15-90s)
+    const startMs = Date.now();
+    while (Date.now() - startMs < timeoutMs) {
+      if (shouldStop()) return { ok: false, error: 'Parado.' };
+      const nowFiles = fs.readdirSync(downloadDir);
+      const completed = nowFiles.find(
+        (f) =>
+          !beforeFiles.has(f) &&
+          !/\.(crdownload|tmp|part)$/i.test(f) &&
+          /\.(mp4|mov|webm)$/i.test(f)
+      );
+      if (completed) {
+        const full = path.join(downloadDir, completed);
+        try {
+          const st1 = fs.statSync(full);
+          await this.sleep(600);
+          const st2 = fs.statSync(full);
+          if (st2.size > 50_000 && st2.size === st1.size) {
+            return { ok: true, filePath: full };
+          }
+        } catch {}
+      }
+      await this.sleep(1500);
+    }
+
+    return { ok: false, error: `La descarga 1080p de ${exactClipName} no terminó en ${Math.round(timeoutMs / 60000)} minutos.` };
+  }
+}
+
+/** Pure helpers for building Flow Agent prompts & closed batches of up to 10 (exported for unit tests). */
+export const FLOW_BATCH_MAX_SIZE = 10;
+
+export function chunkFlowBatch<T>(items: T[], maxBatchSize = FLOW_BATCH_MAX_SIZE): T[][] {
+  const size = Math.max(1, Math.min(FLOW_BATCH_MAX_SIZE, Math.floor(maxBatchSize || FLOW_BATCH_MAX_SIZE)));
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+export function flowInitialImageName(clipNumber: number, aspect: '16:9' | '9:16', isStaticBroll: boolean): string {
+  const suffix = aspect === '9:16' ? '9_16' : '16_9';
+  return `${isStaticBroll ? 'Broll' : 'Inicial'}_${clipNumber}_create_an_image_in_${suffix}`;
+}
+
+export function flowVideoClipName(clipNumber: number, aspect: '16:9' | '9:16'): string {
+  const suffix = aspect === '9:16' ? '9_16' : '16_9';
+  return `Clip_${clipNumber}_generate_a_video_in_${suffix}`;
+}
+
+export function buildFlowRefsBatchPrompt(
+  refs: Array<{ tag: string; prompt: string }>,
+  aspect: '16:9' | '9:16'
+): string {
+  const tags = refs.map((r) => r.tag).join(', ');
+  const header = [
+    'Act as a historian and documentary director of photography.',
+    `Use Nano Banana 3 (${aspect === '9:16' ? '9:16 vertical' : '16:9 horizontal'}, 1 image per prompt, 0 credits) to generate ALL ${refs.length} of these reference model images.`,
+    `Every image MUST contain all 6 views inside a single ${aspect} image (6-view reference sheet in a 3x2 grid with 100% visual continuity).`,
+    `Mandatory: rename every generated image strictly to the exact @identifier with underscores specified in each prompt (${tags}).`,
+    `Generate ALL ${refs.length} images in this turn without skipping any.`,
+  ].join('\n');
+  const body = refs.map((r) => `Image ${r.tag} [Image Name: ${r.tag}]: ${r.prompt}`).join('\n\n');
+  return `${header}\n\n${body}`;
+}
+
+export function buildFlowInitialImagesBatchPrompt(
+  clips: Array<{ clipNumber: number; imagePrompt: string; isStaticBroll?: boolean }>,
+  aspect: '16:9' | '9:16'
+): string {
+  const names = clips.map((c) => flowInitialImageName(c.clipNumber, aspect, Boolean(c.isStaticBroll)));
+  const header = [
+    'Act as a historian and documentary director of photography.',
+    `Use Nano Banana 3 (${aspect === '9:16' ? '9:16 vertical' : '16:9 horizontal'}, 1 image per prompt, 0 credits) to generate ALL ${clips.length} of these starting-frame / B-roll images.`,
+    'Reuse the exact @Reference sheets already in this project whenever a prompt cites an @Tag.',
+    `Mandatory: rename every generated image strictly to its exact name (${names.join(', ')}).`,
+    'Do NOT generate any video clips in this turn — ONLY generate the images.',
+  ].join('\n');
+  const body = clips
+    .map((c) => {
+      const name = flowInitialImageName(c.clipNumber, aspect, Boolean(c.isStaticBroll));
+      const cleanPrompt = String(c.imagePrompt || '')
+        .replace(/fix\s+the\s+name\s+to\s+[^\n]+$/i, '')
+        .trim();
+      const brollMarker = c.isStaticBroll ? ' [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP]' : '';
+      return `Image ${c.clipNumber} [Image Name: ${name}]: ${cleanPrompt}${brollMarker} fix the name to ${name}`;
+    })
+    .join('\n\n');
+  return `${header}\n\n${body}`;
+}
+
+export function buildFlowVideosBatchPrompt(
+  clips: Array<{ clipNumber: number; videoPrompt: string; durationSec: number }>,
+  model: 'OMNI_1_1_FLASH' | 'VEO_3_1_LITE_LOWER_PRIORITY',
+  aspect: '16:9' | '9:16'
+): string {
+  const modelLabel = model === 'OMNI_1_1_FLASH' ? 'Omni 1.2 Flash' : 'Veo 3.1 - Lite [Lower Priority]';
+  const costNote = model === 'OMNI_1_1_FLASH' ? '' : ' (0 credits)';
+  const names = clips.map((c) => flowVideoClipName(c.clipNumber, aspect));
+  const header = [
+    `Generate ALL ${clips.length} of these ${aspect} video clips using ${modelLabel}${costNote}.`,
+    'For each clip, use its matching @Inicial_N starting-frame image already in this project as the exact first frame.',
+    `Mandatory: rename every generated video strictly to its exact name (${names.join(', ')}).`,
+    'Single continuous shot per clip, strictly no shot changes, no text, no spoken voice, no human speech, no music.',
+  ].join('\n');
+  const body = clips
+    .map((c) => {
+      const initName = flowInitialImageName(c.clipNumber, aspect, false);
+      const vidName = flowVideoClipName(c.clipNumber, aspect);
+      const cleanPrompt = String(c.videoPrompt || '')
+        .replace(/fix\s+the\s+name\s+to\s+[^\n]+$/i, '')
+        .trim();
+      return `Clip ${c.clipNumber} [Starting Frame: @${initName}] [Model: ${modelLabel}] [Duration: ${c.durationSec}s] [Video Name: ${vidName}]: ${cleanPrompt} fix the name to ${vidName}`;
+    })
+    .join('\n\n');
+  return `${header}\n\n${body}`;
+}
+
+/** Builds a delete-and-redo prompt instructing the Flow Agent to delete the old defective copy first. */
+export function buildFlowDeleteAndRedoPrompt(
+  items: Array<{ oldName: string; kind: 'ref' | 'image' | 'video'; fixReason: string; prompt: string; modelLabel: string; startingFrame?: string; durationSec?: number }>,
+  aspect: '16:9' | '9:16'
+): string {
+  const deleteNames = items.map((x) => x.oldName).join(', ');
+  const header = [
+    `First, permanently delete (move to trash) these defective/old items from this project so there are ZERO duplicates or confusion: ${deleteNames}.`,
+    `Then immediately regenerate ALL ${items.length} replacement item(s) in ${aspect} with the fixes noted below, renaming each new item strictly to its exact original name.`,
+  ].join('\n');
+  const body = items
+    .map((x) => {
+      const fixLine = x.fixReason ? `CRITICAL FIX REQUIRED (failed previous visual check): ${x.fixReason}. ` : '';
+      const frameLine = x.startingFrame ? `[Starting Frame: @${x.startingFrame}] ` : '';
+      const durLine = x.durationSec ? `[Duration: ${x.durationSec}s] ` : '';
+      const cleanPrompt = String(x.prompt || '')
+        .replace(/fix\s+the\s+name\s+to\s+[^\n]+$/i, '')
+        .trim();
+      return `REDO ${x.oldName} [Model: ${x.modelLabel}] ${frameLine}${durLine}: ${fixLine}${cleanPrompt} fix the name to ${x.oldName}`;
+    })
+    .join('\n\n');
+  return `${header}\n\n${body}`;
+}

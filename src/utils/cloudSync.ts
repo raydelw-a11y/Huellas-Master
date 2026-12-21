@@ -2189,7 +2189,17 @@ function mergeTwoDocumentaryObjects(
             !oc.reviewedForEditor &&
             (Boolean(oc.videoDiscardedAt) ||
               /^(?:sus\s+)?rastros\.?$/i.test(String(oc.narrationSegment || '').trim()));
-          return !isOrphanedTrailingClip;
+          if (isOrphanedTrailingClip) return false;
+          // 12/21/2026 (Video 35 & Video 36): never resurrect empty un-authored timeline placeholder clips
+          // left over from a longer earlier draft once the script/audio was recalibrated shorter.
+          const hasRealTailWork =
+            Boolean(String(oc.videoSavedFileName || '').trim()) ||
+            Boolean(oc.videoReady && hasBackingForVideoReady(oc)) ||
+            Boolean(oc.imageReady) ||
+            Boolean(oc.reviewedForEditor) ||
+            Boolean(oc.brollOrigin === 'archive' || oc.archiveImage || oc.archiveStatus === 'found') ||
+            isClipRealAuthored(oc);
+          return hasRealTailWork;
         })
         .sort((a, b) => a.clipNumber - b.clipNumber);
       if (tailFromOther.length > 0) {

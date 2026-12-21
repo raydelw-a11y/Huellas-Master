@@ -52,8 +52,12 @@ interface RefRow {
 interface ProdStatus {
   ok: boolean;
   docId: string;
-  engine: 'FLOW' | 'GEMINI' | 'VIDS';
+  engine: 'FLOW' | 'FLOW_AUTO' | 'GEMINI' | 'VIDS';
   vidsDocUrl?: string;
+  flowProjectUrl?: string;
+  flowChatUrl?: string;
+  flowCdpReady?: boolean;
+  flowCdpHint?: string;
   running: boolean;
   stopRequested: boolean;
   phase: string;
@@ -157,8 +161,9 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
     );
   }
 
-  // «Gemini» and «Vids» are both automatic (with Vids, the pictures are still made in Gemini)
-  const isGemini = status.engine === 'GEMINI' || status.engine === 'VIDS';
+  // «Flow (automático)», «Gemini» and «Vids» are all automatic
+  const isFlowAuto = status.engine === 'FLOW_AUTO';
+  const isGemini = isFlowAuto || status.engine === 'GEMINI' || status.engine === 'VIDS';
   const isVids = status.engine === 'VIDS';
   const extensionAway = status.extensionSeenAgoMs === null || status.extensionSeenAgoMs > 2 * 60 * 1000;
   const clips = status.clips.filter((c) => !c.archive);
@@ -182,8 +187,8 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
         <div className="text-sm font-bold text-violet-200">
           {mode === 'refs' ? '🖼️ Dónde se crean las imágenes de referencia' : '🎬 Dónde se crean las imágenes iniciales y los clips'}
         </div>
-        <div className="flex rounded-lg overflow-hidden border border-slate-700 text-xs font-bold">
-          {(['FLOW', 'GEMINI', 'VIDS'] as const).map((eng) => (
+        <div className="flex rounded-lg overflow-hidden border border-slate-700 text-xs font-bold flex-wrap">
+          {(['FLOW', 'FLOW_AUTO', 'GEMINI', 'VIDS'] as const).map((eng) => (
             <button
               key={eng}
               disabled={busy || (status.running && eng === 'FLOW')}
@@ -192,7 +197,13 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
                 status.engine === eng ? 'bg-violet-500 text-slate-950' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
               }`}
             >
-              {eng === 'FLOW' ? 'Flow (a mano)' : eng === 'GEMINI' ? 'Gemini (automático)' : 'Vids (automático)'}
+              {eng === 'FLOW'
+                ? 'Flow (a mano)'
+                : eng === 'FLOW_AUTO'
+                ? 'Flow (automático)'
+                : eng === 'GEMINI'
+                ? 'Gemini (automático)'
+                : 'Vids (automático)'}
             </button>
           ))}
         </div>
@@ -205,7 +216,11 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
       ) : (
         <>
           <p className="text-xs text-slate-400">
-            {mode === 'refs'
+            {isFlowAuto
+              ? mode === 'refs'
+                ? 'La Mac opera Google Flow directamente vía Chrome DevTools (CDP), SIN tocar la extensión: envía las @Referencias en lotes de hasta 10 con Nano Banana 3 (0 cr), Gemini las revisa antes de seguir y pide al agente borrar y rehacer cualquier copia con error. Se quedan dentro de Flow (no se descargan a 04_Referencias).'
+                : 'Lotes cerrados de hasta 10 en Google Flow (CDP sin extensión): primero 10 imágenes iniciales en Nano Banana 3 (0 cr) → Gemini las revisa y pide borrar/rehacer las que fallen hasta quedar ✅ → genera los videos separados (sin personas: Veo 3.1 Lite Lower Priority 0 cr · con personas: Omni 1.2 Flash) → descarga cada clip en 1080p, Gemini lo revisa y pide borrar/rehacer los que fallen antes de pasar al siguiente lote de 10. Las imágenes iniciales no se guardan en disco.'
+              : mode === 'refs'
               ? `La Mac crea en Gemini web («Create image») la imagen de cada @Referencia que falte y la guarda como @Etiqueta.jpg en 04_Referencias. Los clips la usan después como referencia.${
                   isVids ? ' (Con «Vids», las imágenes se siguen creando en Gemini: Vids solo hace los videos.)' : ''
                 }`
@@ -213,6 +228,14 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
               ? 'La Mac crea en Gemini web la imagen inicial (16:9, con sus @Referencias) de cada clip que falte, y el video en Google Vids («Animate», 1080p, con la duración elegida en la Etapa 1). Con «Revisar cada clip», Gemini revisa la imagen inicial antes de crear el video (lo que debe verse y lo que no, texto, anacronismos, parecido con las referencias; como mucho 2 imágenes por clip) y después el clip segundo a segundo (líneas «Personas:» y «Objetos:»); lo que sale ❌ se rehace solo. Si Vids llega a su límite de uso, los videos siguientes se hacen en Gemini. Los clips que ya tienen video no se tocan.'
               : 'La Mac crea en Gemini web, uno tras otro, la imagen inicial (16:9, con sus @Referencias) y el video de 10 s de cada clip que falte. Con «Revisar cada clip», Gemini revisa la imagen inicial antes de crear el video (lo que debe verse y lo que no, texto, anacronismos, parecido con las referencias; como mucho 2 imágenes por clip) y después el clip segundo a segundo (líneas «Personas:» y «Objetos:»). Lo que sale ❌ se rehace solo (la imagen primero si el fallo viene de ella). Los clips que ya tienen video no se tocan.'}
           </p>
+          {isFlowAuto && status.flowProjectUrl && (
+            <a href={status.flowProjectUrl} target="_blank" rel="noreferrer" className="inline-block text-xs text-violet-300 underline hover:text-violet-200">
+              🎬 Abrir proyecto en Google Flow (allí viven las @Referencias e imágenes iniciales)
+            </a>
+          )}
+          {isFlowAuto && status.flowCdpReady === false && status.flowCdpHint && (
+            <p className="text-xs text-amber-300">⚠️ {status.flowCdpHint}</p>
+          )}
           {isVids && mode === 'clips' && status.vidsDocUrl && (
             <a href={status.vidsDocUrl} target="_blank" rel="noreferrer" className="inline-block text-xs text-violet-300 underline hover:text-violet-200">
               🎞️ Abrir el documento de Vids de este documental (ahí quedan insertados los clips)
@@ -244,6 +267,10 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
                 >
                   {status.phase === 'stopped' || status.phase === 'limit' || status.phase === 'error'
                     ? '▶️ Retomar donde se quedó'
+                    : isFlowAuto
+                    ? mode === 'refs'
+                      ? '▶️ Crear @Referencias en Flow (lotes de 10)'
+                      : '▶️ Empezar Flow automático (lotes de 10 · 1080p)'
                     : isVids && mode === 'clips'
                     ? '▶️ Empezar (Gemini + Vids)'
                     : '▶️ Empezar en Gemini'}
@@ -276,7 +303,13 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
             )}
             <span className="text-slate-400">
               {mode === 'refs'
-                ? `Referencias con imagen: ${refsDone}/${status.refs.length}`
+                ? isFlowAuto
+                  ? `Referencias listas en Flow: ${refsDone}/${status.refs.length}`
+                  : `Referencias con imagen: ${refsDone}/${status.refs.length}`
+                : isFlowAuto
+                ? `Clips 1080p guardados: ${counts.videos}/${clips.length} (${videoClips.length} videos, ${
+                    clips.length - videoClips.length
+                  } B-Roll) · ✅ ${counts.ok} · ⚠️ video ${counts.warn} · 🖼️⚠️ imagen ${counts.warnImage} · ❌ ${counts.bad}`
                 : `Imágenes ${counts.images}/${clips.length} · Videos ${counts.videos}/${clips.length} (${videoClips.length} con video de Gemini, ${
                     clips.length - videoClips.length
                   } B-Roll) · ✅ ${counts.ok} · ⚠️ video ${counts.warn} · 🖼️⚠️ imagen ${counts.warnImage} · ❌ ${counts.bad}`}

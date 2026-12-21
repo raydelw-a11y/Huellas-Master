@@ -11,8 +11,20 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { execFile } from 'child_process';
+import {
+  FlowCdpDriver,
+  checkFlowCdpAvailability,
+  chunkFlowBatch,
+  flowInitialImageName,
+  flowVideoClipName,
+  buildFlowRefsBatchPrompt,
+  buildFlowInitialImagesBatchPrompt,
+  buildFlowVideosBatchPrompt,
+  buildFlowDeleteAndRedoPrompt,
+} from './flowCdpDriver';
+import { resolveClipFlowVideoEngine } from '../src/utils/smartParsers';
 
-export type GeminiProdEngine = 'FLOW' | 'GEMINI' | 'VIDS';
+export type GeminiProdEngine = 'FLOW' | 'FLOW_AUTO' | 'GEMINI' | 'VIDS';
 type StepState = 'pending' | 'working' | 'done' | 'error' | 'skipped';
 type Verdict = 'ok' | 'warn' | 'bad';
 
@@ -100,6 +112,9 @@ interface ProdJob {
   lastError?: string;
   /** «Vids» engine: the Google Vids document where this documentary's clips are made (made on the first clip) */
   vidsDocUrl?: string;
+  /** «Flow (automático)» engine: the Google Flow project URL and chat URL operated via CDP (no extension) */
+  flowProjectUrl?: string;
+  flowChatUrl?: string;
 }
 
 /** One first-person shot of a «Tú estás ahí» trailer (12/18/2026): its own picture and video, not a documentary clip. */
@@ -925,6 +940,581 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       return { ...saved, fileName: path.basename(saved.savedPath || saved.fileName || `${baseName}${ext}`) };
     };
 
+    // ---- «Flow (automático)» via Chrome DevTools Protocol (CDP), ZERO Chrome extension on flow.google.com ----
+    if (job.engine === 'FLOW_AUTO') {
+      const safeDocKey = job.docId.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const flowTmpDir = path.join(dir, 'flow-tmp', safeDocKey);
+      const flowDlDir = path.join(dir, 'flow-downloads', safeDocKey);
+      fs.mkdirSync(flowTmpDir, { recursive: true });
+      fs.mkdirSync(flowDlDir, { recursive: true });
+      const flowAspect: '16:9' | '9:16' =
+        String(doc.productionType || '').toUpperCase().includes('9X16') ||
+        String(doc.promptConfig?.SUB_OPCION_REELS || '').toUpperCase() === '9X16'
+          ? '9:16'
+          : '16:9';
+      const fallbackSec = String(doc.clipDurationMode || '') === '8_SEGUNDOS' ? 8 : 10;
+      const imageCheckOn = Boolean(opts.review);
+      const stats = (job.imageCheckStats = job.imageCheckStats || { checked: 0, rejected: 0, remade: 0, gaveUp: 0, ms: 0, waitMs: 0 });
+
+      const writeTempImageFromDataUrl = async (dataUrl: string, stem: string): Promise<string> => {
+        const m = String(dataUrl || '').match(/^data:([^,]*?);base64,(.+)$/s);
+        if (!m) return '';
+        const mime = m[1].split(';')[0].trim().toLowerCase();
+        const ext = mime === 'image/png' ? '.png' : mime === 'image/webp' ? '.webp' : '.jpg';
+        const rawPath = path.join(flowTmpDir, `${stem}${ext}`);
+        fs.writeFileSync(rawPath, Buffer.from(m[2], 'base64'));
+        if (ext === '.webp') {
+          const jpgPath = path.join(flowTmpDir, `${stem}.jpg`);
+          const r = await run(deps.ffmpegPath(), ['-hide_banner', '-nostdin', '-y', '-i', rawPath, '-q:v', '2', jpgPath]);
+          fs.rmSync(rawPath, { force: true });
+          if (r.code === 0 && fs.existsSync(jpgPath) && fs.statSync(jpgPath).size > 5000) return jpgPath;
+          return '';
+        }
+        return rawPath;
+      };
+
+      const driver = await FlowCdpDriver.open(deps.dataDir);
+      try {
+        say(job, '🌐 Conectando con Google Flow en Chrome vía CDP (sin extensión)…');
+        await driver.attachToFlowTab(job.flowProjectUrl);
+        const proj = await driver.ensureProject(String(doc.title || job.docId), flowAspect, job.flowProjectUrl);
+        if (proj.blocked?.blocked) {
+          halted = true;
+          job.phase = 'error';
+          job.lastError = proj.blocked.reason;
+          say(job, `⚠️ ${proj.blocked.reason} Complétalo en Chrome y pulsa «Retomar».`);
+          return;
+        }
+        if (proj.projectUrl) job.flowProjectUrl = proj.projectUrl;
+        if (proj.chatUrl) job.flowChatUrl = proj.chatUrl;
+        saveJob(job);
+
+        // ---- Etapa 4 (Flow Auto): @Referencias en lotes de hasta 10 + revisión Gemini + delete-on-redo ----
+        if (opts.scope !== 'clips') {
+          job.phase = 'refs';
+          const allRefs: Array<{ tag: string; prompt: string; category: string }> = (Array.isArray(doc.references) ? doc.references : [])
+            .map((r: any) => ({
+              tag: `@${String(r?.tag || '').trim().replace(/^@+/, '').replace(/[^\p{L}\p{N}_-]+/gu, '_')}`,
+              prompt: cleanFlowPrompt(String(r?.prompt || '')),
+              category: String(r?.category || ''),
+            }))
+            .filter((r) => r.tag.length > 1 && r.prompt.length >= 20);
+
+          const pendingRefs = allRefs.filter((r) => {
+            const st = job.refs[r.tag];
+            return st?.status !== 'done';
+          });
+          const refBatches = chunkFlowBatch(pendingRefs, 10);
+          for (let bi = 0; bi < refBatches.length; bi++) {
+            if (stopNow()) return;
+            const batch = refBatches[bi];
+            for (const r of batch) {
+              job.refs[r.tag] = { tag: r.tag, status: 'working', updatedAt: Date.now() };
+            }
+            job.current = { kind: 'ref', tag: `${batch[0].tag} (+${batch.length - 1})`, since: Date.now() };
+            say(job, `🖼️ Flow (Nano Banana 3 · 0 cr): generando lote ${bi + 1}/${refBatches.length} de @Referencias (${batch.length} hojas 6-Views)…`);
+            const sendRes = await driver.sendPromptAndWait(buildFlowRefsBatchPrompt(batch, flowAspect), {
+              timeoutMs: 6 * 60 * 1000,
+              shouldStop: stopNow,
+            });
+            if (sendRes.blocked) {
+              halted = true;
+              job.phase = 'error';
+              job.lastError = sendRes.blockedReason || 'Google Flow pidió verificación en Chrome.';
+              say(job, `⚠️ ${job.lastError} Complétalo en Chrome y pulsa «Retomar».`);
+              return;
+            }
+            if (!sendRes.ok) {
+              for (const r of batch) {
+                job.refs[r.tag] = { tag: r.tag, status: 'error', note: sendRes.error || 'Fallo en Flow', updatedAt: Date.now() };
+              }
+              say(job, `⚠️ Lote ${bi + 1} de @Referencias: ${sendRes.error || 'no respondió Flow'}`);
+              continue;
+            }
+            if (sendRes.projectUrl) job.flowProjectUrl = sendRes.projectUrl;
+            if (sendRes.chatUrl) job.flowChatUrl = sendRes.chatUrl;
+
+            // Optional Gemini visual audit of each newly generated @Referencia (temp only; never saved to 04_Referencias)
+            if (imageCheckOn && !imageChecksOff()) {
+              let toAudit = [...batch];
+              for (let round = 0; round < MAX_IMAGE_CHECKS && toAudit.length > 0; round++) {
+                if (stopNow()) return;
+                const failedRedo: Array<{ ref: (typeof batch)[number]; reason: string }> = [];
+                for (const r of toAudit) {
+                  if (stopNow()) return;
+                  const dataUrl = await driver.fetchMediaImageDataUrl(r.tag, job.flowProjectUrl);
+                  if (!dataUrl) continue;
+                  const tmpFile = await writeTempImageFromDataUrl(dataUrl, `ref_${r.tag.slice(1)}_r${round}`);
+                  if (!tmpFile) continue;
+                  try {
+                    say(job, `🔎 Gemini revisa @Referencia ${r.tag} (intento ${round + 1}/${MAX_IMAGE_CHECKS})…`);
+                    const prompt = imageReviewPrompt({
+                      what: 'una hoja de referencia histórica de 6 vistas (cuadrícula 3×2, 16:9) para un documental',
+                      imagePrompt: r.prompt,
+                      videoPrompt: '',
+                      refNames: [],
+                    });
+                    const rev = await orderWithPatience('REVIEW', prompt, [tmpFile], IMAGE_REVIEW_TIMEOUT_MS);
+                    if (rev.ok && rev.text) {
+                      const parsed = parseImageReview(rev.text);
+                      const icon = parsed.verdict === 'ok' ? '✅' : parsed.verdict === 'warn' ? '⚠️' : '❌';
+                      say(job, `${icon} ${r.tag}: ${parsed.summary.slice(0, 180)}`);
+                      if (parsed.verdict === 'bad') {
+                        failedRedo.push({ ref: r, reason: parsed.summary });
+                      } else {
+                        job.refs[r.tag] = { tag: r.tag, status: 'done', note: parsed.summary.slice(0, 200), updatedAt: Date.now() };
+                      }
+                    }
+                  } finally {
+                    fs.rmSync(tmpFile, { force: true });
+                  }
+                }
+                if (failedRedo.length === 0 || round >= MAX_IMAGE_CHECKS - 1) {
+                  for (const item of failedRedo) {
+                    job.refs[item.ref.tag] = { tag: item.ref.tag, status: 'done', note: `⚠️ ${item.reason.slice(0, 180)}`, updatedAt: Date.now() };
+                  }
+                  break;
+                }
+                say(job, `🔁 Flow: borrando ${failedRedo.length} @Referencia(s) con ❌ y regenerando con Nano Banana 3 (0 cr)…`);
+                const redoPrompt = buildFlowDeleteAndRedoPrompt(
+                  failedRedo.map((x) => ({
+                    oldName: x.ref.tag,
+                    kind: 'ref' as const,
+                    fixReason: x.reason,
+                    prompt: x.ref.prompt,
+                    modelLabel: 'Nano Banana 3',
+                  })),
+                  flowAspect
+                );
+                const redoRes = await driver.sendPromptAndWait(redoPrompt, { timeoutMs: 6 * 60 * 1000, shouldStop: stopNow });
+                if (redoRes.blocked) {
+                  halted = true;
+                  job.phase = 'error';
+                  job.lastError = redoRes.blockedReason || 'Google Flow pidió verificación en Chrome.';
+                  say(job, `⚠️ ${job.lastError}`);
+                  return;
+                }
+                toAudit = failedRedo.map((x) => x.ref);
+              }
+            } else {
+              for (const r of batch) {
+                job.refs[r.tag] = { tag: r.tag, status: 'done', note: 'Creada en Flow (Nano Banana 3 · 0 cr)', updatedAt: Date.now() };
+              }
+            }
+            saveJob(job);
+            say(job, `✅ Lote ${bi + 1}/${refBatches.length} de @Referencias listo en Flow (${batch.length} hojas).`);
+          }
+          if (opts.scope === 'refs') return;
+        }
+
+        // ---- Etapa 6 (Flow Auto): Lotes cerrados de hasta 10 clips ----
+        // Por cada lote de 10: (1) 10 imágenes iniciales en Nano Banana 3 -> (2) revisión Gemini + delete/redo hasta ✅
+        // -> (3) videos separados (Lower Priority sin personas / Omni 1.2 Flash con personas) -> (4) descarga 1080p + revisión Gemini + delete/redo -> siguiente lote
+        job.phase = 'clips';
+        const eligible: any[] = (Array.isArray(doc.clips) ? doc.clips : [])
+          .filter((c: any) => Number(c?.clipNumber) > 0)
+          .sort((a: any, b: any) => Number(a.clipNumber) - Number(b.clipNumber))
+          .filter((c: any) => {
+            const n = Number(c.clipNumber);
+            if (opts.fromClip && n < opts.fromClip) return false;
+            if (opts.onlyClips && opts.onlyClips.length && !opts.onlyClips.includes(n)) return false;
+            if (c.brollOrigin === 'archive' && c.archiveStatus === 'found') return false;
+            return cleanFlowPrompt(c.imagePrompt).length > 20;
+          });
+
+        const stateOf = (clip: any): ClipJobState => {
+          const n = Number(clip.clipNumber);
+          const st: ClipJobState = job.clips[String(n)] || {
+            n,
+            image: 'pending',
+            video: 'pending',
+            imageAttempts: 0,
+            videoAttempts: 0,
+            updatedAt: Date.now(),
+          };
+          job.clips[String(n)] = st;
+          return st;
+        };
+
+        const clipIsFinished = (clip: any, st: ClipJobState) => {
+          const v = clipVideoOf(listDir(clipsDir), Number(clip.clipNumber));
+          if (!v) return false;
+          if (isPendingReplace(st.replaceVideo, clipsDir, v)) return false;
+          if (st.videoFile === v && opts.review && !st.review && !clip.isStaticBroll) return false;
+          st.video = 'done';
+          st.videoFile = v;
+          st.image = 'done';
+          return true;
+        };
+
+        const pendingClips = eligible.filter((c) => !clipIsFinished(c, stateOf(c)));
+        const clipBatches = chunkFlowBatch(pendingClips, 10);
+
+        for (let bi = 0; bi < clipBatches.length; bi++) {
+          if (stopNow()) return;
+          const batch = clipBatches[bi];
+          const batchNums = batch.map((c) => Number(c.clipNumber));
+          const rangeLabel = `Clips ${batchNums[0]}–${batchNums[batchNums.length - 1]}`;
+          const tempImgFiles = new Map<number, string>();
+
+          try {
+            // STEP A: Generate up to 10 initial / B-roll images in Flow (Nano Banana 3, 0 cr)
+            for (const c of batch) {
+              const st = stateOf(c);
+              st.image = 'working';
+              st.imageAttempts += 1;
+            }
+            job.current = { kind: 'image', clip: batchNums[0], since: Date.now() };
+            say(job, `🖼️ Lote ${bi + 1}/${clipBatches.length} (${rangeLabel}): enviando ${batch.length} imagen(es) inicial(es) a Flow (Nano Banana 3 · 0 cr)…`);
+            const imgBatchRes = await driver.sendPromptAndWait(
+              buildFlowInitialImagesBatchPrompt(
+                batch.map((c) => ({
+                  clipNumber: Number(c.clipNumber),
+                  imagePrompt: cleanFlowPrompt(c.imagePrompt),
+                  isStaticBroll: Boolean(c.isStaticBroll),
+                })),
+                flowAspect
+              ),
+              { timeoutMs: 7 * 60 * 1000, shouldStop: stopNow }
+            );
+            if (imgBatchRes.blocked) {
+              halted = true;
+              job.phase = 'error';
+              job.lastError = imgBatchRes.blockedReason || 'Google Flow pidió verificación en Chrome.';
+              say(job, `⚠️ ${job.lastError}`);
+              return;
+            }
+            if (!imgBatchRes.ok) {
+              for (const c of batch) {
+                const st = stateOf(c);
+                st.image = 'error';
+                st.note = imgBatchRes.error || 'Flow no generó las imágenes del lote.';
+              }
+              say(job, `⚠️ Lote ${bi + 1} (${rangeLabel}) imágenes: ${imgBatchRes.error}`);
+              saveJob(job);
+              continue;
+            }
+            if (imgBatchRes.projectUrl) job.flowProjectUrl = imgBatchRes.projectUrl;
+            if (imgBatchRes.chatUrl) job.flowChatUrl = imgBatchRes.chatUrl;
+
+            // STEP B: Fetch each image temporarily and review in Gemini (imageCheck); delete & redo ❌ until all ✅
+            let needImgAudit = [...batch];
+            const latestDataUrls = new Map<number, string>();
+            for (let round = 0; round < MAX_IMAGE_CHECKS && needImgAudit.length > 0; round++) {
+              if (stopNow()) return;
+              const redoList: Array<{ clip: any; reason: string }> = [];
+              for (const c of needImgAudit) {
+                if (stopNow()) return;
+                const n = Number(c.clipNumber);
+                const st = stateOf(c);
+                const imgName = flowInitialImageName(n, flowAspect, Boolean(c.isStaticBroll));
+                const dataUrl = await driver.fetchMediaImageDataUrl(imgName, job.flowProjectUrl);
+                if (!dataUrl) {
+                  st.image = 'done';
+                  continue;
+                }
+                latestDataUrls.set(n, dataUrl);
+                const tmpPath = await writeTempImageFromDataUrl(dataUrl, `init_${n}_r${round}`);
+                if (tmpPath) {
+                  const prevTmp = tempImgFiles.get(n);
+                  if (prevTmp && prevTmp !== tmpPath) fs.rmSync(prevTmp, { force: true });
+                  tempImgFiles.set(n, tmpPath);
+                }
+                if (!imageCheckOn || imageChecksOff() || !tmpPath) {
+                  st.image = 'done';
+                  continue;
+                }
+                st.imageChecks = (st.imageChecks || 0) + 1;
+                job.current = { kind: 'review', clip: n, since: Date.now() };
+                say(job, `🔎 Clip ${n}: Gemini revisa imagen inicial de Flow (${st.imageChecks}/${MAX_IMAGE_CHECKS})…`);
+                const t0 = Date.now();
+                const revPrompt = imageReviewPrompt({
+                  what: `el primer fotograma de un clip de ${clipSeconds(c, fallbackSec)} segundos de un documental histórico`,
+                  imagePrompt: c.imagePrompt || '',
+                  videoPrompt: c.isStaticBroll ? '' : c.videoPrompt || '',
+                  refNames: [],
+                });
+                const rev = await orderWithPatience('REVIEW', revPrompt, [tmpPath], IMAGE_REVIEW_TIMEOUT_MS);
+                const ms = Date.now() - t0;
+                if (stopNow()) return;
+                if (rev.ok && rev.text) {
+                  const hash = fileHash(tmpPath);
+                  const check: ImageCheck = { ...parseImageReview(rev.text), file: imgName, hash, at: Date.now(), ms };
+                  st.imageCheck = check;
+                  stats.checked += 1;
+                  stats.ms += ms;
+                  const icon = check.verdict === 'ok' ? '✅' : check.verdict === 'warn' ? '⚠️' : '❌';
+                  say(job, `${icon} Clip ${n} · imagen Flow: ${check.summary.slice(0, 200)} (${Math.round(ms / 1000)} s)`);
+                  if (check.verdict === 'bad') {
+                    stats.rejected += 1;
+                    if (round < MAX_IMAGE_CHECKS - 1) {
+                      redoList.push({ clip: c, reason: check.summary });
+                    } else {
+                      check.gaveUp = true;
+                      stats.gaveUp += 1;
+                      st.image = 'done';
+                      say(job, `⚠️ Clip ${n}: sigue mal tras ${MAX_IMAGE_CHECKS} imágenes; se continúa marcado para revisión.`);
+                    }
+                  } else {
+                    st.image = 'done';
+                  }
+                } else {
+                  if (giveUpOnLimit(rev)) return;
+                  st.image = 'done';
+                }
+                saveJob(job);
+              }
+              if (redoList.length === 0) break;
+              stats.remade += redoList.length;
+              say(job, `🔁 Lote ${bi + 1}: pidiendo a Flow borrar y rehacer ${redoList.length} imagen(es) inicial(es) con ❌ (Nano Banana 3 · 0 cr)…`);
+              const redoPrompt = buildFlowDeleteAndRedoPrompt(
+                redoList.map((x) => {
+                  const n = Number(x.clip.clipNumber);
+                  return {
+                    oldName: flowInitialImageName(n, flowAspect, Boolean(x.clip.isStaticBroll)),
+                    kind: 'image' as const,
+                    fixReason: x.reason,
+                    prompt: cleanFlowPrompt(x.clip.imagePrompt),
+                    modelLabel: 'Nano Banana 3',
+                  };
+                }),
+                flowAspect
+              );
+              const redoRes = await driver.sendPromptAndWait(redoPrompt, { timeoutMs: 6 * 60 * 1000, shouldStop: stopNow });
+              if (redoRes.blocked) {
+                halted = true;
+                job.phase = 'error';
+                job.lastError = redoRes.blockedReason || 'Google Flow pidió verificación en Chrome.';
+                say(job, `⚠️ ${job.lastError}`);
+                return;
+              }
+              needImgAudit = redoList.map((x) => x.clip);
+            }
+
+            // Save static B-Roll images of this batch directly into 05_Clips_Video (they don't generate videos)
+            for (const c of batch) {
+              if (!c.isStaticBroll) continue;
+              const n = Number(c.clipNumber);
+              const st = stateOf(c);
+              const brollData = latestDataUrls.get(n) || (await driver.fetchMediaImageDataUrl(flowInitialImageName(n, flowAspect, true), job.flowProjectUrl));
+              if (brollData) {
+                try {
+                  const saved = await saveChecked('05_Clips_Video', `${pad(n)}_Broll_Flow_${slugFor(c)}`, brollData, 'image');
+                  st.image = 'done';
+                  st.video = 'done';
+                  st.videoFile = saved.fileName;
+                  st.note = '';
+                  deps.linkClipVideo?.(job.docId, root, n, saved.fileName);
+                  say(job, `✅ Clip ${n} (B-Roll estático): guardado en 05_Clips_Video (${saved.fileName}).`);
+                } catch (e: any) {
+                  st.video = 'error';
+                  st.note = String(e?.message || e).slice(0, 200);
+                }
+              }
+              saveJob(job);
+            }
+
+            // STEP C: Generate videos for THIS batch split strictly by model (Lower Priority without people / Omni 1.2 Flash with people)
+            const videoBatch = batch.filter((c) => !c.isStaticBroll);
+            const lowerClips = videoBatch.filter(
+              (c) => resolveClipFlowVideoEngine(c, doc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER', doc.references) !== 'OMNI_1_1_FLASH'
+            );
+            const omniClips = videoBatch.filter(
+              (c) => resolveClipFlowVideoEngine(c, doc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER', doc.references) === 'OMNI_1_1_FLASH'
+            );
+
+            for (const group of [
+              { model: 'VEO_3_1_LITE_LOWER_PRIORITY' as const, label: 'Veo 3.1 - Lite [Lower Priority] (0 cr)', list: lowerClips },
+              { model: 'OMNI_1_1_FLASH' as const, label: 'Omni 1.2 Flash (con personas)', list: omniClips },
+            ]) {
+              if (group.list.length === 0) continue;
+              if (stopNow()) return;
+              for (const c of group.list) {
+                const st = stateOf(c);
+                st.video = 'working';
+                st.videoAttempts += 1;
+              }
+              job.current = { kind: 'video', clip: Number(group.list[0].clipNumber), since: Date.now() };
+              say(job, `🎬 Lote ${bi + 1}/${clipBatches.length}: generando ${group.list.length} video(s) con ${group.label}…`);
+              const vidRes = await driver.sendPromptAndWait(
+                buildFlowVideosBatchPrompt(
+                  group.list.map((c) => ({
+                    clipNumber: Number(c.clipNumber),
+                    videoPrompt: cleanFlowPrompt(c.videoPrompt || c.imagePrompt),
+                    durationSec: clipSeconds(c, fallbackSec),
+                  })),
+                  group.model,
+                  flowAspect
+                ),
+                { timeoutMs: 12 * 60 * 1000, shouldStop: stopNow }
+              );
+              if (vidRes.blocked) {
+                halted = true;
+                job.phase = 'error';
+                job.lastError = vidRes.blockedReason || 'Google Flow pidió verificación en Chrome.';
+                say(job, `⚠️ ${job.lastError}`);
+                return;
+              }
+              if (!vidRes.ok) {
+                say(job, `⚠️ Lote ${bi + 1} (${group.label}): ${vidRes.error}`);
+              }
+              saveJob(job);
+            }
+
+            // STEP D: Download each clip in 1080p + Gemini video review + delete-and-redo until batch is ✅
+            let clipsToVerify = [...videoBatch];
+            for (let vRound = 0; vRound < MAX_VIDEO_ATTEMPTS && clipsToVerify.length > 0; vRound++) {
+              if (stopNow()) return;
+              const redoVideos: Array<{ clip: any; review: ClipReview }> = [];
+              for (const c of clipsToVerify) {
+                if (stopNow()) return;
+                const n = Number(c.clipNumber);
+                const st = stateOf(c);
+                const vidName = flowVideoClipName(n, flowAspect);
+                job.current = { kind: 'video', clip: n, since: Date.now() };
+                say(job, `⬇️ Clip ${n}: descargando en 1080p desde Google Flow…`);
+                const dl = await driver.downloadVideo1080p(vidName, flowDlDir, {
+                  projectUrl: job.flowProjectUrl,
+                  timeoutMs: 5 * 60 * 1000,
+                  shouldStop: stopNow,
+                });
+                if (!dl.ok || !dl.filePath) {
+                  st.video = 'error';
+                  st.note = dl.error || 'No se pudo descargar en 1080p desde Flow.';
+                  say(job, `⚠️ Clip ${n}: ${st.note}`);
+                  saveJob(job);
+                  continue;
+                }
+                let savedFile = '';
+                try {
+                  const dataUrl = `data:video/mp4;base64,${fs.readFileSync(dl.filePath).toString('base64')}`;
+                  const saved = await saveChecked('05_Clips_Video', `${pad(n)}_Clip_Flow_1080p_${slugFor(c)}`, dataUrl, 'video');
+                  savedFile = saved.fileName;
+                } finally {
+                  fs.rmSync(dl.filePath, { force: true });
+                }
+                st.video = 'done';
+                st.videoFile = savedFile;
+                st.replaceVideo = undefined;
+                st.note = '';
+                st.updatedAt = Date.now();
+                deps.linkClipVideo?.(job.docId, root, n, savedFile);
+                say(job, `✅ Clip ${n}: guardado en 1080p (${savedFile}).`);
+
+                if (!opts.review) {
+                  saveJob(job);
+                  continue;
+                }
+
+                // Gemini video review (identical rubric to Vids/Gemini)
+                job.current = { kind: 'review', clip: n, since: Date.now() };
+                say(job, `🔍 Clip ${n}: Gemini revisa el video 1080p segundo a segundo…`);
+                const savedFull = path.join(clipsDir, savedFile);
+                const frames = await reviewFrames(
+                  deps.ffmpegPath(),
+                  savedFull,
+                  path.join(dir, 'fotogramas', safeDocKey, `clip_${n}`)
+                );
+                const initTmp = tempImgFiles.get(n);
+                const reviewFiles = [savedFull, ...(initTmp && fs.existsSync(initTmp) ? [initTmp] : []), ...frames.map((f) => f.file)];
+                const rev = await orderWithPatience('REVIEW', reviewPromptFor(c, frames.map((f) => f.t)), reviewFiles, REVIEW_TIMEOUT_MS);
+                if (stopNow()) return;
+                if (!rev.ok || !rev.text) {
+                  if (giveUpOnLimit(rev)) return;
+                  st.note = `Revisión: ${String(rev.error || 'sin respuesta').slice(0, 180)}`;
+                  say(job, `⚠️ Clip ${n}: no se pudo revisar (${st.note}).`);
+                  saveJob(job);
+                  continue;
+                }
+                const review: ClipReview = { ...parseReview(rev.text), at: Date.now(), videoFile: savedFile };
+                st.review = review;
+                st.reviews = [...(st.reviews || []), review].slice(-6);
+                const icon = review.verdict === 'ok' ? '✅' : review.verdict === 'warn' ? '⚠️' : '❌';
+                say(job, `${icon} Clip ${n}: ${review.summary.slice(0, 220)}`);
+                if (review.verdict === 'bad' && vRound < MAX_VIDEO_ATTEMPTS - 1) {
+                  const marker = replaceMarkerFor(clipsDir, savedFile);
+                  keepCopyOut(savedFull, rejectDir);
+                  if (marker) st.replaceVideo = marker;
+                  st.video = 'pending';
+                  redoVideos.push({ clip: c, review });
+                } else if (review.verdict === 'bad') {
+                  st.note = `❌ sigue mal tras ${MAX_VIDEO_ATTEMPTS} intentos: revísalo a mano.`;
+                }
+                saveJob(job);
+              }
+
+              if (redoVideos.length === 0) break;
+
+              // If any failed video was caused by the initial image, delete & redo those initial images first
+              const imgCauseItems = redoVideos.filter((x) => x.review.cause === 'imagen' && (stateOf(x.clip).imageChecks || 0) < MAX_IMAGE_CHECKS);
+              if (imgCauseItems.length > 0) {
+                say(job, `🔁 Lote ${bi + 1}: borrando y rehaciendo ${imgCauseItems.length} imagen(es) inicial(es) que causaron fallo en video…`);
+                const imgRedoPrompt = buildFlowDeleteAndRedoPrompt(
+                  imgCauseItems.map((x) => ({
+                    oldName: flowInitialImageName(Number(x.clip.clipNumber), flowAspect, false),
+                    kind: 'image' as const,
+                    fixReason: x.review.summary,
+                    prompt: cleanFlowPrompt(x.clip.imagePrompt),
+                    modelLabel: 'Nano Banana 3',
+                  })),
+                  flowAspect
+                );
+                const rImg = await driver.sendPromptAndWait(imgRedoPrompt, { timeoutMs: 6 * 60 * 1000, shouldStop: stopNow });
+                if (rImg.blocked) {
+                  halted = true;
+                  job.phase = 'error';
+                  job.lastError = rImg.blockedReason || 'Google Flow pidió verificación en Chrome.';
+                  say(job, `⚠️ ${job.lastError}`);
+                  return;
+                }
+              }
+
+              // Delete old defective clips and regenerate them with their exact model
+              say(job, `🔁 Lote ${bi + 1}: borrando ${redoVideos.length} clip(s) con ❌ en Flow y regenerando…`);
+              const vidRedoPrompt = buildFlowDeleteAndRedoPrompt(
+                redoVideos.map((x) => {
+                  const n = Number(x.clip.clipNumber);
+                  const eng = resolveClipFlowVideoEngine(x.clip, doc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER', doc.references);
+                  return {
+                    oldName: flowVideoClipName(n, flowAspect),
+                    kind: 'video' as const,
+                    fixReason: x.review.summary,
+                    prompt: cleanFlowPrompt(x.clip.videoPrompt || x.clip.imagePrompt),
+                    modelLabel: eng === 'OMNI_1_1_FLASH' ? 'Omni 1.2 Flash' : 'Veo 3.1 - Lite [Lower Priority]',
+                    startingFrame: flowInitialImageName(n, flowAspect, false),
+                    durationSec: clipSeconds(x.clip, fallbackSec),
+                  };
+                }),
+                flowAspect
+              );
+              for (const x of redoVideos) stateOf(x.clip).videoAttempts += 1;
+              const rVid = await driver.sendPromptAndWait(vidRedoPrompt, { timeoutMs: 12 * 60 * 1000, shouldStop: stopNow });
+              if (rVid.blocked) {
+                halted = true;
+                job.phase = 'error';
+                job.lastError = rVid.blockedReason || 'Google Flow pidió verificación en Chrome.';
+                say(job, `⚠️ ${job.lastError}`);
+                return;
+              }
+              clipsToVerify = redoVideos.map((x) => x.clip);
+            }
+
+            say(job, `🏁 Lote ${bi + 1}/${clipBatches.length} (${rangeLabel}) cerrado en 1080p.`);
+          } finally {
+            // Initial images never stay on disk: clean up temporary review copies for this closed batch
+            for (const tmpPath of tempImgFiles.values()) {
+              try {
+                fs.rmSync(tmpPath, { force: true });
+              } catch {}
+            }
+          }
+        }
+        return;
+      } finally {
+        driver.close();
+      }
+    }
+
     // ---- Etapa 4: reference images ----
     if (opts.scope !== 'clips') {
       job.phase = 'refs';
@@ -1494,7 +2084,14 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     // what the checks of the pictures cost, counted per run (12/18/2026)
     job.imageCheckStats = { checked: 0, rejected: 0, remade: 0, gaveUp: 0, ms: 0, waitMs: 0 };
     activeDocId = docId;
-    say(job, job.engine === 'VIDS' ? '▶️ Empezando: imágenes en Gemini web, videos en Google Vids…' : '▶️ Empezando en Gemini web…');
+    say(
+      job,
+      job.engine === 'FLOW_AUTO'
+        ? '▶️ Empezando en Google Flow automático (CDP sin extensión · lotes de 10 · 1080p)…'
+        : job.engine === 'VIDS'
+        ? '▶️ Empezando: imágenes en Gemini web, videos en Google Vids…'
+        : '▶️ Empezando en Gemini web…'
+    );
     void (async () => {
       try {
         await runJob(job, opts);
@@ -1556,6 +2153,16 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     return job;
   };
 
+  // Cached CDP readiness check (refreshed every 10s so /status stays instant)
+  let flowCdpCache: { at: number; ready: boolean; hint: string } = { at: 0, ready: false, hint: '' };
+  const refreshFlowCdpCache = async () => {
+    const now = Date.now();
+    if (now - flowCdpCache.at < 10_000) return flowCdpCache;
+    const chk = await checkFlowCdpAvailability(deps.dataDir);
+    flowCdpCache = { at: now, ready: chk.ready, hint: chk.hint };
+    return flowCdpCache;
+  };
+
   // ---------------------------------------------------------------- routes
   const summary = (job: ProdJob) => {
     const doc = findDoc(job.docId);
@@ -1596,13 +2203,18 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       .map((r: any) => {
         const tag = `@${String(r.tag).trim().replace(/^@+/, '').replace(/[^\p{L}\p{N}_-]+/gu, '_')}`;
         const st = job.refs[tag];
-        return { tag, category: r.category || '', hasFile: Boolean(referenceFileOf(refFiles, tag)), status: st?.status || '', note: st?.note || '' };
+        const hasFile = job.engine === 'FLOW_AUTO' ? st?.status === 'done' || Boolean(referenceFileOf(refFiles, tag)) : Boolean(referenceFileOf(refFiles, tag));
+        return { tag, category: r.category || '', hasFile, status: st?.status || '', note: st?.note || '' };
       });
     return {
       ok: true,
       docId: job.docId,
       engine: job.engine,
       vidsDocUrl: job.vidsDocUrl || '',
+      flowProjectUrl: job.flowProjectUrl || '',
+      flowChatUrl: job.flowChatUrl || '',
+      flowCdpReady: flowCdpCache.ready,
+      flowCdpHint: flowCdpCache.hint,
       running: job.running,
       stopRequested: Boolean(job.stopRequested),
       phase: job.phase,
@@ -1620,21 +2232,25 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     };
   };
 
-  app.get('/api/gemini-prod/status', (req: any, res: any) => {
+  app.get('/api/gemini-prod/status', async (req: any, res: any) => {
     const docId = String(req.query?.docId || '').trim();
     if (!docId) return res.status(400).json({ ok: false, error: 'Falta docId.' });
-    res.json(summary(loadJob(docId)));
+    const job = loadJob(docId);
+    if (job.engine === 'FLOW_AUTO') await refreshFlowCdpCache();
+    res.json(summary(job));
   });
 
-  app.post('/api/gemini-prod/engine', (req: any, res: any) => {
+  app.post('/api/gemini-prod/engine', async (req: any, res: any) => {
     const docId = String(req.body?.docId || '').trim();
     const rawEngine = String(req.body?.engine || '').toUpperCase();
-    const engine: GeminiProdEngine = rawEngine === 'GEMINI' ? 'GEMINI' : rawEngine === 'VIDS' ? 'VIDS' : 'FLOW';
+    const engine: GeminiProdEngine =
+      rawEngine === 'FLOW_AUTO' ? 'FLOW_AUTO' : rawEngine === 'GEMINI' ? 'GEMINI' : rawEngine === 'VIDS' ? 'VIDS' : 'FLOW';
     if (!docId || !findDoc(docId)) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
     const job = loadJob(docId);
-    if (job.running && engine === 'FLOW') return res.status(409).json({ ok: false, error: 'Para primero el trabajo en Gemini.' });
+    if (job.running && engine === 'FLOW') return res.status(409).json({ ok: false, error: 'Para primero el trabajo en marcha.' });
     job.engine = engine;
     saveJob(job);
+    if (engine === 'FLOW_AUTO') await refreshFlowCdpCache();
     res.json(summary(job));
   });
 
@@ -1646,7 +2262,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       return res.status(409).json({ ok: false, error: 'Gemini está haciendo las escenas de un Tráiler 3 «Tú estás ahí» (solo hace un video a la vez): espera a que termine.' });
     }
     const job = loadJob(docId);
-    if (job.engine === 'FLOW') return res.status(409).json({ ok: false, error: 'Este documental está en «Flow». Cambia a «Gemini» o «Vids» primero.' });
+    if (job.engine === 'FLOW') return res.status(409).json({ ok: false, error: 'Este documental está en «Flow (a mano)». Cambia a «Flow (automático)», «Gemini» o «Vids» primero.' });
     if (job.running) return res.json(summary(job));
     if (activeDocId && activeDocId !== docId) {
       return res.status(409).json({ ok: false, error: 'Gemini ya está trabajando en otro documental (solo hace un video a la vez). Para ese primero.' });

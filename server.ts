@@ -2495,19 +2495,32 @@ function mergeServerClipsPreservingAuthored(
       mergedArr.map((mc: any) => (mc && typeof mc.clipNumber === 'number' ? mc.clipNumber : -1))
     );
     const tailFromOther = oClips
-      .filter(
-        (oc: any) =>
-          oc &&
-          typeof oc.clipNumber === 'number' &&
-          oc.clipNumber > maxWClipNum &&
-          !existingNums.has(oc.clipNumber) &&
-          !(
-            !oc.videoReady &&
-            !oc.reviewedForEditor &&
-            (Boolean(oc.videoDiscardedAt) ||
-              /^(?:sus\s+)?rastros\.?$/i.test(String(oc.narrationSegment || '').trim()))
-          )
-      )
+      .filter((oc: any) => {
+        if (
+          !oc ||
+          typeof oc.clipNumber !== 'number' ||
+          oc.clipNumber <= maxWClipNum ||
+          existingNums.has(oc.clipNumber)
+        ) {
+          return false;
+        }
+        const isOrphanedTrailingClip =
+          !oc.videoReady &&
+          !oc.reviewedForEditor &&
+          (Boolean(oc.videoDiscardedAt) ||
+            /^(?:sus\s+)?rastros\.?$/i.test(String(oc.narrationSegment || '').trim()));
+        if (isOrphanedTrailingClip) return false;
+        // 12/21/2026 (Video 35 & Video 36): never resurrect empty un-authored timeline placeholder clips
+        // left over from a longer earlier draft once the script/audio was recalibrated shorter.
+        const hasRealTailWork =
+          Boolean(String(oc.videoSavedFileName || '').trim()) ||
+          Boolean(oc.videoReady && hasServerClipBackingForVideoReady(oc)) ||
+          Boolean(oc.imageReady) ||
+          Boolean(oc.reviewedForEditor) ||
+          Boolean(oc.brollOrigin === 'archive' || oc.archiveImage || oc.archiveStatus === 'found') ||
+          isServerClipRealAuthored(oc);
+        return hasRealTailWork;
+      })
       .sort((a: any, b: any) => a.clipNumber - b.clipNumber);
     if (tailFromOther.length > 0) {
       return [...mergedArr, ...tailFromOther];
