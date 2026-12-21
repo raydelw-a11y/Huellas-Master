@@ -25274,9 +25274,14 @@ async function fetchYoutubeVideoCommentsDataOnly(
         }
         if (node.continuationItemRenderer) {
           const cir = node.continuationItemRenderer;
-          const tok =
-            cir.continuationEndpoint?.continuationCommand?.token ||
-            cir.button?.buttonRenderer?.command?.continuationCommand?.token;
+          // On top-level feed pages, only follow auto-scroll continuations (never sidebar/sort buttons);
+          // inside reply threads (collectReplies === false), follow "Show more replies" buttonRenderer too.
+          const tok = collectReplies
+            ? cir.trigger === 'CONTINUATION_TRIGGER_ON_ITEM_SHOWN'
+              ? cir.continuationEndpoint?.continuationCommand?.token
+              : undefined
+            : cir.continuationEndpoint?.continuationCommand?.token ||
+              cir.button?.buttonRenderer?.command?.continuationCommand?.token;
           if (typeof tok === 'string' && tok && !nextContinuation && !visitedTokens.has(tok)) {
             nextContinuation = tok;
           }
@@ -25295,6 +25300,7 @@ async function fetchYoutubeVideoCommentsDataOnly(
     };
 
     let nextToken: string | undefined = initialTokens[0];
+    let consecutiveEmptyPages = 0;
     for (
       let page = 0;
       page < maxPages && nextToken && collected.length < maxComments && Date.now() < deadlineMs;
@@ -25312,7 +25318,15 @@ async function fetchYoutubeVideoCommentsDataOnly(
       });
       if (!resPage.ok) break;
       const jPage: any = await resPage.json();
+      const beforeComments = collected.length;
+      const beforeReplies = replyQueue.length;
       nextToken = parseCommentsPage(jPage, includeReplies, seenPageTokens);
+      if (collected.length === beforeComments && replyQueue.length === beforeReplies) {
+        consecutiveEmptyPages++;
+        if (consecutiveEmptyPages >= 2) break;
+      } else {
+        consecutiveEmptyPages = 0;
+      }
     }
 
     if (includeReplies && replyQueue.length > 0 && collected.length < maxComments && Date.now() < deadlineMs) {
@@ -25339,7 +25353,9 @@ async function fetchYoutubeVideoCommentsDataOnly(
             });
             if (!resReply.ok) break;
             const jReply: any = await resReply.json();
+            const beforeReplyComments = collected.length;
             curToken = parseCommentsPage(jReply, false, visitedReplyPages);
+            if (collected.length === beforeReplyComments) break;
           } catch {
             break;
           }
