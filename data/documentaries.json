@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T23:01:36.602Z",
+    "updatedAt": "2026-12-21T23:02:27.226Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3303,7 +3303,38 @@
         "videoAuditIssues": [],
         "videoSavedFileName": "23_Clip_Flow_1080p_sunlit_expanse_emerald_turquoise_4K.mp4",
         "videoSavedAt": 1797876347213,
-        "videoDiscardOverriddenAt": 1797876347213
+        "videoDiscardOverriddenAt": 1797876347213,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Clip con corte en 4.00 s: plano 1 al 50% y plano 2 al 46% (ventana fija en cada plano, cambia en el corte)",
+        "frameKeys9x16": [
+          {
+            "t": 0,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 50
+          },
+          {
+            "t": 3.96,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 50
+          },
+          {
+            "t": 4,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 46,
+            "src": 4
+          }
+        ],
+        "frameTransformAt": 1797894147068
       },
       {
         "id": "clip-24-1797829971184-24",
@@ -3357,11 +3388,11 @@
         "videoSavedAt": 1797879207983,
         "videoDiscardOverriddenAt": 1797879207983,
         "reframe9x16Mode": "auto_focus",
-        "reframeFocusXStart": 32,
-        "reframeFocusXEnd": 32,
+        "reframeFocusXStart": 23,
+        "reframeFocusXEnd": 23,
         "reframeFocusY": 50,
         "reframeConfidence": 0.92,
-        "reframeReason": "Persona detectada (Vision): ventana sobre ella (32%)"
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (23%)"
       },
       {
         "id": "clip-26-1797829971184-26",
@@ -3472,12 +3503,12 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1797879528342,
-        "reframe9x16Mode": "auto_pan",
-        "reframeFocusXStart": 47,
-        "reframeFocusXEnd": 34,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 41,
+        "reframeFocusXEnd": 41,
         "reframeFocusY": 50,
         "reframeConfidence": 0.92,
-        "reframeReason": "Persona detectada (Vision): la ventana la sigue (47% → 34%)"
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (41%)"
       },
       {
         "id": "clip-30-1797829971184-30",
@@ -3496,11 +3527,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "reframe9x16Mode": "auto_focus",
-        "reframeFocusXStart": 37,
-        "reframeFocusXEnd": 37,
+        "reframeFocusXStart": 39,
+        "reframeFocusXEnd": 39,
         "reframeFocusY": 50,
         "reframeConfidence": 0.92,
-        "reframeReason": "Persona detectada (Vision): ventana sobre ella (37%)",
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (39%)",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -3554,7 +3585,13 @@
         "videoAuditIssues": [],
         "videoSavedFileName": "32_Clip_Flow_1080p_empty_colonial_Jamaican_town_4K.mp4",
         "videoSavedAt": 1797879821651,
-        "videoDiscardOverriddenAt": 1797879821651
+        "videoDiscardOverriddenAt": 1797879821651,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-33-1797829971185-33",
@@ -3577,7 +3614,13 @@
         "videoDiscardOverriddenAt": 1797880983896,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 59,
+        "reframeFocusXEnd": 59,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (59%)"
       },
       {
         "id": "clip-34-1797829971185-34",
@@ -3600,7 +3643,13 @@
         "videoDiscardOverriddenAt": 1797881115398,
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-35-1797829971185-35",
@@ -10198,7 +10247,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797893815449
+    "rev": 1797893815451
   },
   {
     "id": "doc-1797190220439-beac",
