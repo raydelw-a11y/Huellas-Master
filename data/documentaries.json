@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T14:26:25.516Z",
+    "updatedAt": "2026-12-21T14:27:30.091Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5415,7 +5415,23 @@
           "New Providence colonial fort plan"
         ],
         "archiveStatus": "pending",
-        "archiveUpdatedAt": 1797863185516
+        "archiveUpdatedAt": 1797863250091,
+        "archiveCandidates": [
+          {
+            "provider": "wikimedia_commons",
+            "title": "Nassau harbor 1720-08-22 scene PON",
+            "author": "BrokenSphere",
+            "year": "2006",
+            "license": "CC BY-SA 3.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+            "sourceUrl": "https://commons.wikimedia.org/wiki/File:Nassau_harbor_1720-08-22_scene_PON.JPG",
+            "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/9/9b/Nassau_harbor_1720-08-22_scene_PON.JPG",
+            "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9b/Nassau_harbor_1720-08-22_scene_PON.JPG/960px-Nassau_harbor_1720-08-22_scene_PON.JPG",
+            "width": 2272,
+            "height": 1704,
+            "searchTerm": "Nassau Bahamas harbor"
+          }
+        ]
       },
       {
         "id": "clip-161-1797829971196-161",
@@ -9474,7 +9490,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797863188721
+    "rev": 1797863188722
   },
   {
     "id": "doc-1797190220439-beac",
