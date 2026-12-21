@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T18:05:47.213Z",
+    "updatedAt": "2026-12-21T18:08:26.263Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3252,12 +3252,15 @@
         "videoPrompt": "Clip 24: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, high angle, slow pan gliding steadily across the sunlit 1718 colonial bay of Kingston overlooking low red-brick harbor warehouses, timber piers, anchored single-masted wooden sloops, and the distant low sandspit of Port Royal beneath bright drifting tropical clouds. Smooth controlled fluid-head camera motion preserving rigid 3D wharf and roof geometry throughout the 8-second shot, completely stationary buildings, gentle bay ripples, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of calm lapping bay water, light trade wind off tiled eaves, faint faraway gulls. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_24_generate_a_video_in_16_9",
         "narrationSegment": "printing family in Kingston, Jamaica's busy commercial port across the bay from Port Royal. In 1718,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "24_Clip_Flow_1080p_bustling_waterfront_bay_1718_4K.mp4",
+        "videoSavedAt": 1797876506263,
+        "videoDiscardOverriddenAt": 1797876506263
       },
       {
         "id": "clip-25-1797829971184-25",
@@ -9997,7 +10000,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797873475296
+    "rev": 1797873475297
   },
   {
     "id": "doc-1797190220439-beac",
