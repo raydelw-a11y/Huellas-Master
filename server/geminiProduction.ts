@@ -1153,6 +1153,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
 
         const pendingClips = eligible.filter((c) => !clipIsFinished(c, stateOf(c)));
         const clipBatches = chunkFlowBatch(pendingClips, 10);
+        // Tracks batches whose 10 Inicial_N images (0 cr) were already sent to Flow while the prior batch was upscaling
+        const preGeneratedImgBatches = new Set<number>();
 
         for (let bi = 0; bi < clipBatches.length; bi++) {
           if (stopNow()) return;
@@ -1162,44 +1164,61 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           const tempImgFiles = new Map<number, string>();
 
           try {
-            // STEP A: Generate up to 10 initial / B-roll images in Flow (Nano Banana 3, 0 cr)
-            for (const c of batch) {
-              const st = stateOf(c);
-              st.image = 'working';
-              st.imageAttempts += 1;
-            }
-            job.current = { kind: 'image', clip: batchNums[0], since: Date.now() };
-            say(job, `🖼️ Lote ${bi + 1}/${clipBatches.length} (${rangeLabel}): enviando ${batch.length} imagen(es) inicial(es) a Flow (Nano Banana 3 · 0 cr)…`);
-            const imgBatchRes = await driver.sendPromptAndWait(
-              buildFlowInitialImagesBatchPrompt(
-                batch.map((c) => ({
-                  clipNumber: Number(c.clipNumber),
-                  imagePrompt: cleanFlowPrompt(c.imagePrompt),
-                  isStaticBroll: Boolean(c.isStaticBroll),
-                })),
-                flowAspect
-              ),
-              { timeoutMs: 7 * 60 * 1000, shouldStop: stopNow }
-            );
-            if (imgBatchRes.blocked) {
-              halted = true;
-              job.phase = 'error';
-              job.lastError = imgBatchRes.blockedReason || 'Google Flow pidió verificación en Chrome.';
-              say(job, `⚠️ ${job.lastError}`);
-              return;
-            }
-            if (!imgBatchRes.ok) {
+            // STEP A: Generate up to 10 initial / B-roll images in Flow (Nano Banana 3, 0 cr),
+            // or wait cleanly if they were already pre-sent while the previous batch was upscaling to 1080p.
+            if (preGeneratedImgBatches.has(bi)) {
+              job.current = { kind: 'image', clip: batchNums[0], since: Date.now() };
+              say(job, `🖼️ Lote ${bi + 1}/${clipBatches.length} (${rangeLabel}): imágenes iniciales ya pre-enviadas durante el upscaling anterior; esperando a que terminen…`);
+              const waitRes = await driver.waitForAgentIdle({ timeoutMs: 7 * 60 * 1000, shouldStop: stopNow });
+              if (waitRes.blocked) {
+                halted = true;
+                job.phase = 'error';
+                job.lastError = waitRes.blockedReason || 'Google Flow pidió verificación en Chrome.';
+                say(job, `⚠️ ${job.lastError}`);
+                return;
+              }
+              if (!waitRes.ok) {
+                say(job, `⚠️ Lote ${bi + 1} (${rangeLabel}): ${waitRes.error}`);
+              }
+            } else {
               for (const c of batch) {
                 const st = stateOf(c);
-                st.image = 'error';
-                st.note = imgBatchRes.error || 'Flow no generó las imágenes del lote.';
+                st.image = 'working';
+                st.imageAttempts += 1;
               }
-              say(job, `⚠️ Lote ${bi + 1} (${rangeLabel}) imágenes: ${imgBatchRes.error}`);
-              saveJob(job);
-              continue;
+              job.current = { kind: 'image', clip: batchNums[0], since: Date.now() };
+              say(job, `🖼️ Lote ${bi + 1}/${clipBatches.length} (${rangeLabel}): enviando ${batch.length} imagen(es) inicial(es) a Flow (Nano Banana 3 · 0 cr)…`);
+              const imgBatchRes = await driver.sendPromptAndWait(
+                buildFlowInitialImagesBatchPrompt(
+                  batch.map((c) => ({
+                    clipNumber: Number(c.clipNumber),
+                    imagePrompt: cleanFlowPrompt(c.imagePrompt),
+                    isStaticBroll: Boolean(c.isStaticBroll),
+                  })),
+                  flowAspect
+                ),
+                { timeoutMs: 7 * 60 * 1000, shouldStop: stopNow }
+              );
+              if (imgBatchRes.blocked) {
+                halted = true;
+                job.phase = 'error';
+                job.lastError = imgBatchRes.blockedReason || 'Google Flow pidió verificación en Chrome.';
+                say(job, `⚠️ ${job.lastError}`);
+                return;
+              }
+              if (!imgBatchRes.ok) {
+                for (const c of batch) {
+                  const st = stateOf(c);
+                  st.image = 'error';
+                  st.note = imgBatchRes.error || 'Flow no generó las imágenes del lote.';
+                }
+                say(job, `⚠️ Lote ${bi + 1} (${rangeLabel}) imágenes: ${imgBatchRes.error}`);
+                saveJob(job);
+                continue;
+              }
+              if (imgBatchRes.projectUrl) job.flowProjectUrl = imgBatchRes.projectUrl;
+              if (imgBatchRes.chatUrl) job.flowChatUrl = imgBatchRes.chatUrl;
             }
-            if (imgBatchRes.projectUrl) job.flowProjectUrl = imgBatchRes.projectUrl;
-            if (imgBatchRes.chatUrl) job.flowChatUrl = imgBatchRes.chatUrl;
 
             // STEP B: Fetch each image temporarily and review in Gemini (imageCheck); delete & redo ❌ until all ✅
             let needImgAudit = [...batch];
@@ -1365,20 +1384,84 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               saveJob(job);
             }
 
-            // STEP D: Download each clip in 1080p + Gemini video review + delete-and-redo until batch is ✅
+            // STEP D: Download each clip in 1080p (strictly 1 upscaling job at a time) while overlapping:
+            //   1) pre-sending next batch's Inicial_N images (0 cr) during the first upscale, AND
+            //   2) running Gemini's video review of clip[i] while clip[i+1] upscales to 1080p in Flow.
             let clipsToVerify = [...videoBatch];
             for (let vRound = 0; vRound < MAX_VIDEO_ATTEMPTS && clipsToVerify.length > 0; vRound++) {
               if (stopNow()) return;
               const redoVideos: Array<{ clip: any; review: ClipReview }> = [];
-              for (const c of clipsToVerify) {
+              let pendingUpscale: { clipNum: number; vidName: string; beforeFiles: Set<string> } | null = null;
+
+              const kickUpscale = async (clipObj: any): Promise<string | null> => {
+                const cn = Number(clipObj.clipNumber);
+                const vn = flowVideoClipName(cn, flowAspect);
+                say(job, `⬇️ Clip ${cn}: iniciando escalado y descarga 1080p en Flow…`);
+                const trig = await driver.triggerVideo1080pDownload(vn, flowDlDir, { projectUrl: job.flowProjectUrl });
+                if (!trig.ok || !trig.beforeFiles) {
+                  return trig.error || 'No se pudo iniciar la descarga 1080p en Flow.';
+                }
+                pendingUpscale = { clipNum: cn, vidName: vn, beforeFiles: trig.beforeFiles };
+                return null;
+              };
+
+              for (let idx = 0; idx < clipsToVerify.length; idx++) {
                 if (stopNow()) return;
+                const c = clipsToVerify[idx];
                 const n = Number(c.clipNumber);
                 const st = stateOf(c);
                 const vidName = flowVideoClipName(n, flowAspect);
                 job.current = { kind: 'video', clip: n, since: Date.now() };
-                say(job, `⬇️ Clip ${n}: descargando en 1080p desde Google Flow…`);
-                const dl = await driver.downloadVideo1080p(vidName, flowDlDir, {
-                  projectUrl: job.flowProjectUrl,
+
+                if (!pendingUpscale || pendingUpscale.clipNum !== n) {
+                  const err = await kickUpscale(c);
+                  if (err) {
+                    st.video = 'error';
+                    st.note = err;
+                    say(job, `⚠️ Clip ${n}: ${st.note}`);
+                    saveJob(job);
+                    continue;
+                  }
+                }
+
+                // While the first clip of this batch upscales to 1080p, pre-send the NEXT batch's 10 Inicial_N images (0 cr)
+                // so Flow generates them in parallel without ever running 2 upscaling jobs simultaneously!
+                if (vRound === 0 && idx === 0 && bi + 1 < clipBatches.length && !preGeneratedImgBatches.has(bi + 1)) {
+                  const nextBatch = clipBatches[bi + 1];
+                  const nextNums = nextBatch.map((x) => Number(x.clipNumber));
+                  say(
+                    job,
+                    `⚡ Aprovechando upscaling de Clip ${n}: pre-enviando ${nextBatch.length} imagen(es) inicial(es) del Lote ${bi + 2} (Clips ${nextNums[0]}–${nextNums[nextNums.length - 1]}, Nano Banana 3 · 0 cr)…`
+                  );
+                  for (const nc of nextBatch) {
+                    const nst = stateOf(nc);
+                    nst.image = 'working';
+                    nst.imageAttempts += 1;
+                  }
+                  const preRes = await driver.sendPromptNonBlocking(
+                    buildFlowInitialImagesBatchPrompt(
+                      nextBatch.map((x) => ({
+                        clipNumber: Number(x.clipNumber),
+                        imagePrompt: cleanFlowPrompt(x.imagePrompt),
+                        isStaticBroll: Boolean(x.isStaticBroll),
+                      })),
+                      flowAspect
+                    )
+                  );
+                  if (preRes.ok) {
+                    preGeneratedImgBatches.add(bi + 1);
+                  } else if (preRes.blocked) {
+                    halted = true;
+                    job.phase = 'error';
+                    job.lastError = preRes.blockedReason || 'Google Flow pidió verificación en Chrome.';
+                    say(job, `⚠️ ${job.lastError}`);
+                    return;
+                  }
+                }
+
+                const activeDl = pendingUpscale!;
+                pendingUpscale = null;
+                const dl = await driver.waitForDownloadedFile(activeDl.vidName, flowDlDir, activeDl.beforeFiles, {
                   timeoutMs: 5 * 60 * 1000,
                   shouldStop: stopNow,
                 });
@@ -1405,12 +1488,21 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 deps.linkClipVideo?.(job.docId, root, n, savedFile);
                 say(job, `✅ Clip ${n}: guardado en 1080p (${savedFile}).`);
 
+                // Immediately kick off the NEXT clip's 1080p upscale BEFORE Gemini reviews the current clip
+                // (strictly 1 upscale active at a time, fully overlapped with Gemini review!)
+                if (idx + 1 < clipsToVerify.length && !stopNow()) {
+                  const nextErr = await kickUpscale(clipsToVerify[idx + 1]);
+                  if (nextErr) {
+                    say(job, `⚠️ Clip ${Number(clipsToVerify[idx + 1].clipNumber)}: aviso al pre-iniciar 1080p (${nextErr}); se reintentará.`);
+                  }
+                }
+
                 if (!opts.review) {
                   saveJob(job);
                   continue;
                 }
 
-                // Gemini video review (identical rubric to Vids/Gemini)
+                // Gemini video review (runs in parallel while clipsToVerify[idx+1] upscales to 1080p in Flow!)
                 job.current = { kind: 'review', clip: n, since: Date.now() };
                 say(job, `🔍 Clip ${n}: Gemini revisa el video 1080p segundo a segundo…`);
                 const savedFull = path.join(clipsDir, savedFile);
@@ -1448,6 +1540,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               }
 
               if (redoVideos.length === 0) break;
+
+              // Ensure any pre-sent next-batch image generation finished before sending redo prompts in Flow chat
+              if (preGeneratedImgBatches.has(bi + 1)) {
+                await driver.waitForAgentIdle({ timeoutMs: 7 * 60 * 1000, shouldStop: stopNow });
+              }
 
               // If any failed video was caused by the initial image, delete & redo those initial images first
               const imgCauseItems = redoVideos.filter((x) => x.review.cause === 'imagen' && (stateOf(x.clip).imageChecks || 0) < MAX_IMAGE_CHECKS);

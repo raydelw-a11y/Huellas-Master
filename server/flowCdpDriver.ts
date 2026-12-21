@@ -72,6 +72,7 @@ export async function launchDedicatedFlowChrome(
     [
       `--remote-debugging-port=${FLOW_DEDICATED_CDP_PORT}`,
       `--user-data-dir=${profileDir}`,
+      '--mute-audio',
       '--no-first-run',
       '--no-default-browser-check',
       '--disable-background-timer-throttling',
@@ -132,6 +133,49 @@ export interface FlowMediaItem {
 
 const DEFAULT_CDP_HINT =
   'Activa «Depuración remota» en Chrome (abre chrome://inspect/#remote-debugging o inicia Chrome con --remote-debugging-port=9222) para que el servidor de la Mac opere Google Flow sin usar la extensión.';
+
+/** Page-level mute guard injected into Flow tabs so hovering/previewing clips NEVER plays audio on the Mac. */
+const FLOW_MUTE_GUARD_JS = `(() => {
+  try {
+    if (!window.__hmFlowMutedGuard) {
+      window.__hmFlowMutedGuard = true;
+      const muteEl = (el) => {
+        if (!el) return;
+        try { el.muted = true; el.defaultMuted = true; el.volume = 0; } catch {}
+      };
+      const mutedDesc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'muted');
+      if (mutedDesc && mutedDesc.set) {
+        Object.defineProperty(HTMLMediaElement.prototype, 'muted', {
+          configurable: true,
+          get() { return true; },
+          set() { try { mutedDesc.set.call(this, true); } catch {} }
+        });
+      }
+      const volDesc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'volume');
+      if (volDesc && volDesc.set) {
+        Object.defineProperty(HTMLMediaElement.prototype, 'volume', {
+          configurable: true,
+          get() { return 0; },
+          set() { try { volDesc.set.call(this, 0); } catch {} }
+        });
+      }
+      const origPlay = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function(...args) {
+        muteEl(this);
+        return origPlay.apply(this, args);
+      };
+      for (const evt of ['play', 'playing', 'loadedmetadata', 'volumechange']) {
+        document.addEventListener(evt, (e) => muteEl(e.target), true);
+      }
+      if (document.documentElement) {
+        new MutationObserver(() => {
+          document.querySelectorAll('video, audio').forEach(muteEl);
+        }).observe(document.documentElement, { childList: true, subtree: true });
+      }
+    }
+    document.querySelectorAll('video, audio').forEach((v) => { try { v.muted = true; v.volume = 0; } catch {} });
+  } catch {}
+})()`;
 
 /** Reads Chrome's official DevToolsActivePort file if present and parses port + browser WS path. */
 export function parseDevToolsActivePortFile(filePath: string): { port: number; wsPath: string } | null {
@@ -467,17 +511,44 @@ export class FlowCdpDriver {
     this.sessionId = attached.sessionId;
     await this.cdp.send('Page.enable', {}, this.sessionId);
     await this.cdp.send('Runtime.enable', {}, this.sessionId);
+    await this.installMuteGuard();
 
     // Wait briefly for initial redirect labs.google -> flow.google.com
     for (let i = 0; i < 20; i++) {
       const cur = await this.evalJson<string>(`(() => location.href)()`);
       if (cur && (/^https:\/\/flow\.google\.com\//i.test(cur) || /accounts\.google\.com/i.test(cur))) {
+        await this.ensureMuted();
         return { targetId: this.targetId, url: cur };
       }
       await this.sleep(500);
     }
+    await this.ensureMuted();
     const finalUrl = (await this.evalJson<string>(`(() => location.href)()`)) || '';
     return { targetId: this.targetId, url: finalUrl };
+  }
+
+  /** Registers the mute guard for future navigations and applies it immediately so Flow stays 100% silent on macOS. */
+  async installMuteGuard(): Promise<void> {
+    try {
+      await this.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: FLOW_MUTE_GUARD_JS }, this.sessionId);
+    } catch {}
+    await this.ensureMuted();
+  }
+
+  async ensureMuted(): Promise<void> {
+    try {
+      await this.evalJson(FLOW_MUTE_GUARD_JS, 5000);
+    } catch {}
+  }
+
+  /** Moves pointer to (x, y) via CDP to trigger tile hover menus without clicking or stealing OS focus. */
+  async nativeHoverPoint(x: number, y: number): Promise<void> {
+    await this.ensureMuted();
+    await this.cdp.send(
+      'Input.dispatchMouseEvent',
+      { type: 'mouseMoved', x, y, button: 'none', clickCount: 0 },
+      this.sessionId
+    );
   }
 
   async evalJson<T = any>(expression: string, timeoutMs = 30000): Promise<T> {
@@ -889,17 +960,85 @@ export class FlowCdpDriver {
   }
 
   /**
-   * Downloads a generated video clip from Flow explicitly selecting the `1080p Upscaled` option (`0 credits` on Ultra)
-   * into `downloadDir` via CDP Browser.setDownloadBehavior and returns the saved file path.
+   * Pastes and submits a prompt to Flow Agent WITHOUT waiting for completion — allows sending next-batch images
+   * or video generations while a single `1080p Upscaled` job is running on Flow's backend.
    */
-  async downloadVideo1080p(
+  async sendPromptNonBlocking(promptText: string): Promise<{ ok: boolean; blocked?: boolean; blockedReason?: string; error?: string }> {
+    const gate0 = await this.checkGateOrLogin();
+    if (gate0.blocked) return { ok: false, blocked: true, blockedReason: gate0.reason };
+
+    await this.ensureMuted();
+    await this.ensureChatOpen();
+
+    const pasted = await this.evalJson<{ ok: boolean; insertedLen: number; rect?: { x: number; y: number }; error?: string }>(`(async () => {
+      const promptText = ${JSON.stringify(promptText)};
+      const box = document.querySelector('[role="textbox"][contenteditable="true"]');
+      if (!box) return { ok: false, insertedLen: 0, error: 'No se encontró la caja de prompt en Google Flow.' };
+      box.focus();
+      const sel = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(box);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      const dt = new DataTransfer();
+      dt.setData('text/plain', promptText);
+      box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      await new Promise(r => setTimeout(r, 300));
+      if ((box.innerText || '').trim().length < Math.min(80, promptText.length)) {
+        document.execCommand('insertText', false, promptText);
+        await new Promise(r => setTimeout(r, 300));
+      }
+      const insertedLen = (box.innerText || '').trim().length;
+      const sendBtn = document.querySelector('button[aria-label="Start generation"]')
+        || Array.from(document.querySelectorAll('button')).find(b => (b.innerText || '').trim() === 'arrow_forward');
+      if (!sendBtn || sendBtn.disabled) {
+        return { ok: false, insertedLen, error: 'Botón Start generation no disponible o deshabilitado.' };
+      }
+      sendBtn.scrollIntoView({ block: 'center', inline: 'center' });
+      const r = sendBtn.getBoundingClientRect();
+      return { ok: insertedLen >= Math.min(50, promptText.length), insertedLen, rect: { x: r.left + r.width / 2, y: r.top + r.height / 2 } };
+    })()`);
+
+    if (!pasted?.ok || !pasted.rect) {
+      return { ok: false, error: pasted?.error || 'No se pudo pegar el prompt en Google Flow.' };
+    }
+    await this.nativeClickPoint(pasted.rect.x, pasted.rect.y);
+    await this.sleep(1500);
+    return { ok: true };
+  }
+
+  /** Waits until any currently-running Flow Agent generation finishes (e.g. a batch pre-sent during 1080p upscaling). */
+  async waitForAgentIdle(opts: { timeoutMs?: number; shouldStop?: () => boolean } = {}): Promise<{ ok: boolean; blocked?: boolean; blockedReason?: string; error?: string }> {
+    const timeoutMs = opts.timeoutMs || 7 * 60 * 1000;
+    const shouldStop = opts.shouldStop || (() => false);
+    const startMs = Date.now();
+    while (Date.now() - startMs < timeoutMs) {
+      if (shouldStop()) return { ok: false, error: 'Parado.' };
+      const gate = await this.checkGateOrLogin();
+      if (gate.blocked) return { ok: false, blocked: true, blockedReason: gate.reason };
+      const busy = await this.evalJson<boolean>(`(() => {
+        const stopBtn = Array.from(document.querySelectorAll('button')).find(b => /^stop$/i.test((b.innerText || b.getAttribute('aria-label') || '').trim()));
+        const pct = /\\b\\d{1,2}%\\b/.test(document.body?.innerText || '');
+        return Boolean(stopBtn || pct);
+      })()`);
+      if (!busy) return { ok: true };
+      await this.sleep(2500);
+    }
+    return { ok: false, error: 'Google Flow tardó demasiado en terminar la generación pre-enviada.' };
+  }
+
+  /**
+   * Triggers a single `1080p Upscaled` (`0 credits` on Ultra) download via `More options → Download → 1080p Upscaled`
+   * WITHOUT blocking until the file finishes — allowing the caller to run Gemini review or send next-batch images/clips
+   * while Flow upscales this one clip in the background.
+   */
+  async triggerVideo1080pDownload(
     exactClipName: string,
     downloadDir: string,
-    opts: { projectUrl?: string; timeoutMs?: number; shouldStop?: () => boolean } = {}
-  ): Promise<{ ok: boolean; filePath?: string; error?: string }> {
-    const timeoutMs = opts.timeoutMs || 4 * 60 * 1000;
-    const shouldStop = opts.shouldStop || (() => false);
+    opts: { projectUrl?: string } = {}
+  ): Promise<{ ok: boolean; beforeFiles?: Set<string>; error?: string }> {
     fs.mkdirSync(downloadDir, { recursive: true });
+    await this.ensureMuted();
 
     // Configure isolated temp download directory via CDP (browser-level)
     await this.cdp.send('Browser.setDownloadBehavior', {
@@ -911,7 +1050,14 @@ export class FlowCdpDriver {
     const beforeFiles = new Set(fs.readdirSync(downloadDir));
     await this.openAllMedia(opts.projectUrl);
 
-    // Find the video card by button[aria-label="<exactClipName>"], hover/select it, click Download -> 1080p
+    // Collapse bottom chat card if expanded so lower tiles are never obstructed
+    await this.evalJson(`(() => {
+      const collapse = document.querySelector('button[aria-label="Collapse card"]');
+      if (collapse) collapse.click();
+    })()`).catch(() => {});
+    await this.sleep(200);
+
+    // Find the video tile by button[aria-label="<exactClipName>"]
     const located = await this.evalJson<{ ok: boolean; tilePoint?: { x: number; y: number }; error?: string }>(`(async () => {
       const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
       const target = normName(${JSON.stringify(exactClipName)});
@@ -955,42 +1101,82 @@ export class FlowCdpDriver {
       return { ok: false, error: located?.error || `No se encontró ${exactClipName} en Flow.` };
     }
 
-    // Hover & click tile to reveal its Download button
-    await this.nativeClickPoint(located.tilePoint.x, located.tilePoint.y);
-    await this.sleep(500);
+    // Hover tile silently (mute guard already active) to reveal its "More options" action button
+    await this.nativeHoverPoint(located.tilePoint.x, located.tilePoint.y);
+    await this.sleep(450);
 
-    // Click Download button and then click "1080p" menu item (strictly avoiding 4K/720p)
+    // Open `More options` -> `Download` -> `1080p Upscaled` (note: the quick Download icon on tiles downloads 720p directly!)
     const dlClicked = await this.evalJson<{ ok: boolean; error?: string }>(`(async () => {
       const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
       const target = normName(${JSON.stringify(exactClipName)});
       const labelBtn = Array.from(document.querySelectorAll('button')).find(
         b => normName(b.getAttribute('aria-label')) === target || normName(b.innerText) === target
       );
-      let dlBtn = null;
-      let node = labelBtn?.parentElement;
-      for (let i = 0; i < 6 && node; i++) {
-        dlBtn = node.querySelector('button[aria-label="Download"], button[aria-label="Download media"]');
-        if (dlBtn) break;
-        node = node.parentElement;
+      const findInTile = (sel) => {
+        let node = labelBtn?.parentElement;
+        for (let i = 0; i < 6 && node; i++) {
+          const hit = node.querySelector(sel);
+          if (hit) return hit;
+          node = node.parentElement;
+        }
+        return null;
+      };
+      const find1080Item = () => {
+        const items = Array.from(document.querySelectorAll('[role="menuitem"], .mat-mdc-menu-item, .cdk-overlay-container button'));
+        return {
+          items,
+          opt1080: items.find(e => /\\b1080p\\b/i.test(e.innerText || '') && !/4k|720p/i.test(e.innerText || '')),
+          dlMenu: items.find(e => /^download$/i.test((e.innerText || '').trim())),
+        };
+      };
+
+      // Primary verified path: More options -> Download -> 1080p Upscaled (0 cr)
+      const moreBtn = findInTile('button[aria-label="More options"], button[aria-label="More"]');
+      if (moreBtn) {
+        moreBtn.click();
+        await new Promise(r => setTimeout(r, 400));
+        let { dlMenu, opt1080 } = find1080Item();
+        if (!opt1080 && dlMenu) {
+          dlMenu.click();
+          await new Promise(r => setTimeout(r, 450));
+          ({ opt1080 } = find1080Item());
+        }
+        if (opt1080) {
+          opt1080.click();
+          return { ok: true };
+        }
       }
-      if (!dlBtn) dlBtn = document.querySelector('button[aria-label="Download"], button[aria-label="Download media"]');
-      if (!dlBtn) return { ok: false, error: 'No apareció el botón Download en ' + target };
-      dlBtn.click();
-      await new Promise(r => setTimeout(r, 450));
-      const items = Array.from(document.querySelectorAll('[role="menuitem"], .mat-mdc-menu-item, .cdk-overlay-container button'));
-      const opt1080 = items.find(e => /\\b1080p\\b/i.test(e.innerText || '') && !/4k/i.test(e.innerText || ''));
-      if (!opt1080) {
-        return { ok: false, error: 'No apareció la opción 1080p en el menú de descarga (' + items.map(x => (x.innerText||'').trim()).join(', ') + ')' };
+
+      // Fallback: direct Download menu button only if it opens a 1080p submenu
+      const dlBtn = findInTile('button[aria-label="Download"], button[aria-label="Download media"]');
+      if (dlBtn) {
+        dlBtn.click();
+        await new Promise(r => setTimeout(r, 450));
+        const { items, opt1080 } = find1080Item();
+        if (opt1080) {
+          opt1080.click();
+          return { ok: true };
+        }
+        return { ok: false, error: 'No apareció la opción 1080p Upscaled (' + items.map(x => (x.innerText || '').trim()).join(', ') + ')' };
       }
-      opt1080.click();
-      return { ok: true };
+      return { ok: false, error: 'No apareció More options ni Download en ' + target };
     })()`);
 
     if (!dlClicked?.ok) {
       return { ok: false, error: dlClicked?.error || 'No se pudo iniciar la descarga 1080p en Flow.' };
     }
+    return { ok: true, beforeFiles };
+  }
 
-    // Wait for completed .mp4 file in downloadDir (Flow upscales to 1080p first, which can take ~15-90s)
+  /** Waits for a previously triggered `1080p Upscaled` file to land and finish writing in `downloadDir`. */
+  async waitForDownloadedFile(
+    exactClipName: string,
+    downloadDir: string,
+    beforeFiles: Set<string>,
+    opts: { timeoutMs?: number; shouldStop?: () => boolean } = {}
+  ): Promise<{ ok: boolean; filePath?: string; error?: string }> {
+    const timeoutMs = opts.timeoutMs || 5 * 60 * 1000;
+    const shouldStop = opts.shouldStop || (() => false);
     const startMs = Date.now();
     while (Date.now() - startMs < timeoutMs) {
       if (shouldStop()) return { ok: false, error: 'Parado.' };
@@ -1014,8 +1200,26 @@ export class FlowCdpDriver {
       }
       await this.sleep(1500);
     }
-
     return { ok: false, error: `La descarga 1080p de ${exactClipName} no terminó en ${Math.round(timeoutMs / 60000)} minutos.` };
+  }
+
+  /**
+   * Downloads a generated video clip from Flow explicitly selecting the `1080p Upscaled` option (`0 credits` on Ultra)
+   * into `downloadDir` via CDP Browser.setDownloadBehavior and returns the saved file path.
+   */
+  async downloadVideo1080p(
+    exactClipName: string,
+    downloadDir: string,
+    opts: { projectUrl?: string; timeoutMs?: number; shouldStop?: () => boolean } = {}
+  ): Promise<{ ok: boolean; filePath?: string; error?: string }> {
+    const trig = await this.triggerVideo1080pDownload(exactClipName, downloadDir, { projectUrl: opts.projectUrl });
+    if (!trig.ok || !trig.beforeFiles) {
+      return { ok: false, error: trig.error || 'No se pudo iniciar la descarga 1080p en Flow.' };
+    }
+    return this.waitForDownloadedFile(exactClipName, downloadDir, trig.beforeFiles, {
+      timeoutMs: opts.timeoutMs,
+      shouldStop: opts.shouldStop,
+    });
   }
 }
 
