@@ -73,15 +73,20 @@ export async function launchDedicatedFlowChrome(
       `--remote-debugging-port=${FLOW_DEDICATED_CDP_PORT}`,
       `--user-data-dir=${profileDir}`,
       '--mute-audio',
+      '--disable-accelerated-video-decode',
+      '--disable-accelerated-video-encode',
       '--no-first-run',
       '--no-default-browser-check',
       '--disable-background-timer-throttling',
+      '--disable-backgrounding-occluded-windows',
+      '--disable-renderer-backgrounding',
+      '--disable-features=MacWebContentsOcclusionChecker',
       openUrl,
     ],
     { detached: true, stdio: 'ignore' }
   );
   child.unref();
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 35; i++) {
     await new Promise((r) => setTimeout(r, 400));
     const ver = await fetchJsonVersion(httpBase, 1000);
     if (ver?.webSocketDebuggerUrl) {
