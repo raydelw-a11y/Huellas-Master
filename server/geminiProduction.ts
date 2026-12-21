@@ -652,11 +652,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         aspectRatio: '16:9',
         videoDuration: '10',
         mediaType: kind === 'IMAGE' ? 'GEMINI_PROD_IMAGE' : kind === 'VIDEO' ? 'GEMINI_PROD_VIDEO' : '',
-        enableHighModel: true,
+        enableHighModel: kind !== 'REVIEW',
         enableArgonLow: false,
         enableCarbonLow: false,
         preferredModel: 'HELIUM',
-        thinkingLevel: 'HIGH',
+        thinkingLevel: kind === 'REVIEW' ? 'MEDIUM' : 'HIGH',
         enableDeepResearch: false,
         standaloneNewChat: true,
         noNotebook: true,
@@ -1165,11 +1165,17 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
 
           try {
             // STEP A: Generate up to 10 initial / B-roll images in Flow (Nano Banana 3, 0 cr),
-            // or wait cleanly if they were already pre-sent while the previous batch was upscaling to 1080p.
+            // reusing any images ALREADY present in All media (zero duplicate work on resume) and waiting until
+            // Flow actually finishes rendering all expected tiles before Gemini reviews them.
+            const expectedImgNames = batch.map((c) => flowInitialImageName(Number(c.clipNumber), flowAspect, Boolean(c.isStaticBroll)));
             if (preGeneratedImgBatches.has(bi)) {
               job.current = { kind: 'image', clip: batchNums[0], since: Date.now() };
               say(job, `🖼️ Lote ${bi + 1}/${clipBatches.length} (${rangeLabel}): imágenes iniciales ya pre-enviadas durante el upscaling anterior; esperando a que terminen…`);
-              const waitRes = await driver.waitForAgentIdle({ timeoutMs: 7 * 60 * 1000, shouldStop: stopNow });
+              const waitRes = await driver.waitForMediaItemsReady(expectedImgNames, {
+                projectUrl: job.flowProjectUrl,
+                timeoutMs: 7 * 60 * 1000,
+                shouldStop: stopNow,
+              });
               if (waitRes.blocked) {
                 halted = true;
                 job.phase = 'error';
@@ -1177,51 +1183,65 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 say(job, `⚠️ ${job.lastError}`);
                 return;
               }
-              if (!waitRes.ok) {
-                say(job, `⚠️ Lote ${bi + 1} (${rangeLabel}): ${waitRes.error}`);
-              }
             } else {
-              for (const c of batch) {
-                const st = stateOf(c);
-                st.image = 'working';
-                st.imageAttempts += 1;
-              }
-              job.current = { kind: 'image', clip: batchNums[0], since: Date.now() };
-              say(job, `🖼️ Lote ${bi + 1}/${clipBatches.length} (${rangeLabel}): enviando ${batch.length} imagen(es) inicial(es) a Flow (Nano Banana 3 · 0 cr)…`);
-              const imgBatchRes = await driver.sendPromptAndWait(
-                buildFlowInitialImagesBatchPrompt(
-                  batch.map((c) => ({
-                    clipNumber: Number(c.clipNumber),
-                    imagePrompt: cleanFlowPrompt(c.imagePrompt),
-                    isStaticBroll: Boolean(c.isStaticBroll),
-                  })),
-                  flowAspect
-                ),
-                { timeoutMs: 7 * 60 * 1000, shouldStop: stopNow }
+              const existingImgs = await driver.findExistingMediaNames(expectedImgNames, { projectUrl: job.flowProjectUrl });
+              const missingImgClips = batch.filter(
+                (c) => !existingImgs.found.has(flowInitialImageName(Number(c.clipNumber), flowAspect, Boolean(c.isStaticBroll)))
               );
-              if (imgBatchRes.blocked) {
-                halted = true;
-                job.phase = 'error';
-                job.lastError = imgBatchRes.blockedReason || 'Google Flow pidió verificación en Chrome.';
-                say(job, `⚠️ ${job.lastError}`);
-                return;
-              }
-              if (!imgBatchRes.ok) {
-                for (const c of batch) {
+              if (missingImgClips.length === 0) {
+                say(job, `♻️ Lote ${bi + 1}/${clipBatches.length} (${rangeLabel}): las ${batch.length} imagen(es) inicial(es) ya existen en Flow; pasando directo a revisión.`);
+              } else {
+                for (const c of missingImgClips) {
                   const st = stateOf(c);
-                  st.image = 'error';
-                  st.note = imgBatchRes.error || 'Flow no generó las imágenes del lote.';
+                  st.image = 'working';
+                  st.imageAttempts += 1;
                 }
-                say(job, `⚠️ Lote ${bi + 1} (${rangeLabel}) imágenes: ${imgBatchRes.error}`);
-                saveJob(job);
-                continue;
+                job.current = { kind: 'image', clip: Number(missingImgClips[0].clipNumber), since: Date.now() };
+                say(job, `🖼️ Lote ${bi + 1}/${clipBatches.length} (${rangeLabel}): enviando ${missingImgClips.length} imagen(es) inicial(es) a Flow (Nano Banana 3 · 0 cr)…`);
+                const imgBatchRes = await driver.sendPromptAndWait(
+                  buildFlowInitialImagesBatchPrompt(
+                    missingImgClips.map((c) => ({
+                      clipNumber: Number(c.clipNumber),
+                      imagePrompt: cleanFlowPrompt(c.imagePrompt),
+                      isStaticBroll: Boolean(c.isStaticBroll),
+                    })),
+                    flowAspect
+                  ),
+                  { timeoutMs: 7 * 60 * 1000, shouldStop: stopNow }
+                );
+                if (imgBatchRes.blocked) {
+                  halted = true;
+                  job.phase = 'error';
+                  job.lastError = imgBatchRes.blockedReason || 'Google Flow pidió verificación en Chrome.';
+                  say(job, `⚠️ ${job.lastError}`);
+                  return;
+                }
+                if (!imgBatchRes.ok) {
+                  for (const c of missingImgClips) {
+                    const st = stateOf(c);
+                    st.image = 'error';
+                    st.note = imgBatchRes.error || 'Flow no generó las imágenes del lote.';
+                  }
+                  say(job, `⚠️ Lote ${bi + 1} (${rangeLabel}) imágenes: ${imgBatchRes.error}`);
+                  saveJob(job);
+                  continue;
+                }
+                if (imgBatchRes.projectUrl) job.flowProjectUrl = imgBatchRes.projectUrl;
+                if (imgBatchRes.chatUrl) job.flowChatUrl = imgBatchRes.chatUrl;
+                await driver.waitForMediaItemsReady(expectedImgNames, {
+                  projectUrl: job.flowProjectUrl,
+                  timeoutMs: 6 * 60 * 1000,
+                  shouldStop: stopNow,
+                });
               }
-              if (imgBatchRes.projectUrl) job.flowProjectUrl = imgBatchRes.projectUrl;
-              if (imgBatchRes.chatUrl) job.flowChatUrl = imgBatchRes.chatUrl;
             }
 
             // STEP B: Fetch each image temporarily and review in Gemini (imageCheck); delete & redo ❌ until all ✅
-            let needImgAudit = [...batch];
+            // Skip clips whose initial image was already reviewed & approved earlier (e.g. on resume after a stop).
+            let needImgAudit = batch.filter((c) => {
+              const st = stateOf(c);
+              return !(st.imageCheck && st.imageCheck.verdict !== 'bad');
+            });
             const latestDataUrls = new Map<number, string>();
             for (let round = 0; round < MAX_IMAGE_CHECKS && needImgAudit.length > 0; round++) {
               if (stopNow()) return;
@@ -1337,12 +1357,20 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               saveJob(job);
             }
 
-            // STEP C: Generate videos for THIS batch split strictly by model (Lower Priority without people / Omni 1.2 Flash with people)
+            // STEP C: Generate videos for THIS batch split strictly by model (Lower Priority without people / Omni 1.2 Flash with people),
+            // skipping any Clip_N that ALREADY exists rendered in Flow (0 extra credits on resume!) and waiting until
+            // ALL video tiles finish rendering (0% -> 100% -> thumbnail) before starting 1080p downloads.
             const videoBatch = batch.filter((c) => !c.isStaticBroll);
-            const lowerClips = videoBatch.filter(
+            const expectedVideoNames = videoBatch.map((c) => flowVideoClipName(Number(c.clipNumber), flowAspect));
+            const existingVideos = await driver.findExistingMediaNames(expectedVideoNames, { projectUrl: job.flowProjectUrl });
+            const missingVideos = videoBatch.filter((c) => !existingVideos.found.has(flowVideoClipName(Number(c.clipNumber), flowAspect)));
+            if (missingVideos.length < videoBatch.length) {
+              say(job, `♻️ Lote ${bi + 1}/${clipBatches.length}: ${videoBatch.length - missingVideos.length}/${videoBatch.length} video(s) ya existen en Flow (0 cr extra).`);
+            }
+            const lowerClips = missingVideos.filter(
               (c) => resolveClipFlowVideoEngine(c, doc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER', doc.references) !== 'OMNI_1_1_FLASH'
             );
-            const omniClips = videoBatch.filter(
+            const omniClips = missingVideos.filter(
               (c) => resolveClipFlowVideoEngine(c, doc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER', doc.references) === 'OMNI_1_1_FLASH'
             );
 
@@ -1384,14 +1412,35 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               saveJob(job);
             }
 
+            if (videoBatch.length > 0 && (missingVideos.length > 0 || existingVideos.activePercentCount > 0)) {
+              say(job, `⏳ Lote ${bi + 1}/${clipBatches.length}: esperando a que terminen de renderizar los ${videoBatch.length} video(s) en Flow antes de bajar en 1080p…`);
+              const readyVid = await driver.waitForMediaItemsReady(expectedVideoNames, {
+                projectUrl: job.flowProjectUrl,
+                timeoutMs: 12 * 60 * 1000,
+                shouldStop: stopNow,
+              });
+              if (readyVid.blocked) {
+                halted = true;
+                job.phase = 'error';
+                job.lastError = readyVid.blockedReason || 'Google Flow pidió verificación en Chrome.';
+                say(job, `⚠️ ${job.lastError}`);
+                return;
+              }
+              if (readyVid.missing.length > 0) {
+                say(job, `⚠️ Lote ${bi + 1}: aún faltan en Flow tras esperar renderizado: ${readyVid.missing.join(', ')}`);
+              }
+            }
+
             // STEP D: Download each clip in 1080p (strictly 1 upscaling job at a time) while overlapping:
             //   1) pre-sending next batch's Inicial_N images (0 cr) during the first upscale, AND
             //   2) running Gemini's video review of clip[i] while clip[i+1] upscales to 1080p in Flow.
             let clipsToVerify = [...videoBatch];
+            let batchDownloadFailures = 0;
             for (let vRound = 0; vRound < MAX_VIDEO_ATTEMPTS && clipsToVerify.length > 0; vRound++) {
               if (stopNow()) return;
               const redoVideos: Array<{ clip: any; review: ClipReview }> = [];
               let pendingUpscale: { clipNum: number; vidName: string; beforeFiles: Set<string> } | null = null;
+              batchDownloadFailures = 0;
 
               const kickUpscale = async (clipObj: any): Promise<string | null> => {
                 const cn = Number(clipObj.clipNumber);
@@ -1416,6 +1465,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 if (!pendingUpscale || pendingUpscale.clipNum !== n) {
                   const err = await kickUpscale(c);
                   if (err) {
+                    batchDownloadFailures += 1;
                     st.video = 'error';
                     st.note = err;
                     say(job, `⚠️ Clip ${n}: ${st.note}`);
@@ -1466,6 +1516,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   shouldStop: stopNow,
                 });
                 if (!dl.ok || !dl.filePath) {
+                  batchDownloadFailures += 1;
                   st.video = 'error';
                   st.note = dl.error || 'No se pudo descargar en 1080p desde Flow.';
                   say(job, `⚠️ Clip ${n}: ${st.note}`);
@@ -1568,6 +1619,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   say(job, `⚠️ ${job.lastError}`);
                   return;
                 }
+                await driver.waitForMediaItemsReady(
+                  imgCauseItems.map((x) => flowInitialImageName(Number(x.clip.clipNumber), flowAspect, false)),
+                  { projectUrl: job.flowProjectUrl, timeoutMs: 6 * 60 * 1000, shouldStop: stopNow }
+                );
               }
 
               // Delete old defective clips and regenerate them with their exact model
@@ -1597,9 +1652,21 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 say(job, `⚠️ ${job.lastError}`);
                 return;
               }
+              await driver.waitForMediaItemsReady(
+                redoVideos.map((x) => flowVideoClipName(Number(x.clip.clipNumber), flowAspect)),
+                { projectUrl: job.flowProjectUrl, timeoutMs: 12 * 60 * 1000, shouldStop: stopNow }
+              );
               clipsToVerify = redoVideos.map((x) => x.clip);
             }
 
+            if (batchDownloadFailures > 0) {
+              halted = true;
+              job.phase = 'error';
+              job.lastError = `Lote ${bi + 1} (${rangeLabel}): fallaron ${batchDownloadFailures} descarga(s) 1080p en Flow; se pausa antes de avanzar al siguiente lote.`;
+              say(job, `⛔ ${job.lastError}`);
+              saveJob(job);
+              return;
+            }
             say(job, `🏁 Lote ${bi + 1}/${clipBatches.length} (${rangeLabel}) cerrado en 1080p.`);
           } finally {
             // Initial images never stay on disk: clean up temporary review copies for this closed batch

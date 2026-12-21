@@ -835,6 +835,12 @@ export class FlowCdpDriver {
       const gate = await this.checkGateOrLogin();
       if (gate.blocked) return { ok: false, blocked: true, blockedReason: gate.reason };
 
+      // Automatically confirm credit prompts ("Always approve in project") when generating Omni 1.2 Flash videos
+      if (await this.tryApproveCreditsPrompt()) {
+        sawWorking = true;
+        continue;
+      }
+
       const state = await this.evalJson<{
         isWorking: boolean;
         summaries: number;
@@ -881,6 +887,156 @@ export class FlowCdpDriver {
     return { ok: false, error: `Google Flow no terminó en ${Math.round(timeoutMs / 60000)} minutos.` };
   }
 
+  /** Closes any open Angular Material menus/overlays cleanly via Escape so overlays never stack up. */
+  async closeOverlays(): Promise<void> {
+    try {
+      await this.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, this.sessionId);
+      await this.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, this.sessionId);
+      await this.sleep(180);
+    } catch {}
+  }
+
+  /** Collapses the bottom Flow chat drawer if expanded so all All media tiles are unobstructed. */
+  async collapseChatCard(): Promise<void> {
+    await this.evalJson(`(() => {
+      const collapse = document.querySelector('button[aria-label="Collapse card"]');
+      if (collapse) collapse.click();
+    })()`).catch(() => {});
+    await this.sleep(200);
+  }
+
+  /**
+   * Scans `All media` (including virtual scroll) and returns the subset of `expectedNames` that are already rendered
+   * with a thumbnail image (`<img>`) in Flow — used to skip duplicate image/video generations and verify render completion.
+   */
+  async findExistingMediaNames(
+    expectedNames: string[],
+    opts: { projectUrl?: string } = {}
+  ): Promise<{ found: Set<string>; activePercentCount: number }> {
+    const cleanExpected = expectedNames.map((s) => String(s || '').trim()).filter(Boolean);
+    if (cleanExpected.length === 0) return { found: new Set(), activePercentCount: 0 };
+    await this.closeOverlays();
+    await this.openAllMedia(opts.projectUrl);
+    await this.collapseChatCard();
+
+    const res = await this.evalJson<{ found: string[]; activePercentCount: number }>(`(async () => {
+      const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
+      const targetMap = new Map();
+      for (const orig of ${JSON.stringify(cleanExpected)}) targetMap.set(normName(orig), orig);
+      const found = new Set();
+      let maxPct = 0;
+
+      const scan = () => {
+        const txt = document.body?.innerText || '';
+        const pcts = txt.match(/\\b\\d{1,3}%/g) || [];
+        if (pcts.length > maxPct) maxPct = pcts.length;
+        for (const b of Array.from(document.querySelectorAll('button'))) {
+          const k1 = normName(b.getAttribute('aria-label'));
+          const k2 = normName(b.innerText);
+          const hit = targetMap.get(k1) || targetMap.get(k2);
+          if (!hit || found.has(hit)) continue;
+          let node = b.parentElement;
+          let hasMediaThumb = false;
+          for (let i = 0; i < 5 && node; i++) {
+            if (node.querySelector('img')) { hasMediaThumb = true; break; }
+            node = node.parentElement;
+          }
+          if (hasMediaThumb) found.add(hit);
+        }
+      };
+
+      const scroller = Array.from(document.querySelectorAll('div, main')).find(
+        el => el.scrollHeight > el.clientHeight + 100 && el.clientHeight > 300
+      );
+      if (scroller) scroller.scrollTop = 0;
+      await new Promise(r => setTimeout(r, 250));
+      scan();
+      if (found.size < targetMap.size && scroller) {
+        const step = Math.max(400, scroller.clientHeight - 100);
+        for (let y = step; y <= scroller.scrollHeight + step; y += step) {
+          scroller.scrollTop = y;
+          await new Promise(r => setTimeout(r, 260));
+          scan();
+          if (found.size >= targetMap.size) break;
+        }
+        scroller.scrollTop = 0;
+      }
+      return { found: Array.from(found), activePercentCount: maxPct };
+    })()`);
+
+    return {
+      found: new Set(res?.found || []),
+      activePercentCount: Number(res?.activePercentCount || 0),
+    };
+  }
+
+  /**
+   * Waits until Flow actually finishes rendering ALL `expectedNames` in `All media` (zero `%` spinners AND
+   * all expected thumbnail cards present). Critical because Flow Agent replies "Video generation has started..."
+   * immediately while video tiles are still at 0%–99%.
+   */
+  async waitForMediaItemsReady(
+    expectedNames: string[],
+    opts: { projectUrl?: string; timeoutMs?: number; shouldStop?: () => boolean } = {}
+  ): Promise<{ ok: boolean; found: Set<string>; missing: string[]; blocked?: boolean; blockedReason?: string; error?: string }> {
+    const cleanExpected = expectedNames.map((s) => String(s || '').trim()).filter(Boolean);
+    const timeoutMs = opts.timeoutMs || 10 * 60 * 1000;
+    const shouldStop = opts.shouldStop || (() => false);
+    const startMs = Date.now();
+    let idleSince = 0;
+
+    while (Date.now() - startMs < timeoutMs) {
+      if (shouldStop()) return { ok: false, found: new Set(), missing: cleanExpected, error: 'Parado.' };
+      const gate = await this.checkGateOrLogin();
+      if (gate.blocked) {
+        return { ok: false, found: new Set(), missing: cleanExpected, blocked: true, blockedReason: gate.reason };
+      }
+
+      // Also auto-click "Always approve in project" if Flow is waiting for credit confirmation on a new project
+      await this.tryApproveCreditsPrompt();
+
+      const scan = await this.findExistingMediaNames(cleanExpected, { projectUrl: opts.projectUrl });
+      const missing = cleanExpected.filter((n) => !scan.found.has(n));
+      if (missing.length === 0 && scan.activePercentCount === 0) {
+        return { ok: true, found: scan.found, missing: [] };
+      }
+      if (scan.activePercentCount === 0) {
+        if (!idleSince) idleSince = Date.now();
+        // If Flow shows zero active % tiles for >45s and at least some cards already appeared (or >90s total), return what we have
+        if (Date.now() - idleSince > (scan.found.size > 0 ? 45_000 : 90_000)) {
+          return {
+            ok: missing.length === 0,
+            found: scan.found,
+            missing,
+            error: missing.length ? `No aparecieron en Flow: ${missing.join(', ')}` : undefined,
+          };
+        }
+      } else {
+        idleSince = 0;
+      }
+      await this.sleep(4000);
+    }
+    return { ok: false, found: new Set(), missing: cleanExpected, error: 'Tiempo agotado esperando el renderizado en Google Flow.' };
+  }
+
+  /** If Flow Agent displays a credit confirmation bar ("Generate N videos, costing X credits?"), clicks "Always approve in project". */
+  async tryApproveCreditsPrompt(): Promise<boolean> {
+    const pt = await this.evalJson<{ x: number; y: number } | null>(`(() => {
+      const btns = Array.from(document.querySelectorAll('button'));
+      const approve =
+        btns.find(b => /always approve in project/i.test((b.innerText || b.getAttribute('aria-label') || '').trim())) ||
+        btns.find(b => /^approve$/i.test((b.innerText || b.getAttribute('aria-label') || '').trim()));
+      if (!approve) return null;
+      const r = approve.getBoundingClientRect();
+      if (r.width < 10 || r.height < 10) return null;
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    })()`).catch(() => null);
+    if (!pt) return false;
+    await this.nativeClickPoint(pt.x, pt.y);
+    await this.sleep(1500);
+    return true;
+  }
+
   /** Navigates to All media inside the active Flow project. */
   async openAllMedia(projectUrl?: string): Promise<void> {
     const cleanProj = String(projectUrl || '').trim().split('/chat/')[0];
@@ -906,7 +1062,9 @@ export class FlowCdpDriver {
    * directly inside the authenticated Flow tab as a Data URL (for temporary Gemini `imageCheck` without permanent downloads).
    */
   async fetchMediaImageDataUrl(exactName: string, projectUrl?: string): Promise<string> {
+    await this.closeOverlays();
     await this.openAllMedia(projectUrl);
+    await this.collapseChatCard();
     // Scroll All media from top to bottom looking for button[aria-label="<exactName>"] (normalizing zero-padding 01 vs 1)
     const imgSrc = await this.evalJson<string>(`(async () => {
       const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
@@ -1048,14 +1206,9 @@ export class FlowCdpDriver {
     });
 
     const beforeFiles = new Set(fs.readdirSync(downloadDir));
+    await this.closeOverlays();
     await this.openAllMedia(opts.projectUrl);
-
-    // Collapse bottom chat card if expanded so lower tiles are never obstructed
-    await this.evalJson(`(() => {
-      const collapse = document.querySelector('button[aria-label="Collapse card"]');
-      if (collapse) collapse.click();
-    })()`).catch(() => {});
-    await this.sleep(200);
+    await this.collapseChatCard();
 
     // Find the video tile by button[aria-label="<exactClipName>"]
     const located = await this.evalJson<{ ok: boolean; tilePoint?: { x: number; y: number }; error?: string }>(`(async () => {
@@ -1101,70 +1254,84 @@ export class FlowCdpDriver {
       return { ok: false, error: located?.error || `No se encontró ${exactClipName} en Flow.` };
     }
 
-    // Hover tile silently (mute guard already active) to reveal its "More options" action button
+    // Step 1: Hover tile silently (mute guard already active) to reveal its "More options" action button
     await this.nativeHoverPoint(located.tilePoint.x, located.tilePoint.y);
     await this.sleep(450);
 
-    // Open `More options` -> `Download` -> `1080p Upscaled` (note: the quick Download icon on tiles downloads 720p directly!)
-    const dlClicked = await this.evalJson<{ ok: boolean; error?: string }>(`(async () => {
+    // Step 2: Locate "More options" inside this exact tile and click via trusted CDP nativeClickPoint
+    const morePt = await this.evalJson<{ x: number; y: number } | null>(`(() => {
       const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
       const target = normName(${JSON.stringify(exactClipName)});
       const labelBtn = Array.from(document.querySelectorAll('button')).find(
         b => normName(b.getAttribute('aria-label')) === target || normName(b.innerText) === target
       );
-      const findInTile = (sel) => {
-        let node = labelBtn?.parentElement;
-        for (let i = 0; i < 6 && node; i++) {
-          const hit = node.querySelector(sel);
-          if (hit) return hit;
-          node = node.parentElement;
-        }
-        return null;
-      };
-      const find1080Item = () => {
-        const items = Array.from(document.querySelectorAll('[role="menuitem"], .mat-mdc-menu-item, .cdk-overlay-container button'));
-        return {
-          items,
-          opt1080: items.find(e => /\\b1080p\\b/i.test(e.innerText || '') && !/4k|720p/i.test(e.innerText || '')),
-          dlMenu: items.find(e => /^download$/i.test((e.innerText || '').trim())),
-        };
-      };
-
-      // Primary verified path: More options -> Download -> 1080p Upscaled (0 cr)
-      const moreBtn = findInTile('button[aria-label="More options"], button[aria-label="More"]');
-      if (moreBtn) {
-        moreBtn.click();
-        await new Promise(r => setTimeout(r, 400));
-        let { dlMenu, opt1080 } = find1080Item();
-        if (!opt1080 && dlMenu) {
-          dlMenu.click();
-          await new Promise(r => setTimeout(r, 450));
-          ({ opt1080 } = find1080Item());
-        }
-        if (opt1080) {
-          opt1080.click();
-          return { ok: true };
-        }
+      let node = labelBtn?.parentElement;
+      let moreBtn = null;
+      for (let i = 0; i < 6 && node; i++) {
+        moreBtn = node.querySelector('button[aria-label="More options"], button[aria-label="More"]');
+        if (moreBtn) break;
+        node = node.parentElement;
       }
-
-      // Fallback: direct Download menu button only if it opens a 1080p submenu
-      const dlBtn = findInTile('button[aria-label="Download"], button[aria-label="Download media"]');
-      if (dlBtn) {
-        dlBtn.click();
-        await new Promise(r => setTimeout(r, 450));
-        const { items, opt1080 } = find1080Item();
-        if (opt1080) {
-          opt1080.click();
-          return { ok: true };
-        }
-        return { ok: false, error: 'No apareció la opción 1080p Upscaled (' + items.map(x => (x.innerText || '').trim()).join(', ') + ')' };
-      }
-      return { ok: false, error: 'No apareció More options ni Download en ' + target };
+      if (!moreBtn) return null;
+      const r = moreBtn.getBoundingClientRect();
+      return r.width > 4 && r.height > 4 ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
     })()`);
 
-    if (!dlClicked?.ok) {
-      return { ok: false, error: dlClicked?.error || 'No se pudo iniciar la descarga 1080p en Flow.' };
+    if (!morePt) {
+      await this.closeOverlays();
+      return { ok: false, error: `No apareció el botón More options en ${exactClipName}.` };
     }
+    await this.nativeClickPoint(morePt.x, morePt.y);
+    await this.sleep(450);
+
+    // Step 3: Locate the "Download" menuitem (note: Angular Material innerText includes icon ligature "download\nDownload"!)
+    const dlMenuPt = await this.evalJson<{ ok: boolean; point?: { x: number; y: number }; items?: string[] }>(`(() => {
+      const items = Array.from(document.querySelectorAll('[role="menuitem"], .mat-mdc-menu-item')).filter(el => {
+        const r = el.getBoundingClientRect();
+        return r.width > 10 && r.height > 10;
+      });
+      const isDownloadItem = (el) => {
+        const lines = String(el.innerText || '').split(/\\r?\\n/).map(s => s.trim()).filter(Boolean);
+        return lines.some(l => /^download$/i.test(l)) || (el.getAttribute('aria-haspopup') === 'menu' && /\\bdownload\\b/i.test(el.innerText || ''));
+      };
+      const hit = items.find(isDownloadItem);
+      if (!hit) return { ok: false, items: items.map(x => (x.innerText || '').replace(/\\s+/g, ' ').trim()) };
+      const r = hit.getBoundingClientRect();
+      return { ok: true, point: { x: r.left + r.width / 2, y: r.top + r.height / 2 } };
+    })()`);
+
+    if (!dlMenuPt?.ok || !dlMenuPt.point) {
+      await this.closeOverlays();
+      return {
+        ok: false,
+        error: `No apareció la opción Download en More options (${(dlMenuPt?.items || []).join(', ')}).`,
+      };
+    }
+    // Hover + click Download menuitem via trusted CDP to open resolution submenu
+    await this.nativeClickPoint(dlMenuPt.point.x, dlMenuPt.point.y);
+    await this.sleep(500);
+
+    // Step 4: Locate and click "1080p Upscaled" (0 credits, strictly excluding 4K and 720p)
+    const opt1080Pt = await this.evalJson<{ ok: boolean; point?: { x: number; y: number }; items?: string[] }>(`(() => {
+      const items = Array.from(document.querySelectorAll('[role="menuitem"], .mat-mdc-menu-item')).filter(el => {
+        const r = el.getBoundingClientRect();
+        return r.width > 10 && r.height > 10;
+      });
+      const hit = items.find(e => /\\b1080p\\b/i.test(e.innerText || '') && !/\\b4k\\b|\\b720p\\b/i.test(e.innerText || ''));
+      if (!hit) return { ok: false, items: items.map(x => (x.innerText || '').replace(/\\s+/g, ' ').trim()) };
+      const r = hit.getBoundingClientRect();
+      return { ok: true, point: { x: r.left + r.width / 2, y: r.top + r.height / 2 } };
+    })()`);
+
+    if (!opt1080Pt?.ok || !opt1080Pt.point) {
+      await this.closeOverlays();
+      return {
+        ok: false,
+        error: `No apareció la opción 1080p Upscaled (${(opt1080Pt?.items || []).join(', ')}).`,
+      };
+    }
+    await this.nativeClickPoint(opt1080Pt.point.x, opt1080Pt.point.y);
+    await this.sleep(300);
     return { ok: true, beforeFiles };
   }
 
