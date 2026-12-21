@@ -24980,8 +24980,9 @@ function extractYoutubeVideoId(rawUrl: string): string | null {
 
 async function fetchYoutubeVideoCommentsDataOnly(
   videoId: string,
-  maxPages: number = 2,
-  includeMetadata: boolean = false
+  maxPages: number = 250,
+  includeMetadata: boolean = false,
+  includeReplies: boolean = true
 ): Promise<{
   videoId: string;
   title: string;
@@ -25206,9 +25207,101 @@ async function fetchYoutubeVideoCommentsDataOnly(
 
     const collected: YoutubeExtractedComment[] = [];
     const seenTexts = new Set<string>();
-    let nextToken: string | undefined = initialTokens[0];
+    const seenPageTokens = new Set<string>();
+    const seenReplyTokens = new Set<string>();
+    const replyQueue: string[] = [];
+    const maxComments = 15000;
+    const deadlineMs = Date.now() + 90_000;
 
-    for (let page = 0; page < maxPages && nextToken; page++) {
+    const pushComment = (author: string, text: string, likes: string) => {
+      const cleanText = String(text || '').trim();
+      const cleanAuthor = String(author || '').trim();
+      const cleanLikes = String(likes || '0').trim();
+      if (!cleanText) return;
+      const key = `${cleanAuthor}::${cleanText}`;
+      if (!seenTexts.has(key)) {
+        seenTexts.add(key);
+        collected.push({ author: cleanAuthor, text: cleanText, likes: cleanLikes, videoTitle: title, videoId });
+      }
+    };
+
+    const collectReplyTokensFromSubtree = (node: any) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        for (const item of node) collectReplyTokensFromSubtree(item);
+        return;
+      }
+      const cir = node.continuationItemRenderer;
+      if (cir && typeof cir === 'object') {
+        const tok =
+          cir.continuationEndpoint?.continuationCommand?.token ||
+          cir.button?.buttonRenderer?.command?.continuationCommand?.token;
+        if (typeof tok === 'string' && tok && !seenReplyTokens.has(tok)) {
+          seenReplyTokens.add(tok);
+          replyQueue.push(tok);
+        }
+        return;
+      }
+      for (const k of Object.keys(node)) collectReplyTokensFromSubtree(node[k]);
+    };
+
+    const parseCommentsPage = (root: any, collectReplies: boolean, visitedTokens: Set<string>): string | undefined => {
+      let nextContinuation: string | undefined;
+      const walk = (node: any) => {
+        if (!node || typeof node !== 'object') return;
+        if (Array.isArray(node)) {
+          for (const item of node) walk(item);
+          return;
+        }
+        if (node.commentEntityPayload?.properties?.content?.content) {
+          pushComment(
+            node.commentEntityPayload.author?.displayName || '',
+            node.commentEntityPayload.properties.content.content || '',
+            node.commentEntityPayload.toolbar?.likeCountNotliked || '0'
+          );
+        } else if (node.commentRenderer?.contentText?.runs) {
+          const text = (node.commentRenderer.contentText.runs || []).map((r: any) => r.text || '').join('');
+          pushComment(
+            node.commentRenderer.authorText?.simpleText || '',
+            text,
+            node.commentRenderer.voteCount?.simpleText || '0'
+          );
+        }
+        // Keep reply continuation tokens separate so they never hijack the main feed's next-page token
+        if (node.commentRepliesRenderer) {
+          if (collectReplies) collectReplyTokensFromSubtree(node.commentRepliesRenderer);
+          return;
+        }
+        if (node.continuationItemRenderer) {
+          const cir = node.continuationItemRenderer;
+          const tok =
+            cir.continuationEndpoint?.continuationCommand?.token ||
+            cir.button?.buttonRenderer?.command?.continuationCommand?.token;
+          if (typeof tok === 'string' && tok && !nextContinuation && !visitedTokens.has(tok)) {
+            nextContinuation = tok;
+          }
+          return;
+        }
+        for (const k of Object.keys(node)) {
+          if (k === 'commentRepliesRenderer') {
+            if (collectReplies) collectReplyTokensFromSubtree(node[k]);
+            continue;
+          }
+          walk(node[k]);
+        }
+      };
+      walk(root);
+      return nextContinuation;
+    };
+
+    let nextToken: string | undefined = initialTokens[0];
+    for (
+      let page = 0;
+      page < maxPages && nextToken && collected.length < maxComments && Date.now() < deadlineMs;
+      page++
+    ) {
+      if (seenPageTokens.has(nextToken)) break;
+      seenPageTokens.add(nextToken);
       const resPage = await fetch(innertubeUrl, {
         method: 'POST',
         headers: {
@@ -25219,43 +25312,44 @@ async function fetchYoutubeVideoCommentsDataOnly(
       });
       if (!resPage.ok) break;
       const jPage: any = await resPage.json();
+      nextToken = parseCommentsPage(jPage, includeReplies, seenPageTokens);
+    }
 
-      let nextContinuation: string | undefined;
-      const extractFromPage = (node: any) => {
-        if (!node || typeof node !== 'object') return;
-        if (node.commentEntityPayload?.properties?.content?.content) {
-          const text = String(node.commentEntityPayload.properties.content.content || '').trim();
-          const author = String(node.commentEntityPayload.author?.displayName || '').trim();
-          const likes = String(node.commentEntityPayload.toolbar?.likeCountNotliked || '0').trim();
-          const key = `${author}::${text}`;
-          if (text && !seenTexts.has(key)) {
-            seenTexts.add(key);
-            collected.push({ author, text, likes, videoTitle: title, videoId });
-          }
-        } else if (node.commentRenderer?.contentText?.runs) {
-          const text = (node.commentRenderer.contentText.runs || [])
-            .map((r: any) => r.text || '')
-            .join('')
-            .trim();
-          const author = String(node.commentRenderer.authorText?.simpleText || '').trim();
-          const likes = String(node.commentRenderer.voteCount?.simpleText || '0').trim();
-          const key = `${author}::${text}`;
-          if (text && !seenTexts.has(key)) {
-            seenTexts.add(key);
-            collected.push({ author, text, likes, videoTitle: title, videoId });
-          }
-        }
-        if (
-          node.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token &&
-          !nextContinuation
+    if (includeReplies && replyQueue.length > 0 && collected.length < maxComments && Date.now() < deadlineMs) {
+      const replyBatchSize = 6;
+      const maxReplyPagesPerThread = 25;
+      const fetchReplyThread = async (initialReplyToken: string) => {
+        const visitedReplyPages = new Set<string>();
+        let curToken: string | undefined = initialReplyToken;
+        for (
+          let rPage = 0;
+          rPage < maxReplyPagesPerThread && curToken && collected.length < maxComments && Date.now() < deadlineMs;
+          rPage++
         ) {
-          nextContinuation =
-            node.continuationItemRenderer.continuationEndpoint.continuationCommand.token;
+          if (visitedReplyPages.has(curToken)) break;
+          visitedReplyPages.add(curToken);
+          try {
+            const resReply = await fetch(innertubeUrl, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'User-Agent': userAgent,
+              },
+              body: JSON.stringify({ context: clientContext, continuation: curToken }),
+            });
+            if (!resReply.ok) break;
+            const jReply: any = await resReply.json();
+            curToken = parseCommentsPage(jReply, false, visitedReplyPages);
+          } catch {
+            break;
+          }
         }
-        for (const k of Object.keys(node)) extractFromPage(node[k]);
       };
-      extractFromPage(jPage);
-      nextToken = nextContinuation;
+
+      for (let i = 0; i < replyQueue.length && collected.length < maxComments && Date.now() < deadlineMs; i += replyBatchSize) {
+        const batch = replyQueue.slice(i, i + replyBatchSize);
+        await Promise.all(batch.map((rtok) => fetchReplyThread(rtok)));
+      }
     }
 
     return {
@@ -25322,7 +25416,7 @@ async function fetchHuellasChannelCommentsCached(forceRefresh: boolean = false):
   for (let i = 0; i < allVideoIds.length; i += batchSize) {
     const batch = allVideoIds.slice(i, i + batchSize);
     const results = await Promise.all(
-      batch.map((vid) => fetchYoutubeVideoCommentsDataOnly(vid, 1))
+      batch.map((vid) => fetchYoutubeVideoCommentsDataOnly(vid, 50, false, true))
     );
     for (const r of results) {
       for (const c of r.comments) {
@@ -25682,9 +25776,9 @@ function deduplicateAndClusterComments(
   fallbackVideoTitle: string = ''
 ): DeduplicatedAudienceComment[] {
   const questionRx =
-    /\?|¿|\b(por qu[eé]|c[oó]mo|cu[aá]ndo|d[oó]nde|qui[eé]n|qu[eé] pas[oó]|es verdad|ser[aá] cierto|alguien sabe|duda|pregunta)\b/i;
+    /\?|¿|\b(por qu[eé]|c[oó]mo|cu[aá]ndo|d[oó]nde|qui[eé]n|qu[eé] pas[oó]|es verdad|ser[aá] cierto|alguien sabe|duda|pregunta|why did|why were|why was|how did|how was|when did|where did|who was|what happened|is it true|does anyone know|i wonder|question|curious)\b/i;
   const suggestionRx =
-    /\b(deber[ií]as|deber[ií]an|podr[ií]as|podr[ií]an|haz un video|hagan un video|habla sobre|hablen sobre|falta hablar|falt[oó] mencionar|sugiero|recomiendo|ser[ií]a bueno|me gustar[ií]a ver|para cu[aá]ndo un video|siguiente video|parte 2|parte ii|segunda parte)\b/i;
+    /\b(deber[ií]as|deber[ií]an|podr[ií]as|podr[ií]an|haz un video|hagan un video|habla sobre|hablen sobre|falta hablar|falt[oó] mencionar|sugiero|recomiendo|ser[ií]a bueno|me gustar[ií]a ver|para cu[aá]ndo un video|siguiente video|parte 2|parte ii|segunda parte|you should|please make|make a video|do a video|do an episode|would love to see|next video|next episode|part 2|part ii|second part|suggestion|recommend)\b/i;
 
   const stopWords = new Set([
     'para', 'como', 'este', 'esta', 'estos', 'estas', 'pero', 'porque', 'cuando', 'donde',
@@ -25692,6 +25786,11 @@ function deduplicateAndClusterComments(
     'mas', 'tambien', 'solo', 'hacer', 'hace', 'hizo', 'video', 'videos', 'canal', 'hola',
     'saludos', 'gracias', 'buen', 'bueno', 'buena', 'excelente', 'encanta', 'gustaria',
     'puedes', 'podrias', 'deberian', 'deberias', 'hablar', 'hacerlo', 'favor', 'amigo',
+    'that', 'this', 'with', 'from', 'they', 'them', 'have', 'been', 'were', 'what', 'when',
+    'where', 'which', 'about', 'would', 'could', 'should', 'there', 'their', 'your', 'just',
+    'like', 'very', 'much', 'more', 'some', 'than', 'then', 'into', 'only', 'also', 'great',
+    'good', 'nice', 'thanks', 'thank', 'awesome', 'amazing', 'love', 'loved', 'watch',
+    'watching', 'episode', 'channel', 'really', 'still', 'here', 'will', 'never', 'always',
   ]);
 
   const extractSignificantTokens = (text: string): string[] => {
@@ -25712,6 +25811,18 @@ function deduplicateAndClusterComments(
   }
 
   const clusters: Cluster[] = [];
+  const normKeyIndex = new Map<string, Cluster>();
+  const tokenIndex = new Map<string, Cluster[]>();
+
+  const indexClusterToken = (category: string, token: string, cl: Cluster) => {
+    const bucketKey = `${category}::${token}`;
+    let bucket = tokenIndex.get(bucketKey);
+    if (!bucket) {
+      bucket = [];
+      tokenIndex.set(bucketKey, bucket);
+    }
+    bucket.push(cl);
+  };
 
   for (const c of rawComments) {
     const clean = String(c.text || '').replace(/\s+/g, ' ').trim();
@@ -25729,20 +25840,25 @@ function deduplicateAndClusterComments(
     const numericLikes = parseInt(String(c.likes || '0').replace(/[^0-9]/g, ''), 10) || 0;
 
     let matchedCluster: Cluster | null = null;
-    for (const cl of clusters) {
-      if (cl.item.category !== category) continue;
-      if (normKey && cl.normKey === normKey) {
-        matchedCluster = cl;
-        break;
-      }
-      if (tokenSet.size >= 2 && cl.tokens.size >= 2) {
-        let overlap = 0;
-        for (const t of tokenSet) {
-          if (cl.tokens.has(t)) overlap++;
+    if (normKey) {
+      const exact = normKeyIndex.get(`${category}::${normKey}`);
+      if (exact) matchedCluster = exact;
+    }
+
+    if (!matchedCluster && tokenSet.size >= 2) {
+      const candidateOverlaps = new Map<Cluster, number>();
+      for (const t of tokenSet) {
+        const bucket = tokenIndex.get(`${category}::${t}`);
+        if (!bucket) continue;
+        for (const cl of bucket) {
+          candidateOverlaps.set(cl, (candidateOverlaps.get(cl) || 0) + 1);
         }
+      }
+      for (const [cl, overlap] of candidateOverlaps.entries()) {
+        if (overlap < 2 || cl.tokens.size < 2) continue;
         const minSize = Math.min(tokenSet.size, cl.tokens.size);
         const maxSize = Math.max(tokenSet.size, cl.tokens.size);
-        if (overlap >= 2 && (overlap / minSize >= 0.65 || overlap / maxSize >= 0.5)) {
+        if (overlap / minSize >= 0.65 || overlap / maxSize >= 0.5) {
           matchedCluster = cl;
           break;
         }
@@ -25756,9 +25872,14 @@ function deduplicateAndClusterComments(
       if (clean.length > matchedCluster.item.text.length && clean.length <= 220) {
         matchedCluster.item.text = clean;
       }
-      for (const t of tokenSet) matchedCluster.tokens.add(t);
+      for (const t of tokenSet) {
+        if (!matchedCluster.tokens.has(t)) {
+          matchedCluster.tokens.add(t);
+          indexClusterToken(category, t, matchedCluster);
+        }
+      }
     } else {
-      clusters.push({
+      const newCluster: Cluster = {
         normKey,
         tokens: tokenSet,
         item: {
@@ -25772,7 +25893,10 @@ function deduplicateAndClusterComments(
           videoTitle: c.videoTitle || fallbackVideoTitle || 'Video analizado',
           videoId: c.videoId || '',
         },
-      });
+      };
+      clusters.push(newCluster);
+      if (normKey) normKeyIndex.set(`${category}::${normKey}`, newCluster);
+      for (const t of tokenSet) indexClusterToken(category, t, newCluster);
     }
   }
 
@@ -26176,7 +26300,7 @@ setTimeout(pumpVideoAnalysisQueue, 15 * 1000);
 // Viewer comments (and public details) of an analyzed video, saved with it so Etapa 1 can list them
 async function collectAnalyzedVideoComments(videoId: string): Promise<void> {
   try {
-    const data = await fetchYoutubeVideoCommentsDataOnly(videoId, 3, true);
+    const data = await fetchYoutubeVideoCommentsDataOnly(videoId, 250, true, true);
     const ownChannel = /huellas/i.test(String(data.channelName || ''));
     const viewerComments = data.comments.filter((c) => !c.author.toLowerCase().includes('huellas_de_la_humanidad'));
     const library = loadAnalyzedVideosLibrary();
@@ -26295,6 +26419,31 @@ app.delete('/api/youtube/video-analysis/:videoId', (req, res) => {
     res.status(500).json({ ok: false, error: e?.message || 'No se pudo quitar el video.' });
   }
 });
+// Re-extract all public comments (top-level + replies) for an already-analyzed library video without re-running Gemini
+app.post('/api/youtube/video-analysis/:videoId/refresh-comments', async (req, res) => {
+  try {
+    const vid = String(req.params.videoId || '').trim();
+    const library = loadAnalyzedVideosLibrary();
+    const entry = library.find(
+      (v) => v.videoId === vid || v.id === vid || v.id === `vid_${vid}` || (v as any).realYoutubeId === vid
+    );
+    if (!entry) return res.status(404).json({ ok: false, error: 'Ese video no está en la biblioteca.' });
+    const ytId = extractYoutubeVideoId(entry.url || entry.videoId) || entry.videoId;
+    await collectAnalyzedVideoComments(ytId);
+    const updated = loadAnalyzedVideosLibrary().find(
+      (v) => v.videoId === entry.videoId || v.id === entry.id
+    );
+    res.json({
+      ok: true,
+      videoId: entry.videoId,
+      title: updated?.title || entry.title,
+      commentsCount: Number(updated?.commentsCount || 0),
+      clusteredCount: Array.isArray(updated?.comments) ? updated.comments.length : 0,
+    });
+  } catch (e: any) {
+    res.status(500).json({ ok: false, error: e?.message || 'No se pudieron actualizar los comentarios.' });
+  }
+});
 // Gemini sometimes answers without opening the video ("no tengo acceso…", "pega aquí la transcripción"): that is
 // not an analysis and is saved as an error (Reintentar), never as "Listo"
 function isVideoAnalysisRefusal(text: string): boolean {
@@ -26347,7 +26496,7 @@ app.post('/api/youtube/analyze-comments-research', async (req, res) => {
 
     const [targetData, channelData] = await Promise.all([
       targetVideoId
-        ? fetchYoutubeVideoCommentsDataOnly(targetVideoId, 3, true)
+        ? fetchYoutubeVideoCommentsDataOnly(targetVideoId, 250, true, true)
         : Promise.resolve({
             videoId: '',
             title: '',
