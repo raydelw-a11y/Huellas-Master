@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T14:24:34.848Z",
+    "updatedAt": "2026-12-21T14:25:43.285Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3263,7 +3263,7 @@
           "piracy trial indictment parchment 1720"
         ],
         "archiveStatus": "error",
-        "archiveUpdatedAt": 1797862551214
+        "archiveUpdatedAt": 1797863140978
       },
       {
         "id": "clip-40-1797829971185-40",
@@ -4385,8 +4385,8 @@
           "British piracy broadside 1717 engraving",
           "colonial proclamation manuscript 1717"
         ],
-        "archiveStatus": "error",
-        "archiveUpdatedAt": 1797862553480
+        "archiveStatus": "pending",
+        "archiveUpdatedAt": 1797863142486
       },
       {
         "id": "clip-102-1797829971191-102",
@@ -9474,7 +9474,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797861767463
+    "rev": 1797863188717
   },
   {
     "id": "doc-1797190220439-beac",
