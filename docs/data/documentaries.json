@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T13:58:17.233Z",
+    "updatedAt": "2026-12-21T13:59:09.983Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6615,8 +6615,8 @@
           "colonial textile sample book 18th century",
           "trade goods shipping ledger engraving"
         ],
-        "archiveStatus": "pending",
-        "archiveUpdatedAt": 1797861497233
+        "archiveStatus": "error",
+        "archiveUpdatedAt": 1797861512714
       },
       {
         "id": "clip-230-1797829971204-230",
@@ -7000,8 +7000,8 @@
           "St Jago de la Vega map 1720",
           "Jamaica assembly hall drawing"
         ],
-        "archiveStatus": "pending",
-        "archiveUpdatedAt": 1797860941788
+        "archiveStatus": "error",
+        "archiveUpdatedAt": 1797861549064
       },
       {
         "id": "clip-252-1797829971206-252",
@@ -7541,7 +7541,7 @@
           "wooden hand press 18th century"
         ],
         "archiveStatus": "pending",
-        "archiveUpdatedAt": 1797860941788
+        "archiveUpdatedAt": 1797861549983
       },
       {
         "id": "clip-283-1797829971210-283",
@@ -9452,7 +9452,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797836341330
+    "rev": 1797836341334
   },
   {
     "id": "doc-1797190220439-beac",
