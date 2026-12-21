@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T17:28:14.767Z",
+    "updatedAt": "2026-12-21T17:29:40.180Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3037,12 +3037,15 @@
         "videoPrompt": "Clip 15: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, ground-level, crane up rising slowly behind weathered coral-limestone ramparts and iron cannons mounted on rotting oak carriages overlooking calm turquoise harbor water under overcast pale dawn clouds, with coastal brush swaying gently in the morning breeze. Smooth controlled fluid-head motion keeping rigid 3D masonry and cannon geometry across the full 8-second shot. Solid non-deforming stone walls and carriages, gravity-locked stationary iron barrels, steady soft dawn illumination, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of gentle surf below stone wall, dry palm rustle, faint distant seabird cry. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_15_generate_a_video_in_16_9",
         "narrationSegment": "debt-ridden British outpost end in an instant nighttime surrender, tangle directly with Jamaica's",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "15_Clip_Flow_1080p_weathered_coral_limestone_battlement_4K.mp4",
+        "videoSavedAt": 1797874180180,
+        "videoDiscardOverriddenAt": 1797874180180
       },
       {
         "id": "clip-16-1797829971183-16",
@@ -9943,7 +9946,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797873475137
+    "rev": 1797873475138
   },
   {
     "id": "doc-1797190220439-beac",
