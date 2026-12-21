@@ -2279,10 +2279,39 @@ function mergeTwoDocumentaryObjects(
     }
   }
 
-  const finalMergedReferences =
+  const rawMergedReferences =
     Array.isArray(baseWinner.references) && baseWinner.references.length > 0
       ? baseWinner.references
       : oNorm.references;
+  const finalMergedReferences = Array.isArray(rawMergedReferences)
+    ? (() => {
+        const byTag = new Map<string, (typeof rawMergedReferences)[number]>();
+        const ordered: (typeof rawMergedReferences)[number][] = [];
+        for (const r of rawMergedReferences) {
+          if (!r) continue;
+          const tagKey = String(r.tag || '').trim().toLowerCase();
+          if (!tagKey) {
+            ordered.push(r);
+            continue;
+          }
+          const existing = byTag.get(tagKey);
+          if (!existing) {
+            byTag.set(tagKey, r);
+            ordered.push(r);
+          } else {
+            // Keep the richer entry (e.g., already generated imageUrl / isCreated) when deduplicating by @tag
+            const existingScore = (existing.imageUrl ? 2 : 0) + (existing.isCreated ? 1 : 0);
+            const nextScore = (r.imageUrl ? 2 : 0) + (r.isCreated ? 1 : 0);
+            if (nextScore > existingScore) {
+              const idx = ordered.indexOf(existing);
+              if (idx >= 0) ordered[idx] = r;
+              byTag.set(tagKey, r);
+            }
+          }
+        }
+        return ordered;
+      })()
+    : rawMergedReferences;
 
   const winnerSavedAt = toMs((baseWinner as any).updatedAt || (baseWinner as any).createdAt);
   const wSunoClearedAt = Number((baseWinner.promptConfig as any)?.FIELD_CLEARED_AT_sunoTracks || 0);

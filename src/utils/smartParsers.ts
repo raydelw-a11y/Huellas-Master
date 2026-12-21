@@ -313,7 +313,7 @@ export function applyAutomaticFlowPolicyShield(
 
   // 1. Reemplazar títulos reales / políticos / religiosos + Nombres Propios ("Prominent People" filter trigger)
   const PLACE_TITLE_EXCLUSION =
-    '(?!Mary\\b|Francisco\\b|Diego\\b|Carlos\\b|Juan\\b|Jos[eé]\\b|Luis\\b|Pedro\\b|Pablo\\b|Miguel\\b|Antonio\\b|Mart[ií]n\\b|Sebasti[aá]n\\b|Salvador\\b|Lorenzo\\b|Mateo\\b|Nicol[aá]s\\b|Crist[oó]bal\\b|Fe\\b|Clara\\b|Cruz\\b|Mar[ií]a\\b|Rosa\\b|Ana\\b|Luc[ií]a\\b|B[aá]rbara\\b|Elena\\b|Teresa\\b|Domingo\\b|Tom[aá]s\\b|Sp[ií]ritus\\b)';
+    '(?!Mary\\b|Francisco\\b|Diego\\b|Carlos\\b|Juan\\b|Jos[eé]\\b|Luis\\b|Pedro\\b|Pablo\\b|Miguel\\b|Antonio\\b|Mart[ií]n\\b|Sebasti[aá]n\\b|Salvador\\b|Lorenzo\\b|Mateo\\b|Nicol[aá]s\\b|Crist[oó]bal\\b|Fe\\b|Clara\\b|Cruz\\b|Mar[ií]a\\b|Rosa\\b|Ana\\b|Luc[ií]a\\b|B[aá]rbara\\b|Elena\\b|Teresa\\b|Domingo\\b|Tom[aá]s\\b|Sp[ií]ritus\\b|Catherine\\b|Catalina\\b|Elizabeth\\b|George\\b|James\\b|John\\b|Anne\\b|Jago\\b|Vincent\\b|Kitts\\b|Helena\\b)';
   p = p.replace(
     /\b(?:Queen|Princess|Empress|Duchess|Lady|Countess|Reina|Princesa|Emperatriz|Duquesa|Doña|Mrs\.?|Ms\.?|Sra\.?)\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+(?:of|de|del|von|I|II|III|IV|V|VI|VII|VIII|IX|X|[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+))*/g,
     'an adult historical noblewoman in regal period attire, portrayed by an anonymous dramatic actress'
@@ -335,13 +335,25 @@ export function applyAutomaticFlowPolicyShield(
   );
 
   // 2. Reemplazar nombres propios históricos sueltos que disparan el detector de "prominent people"
+  // Protegiendo topónimos (ej. "St. Catherine, Jamaica", "Victoria Harbor", "Fort Louis", "Port Elizabeth")
+  const PLACE_BEFORE_RE =
+    /(?:^|[\s(,;:])(?:St\.?|Saint|Santa|San|Santo|Fort|Ft\.?|Port|Mount|Mt\.?|Cape|Lake|Bay|Isle|Island|Parish\s+of|County\s+of)\s+$/i;
+  const PLACE_AFTER_RE =
+    /^(?:'s)?\s+(?:Parish|County|Street|St\.|Avenue|Ave\.|Road|Rd\.|Square|Plaza|Bay|Harbou?r|Port|Island|Isle|River|Valley|Church|Cathedral|Abbey|Chapel|Fort|Fortress|Hospital|Bridge|Station|Park|Town|City|Cove|Point|Key|Cay)\b/i;
+  const replaceUnlessPlaceName =
+    (replacement: string) => (match: string, _g1: string, offset: number, full: string) => {
+      const before = full.slice(Math.max(0, offset - 28), offset);
+      const after = full.slice(offset + match.length, offset + match.length + 28);
+      if (PLACE_BEFORE_RE.test(before) || PLACE_AFTER_RE.test(after)) return match;
+      return replacement;
+    };
   p = p.replace(
     /\b(Ingeborg|Isambour|Blanche|Blanca|Eleanor|Leonor|Agnes|Inés|Cleopatra|Nefertiti|Boleyn|Elizabeth|Isabel|Mary Stuart|Marie Antoinette|Victoria|Catherine|Catalina|Juana|Eva Per[oó]n|Evita)\b/g,
-    'the adult noblewoman in period attire'
+    replaceUnlessPlaceName('the adult noblewoman in period attire')
   );
   p = p.replace(
     /\b(Philip Augustus|Felipe Augusto|Philip II|Felipe II|Alfonso XIII|Alfonso XII|Primo de Rivera|Franco|Machado|Philip|Felipe|Augustus|Augusto|Innocent III|Inocencio III|Innocent|Inocencio|Louis VIII|Louis IX|King John|Canute|Knut|Valdemar|Napoleon|Bonaparte|Caesar|Nero|Caligula|Charlemagne|Carlomagno|Henry VIII|Enrique VIII|Richard|Ricardo|Medici|Borgia|Habsburg|Romanov|Tudor|Plantagenet|Capet|Capeto|Columbus|Colón|Cortés|Pizarro|Bolívar|Juan Per[oó]n|Per[oó]n|Edison|Henry Ford|Enzo Ferrari|Churchill|Roosevelt|Lincoln|Einstein|Pasteur|Fleming|Florey|Heatley|Mazza)\b/g,
-    'the adult historical figure in period attire'
+    replaceUnlessPlaceName('the adult historical figure in period attire')
   );
 
   // 3. Preservar intactos los identificadores @Referencia (@Character y @Location de Etapa 4)
@@ -4899,6 +4911,7 @@ export function parseReferencesFromRawText(rawText: string): ReferenceAsset[] {
   if (!rawText || !rawText.trim()) return [];
   const lines = rawText.replace(/\r\n/g, '\n').split('\n');
   const results: ReferenceAsset[] = [];
+  const usedIds = new Set<string>();
 
   let currentTag = '';
   let currentHadAt = false;
@@ -4960,22 +4973,32 @@ export function parseReferencesFromRawText(rawText: string): ReferenceAsset[] {
         `Referencia_${results.length + 1}`;
       const normalizedTag = normalizeReferenceTagSlug(rawTagSource, results.length + 1);
 
-      const combinedCheck = `${beforeClean} ${normalizedTag} ${promptPart}`
+      const combinedCheck = `${beforeClean} ${normalizedTag.replace(/_/g, ' ')} ${promptPart}`
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+      const tagNameForCheck = `${beforeClean} ${normalizedTag}`
+        .replace(/_/g, ' ')
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '');
 
+      const isNoPeoplePrompt =
+        /\b(?:no\s+people|zero\s+people|without\s+people|empty\s+environment|empty\s+architectural)\b/i.test(
+          promptPart
+        );
       const isExplicitPerson =
+        !isNoPeoplePrompt &&
         /character reference sheet|character sheet|6-view character|full-body standing|head and shoulders|close-up portrait of (?:the )?(?:face|head)|portrayed by an anonymous|\b\d+-year-old\b/i.test(
           promptPart
         );
       const isExplicitLocation =
-        !isExplicitPerson &&
-        (/location reference sheet|6-view(?: historical)? location|4 different 16:9 views|6 (?:distinct|different|coherent) views.*location|zero people|no people,?\s*(?:zero\s*)?animals|empty environment|empty architectural|establishing shot of the environment/i.test(
-          promptPart
-        ) ||
-          /\b(?:muelle|aldea|puerto|campamento|almacen|panaderia|palacio|castillo|ciudad|calle|plaza|templo|iglesia|catedral|barco|vapor|entreponte|isla|valle|montana|bosque|edificio|fortaleza|prision|hospital|estacion|mercado|dock|pier|village|harbor|camp|bakery|steerage|street|cathedral|palace|castle)\b/i.test(
-            `${beforeClean} ${normalizedTag}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-          ));
+        isNoPeoplePrompt ||
+        (!isExplicitPerson &&
+          (/location reference sheet|6-view(?: historical)? location|4 different 16:9 views|6 (?:distinct|different|coherent) views.*location|\bestablishing\s+shot\b|empty\s+(?:interior|room|hall|street|deck|courtroom|prison|gaol|cell)/i.test(
+            promptPart
+          ) ||
+            /\b(?:muelle|aldea|puerto|campamento|almacen|panaderia|palacio|castillo|ciudad|calle|plaza|templo|iglesia|catedral|barco|vapor|entreponte|isla|valle|montana|bosque|edificio|fortaleza|prision|carcel|hospital|estacion|mercado|tribunal|imprenta|escritorio|dock|pier|village|harbou?r|port|camp|bakery|steerage|street|cathedral|palace|castle|ramparts?|fort|sloop|ship|vessel|schooner|frigate|galleon|coast|shore|bay|cove|beach|courthouse|courtroom|print(?:ing)?\s+shop|shop|tavern|gaol|jail|prison|cell|desk|parish|vestry|church|abbey|hall|room|interior|exterior|shipyard|warehouse|plantation|estate|manor|tower|bridge|cemetery)\b/i.test(
+              tagNameForCheck
+            )));
 
       const isPerson = isExplicitPerson
         ? true
@@ -4984,12 +5007,24 @@ export function parseReferencesFromRawText(rawText: string): ReferenceAsset[] {
         : hadAtInHeader || /\b(?:farmer|physician|poet|soldier|king|queen|emperor|general|captain|doctor|clerk|merchant|monk|priest)\b/i.test(combinedCheck);
 
       let shieldedPromptPart = isPerson ? applyAutomaticFlowPolicyShield(promptPart, true) : promptPart;
-      if (isPerson && !/no real public figures/i.test(shieldedPromptPart)) {
+      if (isPerson && !isNoPeoplePrompt && !/no real public figures/i.test(shieldedPromptPart)) {
         shieldedPromptPart = `${shieldedPromptPart.replace(/\.?\s*$/, '')}. Portrayed by an anonymous historical reenactment actor in authentic period wardrobe (no real public figures or prominent people).`;
       }
 
+      // Deterministic id from the unique @tag slug so concurrent server + browser parses of Paso 4 / Etapa 4
+      // converge on identical keyed-collection ids instead of unioning into 2x duplicate references.
+      const baseSlug =
+        normalizedTag
+          .replace(/^@+/, '')
+          .toLowerCase()
+          .replace(/[^a-z0-9_]+/g, '_')
+          .replace(/^_+|_+$/g, '') || `item_${results.length + 1}`;
+      let uniqueId = `ref-${baseSlug}`;
+      for (let dup = 2; usedIds.has(uniqueId); dup++) uniqueId = `ref-${baseSlug}-${dup}`;
+      usedIds.add(uniqueId);
+
       results.push({
-        id: `ref-${Date.now()}-${results.length + 1}`,
+        id: uniqueId,
         tag: normalizedTag,
         category: isPerson ? 'persona' : 'lugar',
         description: beforeClean.replace(/^@+/, '').replace(/_/g, ' ').trim() || normalizedTag,

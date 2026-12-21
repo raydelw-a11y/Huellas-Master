@@ -349,7 +349,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '11:53 PM - 12/20/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '11:58 PM - 12/20/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -13440,12 +13440,17 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     const needsClipShield =
       hasClips && baseClips.some((c) => c.isStaticBroll && Boolean((c.videoPrompt || '').trim()));
 
+    const isNoPeopleLocationRef = (prompt?: string): boolean =>
+      /\b(?:no\s+people|zero\s+people|without\s+people|empty\s+environment|empty\s+architectural)\b/i.test(
+        String(prompt || '')
+      );
     const needsRefShield =
       hasRefs &&
       baseRefs.some(
         (r) =>
           r.category === 'persona' &&
           (r.prompt || '').trim() &&
+          !isNoPeopleLocationRef(r.prompt) &&
           !/no real public figures/i.test(r.prompt || '')
       );
 
@@ -13492,7 +13497,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
 
     if (needsRefShield) {
       patch.references = baseRefs.map((r) => {
-        if (r.category !== 'persona' || !(r.prompt || '').trim()) return r;
+        if (r.category !== 'persona' || !(r.prompt || '').trim() || isNoPeopleLocationRef(r.prompt)) return r;
         let shielded = applyAutomaticFlowPolicyShield(r.prompt, true);
         if (!/no real public figures/i.test(shielded)) {
           shielded = `${shielded.replace(/\.?\s*$/, '')}. Portrayed by an anonymous historical reenactment actor in authentic period wardrobe (no real public figures or prominent people).`;
