@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T15:47:49.510Z",
+    "updatedAt": "2026-12-21T15:51:17.268Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1797867895963",
+      "PROMPTS_RESTORED_AT": "1797868265740",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false"
@@ -2592,12 +2592,18 @@
         "videoPrompt": "Clip 01: Generate a video in 16-9 horizontal aspect ratio across 6 seconds showing an extreme wide shot, aerial bird's-eye view, crane down of a larger 18th-century merchant sloop erupting with an orange cannon broadside and thick white gunsmoke across dark churning ocean swells toward a cramped 12-ton single-masted coastal sloop whose wooden main boom snaps cleanly amid splinters and sea spray under dim moonlight. Forceful ocean waves surge, gunsmoke rolls swiftly over dark water, and the snapped spar falls onto the deck by gravity while the camera stays rock steady. Fixed vessel count from 0s to 6s with solid, non-deforming wooden hulls and masts, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 6s, single continuous shot, strictly no shot changes, with subtle ambient foley of muffled cannon boom, sharp cracking timber, surging ocean surf. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_01_generate_a_video_in_16_9",
         "narrationSegment": "(00:08 - 00:08 Sin Voz Narrativa — La voz entra en 00:08)",
         "pauseNotes": "Sin locución en el tramo inicial (00:08 - 00:08)",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Clip 1 (00:08 - 00:08 sin voz en off, duración Flow 6s; la voz narrativa entra en 00:08)."
+        "auditReason": "Clip 1 (00:08 - 00:08 sin voz en off, duración Flow 6s; la voz narrativa entra en 00:08).",
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoSavedFileName": "01_Clip_Flow_1080p_extreme_wide_shot_aerial_birds_4K.mp4",
+        "videoSavedAt": 1797868149410,
+        "videoDiscardOverriddenAt": 1797868149410
       },
       {
         "id": "clip-2-1797829971182-2",
@@ -2609,12 +2615,18 @@
         "videoPrompt": "Clip 02: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a wide establishing shot, low angle, lateral tracking shot across dark moonlit swells along a limestone Caribbean coastline as a wooden 18th-century merchant sloop glides quietly forward, then a hard cut to a second shot, a medium shot, over-the-shoulder, handheld immersive of a 35-year-old Jamaican merchant sloop captain with a sharp tanned face wearing a faded blue sea coat, white linen shirt, wool breeches, brass-buckled belt, and tricorn hat leaning forward on the wet quarterdeck rail squinting into the moonlit haze across open water. Smooth controlled camera motion maintaining rigid 3D wooden hull and shoreline geometry throughout both halves, natural unhurried posture, fixed subject count with no one appearing or vanishing, steady moonlight with zero sudden flashes, gravity-locked rigging and rails, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of gentle bow wake, creaking oak hull, steady night sea breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_02_generate_a_video_in_16_9",
         "narrationSegment": "1720, Negril Point, Jamaica. Around 10:00 p.m. in late October, merchant captain Jonathan Barnet",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoSavedFileName": "02_Clip_Flow_1080p_wide_establishing_shot_merchant_sloop_4K.mp4",
+        "videoSavedAt": 1797868245800,
+        "videoDiscardOverriddenAt": 1797868245800
       },
       {
         "id": "clip-3-1797829971182-3",
@@ -9734,7 +9746,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797867951857
+    "rev": 1797868313141
   },
   {
     "id": "doc-1797190220439-beac",
