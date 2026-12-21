@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T05:12:54.242Z",
+    "updatedAt": "2026-12-21T05:18:23.112Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -65,7 +65,7 @@
       "ETAPA1_PASO4_REFS_FP": "5ds-1bkvixo",
       "FIELD_CLEARED_AT_ETAPA1_PASO4_RESULT": "0",
       "FIELD_CLEARED_AT_rawReferencePrompts": "0",
-      "RECALIBRATE_SCRIPT_TO_DURATION": "NO",
+      "RECALIBRATE_SCRIPT_TO_DURATION": "SI",
       "GUION_RECORTE_AUTO": "",
       "VOICEOVER_SCRIPT_EDITED_AT": "1797829968829",
       "FIELD_CLEARED_AT_voiceoverScript": "0"
@@ -10675,7 +10675,7 @@
     "geminiChatUrl": "https://gemini.google.com/app/00267913eb2633c2",
     "geminiChatTitle": "Video 36 Anne Bonny and Mary Read",
     "geminiDeepResearchChatUrl": "https://gemini.google.com/app/e72de2b0f19d0043",
-    "rev": 1797829309271
+    "rev": 1797829309272
   },
   {
     "id": "doc-1797190220439-beac",
