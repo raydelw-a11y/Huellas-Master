@@ -6045,9 +6045,8 @@
         // Every order runs on Helium + Thinking level High (user decision 12/20/2026, Video 36 production test).
         // Medium is only used by the automatic single-shot fallback (__fallbackMediumTried).
         const requestedLevel = String(payload.thinkingLevel || '').trim().toUpperCase();
-        const isProdReviewOrder = Boolean(payload.prodOrder && String(payload.prodKind || '').toUpperCase() === 'REVIEW');
         const resolvedThinkingLevel =
-          requestedLevel === 'MEDIUM' && (payload.__fallbackMediumTried || isProdReviewOrder) ? 'MEDIUM' : 'HIGH';
+          payload.__fallbackMediumTried && requestedLevel === 'MEDIUM' ? 'MEDIUM' : 'HIGH';
         const wantHighThinking = resolvedThinkingLevel === 'HIGH';
         const wantNeonModel = true;
         // Neon is only used if explicitly forced with __allowNeon (e.g. diagnostic probe).
