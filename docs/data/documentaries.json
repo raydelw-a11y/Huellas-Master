@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T19:25:15.398Z",
+    "updatedAt": "2026-12-21T19:28:14.360Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3606,12 +3606,15 @@
         "videoPrompt": "Clip 35: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an insert shot of hands at work, over-the-shoulder, slow dolly-in toward the dust-dusted wooden type case inside a sunlit 1721 Kingston print shop as the ink-stained fingertips of the 42-year-old colonial printer pick up individual tiny unmarked metal lead blocks and seat them evenly inside a narrow brass composing stick with calm practiced precision. Rigid 3D tray grid and brass stick geometry, unhurried steady hand action across the full 8 seconds, fixed subject count of 1 pair of hands, stationary wooden compartments, steady daylight, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of crisp tiny metallic clinks of lead blocks, faint wood tap, quiet shop room tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_35_generate_a_video_in_16_9",
         "narrationSegment": "notice printed by Robert Baldwin's Weekly Jamaica Courant—exact issue date unshown in the reviewed",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "35_Clip_Flow_1080p_viewed_over_shoulder_adult_4K.mp4",
+        "videoSavedAt": 1797881294360,
+        "videoDiscardOverriddenAt": 1797881294360
       },
       {
         "id": "clip-36-1797829971185-36",
@@ -10162,7 +10165,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797873475710
+    "rev": 1797873475711
   },
   {
     "id": "doc-1797190220439-beac",
