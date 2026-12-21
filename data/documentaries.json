@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T17:18:34.897Z",
+    "updatedAt": "2026-12-21T17:23:01.381Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -2971,12 +2971,15 @@
         "videoPrompt": "Clip 12: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, low angle, handheld immersive along the sunlit deck of a cramped 12-ton colonial sloop as a 24-year-old female crew member in coarse sailor jacket, long canvas trousers, and head kerchief and a 30-year-old female crew member in short wool jacket, long trousers, and dark knotted kerchief stand shoulder to shoulder leaning fiercely against the wooden rail, shouting sternly seaward while gripping steel machetes and flintlock pistols steadily as salt spray mist blows behind them with zero bandaged limb. Steady handheld energy preserving rigid 3D mast and rail geometry, sustained tense postures across the full 8 seconds, fixed subject count of 2 women, gravity-locked rigging, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of snapping mainsail canvas, rolling coastal waves, urgent muffled shouting against sea wind, creaking wooden hull. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_12_generate_a_video_in_16_9",
         "narrationSegment": "swore under oath that they had cursed fiercely while clutching machetes and pistols. Yet after",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "12_Clip_Flow_1080p_adult_historical_figure_24_4K.mp4",
+        "videoSavedAt": 1797873781373,
+        "videoDiscardOverriddenAt": 1797873781373
       },
       {
         "id": "clip-13-1797829971183-13",
@@ -9928,7 +9931,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797873475103
+    "rev": 1797873475104
   },
   {
     "id": "doc-1797190220439-beac",
