@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T06:57:43.256Z",
+    "updatedAt": "2026-12-21T12:19:55.321Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -71,7 +71,10 @@
       "FIELD_CLEARED_AT_voiceoverScript": "0",
       "DURACION_AJUSTADA_A_VOZ": "SI",
       "FIELD_CLEARED_AT_correctedSrt": "0",
-      "DOC_DESIGN_AUTO_ASKED_AT": "1797831872462"
+      "DOC_DESIGN_AUTO_ASKED_AT": "1797831872462",
+      "THUMBNAIL_NO_TEXT": "SI",
+      "THUMBNAIL_BRAND_MARKS": "OFF",
+      "THUMBNAIL_OVERLAY_USER_LOCKED": "SI"
     },
     "compiledMasterPrompt": "",
     "topic": "The real Anne Bonny and Mary Read—the two women who sailed out of Nassau in 1720 aboard the stolen sloop William with Jack Rackham (\"Calico Jack\"), were captured off Jamaica by pirate hunter Jonathan Barnet, stood trial at Spanish Town in November 1720, and escaped the gallows—examined through a forensic comparison of what the sworn 1720 court transcripts and Governor Woodes Rogers's 1718 royal pardon and 1720 proclamations (against the backdrop of Nassau as a pirate base) actually prove versus what originates solely in Captain Charles Johnson's 1724 book, answering the central question of who these two women truly were once three centuries of literary invention are stripped away. Editorial and visual guidelines: tell the doubtful as doubtful; the 1720 Jamaica trial and Rackham's hanging are narrated, never shown (no wounds or executions on screen); spectacle belongs to storms, sea fights, boardings, and shipwrecks seen at scale; introduce people by trade and place.",
@@ -10566,7 +10569,7 @@
     "sunoTracks": [],
     "thumbnailOrientation": "HORIZONTAL_16X9",
     "thumbnailTextOptions": [],
-    "thumbnailPrompt": "",
+    "thumbnailPrompt": "Thumbnail: Create an image in 16:9 horizontal aspect ratio showing an ultra-clean 3-element cinematic chest-up medium close-up on the rain-slicked oak deck of a cramped 1720 colonial wooden coastal sloop at twilight off northern Jamaica, with two fiercely real weathered eighteenth-century women pirate crew members standing shoulder to shoulder occupying sixty-five percent of the left and center foreground so both faces are large and unmistakably recognizable as women even at small mobile scale—a sun-tanned woman in her mid-twenties wearing a worn coarse sailor's wool jacket over a damp linen shirt and knotted dark head kerchief gripping a brass-mounted flintlock pistol held in a low tense guard at waist level, beside a sharp-eyed thirty-year-old woman with dark hair tucked under a knotted linen kerchief wearing a heavy short wool coat and leather belt gripping a weathered forged iron machete held in a low ready stance—both angled in tense three-quarter profile with their gazes locked sharply off-frame toward the right during a coastal boarding (strictly never looking at the camera), sculpted by crisp warm golden-amber ship's lantern key light on their faces and steel against a clean deep slate-blue twilight sea and dark wooden hull rail with the lower-right corner left in uncluttered dark water and shadow, portrayed by anonymous historical reenactment actors in authentic period attire (no real public figures or prominent people). Generate this image with the Nano Banana 3 image model. Strictly no text overlay words anywhere on the image. No logo, emblem, badge or watermark anywhere on the image. Shot as a real photograph, not a render: a genuine documentary film still captured on a full-frame cinema camera with a real 35mm lens, natural motivated light coming only from light sources inside the scene, real skin texture with pores and imperfections, real fabric weave, dust and weathered surfaces, subtle film grain, true-to-life muted colors, safe framing composition, 8k resolution, sharp focus, no modern objects. Strictly NOT a 3D render, NOT CGI, NOT a video game or Unreal Engine look, NOT digital painting or illustration, no plastic or waxy skin, no oversaturated colors, no HDR glow, no unintended floating text, no music.",
     "thumbnailTextOverlay": "",
     "thumbnailImageUrl": "",
     "thumbnailHorizontalImageUrl": "",
@@ -10576,10 +10579,10 @@
     "rawMetadataText": "",
     "rawYoutubeMetadata": "",
     "rawFacebookMetadata": "",
-    "publishTitle": "The Real Anne Bonny and Mary Read: The Pirates Who Escaped the Gallows | Full Documentary",
+    "publishTitle": "How Anne Bonny and Mary Read Escaped the Gallows | Full Documentary",
     "publishDescription": "",
     "youtubeChapters": "",
-    "aiNote": "Títulos A/B decididos por el usuario (12/19/2026), en este orden: 1 PRINCIPAL (título del documental, no cambiar): The Real Anne Bonny and Mary Read: The Pirates Who Escaped the Gallows | Full Documentary · 2: Why Two Women Pirates Were Spared the Gallows in 1720 | Full Documentary · 3: Forget the Movies: What Life Was Really Like for Women Pirates | Full Documentary. Gemini, ChatGPT y Claude votaron el 1; Neon prefirió el 3 (72 frente a 89 caracteres, no depende de los nombres). Miniatura: debe contar la historia sin depender de que el espectador conozca los nombres. Al emparejar en la Etapa 9, títulos 2 y 3 = variantes del Test & Compare.",
+    "aiNote": "Parejas A/B Ronda 1 aprobadas por el usuario (12/21/2026, consenso /boost + CTR Máster): Pareja 1 (Opción A, Principal): \"How Anne Bonny and Mary Read Escaped the Gallows | Full Documentary\" (67 ch) · Pareja 2 (Opción B, Retadora Browse): \"Forget the Movies: The Real Women Pirates of 1720 | Full Documentary\" (68 ch). Miniaturas 100% sin texto (NONE) ni marcas/8K (OFF), esquina inferior derecha despejada para reloj 51:25. Reserva Ronda 2: \"Why Two Women Pirates Were Spared the Gallows in 1720 | Full Documentary\" / \"What Really Happened to Anne Bonny After 1720 | Full Documentary\" (cárcel de Spanish Town).",
     "slogan": "Every story leaves a trace. Here, we follow its trail.",
     "hashtags": "",
     "youtubeTags": "",
@@ -10633,7 +10636,36 @@
       "source": "gemini",
       "editedAt": 1797831959741
     },
-    "rev": 1797836341180
+    "thumbnailPsychVariant": "A",
+    "thumbnailPsychTriggers": [
+      {
+        "id": "A",
+        "noText": true,
+        "title": "Pareja 1 (Principal): Abordaje al Crepúsculo — Dúo Real de 1720",
+        "description": "Dúo pecho-arriba (65% izq/centro) con las dos mujeres piratas reales en cubierta frente al norte de Jamaica, luz cálida de farol ámbar vs mar azul pizarra, armas en guardia baja y esquina inferior derecha libre para el reloj 51:25. Sin texto ni logos.",
+        "prompt": "Thumbnail: Create an image in 16:9 horizontal aspect ratio showing an ultra-clean 3-element cinematic chest-up medium close-up on the rain-slicked oak deck of a cramped 1720 colonial wooden coastal sloop at twilight off northern Jamaica, with two fiercely real weathered eighteenth-century women pirate crew members standing shoulder to shoulder occupying sixty-five percent of the left and center foreground so both faces are large and unmistakably recognizable as women even at small mobile scale—a sun-tanned woman in her mid-twenties wearing a worn coarse sailor's wool jacket over a damp linen shirt and knotted dark head kerchief gripping a brass-mounted flintlock pistol held in a low tense guard at waist level, beside a sharp-eyed thirty-year-old woman with dark hair tucked under a knotted linen kerchief wearing a heavy short wool coat and leather belt gripping a weathered forged iron machete held in a low ready stance—both angled in tense three-quarter profile with their gazes locked sharply off-frame toward the right during a coastal boarding (strictly never looking at the camera), sculpted by crisp warm golden-amber ship's lantern key light on their faces and steel against a clean deep slate-blue twilight sea and dark wooden hull rail with the lower-right corner left in uncluttered dark water and shadow, portrayed by anonymous historical reenactment actors in authentic period attire (no real public figures or prominent people). Generate this image with the Nano Banana 3 image model. Strictly no text overlay words anywhere on the image. No logo, emblem, badge or watermark anywhere on the image. Shot as a real photograph, not a render: a genuine documentary film still captured on a full-frame cinema camera with a real 35mm lens, natural motivated light coming only from light sources inside the scene, real skin texture with pores and imperfections, real fabric weave, dust and weathered surfaces, subtle film grain, true-to-life muted colors, safe framing composition, 8k resolution, sharp focus, no modern objects. Strictly NOT a 3D render, NOT CGI, NOT a video game or Unreal Engine look, NOT digital painting or illustration, no plastic or waxy skin, no oversaturated colors, no HDR glow, no unintended floating text, no music.",
+        "suggestedOverlay": ""
+      },
+      {
+        "id": "B",
+        "noText": true,
+        "title": "Pareja 2 (Retadora Browse): Mediodía Caribeño Crudo + Balandra 12t",
+        "description": "1 protagonista gigante (55% derecha, rostro en tercio superior-derecho) bajo sol crudo y agua turquesa, segunda silueta femenina atrás sobre la diminuta balandra de 12 toneladas sin bandera negra. Máxima polaridad visual frente a Pareja 1. Sin texto ni logos.",
+        "prompt": "Thumbnail: Create an image in 16:9 horizontal aspect ratio in a stark, ultra-clean bright Caribbean midday daylight documentary medium close-up across vivid turquoise coastal water off northern Jamaica, placing one fiercely real, sun-weathered, sweat-streaked eighteenth-century woman in her mid-twenties occupying fifty-five percent of the right side with her face framed in the upper-right third and her dark coarse wool sailor's jacket shoulder absorbing the lower-right corner—raw unadorned sun-burnished skin, stray windblown hair beneath a plain knotted linen head kerchief, faded salt-stained coarse men's linen shirt—leaning intently over the low weathered oak gunwale with a flintlock pistol tucked in her leather belt and gripping a worn forged iron machete held in a low tense guard angled toward the lower center-left, her determined three-quarter profile gaze locked sharply off-frame toward the left (strictly never looking at the camera), while behind her on the left stretches the shockingly small, cramped, low-freeboard timber deck of a modest 12-ton single-masted colonial coastal sloop with patched canvas sail, coiled hemp ropes, weathered water casks, a bare wooden masthead with plain hemp rigging, and a second adult woman in matching weathered sailor's jacket, long canvas trousers, and knotted head kerchief bracing a few steps back along the gunwale in blinding tropical midday sun and crisp turquoise sea spray, portrayed by anonymous historical reenactment actors in authentic period attire (no real public figures or prominent people). Generate this image with the Nano Banana 3 image model. Strictly no text overlay words anywhere on the image. No logo, emblem, badge or watermark anywhere on the image. Shot as a real photograph, not a render: a genuine documentary film still captured on a full-frame cinema camera with a real 35mm lens, natural motivated light coming only from light sources inside the scene, real skin texture with pores and imperfections, real fabric weave, dust and weathered surfaces, subtle film grain, true-to-life muted colors, safe framing composition, 8k resolution, sharp focus, no modern objects. Strictly NOT a 3D render, NOT CGI, NOT a video game or Unreal Engine look, NOT digital painting or illustration, no plastic or waxy skin, no oversaturated colors, no HDR glow, no unintended floating text, no music.",
+        "suggestedOverlay": ""
+      }
+    ],
+    "abTestPairs": [
+      {
+        "option": "A",
+        "title": "How Anne Bonny and Mary Read Escaped the Gallows | Full Documentary"
+      },
+      {
+        "option": "B",
+        "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
+      }
+    ],
+    "rev": 1797836341181
   },
   {
     "id": "doc-1797190220439-beac",
