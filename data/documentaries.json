@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T14:15:34.267Z",
+    "updatedAt": "2026-12-21T14:15:54.104Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3262,8 +3262,8 @@
           "18th century Jamaican trial pamphlet cover",
           "piracy trial indictment parchment 1720"
         ],
-        "archiveStatus": "pending",
-        "archiveUpdatedAt": 1797862534267
+        "archiveStatus": "error",
+        "archiveUpdatedAt": 1797862551214
       },
       {
         "id": "clip-40-1797829971185-40",
@@ -4386,7 +4386,7 @@
           "colonial proclamation manuscript 1717"
         ],
         "archiveStatus": "error",
-        "archiveUpdatedAt": 1797861649876
+        "archiveUpdatedAt": 1797862553480
       },
       {
         "id": "clip-102-1797829971191-102",
@@ -4875,7 +4875,7 @@
           "Caribbean merchant ship 1718 engraving"
         ],
         "archiveStatus": "pending",
-        "archiveUpdatedAt": 1797861650362
+        "archiveUpdatedAt": 1797862554104
       },
       {
         "id": "clip-130-1797829971193-130",
@@ -9474,7 +9474,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797861767436
+    "rev": 1797861767441
   },
   {
     "id": "doc-1797190220439-beac",
