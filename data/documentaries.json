@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T17:29:40.180Z",
+    "updatedAt": "2026-12-21T17:31:12.729Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3088,12 +3088,15 @@
         "videoPrompt": "Clip 17: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, eye-level, slow pan sweeping steadily left to right across a vacant Georgian brick-and-timber Vice-Admiralty hall where bright morning sunbeams angle through tall louvered shutters across polished dark planks and an empty judicial bench. Smooth controlled fluid-head motion maintaining rigid 3D wall and shutter perspective throughout the 8-second shot. Gravity-locked benches, balustrades, and beams, steady natural daylight with drifting dust motes, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of subtle hollow timber creak, muted outdoor street breeze, calm interior tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_17_generate_a_video_in_16_9",
         "narrationSegment": "of the Atlantic? To answer that, we open inside the courtroom on Monday, November 28, 1720,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "17_Clip_Flow_1080p_expansive_vacant_interior_1720_4K.mp4",
+        "videoSavedAt": 1797874272729,
+        "videoDiscardOverriddenAt": 1797874272729
       },
       {
         "id": "clip-18-1797829971183-18",
@@ -9946,7 +9949,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797873475138
+    "rev": 1797873475139
   },
   {
     "id": "doc-1797190220439-beac",
