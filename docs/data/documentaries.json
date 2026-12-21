@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T19:20:56.631Z",
+    "updatedAt": "2026-12-21T19:23:03.896Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3566,12 +3566,15 @@
         "videoPrompt": "Clip 33: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, backlit silhouette shifting softly into rim-lit side detail, static locked-off tripod shot of a 32-year-old West African-born woman in an undyed coarse linen dress and plain headwrap standing calmly in dappled palm shade overlooking bright distant sugarcane ridges and glittering sea horizon as tropical wind lifts loose linen gently around her shoulders, holding a steady poised posture with no shackles or distress. Rigid 3D horizon and palm geometry, fixed subject count of 1 person, gentle leaf shadow movement, warm late-afternoon sun, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of whispering palm fronds, rustling tall sugarcane grass, warm ridge wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_33_generate_a_video_in_16_9",
         "narrationSegment": "sought enslaved runaways for a pistole or twenty shillings, including Venus, a Coromantee woman",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "33_Clip_Flow_1080p_32_year_old_West_4K.mp4",
+        "videoSavedAt": 1797880983896,
+        "videoDiscardOverriddenAt": 1797880983896
       },
       {
         "id": "clip-34-1797829971185-34",
@@ -10156,7 +10159,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797873475708
+    "rev": 1797873475709
   },
   {
     "id": "doc-1797190220439-beac",
