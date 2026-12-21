@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T14:00:50.362Z",
+    "updatedAt": "2026-12-21T14:15:34.267Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3262,8 +3262,8 @@
           "18th century Jamaican trial pamphlet cover",
           "piracy trial indictment parchment 1720"
         ],
-        "archiveStatus": "error",
-        "archiveUpdatedAt": 1797861647380
+        "archiveStatus": "pending",
+        "archiveUpdatedAt": 1797862534267
       },
       {
         "id": "clip-40-1797829971185-40",
@@ -9474,7 +9474,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797836341342
+    "rev": 1797861767436
   },
   {
     "id": "doc-1797190220439-beac",
