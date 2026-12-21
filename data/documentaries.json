@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T13:41:17.868Z",
+    "updatedAt": "2026-12-21T13:41:50.119Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -4378,8 +4378,8 @@
           "British piracy broadside 1717 engraving",
           "colonial proclamation manuscript 1717"
         ],
-        "archiveStatus": "pending",
-        "archiveUpdatedAt": 1797860477868
+        "archiveStatus": "error",
+        "archiveUpdatedAt": 1797860493119
       },
       {
         "id": "clip-102-1797829971191-102",
@@ -4868,7 +4868,7 @@
           "Caribbean merchant ship 1718 engraving"
         ],
         "archiveStatus": "error",
-        "archiveUpdatedAt": 1797860380121
+        "archiveUpdatedAt": 1797860509808
       },
       {
         "id": "clip-130-1797829971193-130",
@@ -5408,7 +5408,7 @@
           "New Providence colonial fort plan"
         ],
         "archiveStatus": "pending",
-        "archiveUpdatedAt": 1797860435185
+        "archiveUpdatedAt": 1797860510119
       },
       {
         "id": "clip-161-1797829971196-161",
@@ -9389,7 +9389,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797836341282
+    "rev": 1797836341286
   },
   {
     "id": "doc-1797190220439-beac",
