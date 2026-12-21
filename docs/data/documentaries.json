@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T13:43:19.527Z",
+    "updatedAt": "2026-12-21T13:44:07.821Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":false}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[]",
-      "PROMPTS_RESTORED_AT": "1797860439737"
+      "PROMPTS_RESTORED_AT": "1797860599527"
     },
     "compiledMasterPrompt": "",
     "topic": "The real Anne Bonny and Mary Read—the two women who sailed out of Nassau in 1720 aboard the stolen sloop William with Jack Rackham (\"Calico Jack\"), were captured off Jamaica by pirate hunter Jonathan Barnet, stood trial at Spanish Town in November 1720, and escaped the gallows—examined through a forensic comparison of what the sworn 1720 court transcripts and Governor Woodes Rogers's 1718 royal pardon and 1720 proclamations (against the backdrop of Nassau as a pirate base) actually prove versus what originates solely in Captain Charles Johnson's 1724 book, answering the central question of who these two women truly were once three centuries of literary invention are stripped away. Editorial and visual guidelines: tell the doubtful as doubtful; the 1720 Jamaica trial and Rackham's hanging are narrated, never shown (no wounds or executions on screen); spectacle belongs to storms, sea fights, boardings, and shipwrecks seen at scale; introduce people by trade and place.",
@@ -3771,7 +3771,13 @@
           "width": 4606,
           "height": 2298,
           "searchTerm": "Treaty of Utrecht engraving"
-        }
+        },
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-67-1797829971188-67",
@@ -9389,7 +9395,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797836341289
+    "rev": 1797836341290
   },
   {
     "id": "doc-1797190220439-beac",
