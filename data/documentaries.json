@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T13:34:13.738Z",
+    "updatedAt": "2026-12-21T13:34:55.637Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -2773,7 +2773,7 @@
           "Old King's House Jamaica engraving"
         ],
         "archiveStatus": "error",
-        "archiveUpdatedAt": 1797859667960
+        "archiveUpdatedAt": 1797860070293
       },
       {
         "id": "clip-12-1797829971183-12",
@@ -3262,7 +3262,7 @@
           "piracy trial indictment parchment 1720"
         ],
         "archiveStatus": "error",
-        "archiveUpdatedAt": 1797859749352
+        "archiveUpdatedAt": 1797860078700
       },
       {
         "id": "clip-40-1797829971185-40",
@@ -3734,7 +3734,22 @@
           "Europe maritime map 1714"
         ],
         "archiveStatus": "pending",
-        "archiveUpdatedAt": 1797859687296
+        "archiveUpdatedAt": 1797860095637,
+        "archiveCandidates": [
+          {
+            "provider": "openverse",
+            "title": "<div class='fn'> Children witnessing Treaty of Utrecht procession, 1713</div>",
+            "year": "1713",
+            "license": "CC BY 4.0",
+            "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+            "sourceUrl": "https://commons.wikimedia.org/w/index.php?curid=36358474",
+            "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/4/48/Children_witnessing_Treaty_of_Utrecht_procession%2C_1713_Wellcome_M0013573.jpg",
+            "thumbUrl": "https://api.openverse.org/v1/images/3894e428-4869-470c-afff-25099e6e0025/thumb/",
+            "width": 4606,
+            "height": 2298,
+            "searchTerm": "Treaty of Utrecht engraving"
+          }
+        ]
       },
       {
         "id": "clip-67-1797829971188-67",
@@ -9326,7 +9341,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797836341218
+    "rev": 1797836341225
   },
   {
     "id": "doc-1797190220439-beac",
