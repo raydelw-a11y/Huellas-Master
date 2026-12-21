@@ -13,20 +13,98 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { spawn } from 'child_process';
+
+export const FLOW_DEDICATED_CDP_PORT = Math.max(
+  1024,
+  Math.min(65535, Number(process.env.HUELLAS_FLOW_CDP_PORT) || 9223)
+);
+
+export function getFlowDedicatedProfileDir(): string {
+  const envDir = String(process.env.HUELLAS_FLOW_PROFILE_DIR || '').trim();
+  if (envDir) return envDir;
+  if (process.platform === 'darwin') {
+    return path.join(os.homedir(), 'Library', 'Application Support', 'HuellasMaster', 'flow-chrome-profile');
+  }
+  return path.join(os.homedir(), '.huellas-master', 'flow-chrome-profile');
+}
+
+export function isFlowDedicatedProfileInitialized(): boolean {
+  const dir = getFlowDedicatedProfileDir();
+  return fs.existsSync(path.join(dir, 'Local State')) || fs.existsSync(path.join(dir, 'Default'));
+}
+
+function findChromeExecutable(): string {
+  const envBin = String(process.env.HUELLAS_CHROME_BIN || '').trim();
+  if (envBin && fs.existsSync(envBin)) return envBin;
+  const candidates =
+    process.platform === 'darwin'
+      ? [
+          '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+          '/Applications/Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary',
+        ]
+      : ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
+  return candidates.find((p) => fs.existsSync(p)) || '';
+}
+
+/**
+ * Launches Chrome with a dedicated user-data-dir and `--remote-debugging-port=9223`.
+ * Because this uses Chrome's official dedicated debugging profile flag, Chrome NEVER pops up
+ * the interactive "Allow remote debugging?" dialog — enabling 100% unattended runs from iPhone
+ * once the user signs into Google Flow a single time in that profile.
+ */
+export async function launchDedicatedFlowChrome(
+  openUrl = 'https://flow.google.com/'
+): Promise<{ ok: boolean; alreadyRunning?: boolean; httpBase: string; profileDir: string; error?: string }> {
+  const httpBase = `http://127.0.0.1:${FLOW_DEDICATED_CDP_PORT}`;
+  const profileDir = getFlowDedicatedProfileDir();
+  const existing = await fetchJsonVersion(httpBase, 1200);
+  if (existing?.webSocketDebuggerUrl) {
+    return { ok: true, alreadyRunning: true, httpBase, profileDir };
+  }
+  const bin = findChromeExecutable();
+  if (!bin) {
+    return { ok: false, httpBase, profileDir, error: 'No se encontró Google Chrome instalado en la Mac.' };
+  }
+  fs.mkdirSync(profileDir, { recursive: true });
+  const child = spawn(
+    bin,
+    [
+      `--remote-debugging-port=${FLOW_DEDICATED_CDP_PORT}`,
+      `--user-data-dir=${profileDir}`,
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-background-timer-throttling',
+      openUrl,
+    ],
+    { detached: true, stdio: 'ignore' }
+  );
+  child.unref();
+  for (let i = 0; i < 20; i++) {
+    await new Promise((r) => setTimeout(r, 400));
+    const ver = await fetchJsonVersion(httpBase, 1000);
+    if (ver?.webSocketDebuggerUrl) {
+      return { ok: true, alreadyRunning: false, httpBase, profileDir };
+    }
+  }
+  return { ok: false, httpBase, profileDir, error: `Chrome dedicado no respondió en ${httpBase} tras abrirse.` };
+}
 
 export interface FlowCdpEndpoint {
   ok: boolean;
-  /** HTTP origin when listening on TCP (e.g. http://127.0.0.1:9222) */
+  /** HTTP origin when listening on TCP (e.g. http://127.0.0.1:9223) */
   httpBase?: string;
-  /** Browser-level WebSocket URL (e.g. ws://127.0.0.1:9222/devtools/browser/...) */
+  /** Browser-level WebSocket URL (e.g. ws://127.0.0.1:9223/devtools/browser/...) */
   browserWsUrl?: string;
-  source?: 'env' | 'config' | 'devtools-active-port' | 'default-9222';
+  source?: 'env' | 'config' | 'dedicated-flow-profile' | 'devtools-active-port' | 'default-9222';
   hint?: string;
 }
 
 export interface FlowCdpCheckResult {
   ready: boolean;
   source?: string;
+  dedicatedProfileReady?: boolean;
+  dedicatedProfileInitialized?: boolean;
   hint: string;
 }
 
@@ -125,6 +203,19 @@ export async function resolveFlowCdpEndpoint(dataDir?: string): Promise<FlowCdpE
     }
   }
 
+  // Priority 2: Dedicated Huellas Master Flow Chrome profile (port 9223) — ZERO "Allow remote debugging?" prompts,
+  // works 100% unattended from iPhone after one-time Google sign-in.
+  const dedicatedBase = `http://127.0.0.1:${FLOW_DEDICATED_CDP_PORT}`;
+  const verDedicated = await fetchJsonVersion(dedicatedBase, 1200);
+  if (verDedicated?.webSocketDebuggerUrl) {
+    return {
+      ok: true,
+      httpBase: dedicatedBase,
+      browserWsUrl: verDedicated.webSocketDebuggerUrl,
+      source: 'dedicated-flow-profile',
+    };
+  }
+
   // Standard Chrome macOS / Linux DevToolsActivePort written when user enables chrome://inspect/#remote-debugging
   const candidateFiles = [
     path.join(os.homedir(), 'Library', 'Application Support', 'Google', 'Chrome', 'DevToolsActivePort'),
@@ -154,14 +245,27 @@ export async function resolveFlowCdpEndpoint(dataDir?: string): Promise<FlowCdpE
 }
 
 export async function checkFlowCdpAvailability(dataDir?: string): Promise<FlowCdpCheckResult> {
+  const initialized = isFlowDedicatedProfileInitialized();
   const ep = await resolveFlowCdpEndpoint(dataDir);
   if (!ep.ok || !ep.browserWsUrl) {
-    return { ready: false, hint: ep.hint || DEFAULT_CDP_HINT };
+    return {
+      ready: false,
+      dedicatedProfileReady: false,
+      dedicatedProfileInitialized: initialized,
+      hint: ep.hint || DEFAULT_CDP_HINT,
+    };
   }
+  const isDedicated = ep.source === 'dedicated-flow-profile';
   return {
     ready: true,
     source: ep.source,
-    hint: `Chrome CDP listo (${ep.source || 'cdp'}). La extensión no toca flow.google.com.`,
+    dedicatedProfileReady: isDedicated,
+    dedicatedProfileInitialized: initialized,
+    hint: isDedicated
+      ? 'Chrome dedicado para Flow listo (puerto 9223 · 100% desatendido desde iPhone, sin diálogos ni extensión).'
+      : initialized
+      ? 'Perfil dedicado de Flow disponible (se abrirá automáticamente en puerto 9223 al pulsar Empezar).'
+      : 'Chrome CDP detectado vía DevToolsActivePort (en la Mac pide «Permitir» la primera vez). Para usarlo desde el iPhone sin diálogos, abre una vez el Chrome dedicado de Flow e inicia sesión.',
   };
 }
 
@@ -298,7 +402,15 @@ export class FlowCdpDriver {
   }
 
   static async open(dataDir?: string): Promise<FlowCdpDriver> {
-    const ep = await resolveFlowCdpEndpoint(dataDir);
+    let ep = await resolveFlowCdpEndpoint(dataDir);
+    // If the dedicated Flow Chrome profile was already initialized by the user (signed in once)
+    // and is not currently running on port 9223, auto-launch it so iPhone runs stay 100% unattended!
+    if (ep.source !== 'dedicated-flow-profile' && ep.source !== 'env' && ep.source !== 'config' && isFlowDedicatedProfileInitialized()) {
+      const launched = await launchDedicatedFlowChrome('https://flow.google.com/');
+      if (launched.ok) {
+        ep = await resolveFlowCdpEndpoint(dataDir);
+      }
+    }
     if (!ep.ok || !ep.browserWsUrl) {
       throw new Error(ep.hint || DEFAULT_CDP_HINT);
     }

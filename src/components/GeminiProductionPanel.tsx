@@ -57,6 +57,9 @@ interface ProdStatus {
   flowProjectUrl?: string;
   flowChatUrl?: string;
   flowCdpReady?: boolean;
+  flowCdpSource?: string;
+  flowDedicatedReady?: boolean;
+  flowDedicatedInitialized?: boolean;
   flowCdpHint?: string;
   running: boolean;
   stopRequested: boolean;
@@ -235,6 +238,47 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
           )}
           {isFlowAuto && status.flowCdpReady === false && status.flowCdpHint && (
             <p className="text-xs text-amber-300">⚠️ {status.flowCdpHint}</p>
+          )}
+          {isFlowAuto && !status.flowDedicatedReady && (
+            <div className="flex items-center gap-2 flex-wrap bg-slate-900/80 border border-violet-500/35 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-200">
+              <span>
+                📱{' '}
+                {status.flowDedicatedInitialized
+                  ? 'Perfil dedicado de Flow listo (se abre solo en puerto 9223 al pulsar Empezar, 0 diálogos desde iPhone).'
+                  : 'Para usarlo 100% desde el iPhone sin el aviso «Permitir depuración remota» en la Mac, abre una vez el Chrome dedicado de Flow e inicia sesión:'}
+              </span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setNotice('');
+                  try {
+                    const r = await fetch(`${serverOrigin()}/api/gemini-prod/flow-chrome/launch`, {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ docId }),
+                    });
+                    const d = await r.json().catch(() => ({}));
+                    if (!r.ok || !d?.ok) setNotice(`⚠️ ${d?.error || `Error ${r.status}`}`);
+                    else if (d?.hint || d?.message) setNotice(`✅ ${d.hint || d.message}`);
+                    await load();
+                  } catch (e: any) {
+                    setNotice(`⚠️ ${e?.message || 'Sin conexión con la Mac.'}`);
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                className="px-2.5 py-1 rounded bg-violet-500/25 hover:bg-violet-500/40 border border-violet-400/50 text-violet-100 font-bold cursor-pointer disabled:opacity-50"
+              >
+                🌐 Abrir Chrome dedicado Flow (9223)
+              </button>
+            </div>
+          )}
+          {isFlowAuto && status.flowDedicatedReady && (
+            <p className="text-[11px] text-emerald-300">
+              ✅ Chrome dedicado para Flow activo (puerto 9223 · listo para operar desde el iPhone sin diálogos).
+            </p>
           )}
           {isVids && mode === 'clips' && status.vidsDocUrl && (
             <a href={status.vidsDocUrl} target="_blank" rel="noreferrer" className="inline-block text-xs text-violet-300 underline hover:text-violet-200">

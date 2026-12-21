@@ -14,6 +14,7 @@ import { execFile } from 'child_process';
 import {
   FlowCdpDriver,
   checkFlowCdpAvailability,
+  launchDedicatedFlowChrome,
   chunkFlowBatch,
   flowInitialImageName,
   flowVideoClipName,
@@ -2157,12 +2158,26 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   };
 
   // Cached CDP readiness check (refreshed every 10s so /status stays instant)
-  let flowCdpCache: { at: number; ready: boolean; hint: string } = { at: 0, ready: false, hint: '' };
-  const refreshFlowCdpCache = async () => {
+  let flowCdpCache: {
+    at: number;
+    ready: boolean;
+    source: string;
+    dedicatedReady: boolean;
+    dedicatedInitialized: boolean;
+    hint: string;
+  } = { at: 0, ready: false, source: '', dedicatedReady: false, dedicatedInitialized: false, hint: '' };
+  const refreshFlowCdpCache = async (force = false) => {
     const now = Date.now();
-    if (now - flowCdpCache.at < 10_000) return flowCdpCache;
+    if (!force && now - flowCdpCache.at < 10_000) return flowCdpCache;
     const chk = await checkFlowCdpAvailability(deps.dataDir);
-    flowCdpCache = { at: now, ready: chk.ready, hint: chk.hint };
+    flowCdpCache = {
+      at: now,
+      ready: chk.ready,
+      source: chk.source || '',
+      dedicatedReady: Boolean(chk.dedicatedProfileReady),
+      dedicatedInitialized: Boolean(chk.dedicatedProfileInitialized),
+      hint: chk.hint,
+    };
     return flowCdpCache;
   };
 
@@ -2217,6 +2232,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       flowProjectUrl: job.flowProjectUrl || '',
       flowChatUrl: job.flowChatUrl || '',
       flowCdpReady: flowCdpCache.ready,
+      flowCdpSource: flowCdpCache.source,
+      flowDedicatedReady: flowCdpCache.dedicatedReady,
+      flowDedicatedInitialized: flowCdpCache.dedicatedInitialized,
       flowCdpHint: flowCdpCache.hint,
       running: job.running,
       stopRequested: Boolean(job.stopRequested),
@@ -2234,6 +2252,27 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       refs: refRows,
     };
   };
+
+  app.post('/api/gemini-prod/flow-chrome/launch', async (req: any, res: any) => {
+    const docId = String(req.body?.docId || '').trim();
+    const job = docId ? loadJob(docId) : null;
+    const targetUrl = String(req.body?.url || job?.flowProjectUrl || 'https://flow.google.com/').trim();
+    const launched = await launchDedicatedFlowChrome(targetUrl);
+    await refreshFlowCdpCache(true);
+    if (!launched.ok) {
+      return res.status(500).json({ ok: false, error: launched.error || 'No se pudo abrir Chrome dedicado.', ...launched });
+    }
+    return res.json({
+      ok: true,
+      alreadyRunning: Boolean(launched.alreadyRunning),
+      httpBase: launched.httpBase,
+      profileDir: launched.profileDir,
+      flowCdpSource: flowCdpCache.source,
+      flowDedicatedReady: flowCdpCache.dedicatedReady,
+      flowDedicatedInitialized: flowCdpCache.dedicatedInitialized,
+      flowCdpHint: flowCdpCache.hint,
+    });
+  });
 
   app.get('/api/gemini-prod/status', async (req: any, res: any) => {
     const docId = String(req.query?.docId || '').trim();
