@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T05:44:43.737Z",
+    "updatedAt": "2026-12-21T05:46:35.013Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -10590,7 +10590,50 @@
     "geminiChatUrl": "https://gemini.google.com/app/00267913eb2633c2",
     "geminiChatTitle": "Video 36 Anne Bonny and Mary Read",
     "geminiDeepResearchChatUrl": "https://gemini.google.com/app/e72de2b0f19d0043",
-    "rev": 1797829309283
+    "docGraphicsDesign": {
+      "posterFont": "im_fell",
+      "textFont": "georgia",
+      "nameFont": "georgia",
+      "accent": "#2FA4A9",
+      "paper": "#F5EFE1",
+      "tape": "#101A24",
+      "mark": "#B82923",
+      "highlight": "#F4E1A1",
+      "look": {
+        "texture": "ink",
+        "textureAmount": 22,
+        "outline": "thin",
+        "shadow": "soft",
+        "titleAnimation": "wipe",
+        "titleShrink": "cut",
+        "captionAnimation": "highlight",
+        "captionEdge": "classic"
+      },
+      "motion": {
+        "text": "type",
+        "marks": "pen",
+        "stamp": "press",
+        "fade": "soft",
+        "route": "slow"
+      },
+      "formats": {
+        "wide": {
+          "nameTagScale": 1
+        },
+        "clips": {
+          "captionScale": 1.3
+        },
+        "trailer": {
+          "oneWord": true,
+          "captionScale": 1.3,
+          "cardScale": 1
+        }
+      },
+      "reason": "La tipografía de imprenta del siglo XVII con textura de tinta, el papel de trapo colonial, el turquesa caribeño y el rojo lacre evocan directamente los folletos judiciales de Kingston y el océano entre Nassau y Jamaica mientras sostienen el tono forense que separa el archivo de la leyenda.",
+      "source": "gemini",
+      "editedAt": 1797831959741
+    },
+    "rev": 1797829309287
   },
   {
     "id": "doc-1797190220439-beac",
