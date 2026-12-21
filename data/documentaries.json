@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T13:54:41.960Z",
+    "updatedAt": "2026-12-21T13:55:33.128Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -4385,8 +4385,8 @@
           "British piracy broadside 1717 engraving",
           "colonial proclamation manuscript 1717"
         ],
-        "archiveStatus": "pending",
-        "archiveUpdatedAt": 1797861281960
+        "archiveStatus": "error",
+        "archiveUpdatedAt": 1797861332403
       },
       {
         "id": "clip-102-1797829971191-102",
@@ -4874,8 +4874,8 @@
           "colonial Bahamas Cuba sea chart",
           "Caribbean merchant ship 1718 engraving"
         ],
-        "archiveStatus": "error",
-        "archiveUpdatedAt": 1797860934416
+        "archiveStatus": "pending",
+        "archiveUpdatedAt": 1797861333128
       },
       {
         "id": "clip-130-1797829971193-130",
@@ -9452,7 +9452,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797836341322
+    "rev": 1797836341324
   },
   {
     "id": "doc-1797190220439-beac",
