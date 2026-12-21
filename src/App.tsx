@@ -349,7 +349,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '12:46 AM - 12/21/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '1:56 AM - 12/21/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -7857,6 +7857,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     }
   }, [
     activeDoc?.id,
+    activeDoc?.primaryLanguage,
     activeDoc?.voiceoverScript,
     activeDoc?.targetDurationSeconds,
     activeDoc?.clip1DurationSeconds,
@@ -18199,7 +18200,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         scriptPauseSum === 0 && Array.isArray(externalSilences) ? externalSilences : [];
       const extSilenceSum = extSilences.reduce((acc, s) => acc + s.durationSec, 0);
 
-      const estSpeechSec = allWordsList.length / ttsWordsPerSecFor(activeDoc);
+      const estSpeechSec = allWordsList.length / ttsWordsPerSecFor(doc);
       totalAudioSec =
         audioDurationSec && audioDurationSec > 2
           ? audioDurationSec
@@ -19084,6 +19085,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                 ? {
                     targetDurationSeconds: activeDoc.targetDurationSeconds,
                     docContext: {
+                      primaryLanguage: activeDoc.primaryLanguage,
                       targetDurationSeconds: activeDoc.targetDurationSeconds,
                       clip1DurationSeconds: activeDoc.clip1DurationSeconds,
                       clip1SyncMode: activeDoc.clip1SyncMode,
@@ -19639,7 +19641,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     triggerFileDownload(lines.join('\n'), `${safeTitle}_Expediente_Completo.txt`, 'text/plain;charset=utf-8');
   };
 
-  // Voiceover metrics calculation for Stage 4 (calibrated to empirical 147 WPM of Charon in Gemini 3.8 Flash TTS)
+  // Voiceover metrics calculation for Stage 4 (calibrated per language via ttsWordsPerSecFor: 147 WPM ES, 108 WPM EN)
   const voiceoverMetrics = useMemo(() => {
     // (the Intro and the Outro count only while this documentary carries them: editor switches)
     const { effectiveVoiceEntrySec, targetDurationSec, outroSec } = activeDoc
@@ -19708,6 +19710,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       isUnderTarget: words > 40 && estimatedVideoSeconds < budget.totalDurationSec * 0.8,
     };
   }, [
+    activeDoc?.primaryLanguage,
     activeDoc?.voiceoverScript,
     activeDoc?.targetDurationSeconds,
     activeDoc?.clip1DurationSeconds,

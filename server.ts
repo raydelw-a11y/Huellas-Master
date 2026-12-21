@@ -5855,7 +5855,18 @@ app.post('/api/tts', async (req, res) => {
       return;
     }
 
-    const durationTarget = docContext || (Number(targetDurationSeconds) > 0 ? Number(targetDurationSeconds) : null);
+    const inferredPrimaryLang = /^en/i.test(String(language || '')) ? 'en' : undefined;
+    const durationTarget =
+      docContext && typeof docContext === 'object'
+        ? {
+            ...docContext,
+            ...(inferredPrimaryLang && !docContext.primaryLanguage ? { primaryLanguage: inferredPrimaryLang } : {}),
+          }
+        : Number(targetDurationSeconds) > 0
+        ? inferredPrimaryLang
+          ? { targetDurationSeconds: Number(targetDurationSeconds), primaryLanguage: inferredPrimaryLang }
+          : Number(targetDurationSeconds)
+        : null;
     const cleanedRawScript = durationTarget
       ? autoFitVoiceoverScriptToDuration(text, durationTarget)
       : cleanServerVoiceoverNarrationOnly(text);

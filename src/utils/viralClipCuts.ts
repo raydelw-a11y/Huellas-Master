@@ -546,7 +546,10 @@ function heardNumberWords(heard: string, raw: string, spanish: boolean): string 
   if (words.length === 0 || words.some((w) => !/^\p{L}+$/u.test(w))) return null;
   let text = words.join(' ');
   if (!spanish) {
-    text = text.replace(/\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety) (one|two|three|four|five|six|seven|eight|nine)\b/g, '$1-$2');
+    text = text.replace(
+      /\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety) (one|two|three|four|five|six|seven|eight|nine|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)\b/g,
+      '$1-$2'
+    );
   }
   const lead = (String(raw).match(/^[^\d]*/) || [''])[0];
   const tail = (String(raw).match(/[^\d]*$/) || [''])[0];
@@ -613,13 +616,30 @@ export function spellOutViralCaptionNumbers(
     const joined = raw.match(/^\$?\d[\d.,]*-(\p{L}+)/u);
     if (joined && MONEY_WORD.test(joined[1])) return void out.push(w);
     if (/%/.test(raw) || (!/[.!?;:]$/.test(raw.trim()) && viralNumberIsPercent(words, i))) return void out.push(w);
-    // The day of a date ("September 11", "11 September", "11 of September")
+    // The day of a date ("September 11", "11 September", "11 of September", "July 24 to 26")
     // A month joined by a dash to what came before still counts ("1716—December 27")
     const prev = String(words[i - 1]?.word || '').split(/[—–]/).pop() || '';
+    const prev2 = String(words[i - 2]?.word || '').trim();
+    const prev3 = String(words[i - 3]?.word || '').split(/[—–]/).pop() || '';
     const next = String(words[i + 1]?.word || '');
     const next2 = String(words[i + 2]?.word || '');
     const bare = raw.replace(/[^\d]/g, '');
-    if (!spanish && /^\d{1,2}\D*$/.test(raw.trim()) && Number(bare) >= 1 && Number(bare) <= 31 && (EN_MONTH_WORD.test(prev) || EN_MONTH_WORD.test(next) || (/^of$/i.test(next) && EN_MONTH_WORD.test(next2)))) {
+    const isRangeDayAfterMonth =
+      /^(?:to|and|or|through|thru)$/i.test(prev) &&
+      /^\d{1,2}\D*$/.test(prev2) &&
+      Number(prev2.replace(/[^\d]/g, '')) >= 1 &&
+      Number(prev2.replace(/[^\d]/g, '')) <= 31 &&
+      EN_MONTH_WORD.test(prev3);
+    if (
+      !spanish &&
+      /^\d{1,2}\D*$/.test(raw.trim()) &&
+      Number(bare) >= 1 &&
+      Number(bare) <= 31 &&
+      (EN_MONTH_WORD.test(prev) ||
+        EN_MONTH_WORD.test(next) ||
+        (/^of$/i.test(next) && EN_MONTH_WORD.test(next2)) ||
+        isRangeDayAfterMonth)
+    ) {
       return void out.push(w);
     }
     // Thousands and millions (user, 12/18/2026: «5 thousand», «12 million»): a figure already followed by its

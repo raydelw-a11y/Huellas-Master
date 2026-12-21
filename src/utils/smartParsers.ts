@@ -3484,14 +3484,16 @@ export function cleanVoiceoverNarrationOnly(rawText: string): string {
 // Velocidad real medida empíricamente en Gemini 3.8 Flash TTS (Charon, español neutro documental): ~147 palabras/min (2.45 palabras/seg)
 export const CALIBRATED_TTS_WORDS_PER_MINUTE = 147;
 export const CALIBRATED_TTS_WORDS_PER_SEC = CALIBRATED_TTS_WORDS_PER_MINUTE / 60; // 2.45
-// English narration, same voice and settings (Charon, dramatic, medium), measured 12/08/2026: 157 words in 59.1 s.
-// English words are shorter, so the same voice says more of them a minute.
-export const CALIBRATED_TTS_WORDS_PER_MINUTE_EN = 159;
+// English narration (Charon, dramatic, medium, Gemini 3.8 Flash TTS via speechMetadata.style + automatic 0.5 s
+// ENGLISH_SENTENCE_GAP_SEC inter-sentence silences), measured on Video 36 (12/21/2026): 5,485 written words +
+// 38.0 s explicit [pausa: Xs] tags + 210 x 0.5 s inter-sentence silences = 3,085.45 s (51:25) -> 108.0 written
+// words/min net (1.80 words/sec) excluding explicit [pausa: Xs] tags (~112 WPM excluding inter-sentence silences).
+export const CALIBRATED_TTS_WORDS_PER_MINUTE_EN = 108;
 /** Words a minute of the documentary's narrator, by its main language (absent = Spanish). */
-export function ttsWordsPerMinuteFor(doc?: { primaryLanguage?: string } | null): number {
+export function ttsWordsPerMinuteFor(doc?: { primaryLanguage?: string | null } | null): number {
   return doc?.primaryLanguage === 'en' ? CALIBRATED_TTS_WORDS_PER_MINUTE_EN : CALIBRATED_TTS_WORDS_PER_MINUTE;
 }
-export function ttsWordsPerSecFor(doc?: { primaryLanguage?: string } | null): number {
+export function ttsWordsPerSecFor(doc?: { primaryLanguage?: string | null } | null): number {
   return ttsWordsPerMinuteFor(doc) / 60;
 }
 
@@ -3500,7 +3502,7 @@ export function computeCalibratedVoiceoverBudget(
   effectiveVoiceEntrySec: number = 16,
   fixedOutroSec: number = 8,
   actualPauseSeconds?: number,
-  /** The narrator's words a second (ttsWordsPerSecFor: English documentaries speak faster) */
+  /** The narrator's effective words a second (ttsWordsPerSecFor: 2.45 ES, 1.80 EN incl. sentence gaps) */
   wordsPerSec: number = CALIBRATED_TTS_WORDS_PER_SEC
 ): {
   totalDurationSec: number;
@@ -3605,7 +3607,7 @@ function splitParagraphIntoSentencesWithPauses(paragraph: string): string[] {
 /**
  * Ajusta automáticamente el guion narrativo a la duración elegida en Etapa 1:
  * 1) Limpia encabezados, marcas MM:SS, acotaciones técnicas y cierres de IA (`cleanVoiceoverNarrationOnly`).
- * 2) Calcula el presupuesto real de palabras según la duración objetivo del documental (147 WPM en Charon).
+ * 2) Calcula el presupuesto real de palabras según la duración objetivo del documental (147 WPM ES / 108 WPM EN en Charon).
  * 3) Si el guion excede la duración objetivo (> maxWords), condensa proporcionalmente las oraciones secundarias
  *    a lo largo de todos los párrafos del cuerpo, preservando intactos el Gancho en Tríada, el Slogan Completo,
  *    la cronología de cada párrafo, los nombres propios, las preguntas de retención, todas las etiquetas [pausa: Xs]

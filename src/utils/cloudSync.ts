@@ -3624,6 +3624,24 @@ Do NOT write hooks, outlines, act maps, scene proposals or lists of @characters:
     const cleanLoc = (doc.historicalLocation || '').trim();
     const durationIsFixed = doc.promptConfig?.DURACION_MANUAL_CONFIRMADA === 'SI' && Boolean(doc.targetDurationSeconds);
     const minutesLabel = (totalTargetSec / 60).toFixed(0);
+    const narratorWpm = ttsWordsPerMinuteFor(doc);
+    const narratorWps = ttsWordsPerSecFor(doc);
+    const narratorIsEn = isDocEnglish(doc);
+    const paso3FixedBudget = durationIsFixed
+      ? computeCalibratedVoiceoverBudget(totalTargetSec, fullEntrySec, publishedOutroSec, undefined, narratorWps)
+      : null;
+    const paso3Sample20 = computeCalibratedVoiceoverBudget(1200, fullEntrySec, publishedOutroSec, undefined, narratorWps).targetWords;
+    const paso3Sample30 = computeCalibratedVoiceoverBudget(1800, fullEntrySec, publishedOutroSec, undefined, narratorWps).targetWords;
+    const paso3Sample40 = computeCalibratedVoiceoverBudget(2400, fullEntrySec, publishedOutroSec, undefined, narratorWps).targetWords;
+    const narratorPaceCalibrationLine = `  • Narrator Pace Calibration: our ${
+      narratorIsEn ? 'English' : 'Spanish'
+    } TTS narrator (Charon) speaks at ~${narratorWpm} written words/minute${
+      narratorIsEn ? ' (including automatic inter-sentence silences and pauses)' : ''
+    }${
+      paso3FixedBudget
+        ? ` — ~${paso3FixedBudget.targetWords} spoken words for ${minutesLabel} minutes`
+        : ` (20 min ≈ ~${paso3Sample20} words, 30 min ≈ ~${paso3Sample30} words, 40 min ≈ ~${paso3Sample40} words)`
+    }`;
     const voiceEntryClock = fmtCalibClock((introIsPostSlogan ? 0 : fixedIntroSec) + clip1TimelineSec);
     const clip1EndClock = fmtCalibClock((introIsPostSlogan ? 0 : fixedIntroSec) + clip1OnTimelineSec);
     const dossier = researchForVoiceoverScript(doc.deepResearchResult || '').trim().slice(0, 120000);
@@ -3662,6 +3680,7 @@ ${buildIntroCalibrationLines(
   durationIsFixed ? '' : 'the rest of the duration you recommend as effective narration'
 )}
 ${outroCalibrationLine}
+${narratorPaceCalibrationLine}
 ${selectedAudienceQuestions ? `\n💬 SELECTED AUDIENCE COMMENTS & QUESTIONS (answer them somewhere in the outline):\n${selectedAudienceQuestions}\n` : ''}
 ================================================================================
 🔬 RESEARCH DOSSIER FROM STEP 2 (THE ONLY SOURCE OF FACTS)
@@ -3705,8 +3724,8 @@ FORMAT (mandatory), with the labels exactly as written:
 1. DURACIÓN TOTAL SUGERIDA DEL DOCUMENTAL:
    - ${
      durationIsFixed
-       ? `The producer fixed ~${minutesLabel} minutes: write RECOMENDACIÓN_DURACIÓN_TOTAL: ${totalTargetSec} and say in the justification whether the verified material is enough (or too much) for that duration.`
-       : 'Evaluate how much verified material the dossier holds (events, micro-stories, turning points, chronological span, open questions) and recommend the duration it can sustain WITHOUT padding (600s = 10 min, 900s = 15 min, 1200s = 20 min, 1800s = 30 min, 2400s = 40 min, 2700s = 45 min, 3600s = 1 hour, 7200s = 2 hours).'
+       ? `The producer fixed ~${minutesLabel} minutes (~${paso3FixedBudget?.targetWords || Math.round((totalTargetSec / 60) * narratorWpm)} spoken words at ~${narratorWpm} words/minute): write RECOMENDACIÓN_DURACIÓN_TOTAL: ${totalTargetSec} and say in the justification whether the verified material is enough (or too much) for that duration.`
+       : `Evaluate how much verified material the dossier holds (events, micro-stories, turning points, chronological span, open questions) against the narrator pace above (~${narratorWpm} written words/minute) and recommend the duration it can sustain WITHOUT padding (600s = 10 min, 900s = 15 min, 1200s = 20 min, 1800s = 30 min, 2400s = 40 min, 2700s = 45 min, 3600s = 1 hour, 7200s = 2 hours).`
    }
    - RECOMENDACIÓN_DURACIÓN_TOTAL: ${
      durationIsFixed
@@ -3723,6 +3742,14 @@ FORMAT (mandatory), with the labels exactly as written:
     const cleanTime = (doc.historicalTime || '').trim();
     const cleanLoc = (doc.historicalLocation || '').trim();
     const targetMinutes = Math.max(10, Math.round((doc.targetDurationSeconds || 1800) / 60));
+    const expandWpm = ttsWordsPerMinuteFor(doc);
+    const expandBudget = computeCalibratedVoiceoverBudget(
+      targetMinutes * 60,
+      fullEntrySec,
+      publishedOutroSec,
+      undefined,
+      ttsWordsPerSecFor(doc)
+    );
     const prevSuggestedSec = Number(doc.promptConfig?.SUGGESTED_DURATION_SECONDS || 0);
     const prevSuggestedMin = prevSuggestedSec > 0 ? Math.round(prevSuggestedSec / 60) : 0;
     const prevDurationReason = String(doc.promptConfig?.SUGGESTED_DURATION_REASON || '').trim();
@@ -3747,7 +3774,7 @@ Deliver the entire research expansion in clear, rigorous Documentary Spanish: it
 - Previous Duration Estimate: ${prevSuggestedMin > 0 ? `${prevSuggestedMin} minutes` : 'not set'}${
       prevDurationReason ? `\n- Step 3 Duration Assessment: ${prevDurationReason}` : ''
     }
-- New Target Duration Chosen by Producer: **${targetMinutes} minutes** (${targetMinutes * 60} seconds)
+- New Target Duration Chosen by Producer: **${targetMinutes} minutes** (${targetMinutes * 60} seconds; ~${expandBudget.targetWords} spoken words at ~${expandWpm} written words/minute in ${isDocEnglish(doc) ? 'English, including automatic inter-sentence silences' : 'Spanish'})
 - Next Reference Number to Start From: **[${nextRefNum}]** (NEVER reuse [1]..[${nextRefNum - 1}] for new sources!)
 
 ================================================================================
@@ -5428,7 +5455,18 @@ export async function synthesizeTtsClientSide(params: {
   if (getBrowserTtsKeys().length === 0) {
     throw new Error('Configura primero tu Gemini API Key para generar audio TTS.');
   }
-  const durationTarget = params.docContext || params.targetDurationSeconds;
+  const inferredPrimaryLang = /^en/i.test(String(params.language || '')) ? 'en' : undefined;
+  const durationTarget =
+    params.docContext && typeof params.docContext === 'object'
+      ? {
+          ...params.docContext,
+          ...(inferredPrimaryLang && !params.docContext.primaryLanguage ? { primaryLanguage: inferredPrimaryLang } : {}),
+        }
+      : Number(params.targetDurationSeconds) > 0
+      ? inferredPrimaryLang
+        ? { targetDurationSeconds: Number(params.targetDurationSeconds), primaryLanguage: inferredPrimaryLang }
+        : Number(params.targetDurationSeconds)
+      : undefined;
   const firstDaySafeInput = normalizeFirstDayOfMonthInVoiceover(params.text || '');
   const rawInput = durationTarget
     ? autoFitVoiceoverScriptToDuration(firstDaySafeInput, durationTarget)

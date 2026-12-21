@@ -28,10 +28,22 @@ from typing import Dict, List, Optional
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import align_voiceover_vosk as A  # noqa: E402
 
+EN_ORDINALS: Dict[int, List[str]] = {
+    1: ['first'], 2: ['second'], 3: ['third'], 4: ['fourth'], 5: ['fifth'], 6: ['sixth'], 7: ['seventh'],
+    8: ['eighth'], 9: ['ninth'], 10: ['tenth'], 11: ['eleventh'], 12: ['twelfth'], 13: ['thirteenth'],
+    14: ['fourteenth'], 15: ['fifteenth'], 16: ['sixteenth'], 17: ['seventeenth'], 18: ['eighteenth'],
+    19: ['nineteenth'], 20: ['twentieth'],
+    21: ['twenty', 'first'], 22: ['twenty', 'second'], 23: ['twenty', 'third'], 24: ['twenty', 'fourth'],
+    25: ['twenty', 'fifth'], 26: ['twenty', 'sixth'], 27: ['twenty', 'seventh'], 28: ['twenty', 'eighth'],
+    29: ['twenty', 'ninth'], 30: ['thirtieth'], 31: ['thirty', 'first'],
+}
 EN_NUMBER_WORDS = set(A.EN_ONES) | set(A.EN_TENS.values()) | {
-    'hundred', 'thousand', 'million', 'billion', 'oh', 'point', 'percent', 'first', 'second', 'third',
-    'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth', 'twentieth',
-    'thirtieth', 'hundredth', 'thousandth', 'nineties', 'eighties', 'seventies', 'sixties', 'fifties',
+    w for words in EN_ORDINALS.values() for w in words
+} | {
+    'hundred', 'thousand', 'million', 'billion', 'oh', 'point', 'percent',
+    'fortieth', 'fiftieth', 'sixtieth', 'seventieth', 'eightieth', 'ninetieth',
+    'hundredth', 'thousandth', 'millionth', 'billionth',
+    'nineties', 'eighties', 'seventies', 'sixties', 'fifties',
     'forties', 'thirties', 'twenties', 'teens', 'dozen', 'half', 'quarter',
 }
 ES_NUMBER_WORDS = {
@@ -54,16 +66,13 @@ FUNCTION_WORDS = {
 
 
 EN_HOMOPHONES = {'to': 'two', 'too': 'two', 'for': 'four', 'fore': 'four', 'won': 'one', 'ate': 'eight'}
-EN_ORDINALS = {
-    1: 'first', 2: 'second', 3: 'third', 4: 'fourth', 5: 'fifth', 6: 'sixth', 7: 'seventh', 8: 'eighth',
-    9: 'ninth', 10: 'tenth', 11: 'eleventh', 12: 'twelfth', 13: 'thirteenth', 14: 'fourteenth', 15: 'fifteenth',
-    16: 'sixteenth', 17: 'seventeenth', 18: 'eighteenth', 19: 'nineteenth', 20: 'twentieth', 30: 'thirtieth',
-}
-# Recognizer confusion the small English model makes often (seventeen / seventy): never reported as an error
+# Recognizer confusion the small English model makes often (seventeen / seventy): never reported as an error.
+# Stems intentionally avoid colliding with bare single digits ('four', 'six', 'seven', 'nine').
 TEEN_TY = {
-    'thirteen': 'thir', 'thirty': 'thir', 'fourteen': 'four', 'forty': 'four', 'fifteen': 'fif', 'fifty': 'fif',
-    'sixteen': 'six', 'sixty': 'six', 'seventeen': 'seven', 'seventy': 'seven', 'eighteen': 'eigh',
-    'eighty': 'eigh', 'nineteen': 'nine', 'ninety': 'nine',
+    'thirteen': 'thir_ty', 'thirty': 'thir_ty', 'fourteen': 'four_ty', 'forty': 'four_ty',
+    'fifteen': 'fif_ty', 'fifty': 'fif_ty', 'sixteen': 'six_ty', 'sixty': 'six_ty',
+    'seventeen': 'seven_ty', 'seventy': 'seven_ty', 'eighteen': 'eigh_ty', 'eighty': 'eigh_ty',
+    'nineteen': 'nine_ty', 'ninety': 'nine_ty',
 }
 NUMBER_NOISE = {'and', 'y', 'dollar', 'dollars', 'percent', 'por', 'cien', 'dolares', 'o', 'clock', "o'clock", 'oclock'}
 
@@ -109,6 +118,26 @@ def _cardinal(n: int) -> List[str]:
     return A.integer_to_english_words(n) if A.ALIGN_LANG == 'en' else A.integer_to_spanish_words(n)
 
 
+def _en_ordinal_words(val: int) -> List[str]:
+    if val in EN_ORDINALS:
+        return list(EN_ORDINALS[val])
+    if val <= 0:
+        return []
+    words = list(A.integer_to_english_words(val))
+    last = words[-1]
+    irregular = {
+        'one': 'first', 'two': 'second', 'three': 'third', 'five': 'fifth',
+        'eight': 'eighth', 'nine': 'ninth', 'twelve': 'twelfth',
+    }
+    if last in irregular:
+        words[-1] = irregular[last]
+    elif last.endswith('y'):
+        words[-1] = last[:-1] + 'ieth'
+    else:
+        words[-1] = last + 'th'
+    return words
+
+
 def number_alternatives(display_tok: str) -> List[List[str]]:
     """Every way a narrator may read a written figure (only its number words)."""
     core = display_tok.strip('"\'«»()[]¡¿.,;:!?…—–“”‘’')
@@ -129,12 +158,23 @@ def number_alternatives(display_tok: str) -> List[List[str]]:
             if not en:
                 alts += [_cardinal(h) + ['y'] + _cardinal(mm)]
         return alts
-    groups = re.findall(r'\d+(?:[.,]\d+)*', core)
-    if not groups:
-        words = [A.strip_accents_lower(w) for w in re.findall(r'[A-Za-zÀ-ÿ]+', low)]
-        return [[w for w in words if is_number_word(w)]]
+    def _word_chunk(chunk: str) -> List[str]:
+        words = [A.strip_accents_lower(w) for w in re.findall(r'[A-Za-zÀ-ÿ]+', chunk)]
+        if en:
+            words = [EN_HOMOPHONES.get(w, w) for w in words]
+        return [w for w in words if is_number_word(w)]
+
+    matches = list(re.finditer(r'\d+(?:[.,]\d+)*', low))
+    if not matches:
+        return [_word_chunk(low)]
     parts_alts: List[List[List[str]]] = []
-    for g in groups:
+    pos = 0
+    for m in matches:
+        prefix_words = _word_chunk(low[pos:m.start()])
+        if prefix_words:
+            parts_alts.append([prefix_words])
+        g = m.group(0)
+        next_pos = m.end()
         ga: List[List[str]] = []
         if re.fullmatch(r'\d{1,3}(?:[.,]\d{3})+', g):
             val = int(re.sub(r'[.,]', '', g))
@@ -150,12 +190,15 @@ def number_alternatives(display_tok: str) -> List[List[str]]:
             if int(fp) == 0:
                 ga.append(_cardinal(int(ip)))
             parts_alts.append(ga)
+            pos = next_pos
             continue
         else:
             val = int(g)
         ga.append(_cardinal(val))
         if en and 1000 <= val <= 2099 and re.fullmatch(r'\d{4}', g):
             ga.append(A.year_to_english_words(val))
+        if en and 110 <= val <= 999 and val % 100 >= 10 and re.fullmatch(r'\d{3}', g):
+            ga.append(_cardinal(val // 100) + _cardinal(val % 100))
         if en and 1100 <= val <= 9999 and val % 100 == 0:
             ga.append(_cardinal(val // 100) + ['hundred'])
         if len(g) >= 3 and re.fullmatch(r'\d+', g):
@@ -164,19 +207,33 @@ def number_alternatives(display_tok: str) -> List[List[str]]:
                 ga.append([('oh' if ch == '0' else _cardinal(int(ch))[0]) for ch in g])
         if 1 <= val <= 31:
             if en and val in EN_ORDINALS:
-                ga.append(EN_ORDINALS[val] and [EN_ORDINALS[val]])
+                ga.append(list(EN_ORDINALS[val]))
             if not en and val == 1:
                 ga.append(['primero'])
-        if en and re.search(r'(st|nd|rd|th)$', low) and val in EN_ORDINALS:
-            ga.insert(0, [EN_ORDINALS[val]])
+        ord_m = re.match(r'(?:st|nd|rd|th)(?![a-z])', low[next_pos:]) if en and val > 0 else None
+        if ord_m:
+            next_pos += ord_m.end()
+            ord_alt = _en_ordinal_words(val)
+            if ord_alt:
+                if ord_alt in ga:
+                    ga.remove(ord_alt)
+                ga.insert(0, ord_alt)
+                if (
+                    len(ord_alt) == 2
+                    and ord_alt[0] == 'one'
+                    and ord_alt[1] in ('hundredth', 'thousandth', 'millionth', 'billionth')
+                ):
+                    ga.insert(1, [ord_alt[1]])
         parts_alts.append(ga)
+        pos = next_pos
+    # Words written out after the figure ("1.2 million", "70 mil") or between figures ("24-to-26") stay in order
+    tail_words = _word_chunk(low[pos:])
+    if tail_words:
+        parts_alts.append([tail_words])
     combos: List[List[str]] = [[]]
     for ga in parts_alts:
         combos = [c + a for c in combos for a in ga][:64]
-    # Words written out next to the figure ("1.2 million", "70 mil") belong to it
-    tail = [A.strip_accents_lower(w) for w in re.findall(r'[A-Za-zÀ-ÿ]+', re.sub(r'\d+(?:[.,]\d+)*', ' ', low))]
-    tail = [w for w in tail if is_number_word(w)]
-    return [c + tail for c in combos]
+    return combos
 
 
 def normalize_heard_numbers(words: List[str]) -> List[str]:
@@ -196,6 +253,32 @@ def normalize_heard_numbers(words: List[str]) -> List[str]:
 def _is_subsequence(short: List[str], long: List[str]) -> bool:
     it = iter(long)
     return all(any(x == y for y in it) for x in short)
+
+
+def _is_vosk_word_split(alts: List[List[str]], heard_words: List[str]) -> bool:
+    """True when merging two adjacent heard words (at least one non-number) reproduces a single long expected
+    number word with identical consonant skeleton (e.g. Vosk splitting 'seventeen' into 'seven dean')."""
+    hw = [A.strip_accents_lower(w) for w in heard_words]
+    for k in range(len(hw) - 1):
+        a, b = hw[k], hw[k + 1]
+        if is_number_word(a) and is_number_word(b):
+            continue
+        merged_sk = skeleton(a + b)
+        if len(merged_sk) < 4:
+            continue
+        before = normalize_heard_numbers(hw[:k])
+        after = normalize_heard_numbers(hw[k + 2:])
+        for alt in alts:
+            clean_alt = [w for w in alt if w not in NUMBER_NOISE]
+            if (
+                len(clean_alt) == len(before) + 1 + len(after)
+                and clean_alt[:len(before)] == before
+                and clean_alt[len(before) + 1:] == after
+            ):
+                target = clean_alt[len(before)]
+                if len(target) >= 5 and skeleton(target) == merged_sk:
+                    return True
+    return False
 
 
 def figures_match(expected_alts: List[List[str]], heard_words: List[str]) -> str:
@@ -375,6 +458,8 @@ def compare_voice_with_script(raw_script: str, stt_words: List[dict], audio_dur:
                     t_alts = number_alternatives(tokens[t]['text'])
                 else:
                     words = [A.strip_accents_lower(w) for w in A.expand_token_to_spoken_words(tokens[t]['text'])]
+                    if A.ALIGN_LANG == 'en':
+                        words = [EN_HOMOPHONES.get(w, w) for w in words]
                     t_alts = [[w for w in words if is_number_word(w)]]
                 alts = [a + b for a in alts for b in t_alts][:256]
             heard_words = [w['word'] for w in heard]
@@ -392,10 +477,14 @@ def compare_voice_with_script(raw_script: str, stt_words: List[dict], audio_dur:
             sure = bool(num_conf) and min(num_conf) >= 0.8
             # Fewer figure words than written while there was time to say them all ("one by one" heard "one"):
             # the recognizer lost some, which only a person can tell apart from a skipped word
-            if sure and gap_sec >= expected_sec * 0.6 and any(
-                len(heard_nums) < len(alt) and _is_subsequence(heard_nums, [w for w in alt if w not in NUMBER_NOISE])
-                for alt in alts
+            if sure and any(
+                len(heard_nums) < len(clean_alt)
+                and gap_sec >= max(expected_sec, len(clean_alt) / words_per_sec) * 0.6
+                and _is_subsequence(heard_nums, clean_alt)
+                for clean_alt in ([w for w in alt if w not in NUMBER_NOISE] for alt in alts)
             ):
+                sure = False
+            if sure and _is_vosk_word_split(alts, heard_words):
                 sure = False
             issues.append(build_issue('changed', 'error' if sure else 'review', tokens, tok_lo, tok_hi, heard,
                                       start, end, {'reason': 'figure'}))
