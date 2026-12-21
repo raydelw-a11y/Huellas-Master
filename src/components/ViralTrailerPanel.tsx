@@ -5,6 +5,12 @@ import { ViralCoverPicker } from './ViralCoverPicker';
 import type { ViralDocStyle } from '../utils/viralStyle';
 import { isHuellasExtensionDetected } from '../utils/webStudioBridge';
 import { sendTrailerSongOrder, TRAILER_SONG_TRACK, trailerSongStyles, trailerSongTitle } from '../utils/trailerSong';
+import {
+  evictDeadMediaBridgeOrigin,
+  getMediaBridgeSnapshot,
+  isLocalMediaRuntimeOrigin,
+  refreshLiveMacMediaTunnelUrl,
+} from '../utils/mediaBridge';
 
 /**
  * The documentary's trailer, inside Viral Clips (section «Tráileres»). Nothing is spent before the script is read:
@@ -607,21 +613,74 @@ export function ViralTrailerPanel(props: {
     try {
       let data: any = {};
       let ok = false;
-      // Scenes that live only in iCloud: the Mac brings them down and the page asks again until they are here
+      let tunnelRetries = 0;
+      let lastStatus = 0;
+      let lastWasTunnelError = false;
+      // Scenes that live only in iCloud: the Mac brings them down and the page asks again until they are here.
+      // If the Cloudflare tunnel rotates mid-request (5xx / non-JSON / network error), evict the dead URL, refresh
+      // the live tunnel and retry automatically instead of showing a vague generic failure.
       for (let tries = 0; ; tries++) {
-        const resp = await fetch(
-          api(`/api/viral-clips/trailer/order?docId=${encodeURIComponent(docId)}&slot=${slot}&template=${encodeURIComponent(nextTemplate)}`),
-          { cache: 'no-store' }
-        );
-        data = await resp.json().catch(() => ({}));
-        ok = resp.ok && Boolean(data.ok);
+        let resp: Response | null = null;
+        let parsedJson = false;
+        data = {};
+        ok = false;
+        try {
+          resp = await fetch(
+            api(`/api/viral-clips/trailer/order?docId=${encodeURIComponent(docId)}&slot=${slot}&template=${encodeURIComponent(nextTemplate)}`),
+            { cache: 'no-store' }
+          );
+          const rawText = await resp.text().catch(() => '');
+          const trimmed = rawText.trim();
+          if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+            try {
+              data = JSON.parse(trimmed);
+              parsedJson = Boolean(data && typeof data === 'object');
+            } catch {
+              parsedJson = false;
+            }
+          }
+          ok = resp.ok && parsedJson && Boolean(data.ok);
+        } catch {
+          resp = null;
+        }
+        const isTunnelFailure =
+          !resp ||
+          !parsedJson ||
+          (!resp.ok && (resp.status >= 500 || (resp.status === 404 && !isLocalMediaRuntimeOrigin())));
+        if (isTunnelFailure) {
+          lastWasTunnelError = true;
+          lastStatus = resp ? resp.status : 0;
+          if (tunnelRetries < 3 && docIdRef.current === askedFor) {
+            tunnelRetries += 1;
+            notify(`🔄 La conexión con la Mac se está reconectando (intento ${tunnelRetries}/3)…`);
+            if (!isLocalMediaRuntimeOrigin()) {
+              const deadOrigin = getMediaBridgeSnapshot().activeOrigin;
+              if (deadOrigin) evictDeadMediaBridgeOrigin(deadOrigin);
+              await refreshLiveMacMediaTunnelUrl({ force: true, allowRelayWake: true }).catch(() => '');
+            }
+            await new Promise((r) => window.setTimeout(r, 4000));
+            if (docIdRef.current !== askedFor) return;
+            continue;
+          }
+          break;
+        }
+        lastWasTunnelError = false;
+        lastStatus = resp.status;
         if (!data.downloading || tries >= 120 || docIdRef.current !== askedFor) break;
         notify(`☁️ ${data.error} Cuando estén todas, se pide el guion a Gemini solo.`);
         await new Promise((r) => window.setTimeout(r, 10000));
       }
       if (docIdRef.current !== askedFor) return;
       if (!ok || !data.prompt) {
-        notify(`⚠️ ${data.error || 'No se pudo preparar el pedido del guion.'}`);
+        if (data.error) {
+          notify(`⚠️ ${data.error}`);
+        } else if (lastWasTunnelError) {
+          notify(
+            `⚠️ Se cortó la conexión con el túnel de la Mac${lastStatus ? ` (HTTP ${lastStatus})` : ''}. Espera unos segundos y vuelve a pulsar «Pedir guion».`
+          );
+        } else {
+          notify('⚠️ No se pudo preparar el pedido del guion.');
+        }
         return;
       }
       setDirty(false);
