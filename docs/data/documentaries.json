@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T04:37:59.452Z",
+    "updatedAt": "2026-12-21T04:42:40.834Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -137,7 +137,7 @@
     "geminiChatUrl": "https://gemini.google.com/app/00267913eb2633c2",
     "geminiChatTitle": "Video 36 Anne Bonny and Mary Read",
     "geminiDeepResearchChatUrl": "https://gemini.google.com/app/e72de2b0f19d0043",
-    "rev": 1797827976443
+    "rev": 1797827976444
   },
   {
     "id": "doc-1796304464154-ixuz",
