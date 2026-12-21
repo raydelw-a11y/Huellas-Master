@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { auditStage6Prompts, detectRedundantPromptScenes } from '../src/utils/shotCatalogue';
+import { parseResearchScreenQuotes } from '../src/utils/docGraphics';
 import {
   detectPromptSceneHasHumanSubjects,
   sanitizeImagePromptForFlowSafety,
@@ -156,5 +157,35 @@ test('smartParsers no longer injects actor clauses on empty dioramas, merchant v
       'a 36-year-old pirate captain standing beside 3 male sailors on a wooden sloop deck'
     ),
     true
+  );
+});
+
+test('parseResearchScreenQuotes collects both primary CITAS PARA PANTALLA and expansion NUEVAS CITAS PARA PANTALLA blocks without duplicates', () => {
+  const research = `
+7. CITAS PARA PANTALLA
+1. «wore men's jackets, and long trousers» — Dorothy Thomas, The Tryals, 1721 [12].
+2. «quick with Child» — Court transcript, 1721 [13].
+
+8. REFERENCIAS
+[12] Example ref.
+
+3. NUEVAS CITAS PARA PANTALLA:
+1. «embraced this trip of privateering round the world» — Woodes Rogers, 1712 [32].
+2. «wore men's jackets, and long trousers» — Dorothy Thomas, The Tryals, 1721 [12].
+3. «Three hundred Pounds, of Current Money of Jamaica» — Indictment, 1721 [46].
+
+4. REFERENCIAS ADICIONALES:
+[32] Example ref.
+`;
+  const quotes = parseResearchScreenQuotes(research);
+  assert.equal(quotes.length, 4);
+  assert.deepEqual(
+    quotes.map((q) => q.quote),
+    [
+      "wore men's jackets, and long trousers",
+      'quick with Child',
+      'embraced this trip of privateering round the world',
+      'Three hundred Pounds, of Current Money of Jamaica',
+    ]
   );
 });

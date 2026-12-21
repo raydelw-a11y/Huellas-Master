@@ -2277,40 +2277,54 @@ export interface ResearchScreenQuote {
 }
 
 /**
- * The "CITAS PARA PANTALLA" list of the Deep Research dossier: one quote per line,
- * «cita» — autor, obra, año [n].
+ * Collects every "CITAS PARA PANTALLA" / "NUEVAS CITAS PARA PANTALLA" (or "SCREEN QUOTES")
+ * block in the Deep Research dossier (including expansion rounds): one quote per line,
+ * «cita» — autor, obra, año [n]. Deduplicates by quoteKey while preserving order.
  */
 export function parseResearchScreenQuotes(research: string): ResearchScreenQuote[] {
   const text = String(research || '').replace(/\r\n/g, '\n');
-  const head = /CITAS\s+PARA\s+PANTALLA/i.exec(text);
-  if (!head) return [];
-  const rest = text.slice(head.index + head[0].length);
-  const lines = rest.split('\n');
+  const headRe =
+    /(?:(?:NUEVAS|ADICIONALES|EXTRA)\s+)?CITAS(?:\s+ADICIONALES)?\s+PARA\s+PANTALLA|(?:NEW\s+|ADDITIONAL\s+)?SCREEN\s+QUOTES/gi;
   const out: ResearchScreenQuote[] = [];
-  let started = false;
-  for (const raw of lines) {
-    const fullLine = raw.replace(/\*\*/g, '').replace(/^\s*[-*•]\s*/, '').trim();
-    if (!fullLine) {
-      continue;
+  const seen = new Set<string>();
+  let head: RegExpExecArray | null;
+  while ((head = headRe.exec(text)) !== null) {
+    const rest = text.slice(head.index + head[0].length);
+    const lines = rest.split('\n');
+    let started = false;
+    for (const raw of lines) {
+      const fullLine = raw.replace(/\*\*/g, '').replace(/^\s*[-*•]\s*/, '').trim();
+      if (!fullLine) {
+        continue;
+      }
+      // «original» — Autor, año [n] || version the narration says (new documentaries)
+      const [line, spokenRaw = ''] = fullLine.split(/\s*\|\|\s*/);
+      // Next sub-section or section: stop this block (outer loop still finds later blocks)
+      if (
+        started &&
+        /^(?:#+\s*)?(?:REFERENCIAS|CIFRAS\s+EN\s+CONFLICTO|\d+\.\s+[A-ZÁÉÍÓÚ]{4,}|[A-ZÁÉÍÓÚÑ ]{8,}:?$)/.test(line)
+      ) {
+        break;
+      }
+      const m = /^(?:\d+[.)]\s*)?[«"“](.+?)[»"”]\s*[—–-]+\s*(.+?)\s*$/.exec(line);
+      if (!m) {
+        if (started && /^(?:#|[A-ZÁÉÍÓÚÑ]{4,})/.test(line) && !/[«"“]/.test(line)) break;
+        continue;
+      }
+      started = true;
+      const quote = m[1].trim();
+      const key = quoteKey(quote);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      const source = m[2].replace(/(?:\s*\[\d+\])+\s*\.?\s*$/, '').replace(/[,.\s]+$/, '').trim();
+      const spoken = spokenRaw
+        .replace(/(?:\s*\[\d+\])+\s*\.?\s*$/, '')
+        .trim()
+        .replace(/^[«"“<]+|[»"”>]+$/g, '')
+        .trim();
+      out.push({ quote, source, ...(spoken && spoken !== quote ? { spoken } : {}) });
+      if (out.length >= 18) return out;
     }
-    // «original» — Autor, año [n] || version the narration says (new documentaries)
-    const [line, spokenRaw = ''] = fullLine.split(/\s*\|\|\s*/);
-    // Next sub-section or section: stop
-    if (started && /^(?:#+\s*)?(?:REFERENCIAS|CIFRAS\s+EN\s+CONFLICTO|\d+\.\s+[A-ZÁÉÍÓÚ]{4,}|[A-ZÁÉÍÓÚÑ ]{8,}:?$)/.test(line)) break;
-    const m = /^(?:\d+[.)]\s*)?[«"“](.+?)[»"”]\s*[—–-]+\s*(.+?)\s*$/.exec(line);
-    if (!m) {
-      if (started && /^(?:#|[A-ZÁÉÍÓÚÑ]{4,})/.test(line) && !/[«"“]/.test(line)) break;
-      continue;
-    }
-    started = true;
-    const source = m[2].replace(/(?:\s*\[\d+\])+\s*\.?\s*$/, '').replace(/[.\s]+$/, '').trim();
-    const spoken = spokenRaw
-      .replace(/(?:\s*\[\d+\])+\s*\.?\s*$/, '')
-      .trim()
-      .replace(/^[«"“<]+|[»"”>]+$/g, '')
-      .trim();
-    out.push({ quote: m[1].trim(), source, ...(spoken && spoken !== m[1].trim() ? { spoken } : {}) });
-    if (out.length >= 12) break;
   }
   return out;
 }
