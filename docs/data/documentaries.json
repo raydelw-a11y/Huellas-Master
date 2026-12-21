@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-21T13:36:19.949Z",
+    "updatedAt": "2026-12-21T13:37:18.732Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":false}",
       "ROUTE_MAP_PLAN": "[]",
       "SCREEN_GRAPHICS_PLAN": "[]",
-      "PROMPTS_RESTORED_AT": "1797860050924"
+      "PROMPTS_RESTORED_AT": "1797860229570"
     },
     "compiledMasterPrompt": "",
     "topic": "The real Anne Bonny and Mary Read—the two women who sailed out of Nassau in 1720 aboard the stolen sloop William with Jack Rackham (\"Calico Jack\"), were captured off Jamaica by pirate hunter Jonathan Barnet, stood trial at Spanish Town in November 1720, and escaped the gallows—examined through a forensic comparison of what the sworn 1720 court transcripts and Governor Woodes Rogers's 1718 royal pardon and 1720 proclamations (against the backdrop of Nassau as a pirate base) actually prove versus what originates solely in Captain Charles Johnson's 1724 book, answering the central question of who these two women truly were once three centuries of literary invention are stripped away. Editorial and visual guidelines: tell the doubtful as doubtful; the 1720 Jamaica trial and Rackham's hanging are narrated, never shown (no wounds or executions on screen); spectacle belongs to storms, sea fights, boardings, and shipwrecks seen at scale; introduce people by trade and place.",
@@ -3716,7 +3716,7 @@
         "timeRange": "08:38 - 08:46",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 66 [B-Roll: STATIC_PAN_RIGHT]: Create an image in 16-9 horizontal aspect ratio structured as a completely still archival documentary B-roll plate showing a historic European diplomatic parlor table holding folded parchment treaties bearing hanging crimson wax seals, tarnished brass candlesticks, and folded silk banners in pale daylight, deep focus, zero live people, zero readable text, with no people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] fix the name to Broll_66_create_an_image_in_16_9",
+        "imagePrompt": "Image 66: Create an image in 16-9 horizontal aspect ratio structured as a completely still archival documentary B-roll plate showing Image 66, Create an image in 16-9 horizontal aspect ratio a historic European diplomatic parlor table holding folded parchment treaties bearing hanging crimson wax seals, tarnished brass candlesticks, and folded silk banners in pale daylight, deep focus, zero live people, zero readable text, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] fix the name to Broll_66_create_an_image_in_16_9",
         "videoPrompt": "",
         "narrationSegment": "emerge from romantic wanderlust. It grew directly out of peace. After the War of the Spanish",
         "pauseNotes": "",
@@ -3755,7 +3755,7 @@
         "videoSavedFileName": "66_Create_an_image_in_16_Broll_4K.mp4",
         "videoSavedAt": 1797860178436,
         "videoDiscardOverriddenAt": 1797860178436,
-        "videoAuditStatus": "idle",
+        "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "brollOrigin": "archive",
@@ -4378,8 +4378,8 @@
           "British piracy broadside 1717 engraving",
           "colonial proclamation manuscript 1717"
         ],
-        "archiveStatus": "pending",
-        "archiveUpdatedAt": 1797860179949
+        "archiveStatus": "error",
+        "archiveUpdatedAt": 1797860226684
       },
       {
         "id": "clip-102-1797829971191-102",
@@ -4868,7 +4868,7 @@
           "Caribbean merchant ship 1718 engraving"
         ],
         "archiveStatus": "pending",
-        "archiveUpdatedAt": 1797860050331
+        "archiveUpdatedAt": 1797860227214
       },
       {
         "id": "clip-130-1797829971193-130",
@@ -9363,7 +9363,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797836341228
+    "rev": 1797836341238
   },
   {
     "id": "doc-1797190220439-beac",
