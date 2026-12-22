@@ -1,6 +1,6 @@
 {
   "docId": "doc-1797190220439-beac",
-  "savedAt": 1797920270220,
+  "savedAt": 1797921038059,
   "selectedClipId": "vc-1797445877403-1",
   "selectedClipAt": 1797445877442,
   "youtubeUrl": "https://youtu.be/FPvbJ3RdC38",
@@ -79,9 +79,8 @@
       "coverDocSec": 368.385,
       "published": true,
       "publishedAt": "2026-12-16T20:25:49.386Z",
-      "publishedChangedAt": 1797920269896,
+      "publishedChangedAt": 1797921036367,
       "publishedNetworks": [
-        "youtube",
         "facebook",
         "instagram",
         "tiktok",
