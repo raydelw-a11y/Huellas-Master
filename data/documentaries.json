@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T20:36:26.302Z",
+    "updatedAt": "2026-12-22T20:40:38.013Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6702,8 +6702,9 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoSavedFileName": "140_Clip_Flow_1080p_along_shadowed_dusk_sandy_4K.mp4",
-        "videoSavedAt": 1797969865576,
-        "videoDiscardOverriddenAt": 1797969865576
+        "videoSavedAt": 1797971874449,
+        "videoDiscardOverriddenAt": 1797971874449,
+        "videoAuditStatus": "idle"
       },
       {
         "id": "clip-141-1797829971194-141",
@@ -6744,10 +6745,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "142_Clip_Flow_1080p_along_bright_1719_Bahamian_4K.mp4",
-        "videoSavedAt": 1797970040547,
-        "videoDiscardOverriddenAt": 1797970040547,
+        "videoSavedAt": 1797971952058,
+        "videoDiscardOverriddenAt": 1797971952058,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "videoAuditStatus": "idle"
       },
       {
         "id": "clip-143-1797829971194-143",
@@ -6788,8 +6790,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "144_Clip_Flow_1080p_formidable_1720_Spanish_naval_4K.mp4",
-        "videoSavedAt": 1797970212389,
-        "videoDiscardOverriddenAt": 1797970212389
+        "videoSavedAt": 1797972038013,
+        "videoDiscardOverriddenAt": 1797972038013,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-145-1797829971195-145",
@@ -11579,7 +11584,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797970681209
+    "rev": 1797970681212
   },
   {
     "id": "doc-1795222673241-r5vg",
