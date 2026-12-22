@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T20:10:12.390Z",
+    "updatedAt": "2026-12-22T20:11:34.858Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6800,12 +6800,15 @@
         "videoPrompt": "Clip 145: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, high angle, slow dolly-out reveal rising carefully back across turbulent harbor water as a 36-gun wooden warship fires billowing white broadsides across choppy turquoise swells toward distant coral-limestone fort walls veiled in smoke. Solid non-deforming ship hull and fort masonry, steady stormy light, realistic smoke drift, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of echoing naval cannon broadside, crackling splash on waves, howling harbor wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_145_generate_a_video_in_16_9",
         "narrationSegment": "warship—striking New Providence. Popular online encyclopedias list exact dates of February",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "145_Clip_Flow_1080p_dramatic_1720_naval_heavy_4K.mp4",
+        "videoSavedAt": 1797970294858,
+        "videoDiscardOverriddenAt": 1797970294858
       },
       {
         "id": "clip-146-1797829971195-146",
@@ -11575,7 +11578,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797960972924
+    "rev": 1797960972925
   },
   {
     "id": "doc-1795222673241-r5vg",
