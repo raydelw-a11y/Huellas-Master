@@ -28590,6 +28590,13 @@ app.post('/api/flow/repair-choppy-zoom', async (req, res) => {
         error: 'No se encontró el archivo .MP4 local del clip para suavizar su zoom.',
       });
     }
+    // The repaired video is written over the file: only a video inside the documentaries' folders (server/docFolderWrites.ts)
+    sourceMp4 = path.resolve(sourceMp4);
+    const zoomWhy = !/\.mp4$/i.test(sourceMp4) ? 'no es un .mp4' : docFolderWrites.why(path.dirname(sourceMp4));
+    if (zoomWhy) {
+      refuseFolderWrite(res, 'repair-choppy-zoom', zoomWhy, { folderPath: path.dirname(sourceMp4), fileName: path.basename(sourceMp4) });
+      return;
+    }
 
     const ffmpegBin = getFfmpegPath();
     if (!ffmpegBin) {
