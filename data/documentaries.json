@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T21:32:50.865Z",
+    "updatedAt": "2026-12-22T21:38:07.994Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -7018,10 +7018,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "154_Clip_Flow_1080p_inside_lantern_lit_1718_4K.mp4",
-        "videoSavedAt": 1797974786324,
-        "videoDiscardOverriddenAt": 1797974786324,
+        "videoSavedAt": 1797975341220,
+        "videoDiscardOverriddenAt": 1797975341220,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "videoAuditStatus": "idle"
       },
       {
         "id": "clip-155-1797829971195-155",
@@ -7062,10 +7063,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "156_Clip_Flow_1080p_quiet_dusk_sandy_lane_4K.mp4",
-        "videoSavedAt": 1797974932699,
-        "videoDiscardOverriddenAt": 1797974932699,
+        "videoSavedAt": 1797975413235,
+        "videoDiscardOverriddenAt": 1797975413235,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "videoAuditStatus": "idle"
       },
       {
         "id": "clip-157-1797829971196-157",
@@ -7084,10 +7086,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "157_Clip_Flow_1080p_candlelit_oak_desk_displaying_4K.mp4",
-        "videoSavedAt": 1797975017031,
+        "videoSavedAt": 1797975487994,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoDiscardOverriddenAt": 1797975013591
+        "videoDiscardOverriddenAt": 1797975487994,
+        "videoAuditStatus": "idle"
       },
       {
         "id": "clip-158-1797829971196-158",
@@ -11660,7 +11663,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797970681245
+    "rev": 1797970681248
   },
   {
     "id": "doc-1795222673241-r5vg",
