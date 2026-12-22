@@ -81,10 +81,11 @@ export function tunnelSpawnBackoffMs(failStreak: number, rateLimited = false): n
 /**
  * cloudflared's own words when Cloudflare refuses a new quick tunnel for too many requests. Version 2026.11 writes
  * «quick tunnel provisioning failed with status 429»; older ones «…status_code="429 Too Many Requests"» or, when
- * they tried to read Cloudflare's «error code: 1015» page as JSON, «failed to unmarshal quick Tunnel».
+ * they tried to read Cloudflare's «error code: 1015» page as JSON, «failed to unmarshal quick Tunnel: invalid
+ * character 'e'…» (the «e» of «error code»; an HTML error page gives «invalid character '<'» and is not the limit).
  */
 export function cloudflaredSaysRateLimited(text: string): boolean {
-  return /failed with status 429|status_code="?429|too many requests|error code:? *1015|failed to unmarshal quick tunnel/i.test(
+  return /failed with status 429|status_code="?429|too many requests|error code:? *1015|failed to unmarshal quick tunnel[^\n]*invalid character 'e'/i.test(
     String(text || '')
   );
 }

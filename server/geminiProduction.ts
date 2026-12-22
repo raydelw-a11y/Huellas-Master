@@ -166,7 +166,8 @@ export interface GeminiProdDeps {
   /**
    * 12/22/2026: one documentary for READING ONLY, without copying anything (the store's own frozen object: writing
    * to it throws). The status the panel asks for every 4 seconds read the 25 documentaries (a parse of 13 MB) to look
-   * at one. Without it the full read is used, as before.
+   * at one. The same documentaries as the full read: one that is deleted or cannot be read is null. Without it the
+   * full read is used, as before.
    */
   peekDocumentary?: (docId: string) => any | null;
   /** No production is running any more (the last job just stopped, ended or failed). */
@@ -2570,7 +2571,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     const rawEngine = String(req.body?.engine || '').toUpperCase();
     const engine: GeminiProdEngine =
       rawEngine === 'FLOW_AUTO' ? 'FLOW_AUTO' : rawEngine === 'GEMINI' ? 'GEMINI' : rawEngine === 'VIDS' ? 'VIDS' : 'FLOW';
-    if (!docId || !peekDoc(docId)) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
+    if (!docId || !findDoc(docId)) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
     const job = loadJob(docId);
     if (job.running && engine === 'FLOW') return res.status(409).json({ ok: false, error: 'Para primero el trabajo en marcha.' });
     job.engine = engine;

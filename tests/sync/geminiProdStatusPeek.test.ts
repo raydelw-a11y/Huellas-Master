@@ -16,6 +16,28 @@ function deepFreeze<T>(o: T): T {
   return o;
 }
 
+/** The same object behind a watcher that writes down every attempt to change it, at any depth. */
+function watchWrites<T extends object>(o: T, writes: string[], at = 'doc'): T {
+  return new Proxy(o, {
+    get(t, k, r) {
+      const v = Reflect.get(t, k, r);
+      return v && typeof v === 'object' ? watchWrites(v as any, writes, `${at}.${String(k)}`) : v;
+    },
+    set(t, k, v, r) {
+      writes.push(`set ${at}.${String(k)}`);
+      return Reflect.set(t, k, v, r);
+    },
+    deleteProperty(t, k) {
+      writes.push(`delete ${at}.${String(k)}`);
+      return Reflect.deleteProperty(t, k);
+    },
+    defineProperty(t, k, d) {
+      writes.push(`define ${at}.${String(k)}`);
+      return Reflect.defineProperty(t, k, d);
+    },
+  });
+}
+
 function fakeApp() {
   const routes = new Map<string, (req: any, res: any) => any>();
   const add = (m: string) => (p: string, ...h: any[]) => routes.set(`${m} ${p}`, h[h.length - 1]);
@@ -70,7 +92,8 @@ test('gprodStatus.readsItsDocumentaryWithoutCopyingOrChangingIt', async () => {
   let peeks = 0;
   const depsBase = {
     port: 0,
-    resolveDocFolder: () => folder,
+    // like the server's: the folder comes out of the documentary's own fields
+    resolveDocFolder: (d: any) => String(d?.downloadFolderPath || ''),
     enqueueGeminiOrder: () => {},
     dropGeminiOrder: () => {},
     extensionSeenAgoMs: () => null,
@@ -98,8 +121,26 @@ test('gprodStatus.readsItsDocumentaryWithoutCopyingOrChangingIt', async () => {
     readDocumentaries: () => [JSON.parse(JSON.stringify(doc))],
   } as any);
 
+  // and with a documentary that writes down every attempt to change it (this one would not throw: it would tell)
+  const writes: string[] = [];
+  const watched = watchWrites(JSON.parse(JSON.stringify(doc)), writes);
+  const appWatched = fakeApp();
+  registerGeminiProductionRoutes(appWatched, {
+    ...depsBase,
+    dataDir: path.join(root, 'store-w'),
+    readDocumentaries: () => {
+      fullReads++;
+      return [JSON.parse(JSON.stringify(doc))];
+    },
+    peekDocumentary: (id: string) => (id === doc.id ? watched : null),
+  } as any);
+
   const a = await call(appPeek.routes.get('GET /api/gemini-prod/status')!, { query: { docId: 'doc-prueba' } });
   const b = await call(appFull.routes.get('GET /api/gemini-prod/status')!, { query: { docId: 'doc-prueba' } });
+  const c = await call(appWatched.routes.get('GET /api/gemini-prod/status')!, { query: { docId: 'doc-prueba' } });
+  assert.deepEqual(c.body, b.body);
+  assert.deepEqual(writes, [], 'the status never tries to change the documentary it was lent');
+  assert.equal(folder, a.body.folderFound ? folder : '', 'the folder was found through the documentary');
   assert.equal(a.status, 200);
   assert.equal(a.body.ok, true);
   assert.deepEqual(a.body, b.body, 'the same answer as with the full read');
@@ -109,11 +150,10 @@ test('gprodStatus.readsItsDocumentaryWithoutCopyingOrChangingIt', async () => {
   assert.equal(a.body.clips[2].archive, true);
   assert.equal(a.body.refs.length, 1);
   assert.equal(a.body.folderFound, true);
-  // not one full read for a status, and the documentary untouched (its clips still in its own order)
+  // not one full read for a status (the frozen documentary would have thrown on a write: the answer above is whole)
   assert.equal(fullReads, 0, 'the 25 documentaries are not parsed to look at one');
   assert.ok(peeks >= 1);
   assert.equal(JSON.stringify(frozen), before);
-  assert.deepEqual(frozen.clips.map((c: any) => c.clipNumber), [3, 1, 2, 0]);
   // a documentary that does not exist: the same answer either way, and still no full read
   const none = await call(appPeek.routes.get('GET /api/gemini-prod/status')!, { query: { docId: 'doc-otro' } });
   assert.equal(none.body.ok, true);
@@ -172,12 +212,54 @@ test('gprodIdle.theProductionSaysWhenItStops', async () => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
+test('gprodIdle.aJobThatFinishesReadsItsFolderThroughTheLentDocumentary', async () => {
+  // nothing left to make: the job ends well, and its last look at the folder uses the documentary lent for reading
+  const { root, folder } = setUp();
+  const doc = { id: 'doc-prueba', title: 'Video Prueba', topic: 'prueba', downloadFolderPath: folder, clips: [], references: [] };
+  const writes: string[] = [];
+  const watched = watchWrites(JSON.parse(JSON.stringify(doc)), writes);
+  let idle = 0;
+  let peeks = 0;
+  const app = fakeApp();
+  const mod: any = registerGeminiProductionRoutes(app, {
+    dataDir: path.join(root, 'store-d'),
+    port: 0,
+    readDocumentaries: () => [JSON.parse(JSON.stringify(doc))],
+    peekDocumentary: (id: string) => {
+      peeks++;
+      return id === doc.id ? watched : null;
+    },
+    resolveDocFolder: (d: any) => String(d?.downloadFolderPath || ''),
+    enqueueGeminiOrder: () => {},
+    dropGeminiOrder: () => {},
+    extensionSeenAgoMs: () => 1000,
+    ffmpegPath: () => 'ffmpeg',
+    onProductionIdle: () => {
+      idle++;
+    },
+  } as any);
+  await call(app.routes.get('POST /api/gemini-prod/engine')!, { body: { docId: 'doc-prueba', engine: 'GEMINI' } });
+  const res: any = { status: () => res, json: () => res };
+  app.routes.get('POST /api/gemini-prod/start')!({ body: { docId: 'doc-prueba', scope: 'clips', review: false } }, res);
+  for (let i = 0; i < 200 && idle === 0; i++) await new Promise((r) => setTimeout(r, 25));
+  const after = await call(app.routes.get('GET /api/gemini-prod/status')!, { query: { docId: 'doc-prueba' } });
+  assert.equal(after.body.phase, 'done', after.body.lastError || after.body.step);
+  assert.equal(idle, 1);
+  assert.equal(mod.anyRunning(), false);
+  assert.ok(peeks >= 2, 'the end of the job and the status both read the lent documentary');
+  assert.deepEqual(writes, []);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
 test('gprodStatus.theServerGivesItsOwnReadOnlyCopy', () => {
   const src = fs.readFileSync(path.join(path.resolve(process.cwd()), 'server.ts'), 'utf8');
-  assert.match(src, /peekDocumentary: \(docId: string\) => liveDocs\.peekAll\(\)\.find\(\(d: any\) => d && d\.id === docId\) \|\| null,/);
+  // one documentary by its id, frozen, no copy; a deleted one or one that cannot be read is null, as in the full read
+  assert.match(src, /peekDocumentary: \(docId: string\) => liveDocs\.getDoc\(docId\)\?\.doc \?\? null,/);
   const mod = fs.readFileSync(path.join(path.resolve(process.cwd()), 'server/geminiProduction.ts'), 'utf8');
-  // the status and the two "does it exist" checks read without copying; the job itself still gets its own copy
+  // the status and the job's last look at its folder read without copying; everything else still gets its own copy
   assert.match(mod, /const summary = \(job: ProdJob\) => \{\s*const doc = peekDoc\(job\.docId\);/);
+  assert.equal(mod.split('peekDoc(').length - 1, 2, 'two readers of the lent documentary, no more');
+  assert.match(mod, /if \(!docId \|\| !findDoc\(docId\)\) return res\.status\(404\)/);
   assert.match(mod, /async function runJob\([\s\S]{0,220}const doc = findDoc\(job\.docId\);/);
   assert.match(mod, /if \(!anyRunning\(\)\) deps\.onProductionIdle\?\.\(\);/);
 });

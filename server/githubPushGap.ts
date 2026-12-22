@@ -11,19 +11,22 @@
  * pushes keep their usual pace (a copy that falls further behind would make its saves staler).
  *
  * What does not change: a push asked for "now" (a stage result, the button) never waits for a gap; a retry after a
- * failed push keeps the wait it had before this change; and a push held back goes out at its usual time as soon as the
- * reason ends (the production stops, the tunnel drops, the switch is changed).
+ * failed push keeps its wait; once a push has not reached GitHub every push goes at its usual time until one gets
+ * through (server/githubPushScheduler.ts); and a push held back goes out at its usual time as soon as the reason ends
+ * (the production stops, the tunnel drops, the switch is changed).
  *
  * `sync.pushGapProductionSec` in data/config.json changes the wait without a restart (60 = as before this change).
- * Never over 10 minutes: a push pending for 15 raises the «github-push-failing» alert.
+ * It can only shorten it: 5 minutes is the most. The «github-push-failing» alert looks at how long a push has been
+ * pending (15 min): with 5 minutes of them spent waiting on purpose, a GitHub that stops answering is reported after
+ * some 10 minutes of failures instead of 15.
  */
 export const GITHUB_PUSH_GAP_PRODUCTION_DEFAULT_SEC = 300;
 export const GITHUB_PUSH_GAP_PRODUCTION_MIN_SEC = 60;
-export const GITHUB_PUSH_GAP_PRODUCTION_MAX_SEC = 600;
+export const GITHUB_PUSH_GAP_PRODUCTION_MAX_SEC = 300;
 /** Several saves in a row go up as one push. */
 export const GITHUB_PUSH_GATHER_MS = 2500;
 
-/** The configured wait in seconds: the default when it is not set or is not a number, never outside 1 – 10 min. */
+/** The configured wait in seconds: the default when it is not set or is not a number, never outside 1 – 5 min. */
 export function productionPushGapSec(flag: unknown): number {
   const n = typeof flag === 'number' && Number.isFinite(flag) ? Math.round(flag) : GITHUB_PUSH_GAP_PRODUCTION_DEFAULT_SEC;
   return Math.max(GITHUB_PUSH_GAP_PRODUCTION_MIN_SEC, Math.min(GITHUB_PUSH_GAP_PRODUCTION_MAX_SEC, n));
@@ -73,13 +76,15 @@ export function planGitHubPush(
     retryInMs?: number;
     /** the usual gap between two automatic pushes */
     baseGapMs: number;
+    /** the last push that finished did not reach GitHub: no production gap until one does */
+    afterFailure?: boolean;
   }
 ): GitHubPushPlan {
   const minWait = o.now && o.result ? 0 : GITHUB_PUSH_GATHER_MS;
   const isRetry = o.retryInMs !== undefined;
   const usualGapWait = o.now ? 0 : o.lastAutoPushAtMs + o.baseGapMs - o.nowMs;
   const usualWaitMs = Math.max(minWait, o.retryInMs ?? 0, usualGapWait);
-  if (o.now || isRetry) return { waitMs: usualWaitMs, heldForProduction: false };
+  if (o.now || isRetry || o.afterFailure) return { waitMs: usualWaitMs, heldForProduction: false };
   const gapMs = githubAutoPushGapMs({ ...o, baseMs: o.baseGapMs });
   const waitMs = Math.max(minWait, o.lastAutoPushAtMs + gapMs - o.nowMs);
   return { waitMs, heldForProduction: waitMs > usualWaitMs };

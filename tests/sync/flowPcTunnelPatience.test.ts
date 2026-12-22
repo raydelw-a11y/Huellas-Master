@@ -116,6 +116,9 @@ test('tunnelPatience.cloudflaredSayingItWasTheLimit', () => {
   // another refusal is not the request limit: it keeps the step-by-step wait
   assert.equal(cloudflaredSaysRateLimited('ERR quick tunnel provisioning failed with status 500'), false);
   assert.equal(cloudflaredSaysRateLimited('failed to request quick Tunnel: dial tcp: lookup api.trycloudflare.com: no such host'), false);
+  // an HTML error page read as JSON (a 5xx of Cloudflare) is not the request limit either
+  assert.equal(cloudflaredSaysRateLimited('failed to unmarshal quick Tunnel: invalid character \'<\' looking for beginning of value'), false);
+  assert.equal(cloudflaredSaysRateLimited('failed to unmarshal quick Tunnel: unexpected end of JSON input'), false);
   assert.equal(cloudflaredSaysRateLimited('failed: Too Many Requests'), true);
   // ordinary lines are not it: a start line, a tunnel address, a port or a time with those digits
   assert.equal(cloudflaredSaysRateLimited('INF Starting metrics server on 127.0.0.1:20241/metrics'), false);

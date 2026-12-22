@@ -608,6 +608,8 @@ export function createFlowPcManager(deps: FlowPcManagerDeps, serverPort: number)
   // tunnels in a row were given up without that, where cloudflared answers about itself, and the tunnel whose
   // address waits to be published until its name exists
   let activeTunnelResolved = false;
+  /** the last health check of the current tunnel failed (its name or its ping): not counted as reachable meanwhile */
+  let activeTunnelFailing = false;
   let unresolvedTunnelStreak = 0;
   let cloudflaredMetricsAddr = '';
   let heldEnvelopeUrl = '';
@@ -989,6 +991,7 @@ export function createFlowPcManager(deps: FlowPcManagerDeps, serverPort: number)
           activeTunnelUrl = m[0];
           activeTunnelSinceMs = Date.now();
           activeTunnelResolved = false;
+          activeTunnelFailing = false;
           gaveAddress = true;
           tunnelSpawnFailStreak = 0;
           tunnelSpawnNotBeforeMs = 0;
@@ -1878,6 +1881,7 @@ export function createFlowPcManager(deps: FlowPcManagerDeps, serverPort: number)
         isCheckingTunnelHealth = true;
         try {
           const st = await checkActiveTunnelHealthy();
+          activeTunnelFailing = !st.healthy;
           if (st.healthy) {
             consecutiveHttpFailures = 0;
             consecutiveDnsFailures = 0;
@@ -2457,7 +2461,10 @@ export function createFlowPcManager(deps: FlowPcManagerDeps, serverPort: number)
     registerRoutes,
     attachServer,
     ensureHealthyMediaTunnel,
-    /** A tunnel is up and its public name has been seen to exist (DNS found it, or a request through it came back). */
-    tunnelUsable: () => Boolean(activeTunnelUrl) && activeTunnelResolved,
+    /**
+     * A tunnel is up, its public name has been seen to exist (DNS found it, or a request through it came back) and
+     * its last health check (every 45 s) did not fail.
+     */
+    tunnelUsable: () => Boolean(activeTunnelUrl) && activeTunnelResolved && !activeTunnelFailing,
   };
 }

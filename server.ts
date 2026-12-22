@@ -248,7 +248,8 @@ import {
   langMontageKey,
 } from './server/langVersions';
 import { registerGeminiProductionRoutes } from './server/geminiProduction';
-import { heldPushGoesSooner, planGitHubPush, type ProductionPushState } from './server/githubPushGap';
+import type { ProductionPushState } from './server/githubPushGap';
+import { GitHubPushScheduler } from './server/githubPushScheduler';
 import { compareAudioAtPoints } from './server/audioMatch';
 import {
   readSpanishTrack,
@@ -1800,15 +1801,11 @@ function withStaleEchoWarning(body: any): any {
   return warning && body && typeof body === 'object' ? { ...body, _warning: warning } : body;
 }
 
-let githubPushTimer: NodeJS.Timeout | null = null;
-/** P4 §5: when the scheduled data push fires (0 = none), so missing voice rides with it */
-let githubPushDueAt = 0;
 // Automatic pushes are spaced out: every commit starts a GitHub Pages deployment, and deployments that
 // arrive one on top of another cancel each other, so a new version of the page took minutes to go live.
 // The first change after a quiet minute still goes up 2.5 s later; changes made right after it go together.
 // (Test mode: HUELLAS_TEST_PUSH_GAP_MS may replace the gap, §18.)
 const GITHUB_AUTO_PUSH_MIN_GAP_MS = testModeNumber(process.env, 'HUELLAS_TEST_PUSH_GAP_MS') ?? 60000;
-let githubLastAutoPushAt = 0;
 // 12/22/2026 (server/githubPushGap.ts): while a production runs and the Mac's tunnel can be reached, the automatic
 // pushes are spaced out. The two probes are set where the production module and the tunnel manager are created (far
 // below); until then the answer is "no", which is the pace the server always had.
@@ -1823,29 +1820,6 @@ function productionPushState(): ProductionPushState {
   } catch {}
   return { productionRunning, tunnelUsable, productionGapSec: liveDocs.pushGapProductionSec() };
 }
-/** the scheduled push waits only because of the production gap (and what it was asked with) */
-let githubPushHeld: { opts?: { now?: boolean; result?: boolean } } | null = null;
-// A held push goes out at its usual time as soon as the reason ends. The production says when it stops; the tunnel
-// dropping or the switch changing say nothing, so a held push is looked at every 15 s (nothing held: nothing done).
-function replanHeldGitHubPush() {
-  const held = githubPushHeld;
-  if (!held || githubPushDueAt <= 0) return;
-  const nowMs = Date.now();
-  const replan = planGitHubPush({
-    nowMs,
-    lastAutoPushAtMs: githubLastAutoPushAt,
-    now: false,
-    result: Boolean(held.opts?.result),
-    baseGapMs: GITHUB_AUTO_PUSH_MIN_GAP_MS,
-    ...productionPushState(),
-  });
-  if (heldPushGoesSooner({ nowMs, dueAtMs: githubPushDueAt, replan })) scheduleGitHubPush(undefined, held.opts);
-}
-setInterval(() => {
-  try {
-    replanHeldGitHubPush();
-  } catch {}
-}, 15000).unref();
 const GITHUB_PUSH_PENDING_FILE = path.join(HUELLAS_STORE_ROOT, 'doc-store', 'github-push-pending.json');
 let githubPushPendingAtBoot = (() => {
   try {
@@ -1875,80 +1849,30 @@ function clearGitHubPushPending() {
 // HUELLAS_TEST_PUSH_RETRY_MS may replace the 30 s, the cap staying 30 times it, §18.)
 const GITHUB_PUSH_RETRY_BASE_MS = testModeNumber(process.env, 'HUELLAS_TEST_PUSH_RETRY_MS') ?? 30000;
 const GITHUB_PUSH_RETRY_MAX_MS = GITHUB_PUSH_RETRY_BASE_MS * 30;
-/** the wait before the next retry of the current episode (0: no push failed since the last success) */
-let githubPushRetryMs = 0;
-/** bumped by every scheduled push: an attempt whose push is no longer the newest one neither retries nor un-marks */
-let githubPushGeneration = 0;
-function scheduleGitHubPush(retry?: { inMs: number; announce: boolean }, opts?: { now?: boolean; result?: boolean }) {
+// The scheduler itself (timer, retries, pending marker) lives in server/githubPushScheduler.ts, where it is tested.
+const githubPushScheduler = new GitHubPushScheduler({
   // §12: a server without the GitHub sync (sync.githubPush; a worktree by default, test mode without the fake GitHub)
   // neither pushes nor leaves a pending marker
-  if (!liveDocs.githubPushEnabled()) return;
-  if (githubPushTimer) clearTimeout(githubPushTimer);
-  markGitHubPushPending();
-  const generation = ++githubPushGeneration;
-  const isRetry = retry !== undefined;
-  const plan = planGitHubPush({
-    nowMs: Date.now(),
-    lastAutoPushAtMs: githubLastAutoPushAt,
-    now: Boolean(opts?.now),
-    result: Boolean(opts?.result),
-    retryInMs: retry?.inMs,
-    baseGapMs: GITHUB_AUTO_PUSH_MIN_GAP_MS,
-    ...productionPushState(),
-  });
-  const waitMs = plan.waitMs;
-  githubPushHeld = plan.heldForProduction ? { opts } : null;
-  githubPushDueAt = Date.now() + waitMs;
-  if (retry?.announce) {
-    // once per episode (the later retries are silent; GitHubHealth logs the error once per kind and the recovery)
-    const span = (ms: number) => (ms >= 60000 ? `${Math.round(ms / 60000)} min` : `${Math.round(ms / 1000)} s`);
-    console.log(
-      `[CloudSync] la subida a GitHub se reintenta sola en ${span(waitMs)} (luego cada vez más espaciada, hasta ${span(GITHUB_PUSH_RETRY_MAX_MS)})`
-    );
-  }
-  githubPushTimer = setTimeout(() => {
-    githubPushDueAt = 0;
-    githubPushHeld = null;
-    githubLastAutoPushAt = Date.now();
-    syncDocumentariesWithGitHubServer(false, opts?.result ? { result: true } : undefined)
-      .then(
-        (r) => ({ synced: Boolean(r?.synced), error: r?.error, hold: Boolean(r?.hold), deferred: Boolean(r?.deferred) }),
-        (e) => {
-          console.warn('[CloudSync] Auto push warning:', e?.message || e);
-          return { synced: false, error: String(e?.message || e), hold: false, deferred: false };
-        }
-      )
-      .then((r) => {
-        if (r.deferred) {
-          if (generation === githubPushGeneration) {
-            scheduleGitHubPush({ inMs: 10000, announce: false }, { now: true, result: opts?.result });
-          }
-          return;
-        }
-        // J20: failed pushes are counted (github-push-failing after 3 in a row or a marker older than 15 min); a retry
-        // is not one more push in a row (a minute without network must not alert), only the marker's age counts for it
-        try {
-          liveDocs.noteGitHubPushResult({ synced: r.synced, error: r.error }, { retry: isRetry });
-        } catch (e: any) {
-          console.warn('[CloudSync] Auto push warning:', e?.message || e);
-        }
-        if (r.synced) {
-          githubPushRetryMs = 0;
-          clearGitHubPushPending();
-          // a push scheduled while this one ran (a save meanwhile) still has to go up, also after a restart
-          if (generation !== githubPushGeneration) markGitHubPushPending();
-          return;
-        }
-        // a deliberate hold waits for its own trigger; a newer push scheduled meanwhile (a save, the unpause, a pull)
-        // runs instead and retries on its own
-        if (r.hold || generation !== githubPushGeneration) return;
-        const firstRetry = githubPushRetryMs === 0;
-        githubPushRetryMs = firstRetry ? GITHUB_PUSH_RETRY_BASE_MS : Math.min(githubPushRetryMs * 2, GITHUB_PUSH_RETRY_MAX_MS);
-        scheduleGitHubPush({ inMs: githubPushRetryMs, announce: firstRetry });
-      })
-      .catch((e) => console.warn('[CloudSync] Auto push warning:', e?.message || e));
-  }, waitMs);
+  enabled: () => liveDocs.githubPushEnabled(),
+  markPending: () => markGitHubPushPending(),
+  clearPending: () => clearGitHubPushPending(),
+  push: (o) => syncDocumentariesWithGitHubServer(false, o.result ? { result: true } : undefined),
+  noteResult: (r, o) => liveDocs.noteGitHubPushResult(r, o),
+  state: () => productionPushState(),
+  baseGapMs: GITHUB_AUTO_PUSH_MIN_GAP_MS,
+  retryBaseMs: GITHUB_PUSH_RETRY_BASE_MS,
+  retryMaxMs: GITHUB_PUSH_RETRY_MAX_MS,
+});
+function scheduleGitHubPush(retry?: { inMs: number; announce: boolean }, opts?: { now?: boolean; result?: boolean }) {
+  githubPushScheduler.schedule(retry, opts);
 }
+// A push held back by a production goes out at its usual time as soon as the reason ends. The production says when
+// it stops; the tunnel dropping or the switch changing say nothing, so a held push is looked at every 15 s.
+setInterval(() => {
+  try {
+    githubPushScheduler.replanHeld();
+  } catch {}
+}, 15000).unref();
 
 /** J20: the HTTP status of the last Contents-API read (undefined: no answer), for the github-unreadable alert. */
 let lastGitHubShaReadStatus: number | undefined;
@@ -3325,7 +3249,7 @@ const docGitHub = createDocGitHub({
     githubPushPendingAtBoot = false;
     return v;
   },
-  dataPushDueWithin: (ms) => githubPushDueAt > 0 && githubPushDueAt - Date.now() <= ms,
+  dataPushDueWithin: (ms) => githubPushScheduler.dueAt() > 0 && githubPushScheduler.dueAt() - Date.now() <= ms,
   storeDir: GITHUB_DOC_STORE_DIR,
   mode: () => githubEffectiveMode(),
   pushEnabled: () => liveDocs.githubPushEnabled(),
@@ -43830,9 +43754,10 @@ const geminiProdHandlers = registerGeminiProductionRoutes(app, {
   dataDir: HUELLAS_STORE_ROOT,
   port: PORT,
   readDocumentaries: () => readDocumentaries(),
-  // read only, no copy (the status the panel asks for every 4 s): never the 25 documentaries parsed to look at one
-  peekDocumentary: (docId: string) => liveDocs.peekAll().find((d: any) => d && d.id === docId) || null,
-  onProductionIdle: () => replanHeldGitHubPush(),
+  // read only, no copy (the status the panel asks for every 4 s): never the 25 documentaries parsed to look at one.
+  // The same documentaries readDocumentaries() gives: a deleted one, or one that cannot be read, is null.
+  peekDocumentary: (docId: string) => liveDocs.getDoc(docId)?.doc ?? null,
+  onProductionIdle: () => githubPushScheduler.replanHeld(),
   resolveDocFolder: (doc: any) =>
     resolveLocalDocumentaryFolder(
       doc?.downloadFolderPath || '',

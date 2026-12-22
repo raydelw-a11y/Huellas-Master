@@ -80,8 +80,10 @@ function flagsFrom(cfg: any): SyncFlags {
   if (gm === 'legacy' || gm === 'shadow' || gm === 'canonical') out.githubMode = gm;
   const co = sync?.clientOps;
   if (co === 'off' || co === 'shadow') out.clientOps = co;
-  const pg = sync?.pushGapProductionSec;
-  if (typeof pg === 'number' && Number.isFinite(pg)) out.pushGapProductionSec = pg;
+  // a number, or a number written as text ("60"): anything else is "not set"
+  const pgRaw = sync?.pushGapProductionSec;
+  const pg = typeof pgRaw === 'number' ? pgRaw : typeof pgRaw === 'string' && /^\s*\d+(\.\d+)?\s*$/.test(pgRaw) ? Number(pgRaw) : NaN;
+  if (Number.isFinite(pg)) out.pushGapProductionSec = pg;
   for (const name of ECHO_FLAG_NAMES) {
     const v = sync?.[name];
     if (v === 'off' || v === 'log' || v === 'enforce') out[name] = v;
