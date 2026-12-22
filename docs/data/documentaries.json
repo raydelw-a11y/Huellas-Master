@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T16:59:53.462Z",
+    "updatedAt": "2026-12-22T17:01:09.264Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5619,12 +5619,15 @@
         "videoPrompt": "Clip 103: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, low angle, slow pan drifting past oak wainscoting toward the 40-year-old English colonial governor and former privateer in dark brass-buttoned wool coat and linen cravat standing firmly beside sunlit London sash windows facing the faint harbor masts outside. Rigid room paneling, fixed count of 1 man, steady cool daylight, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint floorboard creak, distant harbor gulls beyond glass, quiet wool rustle. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_103_generate_a_video_in_16_9",
         "narrationSegment": "London chose Bristol former privateer captain Woodes Rogers—son of Woodes Rogers the second, a",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "103_Clip_Flow_1080p_adult_historical_figure_40_4K.mp4",
+        "videoSavedAt": 1797958869263,
+        "videoDiscardOverriddenAt": 1797958869263
       },
       {
         "id": "clip-104-1797829971191-104",
@@ -11176,7 +11179,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797955685522
+    "rev": 1797955685523
   },
   {
     "id": "doc-1795222673241-r5vg",
