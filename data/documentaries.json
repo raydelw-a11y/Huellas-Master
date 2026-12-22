@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T22:08:18.247Z",
+    "updatedAt": "2026-12-22T22:10:56.415Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -7404,12 +7404,15 @@
         "videoPrompt": "Clip 167: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, high angle, crane up smoothly above bright turquoise swells revealing a cramped single-masted 12-ton colonial sloop carving a modest white wake under puffy trade clouds. Rigid hull proportions, steady midday sun, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of brisk ocean breeze, gentle bow wake, distant gulls. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_167_generate_a_video_in_16_9",
         "narrationSegment": "warship described in 1724. Bahamian records specify a cramped single-masted sloop of",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "167_Clip_Flow_1080p_modest_1720_12_ton_4K.mp4",
+        "videoSavedAt": 1797977371390,
+        "videoDiscardOverriddenAt": 1797977371390
       },
       {
         "id": "clip-168-1797829971197-168",
@@ -7421,12 +7424,15 @@
         "videoPrompt": "Clip 168: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, low angle, lateral tracking shot sliding evenly along the sunlit deck of a modest 12-ton sloop past small lashed iron carriage guns and brass swivel guns over rolling turquoise sea. Rigid deck perspective, gravity-locked cannons, steady sunlight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of creaking timber planks, slapping side swells, rigging hum. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_168_generate_a_video_in_16_9",
         "narrationSegment": "about 12 tons burthen—roughly 30 to 38 feet long—mounting four small carriage guns and two",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "168_Clip_Flow_1080p_along_sunlit_open_oak_4K.mp4",
+        "videoSavedAt": 1797977456415,
+        "videoDiscardOverriddenAt": 1797977456415
       },
       {
         "id": "clip-169-1797829971197-169",
@@ -11752,7 +11758,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797976271406
+    "rev": 1797976271408
   },
   {
     "id": "doc-1795222673241-r5vg",
