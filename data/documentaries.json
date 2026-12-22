@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T21:08:29.923Z",
+    "updatedAt": "2026-12-22T21:20:26.633Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6937,14 +6937,17 @@
         "videoPrompt": "",
         "narrationSegment": "Awarded a pension retroactive to 1721, Rogers returned for a second term in 1728, dissolved",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom Out) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
-        "brollCameraMotion": "zoom_out"
+        "brollCameraMotion": "zoom_out",
+        "videoSavedFileName": "151_Broll_Flow_structured_as_completely_still.jpg",
+        "videoSavedAt": 1797974426632,
+        "videoDiscardOverriddenAt": 1797974426632
       },
       {
         "id": "clip-152-1797829971195-152",
@@ -11610,7 +11613,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797970681231
+    "rev": 1797970681232
   },
   {
     "id": "doc-1795222673241-r5vg",
