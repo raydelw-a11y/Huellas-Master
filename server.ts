@@ -36870,9 +36870,9 @@ function normalizeViralTrailerRecipe(raw: any, hasClip: (n: number) => boolean, 
   if (lines.length > 0 && !CLOSING_RE.test(lines[lines.length - 1].text)) {
     const mysteryClose = template === 'mystery';
     lines.push({
-      text: mysteryClose ? 'La respuesta, en el documental completo.' : 'El documental completo, ya en YouTube.',
+      text: mysteryClose ? 'La respuesta, en el documental completo.' : 'El documental completo ya está disponible.',
       clips: [],
-      en: { text: mysteryClose ? 'The answer, in the full documentary.' : 'The full documentary, now on YouTube.' },
+      en: { text: mysteryClose ? 'The answer, in the full documentary.' : 'The full documentary is out now.' },
     });
   }
   if (template === 'timeline' && lines.length >= 2) {
@@ -37551,7 +37551,9 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
       outW * 0.9,
       outH * L.bigFontHFrac
     )) || titleArt;
-  const noticeArt = await drawArt('aviso', [recipe.notice || 'DOCUMENTAL COMPLETO|EN YOUTUBE'], outW * L.noticeTextWFrac, outH * L.noticeFontHFrac);
+  const trailerNoticeText =
+    recipe.notice && !/\byoutube\b/i.test(recipe.notice) ? recipe.notice : VIRAL_TRAILER_NOTICE[trailerLang];
+  const noticeArt = await drawArt('aviso', [trailerNoticeText], outW * L.noticeTextWFrac, outH * L.noticeFontHFrac);
   // With a design, the end title comes in word by word with its title animation, as the clips' title does
   // (Etapa 12, 12/13/2026); it falls back to the still image when the words cannot be drawn
   let endTitleWords: Awaited<ReturnType<typeof renderViralTitleWords>> = null;

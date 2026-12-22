@@ -1,4 +1,4 @@
-import { VIRAL_LANG_FLAG, VIRAL_LANG_LABEL, VIRAL_LANGS, VIRAL_TAP_HERE_TEXTS_EN, VIRAL_WEBSITE_COMMENT_BY_LANG, viralLangOf, type ViralLang } from '../utils/viralLang';
+import { VIRAL_LANG_FLAG, VIRAL_LANG_LABEL, VIRAL_LANGS, VIRAL_TAP_HERE_TEXTS_EN, viralLangOf, type ViralLang } from '../utils/viralLang';
 import React, { useEffect, useRef, useState } from 'react';
 import type { ViralFaceBox } from '../utils/viralTitle';
 import { ViralCoverPicker } from './ViralCoverPicker';
@@ -180,18 +180,10 @@ export function ViralTrailerPanel(props: {
   /** Sends an order to Gemini Web (straight to the extension on the Mac, through the Mac from any other device) */
   onAskGemini: (prompt: string) => void;
   notify: (text: string) => void;
-  /** Network being posted to (shared with the clips' texts): it decides where the text says the link is */
-  linkPlace: 'bio' | 'comments';
-  onLinkPlace: (place: 'bio' | 'comments') => void;
-  /** Description and pinned comment exactly as they are copied, built as for every viral clip */
+  /** Single universal description and pinned comment for all networks */
   describe: (caption: string, hashtags: string, lang?: ViralLang) => string;
   pinned: (comment: string, lang?: ViralLang) => string;
   CopyButton: React.ComponentType<{ getText: () => string; label: string; disabled?: boolean; look?: 'link' | 'box' }>;
-  /** The documentary's YouTube link (the one its viral clips use): it goes in the Facebook comment */
-  youtubeUrl: string;
-  onYoutubeUrl: (url: string) => void;
-  /** Second comment, for Facebook only: the channel's website */
-  websiteComment: string;
   /** Call to tap the link (for the story's link sticker): the text shown now and a way to pick another */
   tapHereText: string;
   /** The same call in English (the one «Otro texto» picked) */
@@ -284,7 +276,6 @@ export function ViralTrailerPanel(props: {
   // (English by default since 12/10/2026)
   const trailerLang: ViralLang = settings?.lang || 'en';
   const tapHereShown = trailerLang === 'en' ? props.tapHereTextEn || VIRAL_TAP_HERE_TEXTS_EN[0] : props.tapHereText;
-  const websiteCommentShown = trailerLang === 'en' ? VIRAL_WEBSITE_COMMENT_BY_LANG.en : props.websiteComment;
   const saveSettings = async (patch: { captionsOff?: boolean; lang?: ViralLang; povEngine?: 'VIDS' | 'GEMINI' }) => {
     setSettings((prev) => ({ captionsOff: false, lang: 'en' as ViralLang, ...(prev || {}), ...patch }));
     try {
@@ -378,8 +369,6 @@ export function ViralTrailerPanel(props: {
           if (copy && String(copy.docId || '') === docIdRef.current && (copy.socialCaption || copy.pinnedComment)) {
             if (!textsDirtyRef.current) setTexts(textsOf(copy));
             takeMark(markOf(copy));
-            // The link saved with the documentary, when this screen has none (its clip list did not bring one)
-            if (copy.youtubeUrl && !youtubeUrlRef.current.trim()) props.onYoutubeUrl(String(copy.youtubeUrl));
             setOffline(true);
           }
         } catch {}
@@ -402,8 +391,6 @@ export function ViralTrailerPanel(props: {
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lightPendingFile, docId, slot]);
-  const youtubeUrlRef = useRef(props.youtubeUrl);
-  youtubeUrlRef.current = props.youtubeUrl;
 
   useEffect(() => {
     setInfo(null);
@@ -1052,20 +1039,9 @@ export function ViralTrailerPanel(props: {
               video y el guion vuelven solos al encenderla.
             </p>
           )}
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <span className="text-[11px] font-bold text-slate-300">🔗 Red donde lo publicas:</span>
-            <select
-              value={props.linkPlace}
-              onChange={(e) => props.onLinkPlace(e.target.value === 'comments' ? 'comments' : 'bio')}
-              className="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] font-semibold text-amber-100"
-            >
-              <option value="bio">TikTok / Instagram (enlace en la biografía)</option>
-              <option value="comments">Facebook (enlace en los comentarios)</option>
-            </select>
-          </div>
           <div className="space-y-1">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-slate-300">📝 Descripción:</span>
+              <span className="text-[11px] font-bold text-slate-300">📝 Descripción (todas las redes):</span>
               <props.CopyButton label="Copiar descripción" disabled={!texts.socialCaption} getText={() => props.describe(texts.socialCaption, texts.hashtags, trailerLang)} />
             </div>
             <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-200 break-words whitespace-pre-line">
@@ -1074,30 +1050,12 @@ export function ViralTrailerPanel(props: {
           </div>
           <div className="space-y-1">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-slate-300">📌 Comentario fijado:</span>
+              <span className="text-[11px] font-bold text-slate-300">📌 Comentario fijado (todas las redes):</span>
               <props.CopyButton label="Copiar comentario" disabled={!texts.pinnedComment} getText={() => props.pinned(texts.pinnedComment, trailerLang)} />
             </div>
             <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-200 break-words whitespace-pre-line">
               {texts.pinnedComment ? props.pinned(texts.pinnedComment, trailerLang) : '—'}
             </p>
-          </div>
-          {/* The link the Facebook comment carries: the documentary's, shared with its viral clips */}
-          <div className="space-y-1">
-            <span className="text-[11px] font-bold text-slate-300 block">
-              🔗 Enlace del documental en YouTube (para el comentario de Facebook; si falta, lleva el del canal):
-            </span>
-            <div className="flex items-center gap-2">
-              <input
-                type="url"
-                inputMode="url"
-                value={props.youtubeUrl}
-                onChange={(e) => props.onYoutubeUrl(e.target.value)}
-                placeholder="https://youtu.be/…"
-                className="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-base sm:text-xs text-sky-300"
-              />
-              <props.CopyButton look="box" label="📋 Copiar" disabled={!props.youtubeUrl.trim()} getText={() => props.youtubeUrl.trim()} />
-            </div>
-            {offline && <p className="text-[10px] text-slate-500">Con la Mac apagada el enlace sirve para copiar, pero no se guarda.</p>}
           </div>
           {/* Call to tap the link: every network */}
           <div className="space-y-1">
@@ -1117,18 +1075,6 @@ export function ViralTrailerPanel(props: {
             </div>
             <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-300 break-words">{tapHereShown}</p>
           </div>
-          {/* Website comment: Facebook only */}
-          {props.linkPlace === 'comments' && (
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-slate-300">🌐 Comentario del sitio web (solo Facebook):</span>
-                <props.CopyButton label="Copiar comentario del sitio web" getText={() => websiteCommentShown} />
-              </div>
-              <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-200 break-words whitespace-pre-line">
-                {websiteCommentShown}
-              </p>
-            </div>
-          )}
           {/* Posted or not: marked by hand after publishing the trailer; the date can be corrected */}
           {(() => {
             const setPublished = (published: boolean, publishedAt: string | undefined) => {
@@ -1422,7 +1368,7 @@ export function ViralTrailerPanel(props: {
             if (last) {
               return (
                 <p key={i} className="text-[11px] text-slate-400">
-                  Cierre: la pantalla final dice en texto que el documental completo está en YouTube (sin voz).
+                  Cierre: la pantalla final muestra en texto «DOCUMENTAL COMPLETO · YA DISPONIBLE» / «FULL DOCUMENTARY · OUT NOW» (sin voz).
                 </p>
               );
             }

@@ -10,7 +10,7 @@ export const VIRAL_TITLE_LOOK = {
    *  (two lines for a very long title), never taller than this share of the big title's letters */
   smallTextWFrac: 0.84,
   smallFontScale: 0.6,
-  /** "VIDEO COMPLETO EN YOUTUBE": one wide line */
+  /** "DOCUMENTAL COMPLETO | YA DISPONIBLE" / "FULL DOCUMENTARY | OUT NOW": one wide line */
   noticeTextWFrac: 0.78,
   noticeFontHFrac: 0.075,
   /** Gap between the small title and the YouTube notice, fraction of the frame height */
@@ -25,7 +25,7 @@ export const VIRAL_TITLE_LOOK = {
   boneWhite: '#EFE7D6',
   gold: '#E3AA3C',
   /** A "|" inside a line: what comes before it is bone white, what comes after is gold */
-  noticeLines: ['VIDEO COMPLETO|EN YOUTUBE'],
+  noticeLines: ['DOCUMENTAL COMPLETO|YA DISPONIBLE'],
   fontFamily: 'League Gothic',
 } as const;
 

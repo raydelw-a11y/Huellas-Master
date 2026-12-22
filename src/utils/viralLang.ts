@@ -17,16 +17,16 @@ export function viralLangOf(raw: unknown): ViralLang {
   return String(raw || '').trim().toLowerCase() === 'en' ? 'en' : 'es';
 }
 
-/** "VIDEO COMPLETO EN YOUTUBE" in each language ("|" splits the white part from the gold one). */
+/** Burned-in closing notice in each language ("|" splits the white part from the gold one). */
 export const VIRAL_NOTICE_LINES: Record<ViralLang, string[]> = {
-  es: ['VIDEO COMPLETO|EN YOUTUBE'],
-  en: ['FULL VIDEO|ON YOUTUBE'],
+  es: ['DOCUMENTAL COMPLETO|YA DISPONIBLE'],
+  en: ['FULL DOCUMENTARY|OUT NOW'],
 };
 
 /** The trailer's end card notice when its script does not bring one. */
 export const VIRAL_TRAILER_NOTICE: Record<ViralLang, string> = {
-  es: 'DOCUMENTAL COMPLETO|EN YOUTUBE',
-  en: 'FULL DOCUMENTARY|ON YOUTUBE',
+  es: 'DOCUMENTAL COMPLETO|YA DISPONIBLE',
+  en: 'FULL DOCUMENTARY|OUT NOW',
 };
 
 /** The texts of a clip that change with its language. */
@@ -58,21 +58,27 @@ export function cleanViralClipLangTexts(raw: any): ViralClipLangTexts | null {
   return Object.keys(out).length > 0 ? out : null;
 }
 
-/** Closing paragraph of every description, by where the link is (TikTok/Instagram: bio; Facebook: comments). */
+/** Single universal closing paragraph for every description across all networks (YouTube, Rumble, TikTok, IG, FB). */
+export const VIRAL_DESCRIPTION_CTA_UNIVERSAL_BY_LANG: Record<ViralLang, string> = {
+  es: '¡El documental completo ya está disponible en nuestro canal!',
+  en: 'The full documentary is out now on our channel!',
+};
+
+/** Kept for backward compatibility; every network now uses the same universal CTA. */
 export const VIRAL_DESCRIPTION_CTA_BY_LANG: Record<ViralLang, { bio: string; comments: string }> = {
   es: {
-    bio: '¡Para ver el documental completo, visita nuestro canal de YouTube, el enlace está en la biografía!',
-    comments: '¡Para ver el documental completo, visita nuestro canal de YouTube, el enlace está en los comentarios!',
+    bio: VIRAL_DESCRIPTION_CTA_UNIVERSAL_BY_LANG.es,
+    comments: VIRAL_DESCRIPTION_CTA_UNIVERSAL_BY_LANG.es,
   },
   en: {
-    bio: 'Watch the full documentary on our YouTube channel. The link is in our bio!',
-    comments: 'Watch the full documentary on our YouTube channel. The link is in the comments!',
+    bio: VIRAL_DESCRIPTION_CTA_UNIVERSAL_BY_LANG.en,
+    comments: VIRAL_DESCRIPTION_CTA_UNIVERSAL_BY_LANG.en,
   },
 };
 
 export const VIRAL_FACEBOOK_COMMENT_CLOSING_BY_LANG: Record<ViralLang, string> = {
-  es: '¡Para ver el documental completo, visita nuestro canal de YouTube!',
-  en: 'Watch the full documentary on our YouTube channel!',
+  es: VIRAL_DESCRIPTION_CTA_UNIVERSAL_BY_LANG.es,
+  en: VIRAL_DESCRIPTION_CTA_UNIVERSAL_BY_LANG.en,
 };
 
 export const VIRAL_WEBSITE_COMMENT_BY_LANG: Record<ViralLang, string> = {

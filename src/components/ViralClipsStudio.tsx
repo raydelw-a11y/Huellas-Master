@@ -116,14 +116,12 @@ import {
   adaptViralClipTimesToLang,
   cleanViralClipLangTexts,
   VIRAL_CLIP_LANG_TEXT_KEYS,
-  VIRAL_DESCRIPTION_CTA_BY_LANG,
-  VIRAL_FACEBOOK_COMMENT_CLOSING_BY_LANG,
+  VIRAL_DESCRIPTION_CTA_UNIVERSAL_BY_LANG,
   VIRAL_LANG_FLAG,
   VIRAL_LANG_LABEL,
   VIRAL_LANGS,
   VIRAL_NOTICE_LINES,
   VIRAL_TAP_HERE_TEXTS_EN,
-  VIRAL_WEBSITE_COMMENT_BY_LANG,
   viralLangOf,
   type ViralClipLangTexts,
   type ViralLang,
@@ -252,18 +250,8 @@ const stripCaptionPunctuation = (w: string) =>
 const isRemoteViralDevice =
   typeof window !== 'undefined' && !/^(localhost|127\.0\.0\.1|\[::1\])$/i.test(window.location.hostname);
 
-/** Closing paragraph of every clip description (its own paragraph, after the description). */
-// Where the link to the full documentary is, which depends on the network the clip is posted on:
-// TikTok and Instagram only allow a link in the profile; on Facebook it goes in the pinned comment.
-type ViralLinkPlace = 'bio' | 'comments';
-const VIRAL_DESCRIPTION_CTA: Record<ViralLinkPlace, string> = {
-  bio: '¡Para ver el documental completo, visita nuestro canal de YouTube, el enlace está en la biografía!',
-  comments: '¡Para ver el documental completo, visita nuestro canal de YouTube, el enlace está en los comentarios!',
-};
-
-// Second comment, for Facebook only (the only one of the three networks where a link in a comment works)
-const VIRAL_WEBSITE_COMMENT =
-  'Explora nuestro archivo independiente, participa en el muro de la comunidad y vota por el tema del próximo documental en nuestro sitio web oficial 👇\nhttps://huellasdelahumanidad.com';
+/** Single universal closing paragraph for every clip and trailer description across all networks. */
+const VIRAL_DESCRIPTION_CTA_DEFAULT = VIRAL_DESCRIPTION_CTA_UNIVERSAL_BY_LANG.es;
 
 // "Published" marks made while the Mac is off. The page writes them straight to GitHub
 // (docs/data/viral_published_<docId>.json), so every device sees them and the Mac picks them up when it is
@@ -543,9 +531,6 @@ function pickViralTapHereIndex(): number {
   } catch {}
   return next;
 }
-const VIRAL_FACEBOOK_COMMENT_CLOSING = '¡Para ver el documental completo, visita nuestro canal de YouTube!';
-const VIRAL_YOUTUBE_CHANNEL_URL = 'https://youtube.com/@huellas_de_la_humanidad';
-
 /** The pinned comment without any line about YouTube or the link (older lists carry "…(enlace en la bio)"). */
 function viralCommentQuestionOnly(comment: string): string {
   const sentences = String(comment || '')
@@ -555,17 +540,14 @@ function viralCommentQuestionOnly(comment: string): string {
   return sentences.join(' ').trim();
 }
 
-/** Pinned comment as it is copied: the question alone, plus the link line on Facebook. */
-function buildViralPinnedComment(comment: string, place: ViralLinkPlace, youtubeUrl: string, lang: ViralLang = 'es'): string {
-  const question = viralCommentQuestionOnly(comment) || String(comment || '').trim();
-  if (place !== 'comments') return question;
-  const link = String(youtubeUrl || '').trim() || VIRAL_YOUTUBE_CHANNEL_URL;
-  return [question, `${VIRAL_FACEBOOK_COMMENT_CLOSING_BY_LANG[lang] || VIRAL_FACEBOOK_COMMENT_CLOSING} 👉 ${link}`].filter(Boolean).join('\n\n');
+/** Single universal pinned comment across all networks: the debate question alone. */
+function buildViralPinnedComment(comment: string): string {
+  return viralCommentQuestionOnly(comment) || String(comment || '').trim();
 }
 
-/** Description as it is copied: the clip's text, the fixed closing paragraph of the network and its hashtags. */
-function buildViralDescription(caption: string, hashtags: string, place: ViralLinkPlace, lang: ViralLang = 'es'): string {
-  return [String(caption || '').trim(), VIRAL_DESCRIPTION_CTA_BY_LANG[lang]?.[place] || VIRAL_DESCRIPTION_CTA[place], limitHashtags(hashtags, VIRAL_HASHTAG_SAVED_MAX)]
+/** Single universal description across all networks: clip text, universal closing CTA and hashtags. */
+function buildViralDescription(caption: string, hashtags: string, lang: ViralLang = 'es'): string {
+  return [String(caption || '').trim(), VIRAL_DESCRIPTION_CTA_UNIVERSAL_BY_LANG[lang] || VIRAL_DESCRIPTION_CTA_DEFAULT, limitHashtags(hashtags, VIRAL_HASHTAG_SAVED_MAX)]
     .filter(Boolean)
     .join('\n\n');
 }
@@ -964,10 +946,6 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       return 'poster_gold';
     }
   });
-  // Where the link to the full documentary is for the network being posted to, and the link itself.
-  // Always TikTok / Instagram to begin with: the choice is not remembered, and every clip and every
-  // documentary opens on it again (Facebook is picked by hand for the moment it is needed).
-  const [linkPlace, setLinkPlace] = useState<ViralLinkPlace>('bio');
   const [tapHereIdx, setTapHereIdx] = useState<number>(() => pickViralTapHereIndex());
   useEffect(() => {
     try {
@@ -1068,7 +1046,6 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   });
 
   useEffect(() => {
-    setLinkPlace('bio');
     setTapHereIdx(pickViralTapHereIndex());
   }, [selectedClipId, selectedDocId]);
   const tapHereText = VIRAL_TAP_HERE_TEXTS[tapHereIdx] || VIRAL_TAP_HERE_TEXTS[0];
@@ -4939,14 +4916,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     dispatchViralGeminiOrder(buildGeminiViralPayload(prompt, documentaries.find((d) => d.id === selectedDocId) || null))
                   }
                   notify={setActionToast}
-                  linkPlace={linkPlace}
-                  onLinkPlace={setLinkPlace}
-                  describe={(caption, hashtags, lang) => buildViralDescription(caption, hashtags, linkPlace, lang || 'es')}
-                  pinned={(comment, lang) => buildViralPinnedComment(comment, linkPlace, docYoutubeUrl, lang || 'es')}
+                  describe={(caption, hashtags, lang) => buildViralDescription(caption, hashtags, lang || 'es')}
+                  pinned={(comment) => buildViralPinnedComment(comment)}
                   CopyButton={ViralCopyButton}
-                  youtubeUrl={docYoutubeUrl}
-                  onYoutubeUrl={setDocYoutubeUrl}
-                  websiteComment={VIRAL_WEBSITE_COMMENT}
                   tapHereText={tapHereText}
                   tapHereTextEn={VIRAL_TAP_HERE_TEXTS_EN[tapHereIdx % VIRAL_TAP_HERE_TEXTS_EN.length] || VIRAL_TAP_HERE_TEXTS_EN[0]}
                   onOtherTapHere={() => setTapHereIdx(pickViralTapHereIndex())}
@@ -5548,69 +5520,35 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     La página sigue buscándola: al encenderla, los videos aparecen solos en uno o dos minutos.
                   </p>
                 )}
-                {/* Network being posted to: it decides where the text says the link is */}
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-slate-300">🔗 Red donde lo publicas:</span>
-                  <select
-                    value={linkPlace}
-                    onChange={(e) => setLinkPlace(e.target.value === 'comments' ? 'comments' : 'bio')}
-                    className="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] font-semibold text-amber-100"
-                    title="Cambia el texto final de la descripción y lo que se copia como comentario"
-                  >
-                    <option value="bio">TikTok / Instagram (enlace en la biografía)</option>
-                    <option value="comments">Facebook (enlace en los comentarios)</option>
-                  </select>
-                </div>
-
-                {/* Description: one box with the text exactly as it is copied */}
+                {/* Description: single box for all networks */}
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-slate-300">📝 Descripción:</span>
+                    <span className="text-[11px] font-bold text-slate-300">📝 Descripción (todas las redes):</span>
                     <ViralCopyButton
                       label="Copiar descripción"
-                      getText={() => buildViralDescription(selectedClip.socialCaption, selectedClip.hashtags, linkPlace, selectedClipLang)}
+                      getText={() => buildViralDescription(selectedClip.socialCaption, selectedClip.hashtags, selectedClipLang)}
                     />
                   </div>
                   <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-200 break-words whitespace-pre-line">
-                    {buildViralDescription(selectedClip.socialCaption, selectedClip.hashtags, linkPlace, selectedClipLang)}
+                    {buildViralDescription(selectedClip.socialCaption, selectedClip.hashtags, selectedClipLang)}
                   </p>
                 </div>
 
-                {/* Comment to pin under the post: one box with the text exactly as it is copied */}
+                {/* Comment to pin under the post: single box for all networks */}
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-slate-300">📌 Comentario fijado:</span>
+                    <span className="text-[11px] font-bold text-slate-300">📌 Comentario fijado (todas las redes):</span>
                     <ViralCopyButton
                       label="Copiar comentario"
                       disabled={!selectedClip.pinnedComment}
-                      getText={() =>
-                        buildViralPinnedComment(String(selectedClip.pinnedComment || ''), linkPlace, docYoutubeUrl, selectedClipLang)
-                      }
+                      getText={() => buildViralPinnedComment(String(selectedClip.pinnedComment || ''))}
                     />
                   </div>
                   <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-200 break-words whitespace-pre-line">
-                    {buildViralPinnedComment(String(selectedClip.pinnedComment || ''), linkPlace, docYoutubeUrl, selectedClipLang) || '—'}
+                    {buildViralPinnedComment(String(selectedClip.pinnedComment || '')) || '—'}
                   </p>
                 </div>
 
-                {/* The parts that can be changed by hand, out of the way until they are needed */}
-                {/* Always in sight (it used to hide inside "Editar textos de este clip"): the link the Facebook comment carries */}
-                <div className="space-y-1">
-                  <span className="text-[11px] font-bold text-slate-300 block">
-                    🔗 Enlace del documental en YouTube (para el comentario de Facebook; si falta, lleva el del canal):
-                  </span>
-                  <div className="flex items-center gap-2">
-                  <input
-                    type="url"
-                    inputMode="url"
-                    value={docYoutubeUrl}
-                    onChange={(e) => setDocYoutubeUrl(e.target.value)}
-                    placeholder="https://youtu.be/…"
-                    className="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-base sm:text-xs text-sky-300"
-                  />
-                    <ViralCopyButton look="box" label="📋 Copiar" disabled={!docYoutubeUrl.trim()} getText={() => docYoutubeUrl.trim()} />
-                  </div>
-                </div>
                 <div className="space-y-1.5">
                   <button
                     type="button"
@@ -5655,19 +5593,6 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     </div>
                   )}
                 </div>
-
-                {/* Website comment: Facebook only */}
-                {linkPlace === 'comments' && (
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-slate-300">🌐 Comentario del sitio web (solo Facebook):</span>
-                      <ViralCopyButton label="Copiar comentario del sitio web" getText={() => VIRAL_WEBSITE_COMMENT_BY_LANG[selectedClipLang]} />
-                    </div>
-                    <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-300 break-words whitespace-pre-line">
-                      {VIRAL_WEBSITE_COMMENT_BY_LANG[selectedClipLang]}
-                    </p>
-                  </div>
-                )}
 
                 {/* Call to tap the link: every network */}
                 <div className="space-y-1">
@@ -5933,7 +5858,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     onChange={(e) => setShowYoutubeNotice(e.target.checked)}
                     className="accent-amber-400"
                   />
-                  Aviso "VIDEO COMPLETO EN YOUTUBE" (solo los últimos 5 s del clip)
+                  Aviso "FULL DOCUMENTARY · OUT NOW" / "DOCUMENTAL COMPLETO · YA DISPONIBLE" (últimos 5 s)
                 </label>
                 <label className="flex items-center gap-2 font-bold text-amber-300 cursor-pointer">
                   <input
