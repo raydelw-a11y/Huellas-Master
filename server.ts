@@ -10,6 +10,7 @@ import { execFileSync, execSync, spawnSync, ChildProcess } from 'child_process';
 import { execFile, spawn, runAtFullPriority, execFileBuffer, execFileText, unhideFileLater } from './server/childPriority';
 import { ffprobeVideoFieldArgs, toLinear16RawArgs, wavToMp3Args } from './server/noShell';
 import { makeTtsWavFallback } from './server/ttsFilePaths';
+import { makeServableMediaPathCheck } from './server/servableMediaPath';
 import multer from 'multer';
 import dotenv from 'dotenv';
 import cors from 'cors';
@@ -17494,56 +17495,23 @@ app.get('/api/flow/list-folder-media', async (req, res) => {
   }
 });
 
-// Carpetas desde las que /api/flow/serve-folder-file puede entregar archivos
-const SERVABLE_MEDIA_ROOTS: string[] = [
-  path.join(process.cwd(), 'data'),
-  path.join(process.cwd(), 'docs'),
-  path.join(process.cwd(), 'public'),
-  path.join(process.cwd(), 'dist'),
-  path.join(os.homedir(), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', '0YouTube'),
-  path.join(os.homedir(), '.huellas-runtime'),
-  os.tmpdir(),
-  '/tmp',
-  '/private/tmp',
-].map((r) => {
-  try {
-    return fs.realpathSync(r);
-  } catch {
-    return path.resolve(r);
-  }
+// Carpetas desde las que /api/flow/serve-folder-file puede entregar archivos (y los pocos archivos de ellas que
+// guardan secretos y nunca se entregan, se escriban como se escriban: server/servableMediaPath.ts)
+const isServableMediaPath = makeServableMediaPathCheck({
+  cwd: process.cwd(),
+  home: os.homedir(),
+  roots: [
+    path.join(process.cwd(), 'data'),
+    path.join(process.cwd(), 'docs'),
+    path.join(process.cwd(), 'public'),
+    path.join(process.cwd(), 'dist'),
+    path.join(os.homedir(), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', '0YouTube'),
+    path.join(os.homedir(), '.huellas-runtime'),
+    os.tmpdir(),
+    '/tmp',
+    '/private/tmp',
+  ],
 });
-
-function isServableMediaPath(rawPath: string): boolean {
-  try {
-    let p = String(rawPath || '').trim();
-    if (!p) return false;
-    try {
-      p = decodeURIComponent(p);
-    } catch {}
-    if (p.startsWith('~')) p = path.join(os.homedir(), p.slice(1));
-    if (!path.isAbsolute(p)) p = path.join(process.cwd(), p);
-    let resolved = path.resolve(p).normalize('NFC');
-    try {
-      resolved = fs.realpathSync(resolved).normalize('NFC');
-    } catch {
-      // archivo aún no existe: validar la ruta normalizada
-    }
-    const base = path.basename(resolved);
-    if (base.startsWith('.env') || /\.local\.json$/i.test(base)) return false;
-    // Secretos de la app que viven dentro de data/
-    const dataDir = path.join(process.cwd(), 'data').normalize('NFC');
-    if (resolved === path.join(dataDir, 'config.json') || resolved.startsWith(path.join(dataDir, 'flow-pc') + path.sep)) {
-      return false;
-    }
-    if (resolved.split(path.sep).includes('.git')) return false;
-    return SERVABLE_MEDIA_ROOTS.some((root) => {
-      const r = root.normalize('NFC');
-      return resolved === r || resolved.startsWith(r + path.sep);
-    });
-  } catch {
-    return false;
-  }
-}
 
 app.get('/api/flow/serve-folder-file', async (req, res) => {
   const statFileIfExistsAsync = async (target: string): Promise<fs.Stats | null> => {
