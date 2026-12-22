@@ -2457,5 +2457,7 @@ export function createFlowPcManager(deps: FlowPcManagerDeps, serverPort: number)
     registerRoutes,
     attachServer,
     ensureHealthyMediaTunnel,
+    /** A tunnel is up and its public name has been seen to exist (DNS found it, or a request through it came back). */
+    tunnelUsable: () => Boolean(activeTunnelUrl) && activeTunnelResolved,
   };
 }

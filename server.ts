@@ -248,6 +248,7 @@ import {
   langMontageKey,
 } from './server/langVersions';
 import { registerGeminiProductionRoutes } from './server/geminiProduction';
+import { heldPushGoesSooner, planGitHubPush, type ProductionPushState } from './server/githubPushGap';
 import { compareAudioAtPoints } from './server/audioMatch';
 import {
   readSpanishTrack,
@@ -1808,8 +1809,43 @@ let githubPushDueAt = 0;
 // (Test mode: HUELLAS_TEST_PUSH_GAP_MS may replace the gap, §18.)
 const GITHUB_AUTO_PUSH_MIN_GAP_MS = testModeNumber(process.env, 'HUELLAS_TEST_PUSH_GAP_MS') ?? 60000;
 let githubLastAutoPushAt = 0;
-// «Push pending» marker: a push scheduled before a restart is not lost. The marker is written when a push is
-// scheduled and removed when it succeeds; at boot, an existing marker schedules one push after the first pull.
+// 12/22/2026 (server/githubPushGap.ts): while a production runs and the Mac's tunnel can be reached, the automatic
+// pushes are spaced out. The two probes are set where the production module and the tunnel manager are created (far
+// below); until then the answer is "no", which is the pace the server always had.
+let isProductionRunning: () => boolean = () => false;
+let isTunnelUsable: () => boolean = () => false;
+function productionPushState(): ProductionPushState {
+  let productionRunning = false;
+  let tunnelUsable = false;
+  try {
+    productionRunning = isProductionRunning();
+    tunnelUsable = productionRunning && isTunnelUsable();
+  } catch {}
+  return { productionRunning, tunnelUsable, productionGapSec: liveDocs.pushGapProductionSec() };
+}
+/** the scheduled push waits only because of the production gap (and what it was asked with) */
+let githubPushHeld: { opts?: { now?: boolean; result?: boolean } } | null = null;
+// A held push goes out at its usual time as soon as the reason ends. The production says when it stops; the tunnel
+// dropping or the switch changing say nothing, so a held push is looked at every 15 s (nothing held: nothing done).
+function replanHeldGitHubPush() {
+  const held = githubPushHeld;
+  if (!held || githubPushDueAt <= 0) return;
+  const nowMs = Date.now();
+  const replan = planGitHubPush({
+    nowMs,
+    lastAutoPushAtMs: githubLastAutoPushAt,
+    now: false,
+    result: Boolean(held.opts?.result),
+    baseGapMs: GITHUB_AUTO_PUSH_MIN_GAP_MS,
+    ...productionPushState(),
+  });
+  if (heldPushGoesSooner({ nowMs, dueAtMs: githubPushDueAt, replan })) scheduleGitHubPush(undefined, held.opts);
+}
+setInterval(() => {
+  try {
+    replanHeldGitHubPush();
+  } catch {}
+}, 15000).unref();
 const GITHUB_PUSH_PENDING_FILE = path.join(HUELLAS_STORE_ROOT, 'doc-store', 'github-push-pending.json');
 let githubPushPendingAtBoot = (() => {
   try {
@@ -1851,9 +1887,17 @@ function scheduleGitHubPush(retry?: { inMs: number; announce: boolean }, opts?: 
   markGitHubPushPending();
   const generation = ++githubPushGeneration;
   const isRetry = retry !== undefined;
-  const minWait = opts?.now && opts?.result ? 0 : 2500;
-  const gapWait = opts?.now ? 0 : githubLastAutoPushAt + GITHUB_AUTO_PUSH_MIN_GAP_MS - Date.now();
-  const waitMs = Math.max(minWait, retry?.inMs ?? 0, gapWait);
+  const plan = planGitHubPush({
+    nowMs: Date.now(),
+    lastAutoPushAtMs: githubLastAutoPushAt,
+    now: Boolean(opts?.now),
+    result: Boolean(opts?.result),
+    retryInMs: retry?.inMs,
+    baseGapMs: GITHUB_AUTO_PUSH_MIN_GAP_MS,
+    ...productionPushState(),
+  });
+  const waitMs = plan.waitMs;
+  githubPushHeld = plan.heldForProduction ? { opts } : null;
   githubPushDueAt = Date.now() + waitMs;
   if (retry?.announce) {
     // once per episode (the later retries are silent; GitHubHealth logs the error once per kind and the recovery)
@@ -1864,6 +1908,7 @@ function scheduleGitHubPush(retry?: { inMs: number; announce: boolean }, opts?: 
   }
   githubPushTimer = setTimeout(() => {
     githubPushDueAt = 0;
+    githubPushHeld = null;
     githubLastAutoPushAt = Date.now();
     syncDocumentariesWithGitHubServer(false, opts?.result ? { result: true } : undefined)
       .then(
@@ -43785,6 +43830,9 @@ const geminiProdHandlers = registerGeminiProductionRoutes(app, {
   dataDir: HUELLAS_STORE_ROOT,
   port: PORT,
   readDocumentaries: () => readDocumentaries(),
+  // read only, no copy (the status the panel asks for every 4 s): never the 25 documentaries parsed to look at one
+  peekDocumentary: (docId: string) => liveDocs.peekAll().find((d: any) => d && d.id === docId) || null,
+  onProductionIdle: () => replanHeldGitHubPush(),
   resolveDocFolder: (doc: any) =>
     resolveLocalDocumentaryFolder(
       doc?.downloadFolderPath || '',
@@ -43812,6 +43860,8 @@ const geminiProdHandlers = registerGeminiProductionRoutes(app, {
     });
   },
 });
+// the automatic pushes to GitHub are spaced out while a production runs (server/githubPushGap.ts)
+isProductionRunning = () => geminiProdHandlers.anyRunning();
 
 // Voice check (server/voiceCheck.ts): the recorded voice against its script, and "Corregir frase"
 registerVoiceCheckRoutes(app, {
@@ -44749,6 +44799,8 @@ const flowPcManager = TEST_MODE ? null : createFlowPcManager(
   PORT
 );
 if (flowPcManager) {
+  // the automatic pushes to GitHub are spaced out only while the tunnel can be reached (server/githubPushGap.ts)
+  isTunnelUsable = () => flowPcManager.tunnelUsable();
   flowCapEarlyHandler = flowPcManager.earlyMiddleware;
   ensureHealthyMediaTunnelRef = flowPcManager.ensureHealthyMediaTunnel;
   flowPcManager.registerRoutes(app);

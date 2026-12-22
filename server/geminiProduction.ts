@@ -163,6 +163,14 @@ export interface GeminiProdDeps {
    * the documentary does not wait for a tab with Etapa 6 visible to link it.
    */
   linkClipVideo?: (docId: string, root: string, clipNumber: number, fileName: string) => void;
+  /**
+   * 12/22/2026: one documentary for READING ONLY, without copying anything (the store's own frozen object: writing
+   * to it throws). The status the panel asks for every 4 seconds read the 25 documentaries (a parse of 13 MB) to look
+   * at one. Without it the full read is used, as before.
+   */
+  peekDocumentary?: (docId: string) => any | null;
+  /** No production is running any more (the last job just stopped, ended or failed). */
+  onProductionIdle?: () => void;
 }
 
 /** Stage number of the review questions (text answers come back through /api/gemini-web/remote-stage-result). */
@@ -595,6 +603,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   };
 
   const findDoc = (docId: string) => deps.readDocumentaries().find((d: any) => d && d.id === docId) || null;
+  // Read only: never change what this returns (a frozen object when the server gives its own copy)
+  const peekDoc = (docId: string) => (deps.peekDocumentary ? deps.peekDocumentary(docId) : findDoc(docId));
+  const anyRunning = () => [...jobs.values()].some((j) => j.running);
   // The checks of the initial images switched off without a restart (12/18/2026): a file named
   // «revision-imagen-apagada» in this folder (data/gemini-production); read before every check
   const imageChecksOff = () => fs.existsSync(path.join(dir, 'revision-imagen-apagada'));
@@ -2375,7 +2386,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           let filesNow: string[] = [];
           let dirNow = '';
           try {
-            const d = findDoc(job.docId);
+            const d = peekDoc(job.docId);
             const r = d ? deps.resolveDocFolder(d) : '';
             dirNow = r ? path.join(r, '05_Clips_Video') : '';
             filesNow = dirNow ? listDir(dirNow) : [];
@@ -2420,6 +2431,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         for (const r of Object.values(job.refs)) if (r.status === 'working') r.status = 'pending';
         if (activeDocId === docId) activeDocId = '';
         saveJob(job);
+        // the push to GitHub held back while this ran goes out now (server/githubPushGap.ts)
+        try {
+          if (!anyRunning()) deps.onProductionIdle?.();
+        } catch {}
       }
     })();
     return job;
@@ -2451,7 +2466,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
 
   // ---------------------------------------------------------------- routes
   const summary = (job: ProdJob) => {
-    const doc = findDoc(job.docId);
+    const doc = peekDoc(job.docId);
     const clips: any[] = Array.isArray(doc?.clips) ? doc.clips : [];
     const refs: any[] = Array.isArray(doc?.references) ? doc.references : [];
     let root = '';
@@ -2555,7 +2570,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     const rawEngine = String(req.body?.engine || '').toUpperCase();
     const engine: GeminiProdEngine =
       rawEngine === 'FLOW_AUTO' ? 'FLOW_AUTO' : rawEngine === 'GEMINI' ? 'GEMINI' : rawEngine === 'VIDS' ? 'VIDS' : 'FLOW';
-    if (!docId || !findDoc(docId)) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
+    if (!docId || !peekDoc(docId)) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
     const job = loadJob(docId);
     if (job.running && engine === 'FLOW') return res.status(409).json({ ok: false, error: 'Para primero el trabajo en marcha.' });
     job.engine = engine;
@@ -3041,6 +3056,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   }
 
   return {
+    /** Is a production (references, images, clips) running right now, for any documentary? */
+    anyRunning,
     /** Makes (or finds already made) the first-person shots of a «Tú estás ahí» trailer. */
     runPovShots,
     /** Stops the shots of a «Tú estás ahí» trailer: the order in Gemini's hands is let go at once. */

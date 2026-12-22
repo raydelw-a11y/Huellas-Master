@@ -2525,6 +2525,11 @@ export class LiveDocs {
     const flags = this.safe(() => this.flagsReader.read(), null as SyncFlags | null);
     return githubModeOf(flags);
   }
+  /** `sync.pushGapProductionSec` as the file has it now (undefined = not set); never throws. */
+  pushGapProductionSec(): number | undefined {
+    const flags = this.safe(() => this.flagsReader.read(), null as SyncFlags | null);
+    return flags?.pushGapProductionSec;
+  }
   /** P4 ingestion (§3 step 9): §2.10 for one doc of a GitHub Pages copy, sender github-pages. Throws while the
    *  store is not ready (ingest then runs without the filter; the three-way still guards every leaf). */
   githubEchoCheck(a: {
