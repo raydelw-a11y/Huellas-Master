@@ -1,6 +1,6 @@
 {
   "docId": "doc-video-77-huellas",
-  "savedAt": 1797733423980,
+  "savedAt": 1797921318517,
   "selectedClipId": "vc-1795969356554-5",
   "selectedClipAt": 1796594613862,
   "youtubeUrl": "https://youtu.be/3uxAt5KeXQY",
@@ -50,7 +50,7 @@
       "coverSec": 25.5,
       "published": true,
       "publishedAt": "2026-11-29T18:01:40.156Z",
-      "publishedChangedAt": 1795975300159,
+      "publishedChangedAt": 1797921315450,
       "wordsSource": "real",
       "textsByLang": {
         "es": {
@@ -68,6 +68,11 @@
           "pinnedComment": "🚲 Did you know penicillin was once so scarce that scientists recovered it from the patient's own urine?"
         }
       },
+      "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ],
       "downloaded": true
     },
     {
@@ -97,7 +102,7 @@
       "wordsSource": "real",
       "published": true,
       "publishedAt": "2026-11-30T15:18:01.870Z",
-      "publishedChangedAt": 1796051881874,
+      "publishedChangedAt": 1797921315450,
       "textsByLang": {
         "es": {
           "title": "Peoria, 1943: El melón podrido que multiplicó la penicilina",
@@ -114,6 +119,11 @@
           "pinnedComment": "🍈 Did you know that most modern penicillin descends from a single cantaloupe bought at an Illinois market?"
         }
       },
+      "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ],
       "downloaded": true
     },
     {
@@ -144,7 +154,7 @@
       "coverSec": 3.08,
       "published": true,
       "publishedAt": "2026-12-01T21:25:53.264Z",
-      "publishedChangedAt": 1796160353267,
+      "publishedChangedAt": 1797921315450,
       "textsByLang": {
         "es": {
           "title": "Oxford, 1941: La verdad sobre el primer paciente de la penicilina",
@@ -161,6 +171,11 @@
           "pinnedComment": "🏥 Had you heard the real story of Albert Alexander, or only the rose-thorn myth?"
         }
       },
+      "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ],
       "downloaded": true
     },
     {
@@ -190,7 +205,7 @@
       "wordsSource": "real",
       "published": true,
       "publishedAt": "2026-12-06T23:07:27.865Z",
-      "publishedChangedAt": 1796598447866,
+      "publishedChangedAt": 1797921315450,
       "textsByLang": {
         "es": {
           "title": "Estocolmo, 1945: La advertencia de Fleming que ya se cumplió",
@@ -207,6 +222,11 @@
           "pinnedComment": "⚠️ Have you ever stopped a course of antibiotics early, not knowing Fleming warned about this in 1945?"
         }
       },
+      "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ],
       "downloaded": true
     },
     {
@@ -253,7 +273,12 @@
       "lang": "en",
       "published": true,
       "publishedAt": "2026-12-12T02:45:33.424Z",
-      "publishedChangedAt": 1797043533426,
+      "publishedChangedAt": 1797921315450,
+      "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ],
       "downloaded": true
     },
     {
