@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T01:17:22.249Z",
+    "updatedAt": "2026-12-22T01:26:11.337Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -4039,14 +4039,17 @@
         "videoPrompt": "",
         "narrationSegment": "plainspoken oath resists turning them into romantic rebels fighting tyranny; to Thomas, another",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Pan Derecha) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
-        "brollCameraMotion": "pan_right"
+        "brollCameraMotion": "pan_right",
+        "videoSavedFileName": "46_Broll_Flow_structured_as_completely_still.jpg",
+        "videoSavedAt": 1797902771336,
+        "videoDiscardOverriddenAt": 1797902771336
       },
       {
         "id": "clip-47-1797829971186-47",
@@ -10639,7 +10642,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797897230371
+    "rev": 1797902354083
   },
   {
     "id": "doc-1797190220439-beac",
