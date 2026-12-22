@@ -7738,7 +7738,8 @@ const officialAssetsManager = createOfficialAssetsManager({
 // exactly as Flow delivers them (the export already scales every clip to the output size with Lanczos).
 // The "_4K" suffix in the file name stays only as the internal "clip prepared" mark that the folder scan,
 // the review gate and the editor rely on; it no longer describes the resolution of the video.
-// Static B-Roll scenes ("_Broll_4K.mp4") are still rendered at 4K 60fps from the Flow image.
+// Static B-Roll scenes ("_Broll_4K.mp4") are rendered at 1080p 60fps (matching Flow's 1080p clips;
+// already-mounted 4K B-Rolls stay untouched on disk and the "_Broll_4K.mp4" suffix stays as the internal mark).
 const CLIP_4K_UPSCALE_ENABLED: boolean = false;
 
 async function upscaleMp4BufferTo4K(inputBuffer: Buffer): Promise<Buffer> {
@@ -18697,10 +18698,11 @@ async function renderStaticBrollImageTo4K60OnDisk(
   const fps = 60;
   const totalFrames = Math.max(2, Math.round(durationSec * fps));
   const isVertical = aspectRatio === '9:16';
-  const preW = isVertical ? 4320 : 7680;
-  const preH = isVertical ? 7680 : 4320;
-  const outW = isVertical ? 2160 : 3840;
-  const outH = isVertical ? 3840 : 2160;
+  // 2x oversampled canvas (3840x2160) -> smooth subpixel Ken Burns zoompan directly to 1080p 60fps (matching Flow 1080p clips)
+  const preW = isVertical ? 2160 : 3840;
+  const preH = isVertical ? 3840 : 2160;
+  const outW = isVertical ? 1080 : 1920;
+  const outH = isVertical ? 1920 : 1080;
 
   // Empirically verified on local FFmpeg: `on` in vf_zoompan is 0-indexed (0 .. totalFrames - 1)
   const P = `clip(on/max(1,${totalFrames - 1}),0,1)`;
@@ -18741,7 +18743,7 @@ async function renderStaticBrollImageTo4K60OnDisk(
       break;
   }
 
-  // Single-frame 8K Lanczos cover+crop (NO -loop 1!) -> subpixel zoompan direct to 4K 60fps
+  // Single-frame 4K Lanczos cover+crop (NO -loop 1!) -> subpixel zoompan direct to 1080p 60fps
   const vfFilter = [
     `scale=${preW}:${preH}:force_original_aspect_ratio=increase:flags=lanczos`,
     `crop=${preW}:${preH}`,
@@ -18808,11 +18810,11 @@ async function renderStaticBrollImageTo4K60OnDisk(
       '-allow_sw',
       '1',
       '-b:v',
-      '24M',
+      '10M',
       '-maxrate',
-      '32M',
+      '14M',
       '-bufsize',
-      '48M',
+      '20M',
       '-profile:v',
       'high',
       '-pix_fmt',
@@ -19567,7 +19569,7 @@ async function runClips4kPipelineCore(params: Clips4kPipelineParams): Promise<an
 
       activeClipsPipelineStatus.phase = 'upscaling_4k';
       activeClipsPipelineStatus.currentFileName = finalBrollName;
-      activeClipsPipelineStatus.message = `Renderizando cámara óptica B-Roll 4K 60fps (${brollSpec.motion}) para escena ${paddedNum}...`;
+      activeClipsPipelineStatus.message = `Renderizando cámara óptica B-Roll 1080p 60fps (${brollSpec.motion}) para escena ${paddedNum}...`;
 
       const jobStamp = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       const tmpSrcImg = path.join(
@@ -22929,7 +22931,7 @@ async function handleAcceptInitialImageAsBroll(req: express.Request, res: expres
 
           if (!fs.existsSync(tmpBrollFull) || fs.statSync(tmpBrollFull).size < 512 * 1024) {
             throw new Error(
-              `El render B-Roll 4K 60fps del Clip #${paddedNum} no generó un archivo válido (>= 512KB).`
+              `El render B-Roll 1080p 60fps del Clip #${paddedNum} no generó un archivo válido (>= 512KB).`
             );
           }
 
@@ -23193,7 +23195,7 @@ async function handleAcceptInitialImageAsBroll(req: express.Request, res: expres
   } catch (err: any) {
     res.status(500).json({
       ok: false,
-      error: err?.message || 'Error al convertir la imagen inicial en clip B-Roll 4K 60fps.',
+      error: err?.message || 'Error al convertir la imagen inicial en clip B-Roll 1080p 60fps.',
     });
   }
 }

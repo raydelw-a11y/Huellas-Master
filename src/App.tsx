@@ -350,7 +350,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '8:56 PM - 12/21/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '9:06 PM - 12/21/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -10946,7 +10946,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     const motionLabel = BROLL_MOTION_UI_LABEL_ES[motion] || motion;
 
     setAcceptingBrollClipMap((prev) => ({ ...prev, [clipNum]: 'loading' }));
-    const workingMsg = `⏳ Creando escena B-Roll 4K · 60fps (${motionLabel}) desde la imagen inicial del Clip ${padded}...`;
+    const workingMsg = `⏳ Creando escena B-Roll 1080p · 60fps (${motionLabel}) desde la imagen inicial del Clip ${padded}...`;
     setFlowStatusLog(workingMsg);
     setBridgeStatusType('WORKING');
     setBridgeStatusMsg(workingMsg);
@@ -11129,7 +11129,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                 ),
                 auditStatus: 'ok' as const,
                 auditReason:
-                  '🖼️ Imagen inicial aceptada como B-Roll 4K 60fps (pendiente de revisión por el editor).',
+                  '🖼️ Imagen inicial aceptada como B-Roll 1080p 60fps (pendiente de revisión por el editor).',
                 videoAuditStatus: 'approved' as const,
                 videoAuditReason: '',
                 videoAuditIssues: [],
@@ -11158,7 +11158,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             });
           }
 
-          const okMsg = `🖼️ Clip ${padded} convertido a B-Roll 4K · 60fps (${resolvedMotionLabel}) — pendiente de revisión (${data.fileName || `${expectedFileName}_Broll_4K.mp4`}).`;
+          const okMsg = `🖼️ Clip ${padded} convertido a B-Roll 1080p · 60fps (${resolvedMotionLabel}) — pendiente de revisión (${data.fileName || `${expectedFileName}_Broll_4K.mp4`}).`;
           setFlowStatusLog(okMsg);
           setBridgeStatusType('SUCCESS');
           setBridgeStatusMsg(okMsg);
@@ -11178,8 +11178,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             : lastStatusCode === 422
             ? `⚠️ ${lastServerError || `El Clip ${padded} aún no tiene imagen inicial ni video en disco. Genera o descarga primero la imagen en Flow antes de aceptarla como B-Roll.`}`
             : lastServerError
-            ? `⚠️ No se pudo crear el B-Roll 4K del Clip ${padded}: ${lastServerError}`
-            : `⚠️ No se pudo conectar con el servidor Mac para crear el B-Roll 4K del Clip ${padded}.`;
+            ? `⚠️ No se pudo crear el B-Roll 1080p del Clip ${padded}: ${lastServerError}`
+            : `⚠️ No se pudo conectar con el servidor Mac para crear el B-Roll 1080p del Clip ${padded}.`;
         setFlowStatusLog(errMsg);
         setBridgeStatusType('ERROR');
         setBridgeStatusMsg(errMsg);
@@ -11265,7 +11265,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     const motionLabel = BROLL_MOTION_UI_LABEL_ES[nextMotion] || nextMotion;
     setAcceptingBrollClipMap((prev) => ({ ...prev, [clipNum]: 'loading' }));
     setFlowStatusLog(
-      `🎥 Re-renderizando movimiento B-Roll 4K · 60fps (${motionLabel}) para el Clip ${padded}...`
+      `🎥 Re-renderizando movimiento B-Roll 1080p · 60fps (${motionLabel}) para el Clip ${padded}...`
     );
 
     try {
@@ -11470,7 +11470,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     const padded = String(clipNum).padStart(2, '0');
     const { clip1Sec, standardClipSec } = getStage1ClipDurations(currentDoc);
     setArchiveBusyClipMap((p) => ({ ...p, [clipNum]: 'use' }));
-    setFlowStatusLog(`⏳ Clip ${padded}: preparando la imagen real «${archiveOnScreenCredit(candidate)}» como B-Roll 4K 60fps...`);
+    setFlowStatusLog(`⏳ Clip ${padded}: preparando la imagen real «${archiveOnScreenCredit(candidate)}» como B-Roll 1080p 60fps...`);
     const ctx = resolveDocServerFolderContext(currentDoc);
     const r = await postToMacBridge('/api/archive-images/use', {
       docId: ctx.docId,
@@ -11703,7 +11703,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                 🔎 Buscar ahora
               </button>
             )}
-            {busy === 'use' && <span className="text-yellow-300 animate-pulse">⏳ Preparando B-Roll 4K…</span>}
+            {busy === 'use' && <span className="text-yellow-300 animate-pulse">⏳ Preparando B-Roll 1080p…</span>}
           </div>
         </div>
         {chooserOpen && (
@@ -27608,10 +27608,10 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                           ? 'bg-cyan-400 text-slate-950 border-cyan-200'
                                           : 'bg-cyan-950/80 hover:bg-cyan-800/80 text-cyan-200 border-cyan-400/55'
                                       }`}
-                                      title={`Aceptar la imagen inicial del Clip ${padded} como escena B-Roll 4K · 60fps sin regenerar en Flow`}
+                                      title={`Aceptar la imagen inicial del Clip ${padded} como escena B-Roll 1080p · 60fps sin regenerar en Flow`}
                                     >
                                       {acceptingBrollClipMap[clip.clipNumber] === 'loading'
-                                        ? '⏳ B-Roll 4K...'
+                                        ? '⏳ B-Roll 1080p...'
                                         : acceptingBrollClipMap[clip.clipNumber] === 'done'
                                         ? '✨ B-Roll ✓'
                                         : '🖼️ Img→B-Roll'}
@@ -28288,7 +28288,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                             ? 'bg-cyan-950/90 hover:bg-cyan-900 text-cyan-200 border-cyan-400/60 shadow-cyan-500/15'
                                             : 'bg-cyan-400 hover:bg-cyan-300 text-slate-950 border-cyan-200 shadow-cyan-500/20'
                                         }`}
-                                        title={`Convertir el Clip ${paddedNum} en escena B-Roll 4K · 60fps usando su imagen inicial (o fotograma inicial) sin tener que regenerar video en Google Flow`}
+                                        title={`Convertir el Clip ${paddedNum} en escena B-Roll 1080p · 60fps usando su imagen inicial (o fotograma inicial) sin tener que regenerar video en Google Flow`}
                                       >
                                         {brollState === 'loading' ? (
                                           <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -28296,9 +28296,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                           <ImageIcon className="w-3.5 h-3.5" />
                                         )}
                                         {brollState === 'loading'
-                                          ? '⏳ Creando B-Roll 4K...'
+                                          ? '⏳ Creando B-Roll 1080p...'
                                           : brollState === 'done'
-                                          ? '✨ B-Roll 4K Listo'
+                                          ? '✨ B-Roll 1080p Listo'
                                           : isRenderedBrollActive
                                           ? '🖼️ Re-aplicar Imagen B-Roll'
                                           : '🖼️ Aceptar Imagen como B-Roll'}
@@ -28543,7 +28543,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                         ? 'bg-sky-400 text-slate-950 border-sky-200 shadow'
                                         : 'bg-slate-900 hover:bg-slate-800 border-sky-500/40 text-sky-300'
                                     }`}
-                                    title="Conmutar modo de Prompt B-Roll (solo imagen en Google Flow, sin generar clip de video IA). Para convertir inmediatamente una imagen inicial ya existente en video B-Roll 4K, usa el botón '🖼️ Aceptar Imagen como B-Roll'."
+                                    title="Conmutar modo de Prompt B-Roll (solo imagen en Google Flow, sin generar clip de video IA). Para convertir inmediatamente una imagen inicial ya existente en video B-Roll 1080p, usa el botón '🖼️ Aceptar Imagen como B-Roll'."
                                   >
                                     {clip.isStaticBroll ? '🖼️ Prompt B-Roll ✓' : '🖼️ Prompt B-Roll'}
                                   </button>
@@ -28689,7 +28689,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                       }
                                       onClick={() => void handleAcceptInitialImageAsBroll(clip)}
                                       className="px-2.5 py-1 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-black text-[11px] border border-cyan-200 cursor-pointer transition flex items-center gap-1 shadow-md disabled:opacity-60"
-                                      title={`Aceptar la imagen inicial del Clip ${paddedNum} como escena B-Roll 4K · 60fps en vez de regenerar el video en Flow`}
+                                      title={`Aceptar la imagen inicial del Clip ${paddedNum} como escena B-Roll 1080p · 60fps en vez de regenerar el video en Flow`}
                                     >
                                       {acceptingBrollClipMap[clip.clipNumber] === 'loading' ? (
                                         <RefreshCw className="w-3 h-3 animate-spin" />
@@ -28697,9 +28697,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                         <ImageIcon className="w-3 h-3" />
                                       )}
                                       {acceptingBrollClipMap[clip.clipNumber] === 'loading'
-                                        ? '⏳ Creando B-Roll 4K...'
+                                        ? '⏳ Creando B-Roll 1080p...'
                                         : acceptingBrollClipMap[clip.clipNumber] === 'done'
-                                        ? '✨ B-Roll 4K Listo'
+                                        ? '✨ B-Roll 1080p Listo'
                                         : '🖼️ Aceptar Imagen Inicial como B-Roll'}
                                     </button>
                                     {canOverrideClipDiscard(clip) && (
@@ -28969,7 +28969,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                                 void handleAcceptInitialImageAsBroll(clip);
                                               }}
                                               className="px-2.5 py-1 rounded-full bg-cyan-400 hover:bg-cyan-300 text-slate-950 border border-cyan-200 text-[10px] font-black cursor-pointer transition flex items-center gap-1 shadow-lg disabled:opacity-60"
-                                              title={`Usar la imagen inicial del Clip ${paddedNum} como escena B-Roll 4K · 60fps en lugar del video descartado`}
+                                              title={`Usar la imagen inicial del Clip ${paddedNum} como escena B-Roll 1080p · 60fps en lugar del video descartado`}
                                             >
                                               {acceptingBrollClipMap[clip.clipNumber] ===
                                               'loading' ? (
@@ -28980,9 +28980,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                               <span>
                                                 {acceptingBrollClipMap[clip.clipNumber] ===
                                                 'loading'
-                                                  ? '⏳ Creando B-Roll 4K...'
+                                                  ? '⏳ Creando B-Roll 1080p...'
                                                   : acceptingBrollClipMap[clip.clipNumber] === 'done'
-                                                  ? '✨ B-Roll 4K Listo'
+                                                  ? '✨ B-Roll 1080p Listo'
                                                   : '🖼️ Usar Imagen Inicial como B-Roll'}
                                               </span>
                                             </button>
@@ -29059,7 +29059,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                                 void handleAcceptInitialImageAsBroll(clip);
                                               }}
                                               className="px-2.5 py-1 rounded-full bg-cyan-400 hover:bg-cyan-300 text-slate-950 border border-cyan-200 text-[10px] font-black cursor-pointer transition flex items-center gap-1 shadow-lg disabled:opacity-60"
-                                              title={`Usar la imagen inicial del Clip ${paddedNum} como escena B-Roll 4K · 60fps en lugar del video descartado`}
+                                              title={`Usar la imagen inicial del Clip ${paddedNum} como escena B-Roll 1080p · 60fps en lugar del video descartado`}
                                             >
                                               {acceptingBrollClipMap[clip.clipNumber] ===
                                               'loading' ? (
@@ -29070,9 +29070,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                               <span>
                                                 {acceptingBrollClipMap[clip.clipNumber] ===
                                                 'loading'
-                                                  ? '⏳ Creando B-Roll 4K...'
+                                                  ? '⏳ Creando B-Roll 1080p...'
                                                   : acceptingBrollClipMap[clip.clipNumber] === 'done'
-                                                  ? '✨ B-Roll 4K Listo'
+                                                  ? '✨ B-Roll 1080p Listo'
                                                   : '🖼️ Usar Imagen Inicial como B-Roll'}
                                               </span>
                                             </button>
@@ -29196,7 +29196,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                         }
                                         onClick={() => void handleAcceptInitialImageAsBroll(clip)}
                                         className="px-4 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 border border-cyan-200 text-xs font-black cursor-pointer shadow-lg shadow-cyan-500/20 flex items-center gap-1.5 disabled:opacity-60"
-                                        title={`Convertir la imagen inicial del Clip ${paddedNum} en escena B-Roll 4K · 60fps sin regenerar video en Google Flow`}
+                                        title={`Convertir la imagen inicial del Clip ${paddedNum} en escena B-Roll 1080p · 60fps sin regenerar video en Google Flow`}
                                       >
                                         {acceptingBrollClipMap[clip.clipNumber] === 'loading' ? (
                                           <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -29204,10 +29204,10 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                           <ImageIcon className="w-3.5 h-3.5" />
                                         )}
                                         {acceptingBrollClipMap[clip.clipNumber] === 'loading'
-                                          ? '⏳ Creando B-Roll 4K...'
+                                          ? '⏳ Creando B-Roll 1080p...'
                                           : acceptingBrollClipMap[clip.clipNumber] === 'done'
-                                          ? '✨ B-Roll 4K Listo'
-                                          : '🖼️ Aceptar Imagen Inicial como B-Roll 4K'}
+                                          ? '✨ B-Roll 1080p Listo'
+                                          : '🖼️ Aceptar Imagen Inicial como B-Roll 1080p'}
                                       </button>
                                       {canOverrideClipDiscard(clip) && (
                                         <button
@@ -29460,13 +29460,13 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                           }
                                           onClick={() => void handleAcceptInitialImageAsBroll(clip)}
                                           className="px-2.5 py-0.5 rounded bg-cyan-400 hover:bg-cyan-300 text-slate-950 border border-cyan-200 text-[11px] font-black cursor-pointer transition disabled:opacity-60"
-                                          title={`Materializar o re-aplicar la imagen inicial del Clip ${paddedNum} como video B-Roll 4K · 60fps`}
+                                          title={`Materializar o re-aplicar la imagen inicial del Clip ${paddedNum} como video B-Roll 1080p · 60fps`}
                                         >
                                           {acceptingBrollClipMap[clip.clipNumber] === 'loading'
-                                            ? '⏳ Creando B-Roll 4K...'
+                                            ? '⏳ Creando B-Roll 1080p...'
                                             : acceptingBrollClipMap[clip.clipNumber] === 'done'
-                                            ? '✨ B-Roll 4K Listo'
-                                            : '🖼️ Generar / Actualizar B-Roll 4K'}
+                                            ? '✨ B-Roll 1080p Listo'
+                                            : '🖼️ Generar / Actualizar B-Roll 1080p'}
                                         </button>
                                       </div>
                                     </div>
@@ -29497,10 +29497,10 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                         }
                                         onClick={() => void handleAcceptInitialImageAsBroll(clip)}
                                         className="px-2.5 py-0.5 rounded bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/50 text-[11px] text-cyan-200 font-bold cursor-pointer disabled:opacity-60"
-                                        title={`Si este clip da problema al generar video en Flow, acepta directamente su imagen inicial como escena B-Roll 4K · 60fps`}
+                                        title={`Si este clip da problema al generar video en Flow, acepta directamente su imagen inicial como escena B-Roll 1080p · 60fps`}
                                       >
                                         {acceptingBrollClipMap[clip.clipNumber] === 'loading'
-                                          ? '⏳ Creando B-Roll 4K...'
+                                          ? '⏳ Creando B-Roll 1080p...'
                                           : '🖼️ Aceptar Imagen como B-Roll'}
                                       </button>
                                       <button

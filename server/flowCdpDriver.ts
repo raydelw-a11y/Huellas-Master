@@ -1089,22 +1089,34 @@ export class FlowCdpDriver {
     return true;
   }
 
-  /** Navigates to All media inside the active Flow project. */
+  /** Navigates to All media inside the active Flow project (handling Flow's `/chat/...` sub-routes and `home_storage\nAll media` link). */
   async openAllMedia(projectUrl?: string): Promise<void> {
-    const cleanProj = String(projectUrl || '').trim().split('/chat/')[0];
+    const cleanProj = String(projectUrl || '').trim().split('/chat/')[0].replace(/\/+$/, '');
     const curUrl = await this.evalJson<string>(`(() => location.href)()`);
-    if (cleanProj && !curUrl.startsWith(cleanProj)) {
-      await this.evalJson(`(() => {
-        const link = Array.from(document.querySelectorAll('a, button')).find(a => /^All media$/i.test((a.innerText || a.getAttribute('aria-label') || '').trim()));
-        if (link) link.click();
-      })()`);
-      await this.sleep(1200);
-    } else {
-      await this.evalJson(`(() => {
-        const btn = Array.from(document.querySelectorAll('button, a')).find(a => /^All media$/i.test((a.innerText || a.getAttribute('aria-label') || '').trim()));
-        if (btn) btn.click();
-      })()`);
-      await this.sleep(400);
+    const onChatOrOther =
+      /\/chat\//i.test(curUrl) ||
+      Boolean(cleanProj && !curUrl.replace(/\/+$/, '').startsWith(cleanProj));
+    await this.evalJson(`(() => {
+      const hasAllMediaLine = (el) => {
+        const aria = (el.getAttribute('aria-label') || '').trim();
+        if (/^All media$/i.test(aria)) return true;
+        const lines = String(el.innerText || '').split(/\\r?\\n/).map(s => s.trim()).filter(Boolean);
+        return lines.some(l => /^All media$/i.test(l));
+      };
+      const links = Array.from(document.querySelectorAll('a[href*="/project/"]')).filter(hasAllMediaLine);
+      const btns = Array.from(document.querySelectorAll('button, a')).filter(hasAllMediaLine);
+      const target = ${JSON.stringify(onChatOrOther)}
+        ? (links[0] || btns[0])
+        : (btns.find(b => b.tagName === 'BUTTON' && /^All media$/i.test((b.getAttribute('aria-label') || '').trim())) || links[0] || btns[0]);
+      if (target) target.click();
+    })()`);
+    await this.sleep(onChatOrOther ? 1200 : 400);
+    if (cleanProj) {
+      const afterUrl = await this.evalJson<string>(`(() => location.href)()`).catch(() => '');
+      if (/\/chat\//i.test(afterUrl)) {
+        await this.cdp.send('Page.navigate', { url: cleanProj }, this.sessionId);
+        await this.sleep(2200);
+      }
     }
     await this.dismissWelcomePopups();
   }
