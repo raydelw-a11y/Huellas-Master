@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T17:40:38.913Z",
+    "updatedAt": "2026-12-22T17:42:11.762Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5618,8 +5618,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "102_Clip_Flow_1080p_aged_royal_clerk_s_4K.mp4",
-        "videoSavedAt": 1797959998889,
-        "videoDiscardOverriddenAt": 1797959998889,
+        "videoSavedAt": 1797961331761,
+        "videoDiscardOverriddenAt": 1797961331761,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -11214,7 +11214,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797960972832
+    "rev": 1797960972833
   },
   {
     "id": "doc-1795222673241-r5vg",
