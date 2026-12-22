@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T21:38:07.994Z",
+    "updatedAt": "2026-12-22T21:45:32.941Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5597,7 +5597,13 @@
         "videoDiscardOverriddenAt": 1797957406776,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 19,
+        "reframeFocusXEnd": 19,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.67,
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (19%)"
       },
       {
         "id": "clip-97-1797829971191-97",
@@ -5620,7 +5626,13 @@
         "videoDiscardOverriddenAt": 1797958455804,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-98-1797829971191-98",
@@ -5643,7 +5655,13 @@
         "videoDiscardOverriddenAt": 1797959817219,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 58,
+        "reframeFocusXEnd": 58,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.88,
+        "reframeReason": "Enfoque inteligente IA en objeto principal (58%)"
       },
       {
         "id": "clip-99-1797829971191-99",
@@ -5666,7 +5684,13 @@
         "videoDiscardOverriddenAt": 1797960599853,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-100-1797829971191-100",
@@ -5689,7 +5713,13 @@
         "videoDiscardOverriddenAt": 1797958715762,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Clip con corte en 4.00 s: plano 1 al 50% y plano 2 al 51% (ventana fija en cada plano, cambia en el corte)"
       },
       {
         "id": "clip-101-1797829971191-101",
@@ -5785,7 +5815,38 @@
         "videoDiscardOverriddenAt": 1797962937980,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 73,
+        "reframeFocusXEnd": 73,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Clip con corte en 3.96 s: plano 1 al 73% y plano 2 al 50% (ventana fija en cada plano, cambia en el corte)",
+        "frameKeys9x16": [
+          {
+            "t": 0,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 73
+          },
+          {
+            "t": 3.918,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 73
+          },
+          {
+            "t": 3.958,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 50,
+            "src": 3.958
+          }
+        ],
+        "frameTransformAt": 1797975930201
       },
       {
         "id": "clip-103-1797829971191-103",
@@ -7018,8 +7079,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "154_Clip_Flow_1080p_inside_lantern_lit_1718_4K.mp4",
-        "videoSavedAt": 1797975341220,
-        "videoDiscardOverriddenAt": 1797975341220,
+        "videoSavedAt": 1797975673811,
+        "videoDiscardOverriddenAt": 1797975673811,
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoAuditStatus": "idle"
@@ -7063,8 +7124,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "156_Clip_Flow_1080p_quiet_dusk_sandy_lane_4K.mp4",
-        "videoSavedAt": 1797975413235,
-        "videoDiscardOverriddenAt": 1797975413235,
+        "videoSavedAt": 1797975746916,
+        "videoDiscardOverriddenAt": 1797975746916,
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoAuditStatus": "idle"
@@ -7086,10 +7147,10 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "157_Clip_Flow_1080p_candlelit_oak_desk_displaying_4K.mp4",
-        "videoSavedAt": 1797975487994,
+        "videoSavedAt": 1797975825290,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoDiscardOverriddenAt": 1797975487994,
+        "videoDiscardOverriddenAt": 1797975825290,
         "videoAuditStatus": "idle"
       },
       {
@@ -11663,7 +11724,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797970681248
+    "rev": 1797970681254
   },
   {
     "id": "doc-1795222673241-r5vg",
