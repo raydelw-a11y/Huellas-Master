@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T19:11:42.378Z",
+    "updatedAt": "2026-12-22T19:12:54.485Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6203,12 +6203,15 @@
         "videoPrompt": "Clip 128: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, eye-level, slow dolly-in toward the 40-year-old English colonial governor in dark brass-buttoned wool coat seated alone at a candlelit oak table heaped with blank parchment debt slips as he rests one tired hand calmly at his temple while 2 blurred militia silhouettes hold steady outside the distant arch. Rigid limestone walls, fixed count of 3 men, steady amber candlelight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint candle hiss, quiet distant boot step, soft wind through shutters. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_128_generate_a_video_in_16_9",
         "narrationSegment": "militia stayed behind, leaving Rogers without naval cover as mounting bills closed in. [pausa: 2s]",
         "pauseNotes": "Contiene [pausa: 2s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "128_Clip_Flow_1080p_inside_dim_weathered_limestone_4K.mp4",
+        "videoSavedAt": 1797966774485,
+        "videoDiscardOverriddenAt": 1797966774485
       },
       {
         "id": "clip-129-1797829971193-129",
@@ -11325,7 +11328,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797960972885
+    "rev": 1797960972886
   },
   {
     "id": "doc-1795222673241-r5vg",
