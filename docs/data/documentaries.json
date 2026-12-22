@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T18:24:05.512Z",
+    "updatedAt": "2026-12-22T18:25:31.577Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5929,12 +5929,15 @@
         "videoPrompt": "Clip 116: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, overhead top-down, slow pan gliding calmly across a weathered wooden sea chest displaying a closed plain leather octavo book, rolled sea chart, pewter tankard, and coiled hemp rope bathed in steady amber candlelight. Rigid wood grain geometry, gravity-locked stationary props, warm steady flame, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of subtle hull creak, faint candle crackle, quiet cabin air. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_116_generate_a_video_in_16_9",
         "narrationSegment": "no primary record confirms Rackham ever read Rogers's bestseller. [pausa: 1.5s] Popular",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "116_Clip_Flow_1080p_inside_dim_candlelit_1718_4K.mp4",
+        "videoSavedAt": 1797963931576,
+        "videoDiscardOverriddenAt": 1797963931576
       },
       {
         "id": "clip-117-1797829971192-117",
@@ -11263,7 +11266,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797960972860
+    "rev": 1797960972861
   },
   {
     "id": "doc-1795222673241-r5vg",
