@@ -110,6 +110,8 @@ import {
 import { useViralFontTick, viralFontCssFamily, viralFontCssWeight, viralFontMetrics } from '../utils/viralFonts';
 import { isHuellasExtensionDetected, sendCommandToWebBridge } from '../utils/webStudioBridge';
 import { ViralTrailerPanel, type TrailerPublishedMark, type TrailerSlot, type TrailerSummary } from './ViralTrailerPanel';
+import { ViralDownloadedBadge, ViralPublishedIconsSummary, ViralPublishedNetworkPicker } from './ViralSocialBadges';
+import { normalizePublishedNetworks, type ViralSocialNetwork } from '../utils/viralPublishNetworks';
 import { getBrowserGitHubToken, GITHUB_OWNER, GITHUB_REPO, GITHUB_BRANCH } from '../utils/cloudSync';
 import { archiveOnScreenCredit, usedArchiveImages } from '../utils/archiveImages';
 import {
@@ -224,6 +226,8 @@ export interface ViralClipSuggestion {
   /** Marked by hand once the clip is posted; saved with the list, so it shows on the Mac and on the iPhone */
   published?: boolean;
   publishedAt?: string;
+  /** Social networks where this clip has been published (YouTube, Facebook, Instagram, TikTok, Rumble) */
+  publishedNetworks?: ViralSocialNetwork[];
   transcriptExcerpt: string;
   words: WordTimestamp[];
   /** Where the words' times come from: the final video's subtitles ("real") or a spread by length ("estimated") */
@@ -267,6 +271,7 @@ const TRAILER_TEMPLATE_LABEL: Record<string, string> = { epic: 'Épico', timelin
 interface ViralPublishedMark {
   published: boolean;
   publishedAt?: string;
+  publishedNetworks?: ViralSocialNetwork[];
   /** When the mark was made (ms) */
   at?: number;
 }
@@ -411,7 +416,14 @@ async function sendViralPublishedMarkToMac(docId: string, clipId: string, mark: 
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       keepalive: true,
-      body: JSON.stringify({ docId, clipId, published: mark.published, publishedAt: mark.publishedAt, at: mark.at }),
+      body: JSON.stringify({
+        docId,
+        clipId,
+        published: mark.published,
+        publishedAt: mark.publishedAt,
+        ...(Array.isArray(mark.publishedNetworks) ? { publishedNetworks: mark.publishedNetworks } : {}),
+        at: mark.at,
+      }),
     });
     const data = resp.ok ? await resp.json().catch(() => null) : null;
     return Boolean(data?.ok);
@@ -428,7 +440,15 @@ function applyViralPublishedMarks<T extends { id: string }>(clips: T[], marks?: 
     const markAt = Number(m?.at) || 1;
     if (!m || markAt <= (Number((c as any).publishedChangedAt) || 0)) return c;
     changed = true;
-    return { ...c, published: Boolean(m.published), publishedAt: m.published ? m.publishedAt : undefined, publishedChangedAt: markAt };
+    const nets = normalizePublishedNetworks(m.publishedNetworks);
+    const pub = Boolean(m.published) || nets.length > 0;
+    return {
+      ...c,
+      published: pub,
+      publishedAt: pub ? m.publishedAt : undefined,
+      publishedNetworks: pub && nets.length > 0 ? nets : undefined,
+      publishedChangedAt: markAt,
+    };
   });
   return changed ? next : clips;
 }
@@ -1622,7 +1642,14 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       for (const slot of TRAILER_SLOTS) {
         const m = remote.marks?.[viralTrailerMarkId(slot)];
         if (!m) continue;
-        const mark: TrailerPublishedMark = { published: Boolean(m.published), publishedAt: m.published ? m.publishedAt : undefined, at: Number(m.at) || 0 };
+        const nets = normalizePublishedNetworks(m.publishedNetworks);
+        const pub = Boolean(m.published) || nets.length > 0;
+        const mark: TrailerPublishedMark = {
+          published: pub,
+          publishedAt: pub ? m.publishedAt : undefined,
+          ...(pub && nets.length > 0 ? { publishedNetworks: nets } : {}),
+          at: Number(m.at) || 0,
+        };
         marks[slot] = mark;
         // The Mac learns it too (it keeps the mark only if it is newer than its own)
         void sendViralPublishedMarkToMac(docId, viralTrailerMarkId(slot), mark);
@@ -4883,6 +4910,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
               <div className="flex items-center gap-1" role="tablist">
                 {TRAILER_SLOTS.map((s) => {
                   const done = trailerSummaries[s]?.docId === selectedDocId ? trailerSummaries[s] : null;
+                  const fallbackPub = !done && trailerRemoteMarks?.docId === selectedDocId ? trailerRemoteMarks.marks[s] : null;
+                  const tabPublished = done ? done.published : Boolean(fallbackPub?.published);
+                  const tabNetworks = done ? done.publishedNetworks : fallbackPub?.publishedNetworks;
                   return (
                     <button
                       key={s}
@@ -4890,14 +4920,23 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                       role="tab"
                       aria-selected={trailerSlot === s}
                       onClick={() => chooseViralView(trailerViewOf(s))}
-                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold ${
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold ${
                         trailerSlot === s ? 'bg-amber-500/20 border-amber-400 text-amber-200' : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-slate-200'
                       }`}
                       title={done ? `${done.title || 'Tráiler'} · ${done.durationSec}s` : 'Sin montar todavía'}
                     >
-                      Tráiler {s}
-                      {done ? ` · ${TRAILER_TEMPLATE_LABEL[done.template] || 'Épico'}` : TRAILER_TAB_NAME[s] ? ` · ${TRAILER_TAB_NAME[s]}` : ''}
-                      {done?.published ? ' ✓' : ''}
+                      <span>
+                        Tráiler {s}
+                        {done ? ` · ${TRAILER_TEMPLATE_LABEL[done.template] || 'Épico'}` : TRAILER_TAB_NAME[s] ? ` · ${TRAILER_TAB_NAME[s]}` : ''}
+                      </span>
+                      {done?.saved && <ViralDownloadedBadge size="xs" title="Guardado en 07_Viral_Clips" />}
+                      {tabPublished && (
+                        <ViralPublishedIconsSummary
+                          published={tabPublished}
+                          publishedNetworks={tabNetworks}
+                          size="xs"
+                        />
+                      )}
                     </button>
                   );
                 })}
@@ -4927,7 +4966,16 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     const waiting = readViralPublishedQueue()[selectedDocId]?.[markId];
                     const remote = trailerRemoteMarks?.docId === selectedDocId ? trailerRemoteMarks.marks[slot] || null : null;
                     const mine: TrailerPublishedMark | null = waiting
-                      ? { published: Boolean(waiting.published), publishedAt: waiting.published ? waiting.publishedAt : undefined, at: Number(waiting.at) || 0 }
+                      ? (() => {
+                          const nets = normalizePublishedNetworks(waiting.publishedNetworks);
+                          const pub = Boolean(waiting.published) || nets.length > 0;
+                          return {
+                            published: pub,
+                            publishedAt: pub ? waiting.publishedAt : undefined,
+                            ...(pub && nets.length > 0 ? { publishedNetworks: nets } : {}),
+                            at: Number(waiting.at) || 0,
+                          };
+                        })()
                       : null;
                     return mine && remote ? (mine.at >= remote.at ? mine : remote) : mine || remote;
                   })()}
@@ -4987,20 +5035,24 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <span className="text-xs font-black text-slate-100 leading-snug">
-                        #{clipListIdx + 1} • {clip.title}
-                        {/* Set by itself once the clip's MP4 has been saved ("Publicado" is marked by hand) */}
-                        {(clip.renderedReelUrl || clip.downloaded) && (
-                          <span className="ml-1.5 px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-500/50 text-[10px] font-bold text-sky-300 whitespace-nowrap">
-                            ⬇ Descargado
-                          </span>
+                      <div className="min-w-0 space-y-1">
+                        <div className="text-xs font-black text-slate-100 leading-snug">
+                          #{clipListIdx + 1} • {clip.title}
+                        </div>
+                        {/* Set by itself once the clip's MP4 has been saved (networks are marked by hand) */}
+                        {((clip.renderedReelUrl || clip.downloaded) || clip.published) && (
+                          <div className="flex items-center gap-1 flex-wrap">
+                            {(clip.renderedReelUrl || clip.downloaded) && (
+                              <ViralDownloadedBadge size="xs" title="Descargado en 07_Viral_Clips" />
+                            )}
+                            <ViralPublishedIconsSummary
+                              published={clip.published}
+                              publishedNetworks={clip.publishedNetworks}
+                              size="xs"
+                            />
+                          </div>
                         )}
-                        {clip.published && (
-                          <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/50 text-[10px] font-bold text-emerald-300 whitespace-nowrap">
-                            ✓ Publicado
-                          </span>
-                        )}
-                      </span>
+                      </div>
                       <span
                         className={`px-2 py-0.5 rounded-lg text-xs font-black shrink-0 ${
                           clip.viralityScore >= 93
@@ -5616,18 +5668,35 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   </p>
                 </div>
 
-                {/* Posted or not: marked by hand after publishing the clip; the date can be corrected */}
+                {/* Posted or not: marked by hand per network after publishing the clip; the date can be corrected */}
                 {(() => {
-                  const setPublished = (isPublished: boolean, publishedAt: string | undefined) => {
+                  const setPublished = (
+                    isPublished: boolean,
+                    publishedAt: string | undefined,
+                    networks?: ViralSocialNetwork[]
+                  ) => {
                     const at = Date.now();
-                    updateSelectedClip({ published: isPublished, publishedAt, publishedChangedAt: at });
+                    const nets = normalizePublishedNetworks(networks);
+                    const finalPublished = Boolean(isPublished) || nets.length > 0;
+                    const finalNetworks = finalPublished && nets.length > 0 ? nets : undefined;
+                    updateSelectedClip({
+                      published: finalPublished,
+                      publishedAt: finalPublished ? publishedAt : undefined,
+                      publishedNetworks: finalNetworks,
+                      publishedChangedAt: at,
+                    });
                     // The mark waits on this device until the Mac has it (or GitHub, with the Mac off: every
                     // device sees it there and the Mac picks it up when it is back). It never depends on the
                     // page getting to save the whole list a moment later.
                     if (sourceMode === 'doc' && selectedDocId) {
                       const docId = selectedDocId;
                       const clipId = selectedClip.id;
-                      const mark: ViralPublishedMark = { published: isPublished, publishedAt, at };
+                      const mark: ViralPublishedMark = {
+                        published: finalPublished,
+                        publishedAt: finalPublished ? publishedAt : undefined,
+                        publishedNetworks: finalNetworks || [],
+                        at,
+                      };
                       const q = readViralPublishedQueue();
                       q[docId] = { ...(q[docId] || {}), [clipId]: mark };
                       writeViralPublishedQueue(q);
@@ -5643,6 +5712,14 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                         });
                     }
                   };
+                  const togglePublishedNetwork = (net: ViralSocialNetwork) => {
+                    const current = normalizePublishedNetworks(selectedClip.publishedNetworks);
+                    const next = current.includes(net)
+                      ? current.filter((n) => n !== net)
+                      : normalizePublishedNetworks([...current, net]);
+                    const isPub = next.length > 0;
+                    setPublished(isPub, isPub ? selectedClip.publishedAt || new Date().toISOString() : undefined, next);
+                  };
                   // The date field works in the device's own day (YYYY-MM-DD)
                   const dayValue = (() => {
                     const d = selectedClip.publishedAt ? new Date(selectedClip.publishedAt) : null;
@@ -5652,11 +5729,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   return (
                     <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
                       <span className="text-[11px] font-bold text-slate-300">📣 Estado de este clip:</span>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         {(selectedClip.renderedReelUrl || selectedClip.downloaded) && (
-                          <span className="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-500/50 text-[10px] font-bold text-sky-300 whitespace-nowrap">
-                            ⬇ Descargado
-                          </span>
+                          <ViralDownloadedBadge size="sm" title="Descargado en 07_Viral_Clips" />
                         )}
                         {selectedClip.published && (
                           <input
@@ -5667,28 +5742,18 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                               if (!m) return;
                               // Midday of that day here, so the day never slips with the time zone
                               const picked = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0);
-                              setPublished(true, picked.toISOString());
+                              setPublished(true, picked.toISOString(), selectedClip.publishedNetworks);
                             }}
                             className="bg-slate-950 border border-emerald-500/50 rounded-lg px-1.5 py-1 text-[11px] text-emerald-300 font-mono"
                             title="Fecha de publicación (se puede corregir)"
                           />
                         )}
-                        <select
-                          value={selectedClip.published ? 'published' : 'pending'}
-                          onChange={(e) => {
-                            const isPublished = e.target.value === 'published';
-                            setPublished(isPublished, isPublished ? selectedClip.publishedAt || new Date().toISOString() : undefined);
-                          }}
-                          className={`rounded-lg px-2 py-1 text-[11px] font-bold border outline-none ${
-                            selectedClip.published
-                              ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-300'
-                              : 'bg-slate-950 border-slate-700 text-slate-200'
-                          }`}
-                          title="Marca este clip como publicado"
-                        >
-                          <option value="pending">Sin publicar</option>
-                          <option value="published">✓ Publicado</option>
-                        </select>
+                        <ViralPublishedNetworkPicker
+                          published={selectedClip.published}
+                          publishedNetworks={selectedClip.publishedNetworks}
+                          onToggleNetwork={togglePublishedNetwork}
+                          onClearLegacy={() => setPublished(false, undefined, [])}
+                        />
                       </div>
                     </div>
                   );

@@ -2,6 +2,8 @@ import { VIRAL_LANG_FLAG, VIRAL_LANG_LABEL, VIRAL_LANGS, VIRAL_TAP_HERE_TEXTS_EN
 import React, { useEffect, useRef, useState } from 'react';
 import type { ViralFaceBox } from '../utils/viralTitle';
 import { ViralCoverPicker } from './ViralCoverPicker';
+import { ViralDownloadedBadge, ViralPublishedNetworkPicker } from './ViralSocialBadges';
+import { normalizePublishedNetworks, type ViralSocialNetwork } from '../utils/viralPublishNetworks';
 import type { ViralDocStyle } from '../utils/viralStyle';
 import { isHuellasExtensionDetected } from '../utils/webStudioBridge';
 import { sendTrailerSongOrder, TRAILER_SONG_TRACK, trailerSongStyles, trailerSongTitle } from '../utils/trailerSong';
@@ -101,6 +103,7 @@ interface TrailerTexts {
 export interface TrailerPublishedMark {
   published: boolean;
   publishedAt?: string;
+  publishedNetworks?: ViralSocialNetwork[];
   at: number;
 }
 /** The finished trailer as the clip list names it */
@@ -109,16 +112,23 @@ export interface TrailerSummary {
   slot: TrailerSlot;
   title: string;
   durationSec: number;
+  saved?: boolean;
   published: boolean;
+  publishedNetworks?: ViralSocialNetwork[];
   /** When it was marked as published (ms; 0 when it is not): it moves its documentary up the list */
   publishedAt: number;
   template: TrailerTemplate;
 }
-const markOf = (raw: any): TrailerPublishedMark => ({
-  published: Boolean(raw?.published),
-  publishedAt: raw?.published && raw?.publishedAt ? String(raw.publishedAt) : undefined,
-  at: Number(raw?.publishedChangedAt ?? raw?.at) || 0,
-});
+const markOf = (raw: any): TrailerPublishedMark => {
+  const publishedNetworks = normalizePublishedNetworks(raw?.publishedNetworks);
+  const published = Boolean(raw?.published) || publishedNetworks.length > 0;
+  return {
+    published,
+    publishedAt: published && raw?.publishedAt ? String(raw.publishedAt) : undefined,
+    ...(published && publishedNetworks.length > 0 ? { publishedNetworks } : {}),
+    at: Number(raw?.publishedChangedAt ?? raw?.at) || 0,
+  };
+};
 const textsOf = (raw: any): TrailerTexts => ({
   title: String(raw?.title || ''),
   socialCaption: String(raw?.socialCaption || ''),
@@ -423,6 +433,8 @@ export function ViralTrailerPanel(props: {
   const summaryDur = Math.round(Number(info?.trailer?.durationSec) || 0);
   const summaryTitle = String(texts?.title || '');
   const summaryTemplate = templateOf(info?.trailer?.recipe);
+  const summarySaved = Boolean(info?.trailer && (info.trailer.saved === true || (info.trailer.saved === undefined && info.trailer.savedInDocFolder)));
+  const summaryNetworksKey = normalizePublishedNetworks(pub.publishedNetworks).join(',');
   useEffect(() => {
     props.onSummary?.(
       summaryBuiltAt
@@ -431,14 +443,16 @@ export function ViralTrailerPanel(props: {
             slot,
             title: summaryTitle,
             durationSec: summaryDur,
+            saved: summarySaved,
             published: pub.published,
+            publishedNetworks: pub.publishedNetworks,
             publishedAt: pub.published ? pub.at || Date.parse(pub.publishedAt || '') || 0 : 0,
             template: summaryTemplate,
           }
         : null
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [docId, summaryBuiltAt, summaryDur, summaryTitle, pub.published, pub.at, summaryTemplate]);
+  }, [docId, summaryBuiltAt, summaryDur, summaryTitle, summarySaved, pub.published, summaryNetworksKey, pub.at, summaryTemplate]);
 
   // While something is on its way (Gemini's script, the montage) the Mac is asked every few seconds
   const jobRunning = info?.job?.status === 'running';
@@ -1075,12 +1089,31 @@ export function ViralTrailerPanel(props: {
             </div>
             <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-300 break-words">{tapHereShown}</p>
           </div>
-          {/* Posted or not: marked by hand after publishing the trailer; the date can be corrected */}
+          {/* Posted or not: marked by hand per network after publishing the trailer; the date can be corrected */}
           {(() => {
-            const setPublished = (published: boolean, publishedAt: string | undefined) => {
-              const mark: TrailerPublishedMark = { published, publishedAt, at: Date.now() };
+            const setPublished = (
+              published: boolean,
+              publishedAt: string | undefined,
+              networks?: ViralSocialNetwork[]
+            ) => {
+              const nets = normalizePublishedNetworks(networks);
+              const finalPublished = Boolean(published) || nets.length > 0;
+              const mark: TrailerPublishedMark = {
+                published: finalPublished,
+                publishedAt: finalPublished ? publishedAt : undefined,
+                publishedNetworks: finalPublished && nets.length > 0 ? nets : [],
+                at: Date.now(),
+              };
               setPub(mark);
               props.onPublished(mark);
+            };
+            const togglePublishedNetwork = (net: ViralSocialNetwork) => {
+              const current = normalizePublishedNetworks(pub.publishedNetworks);
+              const next = current.includes(net)
+                ? current.filter((n) => n !== net)
+                : normalizePublishedNetworks([...current, net]);
+              const isPub = next.length > 0;
+              setPublished(isPub, isPub ? pub.publishedAt || new Date().toISOString() : undefined, next);
             };
             // The date field works in the device's own day (YYYY-MM-DD)
             const d = pub.publishedAt ? new Date(pub.publishedAt) : null;
@@ -1091,7 +1124,10 @@ export function ViralTrailerPanel(props: {
             return (
               <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
                 <span className="text-[11px] font-bold text-slate-300">📣 Estado del tráiler:</span>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {trailerSaved && !needsMount && !coverDirty && (
+                    <ViralDownloadedBadge size="sm" title="Guardado en 07_Viral_Clips" />
+                  )}
                   {pub.published && (
                     <input
                       type="date"
@@ -1100,26 +1136,22 @@ export function ViralTrailerPanel(props: {
                         const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(e.target.value);
                         if (!m) return;
                         // Midday of that day here, so the day never slips with the time zone
-                        setPublished(true, new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0).toISOString());
+                        setPublished(
+                          true,
+                          new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0).toISOString(),
+                          pub.publishedNetworks
+                        );
                       }}
                       className="bg-slate-950 border border-emerald-500/50 rounded-lg px-1.5 py-1 text-[11px] text-emerald-300 font-mono"
                       title="Fecha de publicación (se puede corregir)"
                     />
                   )}
-                  <select
-                    value={pub.published ? 'published' : 'pending'}
-                    onChange={(e) => {
-                      const published = e.target.value === 'published';
-                      setPublished(published, published ? pub.publishedAt || new Date().toISOString() : undefined);
-                    }}
-                    className={`rounded-lg px-2 py-1 text-[11px] font-bold border outline-none ${
-                      pub.published ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-300' : 'bg-slate-950 border-slate-700 text-slate-200'
-                    }`}
-                    title="Marca el tráiler como publicado"
-                  >
-                    <option value="pending">Sin publicar</option>
-                    <option value="published">✓ Publicado</option>
-                  </select>
+                  <ViralPublishedNetworkPicker
+                    published={pub.published}
+                    publishedNetworks={pub.publishedNetworks}
+                    onToggleNetwork={togglePublishedNetwork}
+                    onClearLegacy={() => setPublished(false, undefined, [])}
+                  />
                 </div>
               </div>
             );

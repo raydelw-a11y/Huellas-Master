@@ -217,6 +217,7 @@ import {
   scoreViralCoverFrame,
   type ViralFaceBox,
 } from './src/utils/viralTitle';
+import { normalizePublishedNetworks, type ViralSocialNetwork } from './src/utils/viralPublishNetworks';
 import { analyzeViralFrames, ensureViralFaceDetector, type ViralFrameInfo } from './server/viralFaceZones';
 import {
   computeFoleyNormGainDb,
@@ -29609,7 +29610,29 @@ app.post('/api/viral-clips/saved', (req, res) => {
           c.published = Boolean(old.published);
           if (old.published && old.publishedAt) c.publishedAt = old.publishedAt;
           else delete c.publishedAt;
+          const oldNets = normalizePublishedNetworks(old.publishedNetworks);
+          if (old.published && oldNets.length > 0) c.publishedNetworks = oldNets;
+          else delete c.publishedNetworks;
           c.publishedChangedAt = Number(old.publishedChangedAt);
+        } else if (
+          old &&
+          c &&
+          typeof c === 'object' &&
+          c.publishedNetworks === undefined &&
+          Boolean(c.published) === Boolean(old.published) &&
+          (Number(old.publishedChangedAt) || 0) === (Number(c?.publishedChangedAt) || 0)
+        ) {
+          // An older page (opened before per-network marks existed) does not carry publishedNetworks: keep them
+          const oldNets = normalizePublishedNetworks(old.publishedNetworks);
+          if (old.published && oldNets.length > 0) c.publishedNetworks = oldNets;
+        } else if (c && typeof c === 'object' && c.publishedNetworks !== undefined) {
+          const nets = normalizePublishedNetworks(c.publishedNetworks);
+          if (nets.length > 0) {
+            c.published = true;
+            c.publishedNetworks = nets;
+          } else {
+            delete c.publishedNetworks;
+          }
         }
         // The "saved" mark the Mac wrote when the clip's export finished (markViralClipSaved) survives a page that
         // never saw that export end (it was closed, or the server restarted before it looked)
@@ -29703,12 +29726,18 @@ app.post('/api/viral-clips/published-mark', (req, res) => {
       const tid = viralTrailerId(docId, markSlot);
       const prev = viralTrailerPublished(tid);
       if (at > prev.publishedChangedAt) {
-        const published = Boolean(req.body?.published);
+        const publishedNetworks = normalizePublishedNetworks(req.body?.publishedNetworks);
+        const published = Boolean(req.body?.published) || publishedNetworks.length > 0;
         const publishedAt = String(req.body?.publishedAt || '').slice(0, 40);
         fs.mkdirSync(viralTrailerDirFor(tid), { recursive: true });
         writeFileAtomicUtf8(
           viralTrailerPublishedFile(tid),
-          JSON.stringify({ published, publishedAt: published ? publishedAt : '', publishedChangedAt: at })
+          JSON.stringify({
+            published,
+            publishedAt: published ? publishedAt : '',
+            ...(published && publishedNetworks.length > 0 ? { publishedNetworks } : {}),
+            publishedChangedAt: at,
+          })
         );
         scheduleViralTrailerPublicCopy(tid, 3000);
       }
@@ -29720,16 +29749,26 @@ app.post('/api/viral-clips/published-mark', (req, res) => {
     if (!clip) return res.status(404).json({ ok: false, error: 'Ese clip no está en la lista guardada.' });
     // Only a mark newer than the clip's own last change replaces it
     if (at > (Number(clip.publishedChangedAt) || 0)) {
-      clip.published = Boolean(req.body?.published);
+      const publishedNetworks = normalizePublishedNetworks(req.body?.publishedNetworks);
+      clip.published = Boolean(req.body?.published) || publishedNetworks.length > 0;
       const publishedAt = String(req.body?.publishedAt || '').slice(0, 40);
       if (clip.published && publishedAt) clip.publishedAt = publishedAt;
       else delete clip.publishedAt;
+      if (clip.published && publishedNetworks.length > 0) clip.publishedNetworks = publishedNetworks;
+      else delete clip.publishedNetworks;
       clip.publishedChangedAt = at;
       data.savedAt = Date.now();
       writeFileAtomicUtf8(f, JSON.stringify(data));
       scheduleViralPublicCopy(docId);
     }
-    res.json({ ok: true, published: Boolean(clip.published), publishedAt: clip.publishedAt || '', publishedChangedAt: Number(clip.publishedChangedAt) || 0 });
+    const clipNets = normalizePublishedNetworks(clip.publishedNetworks);
+    res.json({
+      ok: true,
+      published: Boolean(clip.published),
+      publishedAt: clip.publishedAt || '',
+      ...(clip.published && clipNets.length > 0 ? { publishedNetworks: clipNets } : {}),
+      publishedChangedAt: Number(clip.publishedChangedAt) || 0,
+    });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || 'No se pudo guardar la marca.' });
   }
@@ -36240,12 +36279,19 @@ function viralTrailerTexts(
 function viralTrailerPublishedFile(docId: string): string {
   return path.join(viralTrailerDirFor(docId), 'publicado.json');
 }
-function viralTrailerPublished(docId: string): { published: boolean; publishedAt: string; publishedChangedAt: number } {
+function viralTrailerPublished(docId: string): {
+  published: boolean;
+  publishedAt: string;
+  publishedNetworks?: ViralSocialNetwork[];
+  publishedChangedAt: number;
+} {
   const raw = readJsonSafe(viralTrailerPublishedFile(docId));
-  const published = Boolean(raw?.published);
+  const publishedNetworks = normalizePublishedNetworks(raw?.publishedNetworks);
+  const published = Boolean(raw?.published) || publishedNetworks.length > 0;
   return {
     published,
     publishedAt: published ? String(raw?.publishedAt || '') : '',
+    ...(published && publishedNetworks.length > 0 ? { publishedNetworks } : {}),
     publishedChangedAt: Number(raw?.publishedChangedAt) || 0,
   };
 }
