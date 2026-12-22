@@ -207,6 +207,7 @@ import { nextClipNumber, newClipId } from './sync/core/clipNumbers';
 import { clientBuild, setMinTag, srcFor, stampDoc, stampForSave, tagUntagged } from './sync/provenance';
 import { nextDocTagVer, noteDocReplaced, noteRawServerDoc, rawServerDoc, setShadowCanPost, shadowActive, shadowObserve } from './sync/shadow';
 import { putWithRetry } from './sync/putRetry';
+import { RefusalBudget, cheapHash, clipListDiffSignature } from './sync/refusalBudget';
 import {
   STAGE1_PASO2_EXPAND_STAGE,
   STAGE1_PASO2_SOURCE_KEY,
@@ -5124,6 +5125,10 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
   // retried, or that failed: the next PUT of the same doc sends those keys too, with the newest values)
   const latestDocSeqRef = useRef(new Map<string, number>());
   const owedPatchKeysRef = useRef(new Map<string, Map<string, number>>());
+  // P6.0a (12/22/2026): an automatic fix the Mac did not keep (its reply put the old value back) is not sent again on
+  // every pass: three sends, then one every 30 minutes (src/sync/refusalBudget.ts). Used by the folder check and by the
+  // Stage 6 background sync.
+  const autoSaveBudgetRef = useRef(new RefusalBudget());
   // A clip whose file is still being upscaled to 4K must not be approved yet: what you would review
   // (the 1080p original) is not the file the editor and the export will end up using.
   const isClipUpscalingTo4K = (clipNumber: number): boolean =>
@@ -12519,6 +12524,21 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             const promotedToPurge: Array<{ clipNumber: number; fileName: string }> = [];
             const nowLoadMs = Date.now();
             const hasDiskClipsArray = Array.isArray(data.clipVideos);
+            // P6.0a (12/22/2026): each fix of this check has a refusal budget. A file name the Mac did not keep (its
+            // reply put the old one back) was sent again on every pass, one save every 3.5 s: about 1 000 revisions
+            // an hour on Video 36. Now a fix goes out three times; after that, once every 30 minutes.
+            const fixBudget = autoSaveBudgetRef.current;
+            const fixScope = `${latestDoc.id}|folder|`;
+            const wantedFixKeys = new Set<string>();
+            const sentFixKeys: string[] = [];
+            const heldFixKeys: string[] = [];
+            const fixAllowed = (key: string) => {
+              if (!key) return false;
+              wantedFixKeys.add(key);
+              if (fixBudget.allows(key, nowLoadMs)) return true;
+              heldFixKeys.push(key);
+              return false;
+            };
             const mergedClips = latestDoc.clips.map((c) => {
               const rawDiskName = nextFileNames[c.clipNumber];
               const effDiscName = getEffectiveClipDiscardedFileName(c);
@@ -12541,10 +12561,10 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                     c.auditStatus === 'mismatch' ||
                     Boolean(effDiscName))
               );
-              const needsNameUpdate =
+              const wantsNameUpdate =
                 is4kDiskName &&
                 (c.videoSavedFileName !== diskName || !c.videoReady || isRegenPromotion);
-              const needsQuarantineCleanup = Boolean(
+              const wantsQuarantineCleanup = Boolean(
                 serverResolvedFolder &&
                   hasDiskClipsArray &&
                   !diskName &&
@@ -12560,17 +12580,31 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                     freshImgUrl
                   )
               );
-              const needsFrameUpdate = Boolean(
+              const wantsFrameUpdate = Boolean(
                 freshImgUrl && !isEphemeralBridgeUrl && c.imagePreviewUrl !== freshImgUrl
               );
               const diskPrompt = diskClipPrompts[c.clipNumber];
               const diskImgP = String(diskPrompt?.imagePrompt || '').trim();
               const diskVidP = String(diskPrompt?.videoPrompt || '').trim();
-              const needsPromptRescue = Boolean(
+              const wantsPromptRescue = Boolean(
                 diskPrompt &&
                   !isClipRealAuthored(c) &&
                   (diskImgP.length > 0 || diskVidP.length > 0)
               );
+              // P6.0a: what each fix would change names it (the file and its time, the frame, the prompt text), so
+              // another file or another text has a budget of its own
+              const nameFixKey = wantsNameUpdate ? `${fixScope}${c.clipNumber}|name|${diskName}|${diskMtime}` : '';
+              const quarantineFixKey = wantsQuarantineCleanup
+                ? `${fixScope}${c.clipNumber}|quarantine|${c.videoSavedFileName || ''}`
+                : '';
+              const frameFixKey = wantsFrameUpdate ? `${fixScope}${c.clipNumber}|frame|${cheapHash(freshImgUrl || '')}` : '';
+              const rescueFixKey = wantsPromptRescue
+                ? `${fixScope}${c.clipNumber}|rescue|${cheapHash(`${diskImgP}\u0002${diskVidP}`)}`
+                : '';
+              const needsNameUpdate = fixAllowed(nameFixKey);
+              const needsQuarantineCleanup = fixAllowed(quarantineFixKey);
+              const needsFrameUpdate = fixAllowed(frameFixKey);
+              const needsPromptRescue = fixAllowed(rescueFixKey);
               if (
                 !needsNameUpdate &&
                 !needsQuarantineCleanup &&
@@ -12580,8 +12614,12 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                 return c;
               }
               clipsChanged = true;
+              if (needsNameUpdate) sentFixKeys.push(nameFixKey);
+              if (needsQuarantineCleanup) sentFixKeys.push(quarantineFixKey);
+              if (needsFrameUpdate) sentFixKeys.push(frameFixKey);
+              if (needsPromptRescue) sentFixKeys.push(rescueFixKey);
               if (needsPromptRescue) rescuedPromptsCount++;
-              if (isRegenPromotion && diskName) {
+              if (isRegenPromotion && diskName && needsNameUpdate) {
                 promotedToPurge.push({ clipNumber: c.clipNumber, fileName: diskName });
               }
               const rowPromoMs = Math.max(
@@ -12676,6 +12714,18 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                   : {}),
               };
             });
+            // P6.0a: fixes of this documentary that this pass no longer wants are forgotten (they stuck); the ones held
+            // back are named once in the console
+            fixBudget.settle(fixScope, wantedFixKeys, nowLoadMs);
+            const newlyHeld = heldFixKeys.filter((k) => fixBudget.shouldWarn(k));
+            if (newlyHeld.length > 0) {
+              console.warn(
+                `[FolderCheck] ${latestDoc.id}: el Mac no conservó ${newlyHeld.length} arreglo(s) de clips tras 3 envíos; no se repiten hasta dentro de 30 min: ${newlyHeld
+                  .slice(0, 6)
+                  .map((k) => k.slice(fixScope.length))
+                  .join(' · ')}`
+              );
+            }
             if (clipsChanged && !isStale()) {
               // P2.2b (§4.12): promptConfig and rawClipsText are read again now, after the awaits above (the copy
               // taken before them may be minutes old)
@@ -12711,19 +12761,27 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                 rescuedPromptsCount > 0 &&
                 (rescuePromptSig(mergedClips) !== rescuePromptSig(freshDoc.clips) ||
                   (!!rebuiltRaw && rebuiltRaw !== freshDoc.rawClipsText));
-              updateActiveDoc({
-                clips: mergedClips,
-                ...(rebuiltRaw ? { rawClipsText: rebuiltRaw } : {}),
-                ...(promptsReallyRescued
-                  ? {
-                      promptConfig: {
-                        ...(freshDoc.promptConfig || {}),
-                        PROMPTS_RESTORED_AT: String(Date.now()),
-                        FIELD_CLEARED_AT_rawClipsText: '0',
-                      },
-                    }
-                  : {}),
-              });
+              // P6.0a: counted only when the save really goes out (before the first merge of the list, or while the
+              // page shows a stand-in for the chosen documentary, updateActiveDoc does not send it)
+              if (docsReconciledRef.current && (!activeDocIdRef.current || activeDocIdRef.current === latestDoc.id)) {
+                for (const k of sentFixKeys) fixBudget.sent(k, nowLoadMs);
+              }
+              updateActiveDoc(
+                {
+                  clips: mergedClips,
+                  ...(rebuiltRaw ? { rawClipsText: rebuiltRaw } : {}),
+                  ...(promptsReallyRescued
+                    ? {
+                        promptConfig: {
+                          ...(freshDoc.promptConfig || {}),
+                          PROMPTS_RESTORED_AT: String(Date.now()),
+                          FIELD_CLEARED_AT_rawClipsText: '0',
+                        },
+                      }
+                    : {}),
+                },
+                { source: 'folder-check' }
+              );
               for (const pItem of promotedToPurge) {
                 void purgeDiscardedClipOnServer(pItem.clipNumber, pItem.fileName);
               }
@@ -18869,8 +18927,23 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     if (hasExistingClips && !needsOpHeaderHeal && lastBgProdSyncSigRef.current === sig) return;
 
     const timer = window.setTimeout(() => {
+      // P6.0a (12/22/2026): the documentary is read again now. The copy of this render is at least 300 ms old, and a
+      // clip field another writer changed meanwhile (the folder check linking a file) must not be written back.
+      const liveDoc =
+        activeDocRef.current && activeDocRef.current.id === activeDoc.id ? activeDocRef.current : activeDoc;
+      const rawVo = (liveDoc.voiceoverScript || '').trim();
+      const rawTl = (liveDoc.timelineFormattedText || '').trim();
+      const rawClips = (liveDoc.rawClipsText || '').trim();
+      if (!rawVo && !rawTl && !rawClips) return;
+      const { clip1Sec, standardClipSec } = getStage1ClipDurations(liveDoc);
+      const cleanOpHeader = sanitizeOperationalHeader(
+        liveDoc.operationalHeader,
+        liveDoc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER'
+      );
+      const needsOpHeaderHeal = cleanOpHeader !== (liveDoc.operationalHeader || '').trim();
+
       let effectiveTimelineText = rawTl;
-      let effectiveSentences = activeDoc.timelineSentences || [];
+      let effectiveSentences = liveDoc.timelineSentences || [];
       let didGenerateTimeline = false;
 
       const existingNarrLines = parseTimelineTextToSentences(effectiveTimelineText).filter(
@@ -18891,17 +18964,17 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         sampleIntervals.length >= 3 && Math.abs(avgInterval - standardClipSec) >= 1.2;
 
       // Same rule as the Stage 6 order: with a recorded voice, a timeline of another length is cut again from it
-      const timelineIsNotTheVoices = timelineNeedsRebuildFromVoice(activeDoc);
+      const timelineIsNotTheVoices = timelineNeedsRebuildFromVoice(liveDoc);
       if ((!effectiveTimelineText || hasTimelineIntervalMismatch || timelineIsNotTheVoices) && rawVo) {
-        const leadTrackDur = Number(activeDoc.audioTracks?.[0]?.duration) || 0;
+        const leadTrackDur = Number(liveDoc.audioTracks?.[0]?.duration) || 0;
         const targetMode =
           standardClipSec === 10 ? 'split-10-seconds' : standardClipSec === 4 ? 'split-4-seconds' : 'split-8-seconds';
         const autoTl = buildSmartClientTimeline(
-          activeDoc.voiceoverScript,
-          activeDoc,
+          liveDoc.voiceoverScript,
+          liveDoc,
           leadTrackDur > 2 ? leadTrackDur : undefined,
           targetMode,
-          activeDoc.audioTracks?.[0]?.segmentTimings
+          liveDoc.audioTracks?.[0]?.segmentTimings
         );
         if (autoTl.formatted) {
           effectiveTimelineText = autoTl.formatted;
@@ -18911,21 +18984,21 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       }
 
       const normalizedRaw = rawClips
-        ? ensureOperationalHeaderInRawClips(activeDoc.rawClipsText, cleanOpHeader)
+        ? ensureOperationalHeaderInRawClips(liveDoc.rawClipsText, cleanOpHeader)
         : '';
       const syncedFromTimeline = syncAndAuditProductionClips({
-        rawVoiceoverWithPauses: activeDoc.voiceoverScript || '',
+        rawVoiceoverWithPauses: liveDoc.voiceoverScript || '',
         timelineText: effectiveTimelineText,
         rawClipsText: normalizedRaw,
-        existingClips: activeDoc.clips || [],
+        existingClips: liveDoc.clips || [],
         clip1Duration: clip1Sec,
         clipDuration: standardClipSec,
-        clip1SyncMode: activeDoc.clip1SyncMode || 'VOZ_EN_CLIP_2',
-        topic: activeDoc.topic || activeDoc.title || '',
-        historicalTime: activeDoc.historicalTime || '',
-        historicalLocation: activeDoc.historicalLocation || '',
-        references: activeDoc.references || [],
-        includeNarrationInClip: activeDoc.promptConfig?.VOZ_NARRATIVA_EN_CLIPS !== 'EXCLUIR',
+        clip1SyncMode: liveDoc.clip1SyncMode || 'VOZ_EN_CLIP_2',
+        topic: liveDoc.topic || liveDoc.title || '',
+        historicalTime: liveDoc.historicalTime || '',
+        historicalLocation: liveDoc.historicalLocation || '',
+        references: liveDoc.references || [],
+        includeNarrationInClip: liveDoc.promptConfig?.VOZ_NARRATIVA_EN_CLIPS !== 'EXCLUIR',
       });
       // 12/19/2026: this background sync never drops a clip at the end that is really made (its file saved, or its
       // prompts written by hand) only because the voice's timeline has fewer rows. The server keeps such clips
@@ -18933,7 +19006,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       // archive map) left the YouTube credits and came back on every load, and the restore time was stamped anew.
       const keptTailClips =
         syncedFromTimeline.length > 0
-          ? (activeDoc.clips || []).filter(
+          ? (liveDoc.clips || []).filter(
               (c) =>
                 Number(c.clipNumber) > Math.max(0, ...syncedFromTimeline.map((sc) => Number(sc.clipNumber) || 0)) &&
                 (String(c.videoSavedFileName || '').trim() !== '' || isClipRealAuthored(c))
@@ -18948,30 +19021,70 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       if (synced.length > 0 || didGenerateTimeline || needsOpHeaderHeal) {
         // Stage 6 is strictly manual: NEVER fabricate or populate rawClipsText unless the user already generated/pasted prompts
         const fullRawText =
-          rawClips && normalizedRaw && normalizedRaw !== activeDoc.rawClipsText
+          rawClips && normalizedRaw && normalizedRaw !== liveDoc.rawClipsText
             ? normalizedRaw
             : undefined;
         const targetMode =
           standardClipSec === 10 ? 'split-10-seconds' : standardClipSec === 4 ? 'split-4-seconds' : 'split-8-seconds';
-        updateActiveDoc({
+        // P6.0a: the clips go out only when the recalculation changes something in the copy the page holds, and a
+        // result the Mac did not keep is not sent again on every run (refusal budget). This sync re-sent the same
+        // audit notes the Mac replaces with its own: two revisions a minute on Video 36, with nothing changed.
+        const clipsDiff = synced.length > 0 ? clipListDiffSignature(liveDoc.clips || [], synced) : '';
+        const stage6Patch: Partial<DocumentaryProject> = {
           ...(needsOpHeaderHeal ? { operationalHeader: cleanOpHeader } : {}),
-          ...(synced.length > 0 ? { clips: synced } : {}),
+          ...(clipsDiff ? { clips: synced } : {}),
           ...(fullRawText ? { rawClipsText: fullRawText } : {}),
           ...(didGenerateTimeline
             ? {
                 timelineFormattedText: effectiveTimelineText,
                 timelineSentences: effectiveSentences,
-                ...(activeDoc.timelineSettings && activeDoc.timelineSettings.sentenceMode !== targetMode
+                ...(liveDoc.timelineSettings && liveDoc.timelineSettings.sentenceMode !== targetMode
                   ? {
                       timelineSettings: {
-                        ...activeDoc.timelineSettings,
+                        ...liveDoc.timelineSettings,
                         sentenceMode: targetMode,
                       },
                     }
                   : {}),
               }
             : {}),
-        });
+        };
+        const budget = autoSaveBudgetRef.current;
+        const budgetScope = `${liveDoc.id}|stage6|`;
+        const budgetNow = Date.now();
+        if (Object.keys(stage6Patch).length === 0) {
+          budget.settle(budgetScope, new Set<string>(), budgetNow);
+        } else {
+          const budgetKey =
+            budgetScope +
+            cheapHash(
+              [
+                clipsDiff,
+                needsOpHeaderHeal ? cleanOpHeader : '',
+                fullRawText || '',
+                didGenerateTimeline ? effectiveTimelineText : '',
+              ].join('\u0002')
+            );
+          budget.settle(budgetScope, new Set([budgetKey]), budgetNow);
+          if (!budget.allows(budgetKey, budgetNow)) {
+            if (budget.shouldWarn(budgetKey)) {
+              console.warn(
+                `[Stage6Sync] ${liveDoc.id}: el Mac no conservó este recálculo (${Object.keys(stage6Patch).join(', ')}) tras 3 envíos; no se repite hasta dentro de 30 min`
+              );
+            }
+          } else {
+            // Counted only when the save really goes out (before the first merge, on a locked documentary, or while
+            // the page shows a stand-in for the chosen documentary, updateActiveDoc does not send it)
+            if (
+              docsReconciledRef.current &&
+              !isDocProductionLocked(liveDoc) &&
+              (!activeDocIdRef.current || activeDocIdRef.current === liveDoc.id)
+            ) {
+              budget.sent(budgetKey, budgetNow);
+            }
+            updateActiveDoc(stage6Patch, { source: 'stage6-bg-sync' });
+          }
+        }
       }
     }, 300);
 

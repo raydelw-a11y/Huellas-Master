@@ -312,6 +312,7 @@ import type { ShadowComparer } from './server/docStore/shadow';
 import { setFsFaultInjector } from './server/docStore/fsx';
 import { authoredSceneNumbers, clipLineSceneNumber, imageLineSceneNumber } from './server/sceneHeaders';
 import { clearVideoAudit, isNewVideoForClip } from './server/clipVideoAudit';
+import { guardForeignClips } from './server/foreignClipsGuard';
 // Test mode (sync plan P1.3 §18) and the launcher env (J34)
 import {
   captureBootEnv,
@@ -1328,7 +1329,8 @@ function protectPublishMetadata(list: any[]): any[] {
 // FOREIGN CLIPS GUARD (every write path: PUT, bulk save, GitHub merge). A documentary must never store
 // clips that belong to another documentary: a clip whose id or saved video file is owned by a different
 // documentary on disk (and not by this one) is foreign. A few foreign clips are swapped back for the
-// clips on disk; a mostly-foreign list is rejected whole, together with its rawClipsText.
+// clips on disk; a mostly-foreign list is rejected whole, together with its rawClipsText. The rule itself
+// (and why a static B-Roll's positional file name is no evidence alone) is in server/foreignClipsGuard.ts.
 function protectAgainstForeignClips(list: any[]): any[] {
   let disk: any[];
   try {
@@ -1337,70 +1339,7 @@ function protectAgainstForeignClips(list: any[]): any[] {
   } catch {
     return list;
   }
-  if (disk.length < 2) return list;
-  const AMBIGUOUS = '*';
-  const idOwner = new Map<string, string>();
-  const fileOwner = new Map<string, string>();
-  const claim = (m: Map<string, string>, key: string, docId: string) => {
-    if (!key) return;
-    const prev = m.get(key);
-    m.set(key, prev && prev !== docId ? AMBIGUOUS : docId);
-  };
-  const diskById = new Map<string, any>();
-  for (const d of disk) {
-    if (!d?.id) continue;
-    diskById.set(d.id, d);
-    for (const c of Array.isArray(d.clips) ? d.clips : []) {
-      claim(idOwner, String(c?.id || '').trim(), d.id);
-      claim(fileOwner, String(c?.videoSavedFileName || '').trim(), d.id);
-    }
-  }
-  const ownedByOther = (m: Map<string, string>, key: string, docId: string) => {
-    const owner = key ? m.get(key) : undefined;
-    return Boolean(owner && owner !== AMBIGUOUS && owner !== docId);
-  };
-  return list.map((doc: any) => {
-    const diskDoc = doc?.id ? diskById.get(doc.id) : null;
-    if (!diskDoc || !Array.isArray(doc.clips) || doc.clips.length === 0) return doc;
-    const diskClips: any[] = Array.isArray(diskDoc.clips) ? diskDoc.clips : [];
-    if (diskClips.length === 0) {
-      // First clips of a documentary: they may be brand new, but they can never arrive already tied to
-      // video files that belong to another documentary (a wrong folder was scanned for it).
-      const foreignFiles = doc.clips.filter((c: any) =>
-        ownedByOther(fileOwner, String(c?.videoSavedFileName || '').trim(), doc.id)
-      ).length;
-      if (foreignFiles >= 3 || (foreignFiles > 0 && foreignFiles / doc.clips.length >= 0.25)) {
-        console.warn(
-          `[ForeignClipsGuard] Rejected the first clips of ${doc.id}: ${foreignFiles}/${doc.clips.length} point to video files of another documentary`
-        );
-        return { ...doc, clips: diskClips, rawClipsText: diskDoc.rawClipsText };
-      }
-      return doc;
-    }
-    const isForeign = (c: any) =>
-      ownedByOther(idOwner, String(c?.id || '').trim(), doc.id) ||
-      ownedByOther(fileOwner, String(c?.videoSavedFileName || '').trim(), doc.id);
-    const foreignCount = doc.clips.filter(isForeign).length;
-    if (foreignCount === 0) return doc;
-    if (foreignCount >= 5 || foreignCount / doc.clips.length >= 0.25) {
-      console.warn(
-        `[ForeignClipsGuard] Rejected clips of ${doc.id}: ${foreignCount}/${doc.clips.length} belong to another documentary`
-      );
-      return {
-        ...doc,
-        clips: diskClips,
-        ...(typeof diskDoc.rawClipsText === 'string' ? { rawClipsText: diskDoc.rawClipsText } : {}),
-      };
-    }
-    console.warn(`[ForeignClipsGuard] Swapped ${foreignCount} foreign clip(s) of ${doc.id} for the clips on disk`);
-    const diskByNum = new Map<number, any>(diskClips.map((c: any) => [Number(c?.clipNumber), c]));
-    return {
-      ...doc,
-      clips: doc.clips
-        .map((c: any) => (isForeign(c) ? diskByNum.get(Number(c?.clipNumber)) || null : c))
-        .filter(Boolean),
-    };
-  });
+  return guardForeignClips(list, disk);
 }
 
 // PRODUCTION LOCK (every write path). A documentary the user locked (promptConfig.PRODUCTION_LOCKED === 'YES')
