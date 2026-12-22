@@ -250,6 +250,7 @@ import {
 import { registerGeminiProductionRoutes } from './server/geminiProduction';
 import type { ProductionPushState } from './server/githubPushGap';
 import { GitHubPushScheduler } from './server/githubPushScheduler';
+import { staleStage3Job } from './server/remoteStageExpiry';
 import { compareAudioAtPoints } from './server/audioMatch';
 import {
   readSpanishTrack,
@@ -42185,13 +42186,12 @@ const inFlightRemoteTriggerIds = new Set<string>();
 function expireStaleRunningStage3JobsServer(): void {
   try {
     // Every 4.5 s: scanned through the cached read-only list (§4, J31); today's full list only on the rare tick where a
-    // job is running (the only case that can write). `on` (F04): an unavailable doc's last good bytes are in that list,
-    // but its job can be neither saved nor expired, so it never costs a full read on every tick.
-    if (
-      !liveDocs
-        .peekAll()
-        .some((d: any) => d?.promptConfig?.REMOTE_GEMINI_STAGE_STATUS === 'running' && !liveDocs.store?.isUnavailable(d.id))
-    ) {
+    // job has to be marked (the only case that writes). A «running» with no order behind it, or of a job that is not a
+    // Stage 3 one, or one still within its time, never costs a full read (server/remoteStageExpiry.ts, 12/22/2026).
+    // `on` (F04): an unavailable doc's last good bytes are in that list, but its job can be neither saved nor expired,
+    // so it never costs a full read on every tick either.
+    const now = Date.now();
+    if (!liveDocs.peekAll().some((d: any) => Boolean(staleStage3Job(d, now)) && !liveDocs.store?.isUnavailable(d.id))) {
       return;
     }
     // J10: not while the documentaries cannot be saved (the «failed» ACK and the push would repeat on every tick for a
@@ -42199,19 +42199,13 @@ function expireStaleRunningStage3JobsServer(): void {
     if (!docsWritesAccepted()) return;
     const list = readDocumentaries();
     let mutated = false;
-    const now = Date.now();
     for (let i = 0; i < list.length; i++) {
       const d = list[i];
-      if (!d || d.promptConfig?.REMOTE_GEMINI_STAGE_STATUS !== 'running') continue;
-      const raw = d.promptConfig?.REMOTE_GEMINI_STAGE_COMMAND_JSON;
-      if (!raw) continue;
+      const stale = staleStage3Job(d, now);
+      if (!stale) continue;
       try {
-        const cmd = JSON.parse(raw);
-        const stNum = Number(cmd?.stageNumber) || 0;
-        const isStage3Job =
-          stNum === 5 || stNum === 101 || stNum === 505 || Boolean(cmd?.enableCreateImage) || cmd?.mediaType === 'THUMBNAILS';
-        const reqAt = Number(cmd?.requestedAt || 0);
-        if (isStage3Job && reqAt > 0 && now - reqAt > 210000) {
+        const { cmd, stageNumber: stNum } = stale;
+        {
           for (const [k, v] of pendingGeminiCommands.entries()) {
             if (v.docId === d.id && (v.stageNumber === stNum || v.stageNumber === 505)) {
               pendingGeminiCommands.delete(k);
