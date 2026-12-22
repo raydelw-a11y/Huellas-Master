@@ -1,8 +1,8 @@
 {
   "docId": "doc-1796304464154-ixuz",
-  "savedAt": 1797921045927,
+  "savedAt": 1797921998775,
   "selectedClipId": "vc-1796603235473-2",
-  "selectedClipAt": 1796603235832,
+  "selectedClipAt": 1797921176197,
   "youtubeUrl": "https://youtu.be/Jt44pw0ulMM",
   "docStyle": {
     "titleFont": "trade_winds",
@@ -79,7 +79,12 @@
       "coverDocSec": 1789.532,
       "published": true,
       "publishedAt": "2026-12-13T21:30:21.571Z",
-      "publishedChangedAt": 1797197421571,
+      "publishedChangedAt": 1797921315450,
+      "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ],
       "downloaded": true
     },
     {
@@ -126,7 +131,12 @@
       "lang": "en",
       "published": true,
       "publishedAt": "2026-12-21T04:44:47.420Z",
-      "publishedChangedAt": 1797828287421,
+      "publishedChangedAt": 1797921315450,
+      "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ],
       "downloaded": true
     },
     {
