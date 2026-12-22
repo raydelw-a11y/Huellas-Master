@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T15:16:15.308Z",
+    "updatedAt": "2026-12-22T15:17:54.601Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -4921,9 +4921,9 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "74_Clip_Flow_1080p_sunlit_Florida_sandy_beach_4K.mp4",
-        "videoSavedAt": 1797951874786,
-        "videoDiscardOverriddenAt": 1797951874786,
-        "videoAuditStatus": "approved",
+        "videoSavedAt": 1797952674600,
+        "videoDiscardOverriddenAt": 1797952674600,
+        "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -11036,7 +11036,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797930815165
+    "rev": 1797930815166
   },
   {
     "id": "doc-1795222673241-r5vg",
