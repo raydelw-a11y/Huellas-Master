@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T19:45:56.533Z",
+    "updatedAt": "2026-12-22T19:47:18.728Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6422,10 +6422,10 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "135_Clip_Flow_1080p_sunlit_dusty_drill_yard_4K.mp4",
-        "videoSavedAt": 1797968203686,
+        "videoSavedAt": 1797968838728,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoDiscardOverriddenAt": 1797968203686,
+        "videoDiscardOverriddenAt": 1797968838728,
         "videoAuditStatus": "idle"
       },
       {
@@ -11368,7 +11368,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797960972906
+    "rev": 1797960972907
   },
   {
     "id": "doc-1795222673241-r5vg",
