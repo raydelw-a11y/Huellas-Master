@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T19:12:54.485Z",
+    "updatedAt": "2026-12-22T19:14:14.809Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6296,12 +6296,15 @@
         "videoPrompt": "Clip 130: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, aerial bird's-eye view, crane up slowly over ochre limestone fortress walls and the sunlit colonial harbor entrance of Havana as 4 wooden trading sloops glide steadily toward calm wooden supply piers. Rigid masonry fortress lines, fixed count of 4 ships, steady bright daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of gentle harbor wash, distant trade breeze, faint shore gulls. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_130_generate_a_video_in_16_9",
         "narrationSegment": "Havana, assuring Spain's governor he was suppressing piracy while seeking trade and supplies. At",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "130_Clip_Flow_1080p_sunlit_1718_colonial_stone_4K.mp4",
+        "videoSavedAt": 1797966854808,
+        "videoDiscardOverriddenAt": 1797966854808
       },
       {
         "id": "clip-131-1797829971194-131",
@@ -11328,7 +11331,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797960972886
+    "rev": 1797960972887
   },
   {
     "id": "doc-1795222673241-r5vg",
