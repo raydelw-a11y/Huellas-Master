@@ -128,11 +128,17 @@ function sha1(text: string): string {
   return crypto.createHash('sha1').update(text).digest('hex');
 }
 
-function safeId(raw: unknown): string {
-  return String(raw || '')
+/**
+ * An id as a name of one folder: letters, digits, «.», «_», «-». Never «.» or «..» (12/22/2026): an id made of dots
+ * alone turned «the folder of this correction» into the folder above — up to the root of the whole store, which
+ * POST /api/voice-check/discard then deleted.
+ */
+export function safeId(raw: unknown): string {
+  const id = String(raw || '')
     .trim()
     .replace(/[^a-zA-Z0-9._-]/g, '')
     .slice(0, 120);
+  return /^\.+$/.test(id) ? '' : id;
 }
 
 function writeJsonAtomic(file: string, data: unknown): void {
@@ -742,7 +748,9 @@ export function registerVoiceCheckRoutes(app: any, deps: VoiceCheckDeps) {
     const docId = safeId(req.body?.docId);
     const fixId = safeId(req.body?.fixId);
     const dir = docId && fixId ? fixDir(docId, fixId) : '';
-    if (dir && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    // only ever the folder of one correction: directly inside this documentary's «fixes», under its own name
+    const isOneFix = Boolean(dir) && path.dirname(dir) === path.join(rootDir, docId, 'fixes') && path.basename(dir) === fixId;
+    if (isOneFix && fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
     res.json(stateFor(docId));
   });
 
