@@ -41357,6 +41357,7 @@ interface PendingSocialAttachTask {
   openFreshOnDebuggerConflict: boolean;
   closeFreshTab: boolean;
   dispatchEvents: boolean;
+  useFileChooser: boolean;
   clickBeforeSelector?: string;
   clickBeforeText?: string;
   clickAfterSelector?: string;
@@ -41380,7 +41381,7 @@ interface PendingSocialAttachTask {
 const pendingSocialAttachTasks = new Map<string, PendingSocialAttachTask>();
 
 const SOCIAL_ATTACH_ALLOWED_HOST_RE =
-  /^(?:(?:[a-z0-9-]+\.)*rumble\.com|(?:www\.|m\.)?facebook\.com|(?:www\.)?tiktok\.com|(?:www\.)?instagram\.com)$/i;
+  /^(?:(?:[a-z0-9-]+\.)*rumble\.com|(?:www\.|m\.|business\.)?facebook\.com|(?:www\.)?tiktok\.com|(?:www\.)?instagram\.com)$/i;
 const SOCIAL_ATTACH_ALLOWED_EXT_RE = /\.(?:png|jpe?g|webp|gif|mp4|mov|webm|m4v)$/i;
 const SOCIAL_ATTACH_FORBIDDEN_PATH_RE =
   /(?:^|\/)(?:\.env(?:\.[^/]*)?|config\.json|\.ssh|\.aws|\.gnupg|\.gemini|\.git|keychain|cookies|secrets?)(?:\/|$)/i;
@@ -41953,6 +41954,7 @@ app.get('/api/extension/fingerprint', (req, res) => {
     openFreshOnDebuggerConflict: boolean;
     closeFreshTab: boolean;
     dispatchEvents: boolean;
+    useFileChooser: boolean;
     clickBeforeSelector?: string;
     clickBeforeText?: string;
     clickAfterSelector?: string;
@@ -42018,6 +42020,7 @@ app.get('/api/extension/fingerprint', (req, res) => {
           openFreshOnDebuggerConflict: sa.openFreshOnDebuggerConflict,
           closeFreshTab: sa.closeFreshTab,
           dispatchEvents: sa.dispatchEvents,
+          useFileChooser: sa.useFileChooser,
           clickBeforeSelector: sa.clickBeforeSelector,
           clickBeforeText: sa.clickBeforeText,
           clickAfterSelector: sa.clickAfterSelector,
@@ -44535,7 +44538,7 @@ app.post('/api/social/attach-files', async (req, res) => {
   if (!isAllowedSocialAttachUrl(targetUrl)) {
     res.status(400).json({
       ok: false,
-      error: 'targetUrl inválido (solo https:// en rumble.com, facebook.com, tiktok.com o instagram.com).',
+      error: 'targetUrl inválido (solo https:// en rumble.com, facebook.com, business.facebook.com, tiktok.com o instagram.com).',
     });
     return;
   }
@@ -44599,6 +44602,7 @@ app.post('/api/social/attach-files', async (req, res) => {
   const openFreshOnDebuggerConflict = req.body?.openFreshOnDebuggerConflict !== false;
   const closeFreshTab = Boolean(req.body?.closeFreshTab);
   const dispatchEvents = req.body?.dispatchEvents !== false;
+  const useFileChooser = Boolean(req.body?.useFileChooser);
   const clickBeforeSelector = req.body?.clickBeforeSelector ? String(req.body.clickBeforeSelector).trim().slice(0, 240) : undefined;
   const clickBeforeText = req.body?.clickBeforeText ? String(req.body.clickBeforeText).trim().slice(0, 120) : undefined;
   const clickAfterSelector = req.body?.clickAfterSelector ? String(req.body.clickAfterSelector).trim().slice(0, 240) : undefined;
@@ -44634,6 +44638,7 @@ app.post('/api/social/attach-files', async (req, res) => {
       openFreshOnDebuggerConflict,
       closeFreshTab,
       dispatchEvents,
+      useFileChooser,
       clickBeforeSelector,
       clickBeforeText,
       clickAfterSelector,

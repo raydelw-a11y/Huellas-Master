@@ -13661,7 +13661,7 @@ const claimedFacebookTaskIds = new Set();
 const claimedSocialAttachTaskIds = new Set();
 
 const SOCIAL_ATTACH_ALLOWED_HOST_RE =
-  /^(?:(?:[a-z0-9-]+\.)*rumble\.com|(?:www\.|m\.)?facebook\.com|(?:www\.)?tiktok\.com|(?:www\.)?instagram\.com)$/i;
+  /^(?:(?:[a-z0-9-]+\.)*rumble\.com|(?:www\.|m\.|business\.)?facebook\.com|(?:www\.)?tiktok\.com|(?:www\.)?instagram\.com)$/i;
 const SOCIAL_ATTACH_ALLOWED_EXT_RE = /\.(?:png|jpe?g|webp|gif|mp4|mov|webm|m4v)$/i;
 const SOCIAL_ATTACH_FORBIDDEN_PATH_RE =
   /(?:^|\/)(?:\.env(?:\.[^/]*)?|config\.json|\.ssh|\.aws|\.gnupg|\.gemini|\.git|keychain|cookies|secrets?)(?:\/|$)/i;
@@ -14156,6 +14156,8 @@ async function runSocialAttachFilesTask(task, presence) {
   let tabId = null;
   let attachedHere = false;
   let createdFreshTab = false;
+  let interceptEnabled = false;
+  let onDebuggerEvent = null;
 
   try {
     const parsedTarget = new URL(targetUrl);
@@ -14169,6 +14171,7 @@ async function runSocialAttachFilesTask(task, presence) {
           'https://www.facebook.com/*',
           'https://facebook.com/*',
           'https://m.facebook.com/*',
+          'https://business.facebook.com/*',
           'https://www.tiktok.com/*',
           'https://tiktok.com/*',
           'https://www.instagram.com/*',
@@ -14263,7 +14266,132 @@ async function runSocialAttachFilesTask(task, presence) {
       return false;
     };
 
-    if (task.clickBeforeSelector || task.clickBeforeText) {
+    const findElementCoords = async (selector, textMatch, timeoutMs = 15000) => {
+      if (!selector && !textMatch) return null;
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        const coords = await fbEval(
+          target,
+          `(() => {
+            const sel = ${JSON.stringify(String(selector || 'a, button, input[type="submit"], [role="button"], [role="menuitem"]'))};
+            const txt = ${JSON.stringify(String(textMatch || '').trim().toLowerCase())};
+            const isInteractable = (el) => {
+              if (!el) return false;
+              if (Boolean(el.disabled) || el.getAttribute('aria-disabled') === 'true') return false;
+              const cs = getComputedStyle(el);
+              if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') < 0.15) return false;
+              const r = el.getBoundingClientRect();
+              return r.width > 8 && r.height > 8;
+            };
+            const els = Array.from(document.querySelectorAll(sel)).filter(isInteractable);
+            let picked = null;
+            if (txt) {
+              const exact = [];
+              const partial = [];
+              for (const el of els) {
+                const t = ((el.innerText || el.textContent || el.value || '') + '').trim().toLowerCase().replace(/\\s+/g, ' ');
+                const aria = String(el.getAttribute('aria-label') || '').trim().toLowerCase().replace(/\\s+/g, ' ');
+                if (t === txt || aria === txt) exact.push(el);
+                else if (t.includes(txt) || aria.includes(txt)) partial.push(el);
+              }
+              const pool = exact.length ? exact : partial;
+              pool.sort((a, b) => {
+                const ra = a.getBoundingClientRect();
+                const rb = b.getBoundingClientRect();
+                return ra.width * ra.height - rb.width * rb.height;
+              });
+              picked = pool[0] || null;
+            } else {
+              picked = els[0] || null;
+            }
+            if (!picked) return null;
+            picked.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'center' });
+            const r = picked.getBoundingClientRect();
+            return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+          })()`
+        );
+        if (coords && Number.isFinite(coords.x) && Number.isFinite(coords.y)) return coords;
+        await fbSleep(300);
+      }
+      return null;
+    };
+
+    const attachViaFileChooser = async (files, selector, textMatch) => {
+      const coords = await findElementCoords(selector, textMatch, 15000);
+      if (!coords) return { handled: false, reason: 'trigger_not_found' };
+
+      await chrome.debugger.sendCommand(target, 'Page.enable');
+      await chrome.debugger.sendCommand(target, 'Page.setInterceptFileChooserDialog', { enabled: true });
+      interceptEnabled = true;
+
+      let resolveChooser = null;
+      const chooserPromise = new Promise((resolve) => {
+        resolveChooser = resolve;
+      });
+      onDebuggerEvent = (source, method, params) => {
+        if (source && source.tabId === tabId && method === 'Page.fileChooserOpened') {
+          if (resolveChooser) {
+            const fn = resolveChooser;
+            resolveChooser = null;
+            fn(params || {});
+          }
+        }
+      };
+      chrome.debugger.onEvent.addListener(onDebuggerEvent);
+
+      try {
+        await fbTrustedClick(target, coords.x, coords.y);
+        const chooserParams = await Promise.race([
+          chooserPromise,
+          fbSleep(8000).then(() => null),
+        ]);
+        if (chooserParams && typeof chooserParams.backendNodeId === 'number') {
+          await chrome.debugger.sendCommand(target, 'DOM.setFileInputFiles', {
+            files,
+            backendNodeId: chooserParams.backendNodeId,
+          });
+          return { handled: true, mode: chooserParams.mode || 'selectSingle' };
+        }
+        return { handled: false, reason: 'chooser_not_opened' };
+      } finally {
+        if (onDebuggerEvent) {
+          try {
+            chrome.debugger.onEvent.removeListener(onDebuggerEvent);
+          } catch {}
+          onDebuggerEvent = null;
+        }
+        if (interceptEnabled) {
+          await chrome.debugger
+            .sendCommand(target, 'Page.setInterceptFileChooserDialog', { enabled: false })
+            .catch(() => {});
+          interceptEnabled = false;
+        }
+      }
+    };
+
+    let attachedTotal = 0;
+    let firstBlockHandledByChooser = false;
+    let usedFileChooser = false;
+
+    if (task.useFileChooser && (task.clickBeforeSelector || task.clickBeforeText)) {
+      const fc = await attachViaFileChooser(
+        attachments[0].filePaths,
+        task.clickBeforeSelector,
+        task.clickBeforeText
+      );
+      if (fc.handled) {
+        attachedTotal += attachments[0].filePaths.length;
+        firstBlockHandledByChooser = true;
+        usedFileChooser = true;
+        await fbSleep(350);
+      } else if (fc.reason === 'trigger_not_found') {
+        throw new Error(
+          `No se encontró el elemento previo (${task.clickBeforeSelector || task.clickBeforeText}) en ${targetUrl}.`
+        );
+      } else {
+        await fbSleep(700);
+      }
+    } else if (task.clickBeforeSelector || task.clickBeforeText) {
       const okBefore = await clickMatchingElement(task.clickBeforeSelector, task.clickBeforeText);
       if (!okBefore) {
         throw new Error(
@@ -14273,8 +14401,9 @@ async function runSocialAttachFilesTask(task, presence) {
       await fbSleep(700);
     }
 
-    let attachedTotal = 0;
-    for (const block of attachments) {
+    for (let bIdx = 0; bIdx < attachments.length; bIdx += 1) {
+      if (bIdx === 0 && firstBlockHandledByChooser) continue;
+      const block = attachments[bIdx];
       const sel = String(block.selector || 'input[type="file"]');
       const idx = Number.isFinite(Number(block.inputIndex)) ? Math.trunc(Number(block.inputIndex)) : 0;
       const files = block.filePaths;
@@ -14294,6 +14423,15 @@ async function runSocialAttachFilesTask(task, presence) {
         objectId = found && found.result && found.result.objectId;
         if (objectId) break;
         await fbSleep(300);
+      }
+      if (!objectId && bIdx === 0 && !task.useFileChooser && (task.clickBeforeSelector || task.clickBeforeText)) {
+        const fcFallback = await attachViaFileChooser(files, task.clickBeforeSelector, task.clickBeforeText);
+        if (fcFallback.handled) {
+          attachedTotal += files.length;
+          usedFileChooser = true;
+          await fbSleep(350);
+          continue;
+        }
       }
       if (!objectId) {
         throw new Error(`No se encontró input[type="file"] para selector "${sel}" en ${targetUrl}.`);
@@ -14341,6 +14479,7 @@ async function runSocialAttachFilesTask(task, presence) {
       host: targetHost,
       attachedTotal,
       afterClicked,
+      usedFileChooser,
       createdFreshTab,
     });
     await reportSocialAttachResult(task.id, {
@@ -14348,7 +14487,7 @@ async function runSocialAttachFilesTask(task, presence) {
       targetUrl,
       tabId,
       attachedCount: attachedTotal,
-      status: afterClicked ? 'attached_and_clicked' : 'attached',
+      status: afterClicked ? 'attached_and_clicked' : usedFileChooser ? 'attached_file_chooser' : 'attached',
     });
   } catch (err) {
     await reportSocialAttachResult(task.id, {
@@ -14358,6 +14497,16 @@ async function runSocialAttachFilesTask(task, presence) {
       error: String((err && err.message) || err).slice(0, 280),
     });
   } finally {
+    if (onDebuggerEvent) {
+      try {
+        chrome.debugger.onEvent.removeListener(onDebuggerEvent);
+      } catch {}
+    }
+    if (interceptEnabled && tabId) {
+      await chrome.debugger
+        .sendCommand({ tabId }, 'Page.setInterceptFileChooserDialog', { enabled: false })
+        .catch(() => {});
+    }
     if (attachedHere && tabId) {
       await chrome.debugger.detach({ tabId }).catch(() => {});
     }
