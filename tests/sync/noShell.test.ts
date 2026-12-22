@@ -54,14 +54,16 @@ test('noShell.startedAsAListTheNameRunsNothing', async () => {
     assert.ok(fs.existsSync(marker), 'the shell did not run the name: this test proves nothing');
     fs.rmSync(marker);
     // the way the server starts them now: the same names arrive as plain text, and nothing runs
+    const all: string[] = [];
     for (const name of HOSTILE(marker)) {
       const input = path.join(dir, name);
-      for (const args of [toLinear16RawArgs(input, `${input}.raw`), wavToMp3Args(input, `${input}.mp3`), ffprobeVideoFieldArgs('duration', input)]) {
-        const out = await run(process.execPath, ['-e', 'process.stdout.write(JSON.stringify(process.argv.slice(1)))', '--', ...args]);
-        assert.deepEqual(JSON.parse(out), args);
-        assert.ok(!fs.existsSync(marker), `se ejecutó: ${JSON.stringify(name)}`);
-      }
+      all.push(...toLinear16RawArgs(input, `${input}.raw`), ...wavToMp3Args(input, `${input}.mp3`), ...ffprobeVideoFieldArgs('duration', input));
     }
+    const out = await run(process.execPath, ['-e', 'process.stdout.write(JSON.stringify(process.argv.slice(1)))', '--', ...all]);
+    assert.deepEqual(JSON.parse(out), all);
+    assert.ok(all.length >= 300);
+    assert.ok(!fs.existsSync(marker), 'a name was run');
+    assert.deepEqual(fs.readdirSync(dir), []);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -94,12 +96,12 @@ test('noShell.theServerStartsNothingThroughAShellWithANameInIt', () => {
   }
   // the one line left for the shell is a fixed text (the Keychain read needs a pipe): no path, no name, nothing of a request
   assert.equal(shellCalls.length, 1, shellCalls.join(' | '));
-  assert.match(shellCalls[0], /^server\.ts:execSync\($/);
+  assert.match(shellCalls[0], /^server\.ts:execSync\('printf "protocol=https/);
   const server = fs.readFileSync(path.join(root, 'server.ts'), 'utf8');
-  const i = server.search(/(^|[^.\w])execSync\(/m);
-  const call = server.slice(i, i + 220);
-  assert.match(call, /execSync\(\s*'printf "protocol=https\\\\nhost=github\.com\\\\n\\\\n" \| git credential-osxkeychain get',/);
-  assert.ok(!call.slice(0, call.indexOf("',")).includes('${'));
+  const at = server.search(/(^|[^.\w])execSync\(/m);
+  const literal = server.slice(at, server.indexOf("',", at));
+  assert.ok(literal.endsWith('| git credential-osxkeychain get'), literal.slice(-60));
+  assert.ok(!literal.includes('${') && !literal.includes('`') && !literal.includes(' + '));
   // the helper that lowered a shell command's priority is gone with them
   assert.ok(!/export const exec\b/.test(fs.readFileSync(path.join(root, 'server', 'childPriority.ts'), 'utf8')));
   assert.ok(!/import \{[^}]*\bexec\b[^}]*\} from '\.\/server\/childPriority'/.test(server));
