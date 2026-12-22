@@ -251,6 +251,7 @@ import { registerGeminiProductionRoutes } from './server/geminiProduction';
 import type { ProductionPushState } from './server/githubPushGap';
 import { GitHubPushScheduler } from './server/githubPushScheduler';
 import { staleStage3Job } from './server/remoteStageExpiry';
+import { serverFullReads } from './server/fullReadCounter';
 import { compareAudioAtPoints } from './server/audioMatch';
 import {
   readSpanishTrack,
@@ -946,6 +947,8 @@ app.get('/api/status', (req, res) => {
       ...(docShadow ? { shadow: docShadow.status() } : docStoreStartError ? { shadow: { error: docStoreStartError } } : {}),
     },
     sync: liveDocs.syncStatus(),
+    // who read the documentaries whole since the server started (server/fullReadCounter.ts)
+    docReads: serverFullReads.status(),
   });
 });
 
@@ -1186,6 +1189,8 @@ function canonicalizeIncomingDocServer(doc: any, base: any): void {
  * write path). Elsewhere the legacy reader on DOCS_FILE, as before P1.3.
  */
 function readDocumentaries(): any[] {
+  // who asks for the documentaries whole, counted since the server started (/api/status.docReads)
+  serverFullReads.note(currentRequestCtx());
   return liveDocs.storeOn ? liveDocs.readClones() : legacyReadDocumentaries();
 }
 
