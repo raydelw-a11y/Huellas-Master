@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T20:03:02.804Z",
+    "updatedAt": "2026-12-22T20:04:25.577Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6471,7 +6471,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "137_Clip_Flow_1080p_28_year_old_freckled_4K.mp4",
         "videoSavedAt": 1797969619918,
-        "videoDiscardOverriddenAt": 1797969619918
+        "videoDiscardOverriddenAt": 1797969619918,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-138-1797829971194-138",
@@ -6491,7 +6493,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "138_Clip_Flow_1080p_standing_sandy_base_beneath_4K.mp4",
         "videoSavedAt": 1797969705358,
-        "videoDiscardOverriddenAt": 1797969705358
+        "videoDiscardOverriddenAt": 1797969705358,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-139-1797829971194-139",
@@ -6511,7 +6515,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "139_Clip_Flow_1080p_golden_dusk_along_empty_4K.mp4",
         "videoSavedAt": 1797969782802,
-        "videoDiscardOverriddenAt": 1797969782802
+        "videoDiscardOverriddenAt": 1797969782802,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-140-1797829971194-140",
@@ -6523,12 +6529,15 @@
         "videoPrompt": "Clip 140: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, backlit silhouette, following shot from behind trailing 4 subdued sailors in linen shirts walking slowly away down a shadowed sandy Bahamian lane toward moored wooden sloops silhouetted against orange-grey twilight sea. Rigid lane geometry, fixed count of 4 men, steady fading dusk light, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft shuffling sand, quiet evening surf, faint distant hull creak. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_140_generate_a_video_in_16_9",
         "narrationSegment": "afternoon, delivering an unmistakable lesson to anyone tempted to break a royal pardon.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "140_Clip_Flow_1080p_along_shadowed_dusk_sandy_4K.mp4",
+        "videoSavedAt": 1797969865576,
+        "videoDiscardOverriddenAt": 1797969865576
       },
       {
         "id": "clip-141-1797829971194-141",
@@ -11383,7 +11392,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797960972912
+    "rev": 1797960972914
   },
   {
     "id": "doc-1795222673241-r5vg",
