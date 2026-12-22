@@ -14305,8 +14305,28 @@ async function runSocialAttachFilesTask(task, presence) {
               picked = els[0] || null;
             }
             if (!picked) return null;
-            picked.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'center' });
-            const r = picked.getBoundingClientRect();
+            const isHitOk = (el, r) => {
+              const cx = r.left + r.width / 2;
+              const cy = r.top + r.height / 2;
+              const hit = document.elementFromPoint(cx, cy);
+              return Boolean(hit && (el === hit || el.contains(hit) || hit.contains(el)));
+            };
+            let r = picked.getBoundingClientRect();
+            if (r.top < 90 || r.bottom > window.innerHeight - 20 || !isHitOk(picked, r)) {
+              picked.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'center' });
+              r = picked.getBoundingClientRect();
+            }
+            if (!isHitOk(picked, r)) {
+              let p = picked.parentElement;
+              while (p) {
+                if (p.scrollTop > 0 && p.scrollHeight > p.clientHeight + 20) {
+                  p.scrollTop = Math.max(0, p.scrollTop - 160);
+                  r = picked.getBoundingClientRect();
+                  if (isHitOk(picked, r)) break;
+                }
+                p = p.parentElement;
+              }
+            }
             return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
           })()`
         );
@@ -14317,34 +14337,68 @@ async function runSocialAttachFilesTask(task, presence) {
     };
 
     const attachViaFileChooser = async (files, selector, textMatch) => {
-      const coords = await findElementCoords(selector, textMatch, 15000);
-      if (!coords) return { handled: false, reason: 'trigger_not_found' };
-
-      await chrome.debugger.sendCommand(target, 'Page.enable');
-      await chrome.debugger.sendCommand(target, 'Page.setInterceptFileChooserDialog', { enabled: true });
-      interceptEnabled = true;
-
-      let resolveChooser = null;
-      const chooserPromise = new Promise((resolve) => {
-        resolveChooser = resolve;
-      });
-      onDebuggerEvent = (source, method, params) => {
-        if (source && source.tabId === tabId && method === 'Page.fileChooserOpened') {
-          if (resolveChooser) {
-            const fn = resolveChooser;
-            resolveChooser = null;
-            fn(params || {});
-          }
-        }
-      };
-      chrome.debugger.onEvent.addListener(onDebuggerEvent);
-
+      let prevActiveTabId = null;
       try {
+        const curTab = await chrome.tabs.get(tabId).catch(() => null);
+        if (curTab && !curTab.active) {
+          const activeTabs = await chrome.tabs.query({ windowId: curTab.windowId, active: true }).catch(() => []);
+          prevActiveTabId = activeTabs[0] && activeTabs[0].id !== tabId ? activeTabs[0].id : null;
+          await chrome.tabs.update(tabId, { active: true }).catch(() => {});
+          await fbSleep(250);
+        }
+
+        const coords = await findElementCoords(selector, textMatch, 15000);
+        if (!coords) return { handled: false, reason: 'trigger_not_found' };
+
+        await chrome.debugger.sendCommand(target, 'Page.enable');
+        await chrome.debugger.sendCommand(target, 'Page.setInterceptFileChooserDialog', { enabled: true });
+        interceptEnabled = true;
+
+        let resolveChooser = null;
+        const chooserPromise = new Promise((resolve) => {
+          resolveChooser = resolve;
+        });
+        onDebuggerEvent = (source, method, params) => {
+          if (source && source.tabId === tabId && method === 'Page.fileChooserOpened') {
+            if (resolveChooser) {
+              const fn = resolveChooser;
+              resolveChooser = null;
+              fn(params || {});
+            }
+          }
+        };
+        chrome.debugger.onEvent.addListener(onDebuggerEvent);
+
         await fbTrustedClick(target, coords.x, coords.y);
-        const chooserParams = await Promise.race([
+        let chooserParams = await Promise.race([
           chooserPromise,
-          fbSleep(8000).then(() => null),
+          fbSleep(3500).then(() => null),
         ]);
+        if (!chooserParams) {
+          await chrome.debugger
+            .sendCommand(target, 'Runtime.evaluate', {
+              expression: `(() => {
+                const sel = ${JSON.stringify(String(selector || 'a, button, input[type="submit"], [role="button"], [role="menuitem"]'))};
+                const txt = ${JSON.stringify(String(textMatch || '').trim().toLowerCase())};
+                const els = Array.from(document.querySelectorAll(sel));
+                const picked = txt
+                  ? els.find((el) => {
+                      const t = ((el.innerText || el.textContent || el.value || '') + '').trim().toLowerCase().replace(/\\s+/g, ' ');
+                      return t === txt || t.includes(txt);
+                    })
+                  : els[0];
+                if (picked) picked.click();
+                return Boolean(picked);
+              })()`,
+              userGesture: true,
+              returnByValue: true,
+            })
+            .catch(() => {});
+          chooserParams = await Promise.race([
+            chooserPromise,
+            fbSleep(4500).then(() => null),
+          ]);
+        }
         if (chooserParams && typeof chooserParams.backendNodeId === 'number') {
           await chrome.debugger.sendCommand(target, 'DOM.setFileInputFiles', {
             files,
@@ -14365,6 +14419,9 @@ async function runSocialAttachFilesTask(task, presence) {
             .sendCommand(target, 'Page.setInterceptFileChooserDialog', { enabled: false })
             .catch(() => {});
           interceptEnabled = false;
+        }
+        if (prevActiveTabId) {
+          await chrome.tabs.update(prevActiveTabId, { active: true }).catch(() => {});
         }
       }
     };
@@ -14450,6 +14507,17 @@ async function runSocialAttachFilesTask(task, presence) {
               try {
                 this.dispatchEvent(new Event('input', { bubbles: true }));
                 this.dispatchEvent(new Event('change', { bubbles: true }));
+                if (location.hostname.includes('instagram.com') && this.files && this.files.length) {
+                  const rk = Object.keys(this).find((k) => k.startsWith('__reactProps'));
+                  if (rk && this[rk] && typeof this[rk].onChange === 'function') {
+                    this[rk].onChange({
+                      target: this,
+                      currentTarget: this,
+                      preventDefault() {},
+                      stopPropagation() {},
+                    });
+                  }
+                }
               } catch {}
             }`,
           })
