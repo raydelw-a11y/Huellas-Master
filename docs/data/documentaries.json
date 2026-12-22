@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T18:34:09.219Z",
+    "updatedAt": "2026-12-22T18:35:37.576Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6104,12 +6104,15 @@
         "videoPrompt": "Clip 124: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, an extreme wide shot, eye-level, lateral tracking shot scanning 3 wooden naval warships and 4 timber-laden merchant ships entering a wide turquoise Bahamian bay under bright trade clouds, then a hard cut to a second shot, a wide establishing shot, low angle, static locked-off tripod shot of an unmanned blazing wooden fireship drifting outward through dark moonlit harbor water casting bright orange flame reflections beside anchored warship silhouettes. Rigid hull geometry, steady lighting per shot, realistic firelight on water, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of rushing harbor wake, roaring timber flames, crackling sparks. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_124_generate_a_video_in_16_9",
         "narrationSegment": "vessels, three naval ships, soldiers, and rebuilding timber. Charles Vane reportedly fled at night",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "124_Clip_Flow_1080p_3_wooden_18th_century_4K.mp4",
+        "videoSavedAt": 1797964537576,
+        "videoDiscardOverriddenAt": 1797964537576
       },
       {
         "id": "clip-125-1797829971193-125",
@@ -11294,7 +11297,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797960972868
+    "rev": 1797960972869
   },
   {
     "id": "doc-1795222673241-r5vg",
