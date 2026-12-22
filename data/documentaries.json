@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T03:36:21.516Z",
+    "updatedAt": "2026-12-22T03:37:27.487Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -4498,12 +4498,18 @@
         "videoPrompt": "Clip 65: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, high angle, slow tilt descending gently across dusk clouds onto an empty 1718 Bahamian anchorage lined with thatch huts, crumbling limestone fort walls, and gently rocking moored wooden sloops. Rigid horizon and masonry lines, steady twilight glow, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of lapping harbor tide, low coastal wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_65_generate_a_video_in_16_9",
         "narrationSegment": "[pausa: 2s] The world that produced John Rackham, Anne Bonny, and Mary Read did not",
         "pauseNotes": "Contiene [pausa: 2s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoSavedFileName": "65_Clip_Flow_1080p_dusk_turquoise_water_across_4K.mp4",
+        "videoSavedAt": 1797910643127,
+        "videoDiscardOverriddenAt": 1797910643127
       },
       {
         "id": "clip-66-1797829971188-66",
@@ -10807,7 +10813,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797907658325
+    "rev": 1797907658344
   },
   {
     "id": "doc-1796304464154-ixuz",
