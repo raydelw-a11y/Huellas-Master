@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T16:23:54.252Z",
+    "updatedAt": "2026-12-22T16:25:13.701Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5339,12 +5339,15 @@
         "videoPrompt": "Clip 93: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, over-the-shoulder, static locked-off tripod shot behind a 42-year-old colonial lieutenant governor in burgundy coat and powdered wig steadily scratching illegible lines across folded cream parchment beside a bright sash window. Rigid study paneling, fixed count of 1 man, steady daylight, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of crisp quill scratch, distant muted garden wind, quiet room tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_93_generate_a_video_in_16_9",
         "narrationSegment": "Virginia Lieutenant Governor Alexander Spotswood to warn London of \"a nest of pirates.\" Viewers",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "93_Clip_Flow_1080p_42_year_old_colonial_4K.mp4",
+        "videoSavedAt": 1797956713700,
+        "videoDiscardOverriddenAt": 1797956713700
       },
       {
         "id": "clip-94-1797829971190-94",
@@ -11116,7 +11119,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797955685504
+    "rev": 1797955685505
   },
   {
     "id": "doc-1795222673241-r5vg",
