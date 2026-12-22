@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T18:11:50.044Z",
+    "updatedAt": "2026-12-22T18:21:29.095Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6005,14 +6005,17 @@
         "videoPrompt": "",
         "narrationSegment": "gaining land-tax rights and—per a secondary Bahamian history compilation—a 21-year proprietary land lease.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Tilt Abajo) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
-        "brollCameraMotion": "tilt_down"
+        "brollCameraMotion": "tilt_down",
+        "videoSavedFileName": "121_Broll_Flow_structured_as_completely_still.jpg",
+        "videoSavedAt": 1797963689094,
+        "videoDiscardOverriddenAt": 1797963689094
       },
       {
         "id": "clip-122-1797829971193-122",
@@ -11248,7 +11251,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797960972854
+    "rev": 1797960972855
   },
   {
     "id": "doc-1795222673241-r5vg",
