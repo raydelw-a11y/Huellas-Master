@@ -4,6 +4,7 @@ import { isLocalRuntimeOrigin, isWorkstationOnlyAudioUrl, isNonPortableAudioUrl,
 // approved, Etapa 12, 12/13/2026)
 import { mergeDocGraphicsDesign } from './docGraphicsDesign';
 import { lowerClipsFloor, stampAfterMerge, type StampFloor } from '../sync/core/copyStamp';
+import { mergeClipVideoReview } from '../sync/core/clipReview';
 import { retagLikeServer, tabId as syncTabId } from '../sync/provenance';
 import {
   buildShotDirectionClause,
@@ -2093,9 +2094,13 @@ function mergeTwoDocumentaryObjects(
           (c.auditStatus === 'warning' && o.auditStatus === 'ok'
             ? ('ok' as const)
             : c.auditStatus);
-      const mergedVideoAuditStatus = isApprovedWithValidFile
-        ? ('approved' as const)
-        : c.videoAuditStatus || o.videoAuditStatus;
+      // P6 F7 (12/22/2026): the review of the video follows src/sync/core/clipReview.ts. The merge does not approve
+      // a clip that nobody rejected, and an «approved» does not stand against the 'idle' of the same video or of a
+      // later one (the automatic production leaves each video it saves in 'idle' until it is reviewed)
+      const mergedVideoAuditStatus = mergeClipVideoReview(c, o, {
+        hasWinningFile: Boolean(winningFile),
+        rejectionSuperseded: isRejectionSuperseded,
+      }).status;
       const approvedAuditReasonPatch =
         isRejectionSuperseded &&
         (c.auditStatus === 'mismatch' ||

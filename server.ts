@@ -288,6 +288,7 @@ import {
 import { DocBackups, namedBackupLabel } from './server/docBackups';
 import { PersistedIdSet } from './server/persistedIdSet';
 import { newClipId } from './src/sync/core/clipNumbers';
+import { mergeClipVideoReview } from './src/sync/core/clipReview';
 import { DocTombstones } from './server/docTombstones';
 // The public copy of the documentaries and its sanitizers (pure; the docs CLI builds the same bytes, F28)
 import {
@@ -2359,9 +2360,13 @@ function mergeServerClipsPreservingAuthored(
       ? 'ok'
       : cleanedAuditStatus ||
         (c.auditStatus === 'warning' && o.auditStatus === 'ok' ? 'ok' : c.auditStatus);
-    const mergedVideoAuditStatus = isApprovedWithValidFile
-      ? 'approved'
-      : c.videoAuditStatus || o.videoAuditStatus;
+    // P6 F7 (12/22/2026): the review of the video follows src/sync/core/clipReview.ts. Here every clip with a file
+    // counted as «a rejection that was overcome», so any save of a page that carried `clips` approved the videos
+    // the automatic production had left in 'idle' (Video 36: the ones Gemini's review turned down too)
+    const mergedVideoAuditStatus = mergeClipVideoReview(c, o, {
+      hasWinningFile: Boolean(winningFile),
+      rejectionSuperseded: isRejectionSuperseded,
+    }).status;
     const supersededWinnerSide =
       isRejectionSuperseded &&
       (oValidFile === winningFile ||
