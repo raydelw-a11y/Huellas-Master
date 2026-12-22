@@ -115,7 +115,7 @@ interface Args {
   paths: string[] | null;
 }
 
-const VALUE_FLAGS = new Set(['rev', 'limit', 'doc', 'days', 'target', 'mirror', 'store-dir', 'port', 'live', 'base-rev', 'clear', 'as', 'owner']);
+const VALUE_FLAGS = new Set(['rev', 'limit', 'doc', 'day', 'days', 'target', 'mirror', 'store-dir', 'port', 'live', 'base-rev', 'clear', 'as', 'owner']);
 const BOOL_FLAGS = new Set(['dry-run', 'json', 'apply', 'force', 'help', 'prev-current', 'unlock', 'backup-unknown']);
 const WRITE_FLAGS = ['base-rev', 'prev-current', 'force', 'clear', 'unlock', 'as', 'json'] as const;
 const COMMAND_FLAGS: Record<string, readonly string[]> = {
@@ -133,6 +133,8 @@ const COMMAND_FLAGS: Record<string, readonly string[]> = {
   backup: ['json'],
   'import-foreign': ['doc', 'paths', 'apply', 'force', 'json'],
   conflicts: ['doc', 'days', 'limit', 'json'],
+  'shadow-report': ['day', 'json'],
+  'normalize-report': ['json'],
   reapply: ['force', 'json'],
   'export-live': ['target', 'mirror', 'store-dir', 'port', 'live', 'json'],
 };
