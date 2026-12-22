@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T18:27:00.801Z",
+    "updatedAt": "2026-12-22T18:28:33.394Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5969,12 +5969,15 @@
         "videoPrompt": "Clip 118: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, low angle, slow orbit curving calmly around a green-baize London countinghouse table as 4 wealthy English investors in embroidered coats and wigs review blank leather ledgers and folded colonial deeds under pale window daylight. Rigid paneled walls, fixed count of 4 men, steady cool daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of dry ledger page turn, soft wool rustle, distant faint coach wheel outside. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_118_generate_a_video_in_16_9",
         "narrationSegment": "Research published by Cambridge University Press reveals a far cooler corporate deal. After Whitehall's",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "118_Clip_Flow_1080p_inside_wood_paneled_1718_4K.mp4",
+        "videoSavedAt": 1797964113393,
+        "videoDiscardOverriddenAt": 1797964113393
       },
       {
         "id": "clip-119-1797829971192-119",
@@ -11269,7 +11272,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797960972862
+    "rev": 1797960972863
   },
   {
     "id": "doc-1795222673241-r5vg",
