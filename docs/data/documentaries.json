@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T16:51:31.002Z",
+    "updatedAt": "2026-12-22T16:52:07.327Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5663,9 +5663,12 @@
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom Out) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out",
-        "videoSavedFileName": "106_Broll_Flow_structured_as_completely_still.jpg",
-        "videoSavedAt": 1797958291002,
-        "videoDiscardOverriddenAt": 1797958291002
+        "videoSavedFileName": "106_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1797958327326,
+        "videoDiscardOverriddenAt": 1797958327326,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-107-1797829971191-107",
@@ -11158,7 +11161,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797955685516
+    "rev": 1797955685517
   },
   {
     "id": "doc-1795222673241-r5vg",
