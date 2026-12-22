@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T18:03:13.336Z",
+    "updatedAt": "2026-12-22T18:04:41.591Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5867,8 +5867,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "113_Clip_Flow_1080p_along_rocky_Pacific_shoreline_4K.mp4",
-        "videoSavedAt": 1797961994585,
-        "videoDiscardOverriddenAt": 1797961994585
+        "videoSavedAt": 1797962681590,
+        "videoDiscardOverriddenAt": 1797962681590,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-114-1797829971192-114",
@@ -11245,7 +11248,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797960972850
+    "rev": 1797960972851
   },
   {
     "id": "doc-1795222673241-r5vg",
