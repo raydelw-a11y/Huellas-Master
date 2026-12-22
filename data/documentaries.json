@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T15:42:16.220Z",
+    "updatedAt": "2026-12-22T15:43:49.218Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5145,12 +5145,15 @@
         "videoPrompt": "Clip 84: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, shot through a doorway, slow dolly-in peering from a shaded wooden tavern threshold down a deserted sandy Bahamian lane lined with thatch huts and stacked barrels swaying gently in palm shadows. Rigid timber door framing, stationary barrels, steady midday sun, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of creaking swinging shutter, dry leaves on sand, warm breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_84_generate_a_video_in_16_9",
         "narrationSegment": "retellings sometimes mispronounce it. Audiences occasionally ask why Nassau",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "84_Clip_Flow_1080p_deserted_sandy_lane_winding_4K.mp4",
+        "videoSavedAt": 1797954229218,
+        "videoDiscardOverriddenAt": 1797954229218
       },
       {
         "id": "clip-85-1797829971189-85",
@@ -11077,7 +11080,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797930815176
+    "rev": 1797930815177
   },
   {
     "id": "doc-1795222673241-r5vg",
