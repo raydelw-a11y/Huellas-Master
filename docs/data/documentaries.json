@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T23:12:01.667Z",
+    "updatedAt": "2026-12-22T23:23:52.846Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -7708,14 +7708,17 @@
         "videoPrompt": "",
         "narrationSegment": "Jamaica—an island gripped by its own political tension. After the devastating 1692 earthquake",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
-        "brollCameraMotion": "zoom_in"
+        "brollCameraMotion": "zoom_in",
+        "videoSavedFileName": "181_Broll_Flow_structured_as_completely_still.jpg",
+        "videoSavedAt": 1797981832845,
+        "videoDiscardOverriddenAt": 1797981832845
       },
       {
         "id": "clip-182-1797829971198-182",
@@ -11818,7 +11821,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797976271437
+    "rev": 1797976271438
   },
   {
     "id": "doc-1795222673241-r5vg",
