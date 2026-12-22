@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T23:38:36.902Z",
+    "updatedAt": "2026-12-22T23:43:55.778Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -7683,10 +7683,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "179_Clip_Flow_1080p_oak_colonial_clerk_s_4K.mp4",
-        "videoSavedAt": 1797982456013,
-        "videoDiscardOverriddenAt": 1797982456013,
+        "videoSavedAt": 1797983035778,
+        "videoDiscardOverriddenAt": 1797983035778,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "videoAuditStatus": "idle"
       },
       {
         "id": "clip-180-1797829971198-180",
@@ -7804,12 +7805,15 @@
         "videoPrompt": "Clip 185: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, eye-level, slow dolly-in toward the 55-year-old Jamaican planter-governor wearing his full powdered wig, lace cuffs, and embroidered broadcloth coat holding a stern composed expression beside sunlit shutter slats. Rigid study paneling, fixed count of 1 man, steady warm daylight, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of subtle breeze on wooden louvers, quiet room echo, soft silk cuff brush. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_185_generate_a_video_in_16_9",
         "narrationSegment": "elder—shared that compact administrative hub. Leading it stood Governor Sir Nicholas Lawes,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "185_Clip_Flow_1080p_55_year_old_Jamaican_4K.mp4",
+        "videoSavedAt": 1797982862897,
+        "videoDiscardOverriddenAt": 1797982862897
       },
       {
         "id": "clip-186-1797829971199-186",
@@ -11844,7 +11848,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797976271446
+    "rev": 1797976271448
   },
   {
     "id": "doc-1795222673241-r5vg",
