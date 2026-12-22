@@ -33,6 +33,10 @@ test('ownPage.onlyTheMacsOwnPageOrALocalTool', () => {
     { host: 'localhost:4200', origin: 'chrome-extension://abcdefghijklmnop' },
     { host: 'localhost:4200', origin: 'http://localhost:4200.evil.example' },
     { host: 'localhost:4200', origin: 'https://localhost:4200' },
+    // a page of another program of this Mac (another port), in a browser that says nothing else about the request
+    { host: 'localhost:4200', origin: 'http://localhost:8080' },
+    { host: 'localhost:4200', origin: 'http://127.0.0.1:4200' },
+    { host: 'localhost:4200', origin: 'http://localhost' },
     { host: 'localhost:4200', origin: ['http://localhost:4200', 'https://otro.example'] },
     // a name of another site that points at this Mac: for the browser it is «the same site», for the Mac it is not its page
     { host: 'sitio-que-apunta-aqui.example:4200', 'sec-fetch-site': 'same-origin' },

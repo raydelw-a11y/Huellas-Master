@@ -12,6 +12,7 @@ import { ffprobeVideoFieldArgs, toLinear16RawArgs, wavToMp3Args } from './server
 import { makeTtsWavFallback } from './server/ttsFilePaths';
 import { makeServableMediaPathCheck } from './server/servableMediaPath';
 import { isOwnPageOrLocalTool } from './server/ownPageOnly';
+import { makeUserContentHeaders } from './server/userContentHeaders';
 import multer from 'multer';
 import dotenv from 'dotenv';
 import cors from 'cors';
@@ -496,6 +497,8 @@ function isDirectLocalRequest(req: express.Request): boolean {
 // The filter itself lives in server/tunnelAccessPaths.ts (12/22/2026: decided on the path in lower case, because
 // Express finds its routes ignoring case; tested there with real requests).
 app.use(makeTunnelAccessFilter({ expectedToken: getExpectedTunnelAccessToken, isDirectLocal: isDirectLocalRequest }));
+// What callers put on the disk (uploads, downloaded files) is never run as a page of the server: server/userContentHeaders.ts
+app.use(makeUserContentHeaders());
 let flowCapEarlyHandler: express.RequestHandler | null = null;
 app.use((req, res, next) => {
   if (flowCapEarlyHandler) {

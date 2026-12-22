@@ -10,7 +10,6 @@
 import type { Request } from 'express';
 
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/;
-const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/;
 
 export function isOwnPageOrLocalTool(req: Pick<Request, 'headers'>, isDirectLocal: boolean): boolean {
   try {
@@ -20,10 +19,12 @@ export function isOwnPageOrLocalTool(req: Pick<Request, 'headers'>, isDirectLoca
       return (Array.isArray(v) ? v.join(',') : String(v ?? '')).trim().toLowerCase();
     };
     // the address the browser thinks it is talking to: a name of another site that points at this Mac is not the Mac's page
-    if (!LOCAL_HOST.test(header('host'))) return false;
-    // who made the request: a page says so (Origin on every cross-site request; Sec-Fetch-Site on all of them)
+    const host = header('host');
+    if (!LOCAL_HOST.test(host)) return false;
+    // who made the request: a page says so (Origin on every cross-site request; Sec-Fetch-Site on all of them). The
+    // Mac's own page is the one at this very address and port: a page of another local program (another port) is not.
     const origin = header('origin');
-    if (origin && !LOCAL_ORIGIN.test(origin)) return false;
+    if (origin && origin !== `http://${host}`) return false;
     const site = header('sec-fetch-site');
     if (site && site !== 'same-origin' && site !== 'none') return false;
     return true;
