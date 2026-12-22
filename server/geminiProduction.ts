@@ -652,11 +652,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         aspectRatio: '16:9',
         videoDuration: '10',
         mediaType: kind === 'IMAGE' ? 'GEMINI_PROD_IMAGE' : kind === 'VIDEO' ? 'GEMINI_PROD_VIDEO' : '',
-        enableHighModel: true,
+        enableHighModel: kind !== 'REVIEW',
         enableArgonLow: false,
         enableCarbonLow: false,
         preferredModel: 'HELIUM',
-        thinkingLevel: 'HIGH',
+        thinkingLevel: kind === 'REVIEW' ? 'MEDIUM' : 'HIGH',
         enableDeepResearch: false,
         standaloneNewChat: true,
         noNotebook: true,
@@ -1144,7 +1144,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           const v = clipVideoOf(listDir(clipsDir), Number(clip.clipNumber));
           if (!v) return false;
           if (isPendingReplace(st.replaceVideo, clipsDir, v)) return false;
-          if (st.videoFile === v && opts.review && !st.review && !clip.isStaticBroll) return false;
+          if (st.videoFile === v && (st.videoAttempts || 0) > 0 && opts.review && !st.review && !clip.isStaticBroll) return false;
           st.video = 'done';
           st.videoFile = v;
           st.image = 'done';

@@ -1302,130 +1302,177 @@ export class FlowCdpDriver {
     await this.collapseChatCard();
 
     // Find the video tile by button[aria-label="<exactClipName>"] and scroll it into the TOP unobstructed zone
-    // (never center, so the bottom chat bar never covers the tile or its More options / 1080p menu).
-    const located = await this.evalJson<{ ok: boolean; tilePoint?: { x: number; y: number }; error?: string }>(`(async () => {
-      const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
-      const target = normName(${JSON.stringify(exactClipName)});
-      const findTile = () => {
+    // (safely below Flow's ~80px sticky top toolbar and well above the bottom chat card).
+    const locateAndScrollTile = async () =>
+      this.evalJson<{ ok: boolean; tilePoint?: { x: number; y: number }; error?: string }>(`(async () => {
+        const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
+        const target = normName(${JSON.stringify(exactClipName)});
+        const findTile = () => {
+          const labelBtn = Array.from(document.querySelectorAll('button')).find(
+            b => normName(b.getAttribute('aria-label')) === target || normName(b.innerText) === target
+          );
+          if (!labelBtn) return null;
+          labelBtn.scrollIntoView({ block: 'start', inline: 'center' });
+          let node = labelBtn.parentElement;
+          for (let i = 0; i < 5 && node; i++) {
+            const img = node.querySelector('img');
+            if (img) return img;
+            node = node.parentElement;
+          }
+          return labelBtn;
+        };
+        const scroller = Array.from(document.querySelectorAll('div, main')).find(
+          el => el.scrollHeight > el.clientHeight + 100 && el.clientHeight > 300
+        );
+        if (scroller) scroller.scrollTop = 0;
+        await new Promise(r => setTimeout(r, 250));
+        let el = findTile();
+        if (!el && scroller) {
+          const step = Math.max(400, scroller.clientHeight - 100);
+          for (let y = step; y <= scroller.scrollHeight + step; y += step) {
+            scroller.scrollTop = y;
+            await new Promise(r => setTimeout(r, 300));
+            el = findTile();
+            if (el) break;
+          }
+        }
+        if (!el) return { ok: false, error: 'No se encontró el clip en All media: ' + target };
+        el.scrollIntoView({ block: 'start', inline: 'center' });
+        if (scroller) scroller.scrollTop = Math.max(0, scroller.scrollTop - 110);
+        await new Promise(r => setTimeout(r, 280));
+        const r = el.getBoundingClientRect();
+        return { ok: true, tilePoint: { x: r.left + r.width / 2, y: Math.max(115, r.top + Math.min(r.height * 0.35, 140)) } };
+      })()`);
+
+    const located0 = await locateAndScrollTile();
+    if (!located0?.ok || !located0.tilePoint) {
+      return { ok: false, error: located0?.error || `No se encontró ${exactClipName} en Flow.` };
+    }
+
+    const queryMoreButton = () =>
+      this.evalJson<{ x: number; y: number; hitOk: boolean } | null>(`(() => {
+        const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
+        const target = normName(${JSON.stringify(exactClipName)});
         const labelBtn = Array.from(document.querySelectorAll('button')).find(
           b => normName(b.getAttribute('aria-label')) === target || normName(b.innerText) === target
         );
-        if (!labelBtn) return null;
-        labelBtn.scrollIntoView({ block: 'start', inline: 'center' });
-        let node = labelBtn.parentElement;
-        for (let i = 0; i < 5 && node; i++) {
-          const img = node.querySelector('img');
-          if (img) return img;
+        let node = labelBtn?.parentElement;
+        let moreBtn = null;
+        for (let i = 0; i < 6 && node; i++) {
+          moreBtn = node.querySelector('button[aria-label="More options"], button[aria-label="More"]');
+          if (moreBtn) break;
           node = node.parentElement;
         }
-        return labelBtn;
-      };
-      const scroller = Array.from(document.querySelectorAll('div, main')).find(
-        el => el.scrollHeight > el.clientHeight + 100 && el.clientHeight > 300
-      );
-      if (scroller) scroller.scrollTop = 0;
-      await new Promise(r => setTimeout(r, 250));
-      let el = findTile();
-      if (!el && scroller) {
-        const step = Math.max(400, scroller.clientHeight - 100);
-        for (let y = step; y <= scroller.scrollHeight + step; y += step) {
-          scroller.scrollTop = y;
-          await new Promise(r => setTimeout(r, 300));
-          el = findTile();
-          if (el) break;
+        if (!moreBtn) return null;
+        const r = moreBtn.getBoundingClientRect();
+        if (r.width <= 4 || r.height <= 4) return null;
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        const hit = document.elementFromPoint(cx, cy);
+        const hitOk = Boolean(hit && (hit === moreBtn || moreBtn.contains(hit)));
+        return { x: cx, y: cy, hitOk };
+      })()`);
+
+    const waitMenuItem = async (mode: 'download' | '1080p', maxWaitMs = 1500) => {
+      const start = Date.now();
+      let lastItems: string[] = [];
+      while (Date.now() - start < maxWaitMs) {
+        const res = await this.evalJson<{ ok: boolean; point?: { x: number; y: number }; items?: string[] }>(
+          mode === 'download'
+            ? `(() => {
+                const items = Array.from(document.querySelectorAll('[role="menuitem"], .mat-mdc-menu-item')).filter(el => {
+                  const r = el.getBoundingClientRect();
+                  return r.width > 10 && r.height > 10;
+                });
+                const isDownloadItem = (el) => {
+                  const lines = String(el.innerText || '').split(/\\r?\\n/).map(s => s.trim()).filter(Boolean);
+                  return lines.some(l => /^download$/i.test(l)) || (el.getAttribute('aria-haspopup') === 'menu' && /\\bdownload\\b/i.test(el.innerText || ''));
+                };
+                const hit = items.find(isDownloadItem);
+                if (!hit) return { ok: false, items: items.map(x => (x.innerText || '').replace(/\\s+/g, ' ').trim()) };
+                const r = hit.getBoundingClientRect();
+                return { ok: true, point: { x: r.left + r.width / 2, y: r.top + r.height / 2 } };
+              })()`
+            : `(() => {
+                const items = Array.from(document.querySelectorAll('[role="menuitem"], .mat-mdc-menu-item')).filter(el => {
+                  const r = el.getBoundingClientRect();
+                  return r.width > 10 && r.height > 10;
+                });
+                const hit = items.find(e => /\\b1080p\\b/i.test(e.innerText || '') && !/\\b4k\\b|\\b720p\\b/i.test(e.innerText || ''));
+                if (!hit) return { ok: false, items: items.map(x => (x.innerText || '').replace(/\\s+/g, ' ').trim()) };
+                const r = hit.getBoundingClientRect();
+                return { ok: true, point: { x: r.left + r.width / 2, y: r.top + r.height / 2 } };
+              })()`
+        );
+        if (res?.ok && res.point) return res;
+        lastItems = res?.items || [];
+        await this.sleep(150);
+      }
+      return { ok: false, items: lastItems };
+    };
+
+    let tilePoint = located0.tilePoint;
+    let lastError = `No se pudo abrir el menú de descarga 1080p en ${exactClipName}.`;
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt > 0) {
+        await this.closeOverlays();
+        await this.collapseChatCard();
+        await this.sleep(300);
+        const reloc = await locateAndScrollTile();
+        if (reloc?.ok && reloc.tilePoint) tilePoint = reloc.tilePoint;
+      }
+
+      // Step 1: Hover tile silently (mute guard already active) and wait until Flow activates More options
+      // (before CSS :hover engages, elementFromPoint at morePt hits the underlying IMG instead of the button).
+      await this.nativeHoverPoint(tilePoint.x, tilePoint.y);
+      await this.sleep(350);
+
+      let morePt = await queryMoreButton();
+      if (morePt && !morePt.hitOk) {
+        for (let hTry = 0; hTry < 4; hTry++) {
+          await this.nativeHoverPoint(tilePoint.x + (hTry % 2 === 0 ? 4 : -4), tilePoint.y + 4);
+          await this.sleep(200);
+          morePt = await queryMoreButton();
+          if (morePt?.hitOk) break;
+          if (morePt) {
+            await this.nativeHoverPoint(morePt.x, morePt.y);
+            await this.sleep(200);
+            morePt = await queryMoreButton();
+            if (morePt?.hitOk) break;
+          }
         }
       }
-      if (!el) return { ok: false, error: 'No se encontró el clip en All media: ' + target };
-      el.scrollIntoView({ block: 'start', inline: 'center' });
-      if (scroller) scroller.scrollTop = Math.max(0, scroller.scrollTop - 80);
-      await new Promise(r => setTimeout(r, 250));
-      const r = el.getBoundingClientRect();
-      return { ok: true, tilePoint: { x: r.left + r.width / 2, y: Math.max(90, r.top + Math.min(r.height * 0.35, 140)) } };
-    })()`);
 
-    if (!located?.ok || !located.tilePoint) {
-      return { ok: false, error: located?.error || `No se encontró ${exactClipName} en Flow.` };
-    }
-
-    // Step 1: Hover tile silently (mute guard already active) to reveal its "More options" action button
-    await this.nativeHoverPoint(located.tilePoint.x, located.tilePoint.y);
-    await this.sleep(450);
-
-    // Step 2: Locate "More options" inside this exact tile and click via trusted CDP nativeClickPoint
-    const morePt = await this.evalJson<{ x: number; y: number } | null>(`(() => {
-      const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
-      const target = normName(${JSON.stringify(exactClipName)});
-      const labelBtn = Array.from(document.querySelectorAll('button')).find(
-        b => normName(b.getAttribute('aria-label')) === target || normName(b.innerText) === target
-      );
-      let node = labelBtn?.parentElement;
-      let moreBtn = null;
-      for (let i = 0; i < 6 && node; i++) {
-        moreBtn = node.querySelector('button[aria-label="More options"], button[aria-label="More"]');
-        if (moreBtn) break;
-        node = node.parentElement;
+      if (!morePt) {
+        lastError = `No apareció el botón More options en ${exactClipName}.`;
+        continue;
       }
-      if (!moreBtn) return null;
-      const r = moreBtn.getBoundingClientRect();
-      return r.width > 4 && r.height > 4 ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
-    })()`);
 
-    if (!morePt) {
-      await this.closeOverlays();
-      return { ok: false, error: `No apareció el botón More options en ${exactClipName}.` };
+      // Step 2: Click "More options" via trusted CDP nativeClickPoint and poll for Angular Material menu
+      await this.nativeClickPoint(morePt.x, morePt.y);
+      const dlMenuPt = await waitMenuItem('download', 1500);
+      if (!dlMenuPt?.ok || !dlMenuPt.point) {
+        lastError = `No apareció la opción Download en More options (${(dlMenuPt?.items || []).join(', ')}).`;
+        continue;
+      }
+
+      // Step 3: Click "Download" menuitem via trusted CDP to open resolution submenu and poll for 1080p
+      await this.nativeClickPoint(dlMenuPt.point.x, dlMenuPt.point.y);
+      const opt1080Pt = await waitMenuItem('1080p', 1500);
+      if (!opt1080Pt?.ok || !opt1080Pt.point) {
+        lastError = `No apareció la opción 1080p Upscaled (${(opt1080Pt?.items || []).join(', ')}).`;
+        continue;
+      }
+
+      // Step 4: Click "1080p Upscaled" (0 credits, strictly excluding 4K and 720p)
+      await this.nativeClickPoint(opt1080Pt.point.x, opt1080Pt.point.y);
+      await this.sleep(300);
+      return { ok: true, beforeFiles };
     }
-    await this.nativeClickPoint(morePt.x, morePt.y);
-    await this.sleep(450);
 
-    // Step 3: Locate the "Download" menuitem (note: Angular Material innerText includes icon ligature "download\nDownload"!)
-    const dlMenuPt = await this.evalJson<{ ok: boolean; point?: { x: number; y: number }; items?: string[] }>(`(() => {
-      const items = Array.from(document.querySelectorAll('[role="menuitem"], .mat-mdc-menu-item')).filter(el => {
-        const r = el.getBoundingClientRect();
-        return r.width > 10 && r.height > 10;
-      });
-      const isDownloadItem = (el) => {
-        const lines = String(el.innerText || '').split(/\\r?\\n/).map(s => s.trim()).filter(Boolean);
-        return lines.some(l => /^download$/i.test(l)) || (el.getAttribute('aria-haspopup') === 'menu' && /\\bdownload\\b/i.test(el.innerText || ''));
-      };
-      const hit = items.find(isDownloadItem);
-      if (!hit) return { ok: false, items: items.map(x => (x.innerText || '').replace(/\\s+/g, ' ').trim()) };
-      const r = hit.getBoundingClientRect();
-      return { ok: true, point: { x: r.left + r.width / 2, y: r.top + r.height / 2 } };
-    })()`);
-
-    if (!dlMenuPt?.ok || !dlMenuPt.point) {
-      await this.closeOverlays();
-      return {
-        ok: false,
-        error: `No apareció la opción Download en More options (${(dlMenuPt?.items || []).join(', ')}).`,
-      };
-    }
-    // Hover + click Download menuitem via trusted CDP to open resolution submenu
-    await this.nativeClickPoint(dlMenuPt.point.x, dlMenuPt.point.y);
-    await this.sleep(500);
-
-    // Step 4: Locate and click "1080p Upscaled" (0 credits, strictly excluding 4K and 720p)
-    const opt1080Pt = await this.evalJson<{ ok: boolean; point?: { x: number; y: number }; items?: string[] }>(`(() => {
-      const items = Array.from(document.querySelectorAll('[role="menuitem"], .mat-mdc-menu-item')).filter(el => {
-        const r = el.getBoundingClientRect();
-        return r.width > 10 && r.height > 10;
-      });
-      const hit = items.find(e => /\\b1080p\\b/i.test(e.innerText || '') && !/\\b4k\\b|\\b720p\\b/i.test(e.innerText || ''));
-      if (!hit) return { ok: false, items: items.map(x => (x.innerText || '').replace(/\\s+/g, ' ').trim()) };
-      const r = hit.getBoundingClientRect();
-      return { ok: true, point: { x: r.left + r.width / 2, y: r.top + r.height / 2 } };
-    })()`);
-
-    if (!opt1080Pt?.ok || !opt1080Pt.point) {
-      await this.closeOverlays();
-      return {
-        ok: false,
-        error: `No apareció la opción 1080p Upscaled (${(opt1080Pt?.items || []).join(', ')}).`,
-      };
-    }
-    await this.nativeClickPoint(opt1080Pt.point.x, opt1080Pt.point.y);
-    await this.sleep(300);
-    return { ok: true, beforeFiles };
+    await this.closeOverlays();
+    return { ok: false, error: lastError };
   }
 
   /** Waits for a previously triggered `1080p Upscaled` file to land and finish writing in `downloadDir`. */

@@ -2720,6 +2720,7 @@
                 meta.originalOrder &&
                 (looksLikeGeminiFailure || looksLikeGeminiRefusal) &&
                 !meta.originalOrder.__fallbackMediumTried &&
+                String(meta.originalOrder.thinkingLevel || '').trim().toUpperCase() !== 'MEDIUM' &&
                 !meta.originalOrder.__heliumTried &&
                 !meta.originalOrder.__hydrogenTried
             );
@@ -6042,11 +6043,14 @@
         const wantCreateImage = !prodPlainImage && Boolean(payload.enableCreateImage || payload.mediaType === 'THUMBNAILS');
         // Production in Gemini web (12/15/2026): «Create video» (10 s, landscape) for the clips of a documentary
         const wantCreateVideo = Boolean(payload.enableCreateVideo);
-        // Every order runs on Helium + Thinking level High (user decision 12/20/2026, Video 36 production test).
-        // Medium is only used by the automatic single-shot fallback (__fallbackMediumTried).
+        // Production REVIEW orders (initial images & clips) run on Helium · Medium (user decision 12/21/2026);
+        // all other orders run on Helium · High (with single-shot fallback to Medium via __fallbackMediumTried).
+        const isProdReviewOrder = Boolean(payload.prodOrder && String(payload.prodKind || '') === 'REVIEW');
         const requestedLevel = String(payload.thinkingLevel || '').trim().toUpperCase();
         const resolvedThinkingLevel =
-          payload.__fallbackMediumTried && requestedLevel === 'MEDIUM' ? 'MEDIUM' : 'HIGH';
+          requestedLevel === 'MEDIUM' && (payload.__fallbackMediumTried || isProdReviewOrder)
+            ? 'MEDIUM'
+            : 'HIGH';
         const wantHighThinking = resolvedThinkingLevel === 'HIGH';
         const wantNeonModel = true;
         // Neon is only used if explicitly forced with __allowNeon (e.g. diagnostic probe).
@@ -6152,7 +6156,8 @@
           }
           lastConfiguredModelMode = desiredModeKey;
 
-          const levelLabel = wantHighThinking ? 'High' : 'Low';
+          const levelLabel =
+            resolvedThinkingLevel === 'HIGH' ? 'High' : resolvedThinkingLevel === 'MEDIUM' ? 'Medium' : 'Low';
           const diagText =
             cfgResult && Array.isArray(cfgResult.diag) && cfgResult.diag.length > 0
               ? ` [${cfgResult.diag.join(' · ')}]`
