@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T17:52:01.400Z",
+    "updatedAt": "2026-12-22T17:53:14.586Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5856,12 +5856,15 @@
         "videoPrompt": "Clip 113: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a cowboy shot, low angle, following shot from behind as a 33-year-old bearded castaway in stitched goatskin climbs calmly across shallow volcanic surf into a waiting wooden longboat steadied by 3 sailors in linen shirts, then a hard cut to a second shot, a wide establishing shot, high angle, slow tilt sweeping across golden Pacific swells as two British merchant-privateer vessels close alongside a taller carved Spanish galleon trailing distant white warning gunsmoke, with no close-up people. Rigid horizon and hull lines, fixed count of 4 men in shot 1, steady daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of shallow coastal surf, wooden hull bump, muffled distant cannon boom. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_113_generate_a_video_in_16_9",
         "narrationSegment": "marooned Scot Alexander Selkirk and captured the lesser Manila galleon Nuestra Señora de la",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "113_Clip_Flow_1080p_along_rocky_Pacific_shoreline_4K.mp4",
+        "videoSavedAt": 1797961994585,
+        "videoDiscardOverriddenAt": 1797961994585
       },
       {
         "id": "clip-114-1797829971192-114",
@@ -11235,7 +11238,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797960972843
+    "rev": 1797960972844
   },
   {
     "id": "doc-1795222673241-r5vg",
