@@ -167,6 +167,8 @@ export interface VoiceDeps {
   reupload: Set<string>; saveReupload: () => void;
   /** voiceSyncBlobShaCache: file key → git blob sha */
   blobShaCache: Map<string, string>;
+  /** files GitHub refused (413/422): held by name and size instead of being sent again on every push */
+  rejected?: import('./voiceRejected').VoiceRejected;
 }
 
 /** server.ts → createDocGitHub (§1 + D20). */

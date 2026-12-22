@@ -305,6 +305,8 @@ import { LiveDocs, type GuardStep, type WriteCtx } from './server/docStore/liveD
 import { ClientShadowStore } from './server/docStore/clientShadow';
 import { clientOpsModeOf } from './server/docStore/flags';
 import { createDocGitHub } from './server/docGitHub/index';
+import { createVoiceRejected, isPermanentVoiceReject } from './server/docGitHub/voiceRejected';
+import { voiceHoldNote } from './server/docGitHub/voice';
 import { MainBlobs, OwnPushLog } from './server/docStore/mainBlobs';
 import { writeForeignCopy } from './server/docStore/projection';
 import { registerDocRoutes } from './server/docRoutes';
@@ -3213,6 +3215,9 @@ function saveVoiceReuploadList() {
     fs.writeFileSync(VOICE_REUPLOAD_FILE, JSON.stringify([...voiceFilesToReupload]));
   } catch {}
 }
+/** Voice files GitHub refused (413/422): held by name and size, so a push does not send the same bytes again on
+ *  every tick. See server/docGitHub/voiceRejected.ts. */
+const voiceRejected = createVoiceRejected({ file: path.join(HUELLAS_STORE_ROOT, 'doc-store', 'voice-rejected.json') });
 
 // ───────── P4: GitHub without merges (server/docGitHub). sync.githubMode: absent/'legacy' = today's behaviour. ─────────
 /** Canonical still needs the watcher, the conflict writer and main copies wired: until then 'canonical' runs as 'shadow'. */
@@ -3289,6 +3294,7 @@ const docGitHub = createDocGitHub({
     reupload: voiceFilesToReupload,
     saveReupload: saveVoiceReuploadList,
     blobShaCache: voiceSyncBlobShaCache,
+    rejected: voiceRejected,
   },
   clientView: (d) => liveDocs.githubClientView(d),
   staleEcho: {
@@ -3340,6 +3346,8 @@ function collectVoiceFilesMissingOnGitHub(
       } catch {}
       if (!st || !st.isFile() || st.size <= 0) continue;
       if (st.size > VOICE_SYNC_MAX_FILE_BYTES || batchBytes + st.size > VOICE_SYNC_MAX_BATCH_BYTES) break;
+      // GitHub already refused these bytes: not read and sent again until the file changes or the hold expires
+      if (voiceRejected.has(name, st.size)) break;
       batchBytes += st.size;
       out.push({ name, localPath, size: st.size, cacheKey: `${name}|${st.size}|${Math.floor(st.mtimeMs)}` });
       break;
@@ -3349,7 +3357,7 @@ function collectVoiceFilesMissingOnGitHub(
 }
 
 async function uploadVoiceFileBlobToGitHub(
-  file: { name: string; localPath: string; cacheKey: string },
+  file: { name: string; localPath: string; size: number; cacheKey: string },
   headers: Record<string, string>
 ): Promise<string | null> {
   const cached = voiceSyncBlobShaCache.get(file.cacheKey);
@@ -3361,6 +3369,19 @@ async function uploadVoiceFileBlobToGitHub(
     body: JSON.stringify({ content: bytes.toString('base64'), encoding: 'base64' }),
   });
   if (!res.ok) {
+    if (isPermanentVoiceReject(res.status)) {
+      // GitHub will not take these bytes (too large, as a rule): held, not sent again on every push
+      let why = '';
+      try {
+        why = String(((await res.json()) as any)?.message || '').trim().slice(0, 200);
+      } catch {}
+      if (voiceRejected.add(file.name, file.size, res.status, why)) {
+        console.warn(
+          `[CloudSync] GitHub no acepta ${file.name} (${res.status}${why ? `: ${why}` : ''}; ${voiceHoldNote(file.size)}).`
+        );
+      }
+      return null;
+    }
     console.warn(`[CloudSync] No se pudo subir ${file.name} a GitHub (${res.status}).`);
     return null;
   }
@@ -3368,6 +3389,7 @@ async function uploadVoiceFileBlobToGitHub(
   const sha = String(data?.sha || '').trim();
   if (!sha) return null;
   voiceSyncBlobShaCache.set(file.cacheKey, sha);
+  voiceRejected.clear(file.name);
   return sha;
 }
 

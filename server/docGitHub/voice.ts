@@ -19,6 +19,7 @@ import type {
   GithubApi, GhResult, GhFail, GhTree, TreeEntry, RemoteTtsListing, VoiceDeps, VoiceFile,
   VoiceUploadResult, VoiceCommitResult, PushCtx, StoreP4,
 } from './types';
+import { isPermanentVoiceReject } from './voiceRejected';
 
 const TTS_TREE_PREFIX = 'docs/tts-files/';
 const MAX_ATTEMPTS = 5;
@@ -29,6 +30,11 @@ function ok<T>(data: T): GhResult<T> {
 
 function describeFail(f: GhFail): string {
   return `${f.status || 'red'}: ${f.error}`;
+}
+
+/** What the log says once when a refused voice file is put on hold. */
+export function voiceHoldNote(size: number): string {
+  return `${(size / (1024 * 1024)).toFixed(1)} MB: no se vuelve a intentar hasta que el archivo cambie o pasen 24 h`;
 }
 
 function errMsg(e: unknown): string {
@@ -122,6 +128,8 @@ export function collectMissingVoice(
       } catch {}
       if (!st || !st.isFile() || st.size <= 0) continue;
       if (st.size > v.maxFile || batchBytes + st.size > v.maxBatch) break;
+      // GitHub already refused these bytes: not read and sent again until the file changes or the hold expires
+      if (v.rejected?.has(name, st.size)) break;
       batchBytes += st.size;
       out.push({ name, absPath, size: st.size });
       break;
@@ -155,7 +163,11 @@ export async function uploadVoiceBlobs(api: GithubApi, v: VoiceDeps, files: Voic
       }
       const r = await api.postBlob(bytes);
       if ((r.ok === false)) {
-        failed.push({ name: f.name, error: `GitHub rechazó la subida (${describeFail(r)})` });
+        const held = isPermanentVoiceReject(r.status) && v.rejected ? (v.rejected.add(f.name, st.size, r.status, r.error), true) : false;
+        failed.push({
+          name: f.name,
+          error: `GitHub rechazó la subida (${describeFail(r)})${held ? `; ${voiceHoldNote(st.size)}` : ''}`,
+        });
         continue;
       }
       sha = String(r.data?.sha || '').trim() || null;
@@ -164,6 +176,7 @@ export async function uploadVoiceBlobs(api: GithubApi, v: VoiceDeps, files: Voic
         continue;
       }
       v.blobShaCache.set(cacheKey, sha);
+      v.rejected?.clear(f.name);
     }
     entries.push({ path: `${TTS_TREE_PREFIX}${f.name}`, mode: '100644', type: 'blob', sha });
     uploaded.push(f.name);
