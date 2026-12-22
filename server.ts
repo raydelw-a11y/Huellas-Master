@@ -253,6 +253,7 @@ import { GitHubPushScheduler } from './server/githubPushScheduler';
 import { anyStaleStage3Job, staleStage3Job } from './server/remoteStageExpiry';
 import { serverFullReads } from './server/fullReadCounter';
 import { memoryStatusMB } from './server/memoryStatus';
+import { makeTunnelAccessFilter } from './server/tunnelAccessPaths';
 import { compareAudioAtPoints } from './server/audioMatch';
 import {
   readSpanishTrack,
@@ -488,39 +489,9 @@ function isDirectLocalRequest(req: express.Request): boolean {
   const ra = String(req.socket?.remoteAddress || '');
   return ra === '127.0.0.1' || ra === '::1' || ra === '::ffff:127.0.0.1';
 }
-const TUNNEL_PUBLIC_PATH_PREFIXES = ['/api/flow-pc/', '/api/instagram/webhook'];
-function readCookieValue(req: express.Request, name: string): string {
-  const raw = String(req.headers.cookie || '');
-  for (const part of raw.split(';')) {
-    const [k, ...v] = part.trim().split('=');
-    if (k === name) return decodeURIComponent(v.join('='));
-  }
-  return '';
-}
-app.use((req, res, next) => {
-  const p = req.path || '';
-  const isProtected =
-    p.startsWith('/api/') || p.startsWith('/viral-clips-media/') || p.startsWith('/flow-cap/');
-  if (!isProtected || TUNNEL_PUBLIC_PATH_PREFIXES.some((pre) => p.startsWith(pre))) return next();
-  if (isDirectLocalRequest(req)) return next();
-  const expected = getExpectedTunnelAccessToken();
-  const provided = String(
-    req.headers['x-huellas-access'] || req.query.hk || readCookieValue(req, 'huellas_hk') || ''
-  ).trim();
-  const ok =
-    !!expected &&
-    provided.length === expected.length &&
-    crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(expected));
-  if (!ok) {
-    res.status(401).json({ ok: false, error: 'Acceso remoto no autorizado.' });
-    return;
-  }
-  // Cookie de primera parte para medios cuando la app se abre desde el propio túnel
-  if (!readCookieValue(req, 'huellas_hk')) {
-    res.append('Set-Cookie', `huellas_hk=${expected}; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax`);
-  }
-  next();
-});
+// The filter itself lives in server/tunnelAccessPaths.ts (12/22/2026: decided on the path in lower case, because
+// Express finds its routes ignoring case; tested there with real requests).
+app.use(makeTunnelAccessFilter({ expectedToken: getExpectedTunnelAccessToken, isDirectLocal: isDirectLocalRequest }));
 let flowCapEarlyHandler: express.RequestHandler | null = null;
 app.use((req, res, next) => {
   if (flowCapEarlyHandler) {
