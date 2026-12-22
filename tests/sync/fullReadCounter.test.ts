@@ -27,6 +27,12 @@ test('fullReads.countedByTheRouteOrTheJobThatAsked', () => {
     ['servidor', 3],
     ['PUT /api/documentaries/:doc', 2],
   ]);
+  // …but a route that merely has «doc-» in its name keeps it
+  const g = new FullReadCounter();
+  g.note({ route: '/api/doc-graphics/design-answer', method: 'POST' });
+  g.note({ route: '/api/viral-clips/resolve-doc-source', method: 'POST' });
+  g.note({ route: '/api/viral-clips/doc-1796692321074-6d98/trailer', method: 'GET' });
+  assert.deepEqual(Object.keys(g.status().by).sort(), ['GET /api/viral-clips/:doc/trailer', 'POST /api/doc-graphics/design-answer', 'POST /api/viral-clips/resolve-doc-source']);
   // other long numbers in a path (a job, a file) are taken out too
   const n = new FullReadCounter();
   n.note({ route: '/api/tts-files/tts-1797546101145-143.mp3', method: 'GET' });
@@ -47,6 +53,27 @@ test('fullReads.itNeverGrowsWithoutLimit', () => {
   const d = new FullReadCounter();
   d.note({ route: 'x'.repeat(5000) });
   assert.equal(Object.keys(d.status().by)[0].length, 120);
+});
+
+test('fullReads.aStrangeCallerNeverBreaksTheRead', () => {
+  const c = new FullReadCounter();
+  const hostile: any[] = [
+    { route: 12345 },
+    { route: { toString: () => { throw new Error('no name'); } } },
+    { route: '/x', method: { toString: () => { throw new Error('no method'); } } },
+    { actor: Symbol('job') },
+    { route: ['/a', '/b'], method: null },
+    'texto',
+    42,
+  ];
+  for (const h of hostile) assert.doesNotThrow(() => c.note(h));
+  // every one of them is in the total, named or not
+  assert.equal(c.status().total, hostile.length);
+  assert.ok(c.status().callers <= hostile.length);
+  // a route of any length is cut before it is looked at
+  const long = new FullReadCounter();
+  assert.doesNotThrow(() => long.note({ route: '/' + '9'.repeat(1_000_000), method: 'GET' }));
+  assert.ok(Object.keys(long.status().by)[0].length <= 120);
 });
 
 test('fullReads.everyFullReadOfTheServerIsCountedAndShown', () => {

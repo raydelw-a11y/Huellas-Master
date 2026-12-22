@@ -252,6 +252,7 @@ import type { ProductionPushState } from './server/githubPushGap';
 import { GitHubPushScheduler } from './server/githubPushScheduler';
 import { anyStaleStage3Job, staleStage3Job } from './server/remoteStageExpiry';
 import { serverFullReads } from './server/fullReadCounter';
+import { memoryStatusMB } from './server/memoryStatus';
 import { compareAudioAtPoints } from './server/audioMatch';
 import {
   readSpanishTrack,
@@ -949,6 +950,8 @@ app.get('/api/status', (req, res) => {
     sync: liveDocs.syncStatus(),
     // who read the documentaries whole since the server started (server/fullReadCounter.ts)
     docReads: serverFullReads.status(),
+    // the server's memory right now, in MB: objects (heap) or buffers (external) — server/memoryStatus.ts
+    memory: memoryStatusMB(),
   });
 });
 
