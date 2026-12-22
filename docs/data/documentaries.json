@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T20:05:55.421Z",
+    "updatedAt": "2026-12-22T20:07:20.547Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6734,12 +6734,15 @@
         "videoPrompt": "Clip 142: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a full ensemble shot, eye-level, slow dolly-in toward 3 colonial mariners in linen shirts stepping aboard a waiting wooden sloop on a sunlit 1719 wharf with canvas sea bags, then a hard cut to a second shot, an extreme wide shot, aerial bird's-eye view, crane up over a sandy Gulf coast timber fort wreathed in billowing white black-crystalline granules cannon smoke as wooden warships maneuver offshore at grand scale with zero close-up people. Rigid geometry, fixed count of 3 men in shot 1, steady daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of creaking wharf planks, booming distant coastal cannon, surging surf. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_142_generate_a_video_in_16_9",
         "narrationSegment": "privateering commissions again, and French forces seizing Pensacola diverted a Spanish",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "142_Clip_Flow_1080p_along_bright_1719_Bahamian_4K.mp4",
+        "videoSavedAt": 1797970040547,
+        "videoDiscardOverriddenAt": 1797970040547
       },
       {
         "id": "clip-143-1797829971194-143",
@@ -11560,7 +11563,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797960972920
+    "rev": 1797960972921
   },
   {
     "id": "doc-1795222673241-r5vg",
