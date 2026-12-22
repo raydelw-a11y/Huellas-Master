@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T17:49:13.261Z",
+    "updatedAt": "2026-12-22T17:50:40.707Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5816,12 +5816,15 @@
         "videoPrompt": "Clip 111: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, shot through a doorway, slow pan peering outward from a shadowed oak companionway across a damp 1708 wooden deck as 4 restless petty officers in knit caps and wool coats confer tightly beside the mainmast pointing toward a distant anchored merchant ship. Rigid doorway frame, fixed count of 4 men, steady cool mist light, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of hushed harbor chop, taut mast line creak, soft wind across canvas. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_111_generate_a_video_in_16_9",
         "narrationSegment": "his September 11, 1708 journal recorded, \"While I was on board the Swede yesterday, our Men mutiny'd,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "111_Clip_Flow_1080p_framed_through_dark_oak_4K.mp4",
+        "videoSavedAt": 1797961840706,
+        "videoDiscardOverriddenAt": 1797961840706
       },
       {
         "id": "clip-112-1797829971192-112",
@@ -11229,7 +11232,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797960972841
+    "rev": 1797960972842
   },
   {
     "id": "doc-1795222673241-r5vg",
