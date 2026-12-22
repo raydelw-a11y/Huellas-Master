@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T23:04:10.619Z",
+    "updatedAt": "2026-12-22T23:10:41.278Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -7507,10 +7507,10 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "171_Clip_Flow_1080p_sunlit_low_Bahamian_limestone_4K.mp4",
-        "videoSavedAt": 1797980068310,
+        "videoSavedAt": 1797980783869,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoDiscardOverriddenAt": 1797980068310,
+        "videoDiscardOverriddenAt": 1797980783869,
         "videoAuditStatus": "idle"
       },
       {
@@ -7569,8 +7569,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "174_Clip_Flow_1080p_sunlit_1720_timber_pier_4K.mp4",
-        "videoSavedAt": 1797980159557,
-        "videoDiscardOverriddenAt": 1797980159557,
+        "videoSavedAt": 1797980866562,
+        "videoDiscardOverriddenAt": 1797980866562,
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoAuditStatus": "idle"
@@ -7592,10 +7592,10 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "175_Clip_Flow_1080p_across_choppy_bright_blue_4K.mp4",
-        "videoSavedAt": 1797980239223,
+        "videoSavedAt": 1797980957576,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoDiscardOverriddenAt": 1797980239223,
+        "videoDiscardOverriddenAt": 1797980957576,
         "videoAuditStatus": "idle"
       },
       {
@@ -7615,8 +7615,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "176_Clip_Flow_1080p_over_wool_shoulder_adult_4K.mp4",
-        "videoSavedAt": 1797980321508,
-        "videoDiscardOverriddenAt": 1797980321508,
+        "videoSavedAt": 1797981041278,
+        "videoDiscardOverriddenAt": 1797981041278,
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoAuditStatus": "idle"
@@ -11818,7 +11818,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797976271432
+    "rev": 1797976271436
   },
   {
     "id": "doc-1795222673241-r5vg",
