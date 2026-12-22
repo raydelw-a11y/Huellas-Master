@@ -257,6 +257,12 @@ test('docFolderWrites.theRoutesThatSaveJudgeTheFolderBeforeTouchingTheDisk', () 
   }
   // the folders that may be written: iCloud's 0YouTube and the owner's own list — not the project, not a temporary folder
   const made = src.slice(src.indexOf('const docFolderWrites = makeDocFolderWriteCheck({'), src.indexOf('function refuseFolderWrite('));
-  assert.match(made, /roots: \[\s*path\.join\(os\.homedir\(\), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', '0YouTube'\),\s*\.\.\.parseExtraDocFolderRoots\(process\.env\.HUELLAS_DOC_FOLDER_ROOTS\),\s*\],/);
-  assert.ok(!/process\.cwd\(\)|tmpdir|'\/tmp'/.test(made));
+  assert.match(
+    made,
+    /roots: \[\s*path\.join\(os\.homedir\(\), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', '0YouTube'\),\s*path\.join\(process\.cwd\(\), 'data', 'projects'\),\s*\.\.\.parseExtraDocFolderRoots\(process\.env\.HUELLAS_DOC_FOLDER_ROOTS\),\s*\],/
+  );
+  // (of the project, only data/projects — never its code, its data/config or a temporary folder)
+  assert.equal(made.split('process.cwd()').length - 1, 1);
+  assert.ok(!/tmpdir|'\/tmp'/.test(made));
+
 });
