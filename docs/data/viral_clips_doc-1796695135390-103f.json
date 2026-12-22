@@ -1,6 +1,6 @@
 {
   "docId": "doc-1796695135390-103f",
-  "savedAt": 1797545235652,
+  "savedAt": 1797921317767,
   "selectedClipId": "vc-1796699977902-1",
   "selectedClipAt": 1796815382710,
   "youtubeUrl": "https://youtu.be/O-ewFhxFahk",
@@ -52,7 +52,7 @@
       "coverSec": 75.48,
       "published": true,
       "publishedAt": "2026-12-09T04:38:50.696Z",
-      "publishedChangedAt": 1796791130696,
+      "publishedChangedAt": 1797921315450,
       "textsByLang": {
         "es": {
           "title": "Qué comían cada día las familias de Nazaret en el año 7 a. C.",
@@ -69,6 +69,11 @@
           "pinnedComment": "🍞 Could you eat nothing but barley bread, beans, olive oil, and dried figs for a whole week?"
         }
       },
+      "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ],
       "downloaded": true
     },
     {
