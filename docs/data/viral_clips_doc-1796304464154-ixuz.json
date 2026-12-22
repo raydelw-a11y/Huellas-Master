@@ -1,7 +1,7 @@
 {
   "docId": "doc-1796304464154-ixuz",
-  "savedAt": 1797903059587,
-  "selectedClipId": "vc-1796603235473-1",
+  "savedAt": 1797921045927,
+  "selectedClipId": "vc-1796603235473-2",
   "selectedClipAt": 1796603235832,
   "youtubeUrl": "https://youtu.be/Jt44pw0ulMM",
   "docStyle": {
@@ -132,7 +132,7 @@
     {
       "id": "vc-1796603235473-2",
       "rank": 3,
-      "title": "Huracán de 1622: el Atocha y la campana de buceo española",
+      "title": "1622 Hurricane: The Atocha and Spain's Bronze Diving Bell",
       "viralityScore": 96,
       "scoreBreakdown": {
         "hook": 95,
@@ -155,10 +155,10 @@
           "endSec": 935.28
         }
       ],
-      "hookBannerText": "FLORIDA, 1622: EL ENEMIGO QUE HUNDIÓ AL ATOCHA",
-      "socialCaption": "Los archivos navales revelan que el mayor destructor de flotas enteras no llevaba bandera negra, sino huracanes en los Cayos de Florida. En 1622, un ciclón hundió al Nuestra Señora de Atocha dejando solo cinco sobrevivientes, pero en 1626 rescatistas españoles ya bajaban al fondo con una campana de buceo de bronce. ¿Qué otro desastre aún mayor golpeó la costa de Florida casi un siglo después?",
-      "hashtags": "#GaleonAtocha #CayosFlorida #CampanaBuceo #NaufragiosReales #IngenieriaNaval",
-      "pinnedComment": "🌊 ¿Sabías que en 1626 ya existían campanas de buceo de bronce para rescatar tesoros hundidos? ¿Te sorprende más el huracán o el rescate de 400 millones?",
+      "hookBannerText": "FLORIDA, 1622: THE ENEMY THAT SANK THE ATOCHA",
+      "socialCaption": "Naval records show that the biggest destroyer of whole fleets didn't fly a black flag. It was the hurricanes of the Florida Keys. In 1622, a storm sank the Nuestra Señora de Atocha and left only five survivors, yet by 1626 Spanish salvagers were already going down in a bronze diving bell. What even bigger disaster hit the Florida coast almost a century later?",
+      "hashtags": "#AtochaGalleon #FloridaKeys #DivingBell #RealShipwrecks #NavalEngineering",
+      "pinnedComment": "🌊 Did you know people were already using bronze diving bells in 1626 to recover sunken treasure? What surprises you more, the hurricane or the salvage?",
       "wordsSource": "real",
       "reframeMode": "center_fill",
       "focusX": 50,
@@ -179,7 +179,8 @@
           "hashtags": "#AtochaGalleon #FloridaKeys #DivingBell #RealShipwrecks #NavalEngineering",
           "pinnedComment": "🌊 Did you know people were already using bronze diving bells in 1626 to recover sunken treasure? What surprises you more, the hurricane or the salvage?"
         }
-      }
+      },
+      "lang": "en"
     },
     {
       "id": "vc-1796603235473-3",
