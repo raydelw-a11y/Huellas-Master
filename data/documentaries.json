@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T15:01:43.544Z",
+    "updatedAt": "2026-12-22T15:03:08.351Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -4898,8 +4898,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "73_Clip_Flow_1080p_ferocious_July_1715_hurricane_4K.mp4",
-        "videoSavedAt": 1797950885250,
-        "videoDiscardOverriddenAt": 1797950885250
+        "videoSavedAt": 1797951788350,
+        "videoDiscardOverriddenAt": 1797951788350,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-74-1797829971189-74",
@@ -11027,7 +11030,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797930815153
+    "rev": 1797930815154
   },
   {
     "id": "doc-1795222673241-r5vg",
