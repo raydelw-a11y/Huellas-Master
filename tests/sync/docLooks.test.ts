@@ -368,7 +368,7 @@ test('docLooks.folderContextOnFrozenDocumentaries', () => {
   const before = JSON.stringify(frozen);
   assert.ok(!Object.isFrozen(ctx.clips) && !Object.isFrozen(ctx.clips[0]));
   ctx.clips[0].videoSavedFileName = 'otro.mp4';
-  ctx.clips.push({ clipNumber: 3 });
+  ctx.clips.push({ ...ctx.clips[0], clipNumber: 3 });
   assert.equal(JSON.stringify(frozen), before);
   // every value of a clip is a text, a number or a yes/no: nothing of the documentary is shared through them
   for (const c of ctx.clips.slice(0, 2)) for (const v of Object.values(c)) assert.ok(v === undefined || typeof v !== 'object');
