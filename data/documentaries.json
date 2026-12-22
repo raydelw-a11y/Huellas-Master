@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T19:17:04.270Z",
+    "updatedAt": "2026-12-22T19:18:26.549Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6356,12 +6356,15 @@
         "videoPrompt": "Clip 133: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, ground-level, slow tilt climbing calmly from a coiled rough hemp rope on weathered coral-limestone pavement up toward stark diagonal timber shadows crossing sunlit fort masonry above calm turquoise sea. Rigid stone geometry, stationary coil and cannon, steady late sunlight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of low afternoon ocean wind, distant gull cry, subtle dry brush rustle. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_133_generate_a_video_in_16_9",
         "narrationSegment": "the record behind the Fort Nassau hangings soon carried out on the island. Irish-born sailor",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "133_Clip_Flow_1080p_along_empty_weathered_coral_4K.mp4",
+        "videoSavedAt": 1797967106549,
+        "videoDiscardOverriddenAt": 1797967106549
       },
       {
         "id": "clip-134-1797829971194-134",
@@ -11337,7 +11340,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797960972889
+    "rev": 1797960972890
   },
   {
     "id": "doc-1795222673241-r5vg",
