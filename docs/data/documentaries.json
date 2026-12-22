@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T04:58:52.813Z",
+    "updatedAt": "2026-12-22T05:04:34.218Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1797915523781",
+      "PROMPTS_RESTORED_AT": "1797915532813",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false"
@@ -4047,7 +4047,7 @@
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Pan Derecha) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "pan_right",
-        "videoSavedFileName": "46_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedFileName": "46_Broll_Flow_structured_as_completely_still.jpg",
         "videoSavedAt": 1797915273650,
         "videoDiscardOverriddenAt": 1797902771336,
         "videoAuditStatus": "approved",
@@ -4344,25 +4344,25 @@
         "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1797913400094,
         "reframe9x16Mode": "auto_focus",
-        "reframeFocusXStart": 9,
-        "reframeFocusXEnd": 9,
+        "reframeFocusXStart": 12,
+        "reframeFocusXEnd": 12,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
-        "reframeReason": "Clip con corte en 3.96 s: plano 1 al 9% y plano 2 al 50% (ventana fija en cada plano, cambia en el corte)",
+        "reframeReason": "Clip con corte en 3.96 s: plano 1 al 12% y plano 2 al 50% (ventana fija en cada plano, cambia en el corte)",
         "frameKeys9x16": [
           {
             "t": 0,
             "z": 100,
             "x": 0,
             "y": 0,
-            "f": 9
+            "f": 12
           },
           {
             "t": 3.918,
             "z": 100,
             "x": 0,
             "y": 0,
-            "f": 9
+            "f": 12
           },
           {
             "t": 3.958,
@@ -4373,7 +4373,7 @@
             "src": 3.958
           }
         ],
-        "frameTransformAt": 1797914978125
+        "frameTransformAt": 1797915864357
       },
       {
         "id": "clip-57-1797829971187-57",
@@ -4426,12 +4426,12 @@
         "videoSavedFileName": "58_Clip_Flow_1080p_24_year_old_30_4K.mp4",
         "videoSavedAt": 1797913510399,
         "videoDiscardOverriddenAt": 1797913510399,
-        "reframe9x16Mode": "auto_pan",
-        "reframeFocusXStart": 70,
-        "reframeFocusXEnd": 58,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 68,
+        "reframeFocusXEnd": 68,
         "reframeFocusY": 50,
         "reframeConfidence": 0.92,
-        "reframeReason": "Persona detectada (Vision): la ventana la sigue (70% → 58%)"
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (68%)"
       },
       {
         "id": "clip-59-1797829971187-59",
@@ -4544,12 +4544,12 @@
         "videoSavedFileName": "62_Clip_Flow_1080p_adult_historical_figure_24_4K.mp4",
         "videoSavedAt": 1797914652921,
         "videoDiscardOverriddenAt": 1797914652921,
-        "reframe9x16Mode": "auto_pan",
-        "reframeFocusXStart": 59,
-        "reframeFocusXEnd": 19,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 29,
+        "reframeFocusXEnd": 29,
         "reframeFocusY": 50,
-        "reframeConfidence": 0.55,
-        "reframeReason": "Paneo dinámico IA (59% → 19%) siguiendo acción/sujeto"
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (29%)"
       },
       {
         "id": "clip-63-1797829971187-63",
@@ -4786,7 +4786,13 @@
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoDiscardOverriddenAt": 1797914081827
+        "videoDiscardOverriddenAt": 1797914081827,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 84,
+        "reframeFocusXEnd": 84,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.57,
+        "reframeReason": "Enfoque inteligente IA en tercio derecho (84%)"
       },
       {
         "id": "clip-70-1797829971188-70",
@@ -4809,7 +4815,13 @@
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoDiscardOverriddenAt": 1797914206045
+        "videoDiscardOverriddenAt": 1797914206045,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.9,
+        "reframeReason": "El clip ya trae paneo de cámara hacia la derecha (58% del ancho): encuadre central fijo, sin paneo añadido"
       },
       {
         "id": "clip-71-1797829971188-71",
@@ -4832,7 +4844,13 @@
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoDiscardOverriddenAt": 1797914317678
+        "videoDiscardOverriddenAt": 1797914317678,
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 24,
+        "reframeFocusXEnd": 76,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.84,
+        "reframeReason": "Paneo dinámico IA (24% → 76%) desde escena izquierda hacia sujeto derecho (Izq → Der)"
       },
       {
         "id": "clip-72-1797829971188-72",
@@ -4855,7 +4873,13 @@
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoDiscardOverriddenAt": 1797914415562
+        "videoDiscardOverriddenAt": 1797914415562,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-73-1797829971189-73",
@@ -10988,7 +11012,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797912288999
+    "rev": 1797912289004
   },
   {
     "id": "doc-1796304464154-ixuz",
