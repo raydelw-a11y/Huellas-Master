@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T03:04:12.998Z",
+    "updatedAt": "2026-12-22T03:05:08.380Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -4289,12 +4289,18 @@
         "videoPrompt": "Clip 56: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a wide establishing shot, ground-level, slow pan across tied tobacco rolls, burlap spice sacks, and 6 dignified West African men and women in plain linen garments seated calmly near a sunlit schooner rail, then a hard cut to a second shot, a medium shot, eye-level, slow dolly-in on two French coastal mariners, 30 and 33 years old in patched linen shirts and short dark jackets, standing gravely beside a colonial brick wall. Rigid 3D geometry, fixed subject count per shot, steady daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of gentle deck creak, breeze against canvas, quiet courtyard air. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_56_generate_a_video_in_16_9",
         "narrationSegment": "rolls of tobacco, nine bags of pimento, and ten enslaved people. Two French coastal mariners, John",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "56_Clip_Flow_1080p_tied_rolls_cured_tobacco_4K.mp4",
+        "videoSavedAt": 1797908662052,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1797908660871
       },
       {
         "id": "clip-57-1797829971187-57",
@@ -10753,7 +10759,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797907657791
+    "rev": 1797907657807
   },
   {
     "id": "doc-1796304464154-ixuz",
