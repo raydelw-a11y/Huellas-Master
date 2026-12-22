@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T20:08:44.252Z",
+    "updatedAt": "2026-12-22T20:10:12.390Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6780,12 +6780,15 @@
         "videoPrompt": "Clip 144: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, low angle, lateral tracking shot plowing alongside white foaming swells as a towering 36-gun wooden warship escorted by smaller Spanish vessels advances forcefully beneath brooding clouds toward low pale Bahamian coastline. Rigid towering hull and mast geometry, steady dramatic overcast daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of roaring bow spray, snapping canvas sails, low booming wind in rigging. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_144_generate_a_video_in_16_9",
         "narrationSegment": "Bahamian summaries record a Spanish flotilla under Don Francisco Cornejo—including a 36-gun",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "144_Clip_Flow_1080p_formidable_1720_Spanish_naval_4K.mp4",
+        "videoSavedAt": 1797970212389,
+        "videoDiscardOverriddenAt": 1797970212389
       },
       {
         "id": "clip-145-1797829971195-145",
@@ -11572,7 +11575,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797960972923
+    "rev": 1797960972924
   },
   {
     "id": "doc-1795222673241-r5vg",
