@@ -1,8 +1,8 @@
 {
   "docId": "doc-1793459858927-xld0",
-  "savedAt": 1797616331174,
+  "savedAt": 1797903418977,
   "selectedClipId": "vc-1796095910677-3",
-  "selectedClipAt": 1796307768332,
+  "selectedClipAt": 1797903417188,
   "youtubeUrl": "https://youtu.be/Iswv7f6AoCU",
   "docStyle": {
     "titleFont": "abril_fatface",
@@ -214,7 +214,7 @@
     {
       "id": "vc-1796095910677-4",
       "rank": 5,
-      "title": "Cuba y México, 1929: el éxito y el silencio de los derrotados",
+      "title": "Cuba and Mexico, 1929: Success and the Silence of the Defeated",
       "viralityScore": 93,
       "scoreBreakdown": {
         "hook": 95,
@@ -227,10 +227,10 @@
       "startSec": 736.93,
       "endSec": 806.8,
       "durationSec": 69.9,
-      "hookBannerText": "CUBA Y MÉXICO, 1929: EL LADO OCULTO DE HACER LA AMÉRICA",
-      "socialCaption": "El esfuerzo de los inmigrantes españoles en México y Cuba levantó hospitales colosales y cientos de escuelas en el norte de España. Sin embargo, tras las crisis de 1921 y 1929, miles cayeron en la indigencia y dejaron de escribir a sus madres para ocultar su fracaso. ¿Qué giro histórico cambió para siempre el destino de esta comunidad en 1939?",
-      "hashtags": "#CrisisEconomica #EscuelasIndianos #MemoriaHistorica #LazoTransatlantico #RaicesFamiliares",
-      "pinnedComment": "✉️ ¿Tienes en tu familia alguna historia de antepasados que emigraron buscando una vida mejor y nunca pudieron volver?",
+      "hookBannerText": "CUBA & MEXICO, 1929: THE HIDDEN SIDE OF THE DREAM",
+      "socialCaption": "The hard work of Spanish immigrants in Mexico and Cuba paid for huge hospitals and hundreds of schools back in northern Spain. But after the crises of 1921 and 1929, thousands fell into poverty and stopped writing to their mothers to hide their failure. What historic turn changed this community's fate forever in 1939?",
+      "hashtags": "#EconomicCrisis #HistoricalMemory #TransatlanticTies #FamilyRoots #ImmigrantSchools",
+      "pinnedComment": "✉️ Does your family have a story of ancestors who emigrated for a better life and never made it back home?",
       "wordsSource": "real",
       "reframeMode": "center_fill",
       "focusX": 50,
@@ -251,7 +251,8 @@
           "hashtags": "#EconomicCrisis #HistoricalMemory #TransatlanticTies #FamilyRoots #ImmigrantSchools",
           "pinnedComment": "✉️ Does your family have a story of ancestors who emigrated for a better life and never made it back home?"
         }
-      }
+      },
+      "lang": "en"
     },
     {
       "id": "vc-1796096615766-5",
