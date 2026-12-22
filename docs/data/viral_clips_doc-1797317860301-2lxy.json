@@ -1,7 +1,7 @@
 {
   "docId": "doc-1797317860301-2lxy",
-  "savedAt": 1797783841472,
-  "selectedClipId": "vc-1797744365733-0",
+  "savedAt": 1797921318198,
+  "selectedClipId": "vc-1797744365733-1",
   "selectedClipAt": 1797744365822,
   "youtubeUrl": "https://youtu.be/3X8UjhvIjiE",
   "docStyle": {
@@ -67,7 +67,12 @@
       "origin": "gemini",
       "published": true,
       "publishedAt": "2026-12-20T16:23:59.985Z",
-      "publishedChangedAt": 1797783839985,
+      "publishedChangedAt": 1797921315450,
+      "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ],
       "downloaded": true
     },
     {
