@@ -1,7 +1,7 @@
 {
   "docId": "doc-1793459858927-xld0",
-  "savedAt": 1797949556554,
-  "selectedClipId": "vc-1796095910677-4",
+  "savedAt": 1797971123184,
+  "selectedClipId": "vc-1796096615766-5",
   "selectedClipAt": 1797903417188,
   "youtubeUrl": "https://youtu.be/Iswv7f6AoCU",
   "docStyle": {
@@ -288,7 +288,7 @@
     {
       "id": "vc-1796096615766-5",
       "rank": 6,
-      "title": "Veracruz, 1939: el barco que cambió a México para siempre",
+      "title": "Veracruz, 1939: The Ship That Changed Mexico Forever",
       "viralityScore": 92,
       "scoreBreakdown": {
         "hook": 92,
@@ -297,14 +297,14 @@
         "completeness": 92
       },
       "viralityReason": "Cierra la historia con una fecha exacta, un personaje con nombre y una imagen final muy emotiva: la maleta de madera de quienes lo arriesgaron todo.",
-      "hookBannerText": "VERACRUZ, 1939: EL BARCO QUE CAMBIÓ A MÉXICO",
-      "socialCaption": "El 13 de junio de 1939 atracó en Veracruz el vapor Sinaia con la primera gran expedición del exilio español acogida por México. En su cubierta viajaban poetas, médicos, maestros y obreros que al día siguiente se sumaron al esfuerzo de los antiguos inmigrantes. ¿Cuánto de aquella travesía sigue vivo hoy en el pan, las calles y las familias de América?",
-      "hashtags": "#VaporSinaia #ExilioRepublicano #VeracruzAntiguo #HerenciaCompartida #AbuelosEmigrantes",
-      "pinnedComment": "🧳 ¿Algún abuelo o bisabuelo tuyo cruzó el mar con una maleta de madera? Cuéntanos de dónde salió y a dónde llegó.",
+      "hookBannerText": "VERACRUZ, 1939: THE SHIP THAT CHANGED MEXICO",
+      "socialCaption": "On June 13, 1939, the steamship Sinaia docked in Veracruz with the first large group of Spanish exiles welcomed by Mexico. On board were poets, doctors, teachers and workers who soon joined the efforts of earlier immigrants. How much of that voyage still lives on today in the bread, streets and families of the Americas?",
+      "hashtags": "#SinaiaSteamship #RepublicanExile #OldVeracruz #SharedHeritage #ImmigrantGrandparents",
+      "pinnedComment": "🧳 Did a grandparent or great-grandparent of yours cross the sea with a wooden suitcase? Where did they leave from, and where did they land?",
       "structureMode": "continuous",
-      "startSec": 815.94,
+      "startSec": 808.58,
       "endSec": 888.38,
-      "durationSec": 72.4,
+      "durationSec": 79.8,
       "wordsSource": "real",
       "reframeMode": "center_fill",
       "focusX": 50,
@@ -325,7 +325,8 @@
           "hashtags": "#SinaiaSteamship #RepublicanExile #OldVeracruz #SharedHeritage #ImmigrantGrandparents",
           "pinnedComment": "🧳 Did a grandparent or great-grandparent of yours cross the sea with a wooden suitcase? Where did they leave from, and where did they land?"
         }
-      }
+      },
+      "lang": "en"
     },
     {
       "id": "vc-1796096615766-6",
