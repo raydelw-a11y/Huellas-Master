@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T18:41:36.526Z",
+    "updatedAt": "2026-12-22T18:43:06.191Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6005,10 +6005,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "119_Clip_Flow_1080p_framed_through_tall_arched_4K.mp4",
-        "videoSavedAt": 1797964196116,
-        "videoDiscardOverriddenAt": 1797964196116,
+        "videoSavedAt": 1797964986190,
+        "videoDiscardOverriddenAt": 1797964986190,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "videoAuditStatus": "idle"
       },
       {
         "id": "clip-120-1797829971193-120",
@@ -11300,7 +11301,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797960972872
+    "rev": 1797960972873
   },
   {
     "id": "doc-1795222673241-r5vg",
