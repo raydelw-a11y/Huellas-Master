@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T18:25:31.577Z",
+    "updatedAt": "2026-12-22T18:27:00.801Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5949,12 +5949,15 @@
         "videoPrompt": "Clip 117: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, high angle, slow dolly-in over a static, locked-off scene in which nothing inside the frame moves, displaying a hand-built 1718 maritime scale model diorama of a turquoise Bahamian harbor, miniature limestone fort walls, tiny huts, and 7 carved wooden warships and merchant vessels resting on dark walnut in soft even studio light. Rigid miniature geometry, zero motion inside frame, steady museum lighting, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet gallery room tone, faint wooden floor settle. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_117_generate_a_video_in_16_9",
         "narrationSegment": "histories paint Rogers's July 24 to 26, 1718 arrival at Nassau as a Crown-funded Royal Navy rescue.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "117_Clip_Flow_1080p_hand_built_museum_grade_4K.mp4",
+        "videoSavedAt": 1797964020800,
+        "videoDiscardOverriddenAt": 1797964020800
       },
       {
         "id": "clip-118-1797829971192-118",
@@ -11266,7 +11269,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797960972861
+    "rev": 1797960972862
   },
   {
     "id": "doc-1795222673241-r5vg",
