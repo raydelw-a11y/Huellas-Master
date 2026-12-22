@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T15:45:28.299Z",
+    "updatedAt": "2026-12-22T15:46:48.683Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5191,12 +5191,15 @@
         "videoPrompt": "Clip 86: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, eye-level, handheld immersive watching 5 weathered 17th-century mariners in loose linen shirts and breeches rolling heavy oak casks steadily up a rocky Caribbean beach beside a wooden rowboat. Rigid shoreline depth, fixed count of 5 men, steady daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of scraping shingle stones, splashing shore surf, hollow barrel thud. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_86_generate_a_video_in_16_9",
         "narrationSegment": "anchored 17th-century buccaneers from roughly the 1650s to the 1680s, whereas Nassau",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "86_Clip_Flow_1080p_5_rugged_17th_century_4K.mp4",
+        "videoSavedAt": 1797954408682,
+        "videoDiscardOverriddenAt": 1797954408682
       },
       {
         "id": "clip-87-1797829971190-87",
@@ -11089,7 +11092,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797930815180
+    "rev": 1797930815181
   },
   {
     "id": "doc-1795222673241-r5vg",
