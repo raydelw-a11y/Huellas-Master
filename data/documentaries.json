@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T17:50:40.707Z",
+    "updatedAt": "2026-12-22T17:52:01.400Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5836,12 +5836,15 @@
         "videoPrompt": "Clip 112: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a medium shot, eye-level, parallax past a foreground object drifting past a hemp shroud rope to show 4 grim petty officers in wool jackets standing calmly before 2 deck guards with upright wooden halberds, then a hard cut to a second shot, an extreme wide shot, aerial bird's-eye view, crane down smoothly over a rocky forested Pacific island bay where a wooden rowboat glides gently ashore toward a lone 33-year-old bearded castaway wearing stitched goatskin clothing waving calmly from dark volcanic sand. Rigid geometry, fixed count of 6 men in shot 1 and 4 distant figures in shot 2, steady light, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of creaking deck ropes, rhythmic wooden oar splash, sweeping coastal surf. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_112_generate_a_video_in_16_9",
         "narrationSegment": "the Ringleaders being our Boatswain, and three other inferior Officers.\" Even so, Rogers rescued",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "112_Clip_Flow_1080p_wooden_waist_deck_1708_4K.mp4",
+        "videoSavedAt": 1797961921400,
+        "videoDiscardOverriddenAt": 1797961921400
       },
       {
         "id": "clip-113-1797829971192-113",
@@ -11232,7 +11235,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797960972842
+    "rev": 1797960972843
   },
   {
     "id": "doc-1795222673241-r5vg",
