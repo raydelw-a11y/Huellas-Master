@@ -1,7 +1,7 @@
 {
   "docId": "doc-1796692321074-6d98",
-  "savedAt": 1797541662988,
-  "selectedClipId": "vc-1796743107880-1",
+  "savedAt": 1797921317717,
+  "selectedClipId": "vc-1796743107881-2",
   "selectedClipAt": 1797541662084,
   "youtubeUrl": "https://youtu.be/muZvqVzTTQ4",
   "docStyle": {
@@ -61,7 +61,7 @@
       "origin": "gemini",
       "published": true,
       "publishedAt": "2026-12-09T01:22:50.039Z",
-      "publishedChangedAt": 1796779370039,
+      "publishedChangedAt": 1797921315450,
       "textsByLang": {
         "es": {
           "title": "Nueva York 1999: Ventanas de 48 cm y oficinas que se movían",
@@ -78,6 +78,11 @@
           "pinnedComment": "☕ Could you focus on work while your coffee rippled and the walls creaked around you?"
         }
       },
+      "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ],
       "downloaded": true
     },
     {
@@ -126,7 +131,12 @@
       "coverDocSec": 463.315,
       "published": true,
       "publishedAt": "2026-12-17T20:11:01.606Z",
-      "publishedChangedAt": 1797538261606,
+      "publishedChangedAt": 1797921315450,
+      "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ],
       "downloaded": true
     },
     {
