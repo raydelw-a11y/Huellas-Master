@@ -61,13 +61,15 @@ test('servable.theAppsOwnFilesAreServed', () => {
       path.join(t.home, '.huellas-runtime', 'clip.mp4'),
       // a file that is not there yet, inside a served folder (the route answers «not found» later, as it did)
       d('data/todavia-no.mp4'),
-      // written with codes, as an address carries it
-      encodeURIComponent(d('data/ok.png')),
-      d('data/%6Fk.png'),
       `  ${d('data/ok.png')}  `,
-      // a name that merely starts like the secret file is another file
-      d('data/config.json.png'),
+      // a file whose own name has a «%» in it is that file (nothing is decoded: the web server already did, once)
+      d('data/100%25 real.png'),
+      // (so «%00» in a name is three letters of a name — a file that is not there —, not the null character)
+      d('data/ok.png%00'),
       d('data/sub/../ok.png'),
+      // a name that merely starts like the secret file's is another file
+      d('data/configuracion.json'),
+      d('data/config.jsonl'),
     ]) {
       assert.equal(t.check(p), true, p);
     }
@@ -90,9 +92,14 @@ test('servable.aSecretFileIsRefusedHoweverItIsWritten', () => {
       d('data/CONFIG.JSON'),
       d('data/config.JSON'),
       'data/cOnFiG.json',
-      d('data/%43onfig.json'),
-      encodeURIComponent(d('data/Config.json')),
       d('data/sub/../Config.json'),
+      // a copy beside it (a save cut half way leaves config.json.tmp.<pid>…)
+      d('data/config.json.tmp.4242'),
+      d('data/Config.JSON.bak'),
+      d('data/config.json.png'),
+      // through a folder whose NAME carries an address code: for the disk «a%2Fb» is one folder, and «..» leaves it
+      d('data/a%2Fb/../config.json'),
+      d('data/a%2Fb/../Config.json'),
       d('data/enlace.json'),
       d('data/ENLACE.json'),
       d('data/config.json/..namedfork/data'),
@@ -128,7 +135,15 @@ test('servable.nothingOutsideTheAppsFoldersIsServed', () => {
   const t = makeTree();
   try {
     const d = (rel: string) => path.join(t.proj, rel);
+    // a folder whose name carries «%2F»: it exists, and going «..» from it is going up ONE level, as the disk does
+    fs.mkdirSync(path.join(t.proj, 'data', 'com~apple~CloudDocs%2Fa%2Fb'), { recursive: true });
     for (const p of [
+      // (the old check undid the codes again, saw «data/com~apple~CloudDocs/a/b/../../../fuera/…» — inside data/ —
+      // and let the route open what the text really names: a file outside every served folder)
+      d('data/com~apple~CloudDocs%2Fa%2Fb/../../../fuera/secreto.txt'),
+      d('data/com~apple~CloudDocs%2Fa%2Fb/../../.env'),
+      // a text that only becomes a path when its codes are undone is not a path
+      encodeURIComponent(d('data/ok.png')),
       d('.env'),
       'data/../.env',
       d('data/../../fuera/secreto.txt'),
@@ -150,7 +165,7 @@ test('servable.nothingOutsideTheAppsFoldersIsServed', () => {
       null,
       42,
       d('data/ok.png\0'),
-      d('data/ok.png%00'),
+      d('data/\0/ok.png'),
       {
         toString: () => {
           throw new Error('x');
@@ -171,16 +186,59 @@ test('servable.theServerAsksThisCheckBeforeServingAFile', () => {
   // the old check by exact name is gone
   assert.ok(!/resolved === path\.join\(dataDir, 'config\.json'\)/.test(src));
   assert.ok(!/SERVABLE_MEDIA_ROOTS/.test(src));
-  // the route refuses before it looks at the file in any way
+  // the route refuses before it looks at the file in any way, and goes on with the path that was checked
   const i = src.indexOf("app.get('/api/flow/serve-folder-file'");
-  const route = src.slice(i, i + 6000);
-  const check = route.indexOf('if (!isServableMediaPath(filePath)) {');
+  const route = src.slice(i, i + 40000);
+  const check = route.indexOf('const servableFilePath = isServableMediaPath.resolve(filePath);');
   assert.ok(check !== -1);
-  assert.match(route.slice(check, check + 220), /res\.status\(403\)\.send\('Ruta no permitida'\);\s*return;/);
+  assert.match(route.slice(check, check + 320), /if \(!servableFilePath\) \{[\s\S]*?res\.status\(403\)\.send\('Ruta no permitida'\);\s*return;\s*\}/);
+  assert.match(route.slice(check, check + 700), /\n    filePath = servableFilePath;\n/);
   // between reading the asked path and refusing it there is only the «no path» answer: the disk is not looked at
   const read = route.indexOf("let filePath = String(req.query.filePath || '').trim();");
   assert.ok(read !== -1 && read < check);
   const gap = route.slice(read, check);
   assert.ok(gap.length < 400, String(gap.length));
   assert.ok(!/\bfsp?\.|sendFile\(|createReadStream\(/.test(gap));
+  // the path the route ends up with (it swaps it for siblings on the way) is checked again before it is opened: once
+  // before the quick iCloud path, once before the ordinary one
+  const again = [...route.matchAll(/if \(refuseIfNotServable\((\w+)\)\) return;/g)].map((m) => m[1]);
+  assert.deepEqual(again, ['filePath', 'resolvedFilePath']);
+  const quick = route.indexOf("if (filePath.includes('com~apple~CloudDocs') && directMime) {");
+  assert.ok(quick > route.indexOf('if (refuseIfNotServable(filePath)) return;'));
+  const ordinary = route.indexOf('const resolvedFilePath = path.resolve(filePath);');
+  assert.equal(route.slice(ordinary).split('\n')[1].trim(), 'if (refuseIfNotServable(resolvedFilePath)) return;');
+  // after the last check nothing swaps the path again
+  assert.ok(!/\n\s+filePath = /.test(route.slice(ordinary, route.indexOf('sendFile(resolvedFilePath', ordinary))));
+});
+
+test('servable.thePathThatIsCheckedIsThePathToOpen', () => {
+  const t = makeTree();
+  try {
+    const d = (rel: string) => path.join(t.proj, rel);
+    // one absolute path, with no «..» and no «~» left in it, for the route to use from then on
+    assert.equal(t.check.resolve('data/sub/../ok.png'), d('data/ok.png'));
+    assert.equal(t.check.resolve(`  ${d('data/hook-blocks/doc-1/../doc-1/vista.mp4')} `), d('data/hook-blocks/doc-1/vista.mp4'));
+    assert.equal(t.check.resolve('~/.huellas-runtime/clip.mp4'), path.join(t.home, '.huellas-runtime', 'clip.mp4'));
+    // a link inside a served folder is not swapped for where it leads (an iCloud path stays as the app writes it)…
+    fs.symlinkSync(d('data/ok.png'), d('data/atajo.png'));
+    assert.equal(t.check.resolve(d('data/atajo.png')), d('data/atajo.png'));
+    // …and it is the text as it came that is resolved: «%2F» is a letter of a name, never a slash
+    fs.mkdirSync(d('data/a%2Fb'), { recursive: true });
+    fs.writeFileSync(d('data/a%2Fb/dentro.png'), 'x');
+    assert.equal(t.check.resolve(d('data/a%2Fb/dentro.png')), d('data/a%2Fb/dentro.png'));
+    assert.equal(t.check.resolve(d('data/a%2Fb/../ok.png')), d('data/ok.png'));
+    // accents stay as the caller wrote them (a name read from the disk comes decomposed), and it is the same file
+    const nfd = d('data/Canción.png').normalize('NFD');
+    fs.writeFileSync(nfd, 'x');
+    assert.equal(t.check.resolve(nfd), nfd);
+    assert.equal(t.check.resolve(nfd.normalize('NFC')), nfd.normalize('NFC'));
+    // refused: '' — and the yes/no answer says the same
+    for (const p of [d('data/config.json'), d('data/a%2Fb/../config.json'), d('data/a%2Fb/../../.env'), '/etc/passwd', '', null]) {
+      assert.equal(t.check.resolve(p), '');
+      assert.equal(t.check(p), false);
+    }
+    assert.equal(t.check(d('data/ok.png')), true);
+  } finally {
+    fs.rmSync(t.root, { recursive: true, force: true });
+  }
 });

@@ -17570,11 +17570,26 @@ app.get('/api/flow/serve-folder-file', async (req, res) => {
       return;
     }
     // Seguridad: solo se sirven archivos dentro de las carpetas de la app (nunca /etc, ~/.zshrc, etc.)
-    if (!isServableMediaPath(filePath)) {
+    const servableFilePath = isServableMediaPath.resolve(filePath);
+    if (!servableFilePath) {
       res.setHeader('Cache-Control', 'no-store');
       res.status(403).send('Ruta no permitida');
       return;
     }
+    // From here on the route works with the very path that was checked, normalized (no «..» left in it): what is
+    // checked is what is served (server/servableMediaPath.ts).
+    filePath = servableFilePath;
+    // The route goes on to swap that path for a sibling (a renumbered folder, a newer sound file, a web preview…):
+    // whatever it ends up with is checked again right before it is opened.
+    const refuseIfNotServable = (finalPath: string): boolean => {
+      if (isServableMediaPath(finalPath)) return false;
+      console.warn(`[ServeFolderFile] Ruta final no permitida, no se sirve: ${JSON.stringify(String(finalPath).slice(0, 300))}`);
+      if (!res.headersSent) {
+        res.setHeader('Cache-Control', 'no-store');
+        res.status(403).send('Ruta no permitida');
+      }
+      return true;
+    };
 
     // Renumbered documentary (Video 75 → Video 30): stale URLs kept by browsers still point to the old
     // folder and to files that used to sit loose in its root. Map them to where the files live now.
@@ -17654,6 +17669,7 @@ app.get('/api/flow/serve-folder-file', async (req, res) => {
       }
     }
 
+    if (refuseIfNotServable(filePath)) return;
     const reqVersionMs = Number(req.query.v || 0);
     const directMime = getStreamableMediaMimeType(filePath);
 
@@ -17788,6 +17804,7 @@ app.get('/api/flow/serve-folder-file', async (req, res) => {
 
     // Allow browser to cache final 4K MP4 range chunks in memory; never cache transient non-4K clips
     const resolvedFilePath = path.resolve(filePath);
+    if (refuseIfNotServable(resolvedFilePath)) return;
     const resolvedMime = getStreamableMediaMimeType(resolvedFilePath);
     const cacheControlHeader = buildCacheControlForResolvedFile(resolvedFilePath);
 

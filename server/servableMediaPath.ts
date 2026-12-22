@@ -9,6 +9,11 @@
  * Now a refused name is refused however it is written: compared without capitals, in every part of the path (a file
  * reached «through» a secret one, as macOS allows with «file/..namedfork/data», is refused too), and against the
  * name the disk itself gives for the file.
+ *
+ * And the path that is checked is the path that is served. The check used to undo the address's codes (%2F…) a second
+ * time — Express has already done it once — while the route went on with the text as it came: «a%2Fb/../../x» was one
+ * path for the check and another for the disk, and a file outside every served folder went out. The check now reads
+ * the text exactly as the route does, and hands back the one normalized path the route must use from then on.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -44,26 +49,35 @@ function isRefused(folded: string, dataDirs: string[]): boolean {
   for (const dataDir of dataDirs) {
     for (const name of [...SECRET_DATA_FILES, ...SECRET_DATA_DIRS]) {
       const secret = path.join(dataDir, name);
-      if (folded === secret || folded.startsWith(secret + path.sep)) return true;
+      // (the file itself, anything «inside» it, and a copy beside it: config.json.tmp.123, config.json.bak…)
+      if (folded === secret || folded.startsWith(secret + path.sep) || folded.startsWith(secret + '.')) return true;
     }
   }
   return false;
 }
 
-export function makeServableMediaPathCheck(opts: ServableMediaOptions): (rawPath: unknown) => boolean {
+export interface ServableMediaCheck {
+  (rawPath: unknown): boolean;
+  /**
+   * The absolute, normalized path that was checked — the only one the caller may open — or '' when it is refused.
+   * (Links are not followed in it: an iCloud path stays as the app writes it.)
+   */
+  resolve(rawPath: unknown): string;
+}
+
+export function makeServableMediaPathCheck(opts: ServableMediaOptions): ServableMediaCheck {
   const roots = opts.roots.map((r) => realOrResolved(r).normalize('NFC'));
   const dataDirs = [...new Set([path.join(opts.cwd, 'data'), realOrResolved(path.join(opts.cwd, 'data'))].map(fold))];
-  return (rawPath) => {
+  const resolve = (rawPath: unknown): string => {
     try {
+      // exactly as it came (the web server has already undone the address's codes, once): never decoded again here
       let p = String(rawPath || '').trim();
-      if (!p || p.includes('\0')) return false;
-      try {
-        p = decodeURIComponent(p);
-      } catch {}
-      if (p.includes('\0')) return false;
+      if (!p || p.includes('\0')) return '';
       if (p.startsWith('~')) p = path.join(opts.home, p.slice(1));
       if (!path.isAbsolute(p)) p = path.join(opts.cwd, p);
-      const lexical = path.resolve(p).normalize('NFC');
+      // (handed back as it is written — accents composed or not, as the caller had them; compared composed)
+      const asWritten = path.resolve(p);
+      const lexical = asWritten.normalize('NFC');
       let resolved = lexical;
       try {
         resolved = fs.realpathSync(lexical).normalize('NFC');
@@ -75,10 +89,13 @@ export function makeServableMediaPathCheck(opts: ServableMediaOptions): (rawPath
       try {
         names.push(fs.realpathSync.native(lexical).normalize('NFC'));
       } catch {}
-      if (names.some((n) => isRefused(fold(n), dataDirs))) return false;
-      return roots.some((root) => resolved === root || resolved.startsWith(root + path.sep));
+      if (names.some((n) => isRefused(fold(n), dataDirs))) return '';
+      return roots.some((root) => resolved === root || resolved.startsWith(root + path.sep)) ? asWritten : '';
     } catch {
-      return false;
+      return '';
     }
   };
+  const check = ((rawPath: unknown) => resolve(rawPath) !== '') as ServableMediaCheck;
+  check.resolve = resolve;
+  return check;
 }
