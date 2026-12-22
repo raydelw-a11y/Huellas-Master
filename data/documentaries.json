@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-03T13:27:44.154Z",
-    "updatedAt": "2026-12-22T06:30:38.949Z",
+    "updatedAt": "2026-12-22T06:45:11.945Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -12327,7 +12327,7 @@
       }
     ],
     "thumbnailPsychVariant": "A",
-    "rev": 1797920608331
+    "rev": 1797920608332
   },
   {
     "id": "doc-1797317860301-2lxy",
