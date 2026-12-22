@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T20:45:50.592Z",
+    "updatedAt": "2026-12-22T20:50:18.129Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6702,8 +6702,8 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoSavedFileName": "140_Clip_Flow_1080p_along_shadowed_dusk_sandy_4K.mp4",
-        "videoSavedAt": 1797971874449,
-        "videoDiscardOverriddenAt": 1797971874449,
+        "videoSavedAt": 1797972618128,
+        "videoDiscardOverriddenAt": 1797972618128,
         "videoAuditStatus": "idle"
       },
       {
@@ -6894,12 +6894,15 @@
         "videoPrompt": "Clip 149: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, shot through a grille, slow dolly-in advancing gently toward heavy iron window bars framing a dim stone 1722 London room where a 43-year-old former colonial governor in worn wool coat sits composed at a plain oak table scratching quietly with a goose-quill pen across blank cream paper beside a pewter mug. Rigid stone wall and grille geometry, fixed count of 1 man, steady grey daylight, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint quill scratch, distant muted cobblestone rumble outside, cool stone room echo. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_149_generate_a_video_in_16_9",
         "narrationSegment": "compilation, found himself replaced, and entered debtors' prison until creditors absolved",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "149_Clip_Flow_1080p_peering_through_heavy_vertical_4K.mp4",
+        "videoSavedAt": 1797972425404,
+        "videoDiscardOverriddenAt": 1797972425404
       },
       {
         "id": "clip-150-1797829971195-150",
@@ -11601,7 +11604,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797970681217
+    "rev": 1797970681219
   },
   {
     "id": "doc-1795222673241-r5vg",
