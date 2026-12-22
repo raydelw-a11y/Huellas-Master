@@ -7,7 +7,8 @@ import os from 'os';
 import crypto from 'crypto';
 import { execFileSync, execSync, spawnSync, ChildProcess } from 'child_process';
 // spawn/execFile/exec lower the heavy tools (FFmpeg, Python, sips, unzip…) so the server keeps the CPU
-import { exec, execFile, spawn, runAtFullPriority, execFileBuffer, execFileText, unhideFileLater } from './server/childPriority';
+import { execFile, spawn, runAtFullPriority, execFileBuffer, execFileText, unhideFileLater } from './server/childPriority';
+import { ffprobeVideoFieldArgs, toLinear16RawArgs, wavToMp3Args } from './server/noShell';
 import multer from 'multer';
 import dotenv from 'dotenv';
 import cors from 'cors';
@@ -727,10 +728,11 @@ app.use('/assets', express.static(ASSETS_DIR));
 let ffmpegAvailable = !!ffmpegStatic;
 let ffprobeAvailable = false;
 
-exec(`"${ffmpegStatic}" -version`, (err) => {
+// (12/22/2026: no command of the server goes through a shell with a path or a name in it — server/noShell.ts)
+execFile(String(ffmpegStatic || 'ffmpeg-static-not-found'), ['-version'], (err) => {
   if (!err) ffmpegAvailable = true;
 });
-exec('ffprobe -version', (err) => {
+execFile('ffprobe', ['-version'], (err) => {
   if (!err) ffprobeAvailable = true;
 });
 
@@ -5564,7 +5566,8 @@ async function synthesizeSpeechCore({
 function convertWavToMp3(wavPath: string, mp3Path: string): Promise<boolean> {
   return new Promise((resolve) => {
     const ffmpegBin = getFfmpegPath();
-    exec(`"${ffmpegBin}" -y -i "${wavPath}" -codec:a libmp3lame -b:a 192k "${mp3Path}"`, (err) => {
+    // (the two paths carry a name the uploader chose: they go as arguments, never inside a shell command)
+    execFile(ffmpegBin, wavToMp3Args(wavPath, mp3Path), (err) => {
       resolve(!err && fs.existsSync(mp3Path));
     });
   });
@@ -6744,7 +6747,8 @@ app.post('/api/upload-chunk', chunkUpload.single('chunk'), (req, res) => {
 function convertToLinear16Raw(inputPath: string, outputPath: string): Promise<boolean> {
   return new Promise((resolve) => {
     const ffmpegBin = getFfmpegPath();
-    exec(`"${ffmpegBin}" -y -i "${inputPath}" -ar 16000 -ac 1 -f s16le -c:a pcm_s16le "${outputPath}"`, (err) => {
+    // (the input's name is the uploadId the client sent: it goes as an argument, never inside a shell command)
+    execFile(ffmpegBin, toLinear16RawArgs(inputPath, outputPath), (err) => {
       resolve(!err);
     });
   });
@@ -11912,7 +11916,7 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
     const fifoPaths: string[] = [];
     for (let k = 0; k < totalSegTasks; k++) {
       const fp = path.join(workDir, `fifo_${String(k + 1).padStart(3, '0')}.ts`);
-      execSync(`mkfifo "${fp.replace(/"/g, '\\"')}"`);
+      execFileSync('mkfifo', [fp]);
       fifoPaths.push(fp);
     }
 
@@ -12456,7 +12460,7 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
     if (fs.existsSync(tempMuxOutputPath)) {
       if (process.platform === 'darwin') {
         try {
-          execSync(`xattr -c "${tempMuxOutputPath.replace(/"/g, '\\"')}"`, { stdio: 'ignore' });
+          execFileSync('xattr', ['-c', tempMuxOutputPath], { stdio: 'ignore' });
         } catch {}
       }
       if (fs.existsSync(finalOutputPath)) {
@@ -12630,8 +12634,8 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
     }
 
     try {
-      execSync(`xattr -c "${finalOutputPath.replace(/"/g, '\\"')}"`, { stdio: 'ignore' });
-      execSync(`chflags nohidden "${finalOutputPath.replace(/"/g, '\\"')}"`, { stdio: 'ignore' });
+      execFileSync('xattr', ['-c', finalOutputPath], { stdio: 'ignore' });
+      execFileSync('chflags', ['nohidden', finalOutputPath], { stdio: 'ignore' });
     } catch {}
 
     // Other languages: keep this montage's mix without the Spanish voice and its clock
@@ -15934,7 +15938,7 @@ app.post('/api/gemini-web/save-captured-thumbnail', async (req, res) => {
         // Atomic write: the file never exists half-written while it is being saved
         const targetFile = writeBufferAtomicallyToDir(imgBuffer, thumbsDir, name);
         try {
-          execSync(`chflags nohidden "${targetFile.replace(/"/g, '\\"')}"`, { stdio: 'ignore' });
+          execFileSync('chflags', ['nohidden', targetFile], { stdio: 'ignore' });
         } catch {}
         savedPaths.push(targetFile);
         await keepThumbnailVersion(thumbsDir, name);
@@ -18298,7 +18302,7 @@ function publishTempFileAtomicallyToDir(
     fs.closeSync(fd);
   }
   try {
-    execSync(`chflags nohidden "${stagingPath.replace(/"/g, '\\"')}"`, { stdio: 'ignore' });
+    execFileSync('chflags', ['nohidden', stagingPath], { stdio: 'ignore' });
   } catch {}
   fs.renameSync(stagingPath, finalDest);
   return finalDest;
@@ -27090,8 +27094,9 @@ app.post('/api/video/optical-flow', async (req, res) => {
     // Probe actual video stream duration of sourceMp4 so trimmed slow-mo never assumes 10s when the MP4 is ~7.92s
     const probeMediaDurationSec = (filePath: string): Promise<number> =>
       new Promise((resolve) => {
-        exec(
-          `ffprobe -v error -select_streams v:0 -show_entries stream=duration -of default=noprint_wrappers=1:nokey=1 "${filePath.replace(/"/g, '\\"')}"`,
+        execFile(
+          'ffprobe',
+          ffprobeVideoFieldArgs('duration', filePath),
           { timeout: 4000 },
           (err, stdout) => {
             const parsed = parseFloat(String(stdout || '').trim());
@@ -27198,8 +27203,9 @@ app.post('/api/video/optical-flow', async (req, res) => {
     // ffprobe first; when it does not answer in time (a busy Mac, a file iCloud is still bringing down) the size is
     // read from ffmpeg itself. Without a size the file was made at 1080p, whatever the clip's own size.
     const srcSize = await new Promise<{ w: number; h: number }>((resolve) => {
-      exec(
-        `ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0:s=x "${sourceMp4.replace(/"/g, '\\"')}"`,
+      execFile(
+        'ffprobe',
+        ffprobeVideoFieldArgs('size', sourceMp4),
         { timeout: 4000 },
         (err, stdout) => {
           const m = String(stdout || '').trim().match(/^(\d+)x(\d+)/);
@@ -39940,7 +39946,7 @@ async function prependHookBlockToExport(opts: {
   opts.onStage('Uniendo el gancho con el documental…');
   // The documentary goes through a pipe as a transport stream, so the join never needs a second copy of it on disk
   const docFifo = path.join(opts.workDir, 'documental.ts');
-  execSync(`mkfifo "${docFifo.replace(/"/g, '\\"')}"`);
+  execFileSync('mkfifo', [docFifo]);
   const listFile = path.join(opts.workDir, 'gancho_union.txt');
   const q = (p: string) => p.replace(/'/g, "'\\''");
   fs.writeFileSync(listFile, `file '${q(hookTs)}'\nfile '${q(docFifo)}'\n`, 'utf8');
@@ -42335,7 +42341,7 @@ function enqueueRemoteGeminiStageFromDoc(doc: any): boolean {
             const logoTarget = path.join(thumbsDir, 'Logo_Huellas_de_la_Humanidad.png');
             fs.writeFileSync(logoTarget, logoBuf);
             try {
-              execSync(`chflags nohidden "${logoTarget.replace(/"/g, '\\"')}"`, { stdio: 'ignore' });
+              execFileSync('chflags', ['nohidden', logoTarget], { stdio: 'ignore' });
             } catch {}
           }
           const txtTarget = path.join(thumbsDir, 'Prompts_Miniatura.txt');
@@ -42345,7 +42351,7 @@ function enqueueRemoteGeminiStageFromDoc(doc: any): boolean {
             'utf8'
           );
           try {
-            execSync(`chflags nohidden "${txtTarget.replace(/"/g, '\\"')}"`, { stdio: 'ignore' });
+            execFileSync('chflags', ['nohidden', txtTarget], { stdio: 'ignore' });
           } catch {}
         }
       } catch (e) {

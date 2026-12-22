@@ -31,7 +31,6 @@ export function runAtBackgroundPriority<T>(fn: () => T): T {
 }
 
 const HEAVY_TOOL = /^(ffmpeg|ffprobe|python(\d+(\.\d+)*)?|sips|unzip|zip|ditto|swiftc|detect-faces[\w.-]*)$/i;
-const HEAVY_IN_SHELL = /(^|[\s"'/])(ffmpeg|ffprobe|python3?|sips|unzip)(["'\s]|$)/i;
 
 export function isHeavyTool(file: unknown): boolean {
   return HEAVY_TOOL.test(path.basename(String(file || '')));
@@ -54,8 +53,8 @@ function maybeLower<C extends { pid?: number }>(child: C, heavy: boolean): C {
 export const spawn = ((file: any, ...rest: any[]) => maybeLower((cp.spawn as any)(file, ...rest), isHeavyTool(file))) as typeof cp.spawn;
 export const execFile = ((file: any, ...rest: any[]) =>
   maybeLower((cp.execFile as any)(file, ...rest), isHeavyTool(file))) as typeof cp.execFile;
-export const exec = ((command: any, ...rest: any[]) =>
-  maybeLower((cp.exec as any)(command, ...rest), HEAVY_IN_SHELL.test(String(command || '')))) as typeof cp.exec;
+// (12/22/2026: there is no `exec` here any more. A command written as one line for the shell ran whatever a path or a
+// name inside it said — server/noShell.ts. Everything is started with execFile or spawn and its arguments as a list.)
 
 /** Async execFile for a heavy tool: resolves with stdout as a Buffer (rejects on error / non-zero exit) */
 export function execFileBuffer(file: string, args: string[], opts: { timeout?: number; maxBuffer?: number } = {}): Promise<Buffer> {
