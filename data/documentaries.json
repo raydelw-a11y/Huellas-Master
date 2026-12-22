@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T18:54:57.335Z",
+    "updatedAt": "2026-12-22T19:08:59.098Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6135,12 +6135,15 @@
         "videoPrompt": "Clip 125: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, an extreme wide shot, high angle, slow dolly-in toward an unmanned blazing wooden fireship drifting out through dark harbor swells casting vivid orange reflections, then a hard cut to a second shot, a full ensemble shot, ground-level, slow pan along a bright morning sandy Bahamian beach where 8 weathered colonial sailors in faded linen shirts stand calmly in a loose line setting flintlock pistols gently atop stacked crates before 2 uniformed officers under clear skies. Rigid coastal geometry, fixed count of 10 men in shot 2, steady lighting per shot, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of crackling fire over water, crunching beach sand, metallic pistol clink on wood. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_125_generate_a_video_in_16_9",
         "narrationSegment": "using a burning fireship, while hundreds accepted King George I's pardon. Yet according to that secondary",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "125_Clip_Flow_1080p_night_overlooking_mouth_1718_4K.mp4",
+        "videoSavedAt": 1797966539098,
+        "videoDiscardOverriddenAt": 1797966539098
       },
       {
         "id": "clip-126-1797829971193-126",
@@ -11308,7 +11311,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797960972880
+    "rev": 1797960972881
   },
   {
     "id": "doc-1795222673241-r5vg",
