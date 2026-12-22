@@ -1,6 +1,6 @@
 {
   "docId": "doc-1796304464154-ixuz",
-  "savedAt": 1797733299104,
+  "savedAt": 1797903059587,
   "selectedClipId": "vc-1796603235473-1",
   "selectedClipAt": 1796603235832,
   "youtubeUrl": "https://youtu.be/Jt44pw0ulMM",
@@ -124,6 +124,9 @@
         }
       },
       "lang": "en",
+      "published": true,
+      "publishedAt": "2026-12-21T04:44:47.420Z",
+      "publishedChangedAt": 1797828287421,
       "downloaded": true
     },
     {
