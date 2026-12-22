@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T19:15:36.163Z",
+    "updatedAt": "2026-12-22T19:17:04.270Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6336,12 +6336,15 @@
         "videoPrompt": "Clip 132: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, high angle, slow pan tracing a 38-year-old former pirate captain in navy coat and 1 militia guard walking briskly along a sunlit pale coral cay behind 6 subdued captured sailors in loose linen shirts moving steadily in single file with zero bandaged limb or restraints. Rigid beach shoreline, fixed count of 8 men, steady tropical sunlight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of crunching coral sand, light lapping surf, crisp trade wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_132_generate_a_video_in_16_9",
         "narrationSegment": "pardoned ex-pirate Benjamin Hornigold captured ten men at Green Turtle Cay during Rogers's sweep—broadening",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "132_Clip_Flow_1080p_along_bright_sandy_Bahamian_4K.mp4",
+        "videoSavedAt": 1797967024269,
+        "videoDiscardOverriddenAt": 1797967024269
       },
       {
         "id": "clip-133-1797829971194-133",
@@ -11334,7 +11337,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797960972888
+    "rev": 1797960972889
   },
   {
     "id": "doc-1795222673241-r5vg",
