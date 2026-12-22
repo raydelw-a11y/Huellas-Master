@@ -40749,7 +40749,10 @@ app.get('/api/instagram/webhook', (req, res) => {
   const token = req.query['hub.verify_token'];
   const challenge = req.query['hub.challenge'];
   if (mode === 'subscribe' && token === store.webhookVerifyToken) {
-    res.status(200).send(challenge);
+    // The challenge is the caller's own text: sent back as plain text, never as a page of this server (12/22/2026)
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', 'sandbox');
+    res.status(200).type('text/plain').send(typeof challenge === 'string' ? challenge : '');
   } else {
     res.sendStatus(403);
   }
