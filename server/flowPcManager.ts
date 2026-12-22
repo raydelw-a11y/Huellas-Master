@@ -14,6 +14,8 @@ import {
   parseCloudflaredMetricsAddr,
   readyConnectionsOf,
   unresolvedTunnelPatienceMs,
+  tunnelSpawnBackoffMs,
+  cloudflaredSaysRateLimited,
 } from './flowPcTunnelPatience';
 
 export interface FlowPcManagerDeps {
@@ -609,6 +611,10 @@ export function createFlowPcManager(deps: FlowPcManagerDeps, serverPort: number)
   let unresolvedTunnelStreak = 0;
   let cloudflaredMetricsAddr = '';
   let heldEnvelopeUrl = '';
+  // cloudflared runs in a row that ended without giving an address (Cloudflare refusing new quick tunnels), and the
+  // moment before which no caller asks for another one
+  let tunnelSpawnFailStreak = 0;
+  let tunnelSpawnNotBeforeMs = 0;
   let patienceLoggedForUrl = '';
   let lastEncryptedEnvelopeJson = '';
   let studioBridgeKeyCache: Buffer | null = null;
@@ -950,6 +956,15 @@ export function createFlowPcManager(deps: FlowPcManagerDeps, serverPort: number)
       activeTunnelUrl = '';
     }
     if (cloudflaredProc) return;
+    const spawnWaitMs = tunnelSpawnNotBeforeMs - Date.now();
+    if (spawnWaitMs > 0) {
+      // Cloudflare refused the last request(s): every caller waits for the same moment instead of asking again
+      cloudflaredRestartTimer = setTimeout(() => {
+        cloudflaredRestartTimer = null;
+        ensureCloudflaredRunning(false);
+      }, spawnWaitMs);
+      return;
+    }
     cloudflaredMetricsAddr = '';
 
     const cfBin = resolveCloudflaredBin();
@@ -962,8 +977,11 @@ export function createFlowPcManager(deps: FlowPcManagerDeps, serverPort: number)
         }
       );
       cloudflaredProc = proc;
+      let gaveAddress = false;
+      let rateLimited = false;
       const handleChunk = (chunk: Buffer) => {
         const text = chunk.toString('utf8');
+        if (!rateLimited && cloudflaredSaysRateLimited(text)) rateLimited = true;
         if (cloudflaredProc === proc && !cloudflaredMetricsAddr) cloudflaredMetricsAddr = parseCloudflaredMetricsAddr(text);
         // "api.trycloudflare.com" only appears in cloudflared's error lines: it is never a tunnel address
         const m = text.match(/https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com/i);
@@ -971,6 +989,9 @@ export function createFlowPcManager(deps: FlowPcManagerDeps, serverPort: number)
           activeTunnelUrl = m[0];
           activeTunnelSinceMs = Date.now();
           activeTunnelResolved = false;
+          gaveAddress = true;
+          tunnelSpawnFailStreak = 0;
+          tunnelSpawnNotBeforeMs = 0;
           console.log(`[FlowPC] 5G Cloudflare Tunnel ready (encrypted sync): ${activeTunnelUrl}`);
           if (unresolvedTunnelStreak > 0) {
             // the tunnel(s) before this one never got a name: this address is published once its name exists
@@ -984,21 +1005,39 @@ export function createFlowPcManager(deps: FlowPcManagerDeps, serverPort: number)
       };
       proc.stdout?.on('data', handleChunk);
       proc.stderr?.on('data', handleChunk);
+      // A run that ended without an address waits longer each time before the next request; one that had its address
+      // is restarted after 6 seconds, as before.
+      const restartLater = () => {
+        let waitMs = 6000;
+        if (!gaveAddress) {
+          tunnelSpawnFailStreak++;
+          waitMs = tunnelSpawnBackoffMs(tunnelSpawnFailStreak, rateLimited);
+          if (rateLimited || tunnelSpawnFailStreak >= 2) {
+            const wait = waitMs >= 60_000 ? `${Math.round(waitMs / 60_000)} min` : `${Math.round(waitMs / 1000)} s`;
+            console.log(
+              `[FlowPC] cloudflared terminó sin dar una dirección (${rateLimited ? 'Cloudflare limita las peticiones de túneles: 429' : 'sin motivo conocido'}; ${tunnelSpawnFailStreak} veces seguidas). Se vuelve a pedir en ${wait}.`
+            );
+          }
+        }
+        tunnelSpawnNotBeforeMs = Date.now() + waitMs;
+        if (cloudflaredRestartTimer) clearTimeout(cloudflaredRestartTimer);
+        cloudflaredRestartTimer = setTimeout(() => {
+          cloudflaredRestartTimer = null;
+          ensureCloudflaredRunning(false);
+        }, waitMs);
+      };
       proc.on('close', () => {
         if (cloudflaredProc === proc) {
           cloudflaredProc = null;
           activeTunnelUrl = '';
-          if (cloudflaredRestartTimer) clearTimeout(cloudflaredRestartTimer);
-          cloudflaredRestartTimer = setTimeout(() => {
-            cloudflaredRestartTimer = null;
-            ensureCloudflaredRunning(false);
-          }, 6000);
+          restartLater();
         }
       });
       proc.on('error', () => {
         if (cloudflaredProc === proc) {
           cloudflaredProc = null;
           activeTunnelUrl = '';
+          restartLater();
         }
       });
     } catch (e: any) {

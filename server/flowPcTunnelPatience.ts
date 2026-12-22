@@ -57,3 +57,28 @@ export function readyConnectionsOf(body: unknown): boolean | null {
   const n = (body as { readyConnections?: unknown } | null)?.readyConnections;
   return typeof n === 'number' && Number.isFinite(n) ? n > 0 : null;
 }
+
+/**
+ * How long to wait before asking Cloudflare for another quick tunnel when cloudflared ended without ever giving an
+ * address, by how many times in a row that happened (1 = the first).
+ *
+ * 12/22/2026: after 31 quick tunnels in an hour Cloudflare answered the request for the next one with «429, error
+ * code 1015» (too many requests). cloudflared ends at once in that case, and the server asked again every 6 seconds:
+ * ten refused requests a minute, which only keeps the limit on. When cloudflared says it was the request limit the
+ * wait is long from the first time; for any other end without an address it grows step by step. A run that did give
+ * an address and ended later is still restarted after 6 seconds, as before.
+ */
+export const TUNNEL_SPAWN_BACKOFF_SEC: readonly number[] = [6, 30, 120, 300, 900, 1800];
+export const TUNNEL_RATE_LIMITED_BACKOFF_SEC: readonly number[] = [900, 1800];
+
+export function tunnelSpawnBackoffMs(failStreak: number, rateLimited = false): number {
+  const steps = rateLimited ? TUNNEL_RATE_LIMITED_BACKOFF_SEC : TUNNEL_SPAWN_BACKOFF_SEC;
+  const n = Math.floor(Number(failStreak) || 0);
+  const i = Math.max(0, Math.min(steps.length - 1, n - 1));
+  return steps[i] * 1000;
+}
+
+/** cloudflared's own words when Cloudflare refuses a new quick tunnel for too many requests. */
+export function cloudflaredSaysRateLimited(text: string): boolean {
+  return /status_code="?429|429 too many requests|too many requests|error code:? *1015/i.test(String(text || ''));
+}
