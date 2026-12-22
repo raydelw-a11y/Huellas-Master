@@ -1395,38 +1395,56 @@ export class FlowCdpDriver {
         return { x: cx, y: cy, hitOk };
       })()`);
 
+    const queryMenuItem = (mode: 'download' | '1080p') =>
+      this.evalJson<{ ok: boolean; point?: { x: number; y: number }; hitOk?: boolean; items?: string[] }>(
+        mode === 'download'
+          ? `(() => {
+              const items = Array.from(document.querySelectorAll('[role="menuitem"], .mat-mdc-menu-item')).filter(el => {
+                const r = el.getBoundingClientRect();
+                return r.width > 10 && r.height > 10;
+              });
+              const isDownloadItem = (el) => {
+                const lines = String(el.innerText || '').split(/\\r?\\n/).map(s => s.trim()).filter(Boolean);
+                return lines.some(l => /^download$/i.test(l)) || (el.getAttribute('aria-haspopup') === 'menu' && /\\bdownload\\b/i.test(el.innerText || ''));
+              };
+              const hit = items.find(isDownloadItem);
+              if (!hit) return { ok: false, items: items.map(x => (x.innerText || '').replace(/\\s+/g, ' ').trim()) };
+              const r = hit.getBoundingClientRect();
+              const cx = r.left + r.width / 2;
+              const cy = r.top + r.height / 2;
+              const topEl = document.elementFromPoint(cx, cy);
+              const hitOk = Boolean(topEl && (topEl === hit || hit.contains(topEl)));
+              return { ok: true, point: { x: cx, y: cy }, hitOk };
+            })()`
+          : `(() => {
+              const items = Array.from(document.querySelectorAll('[role="menuitem"], .mat-mdc-menu-item')).filter(el => {
+                const r = el.getBoundingClientRect();
+                return r.width > 10 && r.height > 10;
+              });
+              const hit = items.find(e => /\\b1080p\\b/i.test(e.innerText || '') && !/\\b4k\\b|\\b720p\\b/i.test(e.innerText || ''));
+              if (!hit) return { ok: false, items: items.map(x => (x.innerText || '').replace(/\\s+/g, ' ').trim()) };
+              const r = hit.getBoundingClientRect();
+              const cx = r.left + r.width / 2;
+              const cy = r.top + r.height / 2;
+              const topEl = document.elementFromPoint(cx, cy);
+              const hitOk = Boolean(topEl && (topEl === hit || hit.contains(topEl)));
+              return { ok: true, point: { x: cx, y: cy }, hitOk };
+            })()`
+      );
+
     const waitMenuItem = async (mode: 'download' | '1080p', maxWaitMs = 1500) => {
       const start = Date.now();
       let lastItems: string[] = [];
       while (Date.now() - start < maxWaitMs) {
-        const res = await this.evalJson<{ ok: boolean; point?: { x: number; y: number }; items?: string[] }>(
-          mode === 'download'
-            ? `(() => {
-                const items = Array.from(document.querySelectorAll('[role="menuitem"], .mat-mdc-menu-item')).filter(el => {
-                  const r = el.getBoundingClientRect();
-                  return r.width > 10 && r.height > 10;
-                });
-                const isDownloadItem = (el) => {
-                  const lines = String(el.innerText || '').split(/\\r?\\n/).map(s => s.trim()).filter(Boolean);
-                  return lines.some(l => /^download$/i.test(l)) || (el.getAttribute('aria-haspopup') === 'menu' && /\\bdownload\\b/i.test(el.innerText || ''));
-                };
-                const hit = items.find(isDownloadItem);
-                if (!hit) return { ok: false, items: items.map(x => (x.innerText || '').replace(/\\s+/g, ' ').trim()) };
-                const r = hit.getBoundingClientRect();
-                return { ok: true, point: { x: r.left + r.width / 2, y: r.top + r.height / 2 } };
-              })()`
-            : `(() => {
-                const items = Array.from(document.querySelectorAll('[role="menuitem"], .mat-mdc-menu-item')).filter(el => {
-                  const r = el.getBoundingClientRect();
-                  return r.width > 10 && r.height > 10;
-                });
-                const hit = items.find(e => /\\b1080p\\b/i.test(e.innerText || '') && !/\\b4k\\b|\\b720p\\b/i.test(e.innerText || ''));
-                if (!hit) return { ok: false, items: items.map(x => (x.innerText || '').replace(/\\s+/g, ' ').trim()) };
-                const r = hit.getBoundingClientRect();
-                return { ok: true, point: { x: r.left + r.width / 2, y: r.top + r.height / 2 } };
-              })()`
-        );
-        if (res?.ok && res.point) return res;
+        const res = await queryMenuItem(mode);
+        if (res?.ok && res.point) {
+          // Wait briefly for Angular Material's menu open animation to finish, then re-read final settled coords
+          await this.sleep(260);
+          const settled = await queryMenuItem(mode);
+          if (settled?.ok && settled.point && settled.hitOk !== false) return settled;
+          if (settled?.ok && settled.point) return settled;
+          return res;
+        }
         lastItems = res?.items || [];
         await this.sleep(150);
       }
@@ -1471,7 +1489,7 @@ export class FlowCdpDriver {
         continue;
       }
 
-      // Step 2: Click "More options" via trusted CDP nativeClickPoint and poll for Angular Material menu
+      // Step 2: Click "More options" via trusted CDP nativeClickPoint and wait for settled Angular Material menu
       await this.nativeClickPoint(morePt.x, morePt.y);
       const dlMenuPt = await waitMenuItem('download', 1500);
       if (!dlMenuPt?.ok || !dlMenuPt.point) {
@@ -1479,16 +1497,38 @@ export class FlowCdpDriver {
         continue;
       }
 
-      // Step 3: Click "Download" menuitem via trusted CDP to open resolution submenu and poll for 1080p
-      await this.nativeClickPoint(dlMenuPt.point.x, dlMenuPt.point.y);
-      const opt1080Pt = await waitMenuItem('1080p', 1500);
+      // Step 3: HOVER "Download" FIRST (Angular Material matMenuTriggerFor opens nested submenus cleanly on hover;
+      // clicking before hover can leave the submenu closed or race the enter animation). Fallback to click only if needed.
+      await this.nativeHoverPoint(dlMenuPt.point.x, dlMenuPt.point.y);
+      let opt1080Pt = await waitMenuItem('1080p', 1200);
+      if (!opt1080Pt?.ok || !opt1080Pt.point) {
+        await this.nativeClickPoint(dlMenuPt.point.x, dlMenuPt.point.y);
+        opt1080Pt = await waitMenuItem('1080p', 1500);
+      }
       if (!opt1080Pt?.ok || !opt1080Pt.point) {
         lastError = `No apareció la opción 1080p Upscaled (${(opt1080Pt?.items || []).join(', ')}).`;
         continue;
       }
 
-      // Step 4: Click "1080p Upscaled" (0 credits, strictly excluding 4K and 720p)
+      // Step 4: Click settled "1080p Upscaled" (0 credits, strictly excluding 4K and 720p) and VERIFY the menu closed
       await this.nativeClickPoint(opt1080Pt.point.x, opt1080Pt.point.y);
+      let menuClosed = false;
+      for (let cTry = 0; cTry < 6; cTry++) {
+        await this.sleep(160);
+        const stillOpen = await queryMenuItem('1080p');
+        if (!stillOpen?.ok) {
+          menuClosed = true;
+          break;
+        }
+        if (cTry === 2 && stillOpen.point) {
+          // One extra click on freshly measured coordinates if Angular Material swallowed the first click
+          await this.nativeClickPoint(stillOpen.point.x, stillOpen.point.y);
+        }
+      }
+      if (!menuClosed) {
+        lastError = `El menú 1080p Upscaled no reaccionó al clic en ${exactClipName}.`;
+        continue;
+      }
       await this.sleep(300);
       return { ok: true, beforeFiles };
     }
