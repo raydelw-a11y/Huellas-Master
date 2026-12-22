@@ -14390,26 +14390,35 @@ app.get('/api/flow/orphan-clip-frame', async (req, res) => {
 app.post('/api/flow/orphan-clip-assign', (req, res) => {
   try {
     const { folderPath, folderName, docTitle, fileName, clipNumber, undo } = req.body || {};
-    const targetRoot = resolveLocalDocumentaryFolder(
+    const askedRoot = resolveLocalDocumentaryFolder(
       String(folderPath || ''),
       String(folderName || ''),
       String(docTitle || '')
     );
-    const clipsDir = targetRoot ? path.join(targetRoot, '05_Clips_Video') : '';
+    // This route renames files: only inside the documentaries' folders (server/docFolderWrites.ts)
+    const clipsDest = askedRoot ? docFolderWrites.target(askedRoot, '05_Clips_Video') : null;
+    if (clipsDest && clipsDest.why) {
+      refuseFolderWrite(res, 'orphan-clip-assign', clipsDest.why, { folderPath: askedRoot, subFolder: '05_Clips_Video', fileName });
+      return;
+    }
+    const clipsDir = clipsDest ? clipsDest.dir : '';
     const safeName = path.basename(String(fileName || ''));
-    if (!clipsDir || !safeName || !fs.existsSync(path.join(clipsDir, safeName))) {
+    if (!clipsDir || !isPlainFileName(safeName) || !fs.existsSync(path.join(clipsDir, safeName))) {
       res.status(404).json({ ok: false, error: 'No se encontró ese archivo en la carpeta de clips.' });
       return;
     }
     if (undo) {
       const log = readOrphanAssignmentsLog(clipsDir);
       const rec = [...log].reverse().find((r: any) => r?.to === safeName);
-      if (!rec || fs.existsSync(path.join(clipsDir, String(rec.from)))) {
+      // The name the file had comes from a file of the folder (the log of assignments), which anything that can save
+      // there can write: it is one plain name of this folder, never a path.
+      const fromName = rec ? String(rec.from ?? '') : '';
+      if (!rec || !isPlainFileName(fromName) || fs.existsSync(path.join(clipsDir, fromName))) {
         res.status(409).json({ ok: false, error: 'No se puede deshacer: no hay registro de esa asignación.' });
         return;
       }
       // Leading underscore parks the file so it is not picked up again until the user decides
-      const parkedName = `_sin_clip_${String(rec.from).replace(/^_+/, '')}`;
+      const parkedName = `_sin_clip_${fromName.replace(/^_+/, '')}`;
       fs.renameSync(path.join(clipsDir, safeName), path.join(clipsDir, parkedName));
       fs.writeFileSync(
         path.join(clipsDir, ORPHAN_ASSIGNMENTS_LOG),

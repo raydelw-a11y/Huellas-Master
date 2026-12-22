@@ -265,4 +265,18 @@ test('docFolderWrites.theRoutesThatSaveJudgeTheFolderBeforeTouchingTheDisk', () 
   assert.equal(made.split('process.cwd()').length - 1, 1);
   assert.ok(!/tmpdir|'\/tmp'/.test(made));
 
+  // the route that renames inside a folder the caller names is judged the same way
+  const orphan = routeOf("app.post('/api/flow/orphan-clip-assign'");
+  const judgedAt = orphan.indexOf("const clipsDest = askedRoot ? docFolderWrites.target(askedRoot, '05_Clips_Video') : null;");
+  assert.ok(judgedAt !== -1);
+  assert.ok(!/renameSync\(|writeFileSync\(|assignOrphanClipVideoOnDisk\(/.test(orphan.slice(0, judgedAt)));
+  assert.match(orphan, /const fromName = rec \? String\(rec\.from \?\? ''\) : '';\s*if \(!rec \|\| !isPlainFileName\(fromName\) \|\| fs\.existsSync\(path\.join\(clipsDir, fromName\)\)\) \{/);
+  assert.match(orphan, /const parkedName = `_sin_clip_\$\{fromName\.replace\(\/\^_\+\/, ''\)\}`;/);
+  assert.ok(!orphan.includes('String(rec.from)'));
+  // the name a parked file gets is one name of the clips' folder whatever the log says
+  for (const from of ['../../../x.plist', '..', '.', '', 'a/b', '/abs/x', 'x\0y']) assert.equal(isPlainFileName(from), false, JSON.stringify(from));
+  for (const from of ['07_Gemini_clip_4K.mp4', '__raro.mp4', 'Clip 7 (2).mp4']) {
+    assert.equal(isPlainFileName(from), true, from);
+    assert.equal(path.dirname(path.join('/carpeta/05_Clips_Video', `_sin_clip_${from.replace(/^_+/, '')}`)), '/carpeta/05_Clips_Video');
+  }
 });
