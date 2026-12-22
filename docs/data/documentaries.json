@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T20:50:18.129Z",
+    "updatedAt": "2026-12-22T20:55:51.132Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6745,8 +6745,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "142_Clip_Flow_1080p_along_bright_1719_Bahamian_4K.mp4",
-        "videoSavedAt": 1797971952058,
-        "videoDiscardOverriddenAt": 1797971952058,
+        "videoSavedAt": 1797972695758,
+        "videoDiscardOverriddenAt": 1797972695758,
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoAuditStatus": "idle"
@@ -6790,8 +6790,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "144_Clip_Flow_1080p_formidable_1720_Spanish_naval_4K.mp4",
-        "videoSavedAt": 1797972038013,
-        "videoDiscardOverriddenAt": 1797972038013,
+        "videoSavedAt": 1797972789289,
+        "videoDiscardOverriddenAt": 1797972789289,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -6813,10 +6813,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "145_Clip_Flow_1080p_dramatic_1720_naval_heavy_4K.mp4",
-        "videoSavedAt": 1797970294858,
-        "videoDiscardOverriddenAt": 1797970294858,
+        "videoSavedAt": 1797972875096,
+        "videoDiscardOverriddenAt": 1797972875096,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "videoAuditStatus": "idle"
       },
       {
         "id": "clip-146-1797829971195-146",
@@ -6835,10 +6836,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "146_Clip_Flow_1080p_candlelit_stone_library_table_4K.mp4",
-        "videoSavedAt": 1797972172714,
-        "videoDiscardOverriddenAt": 1797972172714,
+        "videoSavedAt": 1797972951132,
+        "videoDiscardOverriddenAt": 1797972951132,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "videoAuditStatus": "idle"
       },
       {
         "id": "clip-147-1797829971195-147",
@@ -11604,7 +11606,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797970681219
+    "rev": 1797970681223
   },
   {
     "id": "doc-1795222673241-r5vg",
