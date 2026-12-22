@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T22:34:16.514Z",
+    "updatedAt": "2026-12-22T22:41:10.813Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -7537,12 +7537,15 @@
         "videoPrompt": "Clip 173: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up, shot through a window, parallax past a foreground object gliding past a wooden mullion bar to view a folded 1720 rag-paper broadsheet with blurred unreadable ink blocks resting beside a steady oil lamp. Rigid window geometry, stationary paper, steady amber light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint street wind, glass hum, quiet lamp crackle. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_173_generate_a_video_in_16_9",
         "narrationSegment": "1720, a New Providence dispatch printed in The Boston Gazette for October 10 to 17 reported Rackham",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "173_Clip_Flow_1080p_looking_through_multipaneled_sash_4K.mp4",
+        "videoSavedAt": 1797979270813,
+        "videoDiscardOverriddenAt": 1797979270813
       },
       {
         "id": "clip-174-1797829971197-174",
@@ -11783,7 +11786,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797976271416
+    "rev": 1797976271417
   },
   {
     "id": "doc-1795222673241-r5vg",
