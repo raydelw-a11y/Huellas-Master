@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T17:03:52.474Z",
+    "updatedAt": "2026-12-22T17:05:03.315Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5292,7 +5292,7 @@
         "videoSavedFileName": "90_Clip_Flow_1080p_lantern_lit_evening_sailcloth_4K.mp4",
         "videoSavedAt": 1797957573620,
         "videoDiscardOverriddenAt": 1797957573620,
-        "videoAuditStatus": "idle",
+        "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -5340,7 +5340,7 @@
         "videoSavedFileName": "92_Clip_Flow_1080p_overlooking_1718_New_Providence_4K.mp4",
         "videoSavedAt": 1797957669619,
         "videoDiscardOverriddenAt": 1797957669619,
-        "videoAuditStatus": "idle",
+        "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -5408,7 +5408,7 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "95_Clip_Flow_1080p_two_rugged_17th_century_4K.mp4",
         "videoSavedAt": 1797957324582,
-        "videoAuditStatus": "idle",
+        "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1797957324582
@@ -5432,7 +5432,7 @@
         "videoSavedFileName": "96_Clip_Flow_1080p_two_pairs_weathered_sailor_4K.mp4",
         "videoSavedAt": 1797957406776,
         "videoDiscardOverriddenAt": 1797957406776,
-        "videoAuditStatus": "idle",
+        "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -5454,7 +5454,10 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "97_Clip_Flow_1080p_quiet_historic_London_archival_4K.mp4",
         "videoSavedAt": 1797958455804,
-        "videoDiscardOverriddenAt": 1797958455804
+        "videoDiscardOverriddenAt": 1797958455804,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-98-1797829971191-98",
@@ -5474,7 +5477,10 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "98_Clip_Flow_1080p_careful_aged_archivist_hands_4K.mp4",
         "videoSavedAt": 1797958531870,
-        "videoDiscardOverriddenAt": 1797958531870
+        "videoDiscardOverriddenAt": 1797958531870,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-99-1797829971191-99",
@@ -5494,7 +5500,10 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "99_Clip_Flow_1080p_quiet_sunlit_bare_oak_4K.mp4",
         "videoSavedAt": 1797958618716,
-        "videoDiscardOverriddenAt": 1797958618716
+        "videoDiscardOverriddenAt": 1797958618716,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-100-1797829971191-100",
@@ -5514,7 +5523,10 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "100_Clip_Flow_1080p_weathered_wooden_bowsprit_modest_4K.mp4",
         "videoSavedAt": 1797958715762,
-        "videoDiscardOverriddenAt": 1797958715762
+        "videoDiscardOverriddenAt": 1797958715762,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-101-1797829971191-101",
@@ -5607,7 +5619,10 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "102_Clip_Flow_1080p_aged_royal_clerk_s_4K.mp4",
         "videoSavedAt": 1797958793462,
-        "videoDiscardOverriddenAt": 1797958793462
+        "videoDiscardOverriddenAt": 1797958793462,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-103-1797829971191-103",
@@ -5627,7 +5642,10 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "103_Clip_Flow_1080p_adult_historical_figure_40_4K.mp4",
         "videoSavedAt": 1797958869263,
-        "videoDiscardOverriddenAt": 1797958869263
+        "videoDiscardOverriddenAt": 1797958869263,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-104-1797829971191-104",
@@ -5647,7 +5665,10 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "104_Clip_Flow_1080p_overcast_1702_English_brick_4K.mp4",
         "videoSavedAt": 1797958946054,
-        "videoDiscardOverriddenAt": 1797958946054
+        "videoDiscardOverriddenAt": 1797958946054,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-105-1797829971191-105",
@@ -5667,7 +5688,10 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "105_Clip_Flow_1080p_two_early_18th_century_4K.mp4",
         "videoSavedAt": 1797959032473,
-        "videoDiscardOverriddenAt": 1797959032473
+        "videoDiscardOverriddenAt": 1797959032473,
+        "videoAuditStatus": "approved",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-106-1797829971191-106",
@@ -5690,7 +5714,7 @@
         "videoSavedFileName": "106_Create_an_image_in_16_Broll_4K.mp4",
         "videoSavedAt": 1797958327326,
         "videoDiscardOverriddenAt": 1797958327326,
-        "videoAuditStatus": "idle",
+        "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -11185,7 +11209,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797955685525
+    "rev": 1797955685526
   },
   {
     "id": "doc-1795222673241-r5vg",
