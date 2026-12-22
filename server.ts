@@ -11,6 +11,7 @@ import { execFile, spawn, runAtFullPriority, execFileBuffer, execFileText, unhid
 import { ffprobeVideoFieldArgs, toLinear16RawArgs, wavToMp3Args } from './server/noShell';
 import { makeTtsWavFallback } from './server/ttsFilePaths';
 import { makeServableMediaPathCheck } from './server/servableMediaPath';
+import { isOwnPageOrLocalTool } from './server/ownPageOnly';
 import multer from 'multer';
 import dotenv from 'dotenv';
 import cors from 'cors';
@@ -3740,6 +3741,12 @@ async function syncDocumentariesWithGitHubServer(
 app.get('/api/cloud/setup-link', (req, res) => {
   // It hands out the GitHub token and the Gemini keys: never in test mode (§18)
   if (refusedInTestMode(res, 'enlace de configuración (/api/cloud/setup-link)', 404)) return;
+  // …and only to the Mac's own page (server/ownPageOnly.ts): not to a page of another site open on this Mac, and not
+  // from outside. The page then builds the link from the keys this browser already has, as it does away from the Mac.
+  if (!isOwnPageOrLocalTool(req, isDirectLocalRequest(req))) {
+    res.status(403).json({ error: 'Este enlace solo se crea desde la página de la Mac.' });
+    return;
+  }
   const g = getSavedGeminiKey();
   const h = getLocalGitHubToken();
   // (x: the extra voice keys, so the page opened with this link can also move on when the main one hits its cap)
