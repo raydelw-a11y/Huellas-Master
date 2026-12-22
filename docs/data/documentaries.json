@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T18:31:27.442Z",
+    "updatedAt": "2026-12-22T18:32:44.321Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6064,12 +6064,15 @@
         "videoPrompt": "Clip 122: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, aerial bird's-eye view, lateral tracking shot gliding evenly above sunlit cleared Bahamian hillsides displaying stacked building timber, coral-limestone foundation blocks, and staked agricultural plots overlooking calm turquoise harbor water. Rigid terrain lines, steady tropical midday sun, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of warm trade wind in brush, gentle distant shore surf, faint gull cry. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_122_generate_a_video_in_16_9",
         "narrationSegment": "Crushing piracy was simply a prerequisite to protect future settlements and plantations. As Frank",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "122_Clip_Flow_1080p_overlooking_sunlit_cleared_Bahamian_4K.mp4",
+        "videoSavedAt": 1797964364320,
+        "videoDiscardOverriddenAt": 1797964364320
       },
       {
         "id": "clip-123-1797829971193-123",
@@ -11288,7 +11291,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797960972866
+    "rev": 1797960972867
   },
   {
     "id": "doc-1795222673241-r5vg",
