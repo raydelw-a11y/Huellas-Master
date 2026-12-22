@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T21:45:51.485Z",
+    "updatedAt": "2026-12-22T21:59:22.693Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -7206,12 +7206,12 @@
         "videoPrompt": "",
         "narrationSegment": "garrison months after Spain's naval assault—far from any relaxed pirate haven—\"John",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
+        "auditReason": "✅ Clip regenerado y cargado.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
         "archiveSearchTerms": [
@@ -7239,7 +7239,7 @@
         ],
         "promptUpdatedAt": 1797863306840,
         "reviewedUpdatedAt": 1797863594401,
-        "videoDiscardOverriddenAt": 1797863306840,
+        "videoDiscardOverriddenAt": 1797976761378,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -7258,9 +7258,10 @@
           "height": 1704,
           "searchTerm": "Nassau Bahamas harbor"
         },
-        "discardedVideoFileName": "160_Create_an_image_in_16_Broll_4K.mp4",
-        "videoDiscardedAt": 1797863594401,
-        "videoFrames": []
+        "videoFrames": [],
+        "videoSavedFileName": "160_Broll_Flow_structured_as_completely_still.jpg",
+        "videoSavedAt": 1797976761378,
+        "videoAttempts": 2
       },
       {
         "id": "clip-161-1797829971196-161",
@@ -7357,14 +7358,17 @@
         "videoPrompt": "",
         "narrationSegment": "the sloop tied to Stede Bonnet and briefly Blackbeard. Nor was it the swift 40-ton",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Pan Derecha) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
-        "brollCameraMotion": "pan_right"
+        "brollCameraMotion": "pan_right",
+        "videoSavedFileName": "166_Broll_Flow_structured_as_completely_still.jpg",
+        "videoSavedAt": 1797976762690,
+        "videoDiscardOverriddenAt": 1797976762690
       },
       {
         "id": "clip-167-1797829971197-167",
@@ -11724,7 +11728,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797970681256
+    "rev": 1797976271394
   },
   {
     "id": "doc-1795222673241-r5vg",
