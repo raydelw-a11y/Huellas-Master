@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T16:41:09.619Z",
+    "updatedAt": "2026-12-22T16:51:31.002Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5655,14 +5655,17 @@
         "videoPrompt": "",
         "narrationSegment": "by Bristol investors including brewer Hawkins and shipwright Clements, the voyage operated under",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom Out) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
-        "brollCameraMotion": "zoom_out"
+        "brollCameraMotion": "zoom_out",
+        "videoSavedFileName": "106_Broll_Flow_structured_as_completely_still.jpg",
+        "videoSavedAt": 1797958291002,
+        "videoDiscardOverriddenAt": 1797958291002
       },
       {
         "id": "clip-107-1797829971191-107",
@@ -11155,7 +11158,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797955685515
+    "rev": 1797955685516
   },
   {
     "id": "doc-1795222673241-r5vg",
