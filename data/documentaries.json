@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T00:58:49.441Z",
+    "updatedAt": "2026-12-22T01:00:12.102Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1797901027551",
+      "PROMPTS_RESTORED_AT": "1797901212102",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false"
@@ -9824,7 +9824,7 @@
         "timeRange": "46:46 - 46:54",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 352 [B-Roll: STATIC_ZOOM_IN]: Create an image in 16-9 horizontal aspect ratio structured as a completely still archival documentary B-roll plate inside a quiet sunlit colonial Anglican parish vestry centered on a weathered oak vestry table holding a closed leather parish register beside brass candlesticks and louvered wood shutters, wide-angle lens, empty room, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] fix the name to Broll_352_create_an_image_in_16_9",
+        "imagePrompt": "Image 352: Create an image in 16-9 horizontal aspect ratio structured as a completely still archival documentary B-roll plate showing Image 352, Create an image in 16-9 horizontal aspect ratio structured as a completely still archival documentary B-roll plate inside a quiet sunlit colonial Anglican parish vestry centered on a weathered oak vestry table holding a closed leather parish register beside brass candlesticks and louvered wood shutters, wide-angle lens, empty room, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] fix the name to Broll_352_create_an_image_in_16_9",
         "videoPrompt": "",
         "narrationSegment": "months pass before history breaks open inside the Anglican parish register of St. Catherine,",
         "pauseNotes": "",
@@ -9848,7 +9848,7 @@
         "videoSavedFileName": "352_Create_an_image_in_16_Broll_4K.mp4",
         "videoSavedAt": 1797901067591,
         "videoDiscardOverriddenAt": 1797901067591,
-        "videoAuditStatus": "idle",
+        "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "brollOrigin": "archive",
@@ -10405,7 +10405,7 @@
         "timeRange": "50:54 - 51:02",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 383 [B-Roll: STATIC_ZOOM_IN]: Create an image in 16-9 horizontal aspect ratio structured as a completely still archival documentary B-roll plate showing a weathered oak vestry table holding an aged open cream parish burial ledger filled with blurred illegible ink lines above quiet empty lower rag-paper margins beside an unlit brass candlestick and dry quill, macro lens, empty desk, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] fix the name to Broll_383_create_an_image_in_16_9",
+        "imagePrompt": "Image 383: Create an image in 16-9 horizontal aspect ratio structured as a completely still archival documentary B-roll plate showing Image 383, Create an image in 16-9 horizontal aspect ratio a weathered oak vestry table holding an aged open cream parish burial ledger filled with blurred illegible ink lines above quiet empty lower rag-paper margins beside an unlit brass candlestick and dry quill, macro lens, empty desk, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] fix the name to Broll_383_create_an_image_in_16_9",
         "videoPrompt": "",
         "narrationSegment": "February, one quiet parish line reading \"Mary Read, pirate\" on April 28, 1721, and one vanished name",
         "pauseNotes": "",
@@ -10429,7 +10429,7 @@
         "videoSavedFileName": "383_Create_an_image_in_16_Broll_4K.mp4",
         "videoSavedAt": 1797901129088,
         "videoDiscardOverriddenAt": 1797901129088,
-        "videoAuditStatus": "idle",
+        "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "brollOrigin": "archive",
@@ -10639,7 +10639,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797897230232
+    "rev": 1797897230233
   },
   {
     "id": "doc-1797190220439-beac",
