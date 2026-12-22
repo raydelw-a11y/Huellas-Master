@@ -10,6 +10,7 @@ import {
   docIdsOf,
   fillFolderHints,
   findDocIndexForFolder,
+  isFrozenWriteError,
   gatherTtsOwnership,
   pipelineContextFromDocs,
 } from '../../server/docLooks';
@@ -132,33 +133,83 @@ test('docLooks.aLookThatWritesIsRepeatedOnCopiesCountedAndLoggedOnce', () => {
   assert.equal(copies, 7);
 });
 
-test('docLooks.aLookThatFailsEitherWayFailsAsItDidBefore', () => {
+test('docLooks.anyOtherErrorOfALookGoesToItsCallerAsBefore', () => {
   const shared = deepFreeze(sampleDocs());
   let copies = 0;
-  const looker = new DocLooker({ shared: () => shared, copies: () => (copies++, clone(shared)) });
-  assert.throws(
-    () =>
-      looker.look('x', () => {
-        throw new Error('nada que ver con los documentales');
-      }),
-    /nada que ver/
-  );
-  // it was tried on copies (the old way) and failed there too: the caller gets the error, and the net is not blamed
-  assert.equal(copies, 1);
-  assert.equal(looker.status().total, 0);
+  const warned: string[] = [];
+  const looker = new DocLooker({ shared: () => shared, copies: () => (copies++, clone(shared)), warn: (m) => warned.push(m) });
+  // an error that has nothing to do with the documentaries being frozen: a disk that fails, a null where a text was expected
+  for (const fail of [
+    () => {
+      throw new Error("ENOENT: no such file or directory, stat '/Users/alguien/Videos/x'");
+    },
+    () => (null as any).title,
+    () => {
+      throw new TypeError('algo no es una función');
+    },
+    () => {
+      throw 'texto suelto';
+    },
+  ]) {
+    assert.throws(() => looker.look('list-folder-media:carpeta', fail));
+  }
+  // it would have failed on copies just the same: no copy is made, nothing is counted, nothing is logged, and no path
+  // of the disk reaches /api/status
+  assert.equal(copies, 0);
+  assert.deepEqual(looker.status(), { total: 0, by: {}, lastSite: '', lastError: '', lastAt: 0 });
+  assert.equal(warned.length, 0);
+});
+
+test('docLooks.whatCountsAsAWriteIntoAFrozenDocumentary', () => {
+  const doc = deepFreeze({ title: 't', clips: [{ n: 2 }, { n: 1 }], promptConfig: { A: '1' } }) as any;
+  const writes: Array<() => unknown> = [
+    () => (doc.title = 'x'),
+    () => (doc.nuevo = 1),
+    () => delete doc.title,
+    () => (doc.promptConfig.A = '2'),
+    () => doc.clips.push({ n: 3 }),
+    () => doc.clips.pop(),
+    () => doc.clips.shift(),
+    () => doc.clips.unshift({ n: 0 }),
+    () => doc.clips.splice(0, 1),
+    () => doc.clips.sort((a: any, b: any) => a.n - b.n),
+    () => doc.clips.reverse(),
+    () => (doc.clips[0].n = 9),
+    () => (doc.clips.length = 0),
+    () => Object.assign(doc, { title: 'x' }),
+    () => Object.defineProperty(doc, 'title', { value: 'x' }),
+  ];
+  for (const w of writes) {
+    let err: unknown = null;
+    try {
+      w();
+    } catch (e) {
+      err = e;
+    }
+    assert.ok(err, `no lanzó: ${w}`);
+    assert.equal(isFrozenWriteError(err), true, `${w} → ${(err as any)?.message}`);
+  }
+  assert.equal(JSON.stringify(doc), '{"title":"t","clips":[{"n":2},{"n":1}],"promptConfig":{"A":"1"}}');
+  for (const other of [new Error('ENOENT'), new TypeError("Cannot read properties of null (reading 'title')"), new RangeError('x'), 'texto', null, undefined, { message: 'read only' }]) {
+    assert.equal(isFrozenWriteError(other), false);
+  }
 });
 
 test('docLooks.theCountOfSitesNeverGrowsWithoutLimit', () => {
   const shared = deepFreeze(sampleDocs());
-  const looker = new DocLooker({ shared: () => shared, copies: () => clone(shared), warn: () => {} });
-  for (let i = 0; i < 300; i++)
-    looker.look(`sitio-${i}`, (docs) => {
-      (docs[0] as any).x = 1;
-      return 0;
-    });
+  let warns = 0;
+  const looker = new DocLooker({ shared: () => shared, copies: () => clone(shared), warn: () => void warns++ });
+  for (let round = 0; round < 2; round++)
+    for (let i = 0; i < 300; i++)
+      looker.look(`sitio-${i}`, (docs) => {
+        (docs[0] as any).x = 1;
+        return 0;
+      });
   const st = looker.status();
-  assert.equal(st.total, 300);
+  assert.equal(st.total, 600);
   assert.equal(Object.keys(st.by).length, 50);
+  // …and the log is never filled either: one line per site that is counted, none for the rest
+  assert.equal(warns, 50);
   // a hostile name or a failing logger never breaks the look
   const loud = new DocLooker({
     shared: () => shared,
@@ -371,6 +422,10 @@ test('docLooks.theSitesThatOnlyLookAskForNoWholeCopy', () => {
   assert.ok(!fullRead.test(list));
   assert.match(list, /docLooker\.look\('list-folder-media:carpeta'/);
   assert.match(list, /docLooker\.look\('list-folder-media:voces'/);
+  // what the two looks find is kept even when one fails half way, as before
+  assert.match(list, /\} finally \{\s*folderPath = hints\.folderPath;\s*folderName = hints\.folderName;\s*docTitle = hints\.docTitle;\s*\}/);
+  assert.match(list, /\} finally \{\s*thisDocVideoNum = own\.thisDocVideoNum;\s*\}/);
+  assert.match(list, /const own = \{ claimedByOthers: ttsClaimedByOtherDocs, ownedByThis: ttsOwnedByThisDoc, thisDocVideoNum: '' \};/);
   assert.match(list, /resolveDocPipelineContext\(resolvedRoot, reqDocId, docTitle\)/);
   // the two small routes
   const hook = between("app.get('/api/hook-block', (req, res) => {", '\n});');

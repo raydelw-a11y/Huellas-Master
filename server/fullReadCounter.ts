@@ -9,26 +9,68 @@
  * And a job that re-arms itself with a timer keeps the name of the request that started it.
  */
 
+export interface CallerFrame {
+  /** the function's name ('' when it has none) */
+  fn: string;
+  /** the file's base name */
+  file: string;
+  /** the line as Node has it (of the code as it runs, not of the source) */
+  line: number;
+}
+
 /**
- * A read nobody names (no request, no job of the server): the functions that asked for it, read from the stack —
- * innermost first, two at most. A function with no name is given its file and line. '' when the stack says nothing.
+ * A read nobody names (no request, no job of the server): the functions that asked for it — innermost first, two at
+ * most. This module, the looker (server/docLooks.ts) and readDocumentaries() itself are not who asked; Node's own
+ * frames end the search. A function with no name is «(anónima)» with its file and line. '' when nothing is left.
  */
-export function unnamedCallerFromStack(stack: unknown): string {
+export function unnamedCallerFromFrames(frames: ReadonlyArray<CallerFrame>): string {
   const out: string[] = [];
-  for (const raw of String(stack || '').slice(0, 4000).split('\n').slice(1)) {
-    const line = raw.trim();
-    if (!line.startsWith('at ')) continue;
-    // this module and readDocumentaries() itself are not who asked
-    if (/fullReadCounter\.[cm]?[jt]s|\bFullReadCounter\.|\breadDocumentaries\b/.test(line)) continue;
-    // Node's own frames end the search: past them there is no function of the server
-    if (/\(?node:/.test(line)) break;
-    const m = line.match(/^at (?:async )?(?:new )?(.*?) ?\(?(?:[^()]*[\/\\])?([^\/\\():]+):(\d+):\d+\)?$/);
-    if (!m) continue;
-    const fn = m[1].replace(/^Object\./, '').replace(/[^\w.$<>]/g, '').slice(0, 40);
-    out.push(fn && fn !== '<anonymous>' ? fn : `${m[2].slice(0, 30)}:${m[3]}`);
+  for (const f of frames || []) {
+    const file = String(f?.file || '');
+    if (file.startsWith('node:')) break;
+    const fn = String(f?.fn || '').replace(/^Object\./, '').replace(/[^\w.$<>]/g, '').slice(0, 40);
+    if (/^(fullReadCounter|docLooks)\.[cm]?[jt]s$/.test(file)) continue;
+    if (fn === 'readDocumentaries' || fn === 'copies') continue;
+    out.push(fn && fn !== '<anonymous>' ? fn : `(anónima)@${file.replace(/[^\w.-]/g, '').slice(0, 30)}~${Number(f?.line) || 0}`);
     if (out.length === 2) break;
   }
   return out.join('<');
+}
+
+/**
+ * The frames above `below`, as the engine has them. The stack is NOT turned into text: where the server runs (tsx,
+ * source maps on) writing a stack with a frame of server.ts makes Node read the whole source map of that file — a
+ * pause and memory kept for good. Asking for the frames themselves skips that.
+ */
+function framesAbove(below: Function): CallerFrame[] {
+  const E = Error as any;
+  const prev = E.prepareStackTrace;
+  try {
+    E.prepareStackTrace = (_e: unknown, sites: any[]) => sites;
+    const holder: { stack?: any } = {};
+    E.captureStackTrace(holder, below);
+    const sites = holder.stack;
+    if (!Array.isArray(sites)) return [];
+    return sites.map((c: any) => {
+      // (the function's own name only: a nameless callback of a timer would otherwise be «Timeout._onTimeout», the
+      // same for every timer; with no name it is told apart by its file and line)
+      const name = String(c.getFunctionName?.() || '');
+      let type = '';
+      try {
+        type = String(c.getTypeName?.() || '');
+      } catch {}
+      const full = String(c.getFileName?.() || '');
+      return {
+        fn: name && type && type !== 'Object' && !String(name).includes('.') ? `${type}.${name}` : String(name || ''),
+        file: full.startsWith('node:') ? full : full.slice(Math.max(full.lastIndexOf('/'), full.lastIndexOf('\\')) + 1),
+        line: Number(c.getLineNumber?.()) || 0,
+      };
+    });
+  } catch {
+    return [];
+  } finally {
+    E.prepareStackTrace = prev;
+  }
 }
 
 export class FullReadCounter {
@@ -47,7 +89,7 @@ export class FullReadCounter {
     this.total++;
     // It sits in front of every read of the documentaries: whatever happens here, the read goes on. The name comes
     // from what the request or the job already carries, and the route is cut before it is looked at. A stack is taken
-    // only for a read that carries neither (a few a minute), to say which function it was.
+    // only for a read that carries neither (a few a minute), to say which function it was — as frames, never as text.
     try {
       const path = String(ctx?.route || '')
         .slice(0, 200)
@@ -57,7 +99,7 @@ export class FullReadCounter {
       if (path) who = `${String(ctx?.method || '').toUpperCase()} ${path}`.trim();
       else if (ctx?.actor) who = String(ctx.actor);
       else {
-        const caller = unnamedCallerFromStack(new Error().stack);
+        const caller = unnamedCallerFromFrames(framesAbove(FullReadCounter.prototype.note));
         who = caller ? `servidor:${caller}` : 'servidor';
       }
       who = who.slice(0, 120);

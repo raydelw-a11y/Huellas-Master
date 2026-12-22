@@ -8,10 +8,13 @@
  * the same order, that readDocumentaries() would copy — and nothing is copied. Code that changes what it reads is
  * not touched.
  *
- * The net: a look that throws on the shared documentaries (a write into a frozen object is the case this is for) is
- * run again on private copies, counted (/api/status → docReads.sharedFallbacks) and logged once per site, so a
- * mistake shows and stops nothing. A look must therefore have no effect of its own before it can throw, or only
- * effects that are the same when repeated.
+ * The net: a look that turns out to WRITE into the shared documentaries (they are frozen: the write throws) is run
+ * again on private copies, counted (/api/status → docLooks) and logged once per site, so a mistake shows and stops
+ * nothing. A look must therefore have no effect of its own before it can throw, or only effects that are the same
+ * when repeated. Any other error of a look goes to its caller, as it did when it read copies.
+ *
+ * The net needs a write into a frozen object to throw: it does where the server runs (tsx, an ES module: strict mode).
+ * In the bundled dist/server.cjs it would not — a write would be dropped in silence, the store untouched.
  */
 import path from 'node:path';
 
@@ -31,6 +34,15 @@ export interface DocLookerDeps {
   copies: () => any[];
   warn?: (message: string) => void;
   now?: () => number;
+}
+
+/** What V8 says when something writes into a frozen object or array (assign, add, delete, redefine; push, sort, pop…). */
+export function isFrozenWriteError(e: unknown): boolean {
+  try {
+    return e instanceof TypeError && /read only|read-only|not extensible|Cannot delete property|Cannot redefine property/i.test(String(e.message || ''));
+  } catch {
+    return false;
+  }
 }
 
 export class DocLooker {
@@ -55,10 +67,11 @@ export class DocLooker {
     try {
       return fn(shared);
     } catch (e) {
+      // anything but a write into a frozen documentary would have failed on copies too: to the caller, as before
+      if (!isFrozenWriteError(e)) throw e;
       first = e;
     }
-    // Again on private copies. If the look fails this way too, it fails as it did before this change (the error goes
-    // to the caller) and nothing is counted: the shared documentaries were not the reason.
+    // Again on private copies, where the write is harmless (they are thrown away).
     const out = fn(this.deps.copies());
     this.note(site, first);
     return out;
@@ -68,13 +81,15 @@ export class DocLooker {
     try {
       const name = String(site || 'sin nombre').slice(0, 80);
       const seen = this.by.get(name) || 0;
+      const fresh = seen === 0 && this.by.size < 50;
       this.total++;
-      if (seen > 0 || this.by.size < 50) this.by.set(name, seen + 1);
+      if (seen > 0 || fresh) this.by.set(name, seen + 1);
       this.lastSite = name;
+      // (the text of a frozen-write error names a property, never a file)
       this.lastError = String((error as any)?.message || error || '').slice(0, 200);
       this.lastAt = (this.deps.now || Date.now)();
       // once per site: the count says how often
-      if (seen === 0) {
+      if (fresh) {
         this.deps.warn?.(
           `[DocLooks] «${name}» no pudo mirar los documentales compartidos (${this.lastError}); se repitió con copias y sigue así en cada vuelta. Hay que revisar ese sitio.`
         );

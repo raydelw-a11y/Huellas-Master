@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { FullReadCounter, serverFullReads, unnamedCallerFromStack } from '../../server/fullReadCounter';
+import { FullReadCounter, serverFullReads, unnamedCallerFromFrames } from '../../server/fullReadCounter';
 
 test('fullReads.countedByTheRouteOrTheJobThatAsked', () => {
   const c = new FullReadCounter();
@@ -14,9 +14,7 @@ test('fullReads.countedByTheRouteOrTheJobThatAsked', () => {
   // one name per route, whatever the documentary
   c.note({ route: '/api/documentaries/doc-1797699974934-35rs', method: 'PUT', actor: 'tab' });
   c.note({ route: '/api/documentaries/doc-1795222673241-r5vg', method: 'PUT', actor: 'tab' });
-  c.note(undefined);
-  c.note(null);
-  c.note({});
+  for (const nothing of [undefined, null, {}]) c.note(nothing as any);
   const st = c.status();
   assert.equal(st.total, 13);
   assert.equal(st.callers, 4);
@@ -24,7 +22,7 @@ test('fullReads.countedByTheRouteOrTheJobThatAsked', () => {
   // «servidor:» and the function that asked (here, this test: the three come from the same place)
   const unnamed = Object.keys(st.by).filter((k) => k.startsWith('servidor'));
   assert.equal(unnamed.length, 1);
-  assert.match(unnamed[0], /^servidor:[\w.$<>:-]+/);
+  assert.match(unnamed[0], /^servidor:\S+/);
   assert.deepEqual(Object.entries(st.by), [
     ['server:tick', 5],
     ['GET /api/flow/list-folder-media', 3],
@@ -92,36 +90,35 @@ test('fullReads.everyFullReadOfTheServerIsCountedAndShown', () => {
 });
 
 test('fullReads.aReadNobodyNamesSaysWhichFunctionAskedForIt', () => {
-  // as Node writes a stack: this module's own frames and readDocumentaries() are skipped, Node's frames end it
-  const stack = [
-    'Error',
-    '    at FullReadCounter.note (/Users/x/Huellas Master/server/fullReadCounter.ts:52:44)',
-    '    at readDocumentaries (/Users/x/Huellas Master/server.ts:1196:19)',
-    '    at resolveDocPipelineContext (file:///Users/x/Huellas Master/server.ts:17990:18)',
-    '    at async hasPendingRawClipsInFolder (file:///Users/x/Huellas Master/server.ts:20194:20)',
-    '    at runAutonomousClipsWatcherTick (file:///Users/x/Huellas Master/server.ts:20372:17)',
-    '    at listOnTimeout (node:internal/timers:581:17)',
-  ].join('\n');
-  assert.equal(unnamedCallerFromStack(stack), 'resolveDocPipelineContext<hasPendingRawClipsInFolder');
-  // a function with no name is its file and line; a method keeps its owner; Node's frames are never who asked
+  const f = (fn: string, file = 'server.ts', line = 1) => ({ fn, file, line });
+  // this module, the looker and readDocumentaries() itself are skipped; Node's frames end the search
   assert.equal(
-    unnamedCallerFromStack(['Error', '    at readDocumentaries (/a/server.ts:1:1)', '    at /a/b c/server.ts:41590:7', '    at Timeout._onTimeout (/a/server.ts:20391:5)'].join('\n')),
-    'server.ts:41590<Timeout._onTimeout'
+    unnamedCallerFromFrames([
+      f('readDocumentaries'),
+      f('resolveDocPipelineContext', 'server.ts', 17990),
+      f('hasPendingRawClipsInFolder', 'server.ts', 20194),
+      f('runAutonomousClipsWatcherTick', 'server.ts', 20372),
+      f('listOnTimeout', 'node:internal/timers', 581),
+    ]),
+    'resolveDocPipelineContext<hasPendingRawClipsInFolder'
   );
+  // a read that went through the looker (the store off, or the net repeating a look) is named by the site, not by the looker
   assert.equal(
-    unnamedCallerFromStack(['Error', '    at readDocumentaries (/a/server.ts:1:1)', '    at Object.<anonymous> (/a/geminiProduction.ts:612:9)', '    at new Thing (/a/x.ts:3:1)'].join('\n')),
-    'geminiProduction.ts:612<Thing'
+    unnamedCallerFromFrames([f('readDocumentaries'), f('copies'), f('DocLooker.look', 'docLooks.ts', 60), f('resolveDocPipelineContext'), f('hasPendingRawClipsInFolder')]),
+    'resolveDocPipelineContext<hasPendingRawClipsInFolder'
   );
-  assert.equal(unnamedCallerFromStack(['Error', '    at readDocumentaries (/a/server.ts:1:1)', '    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)'].join('\n')), '');
-  // nothing to read, or anything at all: '' and never an error
-  for (const odd of ['', undefined, null, 42, 'Error', 'Error\n    at ', 'x\n'.repeat(100_000), { toString: () => 'Error\n    at f (/a/b.ts:1:1)' }]) {
-    assert.doesNotThrow(() => unnamedCallerFromStack(odd));
+  // a function with no name is told apart by its file and line; a method keeps its owner
+  assert.equal(unnamedCallerFromFrames([f('readDocumentaries'), f('', 'server.ts', 41590), f('listOnTimeout', 'node:internal/timers')]), '(anónima)@server.ts~41590');
+  assert.equal(unnamedCallerFromFrames([f('readDocumentaries'), f('<anonymous>', 'geminiProduction.ts', 612), f('Thing.run', 'x.ts', 3)]), '(anónima)@geminiProduction.ts~612<Thing.run');
+  assert.equal(unnamedCallerFromFrames([f('readDocumentaries'), f('processTicksAndRejections', 'node:internal/process/task_queues')]), '');
+  // nothing to read, or anything at all: '' and never an error; a name never carries a folder of the Mac
+  for (const odd of [[], undefined, null, [null], [{}], [{ fn: 5, file: {}, line: 'x' }]] as any[]) {
+    assert.doesNotThrow(() => unnamedCallerFromFrames(odd));
   }
-  assert.equal(unnamedCallerFromStack(undefined), '');
-  // a name never carries a folder of the Mac
-  assert.ok(!unnamedCallerFromStack(stack).includes('/'));
+  assert.equal(unnamedCallerFromFrames(undefined as any), '');
+  assert.ok(!unnamedCallerFromFrames([f('', '/Users/alguien/carpeta (1)/server.ts', 7)]).includes('/'));
 
-  // in the count: one name per function that asks, and a named read never pays for a stack
+  // in the count: one name per function that asks
   const c = new FullReadCounter();
   function temporizadorSinNombre() {
     c.note(undefined);
@@ -137,5 +134,39 @@ test('fullReads.aReadNobodyNamesSaysWhichFunctionAskedForIt', () => {
   assert.ok(names[0].startsWith('servidor:temporizadorSinNombre'), names[0]);
   assert.equal(by[names[0]], 4);
   assert.ok(names[1].startsWith('servidor:otroTrabajo'), names[1]);
-  for (const n of names) assert.ok(n.length <= 120);
+  for (const n of names) assert.ok(n.length <= 120 && !n.includes('/'), n);
+});
+
+test('fullReads.namingAReadNeverWritesTheStackAsText', () => {
+  // Where the server runs, writing a stack as text reads the whole source map of server.ts. The frames are asked
+  // for instead, through Error.prepareStackTrace — which is put back as it was, whatever it was.
+  const E = Error as any;
+  const before = E.prepareStackTrace;
+  try {
+    let texts = 0;
+    const mine = (e: unknown, sites: any[]) => {
+      texts++;
+      return `pila de ${sites.length}`;
+    };
+    E.prepareStackTrace = mine;
+    const c = new FullReadCounter();
+    (function quienPide() {
+      c.note(null);
+    })();
+    // the caller was named, the program's own formatter was not used for it, and it is back in place
+    assert.ok(Object.keys(c.status().by)[0].startsWith('servidor:quienPide'), Object.keys(c.status().by)[0]);
+    assert.equal(texts, 0);
+    assert.equal(E.prepareStackTrace, mine);
+    // a read that has a name pays nothing: the formatter is never touched
+    let touched = 0;
+    Object.defineProperty(E, 'prepareStackTrace', { configurable: true, get: () => (touched++, mine), set: () => void touched++ });
+    c.note({ actor: 'server:tick' });
+    c.note({ route: '/api/x', method: 'GET' });
+    assert.equal(touched, 0);
+    c.note(undefined);
+    assert.ok(touched > 0);
+  } finally {
+    delete E.prepareStackTrace;
+    E.prepareStackTrace = before;
+  }
 });
