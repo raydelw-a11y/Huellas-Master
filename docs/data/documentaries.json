@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T15:19:29.374Z",
+    "updatedAt": "2026-12-22T15:33:36.044Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -4985,12 +4985,15 @@
         "videoPrompt": "Clip 77: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a medium shot, eye-level, slow dolly-in toward the 40-year-old privateer captain in navy coat reviewing a wax-sealed commission at his bright cabin desk, then a hard cut to a second shot, a cowboy shot, backlit silhouette, static locked-off tripod shot of a 36-year-old outlaw captain in worn short wool coat and dark headscarf standing motionless on a darkened wooden sloop deck facing dusk water. Rigid geometry, fixed count of 1 man per shot, steady lighting, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of crisp parchment shift, hushed evening surf. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_77_generate_a_video_in_16_9",
         "narrationSegment": "are a patriot; keep it alone and you are an outlaw. Legally, privateers carried a sovereign",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "77_Clip_Flow_1080p_40_year_old_British_4K.mp4",
+        "videoSavedAt": 1797953616044,
+        "videoDiscardOverriddenAt": 1797953616044
       },
       {
         "id": "clip-78-1797829971189-78",
@@ -11036,7 +11039,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797930815167
+    "rev": 1797930815168
   },
   {
     "id": "doc-1795222673241-r5vg",
