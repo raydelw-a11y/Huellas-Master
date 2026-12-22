@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T23:34:16.013Z",
+    "updatedAt": "2026-12-22T23:38:36.902Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1797979521771",
+      "PROMPTS_RESTORED_AT": "1797982537358",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false"
@@ -7662,7 +7662,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "178_Clip_Flow_1080p_looking_down_night_from_4K.mp4",
         "videoSavedAt": 1797979686811,
-        "videoDiscardOverriddenAt": 1797979686811
+        "videoDiscardOverriddenAt": 1797979686811,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-179-1797829971198-179",
@@ -7682,7 +7684,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "179_Clip_Flow_1080p_oak_colonial_clerk_s_4K.mp4",
         "videoSavedAt": 1797982456013,
-        "videoDiscardOverriddenAt": 1797982456013
+        "videoDiscardOverriddenAt": 1797982456013,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-180-1797829971198-180",
@@ -7694,12 +7698,17 @@
         "videoPrompt": "Clip 180: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, point-of-view of a witness, lateral tracking shot scanning green Caribbean mountain bluffs behind a modest single-masted 12-ton wooden sloop steering smoothly south over sunlit blue swells. Rigid coastline and hull geometry, steady bright daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of rushing sea swell, steady trade breeze, distant gulls. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_180_generate_a_video_in_16_9",
         "narrationSegment": "announced both women across the Atlantic. Slipping south past Hispaniola, the William aimed for",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "180_Clip_Flow_1080p_towering_lush_green_mountain_4K.mp4",
+        "videoSavedAt": 1797982537357,
+        "videoDiscardOverriddenAt": 1797982537357,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-181-1797829971198-181",
@@ -7736,12 +7745,17 @@
         "videoPrompt": "Clip 182: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, low angle, crane up smoothly as forceful 1692 grey sea surges crash over low red-brick coastal walls and splintered wooden wharf pilings beneath dark storm clouds. Rigid distant inland ridges, violent softly shifting water motion, steady storm light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of roaring surf crash, heavy gale wind, distant timber groan. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_182_generate_a_video_in_16_9",
         "narrationSegment": "and tsunami wrecked coastal Port Royal, Jamaica shifted its capital inland to Spain's former town,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "182_Clip_Flow_1080p_dark_churning_1692_storm_4K.mp4",
+        "videoSavedAt": 1797982629947,
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1797982626993
       },
       {
         "id": "clip-183-1797829971198-183",
@@ -7753,12 +7767,15 @@
         "videoPrompt": "Clip 183: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, high angle, slow pan gliding across a sunlit brick Georgian square where 4 colonial officials and clerks in powdered wigs and dark wool coats stroll quietly beneath shaded arcades. Rigid masonry perspective, fixed count of 4 men, steady tropical noon light, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint shoes on cobbles, distant breeze in palms, calm town air. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_183_generate_a_video_in_16_9",
         "narrationSegment": "St. Jago de la Vega, inside St. Catherine's Parish. By 1720, colonial judges, sugar",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "183_Clip_Flow_1080p_across_sunlit_1720_cobblestone_4K.mp4",
+        "videoSavedAt": 1797982716901,
+        "videoDiscardOverriddenAt": 1797982716901
       },
       {
         "id": "clip-184-1797829971198-184",
@@ -11827,7 +11844,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797976271441
+    "rev": 1797976271446
   },
   {
     "id": "doc-1795222673241-r5vg",
