@@ -33174,7 +33174,8 @@ const VIRAL_TRAMOS_DIR = path.join(VIRAL_MASTERS_DIR, 'tramos');
 /** Bump when the window render changes what a stretch looks or sounds like (older stretches are then remade). */
 // 2 (12/18/2026): each scene's 9:16 window on the people Vision finds in it (viralClipsFramedOnPeople)
 // 3: a crowd or faces that jump around are not followed (Reel 68 scene 51)
-const VIRAL_TRAMO_VERSION = 3;
+// 4 (12/22/2026): planet-only transparent logo without text on Viral Clips 9:16 stretches
+const VIRAL_TRAMO_VERSION = 4;
 type ViralTramoQuality = 'final' | 'preview';
 const VIRAL_TRAMO_QUALITY: Record<ViralTramoQuality, { resolution: string; bitrateMbps: number; padSec: number }> = {
   // What a saved clip is cut from (the clip itself comes out in 2K)
@@ -34829,8 +34830,14 @@ async function buildViralTramo(req: ViralTramoRequest) {
           ? info.recipe.body.clips
           : []
     );
+    const viralPlanetLogo = resolveViralPlanetLogoPayloadServer().logoDataUrl;
+    const prevOverlays = info.recipe.body?.overlays && typeof info.recipe.body.overlays === 'object' ? info.recipe.body.overlays : {};
+    const viralOverlays = viralPlanetLogo
+      ? { ...prevOverlays, logo: { ...(prevOverlays.logo && typeof prevOverlays.logo === 'object' ? prevOverlays.logo : {}), pngDataUrl: viralPlanetLogo } }
+      : info.recipe.body?.overlays;
     const result = await postInternalJson('/api/editor/render-ffmpeg', {
       ...info.recipe.body,
+      overlays: viralOverlays,
       clips: sceneClips,
       ...(spanishVoice ? { voiceoverFilePath: spanishVoice } : {}),
       // (the other language's own songs, when the documentary has them: its sound as published keeps the original)
