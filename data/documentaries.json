@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T22:31:11.459Z",
+    "updatedAt": "2026-12-22T22:34:16.514Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1797977058735",
+      "PROMPTS_RESTORED_AT": "1797978758384",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false"
@@ -7348,7 +7348,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "164_Clip_Flow_1080p_open_1721_colonial_printed_4K.mp4",
         "videoSavedAt": 1797977222299,
-        "videoDiscardOverriddenAt": 1797977222299
+        "videoDiscardOverriddenAt": 1797977222299,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-165-1797829971196-165",
@@ -7416,7 +7418,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "167_Clip_Flow_1080p_modest_1720_12_ton_4K.mp4",
         "videoSavedAt": 1797977371390,
-        "videoDiscardOverriddenAt": 1797977371390
+        "videoDiscardOverriddenAt": 1797977371390,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-168-1797829971197-168",
@@ -7436,7 +7440,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "168_Clip_Flow_1080p_along_sunlit_open_oak_4K.mp4",
         "videoSavedAt": 1797977456415,
-        "videoDiscardOverriddenAt": 1797977456415
+        "videoDiscardOverriddenAt": 1797977456415,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-169-1797829971197-169",
@@ -7456,7 +7462,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "169_Clip_Flow_1080p_looking_straight_down_through_4K.mp4",
         "videoSavedAt": 1797978671459,
-        "videoDiscardOverriddenAt": 1797978671459
+        "videoDiscardOverriddenAt": 1797978671459,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-170-1797829971197-170",
@@ -7468,12 +7476,17 @@
         "videoPrompt": "Clip 170: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, eye-level, handheld immersive watching 8 anonymous pirates—a 36-year-old captain, a 24-year-old female boarder, a 30-year-old female boarder, and 5 male sailors in damp linen shirts—shifting tightly within arm's reach beside casks on a sunlit 12-ton sloop. Rigid rail lines, fixed count of 8 people, steady tropical heat light, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of snapping sail, creaking hull, weary exhalations. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_170_generate_a_video_in_16_9",
         "narrationSegment": "powder, spare sails, and 14 to 20 people sweating within arm's reach of each other.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "170_Clip_Flow_1080p_cramped_sunlit_deck_modest_4K.mp4",
+        "videoSavedAt": 1797978758384,
+        "videoDiscardOverriddenAt": 1797978758384,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-171-1797829971197-171",
@@ -7485,12 +7498,17 @@
         "videoPrompt": "Clip 171: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, an extreme wide shot, backlit silhouette, slow dolly-in past a pale limestone headland as a small colonial sloop exits harbor into sunlit sea, then a hard cut to a second shot, a cowboy shot, high angle, slow pan along a green coastal cay where 4 colonial sailors in linen shirts calmly lift wooden supply crates from a rowboat alongside a moored sloop. Rigid hull geometry, fixed count of 4 sailors in shot 2, steady daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of offshore breeze, wooden crate thud, coastal surf. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_171_generate_a_video_in_16_9",
         "narrationSegment": "[pausa: 1.5s] Immediately after leaving Nassau, they raided James Gohier, Esquire, off New",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "171_Clip_Flow_1080p_sunlit_low_Bahamian_limestone_4K.mp4",
+        "videoSavedAt": 1797978850297,
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1797978847246
       },
       {
         "id": "clip-172-1797829971197-172",
@@ -11765,7 +11783,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797976271412
+    "rev": 1797976271416
   },
   {
     "id": "doc-1795222673241-r5vg",
