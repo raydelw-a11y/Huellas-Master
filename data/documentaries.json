@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T02:47:59.866Z",
+    "updatedAt": "2026-12-22T02:48:38.514Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -4098,7 +4098,13 @@
         "videoAuditIssues": [],
         "videoSavedFileName": "48_Clip_Flow_1080p_bright_sunlit_open_deck_4K.mp4",
         "videoSavedAt": 1797904356817,
-        "videoDiscardOverriddenAt": 1797904356817
+        "videoDiscardOverriddenAt": 1797904356817,
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 22,
+        "reframeFocusXEnd": 71,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): la ventana la sigue (22% → 71%)"
       },
       {
         "id": "clip-49-1797829971186-49",
@@ -4138,7 +4144,13 @@
         "videoAuditIssues": [],
         "videoSavedFileName": "50_Clip_Flow_1080p_looking_straight_down_onto_4K.mp4",
         "videoSavedAt": 1797906695186,
-        "videoDiscardOverriddenAt": 1797906695186
+        "videoDiscardOverriddenAt": 1797906695186,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-51-1797829971186-51",
@@ -10518,7 +10530,13 @@
             "height": 1830,
             "searchTerm": "General History Pyrates Ann Bonny Mary Read 1724"
           }
-        ]
+        ],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-384-1797829971222-384",
@@ -10693,7 +10711,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797907657562
+    "rev": 1797907657573
   },
   {
     "id": "doc-1796304464154-ixuz",
