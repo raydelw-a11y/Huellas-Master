@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T19:19:53.994Z",
+    "updatedAt": "2026-12-22T19:21:23.598Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1797966615910",
+      "PROMPTS_RESTORED_AT": "1797967193994",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false"
@@ -6211,7 +6211,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "128_Clip_Flow_1080p_inside_dim_weathered_limestone_4K.mp4",
         "videoSavedAt": 1797966774485,
-        "videoDiscardOverriddenAt": 1797966774485
+        "videoDiscardOverriddenAt": 1797966774485,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-129-1797829971193-129",
@@ -6304,7 +6306,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "130_Clip_Flow_1080p_sunlit_1718_colonial_stone_4K.mp4",
         "videoSavedAt": 1797966854808,
-        "videoDiscardOverriddenAt": 1797966854808
+        "videoDiscardOverriddenAt": 1797966854808,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-131-1797829971194-131",
@@ -6324,7 +6328,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "131_Clip_Flow_1080p_along_sunlit_coral_limestone_4K.mp4",
         "videoSavedAt": 1797966936163,
-        "videoDiscardOverriddenAt": 1797966936163
+        "videoDiscardOverriddenAt": 1797966936163,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-132-1797829971194-132",
@@ -6344,7 +6350,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "132_Clip_Flow_1080p_along_bright_sandy_Bahamian_4K.mp4",
         "videoSavedAt": 1797967024269,
-        "videoDiscardOverriddenAt": 1797967024269
+        "videoDiscardOverriddenAt": 1797967024269,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-133-1797829971194-133",
@@ -6364,7 +6372,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "133_Clip_Flow_1080p_along_empty_weathered_coral_4K.mp4",
         "videoSavedAt": 1797967106549,
-        "videoDiscardOverriddenAt": 1797967106549
+        "videoDiscardOverriddenAt": 1797967106549,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-134-1797829971194-134",
@@ -6384,7 +6394,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "134_Clip_Flow_1080p_beneath_shaded_timber_veranda_4K.mp4",
         "videoSavedAt": 1797967193993,
-        "videoDiscardOverriddenAt": 1797967193993
+        "videoDiscardOverriddenAt": 1797967193993,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-135-1797829971194-135",
@@ -6396,12 +6408,17 @@
         "videoPrompt": "Clip 135: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, eye-level, parallax past a foreground object gliding past a stacked supply crate toward a 28-year-old freckled sailor and 2 fellow militia recruits standing upright at attention as a 38-year-old bearded officer in navy coat nods calmly beside weathered fort walls. Rigid courtyard walls, fixed count of 4 men, steady bright daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of dry sand boot shift, steady coastal breeze, distant wood creak. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_135_generate_a_video_in_16_9",
         "narrationSegment": "Nassau's colonial militia after Hornigold vouched for him as a \"sober, civilized person.\" Yet within",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "135_Clip_Flow_1080p_sunlit_dusty_drill_yard_4K.mp4",
+        "videoSavedAt": 1797967283176,
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1797967280282
       },
       {
         "id": "clip-136-1797829971194-136",
@@ -11343,7 +11360,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797960972891
+    "rev": 1797960972893
   },
   {
     "id": "doc-1795222673241-r5vg",
