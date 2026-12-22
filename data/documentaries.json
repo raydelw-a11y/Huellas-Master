@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T16:20:54.726Z",
+    "updatedAt": "2026-12-22T16:22:17.521Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5274,12 +5274,15 @@
         "videoPrompt": "Clip 90: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, eye-level, lateral tracking shot passing 6 weathered colonial sailors seated calmly around lantern-lit plank tables holding pewter mugs beside sagging sailcloth and crumbling limestone walls at dusk. Rigid tavern lines, fixed count of 6 men, steady warm lantern light, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft tankard clink, distant shore surf, quiet evening breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_90_generate_a_video_in_16_9",
         "narrationSegment": "sailcloth tents, and rum taverns huddled beside crumbling Fort Nassau, where a contemporary",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "90_Clip_Flow_1080p_lantern_lit_evening_sailcloth_4K.mp4",
+        "videoSavedAt": 1797956537520,
+        "videoDiscardOverriddenAt": 1797956537520
       },
       {
         "id": "clip-91-1797829971190-91",
@@ -11110,7 +11113,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797955685502
+    "rev": 1797955685503
   },
   {
     "id": "doc-1795222673241-r5vg",
