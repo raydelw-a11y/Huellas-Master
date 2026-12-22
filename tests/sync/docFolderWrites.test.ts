@@ -259,11 +259,11 @@ test('docFolderWrites.theRoutesThatSaveJudgeTheFolderBeforeTouchingTheDisk', () 
   const made = src.slice(src.indexOf('const docFolderWrites = makeDocFolderWriteCheck({'), src.indexOf('function refuseFolderWrite('));
   assert.match(
     made,
-    /roots: \[\s*path\.join\(os\.homedir\(\), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', '0YouTube'\),\s*path\.join\(process\.cwd\(\), 'data', 'projects'\),\s*\.\.\.parseExtraDocFolderRoots\(process\.env\.HUELLAS_DOC_FOLDER_ROOTS\),\s*\],/
+    /roots: \[\s*path\.join\(os\.homedir\(\), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', '0YouTube'\),\s*\.\.\.parseExtraDocFolderRoots\(process\.env\.HUELLAS_DOC_FOLDER_ROOTS\),\s*\],/
   );
-  // (of the project, only data/projects — never its code, its data/config or a temporary folder)
-  assert.equal(made.split('process.cwd()').length - 1, 1);
-  assert.ok(!/tmpdir|'\/tmp'/.test(made));
+  // (nothing of the project's own folder — not its code, not its data, not data/projects — and no temporary folder:
+  // a file saved inside the project would sit among the files the type check and the build read)
+  assert.ok(!/process\.cwd\(\)|tmpdir|'\/tmp'/.test(made.replace(/\/\/.*$/gm, '')));
 
   // the two routes that rename or overwrite inside a folder the caller names are judged the same way
   const orphan = routeOf("app.post('/api/flow/orphan-clip-assign'");

@@ -7636,12 +7636,12 @@ function resolveSubfolderForDocumentaryAsset(fileName: string, explicitSubFolder
 }
 
 // A file a caller sends is saved only inside the documentaries' folders (server/docFolderWrites.ts): iCloud's 0YouTube,
-// data/projects (where a documentary's folder goes when there is no iCloud), plus whatever the owner names in
-// HUELLAS_DOC_FOLDER_ROOTS of the .env file.
+// plus whatever the owner names in HUELLAS_DOC_FOLDER_ROOTS of the .env file. Nothing inside the project's own folder:
+// not even data/projects (where a documentary's folder goes when there is no iCloud) — a file saved there, under any
+// name, would sit among the files the type check and the build read. Without iCloud, the owner names that folder.
 const docFolderWrites = makeDocFolderWriteCheck({
   roots: [
     path.join(os.homedir(), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', '0YouTube'),
-    path.join(process.cwd(), 'data', 'projects'),
     ...parseExtraDocFolderRoots(process.env.HUELLAS_DOC_FOLDER_ROOTS),
   ],
 });
