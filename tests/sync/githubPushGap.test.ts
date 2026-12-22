@@ -204,6 +204,10 @@ test('pushGap.theServerIsWiredToTheScheduler', () => {
   ]) {
     assert.ok(wiring.includes(line), line);
   }
+  // a stage result sent at once tells the scheduler how it went; no direct result push is left that does not
+  assert.match(src, /function pushStageResultNow\(\) \{\s*return syncDocumentariesWithGitHubServer\(false, \{ result: true \}\)\.then\(\s*\(r\) => \{\s*githubPushScheduler\.noteOutsidePush\(Boolean\(r\?\.synced\)\);\s*return r;\s*\},\s*\(e\) => \{\s*githubPushScheduler\.noteOutsidePush\(false\);\s*throw e;\s*\}\s*\);\s*\}/);
+  assert.equal(src.split('syncDocumentariesWithGitHubServer(false, { result: true })').length - 1, 1);
+  assert.equal(src.split('pushStageResultNow().catch(() => null);').length - 1, 4);
   // no second scheduler left beside it
   assert.doesNotMatch(src, /githubPushTimer|githubPushGeneration|githubPushRetryMs|githubLastAutoPushAt/);
   assert.match(src, /dataPushDueWithin: \(ms\) => githubPushScheduler\.dueAt\(\) > 0 && githubPushScheduler\.dueAt\(\) - Date\.now\(\) <= ms,/);

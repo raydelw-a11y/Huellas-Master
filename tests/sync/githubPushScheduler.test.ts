@@ -17,6 +17,8 @@ type Deps = Required<GitHubPushSchedulerDeps>;
 interface Sched {
   schedule(retry?: { inMs: number; announce: boolean }, opts?: { now?: boolean; result?: boolean }): void;
   replanHeld?(): void;
+  noteOutsidePush?(synced: boolean): void;
+  dueAt?(): number;
 }
 
 /** scheduleGitHubPush() of server.ts as it was before 12/22/2026 (commit d926de808), on the same injected clock. */
@@ -370,10 +372,13 @@ test('pushScheduler.whateverHappensNothingIsLostAndItNeverPushesMoreOften', asyn
     const outcomeOf = (i: number, atMs: number): Outcome => (atMs > sc.end ? 'ok' : sc.outcomes[i % sc.outcomes.length]);
     const w = world('now', outcomeOf, { watch: true });
     await play(w, sc.steps, { production: true, tunnel: true });
+    await w.at(sc.end + 30 * MIN);
+    // (a push held on purpose is not tried again by itself, before or now: the next save takes it up)
+    w.s.schedule();
     await w.at(sc.end + 90 * MIN);
     assert.equal(w.isPending(), false, `seed ${seed}: everything asked for went up in the end`);
-    const ordinary = times(w);
-    assert.ok(ordinary.length > 0, `seed ${seed}`);
+    assert.equal(w.s.dueAt?.(), 0, `seed ${seed}: nothing left scheduled`);
+    assert.ok(times(w).length > 0, `seed ${seed}`);
     // with a GitHub that always answers: never more pushes than the scheduler it replaced
     const before = world('before', allOk);
     const now = world('now', allOk, { watch: true });
@@ -384,6 +389,64 @@ test('pushScheduler.whateverHappensNothingIsLostAndItNeverPushesMoreOften', asyn
     assert.ok(now.pushes.length <= before.pushes.length, `seed ${seed}: ${now.pushes.length} > ${before.pushes.length}`);
     assert.equal(now.isPending(), false, `seed ${seed}`);
   }
+});
+
+test('pushScheduler.aResultSentOutsideTheSchedulerSaysHowItWent', async () => {
+  const on = { production: true, tunnel: true };
+  // a stage result is sent at once, outside the scheduler, and GitHub does not take it: the push the save left
+  // (held five minutes out by the production) goes at its usual minute
+  let w = world('now', allOk, { watch: true });
+  await play(w, [{ at: 0, do: 'save' }, { at: 10 * SEC, do: 'save' }], on);
+  await w.at(20 * SEC);
+  w.s.noteOutsidePush?.(false);
+  await w.at(30 * MIN);
+  assert.deepEqual(times(w), [2.5, 62.5]);
+  // GitHub took it: nothing changes for the held push
+  w = world('now', allOk, { watch: true });
+  await play(w, [{ at: 0, do: 'save' }, { at: 10 * SEC, do: 'save' }], on);
+  await w.at(20 * SEC);
+  w.s.noteOutsidePush?.(true);
+  await w.at(30 * MIN);
+  assert.deepEqual(times(w), [2.5, 302.5]);
+  // …and a result that gets through after a failed push says GitHub is up to date again
+  w = world('now', (i) => (i === 1 ? 'hold' : 'ok'), { watch: true });
+  await play(w, [{ at: 0, do: 'save' }, { at: 10 * SEC, do: 'save' }], on);
+  await w.at(310 * SEC);
+  w.s.noteOutsidePush?.(true);
+  w.s.schedule();
+  await w.at(30 * MIN);
+  assert.deepEqual(times(w), [2.5, 302.5, 602.5]);
+});
+
+test('pushScheduler.whenTheNextPushIsDueAndWhatItAnnounces', async () => {
+  // dueAt() is what lets missing voice ride with the data push: the moment it fires, 0 when nothing is scheduled
+  let w = world('now', allOk);
+  assert.equal(w.s.dueAt?.(), 0);
+  w.s.schedule();
+  assert.equal(w.s.dueAt?.(), T0 + 2500);
+  await w.at(2 * SEC);
+  assert.equal(w.s.dueAt?.(), T0 + 2500);
+  await w.at(3 * SEC);
+  assert.equal(w.s.dueAt?.(), 0, 'fired: nothing scheduled while the push is on its way');
+  await w.at(10 * SEC);
+  w.s.schedule();
+  assert.equal(w.s.dueAt?.(), T0 + 62500, 'a minute after the last one');
+  w.state.productionRunning = true;
+  w.state.tunnelUsable = true;
+  w.s.schedule();
+  assert.equal(w.s.dueAt?.(), T0 + 302500, 'held by the production');
+  w.s.schedule(undefined, { now: true, result: true });
+  assert.equal(w.s.dueAt?.(), T0 + 10 * SEC, 'a result asked now');
+  await w.at(30 * MIN);
+  assert.equal(w.s.dueAt?.(), 0);
+  // the retry of a failed push is announced once per episode, with its real wait
+  w = world('now', (i) => (i < 3 ? 'fail' : 'ok'));
+  w.s.schedule();
+  await w.at(30 * MIN);
+  assert.equal(w.pushes.length, 4);
+  assert.deepEqual(w.marks, ['[CloudSync] la subida a GitHub se reintenta sola en 57 s (luego cada vez más espaciada, hasta 15 min)']);
+  assert.deepEqual(w.notes.map((n) => n.split(':').slice(1).join(':')), ['fail:first', 'fail:retry', 'fail:retry', 'ok:retry']);
+  assert.equal(w.isPending(), false);
 });
 
 test('pushScheduler.aServerWithoutTheGitHubSyncDoesNothing', async () => {

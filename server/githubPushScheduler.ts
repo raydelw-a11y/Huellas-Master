@@ -31,7 +31,7 @@ export interface GitHubPushSchedulerDeps {
   markPending: () => void;
   clearPending: () => void;
   /** the push itself */
-  push: (o: { result: boolean }) => Promise<GitHubPushOutcome | null | undefined | void>;
+  push: (o: { result: boolean }) => Promise<GitHubPushOutcome | null | undefined>;
   /** J20: failed pushes are counted for the github-push-failing alert */
   noteResult: (r: { synced: boolean; error?: string }, o: { retry: boolean }) => void;
   /** is a production running, is the tunnel up, the switch (read at every schedule) */
@@ -107,7 +107,7 @@ export class GitHubPushScheduler {
       this.dueAtMs = 0;
       this.held = null;
       this.lastAutoPushAtMs = this.now();
-      let attempt: Promise<GitHubPushOutcome | null | undefined | void>;
+      let attempt: Promise<GitHubPushOutcome | null | undefined>;
       try {
         attempt = d.push({ result: Boolean(opts?.result) });
       } catch (e) {
@@ -157,6 +157,15 @@ export class GitHubPushScheduler {
         })
         .catch((e) => warn('[CloudSync] Auto push warning:', e?.message || e));
     }, waitMs);
+  }
+
+  /**
+   * A push made outside the scheduler (a stage result sent at once) says how it went: one that GitHub did not take
+   * must not leave the next ordinary push waiting out a production.
+   */
+  noteOutsidePush(synced: boolean): void {
+    this.unsynced = !synced;
+    if (!synced) this.replanHeld();
   }
 
   /**

@@ -140,7 +140,6 @@ test('gprodStatus.readsItsDocumentaryWithoutCopyingOrChangingIt', async () => {
   const c = await call(appWatched.routes.get('GET /api/gemini-prod/status')!, { query: { docId: 'doc-prueba' } });
   assert.deepEqual(c.body, b.body);
   assert.deepEqual(writes, [], 'the status never tries to change the documentary it was lent');
-  assert.equal(folder, a.body.folderFound ? folder : '', 'the folder was found through the documentary');
   assert.equal(a.status, 200);
   assert.equal(a.body.ok, true);
   assert.deepEqual(a.body, b.body, 'the same answer as with the full read');

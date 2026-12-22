@@ -1866,6 +1866,22 @@ const githubPushScheduler = new GitHubPushScheduler({
 function scheduleGitHubPush(retry?: { inMs: number; announce: boolean }, opts?: { now?: boolean; result?: boolean }) {
   githubPushScheduler.schedule(retry, opts);
 }
+/**
+ * A stage result goes up at once, outside the scheduler. The scheduler is told how it went: a result that GitHub did
+ * not take must not leave the next ordinary push waiting out a production.
+ */
+function pushStageResultNow() {
+  return syncDocumentariesWithGitHubServer(false, { result: true }).then(
+    (r) => {
+      githubPushScheduler.noteOutsidePush(Boolean(r?.synced));
+      return r;
+    },
+    (e) => {
+      githubPushScheduler.noteOutsidePush(false);
+      throw e;
+    }
+  );
+}
 // A push held back by a production goes out at its usual time as soon as the reason ends. The production says when
 // it stops; the tunnel dropping or the switch changing say nothing, so a held push is looked at every 15 s.
 setInterval(() => {
@@ -16068,7 +16084,7 @@ app.post('/api/gemini-web/save-captured-thumbnail', async (req, res) => {
       res.json({ ok: false, notSaved: true });
       return;
     }
-    syncDocumentariesWithGitHubServer(false, { result: true }).catch(() => null);
+    pushStageResultNow().catch(() => null);
     publishRemoteMacAck({
       commandId: ackIdAtCapture,
       docId: cur.id,
@@ -16262,7 +16278,7 @@ app.post('/api/gemini-web/fail-captured-thumbnail', async (req, res) => {
         res.json({ ok: false, notSaved: true });
         return;
       }
-      syncDocumentariesWithGitHubServer(false, { result: true }).catch(() => null);
+      pushStageResultNow().catch(() => null);
       publishRemoteMacAck({
         commandId: resolvedCmdId,
         docId: list[idx].id,
@@ -42221,7 +42237,7 @@ function expireStaleRunningStage3JobsServer(): void {
     }
     if (mutated) {
       writeDocumentaries(list);
-      syncDocumentariesWithGitHubServer(false, { result: true }).catch(() => null);
+      pushStageResultNow().catch(() => null);
     }
   } catch {}
 }
@@ -42997,7 +43013,7 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
       };
       if (writeDocumentaries(list)) {
         console.log(`[RemoteGeminiStage] Resultado etapa ${stageNumber} (${fieldKey}, ${text.length} chars, partial=${isPartialContinuation}) guardado en ${docId}`);
-        await syncDocumentariesWithGitHubServer(false, { result: true }).catch(() => null);
+        await pushStageResultNow().catch(() => null);
       } else {
         stageResultNotSaved = true;
       }
