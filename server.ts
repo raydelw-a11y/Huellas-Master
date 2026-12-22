@@ -9,6 +9,7 @@ import { execFileSync, execSync, spawnSync, ChildProcess } from 'child_process';
 // spawn/execFile/exec lower the heavy tools (FFmpeg, Python, sips, unzip…) so the server keeps the CPU
 import { execFile, spawn, runAtFullPriority, execFileBuffer, execFileText, unhideFileLater } from './server/childPriority';
 import { ffprobeVideoFieldArgs, toLinear16RawArgs, wavToMp3Args } from './server/noShell';
+import { makeTtsWavFallback } from './server/ttsFilePaths';
 import multer from 'multer';
 import dotenv from 'dotenv';
 import cors from 'cors';
@@ -702,20 +703,8 @@ const ttsStaticOptions = {
 };
 app.use(
   '/tts-files',
-  (req, res, next) => {
-    res.setHeader('Cache-Control', 'no-cache, must-revalidate');
-    if (req.path.toLowerCase().endsWith('.wav')) {
-      for (const baseDir of [TTS_DIR, DOCS_TTS_DIR]) {
-        const wavPath = path.join(baseDir, req.path);
-        const mp3Path = wavPath.replace(/\.wav$/i, '.mp3');
-        if (!fs.existsSync(wavPath) && fs.existsSync(mp3Path)) {
-          res.sendFile(mp3Path);
-          return;
-        }
-      }
-    }
-    next();
-  },
+  // (the .wav → .mp3 answer, only ever from inside the two voices folders: server/ttsFilePaths.ts)
+  makeTtsWavFallback([TTS_DIR, DOCS_TTS_DIR]),
   express.static(TTS_DIR, ttsStaticOptions),
   express.static(DOCS_TTS_DIR, ttsStaticOptions),
   (_req, res) => {
