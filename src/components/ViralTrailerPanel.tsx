@@ -193,6 +193,9 @@ export function ViralTrailerPanel(props: {
   /** Single universal description and pinned comment for all networks */
   describe: (caption: string, hashtags: string, lang?: ViralLang) => string;
   pinned: (comment: string, lang?: ViralLang) => string;
+  /** Documentary YouTube URL (shared with viral clips; copied for Stories link sticker) */
+  youtubeUrl: string;
+  onYoutubeUrl: (url: string) => void;
   CopyButton: React.ComponentType<{ getText: () => string; label: string; disabled?: boolean; look?: 'link' | 'box' }>;
   /** Call to tap the link (for the story's link sticker): the text shown now and a way to pick another */
   tapHereText: string;
@@ -378,6 +381,7 @@ export function ViralTrailerPanel(props: {
           const copy = resp.ok ? await resp.json() : null;
           if (copy && String(copy.docId || '') === docIdRef.current && (copy.socialCaption || copy.pinnedComment)) {
             if (!textsDirtyRef.current) setTexts(textsOf(copy));
+            if (copy.youtubeUrl && !props.youtubeUrl) props.onYoutubeUrl(String(copy.youtubeUrl));
             takeMark(markOf(copy));
             setOffline(true);
           }
@@ -1070,6 +1074,29 @@ export function ViralTrailerPanel(props: {
             <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-200 break-words whitespace-pre-line">
               {texts.pinnedComment ? props.pinned(texts.pinnedComment, trailerLang) : '—'}
             </p>
+          </div>
+          {/* Documentary YouTube link (shared with viral clips; copied for Stories link sticker) */}
+          <div className="space-y-1">
+            <span className="text-[11px] font-bold text-slate-300 block">
+              🔗 Enlace del documental en YouTube (para Stories):
+            </span>
+            <div className="flex items-center gap-2">
+              <input
+                type="url"
+                inputMode="url"
+                value={props.youtubeUrl}
+                onChange={(e) => props.onYoutubeUrl(e.target.value)}
+                placeholder="https://youtu.be/…"
+                className="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-base sm:text-xs text-sky-300"
+              />
+              <props.CopyButton
+                look="box"
+                label="📋 Copiar"
+                disabled={!props.youtubeUrl.trim()}
+                getText={() => props.youtubeUrl.trim()}
+              />
+            </div>
+            {offline && <p className="text-[10px] text-slate-500">Con la Mac apagada el enlace sirve para copiar, pero no se guarda.</p>}
           </div>
           {/* Call to tap the link: every network */}
           <div className="space-y-1">

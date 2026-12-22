@@ -9,29 +9,18 @@ import {
 } from '../utils/viralPublishNetworks';
 
 const NETWORK_ACTIVE_CLASSES: Record<ViralSocialNetwork, string> = {
-  youtube: 'bg-red-500/20 border-red-500/70 text-[#FF3B30]',
   facebook: 'bg-blue-500/20 border-blue-500/70 text-[#3B82F6]',
   instagram: 'bg-pink-500/20 border-pink-500/70 text-[#F472B6]',
   tiktok: 'bg-cyan-400/20 border-cyan-400/70 text-[#25F4EE]',
   rumble: 'bg-[#85C742]/20 border-[#85C742]/75 text-[#85C742]',
 };
 
-/** Compact recognizable brand SVG for each of the 5 supported social networks. */
+/** Compact recognizable brand SVG for each of the 4 supported social networks (Facebook, Instagram, TikTok, Rumble). */
 export const ViralSocialNetworkIcon: React.FC<{
   network: ViralSocialNetwork;
   className?: string;
 }> = ({ network, className = 'w-3.5 h-3.5' }) => {
   switch (network) {
-    case 'youtube':
-      return (
-        <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
-          <path
-            fillRule="evenodd"
-            clipRule="evenodd"
-            d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31.3 31.3 0 0 0 0 12a31.3 31.3 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31.3 31.3 0 0 0 24 12a31.3 31.3 0 0 0-.5-5.8ZM9.6 15.6V8.4l6.3 3.6-6.3 3.6Z"
-          />
-        </svg>
-      );
     case 'facebook':
       return (
         <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
@@ -125,7 +114,7 @@ export const ViralPublishedIconsSummary: React.FC<{
 };
 
 /**
- * Interactive 5-network toggle bar (YouTube, Facebook, Instagram, TikTok, Rumble)
+ * Interactive 4-network toggle bar (Facebook, Instagram, TikTok, Rumble)
  * for marking where a viral clip or trailer has been published.
  */
 export const ViralPublishedNetworkPicker: React.FC<{

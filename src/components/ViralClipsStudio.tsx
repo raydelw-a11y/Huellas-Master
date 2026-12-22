@@ -226,7 +226,7 @@ export interface ViralClipSuggestion {
   /** Marked by hand once the clip is posted; saved with the list, so it shows on the Mac and on the iPhone */
   published?: boolean;
   publishedAt?: string;
-  /** Social networks where this clip has been published (YouTube, Facebook, Instagram, TikTok, Rumble) */
+  /** Social networks where this clip has been published (Facebook, Instagram, TikTok, Rumble) */
   publishedNetworks?: ViralSocialNetwork[];
   transcriptExcerpt: string;
   words: WordTimestamp[];
@@ -1667,6 +1667,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     if (shownDocId && shownDocId !== selectedDocId) {
       setViralClips([]);
       setSelectedClipId('');
+      setDocYoutubeUrl(String((documentaries.find((d) => d.id === selectedDocId) as any)?.youtubeUrl || ''));
       setDocStyle(null);
       setDocStyleLocked(false);
       setDocClipSpeed(1);
@@ -1701,7 +1702,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             const copy = copyResp.ok ? await copyResp.json() : null;
             const copyClips = Array.isArray(copy?.clips) ? copy.clips : [];
             if (!cancelled && copyClips.length > 0 && !viralClipsDocIdRef.current) {
-              setDocYoutubeUrl(String(copy.youtubeUrl || ''));
+              const docFallbackYt = String((documentaries.find((d) => d.id === selectedDocId) as any)?.youtubeUrl || '');
+              setDocYoutubeUrl(String(copy.youtubeUrl || docFallbackYt));
               setDocStyle(normalizeViralStyle(copy.docStyle));
               setDocClipSpeed(normalizeViralClipSpeed(copy.clipSpeed));
               setViralClips(
@@ -1796,7 +1798,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             if (docSourceFromMacRef.current !== selectedDocId) void loadDocSourceRef.current(selectedDocId);
             setMacBackTick((t) => t + 1);
           }
-          setDocYoutubeUrl(String(data.youtubeUrl || ''));
+          const docFallbackYt = String((documentaries.find((d) => d.id === selectedDocId) as any)?.youtubeUrl || '');
+          setDocYoutubeUrl(String(data.youtubeUrl || docFallbackYt));
           setDocStyle(normalizeViralStyle(data.docStyle));
           setDocStyleLocked(Boolean(data.docStyleLocked));
           setDocClipSpeed(normalizeViralClipSpeed(data.clipSpeed));
@@ -4964,6 +4967,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   notify={setActionToast}
                   describe={(caption, hashtags, lang) => buildViralDescription(caption, hashtags, lang || 'es')}
                   pinned={(comment) => buildViralPinnedComment(comment)}
+                  youtubeUrl={docYoutubeUrl}
+                  onYoutubeUrl={setDocYoutubeUrl}
                   CopyButton={ViralCopyButton}
                   tapHereText={tapHereText}
                   tapHereTextEn={VIRAL_TAP_HERE_TEXTS_EN[tapHereIdx % VIRAL_TAP_HERE_TEXTS_EN.length] || VIRAL_TAP_HERE_TEXTS_EN[0]}
@@ -5606,6 +5611,29 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   <p className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-200 break-words whitespace-pre-line">
                     {buildViralPinnedComment(String(selectedClip.pinnedComment || '')) || '—'}
                   </p>
+                </div>
+
+                {/* Documentary YouTube link (used for Stories link sticker; shared between clips and trailers) */}
+                <div className="space-y-1">
+                  <span className="text-[11px] font-bold text-slate-300 block">
+                    🔗 Enlace del documental en YouTube (para Stories):
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="url"
+                      inputMode="url"
+                      value={docYoutubeUrl}
+                      onChange={(e) => setDocYoutubeUrl(e.target.value)}
+                      placeholder="https://youtu.be/…"
+                      className="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-base sm:text-xs text-sky-300"
+                    />
+                    <ViralCopyButton
+                      look="box"
+                      label="📋 Copiar"
+                      disabled={!docYoutubeUrl.trim()}
+                      getText={() => docYoutubeUrl.trim()}
+                    />
+                  </div>
                 </div>
 
                 <div className="space-y-1.5">

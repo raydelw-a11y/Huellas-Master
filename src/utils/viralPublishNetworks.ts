@@ -4,12 +4,11 @@
  * and backward-compatible legacy "published" handling always stay in sync.
  */
 
-export const VIRAL_SOCIAL_NETWORKS = ['youtube', 'facebook', 'instagram', 'tiktok', 'rumble'] as const;
+export const VIRAL_SOCIAL_NETWORKS = ['facebook', 'instagram', 'tiktok', 'rumble'] as const;
 
 export type ViralSocialNetwork = (typeof VIRAL_SOCIAL_NETWORKS)[number];
 
 export const VIRAL_SOCIAL_NETWORK_LABEL: Record<ViralSocialNetwork, string> = {
-  youtube: 'YouTube',
   facebook: 'Facebook',
   instagram: 'Instagram',
   tiktok: 'TikTok',
