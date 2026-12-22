@@ -259,6 +259,7 @@ import { GitHubPushScheduler } from './server/githubPushScheduler';
 import { anyStaleStage3Job, staleStage3Job } from './server/remoteStageExpiry';
 import { serverFullReads } from './server/fullReadCounter';
 import { memoryStatusMB } from './server/memoryStatus';
+import { DocLooker, docExists, docIdsOf, fillFolderHints, findDocIndexForFolder, gatherTtsOwnership, pipelineContextFromDocs } from './server/docLooks';
 import { makeTunnelAccessFilter } from './server/tunnelAccessPaths';
 import { compareAudioAtPoints } from './server/audioMatch';
 import {
@@ -920,6 +921,8 @@ app.get('/api/status', (req, res) => {
     docReads: serverFullReads.status(),
     // the server's memory right now, in MB: objects (heap) or buffers (external) — server/memoryStatus.ts
     memory: memoryStatusMB(),
+    // looks at the documentaries that had to be repeated on private copies (server/docLooks.ts): 0 is the normal value
+    docLooks: docLooker.status(),
   });
 });
 
@@ -1164,6 +1167,14 @@ function readDocumentaries(): any[] {
   serverFullReads.note(currentRequestCtx());
   return liveDocs.storeOn ? liveDocs.readClones() : legacyReadDocumentaries();
 }
+// For code that only LOOKS at the documentaries (server/docLooks.ts): in `on`, the store's own frozen documentaries —
+// the same ones, in the same order, that readDocumentaries() copies — with no copy; elsewhere, and whenever a look
+// fails on them, readDocumentaries() as before (counted in /api/status.docLooks).
+const docLooker = new DocLooker({
+  shared: () => (liveDocs.storeOn ? liveDocs.store?.peekAll() ?? null : null),
+  copies: () => readDocumentaries(),
+  warn: (m) => console.warn(m),
+});
 
 // Reads never write (the header clean-up below only changes the copy in memory; the next real write keeps it),
 // and a file that cannot be read gives the last good copy instead of an empty list (server/docsFile.ts).
@@ -16841,42 +16852,19 @@ app.get('/api/flow/list-folder-media', async (req, res) => {
 
     if (reqDocId && (!folderPath || !folderName || !docTitle)) {
       try {
-        const docs = readDocumentaries();
-        const matched = Array.isArray(docs) ? docs.find((d: any) => d?.id === reqDocId) : null;
-        if (matched) {
-          if (!folderPath && matched.downloadFolderPath) folderPath = String(matched.downloadFolderPath);
-          if (!folderName && matched.downloadFolderName) folderName = String(matched.downloadFolderName);
-          if (!docTitle && matched.title) docTitle = String(matched.title);
-          if (!folderPath && Array.isArray(matched.clips)) {
-            for (const mc of matched.clips) {
-              const candidateUrls = [
-                String(mc?.imagePreviewUrl || ''),
-                ...(Array.isArray(mc?.videoFrames) ? mc.videoFrames.map((u: any) => String(u || '')) : []),
-              ];
-              for (const rawMediaUrl of candidateUrls) {
-                const mFp = rawMediaUrl.match(/[?&]filePath=([^&]+)/i);
-                if (!mFp?.[1]) continue;
-                try {
-                  const decodedFp = decodeURIComponent(mFp[1]);
-                  const rootFromPreview = decodedFp.replace(
-                    /[\/\\](?:01_Guion|02_Imagenes|03_Miniaturas|04_Audio|05_Clips_Video|06_Exports)(?:[\/\\].*)?$/i,
-                    ''
-                  );
-                  if (
-                    rootFromPreview &&
-                    rootFromPreview !== decodedFp &&
-                    (rootFromPreview.includes('Mobile Documents')
-                      ? icloudDriveVerifiedReady
-                      : fs.existsSync(rootFromPreview) && fs.statSync(rootFromPreview).isDirectory())
-                  ) {
-                    folderPath = rootFromPreview;
-                    break;
-                  }
-                } catch {}
-              }
-              if (folderPath) break;
-            }
-          }
+        // (looked at without copying the documentaries: server/docLooks.ts; what is found is kept as it goes, as before)
+        const hints = { folderPath, folderName, docTitle };
+        try {
+          docLooker.look('list-folder-media:carpeta', (docs) =>
+            fillFolderHints(docs, reqDocId, hints, {
+              icloudReady: icloudDriveVerifiedReady,
+              isDirectory: (dir) => fs.existsSync(dir) && fs.statSync(dir).isDirectory(),
+            })
+          );
+        } finally {
+          folderPath = hints.folderPath;
+          folderName = hints.folderName;
+          docTitle = hints.docTitle;
         }
       } catch {}
     }
@@ -17450,19 +17438,15 @@ app.get('/api/flow/list-folder-media', async (req, res) => {
       const ttsOwnedByThisDoc = new Set<string>();
       let thisDocVideoNum = '';
       try {
-        for (const od of readDocumentaries() || []) {
-          if (od && od.id === reqDocId) {
-            thisDocVideoNum = extractVideoNumberFromText(`${od.title || ''} ${od.topic || ''}`);
-            for (const u of [od.masterAudioUrl, ...(Array.isArray(od.audioTracks) ? od.audioTracks.flatMap((t: any) => [t?.audioUrl, t?.filename]) : [])]) {
-              const own = getTtsFileBaseName(u) || (/\.(mp3|wav)$/i.test(String(u || '')) ? String(u).toLowerCase() : '');
-              if (own) ttsOwnedByThisDoc.add(own);
-            }
-          }
-          if (!od || od.id === reqDocId) continue;
-          for (const u of [od.masterAudioUrl, ...(Array.isArray(od.audioTracks) ? od.audioTracks.map((t: any) => t?.audioUrl) : [])]) {
-            const base = getTtsFileBaseName(u);
-            if (base) ttsClaimedByOtherDocs.add(base);
-          }
+        // (looked at without copying the documentaries: server/docLooks.ts; the two sets and the number are filled as
+        // it goes, as before)
+        const own = { claimedByOthers: ttsClaimedByOtherDocs, ownedByThis: ttsOwnedByThisDoc, thisDocVideoNum: '' };
+        try {
+          docLooker.look('list-folder-media:voces', (docs) =>
+            gatherTtsOwnership(docs, reqDocId, own, { ttsBaseName: getTtsFileBaseName, videoNumberOf: extractVideoNumberFromText })
+          );
+        } finally {
+          thisDocVideoNum = own.thisDocVideoNum;
         }
       } catch {}
       for (const f of ttsEntries) {
@@ -17988,44 +17972,8 @@ function findMatchingDocForPipeline(
   docId?: string,
   docTitle?: string
 ): number {
-  if (!Array.isArray(docs) || docs.length === 0) return -1;
-  if (docId) {
-    const byId = docs.findIndex((d) => d && d.id === docId);
-    if (byId !== -1) return byId;
-  }
-  const normalizedRoot = resolvedRoot ? path.resolve(resolvedRoot) : '';
-  const folderLeaf = resolvedRoot ? path.basename(resolvedRoot).trim().toLowerCase() : '';
-  if (normalizedRoot) {
-    const byResolved = docs.findIndex((d) => {
-      if (!d) return false;
-      const cand = resolveLocalDocumentaryFolder(
-        d.downloadFolderPath || '',
-        d.downloadFolderName || '',
-        `${d.title || ''} ${d.topic || ''}`.trim()
-      );
-      return Boolean(cand && path.resolve(cand) === normalizedRoot);
-    });
-    if (byResolved !== -1) return byResolved;
-  }
-  const combinedHint = `${docTitle || ''} ${folderLeaf}`.trim();
-  const numMatch = combinedHint.match(/\b(?:video|ep\.?|episodio|documental)\s*0*(\d+)\b/i);
-  if (numMatch) {
-    const numRx = new RegExp(`\\b(?:video|ep\\.?|episodio|documental)\\s*0*${numMatch[1]}\\b`, 'i');
-    const byNum = docs.findIndex(
-      (d) => d && (numRx.test(d.title || '') || numRx.test(d.downloadFolderName || ''))
-    );
-    if (byNum !== -1) return byNum;
-  }
-  if (folderLeaf) {
-    const byName = docs.findIndex(
-      (d) =>
-        d &&
-        ((d.downloadFolderName || '').trim().toLowerCase() === folderLeaf ||
-          (d.title || '').trim().toLowerCase() === folderLeaf)
-    );
-    if (byName !== -1) return byName;
-  }
-  return -1;
+  // (the search itself lives in server/docLooks.ts, where it is tested with frozen documentaries)
+  return findDocIndexForFolder(docs, resolvedRoot, docId, docTitle, resolveLocalDocumentaryFolder);
 }
 
 function resolveDocPipelineContext(
@@ -18034,43 +17982,11 @@ function resolveDocPipelineContext(
   docTitle?: string
 ): { doc: any | null; aspectRatio: string; clips: any[] } {
   try {
-    const docs = readDocumentaries();
-    const idx = findMatchingDocForPipeline(docs, resolvedRoot, docId, docTitle);
-    if (idx === -1) return { doc: null, aspectRatio: '16:9', clips: [] };
-    const doc = docs[idx];
-    const isVertical =
-      doc?.productionType === 'REEL_9X16' || doc?.promptConfig?.SUB_OPCION_REELS === '9X16';
-    const aspectRatio = isVertical ? '9:16' : '16:9';
-    const clip1Sec = Math.max(2, Math.min(30, parseInt(String(doc?.promptConfig?.DURACION_CLIP_1 || '6'), 10) || 6));
-    const stdSec = Math.max(
-      2,
-      Math.min(
-        30,
-        parseInt(
-          String(doc?.promptConfig?.DURACION_CLIPS_SEGUNDOS || doc?.promptConfig?.DURACION_CLIPS || '8'),
-          10
-        ) || 8
-      )
+    // Looked at without copying the documentaries (server/docLooks.ts). `clips` are new objects of the caller's own;
+    // `doc` is the store's own frozen documentary: its callers only read it (title, id, which rows use an archive image).
+    return docLooker.look('contexto-de-carpeta', (docs) =>
+      pipelineContextFromDocs(docs, findMatchingDocForPipeline(docs as any[], resolvedRoot, docId, docTitle))
     );
-    const clips = Array.isArray(doc?.clips)
-      ? doc.clips.map((c: any) => ({
-          clipNumber: c.clipNumber,
-          imagePrompt: c.imagePrompt,
-          videoPrompt: c.videoPrompt,
-          narrationSegment: c.narrationSegment,
-          isStaticBroll: Boolean(c.isStaticBroll),
-          brollCameraMotion: c.brollCameraMotion || 'zoom_in',
-          durationSeconds: Number(c.clipNumber) === 1 ? clip1Sec : stdSec,
-          videoSavedFileName: c.videoSavedFileName,
-          videoSavedAt: c.videoSavedAt,
-          discardedVideoFileName: c.discardedVideoFileName,
-          videoDiscardedAt: c.videoDiscardedAt,
-          videoDiscardOverriddenAt: c.videoDiscardOverriddenAt,
-          videoAuditStatus: c.videoAuditStatus,
-          auditStatus: c.auditStatus,
-        }))
-      : [];
-    return { doc, aspectRatio, clips };
   } catch {
     return { doc: null, aspectRatio: '16:9', clips: [] };
   }
@@ -29451,8 +29367,8 @@ app.get('/api/viral-clips/published-summary', (_req, res) => {
   // A published trailer (either of the two) moves its documentary up the list as a clip does (it is not counted
   // among the clips)
   try {
-    for (const d of readDocumentaries() || []) {
-      const id = String(d?.id || '');
+    // (looked at without copying the documentaries: server/docLooks.ts)
+    for (const id of docLooker.look('viral-published-summary', (docs) => docIdsOf(docs))) {
       if (!id) continue;
       const marks = VIRAL_TRAILER_SLOTS.map((slot) => {
         const mark = viralTrailerPublished(viralTrailerId(id, slot));
@@ -40044,8 +39960,8 @@ app.get('/api/hook-block', (req, res) => {
   try {
     const docId = String(req.query.docId || '');
     if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
-    const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
-    if (!doc) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
+    // (looked at without copying the documentaries: server/docLooks.ts)
+    if (!docLooker.look('hook-block', (docs) => docExists(docs, docId))) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
     const hook = readHookBlock(docId);
     const draft = readJsonSafe(hookBlockDraftFile(docId)) || null;
     const concept = readJsonSafe(hookBlockConceptFile(docId)) || null;
