@@ -1,6 +1,6 @@
 {
   "docId": "doc-1793066748998-7if4",
-  "savedAt": 1796938850953,
+  "savedAt": 1797921315974,
   "selectedClipId": "vc-1795362366209-0",
   "selectedClipAt": 1796453574044,
   "youtubeUrl": "https://youtu.be/ZJVaGxrCmlU",
@@ -52,7 +52,7 @@
       "pinnedComment": "🍷 Would you trade a royal feast every day for a few extra years of life?",
       "published": true,
       "publishedAt": "2026-11-22T17:00:00.000Z",
-      "publishedChangedAt": 1795568087554,
+      "publishedChangedAt": 1797921315450,
       "wordsSource": "real",
       "textsByLang": {
         "es": {
@@ -70,7 +70,12 @@
           "pinnedComment": "🍷 Would you trade a royal feast every day for a few extra years of life?"
         }
       },
-      "lang": "en"
+      "lang": "en",
+      "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ]
     },
     {
       "id": "vc-1795362366209-1",
@@ -101,7 +106,7 @@
       "pinnedComment": "🦚 Sin tenedores y con pavos reales que escupían fuego: ¿te habrías sentado a esa mesa?",
       "published": true,
       "publishedAt": "2026-11-23T17:00:00.000Z",
-      "publishedChangedAt": 1795568081303,
+      "publishedChangedAt": 1797921315450,
       "wordsSource": "real",
       "textsByLang": {
         "es": {
@@ -118,7 +123,12 @@
           "hashtags": "#MedievalCuisine #RoyalBanquets #FunFacts #LouvreCastle #HistoricFood",
           "pinnedComment": "🦚 No forks and fire-breathing peacocks: would you have sat at that table?"
         }
-      }
+      },
+      "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ]
     },
     {
       "id": "vc-1795362366209-2",
@@ -149,7 +159,7 @@
       "pinnedComment": "⏳ ¿Sabías que en el París de 1200 una muralla podía duplicar tu esperanza de vida? Cuéntanos qué te sorprendió más.",
       "published": true,
       "publishedAt": "2026-11-25T00:23:23.862Z",
-      "publishedChangedAt": 1795566203862,
+      "publishedChangedAt": 1797921315450,
       "wordsSource": "real",
       "textsByLang": {
         "es": {
@@ -166,7 +176,12 @@
           "hashtags": "#MedievalLife #ParisHistory #GeneralKnowledge #FrenchNobility #OldWorld",
           "pinnedComment": "⏳ Did you know a single wall in 1200 Paris could double your life expectancy? What surprised you most?"
         }
-      }
+      },
+      "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ]
     },
     {
       "id": "vc-1795362366209-3",
@@ -198,7 +213,7 @@
       "coverSec": 14.87,
       "published": true,
       "publishedAt": "2026-11-25T17:00:00.000Z",
-      "publishedChangedAt": 1795675142380,
+      "publishedChangedAt": 1797921315450,
       "wordsSource": "real",
       "textsByLang": {
         "es": {
@@ -215,7 +230,12 @@
           "hashtags": "#HistoryMyths #MiddleAges #MedievalHygiene #RoyalLuxury #FunFacts",
           "pinnedComment": "🛁 Did you think no one bathed in the Middle Ages? Did this change your mind?"
         }
-      }
+      },
+      "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ]
     },
     {
       "id": "vc-1795362366209-4",
@@ -246,7 +266,7 @@
       "pinnedComment": "🧪 Colmillos de narval contra el veneno: ¿crees que funcionaba o era pura superstición?",
       "published": true,
       "publishedAt": "2026-11-27T13:51:27.319Z",
-      "publishedChangedAt": 1795787487319,
+      "publishedChangedAt": 1797921315450,
       "wordsSource": "real",
       "textsByLang": {
         "es": {
@@ -263,7 +283,12 @@
           "hashtags": "#RoyalPoison #MiddleAges #MedievalKings #LouvreCastle #FunFacts",
           "pinnedComment": "🧪 Narwhal tusks against poison: real protection or pure superstition?"
         }
-      }
+      },
+      "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ]
     },
     {
       "id": "vc-1795362366209-5",
@@ -294,7 +319,7 @@
       "pinnedComment": "🌿 Suelos de menta y lavanda frente a calles de barro: ¿en qué lado de la muralla habrías vivido?",
       "published": true,
       "publishedAt": "2026-11-27T17:00:00.000Z",
-      "publishedChangedAt": 1795899594880,
+      "publishedChangedAt": 1797921315450,
       "wordsSource": "real",
       "textsByLang": {
         "es": {
@@ -311,7 +336,12 @@
           "hashtags": "#MedievalCastles #MiddleAges #FrenchHistory #LouvreFortress #HistoricFacts",
           "pinnedComment": "🌿 Mint-scented floors or muddy streets: which side of the wall would you have lived on?"
         }
-      }
+      },
+      "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ]
     },
     {
       "id": "vc-1795905165347-0",
@@ -339,7 +369,7 @@
       "origin": "gemini",
       "published": true,
       "publishedAt": "2026-11-29T02:41:00.731Z",
-      "publishedChangedAt": 1795920060731,
+      "publishedChangedAt": 1797921315450,
       "wordsSource": "real",
       "textsByLang": {
         "es": {
@@ -357,6 +387,11 @@
           "pinnedComment": "💎 Did you know that in 1200 a blue pigment cost more per gram than pure gold?"
         }
       },
+      "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ],
       "downloaded": true
     },
     {
@@ -397,7 +432,7 @@
       "coverSec": 8.26,
       "published": true,
       "publishedAt": "2026-11-29T21:35:53.394Z",
-      "publishedChangedAt": 1795988153394,
+      "publishedChangedAt": 1797921315450,
       "textsByLang": {
         "es": {
           "title": "Louvre, año 1200: el palacio medieval sin frío ni humedad",
@@ -414,6 +449,11 @@
           "pinnedComment": "🔥 Did you think every medieval castle was dark and freezing, or did you know how royal palaces stayed warm?"
         }
       },
+      "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ],
       "downloaded": true
     },
     {
@@ -454,7 +494,7 @@
       "coverSec": 15.24,
       "published": true,
       "publishedAt": "2026-11-30T20:42:08.565Z",
-      "publishedChangedAt": 1796071328568,
+      "publishedChangedAt": 1797921315450,
       "textsByLang": {
         "es": {
           "title": "La Gran Torre del Louvre en 1200: tesoro real y medicina de oro",
@@ -471,6 +511,11 @@
           "pinnedComment": "🗝️ If you could visit the medieval foundations under the Louvre Museum today, what would you want to see up close?"
         }
       },
+      "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ],
       "downloaded": true
     }
   ]
