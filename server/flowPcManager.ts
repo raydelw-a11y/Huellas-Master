@@ -8,6 +8,13 @@ import os from 'os';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { execFile, spawn, ChildProcess } from 'child_process';
+import {
+  CLOUDFLARED_DEFAULT_METRICS_ADDRS,
+  mayGiveUpUnresolvedTunnel,
+  parseCloudflaredMetricsAddr,
+  readyConnectionsOf,
+  unresolvedTunnelPatienceMs,
+} from './flowPcTunnelPatience';
 
 export interface FlowPcManagerDeps {
   dataDir: string;
@@ -595,6 +602,14 @@ export function createFlowPcManager(deps: FlowPcManagerDeps, serverPort: number)
   let activeTunnelUrl = '';
   // When the current tunnel URL appeared: a brand-new trycloudflare hostname takes a while to exist in DNS
   let activeTunnelSinceMs = 0;
+  // 12/22/2026 (server/flowPcTunnelPatience.ts): has the current tunnel's name ever existed in public DNS, how many
+  // tunnels in a row were given up without that, where cloudflared answers about itself, and the tunnel whose
+  // address waits to be published until its name exists
+  let activeTunnelResolved = false;
+  let unresolvedTunnelStreak = 0;
+  let cloudflaredMetricsAddr = '';
+  let heldEnvelopeUrl = '';
+  let patienceLoggedForUrl = '';
   let lastEncryptedEnvelopeJson = '';
   let studioBridgeKeyCache: Buffer | null = null;
 
@@ -865,6 +880,8 @@ export function createFlowPcManager(deps: FlowPcManagerDeps, serverPort: number)
 
   async function publishEncryptedTunnelEnvelope(pushToGitHub = true) {
     if (!activeTunnelUrl) return;
+    // an address whose name does not exist yet is of no use to the iPhone: it is published when it resolves
+    if (heldEnvelopeUrl && heldEnvelopeUrl === activeTunnelUrl) return;
     const lanUrl = detectLanUrl(serverPort);
     const updatedAt = Math.max(
       Date.now(),
@@ -924,6 +941,8 @@ export function createFlowPcManager(deps: FlowPcManagerDeps, serverPort: number)
       cloudflaredRestartTimer = null;
     }
     if (forceRestart && cloudflaredProc) {
+      // a tunnel given up before its name ever existed makes the next one wait longer
+      if (activeTunnelUrl && !activeTunnelResolved) unresolvedTunnelStreak++;
       try {
         cloudflaredProc.kill('SIGTERM');
       } catch {}
@@ -931,6 +950,7 @@ export function createFlowPcManager(deps: FlowPcManagerDeps, serverPort: number)
       activeTunnelUrl = '';
     }
     if (cloudflaredProc) return;
+    cloudflaredMetricsAddr = '';
 
     const cfBin = resolveCloudflaredBin();
     try {
@@ -944,13 +964,22 @@ export function createFlowPcManager(deps: FlowPcManagerDeps, serverPort: number)
       cloudflaredProc = proc;
       const handleChunk = (chunk: Buffer) => {
         const text = chunk.toString('utf8');
+        if (cloudflaredProc === proc && !cloudflaredMetricsAddr) cloudflaredMetricsAddr = parseCloudflaredMetricsAddr(text);
         // "api.trycloudflare.com" only appears in cloudflared's error lines: it is never a tunnel address
         const m = text.match(/https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com/i);
         if (m && m[0] && m[0] !== activeTunnelUrl) {
           activeTunnelUrl = m[0];
           activeTunnelSinceMs = Date.now();
+          activeTunnelResolved = false;
           console.log(`[FlowPC] 5G Cloudflare Tunnel ready (encrypted sync): ${activeTunnelUrl}`);
-          publishEncryptedTunnelEnvelope(true).catch(() => {});
+          if (unresolvedTunnelStreak > 0) {
+            // the tunnel(s) before this one never got a name: this address is published once its name exists
+            heldEnvelopeUrl = activeTunnelUrl;
+            console.log('[FlowPC] La dirección nueva se publicará cuando su nombre exista en el DNS (el túnel anterior no llegó a tenerlo).');
+          } else {
+            heldEnvelopeUrl = '';
+            publishEncryptedTunnelEnvelope(true).catch(() => {});
+          }
         }
       };
       proc.stdout?.on('data', handleChunk);
@@ -977,10 +1006,57 @@ export function createFlowPcManager(deps: FlowPcManagerDeps, serverPort: number)
     }
   }
 
+  /** The current tunnel's name exists (public DNS found it, or a request through it came back): its address may go out. */
+  function noteTunnelResolved(url: string) {
+    // the check that found it may have started on a tunnel that was replaced meanwhile
+    if (!url || url !== activeTunnelUrl) return;
+    if (!activeTunnelResolved && unresolvedTunnelStreak > 0) {
+      console.log(`[FlowPC] El nombre del túnel ya existe en el DNS (tras ${unresolvedTunnelStreak} túnel(es) que no llegaron a tenerlo).`);
+    }
+    activeTunnelResolved = true;
+    unresolvedTunnelStreak = 0;
+    if (heldEnvelopeUrl && heldEnvelopeUrl === activeTunnelUrl) {
+      heldEnvelopeUrl = '';
+      publishEncryptedTunnelEnvelope(true).catch(() => {});
+    }
+  }
+
+  /** Is cloudflared connected to Cloudflare? Its own /ready, on this Mac only; null when it cannot be told. */
+  async function cloudflaredConnected(): Promise<boolean | null> {
+    const addrs = cloudflaredMetricsAddr ? [cloudflaredMetricsAddr] : CLOUDFLARED_DEFAULT_METRICS_ADDRS;
+    for (const addr of addrs) {
+      try {
+        const r = await fetch(`http://${addr}/ready`, { signal: AbortSignal.timeout(2000) });
+        const ready = readyConnectionsOf(await r.json().catch(() => null));
+        if (ready !== null) return ready;
+      } catch {}
+    }
+    return null;
+  }
+
+  /** May the current tunnel, whose name public DNS does not find, be given up for a new one now? */
+  async function mayGiveUpOnTunnelName(): Promise<boolean> {
+    const connected = activeTunnelResolved ? null : await cloudflaredConnected();
+    const ok = mayGiveUpUnresolvedTunnel({
+      everResolved: activeTunnelResolved,
+      connected,
+      ageMs: Date.now() - activeTunnelSinceMs,
+      streak: unresolvedTunnelStreak,
+    });
+    if (!ok && patienceLoggedForUrl !== activeTunnelUrl) {
+      patienceLoggedForUrl = activeTunnelUrl;
+      console.warn(
+        `[FlowPC] El nombre del túnel aún no existe en el DNS y cloudflared está conectado: es Cloudflare, no el túnel. Se espera hasta ${Math.round(unresolvedTunnelPatienceMs(unresolvedTunnelStreak) / 60000)} min antes de pedir otro.`
+      );
+    }
+    return ok;
+  }
+
   async function checkActiveTunnelHealthy(): Promise<{ healthy: boolean; dnsFailed: boolean }> {
     if (!activeTunnelUrl) {
       return { healthy: false, dnsFailed: true };
     }
+    const urlAtCheck = activeTunnelUrl;
     // DNS check against public resolvers, not the Mac's own: asking the ISP resolver right after the tunnel is
     // created caches "does not exist" for minutes, every 45 s check then saw NXDOMAIN and recreated the tunnel
     // in an endless loop (the iPhone kept pointing at a dead URL). A new tunnel gets a grace period.
@@ -999,6 +1075,7 @@ export function createFlowPcManager(deps: FlowPcManagerDeps, serverPort: number)
       resolver.setServers(['1.1.1.1', '8.8.8.8']);
       const addrs = await resolver.resolve4(host);
       resolvedPublicly = Array.isArray(addrs) && addrs.length > 0;
+      if (resolvedPublicly) noteTunnelResolved(urlAtCheck);
     } catch (e: any) {
       const code = String(e?.code || '');
       // Only a real "this name does not exist" counts; timeouts / network errors are not a lost tunnel
@@ -1015,6 +1092,7 @@ export function createFlowPcManager(deps: FlowPcManagerDeps, serverPort: number)
       });
       if (!res.ok) return { healthy: false, dnsFailed: false };
       const data: any = await res.json().catch(() => null);
+      if (data?.ok) noteTunnelResolved(urlAtCheck);
       return { healthy: Boolean(data?.ok), dnsFailed: false };
     } catch (e: any) {
       // The ping goes through the Mac's own DNS, which may still hold a cached "does not exist" for this new
@@ -1113,6 +1191,7 @@ export function createFlowPcManager(deps: FlowPcManagerDeps, serverPort: number)
     await new Promise((r) => setTimeout(r, 4000));
     const again = await checkActiveTunnelHealthy();
     if (again.healthy) return false;
+    if (again.dnsFailed && !(await mayGiveUpOnTunnelName())) return false;
     if (!(await mayRecreateTunnel('El túnel no respondió'))) return false;
     if (!(await macHasInternet())) {
       console.warn('[FlowPC] La Mac no tiene internet ahora mismo: no se recrea el túnel (cambiaría la dirección del iPhone).');
@@ -1775,6 +1854,8 @@ export function createFlowPcManager(deps: FlowPcManagerDeps, serverPort: number)
             consecutiveDnsFailures++;
             // Two public-DNS misses in a row (about 90 s apart) before giving up on the tunnel
             if (consecutiveDnsFailures >= 2) {
+              // a name that never appeared while cloudflared is connected: wait, longer each time
+              if (!(await mayGiveUpOnTunnelName())) return;
               consecutiveDnsFailures = 0;
               if (!(await mayRecreateTunnel('El DNS público no encuentra el túnel'))) return;
               if (!(await macHasInternet())) return;
