@@ -2964,8 +2964,15 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       } catch {}
       try {
         if (!officialLogoDataUrl) {
-          const gr = await fetch(viralApi('/api/assets/official-logo'));
-          const g = gr.ok ? await gr.json() : null;
+          let g: any = null;
+          try {
+            const vr = await fetch(viralApi('/api/viral-clips/logo'));
+            g = vr.ok ? await vr.json() : null;
+          } catch {}
+          if (!g?.logoDataUrl) {
+            const gr = await fetch(viralApi('/api/assets/official-logo'));
+            g = gr.ok ? await gr.json() : null;
+          }
           if (!cancelled && g?.logoDataUrl) setOfficialLogoDataUrl(String(g.logoDataUrl));
         }
       } catch {}

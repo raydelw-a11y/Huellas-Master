@@ -14612,6 +14612,50 @@ function resolveOfficialLogoPayloadServer(): { logoDataUrl: string; updatedAt: s
   return { logoDataUrl: '', updatedAt: '' };
 }
 
+const VIRAL_PLANET_LOGO_ICLOUD_PNG = path.join(
+  process.env.HOME || '',
+  'Library/Mobile Documents/com~apple~CloudDocs/0YouTube/Huellas de la Humanidad/Logos/Logo_Planeta_Transparente_800x800.png'
+);
+const VIRAL_PLANET_LOGO_ASSETS_FILE = path.join(process.cwd(), 'data', 'assets', 'viral-planet-logo.json');
+let viralPlanetLogoMemCache: { mtimeMs: number; logoDataUrl: string; updatedAt: string } | null = null;
+
+/**
+ * Official planet-only logo (no text) for Viral Clips & Trailers overlays, watermarks, and covers.
+ * Keeps 16:9 YouTube documentary branding (`resolveOfficialLogoPayloadServer`) completely separate.
+ */
+function resolveViralPlanetLogoPayloadServer(): { logoDataUrl: string; updatedAt: string } {
+  try {
+    if (fs.existsSync(VIRAL_PLANET_LOGO_ICLOUD_PNG)) {
+      const st = fs.statSync(VIRAL_PLANET_LOGO_ICLOUD_PNG);
+      if (st.size > 100 && (typeof st.blocks !== 'number' || st.blocks > 0)) {
+        if (viralPlanetLogoMemCache && viralPlanetLogoMemCache.mtimeMs === st.mtimeMs) {
+          return { logoDataUrl: viralPlanetLogoMemCache.logoDataUrl, updatedAt: viralPlanetLogoMemCache.updatedAt };
+        }
+        const buf = fs.readFileSync(VIRAL_PLANET_LOGO_ICLOUD_PNG);
+        if (buf.length > 100) {
+          const logoDataUrl = `data:image/png;base64,${buf.toString('base64')}`;
+          const updatedAt = new Date(st.mtimeMs).toISOString();
+          viralPlanetLogoMemCache = { mtimeMs: st.mtimeMs, logoDataUrl, updatedAt };
+          try {
+            fs.mkdirSync(path.dirname(VIRAL_PLANET_LOGO_ASSETS_FILE), { recursive: true });
+            writeFileAtomicUtf8(VIRAL_PLANET_LOGO_ASSETS_FILE, JSON.stringify({ logoDataUrl, updatedAt }, null, 2));
+          } catch {}
+          return { logoDataUrl, updatedAt };
+        }
+      }
+    }
+  } catch {}
+  try {
+    if (fs.existsSync(VIRAL_PLANET_LOGO_ASSETS_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(VIRAL_PLANET_LOGO_ASSETS_FILE, 'utf8'));
+      if (parsed?.logoDataUrl && String(parsed.logoDataUrl).startsWith('data:image/')) {
+        return { logoDataUrl: String(parsed.logoDataUrl), updatedAt: String(parsed.updatedAt || '') };
+      }
+    }
+  } catch {}
+  return resolveOfficialLogoPayloadServer();
+}
+
 app.get('/api/assets/official-logo', (_req, res) => {
   const resolved = resolveOfficialLogoPayloadServer();
   res.json({ ok: true, logoDataUrl: resolved.logoDataUrl, updatedAt: resolved.updatedAt });
@@ -29801,9 +29845,9 @@ function getViral916Look(docId?: string) {
   const logoYPct = logoPosY + (4 / stageH) * 100;
   // Bottom of the logo (height = width × the official logo's own proportion, frame 9:16) so the on-screen
   // title starts below it instead of sliding under the logo
-  let logoAspectHW = 1.23;
+  let logoAspectHW = 1.0;
   try {
-    const dataUrl = resolveOfficialLogoPayloadServer().logoDataUrl || '';
+    const dataUrl = resolveViralPlanetLogoPayloadServer().logoDataUrl || '';
     const buf = Buffer.from(dataUrl.replace(/^data:[^;]+;base64,/, '').slice(0, 64), 'base64');
     if (buf.length >= 24 && buf.toString('ascii', 1, 4) === 'PNG') {
       const w = buf.readUInt32BE(16);
@@ -29831,6 +29875,11 @@ function getViral916Look(docId?: string) {
 
 app.get('/api/viral-clips/look-916', (req, res) => {
   res.json({ ok: true, ...getViral916Look(String(req.query.docId || '')) });
+});
+
+app.get('/api/viral-clips/logo', (_req, res) => {
+  const resolved = resolveViralPlanetLogoPayloadServer();
+  res.json({ ok: true, logoDataUrl: resolved.logoDataUrl, updatedAt: resolved.updatedAt });
 });
 
 // Gemini Web's answer to a Viral Clips order. The page stores it here as soon as it arrives (whatever screen
@@ -32557,7 +32606,7 @@ async function renderViralClipMp4Internal(params: {
   let logoOverlaySuffix = '';
   let logoPngPath = '';
   try {
-    const logoDataUrl = sourceIsViralMaster ? '' : resolveOfficialLogoPayloadServer().logoDataUrl || '';
+    const logoDataUrl = sourceIsViralMaster ? '' : resolveViralPlanetLogoPayloadServer().logoDataUrl || '';
     if (/^data:image\//.test(logoDataUrl)) {
       const rawLogo = path.join(os.tmpdir(), `viral_logo_raw_${stamp}.png`);
       fs.writeFileSync(rawLogo, Buffer.from(logoDataUrl.replace(/^data:[^;]+;base64,/, ''), 'base64'));
@@ -37644,7 +37693,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   }
   let logo: { file: string; xPct: number; yPct: number; wPct: number; opacity: number } | null = null;
   try {
-    const dataUrl = resolveOfficialLogoPayloadServer().logoDataUrl || '';
+    const dataUrl = resolveViralPlanetLogoPayloadServer().logoDataUrl || '';
     const m = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/);
     if (m) {
       const logoFile = path.join(workDir, `logo.${m[1] === 'jpeg' ? 'jpg' : m[1]}`);
@@ -38331,7 +38380,16 @@ async function applyViralTrailerCover(
         v = `c${i}`;
         i++;
       };
-      if (art.logo) lay(art.logo.file, art.logo.x, art.logo.y, `scale=${art.logo.w * k}:-1:flags=lanczos,format=rgba,colorchannelmixer=aa=${Number(art.logo.opacity).toFixed(2)},`);
+      if (art.logo) {
+        try {
+          const planetUrl = resolveViralPlanetLogoPayloadServer().logoDataUrl || '';
+          const pm = planetUrl.match(/^data:image\/png;base64,(.+)$/);
+          if (pm && art.logo.file && /\.png$/i.test(String(art.logo.file))) {
+            fs.writeFileSync(path.join(coverDir, String(art.logo.file)), Buffer.from(pm[1], 'base64'));
+          }
+        } catch {}
+        lay(art.logo.file, art.logo.x, art.logo.y, `scale=${art.logo.w * k}:-1:flags=lanczos,format=rgba,colorchannelmixer=aa=${Number(art.logo.opacity).toFixed(2)},`);
+      }
       if (art.title) lay(art.title.file, art.title.x, titleY, k === 1 ? '' : `scale=iw*${k}:ih*${k}:flags=lanczos,`);
       if (art.badge) lay(art.badge.file, art.badge.x, art.badge.y, `scale=${Math.max(24, art.badge.w) * k}:-1:flags=lanczos,`);
       await run(
