@@ -267,8 +267,25 @@ function huellasFindWorkTargetDisplay(displays) {
   );
 }
 
-// Where a new work window goes: ALWAYS on S2-L (left-most external display) when present — never spilling onto S2-R.
-// If Huellas Master is also on S2-L taking one half, Gemini takes the free half of S2-L side-by-side without overlap.
+// Right half of S2-L (leaving the left half free for Google Flow)
+function huellasWorkTargetRect(display) {
+  const a = display && display.workArea;
+  if (!a) return null;
+  const halfW = Math.floor(a.width / 2);
+  return { left: a.left + (a.width - halfW), top: a.top, width: halfW, height: a.height };
+}
+
+function huellasIsInWorkRightHalf(rect, display) {
+  const rightHalf = huellasWorkTargetRect(display);
+  if (!rect || !rightHalf) return false;
+  return (
+    huellasRectCenterIn(rect, rightHalf) &&
+    Number(rect.left) >= rightHalf.left - 24 &&
+    Number(rect.width) <= rightHalf.width + 48
+  );
+}
+
+// Where a new work window goes: ALWAYS on the right half of S2-L (leaving the left half for Flow), never on S2-R.
 async function huellasWorkWindowBounds() {
   const displays = await huellasGetDisplaysInfo();
   huellasLastScreens = displays.map((d) => `${d.name || '?'}${d.isInternal ? '(int)' : ''}@${d.workArea ? d.workArea.left : '?'}`).join(' ');
@@ -281,23 +298,17 @@ async function huellasWorkWindowBounds() {
   const targetDisplay = huellasFindWorkTargetDisplay(displays);
 
   if (targetDisplay) {
-    const a = targetDisplay.workArea;
-    const appOnTarget = Boolean(appRect && huellasRectCenterIn(appRect, a));
-    if (last && huellasRectCenterIn(last, a) && (!appOnTarget || !huellasRectsOverlapSubstantial(last, appRect))) {
-      return { left: last.left, top: last.top, width: last.width, height: last.height, place: 'last' };
+    const rightHalf = huellasWorkTargetRect(targetDisplay);
+    if (last && huellasIsInWorkRightHalf(last, targetDisplay)) {
+      return { left: last.left, top: last.top, width: last.width, height: last.height, place: 'last-right-half' };
     }
-    if (appOnTarget && appRect) {
-      const leftGap = Math.round(appRect.left - a.left);
-      const rightEdge = appRect.left + appRect.width;
-      const rightGap = Math.round(a.left + a.width - rightEdge);
-      if (leftGap >= 600 && leftGap >= rightGap) {
-        return { left: a.left, top: a.top, width: Math.min(a.width, leftGap), height: a.height, place: 'work-screen-left-half' };
-      }
-      if (rightGap >= 600) {
-        return { left: Math.round(rightEdge), top: a.top, width: Math.min(a.width, rightGap), height: a.height, place: 'work-screen-right-half' };
-      }
-    }
-    return { left: a.left, top: a.top, width: a.width, height: a.height, place: 'work-screen' };
+    return {
+      left: rightHalf.left,
+      top: rightHalf.top,
+      width: rightHalf.width,
+      height: rightHalf.height,
+      place: 'work-screen-right-half',
+    };
   }
 
   const lastFree = Boolean(last) && !(appRect && huellasRectsOverlapSubstantial(last, appRect));
@@ -317,7 +328,7 @@ async function huellasWorkWindowBounds() {
   return { place: 'default' };
 }
 
-// If an open work window is stranded on another display (e.g. S2-R) while S2-L exists, move it back to S2-L silently.
+// If an open work window is outside the right half of S2-L (e.g. covering Flow on the left half or on S2-R), move it silently.
 async function huellasEnsureWorkWindowOnTargetDisplay(w) {
   if (!w || w.state === 'minimized') return w;
   try {
@@ -325,7 +336,7 @@ async function huellasEnsureWorkWindowOnTargetDisplay(w) {
     const targetDisplay = huellasFindWorkTargetDisplay(displays);
     if (!targetDisplay) return w;
     const curRect = { left: w.left, top: w.top, width: w.width, height: w.height };
-    if (huellasRectCenterIn(curRect, targetDisplay.workArea)) return w;
+    if (huellasIsInWorkRightHalf(curRect, targetDisplay)) return w;
     const b = await huellasWorkWindowBounds();
     if (typeof b.left !== 'number' || typeof b.width !== 'number') return w;
     const updated = await huellasPrevWindowsUpdate(w.id, {
@@ -484,7 +495,7 @@ async function huellasRememberWorkWindow() {
     const b = { left: w.left, top: w.top, width: w.width, height: w.height };
     const displays = await huellasGetDisplaysInfo();
     const targetDisplay = huellasFindWorkTargetDisplay(displays);
-    const onTargetOrNoTarget = !targetDisplay || huellasRectCenterIn(b, targetDisplay.workArea);
+    const onTargetOrNoTarget = !targetDisplay || huellasIsInWorkRightHalf(b, targetDisplay);
     const old = huellasWorkWindow.bounds || {};
     if (onTargetOrNoTarget && (b.left !== old.left || b.top !== old.top || b.width !== old.width || b.height !== old.height)) {
       huellasWorkWindow = { id: w.id, bounds: b };
