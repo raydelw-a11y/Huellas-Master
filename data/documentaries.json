@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T14:49:35.458Z",
+    "updatedAt": "2026-12-22T14:51:21.357Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -4931,12 +4931,15 @@
         "videoPrompt": "Clip 75: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, high angle, following shot from behind as 6 colonial raiders in dark wool coats and tricorn hats advance briskly across pale coastal dunes toward white canvas salvage tents and stacked chests under crisp winter skies, zero violence. Rigid dune lines, fixed count of 6 men, steady bright daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft crunch of dry sand, brisk winter sea breeze, faint canvas snap. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_75_generate_a_video_in_16_9",
         "narrationSegment": "Wills, and Charles Vane—struck Spain's salvage camp at Palmar de Ays in late December 1715. That",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "75_Clip_Flow_1080p_December_1715_sandy_coastal_4K.mp4",
+        "videoSavedAt": 1797951081357,
+        "videoDiscardOverriddenAt": 1797951081357
       },
       {
         "id": "clip-76-1797829971189-76",
@@ -11024,7 +11027,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797930815146
+    "rev": 1797930815147
   },
   {
     "id": "doc-1795222673241-r5vg",
