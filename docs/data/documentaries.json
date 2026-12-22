@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T16:56:58.716Z",
+    "updatedAt": "2026-12-22T16:58:35.763Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5506,12 +5506,15 @@
         "videoPrompt": "Clip 100: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a wide establishing shot, low angle, crane up above the wooden bowsprit of a cramped 12-ton sloop carving clean white wake across turquoise swells, then a hard cut to a second shot, a close-up, eye-level, slow dolly-in inside a sunlit 1717 London paneled council chamber where the lace-cuffed hand of a 57-year-old monarch in gold-trimmed brocade rests calmly beside a rolled cream royal proclamation bearing a thick pendant crimson wax seal on dark velvet. Rigid geometry, fixed count of 1 hand in second shot, steady light, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of rushing bow wake, quiet velvet chamber tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_100_generate_a_video_in_16_9",
         "narrationSegment": "to Rackham's 1720 sloop. [pausa: 1.5s] On September 5, 1717, King George I answered",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "100_Clip_Flow_1080p_weathered_wooden_bowsprit_modest_4K.mp4",
+        "videoSavedAt": 1797958715762,
+        "videoDiscardOverriddenAt": 1797958715762
       },
       {
         "id": "clip-101-1797829971191-101",
@@ -11170,7 +11173,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797955685520
+    "rev": 1797955685521
   },
   {
     "id": "doc-1795222673241-r5vg",
