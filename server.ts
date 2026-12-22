@@ -11,6 +11,7 @@ import { execFile, spawn, runAtFullPriority, execFileBuffer, execFileText, unhid
 import { ffprobeVideoFieldArgs, toLinear16RawArgs, wavToMp3Args } from './server/noShell';
 import { makeTtsWavFallback } from './server/ttsFilePaths';
 import { makeServableMediaPathCheck } from './server/servableMediaPath';
+import { describeFolderWriteRefusal, isPlainFileName, makeDocFolderWriteCheck, parseExtraDocFolderRoots } from './server/docFolderWrites';
 import { isOwnPageOrLocalTool } from './server/ownPageOnly';
 import { makeUserContentHeaders } from './server/userContentHeaders';
 import multer from 'multer';
@@ -7634,6 +7635,25 @@ function resolveSubfolderForDocumentaryAsset(fileName: string, explicitSubFolder
   return '03_Miniaturas';
 }
 
+// A file a caller sends is saved only inside the documentaries' folders (server/docFolderWrites.ts): iCloud's 0YouTube,
+// plus whatever the owner names in HUELLAS_DOC_FOLDER_ROOTS of the .env file.
+const docFolderWrites = makeDocFolderWriteCheck({
+  roots: [
+    path.join(os.homedir(), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', '0YouTube'),
+    ...parseExtraDocFolderRoots(process.env.HUELLAS_DOC_FOLDER_ROOTS),
+  ],
+});
+/** Refuses a save outside those folders: 403, and one clear line in the log with what was asked for (never the content). */
+function refuseFolderWrite(
+  res: express.Response,
+  route: string,
+  why: string,
+  asked: { folderPath?: unknown; subFolder?: unknown; fileName?: unknown }
+): void {
+  console.warn(describeFolderWriteRefusal(route, why, asked));
+  res.status(403).json({ ok: false, error: 'Esa carpeta no es la de un documental: no se guardó nada.', reason: why });
+}
+
 function ensureDocumentarySubfolders(rootFolderPath: string) {
   const subfolders = [
     '01_Guion_y_SEO',
@@ -8295,18 +8315,25 @@ async function finalizeSavedClipVideoInFolder(
 app.post('/api/flow/save-video-to-folder', async (req, res) => {
   try {
     const { folderPath = '', folderName = '', docTitle = '', fileName, videoDataUrl, subFolder } = req.body || {};
-    const resolvedRoot =
+    const askedRoot =
       (folderPath && String(folderPath).trim() && fs.existsSync(String(folderPath).trim())
         ? String(folderPath).trim()
         : '') || resolveLocalDocumentaryFolder(folderPath, folderName, docTitle);
-    if (!resolvedRoot || !fileName || !videoDataUrl) {
+    if (!askedRoot || !fileName || !videoDataUrl) {
       res.status(400).json({ error: 'Faltan parámetros para guardar el video.' });
       return;
     }
     let safeName = path.basename(String(fileName).replace(/[^a-zA-Z0-9._-]/g, '_'));
-    ensureDocumentarySubfolders(resolvedRoot);
     const resolvedSub = resolveSubfolderForDocumentaryAsset(safeName, subFolder || '05_Clips_Video');
-    const targetDir = path.join(resolvedRoot, resolvedSub);
+    // Only inside the documentaries' folders, judged before anything is created (server/docFolderWrites.ts)
+    const dest = docFolderWrites.target(askedRoot, resolvedSub);
+    if (dest.why || !isPlainFileName(safeName)) {
+      refuseFolderWrite(res, 'save-video-to-folder', dest.why || 'nombre de archivo no válido', { folderPath: askedRoot, subFolder: resolvedSub, fileName: safeName });
+      return;
+    }
+    const resolvedRoot = dest.root;
+    ensureDocumentarySubfolders(resolvedRoot);
+    const targetDir = dest.dir;
     if (!fs.existsSync(targetDir)) {
       fs.mkdirSync(targetDir, { recursive: true });
     }
@@ -8409,7 +8436,12 @@ app.post('/api/flow/keep-thumbnail-version', async (req, res) => {
       res.status(400).json({ ok: false, error: 'Faltan datos de la miniatura.' });
       return;
     }
-    const kept = await keepThumbnailVersion(path.join(root, '03_Miniaturas'), name);
+    const thumbsDest = docFolderWrites.target(root, '03_Miniaturas');
+    if (thumbsDest.why) {
+      refuseFolderWrite(res, 'keep-thumbnail-version', thumbsDest.why, { folderPath: root, subFolder: '03_Miniaturas', fileName: name });
+      return;
+    }
+    const kept = await keepThumbnailVersion(thumbsDest.dir, name);
     res.json({ ok: Boolean(kept), file: kept ? path.basename(kept) : '' });
   } catch (e: any) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
@@ -8419,12 +8451,12 @@ app.post('/api/flow/keep-thumbnail-version', async (req, res) => {
 app.post('/api/flow/save-asset-to-folder', async (req, res) => {
   try {
     const { folderPath = '', folderName = '', docTitle = '', fileName, dataUrl, subFolder } = req.body || {};
-    const resolvedRoot =
+    const askedRoot =
       resolveLocalDocumentaryFolder(folderPath, folderName, docTitle) ||
       (folderPath && String(folderPath).trim() && fs.existsSync(String(folderPath).trim())
         ? String(folderPath).trim()
         : '');
-    if (!resolvedRoot || !fileName || !dataUrl) {
+    if (!askedRoot || !fileName || !dataUrl) {
       res.status(400).json({ error: 'Faltan parámetros para guardar el archivo.' });
       return;
     }
@@ -8436,9 +8468,16 @@ app.post('/api/flow/save-asset-to-folder', async (req, res) => {
       res.json({ ok: true, skippedLegacySuno: true, fileName: safeName });
       return;
     }
-    ensureDocumentarySubfolders(resolvedRoot);
     const resolvedSub = resolveSubfolderForDocumentaryAsset(safeName, subFolder);
-    const targetDir = path.join(resolvedRoot, resolvedSub);
+    // Only inside the documentaries' folders, judged before anything is created (server/docFolderWrites.ts)
+    const dest = docFolderWrites.target(askedRoot, resolvedSub);
+    if (dest.why || !isPlainFileName(safeName)) {
+      refuseFolderWrite(res, 'save-asset-to-folder', dest.why || 'nombre de archivo no válido', { folderPath: askedRoot, subFolder: resolvedSub, fileName: safeName });
+      return;
+    }
+    const resolvedRoot = dest.root;
+    ensureDocumentarySubfolders(resolvedRoot);
+    const targetDir = dest.dir;
     if (!fs.existsSync(targetDir)) {
       fs.mkdirSync(targetDir, { recursive: true });
     }
@@ -8514,7 +8553,13 @@ app.post('/api/project/export-organized-package', async (req, res) => {
       return;
     }
 
-    const targetRoot = String(folderPath).trim();
+    // Only inside the documentaries' folders, judged before anything is created (server/docFolderWrites.ts)
+    const packageDest = docFolderWrites.target(String(folderPath).trim());
+    if (packageDest.why) {
+      refuseFolderWrite(res, 'export-organized-package', packageDest.why, { folderPath: String(folderPath).trim() });
+      return;
+    }
+    const targetRoot = packageDest.root;
     ensureDocumentarySubfolders(targetRoot);
 
     const seoDir = path.join(targetRoot, '01_Guion_y_SEO');
