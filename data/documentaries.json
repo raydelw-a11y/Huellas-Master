@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T19:58:22.161Z",
+    "updatedAt": "2026-12-22T20:00:19.919Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6463,12 +6463,15 @@
         "videoPrompt": "Clip 137: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, low angle, slow orbit curving calmly around the 28-year-old freckled Irish-born sailor with decorative blue ribbons fluttering lightly on his plain wool coat and hat standing proud and uninjured against crisp winter sky atop weathered coral-limestone ramparts. Rigid stone edge and sky depth, fixed count of 1 man, steady winter daylight, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of brisk flapping silk ribbons, steady ocean wind, faint distant surf. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_137_generate_a_video_in_16_9",
         "narrationSegment": "stood on Fort Nassau's ramparts on December 12 wearing decorative blue ribbons at age twenty-eight.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "137_Clip_Flow_1080p_28_year_old_freckled_4K.mp4",
+        "videoSavedAt": 1797969619918,
+        "videoDiscardOverriddenAt": 1797969619918
       },
       {
         "id": "clip-138-1797829971194-138",
@@ -11374,7 +11377,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797960972909
+    "rev": 1797960972910
   },
   {
     "id": "doc-1795222673241-r5vg",
