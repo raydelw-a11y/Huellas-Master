@@ -256,13 +256,21 @@ export async function resolveFlowCdpEndpoint(dataDir?: string): Promise<FlowCdpE
   // Priority 2: Dedicated Huellas Master Flow Chrome profile (port 9223) — ZERO "Allow remote debugging?" prompts,
   // works 100% unattended from iPhone after one-time Google sign-in.
   const dedicatedBase = `http://127.0.0.1:${FLOW_DEDICATED_CDP_PORT}`;
-  const verDedicated = await fetchJsonVersion(dedicatedBase, 1200);
+  const verDedicated = await fetchJsonVersion(dedicatedBase, 3500);
   if (verDedicated?.webSocketDebuggerUrl) {
     return {
       ok: true,
       httpBase: dedicatedBase,
       browserWsUrl: verDedicated.webSocketDebuggerUrl,
       source: 'dedicated-flow-profile',
+    };
+  }
+  // Once the dedicated Flow Chrome profile (port 9223) has been initialized, NEVER fall back to main Chrome's
+  // DevToolsActivePort / port 9222 (connecting to 9222 triggers Chrome's "Allow remote debugging?" modal dialog!).
+  if (isFlowDedicatedProfileInitialized()) {
+    return {
+      ok: false,
+      hint: 'Perfil dedicado de Flow disponible (se abrirá automáticamente en puerto 9223 al pulsar Empezar, sin tocar Chrome principal).',
     };
   }
 
@@ -299,10 +307,12 @@ export async function checkFlowCdpAvailability(dataDir?: string): Promise<FlowCd
   const ep = await resolveFlowCdpEndpoint(dataDir);
   if (!ep.ok || !ep.browserWsUrl) {
     return {
-      ready: false,
+      ready: initialized,
       dedicatedProfileReady: false,
       dedicatedProfileInitialized: initialized,
-      hint: ep.hint || DEFAULT_CDP_HINT,
+      hint: initialized
+        ? 'Perfil dedicado de Flow disponible (se abrirá automáticamente en puerto 9223 al pulsar Empezar, sin tocar Chrome principal).'
+        : ep.hint || DEFAULT_CDP_HINT,
     };
   }
   const isDedicated = ep.source === 'dedicated-flow-profile';

@@ -234,18 +234,19 @@ const huellasRectCenterIn = (r, area) => {
 };
 const huellasRectsOverlap = (a, b) =>
   Boolean(a && b) && a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height;
+const huellasRectsOverlapSubstantial = (a, b, pad = 16) =>
+  Boolean(a && b) &&
+  Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left) > pad &&
+  Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top) > pad;
 
-// The user's screens (12/17/2026): «queremos trabajar con huellas master en el built-in display de la mac, y suno gemini
-// y vids en el display s2-l». S2-R holds Claude in full screen, where a new window cannot go.
+// The user's screens (12/17/2026 & 12/21/2026): Gemini, Suno and Vids ALWAYS belong on S2-L (the left-most external
+// display, e.g. x=-1920), even when Huellas Master is also placed on S2-L. S2-R holds Claude/Antigravity and must
+// NEVER receive the Gemini work window when S2-L exists.
 const HUELLAS_WORK_DISPLAY_NAME = 'S2-L';
 let huellasLastScreens = '';
 
-// Where a new work window goes: on the S2-L screen (where the last one was, if it was there), unless the Huellas window
-// is on it; else where the last one was, if that is still on a screen and not under the Huellas window; else the
-// left-most screen without the Huellas window (S2-L, when Chrome does not give screen names); with a single screen,
-// beside the Huellas window's place
-async function huellasWorkWindowBounds() {
-  const displays = await new Promise((resolve) => {
+function huellasGetDisplaysInfo() {
+  return new Promise((resolve) => {
     try {
       chrome.system.display.getInfo((d) => {
         void chrome.runtime.lastError;
@@ -255,6 +256,21 @@ async function huellasWorkWindowBounds() {
       resolve([]);
     }
   });
+}
+
+function huellasFindWorkTargetDisplay(displays) {
+  const list = Array.isArray(displays) ? displays.filter((d) => d && d.workArea && d.workArea.width > 600) : [];
+  return (
+    list.find((d) => String(d.name || '').trim().toUpperCase() === HUELLAS_WORK_DISPLAY_NAME) ||
+    list.filter((d) => !d.isInternal).sort((a, b) => a.workArea.left - b.workArea.left)[0] ||
+    null
+  );
+}
+
+// Where a new work window goes: ALWAYS on S2-L (left-most external display) when present — never spilling onto S2-R.
+// If Huellas Master is also on S2-L taking one half, Gemini takes the free half of S2-L side-by-side without overlap.
+async function huellasWorkWindowBounds() {
+  const displays = await huellasGetDisplaysInfo();
   huellasLastScreens = displays.map((d) => `${d.name || '?'}${d.isInternal ? '(int)' : ''}@${d.workArea ? d.workArea.left : '?'}`).join(' ');
   const tabs = await chrome.tabs.query({}).catch(() => []);
   const appTab = tabs.find((t) => !t.incognito && huellasIsAppTabUrl(t.pendingUrl || t.url) && !huellasTabInGroup(t)) || null;
@@ -262,20 +278,29 @@ async function huellasWorkWindowBounds() {
   const appRect = appWin && appWin.state !== 'minimized' ? { left: appWin.left, top: appWin.top, width: appWin.width, height: appWin.height } : null;
   const appDisplay = appRect ? displays.find((d) => huellasRectCenterIn(appRect, d.workArea)) : null;
   const last = huellasWorkWindow.bounds;
-  const lastFree = Boolean(last) && !(appRect && huellasRectsOverlap(last, appRect));
-  // S2-L by its name; when Chrome gives the screens other names, the left-most external screen (S2-L is left of the Mac)
-  const freeScreens = displays.filter((d) => d !== appDisplay && d.workArea && d.workArea.width > 600);
-  const named =
-    freeScreens.find((d) => String(d.name || '').trim().toUpperCase() === HUELLAS_WORK_DISPLAY_NAME) ||
-    freeScreens.filter((d) => !d.isInternal).sort((a, b) => a.workArea.left - b.workArea.left)[0] ||
-    null;
-  if (named) {
-    if (lastFree && huellasRectCenterIn(last, named.workArea)) {
+  const targetDisplay = huellasFindWorkTargetDisplay(displays);
+
+  if (targetDisplay) {
+    const a = targetDisplay.workArea;
+    const appOnTarget = Boolean(appRect && huellasRectCenterIn(appRect, a));
+    if (last && huellasRectCenterIn(last, a) && (!appOnTarget || !huellasRectsOverlapSubstantial(last, appRect))) {
       return { left: last.left, top: last.top, width: last.width, height: last.height, place: 'last' };
     }
-    const a = named.workArea;
+    if (appOnTarget && appRect) {
+      const leftGap = Math.round(appRect.left - a.left);
+      const rightEdge = appRect.left + appRect.width;
+      const rightGap = Math.round(a.left + a.width - rightEdge);
+      if (leftGap >= 600 && leftGap >= rightGap) {
+        return { left: a.left, top: a.top, width: Math.min(a.width, leftGap), height: a.height, place: 'work-screen-left-half' };
+      }
+      if (rightGap >= 600) {
+        return { left: Math.round(rightEdge), top: a.top, width: Math.min(a.width, rightGap), height: a.height, place: 'work-screen-right-half' };
+      }
+    }
     return { left: a.left, top: a.top, width: a.width, height: a.height, place: 'work-screen' };
   }
+
+  const lastFree = Boolean(last) && !(appRect && huellasRectsOverlapSubstantial(last, appRect));
   if (lastFree && displays.some((d) => huellasRectCenterIn(last, d.workArea))) {
     return { left: last.left, top: last.top, width: last.width, height: last.height, place: 'last' };
   }
@@ -290,6 +315,43 @@ async function huellasWorkWindowBounds() {
     return { left: appRect.left + 40, top: appRect.top + 40, width: Math.max(900, appRect.width - 80), height: Math.max(650, appRect.height - 80), place: 'same-screen' };
   }
   return { place: 'default' };
+}
+
+// If an open work window is stranded on another display (e.g. S2-R) while S2-L exists, move it back to S2-L silently.
+async function huellasEnsureWorkWindowOnTargetDisplay(w) {
+  if (!w || w.state === 'minimized') return w;
+  try {
+    const displays = await huellasGetDisplaysInfo();
+    const targetDisplay = huellasFindWorkTargetDisplay(displays);
+    if (!targetDisplay) return w;
+    const curRect = { left: w.left, top: w.top, width: w.width, height: w.height };
+    if (huellasRectCenterIn(curRect, targetDisplay.workArea)) return w;
+    const b = await huellasWorkWindowBounds();
+    if (typeof b.left !== 'number' || typeof b.width !== 'number') return w;
+    const updated = await huellasPrevWindowsUpdate(w.id, {
+      state: 'normal',
+      left: Math.round(b.left),
+      top: Math.round(b.top),
+      width: Math.round(b.width),
+      height: Math.round(b.height),
+    }).catch(() => null);
+    if (updated) {
+      huellasWorkWindow = {
+        id: updated.id,
+        bounds: { left: updated.left, top: updated.top, width: updated.width, height: updated.height },
+      };
+      huellasSaveWorkWindow();
+      huellasDebugLog('bg:work-window-relocated', {
+        windowId: updated.id,
+        from: curRect,
+        to: huellasWorkWindow.bounds,
+        place: b.place,
+        screens: huellasLastScreens,
+      });
+      return updated;
+    }
+  } catch {}
+  return w;
 }
 
 // The work window is brought above the other apps' windows that cover it on its screen, without taking the focus: the
@@ -309,7 +371,7 @@ async function huellasRaiseWorkWindow(reason, minGapMs = 0) {
     const appWindows = new Set(tabs.filter((t) => huellasIsAppTabUrl(t.pendingUrl || t.url)).map((t) => t.windowId));
     for (const id of appWindows) {
       const aw = await chrome.windows.get(id).catch(() => null);
-      if (aw && aw.state !== 'minimized' && huellasRectsOverlap(rect, aw)) return;
+      if (aw && aw.state !== 'minimized' && huellasRectsOverlapSubstantial(rect, aw)) return;
     }
     huellasWorkWindowRaisedAt = now;
     const r = await fetch('http://localhost:4200/api/extension/raise-window', {
@@ -345,6 +407,7 @@ async function huellasOpenWorkTab(url) {
     }
   }
   if (w) {
+    w = (await huellasEnsureWorkWindowOnTargetDisplay(w)) || w;
     const tab = await chrome.tabs.create({ windowId: w.id, url, active: false });
     setTimeout(() => void huellasRaiseWorkWindow('new-tab'), 1500);
     return tab;
@@ -411,13 +474,19 @@ chrome.windows.update = async (windowId, props, ...rest) => {
   return huellasPrevWindowsUpdate(windowId, props, ...rest);
 };
 
-// Kept each sweep: where the user left the work window, and whether the Mac is attended
+// Kept each sweep: keep the work window on S2-L, remember its position there, and check whether the Mac is attended
 async function huellasRememberWorkWindow() {
-  const w = await huellasWorkWindowAlive();
+  let w = await huellasWorkWindowAlive();
+  if (w) {
+    w = (await huellasEnsureWorkWindowOnTargetDisplay(w)) || w;
+  }
   if (w && w.state === 'normal') {
     const b = { left: w.left, top: w.top, width: w.width, height: w.height };
+    const displays = await huellasGetDisplaysInfo();
+    const targetDisplay = huellasFindWorkTargetDisplay(displays);
+    const onTargetOrNoTarget = !targetDisplay || huellasRectCenterIn(b, targetDisplay.workArea);
     const old = huellasWorkWindow.bounds || {};
-    if (b.left !== old.left || b.top !== old.top || b.width !== old.width || b.height !== old.height) {
+    if (onTargetOrNoTarget && (b.left !== old.left || b.top !== old.top || b.width !== old.width || b.height !== old.height)) {
       huellasWorkWindow = { id: w.id, bounds: b };
       huellasSaveWorkWindow();
     }
@@ -819,6 +888,10 @@ async function huellasWorkTabsSweep() {
     huellasWorkTabsSweeping = false;
   }
 }
+
+setTimeout(() => {
+  void huellasRememberWorkWindow().catch(() => {});
+}, 2500);
 
 setInterval(() => {
   void huellasWorkTabsSweep();
