@@ -13658,6 +13658,33 @@ async function runExternalCopilotAskOrder(task) {
 // FACEBOOK GROUP COVER AUTOMATION (uses chrome.debugger file chooser intercept)
 // ============================================================================
 const claimedFacebookTaskIds = new Set();
+const claimedSocialAttachTaskIds = new Set();
+
+const SOCIAL_ATTACH_ALLOWED_HOST_RE =
+  /^(?:(?:[a-z0-9-]+\.)*rumble\.com|(?:www\.|m\.)?facebook\.com|(?:www\.)?tiktok\.com|(?:www\.)?instagram\.com)$/i;
+const SOCIAL_ATTACH_ALLOWED_EXT_RE = /\.(?:png|jpe?g|webp|gif|mp4|mov|webm|m4v)$/i;
+const SOCIAL_ATTACH_FORBIDDEN_PATH_RE =
+  /(?:^|\/)(?:\.env(?:\.[^/]*)?|config\.json|\.ssh|\.aws|\.gnupg|\.gemini|\.git|keychain|cookies|secrets?)(?:\/|$)/i;
+
+function isAllowedSocialAttachUrl(rawUrl) {
+  try {
+    const u = new URL(String(rawUrl || '').trim());
+    return u.protocol === 'https:' && SOCIAL_ATTACH_ALLOWED_HOST_RE.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function isAllowedSocialAttachPath(filePath) {
+  const p = String(filePath || '').trim();
+  return (
+    p.startsWith('/') &&
+    !p.includes('\0') &&
+    !/(^|\/)\.\.?(\/|$)/.test(p) &&
+    SOCIAL_ATTACH_ALLOWED_EXT_RE.test(p) &&
+    !SOCIAL_ATTACH_FORBIDDEN_PATH_RE.test(p)
+  );
+}
 
 function fbSleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -14092,6 +14119,255 @@ async function runFacebookGroupCoverTask(task, presence) {
   }
 }
 
+async function reportSocialAttachResult(requestId, payload) {
+  try {
+    await fetch('http://localhost:4200/api/social/task-result', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requestId, ...payload }),
+    });
+  } catch {}
+}
+
+async function runSocialAttachFilesTask(task, presence) {
+  const targetUrl = String(task?.targetUrl || '').trim();
+  const attachments = Array.isArray(task?.attachments) ? task.attachments : [];
+  if (!isAllowedSocialAttachUrl(targetUrl) || !attachments.length) {
+    await reportSocialAttachResult(task.id, {
+      ok: false,
+      targetUrl,
+      error: 'Parámetros inválidos (targetUrl no permitido o sin archivos).',
+    });
+    return;
+  }
+  for (const item of attachments) {
+    const paths = Array.isArray(item?.filePaths) ? item.filePaths : [];
+    if (!paths.length || !paths.every((p) => isAllowedSocialAttachPath(p))) {
+      await reportSocialAttachResult(task.id, {
+        ok: false,
+        targetUrl,
+        error: 'Ruta de archivo bloqueada o extensión no permitida (solo imagen/video).',
+      });
+      return;
+    }
+  }
+
+  activeExternalAskCount += 1;
+  let tabId = null;
+  let attachedHere = false;
+  let createdFreshTab = false;
+
+  try {
+    const parsedTarget = new URL(targetUrl);
+    const targetHost = parsedTarget.hostname.toLowerCase();
+    const targetPrefix = `${parsedTarget.origin}${parsedTarget.pathname}`.toLowerCase().replace(/\/+$/, '');
+    const allTabs = await chrome.tabs
+      .query({
+        url: [
+          'https://rumble.com/*',
+          'https://*.rumble.com/*',
+          'https://www.facebook.com/*',
+          'https://facebook.com/*',
+          'https://m.facebook.com/*',
+          'https://www.tiktok.com/*',
+          'https://tiktok.com/*',
+          'https://www.instagram.com/*',
+          'https://instagram.com/*',
+        ],
+      })
+      .catch(() => []);
+
+    const matchingTabs = allTabs.filter((t) => {
+      try {
+        const u = new URL(String(t.url || ''));
+        if (u.protocol !== 'https:' || !SOCIAL_ATTACH_ALLOWED_HOST_RE.test(u.hostname)) return false;
+        if (task.matchByHost) return u.hostname.toLowerCase() === targetHost;
+        const tabBase = `${u.origin}${u.pathname}`.toLowerCase().replace(/\/+$/, '');
+        return tabBase === targetPrefix || tabBase.startsWith(`${targetPrefix}/`);
+      } catch {
+        return false;
+      }
+    });
+
+    const preferredTab =
+      matchingTabs.find((t) => presence?.anchorWindowId && t.windowId === presence.anchorWindowId) ||
+      matchingTabs[0] ||
+      null;
+
+    const openSilentTab = async () => {
+      const createOpts = { url: targetUrl, active: false };
+      if (presence?.anchorWindowId) createOpts.windowId = presence.anchorWindowId;
+      const created = await chrome.tabs.create(createOpts);
+      createdFreshTab = true;
+      await fbWaitTabComplete(created.id, 25000);
+      return created.id;
+    };
+
+    if (preferredTab && preferredTab.id) {
+      tabId = preferredTab.id;
+      await fbWaitTabComplete(tabId, 15000);
+    } else if (task.openIfMissing) {
+      tabId = await openSilentTab();
+    } else {
+      throw new Error(`No hay pestaña abierta que coincida con ${targetUrl}.`);
+    }
+
+    const attachDebugger = async (candidateTabId) => {
+      try {
+        await chrome.debugger.attach({ tabId: candidateTabId }, '1.3');
+        return { attachedHere: true, tabId: candidateTabId };
+      } catch (err) {
+        const msg = String((err && err.message) || err);
+        if (/already attached to this tab/i.test(msg)) {
+          return { attachedHere: false, tabId: candidateTabId };
+        }
+        if (/another debugger is already attached/i.test(msg) && task.openFreshOnDebuggerConflict !== false) {
+          const freshId = await openSilentTab();
+          await chrome.debugger.attach({ tabId: freshId }, '1.3');
+          return { attachedHere: true, tabId: freshId };
+        }
+        throw err;
+      }
+    };
+
+    const attached = await attachDebugger(tabId);
+    tabId = attached.tabId;
+    attachedHere = attached.attachedHere;
+    const target = { tabId };
+
+    const clickMatchingElement = async (selector, textMatch) => {
+      if (!selector && !textMatch) return true;
+      const deadline = Date.now() + 10000;
+      while (Date.now() < deadline) {
+        const res = await fbEval(
+          target,
+          `(() => {
+            const sel = ${JSON.stringify(String(selector || 'a, button, input[type="submit"], [role="button"]'))};
+            const txt = ${JSON.stringify(String(textMatch || '').trim().toLowerCase())};
+            const els = Array.from(document.querySelectorAll(sel));
+            const picked = txt
+              ? els.find((el) => {
+                  const t = ((el.innerText || el.textContent || el.value || '') + '').trim().toLowerCase();
+                  return t === txt || t.includes(txt);
+                })
+              : els[0];
+            if (!picked) return { found: false };
+            picked.scrollIntoView({ behavior: 'instant', block: 'center' });
+            picked.click();
+            return { found: true };
+          })()`
+        );
+        if (res && res.found) return true;
+        await fbSleep(300);
+      }
+      return false;
+    };
+
+    if (task.clickBeforeSelector || task.clickBeforeText) {
+      const okBefore = await clickMatchingElement(task.clickBeforeSelector, task.clickBeforeText);
+      if (!okBefore) {
+        throw new Error(
+          `No se encontró el elemento previo (${task.clickBeforeSelector || task.clickBeforeText}) en ${targetUrl}.`
+        );
+      }
+      await fbSleep(700);
+    }
+
+    let attachedTotal = 0;
+    for (const block of attachments) {
+      const sel = String(block.selector || 'input[type="file"]');
+      const idx = Number.isFinite(Number(block.inputIndex)) ? Math.trunc(Number(block.inputIndex)) : 0;
+      const files = block.filePaths;
+
+      let objectId = null;
+      const findDeadline = Date.now() + 12000;
+      while (Date.now() < findDeadline) {
+        const found = await chrome.debugger.sendCommand(target, 'Runtime.evaluate', {
+          expression: `(() => {
+            const list = Array.from(document.querySelectorAll(${JSON.stringify(sel)}))
+              .filter((el) => el && el.tagName === 'INPUT' && String(el.type || '').toLowerCase() === 'file');
+            if (!list.length) return null;
+            const i = ${idx};
+            return i < 0 ? list[Math.max(0, list.length + i)] : (list[i] || list[0]);
+          })()`,
+        });
+        objectId = found && found.result && found.result.objectId;
+        if (objectId) break;
+        await fbSleep(300);
+      }
+      if (!objectId) {
+        throw new Error(`No se encontró input[type="file"] para selector "${sel}" en ${targetUrl}.`);
+      }
+
+      await chrome.debugger.sendCommand(target, 'DOM.setFileInputFiles', {
+        files,
+        objectId,
+      });
+
+      if (task.dispatchEvents !== false) {
+        await chrome.debugger
+          .sendCommand(target, 'Runtime.callFunctionOn', {
+            objectId,
+            functionDeclaration: `function() {
+              try {
+                this.dispatchEvent(new Event('input', { bubbles: true }));
+                this.dispatchEvent(new Event('change', { bubbles: true }));
+              } catch {}
+            }`,
+          })
+          .catch(() => {});
+      }
+      attachedTotal += files.length;
+      await fbSleep(350);
+    }
+
+    const waitAfterAttachMs = Math.min(Math.max(Number(task.waitAfterAttachMs) || 600, 100), 15000);
+    await fbSleep(waitAfterAttachMs);
+
+    let afterClicked = false;
+    if (task.clickAfterSelector || task.clickAfterText) {
+      afterClicked = await clickMatchingElement(task.clickAfterSelector, task.clickAfterText);
+      if (!afterClicked) {
+        throw new Error(
+          `Archivos adjuntados (${attachedTotal}), pero no se encontró el botón posterior (${task.clickAfterSelector || task.clickAfterText}).`
+        );
+      }
+      const waitAfterClickMs = Math.min(Math.max(Number(task.waitAfterClickMs) || 1500, 200), 20000);
+      await fbSleep(waitAfterClickMs);
+    }
+
+    huellasDebugLog('bg:social-attach-files', {
+      tabId,
+      host: targetHost,
+      attachedTotal,
+      afterClicked,
+      createdFreshTab,
+    });
+    await reportSocialAttachResult(task.id, {
+      ok: true,
+      targetUrl,
+      tabId,
+      attachedCount: attachedTotal,
+      status: afterClicked ? 'attached_and_clicked' : 'attached',
+    });
+  } catch (err) {
+    await reportSocialAttachResult(task.id, {
+      ok: false,
+      targetUrl,
+      tabId: tabId || undefined,
+      error: String((err && err.message) || err).slice(0, 280),
+    });
+  } finally {
+    if (attachedHere && tabId) {
+      await chrome.debugger.detach({ tabId }).catch(() => {});
+    }
+    if (createdFreshTab && task.closeFreshTab && tabId) {
+      await chrome.tabs.remove(tabId).catch(() => {});
+    }
+    activeExternalAskCount = Math.max(0, activeExternalAskCount - 1);
+  }
+}
+
 // This copy of the background (12/16/2026): the Mac compares its start with the last one to know that the extension
 // restarted, and asks again at once the production orders it had taken (they were waiting for their time-out).
 // `fresh`: the extension was (re)loaded, which cuts off the scripts in its tabs; storage.session is emptied by a
@@ -14375,6 +14651,41 @@ async function checkExtensionAutoReloadFromLocalServer(isStartup = false) {
           }
         } else {
           claimedFacebookTaskIds.delete(fbTask.id);
+        }
+      }
+
+      const socialAttachTasks = Array.isArray(data?.pendingSocialAttachTasks) ? data.pendingSocialAttachTasks : [];
+      for (const saTask of socialAttachTasks) {
+        if (!saTask || !saTask.id || claimedSocialAttachTaskIds.has(saTask.id)) continue;
+        claimedSocialAttachTaskIds.add(saTask.id);
+        const claimRes = await fetch('http://localhost:4200/api/social/task-claim', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: saTask.id,
+            hasAppWindow: presence.hasAppWindow,
+            hasWorkspace: presence.hasWorkspace,
+          }),
+        })
+          .then((r) => r.json())
+          .catch(() => null);
+        if (claimRes && claimRes.ok) {
+          if (saTask.action === 'ATTACH_FILES') {
+            runSocialAttachFilesTask(saTask, presence).catch((err) => {
+              reportSocialAttachResult(saTask.id, {
+                ok: false,
+                targetUrl: saTask.targetUrl,
+                error: String(err?.message || err),
+              });
+            });
+          } else {
+            reportSocialAttachResult(saTask.id, {
+              ok: false,
+              error: `Acción social no soportada: ${String(saTask.action || '')}`,
+            });
+          }
+        } else {
+          claimedSocialAttachTaskIds.delete(saTask.id);
         }
       }
     }

@@ -41225,6 +41225,9 @@ function extensionReloadHoldReason(now = Date.now()): string {
   for (const fb of pendingFacebookTasks.values()) {
     if (fb.claimed) return 'una tarea de Facebook';
   }
+  for (const sa of pendingSocialAttachTasks.values()) {
+    if (sa.claimed) return 'una subida de archivos en redes';
+  }
   return '';
 }
 
@@ -41293,6 +41296,94 @@ interface PendingFacebookTask {
 }
 
 const pendingFacebookTasks = new Map<string, PendingFacebookTask>();
+
+interface SocialAttachItem {
+  selector: string;
+  inputIndex: number;
+  filePaths: string[];
+}
+
+interface PendingSocialAttachTask {
+  id: string;
+  action: 'ATTACH_FILES';
+  targetUrl: string;
+  matchByHost: boolean;
+  openIfMissing: boolean;
+  openFreshOnDebuggerConflict: boolean;
+  closeFreshTab: boolean;
+  dispatchEvents: boolean;
+  clickBeforeSelector?: string;
+  clickBeforeText?: string;
+  clickAfterSelector?: string;
+  clickAfterText?: string;
+  waitAfterAttachMs: number;
+  waitAfterClickMs: number;
+  attachments: SocialAttachItem[];
+  createdAt: number;
+  claimed: boolean;
+  resolve: (result: {
+    ok: boolean;
+    targetUrl?: string;
+    tabId?: number;
+    attachedCount?: number;
+    status?: string;
+    error?: string;
+  }) => void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+const pendingSocialAttachTasks = new Map<string, PendingSocialAttachTask>();
+
+const SOCIAL_ATTACH_ALLOWED_HOST_RE =
+  /^(?:(?:[a-z0-9-]+\.)*rumble\.com|(?:www\.|m\.)?facebook\.com|(?:www\.)?tiktok\.com|(?:www\.)?instagram\.com)$/i;
+const SOCIAL_ATTACH_ALLOWED_EXT_RE = /\.(?:png|jpe?g|webp|gif|mp4|mov|webm|m4v)$/i;
+const SOCIAL_ATTACH_FORBIDDEN_PATH_RE =
+  /(?:^|\/)(?:\.env(?:\.[^/]*)?|config\.json|\.ssh|\.aws|\.gnupg|\.gemini|\.git|keychain|cookies|secrets?)(?:\/|$)/i;
+
+function isAllowedSocialAttachUrl(rawUrl: string): boolean {
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol !== 'https:') return false;
+    return SOCIAL_ATTACH_ALLOWED_HOST_RE.test(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function validateSocialAttachFilePath(rawPath: string): { ok: boolean; realPath?: string; error?: string } {
+  const p = String(rawPath || '').trim();
+  if (!p || !p.startsWith('/') || p.includes('\0') || /(^|\/)\.\.?(\/|$)/.test(p)) {
+    return { ok: false, error: `Ruta inválida: ${p}` };
+  }
+  if (!SOCIAL_ATTACH_ALLOWED_EXT_RE.test(p)) {
+    return { ok: false, error: `Extensión no permitida (solo imagen/video): ${path.basename(p)}` };
+  }
+  if (SOCIAL_ATTACH_FORBIDDEN_PATH_RE.test(p)) {
+    return { ok: false, error: `Ruta bloqueada por seguridad: ${path.basename(p)}` };
+  }
+  const resolved = path.resolve(p);
+  if (!fs.existsSync(resolved)) {
+    return { ok: false, error: `No existe el archivo en disco: ${resolved}` };
+  }
+  let realPath = resolved;
+  try {
+    realPath = fs.realpathSync(resolved);
+  } catch {
+    return { ok: false, error: `No se pudo resolver el archivo: ${resolved}` };
+  }
+  if (!SOCIAL_ATTACH_ALLOWED_EXT_RE.test(realPath) || SOCIAL_ATTACH_FORBIDDEN_PATH_RE.test(realPath)) {
+    return { ok: false, error: `Archivo bloqueado tras resolver ruta real: ${path.basename(realPath)}` };
+  }
+  try {
+    if (!fs.statSync(realPath).isFile()) {
+      return { ok: false, error: `La ruta no es un archivo regular: ${realPath}` };
+    }
+  } catch {
+    return { ok: false, error: `No se pudo inspeccionar el archivo: ${realPath}` };
+  }
+  return { ok: true, realPath };
+}
+
 let lastHuellasAppWindowPollAt = 0;
 
 function runAppleScriptInRunningChromiumBrowsers(buildScriptForBrowser: (browserApp: string) => string) {
@@ -41808,6 +41899,23 @@ app.get('/api/extension/fingerprint', (req, res) => {
     groupUrl: string;
     imagePath: string;
   }> = [];
+  const unclaimedSocialAttachTasks: Array<{
+    id: string;
+    action: 'ATTACH_FILES';
+    targetUrl: string;
+    matchByHost: boolean;
+    openIfMissing: boolean;
+    openFreshOnDebuggerConflict: boolean;
+    closeFreshTab: boolean;
+    dispatchEvents: boolean;
+    clickBeforeSelector?: string;
+    clickBeforeText?: string;
+    clickAfterSelector?: string;
+    clickAfterText?: string;
+    waitAfterAttachMs: number;
+    waitAfterClickMs: number;
+    attachments: SocialAttachItem[];
+  }> = [];
   if (canDeliverOrdersToCaller) {
     for (const item of pendingExternalGeminiAsks.values()) {
       if (!item.claimed) {
@@ -41854,6 +41962,27 @@ app.get('/api/extension/fingerprint', (req, res) => {
         });
       }
     }
+    for (const sa of pendingSocialAttachTasks.values()) {
+      if (!sa.claimed) {
+        unclaimedSocialAttachTasks.push({
+          id: sa.id,
+          action: sa.action,
+          targetUrl: sa.targetUrl,
+          matchByHost: sa.matchByHost,
+          openIfMissing: sa.openIfMissing,
+          openFreshOnDebuggerConflict: sa.openFreshOnDebuggerConflict,
+          closeFreshTab: sa.closeFreshTab,
+          dispatchEvents: sa.dispatchEvents,
+          clickBeforeSelector: sa.clickBeforeSelector,
+          clickBeforeText: sa.clickBeforeText,
+          clickAfterSelector: sa.clickAfterSelector,
+          clickAfterText: sa.clickAfterText,
+          waitAfterAttachMs: sa.waitAfterAttachMs,
+          waitAfterClickMs: sa.waitAfterClickMs,
+          attachments: sa.attachments,
+        });
+      }
+    }
   }
   const activeExternalAskIds = [
     ...Array.from(pendingExternalGeminiAsks.keys()),
@@ -41897,6 +42026,7 @@ app.get('/api/extension/fingerprint', (req, res) => {
     pendingExternalCopilotAsk: nextExternalCopilotAsk,
     pendingExternalCopilotAsks: unclaimedCopilotAsks,
     pendingFacebookTasks: unclaimedFacebookTasks,
+    pendingSocialAttachTasks: unclaimedSocialAttachTasks,
     activeExternalAskIds,
     pendingGeminiCommands: pendingCommandsList,
     // why the extension must not reload itself for new code right now ('' = it may)
@@ -44303,6 +44433,187 @@ app.post('/api/facebook/set-group-cover', async (req, res) => {
     wakeExtensionInHuellasAppBrowser();
     setTimeout(() => {
       const current = pendingFacebookTasks.get(id);
+      if (current && !current.claimed && Date.now() - lastHuellasAppWindowPollAt > 5000) {
+        wakeExtensionInHuellasAppBrowser();
+      }
+    }, 2200);
+  });
+
+  const outcome = await resultPromise;
+  res.status(outcome.ok ? 200 : 504).json(outcome);
+});
+
+app.post('/api/social/task-claim', (req, res) => {
+  const id = String(req.body?.id || '').trim();
+  const item = pendingSocialAttachTasks.get(id);
+  if (!item) {
+    res.json({ ok: false, error: 'not_found' });
+    return;
+  }
+  const hasAppWindow = Boolean(req.body?.hasAppWindow);
+  const hasWorkspace = Boolean(req.body?.hasWorkspace);
+  const allowFallback = Date.now() - lastHuellasAppWindowPollAt > 15000;
+  if (!hasAppWindow && !(allowFallback && hasWorkspace)) {
+    res.status(409).json({ ok: false, error: 'wrong_browser_profile' });
+    return;
+  }
+  if (item.claimed) {
+    res.status(409).json({ ok: false, error: 'already_claimed' });
+    return;
+  }
+  item.claimed = true;
+  res.json({ ok: true, id });
+});
+
+app.post('/api/social/task-result', (req, res) => {
+  const id = String(req.body?.requestId || req.body?.id || '').trim();
+  const item = pendingSocialAttachTasks.get(id);
+  if (!item) {
+    res.json({ ok: false, error: 'already_resolved_or_not_found' });
+    return;
+  }
+  clearTimeout(item.timer);
+  pendingSocialAttachTasks.delete(id);
+  item.resolve({
+    ok: Boolean(req.body?.ok !== false),
+    targetUrl: req.body?.targetUrl ? String(req.body.targetUrl) : item.targetUrl,
+    tabId: typeof req.body?.tabId === 'number' ? req.body.tabId : undefined,
+    attachedCount: typeof req.body?.attachedCount === 'number' ? req.body.attachedCount : undefined,
+    status: req.body?.status ? String(req.body.status) : undefined,
+    error: req.body?.error ? String(req.body.error) : undefined,
+  });
+  res.json({ ok: true });
+});
+
+app.post('/api/social/attach-files', async (req, res) => {
+  const targetUrl = String(req.body?.targetUrl || '').trim();
+  if (!isAllowedSocialAttachUrl(targetUrl)) {
+    res.status(400).json({
+      ok: false,
+      error: 'targetUrl inválido (solo https:// en rumble.com, facebook.com, tiktok.com o instagram.com).',
+    });
+    return;
+  }
+
+  const rawAttachments: any[] = Array.isArray(req.body?.attachments)
+    ? req.body.attachments
+    : [
+        {
+          selector: req.body?.selector,
+          inputIndex: req.body?.inputIndex,
+          filePaths: Array.isArray(req.body?.filePaths)
+            ? req.body.filePaths
+            : req.body?.filePath
+            ? [req.body.filePath]
+            : [],
+        },
+      ];
+
+  if (!rawAttachments.length || rawAttachments.length > 6) {
+    res.status(400).json({ ok: false, error: 'Se requiere entre 1 y 6 bloques de adjuntos.' });
+    return;
+  }
+
+  const normalizedAttachments: SocialAttachItem[] = [];
+  let totalFiles = 0;
+  for (const block of rawAttachments) {
+    const selector = String(block?.selector || 'input[type="file"]').trim().slice(0, 240);
+    if (!selector) {
+      res.status(400).json({ ok: false, error: 'Selector de input[type=file] vacío.' });
+      return;
+    }
+    const inputIndex = Number.isFinite(Number(block?.inputIndex)) ? Math.trunc(Number(block.inputIndex)) : 0;
+    const rawList: any[] = Array.isArray(block?.filePaths)
+      ? block.filePaths
+      : block?.filePath
+      ? [block.filePath]
+      : [];
+    if (!rawList.length) {
+      res.status(400).json({ ok: false, error: 'Falta al menos una ruta en filePaths.' });
+      return;
+    }
+    const validatedPaths: string[] = [];
+    for (const fp of rawList) {
+      const check = validateSocialAttachFilePath(String(fp || ''));
+      if (!check.ok || !check.realPath) {
+        res.status(400).json({ ok: false, error: check.error || 'Ruta inválida.' });
+        return;
+      }
+      validatedPaths.push(check.realPath);
+      totalFiles += 1;
+      if (totalFiles > 10) {
+        res.status(400).json({ ok: false, error: 'Máximo 10 archivos por solicitud.' });
+        return;
+      }
+    }
+    normalizedAttachments.push({ selector, inputIndex, filePaths: validatedPaths });
+  }
+
+  const matchByHost = Boolean(req.body?.matchByHost);
+  const openIfMissing = Boolean(req.body?.openIfMissing);
+  const openFreshOnDebuggerConflict = req.body?.openFreshOnDebuggerConflict !== false;
+  const closeFreshTab = Boolean(req.body?.closeFreshTab);
+  const dispatchEvents = req.body?.dispatchEvents !== false;
+  const clickBeforeSelector = req.body?.clickBeforeSelector ? String(req.body.clickBeforeSelector).trim().slice(0, 240) : undefined;
+  const clickBeforeText = req.body?.clickBeforeText ? String(req.body.clickBeforeText).trim().slice(0, 120) : undefined;
+  const clickAfterSelector = req.body?.clickAfterSelector ? String(req.body.clickAfterSelector).trim().slice(0, 240) : undefined;
+  const clickAfterText = req.body?.clickAfterText ? String(req.body.clickAfterText).trim().slice(0, 120) : undefined;
+  const waitAfterAttachMs = Math.min(Math.max(Number(req.body?.waitAfterAttachMs) || 600, 100), 15000);
+  const waitAfterClickMs = Math.min(Math.max(Number(req.body?.waitAfterClickMs) || 1500, 200), 20000);
+  const timeoutMs = Math.min(Math.max(Number(req.body?.timeoutMs) || 90000, 10000), 240000);
+  const id = `social_attach_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+  const resultPromise = new Promise<{
+    ok: boolean;
+    targetUrl?: string;
+    tabId?: number;
+    attachedCount?: number;
+    status?: string;
+    error?: string;
+  }>((resolve) => {
+    const timer = setTimeout(() => {
+      pendingSocialAttachTasks.delete(id);
+      resolve({
+        ok: false,
+        targetUrl,
+        error: `Timeout esperando adjuntar archivos en redes tras ${Math.round(timeoutMs / 1000)}s.`,
+      });
+    }, timeoutMs);
+
+    pendingSocialAttachTasks.set(id, {
+      id,
+      action: 'ATTACH_FILES',
+      targetUrl,
+      matchByHost,
+      openIfMissing,
+      openFreshOnDebuggerConflict,
+      closeFreshTab,
+      dispatchEvents,
+      clickBeforeSelector,
+      clickBeforeText,
+      clickAfterSelector,
+      clickAfterText,
+      waitAfterAttachMs,
+      waitAfterClickMs,
+      attachments: normalizedAttachments,
+      createdAt: Date.now(),
+      claimed: false,
+      resolve,
+      timer,
+    });
+
+    res.on('close', () => {
+      if (res.writableEnded) return;
+      const aborted = pendingSocialAttachTasks.get(id);
+      if (aborted) {
+        clearTimeout(aborted.timer);
+        pendingSocialAttachTasks.delete(id);
+      }
+    });
+
+    wakeExtensionInHuellasAppBrowser();
+    setTimeout(() => {
+      const current = pendingSocialAttachTasks.get(id);
       if (current && !current.claimed && Date.now() - lastHuellasAppWindowPollAt > 5000) {
         wakeExtensionInHuellasAppBrowser();
       }
