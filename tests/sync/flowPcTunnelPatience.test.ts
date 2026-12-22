@@ -110,6 +110,12 @@ test('tunnelPatience.cloudflaredSayingItWasTheLimit', () => {
     true
   );
   assert.equal(cloudflaredSaysRateLimited('error code: 1015'), true);
+  // cloudflared 2026.11.0, as the server met it on 12/22/2026 (it was logged as «sin motivo conocido»)
+  assert.equal(cloudflaredSaysRateLimited('ERR quick tunnel provisioning failed with status 429'), true);
+  assert.equal(cloudflaredSaysRateLimited('failed to unmarshal quick Tunnel: invalid character \'e\' looking for beginning of value'), true);
+  // another refusal is not the request limit: it keeps the step-by-step wait
+  assert.equal(cloudflaredSaysRateLimited('ERR quick tunnel provisioning failed with status 500'), false);
+  assert.equal(cloudflaredSaysRateLimited('failed to request quick Tunnel: dial tcp: lookup api.trycloudflare.com: no such host'), false);
   assert.equal(cloudflaredSaysRateLimited('failed: Too Many Requests'), true);
   // ordinary lines are not it: a start line, a tunnel address, a port or a time with those digits
   assert.equal(cloudflaredSaysRateLimited('INF Starting metrics server on 127.0.0.1:20241/metrics'), false);
