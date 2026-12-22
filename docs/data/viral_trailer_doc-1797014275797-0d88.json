@@ -7,7 +7,10 @@
   "pinnedComment": "🚢 En 1911 eligieron vistas despejadas en primera clase en lugar de los 48 botes propuestos. Si hubieras estado en esa reunión, ¿habrías aprobado los 20 botes o habrías renunciado como Alexander Carlisle?",
   "durationSec": 86,
   "youtubeUrl": "https://youtu.be/7lgpnoQpDXc",
-  "published": false,
-  "publishedAt": "",
-  "publishedChangedAt": 0
+  "published": true,
+  "publishedAt": "2026-12-22T06:49:29.341041Z",
+  "publishedNetworks": [
+    "rumble"
+  ],
+  "publishedChangedAt": 1797922169342
 }
