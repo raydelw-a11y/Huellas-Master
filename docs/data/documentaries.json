@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T21:01:26.037Z",
+    "updatedAt": "2026-12-22T21:05:49.814Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6745,8 +6745,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "142_Clip_Flow_1080p_along_bright_1719_Bahamian_4K.mp4",
-        "videoSavedAt": 1797972695758,
-        "videoDiscardOverriddenAt": 1797972695758,
+        "videoSavedAt": 1797973369908,
+        "videoDiscardOverriddenAt": 1797973369908,
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoAuditStatus": "idle"
@@ -6790,8 +6790,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "144_Clip_Flow_1080p_formidable_1720_Spanish_naval_4K.mp4",
-        "videoSavedAt": 1797972789289,
-        "videoDiscardOverriddenAt": 1797972789289,
+        "videoSavedAt": 1797973455948,
+        "videoDiscardOverriddenAt": 1797973455948,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -6813,8 +6813,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "145_Clip_Flow_1080p_dramatic_1720_naval_heavy_4K.mp4",
-        "videoSavedAt": 1797972875096,
-        "videoDiscardOverriddenAt": 1797972875096,
+        "videoSavedAt": 1797973549811,
+        "videoDiscardOverriddenAt": 1797973549811,
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoAuditStatus": "idle"
@@ -11610,7 +11610,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797970681226
+    "rev": 1797970681229
   },
   {
     "id": "doc-1795222673241-r5vg",
