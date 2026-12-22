@@ -1,6 +1,6 @@
 {
   "docId": "doc-1795644959273-rmqo",
-  "savedAt": 1797623557217,
+  "savedAt": 1797921316991,
   "selectedClipId": "vc-1795905309433-3",
   "selectedClipAt": 1796321145664,
   "youtubeUrl": "https://youtu.be/XiJYAztvZSQ",
@@ -49,7 +49,7 @@
       "origin": "gemini",
       "published": true,
       "publishedAt": "2026-11-28T15:03:18.980Z",
-      "publishedChangedAt": 1795878198980,
+      "publishedChangedAt": 1797921315450,
       "wordsSource": "real",
       "textsByLang": {
         "es": {
@@ -67,6 +67,11 @@
           "pinnedComment": "🏛️ Did you know the Angel of Independence needed more than ten extra steps because the avenue keeps sinking around it?"
         }
       },
+      "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ],
       "downloaded": true
     },
     {
@@ -96,7 +101,7 @@
       "wordsSource": "real",
       "published": true,
       "publishedAt": "2026-11-30T02:02:52.051Z",
-      "publishedChangedAt": 1796004172051,
+      "publishedChangedAt": 1797921315450,
       "textsByLang": {
         "es": {
           "title": "CDMX en 2026: se hunde 50 cm al año y pierde el 40% del agua en fugas",
@@ -113,6 +118,11 @@
           "pinnedComment": "🏙️ Would you live in a city that sinks every year while pumping its water more than half a mile uphill?"
         }
       },
+      "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ],
       "downloaded": true
     },
     {
@@ -159,7 +169,12 @@
       "lang": "en",
       "published": true,
       "publishedAt": "2026-12-10T17:51:29.569Z",
-      "publishedChangedAt": 1796925089572,
+      "publishedChangedAt": 1797921315450,
+      "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ],
       "downloaded": true
     },
     {
@@ -206,7 +221,12 @@
       "lang": "en",
       "published": true,
       "publishedAt": "2026-12-18T19:23:24.100Z",
-      "publishedChangedAt": 1797621804100,
+      "publishedChangedAt": 1797921315450,
+      "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok"
+      ],
       "downloaded": true
     },
     {
