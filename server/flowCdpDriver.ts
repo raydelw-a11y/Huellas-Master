@@ -963,13 +963,14 @@ export class FlowCdpDriver {
    */
   async findExistingMediaNames(
     expectedNames: string[],
-    opts: { projectUrl?: string } = {}
+    opts: { projectUrl?: string; maxScrollPx?: number } = {}
   ): Promise<{ found: Set<string>; activePercentCount: number }> {
     const cleanExpected = expectedNames.map((s) => String(s || '').trim()).filter(Boolean);
     if (cleanExpected.length === 0) return { found: new Set(), activePercentCount: 0 };
     await this.closeOverlays();
     await this.openAllMedia(opts.projectUrl);
     await this.collapseChatCard();
+    const maxScrollPx = Number.isFinite(Number(opts.maxScrollPx)) && Number(opts.maxScrollPx) > 0 ? Math.round(Number(opts.maxScrollPx)) : 0;
 
     const res = await this.evalJson<{ found: string[]; activePercentCount: number }>(`(async () => {
       const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
@@ -1001,20 +1002,21 @@ export class FlowCdpDriver {
         el => el.scrollHeight > el.clientHeight + 100 && el.clientHeight > 300
       );
       if (scroller) scroller.scrollTop = 0;
-      await new Promise(r => setTimeout(r, 250));
+      await new Promise(r => setTimeout(r, 180));
       scan();
       if (found.size < targetMap.size && scroller) {
-        const step = Math.max(400, scroller.clientHeight - 100);
-        for (let y = step; y <= scroller.scrollHeight + step; y += step) {
+        const step = Math.max(500, scroller.clientHeight - 80);
+        const cap = ${maxScrollPx} > 0 ? Math.min(scroller.scrollHeight, ${maxScrollPx}) : scroller.scrollHeight;
+        for (let y = step; y <= cap + step; y += step) {
           scroller.scrollTop = y;
-          await new Promise(r => setTimeout(r, 260));
+          await new Promise(r => setTimeout(r, 105));
           scan();
           if (found.size >= targetMap.size) break;
         }
         scroller.scrollTop = 0;
       }
       return { found: Array.from(found), activePercentCount: maxPct };
-    })()`);
+    })()`, 120000);
 
     return {
       found: new Set(res?.found || []),
@@ -1047,7 +1049,18 @@ export class FlowCdpDriver {
       // Also auto-click "Always approve in project" if Flow is waiting for credit confirmation on a new project
       await this.tryApproveCreditsPrompt();
 
-      const scan = await this.findExistingMediaNames(cleanExpected, { projectUrl: opts.projectUrl });
+      // Newly rendered batch items always land at the top of All media; bound polling scan to top 24,000px (~60 newest tiles, ~2.5s)
+      // so huge 387-clip projects (100k–300k px) never stall or hit CDP timeouts while polling!
+      let scan: { found: Set<string>; activePercentCount: number };
+      try {
+        scan = await this.findExistingMediaNames(cleanExpected, {
+          projectUrl: opts.projectUrl,
+          maxScrollPx: cleanExpected.some((n) => n.startsWith('@')) ? 0 : 24000,
+        });
+      } catch {
+        await this.sleep(4000);
+        continue;
+      }
       const missing = cleanExpected.filter((n) => !scan.found.has(n));
       if (missing.length === 0 && scan.activePercentCount === 0) {
         return { ok: true, found: scan.found, missing: [] };
@@ -1150,20 +1163,20 @@ export class FlowCdpDriver {
         el => el.scrollHeight > el.clientHeight + 100 && el.clientHeight > 300
       );
       if (scroller) scroller.scrollTop = 0;
-      await new Promise(r => setTimeout(r, 250));
+      await new Promise(r => setTimeout(r, 180));
       let src = findImgForName();
       if (src) return src;
       if (scroller) {
-        const step = Math.max(400, scroller.clientHeight - 100);
+        const step = Math.max(500, scroller.clientHeight - 80);
         for (let y = step; y <= scroller.scrollHeight + step; y += step) {
           scroller.scrollTop = y;
-          await new Promise(r => setTimeout(r, 300));
+          await new Promise(r => setTimeout(r, 105));
           src = findImgForName();
           if (src) return src;
         }
       }
       return '';
-    })()`);
+    })()`, 120000);
 
     if (!imgSrc) return '';
 
@@ -1347,13 +1360,13 @@ export class FlowCdpDriver {
           el => el.scrollHeight > el.clientHeight + 100 && el.clientHeight > 300
         );
         if (scroller) scroller.scrollTop = 0;
-        await new Promise(r => setTimeout(r, 250));
+        await new Promise(r => setTimeout(r, 180));
         let el = findTile();
         if (!el && scroller) {
-          const step = Math.max(400, scroller.clientHeight - 100);
+          const step = Math.max(500, scroller.clientHeight - 80);
           for (let y = step; y <= scroller.scrollHeight + step; y += step) {
             scroller.scrollTop = y;
-            await new Promise(r => setTimeout(r, 300));
+            await new Promise(r => setTimeout(r, 105));
             el = findTile();
             if (el) break;
           }
@@ -1364,7 +1377,7 @@ export class FlowCdpDriver {
         await new Promise(r => setTimeout(r, 280));
         const r = el.getBoundingClientRect();
         return { ok: true, tilePoint: { x: r.left + r.width / 2, y: Math.max(115, r.top + Math.min(r.height * 0.35, 140)) } };
-      })()`);
+      })()`, 120000);
 
     const located0 = await locateAndScrollTile();
     if (!located0?.ok || !located0.tilePoint) {
@@ -1489,8 +1502,26 @@ export class FlowCdpDriver {
         continue;
       }
 
-      // Step 2: Click "More options" via trusted CDP nativeClickPoint and wait for settled Angular Material menu
-      await this.nativeClickPoint(morePt.x, morePt.y);
+      // Step 2: Click "More options" (never blind-click the underlying IMG if hover didn't expose pointer-events;
+      // fall back to direct button.click() when hitOk is false so we never accidentally open the media lightbox).
+      if (morePt.hitOk) {
+        await this.nativeClickPoint(morePt.x, morePt.y);
+      } else {
+        await this.evalJson(`(() => {
+          const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
+          const target = normName(${JSON.stringify(exactClipName)});
+          const labelBtn = Array.from(document.querySelectorAll('button')).find(
+            b => normName(b.getAttribute('aria-label')) === target || normName(b.innerText) === target
+          );
+          let node = labelBtn?.parentElement;
+          for (let i = 0; i < 6 && node; i++) {
+            const btn = node.querySelector('button[aria-label="More options"], button[aria-label="More"]');
+            if (btn) { btn.click(); return true; }
+            node = node.parentElement;
+          }
+          return false;
+        })()`);
+      }
       const dlMenuPt = await waitMenuItem('download', 1500);
       if (!dlMenuPt?.ok || !dlMenuPt.point) {
         lastError = `No apareció la opción Download en More options (${(dlMenuPt?.items || []).join(', ')}).`;
