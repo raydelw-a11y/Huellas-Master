@@ -64,7 +64,8 @@ test('userContent.anUploadedPageIsSandboxedAndMediaGoesOutUntouched', async () =
   app.use(makeUserContentHeaders());
   app.use('/assets', express.static(assets));
   app.use('/viral-clips-media', express.static(path.join(root, 'viral')));
-  app.get('/api/flow/serve-folder-file', (req, res) => res.sendFile(String(req.query.filePath)));
+  // (like the server's route: the path that is opened is the normalized one)
+  app.get('/api/flow/serve-folder-file', (req, res) => res.sendFile(path.resolve(String(req.query.filePath))));
   app.get('/api/status', (_req, res) => res.json({ ok: true }));
   app.get('/', (_req, res) => res.type('html').send('<p>la app</p>'));
   const server = app.listen(0, '127.0.0.1');
@@ -95,9 +96,21 @@ test('userContent.anUploadedPageIsSandboxedAndMediaGoesOutUntouched', async () =
       assert.ok(viaRoute.body.equals(files[name]), name);
       assert.ok(viaRoute.type.startsWith(type), `${name}: ${viaRoute.type}`);
     }
-    // a PDF is left as it was, by either way
-    assert.equal((await get(port, '/assets/informe.pdf')).csp, '');
-    assert.equal((await get(port, `/api/flow/serve-folder-file?filePath=${encodeURIComponent(path.join(assets, 'informe.pdf'))}&v=3`)).csp, '');
+    // no kind of file is left out — and no way of writing a path that «ends in .pdf» gets a page out without the header
+    assert.equal((await get(port, '/assets/informe.pdf')).csp, 'sandbox');
+    for (const asked of [path.join(assets, 'informe.pdf'), `${assets}/informe.pdf/../pagina.html`, `${assets}/x.pdf/../pagina.html`, `${assets}/./pagina.html`]) {
+      const r = await get(port, `/api/flow/serve-folder-file?filePath=${encodeURIComponent(asked)}&v=3`);
+      assert.equal(r.status, 200, asked);
+      assert.equal(r.csp, 'sandbox', asked);
+    }
+    for (const p of ['/assets/informe.pdf/%2e%2e/pagina.html', '/assets/pagina.html?.pdf', '/assets/pagina.html?x=y.pdf#z.pdf']) {
+      const r = await get(port, p);
+      assert.equal(r.status, 200, p);
+      assert.ok(r.type.startsWith('text/html'), p);
+      assert.equal(r.csp, 'sandbox', p);
+    }
+    // (a file that is not there: the error page carries a stricter policy of its own, never none)
+    assert.notEqual((await get(port, `/api/flow/serve-folder-file?filePath=${encodeURIComponent(`${assets}/pagina.html?x.pdf`)}`)).csp, '');
     // the app's own page and its API are not touched
     assert.equal((await get(port, '/')).csp, '');
     assert.equal((await get(port, '/api/status')).csp, '');

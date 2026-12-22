@@ -9,7 +9,8 @@
  * Every answer from those places now carries «Content-Security-Policy: sandbox». A browser that opens one of them as
  * a page gives it no scripts and an address of its own, apart from the app's. It changes nothing for a file used as
  * what it is: a sound, a video or an image in the page, a JSON read by the page (the header only counts for a document
- * that is opened). A PDF is left alone: it runs no script of the page, and a sandboxed viewer may refuse to show it.
+ * that is opened). No kind of file is left out: an exception judged by how a path is written (a name that «ends in
+ * .pdf») is a way round for a path that is read differently further on.
  */
 import type { RequestHandler } from 'express';
 
@@ -22,17 +23,10 @@ export function isUserContentPath(rawPath: unknown): boolean {
   return USER_CONTENT_PREFIXES.some((prefix) => p.startsWith(prefix) || p === prefix.replace(/\/$/, ''));
 }
 
-function looksLikePdf(name: unknown): boolean {
-  return /\.pdf$/i.test(String(name || '').split(/[?#]/)[0].trim());
-}
-
 export function makeUserContentHeaders(): RequestHandler {
   return (req, res, next) => {
     try {
-      if (isUserContentPath(req.path)) {
-        const asked = req.path.toLowerCase().startsWith('/api/flow/serve-folder-file') ? (req.query as any)?.filePath : req.path;
-        if (!looksLikePdf(asked)) res.setHeader('Content-Security-Policy', 'sandbox');
-      }
+      if (isUserContentPath(req.path)) res.setHeader('Content-Security-Policy', 'sandbox');
     } catch {}
     next();
   };
