@@ -31,3 +31,11 @@ export function staleStage3Job(doc: any, nowMs: number): StaleStage3Job | null {
     return null;
   }
 }
+
+/**
+ * Is there a job to mark right now? Asked on the read-only list, every 4.5 s. A documentary that cannot be read
+ * («unavailable») is left out: its job can be neither saved nor expired, so it must never cost a full read.
+ */
+export function anyStaleStage3Job(docs: ReadonlyArray<any>, nowMs: number, isUnavailable: (docId: string) => boolean): boolean {
+  return docs.some((d) => Boolean(staleStage3Job(d, nowMs)) && !isUnavailable(String(d?.id)));
+}

@@ -250,7 +250,7 @@ import {
 import { registerGeminiProductionRoutes } from './server/geminiProduction';
 import type { ProductionPushState } from './server/githubPushGap';
 import { GitHubPushScheduler } from './server/githubPushScheduler';
-import { staleStage3Job } from './server/remoteStageExpiry';
+import { anyStaleStage3Job, staleStage3Job } from './server/remoteStageExpiry';
 import { serverFullReads } from './server/fullReadCounter';
 import { compareAudioAtPoints } from './server/audioMatch';
 import {
@@ -42196,9 +42196,7 @@ function expireStaleRunningStage3JobsServer(): void {
     // `on` (F04): an unavailable doc's last good bytes are in that list, but its job can be neither saved nor expired,
     // so it never costs a full read on every tick either.
     const now = Date.now();
-    if (!liveDocs.peekAll().some((d: any) => Boolean(staleStage3Job(d, now)) && !liveDocs.store?.isUnavailable(d.id))) {
-      return;
-    }
+    if (!anyStaleStage3Job(liveDocs.peekAll(), now, (id) => Boolean(liveDocs.store?.isUnavailable(id)))) return;
     // J10: not while the documentaries cannot be saved (the «failed» ACK and the push would repeat on every tick for a
     // status that is never saved); a stale job is expired once writes are accepted again
     if (!docsWritesAccepted()) return;
