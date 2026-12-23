@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T23:21:55.575Z",
+    "updatedAt": "2026-12-23T23:24:49.750Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -10679,12 +10679,15 @@
         "videoPrompt": "Clip 255: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, low angle, slow pan gliding across 5 wigged colonial commissioners in dark coats nodding soberly together over an open parchment ledger and brass inkwell. Rigid bench geometry, fixed count of 5 men, steady afternoon light, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of dry paper settle, quiet breath, room echo. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_255_generate_a_video_in_16_9",
         "narrationSegment": "formally because his son lay gravely ill; the remaining bench returned a unanimous guilty",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "255_Clip_Flow_1080p_behind_elevated_oak_bench_4K.mp4",
+        "videoSavedAt": 1798068202386,
+        "videoDiscardOverriddenAt": 1798068202386
       },
       {
         "id": "clip-256-1797829971207-256",
@@ -10721,12 +10724,15 @@
         "videoPrompt": "Clip 257: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a cowboy shot, high angle, slow dolly-in onto a 34-year-old bearded sailor and a 29-year-old lean sailor standing still in plain linen at a sunlit oak rail, then a hard cut to a second shot, an insert shot of hands at work, overhead top-down, slow tilt over a 55-year-old planter-governor's lace-cuffed hands pressing a brass seal into red wax on a folded dispatch upon dark mahogany. Rigid geometry, fixed count of 2 men in shot 1 and 1 pair of hands in shot 2, steady light, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of quiet courtroom tone, subtle wax hiss, brass tap. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_257_generate_a_video_in_16_9",
         "narrationSegment": "Brown and John Fenwick for June's Neptune seizure. Matching Lawes's December 28 dispatch reporting",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "257_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4",
+        "videoSavedAt": 1798068289750,
+        "videoDiscardOverriddenAt": 1798068289750
       },
       {
         "id": "clip-258-1797829971207-258",
@@ -14708,7 +14714,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798053934039
+    "rev": 1798053934041
   },
   {
     "id": "doc-1798053715725-3e1a",
