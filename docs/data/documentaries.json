@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T16:42:30.413Z",
+    "updatedAt": "2026-12-23T16:47:46.173Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -11844,12 +11844,15 @@
         "videoPrompt": "Clip 307: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, low angle, crane up gently past an open old novel, draped wool form, red cloth coat, and glowing tin lantern on dark oak. Rigid tabletop, stationary props, steady candlelight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint wax hiss, quiet timber tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_307_generate_a_video_in_16_9",
         "narrationSegment": "burning plantations, stabbing a maid, bloodied dummies, Mary Read's \"Mark Read\" childhood and Flanders",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "307_Clip_Flow_1080p_candlelit_oak_parlor_table_4K.mp4",
+        "videoSavedAt": 1798044231002,
+        "videoDiscardOverriddenAt": 1798044231002
       },
       {
         "id": "clip-308-1797829971213-308",
@@ -11861,12 +11864,15 @@
         "videoPrompt": "Clip 308: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, high angle, slow pan across 3 blank archive folders and empty vellum sheets on sunlit dark oak. Rigid desk perspective, stationary papers, steady daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet archive stillness, soft draft. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_308_generate_a_video_in_16_9",
         "narrationSegment": "service, and modern \"polyamorous relationship\" theories lack primary documentation. Audiences still",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "308_Clip_Flow_1080p_sunlit_library_oak_desk_4K.mp4",
+        "videoSavedAt": 1798044308691,
+        "videoDiscardOverriddenAt": 1798044308691
       },
       {
         "id": "clip-309-1797829971213-309",
@@ -11878,12 +11884,15 @@
         "videoPrompt": "Clip 309: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, ground-level, slow dolly-in across bare oak floorboards toward a desk holding a naval tricorn hat and brass spyglass. Rigid paneling, stationary props, steady window light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of hollow oak creak, distant harbor air. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_309_generate_a_video_in_16_9",
         "narrationSegment": "fairly ask whether a feminist lens fits. Early 18th-century law barred women from formal command,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "309_Clip_Flow_1080p_inside_empty_paneled_1720_4K.mp4",
+        "videoSavedAt": 1798044392218,
+        "videoDiscardOverriddenAt": 1798044392218
       },
       {
         "id": "clip-310-1797829971213-310",
@@ -11895,12 +11904,15 @@
         "videoPrompt": "Clip 310: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, eye-level, slow pan sweeping from a leather maritime statute book, tied silver pay pouch, and locked iron deed box on a shadowed oak sill out through an open colonial window toward a distant solitary sailboat crossing bright open turquoise water. Rigid window and desk lines, steady contrast of cool interior shadow and bright ocean horizon, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet stone office stillness, distant sea wind, faint harbor gulls. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_310_generate_a_video_in_16_9",
         "narrationSegment": "naval pay, and—when married—independent property, making outlaw sloops rare venues for agency. A",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "310_Clip_Flow_1080p_inside_dim_18th_century_4K.mp4",
+        "videoSavedAt": 1798044466173,
+        "videoDiscardOverriddenAt": 1798044466173
       },
       {
         "id": "clip-311-1797829971213-311",
@@ -13494,7 +13506,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134963
+    "rev": 1798033134967
   },
   {
     "id": "doc-1797190220439-beac",
