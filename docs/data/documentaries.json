@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T04:19:29.190Z",
+    "updatedAt": "2026-12-23T04:24:41.494Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -9048,10 +9048,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "235_Clip_Flow_1080p_sunlit_deck_modest_1720_4K.mp4",
-        "videoSavedAt": 1797998917767,
-        "videoDiscardOverriddenAt": 1797998917767,
+        "videoSavedAt": 1797999785184,
+        "videoDiscardOverriddenAt": 1797999785184,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "videoAuditStatus": "idle"
       },
       {
         "id": "clip-236-1797829971205-236",
@@ -9070,10 +9071,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "236_Clip_Flow_1080p_weathered_sailor_hands_lifting_4K.mp4",
-        "videoSavedAt": 1797999009583,
-        "videoDiscardOverriddenAt": 1797999009583,
+        "videoSavedAt": 1797999881493,
+        "videoDiscardOverriddenAt": 1797999881493,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "videoAuditStatus": "idle"
       },
       {
         "id": "clip-237-1797829971205-237",
@@ -12146,7 +12148,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797984121200
+    "rev": 1797984121202
   },
   {
     "id": "doc-1797190220439-beac",
