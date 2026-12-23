@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T01:43:15.327Z",
+    "updatedAt": "2026-12-23T01:48:52.820Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -8373,8 +8373,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "208_Clip_Flow_1080p_3_early_18th_century_4K.mp4",
-        "videoSavedAt": 1797989467355,
-        "videoDiscardOverriddenAt": 1797989467355
+        "videoSavedAt": 1797990282525,
+        "videoDiscardOverriddenAt": 1797990282525,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-209-1797829971201-209",
@@ -8393,8 +8396,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "209_Clip_Flow_1080p_42_year_old_bearded_4K.mp4",
-        "videoSavedAt": 1797989549552,
-        "videoDiscardOverriddenAt": 1797989549552
+        "videoSavedAt": 1797990372321,
+        "videoDiscardOverriddenAt": 1797990372321,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-210-1797829971202-210",
@@ -8458,8 +8464,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "212_Clip_Flow_1080p_small_wooden_fishing_skiff_4K.mp4",
-        "videoSavedAt": 1797989715561,
-        "videoDiscardOverriddenAt": 1797989715561
+        "videoSavedAt": 1797990445368,
+        "videoDiscardOverriddenAt": 1797990445368,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-213-1797829971202-213",
@@ -8478,8 +8487,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "213_Clip_Flow_1080p_empty_1720_colonial_print_4K.mp4",
-        "videoSavedAt": 1797989802338,
-        "videoDiscardOverriddenAt": 1797989802338
+        "videoSavedAt": 1797990532820,
+        "videoDiscardOverriddenAt": 1797990532820,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-214-1797829971202-214",
@@ -11968,7 +11980,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797984121135
+    "rev": 1797984121139
   },
   {
     "id": "doc-1797985379547-d3ad",
