@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T02:23:42.079Z",
+    "updatedAt": "2026-12-23T02:25:04.494Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -8713,12 +8713,15 @@
         "videoPrompt": "Clip 223: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up, overhead top-down, parallax past a foreground object gliding past a brass weight across silver pieces-of-eight, sterling coins, and a blank valuation slip on sunlit oak. Rigid tabletop lines, stationary coins, steady daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of hushed study air, faint outdoor wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_223_generate_a_video_in_16_9",
         "narrationSegment": "Current Money of Jamaica\", roughly 222 pounds sterling. Meanwhile, the 20-pound schooner Neptune belongs",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "223_Clip_Flow_1080p_sunlit_weathered_oak_holding_4K.mp4",
+        "videoSavedAt": 1797992704494,
+        "videoDiscardOverriddenAt": 1797992704494
       },
       {
         "id": "clip-224-1797829971203-224",
@@ -12037,7 +12040,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797984121157
+    "rev": 1797984121158
   },
   {
     "id": "doc-1797190220439-beac",
