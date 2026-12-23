@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T17:01:43.081Z",
+    "updatedAt": "2026-12-23T17:06:32.376Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -11964,12 +11964,15 @@
         "videoPrompt": "Clip 313: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, over-the-shoulder, slow dolly-in past a 52-year-old wigged commissioner's shoulder toward a 38-year-old Jamaican woman trader standing resolute at the witness rail. Rigid hall framing, fixed count of 2 people, steady daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint linen rustle, quiet courtroom air. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_313_generate_a_video_in_16_9",
         "narrationSegment": "testimony cautions against romanticizing Bonny and Read as selfless activists; aboard ship, agency",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "313_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4",
+        "videoSavedAt": 1798045489497,
+        "videoDiscardOverriddenAt": 1798045489497
       },
       {
         "id": "clip-314-1797829971213-314",
@@ -11989,9 +11992,12 @@
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
-        "videoSavedFileName": "314_Broll_Flow_structured_as_completely_still.jpg",
-        "videoSavedAt": 1798045303080,
-        "videoDiscardOverriddenAt": 1798045303080
+        "videoSavedFileName": "314_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1798045342218,
+        "videoDiscardOverriddenAt": 1798045342218,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-315-1797829971213-315",
@@ -12003,12 +12009,15 @@
         "videoPrompt": "Clip 315: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, high angle, slow orbit curving calmly around 4 closed hardcover history books beside a varnished wooden globe in soft window light. Rigid desk geometry, stationary objects, steady light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet library stillness, faint air draft. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_315_generate_a_video_in_16_9",
         "narrationSegment": "competing academic frameworks explain the larger Atlantic surge around the William. Marcus Rediker",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "315_Clip_Flow_1080p_sunlit_library_oak_table_4K.mp4",
+        "videoSavedAt": 1798045592376,
+        "videoDiscardOverriddenAt": 1798045592376
       },
       {
         "id": "clip-316-1797829971213-316",
@@ -13515,7 +13524,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134970
+    "rev": 1798033134973
   },
   {
     "id": "doc-1797190220439-beac",
