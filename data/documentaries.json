@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T04:15:34.722Z",
+    "updatedAt": "2026-12-23T04:19:29.190Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -9196,12 +9196,15 @@
         "videoPrompt": "Clip 242: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, eye-level, slow dolly-in toward a 55-year-old planter-governor in embroidered broadcloth coat and powdered wig dipping a goose quill calmly above a folded cream dispatch under warm candlelight. Rigid paneling, fixed count of 1 man, steady amber light, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quill dip clink, soft parchment brush, quiet room tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_242_generate_a_video_in_16_9",
         "narrationSegment": "or Jamaica Council minutes. Still, Governor Sir Nicholas Lawes praised him to London's Council of Trade",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "242_Clip_Flow_1080p_55_year_old_planter_4K.mp4",
+        "videoSavedAt": 1797999427353,
+        "videoDiscardOverriddenAt": 1797999427353
       },
       {
         "id": "clip-243-1797829971205-243",
@@ -9213,12 +9216,15 @@
         "videoPrompt": "Clip 243: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, low angle, slow tilt lifting gently to the sharp tanned face of a 35-year-old merchant captain in faded blue sea coat and tricorn hat resting a lowered brass spyglass over night mist. Rigid horizon bokeh, fixed count of 1 man, steady moonlight, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of gentle night breeze, canvas flutter, faint wood creak. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_243_generate_a_video_in_16_9",
         "narrationSegment": "and Plantations: \"a brisk fellow one Jonathan Barnet did us a very good peice of service\". Instead of",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "243_Clip_Flow_1080p_adult_historical_figure_35_4K.mp4",
+        "videoSavedAt": 1797999495055,
+        "videoDiscardOverriddenAt": 1797999495055
       },
       {
         "id": "clip-244-1797829971205-244",
@@ -9230,12 +9236,15 @@
         "videoPrompt": "Clip 244: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up, high angle, slow pan gliding across blurred illegible pages of an antique 1724 leather book toward a resting cutlass and dark iron lanterns in warm flame glow. Rigid table lines, stationary props, steady candlelight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint wax crackle, quiet wood stillness. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_244_generate_a_video_in_16_9",
         "narrationSegment": "Bonny and Read fighting furiously alone while drunken men hid below—and Read firing into the hold—Port Royal",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "244_Clip_Flow_1080p_open_antique_1724_leather_4K.mp4",
+        "videoSavedAt": 1797999569189,
+        "videoDiscardOverriddenAt": 1797999569189
       },
       {
         "id": "clip-245-1797829971206-245",
@@ -12137,7 +12146,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797984121197
+    "rev": 1797984121200
   },
   {
     "id": "doc-1797190220439-beac",
