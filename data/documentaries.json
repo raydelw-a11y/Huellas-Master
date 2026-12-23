@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T18:36:10.057Z",
+    "updatedAt": "2026-12-23T18:41:04.078Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -13085,12 +13085,15 @@
         "videoPrompt": "Clip 339: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, overhead top-down, slow pan sweeping evenly across 3 open antique legal manuals showing blurred red-underlined ink lines on oak. Rigid table lines, stationary volumes, steady daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of archive room stillness, faint shutter draft. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_339_generate_a_video_in_16_9",
         "narrationSegment": "contradicted each other—1676 asked \"quick with child or not,\" while 1682 and 1694 insisted on \"quick with",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "339_Clip_Flow_1080p_3_antique_open_leather_4K.mp4",
+        "videoSavedAt": 1798051066854,
+        "videoDiscardOverriddenAt": 1798051066854
       },
       {
         "id": "clip-340-1797829971216-340",
@@ -13102,12 +13105,15 @@
         "videoPrompt": "Clip 340: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, high angle, following shot from behind trailing 8 mature married colonial women in linen caps and plain skirts walking calmly toward whitewashed courthouse doors. Rigid masonry, fixed count of 8 women, steady sunlight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft steps on cobbles, cloth rustle, light breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_340_generate_a_video_in_16_9",
         "narrationSegment": "Child of a quick Child.\" Standard English procedure empaneled twelve married local matrons—mothers",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "340_Clip_Flow_1080p_sunlit_cobble_yard_beside_4K.mp4",
+        "videoSavedAt": 1798051167526,
+        "videoDiscardOverriddenAt": 1798051167526
       },
       {
         "id": "clip-341-1797829971216-341",
@@ -13119,12 +13125,15 @@
         "videoPrompt": "Clip 341: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, eye-level, slow dolly-in toward a 50-year-old colonial midwife matron in white cap standing poised holding folded cotton cloth beside a wooden washstand. Rigid walls, fixed count of 1 woman, steady soft daylight, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft cotton fold, distant courtyard breeze, quiet tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_341_generate_a_video_in_16_9",
         "narrationSegment": "or midwives holding recognized community authority over female bodies—to inspect prisoners",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "341_Clip_Flow_1080p_inside_quiet_anteroom_next_4K.mp4",
+        "videoSavedAt": 1798051264078,
+        "videoDiscardOverriddenAt": 1798051264078
       },
       {
         "id": "clip-342-1797829971216-342",
@@ -14131,7 +14140,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033135014
+    "rev": 1798033135017
   },
   {
     "id": "doc-1797190220439-beac",
