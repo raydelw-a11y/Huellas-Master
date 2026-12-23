@@ -7,7 +7,10 @@
   "pinnedComment": "🔭 Si hubieras viajado en 1883, ¿habrías bajado la guardia al ver un volcán humeando tranquilamente durante meses antes de estallar?",
   "durationSec": 86.9,
   "youtubeUrl": "https://youtu.be/FPvbJ3RdC38",
-  "published": false,
+  "published": true,
   "publishedAt": "",
-  "publishedChangedAt": 0
+  "publishedNetworks": [
+    "rumble"
+  ],
+  "publishedChangedAt": 1798035833320
 }
