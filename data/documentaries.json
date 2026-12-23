@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T03:49:28.889Z",
+    "updatedAt": "2026-12-23T04:05:47.332Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -9139,14 +9139,17 @@
         "videoPrompt": "",
         "narrationSegment": "trading run; archives hold an earlier November 1715 commission, while no 1720 order has turned up in CO 137",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Tilt Abajo) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
-        "brollCameraMotion": "tilt_down"
+        "brollCameraMotion": "tilt_down",
+        "videoSavedFileName": "241_Broll_Flow_structured_as_completely_still.jpg",
+        "videoSavedAt": 1797998747331,
+        "videoDiscardOverriddenAt": 1797998747331
       },
       {
         "id": "clip-242-1797829971205-242",
@@ -12099,7 +12102,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797984121186
+    "rev": 1797984121187
   },
   {
     "id": "doc-1797190220439-beac",
