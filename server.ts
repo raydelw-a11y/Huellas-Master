@@ -12,6 +12,7 @@ import { ffprobeVideoFieldArgs, toLinear16RawArgs, wavToMp3Args } from './server
 import { makeTtsWavFallback } from './server/ttsFilePaths';
 import { makeServableMediaPathCheck } from './server/servableMediaPath';
 import { describeFolderWriteRefusal, isPlainFileName, makeDocFolderWriteCheck, parseExtraDocFolderRoots } from './server/docFolderWrites';
+import { describeFolderOutside, makeFolderConfiner } from './server/docFolderConfine';
 import { isOwnPageOrLocalTool } from './server/ownPageOnly';
 import { makeUserContentHeaders } from './server/userContentHeaders';
 import multer from 'multer';
@@ -7650,11 +7651,21 @@ function resolveSubfolderForDocumentaryAsset(fileName: string, explicitSubFolder
 // plus whatever the owner names in HUELLAS_DOC_FOLDER_ROOTS of the .env file. Nothing inside the project's own folder:
 // not even data/projects (where a documentary's folder goes when there is no iCloud) — a file saved there, under any
 // name, would sit among the files the type check and the build read. Without iCloud, the owner names that folder.
+// (carpetas-de-prueba, beside the store: where a test of the exporter builds its throwaway «documentary»; nothing of
+// the app lives there)
 const docFolderWrites = makeDocFolderWriteCheck({
   roots: [
     path.join(os.homedir(), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', '0YouTube'),
+    path.join(HUELLAS_STORE_ROOT, 'carpetas-de-prueba'),
     ...parseExtraDocFolderRoots(process.env.HUELLAS_DOC_FOLDER_ROOTS),
   ],
+});
+// «The folder of this documentary» is one of those folders too, whoever asks and for whatever (server/docFolderConfine.ts):
+// what the caller sends decides which documentary, never which place of the disk.
+const confineDocFolder = makeFolderConfiner({
+  resolve: docFolderWrites.resolve,
+  why: docFolderWrites.why,
+  onRefused: (dir, why) => console.warn(describeFolderOutside(dir, why)),
 });
 /** Refuses a save outside those folders: 403, and one clear line in the log with what was asked for (never the content). */
 function refuseFolderWrite(
@@ -9681,6 +9692,19 @@ function exportChildPriority(req: express.Request, _res: express.Response, next:
 app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
   // ffmpeg writes into the documentary's iCloud folder or ~/Downloads (a child process the fs guard cannot stop)
   if (refusedInTestMode(res, 'exportación con FFmpeg')) return;
+  // The export is written into the documentary's folder. A folder the caller names that is not one of the
+  // documentaries', and that leads to none of them, is refused before anything starts (12/22/2026).
+  {
+    const askedFolder = String(req.body?.folderPath || '').trim();
+    if (
+      askedFolder &&
+      !confineDocFolder(askedFolder) &&
+      !resolveLocalDocumentaryFolder(req.body?.folderPath, req.body?.folderName, req.body?.docTitle)
+    ) {
+      refuseFolderWrite(res, 'render-ffmpeg', docFolderWrites.why(askedFolder), { folderPath: askedFolder });
+      return;
+    }
+  }
   const startedAt = Date.now();
   let render8KRequested = false;
   const workDir = path.join(os.tmpdir(), `huellas_ffmpeg_render_${startedAt}${req.body?.viralMasterExport ? '_viral' : ''}`);
@@ -9807,11 +9831,12 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
     const renderedSources: Array<{ index: number; clipNumber: number; path: string; mtimeMs: number; size: number }> = [];
 
     const resolvedDocFolder = resolveLocalDocumentaryFolder(folderPath, folderName, docTitle);
+    // (a folder the search does not know is used as it came only when it is one of the documentaries'; any other
+    // was refused above, and ~/Downloads stays the place of an export that names no folder)
     const targetRoot =
       resolvedDocFolder ||
-      (folderPath && String(folderPath).trim()
-        ? String(folderPath).trim()
-        : path.join(process.env.HOME || '/tmp', 'Downloads'));
+      confineDocFolder(String(folderPath || '').trim()) ||
+      path.join(process.env.HOME || '/tmp', 'Downloads');
 
     if (!fs.existsSync(targetRoot)) {
       fs.mkdirSync(targetRoot, { recursive: true });
@@ -13920,8 +13945,10 @@ function resolveLocalFlowProjectFolder(
     folderNameQuery || base,
     docTitleQuery || raw
   );
-  if (!resolved && raw && fs.existsSync(raw) && fs.statSync(raw).isDirectory()) {
-    resolved = raw;
+  // (a folder the search does not know is taken as it came only when it is one of the documentaries')
+  const rawConfined = !resolved && raw ? confineDocFolder(raw) : '';
+  if (rawConfined && fs.existsSync(rawConfined) && fs.statSync(rawConfined).isDirectory()) {
+    resolved = rawConfined;
   }
   if (resolved) {
     const leaf = path.basename(resolved);
@@ -15621,7 +15648,20 @@ function getVerifiedDownloadsDir(allowLazyProbe = false): string {
   return '';
 }
 
+/**
+ * The folder of a documentary, from what its record or a caller says (a path, a folder name, a title). Always one of
+ * the documentaries' folders: a folder anywhere else is answered as «no folder» (12/22/2026).
+ */
 function resolveLocalDocumentaryFolder(
+  folderPathQuery?: string,
+  folderNameQuery?: string,
+  docTitleQuery?: string
+): string {
+  const found = resolveLocalDocumentaryFolderUnconfined(folderPathQuery, folderNameQuery, docTitleQuery);
+  return found ? confineDocFolder(found) : '';
+}
+/** The search itself. Its answer can be any folder that exists: only resolveLocalDocumentaryFolder calls it. */
+function resolveLocalDocumentaryFolderUnconfined(
   folderPathQuery?: string,
   folderNameQuery?: string,
   docTitleQuery?: string
@@ -30730,7 +30770,9 @@ async function applyRealViralWords(body: any): Promise<void> {
       String(doc.downloadFolderPath || ''),
       doc.downloadFolderName ? path.join(icloudVideosBase, String(doc.downloadFolderName)) : '',
       String(body?.docRootFolder || ''),
-    ].find((f) => f && fs.existsSync(f));
+    ]
+      .map((f) => (f ? confineDocFolder(f) : ''))
+      .find((f) => f && fs.existsSync(f));
     if (!rootFolder) return;
     // A clip in the other language (12/09/2026: any documentary, either language): its words are that track's (its
     // voice is the one the clip carries), and its pieces follow that track's sentences
@@ -32061,7 +32103,7 @@ async function renderViralClipMp4Internal(params: {
 }> {
   const {
     sourceVideoPath,
-    docRootFolder,
+    docRootFolder: askedDocRootFolder,
     clipTitle,
     startSec,
     endSec,
@@ -32084,6 +32126,8 @@ async function renderViralClipMp4Internal(params: {
     sourceIsViralMaster = false,
     viralMasterSkipRanges = [],
   } = params;
+  // (the clip's copy goes into the documentary's 07_Viral_Clips: only into one of the documentaries' folders)
+  const docRootFolder = askedDocRootFolder ? confineDocFolder(String(askedDocRootFolder)) : '';
   const look916 = getViral916Look(docId);
   const throwIfCancelled = () => {
     if (params.cancel?.cancelled) throw new Error(VIRAL_RENDER_CANCELLED_MESSAGE);
@@ -35485,6 +35529,7 @@ function pumpViralRenderQueue() {
     // A page that could not reach the Mac when it loaded (iPhone, GitHub Pages) sends no folder: the clip is
     // still copied to the documentary's own 07_Viral_Clips
     // (also when the folder it sent is not on this Mac: the clip was then only downloaded, Video 76 clip 3, 12/10/2026)
+    if (job.body.docRootFolder) job.body.docRootFolder = confineDocFolder(String(job.body.docRootFolder));
     if (!job.body.docRootFolder || !fs.existsSync(String(job.body.docRootFolder))) {
       const root = viralRecipeInfoFor(job.docId)?.rootFolder;
       if (root) job.body.docRootFolder = root;
