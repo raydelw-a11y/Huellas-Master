@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-22T23:56:40.688Z",
+    "updatedAt": "2026-12-23T00:02:26.415Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -8015,14 +8015,17 @@
         "videoPrompt": "",
         "narrationSegment": "spurring a 21-planter petition including James Laws and Parliament's 1732 act. [pausa: 1.5s]",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
-        "brollCameraMotion": "zoom_in"
+        "brollCameraMotion": "zoom_in",
+        "videoSavedFileName": "193_Broll_Flow_structured_as_completely_still.jpg",
+        "videoSavedAt": 1797984146414,
+        "videoDiscardOverriddenAt": 1797984146414
       },
       {
         "id": "clip-194-1797829971199-194",
@@ -11853,7 +11856,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797976271454
+    "rev": 1797984121094
   },
   {
     "id": "doc-1795222673241-r5vg",
