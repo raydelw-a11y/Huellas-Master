@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T01:14:31.535Z",
+    "updatedAt": "2026-12-23T01:23:37.007Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -8396,14 +8396,17 @@
         "videoPrompt": "",
         "narrationSegment": "that Anne Bonny raided dozens of ships from Mexico to the Florida Keys. Her documented",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Pan Izquierda) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
-        "brollCameraMotion": "pan_left"
+        "brollCameraMotion": "pan_left",
+        "videoSavedFileName": "211_Broll_Flow_structured_as_completely_still.jpg",
+        "videoSavedAt": 1797989017007,
+        "videoDiscardOverriddenAt": 1797989017007
       },
       {
         "id": "clip-212-1797829971202-212",
@@ -11926,7 +11929,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797984121121
+    "rev": 1797984121122
   },
   {
     "id": "doc-1797985379547-d3ad",
