@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T20:09:00.200Z",
+    "updatedAt": "2026-12-23T20:13:27.147Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -13684,12 +13684,15 @@
         "videoPrompt": "Clip 358: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an insert shot of hands at work, over-the-shoulder, slow dolly-out reveal drifting gently back as an aged archivist's hand slides slowly down from blurred ink entries onto blank uninked aged parchment at the bottom margin. Rigid desk lines, fixed count of 1 hand, steady window light, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft parchment brush, quiet vestry air, subtle sleeve rustle. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_358_generate_a_video_in_16_9",
         "narrationSegment": "Slide down that exact ledger searching for Anne Bonny, and the trail vanishes. No release, pardon,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "358_Clip_Flow_1080p_over_dark_wool_shoulder_4K.mp4",
+        "videoSavedAt": 1798056807147,
+        "videoDiscardOverriddenAt": 1798056807147
       },
       {
         "id": "clip-359-1797829971219-359",
@@ -13777,9 +13780,12 @@
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom Out) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out",
-        "videoSavedFileName": "363_Broll_Flow_structured_as_completely_still.jpg",
-        "videoSavedAt": 1798056540198,
-        "videoDiscardOverriddenAt": 1798056540198
+        "videoSavedFileName": "363_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1798056588467,
+        "videoDiscardOverriddenAt": 1798056588467,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-364-1797829971219-364",
@@ -14352,7 +14358,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798053933969
+    "rev": 1798053933971
   },
   {
     "id": "doc-1798053715725-3e1a",
