@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T21:29:19.566Z",
+    "updatedAt": "2026-12-23T21:35:16.851Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -14293,8 +14293,8 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoSavedFileName": "377_Clip_Flow_1080p_shadowed_oak_study_desk_4K.mp4",
-        "videoSavedAt": 1798061202248,
-        "videoDiscardOverriddenAt": 1798061202248,
+        "videoSavedAt": 1798061572452,
+        "videoDiscardOverriddenAt": 1798061572452,
         "videoAuditStatus": "idle"
       },
       {
@@ -14316,8 +14316,8 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoSavedFileName": "378_Clip_Flow_1080p_sunlit_mahogany_table_showing_4K.mp4",
-        "videoSavedAt": 1798061277357,
-        "videoDiscardOverriddenAt": 1798061277357,
+        "videoSavedAt": 1798061645554,
+        "videoDiscardOverriddenAt": 1798061645554,
         "videoAuditStatus": "idle"
       },
       {
@@ -14361,8 +14361,8 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoSavedFileName": "380_Clip_Flow_1080p_looking_across_sparkling_cobalt_4K.mp4",
-        "videoSavedAt": 1798061359566,
-        "videoDiscardOverriddenAt": 1798061359566,
+        "videoSavedAt": 1798061716850,
+        "videoDiscardOverriddenAt": 1798061716850,
         "videoAuditStatus": "idle"
       },
       {
@@ -14657,7 +14657,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798053934014
+    "rev": 1798053934017
   },
   {
     "id": "doc-1798053715725-3e1a",
