@@ -282,6 +282,7 @@ import {
   addBrowserTtsExtraKeys,
   setBrowserTtsExtraKeys,
   getBrowserTtsExtraKeys,
+  unmarkBrowserTtsKey,
   buildMobileSetupLink,
   loadLocalCachedDocumentaries,
   saveLocalCachedDocumentaries,
@@ -2172,6 +2173,8 @@ export default function App() {
   const [deletedElsewhereNotice, setDeletedElsewhereNotice] = useState<string>('');
   // P2.2b: a change made while the chosen documentary was still loading (on the stand-in shown meanwhile) is not saved
   const [notSavedNotice, setNotSavedNotice] = useState<string>('');
+  /** The last save reached neither GitHub nor the Mac: the header says «Sin subir» instead of «Guardado» (closing the notice does not change it) */
+  const [cloudUnsaved, setCloudUnsaved] = useState<boolean>(false);
   const [activeStage, setActiveStage] = useState<number>(() => {
     const saved = parseInt(localStorage.getItem('huellas_master_active_stage') || '1', 10);
     if (saved === 2 || saved === 3) return 1;
@@ -4681,8 +4684,15 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
   const serverCodeVersionRef = React.useRef<number>(0);
   const serverDocsVersionRef = React.useRef<number>(0);
 
-  // (how the notice of a save that did not reach GitHub starts: the next save that goes up recognises it and removes it)
+  // (how the notices of a save that was not uploaded start: the next save that works recognises them and removes them)
   const CLOUD_NOT_SAVED_PREFIX = 'No se subió a GitHub: ';
+  const MAC_NOT_SAVED_PREFIX = 'La Mac no aceptó el cambio y tampoco se subió a GitHub: ';
+  const isUploadNotice = (t: string) => t.startsWith(CLOUD_NOT_SAVED_PREFIX) || t.startsWith(MAC_NOT_SAVED_PREFIX);
+  /** A save went through (to GitHub, or to the Mac): the «Sin subir» mark and its notice leave; any other notice stays. */
+  const clearUploadNotice = () => {
+    setCloudUnsaved(false);
+    setNotSavedNotice((prev) => (isUploadNotice(prev) ? '' : prev));
+  };
   const triggerDebouncedCloudPush = (nextDocs: DocumentaryProject[]) => {
     if (!docsReconciledRef.current) {
       console.warn('[Boot] No se sube la lista: aún no se ha fusionado con la del Mac o la de GitHub');
@@ -4697,14 +4707,19 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       if (res.synced) {
         setSavingStatus('saved');
         // (the notice of a save that did not go up is taken away by the next one that does)
-        setNotSavedNotice((prev) => (prev.startsWith(CLOUD_NOT_SAVED_PREFIX) ? '' : prev));
+        clearUploadNotice();
       } else {
         // The page used to keep saying «Guardado» while nothing reached GitHub — a browser with no credential, or with
         // a cancelled one (12/22/2026). The change stays in this browser; it goes up with the next save that works.
+        // Outside cloud mode this push is the fallback of a save the Mac did not take: the notice says so.
         setSavingStatus('idle');
-        setNotSavedNotice(
-          `${CLOUD_NOT_SAVED_PREFIX}${res.error || 'GitHub no contestó'}. El cambio sigue en este navegador. Si falta la credencial de GitHub o se anuló, ponla en «🔑 Claves».`
-        );
+        setCloudUnsaved(true);
+        const why = String(res.error || 'GitHub no contestó').replace(/[.\s]+$/, '');
+        const msg = isCloudMode
+          ? `${CLOUD_NOT_SAVED_PREFIX}${why}. El cambio sigue en este navegador; revisa la credencial de GitHub en «🔑 Claves».`
+          : `${MAC_NOT_SAVED_PREFIX}${why}. El cambio sigue en este navegador.`;
+        // (a notice about something else — a change lost while the documentary loaded — is never covered by this one)
+        setNotSavedNotice((prev) => (prev && !isUploadNotice(prev) ? prev : msg));
       }
     }, 1200);
   };
@@ -6478,6 +6493,10 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     if (isCloudMode) {
       // (with no credential in this browser nothing can go up: «Guardado» would be false; the upload itself says why)
       if (getBrowserGitHubToken()) setSavingStatus('saved');
+      else {
+        setSavingStatus('idle');
+        setCloudUnsaved(true);
+      }
       return;
     }
 
@@ -6557,6 +6576,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           }
         }
         setSavingStatus('saved');
+        // (the Mac took this save: the notice of an earlier one that reached nowhere leaves; its keys went with this one)
+        clearUploadNotice();
       } else {
         if (computedNextList.length > 0) {
           triggerDebouncedCloudPush(computedNextList);
@@ -20483,6 +20504,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                   const h = ghTokenInput.trim();
                   const x = ttsExtraKeyInput.trim();
                   saveBrowserCredentials(g, h);
+                  // (a change that could not go up for lack of a credential goes up now, without waiting for the next edit)
+                  if (h && isCloudMode && cloudUnsaved) {
+                    const pendingDocs = latestRenderDocumentariesRef.current;
+                    if (Array.isArray(pendingDocs) && pendingDocs.length > 0) triggerDebouncedCloudPush(pendingDocs);
+                  }
                   // The Mac takes a new key only from its own page: what it answered is told below, never assumed
                   let macAsked = 0;
                   let macKept = 0;
@@ -20499,11 +20525,14 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                       else if (r.status === 403) macRefusedPage = true;
                     } catch {}
                   }
+                  // (a key that is not one — too short, with a space, the main one again, or one too many — is not kept)
+                  let extraKept = true;
                   if (x) {
-                    if (ttsReplaceOld) setBrowserTtsExtraKeys([x]);
-                    else addBrowserTtsExtraKeys([x]);
+                    extraKept = (ttsReplaceOld ? setBrowserTtsExtraKeys([x]) : addBrowserTtsExtraKeys([x])).includes(x);
+                    // (a key typed again here starts clean: whatever set it aside before no longer counts)
+                    if (extraKept) unmarkBrowserTtsKey(x);
                     // (on the Mac it is also kept for the server, which records the voice there)
-                    if (!isCloudMode) {
+                    if (extraKept && !isCloudMode) {
                       macAsked++;
                       try {
                         const r = await fetch('/api/settings/gemini-tts-extra-key', {
@@ -20519,16 +20548,20 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                     }
                   }
                   if (g || h || x) {
-                    const here = '✅ Guardado en este navegador.';
+                    const here = extraKept
+                      ? '✅ Guardado en este navegador.'
+                      : `${g || h ? '✅ Guardado en este navegador, menos la clave de voz extra.' : '⚠️ No se guardó nada.'} La clave de voz extra no parece una clave (incompleta, con espacios, igual a la principal, o ya hay demasiadas).`;
                     const macPage =
                       'Abre en la Mac el servidor local http://localhost:4200, entra en «🔑 Claves» y pégala allí.';
                     alert(
                       macAsked === 0
-                        ? g || x
+                        ? g || (x && extraKept)
                           ? `${here}\n\nℹ️ Las claves de la Mac no se cambian desde aquí. ${macPage}`
                           : here
                         : macKept === macAsked
-                          ? '✅ Guardado en este navegador y en la Mac.'
+                          ? extraKept
+                            ? '✅ Guardado en este navegador y en la Mac.'
+                            : `${here}\n\n✅ La clave principal quedó también en la Mac.`
                           : macRefusedPage
                             ? `${here}\n\n⚠️ La Mac NO guardó la clave: sus claves solo se cambian desde su propia página. ${macPage}`
                             : `${here}\n\n⚠️ La Mac NO guardó la clave (o no sustituyó las anteriores). Inténtalo otra vez desde su propia página. ${macPage}`
@@ -21088,8 +21121,12 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                     <RefreshCw className={`w-3 h-3 ${isRenamingVideoRealtime ? 'animate-spin' : ''}`} />
                     {isRenamingVideoRealtime ? '...' : 'Actualizar'}
                   </button>
-                  <span className="hidden md:inline-block shrink-0 text-[10px] text-emerald-400 font-mono whitespace-nowrap">
-                    {savingStatus === 'saving' ? 'Guardando...' : '✓ Guardado'}
+                  <span
+                    className={`hidden md:inline-block shrink-0 text-[10px] font-mono whitespace-nowrap ${
+                      savingStatus !== 'saving' && cloudUnsaved ? 'text-amber-400' : 'text-emerald-400'
+                    }`}
+                  >
+                    {savingStatus === 'saving' ? 'Guardando...' : cloudUnsaved ? '⚠️ Sin subir' : '✓ Guardado'}
                   </span>
                 </div>
               </div>

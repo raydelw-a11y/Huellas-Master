@@ -101,16 +101,38 @@ test('un guardado que no llega a GitHub se dice; y la lectura periódica no baja
   const app = read('src/App.tsx');
   const at = app.indexOf('const res = await pushDocumentariesToGitHub(nextDocs);');
   assert.ok(at > 0);
-  const block = app.slice(at, at + 1100);
-  assert.match(block, /if \(res\.synced\) \{/);
-  assert.match(block, /\} else \{[\s\S]*setSavingStatus\('idle'\);[\s\S]*setNotSavedNotice\(/, 'un guardado que no sube no avisa');
-  assert.match(app, /if \(getBrowserGitHubToken\(\)\) setSavingStatus\('saved'\);/);
+  const block = app.slice(at, at + 1900);
+  assert.match(block, /if \(res\.synced\) \{\s*setSavingStatus\('saved'\);[\s\S]*?clearUploadNotice\(\);\s*\} else \{/);
+  assert.match(
+    block,
+    /\} else \{[\s\S]*setSavingStatus\('idle'\);\s*setCloudUnsaved\(true\);[\s\S]*setNotSavedNotice\(/,
+    'un guardado que no sube no avisa'
+  );
+  // (a notice about something else is never covered by this one)
+  assert.match(block, /setNotSavedNotice\(\(prev\) => \(prev && !isUploadNotice\(prev\) \? prev : msg\)\);/);
+  assert.match(app, /if \(getBrowserGitHubToken\(\)\) setSavingStatus\('saved'\);\s*else \{\s*setSavingStatus\('idle'\);\s*setCloudUnsaved\(true\);/);
+  // the header never says «Guardado» for a save that was not uploaded, even with the notice closed
+  assert.match(app, /savingStatus === 'saving' \? 'Guardando\.\.\.' : cloudUnsaved \? '⚠️ Sin subir' : '✓ Guardado'/);
+  assert.ok(!/savingStatus === 'saving' \? 'Guardando\.\.\.' : '✓ Guardado'/.test(app));
+  // a save the Mac took clears the notice too (outside cloud mode this push is only the fallback)
+  const macOk = app.indexOf('// (the Mac took this save: the notice of an earlier one that reached nowhere leaves');
+  assert.ok(macOk > 0);
+  assert.match(app.slice(macOk - 60, macOk + 220), /setSavingStatus\('saved'\);\s*\/\/ \(the Mac took this save[^\n]*\n\s*clearUploadNotice\(\);/);
   assert.match(app, /fetchRemoteDocumentariesFromGitHub\(\{\s*periodic: true,/);
   const sync = read('src/utils/cloudSync.ts');
   const fAt = sync.indexOf('export async function fetchRemoteDocumentariesFromGitHub(');
   const fBody = sync.slice(fAt, fAt + 4200);
   const gate = fBody.indexOf('if (now - lastPeriodicFallbackAt < PERIODIC_FALLBACK_EVERY_MS) return null;');
+  const api = fBody.indexOf('// 1. ');
   const raw = fBody.indexOf('// 2. Try raw.githubusercontent.com');
-  assert.ok(gate > 0 && raw > gate, 'el tope va antes de los caminos de respaldo');
+  assert.ok(api > 0 && gate > api, 'el camino normal, con credencial, va antes del tope: nunca lo frena');
+  assert.ok(raw > gate, 'el tope va antes de los caminos de respaldo');
+  // (a fallback that failed is tried again soon, not a minute later)
+  assert.match(sync, /const PERIODIC_FALLBACK_RETRY_MS = 10_000;/);
+  assert.match(fBody + sync.slice(fAt + 4200, fAt + 6500), /return fallbacksFailed\(\);\n\}/);
+  // (the automatic copy of the Mac's keys never clears the daily-cap mark of a key nobody typed again)
+  const addAt = sync.indexOf('export function addBrowserTtsExtraKeys(');
+  assert.ok(!sync.slice(addAt, sync.indexOf('\n}\n', addAt)).includes('unmarkBrowserTtsKey'));
+  assert.match(app, /if \(extraKept\) unmarkBrowserTtsKey\(x\);/);
   assert.match(sync, /const PERIODIC_FALLBACK_EVERY_MS = 60_000;/);
 });

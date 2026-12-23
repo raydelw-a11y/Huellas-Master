@@ -635,8 +635,6 @@ export function addBrowserTtsExtraKeys(keys: unknown): string[] {
     const clean = typeof k === 'string' ? k.trim() : '';
     // (a real key is one unbroken word; anything else is a typing slip)
     if (clean.length >= 20 && !/\s/.test(clean) && clean !== main && !merged.includes(clean)) merged.push(clean);
-    // (a key that is given again starts clean: whatever set it aside before no longer counts)
-    if (clean) unmarkBrowserTtsKey(clean);
   }
   const kept = merged.slice(0, MAX_TTS_EXTRA_KEYS);
   try {
@@ -2588,6 +2586,7 @@ async function applyRemoteTombstonesFromSha(sha: string, token: string): Promise
 
 let lastPeriodicFallbackAt = 0;
 const PERIODIC_FALLBACK_EVERY_MS = 60_000;
+const PERIODIC_FALLBACK_RETRY_MS = 10_000;
 export async function fetchRemoteDocumentariesFromGitHub(opts?: {
   // SHA of data/documentaries.json that the caller already merged: while GitHub still holds that same file nothing
   // is downloaded and null comes back (the 4.5 s poll used to download, parse and merge the whole 5 MB list every time)
@@ -2633,6 +2632,11 @@ export async function fetchRemoteDocumentariesFromGitHub(opts?: {
     if (now - lastPeriodicFallbackAt < PERIODIC_FALLBACK_EVERY_MS) return null;
     lastPeriodicFallbackAt = now;
   }
+  /** Both fallbacks failed (a network cut, most likely): the periodic poll tries again in ten seconds, not in a minute. */
+  const fallbacksFailed = (): null => {
+    if (opts?.periodic) lastPeriodicFallbackAt = Date.now() - PERIODIC_FALLBACK_EVERY_MS + PERIODIC_FALLBACK_RETRY_MS;
+    return null;
+  };
 
   // 2. Try raw.githubusercontent.com
   try {
@@ -2675,7 +2679,7 @@ export async function fetchRemoteDocumentariesFromGitHub(opts?: {
     }
   } catch {}
 
-  return null;
+  return fallbacksFailed();
 }
 
 let browserGitHubPushMutex: Promise<{ synced: boolean; error?: string }> | null = null;
