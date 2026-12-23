@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T14:00:50.442Z",
+    "updatedAt": "2026-12-23T14:06:05.711Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -10819,12 +10819,15 @@
         "videoPrompt": "Clip 264: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, eye-level, slow dolly-in onto tied leather parish registers, a blank cream parchment page, and an unlit tallow candle in soft overcast window light. Rigid tabletop lines, stationary books, steady grey light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint stone room tone, subtle air draft. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_264_generate_a_video_in_16_9",
         "narrationSegment": "and claims Rackham perished at age 37 (born December 26, 1682 in London) lack any period birth",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "264_Clip_Flow_1080p_dim_English_stone_parish_4K.mp4",
+        "videoSavedAt": 1798034530257,
+        "videoDiscardOverriddenAt": 1798034530257
       },
       {
         "id": "clip-265-1797829971208-265",
@@ -10836,12 +10839,15 @@
         "videoPrompt": "Clip 265: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, an extreme close-up, overhead top-down, parallax past a foreground object gliding past a brass pocket watch across blurred ink columns, then a hard cut to a second shot, a wide establishing shot, low angle, crane down into an empty sunlit colonial brick-and-timber courtroom filled with long shutter shadows over vacant benches. Rigid geometry, steady daylight, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of quiet clock tick, hollow hall tone, soft breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_265_generate_a_video_in_16_9",
         "narrationSegment": "record. [pausa: 1.5s] Early in 1721—still 1720 under England's Old Style calendar—a fourth",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "265_Clip_Flow_1080p_dark_oak_desk_holding_4K.mp4",
+        "videoSavedAt": 1798034611501,
+        "videoDiscardOverriddenAt": 1798034611501
       },
       {
         "id": "clip-266-1797829971208-266",
@@ -10853,12 +10859,15 @@
         "videoPrompt": "Clip 266: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, ground-level, slow pan sweeping past 6 ordinary mariners in plain linen shirts raising open empty palms calmly beside a wooden courtroom rail in afternoon sun. Rigid hall perspective, fixed count of 6 men, steady daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of shifting linen, wooden floor creak, quiet room tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_266_generate_a_video_in_16_9",
         "narrationSegment": "sitting tried nine men insisting they had merely climbed aboard as visitors seeking drink and",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "266_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4",
+        "videoSavedAt": 1798034689095,
+        "videoDiscardOverriddenAt": 1798034689095
       },
       {
         "id": "clip-267-1797829971208-267",
@@ -10870,12 +10879,15 @@
         "videoPrompt": "Clip 267: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, over-the-shoulder, handheld immersive past a wigged commissioner's shoulder watching 5 colonial judges leaning steadily over a thick open leather statute book in courtroom light. Rigid bench lines, fixed count of 5 men, steady daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of heavy book turn, quiet robe rustle, muted room air. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_267_generate_a_video_in_16_9",
         "narrationSegment": "hospitality. Reading the Piracy Act strictly, a majority convicted all nine. On February 17,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "267_Clip_Flow_1080p_behind_elevated_bench_1720_4K.mp4",
+        "videoSavedAt": 1798034765711,
+        "videoDiscardOverriddenAt": 1798034765711
       },
       {
         "id": "clip-268-1797829971208-268",
@@ -13323,7 +13335,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134896
+    "rev": 1798033134900
   },
   {
     "id": "doc-1797190220439-beac",
