@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T15:32:01.623Z",
+    "updatedAt": "2026-12-23T15:38:03.437Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -11434,8 +11434,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "287_Clip_Flow_1080p_sunlit_university_archive_oak_4K.mp4",
-        "videoSavedAt": 1798039548591,
-        "videoDiscardOverriddenAt": 1798039548591
+        "videoSavedAt": 1798040128670,
+        "videoDiscardOverriddenAt": 1798040128670,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-288-1797829971211-288",
@@ -11471,8 +11474,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "289_Clip_Flow_1080p_engraved_dark_copper_printing_4K.mp4",
-        "videoSavedAt": 1798039713524,
-        "videoDiscardOverriddenAt": 1798039713524
+        "videoSavedAt": 1798040204823,
+        "videoDiscardOverriddenAt": 1798040204823,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-290-1797829971211-290",
@@ -11491,8 +11497,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "290_Clip_Flow_1080p_open_woodcut_illustrated_antique_4K.mp4",
-        "videoSavedAt": 1798039786226,
-        "videoDiscardOverriddenAt": 1798039786226
+        "videoSavedAt": 1798040283436,
+        "videoDiscardOverriddenAt": 1798040283436,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-291-1797829971211-291",
@@ -13434,7 +13443,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134939
+    "rev": 1798033134942
   },
   {
     "id": "doc-1797190220439-beac",
