@@ -1,6 +1,6 @@
 {
   "docId": "doc-video-77-huellas",
-  "savedAt": 1797921318517,
+  "savedAt": 1798065117374,
   "selectedClipId": "vc-1795969356554-5",
   "selectedClipAt": 1796594613862,
   "youtubeUrl": "https://youtu.be/3uxAt5KeXQY",
@@ -272,12 +272,12 @@
       },
       "lang": "en",
       "published": true,
-      "publishedAt": "2026-12-12T02:45:33.424Z",
-      "publishedChangedAt": 1797921315450,
+      "publishedChangedAt": 1798065118345,
       "publishedNetworks": [
         "facebook",
         "instagram",
-        "tiktok"
+        "tiktok",
+        "rumble"
       ],
       "downloaded": true
     },
