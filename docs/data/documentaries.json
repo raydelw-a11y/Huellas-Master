@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T13:56:37.497Z",
+    "updatedAt": "2026-12-23T14:00:50.442Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -10725,12 +10725,15 @@
         "videoPrompt": "Clip 259: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, ground-level, static locked-off tripod shot watching 5 subdued mariners in linen shirts and 2 colonial guards walking calmly away along gravel toward a distant harbor point under pale dawn clouds. Rigid horizon lines, fixed count of 7 men, steady dawn light, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of slow gravel steps, morning breeze, distant tide. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_259_generate_a_video_in_16_9",
         "narrationSegment": "Friday, November 18 at Gallows Point (Rackham, Featherstone, Corner, Davies, Howell); four",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "259_Clip_Flow_1080p_along_pale_morning_gravel_4K.mp4",
+        "videoSavedAt": 1798034275888,
+        "videoDiscardOverriddenAt": 1798034275888
       },
       {
         "id": "clip-260-1797829971207-260",
@@ -10742,12 +10745,15 @@
         "videoPrompt": "Clip 260: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, high angle, lateral tracking shot across a sunlit stone yard showing 4 subdued sailors and 2 guards standing composed beside a whitewashed wall overlooking distant bay masts. Rigid masonry lines, fixed count of 6 men, steady daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of dry harbor wind, faint rope creak, quiet town air. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_260_generate_a_video_in_16_9",
         "narrationSegment": "Saturday, November 19 at Kingston (Noah Harwood, James Dobbin, Patrick Carty, Thomas Earl);",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "260_Clip_Flow_1080p_dusty_sunlit_Kingston_stone_4K.mp4",
+        "videoSavedAt": 1798034359005,
+        "videoDiscardOverriddenAt": 1798034359005
       },
       {
         "id": "clip-261-1797829971207-261",
@@ -10759,12 +10765,15 @@
         "videoPrompt": "Clip 261: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, eye-level, slow pan sweeping past a resting guard with a wooden staff to 2 weathered sailors standing silently facing rolling grey sea swells under overcast skies. Rigid shoreline perspective, fixed count of 3 men, steady overcast light, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of rushing surf, coastal wind, cloth flutter. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_261_generate_a_video_in_16_9",
         "narrationSegment": "and two Monday, November 21 at Gallows Point (Brown, Fenwick). Rackham, Featherstone, and",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "261_Clip_Flow_1080p_overcast_sandy_harbor_point_4K.mp4",
+        "videoSavedAt": 1798034450442,
+        "videoDiscardOverriddenAt": 1798034450442
       },
       {
         "id": "clip-262-1797829971207-262",
@@ -13314,7 +13323,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134893
+    "rev": 1798033134896
   },
   {
     "id": "doc-1797190220439-beac",
