@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T21:52:33.301Z",
+    "updatedAt": "2026-12-23T21:56:14.350Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -11720,12 +11720,15 @@
         "videoPrompt": "Clip 288: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, shot through a window, crane down slightly peering through glass mullions onto a candlelit writing desk piled with blank news sheets, inkpot, and feather quill. Rigid window geometry, stationary papers, steady candlelight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint pane hum, low night wind, candle flicker. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_288_generate_a_video_in_16_9",
         "narrationSegment": "2004, Arne Bialuschewski proposed journalist Nathaniel Mist as the likeliest author, yet final",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "288_Clip_Flow_1080p_peering_through_casement_windowpanes_4K.mp4",
+        "videoSavedAt": 1798062974349,
+        "videoDiscardOverriddenAt": 1798062974349
       },
       {
         "id": "clip-289-1797829971211-289",
@@ -14678,7 +14681,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798053934024
+    "rev": 1798053934025
   },
   {
     "id": "doc-1798053715725-3e1a",
