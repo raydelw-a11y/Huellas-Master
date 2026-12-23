@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T16:06:51.184Z",
+    "updatedAt": "2026-12-23T16:11:06.976Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -11670,12 +11670,15 @@
         "videoPrompt": "Clip 299: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, ground-level, crane up smoothly past a theatrical ship rail toward a black skull-and-cutlasses banner stirring gently in blue studio mist. Rigid stage mast geometry, steady cool theatrical light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of hollow soundstage tone, gentle fan breeze, faint banner snap. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_299_generate_a_video_in_16_9",
         "narrationSegment": "Terry Rossio drew broadly on Golden Age archetypes for Jack Sparrow and flew the skull-over-crossed-cutlasses",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "299_Clip_Flow_1080p_theatrical_wooden_ship_stage_4K.mp4",
+        "videoSavedAt": 1798042096807,
+        "videoDiscardOverriddenAt": 1798042096807
       },
       {
         "id": "clip-300-1797829971212-300",
@@ -11729,12 +11732,15 @@
         "videoPrompt": "Clip 302: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a close-up, low angle, slow dolly-in on a 1935 steel movie reel resting on dim wood, then a hard cut to a second shot, an extreme close-up, overhead top-down, slow pan across blurred ink pages of a 1724 leather book in candlelight. Rigid props, steady light, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of faint film hum, candle crackle. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_302_generate_a_video_in_16_9",
         "narrationSegment": "Captain Blood. One famous quote after another collapses identically. Captain Charles Johnson wrote",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "302_Clip_Flow_1080p_1935_steel_movie_reel_4K.mp4",
+        "videoSavedAt": 1798042266975,
+        "videoDiscardOverriddenAt": 1798042266975
       },
       {
         "id": "clip-303-1797829971212-303",
@@ -13464,7 +13470,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134950
+    "rev": 1798033134952
   },
   {
     "id": "doc-1797190220439-beac",
