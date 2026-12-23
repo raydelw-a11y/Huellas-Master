@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T16:50:35.043Z",
+    "updatedAt": "2026-12-23T17:01:43.081Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -11981,14 +11981,17 @@
         "videoPrompt": "",
         "narrationSegment": "also meant threatening a working trader over stolen provisions. [pausa: 2s] Four",
         "pauseNotes": "Contiene [pausa: 2s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
-        "brollCameraMotion": "zoom_in"
+        "brollCameraMotion": "zoom_in",
+        "videoSavedFileName": "314_Broll_Flow_structured_as_completely_still.jpg",
+        "videoSavedAt": 1798045303080,
+        "videoDiscardOverriddenAt": 1798045303080
       },
       {
         "id": "clip-315-1797829971213-315",
@@ -13512,7 +13515,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134969
+    "rev": 1798033134970
   },
   {
     "id": "doc-1797190220439-beac",
