@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { isRejectedGeminiKeyError } from '../../src/utils/rejectedGeminiKey';
+import { isRejectedGeminiKeyError, REJECTED_GEMINI_KEY_PAUSE_MS } from '../../src/utils/rejectedGeminiKey';
 
 const root = path.resolve(process.cwd());
 const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -64,5 +64,53 @@ test('sustituir las claves de voz: el servidor pone las nuevas en lugar de las v
   const page = read('src/utils/cloudSync.ts');
   const pAt = page.indexOf('export function setBrowserTtsExtraKeys(');
   assert.ok(pAt > 0);
-  assert.match(page.slice(pAt, pAt + 300), /localStorage\.removeItem\(TTS_EXTRA_KEYS_STORAGE\)/);
+  const pBody = page.slice(pAt, pAt + 700);
+  assert.match(pBody, /localStorage\.removeItem\(TTS_EXTRA_KEYS_STORAGE\)/);
+  // (a typing slip never empties the list: the new key is checked before the old ones are removed)
+  assert.ok(pBody.indexOf('valid.length === 0') > 0 && pBody.indexOf('valid.length === 0') < pBody.indexOf('localStorage.removeItem'));
+});
+
+test('una clave rechazada espera un cuarto de hora, no horas; y la que se vuelve a guardar empieza limpia', () => {
+  assert.equal(REJECTED_GEMINI_KEY_PAUSE_MS, 15 * 60 * 1000);
+  const srv = read('server.ts');
+  const at = srv.indexOf('const isRejectedKey = !isPerMinuteQuota && isRejectedGeminiKeyError(errMsg);');
+  assert.ok(at > 0);
+  const block = srv.slice(at, at + 500);
+  assert.match(block, /geminiTtsKeyCappedUntil\.set\(ttsKey\.key, Date\.now\(\) \+ REJECTED_GEMINI_KEY_PAUSE_MS\)/);
+  assert.ok(!/6 \* 3600 \* 1000/.test(block), 'la clave rechazada ya no se aparta seis horas');
+  for (const route of ["app.post('/api/settings/gemini-key'", "app.post('/api/settings/gemini-tts-extra-key'"]) {
+    const rAt = srv.indexOf(route);
+    assert.match(srv.slice(rAt, rAt + 1300), /geminiTtsKeyCappedUntil\.delete\(/, `${route}: no limpia la marca de la clave guardada`);
+  }
+  const page = read('src/utils/cloudSync.ts');
+  assert.match(page, /markBrowserTtsKeyCapped\(ttsKey\.key, Date\.now\(\) \+ REJECTED_GEMINI_KEY_PAUSE_MS\)/);
+  assert.match(page, /export function unmarkBrowserTtsKey\(/);
+});
+
+test('la ruta de efectos solo escribe junto a un archivo que está en la carpeta de un documental', () => {
+  const srv = read('server.ts');
+  const at = srv.indexOf("let rawOptPath = '';");
+  assert.ok(at > 0);
+  const block = srv.slice(at, at + 900);
+  assert.match(block, /const inDocFolder = \(x: string\) => !docFolderWrites\.why\(path\.dirname\(path\.resolve\(x\)\)\);/);
+  assert.match(block, /fs\.existsSync\(baseOpt\) && inDocFolder\(baseOpt\)\) rawOptPath = baseOpt;/);
+  assert.match(block, /fs\.existsSync\(fp\) && inDocFolder\(fp\)\) rawOptPath = fp;/);
+});
+
+test('un guardado que no llega a GitHub se dice; y la lectura periódica no baja la lista entera más de una vez por minuto', () => {
+  const app = read('src/App.tsx');
+  const at = app.indexOf('const res = await pushDocumentariesToGitHub(nextDocs);');
+  assert.ok(at > 0);
+  const block = app.slice(at, at + 1100);
+  assert.match(block, /if \(res\.synced\) \{/);
+  assert.match(block, /\} else \{[\s\S]*setSavingStatus\('idle'\);[\s\S]*setNotSavedNotice\(/, 'un guardado que no sube no avisa');
+  assert.match(app, /if \(getBrowserGitHubToken\(\)\) setSavingStatus\('saved'\);/);
+  assert.match(app, /fetchRemoteDocumentariesFromGitHub\(\{\s*periodic: true,/);
+  const sync = read('src/utils/cloudSync.ts');
+  const fAt = sync.indexOf('export async function fetchRemoteDocumentariesFromGitHub(');
+  const fBody = sync.slice(fAt, fAt + 4200);
+  const gate = fBody.indexOf('if (now - lastPeriodicFallbackAt < PERIODIC_FALLBACK_EVERY_MS) return null;');
+  const raw = fBody.indexOf('// 2. Try raw.githubusercontent.com');
+  assert.ok(gate > 0 && raw > gate, 'el tope va antes de los caminos de respaldo');
+  assert.match(sync, /const PERIODIC_FALLBACK_EVERY_MS = 60_000;/);
 });

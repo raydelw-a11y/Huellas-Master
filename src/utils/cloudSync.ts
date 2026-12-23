@@ -1,6 +1,6 @@
 import { SCREEN_GRAPHICS_BLOCK_END, SCREEN_GRAPHICS_BLOCK_START, maxScreenNames, mergeClipFaces, mergeDocGraphicsAuto, mergeDocGraphicsLists } from './docGraphics';
 import { isLocalRuntimeOrigin, isWorkstationOnlyAudioUrl, isNonPortableAudioUrl, isUnusableAudioUrlForCurrentRuntime, normalizeVoiceoverUrlString, applyDocumentaryRenumbering, isJunkPublishMetadata, stripJunkPublishMetadata, normalizeDocumentaryVoiceoverAudio } from '../sync/core/clientNormalize';
-import { isRejectedGeminiKeyError } from './rejectedGeminiKey';
+import { isRejectedGeminiKeyError, REJECTED_GEMINI_KEY_PAUSE_MS } from './rejectedGeminiKey';
 // (the graphics' design is no longer asked in Etapa 8: the whole documentary's design is asked after the script is
 // approved, Etapa 12, 12/13/2026)
 import { mergeDocGraphicsDesign } from './docGraphicsDesign';
@@ -615,10 +615,16 @@ export function getBrowserTtsExtraKeys(): string[] {
 
 /** Puts these extra voice keys in the place of the ones this browser keeps (the old ones were cancelled). */
 export function setBrowserTtsExtraKeys(keys: unknown): string[] {
+  const main = getBrowserGeminiKey();
+  const valid = (Array.isArray(keys) ? keys : [])
+    .map((k) => (typeof k === 'string' ? k.trim() : ''))
+    .filter((k) => k.length >= 20 && !/\s/.test(k) && k !== main);
+  // (nothing usable was given — a typing slip: the keys kept stay as they are)
+  if (valid.length === 0) return getBrowserTtsExtraKeys();
   try {
     localStorage.removeItem(TTS_EXTRA_KEYS_STORAGE);
   } catch {}
-  return addBrowserTtsExtraKeys(keys);
+  return addBrowserTtsExtraKeys(valid);
 }
 
 /** Adds extra voice keys to the ones this browser already keeps (never removes one). Answers the list kept. */
@@ -629,6 +635,8 @@ export function addBrowserTtsExtraKeys(keys: unknown): string[] {
     const clean = typeof k === 'string' ? k.trim() : '';
     // (a real key is one unbroken word; anything else is a typing slip)
     if (clean.length >= 20 && !/\s/.test(clean) && clean !== main && !merged.includes(clean)) merged.push(clean);
+    // (a key that is given again starts clean: whatever set it aside before no longer counts)
+    if (clean) unmarkBrowserTtsKey(clean);
   }
   const kept = merged.slice(0, MAX_TTS_EXTRA_KEYS);
   try {
@@ -680,13 +688,24 @@ function readCappedTtsKeys(): Record<string, number> {
   });
   return out;
 }
-function markBrowserTtsKeyCapped(key: string): void {
-  const until = nextGeminiQuotaResetMs();
+function markBrowserTtsKeyCapped(key: string, until: number = nextGeminiQuotaResetMs()): void {
   cappedTtsKeysInMemory.set(ttsKeyTag(key), until);
   try {
     const capped = readCappedTtsKeys();
     capped[ttsKeyTag(key)] = until;
     localStorage.setItem(TTS_CAPPED_KEYS_STORAGE, JSON.stringify(capped));
+  } catch {}
+}
+/** Forgets that a key was set aside (it was given again in the panel of keys). */
+export function unmarkBrowserTtsKey(key: string): void {
+  try {
+    const tag = ttsKeyTag(key);
+    cappedTtsKeysInMemory.delete(tag);
+    const capped = readCappedTtsKeys();
+    if (capped[tag]) {
+      delete capped[tag];
+      localStorage.setItem(TTS_CAPPED_KEYS_STORAGE, JSON.stringify(capped));
+    }
   } catch {}
 }
 /** The voice key to use now: the first one that has not reached its daily cap (null when every key has). */
@@ -735,6 +754,7 @@ export function saveBrowserCredentials(geminiKey?: string, ghToken?: string) {
       const g = geminiKey.trim();
       localStorage.setItem('huellas_master_gemini_key', g);
       localStorage.setItem('rs_apps_studio_gemini_key', g);
+      unmarkBrowserTtsKey(g);
     }
     if (typeof ghToken === 'string' && ghToken.trim()) {
       const h = ghToken.trim();
@@ -2566,12 +2586,16 @@ async function applyRemoteTombstonesFromSha(sha: string, token: string): Promise
   } catch {}
 }
 
+let lastPeriodicFallbackAt = 0;
+const PERIODIC_FALLBACK_EVERY_MS = 60_000;
 export async function fetchRemoteDocumentariesFromGitHub(opts?: {
   // SHA of data/documentaries.json that the caller already merged: while GitHub still holds that same file nothing
   // is downloaded and null comes back (the 4.5 s poll used to download, parse and merge the whole 5 MB list every time)
   skipIfSha?: string;
   // Receives the SHA of the list that was downloaded through the Blob API (not called on the fallbacks)
   onSha?: (sha: string) => void;
+  // The 4.5 s poll: the fallbacks below (the whole list, with no sha to compare) are used at most once a minute
+  periodic?: boolean;
 }): Promise<DocumentaryProject[] | null> {
   const ghToken = getBrowserGitHubToken();
 
@@ -2599,6 +2623,15 @@ export async function fetchRemoteDocumentariesFromGitHub(opts?: {
     }
   } catch (e) {
     console.warn('GitHub Blob API fallback:', e);
+  }
+
+  // The fallbacks download and merge the WHOLE list every time. With no credential in this browser (60 anonymous
+  // requests an hour) or a cancelled one, the API above fails on every poll, and the page was downloading and merging
+  // 14 MB every 4.5 s (12/22/2026): the periodic poll may fall back at most once a minute.
+  if (opts?.periodic) {
+    const now = Date.now();
+    if (now - lastPeriodicFallbackAt < PERIODIC_FALLBACK_EVERY_MS) return null;
+    lastPeriodicFallbackAt = now;
   }
 
   // 2. Try raw.githubusercontent.com
@@ -5693,7 +5726,8 @@ ${segText}`;
         // A key Google no longer accepts (cancelled, expired) is set aside like one that reached its cap, and the next
         // one takes over (12/22/2026: the keys get changed, the old ones cancelled)
         if (!isPerMinuteQuota && isRejectedGeminiKeyError(errMsg)) {
-          markBrowserTtsKeyCapped(ttsKey.key);
+          // (a quarter of an hour, not until midnight: Google also refuses for a while a key that was just created)
+          markBrowserTtsKeyCapped(ttsKey.key, Date.now() + REJECTED_GEMINI_KEY_PAUSE_MS);
           const nextKey = pickBrowserTtsKey();
           if (nextKey) {
             console.warn(`[VoxFlow Client] Google no acepta la clave ${ttsKey.position} de ${ttsKey.total} (anulada o caducada); sigue la clave ${nextKey.position}.`);
@@ -5706,7 +5740,7 @@ ${segText}`;
           }
           throw new Error(
             ttsKey.total > 1
-              ? `Google no acepta ninguna de las ${ttsKey.total} claves de voz de este navegador (anuladas o caducadas). Pon una clave nueva en «🔑 Claves».`
+              ? `Google no acepta la clave de voz ${ttsKey.position} de ${ttsKey.total} de este navegador (anulada o caducada) y las demás no están disponibles ahora (rechazadas o en su límite). Pon una clave nueva en «🔑 Claves».`
               : 'Google no acepta la clave de voz de este navegador (anulada o caducada). Pon una clave nueva en «🔑 Claves».'
           );
         }

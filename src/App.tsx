@@ -4681,6 +4681,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
   const serverCodeVersionRef = React.useRef<number>(0);
   const serverDocsVersionRef = React.useRef<number>(0);
 
+  // (how the notice of a save that did not reach GitHub starts: the next save that goes up recognises it and removes it)
+  const CLOUD_NOT_SAVED_PREFIX = 'No se subió a GitHub: ';
   const triggerDebouncedCloudPush = (nextDocs: DocumentaryProject[]) => {
     if (!docsReconciledRef.current) {
       console.warn('[Boot] No se sube la lista: aún no se ha fusionado con la del Mac o la de GitHub');
@@ -4694,6 +4696,15 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       const res = await pushDocumentariesToGitHub(nextDocs);
       if (res.synced) {
         setSavingStatus('saved');
+        // (the notice of a save that did not go up is taken away by the next one that does)
+        setNotSavedNotice((prev) => (prev.startsWith(CLOUD_NOT_SAVED_PREFIX) ? '' : prev));
+      } else {
+        // The page used to keep saying «Guardado» while nothing reached GitHub — a browser with no credential, or with
+        // a cancelled one (12/22/2026). The change stays in this browser; it goes up with the next save that works.
+        setSavingStatus('idle');
+        setNotSavedNotice(
+          `${CLOUD_NOT_SAVED_PREFIX}${res.error || 'GitHub no contestó'}. El cambio sigue en este navegador. Si falta la credencial de GitHub o se anuló, ponla en «🔑 Claves».`
+        );
       }
     }, 1200);
   };
@@ -4898,6 +4909,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         lastCloudMerge.docs !== null && latestRenderDocumentariesRef.current === lastCloudMerge.docs;
       let downloadedSha = '';
       const remoteDocs = await fetchRemoteDocumentariesFromGitHub({
+        periodic: true,
         skipIfSha: pageListUntouched ? lastCloudMerge.gitHubSha : '',
         onSha: (sha) => {
           downloadedSha = sha;
@@ -6464,7 +6476,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     setSavingStatus('saving');
 
     if (isCloudMode) {
-      setSavingStatus('saved');
+      // (with no credential in this browser nothing can go up: «Guardado» would be false; the upload itself says why)
+      if (getBrowserGitHubToken()) setSavingStatus('saved');
       return;
     }
 
@@ -20441,7 +20454,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                 />
                 <span>
                   Sustituir las claves de voz anteriores por esta (márcalo cuando hayas anulado las viejas en Google:
-                  se quitan de este navegador y de la Mac).
+                  se quitan de este navegador; y de la Mac, solo si lo haces desde la página local de la Mac).
                 </span>
               </label>
             </div>
@@ -20473,6 +20486,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                   // The Mac takes a new key only from its own page: what it answered is told below, never assumed
                   let macAsked = 0;
                   let macKept = 0;
+                  let macRefusedPage = false;
                   if (g && !isCloudMode) {
                     macAsked++;
                     try {
@@ -20482,6 +20496,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         body: JSON.stringify({ key: g }),
                       });
                       if (r.ok) macKept++;
+                      else if (r.status === 403) macRefusedPage = true;
                     } catch {}
                   }
                   if (x) {
@@ -20496,17 +20511,27 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({ key: x, replace: ttsReplaceOld }),
                         });
-                        if (r.ok) macKept++;
+                        const j = r.ok ? await r.json().catch(() => null) : null;
+                        // (a server that was not restarted yet does not know «replace»: it only added the key)
+                        if (r.ok && (!ttsReplaceOld || j?.replaced === true)) macKept++;
+                        else if (r.status === 403) macRefusedPage = true;
                       } catch {}
                     }
                   }
                   if (g || h || x) {
+                    const here = '✅ Guardado en este navegador.';
+                    const macPage =
+                      'Abre en la Mac el servidor local http://localhost:4200, entra en «🔑 Claves» y pégala allí.';
                     alert(
                       macAsked === 0
-                        ? '✅ Guardado en este navegador.'
+                        ? g || x
+                          ? `${here}\n\nℹ️ Las claves de la Mac no se cambian desde aquí. ${macPage}`
+                          : here
                         : macKept === macAsked
                           ? '✅ Guardado en este navegador y en la Mac.'
-                          : '✅ Guardado en este navegador.\n\n⚠️ La Mac NO guardó la clave: sus claves solo se cambian desde su propia página. Abre en la Mac el servidor local http://localhost:4200, entra en «🔑 Claves» y pégala allí.'
+                          : macRefusedPage
+                            ? `${here}\n\n⚠️ La Mac NO guardó la clave: sus claves solo se cambian desde su propia página. ${macPage}`
+                            : `${here}\n\n⚠️ La Mac NO guardó la clave (o no sustituyó las anteriores). Inténtalo otra vez desde su propia página. ${macPage}`
                     );
                   }
                   setTtsReplaceOld(false);

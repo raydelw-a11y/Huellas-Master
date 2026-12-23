@@ -73,7 +73,7 @@ import {
   stage1Paso4AnswerPatch,
 } from './src/utils/stage1Proposals';
 import { properNamesRule } from './src/utils/translationRules';
-import { isRejectedGeminiKeyError } from './src/utils/rejectedGeminiKey';
+import { isRejectedGeminiKeyError, REJECTED_GEMINI_KEY_PAUSE_MS } from './src/utils/rejectedGeminiKey';
 import { songFilesFirst, songNumberOfFile } from './src/utils/songFiles';
 import {
   computeViralClipCuts,
@@ -1002,6 +1002,8 @@ app.post('/api/settings/gemini-tts-extra-key', (req, res) => {
       res.status(400).json({ ok: false, error: 'La clave de voz no es válida.' });
       return;
     }
+    // (a key that is given again starts clean: whatever set it aside before no longer counts)
+    geminiTtsKeyCappedUntil.delete(key);
     if (req.body?.replace === true) {
       replaceGeminiTtsExtraKeys([key]);
       res.json({ ok: true, added: true, replaced: true, ttsKeyCount: getGeminiTtsKeys().length });
@@ -1046,6 +1048,7 @@ app.post('/api/settings/gemini-key', async (req, res) => {
     }
     const cleanKey = key.trim();
     saveGeminiKey(cleanKey);
+    geminiTtsKeyCappedUntil.delete(cleanKey);
     res.json({
       success: true,
       maskedKey: getMaskedKey(cleanKey),
@@ -5550,11 +5553,12 @@ async function synthesizeSpeechCore({
         !isPerMinuteQuota &&
         /per_day|RequestsPerDay|GenerateRequestsPerDay|spend(?:ing)?\s+cap/i.test(errMsg);
 
-      // A key Google no longer accepts (cancelled, expired, never valid) is set aside for six hours and the next one
-      // takes over, as with a key that reached its daily cap (12/22/2026: the keys get changed, the old ones cancelled)
+      // A key Google no longer accepts (cancelled, expired, never valid) is set aside for a quarter of an hour and the
+      // next one takes over, as with a key that reached its daily cap (12/22/2026: the keys get changed, the old ones
+      // cancelled). Not longer: Google also refuses for a while a key that was just created.
       const isRejectedKey = !isPerMinuteQuota && isRejectedGeminiKeyError(errMsg);
       if (isRejectedKey && ttsKey) {
-        geminiTtsKeyCappedUntil.set(ttsKey.key, Date.now() + 6 * 3600 * 1000);
+        geminiTtsKeyCappedUntil.set(ttsKey.key, Date.now() + REJECTED_GEMINI_KEY_PAUSE_MS);
         const nextKey = pickGeminiTtsKey();
         const nextAi = nextKey ? geminiClientForKey(nextKey.key) : null;
         if (nextKey && nextAi) {
@@ -5567,8 +5571,8 @@ async function synthesizeSpeechCore({
         }
         lastErr = new Error(
           ttsKeyCount > 1
-            ? `Google no acepta ninguna de las ${ttsKeyCount} claves de voz (anuladas o caducadas). Pon una clave nueva en «🔑 Claves».`
-            : 'Google no acepta la clave de voz (anulada o caducada). Pon una clave nueva en «🔑 Claves».'
+            ? `Google no acepta la clave de voz ${ttsKey.position} de ${ttsKeyCount} (anulada o caducada) y las demás no están disponibles ahora (rechazadas o en su límite). Pon una clave nueva en «🔑 Claves», en la página de la Mac.`
+            : 'Google no acepta la clave de voz (anulada o caducada). Pon una clave nueva en «🔑 Claves», en la página de la Mac.'
         );
         break;
       }
@@ -28482,8 +28486,10 @@ app.post('/api/flow/isolate-clip-foley', async (req, res) => {
         const fp = parsedOpt.searchParams.get('filePath');
         if (fp) {
           const baseOpt = fp.replace(/_foley_(?:only|v2)\.mp4$/i, '.mp4');
-          if (fs.existsSync(baseOpt)) rawOptPath = baseOpt;
-          else if (fs.existsSync(fp)) rawOptPath = fp;
+          // (its effects file is written next to it: only inside a documentary's folder)
+          const inDocFolder = (x: string) => !docFolderWrites.why(path.dirname(path.resolve(x)));
+          if (fs.existsSync(baseOpt) && inDocFolder(baseOpt)) rawOptPath = baseOpt;
+          else if (fs.existsSync(fp) && inDocFolder(fp)) rawOptPath = fp;
         }
       } catch {}
     }

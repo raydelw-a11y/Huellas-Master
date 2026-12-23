@@ -151,6 +151,27 @@ test('the disk failing to answer is not kept: the folder is judged again at once
   assert.equal(asked, 1);
 });
 
+test('a refusal with no reason is not kept either (the disk failed, then answered «nothing wrong»)', () => {
+  let asked = 0;
+  let back = false;
+  const confine = makeFolderConfiner({
+    resolve: (d) => (asked++, back ? d : ''),
+    why: () => '', // (asked why right after: the disk is fine again and finds nothing wrong)
+    ttlMs: 30_000,
+    now: () => 5,
+  });
+  assert.equal(confine('/docs/a'), '');
+  back = true;
+  assert.equal(confine('/docs/a'), '/docs/a', 'the good folder is not held as «outside» for the whole period');
+  assert.equal(asked, 2);
+  // without a `why` at all, a refusal is kept as before (nothing tells a passing failure apart)
+  let n = 0;
+  const plain = makeFolderConfiner({ resolve: () => (n++, ''), ttlMs: 30_000, now: () => 5 });
+  plain('/x');
+  plain('/x');
+  assert.equal(n, 1);
+});
+
 test('a caller that keeps changing the folder cannot fill the log', () => {
   let t = 0;
   const told: string[] = [];

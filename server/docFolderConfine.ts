@@ -99,8 +99,9 @@ export function makeFolderConfiner(opts: FolderConfinerOptions): FolderConfiner 
       dir = '';
     }
     const why = dir ? '' : whyOf(asked);
-    // (the disk failing to answer is not «outside»: asked again next time)
-    if (ttlMs > 0 && (dir || !isPassing(why))) {
+    // (the disk failing to answer is not «outside»: asked again next time — and neither is a refusal with no reason:
+    // the folder was refused and, asked why a moment later, the disk answered «nothing wrong»)
+    if (ttlMs > 0 && (dir || (opts.why ? Boolean(why) && !isPassing(why) : true))) {
       verdicts.delete(asked);
       if (verdicts.size >= max) verdicts.delete(verdicts.keys().next().value as string);
       verdicts.set(asked, { dir, at: t });

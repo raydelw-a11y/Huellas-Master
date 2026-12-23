@@ -12,3 +12,9 @@ export function isRejectedGeminiKeyError(message: unknown): boolean {
     msg
   );
 }
+
+/**
+ * How long a rejected key is set aside before it is tried again. Short on purpose: Google also refuses, for a few
+ * minutes, a key that was just created, and a good key must not stay out for hours because of one refusal.
+ */
+export const REJECTED_GEMINI_KEY_PAUSE_MS = 15 * 60 * 1000;
