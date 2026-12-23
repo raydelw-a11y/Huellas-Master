@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T20:13:27.147Z",
+    "updatedAt": "2026-12-23T20:18:43.942Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -13704,12 +13704,15 @@
         "videoPrompt": "Clip 359: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a close-up, eye-level, static locked-off tripod shot focused on 5 vacant wooden archive pigeonholes and an untied empty cream folder beside a resting brass stamp, then a hard cut to a second shot, an extreme wide shot, low angle, crane up smoothly above a foggy 1724 London cobblestone lane lined with wet brick bookstalls and warm lantern windows. Rigid architecture, steady light, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of quiet wooden archive tone, damp London street wind, faint distant bell. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_359_generate_a_video_in_16_9",
         "narrationSegment": "marriage, deed, execution warrant, or verified burial closes her file. Three years later,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "359_Clip_Flow_1080p_dim_mahogany_colonial_record_4K.mp4",
+        "videoSavedAt": 1798056884194,
+        "videoDiscardOverriddenAt": 1798056884194
       },
       {
         "id": "clip-360-1797829971219-360",
@@ -13721,12 +13724,15 @@
         "videoPrompt": "Clip 360: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, shot through a window, slow pan passing leaded glass mullions onto a candlelit London writing desk displaying an open 1724 calfskin book and empty wooden chair. Rigid window geometry, stationary props, steady candlelight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint pane breeze, subtle candle hiss, hushed study stillness. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_360_generate_a_video_in_16_9",
         "narrationSegment": "Captain Charles Johnson admitted in A General History of the Pyrates that London had lost her",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "360_Clip_Flow_1080p_candlelit_1724_London_oak_4K.mp4",
+        "videoSavedAt": 1798056956300,
+        "videoDiscardOverriddenAt": 1798056956300
       },
       {
         "id": "clip-361-1797829971219-361",
@@ -13738,12 +13744,15 @@
         "videoPrompt": "Clip 361: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, backlit silhouette, slow dolly-in toward a 24-year-old female prisoner seated calmly beside a rough wooden bench inside a warm slant of barred afternoon light against damp stone walls. Rigid stone lines, fixed count of 1 woman, steady golden window beam, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet breeze through iron bars, soft stone echo, gentle breath. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_361_generate_a_video_in_16_9",
         "narrationSegment": "completely, writing only, \"She was continued in Prison, to the Time of her lying in, and afterward",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "361_Clip_Flow_1080p_inside_quiet_coral_stone_4K.mp4",
+        "videoSavedAt": 1798057041379,
+        "videoDiscardOverriddenAt": 1798057041379
       },
       {
         "id": "clip-362-1797829971219-362",
@@ -13755,12 +13764,15 @@
         "videoPrompt": "Clip 362: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, shot through a doorway, crane down slowly past an open wrought-iron cell door framing resting empty shackles on flagstones before a bright sunlit courtyard threshold. Rigid doorway geometry, stationary iron shackles, steady daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of mild outdoor courtyard breeze, faint distant bird, quiet stone stillness. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_362_generate_a_video_in_16_9",
         "narrationSegment": "reprieved from Time to Time\"—unable to say what became of her, only that she was not executed.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "362_Clip_Flow_1080p_inside_early_18th_century_4K.mp4",
+        "videoSavedAt": 1798057123941,
+        "videoDiscardOverriddenAt": 1798057123941
       },
       {
         "id": "clip-363-1797829971219-363",
@@ -14358,7 +14370,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798053933971
+    "rev": 1798053933975
   },
   {
     "id": "doc-1798053715725-3e1a",
