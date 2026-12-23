@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T01:36:42.338Z",
+    "updatedAt": "2026-12-23T01:43:15.327Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -8304,8 +8304,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "205_Clip_Flow_1080p_32_year_old_Black_4K.mp4",
-        "videoSavedAt": 1797989238278,
-        "videoDiscardOverriddenAt": 1797989238278
+        "videoSavedAt": 1797990043077,
+        "videoDiscardOverriddenAt": 1797990043077,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-206-1797829971201-206",
@@ -8324,8 +8327,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "206_Clip_Flow_1080p_44_year_old_merchant_4K.mp4",
-        "videoSavedAt": 1797989307172,
-        "videoDiscardOverriddenAt": 1797989307172
+        "videoSavedAt": 1797990124605,
+        "videoDiscardOverriddenAt": 1797990124605,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-207-1797829971201-207",
@@ -8344,8 +8350,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "207_Clip_Flow_1080p_open_cobalt_Atlantic_trade_4K.mp4",
-        "videoSavedAt": 1797989384154,
-        "videoDiscardOverriddenAt": 1797989384154
+        "videoSavedAt": 1797990195327,
+        "videoDiscardOverriddenAt": 1797990195327,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-208-1797829971201-208",
@@ -11959,7 +11968,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797984121132
+    "rev": 1797984121135
   },
   {
     "id": "doc-1797985379547-d3ad",
