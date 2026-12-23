@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T21:03:21.854Z",
+    "updatedAt": "2026-12-23T21:07:50.615Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1798053232569",
+      "PROMPTS_RESTORED_AT": "1798060058994",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false"
@@ -13413,7 +13413,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "347_Clip_Flow_1080p_foggy_overcast_18th_century_4K.mp4",
         "videoSavedAt": 1798054409490,
-        "videoDiscardOverriddenAt": 1798054409490
+        "videoDiscardOverriddenAt": 1798054409490,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-348-1797829971217-348",
@@ -13450,7 +13452,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "349_Clip_Flow_1080p_inside_damp_dim_stone_4K.mp4",
         "videoSavedAt": 1798054619346,
-        "videoDiscardOverriddenAt": 1798054619346
+        "videoDiscardOverriddenAt": 1798054619346,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-350-1797829971217-350",
@@ -13470,7 +13474,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "350_Clip_Flow_1080p_shadowed_corner_early_18th_4K.mp4",
         "videoSavedAt": 1798054703471,
-        "videoDiscardOverriddenAt": 1798054703471
+        "videoDiscardOverriddenAt": 1798054703471,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-351-1797829971217-351",
@@ -13586,7 +13592,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "353_Clip_Flow_1080p_atop_1721_Anglican_parish_4K.mp4",
         "videoSavedAt": 1798054860813,
-        "videoDiscardOverriddenAt": 1798054860813
+        "videoDiscardOverriddenAt": 1798054860813,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-354-1797829971218-354",
@@ -13692,7 +13700,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "358_Clip_Flow_1080p_over_dark_wool_shoulder_4K.mp4",
         "videoSavedAt": 1798056807147,
-        "videoDiscardOverriddenAt": 1798056807147
+        "videoDiscardOverriddenAt": 1798056807147,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-359-1797829971219-359",
@@ -13712,7 +13722,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "359_Clip_Flow_1080p_dim_mahogany_colonial_record_4K.mp4",
         "videoSavedAt": 1798056884194,
-        "videoDiscardOverriddenAt": 1798056884194
+        "videoDiscardOverriddenAt": 1798056884194,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-360-1797829971219-360",
@@ -13732,7 +13744,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "360_Clip_Flow_1080p_candlelit_1724_London_oak_4K.mp4",
         "videoSavedAt": 1798056956300,
-        "videoDiscardOverriddenAt": 1798056956300
+        "videoDiscardOverriddenAt": 1798056956300,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-361-1797829971219-361",
@@ -13752,7 +13766,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "361_Clip_Flow_1080p_inside_quiet_coral_stone_4K.mp4",
         "videoSavedAt": 1798057041379,
-        "videoDiscardOverriddenAt": 1798057041379
+        "videoDiscardOverriddenAt": 1798057041379,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-362-1797829971219-362",
@@ -13820,7 +13836,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "364_Clip_Flow_1080p_sunlit_overgrown_coral_limestone_4K.mp4",
         "videoSavedAt": 1798057203227,
-        "videoDiscardOverriddenAt": 1798057203227
+        "videoDiscardOverriddenAt": 1798057203227,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-365-1797829971220-365",
@@ -13840,7 +13858,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "365_Clip_Flow_1080p_along_quiet_sunlit_1733_4K.mp4",
         "videoSavedAt": 1798057300550,
-        "videoDiscardOverriddenAt": 1798057300550
+        "videoDiscardOverriddenAt": 1798057300550,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-366-1797829971220-366",
@@ -13860,7 +13880,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "366_Clip_Flow_1080p_sunlit_red_brick_colonial_4K.mp4",
         "videoSavedAt": 1798057386446,
-        "videoDiscardOverriddenAt": 1798057386446
+        "videoDiscardOverriddenAt": 1798057386446,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-367-1797829971220-367",
@@ -13880,7 +13902,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "367_Clip_Flow_1080p_inside_warm_lantern_lit_4K.mp4",
         "videoSavedAt": 1798058290975,
-        "videoDiscardOverriddenAt": 1798058290975
+        "videoDiscardOverriddenAt": 1798058290975,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-368-1797829971220-368",
@@ -13969,7 +13993,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "371_Clip_Flow_1080p_inside_quiet_sunlit_1728_4K.mp4",
         "videoSavedAt": 1798058590244,
-        "videoDiscardOverriddenAt": 1798058590244
+        "videoDiscardOverriddenAt": 1798058590244,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-372-1797829971221-372",
@@ -13989,7 +14015,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "372_Clip_Flow_1080p_sunlit_dark_oak_desk_4K.mp4",
         "videoSavedAt": 1798058663884,
-        "videoDiscardOverriddenAt": 1798058663884
+        "videoDiscardOverriddenAt": 1798058663884,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-373-1797829971221-373",
@@ -14032,7 +14060,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "374_Clip_Flow_1080p_candlelit_dark_oak_table_4K.mp4",
         "videoSavedAt": 1798058819626,
-        "videoDiscardOverriddenAt": 1798058819626
+        "videoDiscardOverriddenAt": 1798058819626,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-375-1797829971221-375",
@@ -14430,7 +14460,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798053933999
+    "rev": 1798053934001
   },
   {
     "id": "doc-1798053715725-3e1a",
