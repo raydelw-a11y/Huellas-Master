@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T05:00:09.184Z",
+    "updatedAt": "2026-12-23T05:04:50.452Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -9308,12 +9308,15 @@
         "videoPrompt": "Clip 247: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, backlit silhouette, lateral tracking shot across a smoke-thinning moonlit deck beside a fallen wooden boom as a 36-year-old captain and 5 male sailors hold open empty palms steadily upward in quiet surrender with zero injuries. Rigid hull lines, fixed count of 6 men, steady moonlight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of settling timber, soft surf, quiet exhalations. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_247_generate_a_video_in_16_9",
         "narrationSegment": "which he gave them\". No casualties were recorded. The morning-after hangover joke draws heavily on 1724",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "247_Clip_Flow_1080p_moonlit_wet_deck_modest_4K.mp4",
+        "videoSavedAt": 1798002100422,
+        "videoDiscardOverriddenAt": 1798002100422
       },
       {
         "id": "clip-248-1797829971206-248",
@@ -9325,12 +9328,15 @@
         "videoPrompt": "Clip 248: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, ground-level, following shot from behind as 2 militia guards escort 4 subdued sailors calmly from a grounded wooden longboat across pale wet sand beneath dawn skies with zero injuries. Rigid shore perspective, fixed count of 6 men, steady pale dawn light, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of gentle shore wash, wet sand footsteps, hull scrape. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_248_generate_a_video_in_16_9",
         "narrationSegment": "embellishment and an unnamed officer's account; real dawn brought irons, landing at Davis's Cove, Militia",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "248_Clip_Flow_1080p_pale_dawn_calm_leeward_4K.mp4",
+        "videoSavedAt": 1798002193341,
+        "videoDiscardOverriddenAt": 1798002193341
       },
       {
         "id": "clip-249-1797829971206-249",
@@ -9342,12 +9348,15 @@
         "videoPrompt": "Clip 249: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, high angle, slow pan tracing a 46-year-old militia officer, 2 guards, and 5 subdued captured mariners marching calmly inland along a dusty sunlit road flanked by green cane fields. Rigid ridge lines, fixed count of 8 men, steady bright daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of crunching dust footsteps, wind through cane, distant birds. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_249_generate_a_video_in_16_9",
         "narrationSegment": "Major Richard James's overland march to Spanish Town gaol, Lawes's October 31 Assembly alert naming",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "249_Clip_Flow_1080p_along_dusty_inland_Jamaican_4K.mp4",
+        "videoSavedAt": 1798002290451,
+        "videoDiscardOverriddenAt": 1798002290451
       },
       {
         "id": "clip-250-1797829971206-250",
@@ -12165,7 +12174,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797984121212
+    "rev": 1797984121215
   },
   {
     "id": "doc-1797190220439-beac",
