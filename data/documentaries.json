@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T17:46:03.594Z",
+    "updatedAt": "2026-12-23T17:51:03.486Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -12355,12 +12355,15 @@
         "videoPrompt": "Clip 326: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, ground-level, slow tilt lifting past 9 small wooden tally pegs toward freshly printed blurred rag sheets on timber. Rigid rack geometry, stationary sheets, steady daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet workshop tone, soft shutter draft. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_326_generate_a_video_in_16_9",
         "narrationSegment": "into early 1721 to record the nine \"just visiting\" defendants—yet for Anne Bonny and Mary Read, the",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "326_Clip_Flow_1080p_oak_drying_rack_inside_4K.mp4",
+        "videoSavedAt": 1798048097648,
+        "videoDiscardOverriddenAt": 1798048097648
       },
       {
         "id": "clip-327-1797829971215-327",
@@ -12372,12 +12375,15 @@
         "videoPrompt": "Clip 327: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an insert shot of hands at work, over-the-shoulder, static locked-off tripod shot peering over a wool cuff as a clerk's hand holds a goose quill frozen above cream parchment beside a brass inkwell. Rigid desk perspective, fixed count of 1 hand, steady daylight, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of hushed room stillness, faint breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_327_generate_a_video_in_16_9",
         "narrationSegment": "official transcript freezes at one sentence in The Tryals of Captain John Rackam, and Other",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "327_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4",
+        "videoSavedAt": 1798048184048,
+        "videoDiscardOverriddenAt": 1798048184048
       },
       {
         "id": "clip-328-1797829971215-328",
@@ -12389,12 +12395,15 @@
         "videoPrompt": "Clip 328: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, low angle, slow dolly-in past the indictment table toward a 24-year-old female boarder and a 30-year-old female boarder raising their chins firmly at the dock rail as the black-and-white look with only the crimson wax seal on the court indictment in colour is kept for the whole clip. Rigid courtroom geometry, fixed count of 2 women, steady light, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of sharp floorboard creak, hushed tension, faint shutter breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_328_generate_a_video_in_16_9",
         "narrationSegment": "Pirates: \"both the Prisoners inform'd the Court, that they were both quick with Child, and prayed",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "328_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4",
+        "videoSavedAt": 1798048263485,
+        "videoDiscardOverriddenAt": 1798048263485
       },
       {
         "id": "clip-329-1797829971215-329",
@@ -13630,7 +13639,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134993
+    "rev": 1798033134996
   },
   {
     "id": "doc-1797190220439-beac",
