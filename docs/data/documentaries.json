@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T17:15:14.746Z",
+    "updatedAt": "2026-12-23T17:18:40.748Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -12219,12 +12219,15 @@
         "videoPrompt": "Clip 323: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, low angle, crane up gently through slanted dust beams toward a 24-year-old female boarder and a 30-year-old female boarder standing composed side by side at the oak dock rail. Rigid courtroom lines, fixed count of 2 women, steady daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of hushed timber room tone, distant breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_323_generate_a_video_in_16_9",
         "narrationSegment": "Together they map the empire surrounding two condemned women—stopping right at the three words",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "323_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4",
+        "videoSavedAt": 1798046218605,
+        "videoDiscardOverriddenAt": 1798046218605
       },
       {
         "id": "clip-324-1797829971214-324",
@@ -12236,12 +12239,15 @@
         "videoPrompt": "Clip 324: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a wide establishing shot, high angle, slow dolly-out reveal drifting backward above vacant shutter-striped oak benches inside a silent colonial courtroom, then a hard cut to a second shot, an extreme wide shot, aerial bird's-eye view, slow pan across sunlit terracotta roofs and stone square of inland Spanish Town. Rigid architecture, steady midday light, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of hollow hall creak, warm town breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_324_generate_a_video_in_16_9",
         "narrationSegment": "that stopped the court. [pausa: 1.5s] Return now to Monday, November 28, 1720, inside St.",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "324_Clip_Flow_1080p_empty_sunlit_interior_1720_4K.mp4",
+        "videoSavedAt": 1798046320748,
+        "videoDiscardOverriddenAt": 1798046320748
       },
       {
         "id": "clip-325-1797829971214-325",
@@ -13539,7 +13545,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134978
+    "rev": 1798033134980
   },
   {
     "id": "doc-1797190220439-beac",
