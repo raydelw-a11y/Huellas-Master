@@ -1,6 +1,6 @@
 {
   "docId": "doc-1798053715725-3e1a",
-  "savedAt": 1798055084899,
+  "savedAt": 1798057014512,
   "selectedClipId": "vc-1798055084881-0",
   "selectedClipAt": 1798055084881,
   "youtubeUrl": "https://youtu.be/dn-cp5YPNuY",
@@ -38,7 +38,7 @@
       "structureMode": "continuous",
       "startSec": 330.77,
       "endSec": 438.24,
-      "durationSec": 107.47,
+      "durationSec": 107.5,
       "hookBannerText": "2004 TSUNAMI: WHY TOURISTS WALKED INTO THE EMPTY SEA",
       "socialCaption": "On December 26, 2004, the Indian Ocean suddenly pulled back hundreds of meters, leaving coral reefs and fish stranded on wet mud. With no warning signs or tsunami training on the beaches of Phuket and Khao Lak, tourists walked out onto the empty seabed — unaware a wall of water was rushing toward them. Would you have recognized the sign in time?",
       "hashtags": "#2004Tsunami #HistoryDocumentary #NaturalDisasters",
@@ -64,7 +64,10 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "coverSec": 25.26,
+      "coverDocSec": 360.685,
+      "downloaded": true
     },
     {
       "id": "vc-1798055084881-1",
