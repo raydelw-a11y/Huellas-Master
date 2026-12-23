@@ -8,6 +8,12 @@
   "durationSec": 62.4,
   "youtubeUrl": "https://youtu.be/0Q_8zFdgZfk",
   "published": true,
-  "publishedAt": "2026-12-14T00:01:50.193Z",
-  "publishedChangedAt": 1797206510193
+  "publishedAt": "",
+  "publishedNetworks": [
+    "facebook",
+    "instagram",
+    "tiktok",
+    "rumble"
+  ],
+  "publishedChangedAt": 1797992948415
 }
