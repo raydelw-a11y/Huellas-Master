@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T17:18:40.748Z",
+    "updatedAt": "2026-12-23T17:26:43.158Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -11971,8 +11971,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "313_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4",
-        "videoSavedAt": 1798045489497,
-        "videoDiscardOverriddenAt": 1798045489497
+        "videoSavedAt": 1798046517354,
+        "videoDiscardOverriddenAt": 1798046517354,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-314-1797829971213-314",
@@ -12016,8 +12019,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "315_Clip_Flow_1080p_sunlit_library_oak_table_4K.mp4",
-        "videoSavedAt": 1798045592376,
-        "videoDiscardOverriddenAt": 1798045592376
+        "videoSavedAt": 1798046614315,
+        "videoDiscardOverriddenAt": 1798046614315,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-316-1797829971213-316",
@@ -12226,8 +12232,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "323_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4",
-        "videoSavedAt": 1798046218605,
-        "videoDiscardOverriddenAt": 1798046218605
+        "videoSavedAt": 1798046713763,
+        "videoDiscardOverriddenAt": 1798046713763,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-324-1797829971214-324",
@@ -12246,8 +12255,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "324_Clip_Flow_1080p_empty_sunlit_interior_1720_4K.mp4",
-        "videoSavedAt": 1798046320748,
-        "videoDiscardOverriddenAt": 1798046320748
+        "videoSavedAt": 1798046803157,
+        "videoDiscardOverriddenAt": 1798046803157,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-325-1797829971214-325",
@@ -13545,7 +13557,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134980
+    "rev": 1798033134984
   },
   {
     "id": "doc-1797190220439-beac",
