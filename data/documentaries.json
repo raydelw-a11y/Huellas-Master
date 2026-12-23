@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "publicado",
     "createdAt": "2026-12-23T19:21:55.725Z",
-    "updatedAt": "2026-12-23T22:24:27.908Z",
+    "updatedAt": "2026-12-23T22:43:40.801Z",
     "topic": "Ep. 07 Tsunami 2004",
     "typology": "",
     "historicalTime": "2004",
@@ -2025,41 +2025,53 @@
         "id": "suno-1798064666583-1",
         "trackNumber": 1,
         "title": "Quiet Morning in Aceh",
-        "duration": "3:30",
+        "duration": "3:29",
         "videoTimeRange": "00:00 - 03:30",
         "stylePrompt": "Modern 2004 Indian Ocean historical documentary score, warm low chamber cellos, subtle Southeast Asian bamboo suling breath and soft distant gamelan resonance, slow rising subterranean bass drone evoking tectonic tension beneath calm morning waters, 72 BPM, warm low-mid documentary underscore below a narrator voice, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, 100% instrumental, no vocals, no singing, no spoken words",
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice]\n[00:20 Calm warm sustained cellos and gentle Southeast Asian coastal ambiance]\n[01:25 Deep subterranean contrabass rumble slowly entering under calm strings]\n[02:20 Tense sustained seismic harmonic swell with muted low brass and ocean weight]\n[03:27 Gentle 3s Fade-Out Outro]\n[End - 3:30]",
-        "isGenerated": false
+        "isGenerated": true,
+        "ready": true,
+        "audioFileName": "Canción_01_Quiet_Morning_in_Aceh.mp3",
+        "musicEngine": "FLOWMUSIC"
       },
       {
         "id": "suno-1798064666583-2",
         "trackNumber": 2,
         "title": "The Retreating Indian Ocean",
-        "duration": "3:30",
+        "duration": "3:29",
         "videoTimeRange": "03:30 - 07:00",
         "stylePrompt": "2004 Indian Ocean tsunami investigative documentary score, eerie suspended chamber strings, deep bowed cello ostinato, glassy oceanic synth pad and subtle metallic shimmer capturing an 800 km/h underwater wave and an unnaturally retreating tide, slow relentless crescendo into dread, 76 BPM, warm low-mid documentary underscore below a narrator voice, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, 100% instrumental, no vocals, no singing, no spoken words",
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice]\n[00:18 Glassy suspended strings and deep dark ocean cello pulse]\n[01:20 Strange eerie stillness with subtle high harmonic shimmer as the tide pulls back]\n[02:25 Rising low brass and urgent cello ostinato building toward coastal impact]\n[03:27 Gentle 3s Fade-Out Outro]\n[End - 3:30]",
-        "isGenerated": false
+        "isGenerated": true,
+        "ready": true,
+        "audioFileName": "Canción_02_The_Retreating_Indian_Ocean.mp3",
+        "musicEngine": "FLOWMUSIC"
       },
       {
         "id": "suno-1798064666583-3",
         "trackNumber": 3,
         "title": "Wall of Mud and Silent Phones",
-        "duration": "3:30",
+        "duration": "3:37",
         "videoTimeRange": "07:00 - 10:30",
         "stylePrompt": "Dramatic modern maritime disaster documentary score, urgent dark cello and contrabass pulse, restrained tense piano chords, somber sustained horns and anxious atmospheric swells conveying flooding streets in Banda Aceh and unanswered warning calls across the Indian Ocean, 82 BPM, warm low-mid documentary underscore below a narrator voice, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, 100% instrumental, no vocals, no singing, no spoken words",
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice]\n[00:15 Heavy dark cello motion and somber sustained low horns]\n[01:30 Anxious pulsing strings and sparse restrained piano motifs evoking urgent unanswered warnings]\n[02:35 Deep sweeping emotional string swell with relentless oceanic momentum]\n[03:27 Gentle 3s Fade-Out Outro]\n[End - 3:30]",
-        "isGenerated": false
+        "isGenerated": true,
+        "ready": true,
+        "audioFileName": "Canción_03_Wall_of_Mud_and_Silent_Phones.mp3",
+        "musicEngine": "FLOWMUSIC"
       },
       {
         "id": "suno-1798064666583-4",
         "trackNumber": 4,
         "title": "After the Water Withdrew",
-        "duration": "3:30",
+        "duration": "3:36",
         "videoTimeRange": "10:30 - 14:00",
         "stylePrompt": "Solemn elegiac modern historical documentary score, tender mourning solo cello, warm muted string ensemble, sparse soft felt piano notes and gentle airy harmonic sustain honoring resilience, memory, and global maritime safety after the 2004 Indian Ocean tsunami, 66 BPM, warm low-mid documentary underscore below a narrator voice, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, 100% instrumental, no vocals, no singing, no spoken words",
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro]\n[Warm Documentary Underscore Below Voice]\n[00:20 Mournful solo cello and sparse soft felt piano over quiet warm strings]\n[01:40 Dignified solemn orchestral string warmth honoring remembrance and rebuilding]\n[02:45 Quiet reflective resolution fading into gentle sustained ocean stillness]\n[03:27 Gentle 3s Fade-Out Outro]\n[End - 3:30]",
-        "isGenerated": false
+        "isGenerated": true,
+        "ready": true,
+        "audioFileName": "Canción_04_After_the_Water_Withdrew.mp3",
+        "musicEngine": "FLOWMUSIC"
       }
     ],
     "references": [],
@@ -2123,7 +2135,7 @@
       "editedAt": 1798055027749
     },
     "musicEngine": "FLOWMUSIC",
-    "rev": 1798053934037
+    "rev": 1798053934038
   },
   {
     "id": "doc-1797699974934-35rs",
