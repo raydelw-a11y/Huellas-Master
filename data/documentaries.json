@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T15:08:01.567Z",
+    "updatedAt": "2026-12-23T15:18:03.619Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -11393,14 +11393,17 @@
         "videoPrompt": "",
         "narrationSegment": "Beggar's Opera. In 1932, John Robert Moore credited the book to Daniel Defoe, a claim dismantled",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Pan Derecha) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
-        "brollCameraMotion": "pan_right"
+        "brollCameraMotion": "pan_right",
+        "videoSavedFileName": "286_Broll_Flow_structured_as_completely_still.jpg",
+        "videoSavedAt": 1798039083618,
+        "videoDiscardOverriddenAt": 1798039083618
       },
       {
         "id": "clip-287-1797829971211-287",
@@ -13404,7 +13407,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134929
+    "rev": 1798033134930
   },
   {
     "id": "doc-1797190220439-beac",
