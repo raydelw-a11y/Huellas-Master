@@ -15458,19 +15458,21 @@ function listIcloudVideosDirCached(icloudVideosDir: string): string[] {
   }
   const combined = new Set<string>(cachedIcloudVideosEntries);
   try {
-    const docs = readDocumentaries();
-    for (const doc of docs) {
-      const candidates = [
-        String(doc?.downloadFolderName || '').trim(),
-        String(doc?.title || '').trim(),
-        doc?.downloadFolderPath ? path.basename(String(doc.downloadFolderPath)).trim() : '',
-      ];
-      for (const cand of candidates) {
-        if (cand && cand !== '.' && cand !== '..') {
-          combined.add(cand);
+    // (three names per documentary: a look, not a copy of them all — a timer asks this every few seconds)
+    docLooker.look('carpetas-icloud:nombres', (docs) => {
+      for (const doc of docs) {
+        const candidates = [
+          String(doc?.downloadFolderName || '').trim(),
+          String(doc?.title || '').trim(),
+          doc?.downloadFolderPath ? path.basename(String(doc.downloadFolderPath)).trim() : '',
+        ];
+        for (const cand of candidates) {
+          if (cand && cand !== '.' && cand !== '..') {
+            combined.add(cand);
+          }
         }
       }
-    }
+    });
   } catch {}
   return Array.from(combined);
 }
@@ -15493,21 +15495,23 @@ function probeIcloudDriveReadyAsync(icloudVideosDir: string): Promise<boolean> {
   const candidateSubdirs: string[] = [];
   const seenCandidates = new Set<string>();
   try {
-    const docs = readDocumentaries();
-    for (const doc of docs) {
-      if (candidateSubdirs.length >= 6) break;
-      const names = [
-        String(doc?.downloadFolderName || '').trim(),
-        String(doc?.title || '').trim(),
-        doc?.downloadFolderPath ? path.basename(String(doc.downloadFolderPath)).trim() : '',
-      ];
-      for (const name of names) {
-        if (!name || name === '.' || name === '..' || seenCandidates.has(name)) continue;
-        seenCandidates.add(name);
-        candidateSubdirs.push(path.join(icloudVideosDir, name));
+    // (a look, not a copy: only the folder names of the first documentaries)
+    docLooker.look('sonda-icloud:nombres', (docs) => {
+      for (const doc of docs) {
         if (candidateSubdirs.length >= 6) break;
+        const names = [
+          String(doc?.downloadFolderName || '').trim(),
+          String(doc?.title || '').trim(),
+          doc?.downloadFolderPath ? path.basename(String(doc.downloadFolderPath)).trim() : '',
+        ];
+        for (const name of names) {
+          if (!name || name === '.' || name === '..' || seenCandidates.has(name)) continue;
+          seenCandidates.add(name);
+          candidateSubdirs.push(path.join(icloudVideosDir, name));
+          if (candidateSubdirs.length >= 6) break;
+        }
       }
-    }
+    });
   } catch {}
   const probeScript = [
     'const fsp=require("fs/promises");',
@@ -29263,7 +29267,11 @@ app.get('/api/viral-clips/saved', (req, res) => {
 function docDesignForDoc(docId: string) {
   try {
     if (!docId) return null;
-    return docGraphicsDesignOf((readDocumentaries() || []).find((d: any) => d && d.id === docId) || null);
+    // (a look, not a copy of every documentary; the design handed back is an object of its own)
+    return docLooker.look('diseño-del-documental', (docs) => {
+      const design = docGraphicsDesignOf(docs.find((d: any) => d && d.id === docId) || null);
+      return design ? structuredClone(design) : null;
+    });
   } catch {
     return null;
   }
