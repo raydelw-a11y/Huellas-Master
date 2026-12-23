@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T14:42:23.887Z",
+    "updatedAt": "2026-12-23T14:46:37.059Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -10960,12 +10960,15 @@
         "videoPrompt": "Clip 270: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, overhead top-down, slow dolly-in onto two neat stacks of folded cream indictment scrolls resting beside dark iron shackles on oak in cool daylight. Rigid tabletop lines, stationary props, steady illumination, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint iron settle, quiet courtroom stillness. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_270_generate_a_video_in_16_9",
         "narrationSegment": "1720 and March 1721, that single colonial court tried 29 prisoners and sent 21 to the gallows—extraordinary",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "270_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4",
+        "videoSavedAt": 1798037099461,
+        "videoDiscardOverriddenAt": 1798037099461
       },
       {
         "id": "clip-271-1797829971209-271",
@@ -10985,9 +10988,12 @@
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom Out) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out",
-        "videoSavedFileName": "271_Broll_Flow_structured_as_completely_still.jpg",
-        "videoSavedAt": 1798036943886,
-        "videoDiscardOverriddenAt": 1798036943886
+        "videoSavedFileName": "271_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1798036970248,
+        "videoDiscardOverriddenAt": 1798036970248,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-272-1797829971209-272",
@@ -10999,12 +11005,15 @@
         "videoPrompt": "Clip 272: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a wide establishing shot, ground-level, slow pan along wet foggy London cobblestones past dark stone arches, then a hard cut to a second shot, an extreme wide shot, high angle, crane up above calm grey 18th-century Dutch brick canal houses, stone bridges, and bare moored barges in misty harbor air. Rigid masonry lines, steady overcast light, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of damp stone wind, faint canal lap, distant gull. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_272_generate_a_video_in_16_9",
         "narrationSegment": "during the 1730s (compared with Amsterdam's 26.6) and reached roughly one hanging per 500 Londoners in",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "272_Clip_Flow_1080p_foggy_overcast_1730s_London_4K.mp4",
+        "videoSavedAt": 1798037197058,
+        "videoDiscardOverriddenAt": 1798037197058
       },
       {
         "id": "clip-273-1797829971209-273",
@@ -13365,7 +13374,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134914
+    "rev": 1798033134917
   },
   {
     "id": "doc-1797190220439-beac",
