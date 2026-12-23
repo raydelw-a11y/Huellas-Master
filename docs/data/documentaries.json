@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T14:08:42.462Z",
+    "updatedAt": "2026-12-23T14:15:42.946Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -10752,8 +10752,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "260_Clip_Flow_1080p_dusty_sunlit_Kingston_stone_4K.mp4",
-        "videoSavedAt": 1798034359005,
-        "videoDiscardOverriddenAt": 1798034359005
+        "videoSavedAt": 1798035164271,
+        "videoDiscardOverriddenAt": 1798035164271,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-261-1797829971207-261",
@@ -10772,8 +10775,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "261_Clip_Flow_1080p_overcast_sandy_harbor_point_4K.mp4",
-        "videoSavedAt": 1798034450442,
-        "videoDiscardOverriddenAt": 1798034450442
+        "videoSavedAt": 1798035262097,
+        "videoDiscardOverriddenAt": 1798035262097,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-262-1797829971207-262",
@@ -10846,8 +10852,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "265_Clip_Flow_1080p_dark_oak_desk_holding_4K.mp4",
-        "videoSavedAt": 1798034611501,
-        "videoDiscardOverriddenAt": 1798034611501
+        "videoSavedAt": 1798035342946,
+        "videoDiscardOverriddenAt": 1798035342946,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-266-1797829971208-266",
@@ -13341,7 +13350,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134902
+    "rev": 1798033134905
   },
   {
     "id": "doc-1797190220439-beac",
