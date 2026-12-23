@@ -18354,6 +18354,9 @@ function parseServerBrollMotionFromText(text?: string | null): {
       brollCameraMotion: normalizeServerBrollMotion(tagMatch[1]),
     };
   }
+  // CINEMA_DIRECTION_V2: the plates of a «portal» scene carry the same «image only» mark, and they are not B-Roll: the
+  // scene has its own clip. Taken for B-Roll, a loose plate would be animated over it.
+  if (/\bPlaca[AB]_0*\d+_|^\s*(?:Image|Imagen)\s+0*\d+[AB]\s*[:(\[]/im.test(s)) return { isStaticBroll: false };
   if (/\[IMAGE\s+ONLY\s*[—–-]?\s*DO\s+NOT\s+GENERATE\s+VIDEO\s+CLIP\]/i.test(s)) {
     // A motion tag that lost its "[B-Roll: " opening still names the motion
     const looseToken = s.match(/\bSTATIC_(ZOOM_IN|ZOOM_OUT|PAN_RIGHT|PAN_LEFT|TILT_UP|TILT_DOWN)\b/i);

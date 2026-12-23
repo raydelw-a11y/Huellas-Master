@@ -69,8 +69,6 @@ export interface PortalRenderOptions {
   portalType?: string;
   durationSec: number;
   aspect?: '16:9' | '9:16';
-  /** h264_videotoolbox (the Mac's encoder, as the B-Roll clips) or libx264 when that one is not there */
-  encoder?: 'videotoolbox' | 'x264';
 }
 
 export interface PortalRenderPlan {
@@ -146,10 +144,9 @@ export function planPortalClip(o: PortalRenderOptions): PortalRenderPlan {
     `[pa][pb]xfade=transition=${look.transition}:duration=${crossSec}:offset=${crossAt},unsharp=3:3:0.35:3:3:0.0,format=yuv420p[v]`,
   ].join(';');
 
-  const video =
-    o.encoder === 'x264'
-      ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17']
-      : ['-c:v', 'h264_videotoolbox', '-allow_sw', '1', '-b:v', '10M', '-maxrate', '14M', '-bufsize', '20M'];
+  // On the processor, never the Mac's video engine: that one belongs to an export (an 8K export stops if it cannot get
+  // it), and here the time goes to the zoom, not to the encoder.
+  const video = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17'];
   const args = [
     '-nostdin',
     '-y',
@@ -219,7 +216,7 @@ function runFfmpeg(ffmpegBin: string, args: string[], out: string, timeoutMs: nu
       try {
         proc.kill('SIGKILL');
       } catch {}
-      reject(Object.assign(new Error(`el montaje del portal pasó de ${Math.round(timeoutMs / 60000)} min`), { final: true }));
+      reject(new Error(`el montaje del portal pasó de ${Math.round(timeoutMs / 60000)} min`));
     }, timeoutMs);
     // «Parar» in the middle of a montage: ffmpeg is stopped at once instead of holding the production for minutes
     const stopTimer = shouldStop
@@ -231,7 +228,7 @@ function runFfmpeg(ffmpegBin: string, args: string[], out: string, timeoutMs: nu
           try {
             proc.kill('SIGKILL');
           } catch {}
-          reject(Object.assign(new Error('montaje parado'), { final: true, stopped: true }));
+          reject(Object.assign(new Error('montaje parado'), { stopped: true }));
         }, 1000)
       : undefined;
     proc.on('error', (err) => {
@@ -269,22 +266,16 @@ export async function renderPortalClip(
     if (!f || !fs.existsSync(f) || fs.statSync(f).size < 5000) return { ok: false, error: `Falta una placa del portal: ${path.basename(f || '')}` };
   }
   const tmp = path.join(path.dirname(o.out), `.${path.basename(o.out)}.tmp`);
-  let lastError = '';
-  for (const encoder of ['videotoolbox', 'x264'] as const) {
-    const plan = planPortalClip({ ...o, out: tmp, encoder });
-    // the temporary name has no .mp4 at the end: the container is named
-    const args = [...plan.args.slice(0, -1), '-f', 'mp4', tmp];
-    try {
-      fs.rmSync(tmp, { force: true });
-      await runFfmpeg(ffmpegBin, args, tmp, timeoutMs, opts.shouldStop);
-      fs.renameSync(tmp, o.out);
-      return { ok: true, file: o.out, plan: { ...plan, args: [...plan.args.slice(0, -1), o.out] } };
-    } catch (e: any) {
-      lastError = String(e?.message || e).slice(0, 200);
-      fs.rmSync(tmp, { force: true });
-      // out of time or stopped: the other encoder would only take longer
-      if (e?.final) return { ok: false, error: lastError, stopped: Boolean(e?.stopped) };
-    }
+  const plan = planPortalClip({ ...o, out: tmp });
+  // the temporary name has no .mp4 at the end: the container is named
+  const args = [...plan.args.slice(0, -1), '-f', 'mp4', tmp];
+  try {
+    fs.rmSync(tmp, { force: true });
+    await runFfmpeg(ffmpegBin, args, tmp, timeoutMs, opts.shouldStop);
+    fs.renameSync(tmp, o.out);
+    return { ok: true, file: o.out, plan: { ...plan, args: [...plan.args.slice(0, -1), o.out] } };
+  } catch (e: any) {
+    fs.rmSync(tmp, { force: true });
+    return { ok: false, error: String(e?.message || e).slice(0, 200) || 'ffmpeg no pudo montar el portal.', stopped: Boolean(e?.stopped) };
   }
-  return { ok: false, error: lastError || 'ffmpeg no pudo montar el portal.' };
 }

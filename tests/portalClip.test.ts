@@ -3,6 +3,9 @@
 // Run: npx tsx --test tests/portalClip.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   isPortalClip,
   planPortalClip,
@@ -11,6 +14,7 @@ import {
   portalPlatePrompt,
   portalPlatesOf,
   portalTypeOf,
+  renderPortalClip,
 } from '../server/portalClip';
 import {
   buildFlowInitialImagesBatchPrompt,
@@ -87,6 +91,13 @@ test('the plates and the montage are found in the folder by their scene number, 
   assert.equal(portalPlateFileOf(files, 1, 'A'), '');
   assert.equal(portalPlateFileOf(files, 2, 'A'), '');
   assert.equal(portalPlateFileOf(files, 70, 'A'), '');
+  // each neighbour alone, so the order of the list cannot hide a wrong match
+  assert.equal(portalPlateFileOf(['112_PlacaA_Flow_other.png'], 12, 'A'), '');
+  assert.equal(portalPlateFileOf(['PlacaA_70_create_an_image_in_16_9.png'], 7, 'A'), '');
+  assert.equal(portalPlateFileOf(['PlacaA_12_create_an_image_in_16_9.png'], 1, 'A'), '');
+  assert.equal(portalPlateFileOf(['PlacaB_12_create_an_image_in_16_9.png'], 12, 'A'), '');
+  // the server adds _4K to the clips it prepares: still this scene's montage
+  assert.equal(portalLocalClipOf(['12_Portal_Local_window_4K.mp4'], 12), '12_Portal_Local_window_4K.mp4');
   assert.equal(portalLocalClipOf(files, 12), '12_Portal_Local_rain_streaked_cabin_window.mp4');
   assert.equal(portalLocalClipOf(files, 9), '');
   assert.equal(portalLocalClipOf(files, 1), '');
@@ -99,8 +110,9 @@ test('the montage plan covers the whole scene: push into A, the crossing, arriva
   assert.equal(plan.crossSec, 1.28);
   assert.equal(plan.crossAt, 3.36);
   // A ends when the crossing ends; B starts when it starts and reaches the end of the scene
-  assert.ok(plan.framesA >= Math.round((plan.crossAt + plan.crossSec) * 60));
-  assert.ok(plan.framesB >= Math.round((plan.durationSec - plan.crossAt) * 60));
+  assert.equal(plan.framesA, 280); // 4.64 s at 60 fps and two to spare
+  assert.equal(plan.framesB, 280);
+  assert.match(plan.filter, /^\[0:v\][^;]*:d=280:[^;]*\[pa\];\[1:v\][^;]*:d=280:[^;]*\[pb\];\[pa\]\[pb\]xfade=/);
   assert.equal(plan.transition, 'fade');
   assert.match(plan.filter, /xfade=transition=fade:duration=1\.28:offset=3\.36/);
   assert.match(plan.filter, /s=1920x1080:fps=60/);
@@ -108,8 +120,11 @@ test('the montage plan covers the whole scene: push into A, the crossing, arriva
   const args = plan.args;
   assert.deepEqual(args.slice(0, 8), ['-nostdin', '-y', '-threads', '0', '-i', '/t/a.png', '-i', '/t/b.png']);
   assert.equal(args[args.indexOf('-t') + 1], '8.000');
-  assert.equal(args[args.indexOf('-c:v') + 1], 'h264_videotoolbox');
+  // on the processor: the Mac's video engine belongs to an export
+  assert.equal(args[args.indexOf('-c:v') + 1], 'libx264');
+  assert.ok(!args.join(' ').includes('videotoolbox'));
   assert.equal(args[args.indexOf('-map') + 1], '[v]');
+  assert.equal(args[args.lastIndexOf('-map') + 1], '2:a:0');
   assert.equal(args[args.length - 1], '/t/out.mp4');
 });
 
@@ -134,8 +149,67 @@ test('each kind of portal has its own crossing, and odd inputs stay inside safe 
   const vertical = of('GLASS_PASS', { aspect: '9:16' });
   assert.match(vertical.filter, /scale=2160:3840:/);
   assert.match(vertical.filter, /s=1080x1920:fps=60/);
-  const soft = of('GLASS_PASS', { encoder: 'x264' });
-  assert.equal(soft.args[soft.args.indexOf('-c:v') + 1], 'libx264');
+});
+
+test('the montage on disk: whole under its name or nothing, and it obeys «Parar» (with a make-believe ffmpeg)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'portal prueba ñ '));
+  try {
+    const script = (name: string, body: string) => {
+      const f = path.join(dir, name);
+      fs.writeFileSync(f, `#!/bin/sh\nfor last; do :; done\n${body}\n`, { mode: 0o755 });
+      return f;
+    };
+    const plateA = path.join(dir, '12_PlacaA_Flow_x.png');
+    const plateB = path.join(dir, '12_PlacaB_Flow_y.png');
+    for (const f of [plateA, plateB]) fs.writeFileSync(f, Buffer.alloc(6000, 1));
+    const out = path.join(dir, '12_Portal_Local_x.mp4');
+    const o = { plateA, plateB, out, portalType: 'GLASS_PASS', durationSec: 8 };
+    const left = () => fs.readdirSync(dir).filter((f) => f.endsWith('.tmp'));
+
+    const good = await renderPortalClip(script('good', 'head -c 60000 /dev/zero > "$last"'), o);
+    assert.equal(good.ok, true);
+    assert.equal(good.file, out);
+    assert.equal(fs.statSync(out).size, 60000);
+    assert.deepEqual(left(), []);
+    fs.rmSync(out);
+
+    const bad = await renderPortalClip(script('bad', 'head -c 60000 /dev/zero > "$last"; exit 3'), o);
+    assert.equal(bad.ok, false);
+    assert.ok(!bad.stopped);
+    assert.match(String(bad.error), /código 3/);
+    assert.ok(!fs.existsSync(out));
+    assert.deepEqual(left(), []);
+
+    const t0 = Date.now();
+    const stopped = await renderPortalClip(script('slow', 'head -c 60000 /dev/zero > "$last"; exec sleep 20'), o, { shouldStop: () => true });
+    assert.equal(stopped.ok, false);
+    assert.equal(stopped.stopped, true);
+    assert.ok(Date.now() - t0 < 10_000);
+    assert.ok(!fs.existsSync(out));
+
+    const late = await renderPortalClip(script('slow2', 'exec sleep 20'), o, { timeoutMs: 700 });
+    assert.equal(late.ok, false);
+    assert.ok(!late.stopped);
+
+    const missing = await renderPortalClip(script('never', 'exit 9'), { ...o, plateB: path.join(dir, 'no.png') });
+    assert.match(String(missing.error), /Falta una placa/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('server.ts does not take a portal plate for B-Roll, by its text or by its file name', () => {
+  const source = fs.readFileSync(path.join(process.cwd(), 'server.ts'), 'utf8');
+  const guards = Array.from(source.matchAll(/if \((\/[^\n]*Placa\[AB\][^\n]*\/im?)\.test\((s|entryName)\)\) return/g));
+  assert.equal(guards.length, 2);
+  const toRegExp = (lit: string) => new RegExp(lit.slice(1, lit.lastIndexOf('/')), lit.slice(lit.lastIndexOf('/') + 1));
+  const text = toRegExp(guards.find((g) => g[2] === 's')![1]);
+  assert.ok(text.test('Image 12A: Create an image… [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP]'));
+  assert.ok(text.test('… fix the name to PlacaB_12_create_an_image_in_16_9'));
+  assert.ok(!text.test('Image 12: Create an image of an old map. [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] fix the name to Broll_12_create_an_image_in_16_9'));
+  const name = toRegExp(guards.find((g) => g[2] === 'entryName')![1]);
+  for (const f of ['12_PlacaA_Flow_x.png', 'PlacaA_12_create_an_image_in_16_9.png', 'PlacaB-3.jpg']) assert.ok(name.test(f), f);
+  for (const f of ['12_Broll_Flow_Placa.jpg', '12_Placa_B_del_puerto.jpg', 'Broll_12_create_an_image_in_16_9.png']) assert.ok(!name.test(f), f);
 });
 
 test('a documentary without portals or hero environments gets the same orders as before', () => {

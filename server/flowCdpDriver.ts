@@ -609,17 +609,18 @@ export class FlowCdpDriver {
             'Page.captureScreenshot',
             { format: 'jpeg', quality: 20, clip: { x: 0, y: 0, width: 10, height: 10, scale: 1 } },
             this.sessionId,
-            4000
+            1000
           );
         } catch {}
-        await this.sleep(120);
+        if (!done) await this.sleep(120);
       }
     })();
+    pump.catch(() => {});
     try {
       return await work();
     } finally {
+      // not waited for: the last screenshot ends on its own within a second and the loop with it
       done = true;
-      await pump.catch(() => {});
     }
   }
 
