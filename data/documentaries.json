@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T15:57:22.782Z",
+    "updatedAt": "2026-12-23T15:58:44.388Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -11593,12 +11593,15 @@
         "videoPrompt": "Clip 295: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, eye-level, lateral tracking shot moving chronologically along cracked calfskin volumes toward crisp 1920s cloth book spines on dark walnut. Rigid shelf lines, stationary volumes, steady brass lamplight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet library tone, faint wood creak. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_295_generate_a_video_in_16_9",
         "narrationSegment": "Gosse's The Pirates' Who's Who in 1924—204 years after Rackham's hanging—listed as \"RACKAM, CAPTAIN",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "295_Clip_Flow_1080p_dark_walnut_library_shelf_4K.mp4",
+        "videoSavedAt": 1798041524387,
+        "videoDiscardOverriddenAt": 1798041524387
       },
       {
         "id": "clip-296-1797829971211-296",
@@ -13455,7 +13458,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134947
+    "rev": 1798033134948
   },
   {
     "id": "doc-1797190220439-beac",
