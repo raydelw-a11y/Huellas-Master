@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T04:05:47.332Z",
+    "updatedAt": "2026-12-23T04:10:09.583Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -9037,12 +9037,15 @@
         "videoPrompt": "Clip 235: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, eye-level, handheld immersive on a sunlit 12-ton sloop deck as a 36-year-old captain gestures invitingly beside a wooden punch tub while 3 visiting mariners step over the gunwale calmly. Rigid hull lines, fixed count of 4 men, steady daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of footsteps on planks, hull creak, trade breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_235_generate_a_video_in_16_9",
         "narrationSegment": "Tryals of Captain John Rackam, and Other Pirates, \"They were Englishmen, and desired them all to come on",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "235_Clip_Flow_1080p_sunlit_deck_modest_1720_4K.mp4",
+        "videoSavedAt": 1797998917767,
+        "videoDiscardOverriddenAt": 1797998917767
       },
       {
         "id": "clip-236-1797829971205-236",
@@ -9054,12 +9057,15 @@
         "videoPrompt": "Clip 236: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, an insert shot of hands at work, high angle, slow dolly-in onto two pairs of sailor hands raising pewter mugs beside a wooden punch bowl and ladle on sunlit oak, then a hard cut to a second shot, an extreme wide shot, aerial bird's-eye view, crane down over moonlit limestone cliffs and calm leeward Caribbean swells cradling two anchored wooden sloop silhouettes. Rigid geometry, fixed count of 2 pairs of hands in shot 1, steady light, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of pewter mug clink, gentle night surf, low wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_236_generate_a_video_in_16_9",
         "narrationSegment": "Board, and drink a Bowl of Punch.\" [pausa: 1.5s] Carelessness caught up with them near Negril Point in",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "236_Clip_Flow_1080p_weathered_sailor_hands_lifting_4K.mp4",
+        "videoSavedAt": 1797999009583,
+        "videoDiscardOverriddenAt": 1797999009583
       },
       {
         "id": "clip-237-1797829971205-237",
@@ -9147,9 +9153,12 @@
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Tilt Abajo) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "tilt_down",
-        "videoSavedFileName": "241_Broll_Flow_structured_as_completely_still.jpg",
-        "videoSavedAt": 1797998747331,
-        "videoDiscardOverriddenAt": 1797998747331
+        "videoSavedFileName": "241_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1797998782077,
+        "videoDiscardOverriddenAt": 1797998782077,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-242-1797829971205-242",
@@ -12102,7 +12111,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797984121187
+    "rev": 1797984121190
   },
   {
     "id": "doc-1797190220439-beac",
