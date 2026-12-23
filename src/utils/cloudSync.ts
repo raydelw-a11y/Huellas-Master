@@ -2545,6 +2545,19 @@ export function mergeDocumentariesLists(
   return applyStoredClipReviewStateToDocs(sorted);
 }
 
+// A credential GitHub answered 401 to (cancelled, or mistyped) is not sent again by the periodic poll for a while.
+// Every open tab was sending it every 4.5 s, and GitHub answers many attempts with a bad credential by refusing for a
+// time ALL of that account's attempts, the ones with a good credential too — the Mac's own uploads among them
+// (12/23/2026, the day before the credential is changed). Kept in memory only: a reload, or another credential, starts clean.
+const REJECTED_GH_TOKEN_PAUSE_MS = 10 * 60 * 1000;
+let rejectedGitHubToken: { token: string; until: number } | null = null;
+/** The credential the periodic poll may send now: none while GitHub's last answer to this same one was 401. */
+function gitHubTokenForPolling(): string {
+  const token = getBrowserGitHubToken();
+  if (token && rejectedGitHubToken && rejectedGitHubToken.token === token && Date.now() < rejectedGitHubToken.until) return '';
+  return token;
+}
+
 /** name → blob sha of the files in a GitHub folder (null when the listing failed). */
 async function getGitHubDirShas(dirPath: string, token: string): Promise<Record<string, string> | null> {
   try {
@@ -2552,6 +2565,11 @@ async function getGitHubDirShas(dirPath: string, token: string): Promise<Record<
     const headers: Record<string, string> = { Accept: 'application/vnd.github+json' };
     if (token) headers['Authorization'] = `token ${token}`;
     const res = await fetch(url, { headers, cache: 'no-store' });
+    if (res.status === 401 && token) {
+      rejectedGitHubToken = { token, until: Date.now() + REJECTED_GH_TOKEN_PAUSE_MS };
+    } else if (res.ok && token && rejectedGitHubToken?.token === token) {
+      rejectedGitHubToken = null;
+    }
     if (!res.ok) return null;
     const items = await res.json();
     if (!Array.isArray(items)) return null;
@@ -2600,7 +2618,8 @@ export async function fetchRemoteDocumentariesFromGitHub(opts?: {
   // The 4.5 s poll: the fallbacks below (the whole list, with no sha to compare) are used at most once a minute
   periodic?: boolean;
 }): Promise<DocumentaryProject[] | null> {
-  const ghToken = getBrowserGitHubToken();
+  // (the 4.5 s poll leaves out a credential GitHub has just rejected; a read asked for on purpose still sends it)
+  const ghToken = opts?.periodic ? gitHubTokenForPolling() : getBrowserGitHubToken();
 
   // 1. Try GitHub Blob API (0-second cache delay, supports up to 100 MB)
   try {

@@ -134,6 +134,16 @@ test('un guardado que no llega a GitHub se dice; y la lectura periódica no baja
   const addAt = sync.indexOf('export function addBrowserTtsExtraKeys(');
   assert.ok(!sync.slice(addAt, sync.indexOf('\n}\n', addAt)).includes('unmarkBrowserTtsKey'));
   assert.match(app, /if \(extraKept\) unmarkBrowserTtsKey\(x\);/);
+  // a credential GitHub rejected (401) is left out of the 4.5 s poll for ten minutes; a read asked for on purpose sends it
+  assert.match(sync, /const REJECTED_GH_TOKEN_PAUSE_MS = 10 \* 60 \* 1000;/);
+  assert.match(sync, /if \(res\.status === 401 && token\) \{\s*rejectedGitHubToken = \{ token, until: Date\.now\(\) \+ REJECTED_GH_TOKEN_PAUSE_MS \};/);
+  assert.match(sync, /const ghToken = opts\?\.periodic \? gitHubTokenForPolling\(\) : getBrowserGitHubToken\(\);/);
+  const pollAt = sync.indexOf('function gitHubTokenForPolling(): string {');
+  const pollBody = sync.slice(pollAt, sync.indexOf('\n}\n', pollAt));
+  assert.match(pollBody, /rejectedGitHubToken\.token === token && Date\.now\(\) < rejectedGitHubToken\.until\) return '';/);
+  // (the upload never goes through that filter: a save is always tried with the credential the browser has)
+  const pushAt = sync.indexOf('export async function pushDocumentariesToGitHub(');
+  assert.ok(!sync.slice(pushAt, pushAt + 9000).includes('gitHubTokenForPolling'));
   // a credential saved on the public page is tried at once, whether or not the page remembers a failed upload
   assert.match(app, /if \(h && isCloudMode\) \{\s*const pendingDocs = latestRenderDocumentariesRef\.current;/);
   assert.match(sync, /const PERIODIC_FALLBACK_EVERY_MS = 60_000;/);
