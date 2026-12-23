@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T04:10:09.583Z",
+    "updatedAt": "2026-12-23T04:15:34.722Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1797996700203",
+      "PROMPTS_RESTORED_AT": "1797999170029",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false"
@@ -8965,7 +8965,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "231_Clip_Flow_1080p_adult_historical_figure_24_4K.mp4",
         "videoSavedAt": 1797996862443,
-        "videoDiscardOverriddenAt": 1797996862443
+        "videoDiscardOverriddenAt": 1797996862443,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-232-1797829971204-232",
@@ -8985,7 +8987,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "232_Clip_Flow_1080p_looking_sharply_upward_bare_4K.mp4",
         "videoSavedAt": 1797996937238,
-        "videoDiscardOverriddenAt": 1797996937238
+        "videoDiscardOverriddenAt": 1797996937238,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-233-1797829971204-233",
@@ -9045,7 +9049,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "235_Clip_Flow_1080p_sunlit_deck_modest_1720_4K.mp4",
         "videoSavedAt": 1797998917767,
-        "videoDiscardOverriddenAt": 1797998917767
+        "videoDiscardOverriddenAt": 1797998917767,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-236-1797829971205-236",
@@ -9065,7 +9071,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "236_Clip_Flow_1080p_weathered_sailor_hands_lifting_4K.mp4",
         "videoSavedAt": 1797999009583,
-        "videoDiscardOverriddenAt": 1797999009583
+        "videoDiscardOverriddenAt": 1797999009583,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-237-1797829971205-237",
@@ -9077,12 +9085,17 @@
         "videoPrompt": "Clip 237: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, eye-level, slow dolly-in across a dim lantern-lit oak barrel on a night deck holding a hammered pewter punch bowl, three empty wooden drinking mugs, a dark glass bottle, and a glowing brass oil lantern beside coiled hemp line. Rigid barrel and deck geometry, warm steady lantern glow, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of gentle hull creak, calm night sea lap, quiet harbor air. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_237_generate_a_video_in_16_9",
         "narrationSegment": "late October 1720—secondary accounts split between October 22 and October 30, so late October remains",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "237_Clip_Flow_1080p_dim_lantern_lit_oak_4K.mp4",
+        "videoSavedAt": 1797999084631,
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1797999079651
       },
       {
         "id": "clip-238-1797829971205-238",
@@ -9094,12 +9107,17 @@
         "videoPrompt": "Clip 238: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, low angle, slow pan gliding across moonlit leeward water past a cramped 12-ton sloop anchored closely alongside a captured single-masted prize sloop. Rigid hull geometry, fixed count of 2 vessels, steady moonlight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of gentle rolling chop, distant creaking spars, calm wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_238_generate_a_video_in_16_9",
         "narrationSegment": "safest. Around 10:00 p.m., anchored beside Dillon's prize Mary, Rackham faced neither regular English army",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "238_Clip_Flow_1080p_night_off_1720_Jamaica_4K.mp4",
+        "videoSavedAt": 1797999170029,
+        "videoDiscardOverriddenAt": 1797999170029,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-239-1797829971205-239",
@@ -9111,12 +9129,17 @@
         "videoPrompt": "Clip 239: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, over-the-shoulder, slow dolly-in past a 35-year-old merchant captain in faded blue sea coat and tricorn hat flanked by 2 mariners scanning dark moonlit swells quietly from a trading sloop helm. Rigid rail lines, fixed count of 3 men, steady moonlight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft bow wake, taut rope hum, night breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_239_generate_a_video_in_16_9",
         "narrationSegment": "troops nor Bahamian waters, but a Jamaican trading sloop under merchant captain Jonathan Barnet.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "239_Clip_Flow_1080p_adult_historical_figure_35_4K.mp4",
+        "videoSavedAt": 1797999256467,
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1797999252811
       },
       {
         "id": "clip-240-1797829971205-240",
@@ -9128,12 +9151,15 @@
         "videoPrompt": "Clip 240: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, overhead top-down, parallax past a foreground object drifting past a glowing lantern base across a folded cargo manifest, brass parallel rules, and clay pipe on mahogany. Rigid desk perspective, stationary props, steady amber light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint lantern hiss, muted hull sway. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_240_generate_a_video_in_16_9",
         "narrationSegment": "Surprisingly, Baldwin's 1721 pamphlet names no 1720 anti-piracy commission for Barnet, describing a",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "240_Clip_Flow_1080p_dark_oiled_mahogany_ship_4K.mp4",
+        "videoSavedAt": 1797999334722,
+        "videoDiscardOverriddenAt": 1797999334722
       },
       {
         "id": "clip-241-1797829971205-241",
@@ -12111,7 +12137,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797984121190
+    "rev": 1797984121197
   },
   {
     "id": "doc-1797190220439-beac",
