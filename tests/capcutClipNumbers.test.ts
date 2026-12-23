@@ -7,6 +7,7 @@ import {
   finalClipNumbers,
   readNamedClipNumbers,
   sortClipFilesByName,
+  wideFinalBandFilter,
   workingClipNumbers,
 } from '../src/utils/capcutClipNumbers';
 
@@ -176,4 +177,21 @@ test('a scene of a file that is not in the folder is not given a number', () => 
     ['a.mp4', 2],
     ['b.mp4', 1],
   ]);
+});
+
+test('a final wider than its clips is compared through the band it shows; any other, whole', () => {
+  // 16:9 and vertical finals, and the small differences of the same picture: nothing changes
+  for (const aspect of [16 / 9, 1920 / 1080, 1920 / 1088, 1.78, 9 / 16, 1080 / 1440, 4 / 3, 0, Number.NaN, -2, Infinity]) {
+    assert.equal(wideFinalBandFilter(aspect), '', `aspecto ${aspect}`);
+  }
+  // Ep. 07: 5082x2160 over 1920x1080 clips → the middle 816 lines (1920 / 2.3528 = 816.05)
+  const band = wideFinalBandFilter(5082 / 2160);
+  assert.equal(band, 'crop=iw:min(ih\\,trunc(iw/2.3528/2)*2),');
+  assert.equal(Math.trunc(1920 / 2.3528 / 2) * 2, 816);
+  // (one backslash before the comma, as ffmpeg wants it inside a filter's own arguments)
+  assert.equal(band.split('\\').length, 2);
+  assert.ok(band.endsWith(','));
+  // a 21:9 final over 2:1 clips is wider too; over clips as wide as itself, it is not
+  assert.notEqual(wideFinalBandFilter(21 / 9, 2), '');
+  assert.equal(wideFinalBandFilter(21 / 9, 21 / 9), '');
 });

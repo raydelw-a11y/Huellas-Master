@@ -34,7 +34,14 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { clipNumberFromName, finalClipNumbers, readNamedClipNumbers, sortClipFilesByName, workingClipNumbers } from '../src/utils/capcutClipNumbers';
+import {
+  clipNumberFromName,
+  finalClipNumbers,
+  readNamedClipNumbers,
+  sortClipFilesByName,
+  wideFinalBandFilter,
+  workingClipNumbers,
+} from '../src/utils/capcutClipNumbers';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FF = path.join(APP, 'node_modules', 'ffmpeg-static', 'ffmpeg');
@@ -89,6 +96,12 @@ const ref = probe(refPath);
 const vertical = ref.h > ref.w;
 const W = vertical ? 18 : CW; // a 9:16 final shows a full-height crop of the 16:9 clip
 const OFFS = CW - W + 1;
+// A final WIDER than its 16:9 clips (12/23/2026: Ep. 07's is 2.35:1, 5082x2160) shows a full-width band of each clip.
+// The clips are then compared through that same band, taken from their middle: compared whole against the stretched
+// band, a clip would still be found, but a slow zoom would match at a later moment than the one shown and the
+// scene's trim would be off. A 16:9 or a vertical final compares exactly as before.
+const refAspect = ref.w > 0 && ref.h > 0 ? ref.w / ref.h : 16 / 9;
+const clipBand = wideFinalBandFilter(refAspect);
 
 const clipsDir = path.join(ROOT, arg('clips-dir', '05_Clips_Video'));
 // --alias "text=number": a file whose name has that text is taken as that clip number (Reel 66 uses both files
@@ -152,6 +165,7 @@ for (const f of clipFiles) {
 /** How a clip is named in the messages printed before it has its number in the documentary */
 const clipLabel = (n: number): string => (AUTO_NUMBER ? `«${clipInfo.get(n)?.file || n}»` : String(n));
 console.log(`Clips: ${clipInfo.size}. Video de referencia: ${REFERENCE} (${ref.w}x${ref.h}, ${ref.dur.toFixed(1)} s).`);
+if (clipBand) console.log(`  El video es más ancho que 16:9 (${refAspect.toFixed(2)}:1): cada clip se compara por su franja central.`);
 
 interface Match {
   i: number;
@@ -163,8 +177,8 @@ interface Match {
 }
 
 const matchFrames = (): Match[] => {
-  const decode = (file: string, w: number): Uint8Array[] => {
-    const buf = run(['-i', file, '-vf', `fps=${FPS},scale=${w}:${H}:flags=area,format=gray`, '-f', 'rawvideo', '-']);
+  const decode = (file: string, w: number, band = ''): Uint8Array[] => {
+    const buf = run(['-i', file, '-vf', `fps=${FPS},${band}scale=${w}:${H}:flags=area,format=gray`, '-f', 'rawvideo', '-']);
     const out: Uint8Array[] = [];
     for (let i = 0; i + w * H <= buf.length; i += w * H) out.push(new Uint8Array(buf.buffer, buf.byteOffset + i, w * H));
     return out;
@@ -194,7 +208,7 @@ const matchFrames = (): Match[] => {
   console.log(`  ${refFrames.length} fotogramas del video de referencia.`);
   const cands: Array<{ clip: number; t: number; off: number; v: Float32Array }> = [];
   for (const [clip, info] of clipInfo) {
-    decode(path.join(clipsDir, info.file), CW).forEach((fr, k) => {
+    decode(path.join(clipsDir, info.file), CW, clipBand).forEach((fr, k) => {
       for (let off = 0; off < OFFS; off++) {
         const v = new Float32Array(W * H);
         for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) v[y * W + x] = fr[y * CW + off + x];
@@ -247,6 +261,15 @@ const cache = arg('match-cache');
 // With --auto-number a saved comparison names the files by their working number, which is only good for the very
 // list of files it was made with: that list is kept beside it, and another list means comparing again.
 const cacheFilesNote = cache ? `${cache}.archivos.json` : '';
+/** The band the saved comparison was made with ('' for none): one made another way is made again. */
+const cacheBandNote = cache ? `${cache}.franja.txt` : '';
+const cacheIsOfThisBand = (): boolean => {
+  try {
+    return fs.readFileSync(cacheBandNote, 'utf8') === clipBand;
+  } catch {
+    return clipBand === '';
+  }
+};
 const cacheIsOfTheseFiles = (): boolean => {
   // (and one saved with --auto-number is of no use without it: its numbers are not the ones in the names)
   if (!AUTO_NUMBER) return !fs.existsSync(cacheFilesNote);
@@ -258,7 +281,7 @@ const cacheIsOfTheseFiles = (): boolean => {
   }
 };
 let matches: Match[];
-if (cache && fs.existsSync(cache) && cacheIsOfTheseFiles()) {
+if (cache && fs.existsSync(cache) && cacheIsOfTheseFiles() && cacheIsOfThisBand()) {
   matches = fs
     .readFileSync(cache, 'utf8')
     .split('\n')
@@ -266,7 +289,13 @@ if (cache && fs.existsSync(cache) && cacheIsOfTheseFiles()) {
     .map((l) => JSON.parse(l));
   console.log(`Comparación leída de ${cache}.`);
 } else {
-  if (cache && fs.existsSync(cache)) console.log('La comparación guardada es de otra lista de archivos: se hace de nuevo.');
+  if (cache && fs.existsSync(cache)) {
+    console.log(
+      cacheIsOfTheseFiles()
+        ? 'La comparación guardada se hizo con otra forma de comparar (otro formato de video final): se hace de nuevo.'
+        : 'La comparación guardada es de otra lista de archivos: se hace de nuevo.'
+    );
+  }
   console.log('Comparando cada fotograma con los clips (unos minutos)…');
   matches = matchFrames();
   if (cache) {
@@ -275,6 +304,8 @@ if (cache && fs.existsSync(cache) && cacheIsOfTheseFiles()) {
     fs.rmSync(cache, { force: true });
     if (AUTO_NUMBER) fs.writeFileSync(cacheFilesNote, JSON.stringify(clipFiles));
     else fs.rmSync(cacheFilesNote, { force: true });
+    if (clipBand) fs.writeFileSync(cacheBandNote, clipBand);
+    else fs.rmSync(cacheBandNote, { force: true });
     fs.writeFileSync(cache, matches.map((m) => JSON.stringify(m)).join('\n') + '\n');
   }
 }

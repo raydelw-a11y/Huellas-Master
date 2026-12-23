@@ -114,3 +114,15 @@ export function finalClipNumbers(opts: {
   for (const f of files) give(f);
   return out;
 }
+
+/**
+ * The ffmpeg filter that leaves of a clip the band a WIDER final shows of it (the whole width, from the middle),
+ * ending in a comma so it goes before the next filter; '' when the final is not wider than the clips (12/23/2026:
+ * Ep. 07's final is 2.35:1 over 16:9 clips; compared whole against that band stretched, a slow zoom matched late).
+ *  - 3 % of margin: 1920x1080 against 1920x1088, or 16:9 measured as 1.78, is the same picture;
+ *  - the band's height is even and never more than the clip's own (a clip wider than the final is left whole).
+ */
+export function wideFinalBandFilter(finalAspect: number, clipAspect = 16 / 9): string {
+  if (!Number.isFinite(finalAspect) || !(finalAspect > 0) || finalAspect <= clipAspect * 1.03) return '';
+  return `crop=iw:min(ih\\,trunc(iw/${finalAspect.toFixed(4)}/2)*2),`;
+}
