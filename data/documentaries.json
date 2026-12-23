@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T21:42:59.947Z",
+    "updatedAt": "2026-12-23T21:48:17.170Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -10001,12 +10001,15 @@
         "videoPrompt": "Clip 233: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, overhead top-down, slow pan over a static, locked-off scene in which nothing inside the frame moves, depicting a 1720 black-and-white ink maritime drawing of a sloop flying one plain white pennant with unlettered margins. Rigid paper edges, zero motion inside frame, steady soft daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet archive stillness, faint breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_233_generate_a_video_in_16_9",
         "narrationSegment": "for Rackham was a plain white flag, likely a French deception flag. And in a separate episode, nine",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "233_Clip_Flow_1080p_authentic_1720_black_white_4K.mp4",
+        "videoSavedAt": 1798062417159,
+        "videoDiscardOverriddenAt": 1798062417159
       },
       {
         "id": "clip-234-1797829971205-234",
@@ -10499,12 +10502,15 @@
         "videoPrompt": "Clip 250: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a medium shot, eye-level, slow dolly-in toward a 55-year-old planter-governor setting a crimson-sealed parchment alert beside silver coins before 2 seated councilors in dark coats, then a hard cut to a second shot, a wide establishing shot, low angle, slow tilt sweeping upward across an empty sunlit Georgian brick-and-timber courtroom filled with long shutter shadows over vacant benches. Rigid geometry, fixed count of 3 men in shot 1, steady daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of soft coin clink, parchment tap, hollow courtroom tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_250_generate_a_video_in_16_9",
         "narrationSegment": "Rackham plus 18 crewmen, and November 1 rewards. [pausa: 2s] Inside St. Jago de la",
         "pauseNotes": "Contiene [pausa: 2s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "250_Clip_Flow_1080p_inside_sunlit_paneled_study_4K.mp4",
+        "videoSavedAt": 1798062497169,
+        "videoDiscardOverriddenAt": 1798062497169
       },
       {
         "id": "clip-251-1797829971206-251",
@@ -10677,9 +10683,12 @@
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
-        "videoSavedFileName": "256_Broll_Flow_structured_as_completely_still.jpg",
-        "videoSavedAt": 1798062179945,
-        "videoDiscardOverriddenAt": 1798062179945
+        "videoSavedFileName": "256_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1798062214198,
+        "videoDiscardOverriddenAt": 1798062214198,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-257-1797829971207-257",
@@ -14660,7 +14669,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798053934018
+    "rev": 1798053934021
   },
   {
     "id": "doc-1798053715725-3e1a",
