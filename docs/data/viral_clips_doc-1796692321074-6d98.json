@@ -1,6 +1,6 @@
 {
   "docId": "doc-1796692321074-6d98",
-  "savedAt": 1797921317717,
+  "savedAt": 1798066694987,
   "selectedClipId": "vc-1796743107881-2",
   "selectedClipAt": 1797541662084,
   "youtubeUrl": "https://youtu.be/muZvqVzTTQ4",
@@ -130,12 +130,12 @@
       "coverSec": 45.88,
       "coverDocSec": 463.315,
       "published": true,
-      "publishedAt": "2026-12-17T20:11:01.606Z",
-      "publishedChangedAt": 1797921315450,
+      "publishedChangedAt": 1798066694977,
       "publishedNetworks": [
         "facebook",
         "instagram",
-        "tiktok"
+        "tiktok",
+        "rumble"
       ],
       "downloaded": true
     },
