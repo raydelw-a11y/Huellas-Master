@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T14:46:37.059Z",
+    "updatedAt": "2026-12-23T14:52:17.716Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -11025,12 +11025,15 @@
         "videoPrompt": "Clip 273: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a close-up, eye-level, parallax past a foreground object gliding past a brass hourglass toward bound leather legal folios, then a hard cut to a second shot, a medium shot, shot through a window, slow dolly-in peering through heavy rusted iron bars of a shadowed tropical stone cell toward bright palms outside. Rigid geometry, steady light, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of soft sand trickling faintly, stone echo, outdoor breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_273_generate_a_video_in_16_9",
         "narrationSegment": "the second half of the 18th century per Gabriele Gottlieb's estimate. Four months after Rackham—not",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "273_Clip_Flow_1080p_candlelit_Georgian_study_oak_4K.mp4",
+        "videoSavedAt": 1798037279500,
+        "videoDiscardOverriddenAt": 1798037279500
       },
       {
         "id": "clip-274-1797829971209-274",
@@ -11042,12 +11045,15 @@
         "videoPrompt": "Clip 274: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, low angle, handheld immersive watching a stern 40-year-old bearded captain in worn dark coat holding a defiant upright posture before 2 seated wigged commissioners in sunlit courtroom haze. Rigid hall framing, fixed count of 3 men, steady daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of tense room stillness, faint plank creak, shutter breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_274_generate_a_video_in_16_9",
         "narrationSegment": "a year earlier, correcting a common contradiction—Charles Vane faced trial on March 22,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "274_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4",
+        "videoSavedAt": 1798037365904,
+        "videoDiscardOverriddenAt": 1798037365904
       },
       {
         "id": "clip-275-1797829971209-275",
@@ -11093,12 +11099,15 @@
         "videoPrompt": "Clip 277: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up, overhead top-down, slow tilt gliding evenly across blurred engravings inside a 1724 calfskin volume and an 1837 cloth anthology on oak. Rigid table lines, stationary books, steady daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet archive stillness, faint air movement. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_277_generate_a_video_in_16_9",
         "narrationSegment": "History Chapter Six and Charles Ellms's 1837 anthology, remaining uncorroborated. Robert",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "277_Clip_Flow_1080p_sunlit_archival_reading_table_4K.mp4",
+        "videoSavedAt": 1798037444037,
+        "videoDiscardOverriddenAt": 1798037444037
       },
       {
         "id": "clip-278-1797829971210-278",
@@ -11110,12 +11119,15 @@
         "videoPrompt": "Clip 278: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a medium shot, eye-level, static locked-off tripod shot of a 34-year-old witness standing calmly opposite a 33-year-old prisoner behind oak railings in sunlit court, then a hard cut to a second shot, an extreme wide shot, backlit silhouette, slow pan across dark moonlit Caribbean swells as 2 wooden sailing vessels separate quietly from a distant anchored fleet. Rigid geometry, fixed count of 2 men in shot 1, steady light, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of hushed hall tone, distant sea chop, crisp canvas snap. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_278_generate_a_video_in_16_9",
         "narrationSegment": "Deal's trial followed with Hosea Tisdell's testimony. Yet not every crew lost its gamble: on April",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "278_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4",
+        "videoSavedAt": 1798037537715,
+        "videoDiscardOverriddenAt": 1798037537715
       },
       {
         "id": "clip-279-1797829971210-279",
@@ -13374,7 +13386,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134917
+    "rev": 1798033134921
   },
   {
     "id": "doc-1797190220439-beac",
