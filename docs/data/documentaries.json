@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T17:37:26.155Z",
+    "updatedAt": "2026-12-23T17:46:03.594Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -12335,12 +12335,15 @@
         "videoPrompt": "Clip 325: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, eye-level, handheld immersive inside a warm print shop as a 42-year-old colonial printer pulls the wooden screw lever steadily downward on his hand press. Rigid press frame, fixed count of 1 man, steady amber light, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of heavy wooden screw groan, paper press thud. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_325_generate_a_video_in_16_9",
         "narrationSegment": "Jago de la Vega. Baldwin's printed pamphlet did not end entirely that afternoon—it pressed",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "325_Clip_Flow_1080p_inside_1721_colonial_printing_4K.mp4",
+        "videoSavedAt": 1798047963594,
+        "videoDiscardOverriddenAt": 1798047963594
       },
       {
         "id": "clip-326-1797829971215-326",
@@ -12437,14 +12440,20 @@
         "videoPrompt": "",
         "narrationSegment": "Edgar's The Lawes Resolutions of Women's Rights in 1632, page 207, \"pleading the belly\" shielded",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Pan Izquierda) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
-        "brollCameraMotion": "pan_left"
+        "brollCameraMotion": "pan_left",
+        "videoSavedFileName": "331_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1798047828349,
+        "videoDiscardOverriddenAt": 1798047828349,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-332-1797829971215-332",
@@ -13621,7 +13630,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134990
+    "rev": 1798033134993
   },
   {
     "id": "doc-1797190220439-beac",
