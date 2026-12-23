@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T04:35:56.336Z",
+    "updatedAt": "2026-12-23T04:55:30.279Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -9366,12 +9366,12 @@
         "videoPrompt": "",
         "narrationSegment": "Vega, Jamaica's jury-free Vice-Admiralty Court held four sittings between November 1720 and early",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
+        "auditReason": "✅ Clip regenerado y cargado.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
         "archiveSearchTerms": [
@@ -9415,7 +9415,7 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reviewedUpdatedAt": 1797863628756,
-        "videoDiscardOverriddenAt": 1797863554491,
+        "videoDiscardOverriddenAt": 1798001730277,
         "brollOrigin": "ai",
         "archiveImage": {
           "provider": "wikimedia_commons",
@@ -9430,9 +9430,10 @@
           "height": 3073,
           "searchTerm": "St Jago de"
         },
-        "discardedVideoFileName": "251_Create_an_image_in_16_Broll_4K.mp4",
-        "videoDiscardedAt": 1797863628756,
-        "videoFrames": []
+        "videoFrames": [],
+        "videoSavedFileName": "251_Broll_Flow_structured_as_completely_still.jpg",
+        "videoSavedAt": 1798001730277,
+        "videoAttempts": 2
       },
       {
         "id": "clip-252-1797829971206-252",
@@ -12154,7 +12155,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797984121205
+    "rev": 1797984121206
   },
   {
     "id": "doc-1797190220439-beac",
