@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T02:42:53.513Z",
+    "updatedAt": "2026-12-23T02:47:48.869Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -8528,10 +8528,10 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "214_Clip_Flow_1080p_55_year_old_planter_4K.mp4",
-        "videoSavedAt": 1797993044926,
+        "videoSavedAt": 1797993976415,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoDiscardOverriddenAt": 1797993044926,
+        "videoDiscardOverriddenAt": 1797993976415,
         "videoAuditStatus": "idle"
       },
       {
@@ -8551,8 +8551,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "215_Clip_Flow_1080p_empty_colonial_coffeehouse_oak_4K.mp4",
-        "videoSavedAt": 1797993361377,
-        "videoDiscardOverriddenAt": 1797993361377,
+        "videoSavedAt": 1797994068868,
+        "videoDiscardOverriddenAt": 1797994068868,
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoAuditStatus": "idle"
@@ -12048,7 +12048,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797984121164
+    "rev": 1797984121166
   },
   {
     "id": "doc-1797190220439-beac",
