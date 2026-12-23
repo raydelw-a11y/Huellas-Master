@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T21:35:16.851Z",
+    "updatedAt": "2026-12-23T21:42:59.947Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -10669,14 +10669,17 @@
         "videoPrompt": "",
         "narrationSegment": "verdict on articles three and four. Trial two followed November 17, condemning Thomas",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
-        "brollCameraMotion": "zoom_in"
+        "brollCameraMotion": "zoom_in",
+        "videoSavedFileName": "256_Broll_Flow_structured_as_completely_still.jpg",
+        "videoSavedAt": 1798062179945,
+        "videoDiscardOverriddenAt": 1798062179945
       },
       {
         "id": "clip-257-1797829971207-257",
@@ -14657,7 +14660,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798053934017
+    "rev": 1798053934018
   },
   {
     "id": "doc-1798053715725-3e1a",
