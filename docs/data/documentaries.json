@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T02:19:08.332Z",
+    "updatedAt": "2026-12-23T02:23:42.079Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -8653,12 +8653,15 @@
         "videoPrompt": "Clip 220: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, ground-level, lateral tracking shot passing a dugout paddle, woven baskets, tobacco rolls, spice sacks, and oak crates resting along sunlit dock planks. Rigid plank lines, stationary cargo, steady sunlight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of harbor lap under pier, dry breeze, dock creak. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_220_generate_a_video_in_16_9",
         "narrationSegment": "1,000 pounds; Dorothy Thomas's canoe; Spenlow's schooner cargo; and, taken one league from Dry Harbour",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "220_Clip_Flow_1080p_sunlit_colonial_timber_wharf_4K.mp4",
+        "videoSavedAt": 1797992427805,
+        "videoDiscardOverriddenAt": 1797992427805
       },
       {
         "id": "clip-221-1797829971203-221",
@@ -8670,12 +8673,15 @@
         "videoPrompt": "Clip 221: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, eye-level, crane up gently above emerald coastal swells showing a modest single-masted wooden trading sloop anchored off forested limestone cliffs. Rigid cliff and hull lines, steady afternoon sunlight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of coastal waves, warm offshore breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_221_generate_a_video_in_16_9",
         "narrationSegment": "Bay, Thomas Dillon's sloop—indicted as the Mary, though some secondary summaries write Mary and",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "221_Clip_Flow_1080p_modest_single_masted_trading_4K.mp4",
+        "videoSavedAt": 1797992526834,
+        "videoDiscardOverriddenAt": 1797992526834
       },
       {
         "id": "clip-222-1797829971203-222",
@@ -8687,12 +8693,15 @@
         "videoPrompt": "Clip 222: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, high angle, slow tilt descending past tarnished brass scales onto an open 1721 pamphlet and antique silver coins resting on dark oak. Rigid desk perspective, stationary props, steady light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet wooden room tone, faint shutter breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_222_generate_a_video_in_16_9",
         "narrationSegment": "Sarah—valued verbatim in The Tryals of Captain John Rackam, and Other Pirates at \"Three hundred Pounds, of",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "222_Clip_Flow_1080p_colonial_customs_desk_displaying_4K.mp4",
+        "videoSavedAt": 1797992622078,
+        "videoDiscardOverriddenAt": 1797992622078
       },
       {
         "id": "clip-223-1797829971203-223",
@@ -12028,7 +12037,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797984121154
+    "rev": 1797984121157
   },
   {
     "id": "doc-1797190220439-beac",
