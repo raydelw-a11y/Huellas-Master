@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T19:38:23.471Z",
+    "updatedAt": "2026-12-23T19:43:33.816Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -13482,12 +13482,15 @@
         "videoPrompt": "Clip 351: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a wide establishing shot, low angle, slow dolly-in toward the damp arched limestone entrance of a colonial prison beneath distant timber crossbeam shadows, then a hard cut to a second shot, a medium shot, high angle, slow pan across humid moonlight sliding silently along mossy colonial stone courtyard walls. Rigid masonry lines, steady dusk gloom, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of humid evening breeze, distant crickets, faint water drip. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_351_generate_a_video_in_16_9",
         "narrationSegment": "meant trading a quick drop for a fever-soaked tropical trap. [pausa: 2s] Five silent",
         "pauseNotes": "Contiene [pausa: 2s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "351_Clip_Flow_1080p_shadowed_arched_coral_limestone_4K.mp4",
+        "videoSavedAt": 1798054784494,
+        "videoDiscardOverriddenAt": 1798054784494
       },
       {
         "id": "clip-352-1797829971218-352",
@@ -13572,12 +13575,15 @@
         "videoPrompt": "Clip 353: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, overhead top-down, slow tilt gliding steadily down the worn calfskin binding and aged cream page margins of a heavy colonial parish register beside brass spectacles on sunlit mahogany. Rigid desk perspective, stationary props, steady window light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet vestry stillness, faint shutter draft. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_353_generate_a_video_in_16_9",
         "narrationSegment": "Jamaica—Baptisms, Marriages, and Burials, Volume One, spanning 1669 to 1764. Beside April",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "353_Clip_Flow_1080p_atop_1721_Anglican_parish_4K.mp4",
+        "videoSavedAt": 1798054860813,
+        "videoDiscardOverriddenAt": 1798054860813
       },
       {
         "id": "clip-354-1797829971218-354",
@@ -13589,12 +13595,15 @@
         "videoPrompt": "Clip 354: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up, eye-level, parallax past a foreground object gliding past a brass inkpot toward one short blurred handwritten ledger line followed by bare uninked aged paper. Rigid tabletop lines, stationary book and quill, steady daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft wooden room tone, gentle breeze outside shutters. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_354_generate_a_video_in_16_9",
         "narrationSegment": "28, 1721 stand three stark words: \"Mary Read, pirate.\" With no accompanying infant burial recorded,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "354_Clip_Flow_1080p_atop_1721_Anglican_parish_4K.mp4",
+        "videoSavedAt": 1798054944018,
+        "videoDiscardOverriddenAt": 1798054944018
       },
       {
         "id": "clip-355-1797829971218-355",
@@ -13606,12 +13615,15 @@
         "videoPrompt": "Clip 355: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, ground-level, slow dolly-in toward an empty damp straw pallet, ceramic water bowl, and folded linen beside a steady tallow flame inside dim colonial stone walls. Rigid stonework geometry, stationary props, steady warm taper light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint wax hiss, slow stone water drip, humid air tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_355_generate_a_video_in_16_9",
         "narrationSegment": "scholars cannot settle whether Captain Charles Johnson's \"violent fever\" or childbirth",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "355_Clip_Flow_1080p_inside_dim_stone_cell_4K.mp4",
+        "videoSavedAt": 1798055013815,
+        "videoDiscardOverriddenAt": 1798055013815
       },
       {
         "id": "clip-356-1797829971218-356",
@@ -14322,7 +14334,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798053933956
+    "rev": 1798053933960
   },
   {
     "id": "doc-1798053715725-3e1a",
