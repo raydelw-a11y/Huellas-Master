@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T14:52:17.716Z",
+    "updatedAt": "2026-12-23T14:56:22.010Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -11139,12 +11139,15 @@
         "videoPrompt": "Clip 279: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, high angle, following shot from behind trailing 2 wooden sailing ships carving bright morning wakes away from dark distant hulls on the horizon. Rigid vessel geometry, fixed count of 2 foreground ships, steady sunlight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of sweeping ocean breeze, bow foam, taut rigging hum. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_279_generate_a_video_in_16_9",
         "narrationSegment": "18, 1721, sailors forced aboard Bartholomew Roberts's fleet broke away with Morning Star and",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "279_Clip_Flow_1080p_2_early_18th_century_4K.mp4",
+        "videoSavedAt": 1798037623700,
+        "videoDiscardOverriddenAt": 1798037623700
       },
       {
         "id": "clip-280-1797829971210-280",
@@ -11156,12 +11159,15 @@
         "videoPrompt": "Clip 280: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, overhead top-down, slow dolly-in onto two flat circular parchment petitions with unlettered radial ink spokes resting beside a quill and brass inkpot in candlelight. Rigid desk perspective, stationary props, steady flame, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint candle hiss, quiet wood tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_280_generate_a_video_in_16_9",
         "narrationSegment": "Good Fortune, petitioning Lawes for pardon on June 14, 1722 via two circular \"round robins\" designed",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "280_Clip_Flow_1080p_candlelit_mahogany_desk_holding_4K.mp4",
+        "videoSavedAt": 1798037696400,
+        "videoDiscardOverriddenAt": 1798037696400
       },
       {
         "id": "clip-281-1797829971210-281",
@@ -11173,12 +11179,15 @@
         "videoPrompt": "Clip 281: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, an insert shot of hands at work, over-the-shoulder, slow dolly-out reveal as the lace-cuffed hands of a 57-year-old planter-governor rotate one circular unlettered parchment petition gently on dark mahogany, then a hard cut to a second shot, an extreme wide shot, low angle, crane up along a foggy cobblestone 1724 London alley lined with brick townhouses and glowing lantern windows. Rigid geometry, fixed count of 1 pair of hands in shot 1, steady amber light, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of soft parchment brush, damp London night wind, distant bell. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_281_generate_a_video_in_16_9",
         "narrationSegment": "so authorities could never spot who signed first. [pausa: 1.5s] Then, in 1724, London's",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "281_Clip_Flow_1080p_over_shoulder_57_year_4K.mp4",
+        "videoSavedAt": 1798037782009,
+        "videoDiscardOverriddenAt": 1798037782009
       },
       {
         "id": "clip-282-1797829971210-282",
@@ -13386,7 +13395,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134921
+    "rev": 1798033134924
   },
   {
     "id": "doc-1797190220439-beac",
