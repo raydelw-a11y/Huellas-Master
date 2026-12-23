@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T21:48:17.170Z",
+    "updatedAt": "2026-12-23T21:52:33.301Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -10607,12 +10607,15 @@
         "videoPrompt": "Clip 252: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, over-the-shoulder from behind the wooden prisoner dock rail, slow dolly-in past a 36-year-old sloop captain and 5 weathered sailors in plain linen shirts seated calmly on a timber bench inside a sunlit Georgian brick courtroom. Rigid courtroom geometry, fixed count of 6 seated men, steady slanted daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of wooden bench creak, faint shutter breeze, quiet courtroom echo. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_252_generate_a_video_in_16_9",
         "narrationSegment": "1721. Trial one opened November 16, trying Rackham and eight shipmates—including George",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "252_Clip_Flow_1080p_framed_from_behind_heavy_4K.mp4",
+        "videoSavedAt": 1798062587981,
+        "videoDiscardOverriddenAt": 1798062587981
       },
       {
         "id": "clip-253-1797829971206-253",
@@ -10624,12 +10627,15 @@
         "videoPrompt": "Clip 253: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, over-the-shoulder, lateral tracking shot passing oak railings to view 4 witnesses—a 36-year-old port mariner, a 45-year-old sloop master, and 2 French coastal mariners—standing composed beside a leather volume. Rigid courtroom lines, fixed count of 4 men, steady daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft wool rustle, distant courtyard air, faint timber creak. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_253_generate_a_video_in_16_9",
         "narrationSegment": "Featherstone, Richard Corner, John Davies, and John Howell—on testimony from Spatchears,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "253_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4",
+        "videoSavedAt": 1798062668451,
+        "videoDiscardOverriddenAt": 1798062668451
       },
       {
         "id": "clip-254-1797829971206-254",
@@ -10641,12 +10647,15 @@
         "videoPrompt": "Clip 254: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, shot through a doorway, following shot from behind trailing a 52-year-old wigged commissioner in dark wool coat stepping quietly out through a sunlit wooden courtroom arch clutching a folded cream note. Rigid doorway lines, fixed count of 1 man, steady light, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of slow shoes on oak, silk cuff brush, faint breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_254_generate_a_video_in_16_9",
         "narrationSegment": "Dillon, Besneck, and Cornelian. Amid proceedings, Commissioner Thomas Bernard withdrew",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "254_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4",
+        "videoSavedAt": 1798062753300,
+        "videoDiscardOverriddenAt": 1798062753300
       },
       {
         "id": "clip-255-1797829971207-255",
@@ -14669,7 +14678,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798053934021
+    "rev": 1798053934024
   },
   {
     "id": "doc-1798053715725-3e1a",
