@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T16:47:46.173Z",
+    "updatedAt": "2026-12-23T16:50:35.043Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -11924,12 +11924,15 @@
         "videoPrompt": "Clip 311: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, aerial bird's-eye view, crane down smoothly toward a misty tidewater timber pier, tall reeds, and one moored wooden sloop. Rigid pier lines, steady overcast light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft river lap, reed rustle, cool breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_311_generate_a_video_in_16_9",
         "narrationSegment": "faint parallel survives in Virginia convict Mary Critchett (spelled \"Mary Cricket\" in one almanac), though",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "311_Clip_Flow_1080p_misty_1720s_tidewater_Virginia_4K.mp4",
+        "videoSavedAt": 1798044549383,
+        "videoDiscardOverriddenAt": 1798044549383
       },
       {
         "id": "clip-312-1797829971213-312",
@@ -11941,12 +11944,15 @@
         "videoPrompt": "Clip 312: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, overhead top-down, static locked-off tripod shot centered over 2 open yellowed colonial almanacs, blurred ink columns, and brass dividers on oak. Rigid table lines, stationary books, steady light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet outdoor breeze, faint room tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_312_generate_a_video_in_16_9",
         "narrationSegment": "secondary dates conflict between May 1729 and 1726 alongside Mary Harley. Yet Dorothy Thomas's",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "312_Clip_Flow_1080p_sunlit_weathered_quay_planks_4K.mp4",
+        "videoSavedAt": 1798044635043,
+        "videoDiscardOverriddenAt": 1798044635043
       },
       {
         "id": "clip-313-1797829971213-313",
@@ -13506,7 +13512,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134967
+    "rev": 1798033134969
   },
   {
     "id": "doc-1797190220439-beac",
