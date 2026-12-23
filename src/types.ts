@@ -163,16 +163,37 @@ export interface ExtractorSettings {
 }
 
 // Documentary Project Entities
+export type ReferenceCategory = 'persona' | 'lugar' | 'objeto' | 'entorno_hero';
+
 export interface ReferenceAsset {
   id: string;
   tag: string; // e.g., "@Jack_El_Destripador" or "Whitechapel_1888"
-  category: 'persona' | 'lugar';
+  category: ReferenceCategory;
   description: string;
   prompt: string;
   imageUrl?: string;
   isCreated: boolean;
   legacyTags?: string[];
   historicalIdentityNote?: string;
+}
+
+export type ClipVfxEngine = 'FLOW' | 'LAB2_BLENDER';
+
+export type ClipPortalType =
+  | 'GLASS_PASS'
+  | 'MIRROR_PASS'
+  | 'EYE_PORTAL'
+  | 'WATER_BREACH'
+  | 'KEYHOLE_PASS';
+
+export type ClipMotionEnergy = 'calm' | 'mystery' | 'action' | 'portal';
+
+/** Opt-in flag for documentaries using expanded Nano Banana 3 references, dynamic camera moods, and Lab 2.0 + Blender M6 portal shots. */
+export const CINEMA_DIRECTION_V2_KEY = 'CINEMA_DIRECTION_V2';
+
+export function isCinemaDirectionV2Doc(promptConfig?: Record<string, any> | null): boolean {
+  const raw = String(promptConfig?.[CINEMA_DIRECTION_V2_KEY] ?? '').trim().toUpperCase();
+  return raw === 'SI' || raw === 'YES' || raw === '1' || raw === 'TRUE';
 }
 
 export type BrollCameraMotion =
@@ -255,6 +276,14 @@ export interface DocumentaryClip {
   archiveStatus?: 'pending' | 'found' | 'none' | 'rejected' | 'error';
   /** Última vez (ms) que cambió cualquier campo archive*: entre dos copias del clip gana la más nueva. */
   archiveUpdatedAt?: number;
+  // Dirección Cinematográfica V2: cámara dinámica, pares Start/End en Flow y planos portal Lab 2.0 + Blender Cycles Metal (M6)
+  vfxEngine?: ClipVfxEngine;
+  portalType?: ClipPortalType;
+  motionEnergy?: ClipMotionEnergy;
+  /** Segunda placa Nano Banana 3 (0 cr): PlacaB_NN para Lab 2.0 Portal VFX o Final_NN para Flow Frames-to-Video. */
+  endImagePrompt?: string;
+  /** Dirección técnica de transición/cámara 3D física para Lab 2.0 + Blender Cycles Metal (M6). */
+  vfxNote?: string;
 }
 
 /** Datos de una imagen real de archivo y de su licencia (lo que hace falta para el crédito). */

@@ -3,6 +3,8 @@
 // Connects the React app to the Huellas Master Chrome Extension
 // ============================================================================
 
+import type { ReferenceCategory } from '../types';
+
 export type WebServiceTarget = 'GEMINI' | 'FLOW' | 'SUNO';
 
 export interface ConnectedAiTab {
@@ -16,7 +18,7 @@ export interface WebBridgeReferenceQueueItem {
   id: string;
   tag: string;
   name: string;
-  category: 'persona' | 'lugar';
+  category: ReferenceCategory;
   prompt: string;
   formattedPrompt: string;
 }

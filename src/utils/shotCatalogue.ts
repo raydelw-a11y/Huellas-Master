@@ -2,6 +2,33 @@
 // Stage 8 clip prompts. The page fixes the quotas and checks them afterwards; Gemini decides which
 // scene gets each resource, because only Gemini reads the narration.
 
+/** Signature portal transitions rendered in Lab 2.0 + Blender Cycles (CPU on this Mac; Metal on future M6 Mac) from 2 Nano Banana 3 plates (0 cr). */
+export const PORTAL_SHOT_TYPES = [
+  'GLASS_PASS',
+  'MIRROR_PASS',
+  'EYE_PORTAL',
+  'WATER_BREACH',
+  'KEYHOLE_PASS',
+] as const;
+export type PortalShotType = (typeof PORTAL_SHOT_TYPES)[number];
+
+export const PORTAL_SHOT_DESCRIPTIONS: Record<PortalShotType, string> = {
+  GLASS_PASS: 'camera pushes straight through a rain-streaked or frosted glass window/porthole from origin plate into destination plate with physical refraction',
+  MIRROR_PASS: 'camera glides into an antique mirror or polished reflective surface and crosses cleanly into the reflected scene or another era',
+  EYE_PORTAL: 'extreme close-up pushing smoothly into an anonymous witness eye/pupil to emerge inside the historical memory, danger or era narrated',
+  WATER_BREACH: 'camera plunges cleanly across the ocean/river surface from stormy air/deck above into the underwater hull, reef or submerged world (or rises back out)',
+  KEYHOLE_PASS: 'camera threads through a keyhole, iron grille, ship porthole or narrow doorway slit into the hidden interior beyond',
+};
+
+/** 2 to 4 signature Lab 2.0 portal scenes per documentary (1 on very short docs), never exceeding 4. */
+export function getPortalShotQuota(totalDocSec: number): number {
+  if (!Number.isFinite(totalDocSec) || totalDocSec < 120) return 0;
+  if (totalDocSec < 360) return 1;
+  if (totalDocSec < 900) return 2;
+  if (totalDocSec < 1500) return 3;
+  return 4;
+}
+
 /** Historical support shot types (a clip with camera movement only; nothing inside the frame moves). */
 export const SUPPORT_SHOT_TYPES = [
   'MAP',
@@ -125,8 +152,10 @@ export function buildShotDirectionClause(opts: {
   totalDocSec: number;
   expectedTotalClips: number;
   brollSceneNumbers: number[];
+  cinemaV2?: boolean;
 }): string {
   const quota = getSupportShotQuota(opts.totalDocSec);
+  const portalQuota = opts.cinemaV2 ? getPortalShotQuota(opts.totalDocSec) : 0;
   const hasBroll = opts.brollSceneNumbers.length > 0;
   const eraTable = ARCHIVE_MEDIA_BY_ERA.map((m) => {
     const range =
@@ -134,11 +163,35 @@ export function buildShotDirectionClause(opts: {
     return `${range}: ${m.english} [Archive: ${m.key}]`;
   }).join('; ');
 
-  const catalogue = `
+  const catalogue = opts.cinemaV2
+    ? `
+- DYNAMIC CINEMATOGRAPHY CATALOGUE V2 (ADAPT CAMERA ENERGY TO EVERY SCENE — ACTION, MYSTERY, CALM & PORTALS): Open every Clip NN description, right after "showing", with the shot size and the single camera movement, then the subject and its action. Choose SHOT SIZES from: extreme wide shot, wide establishing shot, full ensemble shot, medium shot, cowboy shot, close-up, extreme close-up, insert shot of hands/mechanism at work; ANGLES from: eye-level, low angle, high angle, overhead top-down, ground-level, aerial bird's-eye view, over-the-shoulder, point-of-view of a witness, shot through a doorway, grille, porthole or window, backlit silhouette. Match CAMERA MOVEMENTS to the narration's emotional pulse:
+  • CALM / REFLECTIVE scenes ([Motion: CALM]): static locked-off tripod shot, slow dolly-in, slow dolly-out reveal, slow pan, slow tilt, crane up, crane down, aerial bird's-eye drift.
+  • ACTION / DANGER / CATASTROPHE scenes ([Motion: ACTION]): fast lateral tracking shot, urgent following shot from behind, aggressive push-in, dynamic handheld pursuit or storm sway, low-angle rushing dolly, descending crane dive into action, motivated swish pan (on an abrupt physical impact or sudden turn). In ACTION scenes, give the environment and subjects vivid, urgent real-world motion (crashing waves, heeling decks, swaying lamps, flying sparks/smoke, rushing crowds/crews bracing) while keeping architectural geometry and anatomy solid.
+  • MYSTERY / SUSPENSE / REVELATION scenes ([Motion: MYSTERY]): tense slow push-in toward a hidden clue, parallax glide past foreground silhouettes, bars or doorframes, motivated rack focus (foreground clue snapping to background figure or vice versa), controlled orbital shot around a witness/map/evidence, peeking camera through doorway/grille/keyhole, and subtle dolly-zoom / Vertigo effect (sparingly: at most 1–2 times per documentary, reserved for psychological shock or major turning points).
+  Add the tag "[Motion: ACTION]" or "[Motion: MYSTERY]" right before "[Duration:" on dynamic action/mystery clips (calm clips need no Motion tag). Never use the same shot size, angle or camera movement in two consecutive scenes, and do not let any single camera movement exceed one quarter of all clips. Never use uncontrolled camera roll.
+- OPTIONAL FLOW START→END FRAME PAIRS ([Frames: START_END]): For up to 3–5 demanding Google Flow camera/action moves (WITHOUT passing through mirrors, glass reflections or eyes) where you want exact start-to-end visual continuity without morphing, you may output an extra Nano Banana 3 end-frame line right after Image NN: "Image NN_END [Frames: START_END]: Create an image in 16-9 horizontal aspect ratio ... fix the name to Final_NN_create_an_image_in_16_9", followed by the normal "Clip NN:" prompt bridging from Image NN to Image NN_END.
+- OPTICS IN IMAGE NN ONLY (the clip inherits them from its starting image): add exactly ONE short lens phrase, written as the phrase alone and never with its reason. Allowed phrases: "wide-angle lens" (architecture and landscapes), "35mm lens" or "50mm lens" (scenes with people), "85mm portrait lens, shallow depth of field" (one face), "telephoto lens" (crowds and distant ranks), "macro lens" (textures such as ink, cloth, eye iris or metal), "deep focus" (when the setting matters as much as the subject). The words in parentheses are guidance for you and must NOT be copied into the prompt. Never name a camera brand or model.
+- ONE OR TWO SHOTS PER CLIP (DECIDE SCENE BY SCENE FROM THE NARRATION): By default a Clip NN is ONE continuous shot. Write a TWO-SHOT clip only when that row's narration clearly holds two distinct beats — it moves to another place, another subject or another moment, or a [pausa] splits the row into two ideas — so that a single shot cannot honestly cover both. Decide it by the scene and the narration, never for variety or to reach a quota. Clip 01, every row marked ★ (Static B-Roll), every ◆ archive row, every historical support shot and every [Engine: LAB2_VFX] portal scene are ALWAYS one shot. Format of a two-shot clip: right after "showing" write "first shot, [shot size + one camera movement + subject + its one action], then a hard cut to a second shot, [a DIFFERENT shot size and camera movement + subject + its one action]", each shot filling about half of the clip. The first shot starts exactly on Image NN; the second shot has no starting image, so describe it fully in words (subject age, anonymous role, period attire, setting) and keep it in the same year and wardrobe. Add the tag "[Shots: 2]" immediately before "[Duration:", and in that clip replace the closing words "single continuous shot, strictly no shot changes" with "exactly two shots joined by one hard cut, each shot one continuous take". One-shot clips keep "single continuous shot, strictly no shot changes" and carry no tag. PACE: in the first minute after Clip 01 and in the scenes that lead into the climax, use a two-shot clip on every row whose narration offers two beats (so the cuts land every 4–5 seconds there); calm and reflective passages keep one shot per clip.
+- DESCRIBE WHAT IS THERE, NOT WHAT IS MISSING: inside the scene description prefer positive wording ("an empty stone hall", "a deserted quay at dawn") over lists of exclusions. Keep every mandatory closing phrase and safety phrase of this stage exactly as specified.`
+    : `
 - CINEMATOGRAPHY CATALOGUE (VARY IT ACROSS THE WHOLE DOCUMENTARY): Open every Clip NN description, right after "showing", with the shot size and the single camera movement, then the subject and its one action. Choose from: SHOT SIZES extreme wide shot, wide establishing shot, full ensemble shot, medium shot, cowboy shot, close-up, extreme close-up, insert shot of hands at work; ANGLES eye-level, low angle, high angle, overhead top-down, ground-level, aerial bird's-eye view, over-the-shoulder, point-of-view of a witness, shot through a doorway, grille or window, backlit silhouette; CAMERA MOVEMENTS slow dolly-in, slow dolly-out reveal, lateral tracking shot, crane up, crane down, slow pan, slow tilt, following shot from behind, slow orbit, handheld immersive, static locked-off tripod shot, parallax past a foreground object. Never use the same shot size, the same angle or the same camera movement in two consecutive scenes, and do not let any single camera movement exceed one quarter of all clips. Use the slow orbit and the dolly-out reveal sparingly (at most once every 15 clips each). Never use a dolly zoom, a camera roll, a whip pan or a rack focus.
 - OPTICS IN IMAGE NN ONLY (the clip inherits them from its starting image): add exactly ONE short lens phrase, written as the phrase alone and never with its reason. Allowed phrases: "wide-angle lens" (architecture and landscapes), "35mm lens" or "50mm lens" (scenes with people), "85mm portrait lens, shallow depth of field" (one face), "telephoto lens" (crowds and distant ranks), "macro lens" (textures such as ink, cloth or metal), "deep focus" (when the setting matters as much as the subject). The words in parentheses are guidance for you and must NOT be copied into the prompt. Never name a camera brand or model.
 - ONE OR TWO SHOTS PER CLIP (DECIDE SCENE BY SCENE FROM THE NARRATION): By default a Clip NN is ONE continuous shot. Write a TWO-SHOT clip only when that row's narration clearly holds two distinct beats — it moves to another place, another subject or another moment, or a [pausa] splits the row into two ideas — so that a single shot cannot honestly cover both. Decide it by the scene and the narration, never for variety or to reach a quota. Clip 01, every row marked ★ (Static B-Roll) and every historical support shot are ALWAYS one shot. Format of a two-shot clip: right after "showing" write "first shot, [shot size + one camera movement + subject + its one action], then a hard cut to a second shot, [a DIFFERENT shot size and camera movement + subject + its one action]", each shot filling about half of the clip. The first shot starts exactly on Image NN; the second shot has no starting image, so describe it fully in words (subject age, anonymous role, period attire, setting) and keep it in the same year and wardrobe. Add the tag "[Shots: 2]" immediately before "[Duration:", and in that clip replace the closing words "single continuous shot, strictly no shot changes" with "exactly two shots joined by one hard cut, each shot one continuous take". One-shot clips keep "single continuous shot, strictly no shot changes" and carry no tag. PACE: in the first minute after Clip 01 and in the scenes that lead into the climax, use a two-shot clip on every row whose narration offers two beats (so the cuts land every 4–5 seconds there); calm and reflective passages keep one shot per clip.
 - DESCRIBE WHAT IS THERE, NOT WHAT IS MISSING: inside the scene description prefer positive wording ("an empty stone hall", "a deserted quay at dawn") over lists of exclusions. Keep every mandatory closing phrase and safety phrase of this stage exactly as specified.`;
+
+  const portalClause =
+    portalQuota > 0
+      ? `
+- SIGNATURE PORTAL / COMPLEX VFX SCENES FOR LAB 2.0 + BLENDER CYCLES (EXACTLY ${portalQuota} IN THIS DOCUMENTARY — ZERO FLOW VIDEO): Choose exactly ${portalQuota} high-impact scene${
+          portalQuota === 1 ? '' : 's'
+        } (ideal for act transitions, mystery reveals, time jumps, or the climax; NEVER on a ★ Static B-Roll row, ◆ Real Archive row, [Support: ...] row, opening slogan desk, or final panoramic vista) where a complex physical camera passage would deform reflections, glass or faces in Veo/Omni. Use a DIFFERENT portal type on each chosen scene from: ${PORTAL_SHOT_TYPES.map(
+          (t) => `${t} (${PORTAL_SHOT_DESCRIPTIONS[t]})`
+        ).join('; ')}. ROUTING RULE: For each chosen portal scene NN, DO NOT output a Google Flow "Clip NN:" prompt! Instead output EXACTLY these 3 lines so Google Flow generates ONLY 2 clean 4K Nano Banana 3 still plates (0 credits) while Lab 2.0 + Blender Cycles renders the physical 3D camera push, refraction/reflection and depth-of-field:
+  Image NNA [Engine: LAB2_VFX] [Portal: TYPE] [Time: MM:SS - MM:SS] [Duration: Xs] [Model: Nano Banana 3] [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP]: Create an image in 16-9 horizontal aspect ratio ... (origin plate with the portal surface — rain window, mirror, eye/iris, water horizon, or porthole/keyhole — centered cleanly in frame) ... fix the name to PlacaA_NN_create_an_image_in_16_9
+  Image NNB [Engine: LAB2_VFX] [Portal: TYPE] [Time: MM:SS - MM:SS] [Duration: Xs] [Model: Nano Banana 3] [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP]: Create an image in 16-9 horizontal aspect ratio ... (destination plate immediately beyond the portal with matching focal perspective and coherent lighting) ... fix the name to PlacaB_NN_create_an_image_in_16_9
+  VFX NN (MM:SS - MM:SS) [Engine: LAB2_VFX] [Portal: TYPE] [Duration: Xs]: <concise English 3D camera, refraction/reflection shader, focus pull, and ambient Foley direction for Lab 2.0 + Blender Cycles bridging PlacaA_NN into PlacaB_NN>.`
+      : '';
 
   const support =
     quota > 0
@@ -178,14 +231,17 @@ export function buildShotDirectionClause(opts: {
   5. AN @LOCATION TAG ONLY WHERE IT IS TRUE: use an @Location tag only when the scene happens in that exact place and at a date when the place already looked as its reference sheet shows it. For another room, another building, or an earlier state of the same building (a part not built yet, a building not demolished yet), write the place in words with no tag and say what is not there yet.
   6. OPENING SLOGAN SCENE AND FINAL SCENE: the scene whose narration holds the LAST words of the channel slogan that closes the opening call to action (even when the slogan began in the scene before) shows an antique historian's desk with parchment scrolls, quill pens and an inkpot, with no people. The story starts in the next scene. The very last scene of the documentary is a sweeping wide panoramic vista, never a close-up.`;
 
-  return `${catalogue}${support}${archive}${selectiveColour}${sceneAccuracy}`;
+  return `${catalogue}${portalClause}${support}${archive}${selectiveColour}${sceneAccuracy}`;
 }
 
 export interface ShotPlanClipLike {
   clipNumber: number;
   imagePrompt?: string;
   videoPrompt?: string;
+  endImagePrompt?: string;
   isStaticBroll?: boolean;
+  vfxEngine?: string;
+  portalType?: string;
 }
 
 export interface ShotPlanSupportTag {
@@ -200,9 +256,15 @@ export interface ShotPlanArchiveTag {
   era: number | null;
 }
 
+export interface ShotPlanPortalTag {
+  num: number;
+  type: string;
+}
+
 export interface ShotPlanStoredTags {
   support: ShotPlanSupportTag[];
   archive: ShotPlanArchiveTag[];
+  lab2Portals?: ShotPlanPortalTag[];
   hasSelectiveColour?: boolean;
 }
 
@@ -218,7 +280,7 @@ export const SHOT_CATALOGUE_SELECTIVE_COLOUR_REGEX =
  */
 export function extractShotPlanTextByScene(rawText: string): Map<number, string> {
   const byScene = new Map<number, string>();
-  const re = /^\s*(?:\*\*)?(?:Image|Clip)\s+0*(\d{1,3})\b/gim;
+  const re = /^\s*(?:\*\*)?(?:Image|Imagen|Clip|VFX)\s+0*(\d{1,3})(?:[AB]|_END)?\b/gim;
   const marks: Array<{ num: number; idx: number }> = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(rawText || ''))) marks.push({ num: Number(m[1]), idx: m.index });
@@ -229,10 +291,11 @@ export function extractShotPlanTextByScene(rawText: string): Map<number, string>
   return byScene;
 }
 
-/** Extracts [Support: TYPE] / [Archive: KEY] / [Era: YYYY] and selective colour from raw Stage 8 text. */
+/** Extracts [Support: TYPE] / [Archive: KEY] / [Portal: TYPE] / [Era: YYYY] and selective colour from raw Stage 8 text. */
 export function extractShotPlanTags(rawText: string): ShotPlanStoredTags {
   const support: ShotPlanSupportTag[] = [];
   const archive: ShotPlanArchiveTag[] = [];
+  const lab2Portals: ShotPlanPortalTag[] = [];
   let hasSelectiveColour = false;
   for (const [num, txt] of extractShotPlanTextByScene(rawText || '')) {
     const eraM = txt.match(/\[Era:\s*(-?\d{1,5})\s*\]/i);
@@ -241,11 +304,21 @@ export function extractShotPlanTags(rawText: string): ShotPlanStoredTags {
     if (supM) support.push({ num, type: supM[1].toUpperCase(), era });
     const archM = txt.match(/\[Archive:\s*([A-Z_]+)\s*\]/i);
     if (archM) archive.push({ num, key: archM[1].toUpperCase(), era });
+    const portalM = txt.match(/\[Portal:\s*([A-Z_]+)\s*\]/i);
+    if (portalM || /\[Engine:\s*LAB2_VFX\s*\]/i.test(txt)) {
+      lab2Portals.push({ num, type: portalM ? portalM[1].toUpperCase() : 'GLASS_PASS' });
+    }
     if (SHOT_CATALOGUE_SELECTIVE_COLOUR_REGEX.test(txt)) hasSelectiveColour = true;
   }
   support.sort((a, b) => a.num - b.num);
   archive.sort((a, b) => a.num - b.num);
-  return { support, archive, hasSelectiveColour };
+  lab2Portals.sort((a, b) => a.num - b.num);
+  return {
+    support,
+    archive,
+    ...(lab2Portals.length > 0 ? { lab2Portals } : {}),
+    hasSelectiveColour,
+  };
 }
 
 /** Merges previously stored shot-plan tags with a newly arrived continuation batch covering `coveredClipNums`. */
@@ -256,16 +329,19 @@ export function mergeShotPlanTags(
 ): ShotPlanStoredTags {
   const keptSupport = (prev?.support || []).filter((s) => s.num > 0 && !coveredClipNums.has(s.num));
   const keptArchive = (prev?.archive || []).filter((a) => a.num > 0 && !coveredClipNums.has(a.num));
+  const keptPortals = (prev?.lab2Portals || []).filter((p) => p.num > 0 && !coveredClipNums.has(p.num));
+  const mergedPortals = [...keptPortals, ...(incoming.lab2Portals || [])].sort((a, b) => a.num - b.num);
   return {
     support: [...keptSupport, ...incoming.support].sort((a, b) => a.num - b.num),
     archive: [...keptArchive, ...incoming.archive].sort((a, b) => a.num - b.num),
+    ...(mergedPortals.length > 0 ? { lab2Portals: mergedPortals } : {}),
     hasSelectiveColour: Boolean(prev?.hasSelectiveColour || incoming.hasSelectiveColour),
   };
 }
 
 /**
  * Compact Stage 8 continuation clause: keeps the full cinematography catalogue, optics, two-shot rule,
- * and remaining historical support shots (including mandatory SCALE_MODEL) active on batches 2..N.
+ * Lab 2.0 portal quota (when cinemaV2 is enabled), and remaining historical support shots active on batches 2..N.
  */
 export function buildShotDirectionContinuationClause(opts: {
   totalDocSec: number;
@@ -276,12 +352,19 @@ export function buildShotDirectionContinuationClause(opts: {
   usedSupportTypes?: string[];
   hasArchiveAlready?: boolean;
   hasSelectiveColourAlready?: boolean;
+  cinemaV2?: boolean;
+  usedPortalTypes?: string[];
 }): string {
   const quota = getSupportShotQuota(opts.totalDocSec);
+  const portalQuota = opts.cinemaV2 ? getPortalShotQuota(opts.totalDocSec) : 0;
   const usedUnique = Array.from(
     new Set((opts.usedSupportTypes || []).map((t) => String(t || '').trim().toUpperCase()).filter(Boolean))
   );
+  const usedPortalUnique = Array.from(
+    new Set((opts.usedPortalTypes || []).map((t) => String(t || '').trim().toUpperCase()).filter(Boolean))
+  );
   const remainingSupport = Math.max(0, quota - usedUnique.length);
+  const remainingPortals = Math.max(0, portalQuota - usedPortalUnique.length);
   const isLastBatch = opts.batchEndClip >= opts.expectedTotalClips;
   const remainingBroll = opts.brollSceneNumbers.filter(
     (n) => n >= opts.nextStartClip && n <= opts.batchEndClip
@@ -289,10 +372,37 @@ export function buildShotDirectionContinuationClause(opts: {
   const needsScaleModel = quota >= 2 && !usedUnique.includes('SCALE_MODEL');
   const needsRouteMap = quota >= 1 && !usedUnique.includes('ROUTE_MAP');
   const unusedTypes = SUPPORT_SHOT_TYPES.filter((t) => !usedUnique.includes(t));
+  const unusedPortalTypes = PORTAL_SHOT_TYPES.filter((t) => !usedPortalUnique.includes(t));
 
   const parts: string[] = [
-    `- KEEP THE FULL CINEMATOGRAPHY CATALOGUE & OPTICS IN THIS BATCH (CLIPS ${opts.nextStartClip}..${opts.batchEndClip}): Open EVERY Clip NN right after "showing" with a shot size and ONE camera movement (vary shot size, angle, and camera movement across consecutive scenes; never collapse into repetitive locked-off static prompts). In EVERY Image NN include ONE short lens phrase ("wide-angle lens", "35mm lens", "50mm lens", "85mm portrait lens, shallow depth of field", "telephoto lens", "macro lens", or "deep focus"). Keep the ONE OR TWO SHOTS PER CLIP rule (write "[Shots: 2]" + "first shot, ..., then a hard cut to a second shot, ..." when a row's narration holds two distinct beats; never on ★, ◆, or support shots).`,
+    opts.cinemaV2
+      ? `- KEEP THE DYNAMIC CINEMATOGRAPHY CATALOGUE V2 & OPTICS IN THIS BATCH (CLIPS ${opts.nextStartClip}..${opts.batchEndClip}): Open EVERY Clip NN right after "showing" with a shot size and ONE camera movement matched to the narration's energy (CALM, ACTION with "[Motion: ACTION]", or MYSTERY with "[Motion: MYSTERY]" — fast lateral tracking, urgent following, aggressive push-in, storm sway/handheld, rack focus, parallax, orbital, or sparing dolly-zoom; never collapse into repetitive locked-off static prompts). Optional "[Frames: START_END]" ("Image NN_END:" -> Final_NN) may be paired on demanding directed Flow moves. In EVERY Image NN include ONE short lens phrase ("wide-angle lens", "35mm lens", "50mm lens", "85mm portrait lens, shallow depth of field", "telephoto lens", "macro lens", or "deep focus"). Keep the ONE OR TWO SHOTS PER CLIP rule (never on ★, ◆, support shots or [Engine: LAB2_VFX] portals).`
+      : `- KEEP THE FULL CINEMATOGRAPHY CATALOGUE & OPTICS IN THIS BATCH (CLIPS ${opts.nextStartClip}..${opts.batchEndClip}): Open EVERY Clip NN right after "showing" with a shot size and ONE camera movement (vary shot size, angle, and camera movement across consecutive scenes; never collapse into repetitive locked-off static prompts). In EVERY Image NN include ONE short lens phrase ("wide-angle lens", "35mm lens", "50mm lens", "85mm portrait lens, shallow depth of field", "telephoto lens", "macro lens", or "deep focus"). Keep the ONE OR TWO SHOTS PER CLIP rule (write "[Shots: 2]" + "first shot, ..., then a hard cut to a second shot, ..." when a row's narration holds two distinct beats; never on ★, ◆, or support shots).`,
   ];
+
+  if (portalQuota > 0) {
+    if (remainingPortals > 0) {
+      parts.push(
+        `- LAB 2.0 + BLENDER CYCLES PORTAL SCENES STILL PENDING (${remainingPortals} OF ${portalQuota} LEFT): Already used before Clip ${opts.nextStartClip}: ${
+          usedPortalUnique.length > 0 ? usedPortalUnique.join(', ') : 'none yet'
+        }. Place ${remainingPortals} more distinct portal scene${
+          remainingPortals === 1 ? '' : 's'
+        } across Clips ${opts.nextStartClip}..${opts.expectedTotalClips - 1} using unused types from: ${unusedPortalTypes
+          .map((t) => `${t} (${PORTAL_SHOT_DESCRIPTIONS[t]})`)
+          .join('; ')}. Format (NO Flow "Clip NN:" line): output "Image NNA [Engine: LAB2_VFX] [Portal: TYPE] ... [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] ... fix the name to PlacaA_NN_create_an_image_in_16_9", "Image NNB [Engine: LAB2_VFX] [Portal: TYPE] ... [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] ... fix the name to PlacaB_NN_create_an_image_in_16_9", and "VFX NN (MM:SS - MM:SS) [Engine: LAB2_VFX] [Portal: TYPE] [Duration: Xs]: ...".${
+          isLastBatch
+            ? ` THIS IS THE LAST BATCH: place ALL ${remainingPortals} remaining portal scene${
+                remainingPortals === 1 ? '' : 's'
+              } inside Clips ${opts.nextStartClip}..${opts.batchEndClip - 1}.`
+            : ''
+        }`
+      );
+    } else {
+      parts.push(
+        `- LAB 2.0 PORTAL SCENES: All ${portalQuota} portal scenes (${usedPortalUnique.join(', ')}) were already placed in earlier clips.`
+      );
+    }
+  }
 
   if (quota > 0) {
     if (remainingSupport > 0) {
@@ -560,6 +670,9 @@ export interface Stage6AutoAuditReport {
   brollCount: number;
   brollAiCount: number;
   brollArchiveActiveCount: number;
+  lab2VfxCount: number;
+  lab2VfxClips: number[];
+  startEndFlowClips: number[];
   totalWithoutPeopleCount: number;
   hasScaleModel: boolean;
   scaleModelClips: number[];
@@ -734,6 +847,7 @@ export function auditStage6Prompts(
     rawText?: string;
     previousTags?: ShotPlanStoredTags | null;
     classifyVideoClipHasPeople?: (clip: Stage6AutoAuditClipLike) => boolean;
+    cinemaV2?: boolean;
   }
 ): Stage6AutoAuditReport {
   const sorted = [...(Array.isArray(clips) ? clips : [])].sort((a, b) => a.clipNumber - b.clipNumber);
@@ -754,6 +868,13 @@ export function auditStage6Prompts(
   let withoutPeopleVideoCount = 0;
   let brollCount = 0;
   let brollArchiveActiveCount = 0;
+  const lab2VfxClips: number[] = [];
+  const lab2MissingSecondPlateClips: number[] = [];
+  const startEndFlowClips: number[] = [];
+  const prevPortalNums = new Set<number>(
+    (opts.previousTags?.lab2Portals || []).map((p) => Number(p.num))
+  );
+  const rawBySceneForKind = extractShotPlanTextByScene(opts.rawText || '');
 
   const defaultHasPeople = (c: Stage6AutoAuditClipLike) => {
     const txt = `${c.imagePrompt || ''} ${c.videoPrompt || ''}`;
@@ -765,6 +886,21 @@ export function auditStage6Prompts(
   const checkPeople = opts.classifyVideoClipHasPeople || defaultHasPeople;
 
   for (const c of authored) {
+    const rawChunk = rawBySceneForKind.get(c.clipNumber) || '';
+    const isLab2Vfx = Boolean(
+      c.vfxEngine === 'LAB2_BLENDER' ||
+        c.portalType ||
+        prevPortalNums.has(c.clipNumber) ||
+        /\[Engine:\s*LAB2_VFX\s*\]|\[Portal:\s*[A-Z_]+\s*\]/i.test(rawChunk) ||
+        /\bPlacaA_\d+/i.test(c.imagePrompt || '')
+    );
+    if (isLab2Vfx) {
+      lab2VfxClips.push(c.clipNumber);
+      if (!(c.endImagePrompt || '').trim() && !/\bPlacaB_\d+/i.test(rawChunk)) {
+        lab2MissingSecondPlateClips.push(c.clipNumber);
+      }
+      continue;
+    }
     const isBroll = Boolean(
       c.isStaticBroll ||
         /\[IMAGE\s+ONLY\s*[—–-]?\s*DO\s+NOT\s+GENERATE\s+VIDEO\s+CLIP\]/i.test(c.imagePrompt || '') ||
@@ -775,12 +911,14 @@ export function auditStage6Prompts(
       if (c.brollOrigin === 'archive' && c.archiveStatus === 'found') brollArchiveActiveCount++;
     } else {
       videoClipsCount++;
+      if ((c.endImagePrompt || '').trim()) startEndFlowClips.push(c.clipNumber);
       if (checkPeople(c)) withPeopleCount++;
       else withoutPeopleVideoCount++;
     }
   }
   const brollAiCount = Math.max(0, brollCount - brollArchiveActiveCount);
-  const totalWithoutPeopleCount = withoutPeopleVideoCount + brollCount;
+  const lab2VfxCount = lab2VfxClips.length;
+  const totalWithoutPeopleCount = withoutPeopleVideoCount + brollCount + lab2VfxCount;
 
   // Support shots & Maqueta (SCALE_MODEL) exact clip numbers
   const rawByScene = extractShotPlanTextByScene(opts.rawText || '');
@@ -914,6 +1052,11 @@ export function auditStage6Prompts(
         .join(', ')}.`
     );
   }
+  if (lab2MissingSecondPlateClips.length > 0) {
+    warnings.push(
+      `Portales Lab 2.0 sin Placa B (segunda imagen Nano Banana 3): clips ${lab2MissingSecondPlateClips.join(', ')}.`
+    );
+  }
 
   const maquetaLabel = hasScaleModel ? `Maqueta ✅ (Clip ${scaleModelClips.join(', ')})` : 'Maqueta ❌';
   const archiveLabel =
@@ -922,7 +1065,8 @@ export function auditStage6Prompts(
       : 'Archivo 0';
   const redLabel =
     redundantPairs.length === 0 ? '0 redundantes ✅' : `${redundantPairs.length} redundante${redundantPairs.length === 1 ? '' : 's'} ⚠️`;
-  const summaryLine = `${warnings.length > 0 ? '⚠️' : '✅'} Auditoría Etapa 6: ${authored.length}/${sorted.length} clips (⚡${withPeopleCount} personas · 🟢${withoutPeopleVideoCount} sin personas · 🖼️${brollCount} B-Roll) · ${maquetaLabel} · ${archiveLabel} · ${redLabel}`;
+  const lab2Label = lab2VfxCount > 0 || opts.cinemaV2 ? ` · 🌀${lab2VfxCount} Lab2 VFX` : '';
+  const summaryLine = `${warnings.length > 0 ? '⚠️' : '✅'} Auditoría Etapa 6: ${authored.length}/${sorted.length} clips (⚡${withPeopleCount} personas · 🟢${withoutPeopleVideoCount} sin personas · 🖼️${brollCount} B-Roll${lab2Label}) · ${maquetaLabel} · ${archiveLabel} · ${redLabel}`;
 
   return {
     totalClips: sorted.length,
@@ -935,6 +1079,9 @@ export function auditStage6Prompts(
     brollCount,
     brollAiCount,
     brollArchiveActiveCount,
+    lab2VfxCount,
+    lab2VfxClips,
+    startEndFlowClips,
     totalWithoutPeopleCount,
     hasScaleModel,
     scaleModelClips,

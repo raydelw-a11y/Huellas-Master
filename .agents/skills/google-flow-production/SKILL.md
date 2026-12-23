@@ -18,9 +18,12 @@ Este procedimiento permite a cualquier sesión (Antigravity o Claude Code) opera
 2. **Sin robar foco**: abre Flow con `new_page({ url: "https://labs.google/fx/tools/flow", background: true })` (redirige a `https://flow.google.com/`). Trabaja sobre su `pageId` explícito sin traer ventanas al frente.
 3. **Guardia estricta anti-CAPTCHA / login**: si Google Flow muestra un CAPTCHA, verificación anti-bot o pantalla de inicio de sesión, **detente de inmediato y avisa al usuario** para que lo resuelva manualmente en Chrome. Nunca intentes resolver, esperar ni evadir un reto anti-bot.
 4. **Regla oficial de modelos en Google Flow (Obligatoria)**:
-   - **Todas las imágenes** (`@Referencias` 6-Views, imágenes iniciales `Inicial_N` y `Broll_N` estáticos) → **Nano Banana 3** (`16:9` en documentales largos / `9:16` en verticales, `1` imagen por prompt, `0` créditos en cuenta Ultra).
+   - **Todas las imágenes** (`@Referencias` 6-Views de personajes/lugares/objetos hero `@Prop_`, placas maestras single-frame `@Hero_`, imágenes iniciales `Inicial_N`, fotogramas finales `Final_N`, placas Lab 2.0 `PlacaA_N` / `PlacaB_N`, y `Broll_N` estáticos) → **Nano Banana 3** (`16:9` en documentales largos / `9:16` en verticales, `1` imagen por prompt, `0` créditos en cuenta Ultra).
    - **Clips de video SIN personas** (paisajes, barcos vacíos, arquitectura, interiores vacíos, mapas, objetos) → **Veo 3.1 - Lite [Lower Priority]** (`0` créditos).
    - **Clips de video CON personas** (cualquier rostro, personaje, multitud o `@Persona`) → **Omni 1.2 Flash** (consume créditos; usar siempre su `Inicial_N` como fotograma inicial).
+   - **Planos «Portal» complejos (`[Engine: LAB2_VFX]`, `GLASS_PASS` / `MIRROR_PASS` / `EYE_PORTAL` / `WATER_BREACH` / `KEYHOLE_PASS`)** → **ZERO video en Flow**: generar ÚNICAMENTE sus 2 placas `PlacaA_N` y `PlacaB_N` en **Nano Banana 3** (`0` créditos, `[IMAGE ONLY — DO NOT GENERATE VIDEO CLIP]`) y descargarlas para render físico 3D en **Lab 2.0 + Blender Cycles** (*nota de hardware*: en **esta Mac** Blender corre **solo Cycles en CPU** por regla del dueño tras el cuelgue del 12/14; **Cycles Metal** aplica únicamente en la futura **Mac M6**, otra máquina).
+   - **Cuándo activar `CINEMA_DIRECTION_V2` en un documental**: encender el interruptor V2 solo cuando todas las pestañas abiertas (Mac, iPhone, GitHub Pages) muestren el sello de publicación nuevo, para evitar que una pestaña vieja en caché sobrescriba los campos V2 (`vfxEngine`, `portalType`, `endImagePrompt`, `vfxNote`).
+   - **Aviso obligatorio de producción automática (A1)**: mientras `server/geminiProduction.ts` no soporte V2, **ningún documental nuevo con escenas portal (`LAB2_BLENDER`) debe correr en producción automática tal cual** — excluir o producir manualmente las escenas portal (`PlacaA_N` / `PlacaB_N`), o apagar `CINEMA_DIRECTION_V2` antes de lanzar la producción automática del servidor.
 5. **Regla de evaluación previa en Gemini antes de generar clips (igual que Vids)**:
    - **Antes de lanzar videos** (especialmente **Omni 1.2 Flash**, que consume créditos), evaluar las **`@Referencias`** y cada **`Inicial_N`** con la misma rúbrica de `imageReviewPrompt` / `parseImageReview` de `server/geminiProduction.ts`:
      * *Debe verse*: todos los elementos y el número exacto de personas del prompt de imagen.
@@ -30,7 +33,8 @@ Este procedimiento permite a cualquier sesión (Antigravity o Claude Code) opera
 6. **Regla de descargas (qué se queda en Flow vs. qué se descarga)**:
    - **`@Referencias` (6 Views)** → **NO se descargan permanentemente** a `04_Referencias/`. Se quedan en `All media` del proyecto en Flow con su nombre `@Tag_Exacto`, porque Flow las referencia desde ahí mismo (solo se inspeccionan/evalúan temporalmente).
    - **Imágenes iniciales (`Inicial_N`)** → **NO se descargan permanentemente** a `05_Clips_Video/`. Se quedan en Flow para generar su `Clip_N` correspondiente (solo se evalúan temporalmente antes de lanzar el video).
-   - **Solo se descargan al documental (`05_Clips_Video/`)**: los **videos finales (`Clip_N`)** y los **B-Rolls estáticos (`Broll_N`)**.
+   - **Solo se descargan al documental (`05_Clips_Video/`)**: los **videos finales (`Clip_N`)**, los **B-Rolls estáticos (`Broll_N`)**, y las **2 placas base (`PlacaA_N` y `PlacaB_N`)** de los planos etiquetados `[Engine: LAB2_VFX]` que se renderizan en **Lab 2.0 + Blender Cycles** (CPU en esta Mac; Metal solo en la futura Mac M6).
+   - **Pares `Start → End` opcionales en Flow (`[Frames: START_END]`)**: cuando un plano dinámico de Flow incluye `Image N_END` (`Final_N`), generar tanto `Inicial_N` como `Final_N` en Nano Banana 3 (`0 cr`, se quedan en Flow) y usar ambos fotogramas en `Frames to Video` al crear `Clip_N`.
 7. **Tamaño óptimo de lotes**: enviar **hasta 10 prompts por turno** al chat del Agente de Flow (`1–10` por mensaje; nunca volcar 20+ prompts de golpe para evitar recortes o saltos de tarjetas).
 
 ---
@@ -42,7 +46,7 @@ Este procedimiento permite a cualquier sesión (Antigravity o Claude Code) opera
 2. Auditar vía `GET http://localhost:4200/api/documentaries/<docId>` que todas las referencias cumplan:
    - **0 nombres propios reales** en `@Tags` ni en prompts (solo roles anónimos históricos, p. ej. `@Female_Pirate_Boarder_A_1720`).
    - **0 palabras bloqueables** por filtros de seguridad (`kill`, `murder`, `blood`, `dead`, `hanging`, `gallows`, `child`, `teen`, `nude`, `skull`, etc.).
-   - Formato `6-view` (3×2 grid) y categoría exacta (`persona` vs `lugar`, con `strictly empty environment with zero people` en todos los lugares).
+   - Formato `6-view` (3×2 grid) para `persona`, `lugar` y `objeto` (`@Prop_`), o placa maestra `single-frame 16:9` (sin grid) para `entorno_hero` (`@Hero_`), con `strictly empty environment with zero people` en todos los lugares, objetos y entornos hero.
 
 ### Paso 2 — Abrir o crear el proyecto en Google Flow
 1. Abrir `https://labs.google/fx/tools/flow` con `new_page({ url: "https://labs.google/fx/tools/flow", background: true })`.

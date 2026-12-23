@@ -103,6 +103,8 @@ import {
   sanitizeOperationalHeader,
   normalizeProductionType,
   isVerticalProductionDoc,
+  CINEMA_DIRECTION_V2_KEY,
+  isCinemaDirectionV2Doc,
   mapProductionTypeToTipoProduccion,
   ServerStatus,
   Sentence,
@@ -381,6 +383,11 @@ const PRODUCTION_LOCK_FROZEN_CLIP_FIELDS = [
   'visualExplanation',
   'isStaticBroll',
   'brollCameraMotion',
+  'vfxEngine',
+  'portalType',
+  'motionEnergy',
+  'endImagePrompt',
+  'vfxNote',
   'auditStatus',
   'auditReason',
 ] as const;
@@ -470,11 +477,12 @@ function hydrateClipsFromRawIfNeeded(
   const merged = existing.map((ec) => {
     const pc = parsedByNum.get(Number(ec.clipNumber));
     if (!pc) return ec;
-    const mergedIsBroll = pc.isStaticBroll ?? ec.isStaticBroll;
+    const mergedIsLab2Vfx = (pc.vfxEngine ?? ec.vfxEngine) === 'LAB2_BLENDER';
+    const mergedIsBroll = mergedIsLab2Vfx ? false : (pc.isStaticBroll ?? ec.isStaticBroll);
     return {
       ...ec,
       imagePrompt: pc.imagePrompt || ec.imagePrompt,
-      videoPrompt: mergedIsBroll ? '' : pc.videoPrompt || ec.videoPrompt,
+      videoPrompt: mergedIsBroll || mergedIsLab2Vfx ? '' : pc.videoPrompt || ec.videoPrompt,
       previousVideoPrompt:
         pc.previousVideoPrompt ||
         ec.previousVideoPrompt ||
@@ -483,6 +491,11 @@ function hydrateClipsFromRawIfNeeded(
       visualExplanation: pc.visualExplanation || ec.visualExplanation,
       isStaticBroll: mergedIsBroll,
       brollCameraMotion: pc.brollCameraMotion || ec.brollCameraMotion,
+      vfxEngine: pc.vfxEngine ?? ec.vfxEngine,
+      portalType: pc.portalType ?? ec.portalType,
+      motionEnergy: pc.motionEnergy ?? ec.motionEnergy,
+      endImagePrompt: pc.endImagePrompt || ec.endImagePrompt,
+      vfxNote: pc.vfxNote || ec.vfxNote,
       flowClipEngine: pc.flowClipEngine || ec.flowClipEngine,
     };
   });
@@ -6690,6 +6703,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         // New documentaries (12/08/2026): regular AI B-roll (only the planned rows) + real archive images
         [BROLL_REGULAR_KEY]: '1',
         [ARCHIVE_REAL_INTERVAL_KEY]: String(ARCHIVE_REAL_INTERVAL_DEFAULT_MIN),
+        // New documentaries (12/23/2026): expanded Nano Banana 3 refs, dynamic camera moods & Lab 2.0 M6 portals
+        [CINEMA_DIRECTION_V2_KEY]: 'SI',
         VOZ_NARRATIVA_EN_CLIPS: 'INCLUIR',
         UBICACION_INTRO_MARCA: 'INTRO_INICIO_00',
       },
@@ -7568,6 +7583,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         totalDocSec: clipsForDoc.length * standardClipSec,
         rawText: stage8Text,
         previousTags: mergedShotPlanTags,
+        cinemaV2: isCinemaDirectionV2Doc(activeDoc.promptConfig),
         classifyVideoClipHasPeople: (c) =>
           resolveClipFlowVideoEngine(
             c as DocumentaryClip,
@@ -7959,6 +7975,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       totalDocSec: clips.length * standardClipSec,
       rawText: activeDoc.rawClipsText || '',
       previousTags: storedTags,
+      cinemaV2: isCinemaDirectionV2Doc(activeDoc.promptConfig),
       classifyVideoClipHasPeople: (c) =>
         resolveClipFlowVideoEngine(c as DocumentaryClip, engineMode, docRefs) === 'OMNI_1_1_FLASH',
     });
@@ -7970,6 +7987,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     activeDoc?.flowVideoEngine,
     activeDoc?.references,
     activeDoc?.promptConfig?.SHOT_PLAN_TAGS_JSON,
+    activeDoc?.promptConfig?.[CINEMA_DIRECTION_V2_KEY],
     activeDoc?.clipDurationMode,
   ]);
 
@@ -14406,21 +14424,36 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       .join(', ');
 
     const rawPrompt = (ref.prompt || '').trim();
-    const looksLikeLocation =
-      ref.category === 'lugar' ||
-      (/location reference sheet|4 different 16:9 views|6-view(?: historical)? location|establishing shot of the environment|zero people/i.test(
+    const isHeroEnv =
+      ref.category === 'entorno_hero' ||
+      (/^@Hero_/i.test(canonicalTag) && ref.category !== 'persona') ||
+      /\b(?:single-frame\s+hero|hero\s+environment(?:\s+master)?\s+plate|master\s+environment\s+plate)\b/i.test(
         rawPrompt
-      ) &&
-        !/character reference sheet|full-body standing view|head and shoulders/i.test(rawPrompt)) ||
-      (!/character reference sheet|full-body standing view|head and shoulders|\b\d+-year-old\b/i.test(
-        rawPrompt
-      ) &&
-        /\b(?:muelle|aldea|puerto|campamento|almacen|panaderia|palacio|castillo|ciudad|calle|plaza|templo|iglesia|catedral|barco|vapor|entreponte|isla|valle|montana|bosque|edificio|fortaleza|prision|hospital|estacion|mercado|dock|pier|village|harbor|camp|bakery|steerage|street|cathedral|palace|castle)\b/i.test(
-          `${ref.tag || ''} ${ref.description || ''}`
-            .normalize('NFD')
-            .replace(/[\u0300-\u036f]/g, '')
+      );
+    const isObjectRef =
+      !isHeroEnv &&
+      (ref.category === 'objeto' ||
+        (/^@(?:Prop|Obj|Object|Artifact|Relic)_/i.test(canonicalTag) && ref.category !== 'persona') ||
+        /\b(?:object\s+reference\s+sheet|prop\s+reference\s+sheet|artifact\s+reference\s+sheet|(?:4|6)-view\s+(?:historical\s+)?(?:object|artifact|prop))\b/i.test(
+          rawPrompt
         ));
-    const isPerson = !looksLikeLocation;
+    const looksLikeLocation =
+      !isHeroEnv &&
+      !isObjectRef &&
+      (ref.category === 'lugar' ||
+        (/location reference sheet|4 different 16:9 views|6-view(?: historical)? location|establishing shot of the environment|zero people/i.test(
+          rawPrompt
+        ) &&
+          !/character reference sheet|full-body standing view|head and shoulders/i.test(rawPrompt)) ||
+        (!/character reference sheet|full-body standing view|head and shoulders|\b\d+-year-old\b/i.test(
+          rawPrompt
+        ) &&
+          /\b(?:muelle|aldea|puerto|campamento|almacen|panaderia|palacio|castillo|ciudad|calle|plaza|templo|iglesia|catedral|barco|vapor|entreponte|isla|valle|montana|bosque|edificio|fortaleza|prision|hospital|estacion|mercado|dock|pier|village|harbor|camp|bakery|steerage|street|cathedral|palace|castle)\b/i.test(
+            `${ref.tag || ''} ${ref.description || ''}`
+              .normalize('NFD')
+              .replace(/[\u0300-\u036f]/g, '')
+          )));
+    const isPerson = !isHeroEnv && !isObjectRef && !looksLikeLocation;
 
     // Extract clean subject/location description (upgrading legacy 1-view, 2-view, or 4-view prompts cleanly into 6-view)
     let coreDesc = rawPrompt
@@ -14432,8 +14465,18 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       .replace(/\s*(?:fix the name(?:\s+to\s+@?[A-Za-z0-9_]+)?|Rename (?:this )?image to @?[A-Za-z0-9_]+)\.?\s*$/i, '')
       .trim();
 
+    // If prompt already specifies single-frame hero plate, normalize aspect ratio & naming suffix without forcing 6-view grid
+    if (isHeroEnv && /\bsingle-frame\s+hero|hero\s+environment(?:\s+master)?\s+plate\b/i.test(coreDesc)) {
+      let updatedHero = coreDesc.replace(/@([A-Za-z0-9_ÁÉÍÓÚáéíóúÑñ]+)/g, '$1');
+      if (!/^Create an image/i.test(updatedHero)) {
+        updatedHero = `Create an image in ${aspectPhrase} ${updatedHero}`;
+      }
+      updatedHero = `${updatedHero.replace(/\.?\s*$/, '')}. fix the name to ${canonicalTag}`;
+      return updatedHero.length > 3950 ? `${updatedHero.slice(0, 3947)}...` : updatedHero;
+    }
+
     // If prompt already specifies 6 views, normalize aspect ratio & naming suffix without duplicating the 6-view header
-    if (/6-view|6\s+(?:distinct|different|coherent)\s+views/i.test(coreDesc)) {
+    if (!isHeroEnv && /6-view|6\s+(?:distinct|different|coherent)\s+views/i.test(coreDesc)) {
       let updated6View = coreDesc.replace(/@([A-Za-z0-9_ÁÉÍÓÚáéíóúÑñ]+)/g, '$1');
       if (!/^Create an image/i.test(updated6View)) {
         updated6View = `Create an image in ${aspectPhrase} ${updated6View}`;
@@ -14465,17 +14508,18 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       coreDesc = `${displayName}${eraContext ? ` (${eraContext})` : ''}`;
     }
 
+    const eraSuffix =
+      eraContext && !coreDesc.toLowerCase().includes((doc?.historicalTime || '____').toLowerCase())
+        ? ` (${eraContext})`
+        : '';
+
     const fullPrompt = isPerson
-      ? `Create an image in ${aspectPhrase} structured as a 6-view character reference sheet (6 distinct views in a single 3x2 grid image of the exact same person with 100% identical facial features, hair, age, and period wardrobe continuity: 1. front full-body standing view, 2. three-quarter full-body view, 3. side profile full-body view, 4. back full-body view, 5. neutral front close-up portrait of head and shoulders, 6. three-quarter close-up portrait showing skin pores and facial structure), depicting ${coreDesc}${
-          eraContext && !coreDesc.toLowerCase().includes((doc?.historicalTime || '____').toLowerCase())
-            ? ` (${eraContext})`
-            : ''
-        }, against a clean neutral studio background with bright even lighting, portrayed by an anonymous historical reenactment actor in authentic period costume (no real public figures or prominent people), 8k photorealistic cinematic documentary realism, uncropped 6-panel reference sheet, no modern objects, no CGI look, strictly no text, no labels, no numbers, no words, no speech, no music. fix the name to ${canonicalTag}`
-      : `Create an image in ${aspectPhrase} structured as a 6-view historical location reference sheet (6 distinct views in a single 3x2 grid image of the exact same historical location with 100% architectural, material, and atmospheric continuity: 1. wide establishing shot, 2. reverse wide angle, 3. medium focal architectural view, 4. ground-level entrance or street perspective, 5. elevated overview angle, 6. close-up structural materials and period lighting detail), depicting ${coreDesc}${
-          eraContext && !coreDesc.toLowerCase().includes((doc?.historicalTime || '____').toLowerCase())
-            ? ` (${eraContext})`
-            : ''
-        }, strictly empty environment with zero people, zero animals, and zero characters anywhere in the frame, 8k photorealistic cinematic documentary realism, uncropped 6-panel reference sheet, no modern objects, no CGI look, strictly no text, no labels, no numbers, no words, no speech, no music. fix the name to ${canonicalTag}`;
+      ? `Create an image in ${aspectPhrase} structured as a 6-view character reference sheet (6 distinct views in a single 3x2 grid image of the exact same person with 100% identical facial features, hair, age, and period wardrobe continuity: 1. front full-body standing view, 2. three-quarter full-body view, 3. side profile full-body view, 4. back full-body view, 5. neutral front close-up portrait of head and shoulders, 6. three-quarter close-up portrait showing skin pores and facial structure), depicting ${coreDesc}${eraSuffix}, against a clean neutral studio background with bright even lighting, portrayed by an anonymous historical reenactment actor in authentic period costume (no real public figures or prominent people), 8k photorealistic cinematic documentary realism, uncropped 6-panel reference sheet, no modern objects, no CGI look, strictly no text, no labels, no numbers, no words, no speech, no music. fix the name to ${canonicalTag}`
+      : isHeroEnv
+      ? `Create an image in ${aspectPhrase} structured as a single-frame hero environment master plate (one uncropped cinematic establishing composition — NOT a grid or collage), depicting ${coreDesc}${eraSuffix}, strictly empty environment with zero people, zero animals, and zero characters anywhere in the frame, 8k photorealistic cinematic documentary realism, safe framing composition, no modern objects, no CGI look, strictly no text, no labels, no numbers, no words, no speech, no music. fix the name to ${canonicalTag}`
+      : isObjectRef
+      ? `Create an image in ${aspectPhrase} structured as a 6-view historical object reference sheet (6 distinct views in a single 3x2 grid image of the exact same period artifact with 100% material, patina, and engraving continuity: 1. front view, 2. three-quarter view, 3. side profile view, 4. back view, 5. top-down view, 6. extreme macro texture detail), depicting ${coreDesc}${eraSuffix}, isolated on a clean neutral studio surface with bright even documentary lighting, strictly zero people and zero hands anywhere in the frame, 8k photorealistic cinematic documentary realism, uncropped 6-panel reference sheet, no modern objects, no CGI look, strictly no text, no labels, no numbers, no words, no speech, no music. fix the name to ${canonicalTag}`
+      : `Create an image in ${aspectPhrase} structured as a 6-view historical location reference sheet (6 distinct views in a single 3x2 grid image of the exact same historical location with 100% architectural, material, and atmospheric continuity: 1. wide establishing shot, 2. reverse wide angle, 3. medium focal architectural view, 4. ground-level entrance or street perspective, 5. elevated overview angle, 6. close-up structural materials and period lighting detail), depicting ${coreDesc}${eraSuffix}, strictly empty environment with zero people, zero animals, and zero characters anywhere in the frame, 8k photorealistic cinematic documentary realism, uncropped 6-panel reference sheet, no modern objects, no CGI look, strictly no text, no labels, no numbers, no words, no speech, no music. fix the name to ${canonicalTag}`;
 
     const maxPromptLength = 3950;
     return fullPrompt.length > maxPromptLength
@@ -14505,21 +14549,26 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         doc,
         idx
       );
+      const isHero = /single-frame hero environment master plate/i.test(formattedPrompt);
+      const isObj = /6-view historical object reference sheet/i.test(formattedPrompt);
       const isLoc = /6-view historical location reference sheet/i.test(formattedPrompt);
       return {
         ...ref,
         tag: canonicalTag,
-        category: isLoc ? 'lugar' : 'persona',
+        category: isHero ? 'entorno_hero' : isObj ? 'objeto' : isLoc ? 'lugar' : 'persona',
         prompt: formattedPrompt,
       };
     });
 
     const exactNamesList = upgradedRefs.map((r) => r.tag).join(', ');
     const batchAspect = isVerticalProductionDoc(doc) ? '9:16' : '16:9';
+    const hasHeroPlates = upgradedRefs.some((r) => r.category === 'entorno_hero');
     const headerLines = [
       'Act as a historian and documentary director of photography.',
       'Use Nano Banana 3 to generate all of these reference model images.',
-      `Every image MUST contain all 6 views inside a single ${batchAspect} image (6-view reference sheet in a 3x2 grid with 100% visual continuity).`,
+      hasHeroPlates
+        ? `Generate 6-view reference sheets (3x2 grid inside ${batchAspect}) for character, location, and object sheets, and generate single-frame uncropped ${batchAspect} master plates (NO grid) for any @Hero_ environment plate.`
+        : `Every image MUST contain all 6 views inside a single ${batchAspect} image (6-view reference sheet in a 3x2 grid with 100% visual continuity).`,
       `Mandatory: rename every generated image strictly to the exact @identifier with underscores specified in each prompt (${exactNamesList}).`,
     ].join('\n');
 
@@ -21559,6 +21608,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                               prevCfg.VOZ_NARRATIVA_EN_CLIPS || 'INCLUIR',
                             BROLL_ESTATICO_INTERVALO_MIN:
                               prevCfg.BROLL_ESTATICO_INTERVALO_MIN || '2',
+                            ...(prevCfg[CINEMA_DIRECTION_V2_KEY]
+                              ? { [CINEMA_DIRECTION_V2_KEY]: prevCfg[CINEMA_DIRECTION_V2_KEY] }
+                              : {}),
                             UBICACION_INTRO_MARCA:
                               prevCfg.UBICACION_INTRO_MARCA || 'INTRO_INICIO_00',
                             ...(prevCfg.GEMINI_CHAT_URL ? { GEMINI_CHAT_URL: prevCfg.GEMINI_CHAT_URL } : {}),
@@ -22170,6 +22222,37 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           </span>
                         )}
                       </div>
+                    </div>
+
+                    {/* Dirección Cinematográfica V2 (Opt-In: @Objetos/Hero + Cámara Dinámica + Portales Lab 2.0 M6) */}
+                    <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-3 flex-wrap">
+                      <div className="min-w-0 flex-1">
+                        <span className="block text-xs font-bold text-amber-300">
+                          🎬 Dirección Cinematográfica V2 (Cámara Dinámica + @Objetos/Hero + Portales Lab 2.0)
+                        </span>
+                        <span className="block text-[11px] text-slate-400">
+                          Activa referencias Nano Banana 3 de objetos y entornos hero, movimientos dinámicos (acción/misterio) y 2–4 planos portal (cristal, espejo, ojo, agua) enrutados a Lab 2.0 + Blender Cycles (CPU en esta Mac; Metal solo en la futura Mac M6).
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextVal = isCinemaDirectionV2Doc(activeDoc.promptConfig) ? 'NO' : 'SI';
+                          updateActiveDoc({
+                            promptConfig: {
+                              ...(activeDoc.promptConfig || {}),
+                              [CINEMA_DIRECTION_V2_KEY]: nextVal,
+                            },
+                          });
+                        }}
+                        className={`px-3 py-1.5 rounded-lg border text-xs font-black cursor-pointer transition shrink-0 ${
+                          isCinemaDirectionV2Doc(activeDoc.promptConfig)
+                            ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                            : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
+                        }`}
+                      >
+                        {isCinemaDirectionV2Doc(activeDoc.promptConfig) ? '✓ Activo (V2)' : 'Desactivado (V1)'}
+                      </button>
                     </div>
                   </div>
 
@@ -25987,6 +26070,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           >
                             <option value="persona">@Persona (6 Views)</option>
                             <option value="lugar">@Lugar (6 Views)</option>
+                            <option value="objeto">@Objeto Hero (6 Views)</option>
+                            <option value="entorno_hero">@Entorno Hero (Placa 16:9)</option>
                           </select>
                         </div>
 

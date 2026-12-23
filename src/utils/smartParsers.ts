@@ -2,8 +2,11 @@ import { docChannelSlogan } from './docLanguage';
 import { splitScreenGraphicsBlock } from './docGraphics';
 import {
   BrollCameraMotion,
+  ClipMotionEnergy,
+  ClipPortalType,
   DocumentaryClip,
   ReferenceAsset,
+  ReferenceCategory,
   SunoTrack,
   Sentence,
   DEFAULT_OPERATIONAL_HEADER,
@@ -66,8 +69,19 @@ export function stripAllPromptBrackets(text: string): string {
   return out.replace(/[\[\]]/g, ' ');
 }
 
+export function isLab2PortalPlatePrompt(text?: string | null): boolean {
+  if (!text) return false;
+  return (
+    /\[Engine:\s*LAB2_VFX\s*\]/i.test(text) ||
+    /\[Portal:\s*[A-Z_]+\s*\]/i.test(text) ||
+    /\bfix\s+the\s+name\s+to\s+Placa[AB]_\d+/i.test(text) ||
+    /^\s*(?:Image|Imagen)\s+0*\d+[AB]\b/i.test(text)
+  );
+}
+
 export function isImageOnlyBrollPrompt(text?: string | null): boolean {
   if (!text) return false;
+  if (isLab2PortalPlatePrompt(text)) return false;
   return (
     /\[IMAGE\s+ONLY\s*[—–-]?\s*DO\s+NOT\s+GENERATE\s+VIDEO\s+CLIP\]/i.test(text) ||
     /\[B-Roll\s*:\s*STATIC_[A-Z_]+\]/i.test(text) ||
@@ -814,7 +828,8 @@ export function ensureAntiMutationPhysicsInPrompt(
   rawPrompt: string,
   isImagePrompt: boolean = false,
   clipSec: number = 8,
-  references?: ReferenceAsset[]
+  references?: ReferenceAsset[],
+  motionEnergy?: ClipMotionEnergy
 ): string {
   if (!rawPrompt || !rawPrompt.trim()) return '';
   const shielded = applyAutomaticFlowPolicyShield(rawPrompt.trim(), false);
@@ -827,6 +842,7 @@ export function ensureAntiMutationPhysicsInPrompt(
   }
   return sanitizeVideoClipPromptForFlowSafety(shielded, references, undefined, {
     durationSec: clipSec,
+    ...(motionEnergy ? { motionEnergy } : {}),
   });
 }
 
@@ -840,6 +856,15 @@ export interface SanitizeFlowPromptOptions {
   isStaticBroll?: boolean;
   clipNumber?: number;
   durationSec?: number;
+  imageVariant?: 'inicial' | 'broll' | 'placa_a' | 'placa_b' | 'final';
+  motionEnergy?: ClipMotionEnergy;
+}
+
+const KNOWN_OBJECT_OR_HERO_AT_TAG_PREFIX_RE =
+  /^@(?:Prop|Obj|Object|Artifact|Relic|Hero|Scene|Env)_/i;
+
+function isNonPersonRefCategory(cat?: string | null): boolean {
+  return cat === 'lugar' || cat === 'objeto' || cat === 'entorno_hero';
 }
 
 export const LOCATION_DESCRIPTOR_MAP: Record<string, string> = {
@@ -1477,8 +1502,8 @@ function isRoleTagByOwnReferenceSheet(tagTokens: string[], ref?: ReferenceAsset)
 export function isAnonymousRoleReferenceTag(tag: string, ref?: ReferenceAsset): boolean {
   const raw = String(tag || '').trim();
   if (!raw) return false;
-  if (ref?.category === 'lugar' || (ref as any)?.type === 'Lugar') return false;
-  if (KNOWN_LOCATION_AT_TAG_PREFIX_RE.test(raw)) return false;
+  if (isNonPersonRefCategory(ref?.category) || (ref as any)?.type === 'Lugar') return false;
+  if (KNOWN_LOCATION_AT_TAG_PREFIX_RE.test(raw) || KNOWN_OBJECT_OR_HERO_AT_TAG_PREFIX_RE.test(raw)) return false;
 
   const curated = CURATED_FLOW_PERSON_PROFILES[raw];
   if (curated && curated.isAnonymousRole !== true) return false;
@@ -1840,8 +1865,9 @@ export function sanitizePromptRemovePersonNames(
         ref.category === 'persona' ||
         (ref as any).type === 'Persona' ||
         (!KNOWN_LOCATION_AT_TAG_PREFIX_RE.test(atTag) &&
+          !KNOWN_OBJECT_OR_HERO_AT_TAG_PREFIX_RE.test(atTag) &&
           !LOCATION_DESCRIPTOR_MAP[atTag] &&
-          ref.category !== 'lugar' &&
+          !isNonPersonRefCategory(ref.category) &&
           (ref as any).type !== 'Lugar' &&
           atTag.startsWith('@'));
 
@@ -1929,8 +1955,9 @@ export function sanitizePromptRemovePersonNames(
     if (
       locationTagsLower.has(lowerAt) ||
       KNOWN_LOCATION_AT_TAG_PREFIX_RE.test(atTag) ||
+      KNOWN_OBJECT_OR_HERO_AT_TAG_PREFIX_RE.test(atTag) ||
       (matchedRef?.category !== 'persona' && isPlaceLikeAtTag(atTag)) ||
-      matchedRef?.category === 'lugar' ||
+      isNonPersonRefCategory(matchedRef?.category) ||
       (matchedRef as any)?.type === 'Lugar'
     ) {
       const locDesc = resolveLocationDescriptorFromTag(
@@ -2311,8 +2338,8 @@ function finalizeCleanFlowPromptParagraph(
   let raw = String(sanitizedPrompt || '').trim();
   if (!raw) return raw;
 
-  const headerNumMatch = raw.match(/^(?:Image|Imagen|Clip)\s*\[?0*(\d+)\]?/i);
-  const renameNumMatch = raw.match(/\bfix\s+the\s+name\s+to\s+(?:Inicial|Broll|Clip)_0*(\d+)/i);
+  const headerNumMatch = raw.match(/^(?:Image|Imagen|Clip|Final)\s*\[?0*(\d+)(?:[AB]|_END)?\]?/i);
+  const renameNumMatch = raw.match(/\bfix\s+the\s+name\s+to\s+(?:Inicial|Broll|Clip|PlacaA|PlacaB|Final)_0*(\d+)/i);
   const resolvedNum =
     (typeof options.clipNumber === 'number' && options.clipNumber > 0 ? options.clipNumber : 0) ||
     (headerNumMatch ? parseInt(headerNumMatch[1], 10) : 0) ||
@@ -2330,15 +2357,31 @@ function finalizeCleanFlowPromptParagraph(
     (inlineDurMatch ? parseInt(inlineDurMatch[1], 10) : 0) ||
     (resolvedNum === 1 ? 6 : 8);
 
-  const isStaticBroll =
-    mode === 'image' && Boolean(options.isStaticBroll || isImageOnlyBrollPrompt(raw));
+  const detectedVariant: 'inicial' | 'broll' | 'placa_a' | 'placa_b' | 'final' =
+    options.imageVariant ||
+    (/^\s*(?:Image|Imagen)\s+0*\d+A\b|\bfix\s+the\s+name\s+to\s+PlacaA_/i.test(raw)
+      ? 'placa_a'
+      : /^\s*(?:Image|Imagen)\s+0*\d+B\b|\bfix\s+the\s+name\s+to\s+PlacaB_/i.test(raw)
+      ? 'placa_b'
+      : /^\s*(?:Image\s+0*\d+_END|Final\s+0*\d+)\b|\bfix\s+the\s+name\s+to\s+Final_/i.test(raw)
+      ? 'final'
+      : Boolean(options.isStaticBroll || isImageOnlyBrollPrompt(raw))
+      ? 'broll'
+      : 'inicial');
 
-  // Two-shot clip (decided by Gemini from the narration): detected before the tags are stripped
+  const isStaticBroll = mode === 'image' && detectedVariant === 'broll';
+
+  // Two-shot clip & explicit V2 dynamic motion energy (detected before brackets are stripped; never triggers on V1 prompts)
   const isTwoShotClip = mode === 'video' && isTwoShotClipText(raw);
+  const inlineMotionMatch = raw.match(/\[Motion\s*:\s*(CALM|MYSTERY|ACTION|PORTAL)\s*\]/i);
+  const isDynamicActionClip =
+    mode === 'video' &&
+    (options.motionEnergy === 'action' ||
+      inlineMotionMatch?.[1]?.toUpperCase() === 'ACTION');
 
-  // Strip leading header ("Image 01:", "Clip 01 (00:08 - 00:16):")
+  // Strip leading header ("Image 01:", "Image 12A:", "Image 12_END:", "Clip 01 (00:08 - 00:16):")
   let body = raw
-    .replace(/^(?:Image|Imagen|Clip)\s*\[?0*\d+\]?(?:\s*\([^)]*\))?\s*[:\-–]\s*/i, '')
+    .replace(/^(?:Image|Imagen|Clip|Final)\s*\[?0*\d+(?:[AB]|_END)?\]?(?:\s*\([^)]*\))?\s*[:\-–]\s*/i, '')
     .trim();
 
   // Strip all brackets and trailing rename
@@ -2415,6 +2458,15 @@ function finalizeCleanFlowPromptParagraph(
       .replace(/[,;.\s]+$/g, '')
       .trim();
 
+    if (detectedVariant === 'placa_a') {
+      return `Image ${numStr}A: ${body}${subjectClause}, ${FROZEN_FLOW_CLOSING_CLAUSE} ${IMAGE_ONLY_BROLL_DIRECTIVE_TAG} fix the name to PlacaA_${numStr}_create_an_image_in_16_9`;
+    }
+    if (detectedVariant === 'placa_b') {
+      return `Image ${numStr}B: ${body}${subjectClause}, ${FROZEN_FLOW_CLOSING_CLAUSE} ${IMAGE_ONLY_BROLL_DIRECTIVE_TAG} fix the name to PlacaB_${numStr}_create_an_image_in_16_9`;
+    }
+    if (detectedVariant === 'final') {
+      return `Image ${numStr}_END: ${body}${subjectClause}, ${FROZEN_FLOW_CLOSING_CLAUSE} fix the name to Final_${numStr}_create_an_image_in_16_9`;
+    }
     if (isStaticBroll) {
       return `Image ${numStr}: ${body}${subjectClause}, ${FROZEN_FLOW_CLOSING_CLAUSE} ${IMAGE_ONLY_BROLL_DIRECTIVE_TAG} fix the name to Broll_${numStr}_create_an_image_in_16_9`;
     }
@@ -2484,7 +2536,7 @@ function finalizeCleanFlowPromptParagraph(
         ' '
       )
       .replace(
-        /,?\s*(?:with\s+(?:no|zero)\s+people\s+present\s+and\s+zero\s+human\s+figures,\s*)?all\s+background\s+furniture,\s+architectural\s+fixtures,\s+and\s+tabletop\s+props\s+remain\s+100%\s+gravity-locked[\s\S]*$/i,
+        /,?\s*(?:with\s+(?:no|zero)\s+people\s+present\s+and\s+zero\s+human\s+figures,\s*)?(?:all\s+background\s+furniture,\s+architectural\s+fixtures,\s+and\s+tabletop\s+props\s+remain\s+100%\s+gravity-locked|solid\s+non-deforming\s+architectural\s+walls(?:\s+and\s+locked\s+human\s+anatomy)?\s+while\s+water,\s+wind,\s+smoke)[\s\S]*$/i,
         ' '
       )
       .replace(
@@ -2516,7 +2568,11 @@ function finalizeCleanFlowPromptParagraph(
         resolvedDur / 2
       )}, each shot one continuous take`
     : `fixed subject count from 0s to ${resolvedDur}s, single continuous shot, strictly no shot changes`;
-  const physicsClause = hasHuman
+  const physicsClause = isDynamicActionClip
+    ? hasHuman
+      ? `solid non-deforming architectural walls and locked human anatomy while water, wind, smoke, debris, hanging fixtures, and physical action move naturally across the shot, ${shotCountClause}`
+      : `with ${declaredEmptyScene ? 'zero' : 'no'} people present and zero human figures, solid non-deforming architectural walls while water, wind, smoke, debris, and environmental motion move naturally across the shot, ${shotCountClause}`
+    : hasHuman
     ? `all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, ${shotCountClause}`
     : `with ${declaredEmptyScene ? 'zero' : 'no'} people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, ${shotCountClause}`;
 
@@ -2738,11 +2794,35 @@ export function buildRawClipsTextWithHeader(
   const body = (clips || [])
     .map((c) => {
       const rawImg = c.imagePrompt?.trim() || '';
+      const rawEndImg = c.endImagePrompt?.trim() || '';
       const rawVid = c.videoPrompt?.trim() || '';
       const durSec =
         c.clipNumber === 1
           ? clip1DurationSec || 6
           : standardClipDurationSec || 8;
+      if (c.vfxEngine === 'LAB2_BLENDER') {
+        const plateA = rawImg
+          ? sanitizeImagePromptForFlowSafety(rawImg, references, undefined, {
+              isStaticBroll: false,
+              imageVariant: 'placa_a',
+              clipNumber: c.clipNumber,
+              durationSec: durSec,
+            })
+          : '';
+        const plateB = rawEndImg
+          ? sanitizeImagePromptForFlowSafety(rawEndImg, references, undefined, {
+              isStaticBroll: false,
+              imageVariant: 'placa_b',
+              clipNumber: c.clipNumber,
+              durationSec: durSec,
+            })
+          : '';
+        const numStr = c.clipNumber < 10 ? `0${c.clipNumber}` : `${c.clipNumber}`;
+        const vfxLine = c.vfxNote
+          ? `VFX ${numStr}${c.timeRange ? ` (${c.timeRange})` : ''} [Engine: LAB2_VFX]${c.portalType ? ` [Portal: ${c.portalType}]` : ''} [Duration: ${durSec}s]: ${c.vfxNote}`
+          : '';
+        return [plateA, plateB, vfxLine].filter(Boolean).join('\n\n');
+      }
       if (c.isStaticBroll) {
         if (!rawImg) return '';
         const safeBrollImg = sanitizeImagePromptForFlowSafety(rawImg, references, undefined, {
@@ -2761,6 +2841,15 @@ export function buildRawClipsTextWithHeader(
       const img = rawImg
         ? sanitizeImagePromptForFlowSafety(rawImg, references, undefined, {
             isStaticBroll: false,
+            imageVariant: 'inicial',
+            clipNumber: c.clipNumber,
+            durationSec: durSec,
+          })
+        : '';
+      const endImg = rawEndImg
+        ? sanitizeImagePromptForFlowSafety(rawEndImg, references, undefined, {
+            isStaticBroll: false,
+            imageVariant: 'final',
             clipNumber: c.clipNumber,
             durationSec: durSec,
           })
@@ -2769,6 +2858,7 @@ export function buildRawClipsTextWithHeader(
         ? sanitizeVideoClipPromptForFlowSafety(rawVid, references, undefined, {
             clipNumber: c.clipNumber,
             durationSec: durSec,
+            motionEnergy: c.motionEnergy,
           })
         : '';
       const vid = safeVid
@@ -2779,7 +2869,7 @@ export function buildRawClipsTextWithHeader(
             null
           )
         : '';
-      return [img, vid].filter(Boolean).join('\n\n');
+      return [img, endImg, vid].filter(Boolean).join('\n\n');
     })
     .filter(Boolean)
     .join('\n\n');
@@ -2852,7 +2942,7 @@ export function countAuthoredBlocksInRawText(raw?: string | null): number {
   if (!body || isAutoSkeletonPromptText(body)) return 0;
   const uniqueSceneNumbers = new Set<number>();
   const blockRe =
-    /(?:^|\n)\s*(?:[#*\-\d.)\s]*)(?:Clip|Image|Imagen)\s*\[?0*(\d+)\]?\s*(?:\([^)]*\))?\s*[:\-–]/gi;
+    /(?:^|\n)\s*(?:[#*\-\d.)\s]*)(?:Clip|Image|Imagen|VFX)\s*\[?0*(\d+)(?:[AB]|_END)?\]?\s*(?:\([^)]*\))?\s*[:\-–]/gi;
   let m: RegExpExecArray | null;
   while ((m = blockRe.exec(body)) !== null) {
     const num = parseInt(m[1], 10);
@@ -3180,12 +3270,110 @@ export function parseClipsFromRawText(
     const headerMatch = line.match(
       /^(?:[#*\-\s]*)(?:CLIP|Clip)\s*\[?0*(\d+)\]?\b(?:\s*[\(\[]([0-9:]+\s*(?:-|–|—|to)\s*[0-9:]+)[\)\]])?$/i
     );
+    const portalPlateMatch = line.match(
+      /^(?:[#*\-\d.)\s]*)(?:Image|Imagen)\s*\[?0*(\d+)([AB])\]?(?:\s*(?:\[[^\]]*\]|\([^)]*\)))*\s*:\s*(.+)$/i
+    );
+    const endFrameMatch = line.match(
+      /^(?:[#*\-\d.)\s]*)(?:(?:Image|Imagen)\s*\[?0*(\d+)_END\]?|Final\s*\[?0*(\d+)\]?)(?:\s*(?:\[[^\]]*\]|\([^)]*\)))*\s*:\s*(.+)$/i
+    );
+    const vfxLineMatch = line.match(
+      /^(?:[#*\-\d.)\s]*)VFX\s*\[?0*(\d+)\]?(?:\s*[\(\[]([0-9:]+\s*(?:-|–|—|to)\s*[0-9:]+)[\)\]])?(?:\s*\[[^\]]*\])*\s*:\s*(.+)$/i
+    );
     const imageLineMatch = line.match(
       /^(?:[#*\-\d.)\s]*)(?:Image|Imagen)\s*\[?0*(\d+)\]?\s*(?:[\(\[]([0-9:]+\s*(?:-|–|—|to)\s*[0-9:]+)[\)\]])?\s*[:\-–]\s*(.+)$/i
     );
     const clipPromptMatch = line.match(
       /^(?:[#*\-\d.)\s]*)(?:Clip)\s*\[?0*(\d+)\]?\s*(?:[\(\[]([0-9:]+\s*(?:-|–|—|to)\s*[0-9:]+)[\)\]])?\s*[:\-–]\s*(.+)$/i
     );
+
+    if (portalPlateMatch) {
+      const num = parseInt(portalPlateMatch[1], 10);
+      const side = portalPlateMatch[2].toUpperCase() as 'A' | 'B';
+      const bodyRaw = portalPlateMatch[3].trim();
+      if (num > 0 && !/^\[escena/i.test(bodyRaw)) {
+        currentClipNum = num;
+        const clip = ensureClip(num);
+        const inlineTimeRange = extractInlineTimeRangeFromPrompt(line);
+        if (inlineTimeRange) clip.timeRange = inlineTimeRange;
+        const portalTagM = line.match(/\[Portal\s*:\s*(GLASS_PASS|MIRROR_PASS|EYE_PORTAL|WATER_BREACH|KEYHOLE_PASS)\s*\]/i);
+        clip.vfxEngine = 'LAB2_BLENDER';
+        if (portalTagM) clip.portalType = portalTagM[1].toUpperCase() as ClipPortalType;
+        clip.motionEnergy = 'portal';
+        clip.isStaticBroll = false;
+        clip.videoPrompt = '';
+        const targetSec = num === 1 ? clip1Duration : standardClipDuration;
+        const numStr = num < 10 ? String(num).padStart(2, '0') : String(num);
+        const normalizedBody = /^Create an image/i.test(bodyRaw) ? bodyRaw : `Create an image of ${bodyRaw}`;
+        const cleanedPlate = sanitizeImagePromptForFlowSafety(
+          `Image ${numStr}${side}: ${normalizedBody}`,
+          references,
+          undefined,
+          {
+            isStaticBroll: false,
+            imageVariant: side === 'A' ? 'placa_a' : 'placa_b',
+            clipNumber: num,
+            durationSec: targetSec,
+          }
+        );
+        if (side === 'A') clip.imagePrompt = cleanedPlate;
+        else clip.endImagePrompt = cleanedPlate;
+      }
+      continue;
+    }
+
+    if (endFrameMatch) {
+      const isBareFinalLabel = Boolean(endFrameMatch[2]);
+      const num = parseInt(endFrameMatch[1] || endFrameMatch[2], 10);
+      const bodyRaw = endFrameMatch[3].trim();
+      const hasExplicitEndSignal =
+        !isBareFinalLabel ||
+        /\[Frames\s*:\s*START_END\s*\]/i.test(line) ||
+        /^Create\s+an\s+image\b/i.test(bodyRaw) ||
+        /\bfix\s+the\s+name\s+to\s+Final_\d+/i.test(bodyRaw);
+      if (num > 0 && hasExplicitEndSignal && !/^\[escena/i.test(bodyRaw)) {
+        currentClipNum = num;
+        const clip = ensureClip(num);
+        const targetSec = num === 1 ? clip1Duration : standardClipDuration;
+        const numStr = num < 10 ? String(num).padStart(2, '0') : String(num);
+        const normalizedBody = /^Create an image/i.test(bodyRaw) ? bodyRaw : `Create an image of ${bodyRaw}`;
+        clip.endImagePrompt = sanitizeImagePromptForFlowSafety(
+          `Image ${numStr}_END: ${normalizedBody}`,
+          references,
+          undefined,
+          {
+            isStaticBroll: false,
+            imageVariant: 'final',
+            clipNumber: num,
+            durationSec: targetSec,
+          }
+        );
+      }
+      continue;
+    }
+
+    if (vfxLineMatch) {
+      const num = parseInt(vfxLineMatch[1], 10);
+      const rangeRaw = vfxLineMatch[2]
+        ? vfxLineMatch[2].replace(/\s*(?:-|–|—|to)\s*/, ' - ').trim()
+        : '';
+      const vfxDesc = vfxLineMatch[3].trim();
+      if (num > 0) {
+        currentClipNum = num;
+        const clip = ensureClip(num);
+        if (rangeRaw) clip.timeRange = rangeRaw;
+        const portalTagM = line.match(/\[Portal\s*:\s*(GLASS_PASS|MIRROR_PASS|EYE_PORTAL|WATER_BREACH|KEYHOLE_PASS)\s*\]/i);
+        clip.vfxEngine = 'LAB2_BLENDER';
+        if (portalTagM) clip.portalType = portalTagM[1].toUpperCase() as ClipPortalType;
+        clip.motionEnergy = 'portal';
+        clip.isStaticBroll = false;
+        clip.videoPrompt = '';
+        clip.vfxNote = vfxDesc;
+        clip.cameraSelection = clip.portalType
+          ? `Lab 2.0 + Blender Cycles · ${clip.portalType}`
+          : 'Lab 2.0 + Blender Cycles · Portal VFX';
+      }
+      continue;
+    }
 
     if (imageLineMatch) {
       const num = parseInt(imageLineMatch[1], 10);
@@ -3245,6 +3433,10 @@ export function parseClipsFromRawText(
         : `Generate a video in 16-9 horizontal aspect ratio across ${num === 1 ? clip1Duration : standardClipDuration} seconds showing ${bodyRaw}`;
       const targetSec = num === 1 ? clip1Duration : standardClipDuration;
       const numStr = num < 10 ? String(num).padStart(2, '0') : String(num);
+      const motionTagM = bodyRaw.match(/\[Motion\s*:\s*(CALM|MYSTERY|ACTION|PORTAL)\s*\]/i);
+      if (motionTagM) {
+        clip.motionEnergy = motionTagM[1].toLowerCase() as ClipMotionEnergy;
+      }
       const candidateVideoPrompt = ensureAntiMutationPhysicsInPrompt(
         `Clip ${numStr}: ${normalizedBody}`,
         false,
@@ -4403,8 +4595,8 @@ export function syncAndAuditProductionClips(
     [docLocation, docTime].filter(Boolean).join(', ') ||
     docTopic ||
     'historical documentary setting';
-  const personRefs = docRefs.filter((r) => r.category === 'persona' || (r.tag || '').startsWith('@'));
-  const placeRefs = docRefs.filter((r) => r.category === 'lugar' && !(r.tag || '').startsWith('@'));
+  const personRefs = docRefs.filter((r) => r.category === 'persona');
+  const placeRefs = docRefs.filter((r) => isNonPersonRefCategory(r.category) && !(r.tag || '').startsWith('@'));
   const primaryPersonTag = personRefs[0]?.tag
     ? personRefs[0].tag.startsWith('@')
       ? personRefs[0].tag
@@ -4637,22 +4829,39 @@ export function syncAndAuditProductionClips(
 
     const narrationText = tSeg?.text || existing?.narrationSegment || '';
     const rawImg = existing?.imagePrompt?.trim() || '';
+    const rawEndImg = existing?.endImagePrompt?.trim() || '';
     const rawVid = existing?.videoPrompt?.trim() || '';
 
+    const isLab2Vfx = Boolean(
+      existing?.vfxEngine === 'LAB2_BLENDER' ||
+        existing?.portalType ||
+        isLab2PortalPlatePrompt(rawImg) ||
+        isLab2PortalPlatePrompt(rawEndImg)
+    );
     const parsedBroll = parseBrollMotionFromText(
       `${rawImg} ${rawVid}`,
       existing?.cameraSelection,
       existing?.visualExplanation
     );
-    const resolvedIsStaticBroll =
-      existing?.isStaticBroll !== undefined ? Boolean(existing.isStaticBroll) : parsedBroll.isStaticBroll;
+    const resolvedIsStaticBroll = isLab2Vfx
+      ? false
+      : existing?.isStaticBroll !== undefined
+      ? Boolean(existing.isStaticBroll)
+      : parsedBroll.isStaticBroll;
     const resolvedBrollMotion = resolvedIsStaticBroll
       ? existing?.brollCameraMotion || parsedBroll.brollCameraMotion || 'zoom_in'
       : undefined;
 
     // Stage 6 is strictly manual: NEVER synthesize placeholder prompts when empty
     const imgP = rawImg
-      ? resolvedIsStaticBroll
+      ? isLab2Vfx
+        ? sanitizeImagePromptForFlowSafety(rawImg, docRefs, undefined, {
+            isStaticBroll: false,
+            imageVariant: 'placa_a',
+            clipNumber: num,
+            durationSec: standardClipDuration,
+          })
+        : resolvedIsStaticBroll
         ? normalizeBrollImagePrompt(
             rawImg,
             num,
@@ -4662,10 +4871,25 @@ export function syncAndAuditProductionClips(
           )
         : ensureAntiMutationPhysicsInPrompt(rawImg, true, standardClipDuration, docRefs)
       : '';
-    const vidP = resolvedIsStaticBroll
-      ? ''
-      : rawVid
-        ? ensureAntiMutationPhysicsInPrompt(rawVid, false, standardClipDuration, docRefs)
+    const endImgP = rawEndImg
+      ? sanitizeImagePromptForFlowSafety(rawEndImg, docRefs, undefined, {
+          isStaticBroll: false,
+          imageVariant: isLab2Vfx ? 'placa_b' : 'final',
+          clipNumber: num,
+          durationSec: standardClipDuration,
+        })
+      : undefined;
+    const vidP =
+      resolvedIsStaticBroll || isLab2Vfx
+        ? ''
+        : rawVid
+        ? ensureAntiMutationPhysicsInPrompt(
+            rawVid,
+            false,
+            standardClipDuration,
+            docRefs,
+            existing?.motionEnergy
+          )
         : '';
 
     // Buscar si esa frase en la Voz Narrativa Raw contiene una etiqueta [pausa: Xs]
@@ -4699,7 +4923,17 @@ export function syncAndAuditProductionClips(
     let auditStatus: 'ok' | 'warning' | 'mismatch' = 'ok';
     let auditReason = '';
 
-    if (resolvedIsStaticBroll) {
+    if (isLab2Vfx) {
+      if (!imgP || !endImgP) {
+        auditStatus = 'warning';
+        auditReason = !imgP
+          ? 'Falta la Placa A (Nano Banana 3) para esta escena Portal Lab 2.0.'
+          : 'Falta la Placa B (segunda imagen Nano Banana 3) para esta escena Portal Lab 2.0.';
+      } else {
+        auditStatus = 'ok';
+        auditReason = `🌀 Escena Portal Lab 2.0${existing?.portalType ? ` (${existing.portalType})` : ''} lista — 2 placas Nano Banana 3 (0 cr) para Blender Cycles (CPU en esta Mac; Metal en futura M6).`;
+      }
+    } else if (resolvedIsStaticBroll) {
       if (!imgP) {
         auditStatus = 'warning';
         auditReason = 'Falta el prompt de Imagen B-Roll para esta escena.';
@@ -4836,6 +5070,11 @@ export function syncAndAuditProductionClips(
       suggestedVideoPrompt: existing?.suggestedVideoPrompt,
       isStaticBroll: resolvedIsStaticBroll || undefined,
       brollCameraMotion: resolvedBrollMotion,
+      ...(isLab2Vfx ? { vfxEngine: 'LAB2_BLENDER' as const } : existing?.vfxEngine ? { vfxEngine: existing.vfxEngine } : {}),
+      ...(existing?.portalType ? { portalType: existing.portalType } : {}),
+      ...(existing?.motionEnergy ? { motionEnergy: existing.motionEnergy } : {}),
+      ...(endImgP ? { endImagePrompt: endImgP } : {}),
+      ...(existing?.vfxNote ? { vfxNote: existing.vfxNote } : {}),
     });
   }
 
@@ -4994,21 +5233,44 @@ export function parseReferencesFromRawText(rawText: string): ReferenceAsset[] {
         /character reference sheet|character sheet|6-view character|full-body standing|head and shoulders|close-up portrait of (?:the )?(?:face|head)|portrayed by an anonymous|\b\d+-year-old\b/i.test(
           promptPart
         );
+      const isExplicitHeroEnv =
+        !isExplicitPerson &&
+        (isNoPeoplePrompt || /^@Hero_/i.test(normalizedTag)) &&
+        (/^@Hero_/i.test(normalizedTag) ||
+          /\b(?:single-frame\s+hero|hero\s+environment(?:\s+master)?\s+plate|master\s+environment\s+plate|hero\s+vessel\s+plate)\b/i.test(
+            promptPart
+          ));
+      const isExplicitObject =
+        !isExplicitPerson &&
+        !isExplicitHeroEnv &&
+        (/^@(?:Prop|Obj|Object|Artifact|Relic)_/i.test(normalizedTag) ||
+          /\b(?:object\s+reference\s+sheet|prop\s+reference\s+sheet|artifact\s+reference\s+sheet|(?:4|6)-view\s+(?:historical\s+)?(?:object|artifact|prop))\b/i.test(
+            promptPart
+          ));
       const isExplicitLocation =
-        isNoPeoplePrompt ||
-        (!isExplicitPerson &&
-          (/location reference sheet|6-view(?: historical)? location|4 different 16:9 views|6 (?:distinct|different|coherent) views.*location|\bestablishing\s+shot\b|empty\s+(?:interior|room|hall|street|deck|courtroom|prison|gaol|cell)/i.test(
+        !isExplicitPerson &&
+        !isExplicitHeroEnv &&
+        !isExplicitObject &&
+        (isNoPeoplePrompt ||
+          /location reference sheet|6-view(?: historical)? location|4 different 16:9 views|6 (?:distinct|different|coherent) views.*location|\bestablishing\s+shot\b|empty\s+(?:interior|room|hall|street|deck|courtroom|prison|gaol|cell)/i.test(
             promptPart
           ) ||
-            /\b(?:muelle|aldea|puerto|campamento|almacen|panaderia|palacio|castillo|ciudad|calle|plaza|templo|iglesia|catedral|barco|vapor|entreponte|isla|valle|montana|bosque|edificio|fortaleza|prision|carcel|hospital|estacion|mercado|tribunal|imprenta|escritorio|dock|pier|village|harbou?r|port|camp|bakery|steerage|street|cathedral|palace|castle|ramparts?|fort|sloop|ship|vessel|schooner|frigate|galleon|coast|shore|bay|cove|beach|courthouse|courtroom|print(?:ing)?\s+shop|shop|tavern|gaol|jail|prison|cell|desk|parish|vestry|church|abbey|hall|room|interior|exterior|shipyard|warehouse|plantation|estate|manor|tower|bridge|cemetery)\b/i.test(
-              tagNameForCheck
-            )));
+          /\b(?:muelle|aldea|puerto|campamento|almacen|panaderia|palacio|castillo|ciudad|calle|plaza|templo|iglesia|catedral|barco|vapor|entreponte|isla|valle|montana|bosque|edificio|fortaleza|prision|carcel|hospital|estacion|mercado|tribunal|imprenta|escritorio|dock|pier|village|harbou?r|port|camp|bakery|steerage|street|cathedral|palace|castle|ramparts?|fort|sloop|ship|vessel|schooner|frigate|galleon|coast|shore|bay|cove|beach|courthouse|courtroom|print(?:ing)?\s+shop|shop|tavern|gaol|jail|prison|cell|desk|parish|vestry|church|abbey|hall|room|interior|exterior|shipyard|warehouse|plantation|estate|manor|tower|bridge|cemetery)\b/i.test(
+            tagNameForCheck
+          ));
 
-      const isPerson = isExplicitPerson
-        ? true
+      const resolvedCategory: ReferenceCategory = isExplicitPerson
+        ? 'persona'
+        : isExplicitHeroEnv
+        ? 'entorno_hero'
+        : isExplicitObject
+        ? 'objeto'
         : isExplicitLocation
-        ? false
-        : hadAtInHeader || /\b(?:farmer|physician|poet|soldier|king|queen|emperor|general|captain|doctor|clerk|merchant|monk|priest)\b/i.test(combinedCheck);
+        ? 'lugar'
+        : hadAtInHeader || /\b(?:farmer|physician|poet|soldier|king|queen|emperor|general|captain|doctor|clerk|merchant|monk|priest)\b/i.test(combinedCheck)
+        ? 'persona'
+        : 'lugar';
+      const isPerson = resolvedCategory === 'persona';
 
       let shieldedPromptPart = isPerson ? applyAutomaticFlowPolicyShield(promptPart, true) : promptPart;
       if (isPerson && !isNoPeoplePrompt && !/no real public figures/i.test(shieldedPromptPart)) {
@@ -5030,7 +5292,7 @@ export function parseReferencesFromRawText(rawText: string): ReferenceAsset[] {
       results.push({
         id: uniqueId,
         tag: normalizedTag,
-        category: isPerson ? 'persona' : 'lugar',
+        category: resolvedCategory,
         description: beforeClean.replace(/^@+/, '').replace(/_/g, ' ').trim() || normalizedTag,
         prompt: shieldedPromptPart,
         isCreated: false,
@@ -7112,7 +7374,13 @@ function detectPromptSceneHasHumanSubjectsUncached(
       const lowerTag = tag.toLowerCase();
       const knownCat = refCategoryBySlug.get(lowerTag);
       if (knownCat === 'persona') return true;
-      if (knownCat === 'lugar' || KNOWN_LOCATION_AT_TAG_PREFIX_RE.test(tag)) continue;
+      if (
+        isNonPersonRefCategory(knownCat) ||
+        KNOWN_LOCATION_AT_TAG_PREFIX_RE.test(tag) ||
+        KNOWN_OBJECT_OR_HERO_AT_TAG_PREFIX_RE.test(tag)
+      ) {
+        continue;
+      }
       return true;
     }
   }

@@ -22,6 +22,7 @@ import {
   sanitizeOperationalHeader,
   normalizeProductionType,
   isVerticalProductionDoc,
+  isCinemaDirectionV2Doc,
   TTSRecord,
   TTSSegmentTiming,
   BrollCameraMotion,
@@ -1969,10 +1970,13 @@ function mergeTwoDocumentaryObjects(
             }
         : {};
 
+      const effectiveLab2Vfx = useOtherPrompt
+        ? (o.vfxEngine ?? c.vfxEngine) === 'LAB2_BLENDER'
+        : c.vfxEngine === 'LAB2_BLENDER';
       const promptWinnerMeta = useOtherPrompt
         ? {
             imagePrompt: o.imagePrompt || c.imagePrompt,
-            videoPrompt: effectiveStaticBroll ? '' : o.videoPrompt || c.videoPrompt,
+            videoPrompt: effectiveStaticBroll || effectiveLab2Vfx ? '' : o.videoPrompt || c.videoPrompt,
             previousVideoPrompt: effectiveStaticBroll
               ? c.previousVideoPrompt ||
                 o.previousVideoPrompt ||
@@ -1980,6 +1984,11 @@ function mergeTwoDocumentaryObjects(
               : undefined,
             isStaticBroll: effectiveStaticBroll,
             brollCameraMotion: o.brollCameraMotion || c.brollCameraMotion,
+            vfxEngine: o.vfxEngine ?? c.vfxEngine,
+            portalType: o.portalType ?? c.portalType,
+            motionEnergy: o.motionEnergy ?? c.motionEnergy,
+            endImagePrompt: o.endImagePrompt || c.endImagePrompt,
+            vfxNote: o.vfxNote || c.vfxNote,
             flowClipEngine: enforcedWinnerClipEngine ?? oSafeHybridClipEngine(o),
             cameraSelection: useOtherPrompt ? o.cameraSelection || c.cameraSelection : c.cameraSelection,
             visualExplanation: useOtherPrompt
@@ -1995,10 +2004,15 @@ function mergeTwoDocumentaryObjects(
               : {}),
           }
         : {
-            videoPrompt: c.isStaticBroll ? '' : c.videoPrompt,
+            videoPrompt: c.isStaticBroll || effectiveLab2Vfx ? '' : c.videoPrompt,
             previousVideoPrompt: c.isStaticBroll
               ? c.previousVideoPrompt || o.previousVideoPrompt || (o.videoPrompt || undefined)
               : undefined,
+            vfxEngine: c.vfxEngine ?? o.vfxEngine,
+            portalType: c.portalType ?? o.portalType,
+            motionEnergy: c.motionEnergy ?? o.motionEnergy,
+            endImagePrompt: c.endImagePrompt || o.endImagePrompt,
+            vfxNote: c.vfxNote || o.vfxNote,
             flowClipEngine: enforcedWinnerClipEngine ?? wSafeHybridClipEngine(c),
           };
 
@@ -2272,25 +2286,36 @@ function mergeTwoDocumentaryObjects(
                 if (isClipRealAuthored(mc)) return mc;
                 const pc = parsedByNum.get(mc.clipNumber);
                 if (!pc || !isClipRealAuthored(pc)) return mc;
-                const nextIsBroll =
-                  typeof pc.isStaticBroll === 'boolean' ? pc.isStaticBroll : mc.isStaticBroll;
+                const nextIsLab2Vfx = (pc.vfxEngine ?? mc.vfxEngine) === 'LAB2_BLENDER';
+                const nextIsBroll = nextIsLab2Vfx
+                  ? false
+                  : typeof pc.isStaticBroll === 'boolean'
+                  ? pc.isStaticBroll
+                  : mc.isStaticBroll;
                 const keepMismatch =
                   mc.videoAuditStatus === 'rejected' || mc.auditStatus === 'mismatch';
                 return {
                   ...mc,
                   imagePrompt: pc.imagePrompt || mc.imagePrompt,
-                  videoPrompt: nextIsBroll ? '' : (pc.videoPrompt || mc.videoPrompt),
+                  videoPrompt: nextIsBroll || nextIsLab2Vfx ? '' : (pc.videoPrompt || mc.videoPrompt),
                   previousVideoPrompt:
                     pc.previousVideoPrompt ||
                     mc.previousVideoPrompt ||
                     (nextIsBroll && mc.videoPrompt ? mc.videoPrompt : undefined),
                   isStaticBroll: nextIsBroll,
                   brollCameraMotion: pc.brollCameraMotion || mc.brollCameraMotion,
+                  vfxEngine: pc.vfxEngine ?? mc.vfxEngine,
+                  portalType: pc.portalType ?? mc.portalType,
+                  motionEnergy: pc.motionEnergy ?? mc.motionEnergy,
+                  endImagePrompt: pc.endImagePrompt || mc.endImagePrompt,
+                  vfxNote: pc.vfxNote || mc.vfxNote,
                   flowClipEngine:
                     enforcedWinnerClipEngine ?? (pc.flowClipEngine ?? wSafeHybridClipEngine(mc)),
                   auditStatus: keepMismatch ? ('mismatch' as const) : ('ok' as const),
                   auditReason: keepMismatch
                     ? mc.auditReason || pc.auditReason
+                    : nextIsLab2Vfx
+                    ? `🌀 Escena Portal Lab 2.0${pc.portalType || mc.portalType ? ` (${pc.portalType || mc.portalType})` : ''} lista — 2 placas Nano Banana 3 (0 cr) para Blender Cycles (CPU en esta Mac; Metal en futura M6).`
                     : nextIsBroll
                     ? '🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.'
                     : 'Sincronizado con el tramo de voz narrativa.',
@@ -3254,6 +3279,7 @@ export function buildStagePromptText(
   stageOpts?: { stage8StartClip?: number }
 ): string {
   const { clip1Sec, standardClipSec } = getStage1ClipDurations(doc);
+  const cinemaV2 = isCinemaDirectionV2Doc(doc.promptConfig);
   const clipDurationLabel = `${standardClipSec} seconds`;
   const c1Dur = clip1Sec;
   const voiceEntrySec = c1Dur + 2;
@@ -3788,7 +3814,11 @@ RULES (mandatory):
       introOnAir
         ? `the 8s Intro${introIsPostSlogan ? ' placed right after the opening Slogan (NOT at 00:00)' : introIsHook ? ' at 00:00, right after the trailer' : ' at 00:00'}`
         : 'no Brand Intro (never mention an Intro, its place or its seconds)'
-    } and ${outroOnAir ? 'the 8s Outro' : 'no Outro (the video ends on the last clip)'}.
+    } and ${outroOnAir ? 'the 8s Outro' : 'no Outro (the video ends on the last clip)'}.${
+      cinemaV2
+        ? '\n- CINEMATIC SIGNATURE MOMENTS (CINEMA DIRECTION V2): inside the acts, hooks and climax of the outlines, naturally weave 2 to 4 signature visual moments suited for dynamic camera energy (intense action, creeping mystery, or a physical "portal" transition passing through rain-streaked glass, a mirror reflection, a witness eye/pupil into another era, or breaking a water surface) so later stages can place Nano Banana 3 hero plates and Lab 2.0 + Blender Cycles portal shots cleanly.'
+        : ''
+    }
 
 FORMAT (mandatory), with the labels exactly as written:
 0. DISEÑO NARRATIVO:
@@ -3949,9 +3979,17 @@ Deliver exactly these 5 sections, with these exact headers:
    • Clímax corregido: [the whole climax with the fixes, or "sin cambios"]
    Write LISTO only when sections 1 to 3 found nothing; then the three lines say "sin cambios". Keep the [n] references in the corrected texts.
 5. PERSONAJES Y LUGARES (@):
-   - The key people and places of the chosen design, one per line, for the reference images of Stage 4, in exactly this format:
+   - The key people and places of the chosen design${
+     cinemaV2
+       ? ', PLUS 1 to 4 recurring hero objects (@Prop_...) and 1 to 3 hero environments/vessels (@Hero_...) that anchor visual continuity across dynamic clips'
+       : ''
+   }, one per line, for the reference images of Stage 4, in exactly this format:
      @Anonymous_Role_Handle: Create an image of a [adult age]-year-old [role], [face and physical traits], wearing [exact period attire for ${cleanTime || 'the era'}, ${cleanLoc || 'the place'}].
-     @Location_Name: Create an image of [the place], establishing shot of the environment, no people, [period architecture and details].
+     @Location_Name: Create an image of [the place], establishing shot of the environment, no people, [period architecture and details].${
+       cinemaV2
+         ? `\n     @Prop_Object_Name: Create an image of a 6-view historical artifact reference sheet of [exact recurring period object/instrument/document], neutral studio background, no people, [materials, patina, era details for ${cleanTime || 'the era'}].\n     @Hero_Environment_Name: Create an image of a single-frame hero environment master plate in 16:9 horizontal aspect ratio depicting [iconic ship, facade, hall or landscape], no people, [exact lighting, weather and period architecture for ${cleanTime || 'the era'}, ${cleanLoc || 'the place'}].`
+         : ''
+     }
    - The @handles are anonymous roles, NEVER real person names (e.g., @Scottish_Bacteriologist_1928, @Senior_Oxford_Professor); the descriptions after "Create an image of" are in English.`;
   } else if (stageNumber === 4) {
     const introPlacement = doc.promptConfig?.UBICACION_INTRO_MARCA || 'INTRO_INICIO_00';
@@ -4219,16 +4257,28 @@ Based on this voiceover script and historical topic (${doc.topic || doc.title}, 
 """
 ${doc.voiceoverScript || doc.deepResearchResult || doc.deepResearchPrompt || doc.sectionsStructure || ''}
 """
-Generate STAGE 6: REFERENCE MODEL IMAGE PROMPTS 100% IN ENGLISH for Nano Banana 3 in Google Flow (**6 views in each single image** and specifying the **exact ASCII @Tag_With_Underscores** without spaces or accents):
+Generate STAGE 6: REFERENCE MODEL IMAGE PROMPTS 100% IN ENGLISH for Nano Banana 3 in Google Flow (${
+      cinemaV2
+        ? '**6 views in a 3x2 grid for @Personas, @Lugares and @Prop_ Hero Objects, plus single-frame hero master plates for @Hero_ Environments/Vessels**'
+        : '**6 views in each single image**'
+    } and specifying the **exact ASCII @Tag_With_Underscores** without spaces or accents):
 - Prepend at the very top this exact English operational directive for Google Flow:
-  Use Nano Banana 3. Generate each image as a single 6-view reference sheet (6 views in a 3x2 grid) and mandatorily rename every generated image to the exact @Tag_With_Underscores identifier specified in each prompt.
+  ${
+    cinemaV2
+      ? 'Use Nano Banana 3. Generate @Persona, @Lugar, and @Prop_ references as a single 6-view reference sheet (6 views in a 3x2 grid), and generate @Hero_ references as a single-frame 16:9 hero master plate (no grid); mandatorily rename every generated image to the exact @Tag_With_Underscores identifier specified in each prompt.'
+      : 'Use Nano Banana 3. Generate each image as a single 6-view reference sheet (6 views in a 3x2 grid) and mandatorily rename every generated image to the exact @Tag_With_Underscores identifier specified in each prompt.'
+  }
 - UNBREAKABLE ZERO PERSON PROPER NAMES RULE IN @TAGS & PROMPTS (CRITICAL FOR OMNI 1.2 FLASH COMPATIBILITY):
   • NEVER use any real or fictional person's first name, surname, full name, or nickname in ANY @Tag, [Image Name: ...], "fix the name to @...", or anywhere inside the English prompt (STRICTLY FORBIDDEN: @Alexander_Fleming, @Howard_Florey, @Thomas_Edison, @Napoleon_Bonaparte, @Pedro_Garfias).
   • Every character @Tag MUST be a pure anonymous descriptive role/profession + origin/era handle in English or Spanish ASCII with underscores (e.g., @Scottish_Bacteriologist_1928, @Young_Clinical_Physician, @Senior_Oxford_Professor, @Exiled_Spanish_Poet, @Asturian_Peasant_Emigrant).
 - For each primary CHARACTER (anonymous @Role_Handle), write a single-line prompt 100% in English with this exact format (no accents, no spaces, and ZERO person proper names in @Anonymous_Role_Tag):
   Image @Anonymous_Role_Tag [Image Name: @Anonymous_Role_Tag]: Create an image in ${refAspect} structured as a 6-view character reference sheet (6 distinct views in a single 3x2 grid image of the exact same person with 100% identical facial, hair, and wardrobe continuity: 1. front full-body standing view, 2. three-quarter full-body view, 3. side profile full-body view, 4. back full-body view, 5. neutral front close-up portrait of head and shoulders, 6. three-quarter close-up portrait showing skin pores and facial structure), depicting [detailed adult physical traits, adult age, hair, facial structure, historical profession/role, and head-to-toe authentic historical period attire (${doc.historicalTime}, ${doc.historicalLocation}) against a clean neutral studio background with even lighting, strictly zero person proper names or surnames anywhere in the prompt, portrayed by an anonymous historical reenactment actor in authentic period costume, no real public figures or prominent people], 8k photorealistic cinematic documentary realism, uncropped 6-panel reference sheet, strictly no text, no labels, no numbers, no words, no speech, no music. fix the name to @Anonymous_Role_Tag
 - For each primary LOCATION (@Locations — never include a person's proper name in the location handle if avoidable), write a single-line prompt 100% in English with this exact format (with @ and underscores _ without accents or spaces in @Location_Name):
-  Image @Location_Name [Image Name: @Location_Name]: Create an image in ${refAspect} structured as a 6-view historical location reference sheet (6 distinct views in a single 3x2 grid image of the exact same historical location with 100% architectural, material, and atmospheric continuity: 1. wide establishing shot, 2. reverse wide angle, 3. medium focal architectural view, 4. ground-level entrance or street perspective, 5. elevated overview angle, 6. close-up structural materials and period lighting detail), depicting [exact historical architecture, materials, period (${doc.historicalTime}, ${doc.historicalLocation}), and atmospheric lighting in English], strictly empty environment with zero people, zero animals, and zero characters anywhere in the frame, 8k photorealistic cinematic documentary realism, uncropped 6-panel reference sheet, strictly no text, no labels, no numbers, no words, no speech, no music. fix the name to @Location_Name
+  Image @Location_Name [Image Name: @Location_Name]: Create an image in ${refAspect} structured as a 6-view historical location reference sheet (6 distinct views in a single 3x2 grid image of the exact same historical location with 100% architectural, material, and atmospheric continuity: 1. wide establishing shot, 2. reverse wide angle, 3. medium focal architectural view, 4. ground-level entrance or street perspective, 5. elevated overview angle, 6. close-up structural materials and period lighting detail), depicting [exact historical architecture, materials, period (${doc.historicalTime}, ${doc.historicalLocation}), and atmospheric lighting in English], strictly empty environment with zero people, zero animals, and zero characters anywhere in the frame, 8k photorealistic cinematic documentary realism, uncropped 6-panel reference sheet, strictly no text, no labels, no numbers, no words, no speech, no music. fix the name to @Location_Name${
+    cinemaV2
+      ? `\n- For each recurring KEY OBJECT / ARTIFACT (@Prop_Object_Name — 1 to 4 signature props such as a telegraph, ship wheel, watch, lantern, relic or instrument), write a single-line prompt 100% in English with this exact format:\n  Image @Prop_Object_Name [Image Name: @Prop_Object_Name]: Create an image in ${refAspect} structured as a 6-view historical object reference sheet (6 distinct views in a single 3x2 grid image of the exact same period artifact with 100% material, patina, and engraving continuity: 1. front view, 2. three-quarter view, 3. side profile view, 4. back view, 5. top-down view, 6. extreme macro texture detail), depicting [exact historical object, period materials, wear and dimensions (${doc.historicalTime}, ${doc.historicalLocation})] isolated on a clean neutral studio surface with even documentary lighting, strictly zero people and zero hands anywhere in the frame, 8k photorealistic cinematic documentary realism, uncropped 6-panel reference sheet, strictly no text, no labels, no numbers, no words, no speech, no music. fix the name to @Prop_Object_Name\n- For each HERO ENVIRONMENT / VESSEL MASTER PLATE (@Hero_Environment_Name — 1 to 3 iconic master frames used as visual anchors for dynamic clips and Lab 2.0 plates, SINGLE FRAME — NOT a 3x2 grid), write a single-line prompt 100% in English with this exact format:\n  Image @Hero_Environment_Name [Image Name: @Hero_Environment_Name]: Create an image in ${refAspect} structured as a single-frame hero environment master plate (one uncropped cinematic establishing composition — NOT a grid or collage), depicting [exact iconic ship, hall, street, machinery or landmark with exact weather, lighting and period textures (${doc.historicalTime}, ${doc.historicalLocation})], strictly empty environment with zero people, zero animals, and zero characters anywhere in the frame, 8k photorealistic cinematic documentary realism, safe framing composition, no modern objects, no CGI look, strictly no text, no labels, no numbers, no words, no speech, no music. fix the name to @Hero_Environment_Name`
+      : ''
+  }
 - PURE DELIVERY FORMAT (100% ENGLISH): Output ONLY plain text starting with the English operational directive followed by the Image @... lines separated by a blank line, WITHOUT ** asterisks, WITHOUT section headers like "Characters:" or "Locations:", and WITHOUT greetings or closing remarks.`;
   } else if (stageNumber === 7) {
     const scriptContext = (
@@ -4467,12 +4517,16 @@ UNBREAKABLE STAGE 7 RULES:
     if (tlSentences.length > 0) {
       if (isStage8Resume) {
         const usedTypesSet = new Set<string>();
+        const usedPortalsSet = new Set<string>();
         let hasArchiveAlready = false;
         let hasSelectiveColourAlready = false;
         try {
           const stored: ShotPlanStoredTags = JSON.parse(String(doc.promptConfig?.SHOT_PLAN_TAGS_JSON || '{}'));
           for (const s of stored.support || []) {
             if (s.num < requestedStartClip && s.type) usedTypesSet.add(String(s.type).toUpperCase());
+          }
+          for (const p of stored.lab2Portals || []) {
+            if (p.num < requestedStartClip && p.type) usedPortalsSet.add(String(p.type).toUpperCase());
           }
           if ((stored.archive || []).some((a) => a.num < requestedStartClip)) hasArchiveAlready = true;
           if (stored.hasSelectiveColour) hasSelectiveColourAlready = true;
@@ -4487,6 +4541,9 @@ UNBREAKABLE STAGE 7 RULES:
         for (const s of rawExtracted.support) {
           if (s.num < requestedStartClip) usedTypesSet.add(s.type);
         }
+        for (const p of rawExtracted.lab2Portals || []) {
+          if (p.num < requestedStartClip) usedPortalsSet.add(p.type);
+        }
         if (rawExtracted.archive.some((a) => a.num < requestedStartClip)) hasArchiveAlready = true;
         if (rawExtracted.hasSelectiveColour) hasSelectiveColourAlready = true;
         for (const c of doc.clips || []) {
@@ -4494,6 +4551,7 @@ UNBREAKABLE STAGE 7 RULES:
           const combined = `${c.imagePrompt || ''} ${c.videoPrompt || ''}`;
           if (/\bscale model\b|\bdiorama\b/i.test(combined)) usedTypesSet.add('SCALE_MODEL');
           if (SHOT_CATALOGUE_SELECTIVE_COLOUR_REGEX.test(combined)) hasSelectiveColourAlready = true;
+          if (c.portalType) usedPortalsSet.add(String(c.portalType).toUpperCase());
         }
         shotDirectionClause = buildShotDirectionContinuationClause({
           totalDocSec: stage8TotalDocSec,
@@ -4504,12 +4562,15 @@ UNBREAKABLE STAGE 7 RULES:
           usedSupportTypes: Array.from(usedTypesSet),
           hasArchiveAlready,
           hasSelectiveColourAlready,
+          cinemaV2,
+          usedPortalTypes: Array.from(usedPortalsSet),
         });
       } else {
         shotDirectionClause = buildShotDirectionClause({
           totalDocSec: stage8TotalDocSec,
           expectedTotalClips,
           brollSceneNumbers: plannedBrollSceneNums,
+          cinemaV2,
         });
       }
     }
@@ -4528,6 +4589,12 @@ UNBREAKABLE STAGE 7 RULES:
                 return isAnonymousRoleReferenceTag(r.tag || '', r)
                   ? `${r.tag} (Anonymous Role Sheet — use ONLY in Image NN, NEVER in Clip NN; triggers Omni 1.2 Flash)`
                   : `Anonymous period role descriptor from reference (DO NOT output ${r.tag} or any real person name; describe by adult age, physical traits, role, and period attire — triggers Omni 1.2 Flash)`;
+              }
+              if (r.category === 'objeto') {
+                return `${r.tag} (Hero Object 6-View Sheet — use ONLY in Image NN, NEVER in Clip NN; use Veo 3.1 - Lite [Lower Priority] if zero humans appear)`;
+              }
+              if (r.category === 'entorno_hero') {
+                return `${r.tag} (Hero Environment Master Plate 16:9 — use ONLY in Image NN, NEVER in Clip NN; use Veo 3.1 - Lite [Lower Priority] if zero humans appear)`;
               }
               return `${r.tag} (Location — use ONLY in Image NN, NEVER in Clip NN; use Veo 3.1 - Lite [Lower Priority] if zero humans appear)`;
             })
@@ -4557,12 +4624,32 @@ CRITICAL LANGUAGE, DURATION, OMNI 1.2 FLASH ZERO-PERSON-NAMES & SAFETY LAWS FOR 
 - STRICTLY ZERO PERSON PROPER NAMES, SURNAMES, ALIASES, OR PERSON POSSESSIVES IN BOTH Image N AND Clip N (UNBREAKABLE OMNI 1.2 FLASH RULE): Omni 1.2 Flash strictly blocks any prompt or batch containing real or fictional person names. NEVER write first names, surnames, full names, royal/political/medical titles + names (e.g., forbidden: "Alexander Fleming", "Florey", "Dr. Menocal", "Thomas Edison", "@Alexander_Fleming"), or person possessives (write "the scientist's laboratory" or "the inventor's workbench", NEVER "Fleming's" or "Edison's") anywhere in Image N or Clip N.
 - @REFERENCE HANDLE RULES: In Image N, use @Location_Name tags and ONLY anonymous role @Tags that contain ZERO proper person names (e.g., @Scottish_Bacteriologist_1928, @Young_Clinical_Physician); if a character has no anonymous @Role_Tag, describe them solely by adult age, physical features, historical profession, and period attire without '@'. In Clip N (video prompts), STRICTLY NEVER include ANY @Reference tags (zero @Person and zero @Location tags) — describe people solely by their anonymous role and attire from Image N (e.g., "the 47-year-old silver-haired Scottish bacteriologist in the white lab coat").
 - STRICTLY ZERO SPANISH INSIDE PROMPTS: Never embed, quote, or append the Spanish voiceover sentence or Spanish UI labels inside Image N or Clip N.
-- CATASTROPHE WITH BALANCE (scenes whose narration tells a disaster: a storm, a shipwreck, a fire, a battle, a collapse, a flood, an epidemic's peak): SHOW the catastrophe with real force and scale, never a calm stand-in. In those scenes the 'measured, unhurried action' wording does NOT apply to the environment: waves may crash over decks, ships heel hard, split and break up, masts and sails fall, buildings burn, smoke and debris fill the air, crowds run, and people brace, cling to ropes or fight the water, seen at a distance, from behind or as silhouettes against the fire or the storm; the camera itself stays steady (locked-off or one slow move) so the image does not deform. Show the human cost through what it leaves: wreckage and floating cargo, an empty boat, a hat on the sand, a line of exhausted survivors, faces of fear or exhaustion with no injuries. NEVER (UNBREAKABLE, YouTube/TikTok monetization and Google Flow filters): blood, wounds, injured or lifeless bodies in view, people on fire, mutilation, children suffering, or anyone hurt in close-up. In Clip 01 (the opening seconds) show the danger and the destruction, never an injured person.
-- PRESERVE LITERAL FIRST 6 WORDS OF EVERY CLIP PROMPT: Every video prompt MUST start with "Clip NN (MM:SS - MM:SS): Create a cinematic {D}-second video showing ..." (words 1..6 = Clip NN (MM:SS - MM:SS): Create) and end with "[Duration: {D}s] [Model: Omni 1.2 Flash] fix the name" (when any person/hands/crowd/human role appear) or "[Duration: {D}s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name" (when zero people appear, even if a @Location tag was used in Image NN; explicitly write "with no people present" on empty scenes).${periodicBrollClause}${realArchiveClause}${shotDirectionClause}
+- CATASTROPHE WITH BALANCE (scenes whose narration tells a disaster: a storm, a shipwreck, a fire, a battle, a collapse, a flood, an epidemic's peak): SHOW the catastrophe with real force and scale, never a calm stand-in. In those scenes the 'measured, unhurried action' wording does NOT apply to the environment: waves may crash over decks, ships heel hard, split and break up, masts and sails fall, buildings burn, smoke and debris fill the air, crowds run, and people brace, cling to ropes or fight the water, seen at a distance, from behind or as silhouettes against the fire or the storm; ${
+      cinemaV2
+        ? 'use purposeful, energetic camera motion (fast lateral tracking, dynamic storm sway, rushing dolly or descending crane dive — tagged [Motion: ACTION]) while keeping walls and anatomy coherent'
+        : 'the camera itself stays steady (locked-off or one slow move) so the image does not deform'
+    }. Show the human cost through what it leaves: wreckage and floating cargo, an empty boat, a hat on the sand, a line of exhausted survivors, faces of fear or exhaustion with no injuries. NEVER (UNBREAKABLE, YouTube/TikTok monetization and Google Flow filters): blood, wounds, injured or lifeless bodies in view, people on fire, mutilation, children suffering, or anyone hurt in close-up. In Clip 01 (the opening seconds) show the danger and the destruction, never an injured person.
+- PRESERVE LITERAL FIRST 6 WORDS OF EVERY CLIP PROMPT: Every video prompt MUST start with "Clip NN (MM:SS - MM:SS): Create a cinematic {D}-second video showing ..." (words 1..6 = Clip NN (MM:SS - MM:SS): Create) and end with "[Duration: {D}s] [Model: Omni 1.2 Flash] fix the name" (when any person/hands/crowd/human role appear) or "[Duration: {D}s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name" (when zero people appear, even if a @Location${
+      cinemaV2 ? '/@Prop_/@Hero_' : ''
+    } tag was used in Image NN; explicitly write "with no people present" on empty scenes).${periodicBrollClause}${realArchiveClause}${shotDirectionClause}
 - Apply Anti-"Prominent People" Filter Shield (describe historical characters solely by adult physical traits, role, and period attire as anonymous historical reenactment actors, zero proper names) + Anti-Mutation Physics + UNBREAKABLE NON-DUPLICATION RULE ACROSS CONSECUTIVE CLIPS (never repeat the same room, desk, or camera framing back-to-back; alternate angles, focal lengths, and interior/exterior spaces):
-Image 01: Create an image of [clear ~25-40 word English visual scene matching Clip 01's visual Hook in ${cleanStage8Loc}, ${cleanStage8Time}, invoking matching @Location / anonymous @Role tags with ZERO person proper names], clean uncluttered composition with rigid architectural perspective, stationary period props, clear anatomical separation between subjects, portrayed by anonymous historical reenactment actors in authentic period costume (no real public figures or prominent people), cinematic lighting, historical accuracy, no text.
+Image 01: Create an image of [clear ~25-40 word English visual scene matching Clip 01's visual Hook in ${cleanStage8Loc}, ${cleanStage8Time}, invoking matching @Location ${
+      cinemaV2 ? '/ @Prop_ / @Hero_ ' : ''
+    }/ anonymous @Role tags with ZERO person proper names], clean uncluttered composition with rigid architectural perspective, stationary period props, clear anatomical separation between subjects, portrayed by anonymous historical reenactment actors in authentic period costume (no real public figures or prominent people), cinematic lighting, historical accuracy, no text.
 
-Clip 01 (${c1RangeLabel}): Create a cinematic ${c1Dur}-second video showing [smooth controlled Steadicam/fluid-head camera movement + 1 continuous measured physical action matching Clip 01's visual Hook sustained smoothly across the full ${c1Dur} seconds (from 0s to ${c1Dur}s), with ZERO person proper names and ZERO @Tags]. Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the ${c1Dur}-second shot. Sustained, unhurried continuous action across the full ${c1Dur} seconds, holding a natural composed posture through the final frame. Fixed subject count from 0s to ${c1Dur}s (no new people appearing out of nowhere, vanishing, or morphing; background figures stationary in soft f/1.8 bokeh). Solid, non-deforming walls and rigid 3D architectural geometry. All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects. Cinematic historical drama reenactment featuring anonymous fictionalized theatre actors in period costume (no real public figures or prominent people, steady continuous lighting with zero sudden flashes). Ambient Foley: [specific English Foley sounds], single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: ${c1Dur}s] [Model: Omni 1.2 Flash or Veo 3.1 - Lite [Lower Priority]] fix the name
+Clip 01 (${c1RangeLabel}): Create a cinematic ${c1Dur}-second video showing [${
+      cinemaV2
+        ? `purposeful camera movement matching the scene's energy (calm, mystery, or dynamic action) + continuous physical action matching Clip 01's visual Hook sustained across the full ${c1Dur} seconds (from 0s to ${c1Dur}s), with ZERO person proper names and ZERO @Tags`
+        : `smooth controlled Steadicam/fluid-head camera movement + 1 continuous measured physical action matching Clip 01's visual Hook sustained smoothly across the full ${c1Dur} seconds (from 0s to ${c1Dur}s), with ZERO person proper names and ZERO @Tags`
+    }]. ${
+      cinemaV2
+        ? `Coherent 3D spatial perspective throughout the ${c1Dur}-second shot with vivid natural physical motion matching the scene's energy.`
+        : `Smooth, controlled fluid-head camera motion maintaining rigid 3D spatial perspective throughout the ${c1Dur}-second shot. Sustained, unhurried continuous action across the full ${c1Dur} seconds, holding a natural composed posture through the final frame.`
+    } Fixed subject count from 0s to ${c1Dur}s (no new people appearing out of nowhere, vanishing, or morphing; background figures stationary in soft f/1.8 bokeh). Solid, non-deforming walls and rigid 3D architectural geometry. ${
+      cinemaV2
+        ? 'Environmental elements (water, wind, smoke, debris, hanging lamps) move naturally while structural architecture stays solid.'
+        : 'All tables, documents, furniture, and props remain 100% gravity-locked and stationary with zero self-moving objects.'
+    } Cinematic historical drama reenactment featuring anonymous fictionalized theatre actors in period costume (no real public figures or prominent people, steady continuous lighting with zero sudden flashes). Ambient Foley: [specific English Foley sounds], single continuous shot, strictly no shot changes, no music, no speech, no text. [Duration: ${c1Dur}s] [Model: Omni 1.2 Flash or Veo 3.1 - Lite [Lower Priority]] fix the name
 
 ON-SCREEN GRAPHICS BLOCK (WRITE IT ONCE, AFTER THE VERY LAST CLIP OF THE DOCUMENTARY; NEVER INSIDE ANY Image N OR Clip N):
 The page removes this block before anything goes to Google Flow, so it is the ONLY place in your answer where Spanish words and real person names are allowed. It tells the video editor which on-screen graphics to animate and on which exact words of the narration. Use exactly this format, one item per line, with " | " between fields:
