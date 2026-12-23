@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T01:23:37.007Z",
+    "updatedAt": "2026-12-23T01:28:27.172Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -8277,12 +8277,15 @@
         "videoPrompt": "Clip 204: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, eye-level, handheld immersive watching 6 sailors—2 Black mariners and 4 white mariners in loose linen shirts and canvas trousers—coiling hemp rigging calmly on a sunlit 12-ton sloop deck. Rigid hull lines, fixed count of 6 men, steady daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of wet hemp friction, hull lap, trade breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_204_generate_a_video_in_16_9",
         "narrationSegment": "Family Tree Magazine cites historian Kenneth J. Kinkor estimating 25 to 30 percent",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "204_Clip_Flow_1080p_6_anonymous_crew_members_4K.mp4",
+        "videoSavedAt": 1797989168077,
+        "videoDiscardOverriddenAt": 1797989168077
       },
       {
         "id": "clip-205-1797829971201-205",
@@ -8294,12 +8297,15 @@
         "videoPrompt": "Clip 205: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, backlit silhouette, static locked-off tripod shot of a 32-year-old Black mariner in patched linen shirt pausing calmly beside a shaded wharf rope locker gazing across sunlit moored sloops. Rigid pier lines, fixed count of 1 man, steady light, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of gentle harbor chop, rope creak, offshore wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_205_generate_a_video_in_16_9",
         "narrationSegment": "of pirate crews from 1715 to 1726 were Black, yet Black mariners always faced kidnapping",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "205_Clip_Flow_1080p_32_year_old_Black_4K.mp4",
+        "videoSavedAt": 1797989238278,
+        "videoDiscardOverriddenAt": 1797989238278
       },
       {
         "id": "clip-206-1797829971201-206",
@@ -8311,12 +8317,15 @@
         "videoPrompt": "Clip 206: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an insert shot of hands at work, high angle, slow tilt across a sunlit quay desk as a 44-year-old merchant captain's hands tap blank manifests beside brass scales and sealed oak crates. Rigid desk lines, fixed count of 1 pair of hands, steady daylight, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of crisp paper flick, faint scale clink, harbor breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_206_generate_a_video_in_16_9",
         "narrationSegment": "and sale by profit-hunting captains. As historiography citing Peter Linebaugh and Marcus",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "206_Clip_Flow_1080p_44_year_old_merchant_4K.mp4",
+        "videoSavedAt": 1797989307172,
+        "videoDiscardOverriddenAt": 1797989307172
       },
       {
         "id": "clip-207-1797829971201-207",
@@ -8404,9 +8413,12 @@
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Pan Izquierda) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "pan_left",
-        "videoSavedFileName": "211_Broll_Flow_structured_as_completely_still.jpg",
-        "videoSavedAt": 1797989017007,
-        "videoDiscardOverriddenAt": 1797989017007
+        "videoSavedFileName": "211_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1797989049628,
+        "videoDiscardOverriddenAt": 1797989049628,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-212-1797829971202-212",
@@ -11929,7 +11941,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797984121122
+    "rev": 1797984121126
   },
   {
     "id": "doc-1797985379547-d3ad",
