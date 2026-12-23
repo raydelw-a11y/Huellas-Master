@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T21:20:21.385Z",
+    "updatedAt": "2026-12-23T21:22:42.749Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -14502,12 +14502,15 @@
         "videoPrompt": "Clip 385: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, eye-level, slow pan sweeping steadily across a closed 1924 cloth reference book, folded wool sailor jacket and head kerchief, and blank cream vellum leaf on warm oak. Rigid table lines, stationary artifacts, steady warm lamplight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet wooden room tone, gentle breeze outside. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_385_generate_a_video_in_16_9",
         "narrationSegment": "surprised you most—that \"Calico Jack\" did not hit print until 1924, that witnesses knew both were",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "385_Clip_Flow_1080p_warm_lamp_lit_oak_4K.mp4",
+        "videoSavedAt": 1798060889275,
+        "videoDiscardOverriddenAt": 1798060889275
       },
       {
         "id": "clip-386-1797829971223-386",
@@ -14519,12 +14522,15 @@
         "videoPrompt": "Clip 386: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, ground-level, slow tilt ascending gently up golden-hour brick shutters and arcades overlooking an empty cobblestone Spanish Town square. Rigid masonry perspective, steady fading golden light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of warm evening breeze, rustling distant leaves, quiet square stillness. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_386_generate_a_video_in_16_9",
         "narrationSegment": "women before capture, or that Anne Bonny vanished right after Spanish Town—and share what you",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "386_Clip_Flow_1080p_sunlit_deserted_cobblestone_town_4K.mp4",
+        "videoSavedAt": 1798060962749,
+        "videoDiscardOverriddenAt": 1798060962749
       },
       {
         "id": "clip-387-1797829971223-387",
@@ -14648,7 +14654,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798053934009
+    "rev": 1798053934011
   },
   {
     "id": "doc-1798053715725-3e1a",
