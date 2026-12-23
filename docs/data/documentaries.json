@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T16:38:19.891Z",
+    "updatedAt": "2026-12-23T16:42:30.413Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -11784,12 +11784,15 @@
         "videoPrompt": "Clip 304: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a close-up, eye-level, handheld immersive on a 36-year-old captain sitting silent with downcast eyes inside dim stone, then a hard cut to a second shot, a wide establishing shot, high angle, lateral tracking shot over a 1721 print-shop bench holding one open pamphlet beside lead type blocks. Rigid walls, fixed count of 1 man in shot 1, steady light, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of damp stone air, quiet room tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_304_generate_a_video_in_16_9",
         "narrationSegment": "but if he had fought like a Man, he need not have been hang'd like a Dog.\" Yet Baldwin's pamphlet records a",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "304_Clip_Flow_1080p_inside_early_18th_century_4K.mp4",
+        "videoSavedAt": 1798043989659,
+        "videoDiscardOverriddenAt": 1798043989659
       },
       {
         "id": "clip-305-1797829971212-305",
@@ -11801,12 +11804,15 @@
         "videoPrompt": "Clip 305: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up, overhead top-down, slow tilt over blank margins of a folded 1720 indictment scroll beside an inkpot and resting quill. Rigid desk lines, stationary props, steady light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet wooden room tone, faint shutter breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_305_generate_a_video_in_16_9",
         "narrationSegment": "visit with zero spoken words. Quips about Rackham eloping with a snitch's wife collapse beside Jamaica's",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "305_Clip_Flow_1080p_oak_clerk_desk_inside_4K.mp4",
+        "videoSavedAt": 1798044067970,
+        "videoDiscardOverriddenAt": 1798044067970
       },
       {
         "id": "clip-306-1797829971212-306",
@@ -11818,12 +11824,15 @@
         "videoPrompt": "Clip 306: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, eye-level, parallax past a foreground object gliding past a brass lamp stand toward a 1720 parchment scroll and a 1964 hardcover novel. Rigid desk lines, stationary items, steady daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of hushed library air, faint breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_306_generate_a_video_in_16_9",
         "narrationSegment": "\"spinster\" indictment; Anne's alleged father \"William Cormac\" stems from John Carlova's 1964 novel;",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "306_Clip_Flow_1080p_sunlit_oak_archive_desk_4K.mp4",
+        "videoSavedAt": 1798044150412,
+        "videoDiscardOverriddenAt": 1798044150412
       },
       {
         "id": "clip-307-1797829971212-307",
@@ -13485,7 +13494,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134960
+    "rev": 1798033134963
   },
   {
     "id": "doc-1797190220439-beac",
