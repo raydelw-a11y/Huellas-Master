@@ -13,6 +13,7 @@ import { makeTtsWavFallback } from './server/ttsFilePaths';
 import { makeServableMediaPathCheck } from './server/servableMediaPath';
 import { describeFolderWriteRefusal, isPlainFileName, makeDocFolderWriteCheck, parseExtraDocFolderRoots } from './server/docFolderWrites';
 import { describeFolderOutside, makeFolderConfiner } from './server/docFolderConfine';
+import { makeOriginWatch } from './server/originWatch';
 import { isOwnPageOrLocalTool } from './server/ownPageOnly';
 import { makeUserContentHeaders } from './server/userContentHeaders';
 import multer from 'multer';
@@ -440,6 +441,27 @@ process.on('unhandledRejection', (reason) => {
 
 const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 4200;
+
+// Which web page is behind each request (server/originWatch.ts). For now it only counts and lists (`shadow`): the
+// server still answers every page. HUELLAS_ORIGIN_CHECK=enforce in the .env file refuses the pages that are not the
+// app's — only once the list below has been checked against real use (/api/status → originWatch).
+const originWatch = makeOriginWatch({
+  rules: {
+    exact: ['https://raydelw-a11y.github.io', 'https://huellasdelahumanidad.com'],
+    httpsHostSuffixes: ['.trycloudflare.com', '.onrender.com', '.huellasdelahumanidad.com'],
+    localPorts: [PORT],
+    extensionIds: ['*'],
+  },
+  mode: process.env.HUELLAS_ORIGIN_CHECK === 'enforce' ? 'enforce' : process.env.HUELLAS_ORIGIN_CHECK === 'off' ? 'off' : 'shadow',
+  onForeign: (line) => console.warn(line),
+});
+app.use((req, res, next) => {
+  if (originWatch.see(req.headers, req.method, req.path).refuse) {
+    res.status(403).json({ error: 'Esta página no es la de Huellas Master.' });
+    return;
+  }
+  next();
+});
 
 app.use((req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -924,6 +946,8 @@ app.get('/api/status', (req, res) => {
     memory: memoryStatusMB(),
     // looks at the documentaries that had to be repeated on private copies (server/docLooks.ts): 0 is the normal value
     docLooks: docLooker.status(),
+    // which pages call the server (server/originWatch.ts)
+    originWatch: originWatch.status(),
   });
 });
 
