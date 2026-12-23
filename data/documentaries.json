@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T01:53:17.763Z",
+    "updatedAt": "2026-12-23T01:57:22.302Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -8396,8 +8396,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "209_Clip_Flow_1080p_42_year_old_bearded_4K.mp4",
-        "videoSavedAt": 1797990372321,
-        "videoDiscardOverriddenAt": 1797990372321,
+        "videoSavedAt": 1797990884897,
+        "videoDiscardOverriddenAt": 1797990884897,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -8464,8 +8464,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "212_Clip_Flow_1080p_small_wooden_fishing_skiff_4K.mp4",
-        "videoSavedAt": 1797990445368,
-        "videoDiscardOverriddenAt": 1797990445368,
+        "videoSavedAt": 1797990960688,
+        "videoDiscardOverriddenAt": 1797990960688,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -8487,8 +8487,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "213_Clip_Flow_1080p_empty_1720_colonial_print_4K.mp4",
-        "videoSavedAt": 1797990532820,
-        "videoDiscardOverriddenAt": 1797990532820,
+        "videoSavedAt": 1797991042302,
+        "videoDiscardOverriddenAt": 1797991042302,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -11980,7 +11980,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797984121141
+    "rev": 1797984121144
   },
   {
     "id": "doc-1797985379547-d3ad",
