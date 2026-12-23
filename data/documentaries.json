@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T20:45:41.300Z",
+    "updatedAt": "2026-12-23T20:48:16.463Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -14012,12 +14012,15 @@
         "videoPrompt": "Clip 374: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, backlit silhouette, static locked-off tripod shot framed against pale window haze displaying a brass magnifying glass beside a faded crimson wax seal and blank parish envelope. Rigid tabletop perspective, stationary props, steady light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet archive stillness, faint breeze against panes. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_374_generate_a_video_in_16_9",
         "narrationSegment": "where the unexplained \"Fulford\" (or \"Fulworth\") alias originated; whether Mary Read was born in",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "374_Clip_Flow_1080p_candlelit_dark_oak_table_4K.mp4",
+        "videoSavedAt": 1798058819626,
+        "videoDiscardOverriddenAt": 1798058819626
       },
       {
         "id": "clip-375-1797829971221-375",
@@ -14029,12 +14032,15 @@
         "videoPrompt": "Clip 375: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a wide establishing shot, ground-level, slow tilt rising gently from damp 1685 cobblestones toward leaning timber gables veiled in London mist, then a hard cut to a second shot, a medium shot, high angle, slow pan across sunlit Jamaican stone dockside barrels, rolled tobacco bales, and a whitewashed parish wall overlooking calm blue bay water. Rigid masonry and timber lines, steady light, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of damp alley wind, gentle harbor lap, distant gull. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_375_generate_a_video_in_16_9",
         "narrationSegment": "London around 1685 to 1690 or among Jamaica's Read and Reed families; who fenced their modest",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "375_Clip_Flow_1080p_along_damp_foggy_1685_4K.mp4",
+        "videoSavedAt": 1798058896462,
+        "videoDiscardOverriddenAt": 1798058896462
       },
       {
         "id": "clip-376-1797829971221-376",
@@ -14409,7 +14415,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798053933988
+    "rev": 1798053933990
   },
   {
     "id": "doc-1798053715725-3e1a",
