@@ -333,6 +333,7 @@ import { setFsFaultInjector } from './server/docStore/fsx';
 import { authoredSceneNumbers, clipLineSceneNumber, imageLineSceneNumber } from './server/sceneHeaders';
 import { clearVideoAudit, isNewVideoForClip } from './server/clipVideoAudit';
 import { guardForeignClips } from './server/foreignClipsGuard';
+import { isAutoNumberedImport } from './server/autoNumberedImport';
 // Test mode (sync plan P1.3 §18) and the launcher env (J34)
 import {
   captureBootEnv,
@@ -7518,7 +7519,7 @@ app.get('/api/editor/route-map-frame', async (req, res) => {
     }
     if (!source) {
       const num = Number(req.query.clipNumber);
-      if (num > 0) {
+      if (num > 0 && !clipFilesAreNotNumbered(root)) {
         const prefix = new RegExp(`^(?:(?:clip|video)[_\\-\\s.]*)?0*${num}[_\\-\\s.]`, 'i');
         for (const d of dirs) {
           if (!fs.existsSync(d)) continue;
@@ -10589,7 +10590,7 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
         const cleanB64 = String(c.videoDataUrl).replace(/^data:[^;]+;base64,/, '');
         sourceMp4 = path.join(workDir, `raw_input_${i + 1}.mp4`);
         fs.writeFileSync(sourceMp4, Buffer.from(cleanB64, 'base64'));
-      } else {
+      } else if (!clipFilesAreNotNumbered(targetRoot)) {
         // Fallback: match by prefix number (e.g. "01_") in 05_Clips_Video, targetRoot, or Clips_Aprobados (prioritizing _4K.mp4)
         const num = Number(c.clipNumber || i + 1);
         const prefixRegex = new RegExp(`^(?:(?:clip|broll|b[\\-_]?roll|video)[_\\-\\s.]*)?0*${num}[_\\-\\s.]`, 'i');
@@ -19186,6 +19187,19 @@ function capcutImportDocForRoot(root: string): any | null {
 function capcutImportDocById(docId: string): any | null {
   return capcutImportDocs().find((d) => d.id === docId) || null;
 }
+/**
+ * A documentary whose clips the importer numbered itself (`--auto-number`, 12/23/2026: Ep. 07's files have no
+ * number, or the same one twice). There the number a file's name starts with is NOT its clip's number, so a scene
+ * whose file is not under its saved name is never looked for by number: «01_…» would be another picture. The scene
+ * then counts as missing, as in any documentary that has no file with that number.
+ */
+function clipFilesAreNotNumbered(root: string): boolean {
+  try {
+    return isAutoNumberedImport(root ? capcutImportDocForRoot(root) : null);
+  } catch {
+    return false;
+  }
+}
 
 async function runClips4kPipelineCore(params: Clips4kPipelineParams): Promise<any> {
   // J10 (§3.2 d): no run while the documentaries cannot be saved (writes paused, a degraded store, an unreadable docs
@@ -27139,7 +27153,7 @@ app.post('/api/video/optical-flow', async (req, res) => {
           }
         }
       }
-      if (!sourceMp4 && Number(clipNumber) > 0) {
+      if (!sourceMp4 && Number(clipNumber) > 0 && !clipFilesAreNotNumbered(resolvedRoot)) {
         const num = Number(clipNumber);
         const prefixRegex = new RegExp(`^(?:(?:clip|broll|b[\\-_]?roll|video)[_\\-\\s.]*)?0*${num}[_\\-\\s.]`, 'i');
         for (const d of searchDirs) {
@@ -27792,7 +27806,7 @@ app.post('/api/flow/separate-clip-vocals', async (req, res) => {
           }
         }
       }
-      if (!sourceMp4 && Number(clipNumber) > 0) {
+      if (!sourceMp4 && Number(clipNumber) > 0 && !clipFilesAreNotNumbered(resolvedRoot)) {
         const num = Number(clipNumber);
         const prefixRegex = new RegExp(`^(?:(?:clip|broll|b[\\-_]?roll|video)[_\\-\\s.]*)?0*${num}[_\\-\\s.]`, 'i');
         for (const d of searchDirs) {
@@ -28021,7 +28035,7 @@ app.post('/api/flow/separate-clip-music', async (req, res) => {
           }
         }
       }
-      if (!sourceMp4 && Number(clipNumber) > 0) {
+      if (!sourceMp4 && Number(clipNumber) > 0 && !clipFilesAreNotNumbered(resolvedRoot)) {
         const num = Number(clipNumber);
         const prefixRegex = new RegExp(`^(?:(?:clip|broll|b[\\-_]?roll|video)[_\\-\\s.]*)?0*${num}[_\\-\\s.]`, 'i');
         for (const d of searchDirs) {
@@ -28413,7 +28427,8 @@ app.post('/api/flow/isolate-clip-foley', async (req, res) => {
           sourceMp4.includes('.music_cache') ||
           sourceMp4.includes('.foley_only_cache') ||
           /_foley_(?:only|v2)\.mp4$/i.test(sourceMp4)) &&
-        Number(clipNumber) > 0
+        Number(clipNumber) > 0 &&
+        !clipFilesAreNotNumbered(resolvedRoot)
       ) {
         const num = Number(clipNumber);
         const prefixRegex = new RegExp(`^(?:(?:clip|broll|b[\\-_]?roll|video)[_\\-\\s.]*)?0*${num}[_\\-\\s.]`, 'i');
@@ -28637,6 +28652,7 @@ app.post('/api/flow/repair-choppy-zoom', async (req, res) => {
             sourceMp4 = path.join(d, fileName);
             break;
           }
+          if (clipFilesAreNotNumbered(targetRoot)) continue;
           const files = fs.readdirSync(d).filter((f) => f.toLowerCase().endsWith('.mp4'));
           const match = files.find(
             (f) => f.startsWith(`${padded}_`) || new RegExp(`^Clip[ _-]0*${Number(clipNumber)}\\b`, 'i').test(f)
@@ -33639,6 +33655,8 @@ function viralSceneSourceFile(dirs: Array<{ dir: string; files: string[] }>, c: 
   }
   const num = Number(c?.clipNumber || index + 1);
   if (!(num > 0)) return '';
+  // (the listing's second folder is the documentary's own: see viralSceneDirListing)
+  if (clipFilesAreNotNumbered(dirs[1]?.dir || '')) return '';
   const byNumber = new RegExp(`^(?:(?:clip|broll|b[\\-_]?roll|video)[_\\-\\s.]*)?0*${num}[_\\-\\s.]`, 'i');
   for (const d of dirs) {
     const matches = d.files.filter((n) => byNumber.test(n));
@@ -34558,6 +34576,7 @@ function viralTramoFilesOnlyInIcloud(info: ViralRecipeInfo, parts: RenderTimeRan
     }
     // The file is not under the name the editor sent: the exporter then takes the one with the scene's number
     // (same rule as its own search), so every file with that number is brought down
+    if (clipFilesAreNotNumbered(info.rootFolder)) continue;
     const num = Number(c.clipNumber || i + 1);
     const byNumber = new RegExp(`^(?:(?:clip|broll|b[\\-_]?roll|video)[_\\-\\s.]*)?0*${num}[_\\-\\s.]`, 'i');
     for (const d of sceneDirs) for (const n of d.files) if (byNumber.test(n)) candidates.push(path.join(d.dir, n));
@@ -34809,7 +34828,7 @@ async function viralClipsFramedOnPeople(info: ViralRecipeInfo, windows: RenderTi
     let file = '';
     const named = name ? sceneDirs.find((d) => d.files.includes(name)) : null;
     if (named) file = path.join(named.dir, name);
-    else {
+    else if (!clipFilesAreNotNumbered(info.rootFolder)) {
       const byNumber = new RegExp(`^(?:(?:clip|broll|b[\\-_]?roll|video)[_\\-\\s.]*)?0*${num}[_\\-\\s.]`, 'i');
       const found = sceneDirs
         .flatMap((d) => d.files.filter((n) => byNumber.test(n) && !/9x16|vertical/i.test(n)).map((n) => path.join(d.dir, n)))
