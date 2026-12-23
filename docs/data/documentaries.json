@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T01:02:40.957Z",
+    "updatedAt": "2026-12-23T01:08:10.362Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -8191,12 +8191,15 @@
         "videoPrompt": "Clip 200: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, ground-level, parallax past a foreground object gliding past an iron-hooped sugar barrel toward brass scales and arched colonial stone storehouses bathed in late golden light. Rigid wharf masonry, stationary barrels and scales, steady golden sunlight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of calm lapping harbor water, subtle dry barrel creak, warm sea breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_200_generate_a_video_in_16_9",
         "narrationSegment": "economy sustaining Spanish Town. Drawing on Eric Williams's 1970 estimates, scholar",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "200_Clip_Flow_1080p_empty_colonial_Jamaican_stone_4K.mp4",
+        "videoSavedAt": 1797987852880,
+        "videoDiscardOverriddenAt": 1797987852880
       },
       {
         "id": "clip-201-1797829971200-201",
@@ -8208,12 +8211,15 @@
         "videoPrompt": "Clip 201: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, aerial bird's-eye view, crane up above an empty stone dockyard quay, stacked sugar hogsheads, and anchored colonial merchant ships in calm dawn light. Rigid quay geometry, stationary barrels, steady light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of lapping tide, creaking hulls, soft dawn breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_201_generate_a_video_in_16_9",
         "narrationSegment": "Alessandro Marinaro notes British Jamaica (1700 to 1786) and Barbados (1708 to 1735 and 1747",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "201_Clip_Flow_1080p_early_18th_century_colonial_4K.mp4",
+        "videoSavedAt": 1797987935681,
+        "videoDiscardOverriddenAt": 1797987935681
       },
       {
         "id": "clip-202-1797829971201-202",
@@ -8225,12 +8231,15 @@
         "videoPrompt": "Clip 202: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, overhead top-down, slow pan across an open colonial shipping ledger, brass inkwell, and dividers on dark mahogany in steady candlelight. Rigid tabletop lines, stationary props, steady flame, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint candle hiss, quiet wood tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_202_generate_a_video_in_16_9",
         "narrationSegment": "to 1766) imported roughly 760,000 enslaved Africans combined, while French Saint-Domingue",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "202_Clip_Flow_1080p_thick_open_colonial_shipping_4K.mp4",
+        "videoSavedAt": 1797988013158,
+        "videoDiscardOverriddenAt": 1797988013158
       },
       {
         "id": "clip-203-1797829971201-203",
@@ -8242,12 +8251,15 @@
         "videoPrompt": "Clip 203: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a medium shot, over-the-shoulder, slow dolly-in past a 36-year-old captain in worn short wool coat and dark headscarf eyeing a distant merchant ship from a sunlit 12-ton sloop rail, then a hard cut to a second shot, a wide establishing shot, low angle, lateral tracking shot inside a dim stone sugar warehouse lined with stacked oak hogshead barrels. Rigid geometry, fixed count of 1 man in shot 1, steady light, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of snapping canvas, wake wash, hollow warehouse tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_203_generate_a_video_in_16_9",
         "narrationSegment": "absorbed around 800,000 between 1680 and 1776. Pirates stood uneasily inside that engine:",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "203_Clip_Flow_1080p_36_year_old_captain_4K.mp4",
+        "videoSavedAt": 1797988090362,
+        "videoDiscardOverriddenAt": 1797988090362
       },
       {
         "id": "clip-204-1797829971201-204",
@@ -11908,7 +11920,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797984121114
+    "rev": 1797984121118
   },
   {
     "id": "doc-1797985379547-d3ad",
