@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T22:12:48.617Z",
+    "updatedAt": "2026-12-23T22:17:00.153Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -11955,8 +11955,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "296_Clip_Flow_1080p_antique_varnished_wooden_desk_4K.mp4",
-        "videoSavedAt": 1798063893585,
-        "videoDiscardOverriddenAt": 1798063893585
+        "videoSavedAt": 1798064220153,
+        "videoDiscardOverriddenAt": 1798064220153,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-297-1797829971212-297",
@@ -13762,12 +13765,15 @@
         "videoPrompt": "Clip 357: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, high angle, lateral tracking shot moving quietly past 6 subdued prisoners including a 24-year-old female detainee in faded linen shift seated silently along a damp stone wall with zero bandaged limb. Rigid stonework geometry, fixed count of 6 people, steady dim daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint distant drip, shifting dry straw, muted tropical air. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_357_generate_a_video_in_16_9",
         "narrationSegment": "overcrowded gaol, undercutting casual claims that both pleas were obviously fabricated.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "357_Clip_Flow_1080p_inside_early_18th_century_4K.mp4",
+        "videoSavedAt": 1798064045652,
+        "videoDiscardOverriddenAt": 1798064045652
       },
       {
         "id": "clip-358-1797829971218-358",
@@ -14696,7 +14702,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798053934032
+    "rev": 1798053934034
   },
   {
     "id": "doc-1798053715725-3e1a",
