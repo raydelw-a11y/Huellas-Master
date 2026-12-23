@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T18:41:04.078Z",
+    "updatedAt": "2026-12-23T18:45:46.263Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -13145,12 +13145,15 @@
         "videoPrompt": "Clip 342: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a cowboy shot, low angle, crane up gently facing a closed paneled oak anteroom door with warm light beneath the sill, then a hard cut to a second shot, a close-up, overhead top-down, slow tilt over an open leather prayer book and brass seal on dark oak. Rigid geometry, steady light, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of muted room stillness, faint breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_342_generate_a_video_in_16_9",
         "narrationSegment": "privately. Once in a while, benefit of belly stretched like men's benefit of clergy, even",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "342_Clip_Flow_1080p_down_dim_empty_hall_4K.mp4",
+        "videoSavedAt": 1798051358533,
+        "videoDiscardOverriddenAt": 1798051358533
       },
       {
         "id": "clip-343-1797829971216-343",
@@ -13162,12 +13165,15 @@
         "videoPrompt": "Clip 343: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, backlit silhouette, handheld immersive watching an elderly 68-year-old woman in wool cloak and linen bonnet sit calmly with clasped hands in grey window haze. Rigid stonework, fixed count of 1 woman, steady slate light, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of hushed hall tone, faint wool shift. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_343_generate_a_video_in_16_9",
         "narrationSegment": "sparing an elderly, post-menopausal defendant named Anne Bodenham in a case cited by Frances",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "343_Clip_Flow_1080p_dim_17th_century_English_4K.mp4",
+        "videoSavedAt": 1798051450802,
+        "videoDiscardOverriddenAt": 1798051450802
       },
       {
         "id": "clip-344-1797829971217-344",
@@ -13179,12 +13185,15 @@
         "videoPrompt": "Clip 344: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up, high angle, slow orbit curving tightly past brass spectacles onto blurred printed lines ending above empty cream rag paper. Rigid desk perspective, stationary pamphlet, steady daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet archive stillness, faint air draft. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_344_generate_a_video_in_16_9",
         "narrationSegment": "Dolan. Carefully note that Baldwin's 1721 pamphlet names no matrons and records no inspection",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "344_Clip_Flow_1080p_sunlit_oak_displaying_one_4K.mp4",
+        "videoSavedAt": 1798051546263,
+        "videoDiscardOverriddenAt": 1798051546263
       },
       {
         "id": "clip-345-1797829971217-345",
@@ -14140,7 +14149,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033135017
+    "rev": 1798033135020
   },
   {
     "id": "doc-1797190220439-beac",
