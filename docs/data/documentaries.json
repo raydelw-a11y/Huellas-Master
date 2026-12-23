@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T17:51:03.486Z",
+    "updatedAt": "2026-12-23T17:55:30.887Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -12415,12 +12415,15 @@
         "videoPrompt": "Clip 329: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, eye-level, slow pan sweeping steadily across a 52-year-old wigged commissioner lowering his hand calmly beside a resting wooden gavel in full natural color. Rigid bench lines, fixed count of 1 man, steady light, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet wooden gavel tap, deep room tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_329_generate_a_video_in_16_9",
         "narrationSegment": "that Execution of the Sentence might be stayed.\" Skeptics often dismiss that plea as a cynical",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "329_Clip_Flow_1080p_behind_bench_1720_Georgian_4K.mp4",
+        "videoSavedAt": 1798048353918,
+        "videoDiscardOverriddenAt": 1798048353918
       },
       {
         "id": "clip-330-1797829971215-330",
@@ -12432,12 +12435,15 @@
         "videoPrompt": "Clip 330: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, shot through a window, lateral tracking shot moving past stone cloister arches leading to closed dark-oak library doors in muted London daylight. Rigid masonry, steady overcast light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint damp breeze, quiet stone echo. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_330_generate_a_video_in_16_9",
         "narrationSegment": "stall, yet English legal history shows a far more common gamble. Earliest codified in Thomas",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "330_Clip_Flow_1080p_quiet_overcast_London_stone_4K.mp4",
+        "videoSavedAt": 1798048438446,
+        "videoDiscardOverriddenAt": 1798048438446
       },
       {
         "id": "clip-331-1797829971215-331",
@@ -12474,12 +12480,15 @@
         "videoPrompt": "Clip 332: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up, overhead top-down, crane down gently toward a rolled parchment scroll, folded linen swaddling cloth, and brass balance scale on oak. Rigid tabletop, stationary props, steady daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft room stillness, faint breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_332_generate_a_video_in_16_9",
         "narrationSegment": "unborn children from execution alongside condemned mothers. Peer-reviewed data shows roughly",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "332_Clip_Flow_1080p_sunlit_worn_oak_displaying_4K.mp4",
+        "videoSavedAt": 1798048530887,
+        "videoDiscardOverriddenAt": 1798048530887
       },
       {
         "id": "clip-333-1797829971215-333",
@@ -13639,7 +13648,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134996
+    "rev": 1798033134999
   },
   {
     "id": "doc-1797190220439-beac",
