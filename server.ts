@@ -18432,6 +18432,9 @@ function isEligibleBrollImageEntry(entryName: string): boolean {
   if (!/\.(png|jpg|jpeg|webp)$/i.test(entryName)) return false;
   if (isTransientStagingEntry(entryName) || entryName.startsWith('@')) return false;
   if (/^(?:Ref_|Inicial[_\-\s.]|Initial[_\-\s.])|_Imagen_Inicial_|_Broll_Source|miniatura|thumbnail/i.test(entryName)) return false;
+  // CINEMA_DIRECTION_V2 (12/23/2026): the two still plates of a «portal» scene are not B-Roll pictures, whether the
+  // production saved them («12_PlacaA_Flow_…») or they were downloaded from Flow by hand («PlacaA_12_create_…»).
+  if (/^Placa[AB][_\-\s.]|^0*\d+_Placa[AB]_/i.test(entryName)) return false;
   return true;
 }
 

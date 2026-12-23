@@ -585,6 +585,44 @@ export class FlowCdpDriver {
     return r?.result?.value as T;
   }
 
+  /**
+   * Runs a sweep of «All media» so that it also works with the Flow tab in the background.
+   *
+   * 12/23/2026: runs of «No se encontró el clip en All media» for clips that were there. Another tab of that window
+   * was in front, so Flow's tab was hidden (`visibilityState`), got no animation frames, and its virtualised list did
+   * not repaint when the sweep moved the scroll: the tiles further down never came. Asking Chrome for a screenshot
+   * forces a frame; a 10×10 px one every ~120 ms while the sweep runs (the screenshot was tried by hand on the live
+   * tab that day and the list repainted; this loop has not met a real hidden tab yet).
+   * With the tab visible nothing is added: the sweep runs exactly as before.
+   */
+  private async withFramePump<T>(work: () => Promise<T>): Promise<T> {
+    let hidden = false;
+    try {
+      hidden = Boolean(await this.evalJson<boolean>(`(() => document.visibilityState !== 'visible')()`, 5000));
+    } catch {}
+    if (!hidden) return work();
+    let done = false;
+    const pump = (async () => {
+      while (!done) {
+        try {
+          await this.cdp.send(
+            'Page.captureScreenshot',
+            { format: 'jpeg', quality: 20, clip: { x: 0, y: 0, width: 10, height: 10, scale: 1 } },
+            this.sessionId,
+            4000
+          );
+        } catch {}
+        await this.sleep(120);
+      }
+    })();
+    try {
+      return await work();
+    } finally {
+      done = true;
+      await pump.catch(() => {});
+    }
+  }
+
   /** Dispatches a real trusted pointer click via CDP Input.dispatchMouseEvent at (x, y). */
   async nativeClickPoint(x: number, y: number): Promise<void> {
     await this.cdp.send(
@@ -972,8 +1010,8 @@ export class FlowCdpDriver {
     await this.collapseChatCard();
     const maxScrollPx = Number.isFinite(Number(opts.maxScrollPx)) && Number(opts.maxScrollPx) > 0 ? Math.round(Number(opts.maxScrollPx)) : 0;
 
-    const res = await this.evalJson<{ found: string[]; activePercentCount: number }>(`(async () => {
-      const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
+    const res = await this.withFramePump(() => this.evalJson<{ found: string[]; activePercentCount: number }>(`(async () => {
+      const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
       const targetMap = new Map();
       for (const orig of ${JSON.stringify(cleanExpected)}) targetMap.set(normName(orig), orig);
       const found = new Set();
@@ -1016,7 +1054,7 @@ export class FlowCdpDriver {
         scroller.scrollTop = 0;
       }
       return { found: Array.from(found), activePercentCount: maxPct };
-    })()`, 120000);
+    })()`, 120000));
 
     return {
       found: new Set(res?.found || []),
@@ -1143,8 +1181,8 @@ export class FlowCdpDriver {
     await this.openAllMedia(projectUrl);
     await this.collapseChatCard();
     // Scroll All media from top to bottom looking for button[aria-label="<exactName>"] (normalizing zero-padding 01 vs 1)
-    const imgSrc = await this.evalJson<string>(`(async () => {
-      const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
+    const imgSrc = await this.withFramePump(() => this.evalJson<string>(`(async () => {
+      const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
       const target = normName(${JSON.stringify(exactName)});
       const findImgForName = () => {
         const labelBtn = Array.from(document.querySelectorAll('button')).find(
@@ -1176,7 +1214,7 @@ export class FlowCdpDriver {
         }
       }
       return '';
-    })()`, 120000);
+    })()`, 120000));
 
     if (!imgSrc) return '';
 
@@ -1339,8 +1377,8 @@ export class FlowCdpDriver {
     // Find the video tile by button[aria-label="<exactClipName>"] and scroll it into the TOP unobstructed zone
     // (safely below Flow's ~80px sticky top toolbar and well above the bottom chat card).
     const locateAndScrollTile = async () =>
-      this.evalJson<{ ok: boolean; tilePoint?: { x: number; y: number }; error?: string }>(`(async () => {
-        const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
+      this.withFramePump(() => this.evalJson<{ ok: boolean; tilePoint?: { x: number; y: number }; error?: string }>(`(async () => {
+        const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
         const target = normName(${JSON.stringify(exactClipName)});
         const findTile = () => {
           const labelBtn = Array.from(document.querySelectorAll('button')).find(
@@ -1356,7 +1394,7 @@ export class FlowCdpDriver {
           }
           return labelBtn;
         };
-        const scroller = Array.from(document.querySelectorAll('div, main')).find(
+        let scroller = Array.from(document.querySelectorAll('div, main')).find(
           el => el.scrollHeight > el.clientHeight + 100 && el.clientHeight > 300
         );
         if (scroller) scroller.scrollTop = 0;
@@ -1371,13 +1409,42 @@ export class FlowCdpDriver {
             if (el) break;
           }
         }
-        if (!el) return { ok: false, error: 'No se encontró el clip en All media: ' + target };
+        if (!el) {
+          // Last try, only when the sweep above found nothing: the list is the scrollable box around a tile that is
+          // on screen, which may not be the first big box of the page.
+          const big = (n) => n && n.scrollHeight > n.clientHeight + 100 && n.clientHeight > 300;
+          const anyTile = Array.from(document.querySelectorAll('button')).find(
+            b => /^(@|Inicial_|Broll_|Clip_|Placa[AB]_)/i.test(String(b.getAttribute('aria-label') || b.innerText || '').trim())
+          );
+          let alt = anyTile ? anyTile.parentElement : null;
+          while (alt && !big(alt)) alt = alt.parentElement;
+          if (alt && alt !== scroller) {
+            alt.scrollTop = 0;
+            await new Promise(r => setTimeout(r, 180));
+            el = findTile();
+            const step = Math.max(500, alt.clientHeight - 80);
+            for (let y = step; !el && y <= alt.scrollHeight + step; y += step) {
+              alt.scrollTop = y;
+              await new Promise(r => setTimeout(r, 105));
+              el = findTile();
+            }
+            if (el) scroller = alt;
+          }
+        }
+        if (!el) {
+          const hiddenTab = document.visibilityState !== 'visible';
+          return {
+            ok: false,
+            error: 'No se encontró el clip en All media: ' + target +
+              (hiddenTab ? ' (causa probable: Flow está en segundo plano, con otra pestaña de esa ventana delante, y su lista no se redibuja)' : ''),
+          };
+        }
         el.scrollIntoView({ block: 'start', inline: 'center' });
         if (scroller) scroller.scrollTop = Math.max(0, scroller.scrollTop - 110);
         await new Promise(r => setTimeout(r, 280));
         const r = el.getBoundingClientRect();
         return { ok: true, tilePoint: { x: r.left + r.width / 2, y: Math.max(115, r.top + Math.min(r.height * 0.35, 140)) } };
-      })()`, 120000);
+      })()`, 120000));
 
     const located0 = await locateAndScrollTile();
     if (!located0?.ok || !located0.tilePoint) {
@@ -1386,7 +1453,7 @@ export class FlowCdpDriver {
 
     const queryMoreButton = () =>
       this.evalJson<{ x: number; y: number; hitOk: boolean } | null>(`(() => {
-        const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
+        const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
         const target = normName(${JSON.stringify(exactClipName)});
         const labelBtn = Array.from(document.querySelectorAll('button')).find(
           b => normName(b.getAttribute('aria-label')) === target || normName(b.innerText) === target
@@ -1508,7 +1575,7 @@ export class FlowCdpDriver {
         await this.nativeClickPoint(morePt.x, morePt.y);
       } else {
         await this.evalJson(`(() => {
-          const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
+          const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
           const target = normName(${JSON.stringify(exactClipName)});
           const labelBtn = Array.from(document.querySelectorAll('button')).find(
             b => normName(b.getAttribute('aria-label')) === target || normName(b.innerText) === target
@@ -1651,19 +1718,59 @@ export function flowVideoClipName(clipNumber: number, aspect: '16:9' | '9:16'): 
   return `Clip_${clipNumber}_generate_a_video_in_${suffix}`;
 }
 
+/** A V2 «portal» scene has two still plates in Flow (A: this side, B: beyond) and no video. */
+export function flowPortalPlateName(clipNumber: number, aspect: '16:9' | '9:16', plate: 'A' | 'B'): string {
+  const suffix = aspect === '9:16' ? '9_16' : '16_9';
+  return `Placa${plate}_${clipNumber}_create_an_image_in_${suffix}`;
+}
+
+/** The order for the plates of some portal scenes: pictures only, one per plate, each under its exact name. */
+export function buildFlowPortalPlatesBatchPrompt(
+  plates: Array<{ clipNumber: number; plate: 'A' | 'B'; prompt: string }>,
+  aspect: '16:9' | '9:16'
+): string {
+  const names = plates.map((p) => flowPortalPlateName(p.clipNumber, aspect, p.plate));
+  const header = [
+    'Act as a historian and documentary director of photography.',
+    `Use Nano Banana 3 (${aspect === '9:16' ? '9:16 vertical' : '16:9 horizontal'}, 1 image per prompt, 0 credits) to generate ALL ${plates.length} of these still plates.`,
+    'They are pairs: plate A is the near side of a glass, mirror, eye, water surface or opening, centred in the frame, and plate B is the scene just beyond it, with the same focal perspective and coherent lighting.',
+    'Reuse the exact @Reference sheets already in this project whenever a prompt cites an @Tag.',
+    `Mandatory: rename every generated image strictly to its exact name (${names.join(', ')}).`,
+    'Do NOT generate any video clips in this turn — ONLY generate the images.',
+  ].join('\n');
+  const body = plates
+    .map((p) => {
+      const name = flowPortalPlateName(p.clipNumber, aspect, p.plate);
+      const cleanPrompt = String(p.prompt || '')
+        .replace(/fix\s+the\s+name\s+to\s+[^\n]+$/i, '')
+        .trim();
+      return `Image ${p.clipNumber}${p.plate} [Image Name: ${name}]: ${cleanPrompt} [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] fix the name to ${name}`;
+    })
+    .join('\n\n');
+  return `${header}\n\n${body}`;
+}
+
 export function buildFlowRefsBatchPrompt(
-  refs: Array<{ tag: string; prompt: string }>,
+  refs: Array<{ tag: string; prompt: string; category?: string }>,
   aspect: '16:9' | '9:16'
 ): string {
   const tags = refs.map((r) => r.tag).join(', ');
+  // CINEMA_DIRECTION_V2: a «hero environment» (@Hero_…) is ONE master frame, not a 6-view sheet. A batch without any
+  // (every documentary before V2) gets the same order as always.
+  const isSingleFrame = (r: { category?: string }) => String(r.category || '') === 'entorno_hero';
+  const anySingleFrame = refs.some(isSingleFrame);
   const header = [
     'Act as a historian and documentary director of photography.',
     `Use Nano Banana 3 (${aspect === '9:16' ? '9:16 vertical' : '16:9 horizontal'}, 1 image per prompt, 0 credits) to generate ALL ${refs.length} of these reference model images.`,
-    `Every image MUST contain all 6 views inside a single ${aspect} image (6-view reference sheet in a 3x2 grid with 100% visual continuity).`,
+    anySingleFrame
+      ? `Every image MUST contain all 6 views inside a single ${aspect} image (6-view reference sheet in a 3x2 grid with 100% visual continuity), EXCEPT the ones marked [SINGLE FRAME — NOT A GRID]: each of those is ONE single uncropped ${aspect} master frame of a place or vessel, never a grid and never several views.`
+      : `Every image MUST contain all 6 views inside a single ${aspect} image (6-view reference sheet in a 3x2 grid with 100% visual continuity).`,
     `Mandatory: rename every generated image strictly to the exact @identifier with underscores specified in each prompt (${tags}).`,
     `Generate ALL ${refs.length} images in this turn without skipping any.`,
   ].join('\n');
-  const body = refs.map((r) => `Image ${r.tag} [Image Name: ${r.tag}]: ${r.prompt}`).join('\n\n');
+  const body = refs
+    .map((r) => `Image ${r.tag} [Image Name: ${r.tag}]${isSingleFrame(r) ? ' [SINGLE FRAME — NOT A GRID]' : ''}: ${r.prompt}`)
+    .join('\n\n');
   return `${header}\n\n${body}`;
 }
 

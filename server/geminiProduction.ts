@@ -22,7 +22,10 @@ import {
   buildFlowInitialImagesBatchPrompt,
   buildFlowVideosBatchPrompt,
   buildFlowDeleteAndRedoPrompt,
+  flowPortalPlateName,
+  buildFlowPortalPlatesBatchPrompt,
 } from './flowCdpDriver';
+import { isPortalClip, portalPlatesOf, portalPlateFileOf, portalTypeOf, renderPortalClip } from './portalClip';
 import { resolveClipFlowVideoEngine } from '../src/utils/smartParsers';
 
 export type GeminiProdEngine = 'FLOW' | 'FLOW_AUTO' | 'GEMINI' | 'VIDS';
@@ -599,7 +602,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     const stamp = new Date().toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', timeZone: 'America/New_York' });
     // 150 lines: the checks of the pictures add about three per clip (12/18/2026)
     job.log = [...job.log, `${stamp} ${step}`].slice(-150);
-    console.log(`[GeminiProd] ${job.docId}: ${step}`);
+    // the server log carries the hour too (12/23/2026): a run of failures could not be placed in time without it
+    const clock = new Date().toLocaleTimeString('en-GB', { hour12: false, timeZone: 'America/New_York' });
+    console.log(`[GeminiProd] ${clock} ${job.docId}: ${step}`);
     saveJob(job);
   };
 
@@ -805,7 +810,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     return `Attached image 1 is the exact opening frame of this video: start from it with the same composition, people, costumes, objects and lighting.${refsLine} ${body}${exactCountLine(body)} ${VIDEO_STABILITY_RULES}`;
   };
   const referencePromptFor = (ref: any, prompt: string) =>
-    String(ref?.category || '') === 'persona'
+    String(ref?.category || '') === 'objeto'
+      ? `${prompt.replace(/@/g, '')} Reference image of this one object alone on a plain smooth neutral grey studio background, the whole object in frame: no people, no hands, no furniture, even soft light, landscape 16:9, photorealistic, no text.`
+      : String(ref?.category || '') === 'entorno_hero'
+      ? `${prompt.replace(/@/g, '')} Reference image of this place or vessel: one single wide establishing frame (not a grid, not several views), no people, even daylight, landscape 16:9, photorealistic, no text.`
+      : String(ref?.category || '') === 'persona'
       ? `${prompt.replace(/@/g, '')} Portrait reference of this one person alone, standing, full figure, on a plain smooth neutral grey studio background: no furniture, no chairs, no windows, no vehicles, no props and no other people. Even light, landscape 16:9, photorealistic, no text.`
       : `${prompt.replace(/@/g, '')} Reference image of this place: a clear wide establishing view, no people, even daylight, landscape 16:9, photorealistic, no text.`;
   const reviewPromptFor = (clip: any, frameTimes: number[]) =>
@@ -1065,7 +1074,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   try {
                     say(job, `🔎 Gemini revisa @Referencia ${r.tag} (intento ${round + 1}/${MAX_IMAGE_CHECKS})…`);
                     const prompt = imageReviewPrompt({
-                      what: 'una hoja de referencia histórica de 6 vistas (cuadrícula 3×2, 16:9) para un documental',
+                      what:
+                        r.category === 'entorno_hero'
+                          ? 'una placa maestra de un solo fotograma (sin cuadrícula ni varias vistas) de un entorno o una nave, referencia para un documental histórico'
+                          : 'una hoja de referencia histórica de 6 vistas (cuadrícula 3×2, 16:9) para un documental',
                       imagePrompt: r.prompt,
                       videoPrompt: '',
                       refNames: [],
@@ -1127,7 +1139,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         // Por cada lote de 10: (1) 10 imágenes iniciales en Nano Banana 3 -> (2) revisión Gemini + delete/redo hasta ✅
         // -> (3) videos separados (Lower Priority sin personas / Omni 1.2 Flash con personas) -> (4) descarga 1080p + revisión Gemini + delete/redo -> siguiente lote
         job.phase = 'clips';
-        const eligible: any[] = (Array.isArray(doc.clips) ? doc.clips : [])
+        const eligibleAll: any[] = (Array.isArray(doc.clips) ? doc.clips : [])
           .filter((c: any) => Number(c?.clipNumber) > 0)
           .sort((a: any, b: any) => Number(a.clipNumber) - Number(b.clipNumber))
           .filter((c: any) => {
@@ -1137,6 +1149,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             if (c.brollOrigin === 'archive' && c.archiveStatus === 'found') return false;
             return cleanFlowPrompt(c.imagePrompt).length > 20;
           });
+        // CINEMA_DIRECTION_V2 (12/23/2026): a «portal» scene is two still plates and never a Flow video. It stays out
+        // of the batches and has its own step below. A documentary without portals: the same list as before.
+        const portalClips: any[] = eligibleAll.filter((c: any) => isPortalClip(c));
+        const eligible: any[] = eligibleAll.filter((c: any) => !isPortalClip(c));
 
         const stateOf = (clip: any): ClipJobState => {
           const n = Number(clip.clipNumber);
@@ -1164,6 +1180,273 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         };
 
         const pendingClips = eligible.filter((c) => !clipIsFinished(c, stateOf(c)));
+        // ---- CINEMA_DIRECTION_V2: «portal» scenes (12/23/2026) ----
+        // Each one is two still plates in Flow (Nano Banana 3, 0 cr) and NO video: Veo and Omni deform glass,
+        // reflections and faces on that move. Both plates are saved in 05_Clips_Video and the scene's clip is put
+        // together from them on this Mac (server/portalClip.ts). A video already there for the scene (this montage, or
+        // a real render saved by hand) means the scene is finished.
+        const pendingPortals = portalClips.filter((c) => {
+          const st = stateOf(c);
+          const v = clipVideoOf(listDir(clipsDir), Number(c.clipNumber));
+          if (!v || isPendingReplace(st.replaceVideo, clipsDir, v)) return true;
+          st.image = 'done';
+          st.video = 'done';
+          st.videoFile = v;
+          return false;
+        });
+        type PortalPlate = { clip: any; n: number; plate: 'A' | 'B'; name: string; prompt: string };
+        for (const group of chunkFlowBatch(pendingPortals, 5)) {
+          if (stopNow()) return;
+          const groupLabel = group.map((c) => Number(c.clipNumber)).join(', ');
+          const plates: PortalPlate[] = [];
+          for (const c of group) {
+            const n = Number(c.clipNumber);
+            const st = stateOf(c);
+            const prompts = portalPlatesOf(c);
+            if (prompts.a.length <= 20 || prompts.b.length <= 20) {
+              st.image = 'error';
+              st.note = `Escena portal sin sus dos placas: falta el prompt de la Placa ${prompts.a.length <= 20 ? 'A' : 'B'}.`;
+              say(job, `⚠️ Clip ${n} (portal): ${st.note}`);
+              continue;
+            }
+            const files = listDir(clipsDir);
+            for (const plate of ['A', 'B'] as const) {
+              if (portalPlateFileOf(files, n, plate)) continue;
+              plates.push({ clip: c, n, plate, name: flowPortalPlateName(n, flowAspect, plate), prompt: plate === 'A' ? prompts.a : prompts.b });
+            }
+          }
+          if (plates.length) {
+            const plateNames = plates.map((p) => p.name);
+            const existingPlates = await driver.findExistingMediaNames(plateNames, { projectUrl: job.flowProjectUrl });
+            const missingPlates = plates.filter((p) => !existingPlates.found.has(p.name));
+            if (missingPlates.length) {
+              for (const c of Array.from(new Set(missingPlates.map((p) => p.clip)))) {
+                const st = stateOf(c);
+                st.image = 'working';
+                st.imageAttempts += 1;
+              }
+              job.current = { kind: 'image', clip: missingPlates[0].n, since: Date.now() };
+              say(job, `🌀 Escenas portal (clips ${groupLabel}): enviando ${missingPlates.length} placa(s) a Flow (Nano Banana 3 · 0 cr, sin video)…`);
+              const plateRes = await driver.sendPromptAndWait(
+                buildFlowPortalPlatesBatchPrompt(
+                  missingPlates.map((p) => ({ clipNumber: p.n, plate: p.plate, prompt: p.prompt })),
+                  flowAspect
+                ),
+                { timeoutMs: 7 * 60 * 1000, shouldStop: stopNow }
+              );
+              if (plateRes.blocked) {
+                halted = true;
+                job.phase = 'error';
+                job.lastError = plateRes.blockedReason || 'Google Flow pidió verificación en Chrome.';
+                say(job, `⚠️ ${job.lastError}`);
+                return;
+              }
+              if (!plateRes.ok) {
+                for (const c of Array.from(new Set(missingPlates.map((p) => p.clip)))) {
+                  const st = stateOf(c);
+                  st.image = 'error';
+                  st.note = plateRes.error || 'Flow no generó las placas del portal.';
+                }
+                say(job, `⚠️ Escenas portal (clips ${groupLabel}): ${plateRes.error || 'Flow no generó las placas.'}`);
+                saveJob(job);
+                continue;
+              }
+              if (plateRes.projectUrl) job.flowProjectUrl = plateRes.projectUrl;
+              if (plateRes.chatUrl) job.flowChatUrl = plateRes.chatUrl;
+              await driver.waitForMediaItemsReady(plateNames, {
+                projectUrl: job.flowProjectUrl,
+                timeoutMs: 6 * 60 * 1000,
+                shouldStop: stopNow,
+              });
+            } else {
+              say(job, `♻️ Escenas portal (clips ${groupLabel}): sus placas ya existen en Flow; pasando a revisarlas y guardarlas.`);
+            }
+
+            // Each plate is looked at by Gemini (when the review is on) and a ❌ is deleted and made again, as the
+            // initial images; then both are saved in the documentary's folder.
+            const plateData = new Map<string, string>();
+            const plateNotes = new Map<number, string>();
+            // the last check of each plate; the clip shows the worse of its plates' last checks
+            const lastPlateCheck = new Map<string, ImageCheck>();
+            const worstCheckOf = (n: number): ImageCheck | undefined => {
+              const rank: Record<string, number> = { bad: 2, warn: 1, ok: 0 };
+              let worst: ImageCheck | undefined;
+              for (const q of plates) {
+                if (q.n !== n) continue;
+                const ck = lastPlateCheck.get(q.name);
+                if (ck && (!worst || (rank[ck.verdict] ?? 0) > (rank[worst.verdict] ?? 0))) worst = ck;
+              }
+              return worst;
+            };
+            let toCheck = plates;
+            for (let round = 0; round < MAX_IMAGE_CHECKS && toCheck.length > 0; round++) {
+              if (stopNow()) return;
+              const redoPlates: Array<{ plate: PortalPlate; reason: string }> = [];
+              for (const p of toCheck) {
+                if (stopNow()) return;
+                const dataUrl = await driver.fetchMediaImageDataUrl(p.name, job.flowProjectUrl);
+                if (!dataUrl) continue;
+                plateData.set(p.name, dataUrl);
+                if (!imageCheckOn || imageChecksOff()) continue;
+                const tmpPath = await writeTempImageFromDataUrl(dataUrl, `placa${p.plate}_${p.n}_r${round}`);
+                if (!tmpPath) continue;
+                try {
+                  job.current = { kind: 'review', clip: p.n, since: Date.now() };
+                  say(job, `🔎 Clip ${p.n} (portal): Gemini revisa la Placa ${p.plate} (${round + 1}/${MAX_IMAGE_CHECKS})…`);
+                  const t0 = Date.now();
+                  const rev = await orderWithPatience(
+                    'REVIEW',
+                    imageReviewPrompt({
+                      what:
+                        p.plate === 'A'
+                          ? 'la placa A de una escena «portal» de un documental histórico: una imagen fija del lado de acá de un cristal, espejo, ojo, superficie de agua o abertura, con esa superficie centrada en el encuadre'
+                          : 'la placa B de una escena «portal» de un documental histórico: una imagen fija de lo que hay justo al otro lado del cristal, espejo, ojo, agua o abertura',
+                      imagePrompt: p.prompt,
+                      videoPrompt: '',
+                      refNames: [],
+                    }),
+                    [tmpPath],
+                    IMAGE_REVIEW_TIMEOUT_MS
+                  );
+                  const ms = Date.now() - t0;
+                  if (stopNow()) return;
+                  if (rev.ok && rev.text) {
+                    const check: ImageCheck = { ...parseImageReview(rev.text), file: p.name, hash: fileHash(tmpPath), at: Date.now(), ms };
+                    const st = stateOf(p.clip);
+                    lastPlateCheck.set(p.name, check);
+                    st.imageCheck = worstCheckOf(p.n) || check;
+                    st.imageChecks = (st.imageChecks || 0) + 1;
+                    stats.checked += 1;
+                    stats.ms += ms;
+                    const icon = check.verdict === 'ok' ? '✅' : check.verdict === 'warn' ? '⚠️' : '❌';
+                    say(job, `${icon} Clip ${p.n} · Placa ${p.plate}: ${check.summary.slice(0, 200)} (${Math.round(ms / 1000)} s)`);
+                    if (check.verdict === 'bad') {
+                      stats.rejected += 1;
+                      if (round < MAX_IMAGE_CHECKS - 1) {
+                        redoPlates.push({ plate: p, reason: check.summary });
+                        plateData.delete(p.name);
+                      } else {
+                        check.gaveUp = true;
+                        stats.gaveUp += 1;
+                        plateNotes.set(p.n, `La Placa ${p.plate} sigue mal tras ${MAX_IMAGE_CHECKS} imágenes: mírala antes de usar el clip.`);
+                        say(job, `⚠️ Clip ${p.n}: la Placa ${p.plate} sigue mal tras ${MAX_IMAGE_CHECKS} imágenes; se continúa marcada para revisión.`);
+                      }
+                    }
+                  } else if (giveUpOnLimit(rev)) {
+                    return;
+                  }
+                } finally {
+                  fs.rmSync(tmpPath, { force: true });
+                }
+                saveJob(job);
+              }
+              if (redoPlates.length === 0) break;
+              stats.remade += redoPlates.length;
+              say(job, `🔁 Escenas portal: pidiendo a Flow borrar y rehacer ${redoPlates.length} placa(s) con ❌ (Nano Banana 3 · 0 cr)…`);
+              const redoPlatesRes = await driver.sendPromptAndWait(
+                buildFlowDeleteAndRedoPrompt(
+                  redoPlates.map((x) => ({
+                    oldName: x.plate.name,
+                    kind: 'image' as const,
+                    fixReason: x.reason,
+                    prompt: `${x.plate.prompt} [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP]`,
+                    modelLabel: 'Nano Banana 3',
+                  })),
+                  flowAspect
+                ),
+                { timeoutMs: 6 * 60 * 1000, shouldStop: stopNow }
+              );
+              if (redoPlatesRes.blocked) {
+                halted = true;
+                job.phase = 'error';
+                job.lastError = redoPlatesRes.blockedReason || 'Google Flow pidió verificación en Chrome.';
+                say(job, `⚠️ ${job.lastError}`);
+                return;
+              }
+              toCheck = redoPlates.map((x) => x.plate);
+            }
+            for (const p of plates) {
+              const dataUrl = plateData.get(p.name);
+              const st = stateOf(p.clip);
+              if (!dataUrl) {
+                st.image = 'error';
+                st.note = `Flow no entregó la Placa ${p.plate} (${p.name}).`;
+                continue;
+              }
+              try {
+                const slug = slugFor({ imagePrompt: p.prompt });
+                const saved = await saveChecked('05_Clips_Video', `${pad(p.n)}_Placa${p.plate}_Flow_${slug}`, dataUrl, 'image');
+                say(job, `🖼️ Clip ${p.n} (portal): Placa ${p.plate} guardada en 05_Clips_Video (${saved.fileName}).`);
+              } catch (e: any) {
+                st.image = 'error';
+                st.note = `No se pudo guardar la Placa ${p.plate}: ${String(e?.message || e).slice(0, 180)}`;
+              }
+            }
+            for (const [n, note] of Array.from(plateNotes)) {
+              const st = job.clips[String(n)];
+              if (st && st.image !== 'error') st.note = note;
+            }
+            saveJob(job);
+          }
+
+          // The scene's clip, from its two plates
+          for (const c of group) {
+            if (stopNow()) return;
+            const n = Number(c.clipNumber);
+            const st = stateOf(c);
+            const files = listDir(clipsDir);
+            const fileA = portalPlateFileOf(files, n, 'A');
+            const fileB = portalPlateFileOf(files, n, 'B');
+            if (!fileA || !fileB) {
+              if (st.image !== 'error') {
+                st.image = 'error';
+                st.note = `Falta la Placa ${!fileA ? 'A' : 'B'} en 05_Clips_Video.`;
+              }
+              say(job, `⚠️ Clip ${n} (portal): ${st.note}`);
+              saveJob(job);
+              continue;
+            }
+            const keptNote = st.image === 'error' ? '' : st.note || '';
+            st.image = 'done';
+            st.imageFile = fileA;
+            st.video = 'working';
+            st.videoAttempts += 1;
+            job.current = { kind: 'video', clip: n, since: Date.now() };
+            say(job, `🌀 Clip ${n} (portal${portalTypeOf(c) ? ` ${portalTypeOf(c)}` : ''}): montando el paso de la Placa A a la Placa B en esta Mac (sin video de Flow)…`);
+            const outName = `${pad(n)}_Portal_Local_${slugFor({ imagePrompt: portalPlatesOf(c).a })}.mp4`;
+            const made = await renderPortalClip(deps.ffmpegPath(), {
+              plateA: path.join(clipsDir, fileA),
+              plateB: path.join(clipsDir, fileB),
+              out: path.join(clipsDir, outName),
+              portalType: portalTypeOf(c),
+              durationSec: clipSeconds(c, fallbackSec),
+              aspect: flowAspect,
+            }, { shouldStop: stopNow });
+            if (made.stopped) {
+              // «Parar» during the montage: the scene stays to be made, without an error
+              st.video = 'pending';
+              saveJob(job);
+              return;
+            }
+            if (made.ok) {
+              st.video = 'done';
+              st.videoFile = outName;
+              st.note = keptNote;
+              try {
+                deps.linkClipVideo?.(job.docId, root, n, outName);
+              } catch (e) {
+                console.warn('[GeminiProd] No se pudo enlazar el clip del portal', n, e);
+              }
+              say(job, `✅ Clip ${n} (portal): montado en 05_Clips_Video (${outName}).`);
+            } else {
+              st.video = 'error';
+              st.note = `No se pudo montar el portal: ${made.error || 'ffmpeg no terminó'}`;
+              say(job, `⚠️ Clip ${n} (portal): ${st.note}`);
+            }
+            saveJob(job);
+          }
+        }
+
         const clipBatches = chunkFlowBatch(pendingClips, 10);
         // Tracks batches whose 10 Inicial_N images (0 cr) were already sent to Flow while the prior batch was upscaling
         const preGeneratedImgBatches = new Set<number>();
@@ -1848,7 +2131,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     // ---- Etapa 6: initial images, clips and their review ----
     job.phase = 'clips';
     const fallbackSec = String(doc.clipDurationMode || '') === '8_SEGUNDOS' ? 8 : 10;
-    const eligible: any[] = (Array.isArray(doc.clips) ? doc.clips : [])
+    const eligibleAll: any[] = (Array.isArray(doc.clips) ? doc.clips : [])
       .filter((c: any) => Number(c?.clipNumber) > 0)
       .sort((a: any, b: any) => Number(a.clipNumber) - Number(b.clipNumber))
       .filter((c: any) => {
@@ -1859,6 +2142,16 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         if (c.brollOrigin === 'archive' && c.archiveStatus === 'found') return false;
         return cleanFlowPrompt(c.imagePrompt).length > 20;
       });
+    // CINEMA_DIRECTION_V2 (12/23/2026): a «portal» scene is two still plates and never a video. This engine would
+    // animate plate A as if it were an initial image, so it leaves those scenes alone and says so.
+    const portalSkipped: any[] = eligibleAll.filter((c: any) => isPortalClip(c));
+    const eligible: any[] = eligibleAll.filter((c: any) => !isPortalClip(c));
+    if (portalSkipped.length) {
+      say(
+        job,
+        `🌀 ${portalSkipped.length} escena(s) portal (clips ${portalSkipped.map((c) => Number(c.clipNumber)).join(', ')}) no se producen con este motor: usa «Flow (automático)» o hazlas a mano (dos placas, sin video).`
+      );
+    }
     const stateOf = (clip: any): ClipJobState => {
       const n = Number(clip.clipNumber);
       const st: ClipJobState = job.clips[String(n)] || {
@@ -2486,8 +2779,12 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         return {
           n,
           broll: Boolean(c.isStaticBroll),
+          ...(isPortalClip(c) ? { portal: true } : {}),
           archive: c.brollOrigin === 'archive' && c.archiveStatus === 'found',
-          hasImage: Boolean(initialImageOf(clipFiles, n)),
+          // a portal scene has two plates instead of an initial image
+          hasImage: isPortalClip(c)
+            ? Boolean(portalPlateFileOf(clipFiles, n, 'A') && portalPlateFileOf(clipFiles, n, 'B'))
+            : Boolean(initialImageOf(clipFiles, n)),
           hasVideo: Boolean(clipVideoOf(clipFiles, n)),
           image: st?.image || '',
           video: st?.video || '',
@@ -2608,6 +2905,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       // every clip is checked before anything is moved
       for (const n of onlyClips) {
         const clip = docClips.find((c: any) => Number(c?.clipNumber) === n);
+        if (clip && isPortalClip(clip)) {
+          return res.status(409).json({ ok: false, error: `El clip ${n} es una escena portal (dos placas, sin video): todavía no se rehace con este botón.` });
+        }
         if (!clip || cleanFlowPrompt(clip.imagePrompt).length <= 20 || clip.isStaticBroll || (clip.brollOrigin === 'archive' && clip.archiveStatus === 'found')) {
           return res.status(409).json({ ok: false, error: `El clip ${n} no se puede rehacer en Gemini (sin prompt de imagen, B-Roll o imagen real de archivo).` });
         }
