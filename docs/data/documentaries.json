@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T19:06:22.530Z",
+    "updatedAt": "2026-12-23T19:09:14.556Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -13208,12 +13208,15 @@
         "videoPrompt": "Clip 345: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an insert shot of hands at work, eye-level, lateral tracking shot gliding past a brass inkpot as a clerk's hand lifts a wooden stamp off a freshly sealed respite writ on oak. Rigid desk lines, fixed count of 1 hand, steady daylight, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of subtle wax click, parchment rustle, room echo. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_345_generate_a_video_in_16_9",
         "narrationSegment": "itself, halting at the order respiting sentence. For women who survived childbirth, English",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "345_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4",
+        "videoSavedAt": 1798052954555,
+        "videoDiscardOverriddenAt": 1798052954555
       },
       {
         "id": "clip-346-1797829971217-346",
@@ -13233,9 +13236,12 @@
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom Out) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_out",
-        "videoSavedFileName": "346_Broll_Flow_structured_as_completely_still.jpg",
-        "videoSavedAt": 1798052782529,
-        "videoDiscardOverriddenAt": 1798052782529
+        "videoSavedFileName": "346_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1798052799154,
+        "videoDiscardOverriddenAt": 1798052799154,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-347-1797829971217-347",
@@ -14155,7 +14161,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033135023
+    "rev": 1798033135025
   },
   {
     "id": "doc-1797190220439-beac",
