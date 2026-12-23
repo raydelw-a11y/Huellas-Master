@@ -71,14 +71,25 @@ export function workingClipNumbers(files: string[]): Map<string, number> {
  *  - `appearance`: the file of every scene, in the video's order (a file used twice is there twice).
  *  - `known`: the numbers of a documentary imported before (file name → clip number). They are kept, and no new
  *    file ever takes a number that documentary used, even for a file that is no longer in the folder.
+ *  - `reserved`: every clip number that documentary has, also the ones of clips without a file name: new numbers
+ *    start after the highest of them too.
  * New files: first the ones the video uses, as they first appear; then the rest, by name.
  */
-export function finalClipNumbers(opts: { files: string[]; appearance: string[]; known?: Map<string, number> }): Map<string, number> {
+export function finalClipNumbers(opts: {
+  files: string[];
+  appearance: string[];
+  known?: Map<string, number>;
+  reserved?: Iterable<number>;
+}): Map<string, number> {
   const files = sortClipFilesByName([...new Set(opts.files)]);
   const inFolder = new Map(files.map((f) => [sameForm(f), f] as const));
   const out = new Map<string, number>();
   const taken = new Set<number>();
   let highestKnown = 0;
+  for (const raw of opts.reserved || []) {
+    const n = Number(raw);
+    if (Number.isInteger(n) && n >= 1) highestKnown = Math.max(highestKnown, n);
+  }
   for (const [name, raw] of opts.known || []) {
     const n = Number(raw);
     if (!Number.isInteger(n) || n < 1) continue;

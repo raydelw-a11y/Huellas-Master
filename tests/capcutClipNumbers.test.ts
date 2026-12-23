@@ -70,14 +70,23 @@ test('working numbers: 1…N by name, whatever order the disk lists the files in
 });
 
 test('working numbers do not depend on how the disk writes an accent', () => {
-  const composed = ['Canción_del_mar.mp4', 'Banda.mp4', 'Zona.mp4'];
+  // «ó» written as one letter sorts after «z»; written as «o» plus its accent, before it: without one form for
+  // both, these two files would swap numbers from one Mac (or one iCloud download) to the next
+  const composed = ['Canción_a.mp4', 'Canciz_a.mp4', 'Banda.mp4'].map((f) => f.normalize('NFC'));
   const decomposed = composed.map((f) => f.normalize('NFD'));
   assert.notEqual(composed[0], decomposed[0]);
-  assert.deepEqual(
-    sortClipFilesByName(composed).map((f) => f.normalize('NFC')),
-    sortClipFilesByName(decomposed).map((f) => f.normalize('NFC'))
-  );
-  assert.equal(workingClipNumbers(composed).get(composed[0]), workingClipNumbers(decomposed).get(decomposed[0]));
+  assert.deepEqual([...composed].sort().slice(1), ['Canciz_a.mp4', composed[0]]);
+  assert.deepEqual([...decomposed].sort().slice(1), [decomposed[0], 'Canciz_a.mp4']);
+  const mixed = [decomposed[0], composed[1], composed[2]];
+  for (const list of [composed, decomposed, mixed, [...mixed].reverse()]) {
+    assert.deepEqual(
+      sortClipFilesByName(list).map((f) => f.normalize('NFC')),
+      ['Banda.mp4', 'Canciz_a.mp4', composed[0]]
+    );
+    const n = workingClipNumbers(list);
+    assert.equal(n.get(list.find((f) => f.normalize('NFC') === composed[0])!), 3);
+    assert.equal(n.get('Canciz_a.mp4'), 2);
+  }
 });
 
 test('a new import: clip 1 is the first one the video shows; the unused files come last, by name', () => {
@@ -147,6 +156,18 @@ test('a known name matches the file even when the disk now writes its accent ano
   const n = finalClipNumbers({ files: [file, 'Otro.mp4'], appearance: ['Otro.mp4'], known: new Map([['Canción_del_mar.mp4'.normalize('NFC'), 7]]) });
   assert.equal(n.get(file), 7);
   assert.equal(n.get('Otro.mp4'), 8);
+});
+
+test('every number the old documentary has is left alone, also the ones of clips that name no file', () => {
+  const n = finalClipNumbers({
+    files: ['a.mp4', 'b.mp4', 'c.mp4'],
+    appearance: ['c.mp4', 'b.mp4'],
+    known: new Map([['a.mp4', 2]]),
+    reserved: [2, 40, 0, Number.NaN, 7.5],
+  });
+  assert.equal(n.get('a.mp4'), 2);
+  assert.equal(n.get('c.mp4'), 41);
+  assert.equal(n.get('b.mp4'), 42);
 });
 
 test('a scene of a file that is not in the folder is not given a number', () => {

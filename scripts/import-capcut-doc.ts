@@ -31,6 +31,7 @@
 import { execFileSync } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { clipNumberFromName, finalClipNumbers, readNamedClipNumbers, sortClipFilesByName, workingClipNumbers } from '../src/utils/capcutClipNumbers';
@@ -139,6 +140,14 @@ for (const f of clipFiles) {
     process.exit(1);
   }
   clipInfo.set(n, { file: f, dur: probe(path.join(clipsDir, f)).dur });
+}
+{
+  const unread = [...clipInfo.values()].filter((i) => !(i.dur > 0)).map((i) => i.file);
+  if (unread.length) {
+    console.log(
+      `Aviso: no se pudo leer la duración de ${unread.length} archivo(s) (¿sin bajar de iCloud o dañados?): ${unread.slice(0, 5).join(', ')}${unread.length > 5 ? '…' : ''}`
+    );
+  }
 }
 /** How a clip is named in the messages printed before it has its number in the documentary */
 const clipLabel = (n: number): string => (AUTO_NUMBER ? `«${clipInfo.get(n)?.file || n}»` : String(n));
@@ -261,9 +270,12 @@ if (cache && fs.existsSync(cache) && cacheIsOfTheseFiles()) {
   console.log('Comparando cada fotograma con los clips (unos minutos)…');
   matches = matchFrames();
   if (cache) {
-    fs.writeFileSync(cache, matches.map((m) => JSON.stringify(m)).join('\n') + '\n');
+    // (the old one goes first and the new one is written last: a run cut short in between leaves none, never a
+    // comparison of one way of numbering beside the note of the other)
+    fs.rmSync(cache, { force: true });
     if (AUTO_NUMBER) fs.writeFileSync(cacheFilesNote, JSON.stringify(clipFiles));
     else fs.rmSync(cacheFilesNote, { force: true });
+    fs.writeFileSync(cache, matches.map((m) => JSON.stringify(m)).join('\n') + '\n');
   }
 }
 
@@ -482,11 +494,29 @@ const sceneText = (sc: Scene) =>
 // 4. Record, sound, recipe
 // ---------------------------------------------------------------------------------------------------------
 const main = async () => {
+  // A real import keeps the original sound and the viral clips' file beside this program, and the documentary
+  // points to them: it runs from the folder the server runs from, never from a working copy (whose `.git` is a
+  // file, the test server.ts uses too), where they would sit in a folder the server never looks at.
+  if (!DRY) {
+    let mainCheckout = false;
+    try {
+      mainCheckout = fs.statSync(path.join(APP, '.git')).isDirectory();
+    } catch {}
+    if (!mainCheckout) {
+      throw new Error(`La importación real solo corre desde la carpeta principal de la app; esta es una copia de trabajo (${APP}). Para probar aquí, usa --dry-run.`);
+    }
+  }
   const docs: any[] = await (await fetch(`${SERVER}/api/documentaries`)).json().catch(() => []);
   const list: any[] = Array.isArray(docs) ? docs : Array.isArray((docs as any)?.documentaries) ? (docs as any).documentaries : [];
   const existing = list.find((d) => d && (d.downloadFolderPath === ROOT || d.downloadFolderName === FOLDER_NAME));
   if (existing && !existing.capcutImport) {
     console.error(`La carpeta ya es de un documental de la app (${existing.title}): no se importa encima.`);
+    process.exit(1);
+  }
+  if (existing?.capcutImport?.autoNumber && !AUTO_NUMBER) {
+    console.error(
+      `«${existing.title}» se importó con --auto-number: repite la importación con --auto-number (sin la opción, sus clips cambiarían de número y los archivos sin número en el nombre quedarían fuera).`
+    );
     process.exit(1);
   }
   const now = Date.now();
@@ -498,14 +528,19 @@ const main = async () => {
   // and only the files it did not know get a new one, after its highest.
   if (AUTO_NUMBER) {
     const known = new Map<string, number>();
+    const usedBefore: number[] = [];
     for (const c of Array.isArray(existing?.clips) ? existing.clips : []) {
+      const n = Number(c?.clipNumber);
+      if (c?.clipNumber == null || !Number.isInteger(n) || n < 1) continue;
+      usedBefore.push(n);
       const file = String(c?.videoSavedFileName || '');
-      if (file && Number.isFinite(Number(c?.clipNumber)) && !known.has(file)) known.set(file, Number(c.clipNumber));
+      if (file && !known.has(file)) known.set(file, n);
     }
     const numberInDoc = finalClipNumbers({
       files: [...clipInfo.values()].map((i) => i.file),
       appearance: scenes.map((sc) => clipInfo.get(sc.clip)!.file),
       known,
+      reserved: usedBefore,
     });
     const renumbered = [...clipInfo].map(([working, info]) => ({ working, num: numberInDoc.get(info.file)!, info }));
     const toDoc = new Map(renumbered.map((r) => [r.working, r.num] as const));
@@ -519,7 +554,17 @@ const main = async () => {
   }
 
   // A scene used again gets its own id (`…-clip-NN-sK`, k ≥ 2, sync plan §2.7) in a NEW import; a documentary that
-  // already exists keeps the ids its montage and clip-audio edits point to.
+  // already exists keeps the ids its montage and clip-audio edits point to. Those of the first imports repeat the
+  // id of a clip used twice: only a documentary that has such repeated ids keeps them (one born with `-sK` ids
+  // would otherwise lose them when it is imported again).
+  const idsSeen = new Set<string>();
+  const repeatsIds = (Array.isArray(existing?.clips) ? existing.clips : []).some((c: any) => {
+    const id = String(c?.id || '');
+    if (!id) return false;
+    if (idsSeen.has(id)) return true;
+    idsSeen.add(id);
+    return false;
+  });
   const seenScene = new Map<number, number>();
   const clips = scenes.map((sc) => {
     const info = clipInfo.get(sc.clip)!;
@@ -527,7 +572,7 @@ const main = async () => {
     seenScene.set(sc.clip, k);
     const baseId = `${docId}-clip-${String(sc.clip).padStart(2, '0')}`;
     return {
-      id: k >= 2 && !existing ? `${baseId}-s${k}` : baseId,
+      id: k >= 2 && !repeatsIds ? `${baseId}-s${k}` : baseId,
       clipNumber: sc.clip,
       timeRange: `${fmt(sc.start)} - ${fmt(sc.end)}`,
       cameraSelection: '',
@@ -608,6 +653,9 @@ const main = async () => {
       srt: SRT,
       mixAudio: mixFile,
       scenes: scenes.length,
+      // The clips' numbers are the importer's, not the ones their file names start with (a later import must ask
+      // for them again, and nothing may look for a clip's file by its number)
+      ...(AUTO_NUMBER ? { autoNumber: true } : {}),
     },
   };
 
@@ -676,9 +724,11 @@ const main = async () => {
       .join('\n')
   );
   if (DRY) {
-    fs.mkdirSync(MASTERS, { recursive: true });
-    fs.writeFileSync(path.join(MASTERS, `${docId}_importacion_prueba.json`), JSON.stringify({ record, body }, null, 1));
-    console.log(`Prueba: nada guardado (ver data/viral-clips/masters/${docId}_importacion_prueba.json).`);
+    // (among the viral masters, as always; a copy of the app that has no such folder gets none made: the trial
+    // goes to the system's temporary folder)
+    const trial = path.join(fs.existsSync(MASTERS) ? MASTERS : os.tmpdir(), `${docId}_importacion_prueba.json`);
+    fs.writeFileSync(trial, JSON.stringify({ record, body }, null, 1));
+    console.log(`Prueba: nada guardado (ver ${trial}).`);
     return;
   }
 
