@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T01:28:27.172Z",
+    "updatedAt": "2026-12-23T01:33:49.368Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -8337,12 +8337,15 @@
         "videoPrompt": "Clip 207: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, aerial bird's-eye view, lateral tracking shot scanning open cobalt sea as a small colonial sloop crosses ahead of two square-rigged merchant ships under full white canvas. Rigid ocean horizon, fixed count of 3 vessels, steady midday light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of trade wind, rushing wakes, distant surf. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_207_generate_a_video_in_16_9",
         "narrationSegment": "Rediker stresses, piracy's threat to transatlantic trade—above all enslaved",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "207_Clip_Flow_1080p_open_cobalt_Atlantic_trade_4K.mp4",
+        "videoSavedAt": 1797989384154,
+        "videoDiscardOverriddenAt": 1797989384154
       },
       {
         "id": "clip-208-1797829971201-208",
@@ -8354,12 +8357,15 @@
         "videoPrompt": "Clip 208: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, low angle, crane down toward choppy Caribbean swells as 3 wooden naval frigates sail forward in disciplined line under overcast clouds. Rigid hull geometry, fixed count of 3 warships, steady overcast light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of roaring bow spray, taut rigging hum, sea wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_208_generate_a_video_in_16_9",
         "narrationSegment": "trafficking—helped propel Britain's suppression campaign. And according to The Post and Courier's",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "208_Clip_Flow_1080p_3_early_18th_century_4K.mp4",
+        "videoSavedAt": 1797989467355,
+        "videoDiscardOverriddenAt": 1797989467355
       },
       {
         "id": "clip-209-1797829971201-209",
@@ -8371,12 +8377,15 @@
         "videoPrompt": "Clip 209: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, point-of-view of a witness, slow dolly-in past the timber rail toward a 42-year-old bearded schooner master holding the tiller steadily as a cramped 12-ton sloop approaches across sunlit swells. Rigid hull perspective, fixed count of 1 man, steady daylight, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of creaking tiller, brisk wake, snapping sailcloth. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_209_generate_a_video_in_16_9",
         "narrationSegment": "review of The Tryals, Thomas Spenlow's schooner placed Rackham's company squarely inside",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "209_Clip_Flow_1080p_42_year_old_bearded_4K.mp4",
+        "videoSavedAt": 1797989549552,
+        "videoDiscardOverriddenAt": 1797989549552
       },
       {
         "id": "clip-210-1797829971202-210",
@@ -8388,12 +8397,15 @@
         "videoPrompt": "Clip 210: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an overhead top-down close-up, slow dolly-in across a sunlit mahogany study table displaying a 1720 colonial shipping manifest ledger, tied dried tobacco leaves, burlap pimento spice pouch, brass dividers, and an unlettered antique maritime chart from Mexico to the Florida Keys. Rigid tabletop geometry, steady warm window light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet wooden study room tone, soft outdoor trade breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_210_generate_a_video_in_16_9",
         "narrationSegment": "it, carrying off ten enslaved people alongside tobacco and pimento. Strip away claims",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "210_Clip_Flow_1080p_overhead_atop_sunlit_dark_4K.mp4",
+        "videoSavedAt": 1797989629367,
+        "videoDiscardOverriddenAt": 1797989629367
       },
       {
         "id": "clip-211-1797829971202-211",
@@ -11941,7 +11953,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797984121126
+    "rev": 1797984121130
   },
   {
     "id": "doc-1797985379547-d3ad",
