@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T19:47:50.840Z",
+    "updatedAt": "2026-12-23T19:51:58.771Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -13605,8 +13605,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "354_Clip_Flow_1080p_atop_1721_Anglican_parish_4K.mp4",
-        "videoSavedAt": 1798054944018,
-        "videoDiscardOverriddenAt": 1798054944018
+        "videoSavedAt": 1798055350219,
+        "videoDiscardOverriddenAt": 1798055350219,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-355-1797829971218-355",
@@ -13625,8 +13628,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "355_Clip_Flow_1080p_inside_dim_stone_cell_4K.mp4",
-        "videoSavedAt": 1798055013815,
-        "videoDiscardOverriddenAt": 1798055013815
+        "videoSavedAt": 1798055433542,
+        "videoDiscardOverriddenAt": 1798055433542,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-356-1797829971218-356",
@@ -13645,8 +13651,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "356_Clip_Flow_1080p_inside_early_18th_century_4K.mp4",
-        "videoSavedAt": 1798055085211,
-        "videoDiscardOverriddenAt": 1798055085211
+        "videoSavedAt": 1798055518771,
+        "videoDiscardOverriddenAt": 1798055518771,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-357-1797829971218-357",
@@ -14340,7 +14349,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798053933963
+    "rev": 1798053933966
   },
   {
     "id": "doc-1798053715725-3e1a",
