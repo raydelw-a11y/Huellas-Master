@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T04:55:30.279Z",
+    "updatedAt": "2026-12-23T05:00:09.184Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1797999170029",
+      "PROMPTS_RESTORED_AT": "1798001769219",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false"
@@ -9161,7 +9161,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "240_Clip_Flow_1080p_dark_oiled_mahogany_ship_4K.mp4",
         "videoSavedAt": 1797999334722,
-        "videoDiscardOverriddenAt": 1797999334722
+        "videoDiscardOverriddenAt": 1797999334722,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-241-1797829971205-241",
@@ -9229,7 +9231,9 @@
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "243_Clip_Flow_1080p_adult_historical_figure_35_4K.mp4",
         "videoSavedAt": 1797999495055,
-        "videoDiscardOverriddenAt": 1797999495055
+        "videoDiscardOverriddenAt": 1797999495055,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-244-1797829971205-244",
@@ -9264,12 +9268,15 @@
         "videoPrompt": "Clip 245: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, shot through a grille, static locked-off tripod shot peering past wooden dock balusters onto a 36-year-old port mariner in coarse dark jacket holding a steady palm on a closed leather Bible by sunlit shutters. Rigid courtroom geometry, fixed count of 1 man, steady daylight, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of hushed room tone, distant breeze on shutters, faint linen shift. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_245_generate_a_video_in_16_9",
         "narrationSegment": "mariner James Spatchears swore in The Tryals of Captain John Rackam, and Other Pirates that Barnet's",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "245_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4",
+        "videoSavedAt": 1798001928407,
+        "videoDiscardOverriddenAt": 1798001928407
       },
       {
         "id": "clip-246-1797829971206-246",
@@ -9281,12 +9288,15 @@
         "videoPrompt": "Clip 246: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, aerial bird's-eye view, crane down steadily over dark churning swells as a broadside erupts in orange flash and billowing smoke, snapping a 12-ton sloop's wooden main boom clean away into sea spray. Rigid ship hulls, steady moonlight, forceful smoke drift, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of muffled cannon blast, cracking timber, rushing ocean surf. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_246_generate_a_video_in_16_9",
         "narrationSegment": "broadside and small shot \"carried away the Enemy's Sloops Boom, and then they called to Barnet for Quarter,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "246_Clip_Flow_1080p_dramatic_1720_nighttime_sea_4K.mp4",
+        "videoSavedAt": 1798002009183,
+        "videoDiscardOverriddenAt": 1798002009183
       },
       {
         "id": "clip-247-1797829971206-247",
@@ -9415,7 +9425,7 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reviewedUpdatedAt": 1797863628756,
-        "videoDiscardOverriddenAt": 1798001730277,
+        "videoDiscardOverriddenAt": 1798001767748,
         "brollOrigin": "ai",
         "archiveImage": {
           "provider": "wikimedia_commons",
@@ -9431,8 +9441,8 @@
           "searchTerm": "St Jago de"
         },
         "videoFrames": [],
-        "videoSavedFileName": "251_Broll_Flow_structured_as_completely_still.jpg",
-        "videoSavedAt": 1798001730277,
+        "videoSavedFileName": "251_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1798001767748,
         "videoAttempts": 2
       },
       {
@@ -12155,7 +12165,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797984121206
+    "rev": 1797984121212
   },
   {
     "id": "doc-1797190220439-beac",
