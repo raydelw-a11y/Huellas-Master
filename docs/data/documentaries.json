@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T15:23:01.176Z",
+    "updatedAt": "2026-12-23T15:25:48.592Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -11382,12 +11382,15 @@
         "videoPrompt": "Clip 285: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a medium shot, shot through a doorway, slow dolly-in peering through an open wooden cell door toward pried iron window bars and a knotted linen sheet, then a hard cut to a second shot, a wide establishing shot, high angle, slow pan across an empty 1728 candlelit London wooden playhouse stage with crimson velvet curtain and empty oak benches. Rigid geometry, steady light, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of damp stone echo, soft curtain draft, wood room tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_285_generate_a_video_in_16_9",
         "narrationSegment": "outlaw appetite as highwayman Jack Sheppard's 1724 Newgate escape and John Gay's 1728 hit The",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "285_Clip_Flow_1080p_inside_empty_stone_1724_4K.mp4",
+        "videoSavedAt": 1798039468066,
+        "videoDiscardOverriddenAt": 1798039468066
       },
       {
         "id": "clip-286-1797829971210-286",
@@ -11424,12 +11427,15 @@
         "videoPrompt": "Clip 287: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, overhead top-down, parallax past a foreground object gliding past a brass lamp edge across manuscript boxes and blurred reference pages. Rigid table lines, stationary volumes, steady daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of hushed library stillness, faint window draft. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_287_generate_a_video_in_16_9",
         "narrationSegment": "by P. N. Furbank and W. R. Owens in 1988 for lacking external evidence. In",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "287_Clip_Flow_1080p_sunlit_university_archive_oak_4K.mp4",
+        "videoSavedAt": 1798039548591,
+        "videoDiscardOverriddenAt": 1798039548591
       },
       {
         "id": "clip-288-1797829971211-288",
@@ -13416,7 +13422,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134933
+    "rev": 1798033134935
   },
   {
     "id": "doc-1797190220439-beac",
