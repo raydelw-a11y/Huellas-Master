@@ -7,6 +7,7 @@ import { normalizePublishedNetworks, type ViralSocialNetwork } from '../utils/vi
 import type { ViralDocStyle } from '../utils/viralStyle';
 import { isHuellasExtensionDetected } from '../utils/webStudioBridge';
 import { sendTrailerSongOrder, TRAILER_SONG_TRACK, trailerSongStyles, trailerSongTitle } from '../utils/trailerSong';
+import { parseTrailerTime, trailerTimesProblem } from '../utils/trailerTime';
 import {
   evictDeadMediaBridgeOrigin,
   getMediaBridgeSnapshot,
@@ -83,6 +84,8 @@ interface TrailerInfo {
     other?: { slot: TrailerSlot; template: TrailerTemplate; title: string; built: boolean } | null;
     /** The years the narration names; «Línea del tiempo» needs timelineMinYears different ones */
     voiceYears?: number[];
+    /** (12/23/2026) The days and clock times it names, which count as dates too */
+    voiceMoments?: number;
     timelineMinYears?: number;
   } | null;
   /** Tráiler 3: its own scenes, made in Vids or Gemini (each one done, its tries, its last review) */
@@ -321,7 +324,8 @@ export function ViralTrailerPanel(props: {
   // «Línea del tiempo» tells the story by its dates: a documentary whose narration names too few years (the
   // Video 30 all happens in 1200) can only go «Épico»
   const voiceYears = info?.template?.voiceYears;
-  const timelineFits = !Array.isArray(voiceYears) || voiceYears.length >= (info?.template?.timelineMinYears || 4);
+  const timelineFits =
+    !Array.isArray(voiceYears) || voiceYears.length + (Number(info?.template?.voiceMoments) || 0) >= (info?.template?.timelineMinYears || 4);
   const nextTemplate: TrailerTemplate = fixedTemplateOf(slot) || (timelineFits ? chosenTemplate : '') || info?.template?.suggested || 'epic';
   const [pub, setPub] = useState<TrailerPublishedMark>({ published: false, at: 0 });
   // The newest mark wins, wherever it comes from
@@ -1329,7 +1333,7 @@ export function ViralTrailerPanel(props: {
                 {!timelineFits &&
                   ` La «Línea del tiempo» no sirve aquí: la narración solo nombra ${
                     voiceYears && voiceYears.length ? voiceYears.join(', ') : 'ningún año'
-                  } y hacen falta al menos ${info.template?.timelineMinYears || 4} años distintos.`}
+                  } y hacen falta al menos ${info.template?.timelineMinYears || 4} fechas distintas (años, días u horas).`}
               </p>
             );
           })()}
@@ -1381,16 +1385,17 @@ export function ViralTrailerPanel(props: {
         recipe &&
         templateOf(recipe) === 'timeline' &&
         (() => {
-          // The dates and the climax (every line but the last two) must each be a later year than the one before
-          const nums = recipe.lines.slice(0, -2).map((l) => Number(String(l.year || '').trim()));
-          return nums.some((y, i) => !Number.isFinite(y) || (i > 0 && y <= nums[i - 1]));
-        })() && (
-          <p className="text-[11px] text-rose-300">
-            ⚠️ Hay años repetidos o fuera de orden en las fechas: en la «Línea del tiempo» cada fecha debe ser un año posterior a la
-            anterior. Corrígelos abajo o pide otro guion
-            {timelineFits ? '' : ' en «Épico» (este documental no tiene fechas suficientes)'}.
-          </p>
-        )}
+          // The dates and the climax (every line but the last two) must each be a real date, later than the one
+          // before (12/23/2026: a year, a month, a day or a time)
+          const problem = trailerTimesProblem(recipe.lines.slice(0, -2).map((l) => l.year));
+          return problem ? (
+            <p className="text-[11px] text-rose-300">
+              ⚠️ {problem} En la «Línea del tiempo» cada fecha debe ser posterior a la anterior: un año (1912), un mes (1912-04),
+              un día (1912-04-14) o una hora (1912-04-14 23:40). Corrígelo abajo o pide otro guion
+              {timelineFits ? '' : ' en «Épico» (este documental no tiene fechas suficientes)'}.
+            </p>
+          ) : null;
+        })()}
       {/* (Tráileres 3 and 4: their montage always reaches the minute on its own, the estimate is not shown as a warning) */}
       {!offline && recipe && templateOf(recipe) !== 'pov' && templateOf(recipe) !== 'mystery' && estimateTrailerSec(recipe) < TIKTOK_MIN_SEC && (
         <p className="text-[11px] text-amber-300">
@@ -1473,11 +1478,20 @@ export function ViralTrailerPanel(props: {
                   <span className="flex items-center gap-1.5 text-[11px] font-bold text-amber-300">
                     {timeline && !last && (
                       <input
-                        className="w-[4.5rem] bg-slate-900 border border-amber-500/40 rounded px-1.5 py-0.5 text-xs font-black text-amber-200 text-center"
+                        className={`${String(line.year || '').length > 6 ? 'w-[8.5rem]' : 'w-[4.5rem]'} bg-slate-900 border rounded px-1.5 py-0.5 text-xs font-black text-amber-200 text-center ${
+                          (() => {
+                            const p = parseTrailerTime(line.year);
+                            return p && 'error' in p ? 'border-rose-500' : 'border-amber-500/40';
+                          })()
+                        }`}
                         value={line.year || ''}
-                        onChange={(e) => edit((r) => void (r.lines[i].year = e.target.value.toUpperCase().slice(0, 14)))}
+                        onChange={(e) => edit((r) => void (r.lines[i].year = e.target.value.toUpperCase().slice(0, 20)))}
                         placeholder={question ? 'HOY' : 'Año'}
-                        title={question ? '«HOY» si el documental habla de lo que queda hoy; si no llega al presente, el año del epílogo' : 'El año en cifras (antes de Cristo: -480)'}
+                        title={
+                          question
+                            ? '«HOY» si el documental habla de lo que queda hoy; si no llega al presente, la fecha del epílogo'
+                            : 'El año en cifras (antes de Cristo: -480). Para historias de días u horas: 1912-04 (mes), 1912-04-14 (día) o 1912-04-14 23:40 (hora del lugar)'
+                        }
                       />
                     )}
                     <span>

@@ -94,6 +94,7 @@ import {
   spellOutViralCaptionNumbers,
   spellOutCaptionTextNumbers,
 } from './src/utils/viralClipCuts';
+import { trailerVoiceMoments } from './src/utils/trailerTime';
 import {
   extractCleanPcmFromGeminiAudio,
   polishCleanTtsPcmBlock,
@@ -36286,6 +36287,26 @@ function viralTrailerVoiceYears(doc: any): number[] {
   }
   return [...years].sort((a, b) => a - b);
 }
+/**
+ * The days and clock times the narration names («el veintiséis de agosto», «a las diez cero dos de la mañana»),
+ * 12/23/2026: a story told in days or hours (Krakatoa, the Titanic, the 2004 tsunami) names few years but
+ * enough moments for «Línea del tiempo», whose dates can now carry a day or a time.
+ */
+function viralTrailerVoiceMoments(doc: any): { days: string[]; times: string[] } {
+  const days = new Set<string>();
+  const times = new Set<string>();
+  for (const c of Array.isArray(doc?.clips) ? doc.clips : []) {
+    const found = trailerVoiceMoments(String(c?.narrationSegment || ''));
+    found.days.forEach((d) => days.add(d));
+    found.times.forEach((t) => times.add(t));
+  }
+  return { days: [...days], times: [...times] };
+}
+/** How many different moments (years, days and clock times) the narration names. */
+function viralTrailerVoiceTimeCount(doc: any): number {
+  const m = viralTrailerVoiceMoments(doc);
+  return viralTrailerVoiceYears(doc).length + m.days.length + m.times.length;
+}
 
 /**
  * The template a trailer's next script is asked in: its own when it has one; else trailer 1 goes «Épico» and
@@ -36295,7 +36316,7 @@ function viralTrailerVoiceYears(doc: any): number[] {
 function viralTrailerSuggestedTemplate(tid: string, doc?: any): TrailerTemplate {
   const fixed = viralTrailerFixedTemplate(viralTrailerSlotOf(tid));
   if (fixed) return fixed;
-  const fits = !doc || viralTrailerVoiceYears(doc).length >= VIRAL_TRAILER_TIMELINE_MIN_YEARS;
+  const fits = !doc || viralTrailerVoiceTimeCount(doc) >= VIRAL_TRAILER_TIMELINE_MIN_YEARS;
   if (!fits) return 'epic';
   const own = viralTrailerTemplateOf(tid);
   if (own) return own;
@@ -36583,7 +36604,8 @@ function buildViralTrailerOrderBody(doc: any, template: TrailerTemplate, tid: st
   if (template === 'timeline') {
     // As many dates as the narration has years for (3 to 5), each a different year, plus the climax's
     const voiceYears = viralTrailerVoiceYears(doc);
-    const dates = Math.max(3, Math.min(5, voiceYears.length - 1));
+    const moments = viralTrailerVoiceMoments(doc);
+    const dates = Math.max(3, Math.min(5, voiceYears.length + moments.days.length + moments.times.length - 1));
     const climaxN = dates + 1;
     const todayN = dates + 2;
     const words = `${dates * 12 + 25} to ${dates * 12 + 40}`;
@@ -36593,7 +36615,9 @@ function buildViralTrailerOrderBody(doc: any, template: TrailerTemplate, tid: st
       otherRule,
       `LINES, in this exact order, ${dates + 2} lines in all: LINES 1 TO ${dates} are the DATES, in chronological order, each with its "year": line 1 is the beginning (the founding, the origin, the first step) and must already intrigue; lines 2 to ${dates} are the turning points, each one raising the stakes. LINE ${climaxN} is the CLIMAX: the year when everything changes or breaks (the fall, the conquest, the disaster, the discovery). LINE ${todayN} is TODAY or the EPILOGUE, and ends with an open question the trailer does not answer: when the VOICE texts speak of what remains today (ruins, the place now, a monument, a legacy that lasts), it is TODAY, its "year" is exactly "HOY" and it says what remains; when they do not reach the present, it is the EPILOGUE, its "year" is the year of the last event the documentary tells (later than the climax, taken from the VOICE texts) and it says how the story ended. Never write "HOY" if the documentary does not speak of the present.`,
       `WORDS: one sentence per line. Dates: 10 to 15 words each. Climax: 8 to 13 words, the hardest sentence of the trailer. Today or epilogue: 10 to 15 words. ${words} words in all.`,
-      `YEARS: "year" holds only the year in digits ("1325"); before Christ, a minus sign ("-480"). ${climaxN} DIFFERENT years for lines 1 to ${climaxN}, each one LATER than the one before: never the same year on two lines (an event with no year of its own is left out, never given the previous line's year). All of them taken from the VOICE texts below, which name these years: ${voiceYears.join(', ')}. Line ${todayN}: "HOY" for today, or the epilogue's year (later than the climax's). Never invent a year.`,
+      `DATES: "year" holds when the line happens, as precisely as the story needs and the VOICE texts allow. When the story spans years or centuries, only the year in digits ("1325"; before Christ, a minus sign: "-480"). When the key events happen within months, days or hours of each other (a voyage, an eruption, a sinking, one day of disaster), write the date more finely, ALWAYS in one of these exact forms: a month "1912-04", a day "1912-04-14", a time "1912-04-14 23:40" (24-hour clock, the local time of the place where it happened). The forms can be mixed (a year for the beginning, then days, then times): "1909", "1912-04-10", "1912-04-14 23:40", "1912-04-15 02:20". ${climaxN} DIFFERENT dates for lines 1 to ${climaxN}, each one LATER than the one before: never the same date twice (an event with no date of its own is left out, never given the previous line's). All of them taken from the VOICE texts below, which name these years: ${voiceYears.join(', ') || 'none'}${
+        moments.days.length ? `; these days (day/month): ${moments.days.join(', ')}` : ''
+      }${moments.times.length ? `; these clock times: ${moments.times.join(', ')}` : ''}. Line ${todayN}: "HOY" for today, or the epilogue's date (later than the climax's, in the same forms). Never invent a date or a time.`,
       `FACTS: only facts, figures and names that appear in the VOICE texts below. Never invent.`,
       `NUMBERS: in "text" write every number in words as it is spoken ("mil novecientos treinta"); when a line has numbers add "display" with the same sentence using digits ("1930"), without thousands separators ("3439", never "3,439"). No "display" when the line has no numbers.`,
       `SCENES: give each line 3 or 4 scene numbers ("clips") whose IMAGE shows what the line says, most striking first. The first scene of line 1 must be a scene WITH MOVEMENT. The first scene of the climax is the most powerful image of the documentary. For today (line ${todayN}) choose scenes of what remains (ruins, the place, a monument) or, when there are none, the most evocative ones; for an epilogue, scenes of how the story ended. Avoid scenes marked [STILL]: use one only when nothing else shows it. Never use a scene twice in the whole trailer.`,
@@ -36970,7 +36994,7 @@ function normalizeViralTrailerRecipe(raw: any, hasClip: (n: number) => boolean, 
   // The channel's word rule (no "muerte", "asesino" or their families) holds for what the trailer says and shows
   const safe = (text: any) => sanitizeBrandSafeEditorialText(String(text || '').replace(/\s+/g, ' ').trim());
   const rawLines: any[] = Array.isArray(raw?.lines) ? raw.lines : [];
-  const yearOf = (l: any) => String(l?.year ?? '').replace(/\s+/g, ' ').trim().slice(0, 14);
+  const yearOf = (l: any) => String(l?.year ?? '').replace(/\s+/g, ' ').trim().slice(0, 20);
   // «Línea del tiempo» when it says so, or (a script without the field) when its lines carry years
   const askedTemplate = String(raw?.template || '').toLowerCase();
   const template: TrailerTemplate =
@@ -37606,9 +37630,12 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
             trailerLang === 'en'
               ? timeline.years.map((y: any) => ({
                   ...y,
-                  text: String(y.text || '')
-                    .replace(/^HOY$/i, 'TODAY')
-                    .replace(/\s*A\.\s*C\.$/i, ' BC'),
+                  // (dates with months, days or times bring their English label, 12/23/2026)
+                  text: y.textEn
+                    ? String(y.textEn)
+                    : String(y.text || '')
+                        .replace(/^HOY$/i, 'TODAY')
+                        .replace(/\s*A\.\s*C\.$/i, ' BC'),
                 }))
               : timeline.years,
           corner: {
@@ -38092,6 +38119,8 @@ app.get('/api/viral-clips/trailer', (req, res) => {
       suggested: viralTrailerSuggestedTemplate(tid, doc),
       // The years the narration names: «Línea del tiempo» needs VIRAL_TRAILER_TIMELINE_MIN_YEARS different ones
       voiceYears: doc ? viralTrailerVoiceYears(doc) : [],
+      // (12/23/2026) and the days and clock times it names, which count too
+      voiceMoments: doc ? (({ days, times }) => days.length + times.length)(viralTrailerVoiceMoments(doc)) : 0,
       timelineMinYears: VIRAL_TRAILER_TIMELINE_MIN_YEARS,
       other: other ? { slot: other.slot, template: other.template, title: String(other.recipe?.title || ''), built: other.built } : null,
     },
@@ -38199,10 +38228,10 @@ app.get('/api/viral-clips/trailer/order', (req, res) => {
       viralTrailerFixedTemplate(slot) || (asked === 'timeline' || asked === 'epic' ? asked : viralTrailerSuggestedTemplate(tid, doc));
     if (template === 'timeline') {
       const years = viralTrailerVoiceYears(doc);
-      if (years.length < VIRAL_TRAILER_TIMELINE_MIN_YEARS) {
+      if (viralTrailerVoiceTimeCount(doc) < VIRAL_TRAILER_TIMELINE_MIN_YEARS) {
         return res.status(400).json({
           ok: false,
-          error: `La «Línea del tiempo» cuenta la historia por sus fechas y necesita al menos ${VIRAL_TRAILER_TIMELINE_MIN_YEARS} años distintos en la narración; este documental solo nombra ${years.length ? years.join(', ') : 'ninguno'}. Usa «Épico».`,
+          error: `La «Línea del tiempo» cuenta la historia por sus fechas y necesita al menos ${VIRAL_TRAILER_TIMELINE_MIN_YEARS} fechas distintas en la narración (años, días u horas); este documental solo nombra ${years.length ? years.join(', ') : 'ningún año'} y casi ningún día ni hora. Usa «Épico».`,
         });
       }
     }

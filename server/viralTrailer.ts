@@ -9,6 +9,17 @@ import {
 import { applyViralTitleCaseToLine, viralHexToAss } from '../src/utils/viralStyle';
 import { buildViralTitleWordFilters, type ViralTitleWordsArt } from './viralTitleArt';
 import type { ViralTitleAnim } from '../src/utils/viralStyle';
+import {
+  finerTrailerPrecision,
+  formatTrailerTime,
+  parseTrailerTime,
+  TRAILER_COUNTER_BACK,
+  trailerTimeFromIndex,
+  trailerTimeIndex,
+  trailerTimeLabels,
+  trailerTimePoint,
+  trailerTimesAreYears,
+} from '../src/utils/trailerTime';
 
 // Trailer of a documentary for Viral Clips: its own narration over fast cuts of the documentary's best scenes,
 // black cards between blocks, a burst of very short shots, a question and an end card with the title.
@@ -122,8 +133,13 @@ export type TrailerSegment =
 
 /** A year on screen in a «Línea del tiempo» trailer */
 export interface TrailerYearMark {
-  /** What is written ("1521", "480 A. C.", "HOY") */
+  /** What is written ("1521", "480 A. C.", "HOY"; with days or times, «14 ABR», «23:40») */
   text: string;
+  /**
+   * The same in English («APR 14», «11:40 PM»), only for dates with months, days or times (12/23/2026): a plain
+   * year is turned into English at the montage, as it always was
+   */
+  textEn?: string;
   startSec: number;
   endSec: number;
   /** Big in the middle until this second, then it shrinks into the corner and stays there (none: big throughout) */
@@ -714,7 +730,17 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
   const nDates = climax;
   for (let i = 0; i <= climax; i++) {
     if (!String(lines[i].year || '').trim()) throw new Error(`A la línea ${i + 1} del tráiler le falta su año.`);
+    const parsed = parseTrailerTime(lines[i].year);
+    if (parsed && 'error' in parsed) throw new Error(`Fecha ${i + 1} del tráiler: ${parsed.error}`);
   }
+  // Dates with months, days or times (12/23/2026): their labels, in Spanish and English. A trailer whose dates are
+  // all plain years (every one made until then) is laid out exactly as it always was
+  const timeValues = [...lines.slice(0, climax + 1).map((l) => l.year), String(lines[question].year || '').trim() || 'HOY'];
+  const classicYears = trailerTimesAreYears(timeValues);
+  const labelsEs = classicYears ? null : trailerTimeLabels(timeValues, 'es');
+  const labelsEn = classicYears ? null : trailerTimeLabels(timeValues, 'en');
+  const markText = (i: number, year: unknown) =>
+    labelsEs && labelsEn ? { text: labelsEs[i], textEn: labelsEn[i] } : { text: trailerYearText(year) };
   const hero = uniqueClips(recipe.hero, new Set())[0];
   if (hero === undefined) throw new Error('El tráiler no tiene escena para la pantalla final.');
   // The climax's and the question's scenes are never taken by the run of years
@@ -834,7 +860,7 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
       const p = nDates > 1 ? i / (nDates - 1) : 0;
       sections.push({ startSec: blockStart, endSec: t, level: i === 0 ? 1 : p < 0.55 ? 2 : 3 });
       years.push({
-        text: trailerYearText(lines[i].year),
+        ...markText(i, lines[i].year),
         // The first year already came in on black
         startSec: i === 0 ? 0.25 : blockStart,
         endSec: t,
@@ -879,8 +905,42 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
     for (const at of ticks) tick(r6(rushStart + at), 0.62 + 0.34 * (at / rushDur));
     // The counter runs some twenty years up to the key year: from the last date when that is far enough back,
     // otherwise from earlier (never from before the first date), so it always looks like time running
-    const yLast = trailerYearNumber(lines[nDates - 1].year);
-    const y1 = trailerYearNumber(lines[climax].year);
+    const pLast = classicYears ? null : trailerTimePoint(lines[nDates - 1].year);
+    const p1 = classicYears ? null : trailerTimePoint(lines[climax].year);
+    if (pLast && p1) {
+      // With months, days or times (12/23/2026): the counter runs in the finer unit of the last date and the
+      // climax (months, days or minutes), over the last stretch before the climax: from the last date when it
+      // is near enough, otherwise the last twelve months, ten days or two hours
+      const unit = finerTrailerPrecision(pLast.precision, p1.precision);
+      const back = TRAILER_COUNTER_BACK[unit];
+      const a = trailerTimeIndex(pLast, unit);
+      const b = trailerTimeIndex(p1, unit);
+      const firstIdx = Math.min(
+        ...lines
+          .slice(0, nDates)
+          .map((l) => trailerTimePoint(l.year))
+          .filter((p): p is NonNullable<typeof p> => !!p)
+          .map((p) => trailerTimeIndex(p, unit))
+      );
+      const c0 = b - a >= 2 ? (b - a <= back * 3 ? a : b - back) : Math.max(firstIdx, b - back);
+      if (b - c0 >= 2 && ticks.length >= 2) {
+        const K = Math.min(b - c0 - 1, 28, ticks.length);
+        for (let k = 0; k < K; k++) {
+          const from = ticks[Math.floor((k * ticks.length) / K)];
+          const to = k + 1 < K ? ticks[Math.floor(((k + 1) * ticks.length) / K)] : rushDur;
+          const p = trailerTimeFromIndex(c0 + Math.round(((k + 1) * (b - c0)) / (K + 1)), unit);
+          years.push({
+            text: formatTrailerTime(p, 'es'),
+            textEn: formatTrailerTime(p, 'en'),
+            startSec: r6(rushStart + from),
+            endSec: r6(rushStart + to),
+            kind: 'step',
+          });
+        }
+      }
+    }
+    const yLast = classicYears ? trailerYearNumber(lines[nDates - 1].year) : null;
+    const y1 = classicYears ? trailerYearNumber(lines[climax].year) : null;
     const dateYears = lines
       .slice(0, nDates)
       .map((l) => trailerYearNumber(l.year))
@@ -943,7 +1003,7 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
       pushShots(burst, list, 'burst', (k) => (k % 2 === 1 ? 1.12 : 1));
       sections.push({ startSec: burstStart, endSec: t, level: 5 });
     }
-    years.push({ text: trailerYearText(lines[climax].year), startSec: freezeStart, endSec: t, cornerAtSec: climaxAt, kind: 'freeze' });
+    years.push({ ...markText(climax, lines[climax].year), startSec: freezeStart, endSec: t, cornerAtSec: climaxAt, kind: 'freeze' });
 
     // 6. The counter jumps to «HOY» (or the epilogue's year): the music drops, a shot of what remains and the question
     {
@@ -966,7 +1026,7 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
       voiceAt.push({ line: question, startSec: blockStart + lead, durSec: voice[question].durSec });
       sections.push({ startSec: blockStart, endSec: t, level: 1 });
       years.push({
-        text: trailerYearText(String(lines[question].year || '').trim() || 'HOY'),
+        ...markText(climax + 1, String(lines[question].year || '').trim() || 'HOY'),
         startSec: blockStart,
         endSec: t,
         cornerAtSec: blockStart + 1.3,
