@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T20:18:43.942Z",
+    "updatedAt": "2026-12-23T20:23:06.447Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -13809,12 +13809,15 @@
         "videoPrompt": "Clip 364: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, aerial bird's-eye view, crane up smoothly above weathered unmarked coral-stone markers and red-brick colonial church buttresses shaded by swaying Jamaican palms. Rigid masonry lines, steady bright midday light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of rustling palm fronds, warm tropical breeze, distant town hush. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_364_generate_a_video_in_16_9",
         "narrationSegment": "Catherine's register records an \"Ann Bonny\" burial—placing her in her thirties if it belongs to",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "364_Clip_Flow_1080p_sunlit_overgrown_coral_limestone_4K.mp4",
+        "videoSavedAt": 1798057203227,
+        "videoDiscardOverriddenAt": 1798057203227
       },
       {
         "id": "clip-365-1797829971220-365",
@@ -13826,12 +13829,15 @@
         "videoPrompt": "Clip 365: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, eye-level, lateral tracking shot gliding past whitewashed brick colonial facades as 4 quiet townspeople walk calmly down a sunlit cobblestone parish lane. Rigid street geometry, fixed count of 4 people, steady tropical daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft steps on cobbles, light wool rustle, warm coastal breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_365_generate_a_video_in_16_9",
         "narrationSegment": "the pirate, though established Bonny families including Philip Bonny lived in St.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "365_Clip_Flow_1080p_along_quiet_sunlit_1733_4K.mp4",
+        "videoSavedAt": 1798057300550,
+        "videoDiscardOverriddenAt": 1798057300550
       },
       {
         "id": "clip-366-1797829971220-366",
@@ -13843,12 +13849,15 @@
         "videoPrompt": "Clip 366: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a medium shot, high angle, slow pan across sunlit red-brick colonial parish arches and palm leaf shadows on pale flagstones, then a hard cut to a second shot, an extreme wide shot, point-of-view of a witness, slow dolly-in overlooking a misty colonial South Carolina lowcountry salt marsh bordered by moss-draped live oaks and one quiet timber dock. Rigid architecture and marshlines, steady daylight, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of warm courtyard breeze, soft marsh water lap, distant coastal bird. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_366_generate_a_video_in_16_9",
         "narrationSegment": "Catherine's Parish, making a local namesake equally plausible. Far weaker stands South Carolina's",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "366_Clip_Flow_1080p_sunlit_red_brick_colonial_4K.mp4",
+        "videoSavedAt": 1798057386446,
+        "videoDiscardOverriddenAt": 1798057386446
       },
       {
         "id": "clip-367-1797829971220-367",
@@ -14370,7 +14379,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798053933975
+    "rev": 1798053933978
   },
   {
     "id": "doc-1798053715725-3e1a",
