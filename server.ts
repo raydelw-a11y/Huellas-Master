@@ -73,6 +73,7 @@ import {
   stage1Paso4AnswerPatch,
 } from './src/utils/stage1Proposals';
 import { properNamesRule } from './src/utils/translationRules';
+import { isRejectedGeminiKeyError } from './src/utils/rejectedGeminiKey';
 import { songFilesFirst, songNumberOfFile } from './src/utils/songFiles';
 import {
   computeViralClipCuts,
@@ -867,6 +868,19 @@ function getGeminiTtsExtraKeys(): string[] {
   const main = getSavedGeminiKey();
   return getGeminiTtsKeys().filter((k) => k !== main);
 }
+/** Puts these extra voice keys in the place of the ones in config.json (the old ones were cancelled). How many are kept. */
+function replaceGeminiTtsExtraKeys(keys: string[]): number {
+  const main = getSavedGeminiKey();
+  const clean: string[] = [];
+  for (const k of keys) {
+    const c = String(k || '').trim();
+    if (c.length >= 20 && !/\s/.test(c) && c !== main && !clean.includes(c)) clean.push(c);
+  }
+  const cfg = readConfigForUpdate();
+  cfg.geminiTtsExtraKeys = clean;
+  writeConfigAtomic(cfg);
+  return clean.length;
+}
 /** Keeps one more voice key in config.json (false = it was already there, or it is the main key). */
 function addGeminiTtsExtraKey(key: string): boolean {
   const clean = String(key || '').trim();
@@ -978,9 +992,19 @@ app.get('/api/health', (req, res) => {
 // One more voice key (another Google project, with its own daily cap), typed in the 🔑 window on this Mac
 app.post('/api/settings/gemini-tts-extra-key', (req, res) => {
   try {
+    // (the keys are changed from the Mac's own page or a command of this Mac, never by another page)
+    if (!isOwnPageOrLocalTool(req, isDirectLocalRequest(req))) {
+      res.status(403).json({ ok: false, error: 'Las claves solo se cambian desde la página de la Mac.' });
+      return;
+    }
     const key = typeof req.body?.key === 'string' ? req.body.key.trim() : '';
     if (key.length < 20 || /\s/.test(key)) {
       res.status(400).json({ ok: false, error: 'La clave de voz no es válida.' });
+      return;
+    }
+    if (req.body?.replace === true) {
+      replaceGeminiTtsExtraKeys([key]);
+      res.json({ ok: true, added: true, replaced: true, ttsKeyCount: getGeminiTtsKeys().length });
       return;
     }
     const added = addGeminiTtsExtraKey(key);
@@ -1010,6 +1034,11 @@ app.get('/api/tts/extra-keys', (req, res) => {
 
 app.post('/api/settings/gemini-key', async (req, res) => {
   try {
+    // (the keys are changed from the Mac's own page or a command of this Mac, never by another page)
+    if (!isOwnPageOrLocalTool(req, isDirectLocalRequest(req))) {
+      res.status(403).json({ error: 'Las claves solo se cambian desde la página de la Mac.' });
+      return;
+    }
     const { key } = req.body;
     if (!key || typeof key !== 'string' || !key.trim()) {
       res.status(400).json({ error: 'La clave API no puede estar vacía.' });
@@ -5520,6 +5549,29 @@ async function synthesizeSpeechCore({
       const isDailyHardCap =
         !isPerMinuteQuota &&
         /per_day|RequestsPerDay|GenerateRequestsPerDay|spend(?:ing)?\s+cap/i.test(errMsg);
+
+      // A key Google no longer accepts (cancelled, expired, never valid) is set aside for six hours and the next one
+      // takes over, as with a key that reached its daily cap (12/22/2026: the keys get changed, the old ones cancelled)
+      const isRejectedKey = !isPerMinuteQuota && isRejectedGeminiKeyError(errMsg);
+      if (isRejectedKey && ttsKey) {
+        geminiTtsKeyCappedUntil.set(ttsKey.key, Date.now() + 6 * 3600 * 1000);
+        const nextKey = pickGeminiTtsKey();
+        const nextAi = nextKey ? geminiClientForKey(nextKey.key) : null;
+        if (nextKey && nextAi) {
+          console.warn(
+            `[Gemini TTS] Google no acepta la clave ${ttsKey.position} de ${nextKey.total} (anulada o caducada); sigue la clave ${nextKey.position}.`
+          );
+          ttsKey = nextKey;
+          ai = nextAi;
+          continue;
+        }
+        lastErr = new Error(
+          ttsKeyCount > 1
+            ? `Google no acepta ninguna de las ${ttsKeyCount} claves de voz (anuladas o caducadas). Pon una clave nueva en «🔑 Claves».`
+            : 'Google no acepta la clave de voz (anulada o caducada). Pon una clave nueva en «🔑 Claves».'
+        );
+        break;
+      }
 
       if (isDailyHardCap) {
         // This key is done for today: the next one (another Google project, its own cap) takes over

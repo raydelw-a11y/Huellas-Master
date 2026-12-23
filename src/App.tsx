@@ -280,6 +280,7 @@ import {
   getBrowserGitHubToken,
   saveBrowserCredentials,
   addBrowserTtsExtraKeys,
+  setBrowserTtsExtraKeys,
   getBrowserTtsExtraKeys,
   buildMobileSetupLink,
   loadLocalCachedDocumentaries,
@@ -2309,6 +2310,8 @@ export default function App() {
   const [ghTokenInput, setGhTokenInput] = useState('');
   // A second voice key (another Google project): it takes over when the main one reaches its daily cap
   const [ttsExtraKeyInput, setTtsExtraKeyInput] = useState('');
+  // «Sustituir»: the voice key typed takes the place of the ones kept (they were cancelled), instead of joining them
+  const [ttsReplaceOld, setTtsReplaceOld] = useState(false);
   // Other languages: the editor (always mounted) leaves here its "solo audio" run, and Etapa 2 uses it inside
   // each language's button to prepare the documentary's music and effects without the Spanish voice
   const langStemRunnerRef = useRef<(() => Promise<{ ok: boolean; message: string }>) | null>(null);
@@ -20038,6 +20041,16 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             <ArrowUp className="w-4 h-4 stroke-[2.5]" />
           </button>
         )}
+        {mainView !== 'capcut_editor' && mainView !== 'flow_pc' && (
+          <button
+            type="button"
+            onClick={() => setShowKeyModal(true)}
+            title="Claves de la app: Gemini, voz y GitHub, y el Enlace Mágico para el teléfono"
+            className="pointer-events-auto text-[11px] font-mono backdrop-blur-sm px-2.5 py-0.5 rounded border transition cursor-pointer text-amber-300/90 bg-slate-900/45 border-amber-500/30 opacity-35 hover:opacity-100"
+          >
+            🔑 Claves
+          </button>
+        )}
         <div
           onClick={() => triggerManualUpdateCheck()}
           title={isAppUpdating ? "Actualizando... Buscando la versión más reciente en el servidor" : "Clic para verificar si hay una nueva versión en el servidor"}
@@ -20419,6 +20432,18 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                 onChange={(e) => setTtsExtraKeyInput(e.target.value)}
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"
               />
+              <label className="flex items-start gap-2 text-[11px] text-slate-400 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={ttsReplaceOld}
+                  onChange={(e) => setTtsReplaceOld(e.target.checked)}
+                  className="mt-0.5"
+                />
+                <span>
+                  Sustituir las claves de voz anteriores por esta (márcalo cuando hayas anulado las viejas en Google:
+                  se quitan de este navegador y de la Mac).
+                </span>
+              </label>
             </div>
             <div className="space-y-2">
               <label className="block text-[11px] text-slate-400 font-semibold">
@@ -20445,28 +20470,46 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                   const h = ghTokenInput.trim();
                   const x = ttsExtraKeyInput.trim();
                   saveBrowserCredentials(g, h);
+                  // The Mac takes a new key only from its own page: what it answered is told below, never assumed
+                  let macAsked = 0;
+                  let macKept = 0;
                   if (g && !isCloudMode) {
+                    macAsked++;
                     try {
-                      await fetch('/api/settings/gemini-key', {
+                      const r = await fetch('/api/settings/gemini-key', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ key: g }),
                       });
+                      if (r.ok) macKept++;
                     } catch {}
                   }
                   if (x) {
-                    addBrowserTtsExtraKeys([x]);
+                    if (ttsReplaceOld) setBrowserTtsExtraKeys([x]);
+                    else addBrowserTtsExtraKeys([x]);
                     // (on the Mac it is also kept for the server, which records the voice there)
                     if (!isCloudMode) {
+                      macAsked++;
                       try {
-                        await fetch('/api/settings/gemini-tts-extra-key', {
+                        const r = await fetch('/api/settings/gemini-tts-extra-key', {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ key: x }),
+                          body: JSON.stringify({ key: x, replace: ttsReplaceOld }),
                         });
+                        if (r.ok) macKept++;
                       } catch {}
                     }
                   }
+                  if (g || h || x) {
+                    alert(
+                      macAsked === 0
+                        ? '✅ Guardado en este navegador.'
+                        : macKept === macAsked
+                          ? '✅ Guardado en este navegador y en la Mac.'
+                          : '✅ Guardado en este navegador.\n\n⚠️ La Mac NO guardó la clave: sus claves solo se cambian desde su propia página. Abre en la Mac el servidor local http://localhost:4200, entra en «🔑 Claves» y pégala allí.'
+                    );
+                  }
+                  setTtsReplaceOld(false);
                   setApiKeyInput('');
                   setGhTokenInput('');
                   setTtsExtraKeyInput('');

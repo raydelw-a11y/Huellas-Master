@@ -1,5 +1,6 @@
 import { SCREEN_GRAPHICS_BLOCK_END, SCREEN_GRAPHICS_BLOCK_START, maxScreenNames, mergeClipFaces, mergeDocGraphicsAuto, mergeDocGraphicsLists } from './docGraphics';
 import { isLocalRuntimeOrigin, isWorkstationOnlyAudioUrl, isNonPortableAudioUrl, isUnusableAudioUrlForCurrentRuntime, normalizeVoiceoverUrlString, applyDocumentaryRenumbering, isJunkPublishMetadata, stripJunkPublishMetadata, normalizeDocumentaryVoiceoverAudio } from '../sync/core/clientNormalize';
+import { isRejectedGeminiKeyError } from './rejectedGeminiKey';
 // (the graphics' design is no longer asked in Etapa 8: the whole documentary's design is asked after the script is
 // approved, Etapa 12, 12/13/2026)
 import { mergeDocGraphicsDesign } from './docGraphicsDesign';
@@ -610,6 +611,14 @@ export function getBrowserTtsExtraKeys(): string[] {
   } catch {
     return [];
   }
+}
+
+/** Puts these extra voice keys in the place of the ones this browser keeps (the old ones were cancelled). */
+export function setBrowserTtsExtraKeys(keys: unknown): string[] {
+  try {
+    localStorage.removeItem(TTS_EXTRA_KEYS_STORAGE);
+  } catch {}
+  return addBrowserTtsExtraKeys(keys);
 }
 
 /** Adds extra voice keys to the ones this browser already keeps (never removes one). Answers the list kept. */
@@ -5680,6 +5689,27 @@ ${segText}`;
         const isDailyHardCap =
           !isPerMinuteQuota &&
           /per_day|RequestsPerDay|GenerateRequestsPerDay|spend(?:ing)?\s+cap/i.test(errMsg);
+
+        // A key Google no longer accepts (cancelled, expired) is set aside like one that reached its cap, and the next
+        // one takes over (12/22/2026: the keys get changed, the old ones cancelled)
+        if (!isPerMinuteQuota && isRejectedGeminiKeyError(errMsg)) {
+          markBrowserTtsKeyCapped(ttsKey.key);
+          const nextKey = pickBrowserTtsKey();
+          if (nextKey) {
+            console.warn(`[VoxFlow Client] Google no acepta la clave ${ttsKey.position} de ${ttsKey.total} (anulada o caducada); sigue la clave ${nextKey.position}.`);
+            if (params.onProgress) {
+              params.onProgress(
+                `🔑 Google no acepta la clave ${ttsKey.position} (anulada o caducada): el bloque ${blockNum}/${totalTextBlocks} sigue con la clave ${nextKey.position}...`
+              );
+            }
+            continue;
+          }
+          throw new Error(
+            ttsKey.total > 1
+              ? `Google no acepta ninguna de las ${ttsKey.total} claves de voz de este navegador (anuladas o caducadas). Pon una clave nueva en «🔑 Claves».`
+              : 'Google no acepta la clave de voz de este navegador (anulada o caducada). Pon una clave nueva en «🔑 Claves».'
+          );
+        }
 
         if (isDailyHardCap) {
           // This key is done for today: the next one takes over and the same block is asked again
