@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T21:07:50.615Z",
+    "updatedAt": "2026-12-23T21:15:31.326Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -14122,12 +14122,15 @@
         "videoPrompt": "Clip 377: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, low angle, slow dolly-in toward a tall stack of yellowing 1724 printed pamphlet sheets and one open leather book lit by steady side candlelight. Rigid desk perspective, stationary sheets, steady amber flame, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint candle crackle, quiet wooden room tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_377_generate_a_video_in_16_9",
         "narrationSegment": "wrote A General History of the Pyrates in 1724. Strip away every layer added from 1724 to",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "377_Clip_Flow_1080p_shadowed_oak_study_desk_4K.mp4",
+        "videoSavedAt": 1798060443761,
+        "videoDiscardOverriddenAt": 1798060443761
       },
       {
         "id": "clip-378-1797829971222-378",
@@ -14139,12 +14142,15 @@
         "videoPrompt": "Clip 378: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, overhead top-down, parallax past a foreground object drifting past tall stacked vintage books onto a modest hand-carved wooden 12-ton sloop model bathed in sunlit dust. Rigid desk lines, stationary model and books, steady daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet study stillness, soft breeze outside windows. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_378_generate_a_video_in_16_9",
         "narrationSegment": "1959, and two smaller, far stranger humans emerge: not immortal admirals sailing a 40-ton",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "378_Clip_Flow_1080p_sunlit_mahogany_table_showing_4K.mp4",
+        "videoSavedAt": 1798060531325,
+        "videoDiscardOverriddenAt": 1798060531325
       },
       {
         "id": "clip-379-1797829971222-379",
@@ -14460,7 +14466,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798053934001
+    "rev": 1798053934003
   },
   {
     "id": "doc-1798053715725-3e1a",
