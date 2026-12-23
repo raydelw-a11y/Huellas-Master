@@ -567,7 +567,11 @@ export function checkUrlHashSetup(): boolean {
         localStorage.setItem('rs_apps_studio_gh_token', h);
       }
       // (extra voice keys, for when the main one reaches its daily cap)
-      if (Array.isArray(data.x)) addBrowserTtsExtraKeys(data.x);
+      if (Array.isArray(data.x)) {
+        addBrowserTtsExtraKeys(data.x);
+        // (keys handed over again by the link start clean, like the ones typed in the panel)
+        for (const k of data.x) if (typeof k === 'string' && k.trim()) unmarkBrowserTtsKey(k.trim());
+      }
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
       return true;
     }

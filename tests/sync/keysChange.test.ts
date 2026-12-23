@@ -134,5 +134,7 @@ test('un guardado que no llega a GitHub se dice; y la lectura periódica no baja
   const addAt = sync.indexOf('export function addBrowserTtsExtraKeys(');
   assert.ok(!sync.slice(addAt, sync.indexOf('\n}\n', addAt)).includes('unmarkBrowserTtsKey'));
   assert.match(app, /if \(extraKept\) unmarkBrowserTtsKey\(x\);/);
+  // a credential saved on the public page is tried at once, whether or not the page remembers a failed upload
+  assert.match(app, /if \(h && isCloudMode\) \{\s*const pendingDocs = latestRenderDocumentariesRef\.current;/);
   assert.match(sync, /const PERIODIC_FALLBACK_EVERY_MS = 60_000;/);
 });

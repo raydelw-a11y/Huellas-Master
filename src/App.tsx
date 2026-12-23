@@ -4686,7 +4686,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
 
   // (how the notices of a save that was not uploaded start: the next save that works recognises them and removes them)
   const CLOUD_NOT_SAVED_PREFIX = 'No se subió a GitHub: ';
-  const MAC_NOT_SAVED_PREFIX = 'La Mac no aceptó el cambio y tampoco se subió a GitHub: ';
+  const MAC_NOT_SAVED_PREFIX = 'La Mac no guardó el cambio y tampoco se subió a GitHub: ';
   const isUploadNotice = (t: string) => t.startsWith(CLOUD_NOT_SAVED_PREFIX) || t.startsWith(MAC_NOT_SAVED_PREFIX);
   /** A save went through (to GitHub, or to the Mac): the «Sin subir» mark and its notice leave; any other notice stays. */
   const clearUploadNotice = () => {
@@ -4716,7 +4716,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         setCloudUnsaved(true);
         const why = String(res.error || 'GitHub no contestó').replace(/[.\s]+$/, '');
         const msg = isCloudMode
-          ? `${CLOUD_NOT_SAVED_PREFIX}${why}. El cambio sigue en este navegador; revisa la credencial de GitHub en «🔑 Claves».`
+          ? `${CLOUD_NOT_SAVED_PREFIX}${why}. El cambio sigue en este navegador. Si se repite, revisa la credencial de GitHub en «🔑 Claves».`
           : `${MAC_NOT_SAVED_PREFIX}${why}. El cambio sigue en este navegador.`;
         // (a notice about something else — a change lost while the documentary loaded — is never covered by this one)
         setNotSavedNotice((prev) => (prev && !isUploadNotice(prev) ? prev : msg));
@@ -20504,8 +20504,10 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                   const h = ghTokenInput.trim();
                   const x = ttsExtraKeyInput.trim();
                   saveBrowserCredentials(g, h);
-                  // (a change that could not go up for lack of a credential goes up now, without waiting for the next edit)
-                  if (h && isCloudMode && cloudUnsaved) {
+                  // A credential saved on the public page is tried at once: a change that was waiting for it goes up
+                  // now — also one that waited through a reload of the tab, which forgets «Sin subir» — and a
+                  // credential GitHub does not take is told here, not at the next edit. (Nothing new = no commit.)
+                  if (h && isCloudMode) {
                     const pendingDocs = latestRenderDocumentariesRef.current;
                     if (Array.isArray(pendingDocs) && pendingDocs.length > 0) triggerDebouncedCloudPush(pendingDocs);
                   }
