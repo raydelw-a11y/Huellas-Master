@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T18:31:14.421Z",
+    "updatedAt": "2026-12-23T18:36:10.057Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -13025,12 +13025,15 @@
         "videoPrompt": "Clip 336: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a cowboy shot, low angle, slow pan along an empty sunlit wooden courtroom dock rail holding 2 coiled hemp loops, then a hard cut to a second shot, a close-up, eye-level, lateral tracking shot across 4 worn 17th-century leather law books lined on dusty oak shelves. Rigid geometry, steady light, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of quiet courtroom tone, subtle shelf stillness. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_336_generate_a_video_in_16_9",
         "narrationSegment": "and Bonny's Jamaican label. [pausa: 2s] Rules shifted repeatedly across the era.",
         "pauseNotes": "Contiene [pausa: 2s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "336_Clip_Flow_1080p_empty_sunlit_oak_dock_4K.mp4",
+        "videoSavedAt": 1798050769251,
+        "videoDiscardOverriddenAt": 1798050769251
       },
       {
         "id": "clip-337-1797829971216-337",
@@ -13042,12 +13045,15 @@
         "videoPrompt": "Clip 337: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, shot through a doorway, static locked-off tripod shot through a stone arch viewing a steady oil lamp beside an open 1651 sheepskin folio. Rigid stone framing, stationary book, steady flame, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint oil hiss, damp hall tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_337_generate_a_video_in_16_9",
         "narrationSegment": "In July 1651, assize instructions moved from simple pregnancy to asking whether a prisoner was",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "337_Clip_Flow_1080p_peering_through_dark_stone_4K.mp4",
+        "videoSavedAt": 1798050878964,
+        "videoDiscardOverriddenAt": 1798050878964
       },
       {
         "id": "clip-338-1797829971216-338",
@@ -13059,12 +13065,15 @@
         "videoPrompt": "Clip 338: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up, ground-level, slow dolly-in skimming past a brass hourglass toward an open leather treatise in warm dusk candlelight. Rigid desk perspective, stationary props, steady light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of subtle sand whisper, quiet wood tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_338_generate_a_video_in_16_9",
         "narrationSegment": "\"with quick child or not,\" reflecting theological debates over fetal movement. Later manuals",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "338_Clip_Flow_1080p_dark_oak_desk_holding_4K.mp4",
+        "videoSavedAt": 1798050970057,
+        "videoDiscardOverriddenAt": 1798050970057
       },
       {
         "id": "clip-339-1797829971216-339",
@@ -14122,7 +14131,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033135011
+    "rev": 1798033135014
   },
   {
     "id": "doc-1797190220439-beac",
