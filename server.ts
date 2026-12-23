@@ -430,6 +430,10 @@ if (TEST_MODE) {
   loadSiblingEnv(path.join(SIBLING_VOXFLOW_DIR, '.env'));
   loadSiblingEnv(path.join(SIBLING_EXTRACTOR_DIR, '.env'));
 }
+// Two settings that a .env file may give (read here: restoreBootEnv drops every other HUELLAS_* a file adds, J34;
+// a value of the launcher wins, as always)
+const ENV_ORIGIN_CHECK = String(process.env.HUELLAS_ORIGIN_CHECK || '').trim().toLowerCase();
+const ENV_DOC_FOLDER_ROOTS = String(process.env.HUELLAS_DOC_FOLDER_ROOTS || '');
 restoreBootEnv(process.env, BOOT_ENV);
 
 process.on('uncaughtException', (err) => {
@@ -452,11 +456,16 @@ const originWatch = makeOriginWatch({
     localPorts: [PORT],
     extensionIds: ['*'],
   },
-  mode: process.env.HUELLAS_ORIGIN_CHECK === 'enforce' ? 'enforce' : process.env.HUELLAS_ORIGIN_CHECK === 'off' ? 'off' : 'shadow',
+  mode: ENV_ORIGIN_CHECK === 'enforce' ? 'enforce' : ENV_ORIGIN_CHECK === 'off' ? 'off' : 'shadow',
   onForeign: (line) => console.warn(line),
 });
+console.log(`[OriginWatch] Páginas ajenas: modo ${originWatch.status().mode}`);
 app.use((req, res, next) => {
-  if (originWatch.see(req.headers, req.method, req.path).refuse) {
+  let refuse = false;
+  try {
+    refuse = originWatch.see(req.headers, req.method, req.path).refuse;
+  } catch {}
+  if (refuse) {
     res.status(403).json({ error: 'Esta página no es la de Huellas Master.' });
     return;
   }
@@ -7681,7 +7690,7 @@ const docFolderWrites = makeDocFolderWriteCheck({
   roots: [
     path.join(os.homedir(), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', '0YouTube'),
     path.join(HUELLAS_STORE_ROOT, 'carpetas-de-prueba'),
-    ...parseExtraDocFolderRoots(process.env.HUELLAS_DOC_FOLDER_ROOTS),
+    ...parseExtraDocFolderRoots(ENV_DOC_FOLDER_ROOTS),
   ],
 });
 // «The folder of this documentary» is one of those folders too, whoever asks and for whatever (server/docFolderConfine.ts):
@@ -7691,6 +7700,9 @@ const confineDocFolder = makeFolderConfiner({
   why: docFolderWrites.why,
   onRefused: (dir, why) => console.warn(describeFolderOutside(dir, why)),
 });
+if (parseExtraDocFolderRoots(ENV_DOC_FOLDER_ROOTS).length > 0) {
+  console.log(`[FolderGuard] Carpetas de documentales añadidas por HUELLAS_DOC_FOLDER_ROOTS: ${parseExtraDocFolderRoots(ENV_DOC_FOLDER_ROOTS).join(' · ')}`);
+}
 /** Refuses a save outside those folders: 403, and one clear line in the log with what was asked for (never the content). */
 function refuseFolderWrite(
   res: express.Response,
@@ -9722,6 +9734,8 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
     const askedFolder = String(req.body?.folderPath || '').trim();
     if (
       askedFolder &&
+      // (the server's own background export of a viral stretch writes elsewhere: its folder is only ignored)
+      !(req.body?.viralMasterExport && isInternalRenderRequest(req)) &&
       !confineDocFolder(askedFolder) &&
       !resolveLocalDocumentaryFolder(req.body?.folderPath, req.body?.folderName, req.body?.docTitle)
     ) {
@@ -11974,7 +11988,8 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
       .replace(/^_+|_+$/g, '')
       .slice(0, 60);
     const platformSlug = aspectRatio === '9:16' || outH > outW ? 'Facebook' : 'YouTube';
-    const ratioSlug = aspectRatio.replace(':', 'x');
+    // (part of the file's name: digits and «x» only, whatever came)
+    const ratioSlug = String(aspectRatio || '16:9').replace(':', 'x').replace(/[^0-9x]/g, '').slice(0, 9) || '16x9';
     const finalFileName = `${videoNumPrefix}_${platformSlug}_${ratioSlug}_${safeDocName}_${effectiveResLabel}_${safeFps}fps_${safeBitrateMbps}Mbps.mp4`;
     const videoFinalSubdir = path.join(targetRoot, '06_Video_Final');
     if (!langStemOnly && !fs.existsSync(videoFinalSubdir)) {
@@ -15731,7 +15746,8 @@ function resolveLocalDocumentaryFolderUnconfined(
       !rawPath.includes('/Documents/') &&
       !rawPath.includes('/Downloads/') &&
       fs.existsSync(rawPath) &&
-      fs.statSync(rawPath).isDirectory()
+      fs.statSync(rawPath).isDirectory() &&
+      Boolean(confineDocFolder(rawPath))
     ) {
       return rawPath;
     }
@@ -15786,10 +15802,11 @@ function resolveLocalDocumentaryFolderUnconfined(
         const byNum = matchInCachedIcloudByVideoNum(pathVidNum);
         if (byNum) return byNum;
       }
-      return rawPath;
+      // (a candidate outside the documentaries' folders is dropped and the search goes on, here and below)
+      if (confineDocFolder(rawPath)) return rawPath;
     }
     for (const pathVariant of Array.from(new Set([rawPath, rawPath.normalize('NFC'), rawPath.normalize('NFD')]))) {
-      if (fs.existsSync(pathVariant) && fs.statSync(pathVariant).isDirectory()) {
+      if (fs.existsSync(pathVariant) && fs.statSync(pathVariant).isDirectory() && confineDocFolder(pathVariant)) {
         return pathVariant;
       }
     }
@@ -15824,7 +15841,7 @@ function resolveLocalDocumentaryFolderUnconfined(
       ...(rawName ? [path.join(homeDir, rawName)] : []),
     ];
     for (const c of localCandidates) {
-      if (fs.existsSync(c) && fs.statSync(c).isDirectory()) {
+      if (fs.existsSync(c) && fs.statSync(c).isDirectory() && confineDocFolder(c)) {
         return c;
       }
     }
@@ -27035,7 +27052,9 @@ app.post('/api/video/optical-flow', async (req, res) => {
           !fp.includes('.vocals_cache') &&
           !fp.includes('.music_cache') &&
           !/_foley_(?:only|v2)\.mp4$/i.test(fp) &&
-          fs.existsSync(fp)
+          fs.existsSync(fp) &&
+          // (its cache is written beside it: only a file inside the documentaries' folders)
+          !docFolderWrites.why(path.dirname(path.resolve(fp)))
         ) {
           sourceMp4 = fp;
         }
@@ -27692,7 +27711,8 @@ app.post('/api/flow/separate-clip-vocals', async (req, res) => {
       try {
         const parsed = new URL(videoUrl, 'http://localhost:4200');
         const fp = parsed.searchParams.get('filePath');
-        if (fp && fs.existsSync(fp)) {
+        // (its cache is written beside it: only a file inside the documentaries' folders)
+        if (fp && fs.existsSync(fp) && !docFolderWrites.why(path.dirname(path.resolve(fp)))) {
           sourceMp4 = fp;
         }
       } catch {}
@@ -27920,7 +27940,8 @@ app.post('/api/flow/separate-clip-music', async (req, res) => {
       try {
         const parsed = new URL(videoUrl, 'http://localhost:4200');
         const fp = parsed.searchParams.get('filePath');
-        if (fp && fs.existsSync(fp)) {
+        // (its cache is written beside it: only a file inside the documentaries' folders)
+        if (fp && fs.existsSync(fp) && !docFolderWrites.why(path.dirname(path.resolve(fp)))) {
           sourceMp4 = fp;
         }
       } catch {}
@@ -28294,7 +28315,8 @@ app.post('/api/flow/isolate-clip-foley', async (req, res) => {
       try {
         const parsed = new URL(videoUrl, 'http://localhost:4200');
         const fp = parsed.searchParams.get('filePath');
-        if (fp && fs.existsSync(fp)) {
+        // (its cache is written beside it: only a file inside the documentaries' folders)
+        if (fp && fs.existsSync(fp) && !docFolderWrites.why(path.dirname(path.resolve(fp)))) {
           sourceMp4 = fp;
         }
       } catch {}
@@ -35930,7 +35952,8 @@ function viralTrailerFileHere(file: string): boolean {
  * the folder of its number in iCloud Drive's «Videos».
  */
 function viralTrailerDocRoot(doc: any): string {
-  const saved = String(doc?.downloadFolderPath || '');
+  // (the saved path counts only when it is one of the documentaries' folders)
+  const saved = confineDocFolder(String(doc?.downloadFolderPath || ''));
   try {
     if (saved && fs.existsSync(saved)) return saved;
     const m = String(doc?.title || '').match(/\bvideo[_\-\s]*0*(\d+)/i) || String(doc?.downloadFolderName || '').match(/\bvideo[_\-\s]*0*(\d+)/i);

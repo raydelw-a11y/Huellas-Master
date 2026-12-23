@@ -89,7 +89,18 @@ test('no browser page behind the request: curl, a command, the server itself, a 
 
 test('a picture, a video or a link of another page carries no Origin: Sec-Fetch-Site and the Referer tell', () => {
   assert.equal(kind({ 'sec-fetch-site': 'cross-site', referer: 'https://evil.example/page?x=1' }), 'foreign');
-  assert.equal(kind({ 'sec-fetch-site': 'cross-site' }), 'foreign');
+  // crossing and nobody named: a read nobody can see the answer of (a picture, a sound, a «noreferrer» link)
+  assert.equal(kind({ 'sec-fetch-site': 'cross-site' }), 'blind');
+  assert.equal(classifyOrigin({ host: 'localhost:4200', 'sec-fetch-site': 'cross-site' }, rules, 'HEAD').kind, 'blind');
+  // …but a call that changes something is never nameless in a browser: nameless, it is nobody's
+  assert.equal(classifyOrigin({ host: 'localhost:4200', 'sec-fetch-site': 'cross-site' }, rules, 'POST').kind, 'foreign');
+  assert.equal(classifyOrigin({ host: 'localhost:4200', 'sec-fetch-site': 'cross-site' }, rules, 'DELETE').kind, 'foreign');
+  // a link to the app followed from a mail or another site opens the app itself
+  const nav = { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', referer: 'https://mail.example/' };
+  assert.equal(kind(nav), 'none');
+  assert.equal(classifyOrigin({ host: 'localhost:4200', ...nav }, rules, 'POST').kind, 'foreign', 'a form posted from another site is a call');
+  // the app inside a frame of another page is that page's doing
+  assert.equal(kind({ ...nav, 'sec-fetch-dest': 'iframe' }), 'foreign');
   assert.equal(kind({ 'sec-fetch-site': 'cross-site', referer: 'https://raydelw-a11y.github.io/Huellas-Master/' }), 'allowed');
   assert.equal(kind({ 'sec-fetch-site': 'same-site', referer: 'http://localhost:3000/x' }), 'foreign');
   assert.equal(kind({ 'sec-fetch-site': 'same-site', referer: 'http://localhost:4200/' }), 'own');
@@ -133,7 +144,7 @@ test('shadow counts and lists, and refuses nothing; enforce refuses the foreign 
   }
   const st = shadow.status();
   assert.equal(st.mode, 'shadow');
-  assert.deepEqual(st.counts, { none: 1, own: 1, allowed: 1, extension: 0, foreign: 5 });
+  assert.deepEqual(st.counts, { none: 1, own: 1, allowed: 1, extension: 0, blind: 0, foreign: 5 });
   assert.equal(st.refused, 0);
   assert.deepEqual(st.homes, { 'http://localhost:4200': 1, 'https://raydelw-a11y.github.io': 1 });
   assert.equal(st.foreign.length, 1);
@@ -149,21 +160,26 @@ test('shadow counts and lists, and refuses nothing; enforce refuses the foreign 
 
   const enforce = makeOriginWatch({ rules, mode: 'enforce', now: () => t });
   assert.equal(enforce.see(h({ origin: 'https://evil.example' }), 'GET', '/api/status').refuse, true);
-  assert.equal(enforce.see(h({ 'sec-fetch-site': 'cross-site' }), 'GET', '/tts-files/a.mp3').refuse, true);
+  assert.equal(enforce.see(h({ 'sec-fetch-site': 'cross-site' }), 'GET', '/tts-files/a.mp3').refuse, false, 'a sound loaded by a page');
+  assert.equal(enforce.see(h({ 'sec-fetch-site': 'cross-site' }), 'POST', '/api/x').refuse, true);
+  assert.equal(enforce.see(h({ 'sec-fetch-site': 'cross-site', referer: 'https://evil.example/' }), 'GET', '/tts-files/a.mp3').refuse, true);
   assert.equal(enforce.see(h({ origin: 'http://localhost:4200' }), 'GET', '/api/status').refuse, false);
   assert.equal(enforce.see(h({ origin: 'https://x.trycloudflare.com' }), 'GET', '/api/status').refuse, false);
   assert.equal(enforce.see(h({ origin: 'chrome-extension://abc' }), 'POST', '/api/x').refuse, false);
   assert.equal(enforce.see(h({}), 'POST', '/api/x').refuse, false);
-  assert.equal(enforce.status().refused, 2);
+  assert.equal(enforce.status().refused, 3);
+  assert.equal(enforce.status().counts.blind, 1);
 
   const off = makeOriginWatch({ rules, mode: 'off' });
   assert.equal(off.see(h({ origin: 'https://evil.example' }), 'GET', '/').refuse, false);
-  assert.deepEqual(off.status().counts, { none: 0, own: 0, allowed: 0, extension: 0, foreign: 0 });
+  assert.deepEqual(off.status().counts, { none: 0, own: 0, allowed: 0, extension: 0, blind: 0, foreign: 0 });
 });
 
 test('the lists are bounded and a page name with odd bytes is cleaned', () => {
-  const w = makeOriginWatch({ rules, mode: 'shadow' });
+  const lines: string[] = [];
+  const w = makeOriginWatch({ rules, mode: 'shadow', onForeign: (l) => lines.push(l), now: () => 1 });
   for (let i = 0; i < 200; i++) w.see({ host: 'localhost:4200', origin: `https://evil${i}.example` }, 'GET', '/');
+  assert.equal(lines.length, 20, 'a caller that keeps changing its name cannot fill the log');
   assert.equal(w.status().foreign.length, 40);
   assert.equal(w.status().counts.foreign, 200);
   const w2 = makeOriginWatch({ rules, mode: 'shadow' });

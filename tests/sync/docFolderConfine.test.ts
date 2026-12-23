@@ -129,6 +129,39 @@ test('the kept verdicts are bounded, and a refusal is told once per folder and p
   assert.equal(told.filter((d) => d === '/e').length, 1 + 2, 'once at first, then once per 10 s');
 });
 
+test('the disk failing to answer is not kept: the folder is judged again at once', () => {
+  let ok = false;
+  let asked = 0;
+  const confine = makeFolderConfiner({
+    resolve: (d) => (asked++, ok ? d : ''),
+    why: () => (ok ? '' : 'no se pudo comprobar la carpeta'),
+    ttlMs: 30_000,
+    now: () => 5,
+  });
+  assert.equal(confine('/docs/a'), '');
+  assert.equal(confine('/docs/a'), '');
+  assert.equal(asked, 2, 'a passing failure is asked again');
+  ok = true;
+  assert.equal(confine('/docs/a'), '/docs/a', 'and the folder is back as soon as the disk answers');
+  // a folder that IS outside stays refused for the whole period
+  const out = makeFolderConfiner({ resolve: () => (asked++, ''), why: () => 'fuera de las carpetas de los documentales', now: () => 5 });
+  asked = 0;
+  out('/x');
+  out('/x');
+  assert.equal(asked, 1);
+});
+
+test('a caller that keeps changing the folder cannot fill the log', () => {
+  let t = 0;
+  const told: string[] = [];
+  const confine = makeFolderConfiner({ resolve: () => '', why: () => 'fuera', now: () => t, onRefused: (d) => told.push(d), maxNoticesPerMinute: 5 });
+  for (let i = 0; i < 100; i++) confine(`/x${i}`);
+  assert.equal(told.length, 5);
+  t += 60_000;
+  for (let i = 100; i < 200; i++) confine(`/x${i}`);
+  assert.equal(told.length, 10);
+});
+
 test('a resolver that throws, or an onRefused that throws, never breaks the caller', () => {
   const a = makeFolderConfiner({ resolve: () => { throw new Error('disk'); } });
   assert.equal(a('/x'), '');

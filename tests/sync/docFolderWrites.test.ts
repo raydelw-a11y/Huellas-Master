@@ -255,11 +255,12 @@ test('docFolderWrites.theRoutesThatSaveJudgeTheFolderBeforeTouchingTheDisk', () 
     assert.match(route, /const resolvedRoot = dest\.root;\s*ensureDocumentarySubfolders\(resolvedRoot\);\s*const targetDir = dest\.dir;/, head);
     assert.match(route, /if \(dest\.why \|\| !isPlainFileName\(safeName\)\) \{/, head);
   }
-  // the folders that may be written: iCloud's 0YouTube and the owner's own list — not the project, not a temporary folder
+  // the folders that may be written: iCloud's 0YouTube, the exporter's test folder beside the store, and the owner's
+  // own list — not the project, not a temporary folder
   const made = src.slice(src.indexOf('const docFolderWrites = makeDocFolderWriteCheck({'), src.indexOf('function refuseFolderWrite('));
   assert.match(
     made,
-    /roots: \[\s*path\.join\(os\.homedir\(\), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', '0YouTube'\),\s*\.\.\.parseExtraDocFolderRoots\(process\.env\.HUELLAS_DOC_FOLDER_ROOTS\),\s*\],/
+    /roots: \[\s*path\.join\(os\.homedir\(\), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', '0YouTube'\),\s*path\.join\(HUELLAS_STORE_ROOT, 'carpetas-de-prueba'\),\s*\.\.\.parseExtraDocFolderRoots\(ENV_DOC_FOLDER_ROOTS\),\s*\],/
   );
   // (nothing of the project's own folder — not its code, not its data, not data/projects — and no temporary folder:
   // a file saved inside the project would sit among the files the type check and the build read)

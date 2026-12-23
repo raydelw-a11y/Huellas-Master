@@ -23,9 +23,12 @@ export interface FolderConfinerOptions {
   /** how many verdicts are kept */
   max?: number;
   now?: () => number;
-  /** told when a folder is refused: once per folder every `noticeEveryMs` */
+  /** told when a folder is refused: once per folder every `noticeEveryMs`, and never more than `maxNoticesPerMinute` */
   onRefused?: (dir: string, why: string) => void;
   noticeEveryMs?: number;
+  maxNoticesPerMinute?: number;
+  /** a refusal that is the disk failing to answer, not the folder being outside: never kept (default: «no se pudo comprobar») */
+  isPassing?: (why: string) => boolean;
 }
 
 export interface FolderConfiner {
@@ -42,18 +45,32 @@ export function makeFolderConfiner(opts: FolderConfinerOptions): FolderConfiner 
   const verdicts = new Map<string, { dir: string; at: number }>();
   const noticed = new Map<string, number>();
   const counts = { asked: 0, judged: 0, refused: 0 };
+  const maxPerMinute = Math.max(1, Math.floor(Number(opts.maxNoticesPerMinute ?? 20) || 20));
+  const isPassing = opts.isPassing || ((why: string) => /no se pudo comprobar/i.test(why));
+  let minuteStart = -Infinity;
+  let minuteLines = 0;
+  const whyOf = (asked: string): string => {
+    try {
+      return opts.why ? String(opts.why(asked) || '') : '';
+    } catch {
+      return '';
+    }
+  };
 
-  const notice = (asked: string) => {
+  const notice = (asked: string, why: string) => {
     if (!opts.onRefused) return;
     const t = now();
     const last = noticed.get(asked);
     if (last !== undefined && t - last < noticeEveryMs) return;
+    // (a caller that keeps changing the folder it asks for must not fill the log)
+    if (t - minuteStart >= 60_000 || t < minuteStart) {
+      minuteStart = t;
+      minuteLines = 0;
+    }
+    if (minuteLines >= maxPerMinute) return;
+    minuteLines++;
     if (noticed.size >= max) noticed.delete(noticed.keys().next().value as string);
     noticed.set(asked, t);
-    let why = '';
-    try {
-      why = opts.why ? String(opts.why(asked) || '') : '';
-    } catch {}
     try {
       opts.onRefused(asked, why || 'fuera de las carpetas de los documentales');
     } catch {}
@@ -81,14 +98,16 @@ export function makeFolderConfiner(opts: FolderConfinerOptions): FolderConfiner 
     } catch {
       dir = '';
     }
-    if (ttlMs > 0) {
+    const why = dir ? '' : whyOf(asked);
+    // (the disk failing to answer is not «outside»: asked again next time)
+    if (ttlMs > 0 && (dir || !isPassing(why))) {
       verdicts.delete(asked);
       if (verdicts.size >= max) verdicts.delete(verdicts.keys().next().value as string);
       verdicts.set(asked, { dir, at: t });
     }
     if (!dir) {
       counts.refused++;
-      notice(asked);
+      notice(asked, why);
     }
     return dir;
   }) as FolderConfiner;

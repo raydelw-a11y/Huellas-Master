@@ -10,6 +10,8 @@
  *   own        the app's own page, on this Mac or through the address the request came by
  *   allowed    one of the app's other homes (GitHub Pages, the tunnel, Render, the website)
  *   extension  a browser extension (the app's own one calls from its background and its pages)
+ *   blind      a read (GET) from somewhere the browser does not name: a picture, a sound, a link with «noreferrer».
+ *              The page behind cannot see the answer, and the app's own homes send these (never refused)
  *   foreign    any other page — or a request addressed to a name that is not the server's (a name of the internet
  *              made to point at this Mac, so that a page of that name looks like «the same site»)
  *
@@ -18,7 +20,7 @@
  */
 import type { IncomingHttpHeaders } from 'node:http';
 
-export type OriginKind = 'none' | 'own' | 'allowed' | 'extension' | 'foreign';
+export type OriginKind = 'none' | 'own' | 'allowed' | 'extension' | 'blind' | 'foreign';
 export interface OriginVerdict {
   kind: OriginKind;
   /** the page's origin as the browser gave it ('' when it gave none) */
@@ -123,8 +125,10 @@ function sortOrigin(origin: string, hostHeader: string, rules: OriginRules): Ori
 }
 
 /** Sorts a request by the page behind it. Never throws. */
-export function classifyOrigin(headers: IncomingHttpHeaders, rules: OriginRules): OriginVerdict {
+export function classifyOrigin(headers: IncomingHttpHeaders, rules: OriginRules, method: string = 'GET'): OriginVerdict {
   try {
+    const m = String(method || 'GET').toUpperCase();
+    const readOnly = m === 'GET' || m === 'HEAD';
     const host = first(headers.host);
     // addressed to a name that is not the server's: whatever the page says of itself, it is not the app
     if (!isOwnHostHeader(host, rules)) {
@@ -139,6 +143,15 @@ export function classifyOrigin(headers: IncomingHttpHeaders, rules: OriginRules)
     }
     const site = first(headers['sec-fetch-site'] as any).trim().toLowerCase();
     if (site === 'cross-site' || site === 'same-site') {
+      // a link to the app followed from anywhere (a mail, another site) opens the app's own page in its own tab:
+      // not a call made by that page
+      if (
+        readOnly &&
+        first(headers['sec-fetch-mode'] as any).trim().toLowerCase() === 'navigate' &&
+        first(headers['sec-fetch-dest'] as any).trim().toLowerCase() === 'document'
+      ) {
+        return { kind: 'none', origin: '', via: '' };
+      }
       // a picture, a video or a link of another page: no Origin, but the browser says it crosses, and usually whence
       const ref = normalizeOrigin(first(headers.referer));
       if (ref) {
@@ -146,7 +159,9 @@ export function classifyOrigin(headers: IncomingHttpHeaders, rules: OriginRules)
         return { kind, origin: ref, via: 'referer' };
       }
       // same-site with no Referer says too little to call it foreign (another port of this Mac's own pages)
-      return site === 'cross-site' ? { kind: 'foreign', origin: '', via: 'fetch-site' } : { kind: 'none', origin: '', via: '' };
+      if (site !== 'cross-site') return { kind: 'none', origin: '', via: '' };
+      // crossing, and the browser names nobody: a read nobody can see the answer of; anything else is a call
+      return { kind: readOnly ? 'blind' : 'foreign', origin: '', via: 'fetch-site' };
     }
     return { kind: 'none', origin: '', via: '' };
   } catch {
@@ -183,15 +198,18 @@ export function makeOriginWatch(opts: {
   const mode = opts.mode === 'enforce' || opts.mode === 'off' ? opts.mode : 'shadow';
   const noticeEveryMs = Math.max(0, Number(opts.noticeEveryMs ?? 3_600_000) || 0);
   const since = now();
-  const counts: Record<OriginKind, number> = { none: 0, own: 0, allowed: 0, extension: 0, foreign: 0 };
+  const counts: Record<OriginKind, number> = { none: 0, own: 0, allowed: 0, extension: 0, blind: 0, foreign: 0 };
   let refused = 0;
+  // (a caller that keeps changing its name must not fill the log: 20 lines a minute at most)
+  let minuteStart = -Infinity;
+  let minuteLines = 0;
   const homes = new Map<string, number>();
   const foreign = new Map<string, { origin: string; via: string; count: number; lastAt: number; last: string; noticedAt: number }>();
   const clean = (s: string, max: number) => String(s ?? '').replace(/[^\x20-\x7e]/g, '?').slice(0, max);
   return {
     see(headers, method, path) {
       if (mode === 'off') return { kind: 'none', origin: '', via: '', refuse: false };
-      const v = classifyOrigin(headers, opts.rules);
+      const v = classifyOrigin(headers, opts.rules, method);
       counts[v.kind]++;
       if (v.kind === 'own' || v.kind === 'allowed' || v.kind === 'extension') {
         if (homes.has(v.origin) || homes.size < 40) homes.set(v.origin, (homes.get(v.origin) || 0) + 1);
@@ -213,7 +231,12 @@ export function makeOriginWatch(opts: {
       rec.last = last;
       const refuse = mode === 'enforce';
       if (refuse) refused++;
-      if (opts.onForeign && t - rec.noticedAt >= noticeEveryMs) {
+      if (t - minuteStart >= 60_000 || t < minuteStart) {
+        minuteStart = t;
+        minuteLines = 0;
+      }
+      if (opts.onForeign && t - rec.noticedAt >= noticeEveryMs && minuteLines < 20) {
+        minuteLines++;
         rec.noticedAt = t;
         try {
           opts.onForeign(
