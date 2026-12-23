@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T19:33:29.491Z",
+    "updatedAt": "2026-12-23T19:38:23.471Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -13442,12 +13442,15 @@
         "videoPrompt": "Clip 349: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, shot through a grille, slow tilt lowering behind rusted iron bars across 6 exhausted prisoners resting calmly on straw against damp stone walls with zero bandaged limb. Rigid cell walls, fixed count of 6 people, steady dim light, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of slow water drip, humid air stillness, faint sigh. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_349_generate_a_video_in_16_9",
         "narrationSegment": "St. Jago de la Vega trapped crowded prisoners inside damp, stifling stone walls rife with",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "349_Clip_Flow_1080p_inside_damp_dim_stone_4K.mp4",
+        "videoSavedAt": 1798054619346,
+        "videoDiscardOverriddenAt": 1798054619346
       },
       {
         "id": "clip-350-1797829971217-350",
@@ -13459,12 +13462,15 @@
         "videoPrompt": "Clip 350: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up, ground-level, static locked-off tripod shot focused on rusted iron shackles, damp straw, and a still puddle reflecting barred stone in dim humid light. Rigid stone geometry, stationary iron, steady dim light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of single echoing drip, humid cell tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_350_generate_a_video_in_16_9",
         "narrationSegment": "tropical stagnation, iron shackles, typhus, yellow fever, and malaria. Escaping the gallows",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "350_Clip_Flow_1080p_shadowed_corner_early_18th_4K.mp4",
+        "videoSavedAt": 1798054703471,
+        "videoDiscardOverriddenAt": 1798054703471
       },
       {
         "id": "clip-351-1797829971217-351",
@@ -14316,7 +14322,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798053933954
+    "rev": 1798053933956
   },
   {
     "id": "doc-1798053715725-3e1a",
