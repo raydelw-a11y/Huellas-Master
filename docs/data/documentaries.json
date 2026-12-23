@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T15:58:44.388Z",
+    "updatedAt": "2026-12-23T16:06:51.184Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -11630,12 +11630,15 @@
         "videoPrompt": "Clip 297: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a close-up, low angle, slow tilt lifting from an aged 1726 leather book to a pale 1955 hardcover reprint beside it, then a hard cut to a second shot, an extreme wide shot, eye-level, slow dolly-in inside a shadowed vintage cinema auditorium illuminated by a pale projector beam slicing dust toward an empty glowing white screen. Rigid geometry, steady light, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of quiet archive tone, soft projector reel hum. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_297_generate_a_video_in_16_9",
         "narrationSegment": "Arthur L. Hayward's 1955 edition revived Johnson's 1726 text. [pausa: 1.5s] Hollywood",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "297_Clip_Flow_1080p_mid_century_library_oak_4K.mp4",
+        "videoSavedAt": 1798041939700,
+        "videoDiscardOverriddenAt": 1798041939700
       },
       {
         "id": "clip-298-1797829971212-298",
@@ -11647,12 +11650,15 @@
         "videoPrompt": "Clip 298: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, overhead top-down, slow pan sweeping across brass film reels, draped celluloid strips glowing over light-box glass, and blank script sheets. Rigid desk geometry, stationary reels, steady warm tungsten light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of subtle tungsten hum, quiet studio air. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_298_generate_a_video_in_16_9",
         "narrationSegment": "layered still more fiction atop those pages. Pirates of the Caribbean screenwriters Ted Elliott and",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "298_Clip_Flow_1080p_dim_film_editing_workbench_4K.mp4",
+        "videoSavedAt": 1798042011183,
+        "videoDiscardOverriddenAt": 1798042011183
       },
       {
         "id": "clip-299-1797829971212-299",
@@ -13458,7 +13464,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134948
+    "rev": 1798033134950
   },
   {
     "id": "doc-1797190220439-beac",
