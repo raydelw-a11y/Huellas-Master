@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T20:40:44.819Z",
+    "updatedAt": "2026-12-23T20:45:41.300Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -13932,12 +13932,15 @@
         "videoPrompt": "Clip 370: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, eye-level, slow dolly-in toward a 66-year-old silver-haired colonial woman in dark woolen dress and white lace cap calmly resting her hands beside a folded linen shawl and sealed parchment document. Rigid clapboard wall lines, fixed count of 1 woman, steady soft window light, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of subtle linen fold, quiet parlor room tone, faint outdoor breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_370_generate_a_video_in_16_9",
         "narrationSegment": "Carolina will illustrates how repeating names create phantom legends: grandmother Anne Cooke",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "370_Clip_Flow_1080p_inside_sunlit_modest_1728_4K.mp4",
+        "videoSavedAt": 1798058518336,
+        "videoDiscardOverriddenAt": 1798058518336
       },
       {
         "id": "clip-371-1797829971221-371",
@@ -13949,12 +13952,15 @@
         "videoPrompt": "Clip 371: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, low angle, slow pan gliding calmly past a cedar trunk, pewter candlesticks, and tied cream feather mattress resting atop an oak four-poster bed in soft afternoon light. Rigid bedpost and wall lines, stationary household goods, steady daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet wooden room tone, gentle breeze through open shutters. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_371_generate_a_video_in_16_9",
         "narrationSegment": "left household goods, a feather bed, and an enslaved woman named Lucy to her granddaughter",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "371_Clip_Flow_1080p_inside_quiet_sunlit_1728_4K.mp4",
+        "videoSavedAt": 1798058590244,
+        "videoDiscardOverriddenAt": 1798058590244
       },
       {
         "id": "clip-372-1797829971221-372",
@@ -13966,12 +13972,15 @@
         "videoPrompt": "Clip 372: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, overhead top-down, lateral tracking shot moving left to right across a wide bare oak gap separating a neat colonial estate will from a weathered crimson-sealed Caribbean dispatch. Rigid tabletop lines, stationary papers, steady daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of hushed library air, subtle draft over wood. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_372_generate_a_video_in_16_9",
         "narrationSegment": "Anne Bonny, daughter of Ruth and Thomas Bonny—no link whatsoever to Nassau's \"Ann Fulford alias",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "372_Clip_Flow_1080p_sunlit_dark_oak_desk_4K.mp4",
+        "videoSavedAt": 1798058663884,
+        "videoDiscardOverriddenAt": 1798058663884
       },
       {
         "id": "clip-373-1797829971221-373",
@@ -13983,12 +13992,15 @@
         "videoPrompt": "Clip 373: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, an extreme close-up, high angle, slow dolly-in across uninked cream margins of an aged Spanish Town indictment scroll beside a brass inkpot, then a hard cut to a second shot, a wide establishing shot, eye-level, slow orbit curving calmly halfway around 5 closed leather-strapped archival boxes spaced evenly along a shadowed wooden research table. Rigid desk geometry, steady daylight, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of hollow courtroom tone, quiet wooden archive stillness. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_373_generate_a_video_in_16_9",
         "narrationSegment": "Bonny\" or Spanish Town's \"Ann Bonny, alias Bonn.\" Five archival silences still resist answers:",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "373_Clip_Flow_1080p_atop_magistrate_oak_desk_4K.mp4",
+        "videoSavedAt": 1798058741300,
+        "videoDiscardOverriddenAt": 1798058741300
       },
       {
         "id": "clip-374-1797829971221-374",
@@ -14397,7 +14409,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798053933984
+    "rev": 1798053933988
   },
   {
     "id": "doc-1798053715725-3e1a",
