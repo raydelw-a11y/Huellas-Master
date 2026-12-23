@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T05:18:52.424Z",
+    "updatedAt": "2026-12-23T05:44:39.628Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6875,7 +6875,13 @@
         "videoSavedAt": 1797967024269,
         "videoDiscardOverriddenAt": 1797967024269,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 71,
+        "reframeFocusXEnd": 84,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.76,
+        "reframeReason": "Paneo dinámico IA (71% → 84%) siguiendo acción/sujeto"
       },
       {
         "id": "clip-133-1797829971194-133",
@@ -6898,7 +6904,13 @@
         "videoDiscardOverriddenAt": 1797968059202,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-134-1797829971194-134",
@@ -6920,7 +6932,13 @@
         "videoSavedAt": 1797967193993,
         "videoDiscardOverriddenAt": 1797967193993,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 42,
+        "reframeFocusXEnd": 42,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (42%)"
       },
       {
         "id": "clip-135-1797829971194-135",
@@ -6943,7 +6961,13 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1797968838728,
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 17,
+        "reframeFocusXEnd": 17,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (17%)"
       },
       {
         "id": "clip-136-1797829971194-136",
@@ -6968,7 +6992,13 @@
         "videoDiscardOverriddenAt": 1797969502156,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-137-1797829971194-137",
@@ -6990,7 +7020,13 @@
         "videoSavedAt": 1797969619918,
         "videoDiscardOverriddenAt": 1797969619918,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 54,
+        "reframeFocusXEnd": 54,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (54%)"
       },
       {
         "id": "clip-138-1797829971194-138",
@@ -7012,7 +7048,13 @@
         "videoSavedAt": 1797969705358,
         "videoDiscardOverriddenAt": 1797969705358,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 20,
+        "reframeFocusXEnd": 20,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (20%)"
       },
       {
         "id": "clip-139-1797829971194-139",
@@ -7035,7 +7077,13 @@
         "videoDiscardOverriddenAt": 1797971786301,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-140-1797829971194-140",
@@ -7058,7 +7106,13 @@
         "videoSavedFileName": "140_Clip_Flow_1080p_along_shadowed_dusk_sandy_4K.mp4",
         "videoSavedAt": 1797973286037,
         "videoDiscardOverriddenAt": 1797973286037,
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 39,
+        "reframeFocusXEnd": 39,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (39%)"
       },
       {
         "id": "clip-141-1797829971194-141",
@@ -7080,7 +7134,13 @@
         "videoSavedAt": 1797969955421,
         "videoDiscardOverriddenAt": 1797969955421,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-142-1797829971194-142",
@@ -7103,7 +7163,38 @@
         "videoDiscardOverriddenAt": 1797973369908,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Clip con corte en 4.13 s: plano 1 al 50% y plano 2 al 62% (ventana fija en cada plano, cambia en el corte)",
+        "frameKeys9x16": [
+          {
+            "t": 0,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 50
+          },
+          {
+            "t": 4.085,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 50
+          },
+          {
+            "t": 4.125,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 62,
+            "src": 4.125
+          }
+        ],
+        "frameTransformAt": 1798004679039
       },
       {
         "id": "clip-143-1797829971194-143",
@@ -7125,7 +7216,13 @@
         "videoSavedAt": 1797970123628,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoDiscardOverriddenAt": 1797970120942
+        "videoDiscardOverriddenAt": 1797970120942,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-144-1797829971195-144",
@@ -7148,7 +7245,13 @@
         "videoDiscardOverriddenAt": 1797973455948,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-145-1797829971195-145",
@@ -7171,7 +7274,13 @@
         "videoDiscardOverriddenAt": 1797973549811,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-146-1797829971195-146",
@@ -7194,7 +7303,13 @@
         "videoDiscardOverriddenAt": 1797973628559,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-147-1797829971195-147",
@@ -7217,7 +7332,13 @@
         "videoDiscardOverriddenAt": 1797973024240,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 62,
+        "reframeFocusXEnd": 62,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (62%)"
       },
       {
         "id": "clip-148-1797829971195-148",
@@ -7239,7 +7360,13 @@
         "videoSavedAt": 1797972346047,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoDiscardOverriddenAt": 1797972344716
+        "videoDiscardOverriddenAt": 1797972344716,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.9,
+        "reframeReason": "El clip ya trae paneo de cámara hacia la derecha (19% del ancho): encuadre central fijo, sin paneo añadido"
       },
       {
         "id": "clip-149-1797829971195-149",
@@ -7262,7 +7389,13 @@
         "videoDiscardOverriddenAt": 1797973709922,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 51,
+        "reframeFocusXEnd": 51,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (51%)"
       },
       {
         "id": "clip-150-1797829971195-150",
@@ -7284,7 +7417,13 @@
         "videoSavedAt": 1797974549689,
         "videoDiscardOverriddenAt": 1797974549689,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-151-1797829971195-151",
@@ -7309,7 +7448,13 @@
         "videoDiscardOverriddenAt": 1797974455802,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-152-1797829971195-152",
@@ -7331,7 +7476,13 @@
         "videoSavedAt": 1797974626498,
         "videoDiscardOverriddenAt": 1797974626498,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-153-1797829971195-153",
@@ -7353,7 +7504,13 @@
         "videoSavedAt": 1797974707195,
         "videoDiscardOverriddenAt": 1797974707195,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 28,
+        "reframeFocusXEnd": 0,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): la ventana la sigue (28% → 0%)"
       },
       {
         "id": "clip-154-1797829971195-154",
@@ -7376,7 +7533,13 @@
         "videoDiscardOverriddenAt": 1797975673811,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 77,
+        "reframeFocusXEnd": 77,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (77%)"
       },
       {
         "id": "clip-155-1797829971195-155",
@@ -7398,7 +7561,38 @@
         "videoSavedAt": 1797974861365,
         "videoDiscardOverriddenAt": 1797974861365,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 68,
+        "reframeFocusXEnd": 68,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.55,
+        "reframeReason": "Clip con corte en 4.00 s: plano 1 al 68% y plano 2 al 72% (ventana fija en cada plano, cambia en el corte)",
+        "frameKeys9x16": [
+          {
+            "t": 0,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 68
+          },
+          {
+            "t": 3.96,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 68
+          },
+          {
+            "t": 4,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 72,
+            "src": 4
+          }
+        ],
+        "frameTransformAt": 1798004679039
       },
       {
         "id": "clip-156-1797829971196-156",
@@ -7421,7 +7615,13 @@
         "videoDiscardOverriddenAt": 1797975746916,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 22,
+        "reframeFocusXEnd": 78,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.94,
+        "reframeReason": "Paneo dinámico IA (22% → 78%) entre dos sujetos (Izq → Der)"
       },
       {
         "id": "clip-157-1797829971196-157",
@@ -7444,7 +7644,13 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1797975825290,
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-158-1797829971196-158",
@@ -7466,7 +7672,13 @@
         "videoSavedAt": 1797975102315,
         "videoDiscardOverriddenAt": 1797975102315,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-159-1797829971196-159",
@@ -7487,7 +7699,13 @@
         "videoSavedFileName": "159_Clip_Flow_1080p_dim_sunlit_archival_oak_4K.mp4",
         "videoSavedAt": 1797975170471,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-160-1797829971196-160",
@@ -7554,7 +7772,13 @@
         "videoFrames": [],
         "videoSavedFileName": "160_Create_an_image_in_16_Broll_4K.mp4",
         "videoSavedAt": 1797976804151,
-        "videoAttempts": 2
+        "videoAttempts": 2,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-161-1797829971196-161",
@@ -7576,7 +7800,13 @@
         "videoSavedAt": 1797976977210,
         "videoDiscardOverriddenAt": 1797976977210,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 82,
+        "reframeFocusXEnd": 82,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (82%)"
       },
       {
         "id": "clip-162-1797829971196-162",
@@ -7598,7 +7828,13 @@
         "videoSavedAt": 1797977058461,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoDiscardOverriddenAt": 1797977057627
+        "videoDiscardOverriddenAt": 1797977057627,
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 65,
+        "reframeFocusXEnd": 86,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): la ventana la sigue (65% → 86%)"
       },
       {
         "id": "clip-163-1797829971196-163",
@@ -7621,7 +7857,13 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1797977944252,
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 3,
+        "reframeFocusXEnd": 3,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (3%)"
       },
       {
         "id": "clip-164-1797829971196-164",
@@ -7643,7 +7885,13 @@
         "videoSavedAt": 1797977222299,
         "videoDiscardOverriddenAt": 1797977222299,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-165-1797829971196-165",
@@ -7666,7 +7914,13 @@
         "videoDiscardOverriddenAt": 1797977765624,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-166-1797829971197-166",
@@ -7691,7 +7945,13 @@
         "videoDiscardOverriddenAt": 1797976829834,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-167-1797829971197-167",
@@ -7713,7 +7973,13 @@
         "videoSavedAt": 1797977371390,
         "videoDiscardOverriddenAt": 1797977371390,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-168-1797829971197-168",
@@ -7735,7 +8001,13 @@
         "videoSavedAt": 1797977456415,
         "videoDiscardOverriddenAt": 1797977456415,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-169-1797829971197-169",
@@ -7758,7 +8030,13 @@
         "videoDiscardOverriddenAt": 1797980650619,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-170-1797829971197-170",
@@ -7781,7 +8059,13 @@
         "videoDiscardOverriddenAt": 1797982038191,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 75,
+        "reframeFocusXEnd": 75,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (75%)"
       },
       {
         "id": "clip-171-1797829971197-171",
@@ -7804,7 +8088,13 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1797980783869,
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Clip con corte en 4.00 s: plano 1 al 50% y plano 2 al 49% (ventana fija en cada plano, cambia en el corte)"
       },
       {
         "id": "clip-172-1797829971197-172",
@@ -7843,7 +8133,13 @@
         "videoSavedAt": 1797979270813,
         "videoDiscardOverriddenAt": 1797979270813,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-174-1797829971197-174",
@@ -7866,7 +8162,38 @@
         "videoDiscardOverriddenAt": 1797980866562,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Clip con corte en 4.00 s: plano 1 al 50% y plano 2 al 43% (ventana fija en cada plano, cambia en el corte)",
+        "frameKeys9x16": [
+          {
+            "t": 0,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 50
+          },
+          {
+            "t": 3.96,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 50
+          },
+          {
+            "t": 4,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 43,
+            "src": 4
+          }
+        ],
+        "frameTransformAt": 1798004679039
       },
       {
         "id": "clip-175-1797829971197-175",
@@ -7889,7 +8216,13 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1797980957576,
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-176-1797829971197-176",
@@ -7912,7 +8245,13 @@
         "videoDiscardOverriddenAt": 1797981041278,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 21,
+        "reframeFocusXEnd": 21,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (21%)"
       },
       {
         "id": "clip-177-1797829971198-177",
@@ -7935,7 +8274,13 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1797981121667,
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 20,
+        "reframeFocusXEnd": 0,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): la ventana la sigue (20% → 0%)"
       },
       {
         "id": "clip-178-1797829971198-178",
@@ -7957,7 +8302,13 @@
         "videoSavedAt": 1797979686811,
         "videoDiscardOverriddenAt": 1797979686811,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-179-1797829971198-179",
@@ -7980,7 +8331,13 @@
         "videoDiscardOverriddenAt": 1797983274708,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-180-1797829971198-180",
@@ -8002,7 +8359,13 @@
         "videoSavedAt": 1797982537357,
         "videoDiscardOverriddenAt": 1797982537357,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-181-1797829971198-181",
@@ -8027,7 +8390,13 @@
         "videoDiscardOverriddenAt": 1797981868142,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-182-1797829971198-182",
@@ -8049,7 +8418,13 @@
         "videoSavedAt": 1797982629947,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoDiscardOverriddenAt": 1797982626993
+        "videoDiscardOverriddenAt": 1797982626993,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-183-1797829971198-183",
@@ -8072,7 +8447,13 @@
         "videoDiscardOverriddenAt": 1797983348048,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 48,
+        "reframeFocusXEnd": 61,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): la ventana la sigue (48% → 61%)"
       },
       {
         "id": "clip-184-1797829971198-184",
@@ -8111,7 +8492,13 @@
         "videoSavedAt": 1797982862897,
         "videoDiscardOverriddenAt": 1797982862897,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 55,
+        "reframeFocusXEnd": 55,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (55%)"
       },
       {
         "id": "clip-186-1797829971199-186",
@@ -8132,7 +8519,13 @@
         "videoSavedFileName": "186_Clip_Flow_1080p_sunlit_mahogany_governor_s_4K.mp4",
         "videoSavedAt": 1797984683132,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-187-1797829971199-187",
@@ -8154,7 +8547,13 @@
         "videoSavedAt": 1797984770005,
         "videoDiscardOverriddenAt": 1797984770005,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-188-1797829971199-188",
@@ -8177,7 +8576,13 @@
         "videoDiscardOverriddenAt": 1797986091438,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 70,
+        "reframeFocusXEnd": 70,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (70%)"
       },
       {
         "id": "clip-189-1797829971199-189",
@@ -8198,7 +8603,13 @@
         "videoSavedFileName": "189_Clip_Flow_1080p_towering_slate_black_1722_4K.mp4",
         "videoSavedAt": 1797985016598,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-190-1797829971199-190",
@@ -8304,7 +8715,13 @@
         "videoDiscardOverriddenAt": 1797985568304,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-192-1797829971199-192",
@@ -8325,7 +8742,13 @@
         "videoSavedFileName": "192_Clip_Flow_1080p_sunlit_terraced_red_earth_4K.mp4",
         "videoSavedAt": 1797985281956,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 87,
+        "reframeFocusXEnd": 77,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): la ventana la sigue (87% → 77%)"
       },
       {
         "id": "clip-193-1797829971199-193",
@@ -8350,7 +8773,13 @@
         "videoDiscardOverriddenAt": 1797984178468,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-194-1797829971199-194",
@@ -8372,7 +8801,13 @@
         "videoSavedAt": 1797987238946,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoDiscardOverriddenAt": 1797987236801
+        "videoDiscardOverriddenAt": 1797987236801,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-195-1797829971199-195",
@@ -8395,7 +8830,13 @@
         "videoDiscardOverriddenAt": 1797988471534,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 76,
+        "reframeFocusXEnd": 76,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (76%)"
       },
       {
         "id": "clip-196-1797829971199-196",
@@ -8417,7 +8858,13 @@
         "videoSavedAt": 1797987484389,
         "videoDiscardOverriddenAt": 1797987484389,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 69,
+        "reframeFocusXEnd": 56,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): la ventana la sigue (69% → 56%)"
       },
       {
         "id": "clip-197-1797829971200-197",
@@ -8439,7 +8886,13 @@
         "videoSavedAt": 1797987576278,
         "videoDiscardOverriddenAt": 1797987576278,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 40,
+        "reframeFocusXEnd": 40,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (40%)"
       },
       {
         "id": "clip-198-1797829971200-198",
@@ -8462,7 +8915,13 @@
         "videoDiscardOverriddenAt": 1797988314433,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 27,
+        "reframeFocusXEnd": 27,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (27%)"
       },
       {
         "id": "clip-199-1797829971200-199",
@@ -8484,7 +8943,13 @@
         "videoSavedAt": 1797987760953,
         "videoDiscardOverriddenAt": 1797987760953,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-200-1797829971200-200",
@@ -8506,7 +8971,13 @@
         "videoSavedAt": 1797987852880,
         "videoDiscardOverriddenAt": 1797987852880,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-201-1797829971200-201",
@@ -8528,7 +8999,13 @@
         "videoSavedAt": 1797987935681,
         "videoDiscardOverriddenAt": 1797987935681,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-202-1797829971201-202",
@@ -8550,7 +9027,13 @@
         "videoSavedAt": 1797988013158,
         "videoDiscardOverriddenAt": 1797988013158,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-203-1797829971201-203",
@@ -8572,7 +9055,13 @@
         "videoSavedAt": 1797988090362,
         "videoDiscardOverriddenAt": 1797988090362,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 49,
+        "reframeFocusXEnd": 49,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.9,
+        "reframeReason": "Clip con corte en 4.00 s: plano 1 al 49% y plano 2 al 50% (ventana fija en cada plano, cambia en el corte)"
       },
       {
         "id": "clip-204-1797829971201-204",
@@ -8594,7 +9083,13 @@
         "videoSavedAt": 1797989168077,
         "videoDiscardOverriddenAt": 1797989168077,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 74,
+        "reframeFocusXEnd": 74,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (74%)"
       },
       {
         "id": "clip-205-1797829971201-205",
@@ -8617,7 +9112,13 @@
         "videoDiscardOverriddenAt": 1797990043077,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 51,
+        "reframeFocusXEnd": 51,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (51%)"
       },
       {
         "id": "clip-206-1797829971201-206",
@@ -8640,7 +9141,13 @@
         "videoDiscardOverriddenAt": 1797990721208,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 13,
+        "reframeFocusXEnd": 13,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (13%)"
       },
       {
         "id": "clip-207-1797829971201-207",
@@ -8663,7 +9170,13 @@
         "videoDiscardOverriddenAt": 1797990195327,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-208-1797829971201-208",
@@ -8686,7 +9199,13 @@
         "videoDiscardOverriddenAt": 1797990797763,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-209-1797829971201-209",
@@ -8709,7 +9228,13 @@
         "videoDiscardOverriddenAt": 1797990884897,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 33,
+        "reframeFocusXEnd": 33,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (33%)"
       },
       {
         "id": "clip-210-1797829971202-210",
@@ -8731,7 +9256,13 @@
         "videoSavedAt": 1797989629367,
         "videoDiscardOverriddenAt": 1797989629367,
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-211-1797829971202-211",
@@ -8756,7 +9287,13 @@
         "videoDiscardOverriddenAt": 1797989049628,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-212-1797829971202-212",
@@ -8779,7 +9316,13 @@
         "videoDiscardOverriddenAt": 1797990960688,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-213-1797829971202-213",
@@ -8802,7 +9345,13 @@
         "videoDiscardOverriddenAt": 1797991042302,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-214-1797829971202-214",
@@ -8825,7 +9374,13 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1797993976415,
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 63,
+        "reframeFocusXEnd": 63,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (63%)"
       },
       {
         "id": "clip-215-1797829971202-215",
@@ -8848,7 +9403,13 @@
         "videoDiscardOverriddenAt": 1797994068868,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-216-1797829971202-216",
@@ -8871,7 +9432,13 @@
         "videoDiscardOverriddenAt": 1797993435507,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 24,
+        "reframeFocusXEnd": 76,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.84,
+        "reframeReason": "Paneo dinámico IA (24% → 76%) desde escena izquierda hacia sujeto derecho (Izq → Der)"
       },
       {
         "id": "clip-217-1797829971203-217",
@@ -12477,7 +13044,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797984121219
+    "rev": 1797984121221
   },
   {
     "id": "doc-1797190220439-beac",
