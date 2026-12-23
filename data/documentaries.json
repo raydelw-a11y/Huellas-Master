@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T19:56:40.184Z",
+    "updatedAt": "2026-12-23T20:09:00.200Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -13769,14 +13769,17 @@
         "videoPrompt": "",
         "narrationSegment": "[pausa: 2s] Two rival endings compete for that silence. On December 29, 1733, St.",
         "pauseNotes": "Contiene [pausa: 2s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom Out) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
-        "brollCameraMotion": "zoom_out"
+        "brollCameraMotion": "zoom_out",
+        "videoSavedFileName": "363_Broll_Flow_structured_as_completely_still.jpg",
+        "videoSavedAt": 1798056540198,
+        "videoDiscardOverriddenAt": 1798056540198
       },
       {
         "id": "clip-364-1797829971219-364",
@@ -14349,7 +14352,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798053933968
+    "rev": 1798053933969
   },
   {
     "id": "doc-1798053715725-3e1a",
