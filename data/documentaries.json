@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T15:52:23.778Z",
+    "updatedAt": "2026-12-23T15:57:22.782Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -11553,12 +11553,15 @@
         "videoPrompt": "Clip 293: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, ground-level, crane down quietly above fanned 1721 rag sheets showing blurred illegible ink columns beside a brass compass and wooden bookmark. Rigid tabletop lines, stationary papers, steady daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of still library silence, faint window breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_293_generate_a_video_in_16_9",
         "narrationSegment": "Johnson's 1724 book turn up zero uses of \"Calico Jack.\" Neither Rackham's contemporaries nor Johnson",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "293_Clip_Flow_1080p_sunlit_mahogany_showing_fanned_4K.mp4",
+        "videoSavedAt": 1798041364959,
+        "videoDiscardOverriddenAt": 1798041364959
       },
       {
         "id": "clip-294-1797829971211-294",
@@ -11570,12 +11573,15 @@
         "videoPrompt": "Clip 294: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, shot through a window, slow pan passing leaded casement panes onto a green-cloth 1924 reference book, fountain pen, and brass clock on sunlit oak. Rigid window geometry, stationary objects, steady grey daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint ticking clock, soft breeze outside glass. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_294_generate_a_video_in_16_9",
         "narrationSegment": "ever printed that name. Its earliest known appearance sits inside British writer Philip",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "294_Clip_Flow_1080p_quiet_1924_British_oak_4K.mp4",
+        "videoSavedAt": 1798041442782,
+        "videoDiscardOverriddenAt": 1798041442782
       },
       {
         "id": "clip-295-1797829971211-295",
@@ -11697,9 +11703,12 @@
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
-        "videoSavedFileName": "301_Broll_Flow_structured_as_completely_still.jpg",
-        "videoSavedAt": 1798041143778,
-        "videoDiscardOverriddenAt": 1798041143778
+        "videoSavedFileName": "301_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1798041169865,
+        "videoDiscardOverriddenAt": 1798041169865,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-302-1797829971212-302",
@@ -13446,7 +13455,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134944
+    "rev": 1798033134947
   },
   {
     "id": "doc-1797190220439-beac",
