@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T00:58:04.390Z",
+    "updatedAt": "2026-12-23T01:02:40.957Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -8131,12 +8131,15 @@
         "videoPrompt": "Clip 197: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, high angle, following shot from behind trailing 6 Central American trackers in trade coats and woven trousers stepping carefully single file up a damp fern-lined tropical mountain trail carrying wooden staves. Rigid terrain and foliage geometry, fixed count of 6 men, steady overcast forest light, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft boots on wet moss, rustling jungle ferns, cool wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_197_generate_a_video_in_16_9",
         "narrationSegment": "and Honduras, hiring 50 Miskito trackers to hunt runaways. Placed beside the piracy",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "197_Clip_Flow_1080p_along_steep_misty_green_4K.mp4",
+        "videoSavedAt": 1797987576278,
+        "videoDiscardOverriddenAt": 1797987576278
       },
       {
         "id": "clip-198-1797829971200-198",
@@ -8148,12 +8151,15 @@
         "videoPrompt": "Clip 198: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, over-the-shoulder, static locked-off tripod shot above an unlettered island map on dark mahogany as the lace-cuffed hands of a 55-year-old planter-governor rest quietly across both inland ridges and coastal shallows under soft window light. Rigid desk perspective, fixed count of 1 man, steady afternoon light, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint parchment settle, quiet study stillness, distant shutter breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_198_generate_a_video_in_16_9",
         "narrationSegment": "trials, Jeremy's treaty captures a planter-governor fighting simultaneously on coastal",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "198_Clip_Flow_1080p_over_powdered_wig_shoulder_4K.mp4",
+        "videoSavedAt": 1797987671061,
+        "videoDiscardOverriddenAt": 1797987671061
       },
       {
         "id": "clip-199-1797829971200-199",
@@ -8165,12 +8171,15 @@
         "videoPrompt": "Clip 199: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, point-of-view of a witness, slow tilt sweeping downward from misty mountain tree tops across expansive valley sugarcane fields toward bright twilight coastal sea. Rigid valley horizon, steady fading golden light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of deep ridge breeze, rustling cane waves far below. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_199_generate_a_video_in_16_9",
         "narrationSegment": "water and mountain ridge. To see why Jamaica struck back so ferociously, weigh the enslaved",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "199_Clip_Flow_1080p_looking_down_from_high_4K.mp4",
+        "videoSavedAt": 1797987760953,
+        "videoDiscardOverriddenAt": 1797987760953
       },
       {
         "id": "clip-200-1797829971200-200",
@@ -11899,7 +11908,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797984121111
+    "rev": 1797984121114
   },
   {
     "id": "doc-1797985379547-d3ad",
