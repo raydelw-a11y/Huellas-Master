@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T15:18:03.619Z",
+    "updatedAt": "2026-12-23T15:23:01.176Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -11342,12 +11342,15 @@
         "videoPrompt": "Clip 283: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, eye-level, lateral tracking shot gliding past stacked brown leather octavo books along an empty overcast London wooden bookstall beneath brick facades. Rigid shop lines, stationary books, steady grey light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of damp alley breeze, distant wooden cart rattle. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_283_generate_a_video_in_16_9",
         "narrationSegment": "History of the Pyrates hit bookstalls—attributed to Charles Rivington in base summaries,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "283_Clip_Flow_1080p_along_overcast_1724_London_4K.mp4",
+        "videoSavedAt": 1798039303267,
+        "videoDiscardOverriddenAt": 1798039303267
       },
       {
         "id": "clip-284-1797829971210-284",
@@ -11359,12 +11362,15 @@
         "videoPrompt": "Clip 284: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, low angle, slow tilt sweeping up wet brick walls toward a hanging dark carved wooden signboard swaying gently in damp alley breeze. Rigid brickwork perspective, steady overcast daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of creaking iron hinge, faint drizzle drip, hollow alley wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_284_generate_a_video_in_16_9",
         "narrationSegment": "while Alamy plate metadata records T. Warner at the Black-boy in Paternoster Row—riding the same",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "284_Clip_Flow_1080p_rain_damp_London_brick_4K.mp4",
+        "videoSavedAt": 1798039381176,
+        "videoDiscardOverriddenAt": 1798039381176
       },
       {
         "id": "clip-285-1797829971210-285",
@@ -11401,9 +11407,12 @@
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Pan Derecha) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "pan_right",
-        "videoSavedFileName": "286_Broll_Flow_structured_as_completely_still.jpg",
-        "videoSavedAt": 1798039083618,
-        "videoDiscardOverriddenAt": 1798039083618
+        "videoSavedFileName": "286_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1798039112583,
+        "videoDiscardOverriddenAt": 1798039112583,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-287-1797829971211-287",
@@ -13407,7 +13416,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134930
+    "rev": 1798033134933
   },
   {
     "id": "doc-1797190220439-beac",
