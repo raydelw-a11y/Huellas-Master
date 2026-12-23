@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T21:56:14.350Z",
+    "updatedAt": "2026-12-23T22:02:18.942Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -10008,8 +10008,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "233_Clip_Flow_1080p_authentic_1720_black_white_4K.mp4",
-        "videoSavedAt": 1798062417159,
-        "videoDiscardOverriddenAt": 1798062417159
+        "videoSavedAt": 1798063199062,
+        "videoDiscardOverriddenAt": 1798063199062,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-234-1797829971205-234",
@@ -10614,8 +10617,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "252_Clip_Flow_1080p_framed_from_behind_heavy_4K.mp4",
-        "videoSavedAt": 1798062587981,
-        "videoDiscardOverriddenAt": 1798062587981
+        "videoSavedAt": 1798063268405,
+        "videoDiscardOverriddenAt": 1798063268405,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-253-1797829971206-253",
@@ -10634,8 +10640,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "253_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4",
-        "videoSavedAt": 1798062668451,
-        "videoDiscardOverriddenAt": 1798062668451
+        "videoSavedAt": 1798063338942,
+        "videoDiscardOverriddenAt": 1798063338942,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-254-1797829971206-254",
@@ -14681,7 +14690,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798053934025
+    "rev": 1798053934028
   },
   {
     "id": "doc-1798053715725-3e1a",
