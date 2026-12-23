@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T03:45:38.505Z",
+    "updatedAt": "2026-12-23T03:49:28.889Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -9021,8 +9021,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "234_Clip_Flow_1080p_dense_coastal_Jamaican_mangrove_4K.mp4",
-        "videoSavedAt": 1797997538504,
-        "videoDiscardOverriddenAt": 1797997538504,
+        "videoSavedAt": 1797997768888,
+        "videoDiscardOverriddenAt": 1797997768888,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -12099,7 +12099,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797984121185
+    "rev": 1797984121186
   },
   {
     "id": "doc-1797190220439-beac",
