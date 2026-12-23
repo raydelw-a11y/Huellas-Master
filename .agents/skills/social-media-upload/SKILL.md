@@ -55,8 +55,23 @@ Este runbook rige **toda publicación** en **Rumble, Facebook, Instagram y TikTo
 
 ## Fase 0 — Preparación, Vista Previa y Extracción de Portadas
 
-### 0.1 Selección y lectura de datos vivos
-- Intercalar **1 Tráiler ↔ 1 Viral Clip**, rotando documentales (100% en inglés: título, descripción, hashtags y comentarios).
+### 0.1 Orden oficial de creación y publicación + lectura de datos vivos
+- **Ritmo obligatorio (gobierna tanto creación como publicación):** **`1 Tráiler ↔ 2 Viral Clips`** (`Tráiler → Clip → Clip → Tráiler → Clip → Clip`), 100% en inglés (título, descripción, hashtags y comentarios).
+- **Orden de Tráilers (ciclo `1 → 2 → 3 → 4 → 1`, igual que en Viral Clips):**
+  - `1` (`Slot 1` / `epic`) → `2` (`Slot 2` / `timeline` — años, o meses/días/horas cuando esté habilitado) → `3` (`Slot 3` / `pov`) → `4` (`Slot 4` / `mystery`) → vuelve a `1`.
+  - **Prohibido repetir el mismo tipo de tráiler dos turnos de tráiler seguidos**, aunque haya 2 Viral Clips en el medio.
+  - **Regla si el documental de turno no tiene ese tipo disponible** *(p. ej. aún no admite `timeline` o ya tiene publicado ese slot)*: **NO se salta de documental**; se avanza dentro del **mismo documental** al siguiente tipo/slot disponible que sí tenga pendiente (evitando repetir el tipo del turno de tráiler anterior) y desde ahí **se reinicia/continúa el ciclo `1 → 2 → 3 → 4`**.
+  - **Regla si el documental de turno ya no tiene tráilers sin publicar:** si le toca publicar un tráiler a un documental que ya completó todos sus tráilers (`4/4`, como `Video 33`), **se pasa al próximo documental de la rueda que sí tenga tráilers sin publicar** (mientras ese documental sigue entrando en los turnos de Viral Clip hasta vaciar sus clips).
+- **Rueda de documentales:**
+  - **Fase actual — Fase Océano (6 documentales, prioridad activa):**
+    1. `Ep. 07 — Tsunami 2004` *(se monta primero en `:4200`; en cuanto quede montado, el ciclo arranca con este documental según lo último publicado)*
+    2. `Video 33 — La Flota de Indias` (`doc-1796304464154-ixuz`)
+    3. `Video 35 — 1715 Treasure Fleet` (`doc-1797317860301-2lxy`)
+    4. `Video 15 — Tsunami 1883` (`doc-1797190220439-beac`)
+    5. `Video 16 — Construcción del Titanic` (`doc-1797014275797-0d88`)
+    6. `Video 76 — Éxodo Español Transatlántico` (`doc-1793459858927-xld0`)
+  - Rotar un documental distinto por turno hasta publicar **todos los tráilers y todos los viral clips** de Fase Océano.
+  - **Al terminar Fase Océano:** avisar primero al dueño y pasar a la rueda general de **todos los demás documentales del primero al último**, saltando lo ya publicado.
 - Leer datos vivos desde `Huellas Master` (`GET /api/viral-clips/saved?docId=<id>` y `GET /api/viral-clips/trailer?docId=<id>&slot=<n>`, o `npm run docs -- get <id>`; **nunca** editar `documentaries.json`):
   - Ruta exacta del `.mp4`.
   - Copy limpio en inglés + hashtags + comentario corto en inglés (`<= 150` caracteres para TikTok).
