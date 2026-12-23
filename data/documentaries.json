@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T00:53:59.228Z",
+    "updatedAt": "2026-12-23T00:58:04.390Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -8091,12 +8091,15 @@
         "videoPrompt": "Clip 195: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, eye-level, lateral tracking shot passing stone veranda columns toward a 55-year-old planter-governor in embroidered broadcloth coat and powdered wig seated calmly opposite a 40-year-old Central American leader in colonial trade coat and beaded trim across a blank parchment treaty. Rigid veranda geometry, fixed count of 2 men, steady warm daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of subtle parchment rustle, breeze in garden palms, quiet stone echo. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_195_generate_a_video_in_16_9",
         "narrationSegment": "escaping into Jamaica's mountainous interior, he negotiated a 1720 treaty with Jeremy,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "195_Clip_Flow_1080p_sunlit_columned_stone_veranda_4K.mp4",
+        "videoSavedAt": 1797987399232,
+        "videoDiscardOverriddenAt": 1797987399232
       },
       {
         "id": "clip-196-1797829971199-196",
@@ -8108,12 +8111,15 @@
         "videoPrompt": "Clip 196: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, low angle, slow orbit curving calmly around a 40-year-old Central American leader in colonial trade coat and woven trousers holding a steady dignified posture beside sunlit whitewashed masonry. Rigid stone column geometry, fixed count of 1 man, steady bright tropical light, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of warm courtyard breeze, soft woven cloth rustle, faint distant bird. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_196_generate_a_video_in_16_9",
         "narrationSegment": "King of the Miskito Indians—rendered \"Mosquito\" in period records—along eastern Nicaragua",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "196_Clip_Flow_1080p_40_year_old_Central_4K.mp4",
+        "videoSavedAt": 1797987484389,
+        "videoDiscardOverriddenAt": 1797987484389
       },
       {
         "id": "clip-197-1797829971200-197",
@@ -11893,7 +11899,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797984121108
+    "rev": 1797984121111
   },
   {
     "id": "doc-1797985379547-d3ad",
