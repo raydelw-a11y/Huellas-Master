@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T15:25:48.592Z",
+    "updatedAt": "2026-12-23T15:32:01.623Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -11464,12 +11464,15 @@
         "videoPrompt": "Clip 289: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up, ground-level, slow pan gliding along etched wave lines across a dark copperplate engraving slab past wooden engraving burins and an ink roller. Rigid metal plate perspective, stationary tools, steady workshop light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet workshop tone, subtle outdoor breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_289_generate_a_video_in_16_9",
         "narrationSegment": "authorship remains unproven. Visually, Benjamin Cole's 1724 plates depicting Blackbeard",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "289_Clip_Flow_1080p_engraved_dark_copper_printing_4K.mp4",
+        "videoSavedAt": 1798039713524,
+        "videoDiscardOverriddenAt": 1798039713524
       },
       {
         "id": "clip-290-1797829971211-290",
@@ -11481,12 +11484,15 @@
         "videoPrompt": "Clip 290: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, eye-level, slow dolly-in down a sunlit dark-wood reading table toward an open woodcut-illustrated volume beside brass dividers and tall archive folios. Rigid table lines, stationary props, steady afternoon light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft wooden room tone, calm stillness. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_290_generate_a_video_in_16_9",
         "narrationSegment": "and Bartholomew Roberts—not directly linked to Bonny or Read in reviewed metadata—fed later",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "290_Clip_Flow_1080p_open_woodcut_illustrated_antique_4K.mp4",
+        "videoSavedAt": 1798039786226,
+        "videoDiscardOverriddenAt": 1798039786226
       },
       {
         "id": "clip-291-1797829971211-291",
@@ -11498,12 +11504,15 @@
         "videoPrompt": "Clip 291: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a medium shot, low angle, slow tilt sliding upward past a worn 1837 cloth anthology next to a glowing green glass lamp, then a hard cut to a second shot, a close-up, overhead top-down, static locked-off tripod shot above a brass magnifying glass set flat beside open antique rag-paper columns showing blurred illegible ink. Rigid geometry, steady warm lamp light, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of hushed library air, subtle dust stillness. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_291_generate_a_video_in_16_9",
         "narrationSegment": "anthologies like Charles Ellms's The Pirates' Own Book in 1837. Yet our sharpest forensic discovery",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "291_Clip_Flow_1080p_dim_Victorian_library_showing_4K.mp4",
+        "videoSavedAt": 1798039851718,
+        "videoDiscardOverriddenAt": 1798039851718
       },
       {
         "id": "clip-292-1797829971211-292",
@@ -11515,12 +11524,15 @@
         "videoPrompt": "Clip 292: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up, high angle, lateral tracking shot sliding evenly from a slim 1721 pamphlet across a brass magnifying loupe onto a thick 1724 leather book. Rigid desk perspective, stationary books, steady daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet archive room tone, soft outdoor air. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_292_generate_a_video_in_16_9",
         "narrationSegment": "belongs to the 20th century: full-text searches of Baldwin's 1721 pamphlet and Volume One of",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "292_Clip_Flow_1080p_sunlit_oak_research_table_4K.mp4",
+        "videoSavedAt": 1798039921622,
+        "videoDiscardOverriddenAt": 1798039921622
       },
       {
         "id": "clip-293-1797829971211-293",
@@ -13422,7 +13434,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134935
+    "rev": 1798033134939
   },
   {
     "id": "doc-1797190220439-beac",
