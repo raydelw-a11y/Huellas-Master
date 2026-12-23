@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T17:06:32.376Z",
+    "updatedAt": "2026-12-23T17:11:42.833Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -12029,12 +12029,15 @@
         "videoPrompt": "Clip 316: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, ground-level, following shot from behind trailing 6 diverse sailors pulling thick hemp cargo rope across weathered wharf planks past oak barrels. Rigid dock perspective, fixed count of 6 men, steady daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of heavy hemp drag, boot steps, lapping water. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_316_generate_a_video_in_16_9",
         "narrationSegment": "and Peter Linebaugh treat piracy as bottom-up labor resistance whose disruption of commerce—especially",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "316_Clip_Flow_1080p_along_sunlit_wooden_dockside_4K.mp4",
+        "videoSavedAt": 1798045698103,
+        "videoDiscardOverriddenAt": 1798045698103
       },
       {
         "id": "clip-317-1797829971213-317",
@@ -12046,12 +12049,15 @@
         "videoPrompt": "Clip 317: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, point-of-view of a witness, slow pan scanning stacked timber crates toward 2 anchored British frigates on grey harbor water. Rigid quay lines, fixed count of 2 ships, steady overcast light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of harbor chop, distant gull, breeze over crates. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_317_generate_a_video_in_16_9",
         "narrationSegment": "the enslaved African trade—forced Britain's crackdown. Peter Leeson's The Invisible Hook",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "317_Clip_Flow_1080p_along_empty_1720_stone_4K.mp4",
+        "videoSavedAt": 1798045789695,
+        "videoDiscardOverriddenAt": 1798045789695
       },
       {
         "id": "clip-318-1797829971214-318",
@@ -12136,12 +12142,15 @@
         "videoPrompt": "Clip 319: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, shot through a doorway, slow tilt lifting past iron gateposts and brick columns where 2 merchants converse calmly overlooking distant bay masts. Rigid masonry lines, fixed count of 2 men, steady sunlight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of warm coastal breeze, faint leaf rustle, quiet courtyard echo. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_319_generate_a_video_in_16_9",
         "narrationSegment": "the Rise of the British Empire (2015) looks onshore, arguing piracy thrived wherever landed elites",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "319_Clip_Flow_1080p_behind_wrought_iron_gateposts_4K.mp4",
+        "videoSavedAt": 1798045902832,
+        "videoDiscardOverriddenAt": 1798045902832
       },
       {
         "id": "clip-320-1797829971214-320",
@@ -13524,7 +13533,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134973
+    "rev": 1798033134976
   },
   {
     "id": "doc-1797190220439-beac",
