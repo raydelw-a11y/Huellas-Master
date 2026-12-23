@@ -24,6 +24,7 @@
  *     [--alias "<text in a file name>=<clip number>|…"]   (a second take of a clip used in another place)
  *     [--clips-dir "."]   (where the clips are, inside the folder: 05_Clips_Video by default; Reel 72 keeps them
  *                          loose in the folder itself, named "Clip_01_(00_00_-_00_06)…")
+ *     [--outro-from 835.4] (the second where the final's end card starts: no scene is looked for from there on)
  *     [--auto-number]     (the clips' file names have no clip number, or the numbers repeat: the importer numbers
  *                          the clips itself, by the order in which each first appears in the video — Ep. 07
  *                          Tsunami 2004, 12/23/2026; see src/utils/capcutClipNumbers.ts)
@@ -39,6 +40,7 @@ import {
   finalClipNumbers,
   readNamedClipNumbers,
   sortClipFilesByName,
+  outroFromSecond,
   wideFinalBandFilter,
   workingClipNumbers,
 } from '../src/utils/capcutClipNumbers';
@@ -316,8 +318,17 @@ if (cache && fs.existsSync(cache) && cacheIsOfTheseFiles() && cacheIsOfThisBand(
 const GOOD = 0.55;
 type Run = { clip: number; frames: Match[] };
 const runs: Run[] = [];
+// --outro-from <second>: from there the video shows its end card (the channel's logo on black), not a clip. No
+// scene is looked for in it, and the last real scene runs to the end, as in every import whose end card matched
+// nothing. Ep. 07 (12/23/2026): its almost black logo matched two clips by chance (two false scenes of 1.6 and
+// 2.2 s, without any text, that a trailer could have picked).
+const OUTRO_FROM = outroFromSecond(arg('outro-from'), matches.length ? matches[matches.length - 1].at : 0);
+if (OUTRO_FROM > 0) {
+  console.log(`  Cierre del video desde ${OUTRO_FROM.toFixed(2)} s (--outro-from): ahí no se buscan escenas; la última llega hasta el final.`);
+}
 for (const m of matches) {
   if (m.s < GOOD) continue;
+  if (OUTRO_FROM > 0 && m.at >= OUTRO_FROM - 1e-6) continue;
   const cur = runs[runs.length - 1];
   if (cur && cur.clip === m.clip && m.i - cur.frames[cur.frames.length - 1].i <= 6) cur.frames.push(m);
   else runs.push({ clip: m.clip, frames: [m] });
@@ -687,6 +698,8 @@ const main = async () => {
       // The clips' numbers are the importer's, not the ones their file names start with (a later import must ask
       // for them again, and nothing may look for a clip's file by its number)
       ...(AUTO_NUMBER ? { autoNumber: true } : {}),
+      // (where the final's end card starts, when the import was told: its last scene runs over it)
+      ...(OUTRO_FROM > 0 ? { outroFrom: OUTRO_FROM } : {}),
     },
   };
 

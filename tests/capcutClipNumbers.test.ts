@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {
   clipNumberFromName,
   finalClipNumbers,
+  outroFromSecond,
   readNamedClipNumbers,
   sortClipFilesByName,
   wideFinalBandFilter,
@@ -194,4 +195,15 @@ test('a final wider than its clips is compared through the band it shows; any ot
   // a 21:9 final over 2:1 clips is wider too; over clips as wide as itself, it is not
   assert.notEqual(wideFinalBandFilter(21 / 9, 2), '');
   assert.equal(wideFinalBandFilter(21 / 9, 21 / 9), '');
+});
+
+test('--outro-from is a second of the video, or the import stops', () => {
+  assert.equal(outroFromSecond(undefined, 839), 0);
+  assert.equal(outroFromSecond('', 839), 0);
+  assert.equal(outroFromSecond('  ', 839), 0);
+  assert.equal(outroFromSecond('835.4', 839), 835.4);
+  assert.equal(outroFromSecond('835', 839), 835);
+  for (const bad of ['13:55', '-3', '0', '5', '839', '900', 'final', '8e2', '835,4']) {
+    assert.throws(() => outroFromSecond(bad, 839), /--outro-from/, bad);
+  }
 });

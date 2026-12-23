@@ -126,3 +126,18 @@ export function wideFinalBandFilter(finalAspect: number, clipAspect = 16 / 9): s
   if (!Number.isFinite(finalAspect) || !(finalAspect > 0) || finalAspect <= clipAspect * 1.03) return '';
   return `crop=iw:min(ih\\,trunc(iw/${finalAspect.toFixed(4)}/2)*2),`;
 }
+
+/**
+ * The second from which a final shows its end card, as asked with `--outro-from` (0: not asked). It must be a
+ * moment of the video, after its first ten seconds: anything else stops the import instead of being guessed
+ * («8:35», a negative number, a second past the end).
+ */
+export function outroFromSecond(asked: string | undefined, lastFrameAt: number): number {
+  const text = String(asked ?? '').trim();
+  if (!text) return 0;
+  const sec = /^\d+(\.\d+)?$/.test(text) ? Number(text) : Number.NaN;
+  if (!Number.isFinite(sec) || sec < 10 || !(sec < lastFrameAt)) {
+    throw new Error(`--outro-from "${text}": escribe el segundo del video donde empieza el cierre (por ejemplo 835.4); el video llega a ${lastFrameAt.toFixed(1)} s.`);
+  }
+  return sec;
+}
