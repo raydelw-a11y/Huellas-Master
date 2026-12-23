@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T17:11:42.833Z",
+    "updatedAt": "2026-12-23T17:15:14.746Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -12162,12 +12162,15 @@
         "videoPrompt": "Clip 320: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, eye-level, slow dolly-in toward a rusted iron padlock hanging motionless across closed oak customhouse shutters against weathered dusk brick. Rigid stonework, stationary padlock, steady dusk light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint alley wind, quiet brick echo. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_320_generate_a_video_in_16_9",
         "narrationSegment": "blocked royal enforcement until colonial backing vanished. Finally, Trevor Burnard's 2017 critique",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "320_Clip_Flow_1080p_heavy_rusted_iron_padlock_4K.mp4",
+        "videoSavedAt": 1798046014893,
+        "videoDiscardOverriddenAt": 1798046014893
       },
       {
         "id": "clip-321-1797829971214-321",
@@ -12179,12 +12182,15 @@
         "videoPrompt": "Clip 321: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, high angle, lateral tracking shot gliding over a foggy stone embankment, Georgian brick facades, and moored wooden merchant ships. Rigid riverfront perspective, steady overcast light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of muted river lap, cool fog breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_321_generate_a_video_in_16_9",
         "narrationSegment": "stresses London's central authority alongside colonial peripheries, while Kevin P. McDonald's",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "321_Clip_Flow_1080p_foggy_morning_brick_Thames_4K.mp4",
+        "videoSavedAt": 1798046114745,
+        "videoDiscardOverriddenAt": 1798046114745
       },
       {
         "id": "clip-322-1797829971214-322",
@@ -13533,7 +13539,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134976
+    "rev": 1798033134978
   },
   {
     "id": "doc-1797190220439-beac",
