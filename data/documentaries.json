@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T20:26:22.203Z",
+    "updatedAt": "2026-12-23T20:35:46.572Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -14025,14 +14025,17 @@
         "videoPrompt": "",
         "narrationSegment": "cargoes and supplied powder and rum; why nine visitors climbed aboard off Jamaica; and who truly",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
-        "brollCameraMotion": "zoom_in"
+        "brollCameraMotion": "zoom_in",
+        "videoSavedFileName": "376_Broll_Flow_structured_as_completely_still.jpg",
+        "videoSavedAt": 1798058146571,
+        "videoDiscardOverriddenAt": 1798058146571
       },
       {
         "id": "clip-377-1797829971222-377",
@@ -14382,7 +14385,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798053933979
+    "rev": 1798053933980
   },
   {
     "id": "doc-1798053715725-3e1a",
