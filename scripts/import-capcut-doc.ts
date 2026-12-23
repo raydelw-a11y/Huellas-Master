@@ -24,12 +24,16 @@
  *     [--alias "<text in a file name>=<clip number>|…"]   (a second take of a clip used in another place)
  *     [--clips-dir "."]   (where the clips are, inside the folder: 05_Clips_Video by default; Reel 72 keeps them
  *                          loose in the folder itself, named "Clip_01_(00_00_-_00_06)…")
+ *     [--auto-number]     (the clips' file names have no clip number, or the numbers repeat: the importer numbers
+ *                          the clips itself, by the order in which each first appears in the video — Ep. 07
+ *                          Tsunami 2004, 12/23/2026; see src/utils/capcutClipNumbers.ts)
  */
 import { execFileSync } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { clipNumberFromName, finalClipNumbers, readNamedClipNumbers, sortClipFilesByName, workingClipNumbers } from '../src/utils/capcutClipNumbers';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FF = path.join(APP, 'node_modules', 'ffmpeg-static', 'ffmpeg');
@@ -94,28 +98,50 @@ const aliases = arg('alias')
   .filter((a) => a.length === 2 && a[0] && Number.isFinite(Number(a[1])))
   .map(([text, num]) => ({ text, num: Number(num) }));
 // "01_…", "78._…" or "Clip_01_…"
-const clipNumberOf = (f: string): number => {
-  const alias = aliases.find((a) => f.includes(a.text));
-  if (alias) return alias.num;
-  const m = f.match(/^(?:clip[_\-\s]*)?(\d+)/i);
-  return m ? Number(m[1]) : NaN;
-};
-const clipFiles = fs
+const clipNumberOf = (f: string): number => clipNumberFromName(f, aliases);
+const videoFiles = fs
   .readdirSync(clipsDir)
-  .filter((f) => /\.(mp4|mov)$/i.test(f) && Number.isFinite(clipNumberOf(f)) && !f.startsWith('.'))
+  .filter((f) => /\.(mp4|mov)$/i.test(f) && !f.startsWith('.'))
   // --ignore "text": a file whose name has it is left out (Reel 70 keeps a second, vertical "Clip_01");
   // several texts go separated by "|" (Reel 68 keeps four "Clip_1" files)
-  .filter((f) => !arg('ignore').split('|').some((t) => t && f.includes(t)))
-  .sort((a, b) => clipNumberOf(a) - clipNumberOf(b));
+  .filter((f) => !arg('ignore').split('|').some((t) => t && f.includes(t)));
+// --auto-number: the names carry no clip number (or the numbers repeat), so the importer numbers the clips itself.
+// Until the montage is known they go by a working number (by name, the same on every run); main() then gives each
+// its number in the documentary. Without the flag nothing changes: the number is the one the name starts with.
+const AUTO_NUMBER = flag('auto-number');
+const named = readNamedClipNumbers(videoFiles, aliases);
+const workingNumber = AUTO_NUMBER ? workingClipNumbers(videoFiles) : null;
+const numberOfFile = (f: string): number => (workingNumber ? workingNumber.get(f)! : clipNumberOf(f));
+if (AUTO_NUMBER) {
+  console.log(
+    `--auto-number: ${videoFiles.length} archivos de video; ${named.unnumbered.length} sin número en el nombre y ${named.repeated.length} número(s) repetido(s). Los numera el importador (los números del nombre no se usan).`
+  );
+  if (aliases.length) console.log('  (--alias no hace falta con --auto-number: no se usa)');
+} else if (named.unnumbered.length) {
+  console.log(
+    `Aviso: ${named.unnumbered.length} archivo(s) sin número al principio del nombre NO entran en la importación (p. ej. «${named.unnumbered[0]}»). Con --auto-number los numera el importador.`
+  );
+}
+const clipFiles = AUTO_NUMBER
+  ? sortClipFilesByName(videoFiles)
+  : videoFiles.filter((f) => Number.isFinite(clipNumberOf(f))).sort((a, b) => clipNumberOf(a) - clipNumberOf(b));
+if (!clipFiles.length) {
+  console.error(`No hay clips que importar en ${clipsDir}${named.unnumbered.length ? ' (ningún nombre empieza por un número: prueba con --auto-number)' : ''}.`);
+  process.exit(1);
+}
 const clipInfo = new Map<number, { file: string; dur: number }>();
 for (const f of clipFiles) {
-  const n = clipNumberOf(f);
+  const n = numberOfFile(f);
   if (clipInfo.has(n)) {
-    console.error(`Hay dos archivos para el clip ${n}: ${clipInfo.get(n)!.file} y ${f}. Deja uno solo.`);
+    console.error(
+      `Hay dos archivos para el clip ${n}: ${clipInfo.get(n)!.file} y ${f}. Deja uno solo, o usa --auto-number para que el importador numere los clips él mismo.`
+    );
     process.exit(1);
   }
   clipInfo.set(n, { file: f, dur: probe(path.join(clipsDir, f)).dur });
 }
+/** How a clip is named in the messages printed before it has its number in the documentary */
+const clipLabel = (n: number): string => (AUTO_NUMBER ? `«${clipInfo.get(n)?.file || n}»` : String(n));
 console.log(`Clips: ${clipInfo.size}. Video de referencia: ${REFERENCE} (${ref.w}x${ref.h}, ${ref.dur.toFixed(1)} s).`);
 
 interface Match {
@@ -209,8 +235,21 @@ const matchFrames = (): Match[] => {
 };
 
 const cache = arg('match-cache');
+// With --auto-number a saved comparison names the files by their working number, which is only good for the very
+// list of files it was made with: that list is kept beside it, and another list means comparing again.
+const cacheFilesNote = cache ? `${cache}.archivos.json` : '';
+const cacheIsOfTheseFiles = (): boolean => {
+  // (and one saved with --auto-number is of no use without it: its numbers are not the ones in the names)
+  if (!AUTO_NUMBER) return !fs.existsSync(cacheFilesNote);
+  try {
+    const kept = JSON.parse(fs.readFileSync(cacheFilesNote, 'utf8'));
+    return Array.isArray(kept) && kept.length === clipFiles.length && kept.every((f, k) => f === clipFiles[k]);
+  } catch {
+    return false;
+  }
+};
 let matches: Match[];
-if (cache && fs.existsSync(cache)) {
+if (cache && fs.existsSync(cache) && cacheIsOfTheseFiles()) {
   matches = fs
     .readFileSync(cache, 'utf8')
     .split('\n')
@@ -218,9 +257,14 @@ if (cache && fs.existsSync(cache)) {
     .map((l) => JSON.parse(l));
   console.log(`Comparación leída de ${cache}.`);
 } else {
+  if (cache && fs.existsSync(cache)) console.log('La comparación guardada es de otra lista de archivos: se hace de nuevo.');
   console.log('Comparando cada fotograma con los clips (unos minutos)…');
   matches = matchFrames();
-  if (cache) fs.writeFileSync(cache, matches.map((m) => JSON.stringify(m)).join('\n') + '\n');
+  if (cache) {
+    fs.writeFileSync(cache, matches.map((m) => JSON.stringify(m)).join('\n') + '\n');
+    if (AUTO_NUMBER) fs.writeFileSync(cacheFilesNote, JSON.stringify(clipFiles));
+    else fs.rmSync(cacheFilesNote, { force: true });
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -401,10 +445,10 @@ scenes.forEach((sc: any, k) => {
   delete sc._offs;
 });
 const lowScore = scenes.filter((s) => s.score < 0.85);
-console.log(`Montaje: ${scenes.length} escenas, ${totalSec.toFixed(1)} s.${lowScore.length ? ` Dudosas: ${lowScore.map((s) => s.clip).join(', ')}` : ''}`);
+console.log(`Montaje: ${scenes.length} escenas, ${totalSec.toFixed(1)} s.${lowScore.length ? ` Dudosas: ${lowScore.map((s) => clipLabel(s.clip)).join(', ')}` : ''}`);
 const fmt = (sec: number) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 const missing = [...clipInfo.keys()].filter((n) => !scenes.some((s) => s.clip === n));
-if (missing.length) console.log(`Clips de la carpeta que no aparecen en el montaje: ${missing.join(', ')}`);
+if (missing.length) console.log(`Clips de la carpeta que no aparecen en el montaje: ${missing.map(clipLabel).join(', ')}`);
 
 // ---------------------------------------------------------------------------------------------------------
 // 3. Text of each scene, from the corrected subtitles (a cue goes to the scene its middle falls in)
@@ -448,6 +492,31 @@ const main = async () => {
   const now = Date.now();
   const docId = existing?.id || `doc-${now}-${crypto.randomBytes(2).toString('hex')}`;
   const mixFile = path.join(MASTERS, `${docId}_mezcla_original.m4a`);
+
+  // --auto-number: each clip's number in the documentary. A new import numbers them as they first appear in the
+  // video; a documentary imported before keeps the numbers it has (its montage and clip-sound edits point to them)
+  // and only the files it did not know get a new one, after its highest.
+  if (AUTO_NUMBER) {
+    const known = new Map<string, number>();
+    for (const c of Array.isArray(existing?.clips) ? existing.clips : []) {
+      const file = String(c?.videoSavedFileName || '');
+      if (file && Number.isFinite(Number(c?.clipNumber)) && !known.has(file)) known.set(file, Number(c.clipNumber));
+    }
+    const numberInDoc = finalClipNumbers({
+      files: [...clipInfo.values()].map((i) => i.file),
+      appearance: scenes.map((sc) => clipInfo.get(sc.clip)!.file),
+      known,
+    });
+    const renumbered = [...clipInfo].map(([working, info]) => ({ working, num: numberInDoc.get(info.file)!, info }));
+    const toDoc = new Map(renumbered.map((r) => [r.working, r.num] as const));
+    scenes.forEach((sc) => {
+      sc.clip = toDoc.get(sc.clip)!;
+    });
+    clipInfo.clear();
+    for (const r of renumbered.sort((a, b) => a.num - b.num)) clipInfo.set(r.num, r.info);
+    console.log(`Número de cada clip (${known.size ? 'los que ya tenía el documental; los nuevos, detrás' : 'por orden de aparición en el video; al final, los que no aparecen'}):`);
+    console.log([...clipInfo].map(([n, info]) => `  clip ${String(n).padStart(3)} = ${info.file}`).join('\n'));
+  }
 
   // A scene used again gets its own id (`…-clip-NN-sK`, k ≥ 2, sync plan §2.7) in a NEW import; a documentary that
   // already exists keeps the ids its montage and clip-audio edits point to.
@@ -607,6 +676,7 @@ const main = async () => {
       .join('\n')
   );
   if (DRY) {
+    fs.mkdirSync(MASTERS, { recursive: true });
     fs.writeFileSync(path.join(MASTERS, `${docId}_importacion_prueba.json`), JSON.stringify({ record, body }, null, 1));
     console.log(`Prueba: nada guardado (ver data/viral-clips/masters/${docId}_importacion_prueba.json).`);
     return;
@@ -682,8 +752,9 @@ const main = async () => {
 
 /** Logo and clip animation of the viral clips: the ones of the newest recipe of a documentary made in the app */
 function templateOverlays(): any {
-  const files = fs
-    .readdirSync(MASTERS)
+  // (a checkout that never made a viral clip has no masters folder: no template then, not an error)
+  const masterNames: string[] = fs.existsSync(MASTERS) ? fs.readdirSync(MASTERS) : [];
+  const files = masterNames
     .filter((f) => f.endsWith('_9x16_receta.json'))
     .map((f) => ({ f: path.join(MASTERS, f), m: fs.statSync(path.join(MASTERS, f)).mtimeMs }))
     .sort((a, b) => b.m - a.m);
