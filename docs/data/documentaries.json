@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T03:28:50.643Z",
+    "updatedAt": "2026-12-23T03:44:10.155Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1797996453185",
+      "PROMPTS_RESTORED_AT": "1797996700203",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false"
@@ -8816,12 +8816,18 @@
         "videoPrompt": "Clip 227: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, over-the-shoulder, static locked-off tripod shot behind a 36-year-old captain tying his plain dark linen headscarf calmly beside a barrel and open cotton-bolt crates on a sunlit sloop deck. Rigid deck lines, fixed count of 1 man, steady daylight, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of snapping linen cloth, coastal wind, rope creak. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_227_generate_a_video_in_16_9",
         "narrationSegment": "knotted headscarves—not movie parrots, hooks, or eye patches. Colonial ships certainly carried bright",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "227_Clip_Flow_1080p_36_year_old_captain_4K.mp4",
+        "videoSavedAt": 1797997361358,
+        "videoDiscardOverriddenAt": 1797997361358,
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoAuditStatus": "idle"
       },
       {
         "id": "clip-228-1797829971204-228",
@@ -8833,12 +8839,17 @@
         "videoPrompt": "Clip 228: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, low angle, crane up smoothly past wooden shelves loaded with patterned cotton calico and white muslin cloth bolts bathed in sunlit beams. Rigid shelf geometry, stationary cloth bolts, steady light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint warehouse echo, distant muffled port air. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_228_generate_a_video_in_16_9",
         "narrationSegment": "Indian cloth; Archibald Cumings's 1722 dispatch reported 200,000 yards of calicoes and muslins, port",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "228_Clip_Flow_1080p_inside_empty_colonial_customs_4K.mp4",
+        "videoSavedAt": 1797996700202,
+        "videoDiscardOverriddenAt": 1797996700202,
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-229-1797829971204-229",
@@ -8923,12 +8934,18 @@
         "videoPrompt": "Clip 230: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, eye-level, slow dolly-in toward folded linen cloth, an earthenware jug, and an empty gently swaying hammock inside a dim wooden berth. Rigid timber hull lines, steady hatch light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of gentle hull slosh, wooden beam creak, quiet air. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_230_generate_a_video_in_16_9",
         "narrationSegment": "record mentions menstruation aboard either, though journalist Abbott Kahler notes chronic stress",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "230_Clip_Flow_1080p_inside_cramped_shadowed_wooden_4K.mp4",
+        "videoSavedAt": 1797997450154,
+        "videoAuditReason": "",
+        "videoAuditIssues": [],
+        "videoDiscardOverriddenAt": 1797997450154,
+        "videoAuditStatus": "idle"
       },
       {
         "id": "clip-231-1797829971204-231",
@@ -8940,12 +8957,15 @@
         "videoPrompt": "Clip 231: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, high angle, slow orbit curving calmly around a 24-year-old female crew member in loose sailor jacket and head kerchief drinking quietly from a wooden cup beside a cask against sunlit sea. Rigid hull rail lines, fixed count of 1 woman, steady glare light, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of light breeze, hull chop, faint wooden cup tap. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_231_generate_a_video_in_16_9",
         "narrationSegment": "and malnutrition could trigger amenorrhea without proving it for Bonny or Read. Above all, historian",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "231_Clip_Flow_1080p_adult_historical_figure_24_4K.mp4",
+        "videoSavedAt": 1797996862443,
+        "videoDiscardOverriddenAt": 1797996862443
       },
       {
         "id": "clip-232-1797829971204-232",
@@ -8957,12 +8977,15 @@
         "videoPrompt": "Clip 232: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, low angle, slow tilt sweeping upward along a bare wooden masthead and taut hemp halyards fluttering against bright sky and drifting clouds. Rigid mast geometry, steady midday sunlight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of whistling sea wind, snapping empty halyard, creaking wood. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_232_generate_a_video_in_16_9",
         "narrationSegment": "Benerson Little stresses that no 1720 witness reported a black pirate flag. The lone flag recorded",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "232_Clip_Flow_1080p_looking_sharply_upward_bare_4K.mp4",
+        "videoSavedAt": 1797996937238,
+        "videoDiscardOverriddenAt": 1797996937238
       },
       {
         "id": "clip-233-1797829971204-233",
@@ -8991,12 +9014,15 @@
         "videoPrompt": "Clip 234: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, ground-level, lateral tracking shot behind low coastal bushes past 8 crouched colonial mariners holding flintlocks quietly watching a wooden canoe row shoreward from an anchored 12-ton sloop. Rigid shore perspective, fixed count of 8 hidden men, steady sunlight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of rustling leaves, rhythmic oar splash, surf lap. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_234_generate_a_video_in_16_9",
         "narrationSegment": "armed Port Royal mariners hid in coastal bushes before pirates ferried them over, declaring in The",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "234_Clip_Flow_1080p_dense_coastal_Jamaican_mangrove_4K.mp4",
+        "videoSavedAt": 1797997118698,
+        "videoDiscardOverriddenAt": 1797997118698
       },
       {
         "id": "clip-235-1797829971205-235",
@@ -12070,7 +12096,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1797984121175
+    "rev": 1797984121184
   },
   {
     "id": "doc-1797190220439-beac",
