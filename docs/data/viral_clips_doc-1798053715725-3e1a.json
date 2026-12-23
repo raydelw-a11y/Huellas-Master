@@ -1,0 +1,242 @@
+{
+  "docId": "doc-1798053715725-3e1a",
+  "savedAt": 1798055084899,
+  "selectedClipId": "vc-1798055084881-0",
+  "selectedClipAt": 1798055084881,
+  "youtubeUrl": "https://youtu.be/dn-cp5YPNuY",
+  "docStyle": {
+    "titleFont": "archivo_black",
+    "captionFont": "barlow_condensed",
+    "titleColor": "#EEF6F9",
+    "titleAccentColor": "#22D3EE",
+    "captionColor": "#EEF6F9",
+    "captionActiveColor": "#22D3EE",
+    "texture": "cracked",
+    "textureAmount": 18,
+    "outline": "thick",
+    "shadow": "drop",
+    "titleAnimation": "slide",
+    "captionAnimation": "pop",
+    "titleShrink": "snap",
+    "captionEdge": "thick",
+    "source": "gemini",
+    "reason": "Tipografía moderna de alto impacto (Archivo Black y Barlow Condensed) con textura tectónica agrietada, blanco espuma marina y cian sísmico del Índico para transmitir la crónica científica y urgente del tsunami del 26 de diciembre de 2004."
+  },
+  "clips": [
+    {
+      "id": "vc-1798055084881-0",
+      "rank": 1,
+      "title": "Why Tourists Walked Onto the Empty Ocean Floor Before the 2004 Tsunami",
+      "viralityScore": 98,
+      "scoreBreakdown": {
+        "hook": 97,
+        "retention": 96,
+        "emotion": 95,
+        "completeness": 96
+      },
+      "viralityReason": "Trampa psicológica icónica del 26 de diciembre de 2004: el mar retrocede cientos de metros dejando corales y peces al descubierto, los turistas en Phuket y Khao Lak caminan hacia el lecho vacío sin avisos ni planes de evacuación, hasta escuchar el estruendo sordo del muro de agua y lodo. Arco completo de ~87s tras apretar pausas.",
+      "structureMode": "continuous",
+      "startSec": 330.77,
+      "endSec": 438.24,
+      "durationSec": 107.47,
+      "hookBannerText": "2004 TSUNAMI: WHY TOURISTS WALKED INTO THE EMPTY SEA",
+      "socialCaption": "On December 26, 2004, the Indian Ocean suddenly pulled back hundreds of meters, leaving coral reefs and fish stranded on wet mud. With no warning signs or tsunami training on the beaches of Phuket and Khao Lak, tourists walked out onto the empty seabed — unaware a wall of water was rushing toward them. Would you have recognized the sign in time?",
+      "hashtags": "#2004Tsunami #HistoryDocumentary #NaturalDisasters",
+      "pinnedComment": "🌊 Before seeing this, did you know a suddenly retreating ocean is one of the deadliest tsunami warnings on Earth?",
+      "lang": "en",
+      "textsByLang": {
+        "en": {
+          "title": "Why Tourists Walked Onto the Empty Ocean Floor Before the 2004 Tsunami",
+          "hookBannerText": "2004 TSUNAMI: WHY TOURISTS WALKED INTO THE EMPTY SEA",
+          "socialCaption": "On December 26, 2004, the Indian Ocean suddenly pulled back hundreds of meters, leaving coral reefs and fish stranded on wet mud. With no warning signs or tsunami training on the beaches of Phuket and Khao Lak, tourists walked out onto the empty seabed — unaware a wall of water was rushing toward them. Would you have recognized the sign in time?",
+          "hashtags": "#2004Tsunami #HistoryDocumentary #NaturalDisasters",
+          "pinnedComment": "🌊 Before seeing this, did you know a suddenly retreating ocean is one of the deadliest tsunami warnings on Earth?"
+        },
+        "es": {
+          "title": "Por qué los turistas caminaron hacia el fondo vacío del mar en 2004",
+          "hookBannerText": "TSUNAMI 2004: POR QUÉ CAMINARON AL MAR VACÍO",
+          "socialCaption": "El 26 de diciembre de 2004, el océano Índico retrocedió cientos de metros y dejó arrecifes y peces atrapados en el lodo. Sin carteles ni planes de evacuación en Phuket y Khao Lak, los turistas se acercaron al fondo marino sin imaginar el muro de agua que avanzaba hacia la costa. ¿Habrías reconocido la señal a tiempo?",
+          "hashtags": "#Tsunami2004 #HistoriaReal #DesastresNaturales",
+          "pinnedComment": "🌊 ¿Sabías que cuando el mar se retira de golpe es una de las señales más mortales de un tsunami?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1798055084881-1",
+      "rank": 2,
+      "title": "Hawaii Saw the 2004 Tsunami Coming — Why Nobody Answered the Phone",
+      "viralityScore": 96,
+      "scoreBreakdown": {
+        "hook": 95,
+        "retention": 94,
+        "emotion": 95,
+        "completeness": 94
+      },
+      "viralityReason": "Tensión brutal contrarreloj: el centro de alertas en Hawái detectó el sismo en minutos, pero sin boyas en el Índico, con líneas rotas en Aceh y oficinas vacías por ser domingo festivo, las olas viajaron 2 a 4 horas hacia Sri Lanka e India sin que nadie contestara el teléfono (~85.7s tras apretar pausas).",
+      "structureMode": "continuous",
+      "startSec": 608.87,
+      "endSec": 701.87,
+      "durationSec": 93,
+      "hookBannerText": "HAWAII SAW THE 2004 TSUNAMI COMING — NOBODY ANSWERED",
+      "socialCaption": "Minutes after the 2004 quake struck Sumatra, technicians in Hawaii knew the entire Indian Ocean was in danger. There were no deep-sea buoys, phone lines to Aceh were dead, and emergency offices across other countries stood empty on a holiday Sunday — leaving Sri Lanka and India hours away with zero warning. How could a whole ocean have no alarm system?",
+      "hashtags": "#2004Tsunami #IndianOcean #UntoldHistory",
+      "pinnedComment": "📞 Can you imagine trying to warn entire countries by telephone while a tsunami crosses the ocean for hours?",
+      "lang": "en",
+      "textsByLang": {
+        "en": {
+          "title": "Hawaii Saw the 2004 Tsunami Coming — Why Nobody Answered the Phone",
+          "hookBannerText": "HAWAII SAW THE 2004 TSUNAMI COMING — NOBODY ANSWERED",
+          "socialCaption": "Minutes after the 2004 quake struck Sumatra, technicians in Hawaii knew the entire Indian Ocean was in danger. There were no deep-sea buoys, phone lines to Aceh were dead, and emergency offices across other countries stood empty on a holiday Sunday — leaving Sri Lanka and India hours away with zero warning. How could a whole ocean have no alarm system?",
+          "hashtags": "#2004Tsunami #IndianOcean #UntoldHistory",
+          "pinnedComment": "📞 Can you imagine trying to warn entire countries by telephone while a tsunami crosses the ocean for hours?"
+        },
+        "es": {
+          "title": "Hawái vio venir el tsunami de 2004 — por qué nadie contestó el teléfono",
+          "hookBannerText": "HAWÁI VIO EL TSUNAMI DE 2004 — NADIE CONTESTÓ",
+          "socialCaption": "Minutos después del terremoto en Sumatra, el centro de alertas en Hawái supo el peligro que corría todo el océano Índico. No había boyas marinas, las líneas con Aceh estaban rotas y las oficinas de otros países estaban cerradas por ser domingo festivo. ¿Cómo podía todo un océano no tener sistema de alerta?",
+          "hashtags": "#Tsunami2004 #OceanoIndico #HistoriaOculta",
+          "pinnedComment": "📞 ¿Te imaginas intentar avisar por teléfono a países enteros mientras el tsunami cruza el océano durante horas?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1798055084881-2",
+      "rank": 3,
+      "title": "800 km/h Underwater: Why Ships at Sea Never Feel a Tsunami Pass",
+      "viralityScore": 94,
+      "scoreBreakdown": {
+        "hook": 94,
+        "retention": 92,
+        "emotion": 88,
+        "completeness": 94
+      },
+      "viralityReason": "Física fascinante y visual: explica cómo un tsunami viaja a 800 km/h como un avión comercial pasando invisible bajo barcos en mar abierto, y luego se comprime y se levanta en vertical al tocar la plataforma costera (~77.3s tras apretar pausas).",
+      "structureMode": "continuous",
+      "startSec": 230.66,
+      "endSec": 327.56,
+      "durationSec": 96.9,
+      "hookBannerText": "800 KM/H UNDERWATER: WHY SHIPS NEVER FEEL A TSUNAMI",
+      "socialCaption": "In deep ocean trenches, a tsunami races at 800 kilometers per hour — the cruising speed of a passenger jet — yet measures only a few centimeters tall at the surface. Fishing and cargo crews pass right over it without a single blip on their sensors, until shallow coastal shelves force all that hidden energy straight upward. Did you know tsunamis are nearly invisible at sea?",
+      "hashtags": "#TsunamiScience #OceanPhysics #HistoryFacts",
+      "pinnedComment": "🚢 Would you believe a wave moving as fast as a jetliner can pass right under a ship without the crew noticing?",
+      "lang": "en",
+      "textsByLang": {
+        "en": {
+          "title": "800 km/h Underwater: Why Ships at Sea Never Feel a Tsunami Pass",
+          "hookBannerText": "800 KM/H UNDERWATER: WHY SHIPS NEVER FEEL A TSUNAMI",
+          "socialCaption": "In deep ocean trenches, a tsunami races at 800 kilometers per hour — the cruising speed of a passenger jet — yet measures only a few centimeters tall at the surface. Fishing and cargo crews pass right over it without a single blip on their sensors, until shallow coastal shelves force all that hidden energy straight upward. Did you know tsunamis are nearly invisible at sea?",
+          "hashtags": "#TsunamiScience #OceanPhysics #HistoryFacts",
+          "pinnedComment": "🚢 Would you believe a wave moving as fast as a jetliner can pass right under a ship without the crew noticing?"
+        },
+        "es": {
+          "title": "800 km/h bajo el agua: por qué los barcos en alta mar no sienten un tsunami",
+          "hookBannerText": "800 KM/H: POR QUÉ LOS BARCOS NO SIENTEN UN TSUNAMI",
+          "socialCaption": "En aguas profundas, un tsunami viaja a 800 km/h como un avión de pasajeros, pero en la superficie mide apenas unos centímetros. Los barcos pasan sobre él sin detectarlo, hasta que la costa poco profunda frena la ola y eleva toda su energía en vertical. ¿Sabías que en mar abierto un tsunami es casi invisible?",
+          "hashtags": "#CienciaMarina #Tsunami2004 #DatosReales",
+          "pinnedComment": "🚢 ¿Creerías que una ola a velocidad de avión puede pasar debajo de un barco sin que la tripulación la note?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1798055084881-3",
+      "rank": 4,
+      "title": "7:58 AM in Aceh: The 1,200-km Seafloor Rupture Equal to 23,000 Atomic Bombs",
+      "viralityScore": 93,
+      "scoreBreakdown": {
+        "hook": 92,
+        "retention": 90,
+        "emotion": 91,
+        "completeness": 93
+      },
+      "viralityReason": "Apertura cronológica de magnitud épica: una mañana normal en Aceh hasta las 7:58 AM cuando una fractura de 1,200 km y magnitud 9.1 libera el equivalente a 23,000 bombas de Hiroshima (~86.9s tras apretar pausas).",
+      "structureMode": "continuous",
+      "startSec": 40.25,
+      "endSec": 142.01,
+      "durationSec": 101.76,
+      "hookBannerText": "7:58 AM: THE QUAKE EQUAL TO 23,000 ATOMIC BOMBS",
+      "socialCaption": "That Sunday morning in Aceh began under a clear sky as fishermen readied their nets and shops opened along the coast. At 7:58 AM, thirty kilometers beneath the seabed, a 1,200-kilometer tectonic fracture snapped at magnitude 9.1 — unleashing energy equal to 23,000 Hiroshima bombs and lifting billions of tons of ocean water in an instant. Do you remember where you were in December 2004?",
+      "hashtags": "#2004Tsunami #EarthquakeHistory #MegaDisaster",
+      "pinnedComment": "🌍 A 1,200-kilometer underwater rupture in a single morning — do you remember hearing the news in December 2004?",
+      "lang": "en",
+      "textsByLang": {
+        "en": {
+          "title": "7:58 AM in Aceh: The 1,200-km Seafloor Rupture Equal to 23,000 Atomic Bombs",
+          "hookBannerText": "7:58 AM: THE QUAKE EQUAL TO 23,000 ATOMIC BOMBS",
+          "socialCaption": "That Sunday morning in Aceh began under a clear sky as fishermen readied their nets and shops opened along the coast. At 7:58 AM, thirty kilometers beneath the seabed, a 1,200-kilometer tectonic fracture snapped at magnitude 9.1 — unleashing energy equal to 23,000 Hiroshima bombs and lifting billions of tons of ocean water in an instant. Do you remember where you were in December 2004?",
+          "hashtags": "#2004Tsunami #EarthquakeHistory #MegaDisaster",
+          "pinnedComment": "🌍 A 1,200-kilometer underwater rupture in a single morning — do you remember hearing the news in December 2004?"
+        },
+        "es": {
+          "title": "7:58 AM en Aceh: la fractura de 1,200 km igual a 23,000 bombas atómicas",
+          "hookBannerText": "7:58 AM: EL SISMO DE 23,000 BOMBAS ATÓMICAS",
+          "socialCaption": "Aquella mañana de domingo en Aceh comenzó bajo un cielo despejado. A las 7:58 AM, a 30 kilómetros bajo el fondo marino, una fractura de más de 1,200 kilómetros registró magnitud 9.1, liberando una energía comparable a 23,000 bombas de Hiroshima y desplazando miles de millones de toneladas de agua. ¿Recuerdas dónde estabas en diciembre de 2004?",
+          "hashtags": "#Tsunami2004 #Terremoto91 #HistoriaModerna",
+          "pinnedComment": "🌍 Una fractura submarina de 1,200 kilómetros en una sola mañana: ¿recuerdas cuando ocurrió en diciembre de 2004?"
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    },
+    {
+      "id": "vc-1798055084881-4",
+      "rank": 5,
+      "title": "228,000 Lives Lost Across 14 Countries: How the 2004 Tsunami Changed the World",
+      "viralityScore": 92,
+      "scoreBreakdown": {
+        "hook": 90,
+        "retention": 91,
+        "emotion": 94,
+        "completeness": 92
+      },
+      "viralityReason": "Cierre emotivo y balance histórico global: el retiro del agua revela la devastación total, 228,000 víctimas en 14 países y cómo la tragedia forzó la creación de boyas y rutas de evacuación en todo el Índico (~71.7s tras apretar pausas).",
+      "structureMode": "continuous",
+      "startSec": 706.1,
+      "endSec": 791.18,
+      "durationSec": 85.08,
+      "hookBannerText": "228,000 LOST: HOW THE 2004 TSUNAMI CHANGED THE WORLD",
+      "socialCaption": "When the floodwaters finally withdrew at day’s end, coastlines across fourteen countries lay buried under gray mud and collapsed bridges, while survivors cleared rubble with their bare hands. Claiming more than 228,000 lives, the 2004 Indian Ocean tsunami forced the world to build deep-sea buoy networks and coastal evacuation routes that still protect millions today. What lesson from 2004 matters most today?",
+      "hashtags": "#2004Tsunami #MaritimeHistory #GlobalLegacy",
+      "pinnedComment": "🕯️ More than 228,000 lives across 14 countries changed global disaster warning systems forever.",
+      "lang": "en",
+      "textsByLang": {
+        "en": {
+          "title": "228,000 Lives Lost Across 14 Countries: How the 2004 Tsunami Changed the World",
+          "hookBannerText": "228,000 LOST: HOW THE 2004 TSUNAMI CHANGED THE WORLD",
+          "socialCaption": "When the floodwaters finally withdrew at day’s end, coastlines across fourteen countries lay buried under gray mud and collapsed bridges, while survivors cleared rubble with their bare hands. Claiming more than 228,000 lives, the 2004 Indian Ocean tsunami forced the world to build deep-sea buoy networks and coastal evacuation routes that still protect millions today. What lesson from 2004 matters most today?",
+          "hashtags": "#2004Tsunami #MaritimeHistory #GlobalLegacy",
+          "pinnedComment": "🕯️ More than 228,000 lives across 14 countries changed global disaster warning systems forever."
+        },
+        "es": {
+          "title": "228,000 víctimas en 14 países: cómo el tsunami de 2004 cambió el mundo",
+          "hookBannerText": "228,000 VÍCTIMAS: CÓMO 2004 CAMBIÓ AL MUNDO",
+          "socialCaption": "Al caer la tarde y retirarse el agua, las costas de catorce países quedaron cubiertas de lodo gris y puentes colapsados mientras los sobrevivientes removían escombros con sus manos. Con más de 228,000 víctimas, el desastre obligó a instalar boyas en el océano Índico y crear rutas de evacuación costeras. ¿Qué lección de 2004 crees que nunca debemos olvidar?",
+          "hashtags": "#Tsunami2004 #MemoriaHistorica #SeguridadCostera",
+          "pinnedComment": "🕯️ Más de 228,000 vidas en 14 países transformaron para siempre los sistemas de alerta en el mundo."
+        }
+      },
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini"
+    }
+  ]
+}
