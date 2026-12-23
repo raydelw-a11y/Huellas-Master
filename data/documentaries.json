@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T19:13:52.569Z",
+    "updatedAt": "2026-12-23T19:19:27.805Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1798053218775",
+      "PROMPTS_RESTORED_AT": "1798053232569",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false"
@@ -12788,7 +12788,13 @@
         "videoAuditIssues": [],
         "videoSavedFileName": "325_Clip_Flow_1080p_inside_1721_colonial_printing_4K.mp4",
         "videoSavedAt": 1798049505445,
-        "videoDiscardOverriddenAt": 1798049505445
+        "videoDiscardOverriddenAt": 1798049505445,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 27,
+        "reframeFocusXEnd": 27,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (27%)"
       },
       {
         "id": "clip-326-1797829971215-326",
@@ -12810,7 +12816,13 @@
         "videoAuditIssues": [],
         "videoSavedFileName": "326_Clip_Flow_1080p_oak_drying_rack_inside_4K.mp4",
         "videoSavedAt": 1798048097648,
-        "videoDiscardOverriddenAt": 1798048097648
+        "videoDiscardOverriddenAt": 1798048097648,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-327-1797829971215-327",
@@ -12833,7 +12845,13 @@
         "videoAuditIssues": [],
         "videoSavedFileName": "327_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4",
         "videoSavedAt": 1798049009759,
-        "videoDiscardOverriddenAt": 1798049009759
+        "videoDiscardOverriddenAt": 1798049009759,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 83,
+        "reframeFocusXEnd": 83,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (83%)"
       },
       {
         "id": "clip-328-1797829971215-328",
@@ -12856,7 +12874,13 @@
         "videoAuditIssues": [],
         "videoSavedFileName": "328_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4",
         "videoSavedAt": 1798049618362,
-        "videoDiscardOverriddenAt": 1798049618362
+        "videoDiscardOverriddenAt": 1798049618362,
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 32,
+        "reframeFocusXEnd": 18,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): la ventana la sigue (32% → 18%)"
       },
       {
         "id": "clip-329-1797829971215-329",
@@ -12878,7 +12902,13 @@
         "videoAuditIssues": [],
         "videoSavedFileName": "329_Clip_Flow_1080p_behind_bench_1720_Georgian_4K.mp4",
         "videoSavedAt": 1798048353918,
-        "videoDiscardOverriddenAt": 1798048353918
+        "videoDiscardOverriddenAt": 1798048353918,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 43,
+        "reframeFocusXEnd": 43,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (43%)"
       },
       {
         "id": "clip-330-1797829971215-330",
@@ -12901,7 +12931,13 @@
         "videoSavedFileName": "330_Clip_Flow_1080p_quiet_overcast_London_stone_4K.mp4",
         "videoSavedAt": 1798049701069,
         "videoDiscardOverriddenAt": 1798049701069,
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-331-1797829971215-331",
@@ -12926,7 +12962,13 @@
         "videoAuditIssues": [],
         "videoSavedFileName": "331_Create_an_image_in_16_Broll_4K.mp4",
         "videoSavedAt": 1798047828349,
-        "videoDiscardOverriddenAt": 1798047828349
+        "videoDiscardOverriddenAt": 1798047828349,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-332-1797829971215-332",
@@ -12948,7 +12990,13 @@
         "videoAuditIssues": [],
         "videoSavedFileName": "332_Clip_Flow_1080p_sunlit_worn_oak_displaying_4K.mp4",
         "videoSavedAt": 1798048530887,
-        "videoDiscardOverriddenAt": 1798048530887
+        "videoDiscardOverriddenAt": 1798048530887,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-333-1797829971215-333",
@@ -12970,7 +13018,13 @@
         "videoAuditIssues": [],
         "videoSavedFileName": "333_Clip_Flow_1080p_inside_historic_English_stone_4K.mp4",
         "videoSavedAt": 1798048613316,
-        "videoDiscardOverriddenAt": 1798048613316
+        "videoDiscardOverriddenAt": 1798048613316,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-334-1797829971215-334",
@@ -12993,7 +13047,13 @@
         "videoSavedFileName": "334_Clip_Flow_1080p_aged_oak_clerk_desk_4K.mp4",
         "videoSavedAt": 1798049292394,
         "videoDiscardOverriddenAt": 1798049292394,
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "idle",
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-335-1797829971216-335",
@@ -13016,7 +13076,13 @@
         "videoDiscardOverriddenAt": 1798052204584,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 18,
+        "reframeFocusXEnd": 76,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.82,
+        "reframeReason": "Paneo dinámico IA (18% → 76%) desde sujeto izquierdo hacia escena derecha (Izq → Der)"
       },
       {
         "id": "clip-336-1797829971216-336",
@@ -13037,6 +13103,12 @@
         "videoSavedFileName": "336_Clip_Flow_1080p_empty_sunlit_oak_dock_4K.mp4",
         "videoSavedAt": 1798050769251,
         "videoDiscardOverriddenAt": 1798050769251,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -13059,6 +13131,12 @@
         "videoSavedFileName": "337_Clip_Flow_1080p_peering_through_dark_stone_4K.mp4",
         "videoSavedAt": 1798050878964,
         "videoDiscardOverriddenAt": 1798050878964,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -13081,6 +13159,12 @@
         "videoSavedFileName": "338_Clip_Flow_1080p_dark_oak_desk_holding_4K.mp4",
         "videoSavedAt": 1798050970057,
         "videoDiscardOverriddenAt": 1798050970057,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -13103,6 +13187,12 @@
         "videoSavedFileName": "339_Clip_Flow_1080p_3_antique_open_leather_4K.mp4",
         "videoSavedAt": 1798051066854,
         "videoDiscardOverriddenAt": 1798051066854,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -13125,6 +13215,12 @@
         "videoSavedFileName": "340_Clip_Flow_1080p_sunlit_cobble_yard_beside_4K.mp4",
         "videoSavedAt": 1798051167526,
         "videoDiscardOverriddenAt": 1798051167526,
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 30,
+        "reframeFocusXEnd": 41,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): la ventana la sigue (30% → 41%)",
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -13147,6 +13243,12 @@
         "videoSavedFileName": "341_Clip_Flow_1080p_inside_quiet_anteroom_next_4K.mp4",
         "videoSavedAt": 1798051264078,
         "videoDiscardOverriddenAt": 1798051264078,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 47,
+        "reframeFocusXEnd": 47,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (47%)",
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -13169,6 +13271,12 @@
         "videoSavedFileName": "342_Clip_Flow_1080p_down_dim_empty_hall_4K.mp4",
         "videoSavedAt": 1798051358533,
         "videoDiscardOverriddenAt": 1798051358533,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -13191,6 +13299,12 @@
         "videoSavedFileName": "343_Clip_Flow_1080p_dim_17th_century_English_4K.mp4",
         "videoSavedAt": 1798051450802,
         "videoDiscardOverriddenAt": 1798051450802,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 40,
+        "reframeFocusXEnd": 40,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (40%)",
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -13213,6 +13327,12 @@
         "videoSavedFileName": "344_Clip_Flow_1080p_sunlit_oak_displaying_one_4K.mp4",
         "videoSavedAt": 1798051546263,
         "videoDiscardOverriddenAt": 1798051546263,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -13235,6 +13355,12 @@
         "videoSavedFileName": "345_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4",
         "videoSavedAt": 1798052954555,
         "videoDiscardOverriddenAt": 1798052954555,
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 19,
+        "reframeFocusXEnd": 3,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): la ventana la sigue (19% → 3%)",
         "videoAuditReason": "",
         "videoAuditIssues": []
       },
@@ -13261,7 +13387,13 @@
         "videoDiscardOverriddenAt": 1798052799154,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
+        "reframeFocusY": 50,
+        "reframeConfidence": 0.8,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-347-1797829971217-347",
@@ -14181,7 +14313,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033135028
+    "rev": 1798033135029
   },
   {
     "id": "doc-1797190220439-beac",
