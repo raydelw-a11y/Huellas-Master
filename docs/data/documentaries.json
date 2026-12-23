@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T20:35:46.572Z",
+    "updatedAt": "2026-12-23T20:40:44.819Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -13872,12 +13872,15 @@
         "videoPrompt": "Clip 367: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, ground-level, parallax past a foreground object drifting past a pewter tankard base toward 2 corked dark glass bottles and a closed leather storybook on warm timber. Rigid table lines, stationary props, steady amber lantern light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet wooden tavern tone, faint breeze on shutters. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_367_generate_a_video_in_16_9",
         "narrationSegment": "popular tale—often paired with jokes about drinking less rum—claiming she married Joseph",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "367_Clip_Flow_1080p_inside_warm_lantern_lit_4K.mp4",
+        "videoSavedAt": 1798058290975,
+        "videoDiscardOverriddenAt": 1798058290975
       },
       {
         "id": "clip-368-1797829971220-368",
@@ -13889,12 +13892,15 @@
         "videoPrompt": "Clip 368: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, shot through a doorway, static locked-off tripod shot peering through quiet whitewashed chapel doors past an empty wooden pew toward misty grass and blank weathered slate markers. Rigid doorway perspective, stationary pews, steady overcast light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of gentle pine breeze, faint wood stillness, distant birdsong. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_368_generate_a_video_in_16_9",
         "narrationSegment": "Burleigh on December 21, 1721 and lived into her eighties until April 25, 1782. Zero",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "368_Clip_Flow_1080p_peering_through_open_whitewashed_4K.mp4",
+        "videoSavedAt": 1798058371537,
+        "videoDiscardOverriddenAt": 1798058371537
       },
       {
         "id": "clip-369-1797829971220-369",
@@ -13906,12 +13912,15 @@
         "videoPrompt": "Clip 369: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up, overhead top-down, slow tilt moving steadily from empty cream archival folders onto one folded 1728 yellowed parchment will resting flat on sunlit mahogany. Rigid desk perspective, stationary ribbon and parchment, steady daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet archive room tone, soft air movement. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_369_generate_a_video_in_16_9",
         "narrationSegment": "authenticated primary records back that survival. In fact, a 1728 Berkeley County, South",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "369_Clip_Flow_1080p_sunlit_mahogany_colonial_archive_4K.mp4",
+        "videoSavedAt": 1798058444819,
+        "videoDiscardOverriddenAt": 1798058444819
       },
       {
         "id": "clip-370-1797829971220-370",
@@ -14033,9 +14042,12 @@
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
-        "videoSavedFileName": "376_Broll_Flow_structured_as_completely_still.jpg",
-        "videoSavedAt": 1798058146571,
-        "videoDiscardOverriddenAt": 1798058146571
+        "videoSavedFileName": "376_Create_an_image_in_16_Broll_4K.mp4",
+        "videoSavedAt": 1798058172411,
+        "videoDiscardOverriddenAt": 1798058172411,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-377-1797829971222-377",
@@ -14385,7 +14397,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798053933980
+    "rev": 1798053933984
   },
   {
     "id": "doc-1798053715725-3e1a",
