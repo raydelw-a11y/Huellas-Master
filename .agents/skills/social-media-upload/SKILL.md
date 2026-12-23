@@ -112,6 +112,23 @@ print("OK dur=\(dur) full=\(cg.width)x\(cg.height) crop3x4=\(cg34.width)x\(cg34.
 - **Nunca** evadir login, 2FA ni CAPTCHA: detenerse limpio y avisar al usuario/Despachador.
 - No tocar pestañas ajenas (`Huellas Master`, `Google Flow`, pestañas de usuario/otra sesión).
 
+### 0.5 Blindaje anti-congelamiento en Meta (`Facebook` / `Meta Business Suite` / `Instagram`)
+> **Motivo verificado:** 10/10 congelamientos y ráfagas graves de `Output retries exhausted after 4 attempts` (`response encountered a generation error`) ocurrieron dentro de **Meta** (`facebook.com`, `business.facebook.com`, `instagram.com`) tras acumular árboles a11y/DOM de Meta (`>120K–160K` tokens en caché) en la conversación principal.
+
+1. **Aislar las fases de puro clic en Meta usando el subagente `browser` (secuencial, nunca en paralelo con `chrome-devtools` del Manager):**
+   - El Manager principal conserva todo lo que usa shell/`curl`: extracción `AVFoundation`, `POST /api/social/attach-files`, capturas locales de compuerta IA y `POST /api/viral-clips/published-mark`.
+   - Delegar al subagente `browser` (esperando siempre a que termine antes de volver a tocar `chrome-devtools`) los bloques largos de puro clic en Meta para que los árboles DOM nunca entren al contexto principal y devuelva solo 3–5 líneas de verificación:
+     - **Facebook Reel post-publicación:** verificar sello `AI content` + portada `HD`, Like, Guardar (`Unsave reel`), Comentario + Like al comentario y compartir en los **4/4 grupos** con `AI label on`.
+     - **Facebook Story (tras adjuntar el `.mp4` vía `:4200`):** `Share to` (solo Facebook `Traces of Humanity`), `Trim` (`00:29.90`), `Add link` (YouTube), publicar y confirmar en `Content → Stories`.
+     - **Instagram post-publicación:** verificar portada `HD` + sello `Contenido de IA`, Like, Guardar, Repost, Comentario + Like al comentario, **`Reshare to story`** en MBS y verificación visual de `▶ Ver reel completo >`.
+2. **Cero árboles completos de Meta pegados en la conversación principal (cuando el Manager opere subida / compuerta IA):**
+   - Preferir `evaluate_script` que devuelva un JSON corto (`<300` bytes) o combine clic + verificación de estado en una sola llamada, evitando el ping-pong `click` → `"Successfully clicked"` → `take_snapshot` completo.
+   - Si se necesita un snapshot a11y en Facebook, MBS o Instagram, **guardarlo en disco con `take_snapshot({ pageId, filePath: "/tmp/meta_snap.txt" })`** y leer con `grep` solo los `uid` concretos (sin volcar el árbol entero al chat).
+   - Usar `includeSnapshot: true` en `click` **únicamente** dentro de un subagente `browser` efímero (no de forma repetida en la sesión principal sin compactar, para no engordar la caché con DOM de Meta).
+3. **Compactación preventiva por umbral y recuperación sin archivar:**
+   - Mantener liviana la sesión principal: compactar (`/compact`) al cerrar cada video antes de empezar el siguiente (y antes de entrar a Facebook si el contexto ya superó `~100K–120K` tokens).
+   - Si vuelve a salir `Output retries exhausted after 4 attempts`, **NO archivar ni clonar la conversación**: mandar `/compact continua` (cambia el prefijo en caché y destraba al instante). Si el problema persiste en Meta, ejecutar esta conversación en `Gemini 4 Neon (High)` o `Claude`.
+
 ---
 
 ## Fase 1 — Publicación en Orden Fijo
@@ -221,7 +238,7 @@ print("OK dur=\(dur) full=\(cg.width)x\(cg.height) crop3x4=\(cg34.width)x\(cg34.
    - Marcar exactamente las redes verificadas en vivo: `["facebook", "instagram", "tiktok", "rumble"]` (**NUNCA** incluir `"youtube"` en verticales/tráilers).
    - Verificar con `GET /api/viral-clips/saved?docId=<id>` (clips) o `GET /api/viral-clips/trailer?docId=<id>&slot=<n>` (tráilers) que las 4 marcas quedaron guardadas.
 2. **Limpieza obligatoria:**
-   - [ ] Borrar archivos temporales `/tmp/<slug>_hd_cover*.jpg`.
+   - [ ] Borrar archivos temporales `/tmp/<slug>_hd_cover*.jpg` y `/tmp/meta_snap*.txt`.
    - [ ] Verificar con `list_pages` que no queda ninguna pestaña temporal abierta (sin tocar `Huellas Master`, `Google Flow` ni pestañas del dueño).
 3. **Reporte final:**
    - Notificar en 1–2 líneas al Despachador (`bdb16298-9708-47d5-beec-e3e3d3fb3b02`) vía `send_message`.
