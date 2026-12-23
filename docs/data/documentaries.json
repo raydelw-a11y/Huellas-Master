@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-23T14:06:05.711Z",
+    "updatedAt": "2026-12-23T14:08:42.462Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -10899,12 +10899,15 @@
         "videoPrompt": "Clip 268: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing first shot, a cowboy shot, backlit silhouette, static locked-off tripod shot of 3 subdued sailors and 1 guard standing still against pale dawn harbor haze, then a hard cut to a second shot, a wide establishing shot, high angle, slow tilt across an empty sunlit Kingston cobblestone yard beside a whitewashed wall and 3 coiled hemp ropes on timber planks. Rigid geometry, fixed count of 4 men in shot 1, steady light, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count within each shot, exactly two shots joined by one clean hard cut near second 4, each shot one continuous take, with subtle ambient foley of morning surf, shore wind, quiet stone courtyard tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_268_generate_a_video_in_16_9",
         "narrationSegment": "1721, John Eaton, Thomas Quick, and Thomas Baker faced the gallows at Gallows Point; on February",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "268_Clip_Flow_1080p_pale_dawn_coastal_spit_4K.mp4",
+        "videoSavedAt": 1798034840870,
+        "videoDiscardOverriddenAt": 1798034840870
       },
       {
         "id": "clip-269-1797829971208-269",
@@ -10916,12 +10919,15 @@
         "videoPrompt": "Clip 269: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, eye-level, lateral tracking shot gliding past stone steps where 3 weary sailors sit quietly beside 2 resting colonial guards overlooking calm bay water. Rigid wall perspective, fixed count of 5 men, steady sunlight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of lapping harbor tide, breeze on stone, quiet breaths. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_269_generate_a_video_in_16_9",
         "narrationSegment": "18, John Cole, John Howard, and Benjamin Palmer followed at Kingston. Between November",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "269_Clip_Flow_1080p_along_sunlit_afternoon_Kingston_4K.mp4",
+        "videoSavedAt": 1798034922461,
+        "videoDiscardOverriddenAt": 1798034922461
       },
       {
         "id": "clip-270-1797829971208-270",
@@ -13335,7 +13341,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798033134900
+    "rev": 1798033134902
   },
   {
     "id": "doc-1797190220439-beac",
