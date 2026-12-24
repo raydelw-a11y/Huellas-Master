@@ -1411,7 +1411,15 @@ export class FlowCdpDriver {
     const answersOneByOne = this.approveOnce || this.refuseCredits;
     let askedChatAt = Date.now();
     let chatLooked = false;
+    let looksWhileBusy = 0;
     let approvals = 0;
+    // what was waiting for the answer begins now (one question for each thing at most: a button that does not take the
+    // click must not keep this waiting for ever)
+    const approvedNow = () => {
+      idleSince = 0;
+      chatLooked = false;
+      if (++approvals <= cleanExpected.length) startMs = Date.now();
+    };
 
     while (Date.now() - startMs < timeoutMs) {
       if (shouldStop()) return { ok: false, found: new Set(), missing: cleanExpected, error: 'Parado.' };
@@ -1421,7 +1429,7 @@ export class FlowCdpDriver {
       }
 
       // Also auto-click "Always approve in project" if Flow is waiting for credit confirmation on a new project
-      await this.tryApproveCreditsPrompt();
+      if ((await this.tryApproveCreditsPrompt()) && answersOneByOne) approvedNow();
       if (this.creditsQuestionOpen) {
         return { ok: false, found: new Set(), missing: cleanExpected, blocked: true, blockedReason: CREDITS_QUESTION_OPEN };
       }
@@ -1449,21 +1457,21 @@ export class FlowCdpDriver {
       else if (!idleSince) idleSince = Date.now();
       const idle = busy ? 0 : Date.now() - idleSince;
       const giveUp = !busy && idle > (scan.found.size > 0 ? 45_000 : 90_000);
-      const time = missing.length ? (busy ? Date.now() - askedChatAt > 40_000 : (giveUp || idle > 15_000) && Date.now() - askedChatAt > 25_000) : !busy;
+      // always once more before giving up
+      const time = missing.length ? (busy ? Date.now() - askedChatAt > 40_000 : giveUp || (idle > 15_000 && Date.now() - askedChatAt > 25_000)) : !busy;
       if (answersOneByOne && time) {
         askedChatAt = Date.now();
         await this.expandChatCard();
-        if (!missing.length) await this.waitForAgentIdle({ timeoutMs: 25_000, shouldStop });
+        const agent = missing.length ? { ok: true } : await this.waitForAgentIdle({ timeoutMs: 25_000, shouldStop });
+        if (shouldStop()) return { ok: false, found: new Set(), missing: cleanExpected, error: 'Parado.' };
         const approved = await this.tryApproveCreditsPrompt();
         if (this.creditsQuestionOpen) {
           return { ok: false, found: new Set(), missing: cleanExpected, blocked: true, blockedReason: CREDITS_QUESTION_OPEN };
         }
-        chatLooked = !approved;
+        // while the agent is still at work the question may be yet to come (not for ever: that button may be stuck)
+        chatLooked = !approved && (agent.ok || ++looksWhileBusy > 3);
         if (approved) {
-          // what was waiting for the answer begins now (one question for each thing at most: a button that does not
-          // take the click must not keep this waiting for ever)
-          idleSince = 0;
-          if (++approvals <= cleanExpected.length) startMs = Date.now();
+          approvedNow();
           await this.sleep(4000);
           continue;
         }

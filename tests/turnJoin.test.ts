@@ -31,6 +31,12 @@ test('the camera ends up turning at one speed, with a soft start and a soft stop
   for (const p of pieces) assert.ok(Math.abs(p - mean) < mean * 0.3, `${p} frente a ${mean}`);
   // no frame is held longer than a little over its own time
   for (let i = 1; i < times.length; i++) assert.ok(times[i] - times[i - 1] <= (1 / 24) * 1.13);
+  // two seconds over a burnt sky, where nothing is seen to move, are not a camera that stops: they do not fly by
+  const steady = Array.from({ length: 192 }, (_, i) => (i && (i < 70 || i > 117) ? 3 : 0));
+  const blind = Array.from({ length: 48 }, (_, i) => 70 + i);
+  const through = turnOf(steady, 191, blind);
+  assert.ok(Math.abs(through[118] - through[69] - (180 * 49) / 191) < 1, `${through[118] - through[69]}°`);
+  assert.deepEqual(turnOf(slide, 191, []), half);
 });
 
 test('two halves become one clip of the asked length, and nothing half made is left behind', async () => {
@@ -167,6 +173,7 @@ test('what looks like something else: lines that two places share, moments with 
     run('-f', 'lavfi', '-i', 'color=c=black:s=640x360:r=24', '-t', '3', ...video, at('negro.mp4'));
     const night = (await measureTurn(ffmpeg, at('negro.mp4')))!;
     assert.ok(night.blind! > 0.9 && Math.abs(night.widths) < 0.05, JSON.stringify(night));
+    assert.equal(fadeSecond(night), -1, JSON.stringify(night)); // nor as a drawing that is lost
     // … and a dark second in a good turn does not turn it into a false one
     run('-loop', '1', '-framerate', '24', '-i', at('a.png'), '-t', '4', '-vf', "crop=640:360:'1500-640*t/4':0,drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill:enable='between(t,1.5,2.4)'", ...video, at('apagon.mp4'));
     const dark = (await measureTurn(ffmpeg, at('apagon.mp4')))!;

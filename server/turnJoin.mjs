@@ -175,7 +175,9 @@ export function blendOf(clip, fps = 24) {
           if (i - j >= 0) before = Math.max(before, e[i - j]);
           if (i + j < clip.n) after = Math.max(after, e[i + j]);
         }
-        return e[i] / Math.min(before, after);
+        // a part that is plain all along (a burnt sky, a black night) has no drawing to lose
+        const usual = Math.min(before, after);
+        return usual < 1 ? 1 : e[i] / usual;
       })
       .sort((a, b) => a - b)[1];
     if (kept < keeps) {
@@ -312,12 +314,18 @@ export function wayOf(slide) {
   return { dir: sum < 0 ? -1 : 1, clear: all > slide.length * 0.05 ? Math.abs(sum) / all : 0 };
 }
 
-/** Degrees turned up to each frame, from 0 to 180, always growing. `end` is the last frame that counts. */
-export function turnOf(slide, end) {
+/**
+ * Degrees turned up to each frame, from 0 to 180, always growing. `end` is the last frame that counts; `blind`, the frames
+ * where nothing could be seen to move: the camera goes on through them as in the rest.
+ */
+export function turnOf(slide, end, blind = []) {
   const n = slide.length;
   // the camera goes round one way: what slides the other way is noise
   const { dir } = wayOf(slide);
   const step = slide.map((s) => Math.max(0, s * dir));
+  const seen = n - 1 - blind.length;
+  const usual = seen > 0 ? step.reduce((a, b) => a + b, 0) / seen : 0;
+  for (const i of blind) step[i] = usual;
   const soft = step.map((_, i) => {
     let a = 0;
     let k = 0;
@@ -463,10 +471,12 @@ async function main() {
     hasSound(job.ffmpeg, job.second),
   ]);
   const meet = meetingFrame(a, b);
-  const slideA = slides(a);
-  const slideB = slides(b);
-  const degA = turnOf(slideA, meet.at).slice(0, meet.at + 1);
-  const degB = turnOf(slideB, b.n - 1);
+  const blindA = [];
+  const blindB = [];
+  const slideA = slides(a, blindA);
+  const slideB = slides(b, blindB);
+  const degA = turnOf(slideA, meet.at, blindA).slice(0, meet.at + 1);
+  const degB = turnOf(slideB, b.n - 1, blindB);
   // both halves should slide the background the same way; said only when it is plain to see in the two of them
   const wayA = wayOf(slideA.slice(0, meet.at + 1));
   const wayB = wayOf(slideB);

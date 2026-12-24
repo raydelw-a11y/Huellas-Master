@@ -141,7 +141,7 @@ test('a question that comes late, in a chat already folded, is answered before g
 
 test('an old version still there is not believed before looking at the chat, nor is a question left waiting while others are made', async () => {
   const buttons = () => [{ text: 'Cancel' }, { text: 'Approve' }];
-  const waits = async (p: ReturnType<typeof page>, names: string[], look: () => { found: string[]; making: number }) => {
+  const waits = async (p: ReturnType<typeof page>, names: string[], look: () => { found: string[]; making: number }, shouldStop = () => false) => {
     p.driver.checkGateOrLogin = async () => ({ blocked: false });
     let looks = 0;
     p.driver.findExistingMediaNames = async () => {
@@ -153,7 +153,7 @@ test('an old version still there is not believed before looking at the chat, nor
     const back = paperClock(p.driver);
     const t0 = Date.now();
     try {
-      const r = await p.driver.waitForMediaItemsReady(names, { timeoutMs: 600_000 });
+      const r = await p.driver.waitForMediaItemsReady(names, { timeoutMs: 600_000, shouldStop });
       return { ...r, seconds: (Date.now() - t0) / 1000 };
     } finally {
       back();
@@ -179,6 +179,40 @@ test('an old version still there is not believed before looking at the chat, nor
     old.driver[mode] = true;
     const s = await waits(old, ['Clip_1_x'], () => ({ found: ['Clip_1_x'], making: 0 }));
     assert.deepEqual([s.ok, old.clicks, old.driver.creditsQuestionOpen], [true, [], false], mode);
+  }
+  // the agent is still at work: what is there may be the old one, and the question yet to come
+  for (const stops of [false, true]) {
+    const late = page([{ text: 'Cancel', gone: true }, { text: 'Approve', gone: true }], { folded: true, onClick: closes });
+    late.driver.approveOnce = true;
+    let turns = 0;
+    let stop = false;
+    late.driver.waitForAgentIdle = async () => {
+      if (++turns !== 2) return { ok: turns > 2 };
+      late.card.forEach((b) => (b.gone = false)); // now it asks
+      stop = stops;
+      return { ok: !stops };
+    };
+    const w = await waits(late, ['Clip_1_x'], () => ({ found: ['Clip_1_x'], making: 0 }), () => stop);
+    // after «Parar» nothing is approved
+    assert.deepEqual([w.ok, late.clicks], stops ? [false, []] : [true, ['Approve']]);
+  }
+  // … but a «Stop» that never goes away does not hold a finished order for ever
+  const working = page([{ text: 'Send' }], { folded: true });
+  working.driver.approveOnce = true;
+  working.driver.waitForAgentIdle = async () => (await working.driver.sleep(25_000), { ok: false });
+  const long = await waits(working, ['Clip_1_x'], () => ({ found: ['Clip_1_x'], making: 0 }));
+  assert.ok(long.ok && long.seconds > 90 && long.seconds < 150, `${long.seconds} s`);
+  // just before giving up, one more look: whatever the pace of the page, no question stays without an answer
+  for (const pace of [3_000, 3_500, 7_000]) {
+    const slow = page([{ text: 'Cancel', gone: true }, { text: 'Approve', gone: true }], { folded: true, onClick: closes });
+    slow.driver.approveOnce = true;
+    const t0 = Date.now();
+    const w = await waits(slow, ['Clip_1_x', 'Clip_2_x'], () => {
+      void slow.driver.sleep(pace);
+      if (Date.now() - t0 > 40_000 && !slow.clicks.length) slow.card.forEach((b) => (b.gone = false));
+      return { found: slow.clicks.length ? ['Clip_1_x', 'Clip_2_x'] : ['Clip_1_x'], making: 0 };
+    });
+    assert.deepEqual([w.ok, slow.clicks], [true, ['Approve']], `${pace} ms`);
   }
   // a button that never takes the click does not keep it waiting for ever
   const stuck = page(buttons(), { folded: true });
@@ -282,24 +316,37 @@ test('«Rehacer» is remembered for a scene with two pictures, with a clip in th
     clipNumber: n,
     imagePrompt: 'Create an image of one anonymous man, a keeper seen exactly from the FRONT',
     endImagePrompt: `Image ${n}_END: Create an image of the same keeper seen from BEHIND`,
-    videoPrompt: 'the camera orbits half a circle, 180 degrees, around the keeper',
+    // two pictures, and not a turn: any engine takes it
+    videoPrompt: 'a slow dolly from the gate to the keeper',
   });
-  // clips that were already there, each in its own state
-  const waiting = { file: 'el de antes.mp4', mtimeMs: 1 };
+  const TURN = 'the camera orbits half a circle, 180 degrees, around the keeper';
+  // clips that were already there, each in its own state: what it was, and what stays of it
+  const ok = { verdict: 'ok', summary: 'bien' };
+  const detail = { verdict: 'warn', summary: 'un detalle' };
   const had: Array<[number, any, any]> = [
-    [50, { review: { verdict: 'warn', summary: 'un detalle' } }, { review: { verdict: 'warn', summary: 'un detalle' } }],
+    [50, { review: detail }, { review: detail }],
     [51, { review: { verdict: 'bad', summary: 'se deforma' } }, undefined],
-    [52, { replaceVideo: waiting }, undefined],
-    [53, { replaceVideo: waiting, redoAsked: true, stays: { review: { verdict: 'ok', summary: 'bien' } } }, { review: { verdict: 'ok', summary: 'bien' } }],
+    [52, { waiting: true, videoFile: undefined }, undefined],
+    [53, { waiting: true, videoFile: undefined, redoAsked: true, stays: { review: ok } }, { review: ok }],
+    // put there by hand since: what is known is of the one before
+    [54, { videoFile: '54_Clip_viejo.mp4', review: { verdict: 'bad', summary: 'se deforma', videoFile: '54_Clip_viejo.mp4' } }, {}],
+    [55, { videoFile: undefined, replaceVideo: { file: '55_Clip_viejo.mp4', mtimeMs: 1 }, stays: { review: ok } }, {}],
   ];
   const clips: Record<string, any> = {};
-  for (const [n, state] of had) {
-    fs.writeFileSync(path.join(folder, '05_Clips_Video', `${n}_Clip_Flow_1080p_x.mp4`), Buffer.alloc(60_000));
-    clips[n] = { n, image: 'done', video: 'done', imageAttempts: 1, videoAttempts: 1, updatedAt: 1, copiedGround: true, ...state };
+  for (const [n, { waiting, ...state }] of had) {
+    const name = `${n}_Clip_Flow_1080p_x.mp4`;
+    const file = path.join(folder, '05_Clips_Video', name);
+    fs.writeFileSync(file, Buffer.alloc(60_000));
+    const marker = waiting ? { replaceVideo: { file: name, mtimeMs: fs.statSync(file).mtimeMs } } : {};
+    clips[n] = { n, image: 'done', video: 'done', imageAttempts: 1, videoAttempts: 1, updatedAt: Date.now(), videoFile: name, copiedGround: true, ...marker, ...state };
   }
+  clips[43] = { n: 43, image: 'done', video: 'done', imageAttempts: 1, videoAttempts: 1, updatedAt: 1, review: ok };
+  clips[44] = { ...clips[43], n: 44 };
+  clips[45] = { n: 45, image: 'done', video: 'pending', imageAttempts: 1, videoAttempts: 0, updatedAt: 1, redoPictures: true };
   fs.mkdirSync(path.join(base, 'datos', 'gemini-production'), { recursive: true });
   fs.writeFileSync(path.join(base, 'datos', 'gemini-production', 'doc-papel.json'), JSON.stringify({ docId: 'doc-papel', engine: 'GEMINI', clips }));
-  const doc = { id: 'doc-papel', clips: [pair(40), pair(41), ...had.map(([n]) => pair(n)), { clipNumber: 42, imagePrompt: 'A wide quiet harbour at sunrise, empty piers', videoPrompt: 'a slow dolly' }] };
+  const { endImagePrompt: _, ...noEnd } = { ...pair(44), videoPrompt: TURN };
+  const doc = { id: 'doc-papel', createdAt: '2026-12-24T16:00:00.000Z', promptConfig: { CINEMA_DIRECTION_V2: 'SI' }, clips: [pair(40), pair(41), { ...pair(43), videoPrompt: TURN }, noEnd, pair(45), ...had.map(([n]) => pair(n)), { clipNumber: 42, imagePrompt: 'A wide quiet harbour at sunrise, empty piers', videoPrompt: 'a slow dolly' }] };
   const routes = new Map<string, any>();
   const add = (m: string) => (url: string, fn: any) => void routes.set(`${m} ${url}`, fn);
   const api = registerGeminiProductionRoutes(
@@ -335,8 +382,15 @@ test('«Rehacer» is remembered for a scene with two pictures, with a clip in th
   assert.equal((await redo(50, true)).copiedGround, undefined);
   const never = await redo(41, true);
   assert.deepEqual([never.redoAsked, never.redoPictures, never.replaceVideo], [true, true, undefined]);
-  const onlyVideo = await redo(41, false);
-  assert.deepEqual([onlyVideo.redoAsked, onlyVideo.redoPictures], [true, undefined]);
+  const onlyVideo = await redo(50, false);
+  assert.deepEqual([onlyVideo.redoAsked, onlyVideo.redoPictures], [true, true]); // asked for a moment ago, and not made yet
+  assert.equal((await redo(45, false)).redoPictures, true); // its pictures were left half made again
+  // a turn this engine does not make, or that lacks its ending picture: it is said, and nothing is moved nor forgotten
+  for (const n of [43, 44]) {
+    const before = stateOf(n);
+    assert.equal(await call('POST /api/gemini-prod/start', { docId: doc.id, scope: 'clips', onlyClips: [n], redo: true }), 409, String(n));
+    assert.deepEqual(stateOf(n), before);
+  }
   // an ordinary scene: nothing new in its state
   const plain = await redo(42, true);
   assert.ok(!plain || !('redoAsked' in plain));

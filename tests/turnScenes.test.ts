@@ -271,12 +271,17 @@ test('a quarter and a full turn: pictures, their look, the videos, the join, the
 
 test('what Flow already has is not asked for again; a scene in the folder only gets its review', async () => {
   const names = ['Inicial_21', 'Final_21'].map((x) => `${x}_create_an_image_in_16_9`);
-  const p = paper([clipOf(21, QUARTER), clipOf(30, HALF), clipOf(31, HALF)], { inFlow: [...names, 'Clip_30_generate_a_video_in_16_9'], onDisk: [31] });
+  const p = paper([clipOf(21, QUARTER), clipOf(30, HALF), clipOf(31, HALF)], { inFlow: [...names, 'Final_30_create_an_image_in_16_9', 'Clip_30_generate_a_video_in_16_9'], onDisk: [31] });
   await runPairScenes(p.run);
   assert.deepEqual(kinds(p.orders), ['videos']);
   assert.doesNotMatch(p.orders[0], /Clip_30|Clip_31/);
   assert.deepEqual(p.asked.map((a) => `${a.what} ${a.n}`), ['pictures 21', 'clip 21', 'clip 30', 'clip 31']);
   assert.equal(p.states.get(31)!.videoAttempts, 0);
+  // a video from when the scene was an ordinary one, without an ending picture, is not this turn
+  const q = paper([clipOf(30, HALF)], { inFlow: ['Inicial_30_create_an_image_in_16_9', 'Clip_30_generate_a_video_in_16_9'] });
+  await runPairScenes(q.run);
+  assert.deepEqual(kinds(q.orders), ['finales', 'rehacer videos']);
+  assert.match(q.orders[1], /made without the ending picture/);
 });
 
 test('a rejected ending picture is made again from the same start; a rejected start takes the ending one with it', async () => {
@@ -586,6 +591,13 @@ test('a half left in Flow from other pictures is not joined with a new one', asy
   await runPairScenes(p.run);
   assert.deepEqual(kinds(p.orders), ['finales', 'rehacer videos']);
   assert.equal((p.orders[1].match(/REDO ClipB?_40_/g) || []).length, 2);
+  // stopped while Flow makes that ending picture: it is remembered, and the next run does the same
+  const q = paper([clipOf(40, FULL)], { inFlow: ['Inicial_40_create_an_image_in_16_9', 'Clip_40_generate_a_video_in_16_9'], stopAt: 1 });
+  await runPairScenes(q.run);
+  assert.deepEqual([kinds(q.orders), q.states.get(40)!.redoAsked], [['finales'], true]);
+  const r = paper([clipOf(40, FULL)], { inFlow: [...q.flow], states: { 40: q.states.get(40)! } });
+  await runPairScenes(r.run);
+  assert.equal((r.orders[0].match(/REDO ClipB?_40_/g) || []).length, 2);
 });
 
 test('a pair that is not a turn is not told that it is the same instant seen from elsewhere', async () => {
@@ -645,11 +657,17 @@ test('of several takes that go round but dissolve, the best one is kept, not the
   assert.equal(kinds(p.orders).filter((k) => k === 'rehacer videos').length, 4);
   assert.deepEqual(p.left(), []);
   // Flow makes no other, does not give it, or asks for credits: what there was is used
-  for (const how of ['no la hace', 'no la entrega', 'pide créditos']) {
+  for (const how of ['no la hace', 'no la entrega', 'pide créditos', 'se corta al pedirla', 'se corta al bajarla', 'no se puede medir']) {
     const q = numbered(paper([clipOf(41, HALF)], { turned: () => ({ keeps: 0.7 }), ...(how === 'pide créditos' ? { creditsAt: 4 } : {}) }));
     const { sendPromptAndWait: send, downloadVideo1080p: download } = q.run.driver;
     if (how === 'no la hace') q.run.driver.sendPromptAndWait = async (...a) => (/REDO Clip_41/.test(a[0]) ? (q.orders.push(a[0]), q.flow.delete('Clip_41_generate_a_video_in_16_9'), { ok: true }) : send(...a));
     if (how === 'no la entrega') q.run.driver.downloadVideo1080p = async (...a) => (kinds(q.orders).includes('rehacer videos') ? { ok: false, error: 'corte' } : download(...a));
+    if (how === 'se corta al pedirla') q.run.driver.sendPromptAndWait = async (...a) => (/REDO Clip_41/.test(a[0]) ? Promise.reject(new Error('CDP timeout')) : send(...a));
+    if (how === 'se corta al bajarla') q.run.driver.downloadVideo1080p = async (...a) => (kinds(q.orders).includes('rehacer videos') ? Promise.reject(new Error('CDP timeout')) : download(...a));
+    if (how === 'no se puede medir') {
+      const measured = q.run.turned!;
+      q.run.turned = async (f) => (kinds(q.orders).includes('rehacer videos') ? null : measured(f));
+    }
     await runPairScenes(q.run);
     assert.equal(savedText(q, 41), 'toma 1', how);
     assert.deepEqual([q.states.get(41)!.video, q.states.get(41)!.review.verdict], ['done', 'ok'], how);
@@ -665,7 +683,7 @@ test('of several takes that go round but dissolve, the best one is kept, not the
   assert.deepEqual([halt.states.get(41)!.video, fs.readdirSync(halt.dirs.clips), halt.left()], ['pending', [], []]);
 });
 
-test('«Rehacer» on a good clip: when no new one goes round, the clip that was there stays with its review', async () => {
+test('«Rehacer» on a good clip: when no new one goes round, the clip that was there stays, for the user to decide', async () => {
   const inFlow = ['Inicial_31_create_an_image_in_16_9', 'Final_31_create_an_image_in_16_9', 'Clip_31_generate_a_video_in_16_9'];
   const begun = { replaceVideo: { file: '31_Clip.mp4', mtimeMs: 1 }, redoAsked: true, imageCheck: { verdict: 'ok', file: `${inFlow[0]} + ${inFlow[1]}` } };
   const old = { verdict: 'warn', summary: 'un detalle' };
@@ -675,8 +693,10 @@ test('«Rehacer» on a good clip: when no new one goes round, the clip that was 
   assert.equal(p.orders.length, 5);
   assert.deepEqual(fs.readdirSync(p.dirs.clips), []);
   assert.deepEqual([st.video, st.videoFile, st.videoAttempts, st.replaceVideo, st.stays, st.redoAsked], ['done', '31_Clip.mp4', 0, undefined, undefined, undefined]);
-  assert.equal(st.review.summary, 'un detalle');
   assert.match(st.note!, /se queda el clip que había/);
+  // it may be from before the scene was a turn: it is not given as good, and what its review said is not lost
+  assert.deepEqual([st.review.verdict, st.review.videoFile], ['warn', '31_Clip.mp4']);
+  assert.match(st.review.summary, /se queda el clip que había\. Su última revisión decía: un detalle$/);
   assert.deepEqual([p.asked, p.left()], [[], []]);
   // one that was rejected does not stay: the new one takes its place, marked
   const q = paper([clipOf(31, HALF)], { inFlow, states: { 31: { ...begun } }, turned: () => 0.1 });
@@ -698,6 +718,12 @@ test('what this Mac could not see is said: grounds that cannot be compared, and 
   const q = paper([clipOf(34, HALF)], { turned: () => ({ widths: 0.1, blind: 0.3 }) });
   await runPairScenes(q.run);
   assert.equal(q.states.get(34)!.review.verdict, 'bad');
+  // … but one that is a turn only if the rest goes on like what is seen of it is kept with its warning
+  for (const [turned, said] of [[{ widths: 0.63, blind: 0.37 }, true], [{ widths: 1, blind: 0.3 }, false]] as const) {
+    const w = paper([clipOf(34, HALF)], { turned: () => ({ ...turned }) });
+    await runPairScenes(w.run);
+    assert.deepEqual([w.states.get(34)!.review.verdict, /No se pudo medir/.test(w.states.get(34)!.note!), kinds(w.orders).length], ['ok', said, 3], JSON.stringify(turned));
+  }
   // «Parar» while the grounds are compared is not a failure to say
   const h = paper([clipOf(34, HALF)], {});
   h.run.sameGround = async () => (h.run.block('CAPTCHA'), null);

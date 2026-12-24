@@ -908,6 +908,13 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   async function runJob(job: ProdJob, opts: { scope: 'all' | 'refs' | 'clips'; fromClip?: number; onlyClips?: number[]; review: boolean }) {
     const doc = findDoc(job.docId);
     if (!doc) throw new Error('No se encontró el documental.');
+    // a turn that has its ending picture by now, or is no longer one, does not go on saying that it lacks it
+    for (const c of Array.isArray(doc.clips) ? doc.clips : []) {
+      const st = job.clips[String(Number(c?.clipNumber))];
+      if (st?.note !== NO_ENDING || turnWithoutEnding(doc, c)) continue;
+      st.note = '';
+      if (st.video === 'error') st.video = 'pending';
+    }
     const root = deps.resolveDocFolder(doc);
     if (!root || !fs.existsSync(root)) throw new Error('No se encontró la carpeta del documental en esta Mac.');
     const refsDir = path.join(root, '04_Referencias');
@@ -1068,9 +1075,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       );
       const driver = await FlowCdpDriver.open(deps.dataDir, { keepBehind: Boolean(deps.closeIdleFlowChrome) && flowAutoCloseOn() });
       // The scenes with two pictures must cost nothing, and their step says no when Flow asks: in a documentary that has
-      // any, whatever this run is going to make, the orders that may spend are approved one at a time. «Always approve in
-      // project» would stop Flow from asking in this project for good.
-      driver.approveOnce = (Array.isArray(doc.clips) ? doc.clips : []).some((c: any) => isFramePairClip(c));
+      // any, or that is to have them (they may come later, or without their ending picture), whatever this run is going to
+      // make, the orders that may spend are approved one at a time. «Always approve in project» would stop Flow from
+      // asking in this project for good.
+      driver.approveOnce =
+        asksForCameraTurns(doc, isCinemaDirectionV2Doc(doc?.promptConfig)) || (Array.isArray(doc.clips) ? doc.clips : []).some((c: any) => isFramePairClip(c));
       try {
         await driver.attachToFlowTab(job.flowProjectUrl);
         const proj = await driver.ensureProject(String(doc.title || job.docId), flowAspect, job.flowProjectUrl);
@@ -1259,14 +1268,12 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         // not the camera, and with somebody in it that is the model that spends credits
         const unfinished = eligible.filter((c) => !clipIsFinished(c, stateOf(c)));
         const noEnding = unfinished.filter((c) => turnWithoutEnding(doc, c));
-        for (const c of unfinished) {
+        for (const c of noEnding) {
           const st = stateOf(c);
-          if (noEnding.includes(c)) {
-            st.video = 'error';
-            st.note = NO_ENDING;
-            st.updatedAt = Date.now();
-            say(job, `⚠️ Clip ${Number(c.clipNumber)}: ${NO_ENDING}`);
-          } else if (st.note === NO_ENDING) st.note = '';
+          st.video = 'error';
+          st.note = NO_ENDING;
+          st.updatedAt = Date.now();
+          say(job, `⚠️ Clip ${Number(c.clipNumber)}: ${NO_ENDING}`);
         }
         if (noEnding.length) saveJob(job);
         const pendingClips = unfinished.filter((c) => !noEnding.includes(c));
@@ -3195,6 +3202,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         if (clip && isPortalClip(clip)) {
           return res.status(409).json({ ok: false, error: `El clip ${n} es una escena portal (dos placas, sin video): todavía no se rehace con este botón.` });
         }
+        // nothing would be made, and what is known of the clip in the folder would be forgotten
+        if (clip && turnWithoutEnding(doc, clip)) return res.status(409).json({ ok: false, error: `El clip ${n} ${NO_ENDING}` });
+        if (clip && job.engine !== 'FLOW_AUTO' && cameraTurnOf(clip)) {
+          return res.status(409).json({ ok: false, error: `El clip ${n} es un giro de cámara: solo lo rehace el motor «Flow (automático)».` });
+        }
         if (!clip || cleanFlowPrompt(clip.imagePrompt).length <= 20 || clip.isStaticBroll || (clip.brollOrigin === 'archive' && clip.archiveStatus === 'found')) {
           return res.status(409).json({ ok: false, error: `El clip ${n} no se puede rehacer en Gemini (sin prompt de imagen, B-Roll o imagen real de archivo).` });
         }
@@ -3211,14 +3223,24 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         // a scene with two pictures is made by its own step, which looks for what is already in Flow: it has to know that
         // another one was asked for, also when no clip was ever saved
         const asked = isFramePairClip(docClips.find((c: any) => Number(c?.clipNumber) === n))
-          ? { redoAsked: true, ...(req.body?.redoImage ? { redoPictures: true } : had?.copiedGround ? { copiedGround: true } : {}) }
+          ? { redoAsked: true, ...(req.body?.redoImage || had?.redoPictures ? { redoPictures: true } : had?.copiedGround ? { copiedGround: true } : {}) }
           : undefined;
-        // … and that the clip in the folder is a good one, unless it was already waiting for another to take its place
-        const stays = !asked ? undefined : had?.stays || (had?.replaceVideo || had?.review?.verdict === 'bad' ? undefined : { review: had?.review });
+        const files = clipsDir ? listDir(clipsDir) : [];
+        const current = clipVideoOf(files, n);
+        // … and whether the clip in the folder is a good one: what was known of it, if it was already waiting for another
+        // to take its place; nothing bad, if it was put there by hand
+        const stays = !asked
+          ? undefined
+          : isPendingReplace(had?.replaceVideo, clipsDir, current)
+            ? had?.stays
+            : staleState(had, clipsDir, files, n)
+              ? { review: undefined }
+              : had?.review?.verdict === 'bad'
+                ? undefined
+                : { review: had?.review };
         const begun = { n, image: 'pending' as const, video: 'pending' as const, imageAttempts: 0, videoAttempts: 0, ...(keptCheck ? { imageCheck: keptCheck } : {}), ...asked };
         if (keptCheck || asked) job.clips[String(n)] = { ...begun, updatedAt: Date.now() };
         if (!clipsDir) continue;
-        const files = listDir(clipsDir);
         const leaving = req.body?.redoImage ? files.filter((f) => new RegExp(`^0*${n}_Imagen_Inicial_`, 'i').test(f)) : [];
         for (const f of leaving) {
           if (!moveOut(path.join(clipsDir, f), rejectDir)) {
@@ -3229,7 +3251,6 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         // 12/17/2026: the video stays in the folder (the documentary keeps pointing at it) until the new one is saved,
         // which removes it; a copy goes to «rechazados» for comparing
         for (const f of clipVideosOf(files, n)) keepCopyOut(path.join(clipsDir, f), rejectDir);
-        const current = clipVideoOf(files, n);
         const marker = current ? replaceMarkerFor(clipsDir, current) : undefined;
         if (marker) {
           job.clips[String(n)] = { ...begun, updatedAt: Date.now(), replaceVideo: marker, ...(stays ? { stays } : {}) };

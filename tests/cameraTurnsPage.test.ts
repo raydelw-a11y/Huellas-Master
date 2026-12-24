@@ -191,6 +191,12 @@ test('only what the camera does is a turn, and its own measure counts', () => {
     ['', 'static locked-off tripod shot, twelve monks standing in a full circle around the altar'],
     ['', 'static camera, the prisoner walks in a full circle around the courtyard'],
     ['', 'slow dolly-in toward a jury of eight men seated in a half circle'],
+    // the figure of a group, and a turn that something else makes meanwhile
+    ['', 'the camera glides slowly around the half circle of seated judges'],
+    ['', 'the camera arcs slowly past the iron lock as the key makes a half turn'],
+    ['', 'the camera makes a slow arc of a few degrees past the capstan as four sailors push it through a full turn'],
+    ['HALF', 'the camera circles the keeper as he stands still, half a circle, 180 degrees'],
+    ['FULL', 'the camera makes a full circle of the lighthouse'],
     ['', 'static shot, the radar antenna revolves 360 degrees above the bridge'],
     ['', 'the camera turns 180 degrees toward the harbour'],
     ['', 'slow pan, gulls circling above the mast as the ship turns 90 degrees into the wind'],
@@ -251,6 +257,12 @@ test('correcting only the starting picture and the clip of a turn does not lose 
   // another turn needs another ending picture, and an ordinary scene none
   assert.equal(two((l) => l.replace(/half a circle, 180 degrees/, 'a quarter of a circle, 90 degrees')).endImagePrompt, '');
   assert.equal(two(() => 'Clip 03: Create a video showing a wide shot, slow dolly-in toward the terrace, no text.').endImagePrompt, '');
+  // the turn may be only in its tag, both times
+  const tagged = 'Clip 03 [Turn: HALF]: Create a video showing the keeper on the terrace, no text.';
+  assert.deepEqual([cameraTurnOf(two(() => tagged)), two(() => tagged).endImagePrompt], ['HALF', ending]);
+  // … and without its ending picture it still says what it is, so that it is not made with one picture alone
+  const alone = read(TURNS[1].split('\n').filter((l) => !/^Image 03_END/.test(l)).map((l) => (/^Clip/.test(l) ? tagged : l)).join('\n'), []).find((c) => c.clipNumber === 3)!;
+  assert.deepEqual([cameraTurnOfText(alone.videoPrompt), alone.endImagePrompt || ''], ['HALF', '']);
 });
 
 test('a scene written again as an ordinary one loses its second picture and its portal, in every copy', async () => {

@@ -202,7 +202,12 @@ test('a turn that came without its ending picture is not sent with one picture a
   assert.deepEqual([job.phase, job.clips['1'].video, job.clips['2'].video], ['done', 'done', 'error']);
   assert.match(job.clips['2'].note, /no trae su imagen final \(«Image NN_END»\)/);
   assert.match(said(job), /⚠️ Clip 2: pide un giro de cámara[\s\S]*Terminado\. Quedan 1 clip/);
+  // its turn is to come: Flow must go on asking about credits in this project
+  assert.deepEqual(s.credits, ['esta vez', 'esta vez']);
   s.doc.clips[1] = { ...half, endImagePrompt };
+  // it has it now: also with an engine that does not make it, nothing goes on saying that it lacks it
+  const other = await s.produce({}, 'GEMINI');
+  assert.deepEqual([other.clips['2'].video, other.clips['2'].note], ['pending', '']);
   const then = await s.produce();
   assert.deepEqual(s.orders.slice(2).map(namesIn), ['Inicial_2', 'Final_2', 'Clip_2']);
   assert.deepEqual([then.clips['2'].video, then.clips['2'].note], ['done', '']);

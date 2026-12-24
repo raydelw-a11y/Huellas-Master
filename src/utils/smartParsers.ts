@@ -3492,14 +3492,13 @@ export function parseClipsFromRawText(
       const targetSec = num === 1 ? clip1Duration : standardClipDuration;
       const numStr = num < 10 ? String(num).padStart(2, '0') : String(num);
       const turnTag = (rawLine.match(TURN_TAG_RE)?.[1]?.toUpperCase() as CameraTurnKind | undefined) || turnAsked.get(num);
-      const hasEnd = Boolean(brought.get(num)?.has('end'));
       const motionTagM = bodyRaw.match(/\[Motion\s*:\s*(CALM|MYSTERY|ACTION|PORTAL)\s*\]/i);
       if (motionTagM) {
         clip.motionEnergy = motionTagM[1].toLowerCase() as ClipMotionEnergy;
         bring(num, 'motion');
       }
       const candidateVideoPrompt = ensureAntiMutationPhysicsInPrompt(
-        `Clip ${numStr}: ${turnTag && hasEnd ? sayCameraTurn(normalizedBody, turnTag) : normalizedBody}`,
+        `Clip ${numStr}: ${turnTag ? sayCameraTurn(normalizedBody, turnTag) : normalizedBody}`,
         false,
         targetSec,
         references
