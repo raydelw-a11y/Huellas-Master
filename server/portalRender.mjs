@@ -383,7 +383,11 @@ export function findFrame(rgb, w, h, atLeast = 0.045) {
 export function findOpening(rgb, w, h, kind) {
   for (const how of kind.look) {
     const got = how === 'frame' ? findFrame(rgb, w, h, kind.atLeast) : findPatch(rgb, w, h, Boolean(kind.dark));
-    if (got) return { ...got, how };
+    if (!got) continue;
+    // the camera heads for the middle of the opening: an odd shape with no hole there is of no use
+    const mx = Math.floor(((got.box.x0 + got.box.x1) / 2) * w);
+    const my = Math.floor(((got.box.y0 + got.box.y1) / 2) * h);
+    if (got.mask[my * w + mx]) return { ...got, how };
   }
   return null;
 }
@@ -437,8 +441,7 @@ function thinDarkLines(gray, w, h, r) {
   const more = (a, b) => a >= b;
   const less = (a, b) => a <= b;
   const closed = slide(slide(slide(slide(gray, true, more, r), false, more, r), true, less, r), false, less, r);
-  // a bar has a really dark core and only its own soft edge around it: posts, branches or drops of plate A's own view,
-  // which would be seen over plate B, are not that dark
+  // a bar has a really dark core and only its own soft edge around it: drops and most of plate A's own view are not that dark
   const out = new Float32Array(w * h);
   const core = new Float32Array(w * h);
   for (let i = 0; i < out.length; i++) {
@@ -449,6 +452,33 @@ function thinDarkLines(gray, w, h, r) {
   const near = slide(slide(core, true, more, rim), false, more, rim);
   for (let i = 0; i < out.length; i++) out[i] = near[i] ? smooth(0.1, 0.34, out[i]) : 0;
   return out;
+}
+
+/**
+ * The bars of a window are spread evenly over it. Ropes, hats or branches of plate A's own view are thick in one place
+ * and missing in another: taken for bars, they would float cut out over plate B. Looked at in nine parts of the opening.
+ */
+export function evenlySpread(lines, hole, w, h, box) {
+  const share = [];
+  for (let row = 0; row < 3; row++)
+    for (let col = 0; col < 3; col++) {
+      const x0 = Math.floor((box.x0 + ((box.x1 - box.x0) * col) / 3) * w);
+      const x1 = Math.floor((box.x0 + ((box.x1 - box.x0) * (col + 1)) / 3) * w);
+      const y0 = Math.floor((box.y0 + ((box.y1 - box.y0) * row) / 3) * h);
+      const y1 = Math.floor((box.y0 + ((box.y1 - box.y0) * (row + 1)) / 3) * h);
+      let bars = 0;
+      let open = 0;
+      let all = 0;
+      for (let y = y0; y < y1; y += 2)
+        for (let x = x0; x < x1; x += 2) {
+          const i = y * w + x;
+          all++;
+          open += hole[i];
+          bars += hole[i] * lines[i];
+        }
+      if (open > all / 2) share.push(bars / open); // the corners of an arched window are wall
+    }
+  return share.length >= 5 && Math.min(...share) >= 0.5 * Math.max(...share);
 }
 
 /** A layer as the frames read it: colour already multiplied by how much of the wall is there, and how much is hole. */
@@ -481,13 +511,7 @@ export function prepareWall(a, w, h, portalType) {
   const sw = w >= h ? 240 : Math.round((240 * w) / h);
   const sh = w >= h ? Math.round((240 * h) / w) : 240;
   const small = shrink(a, w, h, sw, sh, 3);
-  let found = findOpening(small, sw, sh, kind);
-  if (found) {
-    // the camera heads for the middle of the opening: an odd shape with no hole there is of no use
-    const mx = Math.floor(((found.box.x0 + found.box.x1) / 2) * sw);
-    const my = Math.floor(((found.box.y0 + found.box.y1) / 2) * sh);
-    if (!found.mask[my * sw + mx]) found = null;
-  }
+  const found = findOpening(small, sw, sh, kind);
   const gray = new Float32Array(w * h);
   for (let i = 0; i < w * h; i++) gray[i] = 0.3 * a[i * 4] + 0.59 * a[i * 4 + 1] + 0.11 * a[i * 4 + 2];
   const hole = new Float32Array(w * h);
@@ -503,7 +527,7 @@ export function prepareWall(a, w, h, portalType) {
     cx = (box.x0 + box.x1) / 2;
     cy = (box.y0 + box.y1) / 2;
   } else {
-    // sizes are parts of the frame's height, so the oval is the same shape in 16:9 and 9:16
+    // sizes are parts of the frame's short side, so the oval is the same shape in 16:9 and 9:16
     const rx = (kind.oval[0] * Math.min(w, h)) / w;
     const ry = (kind.oval[1] * Math.min(w, h)) / h;
     for (let y = 0; y < h; y++)
@@ -530,8 +554,10 @@ export function prepareWall(a, w, h, portalType) {
   }
   if (found?.how === 'area' && kind.bars) {
     const lines = thinDarkLines(gray, w, h, Math.max(3, Math.round(Math.max(w, h) * 0.0042)));
-    pane = new Float32Array(w * h);
-    for (let i = 0; i < w * h; i++) pane[i] = hole[i] * (1 - lines[i]);
+    if (evenlySpread(lines, hole, w, h, box)) {
+      pane = new Float32Array(w * h);
+      for (let i = 0; i < w * h; i++) pane[i] = hole[i] * (1 - lines[i]);
+    }
   }
   const tw = Math.round(w / 3);
   const th = Math.round(h / 3);
@@ -849,6 +875,7 @@ export function buildScene(job) {
 
 async function writeClip(job) {
   const t0 = Date.now();
+  const askedBy = process.ppid;
   const { W, H, scene, info } = buildScene(job);
   const D = scene.tl.D;
   const fps = job.draft ? FPS / 2 : FPS;
@@ -863,11 +890,16 @@ async function writeClip(job) {
       '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-ac', '2', '-t', D.toFixed(3), '-movflags', '+faststart', '-f', 'mp4', job.out],
     { stdio: ['pipe', 'ignore', 'pipe'] }
   );
-  // told to stop: its ffmpeg goes first, so nothing is written once this program is gone
-  process.on('SIGTERM', () => {
+  // told to stop, or whoever asked for it is gone (the server restarted): its ffmpeg goes first, and no half file stays
+  const leave = () => {
     enc.kill('SIGKILL');
+    fs.rmSync(job.out, { force: true });
     process.exit(143);
-  });
+  };
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, leave);
+  setInterval(() => {
+    if (process.ppid !== askedBy) leave();
+  }, 2000).unref();
   let said = '';
   enc.stderr.on('data', (c) => (said = (said + c).slice(-600)));
   const closed = new Promise((resolve) => enc.on('close', resolve));
@@ -909,7 +941,8 @@ async function writeClip(job) {
     try {
       enc.kill('SIGKILL');
     } catch {}
-    throw said.trim() ? new Error(`${e?.message || e} · ${said.trim().slice(-200)}`) : e;
+    const why = e?.code === 'EPIPE' ? 'ffmpeg se cerró antes de terminar' : e?.message || e;
+    throw new Error(said.trim() ? `${why} · ${said.trim().slice(-200)}` : why);
   } finally {
     for (const w of workers) w.terminate();
   }

@@ -2158,7 +2158,12 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               } catch (e) {
                 console.warn('[GeminiProd] No se pudo enlazar el clip del portal', n, e);
               }
-              const how = made.info?.opening === 'óvalo central' ? ' No se vio un hueco claro en la Placa A: el paso se abre en un óvalo suave en el centro.' : '';
+              const how =
+                made.info?.opening === 'óvalo central'
+                  ? ' No se vio un hueco claro en la Placa A: el paso se abre en un óvalo suave en el centro.'
+                  : made.info?.opening === 'marco encontrado' && Number(made.info.contrast) < 80
+                  ? ' El marco de la Placa A no se veía del todo claro: conviene mirar el clip.'
+                  : '';
               say(job, `✅ Clip ${n} (portal): montado en 05_Clips_Video (${saved.fileName}).${how}`);
             } catch (e: any) {
               st.video = 'error';

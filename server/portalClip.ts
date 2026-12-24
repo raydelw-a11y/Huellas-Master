@@ -79,6 +79,8 @@ export interface PortalRenderInfo {
   crossAt: number;
   /** how the opening of plate A was found, in Spanish, for the log («hueco encontrado», «óvalo central»…) */
   opening: string;
+  /** how clear that opening was, 0–100 */
+  contrast?: number;
   tookMs: number;
 }
 
@@ -150,7 +152,9 @@ function runRenderer(job: object, out: string, timeoutMs: number, shouldStop?: (
       if (settled) return;
       finish();
       if (why) return reject(why);
-      if (code === 0 && fs.existsSync(out) && fs.statSync(out).size > 50000) {
+      const size = fs.existsSync(out) ? fs.statSync(out).size : 0;
+      if (code === 0 && size <= 50000) return reject(new Error(`el clip salió demasiado pequeño (${Math.round(size / 1000)} kB)`));
+      if (code === 0) {
         try {
           return resolve(JSON.parse(said.trim().split('\n').pop() || ''));
         } catch {}

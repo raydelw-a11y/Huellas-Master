@@ -49,7 +49,9 @@ async function main() {
     process.exit(2);
   }
   if (sheet) {
-    const r = spawnSync(process.execPath, [portalRendererPath(), JSON.stringify({ ...options, sheet: target, ffmpeg: ffmpegBin() })], { stdio: 'inherit' });
+    const order = [process.execPath, portalRendererPath(), JSON.stringify({ ...options, sheet: target, ffmpeg: ffmpegBin() })];
+    if (process.platform === 'darwin') order.unshift('/usr/sbin/taskpolicy', '-b');
+    const r = spawnSync(order[0], order.slice(1), { stdio: 'inherit' });
     process.exit(r.status ?? 1);
   }
   const t0 = Date.now();

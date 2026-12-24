@@ -4,7 +4,7 @@
 // Run: npx tsx --test tests/portalClip.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,10 +14,11 @@ import {
   portalPlateFileOf,
   portalPlatePrompt,
   portalPlatesOf,
+  portalRendererPath,
   portalTypeOf,
   renderPortalClip,
 } from '../server/portalClip';
-import { cameraAt, findOpening, kindOf, portalTimeline, wallStateAt } from '../server/portalRender.mjs';
+import { cameraAt, evenlySpread, findOpening, kindOf, portalTimeline, wallStateAt } from '../server/portalRender.mjs';
 import {
   buildFlowInitialImagesBatchPrompt,
   buildFlowPortalPlatesBatchPrompt,
@@ -143,6 +144,22 @@ test('the opening of plate A is found where it is: a pane, a pupil, a keyhole, a
   assert.equal(findOpening(mirror, W, H, kindOf('MIRROR_PASS')), null);
 });
 
+test('only bars spread over the whole window are kept over plate B, never ropes or people of its own view', () => {
+  const w = 180;
+  const h = 120;
+  const box = { x0: 0.1, y0: 0.1, x1: 0.9, y1: 0.9 };
+  const inside = (x: number, y: number) => x >= w * box.x0 && x < w * box.x1 && y >= h * box.y0 && y < h * box.y1;
+  const fill = (f: (x: number, y: number) => boolean) => Float32Array.from({ length: w * h }, (_, i) => (f(i % w, Math.floor(i / w)) ? 1 : 0));
+  const hole = fill(inside);
+  assert.equal(evenlySpread(fill((x, y) => inside(x, y) && (x % 12 < 3 || y % 12 < 3)), hole, w, h, box), true);
+  // an arched window: its two upper corners are wall
+  const arch = fill((x, y) => inside(x, y) && Math.hypot((x - w / 2) / (w * 0.4), Math.max(0, h * 0.5 - y) / (h * 0.4)) < 1);
+  assert.equal(evenlySpread(fill((x, y) => x % 12 < 3 || y % 12 < 3), arch, w, h, box), true);
+  // the rigging of a ship on one side, and the floor empty
+  assert.equal(evenlySpread(fill((x, y) => inside(x, y) && x < w * 0.45 && x % 6 < 3), hole, w, h, box), false);
+  assert.equal(evenlySpread(fill((x, y) => inside(x, y) && y < h * 0.6 && (x + y) % 9 < 4), hole, w, h, box), false);
+});
+
 test('the camera goes through in the middle of the clip and never stops, whatever the size of the opening', () => {
   const boxes = [
     { cx: 0.5, cy: 0.48, box: { x0: 0.44, y0: 0.27, x1: 0.56, y1: 0.7 }, zFill: 10 },
@@ -230,7 +247,30 @@ test('the montage on disk: whole under its name or nothing, and it obeys «Parar
     await new Promise((r) => setTimeout(r, 1500));
     assert.deepEqual(left(), []);
 
-    const late = await renderPortalClip(realFfmpeg, { ...o, durationSec: 30 }, { timeoutMs: 6000 });
+    // the same with its ffmpeg already writing: neither of the two is left alive
+    const tmp = path.join(dir, `.${path.basename(out)}.tmp`);
+    const writing = () => fs.existsSync(tmp) && fs.statSync(tmp).size > 60_000;
+    const alive = () => execFileSync('/bin/ps', ['-Aww', '-o', 'command='], { encoding: 'utf8' }).split('\n').filter((l) => l.includes(tmp)).length;
+    const halfway = await renderPortalClip(realFfmpeg, { ...o, durationSec: 30 }, { draft: true, shouldStop: writing });
+    assert.equal(halfway.stopped, true);
+    assert.equal(alive(), 0);
+    assert.deepEqual(left(), []);
+
+    // whoever asked for it is killed (the server restarts): it does not go on by itself
+    const job = { ...o, durationSec: 30, out: tmp, ffmpeg: realFfmpeg, draft: true };
+    const asker = spawn(
+      process.execPath,
+      ['-e', `require('node:child_process').spawn(process.execPath, ${JSON.stringify([portalRendererPath(), JSON.stringify(job)])}, { stdio: 'ignore' }); setInterval(() => {}, 1000)`],
+      { stdio: 'ignore' }
+    );
+    for (let i = 0; i < 300 && !writing(); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.ok(writing());
+    asker.kill('SIGKILL');
+    for (let i = 0; i < 80 && alive(); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.equal(alive(), 0);
+    assert.deepEqual(left(), []);
+
+    const late = await renderPortalClip(realFfmpeg, { ...o, durationSec: 30 }, { draft: true, timeoutMs: 4000 });
     assert.equal(late.ok, false);
     assert.ok(!late.stopped);
     assert.match(String(late.error), /pasó de/);
