@@ -231,7 +231,7 @@ async function giveFrontBack(before: number): Promise<void> {
     const now = await frontAppPid();
     if (turn !== frontTurn) return; // Flow needs the owner now: its window stays in front
     if (!now || now === before) continue;
-    if (now !== (await dedicatedFlowChromePid())) return;
+    if (now !== (await dedicatedFlowChromePid()) || turn !== frontTurn) return;
     given++;
     await bringToFront(before);
   }

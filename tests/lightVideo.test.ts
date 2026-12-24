@@ -84,5 +84,5 @@ test('server.ts makes both encodes of a trailer at background priority, and no c
   assert.match(source, /trailerBusy = viralTrailerJobs\.get\(tid\)\?\.status === 'running'/);
   assert.match(source, /!lightOk && !trailerBusy\) void ensureHookLightVideo\(viralTrailerDirFor/);
   const cover = source.slice(source.indexOf('Every frame of the trailer but the last, then the cover'));
-  assert.match(cover.slice(0, cover.indexOf('fs.renameSync(tmpOut')), /FEW_THREADS,\s+tmpOut,\s+\],\s+20 \* 60_000,\s+getBackgroundFfmpegPath\(\)/);
+  assert.match(cover.slice(0, cover.indexOf('fs.renameSync(tmpOut')), /FEW_THREADS,\s+tmpOut,\s+\],\s+60 \* 60_000,[^\n]*\s+getBackgroundFfmpegPath\(\)/);
 });

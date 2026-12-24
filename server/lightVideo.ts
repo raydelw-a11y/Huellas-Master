@@ -55,7 +55,7 @@ function makeLightVideo(bin: string, src: string, out: string, turned: boolean, 
 }
 
 /** Makes the light copy of `dir/fileName` if it is missing. Resolves true once it exists; asked for twice, it is made once. */
-export function createLightVideoMaker(ffmpeg: () => string, timeoutMs = 20 * 60_000) {
+export function createLightVideoMaker(ffmpeg: () => string, timeoutMs = 60 * 60_000) {
   const runs = new Map<string, Promise<boolean>>();
   let last: Promise<unknown> = Promise.resolve();
   return (dir: string, fileName: string, turned = false): Promise<boolean> => {

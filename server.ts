@@ -38581,7 +38581,7 @@ async function applyViralTrailerCover(
       FEW_THREADS,
       tmpOut,
     ],
-    20 * 60_000,
+    60 * 60_000, // beside an export it gets little of the Mac; giving up would lose the chosen cover
     getBackgroundFfmpegPath()
   );
   const fileName = `trailer_${stamp}.mp4`;
