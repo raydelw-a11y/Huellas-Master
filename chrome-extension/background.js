@@ -210,6 +210,12 @@ try {
 } catch (e) {
   console.warn('[Huellas Bridge] work-tabs.js no cargó:', e);
 }
+// Long questions to Gemini web, each in a tab of its own (12/24/2026): code and investigations of many minutes
+try {
+  importScripts('long-asks.js');
+} catch (e) {
+  console.warn('[Huellas Bridge] long-asks.js no cargó:', e);
+}
 
 // ============================================================================
 // HUELLAS MASTER — BACKGROUND SERVICE WORKER (v2.5.4)
@@ -14620,6 +14626,7 @@ async function checkExtensionAutoReloadFromLocalServer(isStartup = false) {
     latestServerActiveExternalAskIds = serverActiveAskIds;
     const canClaimInThisBrowser =
       presence.hasAppWindow || (presence.hasWorkspace && Boolean(data?.allowWorkspaceFallback));
+    if (typeof huellasLongFromServer === 'function') huellasLongFromServer(data?.longAsks, presence, canClaimInThisBrowser);
 
     if (
       canClaimInThisBrowser &&

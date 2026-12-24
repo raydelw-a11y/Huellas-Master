@@ -259,6 +259,7 @@ import {
   langMontageKey,
 } from './server/langVersions';
 import { registerGeminiProductionRoutes } from './server/geminiProduction';
+import { createLongAsks, registerLongAskRoutes } from './server/geminiLongAsks';
 import type { ProductionPushState } from './server/githubPushGap';
 import { GitHubPushScheduler } from './server/githubPushScheduler';
 import { anyStaleStage3Job, staleStage3Job } from './server/remoteStageExpiry';
@@ -42031,6 +42032,24 @@ end tell`;
   });
 });
 
+// Long questions to Gemini web (server/geminiLongAsks.ts, 12/24/2026): code and investigations that take many minutes, each
+// in a tab of its own and with its answer in a file. The short route (ask-external) is another one and stays as it is.
+const longAsks = createLongAsks({
+  dir: path.join(HUELLAS_STORE_ROOT, 'gemini-long'),
+  env: () => process.env,
+  wake: () => {
+    if (Date.now() - lastHuellasAppWindowPollAt > 5000) wakeExtensionInHuellasAppBrowser();
+  },
+});
+registerLongAskRoutes(app, longAsks, {
+  local: (req) => isOwnPageOrLocalTool(req, isDirectLocalRequest(req)),
+  // as in raise-window: the extension sends its own origin, a program of this Mac none, a web page always its own
+  extension: (req) => {
+    const origin = String(req.headers.origin || '');
+    return isDirectLocalRequest(req) && (origin === '' || /^chrome-extension:\/\/[a-p]{32}$/.test(origin));
+  },
+});
+
 app.get('/api/extension/fingerprint', (req, res) => {
   const fp = computeChromeExtensionFingerprint();
   const now = Date.now();
@@ -42222,6 +42241,8 @@ app.get('/api/extension/fingerprint', (req, res) => {
     pendingFacebookTasks: unclaimedFacebookTasks,
     pendingSocialAttachTasks: unclaimedSocialAttachTasks,
     activeExternalAskIds,
+    // only for the Chrome that takes the orders; another one that hears nothing lets nothing go
+    longAsks: canDeliverOrdersToCaller ? longAsks.forExtension() : undefined,
     pendingGeminiCommands: pendingCommandsList,
     // why the extension must not reload itself for new code right now ('' = it may)
     reloadHold: extensionReloadHoldReason(now),

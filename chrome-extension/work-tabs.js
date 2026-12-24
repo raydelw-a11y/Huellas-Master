@@ -853,7 +853,8 @@ let huellasReloadHeldWhy = '';
 async function huellasLocalReloadHoldReason(now = Date.now()) {
   if (huellasVidsBusy || huellasVidsQueue.length > 0) return 'un clip de Vids';
   if (huellasSunoDrawOrders.size > 0) return 'una canción de Suno';
-  if (activeExternalAskMap.size > 0) return 'una pregunta externa';
+  // (a long question waiting for its answer holds nothing: long-asks.js takes it up again after the reload)
+  if (Array.from(activeExternalAskMap.values()).some((v) => !(v && v.longAsk && !v.sending))) return 'una pregunta externa';
   for (const [tabId, at] of Array.from(huellasGeminiTabAssignedAt.entries())) {
     if (now - at >= HUELLAS_WORK_TAB_ORDER_MAX_MS || (huellasTabOrderEndedAt.get(tabId) || 0) >= at) continue;
     if (await chrome.tabs.get(tabId).catch(() => null)) return 'un pedido a Gemini';

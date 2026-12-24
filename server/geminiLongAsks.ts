@@ -1,0 +1,652 @@
+// Long questions to Gemini web (12/24/2026). The owner: «que se pueda usar Gemini web para investigaciones largas o códigos
+// largos y después el agente lo revisa», and «se puede usar la misma cuenta en varias conversaciones a la vez, que sea en
+// pestañas diferentes para cada una».
+//
+// The short route (POST /api/gemini-web/ask-external) keeps the caller waiting and gives up after six minutes. Here the
+// question is written down, asked in a chat and a tab of its own, and the answer waits in a file. A restart of this server,
+// of the extension or of Chrome does not lose it: the chat is found again and read, never asked twice.
+//
+// In <store>/gemini-long: <id>.json (how it goes), <id>.pedido.md (what was asked), <id>.md (the answer) and ajustes.json
+// (how many at once). Finished ones are deleted after 14 days.
+//
+// The tabs are driven by chrome-extension/long-asks.js; the console command is scripts/gemini-largo.mjs.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Express, Request, Response } from 'express';
+import { writeAtomicDurable } from './docStore/fsx';
+
+export type LongAskModel = 'NEON' | 'HELIUM' | 'DEEP_RESEARCH';
+/** waiting: Gemini said there were too many requests; it goes back to the queue by itself */
+export type LongAskStatus = 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'cancelled';
+
+export interface LongAsk {
+  id: string;
+  title: string;
+  /** who asked: the name of a session */
+  from: string;
+  model: LongAskModel;
+  /** the model that answers now: Neon, or Helium after one failure of Neon */
+  useModel: 'NEON' | 'HELIUM';
+  status: LongAskStatus;
+  /** what it is doing, for people */
+  step: string;
+  createdAt: number;
+  updatedAt: number;
+  startedAt: number;
+  endedAt: number;
+  /** the extension's last word about it */
+  seenAt: number;
+  /** every time the extension takes it: what an older try says late never spoils the newer one */
+  attempt: number;
+  /** times it got lost with nobody to blame (a closed tab, Chrome closed) */
+  losses: number;
+  limits: number;
+  limitKind: '' | 'requests' | 'quota';
+  waitUntil: number;
+  chatUrl: string;
+  answeredBy: string;
+  error: string;
+  note: string;
+  promptChars: number;
+  chars: number;
+  /** the answer is only the part that was written when it ended */
+  partial: boolean;
+}
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+export const LONG_TEXT_MS = 30 * MIN;
+export const LONG_RESEARCH_MS = 130 * MIN;
+export const LONG_KEEP_MS = 14 * 24 * HOUR;
+/** the extension says something every 20 seconds: after this long without a word, nobody has it any more */
+export const LONG_SILENCE_MS = 12 * MIN;
+/** nobody takes it (Chrome closed): it must not start by surprise days later */
+export const LONG_QUEUE_MAX_MS = 48 * HOUR;
+export const LONG_PROMPT_MAX = 400_000;
+const REQUEST_WAITS = [5, 10, 20, 30, 60].map((m) => m * MIN);
+const QUOTA_WAITS = [30, 60, 120].map((m) => m * MIN);
+const LIMIT_MAX_MS = 24 * HOUR;
+const MAX_LOSSES = 3;
+/** what is copied is the answer of the chat: a Canvas is another place, and Gemini likes to put long code there */
+const LAST_LINE =
+  'Contesta en el idioma del pedido, entero en este chat y sin usar Canvas; si hay código, completo y en bloques con su lenguaje.';
+const DEFAULT_TEXTS = 6;
+const DEFAULT_RESEARCHES = 1;
+const ID_RE = /^gl-[0-9]{8}-[0-9]{4}-[0-9a-f]{6}$/;
+
+// ------------------------------------------------------------------ what never goes out
+
+const SECRET_SHAPES: Array<[string, RegExp]> = [
+  ['una clave de GitHub', /\b(?:gh[pousr]_[0-9A-Za-z]{20,}|github_pat_[0-9A-Za-z_]{20,})/],
+  ['una clave de Google', /\b(?:AIza[0-9A-Za-z_-]{30,}|ya29\.[0-9A-Za-z_-]{20,}|GOCSPX-[0-9A-Za-z_-]{20,}|AQ\.[0-9A-Za-z_-]{30,})/],
+  ['una clave de Anthropic', /\bsk-ant-[0-9A-Za-z_-]{20,}/],
+  ['una clave de OpenAI', /\bsk-(?=[A-Za-z_-]*[0-9])[0-9A-Za-z_-]{20,}/],
+  ['una clave de AWS', /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/],
+  ['una clave de Slack', /\bxox[abeprs]-[0-9A-Za-z-]{10,}|hooks\.slack\.com\/services\/[0-9A-Za-z/]{20,}/],
+  ['una clave de Stripe', /\b[rs]k_(?:live|test)_[0-9A-Za-z]{16,}/],
+  ['una clave de npm', /\bnpm_[0-9A-Za-z]{30,}/],
+  ['una clave de Hugging Face', /\bhf_[0-9A-Za-z]{30,}/],
+  ['un token JWT', /\beyJ[0-9A-Za-z_-]{10,}\.[0-9A-Za-z_-]{10,}\.[0-9A-Za-z_-]{8,}/],
+  ['una clave privada', /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/],
+  ['una dirección con usuario y contraseña', /\b[a-z][a-z0-9+.-]{1,12}:\/\/[^\s/:@"'`${}<>]{1,80}:[^\s/@"'`${}<>]{4,}@/i],
+];
+const PLACEHOLDER =
+  /^(?:x{3,}|\*{3,}|\.{3,}|…|•+|<|\$|%|\{|\[|(?:null|undefined|true|false|none|string|number|boolean|unknown|your|tu|mi|example|ejemplo|placeholder|changeme|redacted|oculto|test|prueba)(?:[^0-9a-z]|$)|(?:big)?u?int\d|float\d|base\d|sha-?\d|utf-?\d)/i;
+const ENV_NAME = /key|token|secret|pass|pwd|clave|credential|auth|cookie|session|private/i;
+/** `password: "…"`, `contraseña = …`: group 1 the name, group 2 a quoted value, group 3 a bare one */
+const NAMED =
+  /([\w-]{0,40}(?:password|passwd|passphrase|pwd|contrase[ñn]a|secret|api[_-]?key|access[_-]?key|private[_-]?key|token|clave)[\w-]{0,40})["'`]?[ \t]*(?::=|=|:|\b(?:es|is)\b)[ \t]*(?:["'`]([^"'`\n]{1,300})["'`]|([^\s"'`,;]{1,300}))/gi;
+
+/** A value somebody wrote down, not a type, a variable or an example. */
+function isWrittenValue(name: string, value: string, quoted: boolean): boolean {
+  const v = quoted ? value.trim() : value.replace(/[).,;]+$/, '');
+  if (v.length < 6 || /\s/.test(v) || PLACEHOLDER.test(v)) return false;
+  if (/[(){}[\]<>]|=>|\$\{/.test(v)) return false;
+  if (/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(v)) return false; // THE_NAME_OF_ANOTHER_ONE
+  if (!quoted && /^[A-Za-z_$][\w$]*(?:[?!]?\.[A-Za-z_$][\w$]*)+$/.test(v)) return false; // process.env.SOMETHING
+  const digit = /[0-9]/.test(v);
+  const letter = /[A-Za-z]/.test(v);
+  // «clave», «token» and «key» also name ordinary things (a map's key, a design token): only what looks made at random
+  if (!/password|passwd|passphrase|pwd|contrase|secret/i.test(name)) {
+    return v.length >= 16 && digit && letter && new Set(v).size >= 10 && !/^[a-z]+(?:[-_./][a-z0-9]+)+$/i.test(v);
+  }
+  return digit || /[!@#%^&*+~]/.test(v) || (quoted && v.length >= 10 && /[a-z]/.test(v) && /[A-Z]/.test(v) && !/^[a-z]+(?:[A-Z][a-z]+)+$/.test(v));
+}
+
+/** What kind of secret the text carries and on which line, or null. The value is never given back. */
+export function findSecret(text: string, env: Record<string, string | undefined> = {}): { kind: string; line: number } | null {
+  const at = (kind: string, index: number) => ({ kind, line: text.slice(0, index).split('\n').length });
+  for (const [kind, re] of SECRET_SHAPES) {
+    const m = re.exec(text);
+    if (m) return at(kind, m.index);
+  }
+  for (const [name, raw] of Object.entries(env)) {
+    const value = String(raw || '').trim();
+    if (value.length < 8 || !ENV_NAME.test(name)) continue;
+    for (let i = text.indexOf(value); i >= 0; i = text.indexOf(value, i + 1)) {
+      // the same letters inside a longer word are another word
+      if (/\w/.test(text[i - 1] || '') && /^\w/.test(value)) continue;
+      if (/\w/.test(text[i + value.length] || '') && /\w$/.test(value)) continue;
+      return at(`el valor de una clave guardada en esta Mac (${name})`, i);
+    }
+  }
+  for (const m of text.matchAll(NAMED)) {
+    const quoted = m[2] !== undefined;
+    if (isWrittenValue(m[1], quoted ? m[2] : m[3], quoted)) return at('una contraseña o clave escrita', m.index ?? 0);
+  }
+  return null;
+}
+
+// ------------------------------------------------------------------ the queue
+
+export interface LongAskDeps {
+  dir: string;
+  now?: () => number;
+  /** what this server knows by names that sound like a secret: those values never go out */
+  env?: () => Record<string, string | undefined>;
+  /** there is something new for the extension */
+  wake?: () => void;
+  log?: (line: string) => void;
+}
+
+/** What the extension says about a question it has in its hands. */
+export interface LongAskResult {
+  id?: string;
+  attempt?: number;
+  ok?: boolean;
+  text?: string;
+  model?: string;
+  label?: string;
+  chatUrl?: string;
+  note?: string;
+  partial?: boolean;
+  error?: string;
+  /** requests: «demasiadas solicitudes»; quota: this model (or Deep Research) has no uses left for now */
+  limit?: 'requests' | 'quota' | '';
+  /** the tab or the browser went away: nothing to do with Gemini */
+  lost?: boolean;
+  /** it needs a person (sign in, a check that it is not a robot) */
+  stop?: boolean;
+  /** the investigation had already started: another model would only start all over */
+  researching?: boolean;
+}
+
+export type LongAsks = ReturnType<typeof createLongAsks>;
+
+export function createLongAsks(deps: LongAskDeps) {
+  const now = deps.now || Date.now;
+  const log = deps.log || ((line: string) => console.log(line));
+  const asks = new Map<string, LongAsk>();
+  const file = (id: string, ext: string) => path.join(deps.dir, `${id}${ext}`);
+  const settingsFile = path.join(deps.dir, 'ajustes.json');
+  // too many requests is about the whole account: nothing new goes out until then
+  let pausedUntil = 0;
+  let lastSweepAt = 0;
+  let lastCleanAt = 0;
+  // while this server was down nobody could tell it anything
+  const bootAt = now();
+
+  const save = (a: LongAsk) => {
+    a.updatedAt = now();
+    try {
+      writeAtomicDurable(file(a.id, '.json'), JSON.stringify(a, null, 2));
+    } catch (err: any) {
+      log(`[Gemini largo] No se pudo guardar el estado de ${a.id}: ${String(err?.message || err)}`);
+    }
+  };
+
+  const isResearch = (a: LongAsk) => a.model === 'DEEP_RESEARCH';
+  const isOver = (a: LongAsk) => a.status === 'done' || a.status === 'failed' || a.status === 'cancelled';
+  const inOrder = () => [...asks.values()].sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1));
+
+  let settingsSeen = { mtime: -1, textAtOnce: DEFAULT_TEXTS, researchAtOnce: DEFAULT_RESEARCHES };
+  const settings = () => {
+    try {
+      const mtime = fs.statSync(settingsFile).mtimeMs;
+      if (mtime !== settingsSeen.mtime) {
+        const raw = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
+        const num = (v: unknown, dflt: number, max: number) =>
+          Number.isFinite(Number(v)) && Number(v) >= 1 ? Math.min(max, Math.floor(Number(v))) : dflt;
+        settingsSeen = {
+          mtime,
+          textAtOnce: num(raw?.textos_a_la_vez, DEFAULT_TEXTS, 30),
+          researchAtOnce: num(raw?.investigaciones_a_la_vez, DEFAULT_RESEARCHES, 10),
+        };
+      }
+    } catch {
+      // no file yet, or half edited: what was read last still holds
+    }
+    return { textAtOnce: settingsSeen.textAtOnce, researchAtOnce: settingsSeen.researchAtOnce, file: settingsFile };
+  };
+
+  const load = () => {
+    fs.mkdirSync(deps.dir, { recursive: true });
+    if (!fs.existsSync(settingsFile)) {
+      writeAtomicDurable(
+        settingsFile,
+        `${JSON.stringify({ textos_a_la_vez: DEFAULT_TEXTS, investigaciones_a_la_vez: DEFAULT_RESEARCHES }, null, 2)}\n`
+      );
+    }
+    for (const name of fs.readdirSync(deps.dir)) {
+      const id = name.replace(/\.json$/, '');
+      if (!name.endsWith('.json') || !ID_RE.test(id)) continue;
+      try {
+        const a = JSON.parse(fs.readFileSync(path.join(deps.dir, name), 'utf8')) as LongAsk;
+        if (!a || a.id !== id || !a.status) continue;
+        asks.set(id, a);
+        if (a.status === 'waiting' && a.limitKind === 'requests') pausedUntil = Math.max(pausedUntil, a.waitUntil);
+      } catch (err: any) {
+        log(`[Gemini largo] ${name} no se puede leer: ${String(err?.message || err)}`);
+      }
+    }
+  };
+  try {
+    load();
+  } catch (err: any) {
+    log(`[Gemini largo] No se pudo abrir ${deps.dir}: ${String(err?.message || err)}`);
+  }
+
+  const end = (a: LongAsk, status: 'done' | 'failed' | 'cancelled', step: string) => {
+    a.status = status;
+    a.step = step;
+    a.endedAt = now();
+    a.waitUntil = 0;
+    save(a);
+    log(`[Gemini largo] ${a.id} (${a.title}): ${step}`);
+  };
+  const again = (a: LongAsk, step: string, keepChat: boolean) => {
+    a.status = 'queued';
+    a.step = step;
+    a.waitUntil = 0;
+    if (!keepChat) a.chatUrl = '';
+    save(a);
+    log(`[Gemini largo] ${a.id} (${a.title}): ${step}`);
+  };
+  const lost = (a: LongAsk, why: string) => {
+    a.losses += 1;
+    // with its chat known, what comes next is reading it, not asking again
+    if (a.losses <= MAX_LOSSES) again(a, a.chatUrl ? `${why}; se busca la respuesta en su chat` : `${why}; se vuelve a pedir`, true);
+    else {
+      a.error = `${why} (${a.losses} veces)`;
+      end(a, 'failed', a.error);
+    }
+  };
+
+  const clean = () => {
+    for (const a of inOrder()) {
+      if (!isOver(a) || now() - (a.endedAt || a.updatedAt) < LONG_KEEP_MS) continue;
+      for (const ext of ['.md', '.pedido.md', '.json']) {
+        try {
+          fs.rmSync(file(a.id, ext), { force: true });
+        } catch {}
+      }
+      asks.delete(a.id);
+    }
+  };
+
+  /** What time alone changes: a wait that is over, a question nobody has any more, old files. */
+  const sweep = () => {
+    const at = now();
+    if (at - lastSweepAt < 5000 && lastSweepAt) return;
+    lastSweepAt = at;
+    for (const a of asks.values()) {
+      if (a.status === 'waiting' && at >= a.waitUntil) again(a, 'En cola otra vez tras la espera', false);
+      else if (a.status === 'running' && at - Math.max(a.seenAt, bootAt) > LONG_SILENCE_MS) lost(a, 'La extensión dejó de dar noticias');
+      else if (a.status === 'queued' && at - Math.max(a.createdAt, a.startedAt) > LONG_QUEUE_MAX_MS) {
+        a.error = 'Nadie lo tomó en 48 horas (¿estaba cerrado Chrome?)';
+        end(a, 'failed', a.error);
+      }
+    }
+    if (at - lastCleanAt > 6 * HOUR) {
+      lastCleanAt = at;
+      clean();
+    }
+  };
+
+  const running = (research: boolean) => [...asks.values()].filter((a) => a.status === 'running' && isResearch(a) === research).length;
+
+  /** The ones the extension may take now, oldest first. */
+  const toDeliver = () => {
+    sweep();
+    if (now() < pausedUntil) return [];
+    const s = settings();
+    let texts = s.textAtOnce - running(false);
+    let researches = s.researchAtOnce - running(true);
+    const out: LongAsk[] = [];
+    for (const a of inOrder()) {
+      if (a.status !== 'queued') continue;
+      if (isResearch(a) ? researches-- > 0 : texts-- > 0) out.push(a);
+    }
+    return out;
+  };
+
+  const find = (id: unknown) => (ID_RE.test(String(id || '')) ? asks.get(String(id)) || null : null);
+
+  /** Why a question that waits is waiting, for people. */
+  const why = (a: LongAsk): string => {
+    if (a.status !== 'queued') return a.step;
+    if (now() < pausedUntil) {
+      return `En cola: Gemini pidió menos solicitudes; sigue en ${Math.max(1, Math.ceil((pausedUntil - now()) / MIN))} min`;
+    }
+    const s = settings();
+    const ahead = inOrder().filter((x) => x.status === 'queued' && isResearch(x) === isResearch(a) && x.createdAt < a.createdAt).length;
+    const busy = running(isResearch(a));
+    const max = isResearch(a) ? s.researchAtOnce : s.textAtOnce;
+    if (busy + ahead < max) return a.step;
+    return isResearch(a)
+      ? `En cola: hay ${busy} investigación(es) en marcha (hasta ${max} a la vez, porque Google las limita)${ahead ? ` y ${ahead} por delante` : ''}`
+      : `En cola: hay ${busy} pedido(s) en marcha (hasta ${max} a la vez)${ahead ? ` y ${ahead} por delante` : ''}`;
+  };
+
+  const view = (a: LongAsk) => ({
+    ...a,
+    step: why(a),
+    file: file(a.id, '.md'),
+    promptFile: file(a.id, '.pedido.md'),
+    hasText: a.status === 'done' || a.partial,
+  });
+
+  const add = (input: { prompt?: unknown; model?: unknown; title?: unknown; from?: unknown }) => {
+    const prompt = String(input.prompt ?? '').replace(/\r\n/g, '\n').replace(/^\n+|\s+$/g, '');
+    const m = String(input.model || 'NEON').trim().toUpperCase().replace(/[\s-]+/g, '_');
+    const model: LongAskModel | '' =
+      m === 'NEON' || m === 'HELIUM' ? m : /^(?:DEEP_RESEARCH|INVESTIGAR|INVESTIGACION|INVESTIGACIÓN)$/.test(m) ? 'DEEP_RESEARCH' : '';
+    if (!prompt) return { ok: false as const, code: 400, error: 'Falta el texto del pedido.' };
+    if (!model) return { ok: false as const, code: 400, error: 'El modelo es NEON, HELIUM o DEEP_RESEARCH.' };
+    if (prompt.length > LONG_PROMPT_MAX) {
+      return { ok: false as const, code: 413, error: `El pedido tiene ${prompt.length} caracteres; el máximo es ${LONG_PROMPT_MAX}. Repártelo en varios.` };
+    }
+    const secret = findSecret(prompt, deps.env?.() || {});
+    if (secret) {
+      return {
+        ok: false as const,
+        code: 422,
+        secret: secret.kind,
+        line: secret.line,
+        error: `No se envía: en la línea ${secret.line} hay ${secret.kind}. A Gemini no se le pasan claves ni contraseñas; quítala y vuelve a pedirlo.`,
+      };
+    }
+    const at = now();
+    const stamp = new Date(at).toLocaleString('sv-SE', { timeZone: 'America/New_York' }).replace(/[-:]/g, '');
+    let id = '';
+    do id = `gl-${stamp.slice(0, 8)}-${stamp.slice(9, 13)}-${crypto.randomBytes(3).toString('hex')}`;
+    while (asks.has(id));
+    const line = (v: unknown, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+    const a: LongAsk = {
+      id,
+      title: line(input.title, 120) || line(prompt.split('\n')[0], 80),
+      from: line(input.from, 80),
+      model,
+      useModel: model === 'HELIUM' ? 'HELIUM' : 'NEON',
+      status: 'queued',
+      step: 'En cola: la extensión lo toma enseguida',
+      createdAt: at,
+      updatedAt: at,
+      startedAt: 0,
+      endedAt: 0,
+      seenAt: 0,
+      attempt: 0,
+      losses: 0,
+      limits: 0,
+      limitKind: '',
+      waitUntil: 0,
+      chatUrl: '',
+      answeredBy: '',
+      error: '',
+      note: '',
+      promptChars: prompt.length,
+      chars: 0,
+      partial: false,
+    };
+    try {
+      writeAtomicDurable(file(id, '.pedido.md'), prompt);
+      writeAtomicDurable(file(id, '.json'), JSON.stringify(a, null, 2));
+    } catch (err: any) {
+      return { ok: false as const, code: 500, error: `No se pudo guardar el pedido: ${String(err?.message || err)}` };
+    }
+    asks.set(id, a);
+    log(`[Gemini largo] ${id} (${a.title}): pedido de ${a.from || 'alguien'} a ${model}, ${prompt.length} caracteres.`);
+    deps.wake?.();
+    return { ok: true as const, ask: view(a) };
+  };
+
+  const cancel = (id: unknown) => {
+    const a = find(id);
+    if (!a) return { ok: false as const, code: 404, error: 'No existe ese pedido.' };
+    if (isOver(a)) return { ok: true as const, ask: view(a), already: true };
+    const wasResearch = isResearch(a) && a.status === 'running';
+    // the extension closes the tab when it no longer finds it among the running ones
+    end(a, 'cancelled', wasResearch ? 'Cancelado (si ya investigaba, Google puede terminarla por su cuenta en ese chat)' : 'Cancelado');
+    return { ok: true as const, ask: view(a) };
+  };
+
+  // ---- what the extension says
+
+  const claim = (body: { id?: unknown; attempt?: unknown }) => {
+    const a = find(body.id);
+    if (!a) return { ok: false as const, error: 'no existe', forget: true };
+    if (isOver(a)) return { ok: false as const, error: 'ya terminó', forget: true };
+    const prompt = () => {
+      const text = fs.readFileSync(file(a.id, '.pedido.md'), 'utf8');
+      return isResearch(a) ? text : `${text}\n\n${LAST_LINE}`;
+    };
+    const order = () => ({
+      id: a.id,
+      attempt: a.attempt,
+      kind: isResearch(a) ? 'research' : 'text',
+      model: a.useModel,
+      chatUrl: a.chatUrl,
+      ms: isResearch(a) ? LONG_RESEARCH_MS : LONG_TEXT_MS,
+      prompt: prompt(),
+    });
+    try {
+      // the same try again: the extension started over before sending it
+      if (a.status === 'running') {
+        if (Number(body.attempt) !== a.attempt) return { ok: false as const, error: 'otro lo tiene', forget: true };
+        a.seenAt = now();
+        return { ok: true as const, ask: order() };
+      }
+      if (!toDeliver().some((x) => x.id === a.id)) return { ok: false as const, error: 'todavía no le toca' };
+      const text = order();
+      a.status = 'running';
+      a.attempt += 1;
+      a.seenAt = now();
+      a.startedAt = a.startedAt || now();
+      a.step = a.chatUrl ? 'Buscando la respuesta en su chat' : 'Abriendo su pestaña en Gemini';
+      save(a);
+      return { ok: true as const, ask: { ...text, attempt: a.attempt } };
+    } catch (err: any) {
+      a.error = `No se pudo leer el pedido: ${String(err?.message || err)}`;
+      end(a, 'failed', a.error);
+      return { ok: false as const, error: a.error, forget: true };
+    }
+  };
+
+  const chatOf = (url: unknown) => {
+    const u = String(url || '').split(/[?#]/)[0];
+    return /^https:\/\/gemini\.google\.com\/(?:u\/\d+\/)?app\/[0-9a-zA-Z_-]{6,}$/.test(u) ? u : '';
+  };
+
+  const progress = (body: { id?: unknown; attempt?: unknown; step?: unknown; chatUrl?: unknown; chars?: unknown }) => {
+    const a = find(body.id);
+    if (!a || a.status !== 'running' || Number(body.attempt) !== a.attempt) return { ok: false as const, forget: true };
+    const at = now();
+    const step = String(body.step || '').replace(/\s+/g, ' ').trim().slice(0, 200) || a.step;
+    const chat = chatOf(body.chatUrl) || a.chatUrl;
+    // the chat's address is what finds the answer again: written down at once. The rest, once a minute
+    const worth = chat !== a.chatUrl || step.replace(/\d+/g, '') !== a.step.replace(/\d+/g, '') || at - a.updatedAt > MIN;
+    a.seenAt = at;
+    a.step = step;
+    a.chatUrl = chat;
+    if (Number(body.chars) > 0) a.chars = Math.floor(Number(body.chars));
+    if (worth) save(a);
+    return { ok: true as const };
+  };
+
+  const result = (body: LongAskResult) => {
+    const a = find(body.id);
+    if (!a) return { ok: false as const, error: 'no existe', forget: true };
+    if (a.status === 'cancelled' || a.status === 'done') {
+      return { ok: false as const, error: a.status === 'done' ? 'ya estaba contestado' : 'se canceló', forget: true };
+    }
+    const text = String(body.text || '').trim();
+    const current = a.status === 'running' && Number(body.attempt) === a.attempt;
+    const by = String(body.model || a.useModel).toUpperCase() === 'HELIUM' ? 'Helium' : 'Neon';
+    const keep = (partial: boolean) => {
+      writeAtomicDurable(file(a.id, '.md'), `${partial ? '> INCOMPLETA: esto es lo que había escrito cuando se cortó.\n\n' : ''}${text}\n`);
+      a.chars = text.length;
+      a.partial = partial;
+      a.answeredBy = by;
+    };
+    try {
+      if (body.ok && text) {
+        // a good answer counts whenever it comes, also from a try already given up for lost
+        keep(false);
+        a.chatUrl = chatOf(body.chatUrl) || a.chatUrl;
+        a.note = String(body.note || '').slice(0, 400);
+        a.error = '';
+        const fallback = a.model !== 'HELIUM' && by === 'Helium' ? ' (Neon falló)' : '';
+        end(a, 'done', `Contestado por ${by}${fallback}: ${text.length} caracteres`);
+        return { ok: true as const };
+      }
+      if (!current) return { ok: false as const, error: 'ese intento ya no cuenta', forget: true };
+      a.chatUrl = chatOf(body.chatUrl) || a.chatUrl;
+      const error = String(body.error || 'Gemini no contestó').replace(/\s+/g, ' ').trim().slice(0, 400);
+      a.error = error;
+      if (body.lost) {
+        lost(a, error);
+        return { ok: true as const };
+      }
+      if (body.stop) {
+        end(a, 'failed', `Necesita que lo mires: ${error}`);
+        return { ok: true as const };
+      }
+      const canSwitch = a.useModel === 'NEON' && !body.researching;
+      if (body.limit === 'requests' || (body.limit === 'quota' && (!canSwitch || isResearch(a)))) {
+        const waits = body.limit === 'requests' ? REQUEST_WAITS : QUOTA_WAITS;
+        const wait = waits[Math.min(a.limits, waits.length - 1)];
+        if (now() - a.createdAt + wait > LIMIT_MAX_MS) {
+          end(a, 'failed', `Gemini siguió diciendo que hay demasiadas solicitudes durante un día: ${error}`);
+          return { ok: true as const };
+        }
+        a.limits += 1;
+        a.limitKind = body.limit;
+        a.status = 'waiting';
+        a.waitUntil = now() + wait;
+        a.chatUrl = '';
+        a.useModel = a.model === 'HELIUM' ? 'HELIUM' : 'NEON';
+        a.step = `Límite de uso de Gemini: se vuelve a intentar solo en ${Math.round(wait / MIN)} min`;
+        if (body.limit === 'requests') pausedUntil = Math.max(pausedUntil, a.waitUntil);
+        save(a);
+        log(`[Gemini largo] ${a.id} (${a.title}): ${a.step}.`);
+        return { ok: true as const };
+      }
+      if (canSwitch) {
+        a.useModel = 'HELIUM';
+        a.note = `Neon falló: ${error}`;
+        again(a, `Neon falló (${error}); se pide a Helium`, false);
+        deps.wake?.();
+        return { ok: true as const };
+      }
+      if (text) keep(true);
+      end(a, 'failed', text ? `${error}. Quedó guardada la parte escrita (${text.length} caracteres)` : error);
+      return { ok: true as const };
+    } catch (err: any) {
+      // nothing is lost: the extension keeps the answer and tries again
+      log(`[Gemini largo] ${a.id}: no se pudo guardar la respuesta: ${String(err?.message || err)}`);
+      return { ok: false as const, error: `No se pudo guardar: ${String(err?.message || err)}` };
+    }
+  };
+
+  /** For the extension's look every second: what it may take and what is still wanted. Nothing when there is nothing. */
+  const forExtension = () => {
+    const pending = toDeliver().map((a) => ({ id: a.id, kind: isResearch(a) ? 'research' : 'text' }));
+    const alive = [...asks.values()].filter((a) => a.status === 'running').map((a) => ({ id: a.id, attempt: a.attempt }));
+    return { pending, running: alive };
+  };
+
+  return {
+    add,
+    cancel,
+    claim,
+    progress,
+    result,
+    forExtension,
+    sweep,
+    clean,
+    settings,
+    get: (id: unknown) => {
+      sweep();
+      const a = find(id);
+      return a ? view(a) : null;
+    },
+    text: (id: unknown): string => {
+      const a = find(id);
+      if (!a || (a.status !== 'done' && !a.partial)) return '';
+      try {
+        return fs.readFileSync(file(a.id, '.md'), 'utf8');
+      } catch {
+        return '';
+      }
+    },
+    list: () => {
+      sweep();
+      return inOrder().reverse().map(view);
+    },
+  };
+}
+
+// ------------------------------------------------------------------ the routes
+
+export interface LongAskGuards {
+  /** a page of this very server, or a program of this Mac: never another site, never from outside */
+  local: (req: Request) => boolean;
+  /** the extension on this Mac */
+  extension: (req: Request) => boolean;
+}
+
+export function registerLongAskRoutes(app: Express, asks: LongAsks, guards: LongAskGuards) {
+  const only = (who: keyof LongAskGuards, fn: (req: Request, res: Response) => unknown) => (req: Request, res: Response) => {
+    if (!guards[who](req)) {
+      return res.status(403).json({ ok: false, error: who === 'local' ? 'Solo desde esta Mac.' : 'Solo la extensión de esta Mac.' });
+    }
+    return fn(req, res);
+  };
+  app.post(
+    '/api/gemini-web/long-ask',
+    only('local', (req, res) => {
+      const r = asks.add(req.body || {});
+      if (!r.ok) return res.status(r.code).json(r);
+      return res.json({ ok: true, id: r.ask.id, status: r.ask.status, step: r.ask.step, file: r.ask.file });
+    })
+  );
+  app.get(
+    '/api/gemini-web/long-asks',
+    only('local', (_req, res) => res.json({ ok: true, settings: asks.settings(), asks: asks.list() }))
+  );
+  app.get(
+    '/api/gemini-web/long-ask/:id',
+    only('local', (req, res) => {
+      const ask = asks.get(req.params.id);
+      if (!ask) return res.status(404).json({ ok: false, error: 'No existe ese pedido.' });
+      return res.json({ ok: true, ask, text: asks.text(req.params.id) });
+    })
+  );
+  app.post(
+    '/api/gemini-web/long-ask/:id/cancel',
+    only('local', (req, res) => {
+      const r = asks.cancel(req.params.id);
+      return res.status(r.ok ? 200 : r.code).json(r);
+    })
+  );
+  app.post(
+    '/api/gemini-web/long-ask-claim',
+    only('extension', (req, res) => {
+      if (!req.body?.hasAppWindow && !req.body?.hasWorkspace) return res.json({ ok: false, error: 'otro navegador' });
+      return res.json(asks.claim(req.body || {}));
+    })
+  );
+  app.post('/api/gemini-web/long-ask-progress', only('extension', (req, res) => res.json(asks.progress(req.body || {}))));
+  app.post('/api/gemini-web/long-ask-result', only('extension', (req, res) => res.json(asks.result(req.body || {}))));
+}

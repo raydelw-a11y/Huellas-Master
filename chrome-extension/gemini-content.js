@@ -10,8 +10,8 @@
     oldGeminiBar.remove();
   }
 
-  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 46) return;
-  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 46;
+  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 47) return;
+  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 47;
   window.__HUELLAS_GEMINI_SCRIPT_LOADED__ = true;
 
   // Chrome frena a 1 vez por minuto los temporizadores de pestañas ocultas. Mientras hay una orden en
@@ -6807,6 +6807,235 @@
     return true;
   }
 
+  // ==========================================================================
+  // Long questions (long-asks.js in the background, 12/24/2026): each in a tab and a chat of its own. A message does ONE
+  // thing on this page and answers. What was asked, for how long and what comes next is remembered by the background, so
+  // nothing here touches the queue, the watchers or the marks of the documentary's orders.
+  // ==========================================================================
+  function longAskUserTurns() {
+    const turns = document.querySelectorAll('user-query');
+    return Array.from(turns.length ? turns : document.querySelectorAll('[data-message-author-role="user"]'));
+  }
+  // The answer to the question this chat was opened for: whatever somebody writes there afterwards is not it
+  function longAskAnswer() {
+    const answers = getModelResponseElements();
+    const next = longAskUserTurns()[1];
+    const own = next
+      ? answers.filter((a) => a.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING)
+      : answers;
+    return own.length ? own[own.length - 1] : null;
+  }
+  function longAskAnswerBlocks(el) {
+    const isBlock = (n) => !n.closest('model-thoughts, .thoughts-container, [data-test-id*="thought" i]');
+    const all = Array.from(el ? el.querySelectorAll('message-content, .model-response-text') : []).filter(isBlock);
+    return all.filter((n) => !all.some((other) => other !== n && other.contains(n)));
+  }
+  function longAskReportPanel() {
+    const open = Array.from(document.querySelectorAll('deep-research-immersive-panel')).filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 50 && r.height > 50;
+    });
+    return open.length ? open[open.length - 1] : null;
+  }
+  function longAskModelLabel() {
+    const btn = document.querySelector('[data-test-id="bard-mode-menu-button"], button.input-area-switch');
+    if (!btn) return '';
+    return `${btn.getAttribute('aria-label') || ''} ${btn.innerText || btn.textContent || ''}`.replace(/\s+/g, ' ').trim().slice(0, 120);
+  }
+  // Gemini's own notices, never the text of a long answer (which may well talk about limits and errors)
+  const LONG_ASK_REQUESTS_RE = /demasiadas solicitudes|too many requests|\(1155\)|rate limit/i;
+  const LONG_ASK_QUOTA_RE =
+    /(?:has alcanzado|alcanzaste) (?:el|tu) l[ií]mite|you(?:'|’)ve (?:reached|hit) your (?:[\w-]+ ){0,3}limit|l[ií]mite de (?:uso|deep research|investigaciones)|no (?:more )?(?:deep research )?reports? (?:left|remaining)/i;
+  const LONG_ASK_LIMIT_LINE_RE =
+    /^(?:gemini (?:said|dijo)\s*)?(?:demasiadas solicitudes|too many requests|has alcanzado|alcanzaste|you(?:'|’)ve (?:reached|hit))/i;
+  const LONG_ASK_FAILED_RE =
+    /^(?:gemini (?:said|dijo)\s*)?(?:you stopped this response|(?:has )?detuviste esta respuesta|has detenido esta respuesta|an error occurred|something went wrong|se ha producido un error|se produjo un error|algo sali[oó] mal|i seem to be (?:encountering|having) an? (?:error|issue|problem)|i(?:'|’)m having (?:a hard time|trouble) (?:fulfilling|completing|with) )/i;
+
+  function longAskLook() {
+    dismissGeminiBreakReminder('long-ask');
+    const shown = (el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    };
+    const squash = (t) => String(t || '').replace(/\s+/g, ' ').trim();
+    const answerEl = longAskAnswer();
+    const blocks = longAskAnswerBlocks(answerEl);
+    const written = blocks.map((b) => b.textContent || '').join('\n').trim();
+    const panel = longAskReportPanel();
+    const report = panel ? extractDeepResearchReport() : null;
+
+    const noticeEl = answerEl && answerEl.querySelector('response-failure-notice');
+    // an answer that is nothing but Gemini's own sentence
+    const short = squash(written).length < 300 ? squash(written) : '';
+    const shortLimit = LONG_ASK_LIMIT_LINE_RE.test(short) ? short : '';
+    const bars = Array.from(document.querySelectorAll('mat-snack-bar-container, simple-snack-bar, [role="alert"], [role="alertdialog"]'))
+      .filter(shown)
+      .map((el) => squash(el.innerText || el.textContent).slice(0, 300));
+    let notice = squash(noticeEl && noticeEl.textContent).slice(0, 300);
+    if (!notice && LONG_ASK_FAILED_RE.test(short)) notice = short.slice(0, 300);
+    const said = [notice, shortLimit, ...bars].filter(Boolean);
+    const limit = said.some((t) => LONG_ASK_REQUESTS_RE.test(t)) ? 'requests' : said.some((t) => LONG_ASK_QUOTA_RE.test(t)) ? 'quota' : '';
+
+    const composer = Boolean(findPromptInput());
+    const signIn = Array.from(document.querySelectorAll('a, button')).some(
+      (el) => /^(?:sign in|iniciar sesi[oó]n|acceder)$/i.test(squash(el.innerText || el.textContent)) && shown(el)
+    );
+    const account = document.querySelector('a[aria-label*="Google Account" i], a[aria-label*="Cuenta de Google" i]');
+    const robot = Array.from(
+      document.querySelectorAll('iframe[src*="recaptcha" i], iframe[src*="challenges.cloudflare.com" i], #challenge-running')
+    ).some((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 100 && r.height > 60;
+    });
+    const sourceLists = panel ? panel.querySelector('deep-research-source-lists') : null;
+    return {
+      url: window.location.href,
+      hidden: document.hidden,
+      composer,
+      blocked: robot
+        ? 'Gemini pide comprobar que no eres un robot'
+        : signIn && !account
+          ? 'Gemini pide iniciar sesión en Chrome'
+          : '',
+      label: longAskModelLabel(),
+      generating: isGeminiStillGenerating(),
+      turns: longAskUserTurns().length,
+      answers: getModelResponseElements().length,
+      // the length and the tail say whether it is still being written, without sending the text on every look
+      textLen: written.length,
+      tail: written.slice(-60),
+      footer: hasResponseFooterActionBar(answerEl),
+      notice,
+      limit,
+      limitText: limit ? (said.find((t) => LONG_ASK_REQUESTS_RE.test(t) || LONG_ASK_QUOTA_RE.test(t)) || '').slice(0, 200) : '',
+      pageLen: document.body ? (document.body.textContent || '').length : 0,
+      canvas: Boolean(!panel && document.querySelector('immersive-panel, code-immersive-panel, immersive-entry-chip')),
+      startButton: Boolean(findStartResearchButtonScoped()),
+      browsing: isDeepResearchActivelyBrowsing(),
+      panel: Boolean(panel),
+      chip: Boolean(document.querySelector('immersive-entry-chip')),
+      reportLen: report && report.fromPanel ? report.text.length : 0,
+      reportTail: report && report.fromPanel ? report.text.slice(-60) : '',
+      reportActions: Boolean(report && report.hasReportActions),
+      sources: Boolean(
+        sourceLists ||
+          (panel &&
+            /\b(sources used in the report|fuentes usadas en el informe|fuentes utilizadas en el informe)\b/i.test(
+              String(panel.textContent || '').slice(-60000)
+            ))
+      ),
+    };
+  }
+
+  // What the box holds after pasting. Gemini turns a very long paste into an attached «pasted text»: then it is empty
+  function longAskBox(prompt) {
+    const input = findPromptInput();
+    const bare = (t) => String(t || '').replace(/\s+/g, '');
+    const want = bare(prompt);
+    const have = bare(input ? (input.value ?? input.textContent) : '');
+    const chips = document.querySelectorAll(
+      'uploader-file-preview, file-preview, .file-preview-container, [data-test-id*="file-preview" i], [data-test-id*="pasted" i]'
+    ).length;
+    return {
+      box: Boolean(input),
+      chars: have.length,
+      // letter by letter except for spaces, which each editor counts in its own way
+      same: have === want,
+      // (with nothing written and nothing attached there is no Send button to press)
+      chip: have.length < want.length * 0.5 && (chips > 0 || Boolean(findSendButton())),
+      lines: input ? input.childElementCount : 0,
+      ready: Boolean(findSendButton()),
+    };
+  }
+
+  function longAskRead(research) {
+    const markdown = globalThis.huellasLongAskMarkdown;
+    const panel = research ? longAskReportPanel() : null;
+    if (panel) {
+      const plain = extractDeepResearchReport().text || '';
+      const bodies = Array.from(panel.querySelectorAll('.markdown-main-panel, message-content')).filter(
+        (b) => !b.closest('[class*="thinking" i], thinking-panel, [data-test-id*="thinking" i]')
+      );
+      const body = bodies.sort((a, b) => (b.textContent || '').length - (a.textContent || '').length)[0];
+      let text = '';
+      try {
+        if (markdown && body) text = markdown(body, { cites: true });
+      } catch {}
+      // (the reader the documentary's reports have used for months has the last word)
+      if (text.length < plain.length * 0.9) text = plain;
+      const seen = new Set();
+      const sources = Array.from(
+        panel.querySelectorAll('deep-research-source-lists a[href^="http"], source-list a[href^="http"], browse-web-item a[href^="http"], sources-list a[href^="http"]')
+      )
+        .filter((a) => !seen.has(a.href) && seen.add(a.href))
+        .map((a) => ({ title: String(a.innerText || a.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 200), url: a.href }));
+      return { text, sources, fromPanel: true, label: longAskModelLabel(), url: window.location.href };
+    }
+    const el = longAskAnswer();
+    const blocks = longAskAnswerBlocks(el);
+    const plain = el ? extractCleanResponseFromElement(el).text || '' : '';
+    let text = '';
+    try {
+      if (markdown) text = blocks.map((b) => markdown(b)).filter(Boolean).join('\n\n');
+    } catch {}
+    if (text.length < plain.length * 0.9) text = plain;
+    return { text, sources: [], fromPanel: false, label: longAskModelLabel(), url: window.location.href };
+  }
+
+  async function longAskStep(msg) {
+    if (msg.step === 'look') return longAskLook();
+    if (msg.step === 'read') return longAskRead(Boolean(msg.research));
+    if (msg.step === 'box') return longAskBox(msg.prompt);
+    if (msg.step === 'prepare') {
+      const cfg = await configureGeminiModelAndDeepResearch(true, Boolean(msg.research), false, false, '', false, msg.model, {
+        thinkingLevel: 'HIGH',
+      });
+      return {
+        modelOk: Boolean(cfg && cfg.thinkingOk),
+        researchOk: !msg.research || Boolean(cfg && cfg.deepResearchOk),
+        model: String((cfg && cfg.verifiedModel) || ''),
+        label: longAskModelLabel(),
+        diag: cfg && Array.isArray(cfg.diag) ? cfg.diag.slice(-6) : [],
+      };
+    }
+    if (msg.step === 'put') {
+      const input = findPromptInput();
+      if (!input) return { box: false };
+      if (longAskUserTurns().length) return { box: true, sent: true };
+      input.focus();
+      const range = document.createRange();
+      range.selectNodeContents(input);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      // the paste event is what keeps every line and every indentation (insertText joins them)
+      const data = new DataTransfer();
+      data.setData('text/plain', String(msg.prompt || ''));
+      input.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, composed: true, clipboardData: data }));
+      await sleep(600);
+      return longAskBox(msg.prompt);
+    }
+    if (msg.step === 'send') {
+      // one press per message; the background looks at the page before asking for another
+      if (longAskUserTurns().length || isGeminiStillGenerating()) return { sent: true };
+      const btn = findSendButton();
+      if (!btn) return { pressed: false };
+      markPromptSentNow();
+      btn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      btn.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+      btn.click();
+      return { pressed: true };
+    }
+    if (msg.step === 'start') return { started: await clickStartResearch() };
+    if (msg.step === 'open-report') {
+      const chips = document.querySelectorAll('immersive-entry-chip');
+      const chip = chips.length ? chips[chips.length - 1] : null;
+      if (chip) (chip.querySelector('button, [role="button"], a') || chip).click();
+      return { pressed: Boolean(chip) };
+    }
+    throw new Error('paso desconocido');
+  }
+
   // Listen for commands from background.js
   const onRuntimeMessage = (msg, _sender, sendResponse) => {
     if (!msg || msg.target !== 'GEMINI') return false;
@@ -7329,6 +7558,13 @@
       }).catch(() => {});
       sendResponse({ handled: true, textLength: (resolvedText || '').length, stage11Bundle });
       return false;
+    }
+
+    if (msg.action === 'LONG_ASK_STEP') {
+      longAskStep(msg)
+        .then((r) => sendResponse({ ok: true, ...r }))
+        .catch((err) => sendResponse({ ok: false, error: String((err && err.message) || err).slice(0, 300) }));
+      return true;
     }
 
     if (

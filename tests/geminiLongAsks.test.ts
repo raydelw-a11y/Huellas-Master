@@ -1,0 +1,874 @@
+// Long questions to Gemini web (server/geminiLongAsks.ts, chrome-extension/long-asks.js and long-asks-page.js, 12/24/2026).
+// The clock, the folder, Chrome and Gemini are make-believe; the server's queue and the extension's driver are the real
+// ones, talking to each other as they do on the Mac. Nothing here opens a tab nor calls the live server.
+// Run: npx tsx --test tests/geminiLongAsks.test.ts
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import vm from 'node:vm';
+import express from 'express';
+import {
+  createLongAsks,
+  findSecret,
+  LONG_KEEP_MS,
+  LONG_QUEUE_MAX_MS,
+  LONG_SILENCE_MS,
+  registerLongAskRoutes,
+  type LongAsks,
+} from '../server/geminiLongAsks';
+import { isOwnPageOrLocalTool } from '../server/ownPageOnly';
+
+const MIN = 60_000;
+const folders: string[] = [];
+const newDir = () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gemini-largo-'));
+  folders.push(dir);
+  return dir;
+};
+after(() => {
+  for (const d of folders) fs.rmSync(d, { recursive: true, force: true });
+});
+
+/** A queue with a clock of its own. */
+function queue(over: { env?: Record<string, string> } = {}) {
+  const st = { at: Date.parse('2026-12-24T18:00:00Z'), dir: newDir(), woken: 0, log: [] as string[] };
+  const open = () =>
+    createLongAsks({ dir: st.dir, now: () => st.at, env: () => over.env || {}, wake: () => st.woken++, log: (l) => st.log.push(l) });
+  let asks = open();
+  const ask = (model = 'NEON', prompt = 'Escribe una función') => {
+    const r = asks.add({ prompt, model, from: 'prueba' });
+    assert.ok(r.ok, JSON.stringify(r));
+    st.at += 1000; // (each one a little later: the order is by date)
+    return r.ask.id;
+  };
+  const take = (id: string) => {
+    const r = asks.claim({ id });
+    assert.ok(r.ok, JSON.stringify(r));
+    return r.ask;
+  };
+  const get = (id: string) => asks.get(id)!;
+  return {
+    st,
+    get asks() {
+      return asks;
+    },
+    restart: () => (asks = open()),
+    ask,
+    take,
+    get,
+  };
+}
+const waiting = (asks: LongAsks) => asks.forExtension().pending.map((p) => p.id);
+
+// ------------------------------------------------------------------ the queue
+
+test('several at once, investigations one by one, and the queue says why', () => {
+  const q = queue();
+  const texts = Array.from({ length: 8 }, () => q.ask());
+  const first = q.ask('DEEP_RESEARCH');
+  const second = q.ask('investigar');
+  assert.deepEqual(waiting(q.asks), [...texts.slice(0, 6), first]);
+  for (const id of [...texts.slice(0, 6), first]) q.take(id);
+  assert.deepEqual(waiting(q.asks), []);
+  assert.match(q.get(texts[7]).step, /6 pedido\(s\) en marcha \(hasta 6 a la vez\) y 1 por delante/);
+  assert.match(q.get(second).step, /1 investigación\(es\) en marcha \(hasta 1 a la vez, porque Google las limita\)/);
+  assert.equal(q.asks.claim({ id: second }).ok, false);
+
+  // one ends: the next one in line, never the newest
+  q.asks.result({ id: texts[2], attempt: 1, ok: true, text: 'listo' });
+  assert.deepEqual(waiting(q.asks), [texts[6]]);
+
+  // the owner wants more at once: the file is read again, no restart
+  fs.writeFileSync(path.join(q.st.dir, 'ajustes.json'), '{"textos_a_la_vez": 9, "investigaciones_a_la_vez": 2}');
+  fs.utimesSync(path.join(q.st.dir, 'ajustes.json'), new Date(), new Date(Date.now() + 5000));
+  assert.deepEqual(waiting(q.asks), [texts[6], texts[7], second]);
+});
+
+test('the answer waits in a file and a restart of the server loses nothing', () => {
+  const q = queue();
+  const id = q.ask('NEON', 'if (a) {\n    b();\n}\n');
+  const order = q.take(id);
+  assert.equal(order.attempt, 1);
+  assert.equal(order.kind, 'text');
+  assert.ok(order.prompt.startsWith('if (a) {\n    b();\n}\n\n'), 'every line and every indentation as they were');
+  assert.match(order.prompt, /sin usar Canvas/);
+  q.asks.progress({ id, attempt: 1, step: 'Neon escribe: 200 caracteres', chatUrl: 'https://gemini.google.com/app/abc123def', chars: 200 });
+
+  q.st.at += 3 * MIN;
+  q.restart();
+  assert.equal(q.get(id).status, 'running');
+  assert.equal(q.get(id).chatUrl, 'https://gemini.google.com/app/abc123def');
+  assert.deepEqual(q.asks.forExtension().running, [{ id, attempt: 1 }]);
+  assert.deepEqual(q.asks.result({ id, attempt: 1, ok: true, text: '```ts\n  x\n```', model: 'NEON' }), { ok: true });
+  const done = q.get(id);
+  assert.equal(done.status, 'done');
+  assert.equal(done.answeredBy, 'Neon');
+  assert.equal(fs.readFileSync(done.file, 'utf8'), '```ts\n  x\n```\n');
+  assert.equal(q.asks.text(id), '```ts\n  x\n```\n');
+
+  // said twice (the extension did not hear the first «ok»): once is enough
+  assert.equal(q.asks.result({ id, attempt: 1, ok: true, text: 'otra cosa' }).forget, true);
+  q.restart();
+  assert.equal(q.asks.text(id), '```ts\n  x\n```\n');
+  assert.equal(q.get(id).status, 'done');
+});
+
+test('Neon first; Helium once if it fails; the answer says who gave it', () => {
+  const q = queue();
+  const id = q.ask();
+  assert.equal(q.take(id).model, 'NEON');
+  q.asks.result({ id, attempt: 1, ok: false, error: 'An error occurred', chatUrl: 'https://gemini.google.com/app/viejo123' });
+  assert.equal(q.get(id).status, 'queued');
+  assert.match(q.get(id).step, /Neon falló .* Helium/);
+  const again = q.take(id);
+  assert.equal(again.model, 'HELIUM');
+  assert.equal(again.chatUrl, '', 'in a new chat');
+  // what the first try says late does not count against the second
+  assert.equal(q.asks.result({ id, attempt: 1, ok: false, error: 'tarde' }).forget, true);
+  assert.equal(q.get(id).status, 'running');
+  q.asks.result({ id, attempt: 2, ok: true, text: 'respuesta', model: 'HELIUM' });
+  assert.match(q.get(id).step, /Contestado por Helium \(Neon falló\)/);
+
+  // both fail: it ends, and what was written is kept and says so
+  const other = q.ask();
+  q.take(other);
+  q.asks.result({ id: other, attempt: 1, ok: false, error: 'uno' });
+  q.take(other);
+  q.asks.result({ id: other, attempt: 2, ok: false, error: 'Pasaron 30 minutos sin terminar', text: 'medio script' });
+  assert.equal(q.get(other).status, 'failed');
+  assert.match(q.asks.text(other), /^> INCOMPLETA[\s\S]*medio script/);
+  // …and a good answer that comes after all is still welcome
+  assert.equal(q.asks.result({ id: other, attempt: 2, ok: true, text: 'script entero' }).ok, true);
+  assert.equal(q.get(other).status, 'done');
+  assert.equal(q.asks.text(other), 'script entero\n');
+
+  // Helium asked for by name does not fall back to anything, nor an investigation that had already started
+  const helium = q.ask('HELIUM');
+  q.take(helium);
+  q.asks.result({ id: helium, attempt: 1, ok: false, error: 'x' });
+  assert.equal(q.get(helium).status, 'failed');
+  const research = q.ask('DEEP_RESEARCH');
+  assert.equal(q.take(research).kind, 'research');
+  q.asks.result({ id: research, attempt: 1, ok: false, error: 'Pasaron 130 minutos', researching: true });
+  assert.equal(q.get(research).status, 'failed');
+});
+
+test('too many requests: everybody waits, longer each time, and nothing is asked meanwhile', () => {
+  const q = queue();
+  const [a, b, c] = [q.ask(), q.ask(), q.ask()];
+  q.take(a);
+  q.take(b);
+  q.asks.result({ id: a, attempt: 1, ok: false, limit: 'requests', error: 'Demasiadas solicitudes (1155)' });
+  assert.equal(q.get(a).status, 'waiting');
+  assert.match(q.get(a).step, /solo en 5 min/);
+  assert.deepEqual(waiting(q.asks), [], 'the third one does not go out either');
+  assert.match(q.get(c).step, /menos solicitudes/);
+  // the wait is remembered by a new server too
+  q.restart();
+  assert.deepEqual(waiting(q.asks), []);
+  q.st.at += 6 * MIN;
+  assert.deepEqual(waiting(q.asks), [a, c]);
+  assert.equal(q.take(a).model, 'NEON', 'it was not a failure of Neon');
+  q.asks.result({ id: a, attempt: 2, ok: false, limit: 'requests', error: 'otra vez' });
+  assert.match(q.get(a).step, /solo en 10 min/);
+  // the one already in progress goes on
+  assert.equal(q.asks.result({ id: b, attempt: 1, ok: true, text: 'bien' }).ok, true);
+
+  // Neon used up is another thing: Helium at once. An investigation used up is not solved by Helium
+  q.st.at += 11 * MIN;
+  const d = q.ask();
+  const e = q.ask('DEEP_RESEARCH');
+  q.take(d);
+  q.asks.result({ id: d, attempt: 1, ok: false, limit: 'quota', error: 'Has alcanzado tu límite' });
+  assert.equal(q.take(d).model, 'HELIUM');
+  q.take(e);
+  q.asks.result({ id: e, attempt: 1, ok: false, limit: 'quota', error: 'Has alcanzado tu límite' });
+  assert.equal(q.get(e).status, 'waiting');
+  assert.ok(waiting(q.asks).includes(c), 'and does not stop the texts');
+});
+
+test('cancelled, lost, forgotten and old', () => {
+  const q = queue();
+  const a = q.ask();
+  q.take(a);
+  assert.ok(q.asks.cancel(a).ok);
+  assert.deepEqual(q.asks.forExtension().running, [], 'this is what closes its tab');
+  assert.equal(q.asks.progress({ id: a, attempt: 1, step: 'x' }).forget, true);
+  assert.equal(q.asks.result({ id: a, attempt: 1, ok: true, text: 'tarde' }).forget, true);
+  assert.equal(q.get(a).status, 'cancelled');
+  assert.equal(q.asks.cancel('gl-20261224-1300-ffffff').ok, false);
+
+  // nobody says anything about it: read again in its chat, not asked again
+  const b = q.ask();
+  q.take(b);
+  q.asks.progress({ id: b, attempt: 1, step: 'pensando', chatUrl: 'https://gemini.google.com/u/0/app/abcdef99' });
+  q.st.at += LONG_SILENCE_MS + MIN;
+  assert.deepEqual(waiting(q.asks), [b]);
+  assert.equal(q.take(b).chatUrl, 'https://gemini.google.com/u/0/app/abcdef99');
+  for (let i = 0; i < 2; i++) {
+    q.st.at += LONG_SILENCE_MS + MIN;
+    assert.deepEqual(waiting(q.asks), [b]);
+    q.take(b);
+  }
+  q.st.at += LONG_SILENCE_MS + MIN;
+  assert.deepEqual(waiting(q.asks), []);
+  assert.equal(q.get(b).status, 'failed');
+
+  // the silence while this server was down is not the extension's
+  const c = q.ask();
+  q.take(c);
+  q.st.at += 60 * MIN;
+  q.restart();
+  assert.equal(q.get(c).status, 'running');
+
+  // it does not start by surprise two days later
+  const d = q.ask();
+  q.st.at += LONG_QUEUE_MAX_MS + MIN;
+  assert.equal(q.get(d).status, 'failed');
+
+  const file = q.get(d).promptFile;
+  assert.ok(fs.existsSync(file));
+  q.st.at += LONG_KEEP_MS + 7 * 60 * MIN;
+  q.asks.sweep();
+  assert.equal(q.asks.get(d), null);
+  assert.ok(!fs.existsSync(file));
+  assert.ok(fs.existsSync(path.join(q.st.dir, 'ajustes.json')));
+});
+
+// ------------------------------------------------------------------ what never goes out
+
+test('a text with a key or a password is refused, and the value is never repeated', () => {
+  // (made here out of pieces, so that no file of the project looks like it carries one)
+  const r = (n: number) => 'aB3dE5gH7jK9mN1pQ2sT4vW6yZ8bC0fG3hJ5kL7'.slice(0, n);
+  const cases: Array<[string, RegExp]> = [
+    [`gh${'p_'}${r(36)}`, /GitHub/],
+    [`github${'_pat_'}${r(30)}`, /GitHub/],
+    [`AI${'za'}${r(35)}`, /Google/],
+    [`sk${'-ant-'}${r(30)}`, /Anthropic/],
+    [`sk${'-proj-'}${r(30)}`, /OpenAI/],
+    [`AK${'IA'}ABCDEFGHIJKLMNOP`, /AWS/],
+    [`xo${'xb-'}${r(24)}`, /Slack/],
+    [`ey${'J'}${r(20)}.${r(20)}.${r(20)}`, /JWT/],
+    [`-----BEGIN RSA ${'PRIVATE'} KEY-----`, /clave privada/],
+    [`https://ana:${r(9)}@servidor.example/x`, /usuario y contraseña/],
+    [`const password = "${r(10)}";`, /contraseña o clave/],
+    [`PASSWORD=${r(12)}`, /contraseña o clave/],
+    [`la contraseña: ${r(9)}`, /contraseña o clave/],
+    [`mi contraseña es ${r(9)}.`, /contraseña o clave/],
+    [`"api_key": "${r(32)}"`, /contraseña o clave/],
+  ];
+  for (const [secret, kind] of cases) {
+    const text = `Revisa este código:\n\nfunction a() {}\n${secret}\n`;
+    const found = findSecret(text);
+    assert.ok(found, `no se vio: ${kind}`);
+    assert.match(found.kind, kind);
+    assert.equal(found.line, 4);
+    const q = queue();
+    const said = q.asks.add({ prompt: text, model: 'NEON' });
+    assert.equal(said.ok, false);
+    assert.ok(!JSON.stringify(said).includes(secret), 'the answer does not repeat it');
+    assert.ok(!q.st.log.join('\n').includes(secret), 'nor does the log');
+    assert.deepEqual(fs.readdirSync(q.st.dir), ['ajustes.json'], 'nor is it written down');
+  }
+
+  // what this server knows by a secret's name, whatever it looks like
+  const env = { STUDIO_ACCESS: 'x', HUELLAS_PASSWORD: 'lunaverde', PATH: '/usr/local/bin' };
+  const q = queue({ env });
+  const said = q.asks.add({ prompt: 'entra con lunaverde y mira', model: 'NEON' });
+  assert.equal(said.ok, false);
+  assert.match(JSON.stringify(said), /HUELLAS_PASSWORD/);
+  assert.ok(!JSON.stringify(said).includes('lunaverde'));
+  assert.ok(q.asks.add({ prompt: 'lunaverdes en plural, y /usr/local/bin', model: 'NEON' }).ok);
+});
+
+test('ordinary code is not taken for a secret', () => {
+  for (const line of [
+    'function login(password: string, token?: string) {}',
+    'const password = process.env.HUELLAS_PASSWORD;',
+    'const apiKey = config.apiKey || getKey();',
+    '<input type="password" autoComplete="current-password" name="password" />',
+    "const token = req.headers['x-token'];",
+    'export function hash(password: Uint8Array, salt: Uint8Array) {}',
+    "clave: 'dip_black', otra_clave: 'clip-12'",
+    'La clave: tres pasos muy sencillos',
+    'La contraseña es obligatoria. password is required',
+    'password=<tu contraseña>  token=${TOKEN}  api_key=xxxxxxxxxxxx',
+    'const KEY_NAME = "HUELLAS_KEY_2"; secretName: "OTRA_CLAVE_2"',
+    'https://usuario@servidor.example/a:b  http://localhost:4200/api',
+    'for (const m of text.matchAll(/token=(\\w+)/g)) tokens.push(m[1]);',
+    'a task-force-one-two-three-four-five-six and a desk-top-computer-case-2026-model',
+  ]) {
+    assert.equal(findSecret(line), null, `tomado por secreto: ${line}`);
+  }
+  // a very long line does not hang the server
+  const at = Date.now();
+  findSecret(`${'a1b2c3d4'.repeat(40_000)} token=`);
+  assert.ok(Date.now() - at < 2000);
+});
+
+// ------------------------------------------------------------------ the routes
+
+test('only this Mac asks, and only the extension answers', async () => {
+  const q = queue();
+  const app = express();
+  app.use(express.json());
+  const direct = (req: express.Request) => !req.headers['cf-ray'];
+  registerLongAskRoutes(app, q.asks, {
+    local: (req) => isOwnPageOrLocalTool(req, direct(req)),
+    extension: (req) => direct(req) && /^(?:|chrome-extension:\/\/[a-p]{32})$/.test(String(req.headers.origin || '')),
+  });
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((r) => server.once('listening', r));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/gemini-web`;
+  const call = async (route: string, body?: unknown, headers: Record<string, string> = {}) => {
+    const r = await fetch(`${base}/${route}`, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return { code: r.status, ...((await r.json()) as any) };
+  };
+  try {
+    const page = { Origin: 'https://otra-pagina.example' };
+    const extension = { Origin: `chrome-extension://${'a'.repeat(32)}` };
+    assert.equal((await call('long-ask', { prompt: 'hola', model: 'NEON' }, page)).code, 403);
+    assert.equal((await call('long-ask', { prompt: 'hola', model: 'NEON' }, { 'cf-ray': 'x' })).code, 403);
+    assert.equal((await call('long-asks', undefined, page)).code, 403);
+    assert.equal((await call('long-ask', { prompt: '  ', model: 'NEON' })).code, 400);
+    assert.equal((await call('long-ask', { prompt: 'hola', model: 'CARBON' })).code, 400);
+
+    const made = await call('long-ask', { prompt: 'hola', model: 'neon', title: 'Saludo', from: 'prueba' });
+    assert.equal(made.code, 200);
+    assert.equal(made.status, 'queued');
+    assert.ok(made.file.endsWith(`${made.id}.md`));
+    assert.equal((await call('long-asks')).asks[0].title, 'Saludo');
+
+    const claim = { id: made.id, hasAppWindow: true };
+    assert.equal((await call('long-ask-claim', claim, page)).code, 403);
+    assert.equal((await call('long-ask-claim', { id: made.id }, extension)).ok, false, 'another Chrome, without Huellas');
+    const taken = await call('long-ask-claim', claim, extension);
+    assert.match(taken.ask.prompt, /^hola\n\nContesta/);
+    assert.equal((await call('long-ask-claim', claim, extension)).ok, false, 'not twice');
+    assert.equal((await call('long-ask-progress', { id: made.id, attempt: 1, step: 'pensando' }, extension)).ok, true);
+    assert.equal((await call('long-ask-result', { id: made.id, attempt: 1, ok: true, text: 'buenas' }, page)).code, 403);
+    assert.equal((await call('long-ask-result', { id: made.id, attempt: 1, ok: true, text: 'buenas' }, extension)).ok, true);
+    const read = await call(`long-ask/${made.id}`);
+    assert.equal(read.ask.status, 'done');
+    assert.equal(read.text, 'buenas\n');
+    assert.equal((await call('long-ask/no-existe')).code, 404);
+    assert.equal((await call('long-ask/..%2f..%2fajustes')).code, 404);
+    assert.equal((await call(`long-ask/${made.id}/cancel`, {}, page)).code, 403);
+    assert.equal((await call(`long-ask/${made.id}/cancel`, {})).already, true);
+  } finally {
+    server.close();
+  }
+});
+
+// ------------------------------------------------------------------ the extension
+
+const extensionFile = (name: string) => fs.readFileSync(path.join(process.cwd(), 'chrome-extension', name), 'utf8');
+
+/** What Gemini keeps on its side: a chat goes on by itself, whoever is looking. */
+interface Chat {
+  id: string;
+  prompt: string;
+  model: string;
+  sentAt: number;
+  research: boolean;
+  startedAt: number;
+}
+interface Tab {
+  id: number;
+  url: string;
+  chat: Chat | null;
+  box: string;
+  model: string;
+  research: boolean;
+  frozen?: boolean;
+}
+
+/** Chrome, Gemini and the Mac of the tests, on one make-believe clock. */
+function world(over: Partial<{ think: number; write: number; answer: string; notice: (chat: Chat) => string; limit: () => string }> = {}) {
+  const w = {
+    at: Date.parse('2026-12-24T18:00:00Z'),
+    dir: newDir(),
+    chats: new Map<string, Chat>(),
+    tabs: new Map<number, Tab>(),
+    saved: [] as any[],
+    macIsUp: true,
+    closed: [] as number[],
+    typing: 0,
+    mostTyping: 0,
+    presses: 0,
+    reloads: 0,
+    think: over.think ?? 40_000,
+    write: over.write ?? 60_000,
+    answer: over.answer ?? 'Aquí está el código completo que pediste.',
+    notice: over.notice || (() => ''),
+    limit: over.limit || (() => ''),
+    timers: [] as Array<{ at: number; go: () => void }>,
+    marks: new Map<string, any>(),
+  };
+  const openMac = () => createLongAsks({ dir: w.dir, now: () => w.at, log: () => {} });
+  let mac = openMac();
+  let life = 0;
+  let next = 100;
+  let extension: any = null;
+
+  const show = (t: Tab) => {
+    const c = t.chat;
+    const since = c ? w.at - c.sentAt : 0;
+    const notice = c ? w.notice(c) : '';
+    const limit = w.limit();
+    const look: any = {
+      ok: true,
+      url: t.url,
+      composer: true,
+      blocked: '',
+      label: t.model,
+      generating: false,
+      turns: c ? 1 : 0,
+      answers: 0,
+      textLen: 0,
+      tail: '',
+      footer: false,
+      notice,
+      limit,
+      limitText: limit ? 'Demasiadas solicitudes (1155)' : '',
+      pageLen: Math.floor(w.at / 1000),
+      canvas: false,
+      startButton: false,
+      browsing: false,
+      panel: false,
+      chip: false,
+      reportLen: 0,
+      reportTail: '',
+      reportActions: false,
+      sources: false,
+    };
+    if (!c || notice) return look;
+    if (!c.research) {
+      const part = Math.min(1, Math.max(0, (since - w.think) / w.write));
+      look.generating = part < 1;
+      look.textLen = Math.floor(w.answer.length * part);
+      look.tail = w.answer.slice(0, look.textLen).slice(-60);
+      look.footer = part >= 1;
+      return look;
+    }
+    if (!c.startedAt) {
+      look.generating = since < 60_000;
+      look.textLen = since < 60_000 ? 0 : 300;
+      look.startButton = since >= 60_000;
+      return look;
+    }
+    const done = w.at - c.startedAt > 20 * MIN;
+    Object.assign(look, { textLen: 300, chip: true, panel: true, browsing: !done, reportLen: done ? 9000 : 0, reportTail: done ? 'fin' : '', reportActions: done, sources: done });
+    return look;
+  };
+
+  /** The page of a tab, one step at a time. */
+  const page = (t: Tab, msg: any) => {
+    if (msg.step === 'look') return show(t);
+    if (msg.step === 'prepare') {
+      t.model = msg.model === 'NEON' ? 'Neon' : 'Helium';
+      t.research = msg.research;
+      return { ok: true, modelOk: true, researchOk: true, label: t.model };
+    }
+    if (msg.step === 'put' || msg.step === 'box') {
+      if (msg.step === 'put') t.box = msg.prompt;
+      return { ok: true, box: true, same: t.box === msg.prompt, ready: Boolean(t.box) };
+    }
+    if (msg.step === 'send') {
+      if (t.chat) return { ok: true, sent: true };
+      w.presses++;
+      if (w.limit()) return { ok: true, pressed: true };
+      const id = `chat${String(w.chats.size + 1).padStart(6, '0')}`;
+      t.chat = { id, prompt: t.box, model: t.model, sentAt: w.at, research: t.research, startedAt: 0 };
+      t.box = '';
+      t.url = `https://gemini.google.com/app/${id}`;
+      w.chats.set(id, t.chat);
+      return { ok: true, pressed: true };
+    }
+    if (msg.step === 'start') {
+      t.chat!.startedAt = t.chat!.startedAt || w.at;
+      return { ok: true, started: true };
+    }
+    if (msg.step === 'read') {
+      const look = show(t);
+      const research = msg.research;
+      return {
+        ok: true,
+        text: research ? 'I'.repeat(look.reportLen) : w.answer.slice(0, look.textLen),
+        sources: research && look.reportLen ? [{ title: 'Archivo', url: 'https://archivo.example/1' }] : [],
+        label: t.model,
+      };
+    }
+    return { ok: true, pressed: true };
+  };
+
+  /** A new background, as after a reload: it only knows what was saved. */
+  const startExtension = () => {
+    const mine = ++life;
+    const alive = () => mine === life;
+    const never = new Promise<never>(() => {});
+    const context: any = { console, setTimeout, clearTimeout };
+    vm.createContext(context);
+    vm.runInContext(`${extensionFile('long-asks.js')}\n;globalThis.api = { world: huellasLongWorld, asks: huellasLongAsks, next: huellasLongNext, restore: huellasLongRestore, fromServer: huellasLongFromServer };`, context);
+    const api = context.api;
+    const live = <T extends any[], R>(fn: (...a: T) => R) => async (...a: T) => (alive() ? fn(...a) : never);
+    Object.assign(api.world, {
+      now: () => w.at,
+      sleep: (ms: number) => new Promise<void>((go) => w.timers.push({ at: w.at + ms, go: () => (alive() ? go() : undefined) })),
+      log: () => {},
+      load: live(() => JSON.parse(JSON.stringify(w.saved))),
+      save: live((list: any[]) => {
+        w.saved = JSON.parse(JSON.stringify(list));
+      }),
+      post: live((route: string, body: any) => {
+        if (!w.macIsUp) return null;
+        const said = JSON.parse(JSON.stringify(body));
+        const r = route === 'long-ask-claim' ? mac.claim(said) : route === 'long-ask-progress' ? mac.progress(said) : mac.result(said);
+        return JSON.parse(JSON.stringify(r));
+      }),
+      openTab: live((url: string) => {
+        const id = next++;
+        const chat = w.chats.get(url.split('/app/')[1] || '') || null;
+        w.tabs.set(id, { id, url, chat, box: '', model: chat ? chat.model : 'Helium', research: Boolean(chat?.research) });
+        return id;
+      }),
+      tab: live((id: number) => w.tabs.get(id) || null),
+      isWorkTab: (id: number) => w.tabs.has(id),
+      mark: (rec: any, sending: boolean) => {
+        w.marks.set(rec.id, { tabId: rec.tabId, sending });
+        w.typing = [...w.marks.values()].filter((m) => m.sending).length;
+        w.mostTyping = Math.max(w.mostTyping, w.typing);
+      },
+      unmark: (rec: any) => w.marks.delete(rec.id),
+      awake: live(() => ({})),
+      keepAwake: live(() => {}),
+      release: live(() => {}),
+      reload: live((id: number) => {
+        w.reloads++;
+        const t = w.tabs.get(id);
+        if (t) t.frozen = false;
+      }),
+      step: live((id: number, msg: any) => {
+        const t = w.tabs.get(id);
+        return !t || t.frozen ? null : JSON.parse(JSON.stringify(page(t, msg)));
+      }),
+      setText: live(() => false),
+      close: live((id: number, failed: boolean) => {
+        if (failed) return 'left-to-look-at';
+        w.tabs.delete(id);
+        w.closed.push(id);
+        return 'closed';
+      }),
+    });
+    extension = api;
+    void api.restore();
+  };
+  startExtension();
+
+  const settle = async () => {
+    for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r));
+  };
+  /** Lets time go by, with the look at the Mac every 1.2 seconds, until something is so. */
+  const until = async (what: () => boolean, max = 60 * MIN) => {
+    const end = w.at + max;
+    await settle();
+    while (!what()) {
+      assert.ok(w.at < end, `no pasó en ${max / MIN} minutos: ${JSON.stringify(mac.list().map((a) => [a.status, a.step]))}`);
+      const poll = Math.floor(w.at / 1200) * 1200 + 1200;
+      w.timers.sort((a, b) => a.at - b.at);
+      if (w.timers.length && w.timers[0].at <= poll) {
+        const t = w.timers.shift()!;
+        w.at = Math.max(w.at, t.at);
+        t.go();
+      } else {
+        w.at = poll;
+        if (w.macIsUp) extension.fromServer(JSON.parse(JSON.stringify(mac.forExtension())), { hasAppWindow: true, hasWorkspace: true }, true);
+      }
+      await settle();
+    }
+  };
+  return {
+    w,
+    get mac() {
+      return mac;
+    },
+    ask: (model: string, prompt = 'Escribe el código') => {
+      const r = mac.add({ prompt, model });
+      assert.ok(r.ok);
+      w.at += 1;
+      return r.ask.id;
+    },
+    status: (id: string) => mac.get(id)!.status,
+    until,
+    restartMac: () => {
+      mac = openMac();
+    },
+    reloadExtension: startExtension,
+  };
+}
+
+test('from the question to the answer, in a tab of its own that closes at the end', async () => {
+  const x = world({ answer: 'const a = 1;\n'.repeat(400) });
+  const id = x.ask('NEON', 'if (a) {\n    b();\n}');
+  await x.until(() => x.status(id) === 'done');
+  const got = x.mac.get(id)!;
+  assert.equal(got.answeredBy, 'Neon');
+  assert.equal(x.mac.text(id), `${'const a = 1;\n'.repeat(400).trim()}\n`);
+  assert.match(got.chatUrl, /\/app\/chat000001$/);
+  assert.ok(x.w.chats.get('chat000001')!.prompt.startsWith('if (a) {\n    b();\n}\n\n'), 'sent as it was written');
+  await x.until(() => x.w.tabs.size === 0, MIN);
+  assert.equal(x.w.presses, 1);
+  assert.equal(x.w.marks.size, 0);
+  assert.deepEqual(x.w.saved, []);
+});
+
+test('six at once, each in its tab; typed one after another; the seventh waits for a place', async () => {
+  const x = world({ write: 4 * MIN });
+  const ids = Array.from({ length: 7 }, () => x.ask('NEON'));
+  await x.until(() => ids.slice(0, 6).every((id) => x.status(id) === 'running') && x.w.chats.size === 6, 10 * MIN);
+  assert.equal(x.w.tabs.size, 6);
+  assert.equal(x.status(ids[6]), 'queued');
+  assert.equal(x.w.mostTyping, 1);
+  await x.until(() => ids.every((id) => x.status(id) === 'done'));
+  assert.equal(x.w.chats.size, 7);
+  assert.equal(x.w.presses, 7);
+});
+
+test('the extension is reloaded, the server too, and nothing is asked twice', async () => {
+  const x = world({ write: 6 * MIN });
+  const id = x.ask('NEON');
+  // while it opens, before anything is sent
+  await x.until(() => x.w.tabs.size === 1);
+  x.reloadExtension();
+  await x.until(() => x.w.chats.size === 1);
+  // waiting for the answer, the same tab
+  await x.until(() => Boolean(x.mac.get(id)!.chatUrl));
+  x.reloadExtension();
+  await x.until(() => /escribe/.test(x.mac.get(id)!.step));
+  assert.equal(x.w.tabs.size, 1);
+  // with its tab gone: its chat is opened again
+  x.w.tabs.clear();
+  x.reloadExtension();
+  x.w.macIsUp = false; // and the Mac restarts just when the answer comes
+  await x.until(() => x.w.saved[0]?.phase === 'deliver');
+  assert.equal(x.status(id), 'running');
+  x.reloadExtension();
+  x.restartMac();
+  x.w.macIsUp = true;
+  await x.until(() => x.status(id) === 'done', 2 * MIN);
+  assert.equal(x.w.chats.size, 1);
+  assert.equal(x.w.presses, 1);
+  assert.equal(x.mac.get(id)!.attempt, 1);
+});
+
+test('its tab is closed, or somebody takes it: the answer is read in its chat', async () => {
+  const x = world({ write: 6 * MIN });
+  const id = x.ask('NEON');
+  await x.until(() => Boolean(x.mac.get(id)!.chatUrl));
+  x.w.tabs.clear();
+  await x.until(() => x.w.tabs.size === 1);
+  const taken = [...x.w.tabs.values()][0];
+  Object.assign(taken, { url: 'https://gemini.google.com/app/delusuario1', chat: null });
+  await x.until(() => x.status(id) === 'done');
+  assert.equal(x.w.presses, 1);
+  assert.ok(x.w.tabs.has(taken.id), 'the one somebody took stays open');
+});
+
+test('an investigation: the plan, «Start research», the report and its sources', async () => {
+  const x = world();
+  const id = x.ask('DEEP_RESEARCH', 'Investiga el Titanic');
+  await x.until(() => /Investigando/.test(x.mac.get(id)!.step), 10 * MIN);
+  assert.equal(x.w.chats.get('chat000001')!.prompt, 'Investiga el Titanic', 'without the line about Canvas');
+  x.reloadExtension();
+  await x.until(() => x.status(id) === 'done', 40 * MIN);
+  assert.match(x.mac.text(id), /^I{9000}\n\n## Fuentes\n\n1\. \[Archivo\]\(https:\/\/archivo\.example\/1\)\n$/);
+  assert.equal(x.w.chats.size, 1);
+});
+
+test('Neon fails and Helium answers, in another chat', async () => {
+  const x = world({ notice: (c) => (c.model === 'Neon' ? 'Something went wrong' : '') });
+  const id = x.ask('NEON');
+  await x.until(() => x.status(id) === 'done');
+  assert.equal(x.mac.get(id)!.answeredBy, 'Helium');
+  assert.equal(x.w.chats.size, 2);
+  await x.until(() => x.w.tabs.size === 0, MIN);
+});
+
+test('too many requests: it waits and comes back by itself', async () => {
+  let limited = true;
+  const x = world({ limit: () => (limited ? 'requests' : '') });
+  const id = x.ask('NEON');
+  await x.until(() => x.status(id) === 'waiting', 5 * MIN);
+  const { presses } = x.w;
+  const at = x.w.at;
+  await x.until(() => x.w.at > at + 4 * MIN);
+  assert.equal(x.w.presses, presses, 'not a single one meanwhile');
+  limited = false;
+  await x.until(() => x.status(id) === 'done', 15 * MIN);
+  assert.equal(x.mac.get(id)!.answeredBy, 'Neon');
+});
+
+test('cancelled: its tab closes and nothing more is said', async () => {
+  const x = world({ write: 20 * MIN });
+  const id = x.ask('NEON');
+  await x.until(() => x.w.chats.size === 1);
+  x.mac.cancel(id);
+  await x.until(() => x.w.tabs.size === 0, MIN);
+  assert.equal(x.status(id), 'cancelled');
+  assert.deepEqual(x.w.saved, []);
+});
+
+test('a page that stops answering is loaded again; a text that never ends is handed over as it is', async () => {
+  const x = world({ write: 4 * MIN });
+  const id = x.ask('NEON');
+  await x.until(() => Boolean(x.mac.get(id)!.chatUrl));
+  [...x.w.tabs.values()][0].frozen = true;
+  await x.until(() => x.status(id) === 'done');
+  assert.ok(x.w.reloads >= 1);
+  assert.equal(x.w.presses, 1);
+
+  const y = world({ write: 24 * 60 * MIN, answer: 'x'.repeat(100_000) });
+  const slow = y.ask('HELIUM');
+  await y.until(() => y.status(slow) === 'failed', 45 * MIN);
+  assert.match(y.mac.get(slow)!.error, /30 minutos/);
+  assert.match(y.mac.text(slow), /^> INCOMPLETA/);
+});
+
+test('what comes next, look by look', () => {
+  const context: any = {};
+  vm.createContext(context);
+  vm.runInContext(`${extensionFile('long-asks.js')}\n;globalThis.next = huellasLongNext;`, context);
+  const at = 1_000_000_000;
+  const rec = (phase: string, seen: any = {}, over: any = {}) => ({ kind: phase === 'answer' ? 'text' : 'research', phase, sentAt: at - 5 * MIN, researchAt: at - 5 * MIN, deadlineAt: at + 60 * MIN, seen, ...over });
+  const look = (over: any = {}) => ({ turns: 1, textLen: 0, tail: '', reportLen: 0, reportTail: '', pageLen: 10, generating: false, browsing: false, ...over });
+  const next = (r: any, l: any, now = at) => context.next(r, l, now);
+  const same = { words: '0||0|', wordsAt: at - 4 * MIN, page: 10, pageAt: at - 4 * MIN, idleAt: at - 4 * MIN };
+
+  // while «Stop» is there it is still writing, however long nothing changes
+  const written = { textLen: 900, tail: 'fin', footer: true };
+  assert.equal(next(rec('answer', { words: '900|fin|0|', wordsAt: at - 60_000, page: 10, pageAt: at - 60_000 }), look({ ...written, generating: true })).act, 'wait');
+  // and once it goes, three looks, so that a blink of the button is not the end
+  let seen: any = { words: '900|fin|0|', wordsAt: at - 60_000, page: 10, pageAt: at - 60_000 };
+  const acts: string[] = [];
+  for (let i = 0; i < 4; i++) {
+    const n = next(rec('answer', seen), look(written), at + i * 3000);
+    seen = n.seen;
+    acts.push(n.act);
+  }
+  assert.deepEqual(acts, ['wait', 'wait', 'finish', 'finish']);
+
+  // still for a while: woken before it is loaded again
+  assert.equal(next(rec('answer', same), look({ generating: true })).act, 'wake');
+  const still = { ...same, wordsAt: at - 13 * MIN, pageAt: at - 13 * MIN, wokenAt: at - MIN };
+  assert.equal(next(rec('answer', still), look({ generating: true })).act, 'reload');
+  // the plan of an investigation is never loaded again: Gemini would start another one
+  assert.equal(next(rec('plan', { ...still, wokenAt: at - 4 * MIN }), look({ generating: true })).act, 'wake');
+  assert.equal(next(rec('plan', { blindAt: at - 5 * MIN }), null).act, 'wake');
+  assert.equal(next(rec('answer', { blindAt: at - 5 * MIN }), null).act, 'reload');
+
+  assert.equal(next(rec('plan'), look({ startButton: true })).act, 'start');
+  assert.equal(next(rec('plan', { pressedAt: at - 5000 }), look({ startButton: true })).act, 'wait');
+  assert.equal(next(rec('plan'), look({ panel: true })).act, 'researching');
+  assert.equal(next(rec('plan', {}, { sentAt: at - 21 * MIN }), look()).act, 'fail');
+
+  // a report without its sources may only be paused
+  const report = { panel: true, reportLen: 9000, reportTail: 'fin' };
+  const quiet = (ms: number) => ({ words: '0||9000|fin', wordsAt: at - ms, page: 10, pageAt: at - ms, idleAt: at - ms });
+  assert.equal(next(rec('research', quiet(20_000)), look({ ...report, sources: true, reportActions: true })).act, 'finish');
+  assert.equal(next(rec('research', quiet(20_000)), look(report)).act, 'wait');
+  assert.equal(next(rec('research', quiet(70_000)), look(report)).act, 'finish');
+  assert.equal(next(rec('research', { ...quiet(70_000), reloads: 1 }), look(report)).act, 'wait');
+  assert.equal(next(rec('research', quiet(70_000)), look({ ...report, reportLen: 700 })).act, 'wait');
+  assert.equal(next(rec('research'), look({ chip: true })).act, 'open-report');
+
+  // a sign-in, a limit, a question that is not there: given a moment before they are believed
+  assert.equal(next(rec('answer'), look({ blocked: 'inicia sesión' })).act, 'wait');
+  assert.equal(next(rec('answer', { blockedAt: at - 30_000 }), look({ blocked: 'inicia sesión' })).act, 'stop');
+  assert.equal(next(rec('answer', { limitAt: at - 10_000 }), look({ limit: 'requests' })).act, 'limit');
+  assert.equal(next(rec('answer', { missingAt: at - 90_000 }), look({ turns: 0 })).act, 'fail');
+  assert.equal(next(rec('answer', {}, { deadlineAt: at - 1 }), look()).act, 'late');
+});
+
+// ------------------------------------------------------------------ the answer as Markdown
+
+/** Just enough of a page: elements, attributes and text. */
+function html(source: string) {
+  const root: any = { nodeType: 1, tagName: 'BODY', childNodes: [], getAttribute: () => null };
+  const stack = [root];
+  const plain = (t: string) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  for (const m of source.matchAll(/<(\/?)([a-z][\w-]*)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*(\/?)>|([^<]+)/gi)) {
+    if (m[5] !== undefined) stack[stack.length - 1].childNodes.push({ nodeType: 3, nodeValue: plain(m[5]) });
+    else if (m[1]) stack.pop();
+    else {
+      const attrs = Object.fromEntries([...m[3].matchAll(/([\w-]+)(?:="([^"]*)")?/g)].map((a) => [a[1], plain(a[2] || '')]));
+      const el = { nodeType: 1, tagName: m[2].toUpperCase(), childNodes: [], getAttribute: (n: string) => attrs[n] ?? null };
+      stack[stack.length - 1].childNodes.push(el);
+      if (!m[4] && !/^(?:br|hr|img)$/i.test(m[2])) stack.push(el);
+    }
+  }
+  return root;
+}
+const context: any = {};
+vm.createContext(context);
+vm.runInContext(extensionFile('long-asks-page.js'), context);
+const markdown = (source: string, opts?: any): string => context.huellasLongAskMarkdown(html(source), opts);
+
+test('code comes out letter by letter, with its language', () => {
+  const code = 'def suma(a, b):\n    # dos   espacios\n\n\n    if a &lt; b &amp;&amp; a:\n\treturn a  + b\n';
+  const out = markdown(
+    `<h2 class="cdk-visually-hidden">Gemini said</h2><p>Aquí   lo\n tienes:</p>` +
+      `<code-block><div class="code-block"><div class="code-block-decoration header"><span>Python</span><button>Copiar</button></div>` +
+      `<pre><code data-test-id="code-content">${code}</code></pre></div></code-block><p>Usa <code>suma(1, 2)</code> y listo.</p>`
+  );
+  assert.equal(
+    out,
+    'Aquí lo tienes:\n\n```python\ndef suma(a, b):\n    # dos   espacios\n\n\n    if a < b && a:\n\treturn a  + b\n```\n\nUsa `suma(1, 2)` y listo.'
+  );
+  // a block that carries fences of its own, and one with no language
+  assert.equal(markdown('<pre><code>```js\nx\n```</code></pre>'), '````\n```js\nx\n```\n````');
+  assert.equal(markdown('<pre><code class="language-ts">let a;</code></pre>'), '```ts\nlet a;\n```');
+});
+
+test('titles, lists, tables and links', () => {
+  const out = markdown(
+    '<h3>Pasos <b>clave</b></h3><ol start="3"><li><p>Abre <a href="https://a.example/x">la página</a></p><ul><li>uno</li><li>dos</li></ul></li>' +
+      '<li>Corre<pre><code>  npm test</code></pre></li></ol><hr><table><thead><tr><th>Año</th><th>Qué</th></tr></thead>' +
+      '<tbody><tr><td>1912</td><td>a|b<br>c</td></tr></tbody></table><blockquote><p>dicho</p><p>hecho</p></blockquote>'
+  );
+  assert.equal(
+    out,
+    [
+      '### Pasos **clave**',
+      '',
+      '3. Abre [la página](https://a.example/x)',
+      '   - uno',
+      '   - dos',
+      '4. Corre',
+      '',
+      '```',
+      '  npm test',
+      '```',
+      '',
+      '---',
+      '',
+      '| Año | Qué |',
+      '| --- | --- |',
+      '| 1912 | a\\|b c |',
+      '',
+      '> dicho',
+      '>',
+      '> hecho',
+    ].join('\n')
+  );
+  // the thoughts are not the answer; the numbers of the sources stay only in an investigation
+  const cited = '<div><model-thoughts><p>pienso</p></model-thoughts><p>Se hundió<source-footnote><sup data-turn-source-index="4"></sup></source-footnote>.</p></div>';
+  assert.equal(markdown(cited), 'Se hundió.');
+  assert.equal(markdown(cited, { cites: true }), 'Se hundió[4].');
+});
