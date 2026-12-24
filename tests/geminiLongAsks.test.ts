@@ -279,6 +279,15 @@ test('an answer without its last line may be cut, and says so', () => {
     [`Listo. ${mark}`, 'Listo.', true],
     [code, code, false],
     [`Escribiré ${mark} cuando acabe.\n\n${code}`, `Escribiré ${mark} cuando acabe.\n\n${code}`, false],
+    // what is before it on its line keeps its own marks
+    [`- uno\n- \`server.ts\` ${mark}`, '- uno\n- `server.ts`', true],
+    [`Son **42** **${mark}**`, 'Son **42**', true],
+    [`</html> <!-- ${mark} -->`, '</html>', true],
+    [`Está en C# ${mark}`, 'Está en C#', true],
+    [`| a | b |\n|---|---|\n| ${mark} |`, '| a | b |\n|---|---|', true],
+    // a closing question under it does not make the answer a cut one
+    [`${code}\n\n${mark}\n\n¿Quieres que añada pruebas?`, `${code}\n\n¿Quieres que añada pruebas?`, true],
+    [`Uno.\n\n\`${mark}\`\n\n${code}`, `Uno.\n\n\`${mark}\`\n\n${code}`, false],
   ];
   for (const [text, clean, whole] of cases) assert.deepEqual(withoutEndMark(text, mark), { text: clean, whole }, text);
 
@@ -294,6 +303,12 @@ test('an answer without its last line may be cut, and says so', () => {
   assert.equal(q.get(whole).note, '');
   assert.match(q.get(cut).note, /^No se pudo confirmar el modelo.*\. No trae la línea final/);
   assert.equal(q.get(research).note, '');
+  // that line and nothing else is no answer
+  const empty = q.ask();
+  q.take(empty);
+  q.asks.result({ id: empty, attempt: 1, ok: true, text: `**FIN ${empty}**` });
+  assert.equal(q.get(empty).status, 'queued');
+  assert.equal(q.asks.text(empty), '');
 });
 
 test('cancelled, lost, forgotten and old', () => {
@@ -338,6 +353,17 @@ test('cancelled, lost, forgotten and old', () => {
   assert.equal(q.get(c).status, 'running');
   assert.equal(q.get(c).losses, 0);
 
+  // a Mac that slept for two days in the middle of an answer: it is still read in its chat
+  const e = q.ask();
+  q.take(e);
+  q.asks.progress({ id: e, attempt: 1, step: 'escribe', chatUrl: 'https://gemini.google.com/app/abcdef12' });
+  q.st.at += LONG_QUEUE_MAX_MS + 60 * MIN;
+  q.asks.result({ id: e, attempt: 1, lost: true, error: 'La página de Gemini dejó de contestar' });
+  q.quiet(MIN);
+  assert.deepEqual(waiting(q.asks), [e]);
+  assert.equal(q.take(e).chatUrl, 'https://gemini.google.com/app/abcdef12');
+  q.asks.cancel(e);
+
   // it does not start by surprise two days later
   const d = q.ask();
   q.st.at += LONG_QUEUE_MAX_MS + MIN;
@@ -378,7 +404,7 @@ test('a text with a key or a password is refused, and the value is never repeate
     [`DB_PASS=${r(10)}`, /contraseña o clave/],
     [`auth: { user: 'ana', pass: '${r(10)}' }`, /contraseña o clave/],
     [`curl -H "Authorization: Bearer ${r(32)}" https://api.example.com`, /token de acceso/],
-    [`Authorization: Basic ${r(24)}==`, /cabecera/],
+    [`Authorization: Basic ${Buffer.from(`ana:${r(9)}`).toString('base64')}`, /cabecera/],
     [`Cookie: SID=${r(24)}`, /cookie/],
     [`Cookie: theme=dark; lang=es; SID=${r(24)}`, /cookie/],
     [`const apiKey: string = process.env.API_KEY || '${r(32)}';`, /contraseña o clave/],
@@ -386,6 +412,26 @@ test('a text with a key or a password is refused, and the value is never repeate
     [`https://mirar.example/?url=x%3Fh${'k%3D'}${'0a1b2c3d'.repeat(8)}`, /llave del túnel/],
     [`/viral-clips-media/x.mp4?h${'k='}${'0a1b2c3d'.repeat(8)}`, /llave del túnel/],
     [`https://${'uno-dos-tres-cuatro'}.trycloudflare.com/`, /dirección del túnel/],
+    // the ways a password is written down, in notes, code, consoles and files of settings
+    ...[
+      `password: ${r(10)} user=ana`,
+      `contraseña: ${r(10)} puerto=5432`,
+      `**Contraseña:** ${r(10)}`,
+      `La contraseña del panel es ${r(10)}`,
+      `clave: ${r(10)}`,
+      'contraseña: 19811981',
+      `(process.env.PASSWORD || '${r(10)}')`,
+      `const password = String(process.env.X || '${r(10)}');`,
+      `if (password === '${r(10)}') {`,
+      `{\\"password\\":\\"${r(10)}\\"}`,
+      `'password' => '${r(10)}',`,
+      `os.getenv("DB_PASSWORD", "${r(10)}")`,
+      `<password>${r(10)}</password>`,
+      `mysql --password ${r(10)} -u root`,
+      `ENCRYPTION_KEY=${r(24)}`,
+    ].map((line): [string, RegExp] => [line, /contraseña o clave/]),
+    [`curl -u ana:${r(10)} https://x.example`, /usuario y contraseña de una orden/],
+    [`https://x.example/a?key=${r(24)}`, /dirección con una clave/],
   ];
   for (const [secret, kind] of cases) {
     const text = `Revisa este código:\n\nfunction a() {}\n${secret}\n`;
@@ -403,7 +449,7 @@ test('a text with a key or a password is refused, and the value is never repeate
 
   // the types taken away above it do not move the line it is said to be on
   const typed = Array.from({ length: 40 }, (_, i) => `const nombre${i}: string = 'uno';`).join('\n');
-  assert.equal(findSecret(`${typed}\nconst password = "${r(10)}";`)?.line, 41);
+  assert.equal(findSecret(`${typed}\nconst password: string = "${r(10)}";`)?.line, 41);
 
   // what this server knows by a secret's name, whatever it looks like
   const env = { STUDIO_ACCESS: 'x', HUELLAS_PASSWORD: 'lunaverde', PATH: '/usr/local/bin' };
@@ -417,9 +463,12 @@ test('a text with a key or a password is refused, and the value is never repeate
   const key = 'a1b2c3d4e5f6a7b8c9d0e1f2';
   assert.equal(queue({ env: { HUELLAS_TUNNEL_KEY: key } }).asks.add({ prompt: `x%3D${key}zz`, model: 'NEON' }).ok, false);
   // its title and who asks are written down and shown too
-  for (const more of [{ title: 'entrar con lunaverde' }, { from: 'lunaverde' }]) {
-    assert.equal(q.asks.add({ prompt: 'hola', model: 'NEON', ...more }).ok, false);
+  for (const [more, where] of [[{ title: 'entrar con lunaverde' }, /en el título hay/], [{ from: 'lunaverde' }, /en el nombre de quien lo pide hay/]] as const) {
+    const r2 = q.asks.add({ prompt: 'hola', model: 'NEON', ...more });
+    assert.ok(!r2.ok && where.test(String(r2.error)), JSON.stringify(r2));
   }
+  // (the line is that of what was handed in, blank ones too)
+  assert.equal(q.asks.add({ prompt: '\n\n\nhola lunaverde', model: 'NEON' }).line, 4);
 });
 
 test('ordinary code is not taken for a secret', () => {
@@ -447,6 +496,14 @@ test('ordinary code is not taken for a secret', () => {
     'document.cookie = `${name}=${value}`; the cookie: a small file',
     'src={`${base}/media/x.mp4?hk=${key}`}  /\\.trycloudflare\\.com$/  https://algo.trycloudflare.com',
     'basic implementation-of-layer2-protocol, the bearer of the news',
+    'Write a basic Float32Array ring buffer, a basic WebGL2RenderingContext wrapper and a basic HTML5/CSS3/JavaScript page',
+    '-x265-params pass=1:bitrate=8000, two-pass: 8000kbps, pass: 1080p60, use two-pass libx264 encoding',
+    'El secreto: Enigma-M4, la máquina de cuatro rotores',
+    'El secreto: 10.000 soldados. El secreto de la mina: 10.000 toneladas. Secretary: 1961-1968. Donner Pass: 7056ft',
+    'PASSWORD_ITERATIONS = 210000; max_tokens: 128000; password_length: 128000',
+    "la clave del éxito es trabajar; la clave es videoPrompt2; if (token === 'dos palabras') {}",
+    'una contraseña de 12 caracteres es suficiente; the password for this is stored in the keychain',
+    'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=100s  https://x.example/?key=value&token=abc',
   ]) {
     assert.equal(findSecret(line), null, `tomado por secreto: ${line}`);
   }
@@ -454,6 +511,7 @@ test('ordinary code is not taken for a secret', () => {
   const at = Date.now();
   findSecret(`${'a1b2c3d4'.repeat(40_000)} token=`);
   findSecret(`${'a: b '.repeat(40_000)} pass=${' '.repeat(60_000)}`);
+  for (const piece of ['sk-', 'cookie: a=', 'Bearer ', 'basic ', 'curl -u ', '?key=', 'token ', 'clave de ', '--token ']) findSecret(piece.repeat(20_000));
   queue().asks.add({ prompt: `uno${' \n'.repeat(60_000)}dos`, model: 'NEON' });
   assert.ok(Date.now() - at < 2000);
 });
@@ -1515,9 +1573,18 @@ test('the console: asks, waits through a restart of the server and prints the an
   const anyone = () => true;
   let port = 0;
   let server: any = null;
+  /** the next answer of the server breaks off in the middle */
+  let cutNext = false;
   const start = async () => {
     const app = express();
     app.use(express.json());
+    app.use((req, res, next) => {
+      if (!cutNext || req.method !== 'GET') return next();
+      cutNext = false;
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': '1000' });
+      res.write('{"ok":true,');
+      setTimeout(() => res.destroy(), 50);
+    });
     registerLongAskRoutes(app, q.asks, { local: anyone, extension: anyone });
     server = app.listen(port, '127.0.0.1');
     await new Promise((r) => server.once('listening', r));
@@ -1549,7 +1616,9 @@ test('the console: asks, waits through a restart of the server and prints the an
     await stop();
     await until(() => /sigo esperando/.test(waiter.said.err));
     q.restart();
+    cutNext = true;
     await start();
+    await until(() => !cutNext);
     const answer = `${'línea con acentos: ñ\n'.repeat(20_000)}fin`;
     q.asks.result({ id, attempt: 1, ok: true, text: answer });
     const got = await waiter.end;

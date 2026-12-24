@@ -91,11 +91,12 @@ const ID_RE = /^gl-[0-9]{8}-[0-9]{4}-[0-9a-f]{6}$/;
 
 // ------------------------------------------------------------------ what never goes out
 
-const SECRET_SHAPES: Array<[string, RegExp]> = [
+// What a secret looks like by itself; the third one, when there is, says whether what it found is one
+const SECRET_SHAPES: Array<[string, RegExp, ((found: string) => boolean)?]> = [
   ['una clave de GitHub', /\b(?:gh[pousr]_[0-9A-Za-z]{20,}|github_pat_[0-9A-Za-z_]{20,})/],
   ['una clave de Google', /\b(?:AIza[0-9A-Za-z_-]{30,}|ya29\.[0-9A-Za-z_-]{20,}|GOCSPX-[0-9A-Za-z_-]{20,}|AQ\.[0-9A-Za-z_-]{30,})/],
   ['una clave de Anthropic', /\bsk-ant-[0-9A-Za-z_-]{20,}/],
-  ['una clave de OpenAI', /\bsk-(?=[A-Za-z_-]*[0-9])[0-9A-Za-z_-]{20,}/],
+  ['una clave de OpenAI', /\bsk-(?=[A-Za-z_-]{0,200}[0-9])[0-9A-Za-z_-]{20,}/],
   ['una clave de AWS', /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/],
   ['una clave de Slack', /\bxox[abeprs]-[0-9A-Za-z-]{10,}|hooks\.slack\.com\/services\/[0-9A-Za-z/]{20,}/],
   ['una clave de Stripe', /\b[rs]k_(?:live|test)_[0-9A-Za-z]{16,}/],
@@ -104,9 +105,12 @@ const SECRET_SHAPES: Array<[string, RegExp]> = [
   ['un token JWT', /\beyJ[0-9A-Za-z_-]{10,}\.[0-9A-Za-z_-]{10,}\.[0-9A-Za-z_-]{8,}/],
   ['una clave privada', /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/],
   ['una dirección con usuario y contraseña', /\b[a-z][a-z0-9+.-]{1,12}:\/\/[^\s/:@"'`${}<>]{1,80}:[^\s/@"'`${}<>]{4,}@/i],
-  ['un token de acceso', /\b(?:[Bb]earer|BEARER)[ \t]+(?=[0-9A-Za-z._~+/=-]*[0-9])[0-9A-Za-z._~+/=-]{16,}/],
-  ['un usuario y contraseña de una cabecera', /\b(?:[Bb]asic|BASIC)[ \t]+(?=[0-9A-Za-z+/]*[0-9])(?=[0-9A-Za-z+/]*[A-Z])(?=[0-9A-Za-z+/]*[a-z])[0-9A-Za-z+/]{12,}/],
-  ['una cookie de sesión', /\bcookie["']?[ \t]*[:=][ \t]*["']?(?:[\w-]{1,60}=[^\s;"'`]{0,300};[ \t]*){0,30}[\w-]{1,60}=(?=[^\s;"']*[0-9])[^\s;"'`${}<>]{12,}/i],
+  ['un token de acceso', /\b(?:[Bb]earer|BEARER)[ \t]+(?=[0-9A-Za-z._~+/=-]{0,300}[0-9])[0-9A-Za-z._~+/=-]{16,}/],
+  // (in base64, the name and the password with a colon between them)
+  ['un usuario y contraseña de una cabecera', /\bbasic[ \t]+([0-9A-Za-z+/]{8,2000}={0,2})/gi, (v) => /^[^\p{C}\ufffd:]+:[^\p{C}\ufffd]+$/u.test(Buffer.from(v, 'base64').toString('utf8'))],
+  ['un usuario y contraseña de una orden', /\bcurl\b[^\n]{0,300}?[ \t](?:-u|--user)[ \t=]{0,3}["']?[^\s:"'`${}<>]{1,80}:[^\s"'`${}<>]{4,}/],
+  ['una dirección con una clave', /[?&](?:api_?key|access_?token|token|key|auth|sig|signature)=(?=[\w%.~+-]{0,300}[0-9])(?=[\w%.~+-]{0,300}[A-Za-z])[\w%.~+-]{20,}/i],
+  ['una cookie de sesión', /\bcookie["']?[ \t]*[:=][ \t]*["']?(?:[\w-]{1,60}=[^\s;"'`]{0,300};[ \t]*){0,30}[\w-]{1,60}=(?=[^\s;"']{0,300}[0-9])[^\s;"'`${}<>]{12,}/i],
   // what opens this Mac from outside (server/tunnelAccessPaths.ts), also one of another day
   ['la llave del túnel', /(?:\b|%3F|%26)(?:hk|huellas_hk|x-huellas-access)["']?[ \t]*(?:[:=]|%3D)[ \t]*["']?[0-9a-f]{32,}/i],
   ['la dirección del túnel de esta Mac', /\bhttps?:\/\/[a-z0-9]+(?:-[a-z0-9]+){2,}\.trycloudflare\.com/i],
@@ -114,9 +118,15 @@ const SECRET_SHAPES: Array<[string, RegExp]> = [
 const PLACEHOLDER =
   /^(?:x{3,}|\*{3,}|\.{3,}|…|•+|<|\$|%|\{|\[|(?:null|undefined|true|false|none|string|number|boolean|unknown|your|tu|mi|example|ejemplo|placeholder|changeme|redacted|oculto|test|prueba)(?:[^0-9a-z]|$)|(?:big)?u?int\d|float\d|base\d|sha-?\d|utf-?\d)/i;
 const ENV_NAME = /key|token|secret|pass|pwd|clave|credential|auth|cookie|session|private/i;
-/** `password: "…"`, `contraseña = …`: group 1 the name, group 2 a quoted value, group 3 a bare one */
-const NAMED =
-  /([\w-]{0,40}(?:password|passwd|passphrase|pwd|contrase[ñn]a|(?<![A-Za-z])pass(?:code)?(?![A-Za-z])|secret|api[_-]?key|access[_-]?key|private[_-]?key|token|clave)[\w-]{0,40})["'`]?[ \t]*(?::=|=|:|\b(?:es|is)\b)[ \t]*(?:["'`]([^"'`\n]{1,300})["'`]|([^\s"'`,;]{1,300}))/gi;
+// What a secret is called (not «el secreto», nor «Secretary»)
+const SECRET_NAME =
+  /[\w-]{0,40}(?:password|passwd|passphrase|pwd|contrase[ñn]a|(?<![A-Za-z])pass(?:code)?(?![A-Za-z])|secret(?![aeio])|(?:api|access|private|encryption|signing|master|session|client|auth|service)[_-]?key|token|clave)[\w-]{0,40}/;
+// …and what comes between its name and its value: `password: `, `PASSWORD=`, `**Contraseña:** `, `\"password\":\"`,
+// `la contraseña del panel es `, `env.PASSWORD || '`, `password === '`, `--password `, `<password>…</`
+const BETWEEN =
+  /(?:[\\"'`*]{0,4}|[ \t]+(?:de|del|para|en|of|for|to|on)\b[^\n:=.;,"'`]{1,40}?)[ \t]*(?:(?:[!=]==?|=>|\|\||\?\?)[ \t]*(?=["'`])|:=|=|:|\b(?:es|is)\b:?|(?<=(?:^|[\s"'`])--?[\w-]{2,40})[ \t](?=[^\s-])|>(?=[^\s<>]{1,300}<\/))\*{0,2}[ \t]*/;
+/** Group 1 the name, group 2 a quoted value, group 3 a bare one. */
+const NAMED = new RegExp(`(${SECRET_NAME.source})${BETWEEN.source}(?:\\\\?["'\`]([^"'\`\\n\\\\]{1,300})\\\\?["'\`]|([^\\s"'\`,;<]{1,300}))`, 'gi');
 
 /** A value somebody wrote down, not a type, a variable or an example. */
 function isWrittenValue(name: string, value: string, quoted: boolean): boolean {
@@ -127,8 +137,11 @@ function isWrittenValue(name: string, value: string, quoted: boolean): boolean {
   if (!quoted && /^[A-Za-z_$][\w$]*(?:[?!]?\.[A-Za-z_$][\w$]*)+$/.test(v)) return false; // process.env.SOMETHING
   const digit = /[0-9]/.test(v);
   const letter = /[A-Za-z]/.test(v);
-  // («pass» is also a step of a render: only with letters and numbers together)
-  if (/(?:^|[^a-z])pass(?:code)?(?:[^a-z]|$)/i.test(name)) return digit && letter;
+  // (how many rounds, a length, a date: a number is only a password when nothing else is said)
+  if (!letter && /^[\d.,:/-]+$/.test(v)) return /(?:password|passwd|passphrase|pwd|contrase[ñn]a)$/i.test(name);
+  // («pass» is also a step of a render: only with letters and numbers together, and not `pass: 1080p60`)
+  if (/(?:^|[^a-z])pass(?:code)?(?:[^a-z]|$)/i.test(name)) return digit && letter && (quoted || !/^\d/.test(v));
+  if (/^clave$/i.test(name) && v.length >= 8 && digit && /[a-z]/.test(v) && /[A-Z]/.test(v) && !/^[a-z]+(?:[A-Z][a-z]+)+\d*$/.test(v)) return true;
   // «clave», «token» and «key» also name ordinary things (a map's key, a design token): only what looks made at random
   if (!/password|passwd|passphrase|pwd|contrase|secret/i.test(name)) {
     return v.length >= 16 && digit && letter && new Set(v).size >= 10 && !/^[a-z]+(?:[-_./][a-z0-9]+)+$/i.test(v);
@@ -139,9 +152,11 @@ function isWrittenValue(name: string, value: string, quoted: boolean): boolean {
 /** What kind of secret the text carries and on which line, or null. The value is never given back. */
 export function findSecret(text: string, env: Record<string, string | undefined> = {}): { kind: string; line: number } | null {
   const at = (kind: string, index: number, source = text) => ({ kind, line: source.slice(0, index).split('\n').length });
-  for (const [kind, re] of SECRET_SHAPES) {
-    const m = re.exec(text);
-    if (m) return at(kind, m.index);
+  for (const [kind, re, real] of SECRET_SHAPES) {
+    if (!real) {
+      const m = re.exec(text);
+      if (m) return at(kind, m.index);
+    } else for (const m of text.matchAll(re)) if (real(m[1])) return at(kind, m.index ?? 0);
   }
   for (const [name, raw] of Object.entries(env)) {
     const value = String(raw || '').trim();
@@ -158,11 +173,16 @@ export function findSecret(text: string, env: Record<string, string | undefined>
   // `const apiKey: string = '…'`: without its type, the name is beside its value (no line is added or taken away)
   const bare = text
     .replace(/([\w$][?!]?)[ \t]*:[ \t]*[A-Za-z_][\w.<>[\]| ]{0,60}?(?=[ \t]*=[ \t]*[\w$"'`])/g, '$1')
-    // `apiKey = process.env.X || '…'`: the value is the one written behind
-    .replace(/([:=][ \t]*)[A-Za-z_$][\w$.?!]{0,80}(?:\[["'][\w-]{1,60}["']\])?[ \t]*(?:\|\||\?\?)[ \t]*(?=["'`])/g, '$1');
-  for (const m of bare.matchAll(NAMED)) {
-    const quoted = m[2] !== undefined;
-    if (isWrittenValue(m[1], quoted ? m[2] : m[3], quoted)) return at('una contraseña o clave escrita', m.index ?? 0, bare);
+    // `apiKey = String(process.env.X || '…')`: the value is the one written behind
+    .replace(/([:=][ \t]*)(?:String)?\(?[A-Za-z_$][\w$.?!]{0,80}(?:\[["'][\w-]{1,60}["']\])?[ \t]*(?:\|\||\?\?)[ \t]*(?=["'`])/g, '$1')
+    // `os.getenv('X', '…')`
+    .replace(/\b(?:getenv|get|env)\([ \t]*(["'])([\w.-]{1,60})\1[ \t]*,[ \t]*(?=["'`])/g, '$2=');
+  // (as it is written too: what is taken away there could be the value itself, `password: … user=ana`)
+  for (const source of [text, bare]) {
+    for (const m of source.matchAll(NAMED)) {
+      const quoted = m[2] !== undefined;
+      if (isWrittenValue(m[1], quoted ? m[2] : m[3], quoted)) return at('una contraseña o clave escrita', m.index ?? 0, source);
+    }
   }
   return null;
 }
@@ -244,10 +264,18 @@ interface SaidToExtension extends Said {
 /** The answer without the line that says it is whole, and whether that line was there. */
 export function withoutEndMark(text: string, mark: string): { text: string; whole: boolean } {
   const at = text.lastIndexOf(mark);
-  // (named in the middle of an answer it is not the end of it)
-  if (at < 0 || /[\p{L}\p{N}]/u.test(text.slice(at + mark.length))) return { text, whole: false };
+  if (at < 0) return { text, whole: false };
   const from = text.lastIndexOf('\n', at) + 1;
-  const before = text.slice(from, at).replace(/[\s*_`#>/<!-]+$/, '');
+  const rest = text.slice(at + mark.length);
+  if (/[\p{L}\p{N}]/u.test(rest)) {
+    // Named in the middle of an answer it is not the end of it. On a line of its own and with a few words under it («¿Quieres
+    // que añada pruebas?»), it is: only that line goes
+    const line = `${text.slice(from, at)}${rest.split('\n')[0]}`;
+    if (/[\p{L}\p{N}]/u.test(line) || rest.length > 300 || /`{3,}|~{3,}/.test(rest)) return { text, whole: false };
+    return { text: `${text.slice(0, from).trimEnd()}\n\n${rest.slice(rest.indexOf('\n')).trim()}`.trim(), whole: true };
+  }
+  // (the marks around it go; those of what is before it on the same line stay: `server.ts`, **42**, </html>)
+  const before = text.slice(from, at).replace(/(^|\s)[*_`#>/<!{|-]+\s*$/, '$1').trimEnd();
   // a code block that was still open there keeps its closing line
   const after = /\n[ \t]*(`{3,}|~{3,})[ \t]*$/.exec(text.slice(at));
   return { text: `${text.slice(0, from)}${before}${after ? `\n${after[1]}` : ''}`.replace(/\n{2,}(`{3,}|~{3,})$/, '\n$1').trim(), whole: true };
@@ -389,7 +417,7 @@ export function createLongAsks(deps: LongAskDeps) {
     for (const a of asks.values()) {
       if (a.status === 'waiting' && at >= a.waitUntil) again(a, 'En cola otra vez tras la espera', false);
       else if (a.status === 'running' && at - Math.max(a.seenAt, listeningSince) > LONG_SILENCE_MS) lost(a, 'La extensión dejó de dar noticias');
-      else if (a.status === 'queued' && at - Math.max(a.createdAt, a.startedAt) > LONG_QUEUE_MAX_MS) {
+      else if (a.status === 'queued' && at - Math.max(a.createdAt, a.startedAt, a.waitUntil) > LONG_QUEUE_MAX_MS) {
         a.error = 'Nadie lo tomó en 48 horas (¿estaba cerrado Chrome?)';
         end(a, 'failed', a.error);
       }
@@ -449,7 +477,8 @@ export function createLongAsks(deps: LongAskDeps) {
   });
 
   const add = (input: { prompt?: unknown; model?: unknown; title?: unknown; from?: unknown }): SaidToCaller => {
-    const prompt = String(input.prompt ?? '').replace(/\r\n/g, '\n').replace(/^\n+/, '').trimEnd();
+    const raw = String(input.prompt ?? '').replace(/\r\n/g, '\n');
+    const prompt = raw.replace(/^\n+/, '').trimEnd();
     const m = String(input.model || 'NEON').trim().toUpperCase().replace(/[\s-]+/g, '_');
     const model: LongAskModel | '' =
       m === 'NEON' || m === 'HELIUM' ? m : /^(?:DEEP_RESEARCH|INVESTIGAR|INVESTIGACION|INVESTIGACIÓN)$/.test(m) ? 'DEEP_RESEARCH' : '';
@@ -459,14 +488,15 @@ export function createLongAsks(deps: LongAskDeps) {
       return { ok: false, code: 413, error: `El pedido tiene ${prompt.length} caracteres; el máximo es ${LONG_PROMPT_MAX}. Repártelo en varios.` };
     }
     // (its title and who asks are written down and shown: the same goes for them)
-    const secret = findSecret([prompt, input.title ?? '', input.from ?? ''].join('\n'), deps.env?.() || {});
-    if (secret) {
+    for (const [where, text] of [['', raw], ['el título', input.title], ['el nombre de quien lo pide', input.from]] as const) {
+      const secret = findSecret(String(text ?? ''), deps.env?.() || {});
+      if (!secret) continue;
       return {
         ok: false,
         code: 422,
         secret: secret.kind,
-        line: secret.line,
-        error: `No se envía: en la línea ${secret.line} hay ${secret.kind}. A Gemini no se le pasan claves ni contraseñas; quítala y vuelve a pedirlo.`,
+        line: where ? undefined : secret.line,
+        error: `No se envía: en ${where || `la línea ${secret.line} (contando el texto y los archivos seguidos)`} hay ${secret.kind}. A Gemini no se le pasan claves ni contraseñas; quítala y vuelve a pedirlo.`,
       };
     }
     const at = now();
@@ -619,14 +649,17 @@ export function createLongAsks(deps: LongAskDeps) {
         // a good answer counts whenever it comes, also from a try already given up for lost
         const read = isResearch(a) ? { text, whole: true } : withoutEndMark(text, endMark(a.id));
         text = read.text;
-        keep(false);
-        a.chatUrl = chatOf(body.chatUrl) || a.chatUrl;
-        const cut = read.whole ? '' : 'No trae la línea final que se le pide: puede estar cortada, compruébalo';
-        a.note = [String(body.note || ''), cut].filter(Boolean).join('. ').slice(0, 400);
-        a.error = '';
-        const fallback = a.model !== 'HELIUM' && by === 'Helium' ? ' (Neon falló)' : '';
-        end(a, 'done', `Contestado por ${by}${fallback}: ${text.length} caracteres`);
-        return { ok: true };
+        // (nothing but that line is no answer)
+        if (text) {
+          keep(false);
+          a.chatUrl = chatOf(body.chatUrl) || a.chatUrl;
+          const cut = read.whole ? '' : 'No trae la línea final que se le pide: puede estar cortada, compruébalo';
+          a.note = [String(body.note || ''), cut].filter(Boolean).join('. ').slice(0, 400);
+          a.error = '';
+          const fallback = a.model !== 'HELIUM' && by === 'Helium' ? ' (Neon falló)' : '';
+          end(a, 'done', `Contestado por ${by}${fallback}: ${text.length} caracteres`);
+          return { ok: true };
+        }
       }
       if (!current) return { ok: false, error: 'ese intento ya no cuenta', forget: true };
       a.chatUrl = chatOf(body.chatUrl) || a.chatUrl;

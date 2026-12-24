@@ -42042,6 +42042,8 @@ const longAsks = createLongAsks({
     if (Date.now() - lastHuellasAppWindowPollAt > 5000) wakeExtensionInHuellasAppBrowser();
   },
 });
+// (with Chrome closed nobody else looks at the time: a question that got lost has to go back to the queue, and say so)
+setInterval(() => longAsks.sweep(), 30_000).unref();
 registerLongAskRoutes(app, longAsks, {
   local: (req) => isOwnPageOrLocalTool(req, isDirectLocalRequest(req)),
   // as in raise-window: the extension sends its own origin, a program of this Mac none, a web page always its own

@@ -50,15 +50,17 @@ const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 /** null: el servidor no contesta (se está reiniciando) */
 async function llamar(ruta, cuerpo) {
   let r;
+  let texto;
   try {
     r = await fetch(`${API}/${ruta}`, {
       ...(cuerpo ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) } : {}),
       signal: AbortSignal.timeout(30_000),
     });
+    // (aquí dentro: el servidor se puede parar a media respuesta)
+    texto = await r.text();
   } catch {
     return null;
   }
-  const texto = await r.text();
   try {
     return { codigo: r.status, ...JSON.parse(texto) };
   } catch {
