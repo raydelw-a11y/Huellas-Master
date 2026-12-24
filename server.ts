@@ -43929,6 +43929,8 @@ const geminiProdHandlers = registerGeminiProductionRoutes(app, {
   // The same documentaries readDocumentaries() gives: a deleted one, or one that cannot be read, is null.
   peekDocumentary: (docId: string) => liveDocs.getDoc(docId)?.doc ?? null,
   onProductionIdle: () => githubPushScheduler.replanHeld(),
+  // review-file (a finished MP4 checked by Gemini): asked for on the Mac only, never by a page of another site
+  isLocalCaller: (req) => isOwnPageOrLocalTool(req, isDirectLocalRequest(req)),
   resolveDocFolder: (doc: any) =>
     resolveLocalDocumentaryFolder(
       doc?.downloadFolderPath || '',

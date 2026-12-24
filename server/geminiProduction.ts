@@ -26,6 +26,17 @@ import {
   buildFlowPortalPlatesBatchPrompt,
 } from './flowCdpDriver';
 import { isPortalClip, portalPlatesOf, portalPlateFileOf, portalTypeOf, renderPortalClip } from './portalClip';
+import {
+  REVIEW_COPY_MAX_BYTES,
+  REVIEW_MAX_SECONDS,
+  checkReviewFile,
+  fileReviewPrompt,
+  hasVerdict,
+  lightCopyArgs,
+  mp4Seconds,
+  runInBackground,
+  sceneRequestOf,
+} from './reviewFile';
 import { resolveClipFlowVideoEngine } from '../src/utils/smartParsers';
 
 export type GeminiProdEngine = 'FLOW' | 'FLOW_AUTO' | 'GEMINI' | 'VIDS';
@@ -175,6 +186,8 @@ export interface GeminiProdDeps {
   peekDocumentary?: (docId: string) => any | null;
   /** No production is running any more (the last job just stopped, ended or failed). */
   onProductionIdle?: () => void;
+  /** Was this request made on the Mac itself, by its own page or a local tool? (review-file answers nobody else) */
+  isLocalCaller?: (req: any) => boolean;
 }
 
 /** Stage number of the review questions (text answers come back through /api/gemini-web/remote-stage-result). */
@@ -527,11 +540,16 @@ const run = (bin: string, args: string[], timeoutMs = 30000) =>
   });
 
 /** A few frames of a clip for its review: the first and last of each shot (around a cut), saved as JPEG files. */
-async function reviewFrames(ffmpeg: string, video: string, outDir: string): Promise<Array<{ t: number; file: string }>> {
+async function reviewFrames(
+  ffmpeg: string,
+  video: string,
+  outDir: string,
+  exec: (bin: string, args: string[], timeoutMs?: number) => Promise<{ code: number; stderr: string }> = run
+): Promise<Array<{ t: number; file: string }>> {
   try {
     fs.rmSync(outDir, { recursive: true, force: true });
     fs.mkdirSync(outDir, { recursive: true });
-    const probe = await run(ffmpeg, ['-hide_banner', '-nostdin', '-i', video, '-vf', "select='gt(scene,0.30)',showinfo", '-an', '-f', 'null', '-'], 60000);
+    const probe = await exec(ffmpeg, ['-hide_banner', '-nostdin', '-i', video, '-vf', "select='gt(scene,0.30)',showinfo", '-an', '-f', 'null', '-'], 60000);
     const dm = probe.stderr.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
     const dur = dm ? Number(dm[1]) * 3600 + Number(dm[2]) * 60 + Number(dm[3]) : 10;
     const cuts = Array.from(probe.stderr.matchAll(/pts_time:(\d+(?:\.\d+)?)/g))
@@ -542,7 +560,7 @@ async function reviewFrames(ffmpeg: string, video: string, outDir: string): Prom
     const out: Array<{ t: number; file: string }> = [];
     for (const t of times) {
       const file = path.join(outDir, `fotograma_${t.toFixed(1).replace('.', '_')}s.jpg`);
-      const r = await run(ffmpeg, ['-hide_banner', '-nostdin', '-y', '-ss', t.toFixed(2), '-i', video, '-frames:v', '1', '-q:v', '3', file]);
+      const r = await exec(ffmpeg, ['-hide_banner', '-nostdin', '-y', '-ss', t.toFixed(2), '-i', video, '-frames:v', '1', '-q:v', '3', file]);
       if (r.code === 0 && fs.existsSync(file) && fs.statSync(file).size > 2000) out.push({ t, file });
     }
     return out;
@@ -628,7 +646,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     restarted?: boolean;
   };
   type OrderKind = 'IMAGE' | 'VIDEO' | 'REVIEW' | 'VIDS';
-  const pendingOrders = new Map<string, { resolve: (o: OrderOutcome) => void; timer: NodeJS.Timeout; kind: string }>();
+  const pendingOrders = new Map<string, { resolve: (o: OrderOutcome) => void; timer: NodeJS.Timeout; kind: string; fileReview?: boolean }>();
 
   const sendOrder = (
     kind: OrderKind,
@@ -646,7 +664,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         deps.dropGeminiOrder(commandId);
         resolve({ ok: false, error: `${kind === 'VIDS' ? 'Vids' : 'Gemini'} no terminó en ${Math.round(timeoutMs / 60000)} minutos.` });
       }, timeoutMs);
-      pendingOrders.set(commandId, { resolve, timer, kind });
+      pendingOrders.set(commandId, { resolve, timer, kind, ...(extra.fileReview ? { fileReview: true } : {}) });
       deps.enqueueGeminiOrder({
         commandId,
         remoteCommandId: commandId,
@@ -717,6 +735,32 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       deps.dropGeminiOrder(commandId);
     } catch {}
     return true;
+  };
+
+  // ---------------------------------------------------------------- a finished MP4, reviewed on request (12/23/2026)
+  // One at a time and never beside a production: a production (or a Tráiler 3) that starts goes first, and the file's
+  // review is let go. It gives a verdict and nothing else: no job, no clip and no file of the documentary is touched.
+  interface FileReview {
+    id: string;
+    docId: string;
+    clipNumber: number;
+    fileName: string;
+    step: 'copia' | 'gemini' | 'terminada';
+    startedAt: number;
+    /** why it was let go ('' = it goes on) */
+    cancelled: string;
+  }
+  const fileReviewDir = path.join(dir, 'revision-archivo');
+  // the copy of a review that the server's restart cut short
+  try {
+    fs.rmSync(fileReviewDir, { recursive: true, force: true });
+  } catch {}
+  let fileReview: FileReview | null = null;
+  let lastFileReview: Record<string, any> | null = null;
+  const letFileReviewGo = (why: string) => {
+    if (!fileReview || fileReview.cancelled) return;
+    fileReview.cancelled = why;
+    for (const [id, w] of Array.from(pendingOrders.entries())) if (w.fileReview) settle(id, { ok: false, error: why });
   };
 
   // ---------------------------------------------------------------- saving files (same routes as Flow's clips)
@@ -2702,6 +2746,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     // what the checks of the pictures cost, counted per run (12/18/2026)
     job.imageCheckStats = { checked: 0, rejected: 0, remade: 0, gaveUp: 0, ms: 0, waitMs: 0 };
     activeDocId = docId;
+    letFileReviewGo('Empezó una producción automática: la revisión del archivo se soltó. Vuelve a pedirla cuando termine.');
     say(
       job,
       job.engine === 'FLOW_AUTO'
@@ -3012,6 +3057,146 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     res.json(summary(job));
   });
 
+  // A finished MP4 of the documentary's folder, checked by Gemini against its scene (12/23/2026). The answer is the
+  // verdict; it comes when Gemini has answered (some minutes). GET tells how it goes and the last verdict: a caller whose
+  // connection was cut finds it there, and the review ends by itself all the same (every step has its time limit).
+  const reviewFile = async (fr: FileReview, file: string, clip: any, request: string): Promise<{ status: number; body: Record<string, any> }> => {
+    const work = path.join(fileReviewDir, fr.id);
+    const stopped = () => Boolean(fr.cancelled);
+    const failed = (status: number, error: string, more: Record<string, any> = {}) => ({ status, body: { ok: false, error, ...more } });
+    const letGo = () => failed(409, fr.cancelled, { cancelled: true });
+    const low = (bin: string, args: string[], timeoutMs = 30000) => runInBackground(bin, args, timeoutMs * 5, stopped);
+    try {
+      const ffmpeg = deps.ffmpegPath();
+      const seconds = await mp4Seconds(ffmpeg, file);
+      if (stopped()) return letGo();
+      if (!seconds) return failed(422, 'No se pudo leer el video: ¿está entero?');
+      if (seconds > REVIEW_MAX_SECONDS) return failed(413, `El video dura ${Math.round(seconds)} s: aquí se revisan escenas de hasta ${REVIEW_MAX_SECONDS} s.`);
+      fs.mkdirSync(work, { recursive: true });
+      const copy = path.join(work, `escena_${pad(fr.clipNumber)}_revision.mp4`);
+      const made = await runInBackground(ffmpeg, lightCopyArgs(file, copy, seconds), Math.min(30, Math.max(10, Math.ceil(seconds))) * 60 * 1000, stopped);
+      if (stopped()) return letGo();
+      const size = made.code === 0 && fs.existsSync(copy) ? fs.statSync(copy).size : 0;
+      if (size < 5000) return failed(500, made.code === 124 ? 'La copia ligera tardó demasiado: la Mac está muy cargada.' : 'No se pudo hacer la copia ligera del video.');
+      if (size > REVIEW_COPY_MAX_BYTES) return failed(500, 'La copia ligera pasó de 40 MB: no se mandó.');
+      const frames = await reviewFrames(ffmpeg, copy, path.join(work, 'fotogramas'), low);
+      if (stopped()) return letGo();
+      const prompt = fileReviewPrompt({ request, portal: isPortalClip(clip), seconds, frameTimes: frames.map((f) => f.t) });
+      fr.step = 'gemini';
+      let out: OrderOutcome = { ok: false, error: 'Gemini no contestó.' };
+      for (let tries = 0; tries < 3; tries++) {
+        const release = await takeReviewTurn();
+        try {
+          if (stopped()) return letGo();
+          out = await sendOrder('REVIEW', fr.docId, prompt, [copy, ...frames.map((f) => f.file)], REVIEW_TIMEOUT_MS, { fileReview: true });
+        } finally {
+          release();
+        }
+        // only a restart of the extension is asked again; a limit or a failure is told at once
+        if (out.ok || stopped() || !out.restarted) break;
+        for (let i = 0; i < 30 && !stopped(); i++) await new Promise((r) => setTimeout(r, 500));
+        // (a production that started meanwhile: never back in the queue behind its reviews)
+        if (stopped()) return letGo();
+      }
+      if (stopped()) return letGo();
+      if (!out.ok || !out.text) return failed(isLimit(out) ? 429 : 502, String(out.error || 'Gemini no contestó.').slice(0, 300), isLimit(out) ? { limit: true } : {});
+      if (!hasVerdict(out.text)) return failed(502, 'Gemini contestó sin la línea del veredicto: lee su texto o vuelve a pedirla.', { text: out.text.slice(0, 6000) });
+      const review = parseReview(out.text);
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          verdict: review.verdict,
+          icon: review.verdict === 'ok' ? '✅' : review.verdict === 'warn' ? '⚠️' : '❌',
+          summary: review.summary,
+          cause: review.cause,
+          objects: review.objects,
+          people: review.people,
+          text: out.text.slice(0, 12000),
+          seconds: Math.round(seconds * 100) / 100,
+          copyMb: Math.round(size / 1e5) / 10,
+          frames: frames.length,
+        },
+      };
+    } catch (e: any) {
+      return stopped() ? letGo() : failed(500, `No se pudo revisar el archivo (${String(e?.message || e).slice(0, 160)}).`);
+    } finally {
+      try {
+        fs.rmSync(work, { recursive: true, force: true });
+      } catch {}
+    }
+  };
+  const localOnly = (req: any, res: any): boolean => {
+    if (deps.isLocalCaller?.(req) === true) return true;
+    res.status(403).json({ ok: false, error: 'Esto solo se pide desde la propia Mac.' });
+    return false;
+  };
+  app.post('/api/gemini-prod/review-file', async (req: any, res: any) => {
+    if (!localOnly(req, res)) return;
+    const docId = String(req.body?.docId || '').trim();
+    const n = Number(req.body?.clipNumber);
+    if (!docId || !Number.isInteger(n) || n <= 0) return res.status(400).json({ ok: false, error: 'Faltan docId o clipNumber.' });
+    if (activeDocId || povActiveTid) {
+      return res.status(409).json({ ok: false, error: 'Hay una producción automática usando Gemini: pide la revisión cuando termine.' });
+    }
+    if (fileReview) {
+      return res.status(409).json({ ok: false, error: `Ya se está revisando otro archivo (clip ${fileReview.clipNumber}): van de uno en uno.` });
+    }
+    let doc: any = null;
+    try {
+      doc = peekDoc(docId);
+    } catch {
+      return res.status(500).json({ ok: false, error: 'No se pudo leer el documental.' });
+    }
+    if (!doc) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
+    const sameNumber = (Array.isArray(doc.clips) ? doc.clips : []).filter((c: any) => Number(c?.clipNumber) === n);
+    if (!sameNumber.length) return res.status(404).json({ ok: false, error: `Ese documental no tiene el clip ${n}.` });
+    if (sameNumber.length > 1) return res.status(409).json({ ok: false, error: `Hay ${sameNumber.length} clips con el número ${n}: no se sabe con cuál comparar el video.` });
+    const clip = sameNumber[0];
+    const request = sceneRequestOf(clip, cleanFlowPrompt);
+    if (!request) return res.status(409).json({ ok: false, error: `El clip ${n} no tiene prompt con el que comparar el video.` });
+    let root = '';
+    try {
+      root = deps.resolveDocFolder(doc);
+    } catch {}
+    const chk = checkReviewFile(root, req.body?.file);
+    if (!chk.ok) return res.status(chk.status).json({ ok: false, error: chk.why });
+
+    const fr: FileReview = {
+      id: `${Date.now()}-${crypto.randomBytes(4).toString('hex')}`,
+      docId,
+      clipNumber: n,
+      fileName: path.basename(chk.file),
+      step: 'copia',
+      startedAt: Date.now(),
+      cancelled: '',
+    };
+    fileReview = fr;
+    const clock = () => new Date().toLocaleTimeString('en-GB', { hour12: false, timeZone: 'America/New_York' });
+    console.log(`[GeminiProd] ${clock()} ${docId}: 🔍 revisión de un archivo del clip ${n} (${fr.fileName})`);
+    let out: { status: number; body: Record<string, any> };
+    try {
+      out = await reviewFile(fr, chk.file, clip, request);
+    } finally {
+      fr.step = 'terminada';
+      fileReview = null;
+    }
+    const body = { ...out.body, docId, clipNumber: n, fileName: fr.fileName, tookMs: Date.now() - fr.startedAt };
+    lastFileReview = { ...body, at: Date.now() };
+    console.log(`[GeminiProd] ${clock()} ${docId}: ${out.body.ok ? `${out.body.icon} archivo del clip ${n}: ${String(out.body.summary).slice(0, 220)}` : `⚠️ archivo del clip ${n} sin revisar: ${out.body.error}`}`);
+    res.status(out.status).json(body);
+  });
+  app.get('/api/gemini-prod/review-file', (req: any, res: any) => {
+    if (!localOnly(req, res)) return;
+    res.json({
+      ok: true,
+      running: fileReview
+        ? { docId: fileReview.docId, clipNumber: fileReview.clipNumber, fileName: fileReview.fileName, step: fileReview.step, startedAt: fileReview.startedAt }
+        : null,
+      last: lastFileReview,
+    });
+  });
+
   // The extension hands over an image or a video made by Gemini (or says why there is none)
   app.post('/api/gemini-prod/order-result', (req: any, res: any) => {
     const commandId = String(req.body?.commandId || '').trim();
@@ -3098,6 +3283,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     if (povActiveTid) return { ok: false, error: 'Gemini ya está haciendo las escenas de un Tráiler 3: espera a que termine.' };
     if (activeDocId) return { ok: false, error: 'La producción automática de un documental está usando Gemini (solo hace un video a la vez): espera a que termine o párala, y vuelve a pedir el Tráiler 3.' };
     povActiveTid = spec.tid;
+    letFileReviewGo('Empezó un Tráiler 3 «Tú estás ahí»: la revisión del archivo se soltó. Vuelve a pedirla cuando termine.');
     let state: any = {};
     try {
       state = JSON.parse(fs.readFileSync(spec.stateFile, 'utf8')) || {};
