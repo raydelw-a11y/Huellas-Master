@@ -282,6 +282,11 @@ test('what Flow already has is not asked for again; a scene in the folder only g
   await runPairScenes(q.run);
   assert.deepEqual(kinds(q.orders), ['finales', 'rehacer videos']);
   assert.match(q.orders[1], /made without the ending picture/);
+  // … unless its two pictures were looked at: the ending one is only not seen this time
+  const looked = { imageCheck: { verdict: 'ok', file: 'Inicial_30_create_an_image_in_16_9 + Final_30_create_an_image_in_16_9' } };
+  const r = paper([clipOf(30, HALF)], { inFlow: ['Inicial_30_create_an_image_in_16_9', 'Clip_30_generate_a_video_in_16_9'], states: { 30: looked } });
+  await runPairScenes(r.run);
+  assert.deepEqual([r.orders, r.states.get(30)!.video], [[], 'done']);
 });
 
 test('a rejected ending picture is made again from the same start; a rejected start takes the ending one with it', async () => {

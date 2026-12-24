@@ -3223,7 +3223,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         // a scene with two pictures is made by its own step, which looks for what is already in Flow: it has to know that
         // another one was asked for, also when no clip was ever saved
         const asked = isFramePairClip(docClips.find((c: any) => Number(c?.clipNumber) === n))
-          ? { redoAsked: true, ...(req.body?.redoImage || had?.redoPictures ? { redoPictures: true } : had?.copiedGround ? { copiedGround: true } : {}) }
+          ? { redoAsked: true, ...(req.body?.redoImage || (had?.redoPictures && had.video !== 'done') ? { redoPictures: true } : had?.copiedGround ? { copiedGround: true } : {}) }
           : undefined;
         const files = clipsDir ? listDir(clipsDir) : [];
         const current = clipVideoOf(files, n);

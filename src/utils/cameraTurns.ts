@@ -78,8 +78,8 @@ export function cameraTurnOfText(videoPrompt: string | undefined | null): Camera
       const phrase = text.slice(m.index + (re === SHOT_RE ? 0 : m[0].length), m.index + m[0].length + 260).split(/[.;]|\bwhile\b/i)[0];
       const near = phrase.slice(0, re === SHOT_RE ? m[0].length + 60 : 90);
       if (re === MOVES_RE && !/\b(?:a?round|circle|semi-?circ\w+|arc|orbit)\b/i.test(near)) continue;
-      // the degrees are the camera's; a turn in words after «as» may be somebody else's («… as the key makes a half turn»)
-      const kind = measureOf(DEGREES_RE.test(near) ? near : near.split(/\bas\b/i)[0]);
+      // what comes after «as», up to the next comma, is somebody else's («… as the key makes a half turn»)
+      const kind = measureOf(near.replace(/\bas\b[^,]*/gi, ''));
       if (kind) return kind;
       if (re === ORBITS_RE && /\bin front\b.*\bto (?:exactly )?behind\b/i.test(phrase)) return 'HALF';
       if (re === ORBITS_RE && /\bin front\b.*\bto the (?:left|right) side\b/i.test(phrase)) return 'QUARTER';

@@ -1418,6 +1418,7 @@ export class FlowCdpDriver {
     const approvedNow = () => {
       idleSince = 0;
       chatLooked = false;
+      looksWhileBusy = 0;
       if (++approvals <= cleanExpected.length) startMs = Date.now();
     };
 
@@ -1468,8 +1469,9 @@ export class FlowCdpDriver {
         if (this.creditsQuestionOpen) {
           return { ok: false, found: new Set(), missing: cleanExpected, blocked: true, blockedReason: CREDITS_QUESTION_OPEN };
         }
-        // while the agent is still at work the question may be yet to come (not for ever: that button may be stuck)
-        chatLooked = !approved && (agent.ok || ++looksWhileBusy > 3);
+        // while something is missing, or the agent is still at work, the question may be yet to come (not for ever: that
+        // button may be stuck)
+        chatLooked = !missing.length && !approved && (agent.ok || ++looksWhileBusy > 3);
         if (approved) {
           approvedNow();
           await this.sleep(4000);

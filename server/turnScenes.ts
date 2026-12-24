@@ -1124,8 +1124,8 @@ async function runGroup(x: PairRun, group: any[]): Promise<'stop' | void> {
       for (const s of toMake) s.inFlow = s.videos.some((v) => found.has(v.name));
       // what is in Flow is not good any more: its review said ❌, or the user asked for another one by hand
       const byHand = (s: Scene) => Boolean(s.st.redoAsked);
-      // … or it was made when the scene had no ending picture yet
-      const oneFrame = (s: Scene) => s.inFlow && !found.has(s.last);
+      // … or it was made when the scene had no ending picture yet (if the two were looked at, it was only not seen now)
+      const oneFrame = (s: Scene) => s.inFlow && !found.has(s.last) && s.st.imageCheck?.file !== pairFile(s);
       const again = (s: Scene) => (Boolean(s.st.replaceVideo) && s.st.review?.verdict === 'bad') || byHand(s) || oneFrame(s);
       const redo = new Map(
         toMake

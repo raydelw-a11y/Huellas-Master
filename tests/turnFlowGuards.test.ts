@@ -214,6 +214,19 @@ test('an old version still there is not believed before looking at the chat, nor
     });
     assert.deepEqual([w.ok, slow.clicks], [true, ['Approve']], `${pace} ms`);
   }
+  // two are made again, and only one is seen at work: the look at the chat meanwhile is not the one that counts for the other
+  let done = false;
+  const pair = page([{ text: 'Cancel', gone: true }, { text: 'Approve', gone: true }], { folded: true, onClick: closes });
+  pair.driver.approveOnce = true;
+  const began = Date.now();
+  const both = await waits(pair, ['Clip_5_x', 'Clip_7_x'], () => {
+    if (!done && Date.now() - began > 60_000) {
+      done = true; // the first one is there now, and the question of the second one has just come
+      pair.card.forEach((b) => (b.gone = false));
+    }
+    return { found: done ? ['Clip_5_x', 'Clip_7_x'] : ['Clip_7_x'], making: done ? 0 : 1 };
+  });
+  assert.deepEqual([both.ok, pair.clicks], [true, ['Approve']]);
   // one that comes right after a look, with the chat still unfolded, and Flow takes its time to begin: it is not given up
   const soon = page([{ text: 'Cancel', gone: true }, { text: 'Approve', gone: true }], { folded: true, onClick: closes });
   soon.driver.approveOnce = true;
@@ -358,10 +371,11 @@ test('«Rehacer» is remembered for a scene with two pictures, with a clip in th
   clips[43] = { n: 43, image: 'done', video: 'done', imageAttempts: 1, videoAttempts: 1, updatedAt: 1, review: ok };
   clips[44] = { ...clips[43], n: 44 };
   clips[45] = { n: 45, image: 'done', video: 'pending', imageAttempts: 1, videoAttempts: 0, updatedAt: 1, redoPictures: true };
+  clips[46] = { ...clips[45], n: 46, video: 'done' };
   fs.mkdirSync(path.join(base, 'datos', 'gemini-production'), { recursive: true });
   fs.writeFileSync(path.join(base, 'datos', 'gemini-production', 'doc-papel.json'), JSON.stringify({ docId: 'doc-papel', engine: 'GEMINI', clips }));
   const { endImagePrompt: _, ...noEnd } = { ...pair(44), videoPrompt: TURN };
-  const doc = { id: 'doc-papel', createdAt: '2026-12-24T16:00:00.000Z', promptConfig: { CINEMA_DIRECTION_V2: 'SI' }, clips: [pair(40), pair(41), { ...pair(43), videoPrompt: TURN }, noEnd, pair(45), ...had.map(([n]) => pair(n)), { clipNumber: 42, imagePrompt: 'A wide quiet harbour at sunrise, empty piers', videoPrompt: 'a slow dolly' }] };
+  const doc = { id: 'doc-papel', createdAt: '2026-12-24T16:00:00.000Z', promptConfig: { CINEMA_DIRECTION_V2: 'SI' }, clips: [pair(40), pair(41), { ...pair(43), videoPrompt: TURN }, noEnd, pair(45), pair(46), ...had.map(([n]) => pair(n)), { clipNumber: 42, imagePrompt: 'A wide quiet harbour at sunrise, empty piers', videoPrompt: 'a slow dolly' }] };
   const routes = new Map<string, any>();
   const add = (m: string) => (url: string, fn: any) => void routes.set(`${m} ${url}`, fn);
   const api = registerGeminiProductionRoutes(
@@ -400,6 +414,7 @@ test('«Rehacer» is remembered for a scene with two pictures, with a clip in th
   const onlyVideo = await redo(50, false);
   assert.deepEqual([onlyVideo.redoAsked, onlyVideo.redoPictures], [true, true]); // asked for a moment ago, and not made yet
   assert.equal((await redo(45, false)).redoPictures, true); // its pictures were left half made again
+  assert.equal((await redo(46, false)).redoPictures, undefined); // they were made, by a step that does not clear the mark
   // a turn this engine does not make, or that lacks its ending picture: it is said, and nothing is moved nor forgotten
   for (const n of [43, 44]) {
     const before = stateOf(n);
