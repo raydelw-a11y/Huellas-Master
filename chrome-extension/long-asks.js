@@ -64,6 +64,10 @@ const huellasLongWorld = {
       sending,
     }),
   unmark: (rec) => activeExternalAskMap.delete(`long:${rec.id}`),
+  // somebody uses it for something else: it is not closed when the work is over (work-tabs.js)
+  letGo: (tabId) => {
+    if (huellasWorkTabs.delete(tabId)) huellasWorkTabsSave();
+  },
   // Drawn while hidden, never shown (allowFront: false)
   awake: (tabId, reason, maxWaitMs) =>
     huellasLongCapped(
@@ -159,9 +163,18 @@ const huellasLongPlace = (tab) => {
 };
 
 // The letters and numbers a text begins with: Gemini shows a question with its own spaces, breaks and marks
-const huellasLongHead = (text) => String(text || '').replace(/[^\p{L}\p{N}]+/gu, '').slice(0, 80);
-// The first question of the chat on that page is this one (with nothing to compare, it is taken for it)
-const huellasLongOurs = (rec, look) => !rec.head || !look.first || look.first.includes(rec.head);
+const huellasLongHead = (text) => String(text || '').replace(/[^\p{L}\p{N}]+/gu, '').slice(0, 400);
+// The first question of the chat on that page is this one: some piece of how it begins is there (a block of code is drawn
+// with a heading of its own), or it is as this page showed it when it went out (a long one goes up as a file). With nothing
+// to compare, it is taken for it
+const huellasLongOurs = (rec, look) => {
+  const known = [rec.head, rec.shown].filter(Boolean);
+  if (!known.length || !look.first) return true;
+  return known.some((k) => (k.match(/.{1,40}/gsu) || []).some((piece, i) => (piece.length >= 40 || !i) && look.first.includes(piece)));
+};
+
+// How many times «Start research» is pressed, half a minute apart, before it is left
+const HUELLAS_LONG_STARTS = 20;
 
 // Something of these is opening its tab or typing: the extension is not reloaded meanwhile (work-tabs.js)
 const huellasLongBusy = () => huellasLongClaiming || Array.from(huellasLongAsks.values()).some((r) => r.phase === 'open' && !r.gone);
@@ -225,13 +238,15 @@ function huellasLongNext(rec, look, now) {
     return ago(s.blockedAt) > 20 * SEC ? act('stop', look.blocked) : act('wait');
   }
   s.blockedAt = 0;
-  // Gemini says it on a bar that goes away in a few seconds: once seen it counts, unless it writes after all
-  if (huellasLongLimit(rec, look) && !look.generating) {
+  // Gemini says it on a bar that goes away in a few seconds: once seen it counts, unless it writes after all, or the
+  // investigation is under way (the last one of the day leaves its notice there)
+  const going = Boolean(look.generating || look.browsing || look.panel || look.chip);
+  if (huellasLongLimit(rec, look) && !going) {
     s.limitAt = s.limitAt || now;
     s.limit = look.limit;
     s.limitText = look.limitText;
     // (the plan of an investigation is a text too, and the notice comes after it)
-  } else if (look.generating || look.browsing || look.panel || (rec.phase === 'answer' && look.textLen)) s.limitAt = 0;
+  } else if (going || (rec.phase === 'answer' && look.textLen)) s.limitAt = 0;
   if (s.limitAt) return ago(s.limitAt) > 6 * SEC ? act('limit', s.limitText || 'Gemini dice que hay demasiadas solicitudes') : act('wait');
   if (!look.turns) {
     // Gemini draws the chat a little after the page
@@ -257,6 +272,11 @@ function huellasLongNext(rec, look, now) {
 
   // A page that does not move at all: a hidden tab that is not drawn. Woken first; loaded again later (what Gemini writes is
   // kept on its side). An investigation goes on at Google with a still page: it is waited for until its time is over
+  const start = () => {
+    s.pressedAt = now;
+    s.starts = (s.starts || 0) + 1;
+    return s.starts > HUELLAS_LONG_STARTS ? act('fail', 'El plan está listo, pero «Start research» no responde') : act('start');
+  };
   const stuck = (reloadAfter, maxReloads) => {
     const quiet = now - Math.max(s.pageAt, s.wordsAt, s.reloadedAt || 0);
     if (quiet > reloadAfter && (s.reloads || 0) < maxReloads) return reload();
@@ -270,28 +290,23 @@ function huellasLongNext(rec, look, now) {
     if (look.textLen && !working) {
       // the last line it was asked for says that it is whole
       if (rec.end && String(look.tail).includes(rec.end)) return still >= 5 * SEC ? act('finish') : act('wait');
-      // A page loaded again shows what was kept until then, and maybe no «Stop» though Gemini is still writing: it is loaded
+      // Without it, it may be cut: the network went away in the middle, and the page stays as it was, with no «Stop». It is
+      // loaded again. What it shows then is what was kept until that moment, and Gemini may still be writing: it is loaded
       // once more, and the same text twice is all there is
-      if (s.reloads || rec.resumed) {
-        if (still < 90 * SEC) return act('wait');
-        if (s.readLen !== look.textLen && (s.reloads || 0) < 6) {
-          s.readLen = look.textLen;
-          return reload();
-        }
-        return act('finish');
+      if (still < (s.reloads || rec.resumed ? 90 : 30) * SEC) return act('wait');
+      if (s.readLen !== look.textLen && (s.reloads || 0) < 6) {
+        s.readLen = look.textLen;
+        return reload();
       }
-      return still >= (look.footer ? 15 : 30) * SEC ? act('finish') : act('wait');
+      return act('finish');
     }
     return stuck(12 * MIN, 2);
   }
 
   if (rec.phase === 'plan') {
     if (look.startButton) {
-      s.planAt = s.planAt || now;
-      if (ago(s.planAt) > 10 * MIN) return act('fail', 'El plan está listo, pero «Start research» no responde');
       if (s.pressedAt && ago(s.pressedAt) < 30 * SEC) return act('wait');
-      s.pressedAt = now;
-      return act('start');
+      return start();
     }
     // (the button that opens the report is there from the start of the investigation: it had begun before this looked)
     if (look.browsing || look.panel || (look.chip && ago(rec.sentAt) > 20 * SEC)) return act('researching');
@@ -306,10 +321,7 @@ function huellasLongNext(rec, look, now) {
   }
 
   // researching
-  if (look.startButton && ago(rec.researchAt) > 8 * SEC && ago(s.pressedAt) > 30 * SEC) {
-    s.pressedAt = now;
-    return act('start');
-  }
+  if (look.startButton && ago(rec.researchAt) > 8 * SEC && ago(s.pressedAt) > 30 * SEC) return start();
   if (!look.panel && look.chip && ago(s.chipAt) > 20 * SEC) {
     s.chipAt = now;
     return act('open-report');
@@ -363,6 +375,7 @@ async function huellasLongSent(rec, look) {
     rec.deadlineAt = rec.sentAt + rec.ms;
   }
   if (huellasLongChatId(look.url)) rec.chatUrl = look.url.split(/[?#]/)[0];
+  rec.shown = look.first || rec.shown || '';
   if (rec.researchAt) rec.phase = 'research';
   else rec.phase = rec.kind === 'research' ? 'plan' : 'answer';
   W.mark(rec, false);
@@ -371,9 +384,10 @@ async function huellasLongSent(rec, look) {
 }
 
 // Its chat, in another tab: the one it had is somebody else's now, or does not show it
-async function huellasLongReopen(rec) {
-  huellasLongWorld.log('reopen', { id: rec.id, phase: rec.phase });
+async function huellasLongReopen(rec, theirs = false) {
+  huellasLongWorld.log('reopen', { id: rec.id, phase: rec.phase, theirs });
   await huellasLongWorld.release(rec.tabId);
+  if (theirs) huellasLongWorld.letGo(rec.tabId);
   huellasLongWorld.unmark(rec); // that tab is not ours any more
   rec.tabId = 0;
   rec.phase = 'open';
@@ -388,6 +402,7 @@ async function huellasLongOpen(rec) {
   const research = rec.kind === 'research';
   let tab = rec.tabId ? await W.tab(rec.tabId) : null;
   if (tab && huellasLongPlace(tab) === 'elsewhere') {
+    await W.release(rec.tabId);
     W.unmark(rec);
     tab = null;
   }
@@ -426,8 +441,8 @@ async function huellasLongOpen(rec) {
     look = (await W.step(rec.tabId, { step: 'look' }, 10000)) || look;
   }
   if (rec.gone) return undefined;
-  // (another chat, or a chat with somebody else's question)
-  if (huellasLongElsewhere(rec, look) || (look.turns && !huellasLongOurs(rec, look))) return huellasLongReopen(rec);
+  // (another chat, or a chat with somebody else's question; at its own address there is nothing to compare)
+  if (huellasLongElsewhere(rec, look) || (look.turns && !rec.chatUrl && !huellasLongOurs(rec, look))) return huellasLongReopen(rec, true);
   if (look.turns) return huellasLongSent(rec, look);
   if (rec.chatUrl || rec.sentAt) return huellasLongSettle(rec, { lost: true, noChat: true, error: 'El pedido no está en su chat de Gemini' });
 
@@ -537,9 +552,11 @@ async function huellasLongWatch(rec) {
   if (rec.phase !== 'research') await W.keepAwake(rec.tabId);
   const look = await W.step(rec.tabId, { step: 'look', research: rec.kind === 'research' });
   const chat = look ? huellasLongChatId(look.url) : '';
+  // (sent a moment ago and with no address yet: what it shows is the question, as Gemini draws it)
+  if (look && look.first && !rec.shown && !rec.chatUrl) rec.shown = look.first;
   if (chat && chat !== huellasLongChatId(rec.chatUrl) && !(rec.chatUrl && rec.phase === 'plan' && !look.turns)) {
     // (while it plans, Gemini itself may move the investigation to another chat: the question in it is still this one)
-    if (rec.chatUrl && (rec.phase !== 'plan' || !huellasLongOurs(rec, look))) return huellasLongReopen(rec);
+    if (rec.chatUrl && (rec.phase !== 'plan' || !huellasLongOurs(rec, look))) return huellasLongReopen(rec, true);
     if (!huellasLongOurs(rec, look)) return huellasLongSettle(rec, { lost: true, error: 'Su pestaña pasó a otra conversación antes de tener dirección' });
     rec.chatUrl = look.url.split(/[?#]/)[0];
     rec.said = '';
@@ -606,7 +623,8 @@ async function huellasLongWatch(rec) {
       return huellasLongSettle(rec, { lost: true, error: next.why });
     case 'fail': {
       const out = look && look.textLen > 200 ? await huellasLongRead(rec, look, true) : {};
-      return huellasLongSettle(rec, { ...out, error: next.why, researching: rec.phase === 'research' });
+      // (an investigation that never started is asked again)
+      return huellasLongSettle(rec, { ...out, error: next.why, researching: rec.phase === 'research' && !(next.seen.starts > HUELLAS_LONG_STARTS) });
     }
     default:
       if (rec.phase === 'research') {

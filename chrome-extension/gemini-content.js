@@ -6919,7 +6919,6 @@
       textLen: written.length,
       tail: written.slice(-120),
       // (a block of code has a «Copy» button of its own long before the answer ends)
-      footer: Boolean(answerEl && answerEl.querySelector('message-actions, .message-actions')),
       notice,
       limit: tooMany ? 'requests' : limitText ? 'quota' : '',
       limitText: limitText.slice(0, 200),

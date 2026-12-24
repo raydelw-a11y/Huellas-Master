@@ -442,7 +442,7 @@ async function huellasOpenWorkTab(url, opts = {}) {
       // (the untouched chrome.windows.update: the front lock of an order must not keep the user's window behind)
       await huellasOrigWindowsUpdate(before.id, { focused: true }).catch(() => {});
     }
-    setTimeout(() => void huellasRaiseWorkWindow('opened'), 1500);
+    if (opts.raise !== false) setTimeout(() => void huellasRaiseWorkWindow('opened'), 1500);
     huellasDebugLog('bg:work-window-opened', {
       windowId: win.id,
       place,

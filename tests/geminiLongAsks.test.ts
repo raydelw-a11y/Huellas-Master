@@ -401,6 +401,10 @@ test('a text with a key or a password is refused, and the value is never repeate
     assert.deepEqual(fs.readdirSync(q.st.dir), ['ajustes.json'], 'nor is it written down');
   }
 
+  // the types taken away above it do not move the line it is said to be on
+  const typed = Array.from({ length: 40 }, (_, i) => `const nombre${i}: string = 'uno';`).join('\n');
+  assert.equal(findSecret(`${typed}\nconst password = "${r(10)}";`)?.line, 41);
+
   // what this server knows by a secret's name, whatever it looks like
   const env = { STUDIO_ACCESS: 'x', HUELLAS_PASSWORD: 'lunaverde', PATH: '/usr/local/bin' };
   const q = queue({ env });
@@ -555,6 +559,14 @@ interface Over {
   neonGone: boolean;
   /** «Start research» does nothing */
   deafStart: boolean;
+  /** how Gemini shows the question in its chat */
+  drawn: (prompt: string) => string;
+  /** the question is long: it goes up as a file */
+  asFile: boolean;
+  /** the chat gets its address this long after the question goes out */
+  addressAfter: number;
+  /** the network goes away this long after the question goes out: the page stays as it was, with no «Stop» */
+  netOffAfter: number;
 }
 function world(over: Partial<Over> = {}) {
   const w = {
@@ -581,6 +593,8 @@ function world(over: Partial<Over> = {}) {
     starts: 0,
     timers: [] as Array<{ at: number; go: () => void }>,
     marks: new Map<string, any>(),
+    letGo: [] as number[],
+    released: [] as number[],
   };
   const openMac = () => createLongAsks({ dir: w.dir, now: () => w.at, log: () => {} });
   let mac = openMac();
@@ -597,22 +611,22 @@ function world(over: Partial<Over> = {}) {
   const show = (t: Tab) => {
     const c = w.at >= t.drawnAt ? t.chat : null;
     const kept = Boolean(over.asKept && t.loadedAt);
-    const since = c ? (kept ? t.loadedAt : w.at) - c.sentAt : 0;
+    const off = Boolean(c && over.netOffAfter && !t.loadedAt && w.at - c.sentAt > over.netOffAfter);
+    const since = c ? (kept ? t.loadedAt : off ? c.sentAt + over.netOffAfter! : w.at) - c.sentAt : 0;
     const notice = c ? w.notice(c) : '';
     const limit = w.limit();
     const look: any = {
       ok: true,
-      url: t.url,
+      url: t.chat && w.at - t.chat.sentAt < (over.addressAfter || 0) ? 'https://gemini.google.com/app' : t.url,
       composer: true,
       blocked: '',
       label: t.model,
       generating: false,
       turns: c ? 1 : 0,
-      first: c ? bare(`Tu pedido: ${c.prompt}`).slice(0, 400) : '',
+      first: c ? bare(over.drawn ? over.drawn(c.prompt) : `Tu pedido: ${c.prompt}`).slice(0, 400) : '',
       answers: 0,
       textLen: 0,
       tail: '',
-      footer: false,
       notice,
       limit: '',
       limitText: limit ? 'Demasiadas solicitudes (1155)' : '',
@@ -633,10 +647,9 @@ function world(over: Partial<Over> = {}) {
     if (!c || notice) return { ...look, limit: bar() };
     if (!c.research) {
       const part = Math.min(1, Math.max(0, (since - w.think) / w.write));
-      look.generating = part < 1 && !kept;
+      look.generating = part < 1 && !kept && !off;
       look.textLen = Math.floor(whole(c).length * part);
       look.tail = whole(c).slice(0, look.textLen).slice(-120);
-      look.footer = part >= 1;
       look.limit = bar();
       return look;
     }
@@ -662,7 +675,7 @@ function world(over: Partial<Over> = {}) {
     }
     if (msg.step === 'put' || msg.step === 'box') {
       if (msg.step === 'put') t.box = msg.prompt;
-      return { ok: true, box: true, same: t.box === msg.prompt, ready: Boolean(t.box) };
+      return { ok: true, box: true, same: t.box === msg.prompt && !over.asFile, chip: Boolean(over.asFile), ready: Boolean(t.box) };
     }
     if (msg.step === 'send') {
       if (show(t).turns) return { ok: true, sent: true };
@@ -735,9 +748,10 @@ function world(over: Partial<Over> = {}) {
         w.mostTyping = Math.max(w.mostTyping, w.typing);
       },
       unmark: (rec: any) => w.marks.delete(rec.id),
+      letGo: (id: number) => void w.letGo.push(id),
       awake: live(() => ({})),
       keepAwake: live(() => {}),
-      release: live(() => {}),
+      release: live((id: number) => void w.released.push(id)),
       reload: live((id: number) => {
         w.reloads++;
         const t = w.tabs.get(id);
@@ -968,8 +982,15 @@ test('somebody goes elsewhere with its tab: nothing is done to what is there', a
   await x.until(() => /escribe/.test(x.mac.get(id)!.step));
   const theirs = [...x.w.tabs.values()][0];
   Object.assign(theirs, { url: 'https://www.youtube.com/watch?v=1', chat: null, frozen: true });
+  const held = () => [...x.w.marks.values()].some((m) => m.tabId === theirs.id);
+  const put = x.w.tabs.set.bind(x.w.tabs);
+  let free = false;
+  x.w.tabs.set = (tabId, tab) => {
+    free = !held(); // (already before its chat is opened in another)
+    return put(tabId, tab);
+  };
   await x.until(() => x.w.tabs.size === 2, MIN);
-  assert.ok(![...x.w.marks.values()].some((m) => m.tabId === theirs.id), 'it is free for whoever has it');
+  assert.ok(free && !held(), 'it is free for whoever has it');
   await x.until(() => x.status(id) === 'done');
   assert.deepEqual([x.w.reloads, x.w.presses, x.w.tabs.has(theirs.id)], [0, 1, true]);
 
@@ -992,6 +1013,7 @@ test('somebody goes elsewhere with its tab: nothing is done to what is there', a
   await z.until(() => z.status(research) === 'done', 60 * MIN);
   assert.equal(chat.startedAt, 0);
   assert.match(z.mac.get(research)!.chatUrl, /chat000001$/);
+  assert.deepEqual(z.w.letGo, [taken.id], 'nor is it closed when the work is over');
   assert.ok(z.w.tabs.has(taken.id));
   // …but Gemini itself may move an investigation to another chat: the question in it is still this one
   const v = world();
@@ -1026,6 +1048,65 @@ test('a page loaded again shows a part with no «Stop»: it is not handed over a
     assert.equal(y.mac.text(cut), `${answer.trim()}\n`);
     assert.match(y.mac.get(cut)!.note, /puede estar cortada/);
   }
+});
+
+test('the network goes away in the middle: the page is loaded again before what it shows is taken for the answer', async () => {
+  const answer = 'const a = 1;\n'.repeat(400);
+  const x = world({ write: 2 * MIN, answer, netOffAfter: 90_000 });
+  const id = x.ask('NEON');
+  await x.until(() => x.status(id) === 'done');
+  assert.equal(x.mac.text(id), `${answer.trim()}\n`);
+  assert.deepEqual([x.mac.get(id)!.note, x.w.reloads, x.w.presses], ['', 1, 1]);
+});
+
+test('its chat is known by its words, however Gemini shows them, and by its address', async () => {
+  // code is drawn with a heading of its own, and the address comes later
+  const code = '```ts\n' + Array.from({ length: 30 }, (_, i) => `const nombre${i} = ${i};`).join('\n') + '\n```\nMejora esto';
+  const heading = (text: string) => text.replace('```ts\n', 'TypeScript\n').replace('const nombre0', 'Copiar\nconst nombre0');
+  for (const drawn of [heading, (text: string) => heading(text).slice(0, 60), () => 'otra cosa que no se parece']) {
+    const x = world({ write: 4 * MIN, addressAfter: 9000, drawn });
+    const id = x.ask('NEON', code);
+    await x.until(() => x.status(id) === 'done');
+    assert.deepEqual([x.w.presses, x.w.chats.size, x.mac.get(id)!.answeredBy], [1, 1, 'Neon']);
+  }
+  // …also when this background went away right after pressing, before seeing it there
+  const v = world({ drawn: heading, draw: 10_000, addressAfter: 60_000 });
+  const pressed = v.ask('NEON', code);
+  await v.until(() => v.w.presses === 1);
+  v.reloadExtension();
+  await v.until(() => v.status(pressed) === 'done');
+  assert.deepEqual([v.w.presses, v.w.chats.size], [1, 1]);
+
+  // a long question goes up as a file: its chat does not show its words, also when this background forgot everything and
+  // the Mac hands it out again
+  const y = world({ write: 14 * MIN, asFile: true, drawn: () => 'Texto pegado (1).txt TXT' });
+  const id = y.ask('NEON', code);
+  await y.until(() => /escribe/.test(y.mac.get(id)!.step));
+  y.w.tabs.clear();
+  y.w.saved = [];
+  y.reloadExtension();
+  await y.until(() => y.status(id) === 'done');
+  assert.equal(y.w.presses, 1);
+  assert.match(y.mac.text(id), /código completo/);
+  // …and an investigation that Gemini moved to another chat meanwhile
+  const z = world({ asFile: true, drawn: () => 'Texto pegado (1).txt TXT' });
+  const moved = z.ask('DEEP_RESEARCH', code);
+  await z.until(() => /prepara el plan/.test(z.mac.get(moved)!.step) && Boolean(z.mac.get(moved)!.chatUrl));
+  const tab = [...z.w.tabs.values()][0];
+  tab.chat = { ...tab.chat!, id: 'movido00001' };
+  tab.url = 'https://gemini.google.com/app/movido00001';
+  z.w.chats.set('movido00001', tab.chat);
+  await z.until(() => z.status(moved) === 'done', 60 * MIN);
+  assert.deepEqual([z.w.presses, /movido00001$/.test(z.mac.get(moved)!.chatUrl)], [1, true]);
+  // …but not a chat of somebody else's, with its own plan waiting
+  const theirs = 'Investiga las recetas de mi abuela';
+  const u = world({ asFile: true, drawn: (text) => (text === theirs ? text : 'Texto pegado (1).txt TXT') });
+  const mine = u.ask('DEEP_RESEARCH', code);
+  await u.until(() => /prepara el plan/.test(u.mac.get(mine)!.step) && Boolean(u.mac.get(mine)!.chatUrl));
+  const other = { id: 'delusuario1', prompt: theirs, model: 'Neon', sentAt: u.w.at - 60 * MIN, research: true, startedAt: 0 };
+  Object.assign([...u.w.tabs.values()][0], { url: 'https://gemini.google.com/app/delusuario1', chat: other });
+  await u.until(() => u.status(mine) === 'done', 60 * MIN);
+  assert.deepEqual([other.startedAt, u.w.presses], [0, 1]);
 });
 
 test('several at once when the extension comes back: every tab is taken from the first moment', async () => {
@@ -1159,7 +1240,7 @@ test('what comes next, look by look', () => {
 
   // while «Stop» is there it is still writing, however long nothing changes; once it goes, a few seconds more, so that a
   // blink of the button is not the end
-  const written = { textLen: 900, tail: 'fin', footer: true };
+  const written = { textLen: 900, tail: 'fin' };
   assert.equal(next(rec('answer', { words: '900|fin|0|', wordsAt: at - 60_000, page: 10, pageAt: at - 60_000 }), look({ ...written, generating: true })).act, 'wait');
   let seen: any = { words: '900|fin|0|', wordsAt: at - 60_000, page: 10, pageAt: at - 60_000 };
   const acts: string[] = [];
@@ -1169,11 +1250,18 @@ test('what comes next, look by look', () => {
     acts.push(n.act);
   }
   assert.deepEqual(acts, ['wait', 'wait', 'wait', 'wait'], 'without its last line it is given longer');
+  assert.equal(next(rec('answer', seen), look(written), at + 29_000).act, 'wait');
+  // …and loaded again: only the same text twice is all there is
+  const again = next(rec('answer', seen), look(written), at + 31_000);
+  assert.equal(again.act, 'reload');
+  assert.equal(next(rec('answer', again.seen), look(written), at + 80_000).act, 'wait');
+  assert.equal(next(rec('answer', again.seen), look(written), at + 130_000).act, 'finish');
+  const more = next(rec('answer', again.seen), look({ ...written, textLen: 1200 }), at + 60_000);
+  assert.equal(next(rec('answer', more.seen), look({ ...written, textLen: 1200 }), at + 160_000).act, 'reload');
   const signed = { ...written, tail: 'fin\n\nFIN gl-1' };
   const short = { words: '900|fin\n\nFIN gl-1|0|', wordsAt: at - 60_000, page: 10, pageAt: at - 60_000 };
   assert.equal(next(rec('answer', { ...short, idleAt: at - 6000 }, { end: 'FIN gl-1' }), look(signed)).act, 'finish');
   assert.equal(next(rec('answer', { ...short, idleAt: at - 3000 }, { end: 'FIN gl-1' }), look(signed)).act, 'wait');
-  assert.equal(next(rec('answer', { ...short, words: '900|fin|0|', idleAt: at - 16_000 }, { end: 'FIN gl-1' }), look(written)).act, 'finish');
 
   // still for a while: woken before it is loaded again
   assert.equal(next(rec('answer', same), look({ generating: true })).act, 'wake');
@@ -1192,6 +1280,20 @@ test('what comes next, look by look', () => {
   const noMore = next(rec('plan'), look({ textLen: 300, startButton: true, limit: 'quota', limitText: 'Has alcanzado tu límite' }));
   assert.equal(noMore.act, 'wait');
   assert.equal(next(rec('plan', noMore.seen), look({ textLen: 300, startButton: true }), at + 9000).act, 'limit');
+  // …but one that is under way leaves its notice there (it was the last one of the day): that one goes on
+  const last = { textLen: 300, chip: true, limit: 'quota', limitText: 'Has alcanzado tu límite' };
+  assert.equal(next(rec('research', noMore.seen), look(last), at + 12_000).act, 'open-report');
+  assert.equal(next(rec('research', noMore.seen), look({ ...last, chip: false, browsing: true }), at + 12_000).act, 'wait');
+  // «Start research» that comes back every time it is pressed is left after a while, and it never started
+  let starts: any = {};
+  let pressed = 0;
+  for (let i = 0; i < 200; i++) {
+    const n = next(rec('research', starts), look({ textLen: 300, startButton: i % 2 === 0 }), at + i * 20_000);
+    starts = n.seen;
+    if (n.act === 'start') pressed++;
+    if (n.act === 'fail') break;
+  }
+  assert.equal(pressed, 20);
   // Google investigates with a still page: it is looked at until its time is over, and not given up
   const slow = { ...same, words: '0||0|', wordsAt: at - 50 * MIN, pageAt: at - 50 * MIN, reloadedAt: at - 40 * MIN, reloads: 4, wokenAt: at - 4 * MIN };
   assert.equal(next(rec('research', slow, { sentAt: at - 60 * MIN, researchAt: at - 55 * MIN }), look()).act, 'wake');
