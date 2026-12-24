@@ -278,7 +278,8 @@ export interface DocumentaryClip {
   archiveUpdatedAt?: number;
   // Dirección Cinematográfica V2: cámara dinámica, pares Start/End en Flow y planos portal Lab 2.0 + Blender Cycles Metal (M6)
   vfxEngine?: ClipVfxEngine;
-  portalType?: ClipPortalType;
+  /** '' = fue un portal y ya no lo es (vacío a propósito: gana a la copia que aún lo trae). Igual en endImagePrompt y vfxNote. */
+  portalType?: ClipPortalType | '';
   motionEnergy?: ClipMotionEnergy;
   /** Segunda placa Nano Banana 3 (0 cr): PlacaB_NN para Lab 2.0 Portal VFX o Final_NN para Flow Frames-to-Video. */
   endImagePrompt?: string;

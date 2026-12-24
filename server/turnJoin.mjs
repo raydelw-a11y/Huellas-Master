@@ -1,6 +1,8 @@
 // Joins the two halves of a FULL turn of the camera into one clip (12/24/2026). Called by server/turnScenes.ts.
 //
 //   node server/turnJoin.mjs '{"ffmpeg":…,"first":…,"second":…,"out":…,"durationSec":10}'
+//   node server/turnJoin.mjs '{"ffmpeg":…,"measure":"clip.mp4"}'          did the camera really go round? (writes nothing)
+//   node server/turnJoin.mjs '{"ffmpeg":…,"pictures":["a.jpg","b.jpg"]}'  is the ground of both a copy? (idem)
 //
 // Flow makes a full turn as two clips: from the front picture to the back one, and from the back one to the front again.
 // Both show the same picture where they meet, but each one starts slowly and ends at its own speed, so put one after the
@@ -32,8 +34,8 @@ function start(bin, args, stdio) {
   return p;
 }
 
-/** Small grey frames of a clip, all of them, one after another. */
-function readFrames(ffmpeg, file) {
+/** Small grey frames of a clip, all of them, one after another (of a picture, its only one). */
+export function readFrames(ffmpeg, file, least = 24) {
   return new Promise((resolve, reject) => {
     const args = ['-nostdin', '-v', 'error', '-threads', '2', '-i', file, '-an', '-vf', `scale=${W}:${H}:flags=area,format=gray`, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-'];
     const p = start(ffmpeg, args, ['ignore', 'pipe', 'pipe']);
@@ -45,7 +47,7 @@ function readFrames(ffmpeg, file) {
     p.on('close', (code) => {
       const all = Buffer.concat(parts);
       const n = Math.floor(all.length / (W * H));
-      if (code !== 0 || n < 24) return reject(new Error(`no se pudo leer una de las dos mitades (${n} fotogramas) ${bad.trim().split('\n').pop() || ''}`));
+      if (code !== 0 || n < least) return reject(new Error(`no se pudo leer una de las dos mitades (${n} fotogramas) ${bad.trim().split('\n').pop() || ''}`));
       resolve({ all, n });
     });
   });
@@ -71,7 +73,7 @@ function readFps(ffmpeg, file) {
  * half, where what is beyond the subject is, and at both sides, away from the subject, on edges only (a plain sky or a
  * plain wall says nothing).
  */
-function slides(clip) {
+export function slides(clip) {
   const y0 = Math.round(H * 0.1);
   const y1 = Math.round(H * 0.52);
   const cols = [];
@@ -119,13 +121,63 @@ function slides(clip) {
   return out;
 }
 
+/**
+ * How much the ground and the walls close to the subject are one and the same in two pictures, 0 to 1: the drawing of
+ * their edges at both sides of the subject, in the lower part, allowing for a small shift. 1 = copied stone by stone.
+ */
+export function sameGround(a, b) {
+  const edges = (p) => {
+    const o = new Float32Array(W * H);
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) o[y * W + x] = Math.hypot(p[y * W + x + 1] - p[y * W + x - 1], p[(y + 1) * W + x] - p[(y - 1) * W + x]);
+    return o;
+  };
+  const A = edges(a);
+  const B = edges(b);
+  let best = 0;
+  for (let dy = -6; dy <= 6; dy += 2) {
+    for (let dx = -10; dx <= 10; dx++) {
+      let n = 0;
+      let sa = 0;
+      let sb = 0;
+      let saa = 0;
+      let sbb = 0;
+      let sab = 0;
+      for (let y = Math.round(H * 0.42) + 6; y < Math.round(H * 0.97) - 6; y++) {
+        for (let x = 12; x < W - 12; x++) {
+          if (x > W * 0.36 && x < W * 0.64) continue;
+          const p = A[y * W + x];
+          const q = B[(y + dy) * W + x + dx];
+          n++;
+          sa += p;
+          sb += q;
+          saa += p * p;
+          sbb += q * q;
+          sab += p * q;
+        }
+      }
+      const spread = Math.sqrt(Math.max(1e-6, (saa / n - (sa / n) ** 2) * (sbb / n - (sb / n) ** 2)));
+      best = Math.max(best, (sab / n - (sa / n) * (sb / n)) / spread);
+    }
+  }
+  return best;
+}
+
+/** Which way the background slides in a clip (1 or -1), and how clearly: 0 = it does not move, 1 = always that way. */
+export function wayOf(slide) {
+  let sum = 0;
+  let all = 0;
+  for (const s of slide) {
+    sum += s;
+    all += Math.abs(s);
+  }
+  return { dir: sum < 0 ? -1 : 1, clear: all > slide.length * 0.05 ? Math.abs(sum) / all : 0 };
+}
+
 /** Degrees turned up to each frame, from 0 to 180, always growing. `end` is the last frame that counts. */
 export function turnOf(slide, end) {
   const n = slide.length;
   // the camera goes round one way: what slides the other way is noise
-  let sign = 0;
-  for (const s of slide) sign += s;
-  const dir = sign < 0 ? -1 : 1;
+  const { dir } = wayOf(slide);
   const step = slide.map((s) => Math.max(0, s * dir));
   const soft = step.map((_, i) => {
     let a = 0;
@@ -244,6 +296,18 @@ function hasSound(ffmpeg, file) {
 async function main() {
   const t0 = Date.now();
   const job = JSON.parse(process.argv[2] || '{}');
+  if (job.pictures) {
+    const [a, b] = await Promise.all(job.pictures.map((f) => readFrames(job.ffmpeg, f, 1)));
+    process.stdout.write(`${JSON.stringify({ same: Number(sameGround(a.all, b.all).toFixed(2)), tookMs: Date.now() - t0 })}\n`);
+    return;
+  }
+  if (job.measure) {
+    // how far the place behind the subject slides in the whole clip, in widths of the picture (+ = to the right)
+    const slide = slides(await readFrames(job.ffmpeg, job.measure));
+    const widths = slide.reduce((a, b) => a + b, 0) / W;
+    process.stdout.write(`${JSON.stringify({ widths: Number(widths.toFixed(2)), clear: Number(wayOf(slide).clear.toFixed(2)), tookMs: Date.now() - t0 })}\n`);
+    return;
+  }
   for (const k of ['ffmpeg', 'first', 'second', 'out']) if (!job[k]) throw new Error(`falta «${k}»`);
   const seconds = Math.min(16, Math.max(4, Number(job.durationSec) || 10));
   const [a, b, fpsA, fpsB, soundA, soundB] = await Promise.all([
@@ -255,8 +319,14 @@ async function main() {
     hasSound(job.ffmpeg, job.second),
   ]);
   const meet = meetingFrame(a, b);
-  const degA = turnOf(slides(a), meet.at).slice(0, meet.at + 1);
-  const degB = turnOf(slides(b), b.n - 1);
+  const slideA = slides(a);
+  const slideB = slides(b);
+  const degA = turnOf(slideA, meet.at).slice(0, meet.at + 1);
+  const degB = turnOf(slideB, b.n - 1);
+  // both halves should slide the background the same way; said only when it is plain to see in the two of them
+  const wayA = wayOf(slideA.slice(0, meet.at + 1));
+  const wayB = wayOf(slideB);
+  const sameWay = wayA.dir === wayB.dir || Math.min(wayA.clear, wayB.clear) < 0.5;
   // one row of frames: the first half up to the meeting frame, then the second from its next frame on
   const degrees = [...degA, ...degB.slice(1).map((d) => 180 + d)];
   const times = layOut(degrees, (fpsA + fpsB) / 2, seconds);
@@ -276,7 +346,7 @@ async function main() {
   const size = fs.statSync(job.out).size;
   if (size < 50_000) throw new Error(`el clip unido salió demasiado pequeño (${Math.round(size / 1000)} kB)`);
   process.stdout.write(
-    `${JSON.stringify({ durationSec: Number(total.toFixed(2)), fps: OUT_FPS, meetAt: Number(tMeet.toFixed(2)), meetFrame: meet.at, framesFirst: a.n, difference: Number(meet.difference.toFixed(1)), degreesPerSecond: Number((360 / Math.max(1, total - EASE)).toFixed(1)), tookMs: Date.now() - t0 })}\n`
+    `${JSON.stringify({ durationSec: Number(total.toFixed(2)), fps: OUT_FPS, meetAt: Number(tMeet.toFixed(2)), meetFrame: meet.at, framesFirst: a.n, difference: Number(meet.difference.toFixed(1)), sameWay, degreesPerSecond: Number((360 / Math.max(1, total - EASE)).toFixed(1)), tookMs: Date.now() - t0 })}\n`
   );
 }
 

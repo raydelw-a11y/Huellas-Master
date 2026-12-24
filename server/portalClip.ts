@@ -156,7 +156,8 @@ export function runDrawing<T>(program: string, what: string, job: object, out: s
       finish();
       if (why) return reject(why);
       const size = fs.existsSync(out) ? fs.statSync(out).size : 0;
-      if (code === 0 && size <= 50000) return reject(new Error(`el clip salió demasiado pequeño (${Math.round(size / 1000)} kB)`));
+      // (a program that only measures leaves no clip: it is asked for with `out` empty)
+      if (code === 0 && out && size <= 50000) return reject(new Error(`el clip salió demasiado pequeño (${Math.round(size / 1000)} kB)`));
       if (code === 0) {
         try {
           return resolve(JSON.parse(said.trim().split('\n').pop() || ''));

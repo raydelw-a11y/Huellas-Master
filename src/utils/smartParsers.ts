@@ -17,7 +17,7 @@ import {
 } from '../types';
 import { formatMMSS } from './formatTime';
 import { isTwoShotClipText } from './shotCatalogue';
-import { cameraTurnOfText } from './cameraTurns';
+import { cameraTurnOfText, isFramePairClip, sayCameraTurn, type CameraTurnKind } from './cameraTurns';
 import { officialBrandSeconds, officialBrandSecondsForTrimGuard } from './brandClips';
 
 export const BROLL_MOTION_TAG_BY_KEY: Record<BrollCameraMotion, string> = {
@@ -3223,11 +3223,32 @@ export function openingSloganPauseIsShort(sloganEndSec: number, pauseSec: number
  * tags before the colon, so the other two may come the same way, and a normal line is not read like that. Only lines
  * with one of those two tags are touched; the time written there is kept.
  */
+const TURN_TAG_RE = /\[Turn\s*:\s*(QUARTER|HALF|FULL)\s*\]/i;
 function withoutPairTagsBeforeColon(line: string): string {
   const head = line.match(/^(?:[#*\-\d.)\s]*)((?:Image|Imagen|Clip)\s*\[?0*\d+\]?)((?:\s*(?:\[(?:[^\[\]]|\[[^\]]*\])*\]|\([^)]*\)))+)\s*(?=:)/i);
   if (!head || !/\[(?:Frames|Turn)\s*:/i.test(head[2])) return line;
   const range = head[2].match(/\d+:\d{2}\s*(?:-|–|—|to)\s*\d+:\d{2}/);
   return `${head[1]}${range ? ` (${range[0]})` : ''}${line.slice(head[0].length)}`;
+}
+
+type SpecialSceneFields = Pick<DocumentaryClip, 'vfxEngine' | 'portalType' | 'motionEnergy' | 'endImagePrompt' | 'vfxNote'>;
+/**
+ * What makes a scene special (a portal, or a second picture) after reading a text again. A text that brings the lines of
+ * an ordinary scene has taken it away, and says so with an empty value, which wins over the older copies; a text that does
+ * not bring those lines leaves everything as it was. Nothing is added to a clip that never was one.
+ */
+export function specialSceneFields(fromText: Partial<DocumentaryClip>, before: Partial<DocumentaryClip>): SpecialSceneFields {
+  const isPortal = (c: Partial<DocumentaryClip>) => c.vfxEngine === 'LAB2_BLENDER' || Boolean(c.portalType);
+  const ordinary = !isPortal(fromText) && Boolean(fromText.imagePrompt) && Boolean(fromText.videoPrompt || fromText.isStaticBroll);
+  const wasPortal = ordinary && isPortal(before);
+  const motionEnergy = fromText.motionEnergy ?? before.motionEnergy;
+  return {
+    vfxEngine: wasPortal ? 'FLOW' : fromText.vfxEngine ?? before.vfxEngine,
+    portalType: wasPortal ? '' : fromText.portalType ?? before.portalType,
+    motionEnergy: wasPortal && motionEnergy === 'portal' ? 'calm' : motionEnergy,
+    endImagePrompt: fromText.endImagePrompt || (ordinary && before.endImagePrompt ? '' : before.endImagePrompt),
+    vfxNote: wasPortal ? '' : fromText.vfxNote || before.vfxNote,
+  };
 }
 
 export function parseClipsFromRawText(
@@ -3253,6 +3274,12 @@ export function parseClipsFromRawText(
   }
 
   let currentClipNum = 0;
+  // which lines this text brings for each scene
+  const brought = new Map<number, Set<'image' | 'end' | 'video' | 'portal' | 'motion'>>();
+  // the kind of camera turn its tag says, for a prompt that does not say it in words
+  const turnAsked = new Map<number, CameraTurnKind>();
+  const bring = (num: number, what: 'image' | 'end' | 'video' | 'portal' | 'motion') =>
+    brought.set(num, (brought.get(num) || new Set()).add(what));
 
   const ensureClip = (num: number): DocumentaryClip => {
     if (!clipsMap.has(num)) {
@@ -3314,6 +3341,7 @@ export function parseClipsFromRawText(
         const inlineTimeRange = extractInlineTimeRangeFromPrompt(line);
         if (inlineTimeRange) clip.timeRange = inlineTimeRange;
         const portalTagM = line.match(/\[Portal\s*:\s*(GLASS_PASS|MIRROR_PASS|EYE_PORTAL|WATER_BREACH|KEYHOLE_PASS)\s*\]/i);
+        bring(num, 'portal');
         clip.vfxEngine = 'LAB2_BLENDER';
         if (portalTagM) clip.portalType = portalTagM[1].toUpperCase() as ClipPortalType;
         clip.motionEnergy = 'portal';
@@ -3354,6 +3382,9 @@ export function parseClipsFromRawText(
         const targetSec = num === 1 ? clip1Duration : standardClipDuration;
         const numStr = num < 10 ? String(num).padStart(2, '0') : String(num);
         const normalizedBody = /^Create an image/i.test(bodyRaw) ? bodyRaw : `Create an image of ${bodyRaw}`;
+        bring(num, 'end');
+        const turn = rawLine.match(TURN_TAG_RE)?.[1];
+        if (turn) turnAsked.set(num, turn.toUpperCase() as CameraTurnKind);
         clip.endImagePrompt = sanitizeImagePromptForFlowSafety(
           `Image ${numStr}_END: ${normalizedBody}`,
           references,
@@ -3380,6 +3411,7 @@ export function parseClipsFromRawText(
         const clip = ensureClip(num);
         if (rangeRaw) clip.timeRange = rangeRaw;
         const portalTagM = line.match(/\[Portal\s*:\s*(GLASS_PASS|MIRROR_PASS|EYE_PORTAL|WATER_BREACH|KEYHOLE_PASS)\s*\]/i);
+        bring(num, 'portal');
         clip.vfxEngine = 'LAB2_BLENDER';
         if (portalTagM) clip.portalType = portalTagM[1].toUpperCase() as ClipPortalType;
         clip.motionEnergy = 'portal';
@@ -3403,6 +3435,7 @@ export function parseClipsFromRawText(
       if (/^\[escena/i.test(bodyRaw) || num <= 0) continue;
       currentClipNum = num;
       const clip = ensureClip(num);
+      bring(num, 'image');
       const inlineTimeRange = extractInlineTimeRangeFromPrompt(bodyRaw) || headerRangeRaw;
       if (inlineTimeRange) clip.timeRange = inlineTimeRange;
       const normalizedBody = /^Create an image/i.test(bodyRaw)
@@ -3442,6 +3475,7 @@ export function parseClipsFromRawText(
       if (/^\[1 movimiento/i.test(bodyRaw) || num <= 0) continue;
       currentClipNum = num;
       const clip = ensureClip(num);
+      bring(num, 'video');
       const timeRange = clipPromptMatch[2]
         ? clipPromptMatch[2].replace(/\s*(?:-|–|—|to)\s*/, ' - ').trim()
         : clip.timeRange;
@@ -3451,12 +3485,15 @@ export function parseClipsFromRawText(
         : `Generate a video in 16-9 horizontal aspect ratio across ${num === 1 ? clip1Duration : standardClipDuration} seconds showing ${bodyRaw}`;
       const targetSec = num === 1 ? clip1Duration : standardClipDuration;
       const numStr = num < 10 ? String(num).padStart(2, '0') : String(num);
+      const turnTag = (rawLine.match(TURN_TAG_RE)?.[1]?.toUpperCase() as CameraTurnKind | undefined) || turnAsked.get(num);
+      const hasEnd = Boolean(brought.get(num)?.has('end'));
       const motionTagM = bodyRaw.match(/\[Motion\s*:\s*(CALM|MYSTERY|ACTION|PORTAL)\s*\]/i);
       if (motionTagM) {
         clip.motionEnergy = motionTagM[1].toLowerCase() as ClipMotionEnergy;
+        bring(num, 'motion');
       }
       const candidateVideoPrompt = ensureAntiMutationPhysicsInPrompt(
-        `Clip ${numStr}: ${normalizedBody}`,
+        `Clip ${numStr}: ${turnTag && hasEnd ? sayCameraTurn(normalizedBody, turnTag) : normalizedBody}`,
         false,
         targetSec,
         references
@@ -3508,6 +3545,22 @@ export function parseClipsFromRawText(
 
   if (clipsMap.size === 0) return existingClips;
   for (const clip of clipsMap.values()) {
+    // written again as an ordinary scene: the second picture or the portal of before does not stay behind
+    const prev = existingByNum.get(clip.clipNumber);
+    const lines = brought.get(clip.clipNumber);
+    if (prev && lines && !lines.has('portal') && (prev.endImagePrompt || prev.portalType || prev.vfxEngine === 'LAB2_BLENDER')) {
+      const now = specialSceneFields(
+        {
+          imagePrompt: lines.has('image') ? clip.imagePrompt : '',
+          videoPrompt: lines.has('video') ? clip.videoPrompt : '',
+          isStaticBroll: clip.isStaticBroll,
+          motionEnergy: lines.has('motion') ? clip.motionEnergy : undefined,
+          endImagePrompt: lines.has('end') ? clip.endImagePrompt : undefined,
+        },
+        prev
+      );
+      for (const [k, v] of Object.entries(now)) if ((clip as any)[k] !== v) (clip as any)[k] = v;
+    }
     if (clip.imagePrompt && clip.videoPrompt) {
       clip.imagePrompt = fillImageSubjectFromVideoPrompt(clip.imagePrompt, clip.videoPrompt);
     }
@@ -5089,10 +5142,11 @@ export function syncAndAuditProductionClips(
       isStaticBroll: resolvedIsStaticBroll || undefined,
       brollCameraMotion: resolvedBrollMotion,
       ...(isLab2Vfx ? { vfxEngine: 'LAB2_BLENDER' as const } : existing?.vfxEngine ? { vfxEngine: existing.vfxEngine } : {}),
-      ...(existing?.portalType ? { portalType: existing.portalType } : {}),
+      // '' stays: it says that the scene no longer has it
+      ...(typeof existing?.portalType === 'string' ? { portalType: existing.portalType } : {}),
       ...(existing?.motionEnergy ? { motionEnergy: existing.motionEnergy } : {}),
-      ...(endImgP ? { endImagePrompt: endImgP } : {}),
-      ...(existing?.vfxNote ? { vfxNote: existing.vfxNote } : {}),
+      ...(endImgP || existing?.endImagePrompt === '' ? { endImagePrompt: endImgP || '' } : {}),
+      ...(typeof existing?.vfxNote === 'string' ? { vfxNote: existing.vfxNote } : {}),
     });
   }
 
@@ -7481,6 +7535,7 @@ export function resolveClipFlowVideoEngine(
     visualExplanation?: string;
     flowClipEngine?: FlowClipEngineType;
     isStaticBroll?: boolean;
+    endImagePrompt?: string;
   },
   projectEngineMode: FlowProjectEngineMode = 'HYBRID_PEOPLE_OMNI_REST_LOWER',
   references?: ReferenceAsset[]
@@ -7494,6 +7549,8 @@ export function resolveClipFlowVideoEngine(
     return clip.flowClipEngine;
   }
   if (clip.isStaticBroll) return 'VEO_3_1_LITE_LOWER_PRIORITY';
+  // A first and a last frame, with people too: the free model holds both (tried 12/24/2026)
+  if (isFramePairClip(clip)) return 'VEO_3_1_LITE_LOWER_PRIORITY';
   return detectClipHasHumanSubjects(clip, references) ? 'OMNI_1_1_FLASH' : 'VEO_3_1_LITE_LOWER_PRIORITY';
 }
 

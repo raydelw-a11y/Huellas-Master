@@ -4,23 +4,41 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { auditStage6Prompts, buildShotDirectionClause, buildShotDirectionContinuationClause } from '../src/utils/shotCatalogue';
-import { parseClipsFromRawText, buildRawClipsTextWithHeader, sanitizeVideoClipPromptForFlowSafety } from '../src/utils/smartParsers';
+import {
+  buildRawClipsTextWithHeader,
+  parseClipsFromRawText,
+  resolveClipFlowVideoEngine,
+  sanitizeVideoClipPromptForFlowSafety,
+  syncAndAuditProductionClips,
+} from '../src/utils/smartParsers';
 import { cleanFlowPrompt } from '../server/geminiProduction';
 import { agreeOnPeople, pairPrompt, pairVideosOf } from '../server/turnScenes';
-import { cameraTurnOf, cameraTurnOfText } from '../src/utils/cameraTurns';
+import { asksForCameraTurns, cameraTurnOf, cameraTurnOfText } from '../src/utils/cameraTurns';
 
 const base = { totalDocSec: 1200, expectedTotalClips: 120, brollSceneNumbers: [15, 30] };
 
 test('only a V2 documentary of two minutes or more is asked for the turns', () => {
-  const v2 = buildShotDirectionClause({ ...base, cinemaV2: true });
+  const v2 = buildShotDirectionClause({ ...base, cinemaV2: true, cameraTurns: true });
   assert.match(v2, /CAMERA TURNS AROUND ONE SUBJECT \(MANDATORY, EXACTLY 3 SCENES IN THIS DOCUMENTARY: ONE QUARTER TURN, ONE HALF TURN, ONE FULL TURN\)/);
   assert.match(v2, /Image NN_END \[Frames: START_END\] \[Turn: QUARTER \| HALF \| FULL\]/);
   assert.doesNotMatch(buildShotDirectionClause(base), /CAMERA TURN|\[Turn:/);
-  assert.doesNotMatch(buildShotDirectionClause({ ...base, totalDocSec: 90, cinemaV2: true }), /MANDATORY, EXACTLY 3 SCENES/);
+  assert.doesNotMatch(buildShotDirectionClause({ ...base, totalDocSec: 90, cinemaV2: true, cameraTurns: true }), /MANDATORY, EXACTLY 3 SCENES/);
+});
+
+test('the rule is only for V2 documentaries begun since it exists: an older one does not hear of it in any place', () => {
+  assert.equal(asksForCameraTurns({ createdAt: '2026-12-24T16:00:00.000Z' }, true), true);
+  assert.equal(asksForCameraTurns({ createdAt: '2026-12-23T19:21:55.725Z' }, true), false);
+  assert.equal(asksForCameraTurns({ createdAt: '2026-12-24T16:00:00.000Z' }, false), false);
+  for (const doc of [{}, { createdAt: '' }, null, undefined]) assert.equal(asksForCameraTurns(doc as any, true), false);
+  const v2 = { ...base, cinemaV2: true };
+  for (const text of [buildShotDirectionClause(v2), buildShotDirectionContinuationClause({ ...v2, nextStartClip: 51, batchEndClip: 120 })]) {
+    assert.doesNotMatch(text, /camera turn|\[Turn:|quarter of a circle/i);
+  }
+  assert.match(buildShotDirectionClause(v2), /controlled orbital shot around a witness/);
 });
 
 test('the sentences Gemini has to write are the ones the page and the production recognise', () => {
-  const v2 = buildShotDirectionClause({ ...base, cinemaV2: true });
+  const v2 = buildShotDirectionClause({ ...base, cinemaV2: true, cameraTurns: true });
   for (const kind of ['QUARTER', 'HALF', 'FULL'] as const) {
     const m = v2.match(new RegExp(`${kind} = "(the camera orbits[^"]+)"`));
     assert.ok(m, kind);
@@ -28,9 +46,24 @@ test('the sentences Gemini has to write are the ones the page and the production
   }
 });
 
+test('around whom and where: one person, the wide turns standing still, in an open place alike close by and different far away', () => {
+  const v2 = { ...base, cinemaV2: true, cameraTurns: true };
+  const first = buildShotDirectionClause(v2);
+  assert.match(first, /QUARTER: one person walking, working or standing\. HALF and FULL: ONLY one person who stays standing/);
+  const onlyQuarter = buildShotDirectionContinuationClause({ ...v2, nextStartClip: 51, batchEndClip: 120, usedCameraTurns: ['HALF', 'FULL'] });
+  assert.doesNotMatch(onlyQuarter, /HALF and FULL|ONLY one person who stays standing/);
+  for (const text of [first, onlyQuarter]) {
+    assert.match(text, /NEVER a ship, a vehicle, a building/);
+    assert.match(text, /paved or walled ground close to the subject and far away ONE landmark behind the subject[^.]*LOW SUN from one side/);
+    assert.match(text, /NEVER a furnished room, a street[^.]*NEVER a bare plain of snow/);
+    assert.match(text, /a low sun from the LEFT of the frame and the subject's long shadow falling to the RIGHT/);
+    assert.match(text, /a clearly DIFFERENT view WITHOUT the landmark of Image NN/);
+  }
+});
+
 test('the following batches ask only for the turns still missing', () => {
   const next = (usedCameraTurns: string[], batchEndClip = 100) =>
-    buildShotDirectionContinuationClause({ ...base, nextStartClip: 51, batchEndClip, cinemaV2: true, usedCameraTurns });
+    buildShotDirectionContinuationClause({ ...base, nextStartClip: 51, batchEndClip, cinemaV2: true, cameraTurns: true, usedCameraTurns });
   const pending = next(['QUARTER']);
   assert.match(pending, /STILL PENDING \(MANDATORY: ONE HALF TURN, ONE FULL TURN\)/);
   assert.match(pending, /\[Turn: HALF \| FULL\]/);
@@ -54,12 +87,16 @@ const TURNS = [
   turn('04', 'FULL', 'a full circle, 360 degrees,', '00:26 - 00:36'),
 ];
 const audit = (raw: string, more: object = {}) =>
-  auditStage6Prompts(parseClipsFromRawText(raw, [], 6, 10, []), { totalDocSec: 600, rawText: raw, cinemaV2: true, ...more });
+  auditStage6Prompts(parseClipsFromRawText(raw, [], 6, 10, []), { totalDocSec: 600, rawText: raw, cinemaV2: true, cameraTurns: true, ...more });
 const compulsory = (r: { warnings: string[] }) => r.warnings.find((w) => w.startsWith('Escenas obligatorias')) || '';
 
 test('a turn survives the page: from Gemini’s answer to the clip, and back to text', () => {
   const clips = parseClipsFromRawText(TURNS.join('\n'), [], 6, 10, []);
   assert.deepEqual(clips.map((c) => cameraTurnOf(c)), ['QUARTER', 'HALF', 'FULL']);
+  // the page shows and copies the free model for them, people or not, unless the user picked another for that clip
+  assert.deepEqual(clips.map((c) => resolveClipFlowVideoEngine(c)), Array(3).fill('VEO_3_1_LITE_LOWER_PRIORITY'));
+  assert.equal(resolveClipFlowVideoEngine({ ...clips[0], flowClipEngine: 'OMNI_1_1_FLASH' }), 'OMNI_1_1_FLASH');
+  assert.equal(resolveClipFlowVideoEngine({ videoPrompt: 'a man walks', imagePrompt: 'a man' }), 'OMNI_1_1_FLASH');
   const again = parseClipsFromRawText(buildRawClipsTextWithHeader(clips, undefined, 'HYBRID_PEOPLE_OMNI_REST_LOWER', 6, 10, []), [], 6, 10, []);
   assert.deepEqual(again.map((c) => cameraTurnOf(c)), ['QUARTER', 'HALF', 'FULL']);
 });
@@ -124,8 +161,8 @@ test('the audit counts the turns and names the compulsory scenes that are missin
   const some = audit([TURNS[0], TURNS[2]].join('\n'));
   assert.match(compulsory(some), /una escena portal, una media vuelta\./);
   assert.match(some.summaryLine, /¼✅ ½❌ 1✅/);
-  // a documentary of before V2, or a very short one: nothing is asked and nothing is said
-  for (const r of [audit(TURNS[0], { cinemaV2: false }), audit(TURNS[0], { totalDocSec: 60 })]) {
+  // a documentary of before V2, one of V2 begun before the rule, or a very short one: nothing is asked, nothing is said
+  for (const r of [audit(TURNS[0], { cinemaV2: false }), audit(TURNS[0], { cameraTurns: false }), audit(TURNS[0], { totalDocSec: 60 })]) {
     assert.equal(compulsory(r), '');
     assert.doesNotMatch(r.summaryLine, /giros/);
   }
@@ -136,4 +173,90 @@ test('a turn written without its ending picture is pointed out', () => {
   const r = audit([lines[0], lines[2]].join('\n'));
   assert.ok(r.warnings.some((w) => /sin su imagen final[^:]*: clips 3\./.test(w)));
   assert.deepEqual(r.cameraTurnClips.HALF, []);
+});
+
+test('only what the camera does is a turn, and its own measure counts', () => {
+  const turn = (words: string) => cameraTurnOfText(`Clip 07: Generate a video across 8 seconds showing a full shot, ${words}, single continuous shot, no text.`);
+  for (const [kind, words] of [
+    ['QUARTER', 'the camera orbits a quarter of a circle, 90 degrees, around the helmsman, while the helmsman gives the wheel a full turn and never turns toward the camera'],
+    ['QUARTER', 'the camera orbits a quarter of a full circle around the smith'],
+    ['QUARTER', 'the camera, always at the same distance, orbits ninety degrees around the smith'],
+    ['QUARTER', 'slow 90\u2011degree arc around the smith'],
+    ['HALF', 'the camera slowly travels along a semicircular path around the smith'],
+    ['HALF', 'the camera sweeps one hundred and eighty degrees around the smith'],
+    ['HALF', 'the camera orbits around the smith from exactly in front to exactly behind'],
+    ['FULL', 'the camera makes a full 360 around the smith'],
+    ['FULL', 'a 360-degree orbital shot around the smith'],
+    ['', 'slow orbit around the witness at the table'],
+    ['', 'static locked-off tripod shot, twelve monks standing in a full circle around the altar'],
+    ['', 'static camera, the prisoner walks in a full circle around the courtyard'],
+    ['', 'slow dolly-in toward a jury of eight men seated in a half circle'],
+    ['', 'static shot, the radar antenna revolves 360 degrees above the bridge'],
+    ['', 'the camera turns 180 degrees toward the harbour'],
+    ['', 'slow pan, gulls circling above the mast as the ship turns 90 degrees into the wind'],
+    ['', 'first shot, the camera orbits 90 degrees around the captain, then a hard cut to a second shot, the ledger'],
+  ]) assert.equal(turn(words), kind, words);
+  // and a fixed shot keeps the ending of a fixed shot
+  const fixed = sanitizeVideoClipPromptForFlowSafety('Clip 07: Create a video showing a wide shot, static tripod shot, twelve monks standing in a full circle around the altar, no text.', [], undefined, { clipNumber: 7, durationSec: 8 });
+  assert.match(fixed, /gravity-locked/);
+  assert.doesNotMatch(fixed, /only the camera goes around/);
+});
+
+test('a turn whose words were left out is told by its tag', () => {
+  const [first, last, video] = TURNS[1].split('\n');
+  const clipOf = (v: string, end = last) => parseClipsFromRawText([first, end, v].join('\n'), [], 6, 10)[0];
+  const bare = video.replace(/the camera orbits half a circle, 180 degrees,/, 'the camera moves slowly');
+  assert.notEqual(bare, video);
+  assert.equal(cameraTurnOf(clipOf(bare)), 'HALF');
+  assert.match(clipOf(bare).videoPrompt, /180 degrees, around the subject to the camera's right/);
+  assert.equal(cameraTurnOf(clipOf(bare.replace('[Turn: HALF]', ''), last.replace('[Turn: HALF]', ''))), '');
+});
+
+test('with few scenes left, only the turns that fit are asked for', () => {
+  const next = (nextStartClip: number) =>
+    buildShotDirectionContinuationClause({ ...base, nextStartClip, batchEndClip: 120, cinemaV2: true, cameraTurns: true, usedPortalTypes: [] });
+  assert.match(next(100), /these 3 scenes, never two in consecutive scenes, in Clips 100\.\.119/);
+  assert.match(next(117), /MANDATORY: ONE QUARTER TURN, ONE HALF TURN\): place these 2 scenes/);
+  assert.match(next(119), /MANDATORY: ONE QUARTER TURN\): place it in Clips 119\.\.119/);
+  assert.doesNotMatch(next(120), /CAMERA TURNS|PORTAL SCENES STILL PENDING/);
+  assert.doesNotMatch(next(100), /parallax, orbital/);
+});
+
+test('a scene written again as an ordinary one loses its second picture and its portal, in every copy', async () => {
+  const T = 'cinematic documentary realism, no text.';
+  const ordinary = (n: string) => `Image ${n}: Create an image of a quiet chart room at dawn, 35mm lens, ${T}\nClip ${n} (00:22 - 00:32): Create a video showing a wide shot, slow dolly-in toward the chart room, ${T}`;
+  const portal = `Image 05A [Engine: LAB2_VFX] [Portal: GLASS_PASS]: Create an image of a rainy window, ${T}\nImage 05B [Engine: LAB2_VFX] [Portal: GLASS_PASS]: Create an image of the harbour beyond, ${T}\nVFX 05 (00:32 - 00:42) [Engine: LAB2_VFX] [Portal: GLASS_PASS]: straight through the glass`;
+  const turn = TURNS[1].replace(/\b40\b/g, '04').replace(/_40_/g, '_04_');
+  const read = (raw: string, before: any[]) =>
+    syncAndAuditProductionClips({ rawVoiceoverWithPauses: '', timelineText: '', rawClipsText: raw, existingClips: before, clip1Duration: 6, clipDuration: 10, references: [] } as any);
+  const byNum = (list: any[], n: number) => list.find((c) => Number(c.clipNumber) === n);
+  const num = Number(turn.match(/Image 0*(\d+)/)![1]);
+  const nn = String(num).padStart(2, '0');
+  const one = read(`${turn}\n${portal}`, []);
+  assert.equal(cameraTurnOf(byNum(one, num)), 'HALF');
+  assert.equal(byNum(one, 5).vfxEngine, 'LAB2_BLENDER');
+  // half a scene (only one of its lines) leaves the rest as it was
+  const half = read(ordinary(nn).split('\n')[1], one);
+  assert.ok(byNum(half, num).endImagePrompt);
+  const two = read(`${ordinary(nn)}\n${ordinary('05')}`, one);
+  assert.equal(byNum(two, num).endImagePrompt, '');
+  assert.deepEqual([byNum(two, 5).vfxEngine, byNum(two, 5).portalType, byNum(two, 5).endImagePrompt], ['FLOW', '', '']);
+  assert.match(byNum(two, 5).videoPrompt, /chart room/);
+  // a clip that never was special gets nothing new
+  const plain = read(ordinary('07'), read(ordinary('07'), []));
+  for (const k of ['endImagePrompt', 'portalType', 'vfxEngine', 'vfxNote']) assert.equal(k in byNum(plain, 7), false, k);
+  // another copy that still has the old one does not bring it back
+  const { register } = await import('node:module');
+  register('./sync/assetStubHooks.mjs', import.meta.url);
+  const { mergeDocumentariesLists } = await import('../src/utils/cloudSync');
+  const doc = (clips: any[], at: string, promptUpdatedAt: number) => ({
+    id: 'doc-1', title: 'Faro', topic: 'faro', status: 'planificacion', productionType: 'DOCUMENTAL_16X9', createdAt: '2026-12-24T16:00:00.000Z',
+    updatedAt: at, promptConfig: { CINEMA_DIRECTION_V2: 'SI' }, references: [], clips: clips.map((c) => ({ ...c, promptUpdatedAt })),
+  });
+  const older = doc(one, '2026-12-24T17:00:00.000Z', 1000), newer = doc(two, '2026-12-24T18:00:00.000Z', 9000);
+  for (const pair of [[newer, older], [older, newer]]) {
+    const [m] = mergeDocumentariesLists([pair[0]] as any, [pair[1]] as any);
+    assert.ok(!byNum(m.clips, num).endImagePrompt);
+    assert.ok(!byNum(m.clips, 5).portalType && byNum(m.clips, 5).vfxEngine !== 'LAB2_BLENDER');
+  }
 });

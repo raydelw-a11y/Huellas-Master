@@ -48,6 +48,7 @@ import {
   mergeShotPlanTags,
   type ShotPlanStoredTags,
 } from './utils/shotCatalogue';
+import { asksForCameraTurns, isFramePairClip } from './utils/cameraTurns';
 import {
   ARCHIVE_REAL_INTERVAL_KEY,
   ARCHIVE_REAL_INTERVAL_DEFAULT_MIN,
@@ -191,6 +192,7 @@ import {
   reformatSrtText,
   detectClipHasHumanSubjects,
   resolveClipFlowVideoEngine,
+  specialSceneFields,
   applyClipFlowVideoEngineTag,
   BROLL_MOTION_UI_LABEL_ES,
   normalizeBrollImagePrompt,
@@ -477,7 +479,8 @@ function hydrateClipsFromRawIfNeeded(
   const merged = existing.map((ec) => {
     const pc = parsedByNum.get(Number(ec.clipNumber));
     if (!pc) return ec;
-    const mergedIsLab2Vfx = (pc.vfxEngine ?? ec.vfxEngine) === 'LAB2_BLENDER';
+    const special = specialSceneFields(pc, ec);
+    const mergedIsLab2Vfx = special.vfxEngine === 'LAB2_BLENDER';
     const mergedIsBroll = mergedIsLab2Vfx ? false : (pc.isStaticBroll ?? ec.isStaticBroll);
     return {
       ...ec,
@@ -491,11 +494,7 @@ function hydrateClipsFromRawIfNeeded(
       visualExplanation: pc.visualExplanation || ec.visualExplanation,
       isStaticBroll: mergedIsBroll,
       brollCameraMotion: pc.brollCameraMotion || ec.brollCameraMotion,
-      vfxEngine: pc.vfxEngine ?? ec.vfxEngine,
-      portalType: pc.portalType ?? ec.portalType,
-      motionEnergy: pc.motionEnergy ?? ec.motionEnergy,
-      endImagePrompt: pc.endImagePrompt || ec.endImagePrompt,
-      vfxNote: pc.vfxNote || ec.vfxNote,
+      ...special,
       flowClipEngine: pc.flowClipEngine || ec.flowClipEngine,
     };
   });
@@ -7584,12 +7583,16 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         rawText: stage8Text,
         previousTags: mergedShotPlanTags,
         cinemaV2: isCinemaDirectionV2Doc(activeDoc.promptConfig),
+        cameraTurns: asksForCameraTurns(activeDoc, isCinemaDirectionV2Doc(activeDoc.promptConfig)),
+        // a scene with two pictures is always made with the free model, also when there is somebody in it
         classifyVideoClipHasPeople: (c) =>
-          resolveClipFlowVideoEngine(
-            c as DocumentaryClip,
-            activeEngineModeForAudit,
-            activeDoc.references || []
-          ) === 'OMNI_1_1_FLASH',
+          isFramePairClip(c as DocumentaryClip)
+            ? detectClipHasHumanSubjects(c as DocumentaryClip, activeDoc.references || [])
+            : resolveClipFlowVideoEngine(
+                c as DocumentaryClip,
+                activeEngineModeForAudit,
+                activeDoc.references || []
+              ) === 'OMNI_1_1_FLASH',
       });
       setFlowStatusLog(
         fullStage6Audit.isComplete ? fullStage6Audit.summaryLine : shotPlanSummary
@@ -7976,8 +7979,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       rawText: activeDoc.rawClipsText || '',
       previousTags: storedTags,
       cinemaV2: isCinemaDirectionV2Doc(activeDoc.promptConfig),
+      cameraTurns: asksForCameraTurns(activeDoc, isCinemaDirectionV2Doc(activeDoc.promptConfig)),
       classifyVideoClipHasPeople: (c) =>
-        resolveClipFlowVideoEngine(c as DocumentaryClip, engineMode, docRefs) === 'OMNI_1_1_FLASH',
+        isFramePairClip(c as DocumentaryClip)
+          ? detectClipHasHumanSubjects(c as DocumentaryClip, docRefs)
+          : resolveClipFlowVideoEngine(c as DocumentaryClip, engineMode, docRefs) === 'OMNI_1_1_FLASH',
     });
   }, [
     activeStage,

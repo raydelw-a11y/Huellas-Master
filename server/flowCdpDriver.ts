@@ -673,6 +673,16 @@ export class CdpConnection {
 
 let sharedFlowCdp: { wsUrl: string; conn: CdpConnection } | null = null;
 
+/** Why a production stops when a question about credits could not be answered with a no. */
+export const CREDITS_QUESTION_OPEN =
+  'Flow pregunta si puede gastar créditos en una escena que se hace gratis, y no encontré su botón para decir que no. Dile que no en la ventana de Flow y pulsa «Retomar».';
+
+/** «Clip_41_…», «ClipB_41_…» → which scene (and which half of it) a name or a downloaded file belongs to, or ''. */
+export function flowClipKeyOf(name: string): string {
+  const m = String(name || '').trim().match(/^(clipb?)_0*(\d+)_/i);
+  return m ? `${m[1].toLowerCase()}_${m[2]}` : '';
+}
+
 /** High-level Google Flow browser driver operating strictly via CDP (no extension scripts on flow.google.com). */
 export class FlowCdpDriver {
   private cdp: CdpConnection;
@@ -684,6 +694,13 @@ export class FlowCdpDriver {
   refuseCredits = false;
   /** Flow asked to spend credits while they were refused */
   creditsRefused = false;
+  /** … and its question is still there: nothing that says no was found, and the next order would find it open */
+  creditsQuestionOpen = false;
+  /**
+   * while true, a question about credits is approved for that time only. «Always approve in project» would leave Flow
+   * without asking again, and a later step of the same production must be able to say no (12/24/2026)
+   */
+  approveOnce = false;
 
   private constructor(cdp: CdpConnection, justOpened = false) {
     this.cdp = cdp;
@@ -1172,6 +1189,7 @@ export class FlowCdpDriver {
     // Wait for Flow Agent to finish working
     const startMs = Date.now();
     let sawWorking = false;
+    let quietLooks = 0;
     while (Date.now() - startMs < timeoutMs) {
       if (shouldStop()) return { ok: false, error: 'Parado.' };
       const gate = await this.checkGateOrLogin();
@@ -1182,6 +1200,7 @@ export class FlowCdpDriver {
         sawWorking = true;
         continue;
       }
+      if (this.creditsQuestionOpen) return { ok: false, blocked: true, blockedReason: CREDITS_QUESTION_OPEN };
 
       const state = await this.evalJson<{
         isWorking: boolean;
@@ -1208,12 +1227,17 @@ export class FlowCdpDriver {
       })()`);
 
       if (state.isWorking) sawWorking = true;
+      quietLooks = state.isWorking ? 0 : quietLooks + 1;
 
       const gotNewSummary = state.summaries > beforeSummaries;
       const gotTextReply = !state.isWorking && sawWorking && state.textLen > beforeLen + 40;
       const finishedAfterGrace = !state.isWorking && Date.now() - startMs > 12000 && (gotNewSummary || state.textLen > beforeLen + 40);
 
-      if (!state.isWorking && (gotNewSummary || gotTextReply || finishedAfterGrace)) {
+      // An answer shorter than the one it takes the place of does not make the page's text grow (12/24/2026: 7 minutes
+      // waited for pictures that were already there): it worked, and has now been quiet for ten seconds
+      const wentQuiet = sawWorking && quietLooks >= 4;
+
+      if (!state.isWorking && (gotNewSummary || gotTextReply || finishedAfterGrace || wentQuiet)) {
         const projMatch = state.url.match(/^(https:\/\/flow\.google\.com\/project\/[a-z0-9-]+)/i);
         return {
           ok: true,
@@ -1360,6 +1384,9 @@ export class FlowCdpDriver {
 
       // Also auto-click "Always approve in project" if Flow is waiting for credit confirmation on a new project
       await this.tryApproveCreditsPrompt();
+      if (this.creditsQuestionOpen) {
+        return { ok: false, found: new Set(), missing: cleanExpected, blocked: true, blockedReason: CREDITS_QUESTION_OPEN };
+      }
 
       // Newly rendered batch items always land at the top of All media; bound polling scan to top 24,000px (~60 newest tiles, ~2.5s)
       // so huge 387-clip projects (100k–300k px) never stall or hit CDP timeouts while polling!
@@ -1404,7 +1431,10 @@ export class FlowCdpDriver {
     }
     const pt = await this.evalJson<{ x: number; y: number } | null>(`(() => {
       const btns = Array.from(document.querySelectorAll('button'));
+      // the words of a button may come after the name of its icon, in a line of its own
+      const lastLine = (b) => (b.innerText || b.getAttribute('aria-label') || '').trim().split(/\\n/).pop().trim();
       const approve =
+        (${this.approveOnce} && btns.find(b => /^approve$/i.test(lastLine(b)))) ||
         btns.find(b => /always approve in project/i.test((b.innerText || b.getAttribute('aria-label') || '').trim())) ||
         btns.find(b => /^approve$/i.test((b.innerText || b.getAttribute('aria-label') || '').trim()));
       if (!approve) return null;
@@ -1420,25 +1450,31 @@ export class FlowCdpDriver {
 
   /** The same question answered with its «no», so the chat is free for the next order. Nothing is spent. */
   private async turnDownCreditsPrompt(): Promise<void> {
-    const seen = await this.evalJson<{ asked: boolean; x?: number; y?: number }>(`(() => {
-      const label = (b) => (b.innerText || b.getAttribute('aria-label') || '').trim();
+    const look = () =>
+      this.evalJson<{ asked: boolean; x?: number; y?: number }>(`(() => {
+      const words = (b) => [b.innerText, b.getAttribute('aria-label')].map(t => String(t || '').trim().split(/\\n/).pop().trim()).filter(Boolean);
+      const says = (b, re) => words(b).some(t => re.test(t));
       const shown = (b) => { const r = b.getBoundingClientRect(); return r.width >= 10 && r.height >= 10; };
-      const approve = Array.from(document.querySelectorAll('button')).find(b => /^(always approve in project|approve)$/i.test(label(b)) && shown(b));
+      const approve = Array.from(document.querySelectorAll('button')).find(b => says(b, /always approve in project|^approve$/i) && shown(b));
       if (!approve) return { asked: false };
       let box = approve.parentElement;
       for (let i = 0; i < 5 && box; i++) {
-        const no = Array.from(box.querySelectorAll('button')).find(b => /^(cancel|decline|deny|reject|dismiss|not now|no)$/i.test(label(b)) && shown(b));
+        const no = Array.from(box.querySelectorAll('button')).find(b => says(b, /^(cancel|decline|deny|reject|dismiss|skip|stop|not now|no,? thanks|don.?t approve|no)$/i) && shown(b));
         if (no) { const r = no.getBoundingClientRect(); return { asked: true, x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
         box = box.parentElement;
       }
       return { asked: true };
     })()`).catch(() => ({ asked: false }) as { asked: boolean; x?: number; y?: number });
+    let seen = await look();
     if (!seen?.asked) return;
     this.creditsRefused = true;
-    if (seen.x !== undefined && seen.y !== undefined) {
-      await this.nativeClickPoint(seen.x, seen.y);
+    for (let i = 0; i < 3 && seen?.asked; i++) {
+      if (seen.x !== undefined && seen.y !== undefined) await this.nativeClickPoint(seen.x, seen.y);
       await this.sleep(1500);
+      seen = await look();
     }
+    // left open, the next order that may spend credits would approve it: whoever is driving has to stop here
+    this.creditsQuestionOpen = Boolean(seen?.asked);
   }
 
   /** Navigates to All media inside the active Flow project (handling Flow's `/chat/...` sub-routes and `home_storage\nAll media` link). */
@@ -1645,10 +1681,10 @@ export class FlowCdpDriver {
     // so Chrome overwriting the same filename is NEVER missed.
     const normClipPrefix = String(exactClipName || '')
       .trim()
-      .replace(/^Clip_0*(\d+)_/i, 'clip_$1_')
+      .replace(/^(ClipB?)_0*(\d+)_/i, '$1_$2_')
       .toLowerCase();
     for (const f of fs.readdirSync(downloadDir)) {
-      const lf = f.toLowerCase().replace(/^clip_0*(\d+)_/i, 'clip_$1_');
+      const lf = f.toLowerCase().replace(/^(clipb?)_0*(\d+)_/i, '$1_$2_');
       if (normClipPrefix && lf.startsWith(normClipPrefix)) {
         try {
           fs.rmSync(path.join(downloadDir, f), { force: true });
@@ -1946,8 +1982,12 @@ export class FlowCdpDriver {
     const timeoutMs = opts.timeoutMs || 5 * 60 * 1000;
     const shouldStop = opts.shouldStop || (() => false);
     const startMs = Date.now();
+    const own = flowClipKeyOf(exactClipName);
     const isFreshDownload = (f: string): boolean => {
       if (/\.(crdownload|tmp|part)$/i.test(f) || !/\.(mp4|mov|webm)$/i.test(f)) return false;
+      // a slow download of another scene, asked for earlier, may land now: it carries that scene's name (12/24/2026)
+      const whose = flowClipKeyOf(f);
+      if (own && whose && whose !== own) return false;
       if (beforeFiles instanceof Map) {
         if (!beforeFiles.has(f)) return true;
         try {

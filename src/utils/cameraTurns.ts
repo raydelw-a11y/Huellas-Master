@@ -21,24 +21,82 @@ export const CAMERA_TURN_LABELS: Record<CameraTurnKind, string> = {
 /** Documentaries shorter than this carry no compulsory turns (nor portals). */
 export const CAMERA_TURN_MIN_DOC_SEC = 120;
 
+/** The beginning of 12/24/2026 in New York, the day of the rule. */
+export const CAMERA_TURNS_SINCE = '2026-12-24T05:00:00.000Z';
+/**
+ * The rule is for the documentaries begun since then: one from before does not suddenly miss scenes that nobody asked
+ * for, not even when Dirección V2 is switched on in it by hand.
+ */
+export function asksForCameraTurns(doc: { createdAt?: string } | null | undefined, cinemaV2: boolean): boolean {
+  return cinemaV2 && Date.parse(String(doc?.createdAt || '')) >= Date.parse(CAMERA_TURNS_SINCE);
+}
+
 export function getCameraTurnQuota(totalDocSec: number): number {
   return Number.isFinite(totalDocSec) && totalDocSec >= CAMERA_TURN_MIN_DOC_SEC ? CAMERA_TURN_KINDS.length : 0;
 }
 
-// the words that say the camera goes round, near a measure of how much
-const GOES_ROUND_RE = /\b(?:orbit\w*|arc(?:s|ing)?|circl\w+|revolv\w+|goes? (?:a)?round|travels? (?:a)?round|moves? (?:a)?round|camera turn)\b/i;
-const FULL_RE = /\b360\s*(?:°|-?\s*degrees?\b)|\b(?:full|complete|whole|entire)[ -](?:circle|turn|orbit|revolution)\b/i;
-const HALF_RE = /\b180\s*(?:°|-?\s*degrees?\b)|\bhalf[ -](?:of )?(?:an? |the )?(?:circle|turn|orbit|revolution)\b|\bsemi-?circle\b/i;
-const QUARTER_RE = /\b90\s*(?:°|-?\s*degrees?\b)|\bquarter[ -](?:of )?(?:an? |the )?(?:circle|turn|orbit|revolution)\b/i;
+// Only what the CAMERA does counts: a man may walk in a full circle, a lens may revolve 360 degrees and twelve monks may
+// stand in a half circle in front of a camera that does not move.
+const SLOWLY = String.raw`(?:(?:[a-z]+ly|then|now|itself|that|is|keeps|begins to|starts to)\s+){0,4}`;
+/** Verbs that already mean going round something. */
+const ORBITS_RE = new RegExp(String.raw`\bcamera(?:,[^,.;]{0,70},)?\s+${SLOWLY}(?:orbits?|orbiting|arcs?|arcing|circles|circling|revolves?|revolving)\b`, 'gi');
+/** Verbs that only mean it with «around» or the figure they draw. */
+const MOVES_RE = new RegExp(
+  String.raw`\bcamera\s+${SLOWLY}(?:rotat(?:es|ing)|sweeps?|sweeping|swings?|swinging|goes|going|travels?|travell?ing|moves?|moving|glides?|gliding|flies|flying|turns?|turning|makes?|making|traces?|tracing|draws?|drawing|completes?|completing|describes?|describing)\b`,
+  'gi'
+);
+/** The movement as the name of the shot: «a 90-degree arc around…», «orbital shot, 180 degrees, around…». */
+const SHOT_RE = /\b(?:90|180|360)\s*(?:°|-?\s*degrees?)\s+(?:(?:slow|smooth|steady)\s+)?(?:camera\s+)?(?:arc|orbit|turn)\w*(?=[^.;,]{0,25}\baround\b)|\b(?:orbit(?:al|ing)?|arc)(?:\s+shot)?(?=(?:\s+of|,)\s+[^.;]{0,40}\baround\b)/gi;
 
-/** How much the camera goes round in a video prompt, or '' when it does not say so. */
+const DEGREES_RE = /\b(90|180|360)\s*(?:°|-?\s*degrees?\b|(?=\s+around\b))/i;
+const OF_CIRCLE = String.raw`[ -](?:of )?(?:an? |the )?(?:full )?(?:circle|turn|orbit|revolution)\b`;
+const QUARTER_RE = new RegExp(String.raw`\bquarter${OF_CIRCLE}`, 'i');
+const HALF_RE = new RegExp(String.raw`\bhalf${OF_CIRCLE}|\bsemi-?circ(?:le|ular)\b`, 'i');
+const FULL_RE = /\b(?:full|complete|whole|entire)[ -](?:circle|turn|orbit|revolution)\b|\ball the way (?:a)?round\b/i;
+
+/** The degrees first; then the words, the smaller figure before «a quarter of a full circle» reads as a full one. */
+function measureOf(words: string): CameraTurnKind | '' {
+  const degrees = words.match(DEGREES_RE)?.[1];
+  if (degrees) return degrees === '90' ? 'QUARTER' : degrees === '180' ? 'HALF' : 'FULL';
+  return QUARTER_RE.test(words) ? 'QUARTER' : HALF_RE.test(words) ? 'HALF' : FULL_RE.test(words) ? 'FULL' : '';
+}
+
+/** How much the camera goes round in a video prompt, or '' when it does not say so. A clip of two shots never is a turn. */
 export function cameraTurnOfText(videoPrompt: string | undefined | null): CameraTurnKind | '' {
-  const text = String(videoPrompt || '');
-  if (!GOES_ROUND_RE.test(text)) return '';
-  if (FULL_RE.test(text)) return 'FULL';
-  if (HALF_RE.test(text)) return 'HALF';
-  if (QUARTER_RE.test(text)) return 'QUARTER';
+  const text = String(videoPrompt || '')
+    .replace(/[\u2010-\u2013]/g, '-')
+    .replace(/[\u00a0\u202f]/g, ' ')
+    .replace(/º/g, '°')
+    .replace(/\bone[ -]hundred(?: and|-and)?[ -]eighty\b/gi, '180')
+    .replace(/\bthree[ -]hundred(?: and|-and)?[ -]sixty\b/gi, '360')
+    .replace(/\bninety\b/gi, '90');
+  if (/\bcut to a second shot\b/i.test(text)) return '';
+  for (const re of [ORBITS_RE, MOVES_RE, SHOT_RE]) {
+    for (const m of text.matchAll(re)) {
+      // from the verb to the end of its own phrase: what the subject does meanwhile comes after «while»
+      const phrase = text.slice(m.index + (re === SHOT_RE ? 0 : m[0].length), m.index + m[0].length + 260).split(/[.;]|\bwhile\b/i)[0];
+      const near = phrase.slice(0, re === SHOT_RE ? m[0].length + 60 : 90);
+      if (re === MOVES_RE && !/\b(?:a?round|circle|semi-?circ\w+|arc|orbit)\b/i.test(near)) continue;
+      const kind = measureOf(near);
+      if (kind) return kind;
+      if (re === ORBITS_RE && /\bin front\b.*\bto (?:exactly )?behind\b/i.test(phrase)) return 'HALF';
+      if (re === ORBITS_RE && /\bin front\b.*\bto the (?:left|right) side\b/i.test(phrase)) return 'QUARTER';
+    }
+  }
   return '';
+}
+
+const TURN_WORDS: Record<CameraTurnKind, string> = {
+  QUARTER: "the camera orbits a quarter of a circle, 90 degrees, around the subject to the camera's right",
+  HALF: "the camera orbits half a circle, 180 degrees, around the subject to the camera's right",
+  FULL: "the camera orbits a full circle, 360 degrees, around the subject to the camera's right",
+};
+/** A video prompt whose turn was only in its tag, saying it in words; one that already says how much is left alone. */
+export function sayCameraTurn(videoPrompt: string, kind: CameraTurnKind): string {
+  if (cameraTurnOfText(videoPrompt)) return videoPrompt;
+  return /\bshowing\s+/i.test(videoPrompt)
+    ? videoPrompt.replace(/\bshowing\s+/i, (m) => `${m}${TURN_WORDS[kind]}, `)
+    : `${videoPrompt.replace(/[.\s]+$/, '')}, ${TURN_WORDS[kind]}.`;
 }
 
 type PairClipLike = {

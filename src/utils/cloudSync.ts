@@ -14,7 +14,7 @@ import {
   SHOT_CATALOGUE_SELECTIVE_COLOUR_REGEX,
   type ShotPlanStoredTags,
 } from './shotCatalogue';
-import { cameraTurnOf } from './cameraTurns';
+import { asksForCameraTurns, cameraTurnOf } from './cameraTurns';
 import { isHookIntroPlacement } from './hookBlock';
 import { isOfficialIntroShown, isOfficialOutroShown } from './brandClips';
 import {
@@ -55,6 +55,7 @@ import {
   openingSloganPauseIsShort,
   normalizeClip1Line1Format,
   resolveClipFlowVideoEngine,
+  specialSceneFields,
   applyClipFlowVideoEngineTag,
   BROLL_MOTION_TAG_BY_KEY,
   BROLL_MOTION_ENGLISH_PHRASE,
@@ -1988,8 +1989,9 @@ function mergeTwoDocumentaryObjects(
             vfxEngine: o.vfxEngine ?? c.vfxEngine,
             portalType: o.portalType ?? c.portalType,
             motionEnergy: o.motionEnergy ?? c.motionEnergy,
-            endImagePrompt: o.endImagePrompt || c.endImagePrompt,
-            vfxNote: o.vfxNote || c.vfxNote,
+            // '' = the scene no longer has it (specialSceneFields): it wins too
+            endImagePrompt: o.endImagePrompt ?? c.endImagePrompt,
+            vfxNote: o.vfxNote ?? c.vfxNote,
             flowClipEngine: enforcedWinnerClipEngine ?? oSafeHybridClipEngine(o),
             cameraSelection: useOtherPrompt ? o.cameraSelection || c.cameraSelection : c.cameraSelection,
             visualExplanation: useOtherPrompt
@@ -2012,8 +2014,8 @@ function mergeTwoDocumentaryObjects(
             vfxEngine: c.vfxEngine ?? o.vfxEngine,
             portalType: c.portalType ?? o.portalType,
             motionEnergy: c.motionEnergy ?? o.motionEnergy,
-            endImagePrompt: c.endImagePrompt || o.endImagePrompt,
-            vfxNote: c.vfxNote || o.vfxNote,
+            endImagePrompt: c.endImagePrompt ?? o.endImagePrompt,
+            vfxNote: c.vfxNote ?? o.vfxNote,
             flowClipEngine: enforcedWinnerClipEngine ?? wSafeHybridClipEngine(c),
           };
 
@@ -2287,7 +2289,8 @@ function mergeTwoDocumentaryObjects(
                 if (isClipRealAuthored(mc)) return mc;
                 const pc = parsedByNum.get(mc.clipNumber);
                 if (!pc || !isClipRealAuthored(pc)) return mc;
-                const nextIsLab2Vfx = (pc.vfxEngine ?? mc.vfxEngine) === 'LAB2_BLENDER';
+                const special = specialSceneFields(pc, mc);
+                const nextIsLab2Vfx = special.vfxEngine === 'LAB2_BLENDER';
                 const nextIsBroll = nextIsLab2Vfx
                   ? false
                   : typeof pc.isStaticBroll === 'boolean'
@@ -2305,18 +2308,14 @@ function mergeTwoDocumentaryObjects(
                     (nextIsBroll && mc.videoPrompt ? mc.videoPrompt : undefined),
                   isStaticBroll: nextIsBroll,
                   brollCameraMotion: pc.brollCameraMotion || mc.brollCameraMotion,
-                  vfxEngine: pc.vfxEngine ?? mc.vfxEngine,
-                  portalType: pc.portalType ?? mc.portalType,
-                  motionEnergy: pc.motionEnergy ?? mc.motionEnergy,
-                  endImagePrompt: pc.endImagePrompt || mc.endImagePrompt,
-                  vfxNote: pc.vfxNote || mc.vfxNote,
+                  ...special,
                   flowClipEngine:
                     enforcedWinnerClipEngine ?? (pc.flowClipEngine ?? wSafeHybridClipEngine(mc)),
                   auditStatus: keepMismatch ? ('mismatch' as const) : ('ok' as const),
                   auditReason: keepMismatch
                     ? mc.auditReason || pc.auditReason
                     : nextIsLab2Vfx
-                    ? `🌀 Escena Portal Lab 2.0${pc.portalType || mc.portalType ? ` (${pc.portalType || mc.portalType})` : ''} lista — 2 placas Nano Banana 3 (0 cr) para Blender Cycles (CPU en esta Mac; Metal en futura M6).`
+                    ? `🌀 Escena Portal Lab 2.0${special.portalType ? ` (${special.portalType})` : ''} lista — 2 placas Nano Banana 3 (0 cr) para Blender Cycles (CPU en esta Mac; Metal en futura M6).`
                     : nextIsBroll
                     ? '🖼️ Escena B-Roll Solo Imagen lista — movimiento 4K 60fps local en Editor.'
                     : 'Sincronizado con el tramo de voz narrativa.',
@@ -4568,6 +4567,7 @@ UNBREAKABLE STAGE 7 RULES:
           hasSelectiveColourAlready,
           cinemaV2,
           usedPortalTypes: Array.from(usedPortalsSet),
+          cameraTurns: asksForCameraTurns(doc, cinemaV2),
           usedCameraTurns: Array.from(usedTurnsSet),
         });
       } else {
@@ -4576,6 +4576,7 @@ UNBREAKABLE STAGE 7 RULES:
           expectedTotalClips,
           brollSceneNumbers: plannedBrollSceneNums,
           cinemaV2,
+          cameraTurns: asksForCameraTurns(doc, cinemaV2),
         });
       }
     }

@@ -8,9 +8,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import ffmpegStatic from 'ffmpeg-static';
-import { joinFullTurn } from '../server/turnScenes';
+import { joinFullTurn, LEAST_SLIDE, measureGrounds, measureTurn, SAME_GROUND } from '../server/turnScenes';
 // @ts-ignore: a plain program, without types
-import { layOut, turnOf } from '../server/turnJoin.mjs';
+import { layOut, turnOf, wayOf } from '../server/turnJoin.mjs';
 
 const ffmpeg = String(ffmpegStatic);
 
@@ -69,6 +69,45 @@ test('two halves become one clip of the asked length, and nothing half made is l
     assert.equal(stopped.stopped, true);
     assert.deepEqual(fs.readdirSync(dir).filter((f) => /mal|parado/.test(f)), []);
     assert.deepEqual(left(), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('what tells a real turn from a false one: how far the place slides, and whether the ground was copied', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'medida-'));
+  try {
+    const run = (...args: string[]) => execFileSync(ffmpeg, ['-v', 'error', '-y', ...args]);
+    const wide = path.join(dir, 'panorama.png');
+    run('-f', 'lavfi', '-i', 'mandelbrot=s=1920x360:start_scale=1.6', '-frames:v', '1', wide);
+    const clip = (name: string, x: string) => {
+      const f = path.join(dir, name);
+      run('-loop', '1', '-framerate', '24', '-i', wide, '-t', '3', '-vf', `crop=640:360:'${x}':0`, '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', f);
+      return f;
+    };
+    // the window goes to the left over the panorama: the place slides to the right, 640 of 640 pixels
+    const [right, left, still] = [clip('derecha.mp4', '1200-640*t/3'), clip('izquierda.mp4', '400+640*t/3'), clip('quieta.mp4', '600')];
+    const shot = (name: string, x: number, more = '') => {
+      const f = path.join(dir, name);
+      run('-i', wide, '-frames:v', '1', '-vf', `crop=640:360:${x}:0${more}`, f);
+      return f;
+    };
+    const [a, copy, other] = [shot('a.jpg', 200), shot('copia.jpg', 206, ',eq=brightness=0.05'), shot('otra.jpg', 1100)];
+    const [r, l, s, same, different, none] = await Promise.all([
+      measureTurn(ffmpeg, right),
+      measureTurn(ffmpeg, left),
+      measureTurn(ffmpeg, still),
+      measureGrounds(ffmpeg, a, copy),
+      measureGrounds(ffmpeg, a, other),
+      measureTurn(ffmpeg, path.join(dir, 'no-existe.mp4')),
+    ]);
+    assert.ok(r! > 0.85 && r! < 1.15, `a la derecha: ${r}`);
+    assert.ok(l! < -0.85 && l! > -1.15, `a la izquierda: ${l}`);
+    assert.ok(Math.abs(s!) < 0.05 && Math.abs(s!) < LEAST_SLIDE, `quieta: ${s}`);
+    assert.ok(same! > 0.9 && same! >= SAME_GROUND, `copiado: ${same}`);
+    assert.ok(different! < 0.6 && different! < SAME_GROUND, `otro: ${different}`);
+    assert.equal(none, null);
+    assert.deepEqual([wayOf([0, 2, 2, 2]).dir, wayOf([0, -2, -2]).dir, wayOf([0, 0, 0, 0.01]).clear], [1, -1, 0]);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

@@ -1,0 +1,173 @@
+// The whole «Flow (automático)» production, from its button to the folder of the clips, with a Flow made of paper: an
+// ordinary scene, a half turn and a full turn. The measures, the frames and the joining are the real ones (ffmpeg).
+// No Chrome, nothing of the user's, no network beyond this Mac.
+// Run: npx tsx --test tests/productionTurns.test.ts
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import type { AddressInfo } from 'node:net';
+import ffmpegStatic from 'ffmpeg-static';
+import { FlowCdpDriver } from '../server/flowCdpDriver';
+import { GEMINI_PROD_REVIEW_STAGE, registerGeminiProductionRoutes } from '../server/geminiProduction';
+
+const ffmpeg = String(ffmpegStatic);
+const base = fs.mkdtempSync(path.join(os.tmpdir(), 'produccion-giros-'));
+const at = (f: string) => path.join(base, f);
+const openForReal = FlowCdpDriver.open;
+let port = 0;
+const saver = http.createServer((req, res) => {
+  let body = '';
+  req.on('data', (d) => (body += d));
+  req.on('end', () => {
+    const { folderPath, subFolder, fileName, dataUrl } = JSON.parse(body);
+    const savedPath = path.join(folderPath, subFolder, fileName);
+    fs.mkdirSync(path.dirname(savedPath), { recursive: true });
+    fs.writeFileSync(savedPath, Buffer.from(String(dataUrl).split(',')[1], 'base64'));
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ ok: true, savedPath, fileName }));
+  });
+});
+
+before(async () => {
+  const run = (...args: string[]) => execFileSync(ffmpeg, ['-v', 'error', '-y', ...args]);
+  run('-f', 'lavfi', '-i', 'mandelbrot=s=2560x360:start_scale=1.6', '-frames:v', '1', at('panorama.png'));
+  const slide = (name: string, x: string) =>
+    run('-loop', '1', '-framerate', '24', '-i', at('panorama.png'), '-f', 'lavfi', '-i', 'sine=frequency=220', '-t', '3', '-vf', `crop=640:360:'${x}':0`, '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '14', '-pix_fmt', 'yuv420p', '-c:a', 'aac', at(name));
+  // the window goes to the left: the place slides to the right, one width in each half
+  slide('primera.mp4', '1600-640*t/2.96');
+  slide('segunda.mp4', '960-640*t/2.96');
+  run('-i', at('panorama.png'), '-frames:v', '1', '-vf', 'crop=640:360:1600:0,scale=1920:1080', '-q:v', '2', at('delante.jpg'));
+  run('-i', at('panorama.png'), '-frames:v', '1', '-vf', 'crop=640:360:300:0,scale=1920:1080', '-q:v', '2', at('detras.jpg'));
+  await new Promise<void>((r) => saver.listen(0, '127.0.0.1', r));
+  port = (saver.address() as AddressInfo).port;
+});
+after(() => {
+  (FlowCdpDriver as any).open = openForReal;
+  saver.close();
+  fs.rmSync(base, { recursive: true, force: true });
+});
+
+/** A production of its own: a documentary, its folder, a Flow that makes what each order names, and a Gemini that says yes. */
+function studio(name: string, clips: any[]) {
+  const folder = at(`${name}-carpeta`);
+  const dataDir = at(`${name}-datos`);
+  fs.mkdirSync(path.join(folder, '05_Clips_Video'), { recursive: true });
+  const doc = { id: `doc-${name}`, title: name, clips };
+  const orders: string[] = [];
+  const library = new Set<string>();
+  const make = (prompt: string) => {
+    orders.push(prompt);
+    for (const m of prompt.matchAll(/fix the name to (\S+)/g)) library.add(m[1]);
+    return { ok: true, projectUrl: 'https://flow.google.com/project/papel', chatUrl: '' };
+  };
+  const ready = (names: string[]) => ({ ok: true, found: new Set(names.filter((n) => library.has(n))), missing: names.filter((n) => !library.has(n)), activePercentCount: 0 });
+  const picture = (f: string) => `data:image/jpeg;base64,${fs.readFileSync(at(f)).toString('base64')}`;
+  const flow: any = {
+    refuseCredits: false, creditsRefused: false, creditsQuestionOpen: false, approveOnce: false,
+    attachToFlowTab: async () => ({ targetId: 't', url: '' }),
+    ensureProject: async () => ({ projectUrl: 'https://flow.google.com/project/papel', chatUrl: '' }),
+    sendPromptAndWait: async (p: string) => make(p),
+    sendPromptNonBlocking: async (p: string) => make(p),
+    waitForAgentIdle: async () => ({ ok: true }),
+    findExistingMediaNames: async (names: string[]) => ready(names),
+    waitForMediaItemsReady: async (names: string[]) => ready(names),
+    fetchMediaImageDataUrl: async (n: string) => (library.has(n) ? picture(/^Final_/.test(n) ? 'detras.jpg' : 'delante.jpg') : ''),
+    triggerVideo1080pDownload: async (n: string, dir: string) => {
+      const source = /^ClipB_/.test(n) ? 'segunda.mp4' : 'primera.mp4';
+      fs.copyFileSync(at(source), path.join(dir, `${n}_ab12_1080p.mp4`));
+      return library.has(n) ? { ok: true, beforeFiles: new Map() } : { ok: false, error: `no está ${n}` };
+    },
+    waitForDownloadedFile: async (n: string, dir: string) => ({ ok: true, filePath: path.join(dir, `${n}_ab12_1080p.mp4`) }),
+    downloadVideo1080p: async (n: string, dir: string) => {
+      const r = await flow.triggerVideo1080pDownload(n, dir);
+      return r.ok ? flow.waitForDownloadedFile(n, dir) : r;
+    },
+    close: () => {},
+  };
+  (FlowCdpDriver as any).open = async () => flow;
+  const routes = new Map<string, any>();
+  const add = (m: string) => (url: string, fn: any) => void routes.set(`${m} ${url}`, fn);
+  const asked: any[] = [];
+  const linked: Array<[number, string]> = [];
+  const api = registerGeminiProductionRoutes(
+    { get: add('GET'), post: add('POST') },
+    {
+      dataDir, port, readDocumentaries: () => [doc], resolveDocFolder: () => folder, dropGeminiOrder: () => {}, extensionSeenAgoMs: () => 0,
+      ffmpegPath: () => ffmpeg, orderClaimedAt: () => Date.now(), isLocalCaller: () => true,
+      linkClipVideo: (_d: string, _r: string, n: number, f: string) => void linked.push([n, f]),
+      enqueueGeminiOrder: (cmd: any) => {
+        asked.push(cmd);
+        const text = 'Objetos: estables\nRESUMEN: Todo estable.\nVEREDICTO: ✅\nCAUSA: ninguna';
+        setTimeout(() => api.handleRemoteResult({ stageNumber: GEMINI_PROD_REVIEW_STAGE, remoteCommandId: cmd.commandId, text }), 20);
+      },
+    } as any
+  );
+  const call = async (key: string, body: any) => {
+    let status = 200;
+    let json: any = null;
+    const res: any = { status: (c: number) => ((status = c), res), json: (j: any) => ((json = j), res) };
+    await routes.get(key)({ body, query: {}, headers: {} }, res);
+    return { status, json };
+  };
+  const produce = async () => {
+    await call('POST /api/gemini-prod/engine', { docId: doc.id, engine: 'FLOW_AUTO' });
+    const r = await call('POST /api/gemini-prod/start', { docId: doc.id, scope: 'clips' });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    for (let i = 0; i < 3000 && api.anyRunning(); i++) await new Promise((ok) => setTimeout(ok, 40));
+    assert.equal(api.anyRunning(), false, 'la producción no terminó');
+    return JSON.parse(fs.readFileSync(path.join(dataDir, 'gemini-production', `${doc.id}.json`), 'utf8'));
+  };
+  return { produce, orders, asked, linked, flow, dataDir, saved: () => fs.readdirSync(path.join(folder, '05_Clips_Video')).sort() };
+}
+
+const harbour = { clipNumber: 1, imagePrompt: 'Image 01: Create an image in 16-9 of a wide quiet harbour at sunrise, empty wooden piers, still water', videoPrompt: 'Clip 01: a slow dolly along the empty pier, calm water' };
+const turn = (n: number, words: string) => ({
+  clipNumber: n,
+  imagePrompt: `Image ${n}: Create an image in 16-9 of one anonymous man, a keeper, seen exactly from the FRONT on a round stone terrace`,
+  endImagePrompt: `Image ${n}_END: Create an image in 16-9 of the same keeper seen from BEHIND, the open sea beyond him`,
+  videoPrompt: `Clip ${n}: showing a full shot, the camera orbits ${words}, around the keeper to the camera's right`,
+});
+const HALF = turn(2, 'half a circle, 180 degrees');
+// four seconds: joining ten at full quality takes this Mac minutes, and turnJoin.test.ts already looks at how it joins
+const FULL = { ...turn(3, 'a full circle, 360 degrees'), timeRange: '0:20 - 0:24' };
+const namesIn = (order: string) => [...new Set([...order.matchAll(/fix the name to (\S+)/g)].map((m) => m[1].replace(/_(create|generate).*/, '')))].join(' ');
+
+test('an ordinary scene, a half turn and a full turn go from the button to the folder', async () => {
+  const s = studio('tres', [harbour, HALF, FULL]);
+  const job = await s.produce();
+  assert.equal(job.phase, 'done', job.lastError);
+  // the ordinary scene first, as always, and nothing of the turns in its orders
+  assert.deepEqual(s.orders.map(namesIn), ['Inicial_1', 'Clip_1', 'Inicial_2 Inicial_3', 'Final_2 Final_3', 'Clip_2 Clip_3 ClipB_3']);
+  assert.deepEqual(['1', '2', '3'].map((n) => [job.clips[n].image, job.clips[n].video, job.clips[n].review?.verdict]), Array(3).fill(['done', 'done', 'ok']));
+  assert.equal(s.saved().length, 3, s.saved().join(' '));
+  assert.deepEqual(s.linked.map(([n]) => n), [1, 2, 3]);
+  // the full turn is one clip made of two halves, at 1080p; the half one is Flow's own file
+  const full = path.join(at('tres-carpeta'), '05_Clips_Video', s.linked[2][1]);
+  let said = '';
+  try {
+    execFileSync(ffmpeg, ['-hide_banner', '-i', full], { stdio: 'pipe' });
+  } catch (e: any) {
+    said = String(e.stderr);
+  }
+  assert.match(said, /Duration: 00:00:0(3\.9|4\.0)/);
+  assert.match(said, /1920x1080/);
+  assert.equal(fs.statSync(path.join(at('tres-carpeta'), '05_Clips_Video', s.linked[1][1])).size, fs.statSync(at('primera.mp4')).size);
+  assert.match(job.log.map((l: any) => l.text || l).join('\n'), /📐 Clip 2[\s\S]*el fondo corre/);
+  // free of credits while the turns were made, and as before afterwards; no working file is left
+  assert.equal(s.flow.refuseCredits, false);
+  for (const d of ['flow-tmp', 'flow-downloads']) assert.deepEqual(fs.readdirSync(path.join(s.dataDir, 'gemini-production', d, 'doc-tres')), []);
+});
+
+test('the switch leaves the turns out of their own step: they are made as ordinary scenes', async () => {
+  const s = studio('apagado', [harbour, HALF]);
+  fs.mkdirSync(path.join(s.dataDir, 'gemini-production'), { recursive: true });
+  fs.writeFileSync(path.join(s.dataDir, 'gemini-production', 'giros-apagados'), '');
+  const job = await s.produce();
+  assert.equal(job.phase, 'done', job.lastError);
+  assert.deepEqual(s.orders.map(namesIn), ['Inicial_1 Inicial_2', 'Clip_1 Clip_2']);
+  assert.equal(s.saved().length, 2);
+});

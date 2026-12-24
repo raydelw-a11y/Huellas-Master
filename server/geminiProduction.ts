@@ -32,7 +32,7 @@ import {
 } from './flowCdpDriver';
 import { createFlowChromeKeeper } from './flowChromeKeeper';
 import { isPortalClip, portalPlatesOf, portalPlateFileOf, portalTypeOf, renderPortalClip } from './portalClip';
-import { isFramePairClip, joinFullTurn, runPairScenes, turnReviewNote } from './turnScenes';
+import { isFramePairClip, joinFullTurn, measureGrounds, measureTurn, runPairScenes, turnReviewNote } from './turnScenes';
 import { cameraTurnOf } from '../src/utils/cameraTurns';
 import {
   REVIEW_COPY_MAX_BYTES,
@@ -103,7 +103,8 @@ interface ClipJobState {
    * between leaves the clip with a video that exists. Pending while that file is there with the same mtime.
    */
   replaceVideo?: { file: string; mtimeMs: number };
-  /** «Rehacer imagen y video» asked by hand for a scene with two pictures (server/turnScenes.ts) */
+  /** «Rehacer» asked by hand for a scene with two pictures (server/turnScenes.ts), and whether its pictures go too */
+  redoAsked?: boolean;
   redoPictures?: boolean;
 }
 
@@ -1214,6 +1215,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         // their starting picture alone, without a restart.
         const pairsOn = !fs.existsSync(path.join(dir, 'giros-apagados'));
         const pairClips: any[] = pairsOn ? eligibleAll.filter((c: any) => isFramePairClip(c)) : [];
+        // their step must cost nothing and says no when Flow asks: the other batches approve one order at a time, so that
+        // Flow does go on asking in this project
+        driver.approveOnce = pairClips.length > 0;
         const eligible: any[] = eligibleAll.filter((c: any) => !isPortalClip(c) && !pairClips.includes(c));
 
         const stateOf = (clip: any): ClipJobState => {
@@ -2269,6 +2273,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               if (marker) stateOf(c).replaceVideo = marker;
             },
             join: (o) => joinFullTurn(deps.ffmpegPath(), o, { shouldStop: stopNow }),
+            turned: (file) => measureTurn(deps.ffmpegPath(), file, { shouldStop: stopNow }),
+            sameGround: (first, last) => measureGrounds(deps.ffmpegPath(), first, last, { shouldStop: stopNow }),
             maxPictureLooks: MAX_IMAGE_CHECKS,
             maxVideoTries: MAX_VIDEO_ATTEMPTS,
           });
@@ -3169,7 +3175,13 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         // user to decide, is not checked again); «Rehacer imagen y video» starts from a new picture
         const keptCheck = req.body?.redoImage ? undefined : job.clips[String(n)]?.imageCheck;
         delete job.clips[String(n)];
-        if (keptCheck) job.clips[String(n)] = { n, image: 'pending', video: 'pending', imageAttempts: 0, videoAttempts: 0, updatedAt: Date.now(), imageCheck: keptCheck };
+        // a scene with two pictures is made by its own step, which looks for what is already in Flow: it has to know that
+        // another one was asked for, also when no clip was ever saved
+        const asked = isFramePairClip(docClips.find((c: any) => Number(c?.clipNumber) === n))
+          ? { redoAsked: true, ...(req.body?.redoImage ? { redoPictures: true } : {}) }
+          : undefined;
+        const begun = { n, image: 'pending' as const, video: 'pending' as const, imageAttempts: 0, videoAttempts: 0, ...(keptCheck ? { imageCheck: keptCheck } : {}), ...asked };
+        if (keptCheck || asked) job.clips[String(n)] = { ...begun, updatedAt: Date.now() };
         if (!clipsDir) continue;
         const files = listDir(clipsDir);
         const leaving = req.body?.redoImage ? files.filter((f) => new RegExp(`^0*${n}_Imagen_Inicial_`, 'i').test(f)) : [];
@@ -3185,18 +3197,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         const current = clipVideoOf(files, n);
         const marker = current ? replaceMarkerFor(clipsDir, current) : undefined;
         if (marker) {
-          job.clips[String(n)] = {
-            n,
-            image: 'pending',
-            video: 'pending',
-            imageAttempts: 0,
-            videoAttempts: 0,
-            updatedAt: Date.now(),
-            replaceVideo: marker,
-            ...(keptCheck ? { imageCheck: keptCheck } : {}),
-            // a scene with two pictures: its own step makes both again
-            ...(req.body?.redoImage && isFramePairClip(docClips.find((c: any) => Number(c?.clipNumber) === n)) ? { redoPictures: true } : {}),
-          };
+          job.clips[String(n)] = { ...begun, updatedAt: Date.now(), replaceVideo: marker };
         }
       }
       saveJob(job);
