@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildTechFindings,
+  editorShownFile,
   exportSourceFor,
   parsePictureScan,
   reviewTimeline,
@@ -163,4 +164,58 @@ test('revisión: sin números en los archivos (importado de CapCut) no se busca 
   const fsl = fakeFs({ [`${CLIPS}/13_gemini_4K.mp4`]: 100 });
   assert.equal(exportSourceFor({ clipNumber: 13, fileName: 'nada.mp4' }, 0, ROOT, fsl, false), '');
   assert.equal(exportSourceFor({ clipNumber: 13, fileName: 'nada.mp4' }, 0, ROOT, fsl, true), `${CLIPS}/13_gemini_4K.mp4`);
+});
+
+test('revisión: un clip regenerado con otro nombre es el mismo archivo para el editor y la exportación (Video 33)', () => {
+  // el montaje guarda 08_…_3bfa4c26_4K.mp4; el 12/06 se regeneró como 08_…_fe3313d8_4K.mp4
+  const fsl = fakeFs({
+    [`${CLIPS}/_08_tmp_4K.mp4`]: 3,
+    [`${CLIPS}/08_Imagen_Inicial_fe3313d8.jpg`]: 1,
+    [`${CLIPS}/08_generate_fe3313d8_4K.mp4`]: 2,
+    [`${CLIPS}/12_gemini.mp4`]: 1,
+    [`${CLIPS}/12_gemini_4K.mp4`]: 1,
+  });
+  assert.equal(editorShownFile(`${CLIPS}/08_generate_3bfa4c26_4K.mp4`, fsl), `${CLIPS}/08_generate_fe3313d8_4K.mp4`);
+  assert.equal(editorShownFile(`${CLIPS}/08_generate_fe3313d8_4K.mp4`, fsl), `${CLIPS}/08_generate_fe3313d8_4K.mp4`);
+  // «<nombre>_4K» antes que buscar por número
+  assert.equal(editorShownFile(`${CLIPS}/12_gemini_1080p.mp4`, fsl), `${CLIPS}/12_gemini_4K.mp4`);
+  assert.equal(editorShownFile(`${CLIPS}/09_otro_4K.mp4`, fsl), '');
+  const clips: ReviewClipIn[] = [
+    { clipNumber: 8, durationSec: 8, trimEnd: 8 },
+    { clipNumber: 9, durationSec: 8, trimEnd: 8 },
+  ];
+  const f = buildTechFindings({
+    clips,
+    probes: [
+      probe({ index: 0, clipNumber: 8, exportFile: `${CLIPS}/08_generate_fe3313d8_4K.mp4`, editorFile: `${CLIPS}/08_generate_fe3313d8_4K.mp4`, editorFileGone: `${CLIPS}/08_generate_3bfa4c26_4K.mp4` }),
+      // el editor no encuentra nada con ese número terminado en _4K, la exportación sí encuentra algo
+      probe({ index: 1, clipNumber: 9, exportFile: `${CLIPS}/09_otro.mp4`, editorFile: '', editorFileGone: `${CLIPS}/09_otro_4K.mp4` }),
+    ],
+    voice: { file: `${ROOT}/02_Audio/Voz_Narrativa_Master.mp3`, seconds: 12 },
+    voiceStartSec: 0,
+    captionsOn: false,
+    introShown: false,
+    outroShown: false,
+  });
+  const by = (id: string) => f.find((x) => x.id === id);
+  assert.equal(by('replaced-8-08_generate_fe3313d8_4K.mp4')?.severity, 'info');
+  assert.ok(!f.some((x) => x.id.startsWith('other-file-8-')), 'no es «otro archivo»');
+  assert.equal(by('editor-missing-9-09_otro.mp4')?.severity, 'grave');
+});
+
+test('revisión: un tramo en negro se cuenta una vez, como negro', () => {
+  const f = buildTechFindings({
+    clips: [{ clipNumber: 2, durationSec: 8, trimEnd: 8 }],
+    // ffmpeg da el negro de 5 a 6 también como imagen quieta
+    probes: [probe({ index: 0, clipNumber: 2, fileSec: 8, usedTo: 8, scan: { freezes: [{ start: 3, end: 5 }, { start: 5, end: 6 }], blacks: [{ start: 5, end: 6 }] } })],
+    voice: { file: `${ROOT}/02_Audio/Voz_Narrativa_Master.mp3`, seconds: 4 },
+    voiceStartSec: 0,
+    captionsOn: false,
+    introShown: false,
+    outroShown: false,
+  });
+  const ids = f.map((x) => x.id);
+  assert.ok(ids.includes('freeze-2-02_x.mp4-30'), 'el congelado de 3 a 5');
+  assert.ok(!ids.includes('freeze-2-02_x.mp4-50'), 'el negro no sale además como congelado');
+  assert.ok(ids.includes('black-2-02_x.mp4-50'));
 });

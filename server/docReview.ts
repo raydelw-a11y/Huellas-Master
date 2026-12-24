@@ -137,6 +137,36 @@ export const realDirLister: DirLister = {
 };
 
 /**
+ * The file the editor really plays for that address. When the file is gone (a clip regenerated under a new name) the
+ * app's file route (/api/flow/serve-folder-file in server.ts) plays «<name>_4K», «<name>_Broll_4K», else the first file
+ * of the folder, in its listing order, numbered like it and ending in _4K. '' when it finds none. (The Video 33 test,
+ * 12/24/2026: nine clips regenerated on 12/06 kept their old names in the montage; editor and export both play the new
+ * file, so that is no «other file».)
+ */
+export function editorShownFile(file: string, fsl: DirLister = realDirLister): string {
+  if (!file) return '';
+  if (fsl.exists(file)) return file;
+  const ext = path.extname(file);
+  if (!/^\.(?:mp4|mov|webm)$/i.test(ext)) return '';
+  const dir = path.dirname(file);
+  const baseNoExt = path
+    .basename(file, ext)
+    .replace(/[_\-](?:(?:broll|1080p|720p|2k|hd)[_\-])?4k$/i, '')
+    .replace(/[_\-](?:1080p|720p|2k|hd)$/i, '');
+  for (const cand of [path.join(dir, `${baseNoExt}_4K${ext}`), path.join(dir, `${baseNoExt}_Broll_4K${ext}`)]) {
+    if (fsl.exists(cand)) return cand;
+  }
+  const mNum = path.basename(file).match(/^(?:(?:clip|broll|b[\-_]?roll|video|scene|escena)[_\-\s.]*)?0*(\d+)[_\-\s.(]/i);
+  if (!mNum) return '';
+  const re4k = new RegExp(`^0*${parseInt(mNum[1], 10)}_.*(?:_Broll)?_4K\\.(?:mp4|mov|webm)$`, 'i');
+  // (the route's own rule for files being written or downloaded)
+  const transient = (name: string) =>
+    !name || /^(?:\.|_|~incoming_)/.test(name) || /\.(?:tmp|part|crdownload|download)(?:\.(?:mp4|webm|mov|jpg|jpeg|png|webp))?$/i.test(name);
+  const hit = fsl.list(dir).find((name) => !transient(name) && re4k.test(name));
+  return hit ? path.join(dir, hit) : '';
+}
+
+/**
  * The file the export will take for this clip: the very order of render-ffmpeg in server.ts (the name kept with the
  * clip in 05_Clips_Video, the folder, Clips_Aprobados; then the newest file with the clip's number, «_4K» first; then
  * the editor's own address). '' when it finds none.
@@ -227,8 +257,10 @@ export interface ClipProbe {
   clipNumber: number;
   /** the file the export takes ('' = none) */
   exportFile: string;
-  /** the file the editor shows ('' = unknown) */
+  /** the file the editor shows ('' = unknown, or none) */
   editorFile: string;
+  /** the montage's own file, when it is gone (the editor then plays editorFile in its place) */
+  editorFileGone?: string;
   /** its content is only in iCloud */
   onlyInIcloud: boolean;
   /** length of the export's file (0 = unknown) */
@@ -303,7 +335,17 @@ export function buildTechFindings(input: TechInput): ReviewFinding[] {
       prevFile = '';
       continue;
     }
-    if (p.editorFile && nfc(p.editorFile) !== nfc(p.exportFile)) {
+    if (p.editorFileGone && !p.editorFile) {
+      add({
+        id: `editor-missing-${n}-${tag}`,
+        severity: 'grave',
+        kind: 'file',
+        clipNumber: n,
+        atSec: at,
+        title: `Clip ${n}: el editor no encuentra su video`,
+        detail: `El montaje guarda «${path.basename(p.editorFileGone)}», que ya no está, y no hay otro con su número terminado en _4K; la exportación tomaría «${path.basename(p.exportFile)}».`,
+      });
+    } else if (p.editorFile && nfc(p.editorFile) !== nfc(p.exportFile)) {
       add({
         id: `other-file-${n}-${tag}`,
         severity: 'grave',
@@ -312,6 +354,16 @@ export function buildTechFindings(input: TechInput): ReviewFinding[] {
         atSec: at,
         title: `Clip ${n}: la exportación usaría otro archivo`,
         detail: `El editor muestra «${path.basename(p.editorFile)}», pero la exportación tomaría «${path.basename(p.exportFile)}».`,
+      });
+    } else if (p.editorFileGone) {
+      add({
+        id: `replaced-${n}-${tag}`,
+        severity: 'info',
+        kind: 'file',
+        clipNumber: n,
+        atSec: at,
+        title: `Clip ${n}: clip regenerado`,
+        detail: `El montaje guarda «${path.basename(p.editorFileGone)}», que ya no está; el editor y la exportación usan el nuevo, «${path.basename(p.exportFile)}».`,
       });
     }
     if (p.onlyInIcloud) {
@@ -345,6 +397,9 @@ export function buildTechFindings(input: TechInput): ReviewFinding[] {
     if (!scan || used <= 0.05) continue;
     for (const fz of scan.freezes) {
       const lenSrc = Math.max(0, fz.end - fz.start);
+      // (a black stretch is also a frozen one: it is told once, as black)
+      const blackInside = scan.blacks.reduce((sum, bk) => sum + Math.max(0, Math.min(bk.end, fz.end) - Math.max(bk.start, fz.start)), 0);
+      if (lenSrc > 0 && blackInside >= lenSrc * 0.8) continue;
       const lenScreen = lenSrc * screenPerSource;
       const where = at + fz.start * screenPerSource;
       if (lenSrc >= used * 0.85) {
@@ -627,7 +682,9 @@ export function createTechReview(deps: TechDeps) {
       if (isBrandReviewClip(c)) continue;
       // (the clip's own file: a slow-motion file made from it is the same picture, never «another file»)
       const exportFile = exportSourceFor(c, i, root, realDirLister, numbered);
-      const editorFile = editorFileOf(c);
+      const editorAddr = editorFileOf(c);
+      const editorFile = editorShownFile(editorAddr, realDirLister);
+      const editorFileGone = editorAddr && !realDirLister.exists(editorAddr) ? editorAddr : '';
       let onlyInIcloud = false;
       let fileSec = 0;
       let scan: PictureScan | null = null;
@@ -668,7 +725,7 @@ export function createTechReview(deps: TechDeps) {
           }
         }
       }
-      probes.push({ index: i, clipNumber: Number(c.clipNumber) || 0, exportFile, editorFile, onlyInIcloud, fileSec, usedFrom, usedTo: usedTo > usedFrom ? usedTo : fileSec, scan });
+      probes.push({ index: i, clipNumber: Number(c.clipNumber) || 0, exportFile, editorFile, editorFileGone, onlyInIcloud, fileSec, usedFrom, usedTo: usedTo > usedFrom ? usedTo : fileSec, scan });
     }
     writeCache(cache);
     run.done = clips.length;
