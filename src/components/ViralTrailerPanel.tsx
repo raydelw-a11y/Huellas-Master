@@ -403,7 +403,7 @@ export function ViralTrailerPanel(props: {
     let tries = 0;
     const timer = setInterval(() => {
       tries += 1;
-      if (tries > 20) clearInterval(timer);
+      if (tries > 100) clearInterval(timer); // up to 13 min: the copies are made in background priority
       else void load();
     }, 8000);
     return () => clearInterval(timer);

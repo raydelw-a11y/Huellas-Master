@@ -32,6 +32,8 @@ import {
 } from './flowCdpDriver';
 import { createFlowChromeKeeper } from './flowChromeKeeper';
 import { isPortalClip, portalPlatesOf, portalPlateFileOf, portalTypeOf, renderPortalClip } from './portalClip';
+import { isFramePairClip, joinFullTurn, runPairScenes, turnReviewNote } from './turnScenes';
+import { cameraTurnOf } from '../src/utils/cameraTurns';
 import {
   REVIEW_COPY_MAX_BYTES,
   REVIEW_MAX_SECONDS,
@@ -101,6 +103,8 @@ interface ClipJobState {
    * between leaves the clip with a video that exists. Pending while that file is there with the same mtime.
    */
   replaceVideo?: { file: string; mtimeMs: number };
+  /** «Rehacer imagen y video» asked by hand for a scene with two pictures (server/turnScenes.ts) */
+  redoPictures?: boolean;
 }
 
 interface RefJobState {
@@ -877,6 +881,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       }.`,
       'Primero, para cada toma (un corte de cámara empieza una toma nueva), escribe la lista de objetos y personas del PRIMER fotograma y la del ÚLTIMO, y compáralas: cualquier objeto que aparezca, desaparezca, cambie de forma o de estado (velas que se despliegan, tazas que aparecen, cofres que se abren) es un fallo ❌ aunque el prompt lo pida.',
       'Después escribe una línea que empiece por «Personas:» con, para cada toma, cuántas personas se ven en el primer fotograma, cuántas en el último y cuántas pide el prompt. Cuéntalas de una en una en los fotogramas adjuntos. Si en algún momento hay menos o más personas de las que pide el prompt, si alguien desaparece, sale del cuadro o queda oculto, o si aparece alguien nuevo, el VEREDICTO es ❌.',
+      ...((turn) => (turn ? [turnReviewNote(turn)] : []))(cameraTurnOf(clip)),
       `Prompt del video: «${cleanFlowPrompt(clip.videoPrompt || clip.imagePrompt).replace(/@/g, '')}»`,
       '1) Describe segundo a segundo (0-1 s, 1-2 s … 9-10 s) lo que se ve.',
       '2) Escribe una sola línea que empiece por «Objetos:» con cada objeto y persona importante y si en algún momento aparece, desaparece, cambia de forma, se deforma o se duplica. Fíjate sobre todo en los objetos que los personajes manipulan, en las manos y en el número de personas.',
@@ -1204,7 +1209,12 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         // CINEMA_DIRECTION_V2 (12/23/2026): a «portal» scene is two still plates and never a Flow video. It stays out
         // of the batches and has its own step below. A documentary without portals: the same list as before.
         const portalClips: any[] = eligibleAll.filter((c: any) => isPortalClip(c));
-        const eligible: any[] = eligibleAll.filter((c: any) => !isPortalClip(c));
+        // Scenes with a starting AND an ending picture, the camera turns above all (12/24/2026): out of the batches too,
+        // in the last step below. A file named «giros-apagados» in this folder leaves them in the batches, made from
+        // their starting picture alone, without a restart.
+        const pairsOn = !fs.existsSync(path.join(dir, 'giros-apagados'));
+        const pairClips: any[] = pairsOn ? eligibleAll.filter((c: any) => isFramePairClip(c)) : [];
+        const eligible: any[] = eligibleAll.filter((c: any) => !isPortalClip(c) && !pairClips.includes(c));
 
         const stateOf = (clip: any): ClipJobState => {
           const n = Number(clip.clipNumber);
@@ -2176,6 +2186,93 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             saveJob(job);
           }
         }
+
+        // ---- Scenes between a starting and an ending picture: the camera turns (12/24/2026) ----
+        // Last of all and in a step of their own (server/turnScenes.ts), so nothing that goes wrong with them holds the
+        // rest, and a documentary without any sends exactly the same orders as before.
+        const pendingPairs = pairClips.filter((c: any) => !clipIsFinished(c, stateOf(c)));
+        if (pendingPairs.length && !stopNow()) {
+          await runPairScenes({
+            aspect: flowAspect,
+            clips: pendingPairs,
+            driver,
+            stateOf,
+            secondsOf: (c) => clipSeconds(c, fallbackSec),
+            cleanPrompt: cleanFlowPrompt,
+            projectUrl: () => job.flowProjectUrl,
+            keepUrls: (r) => {
+              if (r.projectUrl) job.flowProjectUrl = r.projectUrl;
+              if (r.chatUrl) job.flowChatUrl = r.chatUrl;
+            },
+            stopNow,
+            block: (reason) => {
+              halted = true;
+              job.phase = 'error';
+              job.lastError = reason;
+              say(job, `⚠️ ${reason}`);
+            },
+            say: (line) => say(job, line),
+            save: () => saveJob(job),
+            working: (kind, n) => {
+              job.current = { kind, clip: n, since: Date.now() };
+            },
+            downloadDir: flowDlDir,
+            tempDir: flowTmpDir,
+            pictureFile: async (name, stem) => {
+              const dataUrl = await driver.fetchMediaImageDataUrl(name, job.flowProjectUrl);
+              return dataUrl ? writeTempImageFromDataUrl(dataUrl, stem) : '';
+            },
+            reviews: Boolean(opts.review),
+            look: async (what, _n, prompt, files) => {
+              if (what === 'pictures' && imageChecksOff()) return null;
+              const t0 = Date.now();
+              const rev = await orderWithPatience('REVIEW', prompt, files, what === 'clip' ? REVIEW_TIMEOUT_MS : IMAGE_REVIEW_TIMEOUT_MS);
+              if (stopNow()) return 'stop';
+              if (!rev.ok || !rev.text) return giveUpOnLimit(rev) ? 'stop' : null;
+              if (what === 'clip') return parseReview(rev.text);
+              const ms = Date.now() - t0;
+              stats.ms += ms;
+              const causes = Array.from(rev.text.matchAll(/CAUSA[*_\s]*:[*_\s]*(primera|segunda|las dos|ambas|ninguna)/gi));
+              return { ...parseImageReview(rev.text), cause: causes.length ? causes[causes.length - 1][1].toLowerCase() : '', ms };
+            },
+            countLook: (look, again, gaveUp) => {
+              stats.checked += 1;
+              if (look.verdict === 'bad') stats.rejected += 1;
+              if (again) stats.remade += 1;
+              if (gaveUp) stats.gaveUp += 1;
+            },
+            frames: (file, n) => reviewFrames(deps.ffmpegPath(), file, path.join(dir, 'fotogramas', safeDocKey, `clip_${n}`)),
+            clipOnDisk: (c) => {
+              const st = stateOf(c);
+              if (st.replaceVideo || st.review || !st.videoFile) return '';
+              const file = path.join(clipsDir, st.videoFile);
+              try {
+                return fs.statSync(file).size > 50_000 ? file : '';
+              } catch {
+                return '';
+              }
+            },
+            saveClip: async (c, file) => {
+              const n = Number(c.clipNumber);
+              const dataUrl = `data:video/mp4;base64,${fs.readFileSync(file).toString('base64')}`;
+              const saved = await saveChecked('05_Clips_Video', `${pad(n)}_Clip_Flow_1080p_${slugFor(c)}`, dataUrl, 'video');
+              try {
+                deps.linkClipVideo?.(job.docId, root, n, saved.fileName);
+              } catch (e) {
+                console.warn('[GeminiProd] No se pudo enlazar el clip del giro', n, e);
+              }
+              return path.join(clipsDir, saved.fileName);
+            },
+            reject: (c, file) => {
+              const marker = replaceMarkerFor(clipsDir, path.basename(file));
+              keepCopyOut(file, rejectDir);
+              if (marker) stateOf(c).replaceVideo = marker;
+            },
+            join: (o) => joinFullTurn(deps.ffmpegPath(), o, { shouldStop: stopNow }),
+            maxPictureLooks: MAX_IMAGE_CHECKS,
+            maxVideoTries: MAX_VIDEO_ATTEMPTS,
+          });
+        }
         return;
       } finally {
         driver.close();
@@ -3097,6 +3194,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             updatedAt: Date.now(),
             replaceVideo: marker,
             ...(keptCheck ? { imageCheck: keptCheck } : {}),
+            // a scene with two pictures: its own step makes both again
+            ...(req.body?.redoImage && isFramePairClip(docClips.find((c: any) => Number(c?.clipNumber) === n)) ? { redoPictures: true } : {}),
           };
         }
       }

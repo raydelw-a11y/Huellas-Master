@@ -266,7 +266,8 @@ test('the montage on disk: whole under its name or nothing, and it obeys «Parar
     for (let i = 0; i < 300 && !writing(); i++) await new Promise((r) => setTimeout(r, 100));
     assert.ok(writing());
     asker.kill('SIGKILL');
-    for (let i = 0; i < 80 && alive(); i++) await new Promise((r) => setTimeout(r, 100));
+    // (both looked at together: on a very busy Mac `ps` may miss, for an instant, a process that is still leaving)
+    for (let i = 0; i < 120 && (alive() || left().length); i++) await new Promise((r) => setTimeout(r, 100));
     assert.equal(alive(), 0);
     assert.deepEqual(left(), []);
 

@@ -8,6 +8,8 @@ import fs from 'fs';
 import path from 'path';
 import { spawn } from 'child_process';
 import { isPortalClip, portalPlatesOf } from './portalClip';
+import { turnReviewNote } from './turnScenes';
+import { cameraTurnOf } from '../src/utils/cameraTurns';
 
 /** What Gemini is given: never more than this. */
 export const REVIEW_COPY_MAX_BYTES = 40 * 1000 * 1000;
@@ -193,7 +195,8 @@ export function sceneRequestOf(clip: any, clean: (raw: string) => string): strin
       .join(' ');
   }
   const body = plain(clean(clip?.videoPrompt || clip?.imagePrompt || ''));
-  return body ? `Prompt de la escena: «${body}»` : '';
+  const turn = cameraTurnOf(clip);
+  return body ? `${turn ? `${turnReviewNote(turn)} ` : ''}Prompt de la escena: «${body}»` : '';
 }
 
 /** The same check as the production's clips, for a file of any length and without its initial image. */

@@ -1,6 +1,7 @@
 // Cinematography catalogue, historical support shots and era-appropriate archival media for the
 // Stage 8 clip prompts. The page fixes the quotas and checks them afterwards; Gemini decides which
 // scene gets each resource, because only Gemini reads the narration.
+import { CAMERA_TURN_KINDS, CAMERA_TURN_LABELS, cameraTurnOf, cameraTurnOfText, getCameraTurnQuota, type CameraTurnKind } from './cameraTurns';
 
 /** Signature portal transitions rendered in Lab 2.0 + Blender Cycles (CPU on this Mac; Metal on future M6 Mac) from 2 Nano Banana 3 plates (0 cr). */
 export const PORTAL_SHOT_TYPES = [
@@ -27,6 +28,33 @@ export function getPortalShotQuota(totalDocSec: number): number {
   if (totalDocSec < 900) return 2;
   if (totalDocSec < 1500) return 3;
   return 4;
+}
+
+// ---------------------------------------------------------------- camera turns (12/24/2026)
+const CAMERA_TURN_NAMES: Record<CameraTurnKind, string> = { QUARTER: 'ONE QUARTER TURN', HALF: 'ONE HALF TURN', FULL: 'ONE FULL TURN' };
+/** The sentence each turn's Clip NN must carry: the page and the production read its degrees. */
+const CAMERA_TURN_SENTENCES: Record<CameraTurnKind, string> = {
+  QUARTER:
+    '"the camera orbits a quarter of a circle, 90 degrees, around [the subject] to the camera\'s right, from exactly in front to the left side in clean profile, while [the subject] [one continuous action] and never turns toward the camera"',
+  HALF: '"the camera orbits half a circle, 180 degrees, around [the subject] to the camera\'s right, from exactly in front, past the left side, to exactly behind, while [the subject] [one continuous action]"',
+  FULL: '"the camera orbits a full circle, 360 degrees, around [the subject] to the camera\'s right, while [the subject] stays in place and only [hair, clothes, smoke, flame or water] moves"',
+};
+const CAMERA_TURN_END_VIEWS: Record<CameraTurnKind, string> = {
+  QUARTER: "QUARTER = from the subject's LEFT side, in clean profile, facing the LEFT of the frame",
+  HALF: 'HALF = the exact REVERSE ANGLE, from BEHIND, no face visible',
+  FULL: 'FULL = the exact REVERSE ANGLE, from BEHIND, no face visible (the turn passes through it half way and comes back to Image NN)',
+};
+
+/** How a turn is written. The same words in the first batch and in the following ones. */
+function cameraTurnFormat(kinds: readonly CameraTurnKind[]): string {
+  return `Choose for each one a scene whose narration rests on ONE main subject with free space around it: one person walking, working or standing, or, when no person suits it, one ship, building, statue, machine or object. The full turn needs a subject that stays in its place. NEVER on Clip 01, a ★ row, a ◆ row, a [Support: ...] scene, an [Engine: LAB2_VFX] scene, a two-shot clip, the opening slogan desk or the final vista; never more than 2 people, never hands handling small objects, never readable text. Name the subject the same way in the three lines, a person always as "one anonymous man" or "one anonymous woman" plus the trade and the clothes. Google Flow holds a turn only when it has BOTH its first and its last frame, so every turn scene is THREE lines:
+  Image NN: (the normal line of this stage, with its colon right after the number) the START of the turn: the subject in the exact centre of the frame, seen exactly from the FRONT, full body or three-quarter length with free space on both sides, camera at chest height, 35mm lens.
+  Image NN_END [Frames: START_END] [Turn: ${kinds.join(' | ')}]: Create an image in 16-9 horizontal aspect ratio ... fix the name to Final_NN_create_an_image_in_16_9 — the SAME instant with the same subject, clothes, pose, size in the frame, camera height and lens, seen from where the turn takes the camera: ${kinds
+    .map((k) => CAMERA_TURN_END_VIEWS[k])
+    .join('; ')}. Describe what is NOW beyond the subject (the other side of that place, never the background of Image NN again) and from which side the light comes now.
+  Clip NN: (the normal line of this stage, always one single shot, with [Model: Veo 3.1 - Lite [Lower Priority]]) right after "showing" write the shot size and then, LITERALLY and with its degrees, the sentence of its kind: ${kinds
+    .map((k) => `${k} = ${CAMERA_TURN_SENTENCES[k]}`)
+    .join('; ')}.`;
 }
 
 /** Historical support shot types (a clip with camera movement only; nothing inside the frame moves). */
@@ -156,6 +184,7 @@ export function buildShotDirectionClause(opts: {
 }): string {
   const quota = getSupportShotQuota(opts.totalDocSec);
   const portalQuota = opts.cinemaV2 ? getPortalShotQuota(opts.totalDocSec) : 0;
+  const turnQuota = opts.cinemaV2 ? getCameraTurnQuota(opts.totalDocSec) : 0;
   const hasBroll = opts.brollSceneNumbers.length > 0;
   const eraTable = ARCHIVE_MEDIA_BY_ERA.map((m) => {
     const range =
@@ -168,9 +197,9 @@ export function buildShotDirectionClause(opts: {
 - DYNAMIC CINEMATOGRAPHY CATALOGUE V2 (ADAPT CAMERA ENERGY TO EVERY SCENE — ACTION, MYSTERY, CALM & PORTALS): Open every Clip NN description, right after "showing", with the shot size and the single camera movement, then the subject and its action. Choose SHOT SIZES from: extreme wide shot, wide establishing shot, full ensemble shot, medium shot, cowboy shot, close-up, extreme close-up, insert shot of hands/mechanism at work; ANGLES from: eye-level, low angle, high angle, overhead top-down, ground-level, aerial bird's-eye view, over-the-shoulder, point-of-view of a witness, shot through a doorway, grille, porthole or window, backlit silhouette. Match CAMERA MOVEMENTS to the narration's emotional pulse:
   • CALM / REFLECTIVE scenes ([Motion: CALM]): static locked-off tripod shot, slow dolly-in, slow dolly-out reveal, slow pan, slow tilt, crane up, crane down, aerial bird's-eye drift.
   • ACTION / DANGER / CATASTROPHE scenes ([Motion: ACTION]): fast lateral tracking shot, urgent following shot from behind, aggressive push-in, dynamic handheld pursuit or storm sway, low-angle rushing dolly, descending crane dive into action, motivated swish pan (on an abrupt physical impact or sudden turn). In ACTION scenes, give the environment and subjects vivid, urgent real-world motion (crashing waves, heeling decks, swaying lamps, flying sparks/smoke, rushing crowds/crews bracing) while keeping architectural geometry and anatomy solid.
-  • MYSTERY / SUSPENSE / REVELATION scenes ([Motion: MYSTERY]): tense slow push-in toward a hidden clue, parallax glide past foreground silhouettes, bars or doorframes, motivated rack focus (foreground clue snapping to background figure or vice versa), controlled orbital shot around a witness/map/evidence, peeking camera through doorway/grille/keyhole, and subtle dolly-zoom / Vertigo effect (sparingly: at most 1–2 times per documentary, reserved for psychological shock or major turning points).
+  • MYSTERY / SUSPENSE / REVELATION scenes ([Motion: MYSTERY]): tense slow push-in toward a hidden clue, parallax glide past foreground silhouettes, bars or doorframes, motivated rack focus (foreground clue snapping to background figure or vice versa), a slow arc of a few degrees past a witness/map/evidence (a real turn around someone is only made as one of the CAMERA TURNS asked for below), peeking camera through doorway/grille/keyhole, and subtle dolly-zoom / Vertigo effect (sparingly: at most 1–2 times per documentary, reserved for psychological shock or major turning points).
   Add the tag "[Motion: ACTION]" or "[Motion: MYSTERY]" right before "[Duration:" on dynamic action/mystery clips (calm clips need no Motion tag). Never use the same shot size, angle or camera movement in two consecutive scenes, and do not let any single camera movement exceed one quarter of all clips. Never use uncontrolled camera roll.
-- OPTIONAL FLOW START→END FRAME PAIRS ([Frames: START_END]): For up to 3–5 demanding Google Flow camera/action moves (WITHOUT passing through mirrors, glass reflections or eyes) where you want exact start-to-end visual continuity without morphing, you may output an extra Nano Banana 3 end-frame line right after Image NN: "Image NN_END [Frames: START_END]: Create an image in 16-9 horizontal aspect ratio ... fix the name to Final_NN_create_an_image_in_16_9", followed by the normal "Clip NN:" prompt bridging from Image NN to Image NN_END.
+- OPTIONAL FLOW START→END FRAME PAIRS ([Frames: START_END]): Besides the camera turns asked for below, for up to 3–5 demanding Google Flow camera/action moves (WITHOUT passing through mirrors, glass reflections or eyes) where you want exact start-to-end visual continuity without morphing, you may output an extra Nano Banana 3 end-frame line right after Image NN: "Image NN_END [Frames: START_END]: Create an image in 16-9 horizontal aspect ratio ... fix the name to Final_NN_create_an_image_in_16_9", followed by the normal "Clip NN:" prompt bridging from Image NN to Image NN_END.
 - OPTICS IN IMAGE NN ONLY (the clip inherits them from its starting image): add exactly ONE short lens phrase, written as the phrase alone and never with its reason. Allowed phrases: "wide-angle lens" (architecture and landscapes), "35mm lens" or "50mm lens" (scenes with people), "85mm portrait lens, shallow depth of field" (one face), "telephoto lens" (crowds and distant ranks), "macro lens" (textures such as ink, cloth, eye iris or metal), "deep focus" (when the setting matters as much as the subject). The words in parentheses are guidance for you and must NOT be copied into the prompt. Never name a camera brand or model.
 - ONE OR TWO SHOTS PER CLIP (DECIDE SCENE BY SCENE FROM THE NARRATION): By default a Clip NN is ONE continuous shot. Write a TWO-SHOT clip only when that row's narration clearly holds two distinct beats — it moves to another place, another subject or another moment, or a [pausa] splits the row into two ideas — so that a single shot cannot honestly cover both. Decide it by the scene and the narration, never for variety or to reach a quota. Clip 01, every row marked ★ (Static B-Roll), every ◆ archive row, every historical support shot and every [Engine: LAB2_VFX] portal scene are ALWAYS one shot. Format of a two-shot clip: right after "showing" write "first shot, [shot size + one camera movement + subject + its one action], then a hard cut to a second shot, [a DIFFERENT shot size and camera movement + subject + its one action]", each shot filling about half of the clip. The first shot starts exactly on Image NN; the second shot has no starting image, so describe it fully in words (subject age, anonymous role, period attire, setting) and keep it in the same year and wardrobe. Add the tag "[Shots: 2]" immediately before "[Duration:", and in that clip replace the closing words "single continuous shot, strictly no shot changes" with "exactly two shots joined by one hard cut, each shot one continuous take". One-shot clips keep "single continuous shot, strictly no shot changes" and carry no tag. PACE: in the first minute after Clip 01 and in the scenes that lead into the climax, use a two-shot clip on every row whose narration offers two beats (so the cuts land every 4–5 seconds there); calm and reflective passages keep one shot per clip.
 - DESCRIBE WHAT IS THERE, NOT WHAT IS MISSING: inside the scene description prefer positive wording ("an empty stone hall", "a deserted quay at dawn") over lists of exclusions. Keep every mandatory closing phrase and safety phrase of this stage exactly as specified.`
@@ -231,7 +260,13 @@ export function buildShotDirectionClause(opts: {
   5. AN @LOCATION TAG ONLY WHERE IT IS TRUE: use an @Location tag only when the scene happens in that exact place and at a date when the place already looked as its reference sheet shows it. For another room, another building, or an earlier state of the same building (a part not built yet, a building not demolished yet), write the place in words with no tag and say what is not there yet.
   6. OPENING SLOGAN SCENE AND FINAL SCENE: the scene whose narration holds the LAST words of the channel slogan that closes the opening call to action (even when the slogan began in the scene before) shows an antique historian's desk with parchment scrolls, quill pens and an inkpot, with no people. The story starts in the next scene. The very last scene of the documentary is a sweeping wide panoramic vista, never a close-up.`;
 
-  return `${catalogue}${portalClause}${support}${archive}${selectiveColour}${sceneAccuracy}`;
+  const turnClause =
+    turnQuota > 0
+      ? `
+- CAMERA TURNS AROUND ONE SUBJECT (MANDATORY, EXACTLY ${turnQuota} SCENES IN THIS DOCUMENTARY: ${CAMERA_TURN_KINDS.map((k) => CAMERA_TURN_NAMES[k]).join(', ')}): three different scenes, spread over the documentary, never two in consecutive scenes. ${cameraTurnFormat(CAMERA_TURN_KINDS)}`
+      : '';
+
+  return `${catalogue}${turnClause}${portalClause}${support}${archive}${selectiveColour}${sceneAccuracy}`;
 }
 
 export interface ShotPlanClipLike {
@@ -354,6 +389,8 @@ export function buildShotDirectionContinuationClause(opts: {
   hasSelectiveColourAlready?: boolean;
   cinemaV2?: boolean;
   usedPortalTypes?: string[];
+  /** kinds of camera turn already placed before `nextStartClip` */
+  usedCameraTurns?: string[];
 }): string {
   const quota = getSupportShotQuota(opts.totalDocSec);
   const portalQuota = opts.cinemaV2 ? getPortalShotQuota(opts.totalDocSec) : 0;
@@ -402,6 +439,20 @@ export function buildShotDirectionContinuationClause(opts: {
         `- LAB 2.0 PORTAL SCENES: All ${portalQuota} portal scenes (${usedPortalUnique.join(', ')}) were already placed in earlier clips.`
       );
     }
+  }
+
+  if (opts.cinemaV2 && getCameraTurnQuota(opts.totalDocSec) > 0) {
+    const placed = new Set((opts.usedCameraTurns || []).map((t) => String(t || '').trim().toUpperCase()));
+    const pending = CAMERA_TURN_KINDS.filter((k) => !placed.has(k));
+    parts.push(
+      pending.length > 0
+        ? `- CAMERA TURNS AROUND ONE SUBJECT STILL PENDING (MANDATORY: ${pending.map((k) => CAMERA_TURN_NAMES[k]).join(', ')}): place ${
+            pending.length === 1 ? 'it' : `these ${pending.length} scenes, never two in consecutive scenes,`
+          } in Clips ${opts.nextStartClip}..${opts.expectedTotalClips - 1}${
+            isLastBatch ? ' (THIS IS THE LAST BATCH: none may be left out)' : ''
+          }. ${cameraTurnFormat(pending)}`
+        : '- CAMERA TURNS AROUND ONE SUBJECT: the quarter, the half and the full turn were already placed in earlier clips; do NOT add more.'
+    );
   }
 
   if (quota > 0) {
@@ -673,6 +724,8 @@ export interface Stage6AutoAuditReport {
   lab2VfxCount: number;
   lab2VfxClips: number[];
   startEndFlowClips: number[];
+  /** the camera turns that have both pictures, by kind */
+  cameraTurnClips: Record<CameraTurnKind, number[]>;
   totalWithoutPeopleCount: number;
   hasScaleModel: boolean;
   scaleModelClips: number[];
@@ -871,6 +924,8 @@ export function auditStage6Prompts(
   const lab2VfxClips: number[] = [];
   const lab2MissingSecondPlateClips: number[] = [];
   const startEndFlowClips: number[] = [];
+  const cameraTurnClips: Record<CameraTurnKind, number[]> = { QUARTER: [], HALF: [], FULL: [] };
+  const turnsWithoutEndClips: number[] = [];
   const prevPortalNums = new Set<number>(
     (opts.previousTags?.lab2Portals || []).map((p) => Number(p.num))
   );
@@ -912,6 +967,9 @@ export function auditStage6Prompts(
     } else {
       videoClipsCount++;
       if ((c.endImagePrompt || '').trim()) startEndFlowClips.push(c.clipNumber);
+      const turn = cameraTurnOf(c);
+      if (turn) cameraTurnClips[turn].push(c.clipNumber);
+      else if (opts.cinemaV2 && !(c.endImagePrompt || '').trim() && cameraTurnOfText(c.videoPrompt)) turnsWithoutEndClips.push(c.clipNumber);
       if (checkPeople(c)) withPeopleCount++;
       else withoutPeopleVideoCount++;
     }
@@ -1058,6 +1116,22 @@ export function auditStage6Prompts(
     );
   }
 
+  if (turnsWithoutEndClips.length > 0) {
+    warnings.push(
+      `Giros de cámara sin su imagen final («Image NN_END»): clips ${turnsWithoutEndClips.join(', ')}. Con una sola imagen Flow casi no gira.`
+    );
+  }
+  // At least one portal, one quarter turn, one half turn and one full turn in every V2 documentary (asked by the user,
+  // 12/24/2026). Looked at only when every prompt is there.
+  const turnQuota = opts.cinemaV2 ? getCameraTurnQuota(opts.totalDocSec) : 0;
+  const missingTurns = CAMERA_TURN_KINDS.filter((k) => cameraTurnClips[k].length === 0);
+  if (isComplete && turnQuota > 0) {
+    const missingScenes = [...(lab2VfxCount === 0 ? ['una escena portal'] : []), ...missingTurns.map((k) => `${k === 'QUARTER' ? 'un' : 'una'} ${CAMERA_TURN_LABELS[k]}`)];
+    if (missingScenes.length > 0) {
+      warnings.push(`Escenas obligatorias que faltan: ${missingScenes.join(', ')}. Pide a Gemini que las coloque en el chat del documental.`);
+    }
+  }
+
   const maquetaLabel = hasScaleModel ? `Maqueta ✅ (Clip ${scaleModelClips.join(', ')})` : 'Maqueta ❌';
   const archiveLabel =
     realArchive.total > 0
@@ -1065,7 +1139,9 @@ export function auditStage6Prompts(
       : 'Archivo 0';
   const redLabel =
     redundantPairs.length === 0 ? '0 redundantes ✅' : `${redundantPairs.length} redundante${redundantPairs.length === 1 ? '' : 's'} ⚠️`;
-  const lab2Label = lab2VfxCount > 0 || opts.cinemaV2 ? ` · 🌀${lab2VfxCount} Lab2 VFX` : '';
+  const turnsLabel =
+    turnQuota > 0 ? ` · 🎥 giros ${CAMERA_TURN_KINDS.map((k) => `${k === 'QUARTER' ? '¼' : k === 'HALF' ? '½' : '1'}${cameraTurnClips[k].length > 0 ? '✅' : '❌'}`).join(' ')}` : '';
+  const lab2Label = (lab2VfxCount > 0 || opts.cinemaV2 ? ` · 🌀${lab2VfxCount} Lab2 VFX` : '') + turnsLabel;
   const summaryLine = `${warnings.length > 0 ? '⚠️' : '✅'} Auditoría Etapa 6: ${authored.length}/${sorted.length} clips (⚡${withPeopleCount} personas · 🟢${withoutPeopleVideoCount} sin personas · 🖼️${brollCount} B-Roll${lab2Label}) · ${maquetaLabel} · ${archiveLabel} · ${redLabel}`;
 
   return {
@@ -1082,6 +1158,7 @@ export function auditStage6Prompts(
     lab2VfxCount,
     lab2VfxClips,
     startEndFlowClips,
+    cameraTurnClips,
     totalWithoutPeopleCount,
     hasScaleModel,
     scaleModelClips,

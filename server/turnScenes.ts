@@ -1,0 +1,767 @@
+// Scenes Flow makes between a STARTING and an ENDING picture (12/24/2026): above all, the camera turns of
+// src/utils/cameraTurns.ts (a quarter, a half and a full turn around someone or something).
+//
+// What was learnt in Flow with four real clips: with the starting picture alone the camera barely moved and the man
+// turned round by himself; with both pictures the turn came out clean, with people too, and with the free model
+// (Veo 3.1 - Lite [Lower Priority], 0 credits). So each scene here is:
+//   1. `Inicial_N`, and `Final_N` made from it (Nano Banana 3): the same instant seen from the other side;
+//   2. Gemini looks at the two together (same person, right point of view) and what is wrong is made again;
+//   3. `Clip_N`, from the first picture to the last. A FULL turn needs a second clip, `ClipB_N`, that goes on from the
+//      last picture back to the first, and both are joined on this Mac at one steady speed (server/turnJoin.mjs);
+//   4. the clip is saved in 1080p and reviewed like any other, knowing that the background changes on purpose.
+//
+// It is a step of its own, after the normal batches and the portals: a documentary without any of these scenes sends
+// Flow and Gemini exactly the same orders as before. Everything it needs from the production comes in `PairRun`, so it
+// can be tested without Flow, Gemini or a documentary.
+import fs from 'fs';
+import path from 'path';
+import { CAMERA_TURN_LABELS, cameraTurnOf, isFramePairClip, type CameraTurnKind } from '../src/utils/cameraTurns';
+import { buildFlowDeleteAndRedoPrompt, buildFlowInitialImagesBatchPrompt, flowInitialImageName, flowVideoClipName } from './flowCdpDriver';
+import { runDrawing } from './portalClip';
+
+export { isFramePairClip };
+
+type Aspect = '16:9' | '9:16';
+type StepState = 'pending' | 'working' | 'done' | 'error' | 'skipped';
+
+/** The only model of this step: free, and the one that holds a first and a last frame. */
+export const PAIR_VIDEO_MODEL = 'Veo 3.1 - Lite [Lower Priority]';
+/** what that model makes */
+export const PAIR_VIDEO_SECONDS = 8;
+/** scenes sent to Flow in one order (two pictures each) */
+const SCENES_PER_ORDER = 4;
+
+const suffixOf = (aspect: Aspect) => (aspect === '9:16' ? '9_16' : '16_9');
+export const flowFinalImageName = (n: number, aspect: Aspect) => `Final_${n}_create_an_image_in_${suffixOf(aspect)}`;
+/** the second half of a full turn; the first one carries the scene's usual name */
+export const flowSecondHalfName = (n: number, aspect: Aspect) => `ClipB_${n}_generate_a_video_in_${suffixOf(aspect)}`;
+
+/** A picture's or clip's prompt as Flow should get it: without its name (each order writes it) nor «Image 21_END:». */
+export function pairPrompt(raw: string, clean: (s: string) => string): string {
+  return clean(
+    String(raw || '')
+      .replace(/^\s*(?:image|imagen)\s*0*\d+_END\s*(?:\[[^\]]*\]\s*)*:\s*/i, '')
+      .replace(/\bfix\s+the\s+name\s+to\s+[^\n]+$/i, '')
+  );
+}
+
+const NOBODY = /,?\s*\b(?:with\s+)?(?:no|zero)\s+people\s+present\b(?:\s+and\s+zero\s+human\s+figures\b)?/gi;
+const SOMEBODY = /\b(?:reenactment\s+actors?|man|woman|men|women|boy|girl|person|he|him|his)\b/i;
+/**
+ * The three prompts of a scene show the same subject. The page writes «with no people present» in each one on its own,
+ * when it does not know the trade in it (a lighthouse keeper, 12/24/2026): if any of the three has a person, that
+ * sentence goes from all of them.
+ */
+export function agreeOnPeople(prompts: string[]): string[] {
+  const somebody = prompts.some((t) => SOMEBODY.test(t.replace(NOBODY, ' ')));
+  return somebody ? prompts.map((t) => t.replace(NOBODY, '')) : prompts;
+}
+
+/** What the page adds after a scene's own words: how still everything is, the sound and the style. */
+const PAGE_ENDING =
+  /,?\s*(?:with\s+(?:no|zero)\s+people\s+present\s+and\s+zero\s+human\s+figures,\s*)?(?:all\s+background\s+furniture,\s+architectural\s+fixtures|solid\s+non-deforming\s+architectural\s+walls|the\s+whole\s+place\s+stays\s+solid\s+and\s+still)\b[\s\S]*$/i;
+
+/** Where the camera is when the turn ends (for a full turn, when it is half way), said the same way every time. */
+export function endingViewOf(kind: CameraTurnKind | '', firstName: string): string {
+  if (kind === 'QUARTER') {
+    return `The camera has gone a quarter of a circle around the subject of @${firstName}, to the camera's right: the subject is now seen from its left side, in clean profile, facing the LEFT of the frame, with the same size and position in the frame, the same camera height and the same lens.`;
+  }
+  if (kind === 'HALF' || kind === 'FULL') {
+    return `The camera has gone half a circle around the subject of @${firstName}: the exact REVERSE ANGLE. The subject is now seen from its opposite side (a person, exactly from BEHIND, no face visible), with the same size and position in the frame, the same camera height and the same lens. What was behind the camera is now the background; what was behind the subject is out of the frame; the light comes from the other side of the frame.`;
+  }
+  return '';
+}
+
+// The words that worked in Flow with real clips (12/24/2026)
+const TURN_RULES =
+  "It is the camera that goes around, not the subject that turns. The camera keeps exactly the same distance, the same height and the same lens, so the subject's size in the frame never changes; constant speed from the first to the last instant, no zoom, no pause; the background slides steadily from left to right behind the subject.";
+const TURN_ENDING = 'Single continuous shot, strictly no shot changes, cinematic documentary realism, no text, no spoken voice, no human speech, no music.';
+
+/** A turn's own words with the ending of a turn: the page's one says that the background does not move. */
+function turnText(body: string): string {
+  const sound = body.match(/\bwith\s+subtle\s+ambient\s+foley\s+of\s+[^.]{3,160}\./i)?.[0] || '';
+  const own = body.replace(PAGE_ENDING, '').replace(/[,;.\s]+$/, '');
+  return [`${own}.`, TURN_RULES, sound && sound[0].toUpperCase() + sound.slice(1), TURN_ENDING].filter(Boolean).join(' ');
+}
+
+export interface PairVideo {
+  name: string;
+  from: string;
+  to: string;
+  prompt: string;
+}
+
+/** The videos a scene needs from Flow: one, or the two halves of a full turn. `text` is its clean video prompt. */
+export function pairVideosOf(n: number, kind: CameraTurnKind | '', text: string, aspect: Aspect): PairVideo[] {
+  const first = flowInitialImageName(n, aspect, false);
+  const last = flowFinalImageName(n, aspect);
+  const body = text
+    .replace(/\bacross \d+ seconds\b/i, `across ${PAIR_VIDEO_SECONDS} seconds`)
+    .replace(/\bfrom 0s to \d+s\b/i, `from 0s to ${PAIR_VIDEO_SECONDS}s`);
+  if (kind !== 'FULL') {
+    return [{ name: flowVideoClipName(n, aspect), from: first, to: last, prompt: kind ? turnText(body) : body }];
+  }
+  // each half says what it does before the scene's own words, where the full circle becomes the half it makes
+  const halfBody = body
+    .replace(/\b(?:an? )?(?:full|complete|whole|entire)[ -](?:circle|turn|orbit|revolution)\b/gi, 'half a circle')
+    .replace(/\b360\s*(?:°|-?\s*degrees?\b)/gi, '180 degrees');
+  const half = (opening: string) =>
+    `${opening} The camera goes around to the camera's right. The subject stays in its place and does not turn. ${turnText(halfBody)}`;
+  return [
+    {
+      name: flowVideoClipName(n, aspect),
+      from: first,
+      to: last,
+      prompt: half('FIRST HALF of a full turn: the camera starts on the exact view of the first frame, goes half a circle around the subject and ends on the exact view of the last frame, on the opposite side.'),
+    },
+    {
+      name: flowSecondHalfName(n, aspect),
+      from: last,
+      to: first,
+      prompt: half('SECOND HALF of the same full turn, in the SAME direction: the camera starts on the exact view of the first frame, goes on half a circle around the subject, along the side not seen yet, and ends on the exact view of the last frame, where the full turn began.'),
+    },
+  ];
+}
+
+/** The order for the ending pictures, each one made from the starting picture of its scene. */
+export function buildFlowFinalImagesPrompt(items: Array<{ n: number; kind: CameraTurnKind | ''; prompt: string }>, aspect: Aspect): string {
+  const names = items.map((c) => flowFinalImageName(c.n, aspect));
+  const header = [
+    'Act as a historian and documentary director of photography.',
+    `Use Nano Banana 3 (${aspect === '9:16' ? '9:16 vertical' : '16:9 horizontal'}, 1 image per prompt, 0 credits) to generate ALL ${items.length} of these ENDING frames.`,
+    'Each one is the same scene at the same instant as the starting frame named in it: use that picture as the visual reference for the subject, the clothes, the place and the light. Only the point of view changes.',
+    'Reuse the exact @Reference sheets already in this project whenever a prompt cites an @Tag.',
+    `Mandatory: rename every generated image strictly to its exact name (${names.join(', ')}).`,
+    'Do NOT generate any video clips in this turn — ONLY generate the images.',
+  ].join('\n');
+  const body = items
+    .map((c) => {
+      const name = flowFinalImageName(c.n, aspect);
+      return `Image ${c.n}_END [Same scene as: @${flowInitialImageName(c.n, aspect, false)}] [Image Name: ${name}]: ${finalImageText(c, aspect)} fix the name to ${name}`;
+    })
+    .join('\n\n');
+  return `${header}\n\n${body}`;
+}
+
+const finalImageText = (c: { n: number; kind: CameraTurnKind | ''; prompt: string }, aspect: Aspect) =>
+  [c.prompt, endingViewOf(c.kind, flowInitialImageName(c.n, aspect, false))].filter(Boolean).join(' ');
+
+/** The order for the videos: both frames of each one named, and the free model or nothing. */
+export function buildFlowPairVideosPrompt(videos: PairVideo[], aspect: Aspect): string {
+  const header = [
+    `Generate ALL ${videos.length} of these ${aspect} video clips using ${PAIR_VIDEO_MODEL} (0 credits). Do NOT use any other model: if a clip would cost credits or this model cannot make it, do not generate it and say so.`,
+    'Every one is Frames to Video with BOTH a first frame and a last frame: use exactly the two images of this project named in each one.',
+    `Mandatory: rename every generated video strictly to its exact name (${videos.map((v) => v.name).join(', ')}).`,
+    'Each clip is one single continuous shot. No text, no spoken voice, no human speech, no music.',
+  ].join('\n');
+  const body = videos
+    .map(
+      (v) =>
+        `Clip ${v.name.replace(/^Clip(B?)_(\d+)_.*$/, '$2$1')} [First Frame: @${v.from}] [Last Frame: @${v.to}] [Model: ${PAIR_VIDEO_MODEL}] [Duration: ${PAIR_VIDEO_SECONDS}s] [Video Name: ${v.name}]: ${v.prompt} fix the name to ${v.name}`
+    )
+    .join('\n\n');
+  return `${header}\n\n${body}`;
+}
+
+const TURN_IN_WORDS: Record<CameraTurnKind, string> = {
+  QUARTER: 'da un cuarto de vuelta (90°) alrededor del sujeto',
+  HALF: 'da media vuelta (180°) alrededor del sujeto',
+  FULL: 'da una vuelta completa (360°) alrededor del sujeto',
+};
+/** Every review of a turn has to know it, whoever asks: the reviews of a still background would turn the clip down. */
+export const turnReviewNote = (kind: CameraTurnKind) =>
+  `En esta escena la cámara ${TURN_IN_WORDS[kind]}: el fondo cambia entero, y que un edificio, un barco o un árbol entre o salga por los lados del cuadro es lo correcto y NO es un fallo, como tampoco que el sujeto se vea de frente, de perfil o de espaldas. Compara solo al sujeto, su ropa y lo que lleva.`;
+const FINAL_LINES = (cause: string) => [
+  'Termina con estas tres líneas exactas, en este orden y al final de todo:',
+  'RESUMEN: una frase con lo más importante (si falla, qué falla).',
+  'VEREDICTO: ✅ si sirve, ⚠️ si hay un detalle menor que el usuario debe decidir, ❌ si hay que rehacerlo.',
+  cause,
+];
+
+/** What Gemini is asked about the two pictures, before any video is made. */
+export function picturesReviewPrompt(o: { kind: CameraTurnKind | ''; first: string; last: string; video: string }): string {
+  const plain = (s: string) => s.replace(/@/g, '');
+  const view =
+    o.kind === 'QUARTER'
+      ? 'en la segunda se ve de perfil, desde su lado izquierdo, mirando hacia la izquierda del cuadro'
+      : o.kind
+        ? 'en la segunda se ve justo desde el lado contrario (una persona, de espaldas y sin que se le vea la cara)'
+        : 'la segunda es a donde tiene que llegar el video';
+  return [
+    `Revisa las dos imágenes adjuntas ANTES de animarlas: son el primer y el último fotograma de un clip de un documental histórico${o.kind ? ` en el que la cámara ${TURN_IN_WORDS[o.kind]}${o.kind === 'FULL' ? ' (la segunda es la mitad del giro)' : ''}` : ''}.`,
+    'Adjuntos, en este orden: 1 = el primer fotograma; 2 = el último.',
+    `Prompt de la primera: «${plain(o.first)}»`,
+    `Prompt de la segunda: «${plain(o.last)}»`,
+    `Prompt del video: «${plain(o.video)}»`,
+    'Que el fondo sea distinto en las dos es lo correcto cuando la cámara gira: eso no es un fallo.',
+    'Comprueba punto por punto: 1) Es la misma persona, animal, barco, edificio u objeto en las dos: edad, pelo, ropa, forma, y lo que lleva en las manos. ' +
+      `2) El punto de vista: ${view}, con un tamaño y una altura de cámara parecidos. ` +
+      '3) El mismo lugar, la misma hora y la misma época. 4) El número de personas que piden los prompts, y nadie más en ninguna de las dos. ' +
+      '5) Sin texto, letras, logotipos ni marcas de agua que el prompt no pida, sin anacronismos, y con manos, caras y cuerpos sin deformar.',
+    ...FINAL_LINES('CAUSA: primera si hay que rehacer la primera imagen, segunda si basta con rehacer la segunda, ninguna si sirven.'),
+  ].join('\n');
+}
+
+/** What Gemini is asked about the finished clip. */
+export function clipReviewPrompt(o: { kind: CameraTurnKind | ''; video: string; seconds: number; frameTimes: number[] }): string {
+  const s = Math.round(o.seconds);
+  return [
+    `Revisa el video adjunto (un solo clip de ${s} segundos para un documental histórico) contra el prompt con el que se creó.`,
+    `Adjuntos, en este orden: el video, la imagen de su primer fotograma, la imagen ${o.kind === 'FULL' ? 'de la mitad del giro' : 'de su último fotograma'}${
+      o.frameTimes.length ? ` y ${o.frameTimes.length} fotogramas sacados del video en los segundos ${o.frameTimes.map((t) => t.toFixed(1)).join(', ')}` : ''
+    }.`,
+    ...(o.kind ? [turnReviewNote(o.kind)] : []),
+    `Prompt del video: «${o.video.replace(/@/g, '')}»`,
+    `1) Describe segundo a segundo (0-1 s, 1-2 s … ${s - 1}-${s} s) lo que se ve y dónde está la cámara.`,
+    '2) Escribe una sola línea que empiece por «Objetos:» con el sujeto, lo que lleva puesto y lo que lleva en las manos, y si algo de eso aparece, desaparece, cambia de forma, se deforma o se duplica.',
+    '3) Escribe una sola línea que empiece por «Personas:» con cuántas personas se ven al principio, en medio y al final, y cuántas pide el prompt.',
+    o.kind
+      ? '4) Es ❌ si el sujeto cambia de cara, edad, ropa o cuerpo; si gira sobre sí mismo en vez de girar la cámara; si se deforma, se duplica o pierde lo que lleva; si aparece otra persona; si hay un corte, un salto o un parón; o si la cámara vuelve atrás o casi no gira.'
+      : '4) Es ❌ si algo se deforma, aparece o desaparece sin motivo, hay un corte, o el video no llega a su último fotograma.',
+    ...FINAL_LINES('CAUSA: imagen si el fallo ya está en las imágenes, video si aparece al animar, ninguna si no hay fallo.'),
+  ].join('\n');
+}
+
+export interface TurnJoinInfo {
+  durationSec: number;
+  meetAt: number;
+  /** how different the two halves look where they meet (0 = the same picture) */
+  difference: number;
+  tookMs: number;
+}
+export interface TurnJoinResult {
+  ok: boolean;
+  info?: TurnJoinInfo;
+  error?: string;
+  stopped?: boolean;
+}
+
+export const turnJoinerPath = () => path.join(process.cwd(), 'server', 'turnJoin.mjs');
+
+/** The two halves of a full turn as one clip at one steady speed, in background priority. `out` is whole or is not there. */
+export async function joinFullTurn(
+  ffmpegBin: string,
+  o: { first: string; second: string; out: string; durationSec: number; aspect?: Aspect; draft?: boolean },
+  opts: { timeoutMs?: number; shouldStop?: () => boolean } = {}
+): Promise<TurnJoinResult> {
+  const tmp = path.join(path.dirname(o.out), `.${path.basename(o.out)}.tmp`);
+  try {
+    fs.rmSync(tmp, { force: true });
+    const info = await runDrawing<TurnJoinInfo>(
+      turnJoinerPath(),
+      'la unión de la vuelta',
+      { ...o, out: tmp, ffmpeg: ffmpegBin },
+      tmp,
+      opts.timeoutMs || 30 * 60 * 1000,
+      opts.shouldStop
+    );
+    fs.renameSync(tmp, o.out);
+    return { ok: true, info };
+  } catch (e: any) {
+    fs.rmSync(tmp, { force: true });
+    return { ok: false, error: String(e?.message || e).slice(0, 200), stopped: Boolean(e?.stopped) };
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ the production step
+
+export interface PairDriver {
+  /** while true, a question of Flow about spending credits is never accepted */
+  refuseCredits?: boolean;
+  findExistingMediaNames(names: string[], opts: { projectUrl?: string }): Promise<{ found: Set<string> }>;
+  sendPromptAndWait(
+    prompt: string,
+    opts: { timeoutMs: number; shouldStop: () => boolean }
+  ): Promise<{ ok: boolean; blocked?: boolean; blockedReason?: string; error?: string; projectUrl?: string; chatUrl?: string }>;
+  waitForMediaItemsReady(
+    names: string[],
+    opts: { projectUrl?: string; timeoutMs: number; shouldStop: () => boolean }
+  ): Promise<{ missing: string[]; blocked?: boolean; blockedReason?: string }>;
+  downloadVideo1080p(
+    name: string,
+    dir: string,
+    opts: { projectUrl?: string; timeoutMs: number; shouldStop: () => boolean }
+  ): Promise<{ ok: boolean; filePath?: string; error?: string }>;
+}
+
+/** The part of a clip's state (in the production's own file) that this step reads and writes. */
+export interface PairState {
+  image: StepState;
+  video: StepState;
+  videoFile?: string;
+  imageAttempts: number;
+  videoAttempts: number;
+  review?: any;
+  reviews?: any[];
+  imageCheck?: any;
+  imageChecks?: number;
+  note?: string;
+  updatedAt: number;
+  replaceVideo?: any;
+  /** «Rehacer imagen y video» by hand: both pictures are made again too */
+  redoPictures?: boolean;
+}
+
+export interface PairLook {
+  verdict: 'ok' | 'warn' | 'bad';
+  summary: string;
+  cause: string;
+  [more: string]: any;
+}
+
+export interface PairRun {
+  aspect: Aspect;
+  /** the documentary's scenes of this kind still to be made, in order */
+  clips: any[];
+  driver: PairDriver;
+  stateOf(clip: any): PairState;
+  secondsOf(clip: any): number;
+  cleanPrompt(raw: string): string;
+  projectUrl(): string | undefined;
+  keepUrls(r: { projectUrl?: string; chatUrl?: string }): void;
+  stopNow(): boolean;
+  /** Flow wants the user (CAPTCHA, sign-in): the whole production stops, with this reason */
+  block(reason: string): void;
+  say(line: string): void;
+  save(): void;
+  working(kind: 'image' | 'video' | 'review', n: number): void;
+  downloadDir: string;
+  tempDir: string;
+  /** a picture of the Flow project as a file in `tempDir`, or '' */
+  pictureFile(name: string, stem: string): Promise<string>;
+  /** Gemini's look at some files; null when there is none to be had (reviews off, no answer); 'stop': the production is stopping */
+  look(what: 'pictures' | 'clip', n: number, prompt: string, files: string[]): Promise<PairLook | null | 'stop'>;
+  /** false: nobody looks at anything (review switched off) */
+  reviews: boolean;
+  frames(file: string, n: number): Promise<Array<{ t: number; file: string }>>;
+  /** full path of the scene's clip when it is already in the folder and only its review is missing, or '' */
+  clipOnDisk(clip: any): string;
+  /** saves the clip in the documentary's folder under the scene's name and gives back its full path */
+  saveClip(clip: any, file: string): Promise<string>;
+  /** a rejected clip: a copy is kept apart and the scene is marked as waiting for a new one */
+  reject(clip: any, file: string): void;
+  join(o: { first: string; second: string; out: string; durationSec: number; aspect: Aspect }): Promise<TurnJoinResult>;
+  maxPictureLooks: number;
+  maxVideoTries: number;
+  countLook?(l: PairLook, again: boolean, gaveUp: boolean): void;
+}
+
+interface Scene {
+  clip: any;
+  n: number;
+  kind: CameraTurnKind | '';
+  st: PairState;
+  first: string;
+  last: string;
+  firstPrompt: string;
+  lastPrompt: string;
+  videoPrompt: string;
+  videos: PairVideo[];
+  /** something could not be made: the scene waits for the next run, with its reason in the note */
+  failed: boolean;
+  files: string[];
+  picturesRedone: boolean;
+}
+
+const MIN = 60 * 1000;
+const iconOf = (v: string) => (v === 'ok' ? '✅' : v === 'warn' ? '⚠️' : '❌');
+const nameOf = (s: Scene) => (s.kind ? CAMERA_TURN_LABELS[s.kind] : 'imagen inicial y final');
+
+function sceneOf(x: PairRun, clip: any): Scene {
+  const n = Number(clip.clipNumber);
+  const kind = cameraTurnOf(clip);
+  const [firstPrompt, lastPrompt, videoPrompt] = agreeOnPeople(
+    [clip.imagePrompt, clip.endImagePrompt, clip.videoPrompt].map((t) => pairPrompt(t, x.cleanPrompt))
+  );
+  return {
+    clip,
+    n,
+    kind,
+    st: x.stateOf(clip),
+    first: flowInitialImageName(n, x.aspect, false),
+    last: flowFinalImageName(n, x.aspect),
+    firstPrompt,
+    lastPrompt,
+    videoPrompt,
+    videos: pairVideosOf(n, kind, videoPrompt, x.aspect),
+    failed: false,
+    files: [],
+    picturesRedone: false,
+  };
+}
+
+function fail(x: PairRun, s: Scene, step: 'image' | 'video', why: string) {
+  s.failed = true;
+  s.st[step] = 'error';
+  s.st.note = why.slice(0, 240);
+  s.st.updatedAt = Date.now();
+  x.say(`⚠️ Clip ${s.n} (${nameOf(s)}): ${s.st.note}`);
+}
+
+/**
+ * One order to Flow and the wait for what it makes. The names that never appeared, or 'stop'. An order Flow did not
+ * confirm in time is not a failure yet: what it made is looked for all the same.
+ */
+async function ask(x: PairRun, prompt: string, names: string[], minutes: number): Promise<{ missing: Set<string>; error: string } | 'stop'> {
+  const order = await x.driver.sendPromptAndWait(prompt, { timeoutMs: minutes * MIN, shouldStop: x.stopNow });
+  if (order.blocked) {
+    x.block(order.blockedReason || 'Google Flow pidió verificación en Chrome.');
+    return 'stop';
+  }
+  if (x.stopNow()) return 'stop';
+  if (order.ok) x.keepUrls(order);
+  const ready = await x.driver.waitForMediaItemsReady(names, { projectUrl: x.projectUrl(), timeoutMs: minutes * MIN, shouldStop: x.stopNow });
+  if (ready.blocked) {
+    x.block(ready.blockedReason || 'Google Flow pidió verificación en Chrome.');
+    return 'stop';
+  }
+  if (x.stopNow()) return 'stop';
+  return { missing: new Set(ready.missing || []), error: order.ok ? '' : order.error || '' };
+}
+
+const pairFile = (s: Scene) => `${s.first} + ${s.last}`;
+/** These two pictures were looked at in an earlier run (approved, or left for the user to decide). */
+const alreadyLooked = (s: Scene) => {
+  const seen = s.st.imageCheck;
+  return Boolean(seen) && seen.file === pairFile(s) && (seen.verdict !== 'bad' || Boolean(seen.gaveUp));
+};
+const alive = (list: Scene[]) => list.filter((s) => !s.failed);
+const numbers = (list: Scene[]) => list.map((s) => s.n).join(', ');
+
+/** Asks for the starting pictures that are missing. */
+async function makeFirstPictures(x: PairRun, scenes: Scene[]): Promise<'stop' | void> {
+  if (!scenes.length) return;
+  for (const s of scenes) {
+    s.st.image = 'working';
+    s.st.imageAttempts += 1;
+  }
+  x.working('image', scenes[0].n);
+  x.say(`🎥 Giros de cámara (clips ${numbers(scenes)}): enviando ${scenes.length} imagen(es) inicial(es) a Flow (Nano Banana 3 · 0 cr)…`);
+  const prompt = buildFlowInitialImagesBatchPrompt(
+    scenes.map((s) => ({ clipNumber: s.n, imagePrompt: s.firstPrompt })),
+    x.aspect
+  );
+  const r = await ask(x, prompt, scenes.map((s) => s.first), 7);
+  if (r === 'stop') return 'stop';
+  for (const s of scenes) if (r.missing.has(s.first)) fail(x, s, 'image', `Flow no hizo la imagen inicial. ${r.error}`.trim());
+}
+
+/** Asks for the ending pictures; `stale` ones are in Flow already but no longer match their starting picture. */
+async function makeLastPictures(x: PairRun, scenes: Scene[], stale: Map<number, string> = new Map()): Promise<'stop' | void> {
+  const fresh = scenes.filter((s) => !stale.has(s.n));
+  const again = scenes.filter((s) => stale.has(s.n));
+  for (const s of scenes) {
+    s.st.image = 'working';
+    s.st.imageAttempts += 1;
+  }
+  const orders: Array<{ list: Scene[]; prompt: string }> = [];
+  if (fresh.length) {
+    orders.push({ list: fresh, prompt: buildFlowFinalImagesPrompt(fresh.map((s) => ({ n: s.n, kind: s.kind, prompt: s.lastPrompt })), x.aspect) });
+  }
+  if (again.length) {
+    orders.push({
+      list: again,
+      prompt: buildFlowDeleteAndRedoPrompt(
+        again.map((s) => ({
+          oldName: s.last,
+          kind: 'image' as const,
+          fixReason: stale.get(s.n) || '',
+          prompt: `The same scene at the same instant as @${s.first}, which is the visual reference for the subject, the clothes, the place and the light. ${finalImageText({ n: s.n, kind: s.kind, prompt: s.lastPrompt }, x.aspect)}`,
+          modelLabel: 'Nano Banana 3',
+        })),
+        x.aspect
+      ),
+    });
+  }
+  for (const o of orders) {
+    x.working('image', o.list[0].n);
+    x.say(`🎥 Giros de cámara (clips ${numbers(o.list)}): ${stale.size && o.list === again ? 'rehaciendo' : 'enviando'} ${o.list.length} imagen(es) final(es), hechas a partir de la inicial (Nano Banana 3 · 0 cr)…`);
+    const r = await ask(x, o.prompt, o.list.map((s) => s.last), 7);
+    if (r === 'stop') return 'stop';
+    for (const s of o.list) if (r.missing.has(s.last)) fail(x, s, 'image', `Flow no hizo la imagen final del giro. ${r.error}`.trim());
+  }
+}
+
+/** Pictures Gemini rejected: the starting one too when the fault is there, and always the ending one, which is made from it. */
+async function remakePictures(x: PairRun, list: Array<{ s: Scene; reason: string; both: boolean }>): Promise<'stop' | void> {
+  const firsts = list.filter((r) => r.both);
+  if (firsts.length) {
+    x.say(`🔁 Giros de cámara: borrando y rehaciendo ${firsts.length} imagen(es) inicial(es) con ❌ (Nano Banana 3 · 0 cr)…`);
+    const r = await ask(
+      x,
+      buildFlowDeleteAndRedoPrompt(
+        firsts.map((f) => ({ oldName: f.s.first, kind: 'image' as const, fixReason: f.reason, prompt: f.s.firstPrompt, modelLabel: 'Nano Banana 3' })),
+        x.aspect
+      ),
+      firsts.map((f) => f.s.first),
+      6
+    );
+    if (r === 'stop') return 'stop';
+    for (const f of firsts) if (r.missing.has(f.s.first)) fail(x, f.s, 'image', `Flow no rehízo la imagen inicial. ${r.error}`.trim());
+  }
+  const rest = list.filter((r) => !r.s.failed);
+  if (rest.length) return makeLastPictures(x, rest.map((r) => r.s), new Map(rest.map((r) => [r.s.n, r.reason])));
+}
+
+/** Both pictures of a scene as files, looked at by Gemini when the reviews are on. */
+async function checkPictures(x: PairRun, scenes: Scene[]): Promise<'stop' | void> {
+  let toLook = alive(scenes);
+  for (let round = 0; round < Math.max(1, x.maxPictureLooks) && toLook.length; round++) {
+    const again: Array<{ s: Scene; reason: string; both: boolean }> = [];
+    for (const s of toLook) {
+      if (x.stopNow()) return 'stop';
+      for (const f of s.files) fs.rmSync(f, { force: true });
+      s.files = [];
+      for (const [name, side] of [[s.first, 'a'], [s.last, 'b']] as const) {
+        const file = await x.pictureFile(name, `giro_${s.n}_${side}_${round}`);
+        if (file) s.files.push(file);
+      }
+      if (s.files.length < 2) {
+        fail(x, s, 'image', 'Flow no entregó las dos imágenes del giro.');
+        continue;
+      }
+      if (!x.reviews) {
+        s.st.image = 'done';
+        continue;
+      }
+      x.working('review', s.n);
+      x.say(`🔎 Clip ${s.n} (${nameOf(s)}): Gemini compara la imagen inicial y la final (${round + 1}/${x.maxPictureLooks})…`);
+      const seen = await x.look('pictures', s.n, picturesReviewPrompt({ kind: s.kind, first: s.firstPrompt, last: s.lastPrompt, video: s.videoPrompt }), s.files);
+      if (seen === 'stop') return 'stop';
+      s.st.image = 'done';
+      if (!seen) continue;
+      const lastRound = round >= x.maxPictureLooks - 1;
+      const bad = seen.verdict === 'bad';
+      s.st.imageChecks = (s.st.imageChecks || 0) + 1;
+      s.st.imageCheck = { ...seen, file: pairFile(s), hash: '', at: Date.now(), ...(bad && lastRound ? { gaveUp: true } : {}) };
+      x.countLook?.(seen, bad && !lastRound, bad && lastRound);
+      x.say(`${iconOf(seen.verdict)} Clip ${s.n} · imágenes del giro: ${seen.summary.slice(0, 200)}`);
+      if (bad && !lastRound) again.push({ s, reason: seen.summary, both: /primera|dos|ambas/i.test(seen.cause) });
+      else if (bad) {
+        s.st.note = `Las imágenes del giro siguen mal tras ${x.maxPictureLooks} intentos: mira el clip antes de usarlo.`;
+        x.say(`⚠️ Clip ${s.n}: ${s.st.note}`);
+      }
+      x.save();
+    }
+    if (!again.length) return;
+    if ((await remakePictures(x, again)) === 'stop') return 'stop';
+    toLook = alive(again.map((r) => r.s));
+  }
+}
+
+/** Asks for videos: new ones, or the rejected ones again (deleted first, so no two share a name). */
+async function makeVideos(x: PairRun, scenes: Scene[], has: Set<string>, redo: Map<number, string>): Promise<'stop' | void> {
+  const orders: Array<{ list: Scene[]; videos: PairVideo[]; prompt: string }> = [];
+  const fresh = scenes.filter((s) => !redo.has(s.n));
+  const freshVideos = fresh.flatMap((s) => s.videos.filter((v) => !has.has(v.name)));
+  if (freshVideos.length) orders.push({ list: fresh.filter((s) => s.videos.some((v) => !has.has(v.name))), videos: freshVideos, prompt: buildFlowPairVideosPrompt(freshVideos, x.aspect) });
+  const old = scenes.filter((s) => redo.has(s.n));
+  if (old.length) {
+    orders.push({
+      list: old,
+      videos: old.flatMap((s) => s.videos),
+      prompt: buildFlowDeleteAndRedoPrompt(
+        old.flatMap((s) =>
+          s.videos.map((v) => ({
+            oldName: v.name,
+            kind: 'video' as const,
+            fixReason: redo.get(s.n) || '',
+            prompt: `Frames to Video with BOTH a first and a last frame, with ${PAIR_VIDEO_MODEL} (0 credits) and no other model. ${v.prompt}`,
+            modelLabel: PAIR_VIDEO_MODEL,
+            startingFrame: v.from,
+            endingFrame: v.to,
+            durationSec: PAIR_VIDEO_SECONDS,
+          }))
+        ),
+        x.aspect
+      ),
+    });
+  }
+  for (const o of orders) {
+    if (x.stopNow()) return 'stop';
+    for (const s of o.list) {
+      s.st.video = 'working';
+      s.st.videoAttempts += 1;
+    }
+    x.working('video', o.list[0].n);
+    x.say(`🎬 Giros de cámara (clips ${numbers(o.list)}): ${o.list === old ? 'rehaciendo' : 'generando'} ${o.videos.length} video(s) entre su imagen inicial y su final con ${PAIR_VIDEO_MODEL} (0 cr)…`);
+    x.save();
+    const r = await ask(x, o.prompt, o.videos.map((v) => v.name), 12);
+    if (r === 'stop') return 'stop';
+    for (const s of o.list) {
+      const gone = s.videos.filter((v) => r.missing.has(v.name)).length;
+      if (gone) fail(x, s, 'video', `Flow no hizo ${s.videos.length > 1 ? `${gone} de las 2 mitades del giro` : 'el video del giro'}. ${r.error}`.trim());
+      // the new one is in Flow: a run stopped before it is saved only has to bring it (the old review is in `reviews`)
+      else if (redo.has(s.n)) s.st.review = undefined;
+    }
+  }
+}
+
+/** The scene's clip in the documentary's folder: downloaded in 1080p and, for a full turn, joined from its two halves. */
+async function bringClip(x: PairRun, s: Scene): Promise<string | 'stop'> {
+  const got: string[] = [];
+  const joined = path.join(x.tempDir, `vuelta_${s.n}.mp4`);
+  try {
+    for (const [i, v] of s.videos.entries()) {
+      x.working('video', s.n);
+      x.say(`⬇️ Clip ${s.n} (${nameOf(s)}): descarga 1080p${s.videos.length > 1 ? ` de la mitad ${i + 1} de 2` : ''}…`);
+      const d = await x.driver.downloadVideo1080p(v.name, x.downloadDir, { projectUrl: x.projectUrl(), timeoutMs: 6 * MIN, shouldStop: x.stopNow });
+      if (d.filePath) got.push(d.filePath);
+      if (x.stopNow()) return 'stop';
+      if (!d.ok || !d.filePath) {
+        fail(x, s, 'video', d.error || 'No se pudo descargar en 1080p desde Flow.');
+        return '';
+      }
+    }
+    let file = got[0];
+    let kept = '';
+    if (got.length === 2) {
+      x.say(`🔄 Clip ${s.n}: uniendo las dos medias vueltas en esta Mac, a una sola velocidad…`);
+      const j = await x.join({ first: got[0], second: got[1], out: joined, durationSec: x.secondsOf(s.clip), aspect: x.aspect });
+      if (j.stopped || x.stopNow()) return 'stop';
+      if (j.ok) {
+        file = joined;
+        // the second half did not begin on the picture the first one ends with (3 is what a clean pair measures)
+        if ((j.info?.difference || 0) > 14) kept = 'Las dos mitades no casan bien donde se unen: mira la mitad del clip.';
+      }
+      else kept = `No se pudieron unir las dos mitades (${j.error || 'sin motivo'}): se guardó solo la primera media vuelta.`;
+    }
+    const saved = await x.saveClip(s.clip, file);
+    s.st.video = 'done';
+    s.st.videoFile = path.basename(saved);
+    s.st.replaceVideo = undefined;
+    s.st.review = undefined;
+    s.st.note = kept || (s.st.imageCheck?.gaveUp ? s.st.note : '');
+    s.st.updatedAt = Date.now();
+    x.save();
+    x.say(`✅ Clip ${s.n} (${nameOf(s)}): guardado en 1080p (${s.st.videoFile}).${kept ? ` ⚠️ ${kept}` : ''}`);
+    return saved;
+  } catch (e: any) {
+    fail(x, s, 'video', `No se pudo guardar el clip del giro: ${String(e?.message || e).slice(0, 180)}`);
+    return '';
+  } finally {
+    for (const f of [...got, joined]) fs.rmSync(f, { force: true });
+  }
+}
+
+/** Brings the clip, has it reviewed, and makes it again while it is ❌ and tries are left. */
+async function finishScene(x: PairRun, s: Scene): Promise<'stop' | void> {
+  let onDisk = x.clipOnDisk(s.clip);
+  for (;;) {
+    if (x.stopNow()) return 'stop';
+    const saved = onDisk || (await bringClip(x, s));
+    onDisk = '';
+    if (saved === 'stop') return 'stop';
+    if (!saved || !x.reviews) return;
+    if (s.files.length < 2) {
+      for (const f of s.files) fs.rmSync(f, { force: true });
+      s.files = [];
+      for (const [name, side] of [[s.first, 'a'], [s.last, 'b']] as const) {
+        const file = await x.pictureFile(name, `giro_${s.n}_${side}_v`);
+        if (file) s.files.push(file);
+      }
+    }
+    const frames = await x.frames(saved, s.n);
+    x.working('review', s.n);
+    x.say(`🔍 Clip ${s.n} (${nameOf(s)}): Gemini revisa el video segundo a segundo…`);
+    const seconds = s.kind === 'FULL' ? x.secondsOf(s.clip) : PAIR_VIDEO_SECONDS;
+    const seen = await x.look('clip', s.n, clipReviewPrompt({ kind: s.kind, video: s.videoPrompt, seconds, frameTimes: frames.map((f) => f.t) }), [saved, ...s.files, ...frames.map((f) => f.file)]);
+    if (seen === 'stop') return 'stop';
+    if (!seen) {
+      s.st.note = s.st.note || 'El clip se guardó, pero Gemini no contestó a su revisión.';
+      x.save();
+      return;
+    }
+    s.st.review = { ...seen, at: Date.now(), videoFile: path.basename(saved) };
+    s.st.reviews = [...(s.st.reviews || []), s.st.review].slice(-6);
+    x.say(`${iconOf(seen.verdict)} Clip ${s.n} (${nameOf(s)}): ${seen.summary.slice(0, 220)}`);
+    x.save();
+    if (seen.verdict !== 'bad') return;
+    if (s.st.videoAttempts >= x.maxVideoTries) {
+      s.st.note = `❌ sigue mal tras ${x.maxVideoTries} intentos: revísalo a mano.`;
+      x.save();
+      return;
+    }
+    // the clip stays in the folder, marked, until the new one takes its place
+    x.reject(s.clip, saved);
+    s.st.video = 'pending';
+    x.save();
+    if (seen.cause === 'imagen' && !s.picturesRedone) {
+      s.picturesRedone = true;
+      for (const f of s.files) fs.rmSync(f, { force: true });
+      s.files = [];
+      if ((await remakePictures(x, [{ s, reason: seen.summary, both: true }])) === 'stop') return 'stop';
+      if (s.failed) return;
+      s.st.image = 'done';
+    }
+    if ((await makeVideos(x, [s], new Set(), new Map([[s.n, seen.summary]]))) === 'stop') return 'stop';
+    if (s.failed) return;
+  }
+}
+
+async function runGroup(x: PairRun, group: any[]): Promise<'stop' | void> {
+  const scenes = group.map((c) => sceneOf(x, c));
+  try {
+    for (const s of scenes) s.st.note = s.st.imageCheck?.gaveUp ? s.st.note : '';
+    const toMake = scenes.filter((s) => !x.clipOnDisk(s.clip));
+    if (toMake.length) {
+      const all = toMake.flatMap((s) => [s.first, s.last, ...s.videos.map((v) => v.name)]);
+      const { found } = await x.driver.findExistingMediaNames(all, { projectUrl: x.projectUrl() });
+      // what is in Flow is not good any more: its review said ❌, or the user asked for another one by hand (a state just
+      // begun, with nothing tried yet)
+      const byHand = (s: Scene) => Boolean(s.st.replaceVideo) && !s.st.review && !s.st.videoAttempts;
+      const again = (s: Scene) => (Boolean(s.st.replaceVideo) && s.st.review?.verdict === 'bad') || byHand(s);
+      const redo = new Map(
+        toMake
+          .filter((s) => again(s) && s.videos.some((v) => found.has(v.name)))
+          .map((s) => [s.n, String(s.st.review?.summary || (byHand(s) ? 'El usuario pidió otra versión de esta escena.' : 'Corregir el fallo de la revisión anterior.'))])
+      );
+      const wanted = toMake.filter((s) => redo.has(s.n) || s.videos.some((v) => !found.has(v.name)));
+      const ready = toMake.length - wanted.length;
+      if (ready) x.say(`♻️ Giros de cámara: ${ready} escena(s) ya tienen su video en Flow (0 cr extra).`);
+
+      const noFirst = wanted.filter((s) => !found.has(s.first));
+      if ((await makeFirstPictures(x, noFirst)) === 'stop') return 'stop';
+      const noLast = alive(wanted).filter((s) => !found.has(s.last));
+      // an ending picture left from another starting one does not match the new one
+      const stale = new Map(alive(noFirst).filter((s) => found.has(s.last)).map((s) => [s.n, 'It must match the new starting frame.']));
+      const lasts = alive(wanted).filter((s) => noLast.includes(s) || stale.has(s.n));
+      if (lasts.length && (await makeLastPictures(x, lasts, stale)) === 'stop') return 'stop';
+      const otherPictures = alive(wanted).filter((s) => s.st.redoPictures && !noFirst.includes(s));
+      if (otherPictures.length) {
+        const r = await remakePictures(x, otherPictures.map((s) => ({ s, reason: 'El usuario pidió otra imagen para esta escena.', both: true })));
+        if (r === 'stop') return 'stop';
+      }
+      for (const s of alive(wanted)) s.st.redoPictures = undefined;
+      const made = [...noFirst, ...lasts, ...otherPictures];
+      const lookAt = alive(wanted).filter((s) => made.includes(s) || !alreadyLooked(s));
+      if ((await checkPictures(x, lookAt)) === 'stop') return 'stop';
+      if ((await makeVideos(x, alive(wanted), found, redo)) === 'stop') return 'stop';
+    }
+    for (const s of alive(scenes)) {
+      if ((await finishScene(x, s)) === 'stop') return 'stop';
+    }
+  } finally {
+    for (const s of scenes) {
+      for (const f of s.files) fs.rmSync(f, { force: true });
+      // stopped half way: the scene is still to be made, without an error
+      if (s.st.image === 'working') s.st.image = 'pending';
+      if (s.st.video === 'working') s.st.video = 'pending';
+    }
+    x.save();
+  }
+}
+
+/** Makes every scene of `x.clips`. What goes wrong with one scene stays in its note and does not hold the others. */
+export async function runPairScenes(x: PairRun): Promise<void> {
+  const before = x.driver.refuseCredits;
+  x.driver.refuseCredits = true;
+  try {
+    for (let i = 0; i < x.clips.length; i += SCENES_PER_ORDER) {
+      if (x.stopNow()) return;
+      if ((await runGroup(x, x.clips.slice(i, i + SCENES_PER_ORDER))) === 'stop') return;
+    }
+  } finally {
+    x.driver.refuseCredits = before;
+  }
+}

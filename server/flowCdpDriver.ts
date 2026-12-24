@@ -680,6 +680,10 @@ export class FlowCdpDriver {
   private targetId = '';
   /** Chrome was opened for this very order: its page is still loading */
   private justOpened: boolean;
+  /** while true, a question about spending credits is turned down instead of approved (steps that must cost nothing) */
+  refuseCredits = false;
+  /** Flow asked to spend credits while they were refused */
+  creditsRefused = false;
 
   private constructor(cdp: CdpConnection, justOpened = false) {
     this.cdp = cdp;
@@ -1281,7 +1285,7 @@ export class FlowCdpDriver {
     const maxScrollPx = Number.isFinite(Number(opts.maxScrollPx)) && Number(opts.maxScrollPx) > 0 ? Math.round(Number(opts.maxScrollPx)) : 0;
 
     const res = await this.withFramePump(() => this.evalJson<{ found: string[]; activePercentCount: number }>(`(async () => {
-      const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
+      const normName = (s) => String(s || '').trim().replace(/^(Inicial|Final|Broll|Clip|ClipB|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
       const targetMap = new Map();
       for (const orig of ${JSON.stringify(cleanExpected)}) targetMap.set(normName(orig), orig);
       const found = new Set();
@@ -1394,6 +1398,10 @@ export class FlowCdpDriver {
 
   /** If Flow Agent displays a credit confirmation bar ("Generate N videos, costing X credits?"), clicks "Always approve in project". */
   async tryApproveCreditsPrompt(): Promise<boolean> {
+    if (this.refuseCredits) {
+      await this.turnDownCreditsPrompt();
+      return false;
+    }
     const pt = await this.evalJson<{ x: number; y: number } | null>(`(() => {
       const btns = Array.from(document.querySelectorAll('button'));
       const approve =
@@ -1408,6 +1416,29 @@ export class FlowCdpDriver {
     await this.nativeClickPoint(pt.x, pt.y);
     await this.sleep(1500);
     return true;
+  }
+
+  /** The same question answered with its «no», so the chat is free for the next order. Nothing is spent. */
+  private async turnDownCreditsPrompt(): Promise<void> {
+    const seen = await this.evalJson<{ asked: boolean; x?: number; y?: number }>(`(() => {
+      const label = (b) => (b.innerText || b.getAttribute('aria-label') || '').trim();
+      const shown = (b) => { const r = b.getBoundingClientRect(); return r.width >= 10 && r.height >= 10; };
+      const approve = Array.from(document.querySelectorAll('button')).find(b => /^(always approve in project|approve)$/i.test(label(b)) && shown(b));
+      if (!approve) return { asked: false };
+      let box = approve.parentElement;
+      for (let i = 0; i < 5 && box; i++) {
+        const no = Array.from(box.querySelectorAll('button')).find(b => /^(cancel|decline|deny|reject|dismiss|not now|no)$/i.test(label(b)) && shown(b));
+        if (no) { const r = no.getBoundingClientRect(); return { asked: true, x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+        box = box.parentElement;
+      }
+      return { asked: true };
+    })()`).catch(() => ({ asked: false }) as { asked: boolean; x?: number; y?: number });
+    if (!seen?.asked) return;
+    this.creditsRefused = true;
+    if (seen.x !== undefined && seen.y !== undefined) {
+      await this.nativeClickPoint(seen.x, seen.y);
+      await this.sleep(1500);
+    }
   }
 
   /** Navigates to All media inside the active Flow project (handling Flow's `/chat/...` sub-routes and `home_storage\nAll media` link). */
@@ -1452,7 +1483,7 @@ export class FlowCdpDriver {
     await this.collapseChatCard();
     // Scroll All media from top to bottom looking for button[aria-label="<exactName>"] (normalizing zero-padding 01 vs 1)
     const imgSrc = await this.withFramePump(() => this.evalJson<string>(`(async () => {
-      const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
+      const normName = (s) => String(s || '').trim().replace(/^(Inicial|Final|Broll|Clip|ClipB|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
       const target = normName(${JSON.stringify(exactName)});
       const findImgForName = () => {
         const labelBtn = Array.from(document.querySelectorAll('button')).find(
@@ -1648,7 +1679,7 @@ export class FlowCdpDriver {
     // (safely below Flow's ~80px sticky top toolbar and well above the bottom chat card).
     const locateAndScrollTile = async () =>
       this.withFramePump(() => this.evalJson<{ ok: boolean; tilePoint?: { x: number; y: number }; error?: string }>(`(async () => {
-        const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
+        const normName = (s) => String(s || '').trim().replace(/^(Inicial|Final|Broll|Clip|ClipB|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
         const target = normName(${JSON.stringify(exactClipName)});
         const findTile = () => {
           const labelBtn = Array.from(document.querySelectorAll('button')).find(
@@ -1684,7 +1715,7 @@ export class FlowCdpDriver {
           // on screen, which may not be the first big box of the page.
           const big = (n) => n && n.scrollHeight > n.clientHeight + 100 && n.clientHeight > 300;
           const anyTile = Array.from(document.querySelectorAll('button')).find(
-            b => /^(@|Inicial_|Broll_|Clip_|Placa[AB]_)/i.test(String(b.getAttribute('aria-label') || b.innerText || '').trim())
+            b => /^(@|Inicial_|Final_|Broll_|ClipB?_|Placa[AB]_)/i.test(String(b.getAttribute('aria-label') || b.innerText || '').trim())
           );
           let alt = anyTile ? anyTile.parentElement : null;
           while (alt && !big(alt)) alt = alt.parentElement;
@@ -1723,7 +1754,7 @@ export class FlowCdpDriver {
 
     const queryMoreButton = () =>
       this.evalJson<{ x: number; y: number; hitOk: boolean } | null>(`(() => {
-        const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
+        const normName = (s) => String(s || '').trim().replace(/^(Inicial|Final|Broll|Clip|ClipB|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
         const target = normName(${JSON.stringify(exactClipName)});
         const labelBtn = Array.from(document.querySelectorAll('button')).find(
           b => normName(b.getAttribute('aria-label')) === target || normName(b.innerText) === target
@@ -1845,7 +1876,7 @@ export class FlowCdpDriver {
         await this.nativeClickPoint(morePt.x, morePt.y);
       } else {
         await this.evalJson(`(() => {
-          const normName = (s) => String(s || '').trim().replace(/^(Inicial|Broll|Clip|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
+          const normName = (s) => String(s || '').trim().replace(/^(Inicial|Final|Broll|Clip|ClipB|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
           const target = normName(${JSON.stringify(exactClipName)});
           const labelBtn = Array.from(document.querySelectorAll('button')).find(
             b => normName(b.getAttribute('aria-label')) === target || normName(b.innerText) === target
@@ -2098,7 +2129,7 @@ export function buildFlowVideosBatchPrompt(
 
 /** Builds a delete-and-redo prompt instructing the Flow Agent to delete the old defective copy first. */
 export function buildFlowDeleteAndRedoPrompt(
-  items: Array<{ oldName: string; kind: 'ref' | 'image' | 'video'; fixReason: string; prompt: string; modelLabel: string; startingFrame?: string; durationSec?: number }>,
+  items: Array<{ oldName: string; kind: 'ref' | 'image' | 'video'; fixReason: string; prompt: string; modelLabel: string; startingFrame?: string; endingFrame?: string; durationSec?: number }>,
   aspect: '16:9' | '9:16'
 ): string {
   const deleteNames = items.map((x) => x.oldName).join(', ');
@@ -2109,7 +2140,11 @@ export function buildFlowDeleteAndRedoPrompt(
   const body = items
     .map((x) => {
       const fixLine = x.fixReason ? `CRITICAL FIX REQUIRED (failed previous visual check): ${x.fixReason}. ` : '';
-      const frameLine = x.startingFrame ? `[Starting Frame: @${x.startingFrame}] ` : '';
+      const frameLine = !x.startingFrame
+        ? ''
+        : x.endingFrame
+          ? `[First Frame: @${x.startingFrame}] [Last Frame: @${x.endingFrame}] `
+          : `[Starting Frame: @${x.startingFrame}] `;
       const durLine = x.durationSec ? `[Duration: ${x.durationSec}s] ` : '';
       const cleanPrompt = String(x.prompt || '')
         .replace(/fix\s+the\s+name\s+to\s+[^\n]+$/i, '')

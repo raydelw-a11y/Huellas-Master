@@ -14,6 +14,7 @@ import {
   SHOT_CATALOGUE_SELECTIVE_COLOUR_REGEX,
   type ShotPlanStoredTags,
 } from './shotCatalogue';
+import { cameraTurnOf } from './cameraTurns';
 import { isHookIntroPlacement } from './hookBlock';
 import { isOfficialIntroShown, isOfficialOutroShown } from './brandClips';
 import {
@@ -4518,6 +4519,7 @@ UNBREAKABLE STAGE 7 RULES:
       if (isStage8Resume) {
         const usedTypesSet = new Set<string>();
         const usedPortalsSet = new Set<string>();
+        const usedTurnsSet = new Set<string>();
         let hasArchiveAlready = false;
         let hasSelectiveColourAlready = false;
         try {
@@ -4552,6 +4554,8 @@ UNBREAKABLE STAGE 7 RULES:
           if (/\bscale model\b|\bdiorama\b/i.test(combined)) usedTypesSet.add('SCALE_MODEL');
           if (SHOT_CATALOGUE_SELECTIVE_COLOUR_REGEX.test(combined)) hasSelectiveColourAlready = true;
           if (c.portalType) usedPortalsSet.add(String(c.portalType).toUpperCase());
+          const turn = cameraTurnOf(c);
+          if (turn) usedTurnsSet.add(turn);
         }
         shotDirectionClause = buildShotDirectionContinuationClause({
           totalDocSec: stage8TotalDocSec,
@@ -4564,6 +4568,7 @@ UNBREAKABLE STAGE 7 RULES:
           hasSelectiveColourAlready,
           cinemaV2,
           usedPortalTypes: Array.from(usedPortalsSet),
+          usedCameraTurns: Array.from(usedTurnsSet),
         });
       } else {
         shotDirectionClause = buildShotDirectionClause({

@@ -101,13 +101,16 @@ export interface PortalRenderResult {
 
 const TASKPOLICY = '/usr/sbin/taskpolicy';
 
-/** Runs the drawing program to its end and gives back its last line (a JSON), or fails with its own words. */
-function runRenderer(job: object, out: string, timeoutMs: number, shouldStop?: () => boolean): Promise<PortalRenderInfo> {
-  return new Promise<PortalRenderInfo>((resolve, reject) => {
+/**
+ * Runs a program that makes a clip (`what` it makes, in Spanish, for its messages) to its end and gives back its last
+ * line (a JSON), or fails with its own words.
+ */
+export function runDrawing<T>(program: string, what: string, job: object, out: string, timeoutMs: number, shouldStop?: () => boolean): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
     let settled = false;
     // background priority on this Mac (a production, an export or a viral clip may be running beside it)
     const inBackground = process.platform === 'darwin' && fs.existsSync(TASKPOLICY);
-    const order = [portalRendererPath(), JSON.stringify(job)];
+    const order = [program, JSON.stringify(job)];
     const proc = inBackground
       ? spawn(TASKPOLICY, ['-b', process.execPath, ...order], { stdio: ['ignore', 'pipe', 'pipe'] })
       : spawn(process.execPath, order, { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -130,7 +133,7 @@ function runRenderer(job: object, out: string, timeoutMs: number, shouldStop?: (
       kill('SIGTERM'); // it takes its ffmpeg with it
       insist = setTimeout(() => kill('SIGKILL'), 4000);
     };
-    const killTimer = setTimeout(() => stop(new Error(`el montaje del portal pasó de ${Math.round(timeoutMs / 60000)} min`)), timeoutMs);
+    const killTimer = setTimeout(() => stop(new Error(`${what} pasó de ${Math.round(timeoutMs / 60000)} min`)), timeoutMs);
     // «Parar» in the middle of a montage: it is stopped at once instead of holding the production for minutes
     const stopTimer = shouldStop
       ? setInterval(() => {
@@ -158,9 +161,9 @@ function runRenderer(job: object, out: string, timeoutMs: number, shouldStop?: (
         try {
           return resolve(JSON.parse(said.trim().split('\n').pop() || ''));
         } catch {}
-        return reject(new Error('el dibujante del portal terminó sin decir qué hizo'));
+        return reject(new Error(`${what} terminó sin decir qué hizo`));
       }
-      reject(new Error(complained.trim().split('\n').pop() || `el dibujante del portal terminó con código ${code}`));
+      reject(new Error(complained.trim().split('\n').pop() || `${what} terminó con código ${code}`));
     });
   });
 }
@@ -186,7 +189,7 @@ export async function renderPortalClip(
   const job = { ...o, durationSec: seconds, out: tmp, ffmpeg: ffmpegBin, draft: Boolean(opts.draft) };
   try {
     fs.rmSync(tmp, { force: true });
-    const info = await runRenderer(job, tmp, timeoutMs, opts.shouldStop);
+    const info = await runDrawing<PortalRenderInfo>(portalRendererPath(), 'el montaje del portal', job, tmp, timeoutMs, opts.shouldStop);
     fs.renameSync(tmp, o.out);
     return { ok: true, file: o.out, info };
   } catch (e: any) {

@@ -17,6 +17,7 @@ import {
 } from '../types';
 import { formatMMSS } from './formatTime';
 import { isTwoShotClipText } from './shotCatalogue';
+import { cameraTurnOfText } from './cameraTurns';
 import { officialBrandSeconds, officialBrandSecondsForTrimGuard } from './brandClips';
 
 export const BROLL_MOTION_TAG_BY_KEY: Record<BrollCameraMotion, string> = {
@@ -2536,7 +2537,7 @@ function finalizeCleanFlowPromptParagraph(
         ' '
       )
       .replace(
-        /,?\s*(?:with\s+(?:no|zero)\s+people\s+present\s+and\s+zero\s+human\s+figures,\s*)?(?:all\s+background\s+furniture,\s+architectural\s+fixtures,\s+and\s+tabletop\s+props\s+remain\s+100%\s+gravity-locked|solid\s+non-deforming\s+architectural\s+walls(?:\s+and\s+locked\s+human\s+anatomy)?\s+while\s+water,\s+wind,\s+smoke)[\s\S]*$/i,
+        /,?\s*(?:with\s+(?:no|zero)\s+people\s+present\s+and\s+zero\s+human\s+figures,\s*)?(?:all\s+background\s+furniture,\s+architectural\s+fixtures,\s+and\s+tabletop\s+props\s+remain\s+100%\s+gravity-locked|solid\s+non-deforming\s+architectural\s+walls(?:\s+and\s+locked\s+human\s+anatomy)?\s+while\s+water,\s+wind,\s+smoke|the\s+whole\s+place\s+stays\s+solid\s+and\s+still)[\s\S]*$/i,
         ' '
       )
       .replace(
@@ -2568,7 +2569,12 @@ function finalizeCleanFlowPromptParagraph(
         resolvedDur / 2
       )}, each shot one continuous take`
     : `fixed subject count from 0s to ${resolvedDur}s, single continuous shot, strictly no shot changes`;
-  const physicsClause = isDynamicActionClip
+  // A camera that goes round its subject (12/24/2026): the background does move across the frame, all of it, and saying
+  // that it stays still would hold the turn back
+  const nobody = hasHuman ? '' : `with ${declaredEmptyScene ? 'zero' : 'no'} people present and zero human figures, `;
+  const physicsClause = cameraTurnOfText(body)
+    ? `${nobody}the whole place stays solid and still while only the camera goes around the subject, so the background slides steadily across the frame, ${shotCountClause}`
+    : isDynamicActionClip
     ? hasHuman
       ? `solid non-deforming architectural walls and locked human anatomy while water, wind, smoke, debris, hanging fixtures, and physical action move naturally across the shot, ${shotCountClause}`
       : `with ${declaredEmptyScene ? 'zero' : 'no'} people present and zero human figures, solid non-deforming architectural walls while water, wind, smoke, debris, and environmental motion move naturally across the shot, ${shotCountClause}`
@@ -3212,6 +3218,18 @@ export function openingSloganPauseIsShort(sloganEndSec: number, pauseSec: number
 // ============================================================================
 // 1. AUTO-DETECTOR DE CLIPS (ETAPA 7: Image N + Clip N)
 // ============================================================================
+/**
+ * «Image 21 [Frames: START_END] [Turn: HALF]: …» → «Image 21: …» (12/24/2026). The _END line of a pair does carry its
+ * tags before the colon, so the other two may come the same way, and a normal line is not read like that. Only lines
+ * with one of those two tags are touched; the time written there is kept.
+ */
+function withoutPairTagsBeforeColon(line: string): string {
+  const head = line.match(/^(?:[#*\-\d.)\s]*)((?:Image|Imagen|Clip)\s*\[?0*\d+\]?)((?:\s*(?:\[(?:[^\[\]]|\[[^\]]*\])*\]|\([^)]*\)))+)\s*(?=:)/i);
+  if (!head || !/\[(?:Frames|Turn)\s*:/i.test(head[2])) return line;
+  const range = head[2].match(/\d+:\d{2}\s*(?:-|–|—|to)\s*\d+:\d{2}/);
+  return `${head[1]}${range ? ` (${range[0]})` : ''}${line.slice(head[0].length)}`;
+}
+
 export function parseClipsFromRawText(
   rawText: string,
   existingClips: DocumentaryClip[] = [],
@@ -3264,7 +3282,7 @@ export function parseClipsFromRawText(
     const rawLine = lines[i].trim();
     if (!rawLine) continue;
     // Strip markdown bold/backticks around headers for reliable matching
-    const line = rawLine.replace(/^\s*[-*•]\s+/, '').replace(/\*\*/g, '').trim();
+    const line = withoutPairTagsBeforeColon(rawLine.replace(/^\s*[-*•]\s+/, '').replace(/\*\*/g, '').trim());
 
     // Detectar encabezado de Clip ej. "--- CLIP 1 ---" o "Clip 1 (00:00 - 00:06)"
     const headerMatch = line.match(
