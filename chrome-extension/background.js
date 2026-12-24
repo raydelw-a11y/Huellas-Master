@@ -846,13 +846,13 @@ async function createTemporaryExternalWindowInAppBrowser(targetUrl) {
   return { createdWindowId, tabId, anchorWindowId: presence.anchorWindowId, hasAppWindow: presence.hasAppWindow };
 }
 
-async function createTemporaryTabInAppWindow(targetUrl) {
+async function createTemporaryTabInAppWindow(targetUrl, opts = {}) {
   const presence = await getHuellasBrowserProfilePresence();
   if (!presence.hasAppWindow && !presence.hasWorkspace) {
     throw new Error('Este navegador/perfil no contiene la ventana abierta de Huellas Master.');
   }
   // (in the work window, never in the Huellas Master one: work-tabs.js, 12/17/2026)
-  const createdTab = await huellasOpenWorkTab(targetUrl);
+  const createdTab = await huellasOpenWorkTab(targetUrl, opts);
   if (createdTab && createdTab.id) {
     await chrome.tabs.update(createdTab.id, { autoDiscardable: false }).catch(() => {});
   }
@@ -14616,7 +14616,9 @@ async function checkExtensionAutoReloadFromLocalServer(isStartup = false) {
     await huellasSwFreshReady;
     const qs = `?hasAppWindow=${presence.hasAppWindow ? '1' : '0'}&hasWorkspace=${
       presence.hasWorkspace ? '1' : '0'
-    }${isStartup ? '&ack=1' : ''}&swStart=${HUELLAS_SW_STARTED_AT}&fresh=${huellasSwFresh ? '1' : '0'}`;
+    }${isStartup ? '&ack=1' : ''}&swStart=${HUELLAS_SW_STARTED_AT}&fresh=${huellasSwFresh ? '1' : '0'}${
+      typeof huellasLongFromServer === 'function' ? '&long=1' : ''
+    }`;
     const res = await fetch(`http://localhost:4200/api/extension/fingerprint${qs}`, {
       cache: 'no-store',
     });
@@ -15034,6 +15036,9 @@ async function filterOutExternalAskTabs(tabs) {
       if (v && v.tabId) excludedTabIds.add(v.tabId);
       if (v && v.windowId) excludedWinIds.add(v.windowId);
     }
+    // the long questions, also in the moments after this background starts and before it takes them up again
+    const st = await chrome.storage.local.get('huellasLongAsks');
+    for (const r of (st && st.huellasLongAsks) || []) if (r && r.tabId) excludedTabIds.add(r.tabId);
   } catch {}
   return tabs.filter((t) => t && !excludedTabIds.has(t.id) && !excludedWinIds.has(t.windowId));
 }

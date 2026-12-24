@@ -114,6 +114,12 @@
     let list = tabs;
     if (wantTab) list = tabs.filter((t) => t.id === wantTab);
     else if (wantChat) list = tabs.filter((t) => String(t.url || '').includes(`/app/${wantChat}`));
+    else {
+      // (never the chat of a long question: long-asks.js)
+      const st = await chrome.storage.local.get('huellasLongAsks').catch(() => null);
+      const long = new Set(((st && st.huellasLongAsks) || []).map((r) => r && r.tabId));
+      list = tabs.filter((t) => !long.has(t.id));
+    }
     return list.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
   };
 

@@ -5,9 +5,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const API = `${process.env.HUELLAS_API || 'http://localhost:4200'}/api/gemini-web`;
+// (con su ruta entera: quien lo copia puede estar en otra carpeta)
+const YO = `node "${process.argv[1]}"`;
 const AYUDA = `Preguntas largas a Gemini web, cada una en su pestaña. La respuesta queda en un archivo.
 
-  node scripts/gemini-largo.mjs neon "texto"            pregunta a Neon (si falla, pasa solo a Helium)
+  node scripts/gemini-largo.mjs neon "texto"            pregunta a Neon (si falla tres veces, pasa solo a Helium)
   node scripts/gemini-largo.mjs helium "texto"          pregunta a Helium
   node scripts/gemini-largo.mjs investigar "texto"      investigación con Deep Research (hasta unas dos horas)
   node scripts/gemini-largo.mjs neon "Revisa esto" @archivo.ts @otro.ts    el texto y los archivos, en un solo pedido
@@ -20,7 +22,8 @@ const AYUDA = `Preguntas largas a Gemini web, cada una en su pestaña. La respue
 
 Puede tardar mucho: lánzalo en segundo plano o con --no-wait. Nunca se le pasan claves, contraseñas ni datos privados:
 el servidor rechaza el pedido si las reconoce. Lo que contesta Gemini lo revisa después quien lo pidió.
-Códigos de salida: 0 contestado, 1 falló, 2 mal pedido o servidor sin esta ruta, 3 cancelado, 4 llevaba una clave.`;
+Códigos de salida: 0 contestado, 1 falló, 2 mal pedido o servidor sin esta ruta, 3 cancelado, 4 llevaba una clave,
+5 todavía no ha terminado (solo «ver» sin --wait).`;
 
 const ESTADOS = { queued: 'en cola', running: 'en marcha', waiting: 'esperando', done: 'listo', failed: 'falló', cancelled: 'cancelado' };
 const MODELOS = { neon: 'NEON', helium: 'HELIUM', investigar: 'DEEP_RESEARCH' };
@@ -93,7 +96,7 @@ function ensenar(ask, texto) {
   console.log(`${ask.id}: ${ESTADOS[ask.status] || ask.status}. ${ask.step}`);
   if (ask.partial) console.log(`La parte que llegó a escribir: ${ask.file}`);
   if (ask.chatUrl && ask.status !== 'queued') console.log(`Conversación: ${ask.chatUrl}`);
-  return ask.status === 'failed' ? 1 : ask.status === 'cancelled' ? 3 : 0;
+  return { failed: 1, cancelled: 3 }[ask.status] ?? 5;
 }
 
 async function esperar(id) {
@@ -125,10 +128,10 @@ if (orden === 'ayuda') {
   if (!resto.length) salir(2, 'Falta el texto: node scripts/gemini-largo.mjs neon "texto" (o @archivo).');
   const cuerpo = { prompt: leerPedido(), model: MODELOS[orden], title: opciones.title, from: opciones.from };
   const r = await llamar('long-ask', cuerpo);
-  if (!r) salir(2, 'El servidor no contesta en este momento; no se pidió nada. Prueba en un minuto.');
+  if (!r) salir(2, `El servidor no contestó a tiempo: puede que el pedido haya quedado. Mira antes de repetirlo: ${YO} lista`);
   if (!r.ok) salir(r.secret ? 4 : 2, r.error);
   if (opciones.wait === false) {
-    console.log(`${r.id}\nLa respuesta quedará en ${r.file}\nPara verla: node scripts/gemini-largo.mjs ver ${r.id}`);
+    console.log(`${r.id}\nLa respuesta quedará en ${r.file}\nPara verla: ${YO} ver ${r.id}`);
   } else {
     console.error(`Pedido ${r.id}. La respuesta quedará en ${r.file}`);
     process.exitCode = await esperar(r.id);

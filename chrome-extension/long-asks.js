@@ -20,6 +20,10 @@ const huellasLongPrompts = new Map(); // id -> what was asked (only here: the Ma
 let huellasLongTurn = Promise.resolve();
 let huellasLongClaiming = false;
 
+// A page that hangs never answers what is asked of it, and the next question waits for this one to open: nothing is waited
+// for longer than this
+const huellasLongCapped = (p, ms) => Promise.race([Promise.resolve(p).catch(() => null), sleep(ms).then(() => null)]);
+
 // Everything that touches Chrome, the clock or the Mac. The tests put their own.
 const huellasLongWorld = {
   now: () => Date.now(),
@@ -45,7 +49,8 @@ const huellasLongWorld = {
       return null;
     }
   },
-  openTab: async (url) => (await createTemporaryTabInAppWindow(url)).tabId,
+  // (nobody has to see it: the window it opens in does not come above the others)
+  openTab: async (url) => (await createTemporaryTabInAppWindow(url, { raise: false })).tabId,
   tab: (tabId) => chrome.tabs.get(tabId).catch(() => null),
   // a tab opened by an order, in this run of Chrome (the list is emptied when Chrome starts, and tab numbers come back)
   isWorkTab: (tabId) => huellasWorkTabs.has(tabId),
@@ -61,22 +66,25 @@ const huellasLongWorld = {
   unmark: (rec) => activeExternalAskMap.delete(`long:${rec.id}`),
   // Drawn while hidden, never shown (allowFront: false)
   awake: (tabId, reason, maxWaitMs) =>
-    huellasEnsureGeminiTabAwake(tabId, { reason: `long-ask:${reason}`, requirePicker: true, allowFront: false, maxWaitMs }),
+    huellasLongCapped(
+      huellasEnsureGeminiTabAwake(tabId, { reason: `long-ask:${reason}`, requirePicker: true, allowFront: false, maxWaitMs }),
+      maxWaitMs + 10000
+    ),
   keepAwake: async (tabId) => {
     const hold = huellasAwakeHolds.get(tabId);
     if (hold && hold.attached) hold.deadline = Date.now() + HUELLAS_AWAKE_HOLD_TTL_MS;
     // (somebody closed Chrome's «is debugging» bar: not taken again on every look)
     else if (!hold || Date.now() - (hold.retriedAt || 0) > 60 * 1000) {
-      const taken = await huellasAcquireAwakeHold(tabId, 'long-ask');
-      taken.retriedAt = Date.now();
+      const taken = await huellasLongCapped(huellasAcquireAwakeHold(tabId, 'long-ask'), 15000);
+      if (taken) taken.retriedAt = Date.now();
     }
   },
-  release: (tabId) => huellasReleaseAwakeHold(tabId, 'long-ask'),
+  release: (tabId) => huellasLongCapped(huellasReleaseAwakeHold(tabId, 'long-ask'), 10000),
   reload: (tabId) => chrome.tabs.reload(tabId),
   // One step on the page; null when it does not answer. Asked again only when nobody was listening (the script is not in
   // that page yet), never after a wait: a press could be given twice
   step: async (tabId, msg, ms = 15000) => {
-    if (msg.step === 'read') await ensureScriptInjected(tabId, 'long-asks-page.js');
+    if (msg.step === 'read') await huellasLongCapped(ensureScriptInjected(tabId, 'long-asks-page.js'), 8000);
     const ask = () =>
       Promise.race([
         chrome.tabs
@@ -86,7 +94,7 @@ const huellasLongWorld = {
       ]);
     let r = await ask();
     if (r === 'nobody' || r === undefined) {
-      await ensureScriptInjected(tabId, 'gemini-content.js');
+      await huellasLongCapped(ensureScriptInjected(tabId, 'gemini-content.js'), 8000);
       await sleep(300);
       r = await ask();
     }
@@ -96,8 +104,8 @@ const huellasLongWorld = {
   },
   // Gemini's own editor, when the paste did not leave the text as it was
   setText: async (tabId, text) => {
-    const res = await chrome.scripting
-      .executeScript({
+    const res = await huellasLongCapped(
+      chrome.scripting.executeScript({
         target: { tabId },
         world: 'MAIN',
         args: [text],
@@ -111,8 +119,9 @@ const huellasLongWorld = {
           }
           return false;
         },
-      })
-      .catch(() => []);
+      }),
+      10000
+    );
     return Boolean(res && res[0] && res[0].result);
   },
   // Never the last Gemini tab, nor one somebody pinned, grouped, took elsewhere or is looking at (work-tabs.js closes a
@@ -141,6 +150,21 @@ const huellasLongChatId = (url) => {
   const m = /^https:\/\/gemini\.google\.com\/(?:u\/\d+\/)?app\/([0-9a-zA-Z_-]{6,})/.exec(String(url || ''));
   return m ? m[1] : '';
 };
+
+// Where a tab is: somebody may have gone elsewhere with it, or Google may be asking to sign in
+const huellasLongPlace = (tab) => {
+  const at = String((tab && (tab.pendingUrl || tab.url)) || '');
+  if (!at || /^https:\/\/gemini\.google\.com(\/|$)/i.test(at)) return 'gemini';
+  return /^https:\/\/accounts\.google\.com\//i.test(at) ? 'sign-in' : 'elsewhere';
+};
+
+// The letters and numbers a text begins with: Gemini shows a question with its own spaces, breaks and marks
+const huellasLongHead = (text) => String(text || '').replace(/[^\p{L}\p{N}]+/gu, '').slice(0, 80);
+// The first question of the chat on that page is this one (with nothing to compare, it is taken for it)
+const huellasLongOurs = (rec, look) => !rec.head || !look.first || look.first.includes(rec.head);
+
+// Something of these is opening its tab or typing: the extension is not reloaded meanwhile (work-tabs.js)
+const huellasLongBusy = () => huellasLongClaiming || Array.from(huellasLongAsks.values()).some((r) => r.phase === 'open' && !r.gone);
 
 // Somebody took this tab to another chat: what is there is not ours
 const huellasLongElsewhere = (rec, look) => {
@@ -206,7 +230,8 @@ function huellasLongNext(rec, look, now) {
     s.limitAt = s.limitAt || now;
     s.limit = look.limit;
     s.limitText = look.limitText;
-  } else if (look.generating || look.textLen) s.limitAt = 0;
+    // (the plan of an investigation is a text too, and the notice comes after it)
+  } else if (look.generating || look.browsing || look.panel || (rec.phase === 'answer' && look.textLen)) s.limitAt = 0;
   if (s.limitAt) return ago(s.limitAt) > 6 * SEC ? act('limit', s.limitText || 'Gemini dice que hay demasiadas solicitudes') : act('wait');
   if (!look.turns) {
     // Gemini draws the chat a little after the page
@@ -231,22 +256,39 @@ function huellasLongNext(rec, look, now) {
   const still = s.idleAt ? Math.min(ago(s.idleAt), ago(s.wordsAt)) : 0;
 
   // A page that does not move at all: a hidden tab that is not drawn. Woken first; loaded again later (what Gemini writes is
-  // kept on its side)
+  // kept on its side). An investigation goes on at Google with a still page: it is waited for until its time is over
   const stuck = (reloadAfter, maxReloads) => {
     const quiet = now - Math.max(s.pageAt, s.wordsAt, s.reloadedAt || 0);
-    if (quiet > reloadAfter) return (s.reloads || 0) < maxReloads ? reload() : act('fail', 'Gemini dejó de avanzar');
+    if (quiet > reloadAfter && (s.reloads || 0) < maxReloads) return reload();
+    if (quiet > reloadAfter && rec.phase !== 'research') return act('fail', 'Gemini dejó de avanzar');
     if (quiet > 3 * MIN && ago(s.wokenAt) > 3 * MIN) return wake();
     return act('wait');
   };
 
   if (rec.phase === 'answer') {
     if (look.notice && !working) return still > 8 * SEC ? act('fail', look.notice) : act('wait');
-    if (look.textLen && !working) return still >= (look.footer ? 5 : 25) * SEC ? act('finish') : act('wait');
+    if (look.textLen && !working) {
+      // the last line it was asked for says that it is whole
+      if (rec.end && String(look.tail).includes(rec.end)) return still >= 5 * SEC ? act('finish') : act('wait');
+      // A page loaded again shows what was kept until then, and maybe no «Stop» though Gemini is still writing: it is loaded
+      // once more, and the same text twice is all there is
+      if (s.reloads || rec.resumed) {
+        if (still < 90 * SEC) return act('wait');
+        if (s.readLen !== look.textLen && (s.reloads || 0) < 6) {
+          s.readLen = look.textLen;
+          return reload();
+        }
+        return act('finish');
+      }
+      return still >= (look.footer ? 15 : 30) * SEC ? act('finish') : act('wait');
+    }
     return stuck(12 * MIN, 2);
   }
 
   if (rec.phase === 'plan') {
     if (look.startButton) {
+      s.planAt = s.planAt || now;
+      if (ago(s.planAt) > 10 * MIN) return act('fail', 'El plan está listo, pero «Start research» no responde');
       if (s.pressedAt && ago(s.pressedAt) < 30 * SEC) return act('wait');
       s.pressedAt = now;
       return act('start');
@@ -332,8 +374,10 @@ async function huellasLongSent(rec, look) {
 async function huellasLongReopen(rec) {
   huellasLongWorld.log('reopen', { id: rec.id, phase: rec.phase });
   await huellasLongWorld.release(rec.tabId);
+  huellasLongWorld.unmark(rec); // that tab is not ours any more
   rec.tabId = 0;
   rec.phase = 'open';
+  rec.resumed = true; // (what it shows when it opens may be only a part)
   return huellasLongSave();
 }
 
@@ -343,6 +387,10 @@ async function huellasLongOpen(rec) {
   const W = huellasLongWorld;
   const research = rec.kind === 'research';
   let tab = rec.tabId ? await W.tab(rec.tabId) : null;
+  if (tab && huellasLongPlace(tab) === 'elsewhere') {
+    W.unmark(rec);
+    tab = null;
+  }
   if (!tab) {
     rec.opens = (rec.opens || 0) + 1;
     if (rec.opens > 3) return huellasLongSettle(rec, { lost: true, error: 'Su pestaña de Gemini se cerró tres veces' });
@@ -363,8 +411,8 @@ async function huellasLongOpen(rec) {
     if (look && look.blocked && ++blockedLooks >= 5) return huellasLongSettle(rec, { stop: true, error: look.blocked });
     if (look && look.composer && !look.blocked) break;
     tab = await W.tab(rec.tabId);
-    if (!tab) return undefined; // closed meanwhile: opened again on the next round
-    if (/^https:\/\/accounts\.google\.com\//i.test(tab.url || '')) return huellasLongSettle(rec, { stop: true, error: 'Gemini pide iniciar sesión en Chrome' });
+    if (!tab || huellasLongPlace(tab) === 'elsewhere') return undefined; // closed or taken meanwhile: another one on the next round
+    if (huellasLongPlace(tab) === 'sign-in') return huellasLongSettle(rec, { stop: true, error: 'Gemini pide iniciar sesión en Chrome' });
     await W.sleep(1500);
   }
   if (rec.gone) return undefined;
@@ -378,7 +426,8 @@ async function huellasLongOpen(rec) {
     look = (await W.step(rec.tabId, { step: 'look' }, 10000)) || look;
   }
   if (rec.gone) return undefined;
-  if (huellasLongElsewhere(rec, look)) return huellasLongReopen(rec);
+  // (another chat, or a chat with somebody else's question)
+  if (huellasLongElsewhere(rec, look) || (look.turns && !huellasLongOurs(rec, look))) return huellasLongReopen(rec);
   if (look.turns) return huellasLongSent(rec, look);
   if (rec.chatUrl || rec.sentAt) return huellasLongSettle(rec, { lost: true, noChat: true, error: 'El pedido no está en su chat de Gemini' });
 
@@ -399,13 +448,14 @@ async function huellasLongOpen(rec) {
 
   await huellasLongSay(rec, `Eligiendo ${huellasLongName(rec)}${research ? ' con Deep Research' : ''}`);
   let ready = null;
-  for (let i = 0; i < 2 && !(ready && ready.modelOk && ready.researchOk) && !rec.gone; i++) {
+  for (let i = 0; i < 2 && !(ready && ready.modelOk && ready.levelOk && ready.researchOk) && !rec.gone; i++) {
     if (i) await W.awake(rec.tabId, 'model', 8000);
     ready = await W.step(rec.tabId, { step: 'prepare', model: rec.model, research }, 90000);
   }
   if (rec.gone) return undefined;
-  if (research && !(ready && ready.researchOk)) return huellasLongSettle(rec, { error: 'No se pudo activar Deep Research en la página de Gemini' });
-  rec.note = ready && ready.modelOk ? '' : 'No se pudo confirmar el modelo antes de enviar';
+  if (research && !(ready && ready.researchOk)) return huellasLongSettle(rec, { unsent: true, error: 'No se pudo activar Deep Research en la página de Gemini' });
+  // (it goes out all the same, saying so: the owner's decision of 12/03/2026)
+  rec.note = ready && ready.modelOk ? (ready.levelOk ? '' : 'No se pudo confirmar el nivel Low antes de enviar') : 'No se pudo confirmar el modelo antes de enviar';
 
   await huellasLongSay(rec, `Escribiendo el pedido (${prompt.length} caracteres)`);
   const fine = (b) => Boolean(b && (b.same || b.chip));
@@ -418,11 +468,14 @@ async function huellasLongOpen(rec) {
   }
   if (!fine(box)) {
     W.log('box', { id: rec.id, chars: box && box.chars, want: prompt.length, lines: box && box.lines, chip: box && box.chip });
-    return huellasLongSettle(rec, { error: 'No se pudo escribir el pedido en la caja de Gemini' });
+    return huellasLongSettle(rec, { unsent: true, error: 'No se pudo escribir el pedido en la caja de Gemini' });
   }
+  if (!box.same) rec.head = ''; // (it goes up as a file: the chat will not show its words)
 
   look = (await W.step(rec.tabId, { step: 'look' }, 10000)) || look;
-  if (look.limit === 'requests' || (look.limit === 'quota' && research)) return huellasLongSettle(rec, { limit: look.limit, error: look.limitText });
+  // (Neon used up and not to be chosen: Helium's turn. If Neon could be chosen, the bar is about something else)
+  const usedUp = look.limit === 'quota' && (research || (rec.model === 'NEON' && !(ready && ready.modelOk)));
+  if (look.limit === 'requests' || usedUp) return huellasLongSettle(rec, { limit: look.limit, error: look.limitText });
   rec.bar = look.limitText;
 
   for (let press = 0; press < 3 && !rec.gone; press++) {
@@ -444,7 +497,7 @@ async function huellasLongOpen(rec) {
     box = null;
   }
   if (rec.gone) return undefined;
-  return huellasLongSettle(rec, { error: 'Gemini no llegó a enviar el pedido' });
+  return huellasLongSettle(rec, { unsent: true, error: 'Gemini no llegó a enviar el pedido' });
 }
 
 async function huellasLongRead(rec, look, partial) {
@@ -473,19 +526,21 @@ async function huellasLongWatch(rec) {
   const asleep = rec.lookedAt ? W.now() - rec.lookedAt : 0;
   if (asleep > 3 * 60 * 1000) for (const k of ['sentAt', 'researchAt', 'deadlineAt']) if (rec[k]) rec[k] += asleep;
   rec.lookedAt = W.now();
-  if (!(await W.tab(rec.tabId))) {
+  const tab = await W.tab(rec.tabId);
+  if (!tab || huellasLongPlace(tab) !== 'gemini') {
+    // closed, or gone to another site: what is there now is somebody else's, and nothing is done to it
+    if (tab && huellasLongPlace(tab) === 'sign-in') return huellasLongSettle(rec, { stop: true, error: 'Gemini pide iniciar sesión en Chrome' });
     if (!rec.chatUrl) return huellasLongSettle(rec, { lost: true, error: 'Su pestaña de Gemini se cerró antes de tener dirección' });
-    rec.tabId = 0;
-    rec.phase = 'open';
-    return huellasLongSave();
+    return huellasLongReopen(rec);
   }
   // (an investigation runs on Google's side: its page is only woken now and then)
   if (rec.phase !== 'research') await W.keepAwake(rec.tabId);
-  const look = await W.step(rec.tabId, { step: 'look' });
+  const look = await W.step(rec.tabId, { step: 'look', research: rec.kind === 'research' });
   const chat = look ? huellasLongChatId(look.url) : '';
-  if (chat && chat !== huellasLongChatId(rec.chatUrl)) {
-    // (while it plans, Gemini itself may move the investigation to another chat)
-    if (rec.chatUrl && rec.phase !== 'plan') return huellasLongReopen(rec);
+  if (chat && chat !== huellasLongChatId(rec.chatUrl) && !(rec.chatUrl && rec.phase === 'plan' && !look.turns)) {
+    // (while it plans, Gemini itself may move the investigation to another chat: the question in it is still this one)
+    if (rec.chatUrl && (rec.phase !== 'plan' || !huellasLongOurs(rec, look))) return huellasLongReopen(rec);
+    if (!huellasLongOurs(rec, look)) return huellasLongSettle(rec, { lost: true, error: 'Su pestaña pasó a otra conversación antes de tener dirección' });
     rec.chatUrl = look.url.split(/[?#]/)[0];
     rec.said = '';
     await huellasLongSave();
@@ -531,7 +586,8 @@ async function huellasLongWatch(rec) {
       const out = await huellasLongRead(rec, look, false);
       if (out.text) return huellasLongSettle(rec, out);
       rec.emptyReads = (rec.emptyReads || 0) + 1;
-      return rec.emptyReads >= 5 ? huellasLongSettle(rec, { error: 'La respuesta de Gemini no se pudo leer', researching: rec.phase === 'research' }) : undefined;
+      // (the answer is in its chat: what comes next is reading it there again)
+      return rec.emptyReads >= 5 ? huellasLongSettle(rec, { lost: true, error: 'La respuesta de Gemini no se pudo leer' }) : undefined;
     }
     case 'late': {
       const out = await huellasLongRead(rec, look, true);
@@ -539,6 +595,7 @@ async function huellasLongWatch(rec) {
         ...out,
         error: `Pasaron ${Math.round(rec.ms / 60000)} minutos sin terminar`,
         researching: rec.phase === 'research',
+        late: true,
       });
     }
     case 'limit':
@@ -635,6 +692,9 @@ function huellasLongFromServer(longAsks, presence, canClaim) {
         resumed: Boolean(chatUrl),
         phase: 'open',
         tabId: 0,
+        // what its chat begins with, and the line its answer ends with
+        head: huellasLongHead(prompt),
+        end: a.kind === 'research' ? '' : `FIN ${a.id}`,
         claimedAt: W.now(),
         sentAt: 0,
         deadlineAt: W.now() + a.ms + 15 * 60 * 1000,
@@ -655,11 +715,15 @@ function huellasLongFromServer(longAsks, presence, canClaim) {
 async function huellasLongRestore() {
   const W = huellasLongWorld;
   const list = await Promise.resolve(W.load()).catch(() => []);
+  const back = [];
   for (const old of list) {
     if (!old || !old.id || huellasLongAsks.has(old.id)) continue;
     const rec = { ...old, running: false, gone: false, missed: 0, said: '', resumed: true, lookedAt: 0, seen: { reloads: (old.seen && old.seen.reloads) || 0 } };
     huellasLongAsks.set(rec.id, rec);
-    if (rec.tabId) W.mark(rec, false); // before anything else looks for a free tab
+    if (rec.tabId) W.mark(rec, false); // all of them, before anything else looks for a free tab
+    back.push(rec);
+  }
+  for (const rec of back) {
     // Chrome gives its numbers to other tabs after a restart: only the tab that shows its chat, or the one it was opened in
     // while that chat has no address yet (or may still change: a plan)
     const tab = rec.tabId ? await W.tab(rec.tabId) : null;
@@ -672,9 +736,12 @@ async function huellasLongRestore() {
       if (rec.phase !== 'deliver') rec.phase = 'open';
     }
     W.log('resumed', { id: rec.id, phase: rec.phase, sameTab: mine });
-    // (the Mac may have given it up for lost: with this it goes on, instead of being asked again)
-    if (rec.phase !== 'deliver') await huellasLongSay(rec, 'La extensión lo retoma');
-    void huellasLongRun(rec);
+    // (the Mac may have given it up for lost: with this it goes on, instead of being asked again. Each on its own: a Mac
+    // that is starting takes its time to answer)
+    const said = rec.phase !== 'deliver' ? huellasLongSay(rec, 'La extensión lo retoma') : null;
+    void Promise.resolve(said)
+      .catch(() => {})
+      .then(() => huellasLongRun(rec));
   }
 }
 

@@ -397,7 +397,7 @@ async function huellasRaiseWorkWindow(reason, minGapMs = 0) {
 
 // A new work tab (Gemini, Suno, Vids, a chat of the external questions): in the work window, opened if there is none.
 // The tab is never shown in the Huellas window and the work window never takes the focus.
-async function huellasOpenWorkTab(url) {
+async function huellasOpenWorkTab(url, opts = {}) {
   if (huellasWorkWindowOpening) await huellasWorkWindowOpening.catch(() => {});
   let w = await huellasWorkWindowAlive();
   if (!w) {
@@ -420,7 +420,7 @@ async function huellasOpenWorkTab(url) {
   if (w) {
     w = (await huellasEnsureWorkWindowOnTargetDisplay(w)) || w;
     const tab = await chrome.tabs.create({ windowId: w.id, url, active: false });
-    setTimeout(() => void huellasRaiseWorkWindow('new-tab'), 1500);
+    if (opts.raise !== false) setTimeout(() => void huellasRaiseWorkWindow('new-tab'), 1500);
     return tab;
   }
   let done;
@@ -853,6 +853,7 @@ let huellasReloadHeldWhy = '';
 async function huellasLocalReloadHoldReason(now = Date.now()) {
   if (huellasVidsBusy || huellasVidsQueue.length > 0) return 'un clip de Vids';
   if (huellasSunoDrawOrders.size > 0) return 'una canción de Suno';
+  if (typeof huellasLongBusy === 'function' && huellasLongBusy()) return 'una pregunta larga que se está enviando';
   // (a long question waiting for its answer holds nothing: long-asks.js takes it up again after the reload)
   if (Array.from(activeExternalAskMap.values()).some((v) => !(v && v.longAsk && !v.sending))) return 'una pregunta externa';
   for (const [tabId, at] of Array.from(huellasGeminiTabAssignedAt.entries())) {
@@ -893,7 +894,9 @@ async function huellasWorkTabsSweep() {
     await huellasKeepOneAppTab(now, focusedWin).catch(() => {});
     await huellasRememberWorkWindow().catch(() => {});
     // a job going on in the work window: it comes back above covering windows now and then
-    if ([...huellasWorkTabs.values()].some((r) => r.busyAt === now)) {
+    // (not for the long questions: they last hours and nobody has to see them)
+    const longTabs = new Set(Array.from(activeExternalAskMap.values()).filter((v) => v && v.longAsk).map((v) => v.tabId));
+    if ([...huellasWorkTabs].some(([id, r]) => r.busyAt === now && !longTabs.has(id))) {
       await huellasRaiseWorkWindow('working', HUELLAS_WORK_WINDOW_RAISE_GAP_MS).catch(() => {});
     }
   } finally {

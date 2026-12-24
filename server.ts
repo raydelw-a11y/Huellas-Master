@@ -42036,7 +42036,8 @@ end tell`;
 // in a tab of its own and with its answer in a file. The short route (ask-external) is another one and stays as it is.
 const longAsks = createLongAsks({
   dir: path.join(HUELLAS_STORE_ROOT, 'gemini-long'),
-  env: () => process.env,
+  // (the tunnel's key is worked out here and is not in the environment)
+  env: () => ({ ...process.env, HUELLAS_TUNNEL_KEY: getExpectedTunnelAccessToken() }),
   wake: () => {
     if (Date.now() - lastHuellasAppWindowPollAt > 5000) wakeExtensionInHuellasAppBrowser();
   },
@@ -42242,7 +42243,7 @@ app.get('/api/extension/fingerprint', (req, res) => {
     pendingSocialAttachTasks: unclaimedSocialAttachTasks,
     activeExternalAskIds,
     // only for the Chrome that takes the orders; another one that hears nothing lets nothing go
-    longAsks: canDeliverOrdersToCaller ? longAsks.forExtension() : undefined,
+    longAsks: canDeliverOrdersToCaller ? longAsks.forExtension(req.query.long === '1') : undefined,
     pendingGeminiCommands: pendingCommandsList,
     // why the extension must not reload itself for new code right now ('' = it may)
     reloadHold: extensionReloadHoldReason(now),

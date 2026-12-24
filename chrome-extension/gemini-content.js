@@ -6849,9 +6849,14 @@
   const LONG_ASK_LIMIT_LINE_RE =
     /^(?:gemini (?:said|dijo)\s*)?(?:demasiadas solicitudes|too many requests|has alcanzado|alcanzaste|you(?:'|’)ve (?:reached|hit))/i;
   const LONG_ASK_FAILED_RE =
-    /^(?:gemini (?:said|dijo)\s*)?(?:you stopped this response|(?:has )?detuviste esta respuesta|has detenido esta respuesta|an error occurred|something went wrong|se ha producido un error|se produjo un error|algo sali[oó] mal|i seem to be (?:encountering|having) an? (?:error|issue|problem)|i(?:'|’)m having (?:a hard time|trouble) (?:fulfilling|completing|with) )/i;
+    /^(?:gemini (?:said|dijo)\s*)?(?:you stopped this response|(?:has )?detuviste esta respuesta|has detenido esta respuesta|an error occurred|something went wrong|se ha producido un error|se produjo un error|ha ocurrido un error|ocurri[oó] un error|algo sali[oó] mal|i seem to be (?:encountering|having) an? (?:error|issue|problem)|i(?:'|’)m having (?:a hard time|trouble) (?:fulfilling|completing|with) |parece que (?:estoy teniendo|tengo|me encuentro con) (?:un )?(?:error|problemas?)|(?:me est[aá] costando|tengo (?:problemas|dificultades) para) (?:cumplir|completar|atender|procesar) )/i;
+  // its stock refusals, the ones the documentary's orders already ask again after
+  const LONG_ASK_REFUSED_RE =
+    /no me han programado|no puedo ayudarte con eso|no puedo ayudar con eso|soy (?:solo )?un modelo de lenguaje|solo soy una ia|I'm not able to help|I can(?:'|’|no)t help with that|I(?:'|’)m just a language model|I(?:'|’)m not programmed|parece que no tengo acceso a ese contenido|don(?:'|’)t seem to have access to that content/i;
+  // an answer that carries the last line it was asked for is an answer, whatever it says
+  const LONG_ASK_SIGNED_RE = /\bFIN gl-[0-9]{8}-/;
 
-  function longAskLook() {
+  function longAskLook(research) {
     dismissGeminiBreakReminder('long-ask');
     const shown = (el) => {
       const r = el.getBoundingClientRect();
@@ -6864,18 +6869,22 @@
     const panel = longAskReportPanel();
     const report = panel ? extractDeepResearchReport() : null;
 
-    const noticeEl = answerEl && answerEl.querySelector('response-failure-notice');
+    // (after its plan, an investigation says what goes wrong in another turn)
+    const all = getModelResponseElements();
+    const lastEl = research && all.length ? all[all.length - 1] : answerEl;
+    const last = lastEl === answerEl ? written : longAskAnswerBlocks(lastEl).map((b) => b.textContent || '').join('\n').trim();
+    const noticeEl = lastEl && lastEl.querySelector('response-failure-notice');
     // an answer that is nothing but Gemini's own sentence
-    const short = squash(written).length < 300 ? squash(written) : '';
+    const short = squash(last).length < 300 && !LONG_ASK_SIGNED_RE.test(last) ? squash(last) : '';
     const shortLimit = LONG_ASK_LIMIT_LINE_RE.test(short) ? short : '';
     const bars = Array.from(document.querySelectorAll('mat-snack-bar-container, simple-snack-bar, [role="alert"], [role="alertdialog"]'))
       .filter(shown)
       .map((el) => squash(el.innerText || el.textContent).slice(0, 300));
     let notice = squash(noticeEl && noticeEl.textContent).slice(0, 300);
-    if (!notice && LONG_ASK_FAILED_RE.test(short)) notice = short.slice(0, 300);
-    // (with an answer written, a bar about the limit is about the next question)
+    if (!notice && (LONG_ASK_FAILED_RE.test(short) || LONG_ASK_REFUSED_RE.test(short))) notice = short.slice(0, 300);
+    // (with an answer written, a bar about the limit is about the next question; the plan of an investigation is not one)
     const own = [notice, shortLimit].filter(Boolean);
-    const said = [...own, ...(written ? [] : bars)];
+    const said = [...own, ...(written && !(research && !panel) ? [] : bars)];
     const tooMany = said.find((t) => LONG_ASK_REQUESTS_RE.test(t));
     const limitText = tooMany || said.find((t) => LONG_ASK_QUOTA_RE.test(t)) || '';
 
@@ -6903,11 +6912,14 @@
       label: longAskModelLabel(),
       generating: isGeminiStillGenerating(),
       turns: longAskUserTurns().length,
-      answers: getModelResponseElements().length,
+      // how the first question of this chat begins, letters and numbers only: whose chat it is
+      first: String((longAskUserTurns()[0] || {}).textContent || '').replace(/[^\p{L}\p{N}]+/gu, '').slice(0, 400),
+      answers: all.length,
       // the length and the tail say whether it is still being written, without sending the text on every look
       textLen: written.length,
-      tail: written.slice(-60),
-      footer: hasResponseFooterActionBar(answerEl),
+      tail: written.slice(-120),
+      // (a block of code has a «Copy» button of its own long before the answer ends)
+      footer: Boolean(answerEl && answerEl.querySelector('message-actions, .message-actions')),
       notice,
       limit: tooMany ? 'requests' : limitText ? 'quota' : '',
       limitText: limitText.slice(0, 200),
@@ -6987,15 +6999,16 @@
   }
 
   async function longAskStep(msg) {
-    if (msg.step === 'look') return longAskLook();
+    if (msg.step === 'look') return longAskLook(Boolean(msg.research));
     if (msg.step === 'read') return longAskRead(Boolean(msg.research));
     if (msg.step === 'box') return longAskBox(msg.prompt);
     if (msg.step === 'prepare') {
       const cfg = await configureGeminiModelAndDeepResearch(true, Boolean(msg.research), false, false, '', false, msg.model, {
-        thinkingLevel: 'HIGH',
+        thinkingLevel: 'LOW',
       });
       return {
         modelOk: Boolean(cfg && cfg.thinkingOk),
+        levelOk: Boolean(cfg && cfg.levelOk),
         researchOk: !msg.research || Boolean(cfg && cfg.deepResearchOk),
         model: String((cfg && cfg.verifiedModel) || ''),
         label: longAskModelLabel(),
