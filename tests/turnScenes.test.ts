@@ -153,7 +153,7 @@ test('Gemini is told that the background of a turn changes on purpose', () => {
 
 // ------------------------------------------------------------------------------------------- the step, with a paper Flow
 
-function paper(clips: any[], o: { looks?: Array<PairLook | null | 'stop'>; never?: RegExp; inFlow?: string[]; badDownload?: RegExp; joinError?: string; slowRounds?: number; notSentAt?: number; creditsAt?: number; stopWhileMeasuring?: boolean; asksCredits?: boolean; turned?: () => number | null | Partial<TurnMeasure>; sameGround?: () => number | null | { same: number; mirrored: number }; onDisk?: number[]; blockAt?: number; stopAt?: number; states?: Record<number, Partial<PairState>>; reviews?: boolean } = {}) {
+function paper(clips: any[], o: { looks?: Array<PairLook | null | 'stop'>; never?: RegExp; inFlow?: string[]; badDownload?: RegExp; joinError?: string; slowRounds?: number; notSentAt?: number; creditsAt?: number; stopWhileMeasuring?: boolean; asksCredits?: boolean; turned?: () => number | null | Partial<TurnMeasure>; sameGround?: () => number | null | { same: number; mirrored: number }; closer?: () => number | null; onDisk?: number[]; blockAt?: number; stopAt?: number; states?: Record<number, Partial<PairState>>; reviews?: boolean } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'giros-'));
   const dirs = { down: path.join(root, 'down'), temp: path.join(root, 'temp'), clips: path.join(root, 'clips') };
   for (const d of Object.values(dirs)) fs.mkdirSync(d);
@@ -267,6 +267,14 @@ function paper(clips: any[], o: { looks?: Array<PairLook | null | 'stop'>; never
             const m = o.turned!();
             // a clean clip that slides that much, unless the test says more
             return m === null ? null : { widths: 1, keeps: 0.9, keepsAt: 4, mixed: 0.03, mixedAt: 1, ...(typeof m === 'number' ? { widths: m } : m) };
+          },
+        }
+      : {}),
+    ...(o.closer
+      ? {
+          closer: async () => {
+            const fits = o.closer!();
+            return fits === null ? null : { fits, closer: 2.2 };
           },
         }
       : {}),
@@ -609,6 +617,31 @@ test('taken up again: the pictures already looked at are three, and a clip made 
   const all = paper([walking(50)], { inFlow: [first, MIDDLE(50), last, clip, clipB], states: { 50: looked } });
   await runPairScenes(all.run);
   assert.deepEqual([all.orders, all.joins.length, all.states.get(50)!.video], [[], 1, 'done']);
+});
+
+test('straight in to a detail: the ending picture has to be a piece of the starting one, or it is made again', async () => {
+  const pistol = { ...clipOf(22, QUARTER), endImagePrompt: 'Image 22_END: Create an image in 16-9 of the SAME pistol, an exact magnified crop of the first frame centred on the flint', videoPrompt: 'Clip 22: one slow push-in, the camera travels straight toward the flint of the pistol' };
+  const fits = [0.51, 0.87];
+  const p = paper([pistol], { closer: () => fits.shift()!, sameGround: () => assert.fail('no es un giro') });
+  await runPairScenes(p.run);
+  assert.deepEqual(kinds(p.orders), ['iniciales', 'finales', 'rehacer finales', 'videos']);
+  assert.match(p.orders[2], /EXACT MAGNIFIED CROP of @Inicial_22/);
+  assert.ok(p.log.some((l) => /encaja 0,87 de 1 dentro de la inicial, 2,20 veces más cerca/.test(l)));
+  // it never comes out: three more times, and it goes on with a word
+  const always = paper([pistol], { closer: () => 0.4 });
+  await runPairScenes(always.run);
+  assert.equal(always.orders.filter((o) => /REDO Final_22/.test(o)).length, 3);
+  assert.ok(always.log.some((l) => /Mira si el objeto se mueve solo/.test(l)));
+  assert.equal(always.states.get(22)!.video, 'done');
+  // nothing of it for a turn, for another pair, or when it could not be measured
+  for (const clip of [clipOf(21, QUARTER), { ...pistol, videoPrompt: 'Clip 22: a door slowly opens' }]) {
+    const other = paper([clip], { closer: () => assert.fail('no se mide'), turned: () => 1 });
+    await runPairScenes(other.run);
+    assert.equal(other.orders.length, 3);
+  }
+  const unknown = paper([pistol], { closer: () => null });
+  await runPairScenes(unknown.run);
+  assert.equal(unknown.orders.length, 3);
 });
 
 test('two pictures without a turn: only a cross-fade is looked for, and made again twice at most', async () => {

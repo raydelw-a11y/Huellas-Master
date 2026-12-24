@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import ffmpegStatic from 'ffmpeg-static';
-import { fadeSecond, joinFullTurn, LEAST_SLIDE, measureGrounds, measureTurn, MIRRORED_GROUND, SAME_GROUND } from '../server/turnScenes';
+import { EXACT_CLOSER, fadeSecond, joinFullTurn, LEAST_SLIDE, measureCloser, measureGrounds, measureTurn, MIRRORED_GROUND, SAME_GROUND } from '../server/turnScenes';
 // @ts-ignore: a plain program, without types
 import { layOut, leadOf, turnOf, wayOf } from '../server/turnJoin.mjs';
 
@@ -174,6 +174,14 @@ test('what looks like something else: lines that two places share, moments with 
     const mirror = (await measureGrounds(ffmpeg, one, at('espejo.png')))!;
     assert.ok(mirror.same < SAME_GROUND && mirror.mirrored >= MIRRORED_GROUND, JSON.stringify(mirror));
     assert.ok(copy.mirrored < MIRRORED_GROUND && another.mirrored < MIRRORED_GROUND, JSON.stringify([copy, another]));
+
+    // seen from closer: a piece of the first picture three times bigger, with more grain; the same turned some degrees; another
+    run('-i', one, '-frames:v', '1', '-vf', 'crop=214:120:300:140,scale=640:360,noise=alls=12', at('cerca.png'));
+    run('-i', one, '-frames:v', '1', '-vf', 'rotate=0.45,crop=214:120:300:140,scale=640:360', at('girada.png'));
+    const [near, turned, elsewhere] = [(await measureCloser(ffmpeg, one, at('cerca.png')))!, (await measureCloser(ffmpeg, one, at('girada.png')))!, (await measureCloser(ffmpeg, one, other))!];
+    assert.ok(near.fits >= EXACT_CLOSER && Math.abs(near.closer - 3) < 0.3, JSON.stringify(near));
+    assert.ok(turned.fits < EXACT_CLOSER && elsewhere.fits < EXACT_CLOSER, JSON.stringify([turned, elsewhere]));
+    assert.equal(await measureCloser(ffmpeg, one, at('no-existe.png')), null);
 
     const video = ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '16', '-pix_fmt', 'yuv420p'];
     // a black night counts for nothing: neither as a turn to the left nor as one to the right

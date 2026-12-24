@@ -32,7 +32,7 @@ import {
 } from './flowCdpDriver';
 import { createFlowChromeKeeper } from './flowChromeKeeper';
 import { isPortalClip, portalPlatesOf, portalPlateFileOf, portalTypeOf, renderPortalClip } from './portalClip';
-import { isFramePairClip, joinFullTurn, measureGrounds, measureTurn, runPairScenes, turnReviewNote } from './turnScenes';
+import { isFramePairClip, joinFullTurn, measureCloser, measureGrounds, measureTurn, runPairScenes, turnReviewNote } from './turnScenes';
 import { asksForCameraTurns, cameraTurnOf, cameraTurnOfText } from '../src/utils/cameraTurns';
 import {
   REVIEW_COPY_MAX_BYTES,
@@ -2306,6 +2306,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             join: (o) => joinFullTurn(deps.ffmpegPath(), o, { shouldStop: stopNow }),
             turned: (file, degrees) => measureTurn(deps.ffmpegPath(), file, degrees, { shouldStop: stopNow }),
             sameGround: (first, last) => measureGrounds(deps.ffmpegPath(), first, last, { shouldStop: stopNow }),
+            closer: (first, last) => measureCloser(deps.ffmpegPath(), first, last, { shouldStop: stopNow }),
             maxPictureLooks: MAX_IMAGE_CHECKS,
             maxVideoTries: MAX_VIDEO_ATTEMPTS,
           });

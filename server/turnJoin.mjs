@@ -5,7 +5,8 @@
 //                                                                       pictures at once? (writes nothing). With "body"
 //                                                                       (scripts/body-turn.swift, built) and "degrees":
 //                                                                       was it the camera or the person who turned?
-//   node server/turnJoin.mjs '{"ffmpeg":…,"pictures":["a.jpg","b.jpg"]}'  is the ground of both a copy? (idem)
+//   node server/turnJoin.mjs '{"ffmpeg":…,"pictures":["a.jpg","b.jpg"]}'  is the ground of both a copy? (idem). With
+//                                                                       "closer": is b a piece of a, seen from closer?
 //
 // Flow makes a full turn as two clips: from the front picture to the back one, and from the back one to the front again.
 // Both show the same picture where they meet, but each one starts slowly and ends at its own speed, so put one after the
@@ -314,6 +315,66 @@ function flipped(p) {
   return o;
 }
 
+/**
+ * How well the second picture fits in the first one as a piece of it seen from closer, 0 to 1, and how many times closer.
+ * When it was drawn again from another angle, Flow turns the thing on its way there: a pistol that moved by itself. On the
+ * real pairs of 12/24/2026: 0.86 and 0.87 the exact enlargements; that pistol, 0.51 (0.61 when turned every way).
+ */
+export function fitsInside(a, b) {
+  const [w, h] = [40, 22];
+  // the middle of the second picture, small and soft: the grain and the scratches it adds are not in the first one
+  const piece = new Float32Array(w * h);
+  const step = (W / w) * 0.8;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const cx = Math.round(W / 2 + (x - w / 2 + 0.5) * step);
+      const cy = Math.round(H / 2 + (y - h / 2 + 0.5) * step);
+      let sum = 0;
+      for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) sum += b[(cy + j) * W + cx + i];
+      piece[y * w + x] = sum / 49;
+    }
+  }
+  const n = w * h;
+  const mean = piece.reduce((s, v) => s + v, 0) / n;
+  const spread = piece.reduce((s, v) => s + (v - mean) ** 2, 0) / n;
+  let best = { fits: 0, closer: 1 };
+  for (let z = 1.25; z <= 8; z *= 1.07) {
+    // the whole first picture at the size at which that piece would be as big as the second one
+    const across = Math.round(w * z);
+    const down = Math.round((across * H) / W);
+    if (down < h) continue;
+    const small = new Float32Array(across * down);
+    for (let y = 0; y < down; y++) {
+      const [y0, y1] = [Math.floor((y * H) / down), Math.max(Math.floor((y * H) / down) + 1, Math.floor(((y + 1) * H) / down))];
+      for (let x = 0; x < across; x++) {
+        const [x0, x1] = [Math.floor((x * W) / across), Math.max(Math.floor((x * W) / across) + 1, Math.floor(((x + 1) * W) / across))];
+        let sum = 0;
+        for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) sum += a[j * W + i];
+        small[y * across + x] = sum / ((y1 - y0) * (x1 - x0));
+      }
+    }
+    const hop = z > 5 ? 2 : 1;
+    for (let y = 0; y + h <= down; y += hop) {
+      for (let x = 0; x + w <= across; x += hop) {
+        let s = 0;
+        let ss = 0;
+        let both = 0;
+        for (let j = 0; j < h; j++) {
+          for (let i = 0; i < w; i++) {
+            const v = small[(y + j) * across + x + i];
+            s += v;
+            ss += v * v;
+            both += v * piece[j * w + i];
+          }
+        }
+        const like = (both / n - (s / n) * mean) / Math.sqrt(Math.max(1e-6, (ss / n - (s / n) ** 2) * spread));
+        if (like > best.fits) best = { fits: like, closer: z * 0.8 };
+      }
+    }
+  }
+  return best;
+}
+
 /** Which way the background slides in a clip (1 or -1), and how clearly: 0 = it does not move, 1 = always that way. */
 export function wayOf(slide) {
   let sum = 0;
@@ -527,6 +588,11 @@ async function main() {
   const job = JSON.parse(process.argv[2] || '{}');
   if (job.pictures) {
     const [a, b] = await Promise.all(job.pictures.map((f) => readFrames(job.ffmpeg, f, 1)));
+    if (job.closer) {
+      const m = fitsInside(a.all, b.all);
+      process.stdout.write(`${JSON.stringify({ fits: Number(m.fits.toFixed(2)), closer: Number(m.closer.toFixed(1)), tookMs: Date.now() - t0 })}\n`);
+      return;
+    }
     const alike = (p) => Number(sameGround(a.all, p).toFixed(2));
     process.stdout.write(`${JSON.stringify({ same: alike(b.all), mirrored: alike(flipped(b.all)), tookMs: Date.now() - t0 })}\n`);
     return;

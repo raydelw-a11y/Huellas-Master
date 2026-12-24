@@ -463,6 +463,29 @@ export async function measureGrounds(ffmpegBin: string, first: string, last: str
   }
 }
 
+/** From here on the ending picture is the starting one seen from closer, along the same line. */
+export const EXACT_CLOSER = 0.74;
+
+/** Is the ending picture a piece of the starting one, seen from closer? How well it fits (0 to 1); null: not known. */
+export async function measureCloser(ffmpegBin: string, first: string, last: string, opts: { shouldStop?: () => boolean } = {}): Promise<{ fits: number; closer: number } | null> {
+  try {
+    const m = await runDrawing<{ fits: number; closer: number }>(turnJoinerPath(), 'la comparación del acercamiento', { ffmpeg: ffmpegBin, pictures: [first, last], closer: true }, '', 5 * 60 * 1000, opts.shouldStop);
+    return Number.isFinite(m?.fits) && Number.isFinite(m?.closer) ? m : null;
+  } catch (e: any) {
+    if (!opts.shouldStop?.()) console.warn(`[Giros] No se pudo comparar ${path.basename(first)} con ${path.basename(last)}: ${String(e?.message || e).slice(0, 200)}`);
+    return null;
+  }
+}
+
+/** A scene that goes straight in, from a whole object to one detail of it that fills the frame. */
+export const goesStraightIn = (videoPrompt: string, lastPrompt: string): boolean =>
+  /\bpush(?:es|ing)?[ -]?in\b|\btravels? straight (?:toward|into)\b/i.test(videoPrompt || '') &&
+  /\bmagnified\b|\bextremely close\b|\bextreme (?:macro|close-?up)\b/i.test(lastPrompt || '');
+
+/** Told to Flow when that detail was drawn from another place. */
+const notCloser = (firstName: string) =>
+  `It is not an enlargement of @${firstName}: the thing was drawn again from another angle, in another position or with its parts placed in another way, so it would move by itself on the way there. Draw an EXACT MAGNIFIED CROP of @${firstName} around that same detail: the same line of sight, the same angle and the same light, every edge, joint and part running in exactly the same direction and in the same place with respect to the others as in @${firstName}, only bigger and with finer detail.`;
+
 // ------------------------------------------------------------------------------------------------ the production step
 
 export interface PairDriver {
@@ -558,6 +581,8 @@ export interface PairRun {
   turned?(file: string, degrees: 0 | 90 | 180): Promise<TurnMeasure | null>;
   /** how much two pictures of a turn have the same ground (measureGrounds); null: not known */
   sameGround?(first: string, last: string): Promise<Grounds | null>;
+  /** how well the ending picture fits in the starting one as a detail seen from closer (measureCloser); null: not known */
+  closer?(first: string, last: string): Promise<{ fits: number; closer: number } | null>;
   maxPictureLooks: number;
   maxVideoTries: number;
   countLook?(l: PairLook, again: boolean, gaveUp: boolean): void;
@@ -909,6 +934,22 @@ async function checkPictures(x: PairRun, scenes: Scene[]): Promise<'stop' | void
       if (copied.length) {
         for (const c of copied) again.push({ s, reason: c.reason, all: false, ends: [c.i] });
         continue;
+      }
+      if (!s.kind && x.closer && goesStraightIn(s.videoPrompt, s.lastPrompt)) {
+        const m = await x.closer(s.files[0], s.files[1]);
+        if (x.stopNow()) return 'stop';
+        if (!m) x.say(`⚠️ Clip ${s.n}: no se pudo comprobar en la Mac si la imagen final amplía la inicial. Sigue sin esa comprobación.`);
+        else {
+          x.say(`📐 Clip ${s.n}: la imagen final encaja ${inSpanish(m.fits)} de 1 dentro de la inicial, ${inSpanish(m.closer)} veces más cerca (una ampliación exacta: desde ${inSpanish(EXACT_CLOSER)}).`);
+          const times = (copies.get(s.ends[0].name) || 0) + 1;
+          if (m.fits < EXACT_CLOSER && times <= MAX_COPIED_GROUNDS) {
+            copies.set(s.ends[0].name, times);
+            x.say(`🔁 Clip ${s.n}: la imagen final no es una ampliación exacta de la inicial, y el objeto se movería solo. Flow hace otra (0 cr · repetición ${times} de ${MAX_COPIED_GROUNDS} como mucho)…`);
+            again.push({ s, reason: notCloser(s.first), all: false, ends: [0] });
+            continue;
+          }
+          if (m.fits < EXACT_CLOSER) x.say(`⚠️ Clip ${s.n}: Flow no logra una ampliación exacta de la imagen inicial. Mira si el objeto se mueve solo.`);
+        }
       }
       const looked = looks.get(s.n) || 0;
       if (!x.reviews || looked >= allowed) {
