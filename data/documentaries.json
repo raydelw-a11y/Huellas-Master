@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-24T20:47:20.334Z",
+    "updatedAt": "2026-12-24T20:54:02.054Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -232,8 +232,8 @@
         "videoPrompt": "Clip 48: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full shot, the camera orbits a full circle, 360 degrees, around the signal guard to the camera's right, while the signal guard stays in place and only his red cloak moves in the wind, cinematic documentary realism, 8k resolution, sharp focus, no modern objects, no text, no spoken voice, no human speech, no music. fix the name to Clip_48_generate_a_video_in_16_9",
         "narrationSegment": "río. [pausa: 1.5s] Cada historia deja una huella. Aquí seguimos sus rastros.",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
@@ -241,7 +241,10 @@
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "endImagePrompt": "Image 48_END: Create an image in 16-9 horizontal aspect ratio of the same instant with the same anonymous man, the Roman signal guard in the same red wool cloak, leather cuirass and plain bronze helmet, same pose, same size in the centre of the frame, same camera height and 35mm lens, seen from the exact REVERSE ANGLE, from BEHIND, no face visible, the low sun now coming from the RIGHT of the frame and his long shadow falling to the LEFT, the spear in his right hand now on the RIGHT side of the frame, beyond him the low battlements of the other side of the tower and, far beyond them, dry hills with olive groves and one winding road, no lighthouse and no sea, cinematic documentary realism, 8k resolution, sharp focus, no modern objects, no text, no spoken voice, no human speech, no music. fix the name to Final_48_create_an_image_in_16_9"
+        "endImagePrompt": "Image 48_END: Create an image in 16-9 horizontal aspect ratio of the same instant with the same anonymous man, the Roman signal guard in the same red wool cloak, leather cuirass and plain bronze helmet, same pose, same size in the centre of the frame, same camera height and 35mm lens, seen from the exact REVERSE ANGLE, from BEHIND, no face visible, the low sun now coming from the RIGHT of the frame and his long shadow falling to the LEFT, the spear in his right hand now on the RIGHT side of the frame, beyond him the low battlements of the other side of the tower and, far beyond them, dry hills with olive groves and one winding road, no lighthouse and no sea, cinematic documentary realism, 8k resolution, sharp focus, no modern objects, no text, no spoken voice, no human speech, no music. fix the name to Final_48_create_an_image_in_16_9",
+        "videoSavedFileName": "48_Clip_Flow_1080p_one_anonymous_man_Roman_4K.mp4",
+        "videoSavedAt": 1798145642051,
+        "videoDiscardOverriddenAt": 1798145642051
       }
     ],
     "capcutRawSrt": "",
@@ -491,7 +494,7 @@
       }
     },
     "thumbnailPsychVariant": "F",
-    "rev": 1798142674373
+    "rev": 1798142674374
   },
   {
     "id": "doc-1797699974934-35rs",
