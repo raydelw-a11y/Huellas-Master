@@ -176,6 +176,40 @@ export interface LongAskResult {
   researching?: boolean;
 }
 
+/** What the callers see of a question. */
+export interface LongAskView extends LongAsk {
+  file: string;
+  promptFile: string;
+  hasText: boolean;
+}
+/** What the extension gets to work with. */
+export interface LongAskOrder {
+  id: string;
+  attempt: number;
+  kind: 'text' | 'research';
+  model: 'NEON' | 'HELIUM';
+  chatUrl: string;
+  ms: number;
+  prompt: string;
+}
+interface Said {
+  ok: boolean;
+  error?: string;
+}
+interface SaidToCaller extends Said {
+  code?: number;
+  ask?: LongAskView;
+  /** what kind of secret it carried, and on which line */
+  secret?: string;
+  line?: number;
+  already?: boolean;
+}
+interface SaidToExtension extends Said {
+  ask?: LongAskOrder;
+  /** nobody wants it any more: its tab can go */
+  forget?: boolean;
+}
+
 export type LongAsks = ReturnType<typeof createLongAsks>;
 
 export function createLongAsks(deps: LongAskDeps) {
@@ -350,7 +384,7 @@ export function createLongAsks(deps: LongAskDeps) {
       : `En cola: hay ${busy} pedido(s) en marcha (hasta ${max} a la vez)${ahead ? ` y ${ahead} por delante` : ''}`;
   };
 
-  const view = (a: LongAsk) => ({
+  const view = (a: LongAsk): LongAskView => ({
     ...a,
     step: why(a),
     file: file(a.id, '.md'),
@@ -358,20 +392,20 @@ export function createLongAsks(deps: LongAskDeps) {
     hasText: a.status === 'done' || a.partial,
   });
 
-  const add = (input: { prompt?: unknown; model?: unknown; title?: unknown; from?: unknown }) => {
+  const add = (input: { prompt?: unknown; model?: unknown; title?: unknown; from?: unknown }): SaidToCaller => {
     const prompt = String(input.prompt ?? '').replace(/\r\n/g, '\n').replace(/^\n+|\s+$/g, '');
     const m = String(input.model || 'NEON').trim().toUpperCase().replace(/[\s-]+/g, '_');
     const model: LongAskModel | '' =
       m === 'NEON' || m === 'HELIUM' ? m : /^(?:DEEP_RESEARCH|INVESTIGAR|INVESTIGACION|INVESTIGACIÓN)$/.test(m) ? 'DEEP_RESEARCH' : '';
-    if (!prompt) return { ok: false as const, code: 400, error: 'Falta el texto del pedido.' };
-    if (!model) return { ok: false as const, code: 400, error: 'El modelo es NEON, HELIUM o DEEP_RESEARCH.' };
+    if (!prompt) return { ok: false, code: 400, error: 'Falta el texto del pedido.' };
+    if (!model) return { ok: false, code: 400, error: 'El modelo es NEON, HELIUM o DEEP_RESEARCH.' };
     if (prompt.length > LONG_PROMPT_MAX) {
-      return { ok: false as const, code: 413, error: `El pedido tiene ${prompt.length} caracteres; el máximo es ${LONG_PROMPT_MAX}. Repártelo en varios.` };
+      return { ok: false, code: 413, error: `El pedido tiene ${prompt.length} caracteres; el máximo es ${LONG_PROMPT_MAX}. Repártelo en varios.` };
     }
     const secret = findSecret(prompt, deps.env?.() || {});
     if (secret) {
       return {
-        ok: false as const,
+        ok: false,
         code: 422,
         secret: secret.kind,
         line: secret.line,
@@ -415,35 +449,35 @@ export function createLongAsks(deps: LongAskDeps) {
       writeAtomicDurable(file(id, '.pedido.md'), prompt);
       writeAtomicDurable(file(id, '.json'), JSON.stringify(a, null, 2));
     } catch (err: any) {
-      return { ok: false as const, code: 500, error: `No se pudo guardar el pedido: ${String(err?.message || err)}` };
+      return { ok: false, code: 500, error: `No se pudo guardar el pedido: ${String(err?.message || err)}` };
     }
     asks.set(id, a);
     log(`[Gemini largo] ${id} (${a.title}): pedido de ${a.from || 'alguien'} a ${model}, ${prompt.length} caracteres.`);
     deps.wake?.();
-    return { ok: true as const, ask: view(a) };
+    return { ok: true, ask: view(a) };
   };
 
-  const cancel = (id: unknown) => {
+  const cancel = (id: unknown): SaidToCaller => {
     const a = find(id);
-    if (!a) return { ok: false as const, code: 404, error: 'No existe ese pedido.' };
-    if (isOver(a)) return { ok: true as const, ask: view(a), already: true };
+    if (!a) return { ok: false, code: 404, error: 'No existe ese pedido.' };
+    if (isOver(a)) return { ok: true, ask: view(a), already: true };
     const wasResearch = isResearch(a) && a.status === 'running';
     // the extension closes the tab when it no longer finds it among the running ones
     end(a, 'cancelled', wasResearch ? 'Cancelado (si ya investigaba, Google puede terminarla por su cuenta en ese chat)' : 'Cancelado');
-    return { ok: true as const, ask: view(a) };
+    return { ok: true, ask: view(a) };
   };
 
   // ---- what the extension says
 
-  const claim = (body: { id?: unknown; attempt?: unknown }) => {
+  const claim = (body: { id?: unknown; attempt?: unknown }): SaidToExtension => {
     const a = find(body.id);
-    if (!a) return { ok: false as const, error: 'no existe', forget: true };
-    if (isOver(a)) return { ok: false as const, error: 'ya terminó', forget: true };
+    if (!a) return { ok: false, error: 'no existe', forget: true };
+    if (isOver(a)) return { ok: false, error: 'ya terminó', forget: true };
     const prompt = () => {
       const text = fs.readFileSync(file(a.id, '.pedido.md'), 'utf8');
       return isResearch(a) ? text : `${text}\n\n${LAST_LINE}`;
     };
-    const order = () => ({
+    const order = (): LongAskOrder => ({
       id: a.id,
       attempt: a.attempt,
       kind: isResearch(a) ? 'research' : 'text',
@@ -455,11 +489,11 @@ export function createLongAsks(deps: LongAskDeps) {
     try {
       // the same try again: the extension started over before sending it
       if (a.status === 'running') {
-        if (Number(body.attempt) !== a.attempt) return { ok: false as const, error: 'otro lo tiene', forget: true };
+        if (Number(body.attempt) !== a.attempt) return { ok: false, error: 'otro lo tiene', forget: true };
         a.seenAt = now();
-        return { ok: true as const, ask: order() };
+        return { ok: true, ask: order() };
       }
-      if (!toDeliver().some((x) => x.id === a.id)) return { ok: false as const, error: 'todavía no le toca' };
+      if (!toDeliver().some((x) => x.id === a.id)) return { ok: false, error: 'todavía no le toca' };
       const text = order();
       a.status = 'running';
       a.attempt += 1;
@@ -468,11 +502,11 @@ export function createLongAsks(deps: LongAskDeps) {
       a.startedAt = a.startedAt || now();
       a.step = a.chatUrl ? 'Buscando la respuesta en su chat' : 'Abriendo su pestaña en Gemini';
       save(a);
-      return { ok: true as const, ask: { ...text, attempt: a.attempt } };
+      return { ok: true, ask: { ...text, attempt: a.attempt } };
     } catch (err: any) {
       a.error = `No se pudo leer el pedido: ${String(err?.message || err)}`;
       end(a, 'failed', a.error);
-      return { ok: false as const, error: a.error, forget: true };
+      return { ok: false, error: a.error, forget: true };
     }
   };
 
@@ -481,14 +515,14 @@ export function createLongAsks(deps: LongAskDeps) {
     return /^https:\/\/gemini\.google\.com\/(?:u\/\d+\/)?app\/[0-9a-zA-Z_-]{6,}$/.test(u) ? u : '';
   };
 
-  const progress = (body: { id?: unknown; attempt?: unknown; step?: unknown; chatUrl?: unknown; chars?: unknown }) => {
+  const progress = (body: { id?: unknown; attempt?: unknown; step?: unknown; chatUrl?: unknown; chars?: unknown }): SaidToExtension => {
     const a = find(body.id);
-    if (!a || Number(body.attempt) !== a.attempt) return { ok: false as const, forget: true };
+    if (!a || Number(body.attempt) !== a.attempt) return { ok: false, forget: true };
     if (a.status === 'queued' && a.strayed) {
       a.status = 'running';
       a.strayed = false;
     }
-    if (a.status !== 'running') return { ok: false as const, forget: true };
+    if (a.status !== 'running') return { ok: false, forget: true };
     const at = now();
     const step = String(body.step || '').replace(/\s+/g, ' ').trim().slice(0, 200) || a.step;
     const chat = chatOf(body.chatUrl) || a.chatUrl;
@@ -499,14 +533,14 @@ export function createLongAsks(deps: LongAskDeps) {
     a.chatUrl = chat;
     if (Number(body.chars) > 0) a.chars = Math.floor(Number(body.chars));
     if (worth) save(a);
-    return { ok: true as const };
+    return { ok: true };
   };
 
-  const result = (body: LongAskResult) => {
+  const result = (body: LongAskResult): SaidToExtension => {
     const a = find(body.id);
-    if (!a) return { ok: false as const, error: 'no existe', forget: true };
+    if (!a) return { ok: false, error: 'no existe', forget: true };
     if (a.status === 'cancelled' || a.status === 'done') {
-      return { ok: false as const, error: a.status === 'done' ? 'ya estaba contestado' : 'se canceló', forget: true };
+      return { ok: false, error: a.status === 'done' ? 'ya estaba contestado' : 'se canceló', forget: true };
     }
     const text = String(body.text || '').trim();
     const current = a.status === 'running' && Number(body.attempt) === a.attempt;
@@ -526,20 +560,20 @@ export function createLongAsks(deps: LongAskDeps) {
         a.error = '';
         const fallback = a.model !== 'HELIUM' && by === 'Helium' ? ' (Neon falló)' : '';
         end(a, 'done', `Contestado por ${by}${fallback}: ${text.length} caracteres`);
-        return { ok: true as const };
+        return { ok: true };
       }
-      if (!current) return { ok: false as const, error: 'ese intento ya no cuenta', forget: true };
+      if (!current) return { ok: false, error: 'ese intento ya no cuenta', forget: true };
       a.chatUrl = chatOf(body.chatUrl) || a.chatUrl;
       const error = String(body.error || 'Gemini no contestó').replace(/\s+/g, ' ').trim().slice(0, 400);
       a.error = error;
       if (body.lost) {
         if (body.noChat) a.chatUrl = '';
         lost(a, error);
-        return { ok: true as const };
+        return { ok: true };
       }
       if (body.stop) {
         end(a, 'failed', `Necesita que lo mires: ${error}`);
-        return { ok: true as const };
+        return { ok: true };
       }
       // what was written stays, whatever comes next: Helium may not get that far
       if (text) keep(true);
@@ -549,7 +583,7 @@ export function createLongAsks(deps: LongAskDeps) {
         const wait = waits[Math.min(a.limits, waits.length - 1)];
         if (now() - a.createdAt + wait > LIMIT_MAX_MS) {
           end(a, 'failed', `Gemini siguió diciendo que hay demasiadas solicitudes durante un día: ${error}`);
-          return { ok: true as const };
+          return { ok: true };
         }
         a.limits += 1;
         a.limitKind = body.limit;
@@ -561,21 +595,21 @@ export function createLongAsks(deps: LongAskDeps) {
         if (body.limit === 'requests') pausedUntil = Math.max(pausedUntil, a.waitUntil);
         save(a);
         log(`[Gemini largo] ${a.id} (${a.title}): ${a.step}.`);
-        return { ok: true as const };
+        return { ok: true };
       }
       if (canSwitch) {
         a.useModel = 'HELIUM';
         a.note = `Neon falló: ${error}`;
         again(a, `Neon falló (${error}); se pide a Helium`, false);
         deps.wake?.();
-        return { ok: true as const };
+        return { ok: true };
       }
       end(a, 'failed', a.partial ? `${error}. Quedó guardada la parte que escribió ${a.answeredBy}` : error);
-      return { ok: true as const };
+      return { ok: true };
     } catch (err: any) {
       // nothing is lost: the extension keeps the answer and tries again
       log(`[Gemini largo] ${a.id}: no se pudo guardar la respuesta: ${String(err?.message || err)}`);
-      return { ok: false as const, error: `No se pudo guardar: ${String(err?.message || err)}` };
+      return { ok: false, error: `No se pudo guardar: ${String(err?.message || err)}` };
     }
   };
 
