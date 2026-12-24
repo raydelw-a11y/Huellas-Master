@@ -58,9 +58,12 @@ function studio(name: string, clips: any[]) {
   fs.mkdirSync(path.join(folder, '05_Clips_Video'), { recursive: true });
   const doc = { id: `doc-${name}`, title: name, clips };
   const orders: string[] = [];
+  /** in each order, how a question about credits would be answered: for the whole project, for that time only, or no */
+  const credits: string[] = [];
   const library = new Set<string>();
   const make = (prompt: string) => {
     orders.push(prompt);
+    credits.push(flow.refuseCredits ? 'no' : flow.approveOnce ? 'esta vez' : 'todo el proyecto');
     for (const m of prompt.matchAll(/fix the name to (\S+)/g)) library.add(m[1]);
     return { ok: true, projectUrl: 'https://flow.google.com/project/papel', chatUrl: '' };
   };
@@ -113,15 +116,15 @@ function studio(name: string, clips: any[]) {
     await routes.get(key)({ body, query: {}, headers: {} }, res);
     return { status, json };
   };
-  const produce = async () => {
+  const produce = async (o: Record<string, unknown> = {}) => {
     await call('POST /api/gemini-prod/engine', { docId: doc.id, engine: 'FLOW_AUTO' });
-    const r = await call('POST /api/gemini-prod/start', { docId: doc.id, scope: 'clips' });
+    const r = await call('POST /api/gemini-prod/start', { docId: doc.id, scope: 'clips', ...o });
     assert.equal(r.status, 200, JSON.stringify(r.json));
     for (let i = 0; i < 3000 && api.anyRunning(); i++) await new Promise((ok) => setTimeout(ok, 40));
     assert.equal(api.anyRunning(), false, 'la producción no terminó');
     return JSON.parse(fs.readFileSync(path.join(dataDir, 'gemini-production', `${doc.id}.json`), 'utf8'));
   };
-  return { produce, orders, asked, linked, flow, dataDir, saved: () => fs.readdirSync(path.join(folder, '05_Clips_Video')).sort() };
+  return { produce, orders, credits, asked, linked, flow, dataDir, saved: () => fs.readdirSync(path.join(folder, '05_Clips_Video')).sort() };
 }
 
 const harbour = { clipNumber: 1, imagePrompt: 'Image 01: Create an image in 16-9 of a wide quiet harbour at sunrise, empty wooden piers, still water', videoPrompt: 'Clip 01: a slow dolly along the empty pier, calm water' };
@@ -157,6 +160,7 @@ test('an ordinary scene, a half turn and a full turn go from the button to the f
   assert.match(said, /1920x1080/);
   assert.equal(fs.statSync(path.join(at('tres-carpeta'), '05_Clips_Video', s.linked[1][1])).size, fs.statSync(at('primera.mp4')).size);
   assert.match(job.log.map((l: any) => l.text || l).join('\n'), /📐 Clip 2[\s\S]*el fondo corre/);
+  assert.deepEqual(s.credits, ['esta vez', 'esta vez', 'no', 'no', 'no']);
   // free of credits while the turns were made, and as before afterwards; no working file is left
   assert.equal(s.flow.refuseCredits, false);
   for (const d of ['flow-tmp', 'flow-downloads']) assert.deepEqual(fs.readdirSync(path.join(s.dataDir, 'gemini-production', d, 'doc-tres')), []);
@@ -170,4 +174,19 @@ test('the switch leaves the turns out of their own step: they are made as ordina
   assert.equal(job.phase, 'done', job.lastError);
   assert.deepEqual(s.orders.map(namesIn), ['Inicial_1 Inicial_2', 'Clip_1 Clip_2']);
   assert.equal(s.saved().length, 2);
+  assert.deepEqual(s.credits, ['esta vez', 'esta vez']);
+});
+
+test('a documentary with turns never leaves Flow without asking about credits, whatever is being made', async () => {
+  // one ordinary scene made again, or the documentary gone on with from a scene after the turns: no turn in the run
+  const one = studio('uno', [harbour, HALF]);
+  await one.produce({ onlyClips: [1] });
+  assert.deepEqual([one.orders.map(namesIn), one.credits], [['Inicial_1', 'Clip_1'], ['esta vez', 'esta vez']]);
+  const later = studio('desde', [HALF, { ...harbour, clipNumber: 9 }]);
+  await later.produce({ fromClip: 9 });
+  assert.deepEqual([later.orders.map(namesIn), later.credits], [['Inicial_9', 'Clip_9'], ['esta vez', 'esta vez']]);
+  // and one without turns is approved as always
+  const plain = studio('normal', [harbour]);
+  await plain.produce();
+  assert.deepEqual(plain.credits, ['todo el proyecto', 'todo el proyecto']);
 });

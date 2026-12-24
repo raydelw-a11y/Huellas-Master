@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import ffmpegStatic from 'ffmpeg-static';
-import { joinFullTurn, LEAST_SLIDE, measureGrounds, measureTurn, SAME_GROUND } from '../server/turnScenes';
+import { fadeSecond, joinFullTurn, LEAST_SLIDE, measureGrounds, measureTurn, SAME_GROUND } from '../server/turnScenes';
 // @ts-ignore: a plain program, without types
 import { layOut, turnOf, wayOf } from '../server/turnJoin.mjs';
 
@@ -101,13 +101,49 @@ test('what tells a real turn from a false one: how far the place slides, and whe
       measureGrounds(ffmpeg, a, other),
       measureTurn(ffmpeg, path.join(dir, 'no-existe.mp4')),
     ]);
-    assert.ok(r! > 0.85 && r! < 1.15, `a la derecha: ${r}`);
-    assert.ok(l! < -0.85 && l! > -1.15, `a la izquierda: ${l}`);
-    assert.ok(Math.abs(s!) < 0.05 && Math.abs(s!) < LEAST_SLIDE, `quieta: ${s}`);
+    assert.ok(r!.widths > 0.85 && r!.widths < 1.15, `a la derecha: ${r!.widths}`);
+    assert.ok(l!.widths < -0.85 && l!.widths > -1.15, `a la izquierda: ${l!.widths}`);
+    assert.ok(Math.abs(s!.widths) < 0.05 && Math.abs(s!.widths) < LEAST_SLIDE, `quieta: ${s!.widths}`);
+    assert.deepEqual([r, l, s].map((m) => fadeSecond(m!)), [-1, -1, -1]);
     assert.ok(same! > 0.9 && same! >= SAME_GROUND, `copiado: ${same}`);
     assert.ok(different! < 0.6 && different! < SAME_GROUND, `otro: ${different}`);
     assert.equal(none, null);
     assert.deepEqual([wayOf([0, 2, 2, 2]).dir, wayOf([0, -2, -2]).dir, wayOf([0, 0, 0, 0.01]).clear], [1, -1, 0]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('two pictures seen at once are found, quick or slow, and a clean turn is not taken for one', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fundido-'));
+  try {
+    const run = (...args: string[]) => execFileSync(ffmpeg, ['-v', 'error', '-y', ...args]);
+    // a wide place as rough as a stone floor everywhere, and the same with a plain stretch (the open sea) the turn goes over
+    run('-f', 'lavfi', '-i', 'nullsrc=s=2560x360,geq=lum=random(1)*255:cb=128:cr=128,gblur=sigma=5,eq=contrast=7', '-frames:v', '1', path.join(dir, 'a.png'));
+    run('-i', path.join(dir, 'a.png'), '-vf', 'drawbox=x=1000:y=0:w=560:h=190:color=0x90a0b0:t=fill', path.join(dir, 'mar.png'));
+    // in the middle, somebody who stays there, as in every turn
+    const slide = (name: string, wide: string, x: string, who = 40) =>
+      run('-loop', '1', '-framerate', '24', '-i', path.join(dir, wide), '-t', '4', '-filter_complex', `split[p][q];[p]crop=640:360:'${x}':0[place];[q]crop=150:300:${who}:30[who];[place][who]overlay=245:40`, '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '16', '-pix_fmt', 'yuv420p', path.join(dir, name));
+    slide('limpio.mp4', 'a.png', '1600-700*t/4');
+    slide('mar.mp4', 'mar.png', '1750-900*t/4');
+    slide('uno.mp4', 'a.png', '1600-500*t/4');
+    slide('dos.mp4', 'a.png', '700-500*t/4', 2300);
+    slide('quieto1.mp4', 'a.png', '1600-60*t/4');
+    slide('quieto2.mp4', 'a.png', '300-60*t/4');
+    const dissolve = (name: string, one: string, two: string, seconds: number) =>
+      run('-i', path.join(dir, one), '-i', path.join(dir, two), '-filter_complex', `xfade=transition=fade:duration=${seconds}:offset=${2 - seconds / 2}`, '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '16', '-pix_fmt', 'yuv420p', path.join(dir, name));
+    dissolve('rapido.mp4', 'uno.mp4', 'dos.mp4', 0.5);
+    dissolve('lento.mp4', 'quieto1.mp4', 'quieto2.mp4', 2);
+    const at = async (name: string) => {
+      const m = await measureTurn(ffmpeg, path.join(dir, name));
+      assert.ok(m, name);
+      return { second: fadeSecond(m), text: `${name}: ${JSON.stringify(m)}` };
+    };
+    const [clean, sea, quick, slow] = await Promise.all(['limpio.mp4', 'mar.mp4', 'rapido.mp4', 'lento.mp4'].map(at));
+    assert.equal(clean.second, -1, clean.text);
+    assert.equal(sea.second, -1, sea.text);
+    assert.ok(Math.abs(quick.second - 2) < 0.4, quick.text);
+    assert.ok(Math.abs(slow.second - 2) < 1.1, slow.text);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

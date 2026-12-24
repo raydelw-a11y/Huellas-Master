@@ -675,7 +675,7 @@ let sharedFlowCdp: { wsUrl: string; conn: CdpConnection } | null = null;
 
 /** Why a production stops when a question about credits could not be answered with a no. */
 export const CREDITS_QUESTION_OPEN =
-  'Flow pregunta si puede gastar créditos en una escena que se hace gratis, y no encontré su botón para decir que no. Dile que no en la ventana de Flow y pulsa «Retomar».';
+  'Flow pregunta si puede gastar créditos y no encontré su botón para decir que no. Dile que no en la ventana de Flow y pulsa «Retomar».';
 
 /** «Clip_41_…», «ClipB_41_…» → which scene (and which half of it) a name or a downloaded file belongs to, or ''. */
 export function flowClipKeyOf(name: string): string {
@@ -701,6 +701,8 @@ export class FlowCdpDriver {
    * without asking again, and a later step of the same production must be able to say no (12/24/2026)
    */
   approveOnce = false;
+  /** the question an earlier run may have left open has been looked for */
+  private oldQuestionAnswered = false;
 
   private constructor(cdp: CdpConnection, justOpened = false) {
     this.cdp = cdp;
@@ -1128,6 +1130,8 @@ export class FlowCdpDriver {
     await this.ensureChatOpen();
     // it may have waited for the box: «Parar» pressed meanwhile means nothing is sent
     if (shouldStop()) return { ok: false, error: 'Parado.' };
+    await this.answerOldCreditsQuestion();
+    if (this.creditsQuestionOpen) return { ok: false, blocked: true, blockedReason: CREDITS_QUESTION_OPEN };
 
     // Capture baseline summary count so we detect the NEW Flow Agent response reliably
     const beforeSummaries = await this.evalJson<number>(
@@ -1198,6 +1202,7 @@ export class FlowCdpDriver {
       // Automatically confirm credit prompts ("Always approve in project") when generating Omni 1.2 Flash videos
       if (await this.tryApproveCreditsPrompt()) {
         sawWorking = true;
+        quietLooks = 0;
         continue;
       }
       if (this.creditsQuestionOpen) return { ok: false, blocked: true, blockedReason: CREDITS_QUESTION_OPEN };
@@ -1260,6 +1265,20 @@ export class FlowCdpDriver {
       await this.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, this.sessionId);
       await this.sleep(180);
     } catch {}
+  }
+
+  /**
+   * Unfolds the chat. Looking at All media folds it away, and a folded chat keeps neither the last answer nor a question
+   * about credits in the page (seen in Flow, 12/24/2026): to know whether there is one, it has to be open.
+   */
+  private async expandChatCard(): Promise<void> {
+    const folded = await this.evalJson<boolean>(`(() => {
+      const b = document.querySelector('button[aria-label="Expand card"]');
+      if (!b) return false;
+      b.click();
+      return true;
+    })()`).catch(() => false);
+    if (folded) await this.sleep(1200);
   }
 
   /** Collapses the bottom Flow chat drawer and clears any tall unsent draft so All media tiles are never occluded. */
@@ -1374,6 +1393,7 @@ export class FlowCdpDriver {
     const shouldStop = opts.shouldStop || (() => false);
     const startMs = Date.now();
     let idleSince = 0;
+    let askedChatAt = 0;
 
     while (Date.now() - startMs < timeoutMs) {
       if (shouldStop()) return { ok: false, found: new Set(), missing: cleanExpected, error: 'Parado.' };
@@ -1406,8 +1426,25 @@ export class FlowCdpDriver {
       }
       if (scan.activePercentCount === 0) {
         if (!idleSince) idleSince = Date.now();
+        const idle = Date.now() - idleSince;
+        const giveUp = idle > (scan.found.size > 0 ? 45_000 : 90_000);
+        // Nothing is being made and something is missing. Where credits are answered one order at a time, Flow may have
+        // asked after the order was taken for finished, in a chat that the look at All media keeps folded.
+        if (missing.length && (this.approveOnce || this.refuseCredits) && (giveUp || idle > 15_000) && Date.now() - askedChatAt > 25_000) {
+          askedChatAt = Date.now();
+          await this.expandChatCard();
+          const approved = await this.tryApproveCreditsPrompt();
+          if (this.creditsQuestionOpen) {
+            return { ok: false, found: new Set(), missing: cleanExpected, blocked: true, blockedReason: CREDITS_QUESTION_OPEN };
+          }
+          if (approved) {
+            idleSince = 0;
+            await this.sleep(4000);
+            continue;
+          }
+        }
         // If Flow shows zero active % tiles for >45s and at least some cards already appeared (or >90s total), return what we have
-        if (Date.now() - idleSince > (scan.found.size > 0 ? 45_000 : 90_000)) {
+        if (giveUp) {
           return {
             ok: missing.length === 0,
             found: scan.found,
@@ -1448,6 +1485,22 @@ export class FlowCdpDriver {
     return true;
   }
 
+  /**
+   * Before the first order of a run: a question about credits left open by an earlier one (it was stopped there) is not
+   * about this order. Where they are answered one at a time it gets a no: what it was for is asked again when its turn
+   * comes, and is never paid twice nor by a step that is free.
+   */
+  private async answerOldCreditsQuestion(): Promise<void> {
+    if (this.oldQuestionAnswered || !(this.approveOnce || this.refuseCredits)) return;
+    this.oldQuestionAnswered = true;
+    await this.expandChatCard();
+    const refused = this.creditsRefused;
+    await this.turnDownCreditsPrompt();
+    this.creditsRefused = refused;
+    // as every order finds it
+    if (!this.creditsQuestionOpen) await this.collapseChatCard();
+  }
+
   /** The same question answered with its «no», so the chat is free for the next order. Nothing is spent. */
   private async turnDownCreditsPrompt(): Promise<void> {
     const look = () =>
@@ -1455,7 +1508,8 @@ export class FlowCdpDriver {
       const words = (b) => [b.innerText, b.getAttribute('aria-label')].map(t => String(t || '').trim().split(/\\n/).pop().trim()).filter(Boolean);
       const says = (b, re) => words(b).some(t => re.test(t));
       const shown = (b) => { const r = b.getBoundingClientRect(); return r.width >= 10 && r.height >= 10; };
-      const approve = Array.from(document.querySelectorAll('button')).find(b => says(b, /always approve in project|^approve$/i) && shown(b));
+      // one already answered may stay in the chat with its buttons turned off
+      const approve = Array.from(document.querySelectorAll('button')).find(b => says(b, /always approve in project|^approve$/i) && shown(b) && !b.disabled);
       if (!approve) return { asked: false };
       let box = approve.parentElement;
       for (let i = 0; i < 5 && box; i++) {

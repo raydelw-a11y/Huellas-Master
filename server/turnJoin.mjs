@@ -1,7 +1,8 @@
 // Joins the two halves of a FULL turn of the camera into one clip (12/24/2026). Called by server/turnScenes.ts.
 //
 //   node server/turnJoin.mjs '{"ffmpeg":…,"first":…,"second":…,"out":…,"durationSec":10}'
-//   node server/turnJoin.mjs '{"ffmpeg":…,"measure":"clip.mp4"}'          did the camera really go round? (writes nothing)
+//   node server/turnJoin.mjs '{"ffmpeg":…,"measure":"clip.mp4"}'          did the camera really go round, and without two
+//                                                                       pictures at once? (writes nothing)
 //   node server/turnJoin.mjs '{"ffmpeg":…,"pictures":["a.jpg","b.jpg"]}'  is the ground of both a copy? (idem)
 //
 // Flow makes a full turn as two clips: from the front picture to the back one, and from the back one to the front again.
@@ -119,6 +120,115 @@ export function slides(clip) {
     out.push(fine);
   }
   return out;
+}
+
+/** Three parts of the picture: what is beyond the subject, the ground beside it, and the subject. */
+const PARTS = [
+  (x, y) => y >= H * 0.08 && y < H * 0.52 && (x < W * 0.36 || x > W * 0.64),
+  (x, y) => y >= H * 0.55 && y < H * 0.97 && (x < W * 0.36 || x > W * 0.64),
+  (x, y) => y >= H * 0.15 && y < H * 0.92 && x >= W * 0.36 && x <= W * 0.64,
+];
+
+/**
+ * Two pictures seen at once: Flow sometimes dissolves one view into the other instead of taking the camera there. Two
+ * signs, from the frames alone (its first and last moments, when nothing moves, do not count):
+ * - `keeps`, for a quick one: the mean of two pictures has softer edges than either. The part of its edges that the
+ *   weakest moment keeps, against the best of the three quarters of a second before and after it, in at least two of the
+ *   three parts of the picture (a view that passes over the open sea loses them in one).
+ * - `mixed`, for a slow one: how much of the picture is better explained as the sum of what was there a third of a second
+ *   before and will be a third of a second later, without moving, than as either of them moved.
+ */
+export function blendOf(clip, fps = 24) {
+  const N = W * H;
+  const edges = PARTS.map(() => new Float32Array(clip.n));
+  const where = PARTS.map((inside) => {
+    const at = [];
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (inside(x, y)) at.push(y * W + x);
+    return at;
+  });
+  for (let i = 0; i < clip.n; i++) {
+    const o = i * N;
+    where.forEach((at, z) => {
+      let sum = 0;
+      for (const k of at) sum += Math.abs(clip.all[o + k + 1] - clip.all[o + k - 1]) + Math.abs(clip.all[o + k + W] - clip.all[o + k - W]);
+      edges[z][i] = sum / at.length;
+    });
+  }
+  const AROUND = Math.round(0.75 * fps);
+  const ENDS = Math.round(0.4 * fps);
+  let keeps = 1;
+  let keepsAt = 0;
+  for (let i = ENDS; i < clip.n - ENDS; i++) {
+    const kept = edges
+      .map((e) => {
+        let before = 1e-6;
+        let after = 1e-6;
+        for (let j = 1; j <= AROUND; j++) {
+          if (i - j >= 0) before = Math.max(before, e[i - j]);
+          if (i + j < clip.n) after = Math.max(after, e[i + j]);
+        }
+        return e[i] / Math.min(before, after);
+      })
+      .sort((a, b) => a - b)[1];
+    if (kept < keeps) {
+      keeps = kept;
+      keepsAt = i;
+    }
+  }
+  const FAR = Math.round(0.3 * fps);
+  const BW = 32;
+  const BH = 20;
+  let mixed = 0;
+  let mixedAt = 0;
+  for (let i = ENDS + FAR; i < clip.n - ENDS - FAR; i += 3) {
+    const now = i * N;
+    const past = (i - FAR) * N;
+    const next = (i + FAR) * N;
+    let summed = 0;
+    let told = 0;
+    for (let by = 0; by + BH <= H; by += BH) {
+      for (let bx = 0; bx + BW <= W; bx += BW) {
+        const at = [];
+        for (let y = by; y < by + BH; y += 2) for (let x = bx; x < bx + BW; x += 2) at.push(y * W + x);
+        let mean = 0;
+        for (const k of at) mean += clip.all[now + k] / at.length;
+        let texture = 0;
+        let change = 0;
+        for (const k of at) {
+          texture += Math.abs(clip.all[now + k] - mean) / at.length;
+          change += Math.abs(clip.all[past + k] - clip.all[next + k]) / at.length;
+        }
+        // plain or still: it says nothing
+        if (texture < 6 || change < 6) continue;
+        told++;
+        let moved = Infinity;
+        for (const other of [past, next]) {
+          for (let dy = -4; dy <= 4; dy += 2) {
+            if (by + dy < 0 || by + dy + BH > H) continue;
+            for (let dx = -24; dx <= 24; dx += 2) {
+              if (bx + dx < 0 || bx + dx + BW > W) continue;
+              let d = 0;
+              for (const k of at) d += Math.abs(clip.all[now + k] - clip.all[other + k + dy * W + dx]);
+              if (d < moved) moved = d;
+            }
+          }
+        }
+        let sum = Infinity;
+        for (const p of [0.3, 0.4, 0.5, 0.6, 0.7]) {
+          let d = 0;
+          for (const k of at) d += Math.abs(clip.all[now + k] - p * clip.all[past + k] - (1 - p) * clip.all[next + k]);
+          if (d < sum) sum = d;
+        }
+        if (sum < 0.55 * moved && sum / at.length < 0.4 * change) summed++;
+      }
+    }
+    const part = told >= 8 ? summed / told : 0;
+    if (part > mixed) {
+      mixed = part;
+      mixedAt = i;
+    }
+  }
+  return { keeps, keepsAt: keepsAt / fps, mixed, mixedAt: mixedAt / fps };
 }
 
 /**
@@ -303,9 +413,11 @@ async function main() {
   }
   if (job.measure) {
     // how far the place behind the subject slides in the whole clip, in widths of the picture (+ = to the right)
-    const slide = slides(await readFrames(job.ffmpeg, job.measure));
+    const [clip, fps] = await Promise.all([readFrames(job.ffmpeg, job.measure), readFps(job.ffmpeg, job.measure)]);
+    const slide = slides(clip);
+    const blend = blendOf(clip, fps);
     const widths = slide.reduce((a, b) => a + b, 0) / W;
-    process.stdout.write(`${JSON.stringify({ widths: Number(widths.toFixed(2)), clear: Number(wayOf(slide).clear.toFixed(2)), tookMs: Date.now() - t0 })}\n`);
+    process.stdout.write(`${JSON.stringify({ widths: Number(widths.toFixed(2)), clear: Number(wayOf(slide).clear.toFixed(2)), ...Object.fromEntries(Object.entries(blend).map(([k, v]) => [k, Number(v.toFixed(2))])), tookMs: Date.now() - t0 })}\n`);
     return;
   }
   for (const k of ['ffmpeg', 'first', 'second', 'out']) if (!job[k]) throw new Error(`falta «${k}»`);

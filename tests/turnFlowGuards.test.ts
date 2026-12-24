@@ -14,8 +14,9 @@ after(() => fs.rmSync(base, { recursive: true, force: true }));
 
 type Button = { text: string; aria?: string; gone?: boolean };
 /** Flow's question about credits: some buttons in a card, and beside it the notice of a download with its own «Dismiss». */
-function page(card: Button[], o: { onClick?: (label: string, card: Button[]) => void } = {}) {
+function page(card: Button[], o: { onClick?: (label: string, card: Button[]) => void; folded?: boolean } = {}) {
   const clicks: string[] = [];
+  let folded = Boolean(o.folded);
   const make = (b: Button, i: number, row: number, parent: any) => ({
     innerText: b.text,
     getAttribute: (k: string) => (k === 'aria-label' ? b.aria ?? null : null),
@@ -25,12 +26,13 @@ function page(card: Button[], o: { onClick?: (label: string, card: Button[]) => 
   const root: any = { parentElement: null };
   const box: any = { parentElement: root };
   const notice: any = { parentElement: root };
-  const inCard = () => card.map((b, i) => make(b, i, 0, box));
+  const inCard = () => (folded ? [] : card.map((b, i) => make(b, i, 0, box)));
   const inNotice = () => [make({ text: 'Dismiss' }, 0, 5, notice)];
   box.querySelectorAll = () => inCard();
   notice.querySelectorAll = () => inNotice();
   root.querySelectorAll = () => [...inNotice(), ...inCard()];
-  const doc = { querySelectorAll: () => root.querySelectorAll() };
+  const unfold = { click: () => void (folded = false) };
+  const doc = { querySelectorAll: () => root.querySelectorAll(), querySelector: (q: string) => (folded && /Expand card/.test(q) ? unfold : null) };
   const driver: any = Object.create(FlowCdpDriver.prototype);
   Object.assign(driver, { refuseCredits: false, creditsRefused: false, creditsQuestionOpen: false, approveOnce: false });
   driver.evalJson = async (code: string) => new Function('document', `return ${code}`)(doc);
@@ -40,7 +42,15 @@ function page(card: Button[], o: { onClick?: (label: string, card: Button[]) => 
     clicks.push(String(hit?.text));
     o.onClick?.(String(hit?.text), card);
   };
-  return { driver, clicks, card };
+  return { driver, clicks, card, fold: () => void (folded = true), isFolded: () => folded };
+}
+/** Time that only goes on while the driver sleeps. */
+function paperClock(driver: any) {
+  const real = Date.now;
+  let now = real();
+  Date.now = () => now;
+  driver.sleep = async (ms: number) => void (now += ms);
+  return () => void (Date.now = real);
 }
 const closes = (_: string, card: Button[]) => card.forEach((b) => (b.gone = true));
 
@@ -86,6 +96,77 @@ test('a question that cannot be answered with a no stops everything, and is neve
   assert.match(r.blockedReason, /créditos[\s\S]*Dile que no/);
   assert.ok(!p.clicks.includes('Approve'));
   assert.equal(p.driver.creditsQuestionOpen, true);
+});
+
+test('a question that comes late, in a chat already folded, is answered before giving the order up', async () => {
+  const buttons = () => [{ text: 'Cancel' }, { text: 'Approve' }, { text: 'Always approve in project' }];
+  for (const [mode, answer] of [['approveOnce', 'Approve'], ['refuseCredits', 'Cancel']] as const) {
+    let made = false;
+    const p = page(buttons(), {
+      folded: true,
+      onClick: (label, card) => {
+        closes(label, card);
+        made = label === 'Approve';
+      },
+    });
+    p.driver[mode] = true;
+    p.driver.checkGateOrLogin = async () => ({ blocked: false });
+    // looking at All media folds the chat, every time
+    p.driver.findExistingMediaNames = async (names: string[]) => {
+      p.fold();
+      return { found: new Set(made ? names : []), activePercentCount: 0 };
+    };
+    const back = paperClock(p.driver);
+    try {
+      const r = await p.driver.waitForMediaItemsReady(['Clip_1_x'], { timeoutMs: 600_000 });
+      assert.deepEqual(p.clicks, [answer]);
+      assert.deepEqual([r.ok, r.missing.length], mode === 'approveOnce' ? [true, 0] : [false, 1]);
+      assert.equal(p.driver.creditsRefused, mode === 'refuseCredits');
+    } finally {
+      back();
+    }
+  }
+  // a documentary without scenes of two pictures: the chat is not touched, as before
+  const plain = page(buttons(), { folded: true, onClick: closes });
+  plain.driver.checkGateOrLogin = async () => ({ blocked: false });
+  plain.driver.findExistingMediaNames = async () => ({ found: new Set(), activePercentCount: 0 });
+  const back = paperClock(plain.driver);
+  try {
+    await plain.driver.waitForMediaItemsReady(['Clip_1_x'], { timeoutMs: 600_000 });
+  } finally {
+    back();
+  }
+  assert.deepEqual([plain.clicks, plain.isFolded()], [[], true]);
+});
+
+test('a question left open by an earlier run gets a no before the first order, and is never approved by it', async () => {
+  const asOrder = (p: ReturnType<typeof page>) => {
+    p.driver.checkGateOrLogin = async () => ({ blocked: false });
+    p.driver.ensureChatOpen = async () => {};
+    p.driver.collapseChatCard = async () => p.fold();
+    return p;
+  };
+  const p = asOrder(page([{ text: 'Cancel' }, { text: 'Approve' }], { folded: true, onClick: closes }));
+  p.driver.approveOnce = true;
+  await p.driver.answerOldCreditsQuestion();
+  assert.deepEqual(p.clicks, ['Cancel']);
+  // it was not this order that asked for credits, and the chat stays folded as every order finds it
+  assert.deepEqual([p.driver.creditsRefused, p.driver.creditsQuestionOpen, p.isFolded()], [false, false, true]);
+  // only once in a run
+  p.card.forEach((b) => (b.gone = false));
+  await p.driver.answerOldCreditsQuestion();
+  assert.equal(p.clicks.length, 1);
+  // nothing that says no: the order is not sent
+  const q = asOrder(page([{ text: 'Later' }, { text: 'Approve' }], { folded: true }));
+  q.driver.approveOnce = true;
+  const r = await q.driver.sendPromptAndWait('un pedido nuevo', { timeoutMs: 1000 });
+  assert.equal(r.blocked, true);
+  assert.match(r.blockedReason, /gastar créditos[\s\S]*Dile que no/);
+  assert.ok(!q.clicks.includes('Approve'));
+  // without scenes of two pictures nothing is looked at
+  const plain = asOrder(page([{ text: 'Cancel' }, { text: 'Approve' }], { folded: true, onClick: closes }));
+  await plain.driver.answerOldCreditsQuestion();
+  assert.deepEqual([plain.clicks, plain.isFolded()], [[], true]);
 });
 
 test('a slow download of another scene is not taken for this one', async () => {

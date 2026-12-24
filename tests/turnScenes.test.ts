@@ -20,6 +20,7 @@ import {
   type PairLook,
   type PairRun,
   type PairState,
+  type TurnMeasure,
 } from '../server/turnScenes';
 
 const IMG = 'Create an image in 16-9 horizontal aspect ratio of a lighthouse keeper seen exactly from the FRONT';
@@ -121,7 +122,7 @@ test('Gemini is told that the background of a turn changes on purpose', () => {
 
 // ------------------------------------------------------------------------------------------- the step, with a paper Flow
 
-function paper(clips: any[], o: { looks?: Array<PairLook | null | 'stop'>; never?: RegExp; inFlow?: string[]; badDownload?: RegExp; joinError?: string; slowRounds?: number; asksCredits?: boolean; turned?: () => number | null; sameGround?: () => number | null; onDisk?: number[]; blockAt?: number; stopAt?: number; states?: Record<number, Partial<PairState>>; reviews?: boolean } = {}) {
+function paper(clips: any[], o: { looks?: Array<PairLook | null | 'stop'>; never?: RegExp; inFlow?: string[]; badDownload?: RegExp; joinError?: string; slowRounds?: number; notSentAt?: number; creditsAt?: number; stopWhileMeasuring?: boolean; asksCredits?: boolean; turned?: () => number | null | Partial<TurnMeasure>; sameGround?: () => number | null; onDisk?: number[]; blockAt?: number; stopAt?: number; states?: Record<number, Partial<PairState>>; reviews?: boolean } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'giros-'));
   const dirs = { down: path.join(root, 'down'), temp: path.join(root, 'temp'), clips: path.join(root, 'clips') };
   for (const d of Object.values(dirs)) fs.mkdirSync(d);
@@ -148,6 +149,11 @@ function paper(clips: any[], o: { looks?: Array<PairLook | null | 'stop'>; never
       orders.push(prompt);
       if (o.blockAt === orders.length) return { ok: false, blocked: true, blockedReason: 'CAPTCHA' };
       if (o.stopAt === orders.length) stopped = true;
+      if (o.notSentAt === orders.length) return { ok: false, error: 'Botón Start generation no disponible o deshabilitado.' };
+      if (o.creditsAt === orders.length) {
+        driver.creditsRefused = true;
+        return { ok: true, projectUrl: 'https://flow/p' };
+      }
       const wanted = Array.from(prompt.matchAll(/fix the name to (\S+)/g)).map((m) => m[1]);
       for (const w of wanted) if (!o.never || !o.never.test(w)) flow.add(w);
       if (o.asksCredits && wanted.some((w) => o.never?.test(w))) driver.creditsRefused = true;
@@ -223,7 +229,16 @@ function paper(clips: any[], o: { looks?: Array<PairLook | null | 'stop'>; never
       fs.writeFileSync(j.out, 'unido');
       return { ok: true };
     },
-    ...(o.turned ? { turned: async () => o.turned!() } : {}),
+    ...(o.turned
+      ? {
+          turned: async () => {
+            if (o.stopWhileMeasuring) stopped = true;
+            const m = o.turned!();
+            // a clean clip that slides that much, unless the test says more
+            return m === null ? null : { widths: 1, keeps: 0.9, keepsAt: 4, mixed: 0.03, mixedAt: 1, ...(typeof m === 'number' ? { widths: m } : m) };
+          },
+        }
+      : {}),
     ...(o.sameGround ? { sameGround: async () => o.sameGround!() } : {}),
     maxPictureLooks: 2,
     maxVideoTries: 3,
@@ -402,19 +417,101 @@ test('a clip in which the camera does not go round is made again on its own, and
   assert.deepEqual(kinds(u.orders), ['iniciales', 'finales', 'videos']);
 });
 
-test('a half turn that insists on going the other way is kept after two more tries; a quarter or a full one never', async () => {
+test('a half turn that goes the other way is as good, and a quarter or a full one never is', async () => {
   const p = paper([clipOf(31, HALF)], { turned: () => -1.1 });
   await runPairScenes(p.run);
-  assert.deepEqual(kinds(p.orders), ['iniciales', 'finales', 'videos', 'rehacer videos', 'rehacer videos']);
-  assert.equal(p.states.get(31)!.review.verdict, 'ok');
-  assert.equal(p.states.get(31)!.note, '');
-  assert.match(p.log.join('\n'), /repetición 2 de 4 como mucho[\s\S]*↩️ Clip 31: Flow insiste en girar hacia el otro lado/);
+  assert.deepEqual(kinds(p.orders), ['iniciales', 'finales', 'videos']);
+  assert.deepEqual([p.states.get(31)!.review.verdict, p.states.get(31)!.note], ['ok', '']);
+  assert.match(p.log.join('\n'), /📐 Clip 31[\s\S]*Gira hacia el otro lado/);
+  // a quarter ends at one side, and the halves of a full turn have to go on one after the other
   for (const [n, words] of [[32, QUARTER], [33, FULL]] as const) {
     const q = paper([clipOf(n, words)], { turned: () => -1.1 });
     await runPairScenes(q.run);
-    assert.equal(kinds(q.orders).filter((k) => k === 'rehacer videos').length, 4);
+    assert.equal(kinds(q.orders).filter((k) => k === 'rehacer videos').length, n === 33 ? 8 : 4);
     assert.equal(q.states.get(n)!.review.verdict, 'bad');
+    assert.match(q.states.get(n)!.note, /La cámara no da la vuelta[\s\S]*Son 5 intentos/);
   }
+});
+
+test('a turn with two pictures seen at once is made again, and in the end kept with a note for Gemini and the user', async () => {
+  // a quick one (it loses edges) and a slow one (a picture that is the sum of two), then a clean one
+  const seen = [{ keeps: 0.72, keepsAt: 5.3 }, { mixed: 0.4, mixedAt: 2.2 }, {}];
+  const p = paper([clipOf(41, HALF)], { turned: () => seen.shift() ?? {} });
+  await runPairScenes(p.run);
+  assert.deepEqual(kinds(p.orders), ['iniciales', 'finales', 'videos', 'rehacer videos', 'rehacer videos']);
+  assert.match(p.orders[3], /dissolved into the last one half way[\s\S]*no double exposure/);
+  assert.match(p.log.join('\n'), /hacia el segundo 5 se ven dos imágenes a la vez[\s\S]*repetición 1 de 4[\s\S]*hacia el segundo 2 se ven/);
+  assert.deepEqual([p.states.get(41)!.review.verdict, p.states.get(41)!.note], ['ok', '']);
+  // it insists: four more tries, and then it is a turn all the same — Gemini looks at it and the note stays
+  const q = paper([clipOf(42, HALF)], { turned: () => ({ keeps: 0.7, keepsAt: 5.3 }) });
+  await runPairScenes(q.run);
+  assert.equal(kinds(q.orders).filter((k) => k === 'rehacer videos').length, 4);
+  assert.deepEqual([q.states.get(42)!.video, q.states.get(42)!.review.verdict], ['done', 'ok']);
+  assert.match(q.states.get(42)!.note, /se ven dos imágenes a la vez[\s\S]*Mira el clip/);
+  // each half of a full turn has its own tries
+  const halves = [{ keeps: 0.7 }, { keeps: 0.7 }, { keeps: 0.7 }, {}, { mixed: 0.3 }, { mixed: 0.3 }, {}];
+  const f = paper([clipOf(43, FULL)], { turned: () => halves.shift() ?? {} });
+  await runPairScenes(f.run);
+  assert.equal(kinds(f.orders).filter((k) => k === 'rehacer videos').length, 5);
+  assert.deepEqual([f.joins.length, f.states.get(43)!.note], [1, '']);
+});
+
+test('a turn nobody could measure is said, and «Parar» while measuring leaves it to be brought again', async () => {
+  const p = paper([clipOf(34, HALF)], { turned: () => null });
+  await runPairScenes(p.run);
+  const st = p.states.get(34)!;
+  assert.deepEqual([st.video, st.review.verdict], ['done', 'ok']);
+  assert.match(st.note, /No se pudo medir/);
+  assert.match(p.log.join('\n'), /⚠️ Clip 34: no se pudo medir/);
+  const q = paper([clipOf(35, HALF)], { turned: () => null, stopWhileMeasuring: true });
+  await runPairScenes(q.run);
+  assert.deepEqual([q.states.get(35)!.video, q.states.get(35)!.videoFile], ['pending', undefined]);
+  assert.deepEqual(fs.readdirSync(q.dirs.clips), []);
+  assert.deepEqual(q.left(), []);
+});
+
+test('a clip that was already in Flow counts as made, so a run stopped before its review has it reviewed later', async () => {
+  const p = paper([clipOf(36, HALF)], { inFlow: ['Inicial_36_create_an_image_in_16_9', 'Final_36_create_an_image_in_16_9', 'Clip_36_generate_a_video_in_16_9'], looks: ['stop'] });
+  await runPairScenes(p.run);
+  assert.equal(p.orders.length, 0);
+  const st = p.states.get(36)!;
+  assert.deepEqual([st.video, st.videoAttempts, st.review], ['done', 1, undefined]);
+});
+
+test('an order to make something again that never got to Flow does not take the old one for the new one', async () => {
+  // the first look says ❌: the order to make it again finds no button, and the old video is still there
+  const p = paper([clipOf(37, HALF)], { looks: [{ verdict: 'ok', summary: 'bien', cause: '' }, { verdict: 'bad', summary: 'se deforma', cause: 'video' }], notSentAt: 4 });
+  await runPairScenes(p.run);
+  const st = p.states.get(37)!;
+  assert.deepEqual(kinds(p.orders), ['iniciales', 'finales', 'videos', 'rehacer videos']);
+  assert.equal(st.video, 'error');
+  assert.match(st.note, /Flow no hizo el video[\s\S]*Start generation/);
+  // still marked as rejected: the next run makes it again instead of bringing it
+  assert.deepEqual([st.review.verdict, Boolean(st.replaceVideo)], ['bad', true]);
+  assert.equal(p.asked.filter((a) => a.what === 'clip').length, 1);
+  // the same when Flow asks for credits before deleting the old one
+  const q = paper([clipOf(38, HALF)], { looks: [{ verdict: 'ok', summary: 'bien', cause: '' }, { verdict: 'bad', summary: 'se deforma', cause: 'video' }], creditsAt: 4 });
+  await runPairScenes(q.run);
+  assert.equal(q.states.get(38)!.video, 'error');
+  assert.match(q.states.get(38)!.note, /Pedía créditos/);
+  assert.equal(q.asked.filter((a) => a.what === 'clip').length, 1);
+});
+
+test('new pictures that no longer copy the ground leave no trace of the earlier ones', async () => {
+  // four copies in a row (the last one stays), Gemini turns the pair down, and the new pair is a good one
+  const same = [0.9, 0.9, 0.9, 0.9, 0.05];
+  const widths = [0.1, 0.95];
+  const p = paper([clipOf(39, HALF)], {
+    sameGround: () => same.shift() ?? 0.05,
+    turned: () => widths.shift() ?? 0.95,
+    looks: [{ verdict: 'bad', summary: 'la segunda no es el mismo sitio', cause: 'segunda' }],
+  });
+  await runPairScenes(p.run);
+  const st = p.states.get(39)!;
+  // the false turn is made again, which with a copied ground would be given up
+  assert.equal(kinds(p.orders).filter((k) => k === 'rehacer videos').length, 1);
+  assert.equal(st.review.verdict, 'ok');
+  assert.doesNotMatch(st.note, /calca/);
 });
 
 test('an ending picture that copies the ground is made again before any video, and Gemini only sees a good one', async () => {

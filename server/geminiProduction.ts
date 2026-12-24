@@ -1058,6 +1058,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         '🌐 Conectando con Google Flow en Chrome vía CDP (sin extensión) — si Chrome muestra «Permitir depuración remota», pulsa Permitir una sola vez…'
       );
       const driver = await FlowCdpDriver.open(deps.dataDir, { keepBehind: Boolean(deps.closeIdleFlowChrome) && flowAutoCloseOn() });
+      // The scenes with two pictures must cost nothing, and their step says no when Flow asks: in a documentary that has
+      // any, whatever this run is going to make, the orders that may spend are approved one at a time. «Always approve in
+      // project» would stop Flow from asking in this project for good.
+      driver.approveOnce = (Array.isArray(doc.clips) ? doc.clips : []).some((c: any) => isFramePairClip(c));
       try {
         await driver.attachToFlowTab(job.flowProjectUrl);
         const proj = await driver.ensureProject(String(doc.title || job.docId), flowAspect, job.flowProjectUrl);
@@ -1215,9 +1219,6 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         // their starting picture alone, without a restart.
         const pairsOn = !fs.existsSync(path.join(dir, 'giros-apagados'));
         const pairClips: any[] = pairsOn ? eligibleAll.filter((c: any) => isFramePairClip(c)) : [];
-        // their step must cost nothing and says no when Flow asks: the other batches approve one order at a time, so that
-        // Flow does go on asking in this project
-        driver.approveOnce = pairClips.length > 0;
         const eligible: any[] = eligibleAll.filter((c: any) => !isPortalClip(c) && !pairClips.includes(c));
 
         const stateOf = (clip: any): ClipJobState => {
@@ -2843,9 +2844,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   }
 
   let activeDocId = '';
-  /** Flow stopped it for something only the owner can do in its window: signing in, a CAPTCHA. */
+  /** Flow stopped it for something only the owner can do in its window: signing in, a CAPTCHA, saying no to credits. */
   const stoppedForOwner = (job: ProdJob) =>
-    job.engine === 'FLOW_AUTO' && job.phase === 'error' && /iniciar sesión|inicio de sesión|verificación|CAPTCHA/i.test(job.lastError || '');
+    job.engine === 'FLOW_AUTO' && job.phase === 'error' && /iniciar sesión|inicio de sesión|verificación|CAPTCHA|gastar créditos/i.test(job.lastError || '');
 
   const startJob = (docId: string, opts: { scope: 'all' | 'refs' | 'clips'; fromClip?: number; onlyClips?: number[]; review: boolean }) => {
     const job = loadJob(docId);
