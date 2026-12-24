@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-24T14:20:50.793Z",
+    "updatedAt": "2026-12-24T14:23:13.150Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -228,26 +228,19 @@
         "timeRange": "07:56 - 08:06",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 48A: Create an image in 16-9 horizontal aspect ratio, a completely still wide interior view of a dim medieval riverside room in London, 1209, with one tall leaded window exactly in the center of the frame, its old uneven glass panes covered with rain drops, cold grey daylight behind the glass, rough oak shutters open on both sides, limewashed stone wall in shadow, 35mm lens, cinematic documentary realism, historical accuracy, zero people, 8k resolution, sharp focus, no modern objects, no text. fix the name to PlacaA_48_create_an_image_in_16_9",
-        "videoPrompt": "",
+        "imagePrompt": "Image 48: Create an image in 16-9 horizontal aspect ratio a surviving twelfth-century hand-chiselled stone block the adult historical figure in authentic period attire resting on an empty riverside stone embankment in London, England, at deep amber dusk, highlighting crisp medieval mason chisel grooves etched into weathered pale limestone above dark rippling water, macro lens, cinematic lighting, historical accuracy, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_48_create_an_image_in_16_9",
+        "videoPrompt": "Clip 48: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing an extreme close-up from a low angle with a slow pan across hand-carved medieval mason chisel grooves etched deep into a weathered 1209 limestone ashlar block as amber dusk shimmers on the dark river tide beyond. Solid, non-deforming limestone texture and rigid 3D geometry. All stone surfaces and embankments remain 100% gravity-locked and stationary with zero self-moving objects. Steady warm twilight glow fading gently with zero sudden flashes, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of calm rhythmic lapping of the evening tide against ancient stone, soft river wind fading into quiet stillness. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_48_generate_a_video_in_16_9",
         "narrationSegment": "río. [pausa: 1.5s] Cada historia deja una huella. Aquí seguimos sus rastros.",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": true,
-        "videoReady": true,
+        "imageReady": false,
+        "videoReady": false,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": [],
-        "vfxEngine": "LAB2_BLENDER",
-        "portalType": "GLASS_PASS",
-        "endImagePrompt": "Image 48B: Create an image in 16-9 horizontal aspect ratio, a completely still exterior view of the newly built stone London Bridge in 1209 crossing the River Thames, the bridge exactly centered in the frame, nineteen uneven pale limestone arches, fast grey tidal water between the piers, light rain and low mist, thatched and timber riverbank houses far away, 35mm lens, cinematic documentary realism, historical accuracy, zero people, 8k resolution, sharp focus, no modern objects, no text. fix the name to PlacaB_48_create_an_image_in_16_9",
-        "vfxNote": "The camera pushes slowly through the center of the rain-covered window and comes out over the river, facing the bridge.",
-        "videoSavedFileName": "48_Portal_Local_completely_still_wide_interior_4K.mp4",
-        "videoSavedAt": 1798122050792,
-        "videoDiscardOverriddenAt": 1798122050792
+        "videoAuditIssues": []
       }
     ],
     "capcutRawSrt": "",
@@ -497,7 +490,7 @@
       }
     },
     "thumbnailPsychVariant": "F",
-    "rev": 1798121680919
+    "rev": 1798121680920
   },
   {
     "id": "doc-1797699974934-35rs",
