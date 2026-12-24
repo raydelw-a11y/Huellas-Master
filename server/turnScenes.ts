@@ -905,8 +905,10 @@ async function checkPictures(x: PairRun, scenes: Scene[]): Promise<'stop' | void
           x.say(`⚠️ Clip ${s.n}: no se pudo comparar en la Mac el suelo de ${which}. Sigue sin esa comprobación.`);
           continue;
         }
-        // (seen from the side nothing can be a mirror of the starting picture: only the reverse angle is looked at for that)
-        const reverse = end.kind !== 'QUARTER';
+        // Seen from the side nothing can be a mirror of the starting picture: only the reverse angle is looked at for that.
+        // And with the profile between them the way round is already told: a house along the path does look from behind like
+        // its own mirror, and the terrace of the rehearsal of 12/24/2026 was right with 0.83.
+        const reverse = end.kind !== 'QUARTER' && s.ends.length < 2;
         x.say(
           `📐 Clip ${s.n}: el suelo y los muros de ${which} se parecen ${inSpanish(m.same)} de 1 (calcados: desde ${inSpanish(SAME_GROUND)})${
             reverse ? ` y ${inSpanish(m.mirrored)} vistos en un espejo (desde ${inSpanish(MIRRORED_GROUND)})` : ''

@@ -594,7 +594,8 @@ test('an ending picture that is the starting one in a mirror is made again, and 
   await runPairScenes(always.run);
   assert.equal(always.orders.filter((o) => /REDO Final_30/.test(o)).length, 3);
   assert.match(always.log.join('\n'), /vista en un espejo\. Describe en la inicial lo que hay detrás de la cámara/);
-  for (const clip of [clipOf(21, QUARTER)]) {
+  // nor when there is a picture in profile between the two: a house along the path looks from behind like its own mirror
+  for (const clip of [clipOf(21, QUARTER), walking(50)]) {
     const q = paper([clip], { sameGround: () => ({ same: 0.02, mirrored: 0.99 }), turned: () => 1 });
     await runPairScenes(q.run);
     assert.deepEqual(kinds(q.orders), ['iniciales', 'finales', 'videos']);
