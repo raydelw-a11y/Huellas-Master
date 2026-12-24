@@ -104,12 +104,32 @@ const SECRET_SHAPES: Array<[string, RegExp, ((found: string) => boolean)?]> = [
   ['una clave de Hugging Face', /\bhf_[0-9A-Za-z]{30,}/],
   ['un token JWT', /\beyJ[0-9A-Za-z_-]{10,}\.[0-9A-Za-z_-]{10,}\.[0-9A-Za-z_-]{8,}/],
   ['una clave privada', /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/],
-  ['una dirección con usuario y contraseña', /\b[a-z][a-z0-9+.-]{1,12}:\/\/[^\s/:@"'`${}<>]{1,80}:[^\s/@"'`${}<>]{4,}@/i],
-  ['un token de acceso', /\b(?:[Bb]earer|BEARER)[ \t]+(?=[0-9A-Za-z._~+/=-]{0,300}[0-9])[0-9A-Za-z._~+/=-]{16,}/],
-  // (in base64, the name and the password with a colon between them)
-  ['un usuario y contraseña de una cabecera', /\bbasic[ \t]+([0-9A-Za-z+/]{8,2000}={0,2})/gi, (v) => /^[^\p{C}\ufffd:]+:[^\p{C}\ufffd]+$/u.test(Buffer.from(v, 'base64').toString('utf8'))],
-  ['un usuario y contraseña de una orden', /\bcurl\b[^\n]{0,300}?[ \t](?:-u|--user)[ \t=]{0,3}["']?[^\s:"'`${}<>]{1,80}:[^\s"'`${}<>]{4,}/],
-  ['una dirección con una clave', /[?&](?:api_?key|access_?token|token|key|auth|sig|signature)=(?=[\w%.~+-]{0,300}[0-9])(?=[\w%.~+-]{0,300}[A-Za-z])[\w%.~+-]{20,}/i],
+  ['una dirección con usuario y contraseña', /\b[a-z][a-z0-9+.-]{1,12}:\/\/([^\s/:@"'`${}<>]{1,80}:[^\s/@"'`${}<>]{4,300})@/gi, (v) => isUserAndPassword(v)],
+  ['un token de acceso', /\b(?:[Bb]earer|BEARER)[ \t]+((?=[0-9A-Za-z._~+/=-]{0,300}[0-9])[0-9A-Za-z._~+/=-]{16,3000})/g, (v) => !areWords(v)],
+  // (in base64)
+  ['un usuario y contraseña de una cabecera', /\bbasic[ \t]+([0-9A-Za-z+/]{8,2000}={0,2})/gi, (v) => isUserAndPassword(Buffer.from(v, 'base64').toString('utf8'))],
+  [
+    'un usuario y contraseña de una orden',
+    /\bcurl\b(?:(?!&&)[^\n|;\\]|\\\r?\n|\\.){0,300}?[ \t](?:-u[ \t]{0,3}|--user[ \t=]{1,3})["']?([^\s:"'`${}<>]{1,80}:[^\s"'`${}<>]{4,200})/g,
+    (v) => !/^\d+:\d+$/.test(v) && isUserAndPassword(v),
+  ],
+  [
+    'la contraseña de una orden',
+    /(?:\bmysql\w{0,8}\b[^\n|;&]{0,200}?[ \t]-p|\b(?:sshpass|docker[ \t]+login)\b[^\n|;&]{0,200}?[ \t]-p[ \t]?)([^\s"'`${}<>-][^\s"'`${}<>]{4,80})/g,
+    (v) => /[a-z]/i.test(v) && isWrittenValue('password', v, false),
+  ],
+  [
+    'una dirección con una clave',
+    /[?&](?:api_?key|access_?token|token|key|auth|sig|signature)=((?=[\w%.~+-]{0,300}[0-9])(?=[\w%.~+-]{0,300}[A-Za-z])[\w%.~+-]{20,300})/gi,
+    (v) => !areWords(v),
+  ],
+  // a table of notes, `| Contraseña | … |`, and what is written under «Contraseña:»
+  ['una contraseña o clave escrita', /^[ \t]*\|[^\n]{0,200}?(?:contrase[ñn]a|password|clave|api[ _-]?key)[\W]{0,4}\|[ \t]*`?([^\s|`]{6,80})`?[ \t]*\|/gim, (v) => isWrittenValue('password', v, false)],
+  [
+    'una contraseña o clave escrita',
+    /(?:contrase[ñn]a|password|clave|api[ _-]?key)\**[ \t]*:\**[ \t]*\r?\n[ \t]*`?([^\s`]{6,80})`?[ \t]*(?=\r?\n|$)/gi,
+    (v) => /[0-9]/.test(v) && /[a-z]/i.test(v) && isWrittenValue('password', v, false),
+  ],
   ['una cookie de sesión', /\bcookie["']?[ \t]*[:=][ \t]*["']?(?:[\w-]{1,60}=[^\s;"'`]{0,300};[ \t]*){0,30}[\w-]{1,60}=(?=[^\s;"']{0,300}[0-9])[^\s;"'`${}<>]{12,}/i],
   // what opens this Mac from outside (server/tunnelAccessPaths.ts), also one of another day
   ['la llave del túnel', /(?:\b|%3F|%26)(?:hk|huellas_hk|x-huellas-access)["']?[ \t]*(?:[:=]|%3D)[ \t]*["']?[0-9a-f]{32,}/i],
@@ -117,36 +137,66 @@ const SECRET_SHAPES: Array<[string, RegExp, ((found: string) => boolean)?]> = [
 ];
 const PLACEHOLDER =
   /^(?:x{3,}|\*{3,}|\.{3,}|…|•+|<|\$|%|\{|\[|(?:null|undefined|true|false|none|string|number|boolean|unknown|your|tu|mi|example|ejemplo|placeholder|changeme|redacted|oculto|test|prueba)(?:[^0-9a-z]|$)|(?:big)?u?int\d|float\d|base\d|sha-?\d|utf-?\d)/i;
+const ITS_OWN_NAME = /^(?:contrase(?:ñ|n|&ntilde;?)a?|password|passwd|passphrase|pass|pwd|clave|token|secret)\d?\W*$/i;
+/** `segunda-guerra-mundial-1939-1945`, `login-with-oauth2` */
+const areWords = (v: string) => /^-{0,2}[a-z]+\d?(?:[-_.][a-z]+\d?)*(?:[-_.]\d{1,4})*$/i.test(v);
+/** `ana:…`, and not `user:password` */
+function isUserAndPassword(v: string): boolean {
+  const [, user, password] = /^([^\p{C}\ufffd:]+):([^\p{C}\ufffd]+)$/u.exec(v) || [];
+  return Boolean(password) && password !== user && !PLACEHOLDER.test(password) && !ITS_OWN_NAME.test(password);
+}
 const ENV_NAME = /key|token|secret|pass|pwd|clave|credential|auth|cookie|session|private/i;
-// What a secret is called (not «el secreto», nor «Secretary»)
+// What a secret is called (not «Secretary»)
 const SECRET_NAME =
-  /[\w-]{0,40}(?:password|passwd|passphrase|pwd|contrase[ñn]a|(?<![A-Za-z])pass(?:code)?(?![A-Za-z])|secret(?![aeio])|(?:api|access|private|encryption|signing|master|session|client|auth|service)[_-]?key|token|clave)[\w-]{0,40}/;
+  /[\w-]{0,40}(?:password|passwd|passphrase|pwd|contrase[ñn]a|(?<![A-Za-z])pass(?:code)?(?![A-Za-z])|secret(?![aeio])|secret[oa]s?(?![a-záéíóúñ])|(?:api|access|private|encryption|signing|master|session|client|auth|service)[ _-]?key|(?<=[a-z0-9]_)key|token|(?:llave|palabra)(?=[ \t]+secreta)|clave)[\w-]{0,40}(?:[ \t]+\(?(?:secreta|nueva|actual|antigua|anterior|temporal|maestra|principal|wi-?fi|admin|root|correo|e?mail|gmail|google|youtube|new|old|current|temporary|default)\)?(?![\w-]))?/;
 // …and what comes between its name and its value: `password: `, `PASSWORD=`, `**Contraseña:** `, `\"password\":\"`,
 // `la contraseña del panel es `, `env.PASSWORD || '`, `password === '`, `--password `, `<password>…</`
 const BETWEEN =
-  /(?:[\\"'`*]{0,4}|[ \t]+(?:de|del|para|en|of|for|to|on)\b[^\n:=.;,"'`]{1,40}?)[ \t]*(?:(?:[!=]==?|=>|\|\||\?\?)[ \t]*(?=["'`])|:=|=|:|\b(?:es|is)\b:?|(?<=(?:^|[\s"'`])--?[\w-]{2,40})[ \t](?=[^\s-])|>(?=[^\s<>]{1,300}<\/))\*{0,2}[ \t]*/;
+  /(?:[\\"'`*\]]{0,4}|[ \t]+(?:de|del|para|en|of|for|to|on)\b[^\n:=.;,"'`]{1,40}?)[ \t]*(?:(?:[!=]==?|=>|\|\||\?\?)[ \t]*(?=["'`])|:=|=|:|\b(?:es|is)\b:?|(?<=(?:^|[\s"'`])--?[\w-]{2,40})[ \t](?=[^\s-])|(?<=<[\w:.-]{1,60})>(?=[^\s<>]{1,300}<\/))\*{0,2}[ \t]*/;
 /** Group 1 the name, group 2 a quoted value, group 3 a bare one. */
 const NAMED = new RegExp(`(${SECRET_NAME.source})${BETWEEN.source}(?:\\\\?["'\`]([^"'\`\\n\\\\]{1,300})\\\\?["'\`]|([^\\s"'\`,;<]{1,300}))`, 'gi');
 
 /** A value somebody wrote down, not a type, a variable or an example. */
 function isWrittenValue(name: string, value: string, quoted: boolean): boolean {
   const v = quoted ? value.trim() : value.replace(/[).,;]+$/, '');
-  if (v.length < 6 || /\s/.test(v) || PLACEHOLDER.test(v)) return false;
+  if (v.length < 6 || /\s/.test(v) || PLACEHOLDER.test(v) || ITS_OWN_NAME.test(v)) return false;
+  // where it is kept, or what is asked of it: `--password-stdin`, `PASSWORD_FILE`, `'password' => 'required|min:8'`
+  if (/(?:stdin|file|path|field|input|label|hint|length|iterations|rounds|pattern|policy|type|name)$/i.test(name) || /^(?:required|nullable|sometimes)\b/.test(v)) return false;
+  // a folder or an address (`PWD=/Users/ana/x2`): what these carry is looked at by itself
+  if (/^(?:~|\.{1,2})?\/[\w.-]+(?:\/|$)|^https?:\/\/|^(?:file|env):/i.test(v)) return false;
   if (/[(){}[\]<>]|=>|\$\{/.test(v)) return false;
   if (/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(v)) return false; // THE_NAME_OF_ANOTHER_ONE
   if (!quoted && /^[A-Za-z_$][\w$]*(?:[?!]?\.[A-Za-z_$][\w$]*)+$/.test(v)) return false; // process.env.SOMETHING
   const digit = /[0-9]/.test(v);
   const letter = /[A-Za-z]/.test(v);
   // (how many rounds, a length, a date: a number is only a password when nothing else is said)
-  if (!letter && /^[\d.,:/-]+$/.test(v)) return /(?:password|passwd|passphrase|pwd|contrase[ñn]a)$/i.test(name);
-  // («pass» is also a step of a render: only with letters and numbers together, and not `pass: 1080p60`)
-  if (/(?:^|[^a-z])pass(?:code)?(?:[^a-z]|$)/i.test(name)) return digit && letter && (quoted || !/^\d/.test(v));
-  if (/^clave$/i.test(name) && v.length >= 8 && digit && /[a-z]/.test(v) && /[A-Z]/.test(v) && !/^[a-z]+(?:[A-Z][a-z]+)+\d*$/.test(v)) return true;
+  if (!letter && /^[\d.,:/-]+$/.test(v)) return /(?:password|passwd|passphrase|pwd|contrase[ñn]a)$/i.test(name.split(/[ \t]/)[0]);
+  // («pass» is also a step of a render: only with letters and numbers together, and not a measure: `pass: 1080p60`)
+  if (/(?:^|[^a-z])pass(?:code)?(?:[^a-z]|$)/i.test(name)) {
+    if (/(?:low|high|band|two|one|multi|single)[-_]pass$/i.test(name) || /^[a-z]+(?:[-_][a-z]+)*[-_]?\d$/.test(v)) return false;
+    return digit && letter && (quoted || !/^\d+(?:[:=][a-z]|(?:[.,:x/]\d+)*[a-z]{0,5}\d{0,3}$)/i.test(v));
+  }
+  // («clave» and «Top Secret: …» name ordinary things too)
+  const loose = !quoted && /^(?:top-)?secret[oa]?s?$/i.test(name);
+  if ((loose || /^clave(?:[ \t]|$)/i.test(name)) && v.length >= 8 && digit && /[a-z]/.test(v) && /[A-Z]/.test(v)) {
+    // (not `videoPrompt2`, `Clip_12_1080p` nor «Stalingrado-1942»)
+    if (!/^[a-z]+(?:[A-Z][a-z]+)+\d*$|^[A-Za-z]+(?:_[A-Za-z0-9]+)+$|^[A-Za-zÀ-ÿ]+(?:-[A-Za-zÀ-ÿ]+)*-[A-Za-z]{0,3}\d{1,4}$/.test(v)) return true;
+  }
   // «clave», «token» and «key» also name ordinary things (a map's key, a design token): only what looks made at random
-  if (!/password|passwd|passphrase|pwd|contrase|secret/i.test(name)) {
-    return v.length >= 16 && digit && letter && new Set(v).size >= 10 && !/^[a-z]+(?:[-_./][a-z0-9]+)+$/i.test(v);
+  // (nor is the place where a password is kept: `PASSWORD_STORAGE_KEY = 'huellas-pass-v1'`)
+  if (loose || /pass[\w-]*key$/i.test(name) || !/password|passwd|passphrase|pwd|contrase|secret/i.test(name)) {
+    if (/^-{0,2}[a-z]+(?:[-_.:/][a-z0-9]+)+$/i.test(v) || /^[A-Za-z][a-z]*(?:\d*[A-Z][a-z]+)+(?:[A-Z]?\d+)?$/.test(v)) return false;
+    return v.length >= 16 && digit && letter && new Set(v).size >= 10;
   }
   return digit || /[!@#%^&*+~]/.test(v) || (quoted && v.length >= 10 && /[a-z]/.test(v) && /[A-Z]/.test(v) && !/^[a-z]+(?:[A-Z][a-z]+)+$/.test(v));
+}
+
+/** «Personaje clave: …», «Khyber Pass: …», «The secret of the P-51: …»: the words around say it is something else. */
+function isAnotherThing(source: string, index: number, name: string): boolean {
+  if (/^(?:secret[oa]?s?|pass)$/i.test(name) && /^[ \t]+(?:of|to|for|in|on|de|del|para|en)\b/i.test(source.slice(index + name.length, index + name.length + 12))) return true;
+  const before = /([\p{L}\p{N}]+)[ \t]+$/u.exec(source.slice(Math.max(0, index - 40), index))?.[1] || '';
+  if (/^clave/i.test(name)) return before.length > 3 && !/^(?:esta|nueva|misma|vieja|antigua|para|como|pero|tiene)$/i.test(before);
+  return /^pass$/i.test(name) && (/^(?:boarding|mountain|press|season|first|second|third|final|render)$/i.test(before) || (/^P/.test(name) && /^\p{Lu}/u.test(before)));
 }
 
 /** What kind of secret the text carries and on which line, or null. The value is never given back. */
@@ -175,12 +225,13 @@ export function findSecret(text: string, env: Record<string, string | undefined>
     .replace(/([\w$][?!]?)[ \t]*:[ \t]*[A-Za-z_][\w.<>[\]| ]{0,60}?(?=[ \t]*=[ \t]*[\w$"'`])/g, '$1')
     // `apiKey = String(process.env.X || '…')`: the value is the one written behind
     .replace(/([:=][ \t]*)(?:String)?\(?[A-Za-z_$][\w$.?!]{0,80}(?:\[["'][\w-]{1,60}["']\])?[ \t]*(?:\|\||\?\?)[ \t]*(?=["'`])/g, '$1')
-    // `os.getenv('X', '…')`
-    .replace(/\b(?:getenv|get|env)\([ \t]*(["'])([\w.-]{1,60})\1[ \t]*,[ \t]*(?=["'`])/g, '$2=');
+    // `os.getenv('X', '…')`, `define('X', '…')`
+    .replace(/\b(?:getenv|get|env|define)\([ \t]*(["'])([\w.-]{1,60})\1[ \t]*,[ \t]*(?=["'`])/g, '$2=');
   // (as it is written too: what is taken away there could be the value itself, `password: … user=ana`)
   for (const source of [text, bare]) {
     for (const m of source.matchAll(NAMED)) {
       const quoted = m[2] !== undefined;
+      if (isAnotherThing(source, m.index ?? 0, m[1])) continue;
       if (isWrittenValue(m[1], quoted ? m[2] : m[3], quoted)) return at('una contraseña o clave escrita', m.index ?? 0, source);
     }
   }
@@ -242,6 +293,8 @@ export interface LongAskOrder {
   chatUrl: string;
   ms: number;
   prompt: string;
+  /** how much of it is the question itself; what follows is what every question says at its end */
+  promptChars: number;
 }
 interface Said {
   ok: boolean;
@@ -417,7 +470,7 @@ export function createLongAsks(deps: LongAskDeps) {
     for (const a of asks.values()) {
       if (a.status === 'waiting' && at >= a.waitUntil) again(a, 'En cola otra vez tras la espera', false);
       else if (a.status === 'running' && at - Math.max(a.seenAt, listeningSince) > LONG_SILENCE_MS) lost(a, 'La extensión dejó de dar noticias');
-      else if (a.status === 'queued' && at - Math.max(a.createdAt, a.startedAt, a.waitUntil) > LONG_QUEUE_MAX_MS) {
+      else if (a.status === 'queued' && at - Math.max(a.updatedAt, a.waitUntil) > LONG_QUEUE_MAX_MS) {
         a.error = 'Nadie lo tomó en 48 horas (¿estaba cerrado Chrome?)';
         end(a, 'failed', a.error);
       }
@@ -575,6 +628,7 @@ export function createLongAsks(deps: LongAskDeps) {
       chatUrl: a.chatUrl,
       ms: isResearch(a) ? LONG_RESEARCH_MS : LONG_TEXT_MS,
       prompt: prompt(),
+      promptChars: a.promptChars,
     });
     try {
       // the same try again: the extension started over before sending it

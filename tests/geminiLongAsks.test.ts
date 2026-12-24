@@ -364,6 +364,22 @@ test('cancelled, lost, forgotten and old', () => {
   assert.equal(q.take(e).chatUrl, 'https://gemini.google.com/app/abcdef12');
   q.asks.cancel(e);
 
+  // …nor one that was waiting for Gemini to take more: its turn begins when the wait is over
+  const w = q.ask();
+  q.take(w);
+  q.asks.result({ id: w, attempt: 1, limit: 'quota', error: 'Has alcanzado tu límite' });
+  if (q.get(w).status === 'queued') {
+    q.take(w); // (Helium's turn)
+    q.asks.result({ id: w, attempt: q.get(w).attempt, limit: 'quota', error: 'Has alcanzado tu límite' });
+  }
+  assert.equal(q.get(w).status, 'waiting');
+  q.st.at += LONG_QUEUE_MAX_MS + 12 * 60 * MIN;
+  q.asks.sweep();
+  q.st.at += 10_000;
+  q.asks.sweep();
+  assert.equal(q.get(w).status, 'queued');
+  q.asks.cancel(w);
+
   // it does not start by surprise two days later
   const d = q.ask();
   q.st.at += LONG_QUEUE_MAX_MS + MIN;
@@ -429,8 +445,20 @@ test('a text with a key or a password is refused, and the value is never repeate
       `<password>${r(10)}</password>`,
       `mysql --password ${r(10)} -u root`,
       `ENCRYPTION_KEY=${r(24)}`,
+      `YOUTUBE_KEY=${r(30)}`,
+      `API key: ${r(24)}`,
+      `DB_PASS=7${r(9)}`,
+      `Clave secreta: ${r(10)}`,
+      `secreto: ${r(10)}`,
+      `Contraseña (wifi): ${r(10)}`,
+      `nueva clave: ${r(10)}`,
+      `os.environ["DB_PASSWORD"] = "${r(10)}"`,
+      `define('DB_PASSWORD', '${r(10)}');`,
+      `| Panel | Contraseña | ${r(10)} |`,
+      `**Contraseña:**\n${r(10)}`,
     ].map((line): [string, RegExp] => [line, /contraseña o clave/]),
-    [`curl -u ana:${r(10)} https://x.example`, /usuario y contraseña de una orden/],
+    [`curl "https://x.example/?a=1&b=2" \\\n  -u ana:${r(10)}`, /usuario y contraseña de una orden/],
+    [`mysql -u root -p${r(10)} base`, /la contraseña de una orden/],
     [`https://x.example/a?key=${r(24)}`, /dirección con una clave/],
   ];
   for (const [secret, kind] of cases) {
@@ -504,6 +532,13 @@ test('ordinary code is not taken for a secret', () => {
     "la clave del éxito es trabajar; la clave es videoPrompt2; if (token === 'dos palabras') {}",
     'una contraseña de 12 caracteres es suficiente; the password for this is stored in the keychain',
     'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=100s  https://x.example/?key=value&token=abc',
+    'Fotograma clave: Inicial_12. Personaje clave: Alan-Turing-1912. Batalla clave: Stalingrado-1942. Khyber Pass: 1842-British-retreat',
+    'The secret of the P-51: Merlin-61. Top Secret: U-boat-505. Boarding pass: AB123456',
+    '<label for="password">Contraseña*</label> <option value="password">WPA2-PSK</option>',
+    "const PASSWORD_STORAGE_KEY = 'huellas-pass-v1'; const STORAGE_KEY = 'huellas:editor:clips:v3:2026'; token: 'colorBackgroundContainer2'",
+    'PWD=/Users/ana/proyecto2; docker login --username AWS --password-stdin 123456789012.dkr.ecr.us-east-1.amazonaws.com',
+    'curl -u user:password https://x.example && docker run -u 1000:1000 x; postgres://postgres:postgres@localhost:5432/test',
+    'https://x.example/?key=segunda-guerra-mundial-1939-1945  | Contraseña | texto libre |',
   ]) {
     assert.equal(findSecret(line), null, `tomado por secreto: ${line}`);
   }
@@ -1083,6 +1118,41 @@ test('somebody goes elsewhere with its tab: nothing is done to what is there', a
   v.w.chats.set('movido00001', tab.chat);
   await v.until(() => v.status(moved) === 'done', 60 * MIN);
   assert.deepEqual([v.w.tabs.size <= 1, v.w.presses, /movido00001$/.test(v.mac.get(moved)!.chatUrl)], [true, 1, true]);
+  // …also right when its tab had been closed and its chat is opened again
+  const s = world();
+  const reopened = s.ask('DEEP_RESEARCH', 'Investiga el Titanic');
+  await s.until(() => /prepara el plan/.test(s.mac.get(reopened)!.step) && Boolean(s.mac.get(reopened)!.chatUrl));
+  s.w.tabs.clear();
+  const set = s.w.tabs.set.bind(s.w.tabs);
+  s.w.tabs.set = (tabId, t) => {
+    if (t.chat && !s.w.chats.has('movido00002')) {
+      t.chat = { ...t.chat, id: 'movido00002' };
+      t.url = 'https://gemini.google.com/app/movido00002';
+      s.w.chats.set('movido00002', t.chat);
+    }
+    return set(tabId, t);
+  };
+  await s.until(() => s.status(reopened) === 'done', 60 * MIN);
+  assert.deepEqual([s.w.letGo, s.w.presses, s.w.tabs.size <= 1, /movido00002$/.test(s.mac.get(reopened)!.chatUrl)], [[], 1, true, true]);
+
+  // sent, and its tab goes to a chat of theirs before this one has an address: that answer is not ours, and the tab stays
+  const theirs2 = '¿Cuál es la capital de Francia?';
+  const r = world({ addressAfter: 60_000, drawn: (text) => (text === theirs2 ? text : '') });
+  const early = r.ask('NEON');
+  await r.until(() => /pensando/.test(r.mac.get(early)!.step));
+  const away = [...r.w.tabs.values()][0];
+  Object.assign(away, { url: 'https://gemini.google.com/app/delusuario2', chat: { id: 'delusuario2', prompt: theirs2, model: 'Neon', sentAt: r.w.at - 60 * MIN, research: false, startedAt: 0 } });
+  await r.until(() => r.status(early) === 'done');
+  assert.deepEqual([r.w.letGo, r.w.tabs.has(away.id), r.w.presses, /delusuario2$/.test(r.mac.get(early)!.chatUrl)], [[away.id], true, 2, false]);
+
+  // two questions of ours end with the same words: only their own ones tell them apart
+  const p = world({ addressAfter: 60_000, write: 5 * MIN });
+  const one = p.ask('NEON', 'Escribe el código');
+  await p.until(() => p.w.presses === 1 && /pensando/.test(p.mac.get(one)!.step));
+  const another = { id: 'otropedido1', prompt: `Las recetas de mi abuela${[...p.w.chats.values()][0].prompt.replace('Escribe el código', '').replace(one, 'gl-20261224-0000-abcdef')}`, model: 'Neon', sentAt: p.w.at - 60 * MIN, research: false, startedAt: 0 };
+  Object.assign([...p.w.tabs.values()][0], { url: 'https://gemini.google.com/app/otropedido1', chat: another });
+  await p.until(() => p.status(one) === 'done');
+  assert.deepEqual([p.w.presses, /otropedido1$/.test(p.mac.get(one)!.chatUrl)], [2, false]);
 });
 
 test('a page loaded again shows a part with no «Stop»: it is not handed over as the answer', async () => {
@@ -1342,6 +1412,35 @@ test('what comes next, look by look', () => {
   const last = { textLen: 300, chip: true, limit: 'quota', limitText: 'Has alcanzado tu límite' };
   assert.equal(next(rec('research', noMore.seen), look(last), at + 12_000).act, 'open-report');
   assert.equal(next(rec('research', noMore.seen), look({ ...last, chip: false, browsing: true }), at + 12_000).act, 'wait');
+  // loaded again, a page shows its bars before the chat: they say nothing about a question already sent, nor do they undo
+  // what was already written
+  const gone = { limit: 'quota', limitText: 'Has alcanzado tu límite' };
+  for (const [over, l] of [[{ chatUrl: 'https://gemini.google.com/app/abcdef12' }, { ...gone, turns: 0 }], [{}, gone]] as const) {
+    let known: any = over.chatUrl ? {} : { readLen: 900 };
+    for (const ms of [0, 3000, 9000]) {
+      const n = next(rec('answer', known, over), look(l), at + ms);
+      known = n.seen;
+      assert.equal(n.act, 'wait');
+    }
+  }
+  assert.equal(next(rec('answer', next(rec('answer'), look({ ...gone, turns: 0 })).seen), look({ ...gone, turns: 0 }), at + 9000).act, 'limit');
+  // somebody goes on asking in its chat: that page is not loaded again under their hands
+  assert.equal(next(rec('answer', { words: '900|fin|0|', wordsAt: at - 60_000, page: 10, pageAt: at - 60_000, idleAt: at - 60_000 }), look({ ...written, turns: 2 })).act, 'finish');
+  // «Start research» still there with the investigation under way: pressed no more, and not given up
+  for (const phase of ['plan', 'research']) {
+    let under: any = {};
+    let times = 0;
+    const said = new Set<string>();
+    for (let i = 0; i < 100; i++) {
+      const n = next(rec(phase, under, { sentAt: at, researchAt: at }), look({ textLen: 300, startButton: true, browsing: true }), at + i * 31_000);
+      under = n.seen;
+      if (n.act === 'start') times++;
+      else said.add(n.act);
+      if (n.act === 'researching') break;
+    }
+    assert.equal(times, 20);
+    assert.ok(!said.has('fail') && (phase === 'research') !== said.has('researching'), [...said].join()); // (it goes on looking at the report)
+  }
   // «Start research» that comes back every time it is pressed is left after a while, and it never started
   let starts: any = {};
   let pressed = 0;

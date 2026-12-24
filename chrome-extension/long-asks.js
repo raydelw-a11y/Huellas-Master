@@ -165,12 +165,14 @@ const huellasLongPlace = (tab) => {
 // The letters and numbers a text begins with: Gemini shows a question with its own spaces, breaks and marks
 const huellasLongHead = (text) => String(text || '').replace(/[^\p{L}\p{N}]+/gu, '').slice(0, 400);
 // The first question of the chat on that page is this one: some piece of how it begins is there (a block of code is drawn
-// with a heading of its own), or it is as this page showed it when it went out (a long one goes up as a file). With nothing
-// to compare, it is taken for it
+// with a heading of its own), or the line only it has, or it is as this page showed it when it went out (a long one goes up
+// as a file). With nothing to compare, it is taken for it
 const huellasLongOurs = (rec, look) => {
   const known = [rec.head, rec.shown].filter(Boolean);
-  if (!known.length || !look.first) return true;
-  return known.some((k) => (k.match(/.{1,40}/gsu) || []).some((piece, i) => (piece.length >= 40 || !i) && look.first.includes(piece)));
+  if (!known.length || !look.first || (rec.end && look.first.includes(huellasLongHead(rec.end)))) return true;
+  // (what every question says at its end tells nothing)
+  const own = (piece) => !String(rec.common || '').includes(piece);
+  return known.some((k) => (k.match(/.{1,40}/gsu) || []).some((piece, i) => (piece.length >= 40 || !i) && own(piece) && look.first.includes(piece)));
 };
 
 // How many times «Start research» is pressed, half a minute apart, before it is left
@@ -241,7 +243,9 @@ function huellasLongNext(rec, look, now) {
   // Gemini says it on a bar that goes away in a few seconds: once seen it counts, unless it writes after all, or the
   // investigation is under way (the last one of the day leaves its notice there)
   const going = Boolean(look.generating || look.browsing || look.panel || look.chip);
-  if (huellasLongLimit(rec, look) && !going) {
+  // (a page loaded again shows its bars before the chat, and there may already be an answer in it)
+  const unread = Boolean((rec.chatUrl && !look.turns) || (rec.phase === 'answer' && s.readLen));
+  if (huellasLongLimit(rec, look) && !going && !unread) {
     s.limitAt = s.limitAt || now;
     s.limit = look.limit;
     s.limitText = look.limitText;
@@ -273,6 +277,8 @@ function huellasLongNext(rec, look, now) {
   // A page that does not move at all: a hidden tab that is not drawn. Woken first; loaded again later (what Gemini writes is
   // kept on its side). An investigation goes on at Google with a still page: it is waited for until its time is over
   const start = () => {
+    // (pressed that many times and something moves: it is under way, whatever the button says)
+    if (going && (s.starts || 0) >= HUELLAS_LONG_STARTS) return act('researching');
     s.pressedAt = now;
     s.starts = (s.starts || 0) + 1;
     return s.starts > HUELLAS_LONG_STARTS ? act('fail', 'El plan está listo, pero «Start research» no responde') : act('start');
@@ -294,7 +300,8 @@ function huellasLongNext(rec, look, now) {
       // loaded again. What it shows then is what was kept until that moment, and Gemini may still be writing: it is loaded
       // once more, and the same text twice is all there is
       if (still < (s.reloads || rec.resumed ? 90 : 30) * SEC) return act('wait');
-      if (s.readLen !== look.textLen && (s.reloads || 0) < 6) {
+      // (somebody who goes on asking in this chat is not left without what is half written)
+      if (look.turns < 2 && s.readLen !== look.textLen && (s.reloads || 0) < 6) {
         s.readLen = look.textLen;
         return reload();
       }
@@ -321,7 +328,8 @@ function huellasLongNext(rec, look, now) {
   }
 
   // researching
-  if (look.startButton && ago(rec.researchAt) > 8 * SEC && ago(s.pressedAt) > 30 * SEC) return start();
+  const pressMore = !(going && (s.starts || 0) >= HUELLAS_LONG_STARTS);
+  if (look.startButton && pressMore && ago(rec.researchAt) > 8 * SEC && ago(s.pressedAt) > 30 * SEC) return start();
   if (!look.panel && look.chip && ago(s.chipAt) > 20 * SEC) {
     s.chipAt = now;
     return act('open-report');
@@ -383,13 +391,18 @@ async function huellasLongSent(rec, look) {
   await huellasLongSay(rec, rec.kind === 'research' ? 'Enviado: Gemini prepara el plan de la investigación' : `Enviado: ${huellasLongName(rec)} está pensando`);
 }
 
+// That tab is not ours any more; `theirs`: somebody uses it, and it is never closed
+async function huellasLongLeave(rec, theirs) {
+  await huellasLongWorld.release(rec.tabId);
+  if (theirs) huellasLongWorld.letGo(rec.tabId);
+  huellasLongWorld.unmark(rec);
+  rec.tabId = 0;
+}
+
 // Its chat, in another tab: the one it had is somebody else's now, or does not show it
 async function huellasLongReopen(rec, theirs = false) {
   huellasLongWorld.log('reopen', { id: rec.id, phase: rec.phase, theirs });
-  await huellasLongWorld.release(rec.tabId);
-  if (theirs) huellasLongWorld.letGo(rec.tabId);
-  huellasLongWorld.unmark(rec); // that tab is not ours any more
-  rec.tabId = 0;
+  await huellasLongLeave(rec, theirs);
   rec.phase = 'open';
   rec.resumed = true; // (what it shows when it opens may be only a part)
   return huellasLongSave();
@@ -441,8 +454,10 @@ async function huellasLongOpen(rec) {
     look = (await W.step(rec.tabId, { step: 'look' }, 10000)) || look;
   }
   if (rec.gone) return undefined;
-  // (another chat, or a chat with somebody else's question; at its own address there is nothing to compare)
-  if (huellasLongElsewhere(rec, look) || (look.turns && !rec.chatUrl && !huellasLongOurs(rec, look))) return huellasLongReopen(rec, true);
+  // (another chat, or a chat with somebody else's question; at its own address there is nothing to compare. While it plans,
+  // Gemini itself may move the investigation to another chat: the question in it is still this one)
+  const moved = research && !rec.researchAt && look.turns && huellasLongOurs(rec, look);
+  if ((huellasLongElsewhere(rec, look) && !moved) || (look.turns && !rec.chatUrl && !huellasLongOurs(rec, look))) return huellasLongReopen(rec, true);
   if (look.turns) return huellasLongSent(rec, look);
   if (rec.chatUrl || rec.sentAt) return huellasLongSettle(rec, { lost: true, noChat: true, error: 'El pedido no está en su chat de Gemini' });
 
@@ -552,12 +567,16 @@ async function huellasLongWatch(rec) {
   if (rec.phase !== 'research') await W.keepAwake(rec.tabId);
   const look = await W.step(rec.tabId, { step: 'look', research: rec.kind === 'research' });
   const chat = look ? huellasLongChatId(look.url) : '';
-  // (sent a moment ago and with no address yet: what it shows is the question, as Gemini draws it)
-  if (look && look.first && !rec.shown && !rec.chatUrl) rec.shown = look.first;
+  // (sent a moment ago and with no address yet, or being answered right now: what it shows is the question, as Gemini draws
+  // it. A chat somebody went to meanwhile has its answers already written)
+  if (look && look.first && !rec.shown && !rec.chatUrl && (!chat || look.generating)) rec.shown = look.first;
   if (chat && chat !== huellasLongChatId(rec.chatUrl) && !(rec.chatUrl && rec.phase === 'plan' && !look.turns)) {
     // (while it plans, Gemini itself may move the investigation to another chat: the question in it is still this one)
     if (rec.chatUrl && (rec.phase !== 'plan' || !huellasLongOurs(rec, look))) return huellasLongReopen(rec, true);
-    if (!huellasLongOurs(rec, look)) return huellasLongSettle(rec, { lost: true, error: 'Su pestaña pasó a otra conversación antes de tener dirección' });
+    if (!huellasLongOurs(rec, look)) {
+      await huellasLongLeave(rec, true);
+      return huellasLongSettle(rec, { lost: true, error: 'Su pestaña pasó a otra conversación antes de tener dirección' });
+    }
     rec.chatUrl = look.url.split(/[?#]/)[0];
     rec.said = '';
     await huellasLongSave();
@@ -710,9 +729,10 @@ function huellasLongFromServer(longAsks, presence, canClaim) {
         resumed: Boolean(chatUrl),
         phase: 'open',
         tabId: 0,
-        // what its chat begins with, and the line its answer ends with
+        // what its chat begins with, the line its answer ends with, and what every question says at its end
         head: huellasLongHead(prompt),
         end: a.kind === 'research' ? '' : `FIN ${a.id}`,
+        common: huellasLongHead(prompt.slice(a.promptChars || prompt.length)),
         claimedAt: W.now(),
         sentAt: 0,
         deadlineAt: W.now() + a.ms + 15 * 60 * 1000,
