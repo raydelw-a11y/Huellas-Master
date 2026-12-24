@@ -141,8 +141,8 @@ test('a question that comes late, in a chat already folded, is answered before g
 
 test('an old version still there is not believed before looking at the chat, nor is a question left waiting while others are made', async () => {
   const buttons = () => [{ text: 'Cancel' }, { text: 'Approve' }];
-  const waits = async (p: ReturnType<typeof page>, names: string[], look: () => { found: string[]; making: number }, shouldStop = () => false) => {
-    p.driver.checkGateOrLogin = async () => ({ blocked: false });
+  const waits = async (p: ReturnType<typeof page>, names: string[], look: () => { found: string[]; making: number }, shouldStop = () => false, eachTurn = () => {}) => {
+    p.driver.checkGateOrLogin = async () => (eachTurn(), { blocked: false });
     let looks = 0;
     p.driver.findExistingMediaNames = async () => {
       if (++looks > 2000) throw new Error('no acaba nunca');
@@ -214,6 +214,21 @@ test('an old version still there is not believed before looking at the chat, nor
     });
     assert.deepEqual([w.ok, slow.clicks], [true, ['Approve']], `${pace} ms`);
   }
+  // one that comes right after a look, with the chat still unfolded, and Flow takes its time to begin: it is not given up
+  const soon = page([{ text: 'Cancel', gone: true }, { text: 'Approve', gone: true }], { folded: true, onClick: closes });
+  soon.driver.approveOnce = true;
+  let paidAt = 0;
+  const after = await waits(
+    soon,
+    ['Clip_1_x', 'Clip_2_x'],
+    () => {
+      if (soon.clicks.length && !paidAt) paidAt = Date.now();
+      return { found: paidAt && Date.now() - paidAt > 35_000 ? ['Clip_1_x', 'Clip_2_x'] : ['Clip_1_x'], making: 0 };
+    },
+    () => false,
+    () => void (!soon.isFolded() && !soon.clicks.length && soon.card.forEach((b) => (b.gone = false)))
+  );
+  assert.deepEqual([after.ok, soon.clicks], [true, ['Approve']]);
   // a button that never takes the click does not keep it waiting for ever
   const stuck = page(buttons(), { folded: true });
   stuck.driver.approveOnce = true;

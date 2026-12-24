@@ -686,7 +686,7 @@ test('of several takes that go round but dissolve, the best one is kept, not the
 test('«Rehacer» on a good clip: when no new one goes round, the clip that was there stays, for the user to decide', async () => {
   const inFlow = ['Inicial_31_create_an_image_in_16_9', 'Final_31_create_an_image_in_16_9', 'Clip_31_generate_a_video_in_16_9'];
   const begun = { replaceVideo: { file: '31_Clip.mp4', mtimeMs: 1 }, redoAsked: true, imageCheck: { verdict: 'ok', file: `${inFlow[0]} + ${inFlow[1]}` } };
-  const old = { verdict: 'warn', summary: 'un detalle' };
+  const old = { verdict: 'ok', summary: 'un detalle' };
   const p = paper([clipOf(31, HALF)], { inFlow, states: { 31: { ...begun, stays: { review: old } } }, turned: () => 0.1 });
   await runPairScenes(p.run);
   const st = p.states.get(31)!;
