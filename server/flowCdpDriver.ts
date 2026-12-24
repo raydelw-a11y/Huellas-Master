@@ -206,26 +206,43 @@ export function launchDedicatedFlowChrome(openUrl = 'https://flow.google.com/'):
   return flowChromeStarting;
 }
 
+/** Puts an app in front by its process, never by its name: there are two «Google Chrome». */
+function bringToFront(pid: number): Promise<string> {
+  return outputOf('/usr/bin/osascript', [
+    '-l',
+    'JavaScript',
+    '-e',
+    `ObjC.import('AppKit'); var a = $.NSRunningApplication.runningApplicationWithProcessIdentifier(${pid}); if (!a.isNil()) a.activateWithOptions(3); ''`,
+  ]);
+}
+
+let frontTurn = 0;
+
 /**
  * Chrome puts its window in front when it opens. For an order nobody asked for in that window (a production, often
- * from the iPhone) the app that was in front gets its place back: by its process, never by its name (there are two
- * «Google Chrome»), and only while Flow's Chrome is the one in front. Whoever put something else there keeps it.
+ * from the iPhone) the app that was in front gets its place back, and only while Flow's Chrome is the one in front.
+ * Whoever put something else there keeps it.
  */
 async function giveFrontBack(before: number): Promise<void> {
   if (process.platform !== 'darwin' || !before) return;
+  const turn = ++frontTurn;
   for (let i = 0, given = 0; i < 16 && given < 2; i++) {
     await new Promise((r) => setTimeout(r, 500));
     const now = await frontAppPid();
+    if (turn !== frontTurn) return; // Flow needs the owner now: its window stays in front
     if (!now || now === before) continue;
     if (now !== (await dedicatedFlowChromePid())) return;
     given++;
-    await outputOf('/usr/bin/osascript', [
-      '-l',
-      'JavaScript',
-      '-e',
-      `ObjC.import('AppKit'); var a = $.NSRunningApplication.runningApplicationWithProcessIdentifier(${before}); if (!a.isNil()) a.activateWithOptions(3); ''`,
-    ]);
+    await bringToFront(before);
   }
+}
+
+/** Flow asks for something only the owner can do (sign in, a CAPTCHA): its window goes in front, where they have to go. */
+export async function showDedicatedFlowChrome(): Promise<void> {
+  frontTurn++;
+  if (process.platform !== 'darwin') return;
+  const pid = await dedicatedFlowChromePid();
+  if (pid) await bringToFront(pid);
 }
 
 async function startDedicatedFlowChrome(openUrl: string): Promise<FlowChromeLaunch> {

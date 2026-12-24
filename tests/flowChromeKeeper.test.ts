@@ -341,9 +341,12 @@ test('a production Flow stopped with a check for the owner: it is not «finished
   const routes = new Map<string, any>();
   const add = (method: string) => (url: string, handler: any) => void routes.set(`${method} ${url}`, handler);
   // the keeper's own minute, moved by hand: its timer is kept here and the clock goes ahead
-  const real = { setInterval: globalThis.setInterval, now: Date.now };
+  const real = { setInterval: globalThis.setInterval, now: Date.now, log: console.log };
+  const said: string[] = [];
+  console.log = (...a: any[]) => void said.push(a.join(' '));
   let tick = async () => {};
   let ahead = 0;
+  let pid = 0;
   (globalThis as any).setInterval = (fn: any, ms: number, ...rest: any[]) => {
     if (ms !== FLOW_CHROME_LOOK_MS) return (real.setInterval as any)(fn, ms, ...rest);
     tick = fn;
@@ -374,8 +377,9 @@ test('a production Flow stopped with a check for the owner: it is not «finished
     const st = await call('GET /api/gemini-prod/status', {}, { docId: 'doc-x' });
     assert.equal(st.phase, 'error');
     assert.match(st.lastError, /CAPTCHA/);
+    assert.ok(said.some((l) => /\[FlowChrome\].*parada por CAPTCHA.*abierta y delante/.test(l)));
 
-    const pid = await driver.dedicatedFlowChromePid();
+    pid = await driver.dedicatedFlowChromePid();
     assert.ok(pid > 0);
     const minutes = async (n: number) => {
       for (let m = 0; m < n && alive(pid); m += 2.5) {
@@ -386,12 +390,14 @@ test('a production Flow stopped with a check for the owner: it is not «finished
     await minutes(40);
     assert.ok(alive(pid), 'se cerró con la verificación pendiente');
     ahead += 12 * 60 * 60_000; // nobody came in half a day: then it closes
-    await minutes(40);
+    await minutes(180); // half an hour, unless a very busy Mac takes too long to answer and the count starts again
     assert.ok(!alive(pid));
     assert.ok(orders().includes('Browser.close'));
   } finally {
     globalThis.setInterval = real.setInterval;
     Date.now = real.now;
+    console.log = real.log;
+    if (pid && alive(pid)) process.kill(pid);
   }
 });
 

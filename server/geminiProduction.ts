@@ -19,6 +19,7 @@ import {
   flowChromeLog,
   launchDedicatedFlowChrome,
   lookAtFlowChrome,
+  showDedicatedFlowChrome,
   chunkFlowBatch,
   flowInitialImageName,
   flowVideoClipName,
@@ -2739,6 +2740,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   }
 
   let activeDocId = '';
+  /** Flow stopped it for something only the owner can do in its window: signing in, a CAPTCHA. */
+  const stoppedForOwner = (job: ProdJob) =>
+    job.engine === 'FLOW_AUTO' && job.phase === 'error' && /iniciar sesión|inicio de sesión|verificación|CAPTCHA/i.test(job.lastError || '');
+
   const startJob = (docId: string, opts: { scope: 'all' | 'refs' | 'clips'; fromClip?: number; onlyClips?: number[]; review: boolean }) => {
     const job = loadJob(docId);
     job.running = true;
@@ -2776,7 +2781,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           job.phase = 'stopped';
           say(job, '⏹️ Parado. Pulsa «Retomar» para seguir donde se quedó.');
         } else if (job.phase !== 'limit' && job.phase !== 'error') {
-          // «error»: Flow stopped it (a check to pass, downloads that failed) and has said why. It is not finished.
+          // «error»: Flow stopped it (a check to pass, downloads that failed) and has said why. It is not finished (below).
           job.phase = 'done';
           let filesNow: string[] = [];
           let dirNow = '';
@@ -2809,6 +2814,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 }: míralos en la lista.`
               : '🏁 Terminado: no queda nada por hacer en Gemini para este documental.'
           );
+        }
+        if (!job.stopRequested && stoppedForOwner(job) && deps.closeIdleFlowChrome) {
+          flowChromeLog(`✋ Producción parada por CAPTCHA o inicio de sesión: ${job.lastError} La ventana de Flow se queda abierta y delante.`);
+          void showDedicatedFlowChrome().catch(() => {});
         }
       } catch (e: any) {
         job.phase = 'error';
@@ -2965,14 +2974,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     return !fs.existsSync(flowStaysOpenFile);
   }
   /** Flow stopped a production to ask the owner for something in that very window: it stays there for them. */
-  const flowAwaitsOwner = () =>
-    [...jobs.values()].some(
-      (j) =>
-        j.engine === 'FLOW_AUTO' &&
-        j.phase === 'error' &&
-        /iniciar sesión|inicio de sesión|verificación|CAPTCHA/i.test(j.lastError || '') &&
-        Date.now() - (j.finishedAt || 0) < 12 * 60 * 60 * 1000
-    );
+  const flowAwaitsOwner = () => [...jobs.values()].some((j) => stoppedForOwner(j) && Date.now() - (j.finishedAt || 0) < 12 * 60 * 60 * 1000);
   if (deps.closeIdleFlowChrome) {
     createFlowChromeKeeper({
       enabled: flowAutoCloseOn,
