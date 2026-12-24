@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-24T20:54:02.054Z",
+    "updatedAt": "2026-12-24T20:56:12.895Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -228,8 +228,8 @@
         "timeRange": "07:56 - 08:06",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 48: Create an image in 16-9 horizontal aspect ratio of one anonymous man, a Roman signal guard about thirty years old in a red wool cloak, leather cuirass and plain bronze helmet, holding an upright spear in his right hand on the LEFT side of the frame, seen exactly from the FRONT in the exact centre of the frame, full body, standing still on the round paved top of a stone watchtower with low battlements all around it, a low golden sun from the LEFT of the frame and his long shadow falling to the RIGHT over the paving, far behind him one white stone lighthouse on a cape over the sea, free space on both sides, camera at chest height, 35mm lens, cinematic documentary realism, 8k resolution, sharp focus, no modern objects, no text, no spoken voice, no human speech, no music. fix the name to Inicial_48_create_an_image_in_16_9",
-        "videoPrompt": "Clip 48: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full shot, the camera orbits a full circle, 360 degrees, around the signal guard to the camera's right, while the signal guard stays in place and only his red cloak moves in the wind, cinematic documentary realism, 8k resolution, sharp focus, no modern objects, no text, no spoken voice, no human speech, no music. fix the name to Clip_48_generate_a_video_in_16_9",
+        "imagePrompt": "Image 48: Create an image in 16-9 horizontal aspect ratio of one anonymous woman, a grain farmer about thirty-five years old in a faded blue linen dress and white headscarf, carrying a small wicker basket in her right hand on the LEFT side of the frame, seen exactly from the FRONT in the exact centre of the frame, full body, walking slowly towards the camera along the paved ring of a round stone threshing floor with a low dry-stone wall around it, a low golden sun from the LEFT of the frame and her long shadow falling to the RIGHT over the stones, far behind her one white windmill on a bare hill, free space on both sides, camera at chest height, 35mm lens, cinematic documentary realism, 8k resolution, sharp focus, no modern objects, no text, no spoken voice, no human speech, no music. fix the name to Inicial_48_create_an_image_in_16_9",
+        "videoPrompt": "Clip 48: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full shot, the camera orbits a quarter of a circle, 90 degrees, around the grain farmer to the camera's right, from exactly in front to the left side in clean profile, while the grain farmer keeps walking slowly along the ring of stones and never turns toward the camera, cinematic documentary realism, 8k resolution, sharp focus, no modern objects, no text, no spoken voice, no human speech, no music. fix the name to Clip_48_generate_a_video_in_16_9",
         "narrationSegment": "río. [pausa: 1.5s] Cada historia deja una huella. Aquí seguimos sus rastros.",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
         "imageReady": true,
@@ -241,7 +241,7 @@
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "endImagePrompt": "Image 48_END: Create an image in 16-9 horizontal aspect ratio of the same instant with the same anonymous man, the Roman signal guard in the same red wool cloak, leather cuirass and plain bronze helmet, same pose, same size in the centre of the frame, same camera height and 35mm lens, seen from the exact REVERSE ANGLE, from BEHIND, no face visible, the low sun now coming from the RIGHT of the frame and his long shadow falling to the LEFT, the spear in his right hand now on the RIGHT side of the frame, beyond him the low battlements of the other side of the tower and, far beyond them, dry hills with olive groves and one winding road, no lighthouse and no sea, cinematic documentary realism, 8k resolution, sharp focus, no modern objects, no text, no spoken voice, no human speech, no music. fix the name to Final_48_create_an_image_in_16_9",
+        "endImagePrompt": "Image 48_END: Create an image in 16-9 horizontal aspect ratio of the same instant with the same anonymous woman, the grain farmer in the same faded blue linen dress and white headscarf, same step, same size in the centre of the frame, same camera height and 35mm lens, seen from her LEFT side, in clean profile, facing the LEFT of the frame, the low dry-stone wall now running across the frame behind her and the low sun now coming from beyond her, far beyond the wall a wide valley of golden wheat fields with one line of cypresses, no windmill, cinematic documentary realism, 8k resolution, sharp focus, no modern objects, no text, no spoken voice, no human speech, no music. fix the name to Final_48_create_an_image_in_16_9",
         "videoSavedFileName": "48_Clip_Flow_1080p_one_anonymous_man_Roman_4K.mp4",
         "videoSavedAt": 1798145642051,
         "videoDiscardOverriddenAt": 1798145642051
@@ -494,7 +494,7 @@
       }
     },
     "thumbnailPsychVariant": "F",
-    "rev": 1798142674374
+    "rev": 1798142674375
   },
   {
     "id": "doc-1797699974934-35rs",
