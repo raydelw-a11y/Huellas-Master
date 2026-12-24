@@ -257,7 +257,8 @@ export function blendOf(clip, fps = 24) {
  * their upright edges at both sides of the subject, in the lower part, allowing for a small shift. 1 = copied stone by
  * stone. What goes from side to side (the horizon, the top of a low wall) is in both by right, and is left out: with it,
  * two different floors gave up to 0.9. Measured in 18 pairs from Flow: the copied ones 0.72 or more, the others 0.23 or less.
- * (A place drawn as in a mirror is no such thing: with the house and the sea on the other side, Flow travels just the same.)
+ * With the second one flipped from left to right it tells a picture that is the first one seen in a mirror: Flow then goes
+ * half way round and the person does the rest (12/24/2026: those gave 0.80 and 0.92; the real reverse angles 0.36 or less).
  */
 export function sameGround(a, b) {
   const edges = (p) => {
@@ -304,6 +305,13 @@ export function sameGround(a, b) {
     }
   }
   return best;
+}
+
+/** A picture as seen in a mirror. */
+function flipped(p) {
+  const o = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) o[y * W + x] = p[y * W + W - 1 - x];
+  return o;
 }
 
 /** Which way the background slides in a clip (1 or -1), and how clearly: 0 = it does not move, 1 = always that way. */
@@ -519,7 +527,8 @@ async function main() {
   const job = JSON.parse(process.argv[2] || '{}');
   if (job.pictures) {
     const [a, b] = await Promise.all(job.pictures.map((f) => readFrames(job.ffmpeg, f, 1)));
-    process.stdout.write(`${JSON.stringify({ same: Number(sameGround(a.all, b.all).toFixed(2)), tookMs: Date.now() - t0 })}\n`);
+    const alike = (p) => Number(sameGround(a.all, p).toFixed(2));
+    process.stdout.write(`${JSON.stringify({ same: alike(b.all), mirrored: alike(flipped(b.all)), tookMs: Date.now() - t0 })}\n`);
     return;
   }
   if (job.measure) {

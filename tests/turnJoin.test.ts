@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import ffmpegStatic from 'ffmpeg-static';
-import { fadeSecond, joinFullTurn, LEAST_SLIDE, measureGrounds, measureTurn, SAME_GROUND } from '../server/turnScenes';
+import { fadeSecond, joinFullTurn, LEAST_SLIDE, measureGrounds, measureTurn, MIRRORED_GROUND, SAME_GROUND } from '../server/turnScenes';
 // @ts-ignore: a plain program, without types
 import { layOut, leadOf, turnOf, wayOf } from '../server/turnJoin.mjs';
 
@@ -113,8 +113,8 @@ test('what tells a real turn from a false one: how far the place slides, and whe
     assert.ok(l!.widths < -0.85 && l!.widths > -1.15, `a la izquierda: ${l!.widths}`);
     assert.ok(Math.abs(s!.widths) < 0.05 && Math.abs(s!.widths) < LEAST_SLIDE, `quieta: ${s!.widths}`);
     assert.deepEqual([r, l, s].map((m) => fadeSecond(m!)), [-1, -1, -1]);
-    assert.ok(same! > 0.9 && same! >= SAME_GROUND, `copiado: ${same}`);
-    assert.ok(different! < 0.6 && different! < SAME_GROUND, `otro: ${different}`);
+    assert.ok(same!.same > 0.9 && same!.same >= SAME_GROUND, `copiado: ${same!.same}`);
+    assert.ok(different!.same < 0.6 && different!.same < SAME_GROUND, `otro: ${different!.same}`);
     assert.equal(none, null);
     assert.deepEqual([wayOf([0, 2, 2, 2]).dir, wayOf([0, -2, -2]).dir, wayOf([0, 0, 0, 0.01]).clear], [1, -1, 0]);
   } finally {
@@ -167,8 +167,13 @@ test('what looks like something else: lines that two places share, moments with 
     const lines = 'drawbox=x=0:y=176:w=640:h=10:color=white:t=fill,drawbox=x=0:y=236:w=640:h=14:color=black:t=fill';
     const shot = (name: string, x: number) => (run('-i', at('a.png'), '-frames:v', '1', '-vf', `crop=640:360:${x}:0,${lines}`, at(name)), at(name));
     const [one, moved, other] = [shot('uno.png', 200), shot('casi.png', 204), shot('dos.png', 1500)];
-    const grounds = [await measureGrounds(ffmpeg, one, moved), await measureGrounds(ffmpeg, one, other)];
-    assert.ok(grounds[0]! >= SAME_GROUND && grounds[1]! < SAME_GROUND, `calcado ${grounds[0]}, otro ${grounds[1]}`);
+    const [copy, another] = [(await measureGrounds(ffmpeg, one, moved))!, (await measureGrounds(ffmpeg, one, other))!];
+    assert.ok(copy.same >= SAME_GROUND && another.same < SAME_GROUND, `calcado ${copy.same}, otro ${another.same}`);
+    // the same picture in a mirror is neither the same ground nor another place
+    run('-i', moved, '-vf', 'hflip', '-frames:v', '1', at('espejo.png'));
+    const mirror = (await measureGrounds(ffmpeg, one, at('espejo.png')))!;
+    assert.ok(mirror.same < SAME_GROUND && mirror.mirrored >= MIRRORED_GROUND, JSON.stringify(mirror));
+    assert.ok(copy.mirrored < MIRRORED_GROUND && another.mirrored < MIRRORED_GROUND, JSON.stringify([copy, another]));
 
     const video = ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '16', '-pix_fmt', 'yuv420p'];
     // a black night counts for nothing: neither as a turn to the left nor as one to the right

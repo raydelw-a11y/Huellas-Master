@@ -88,8 +88,8 @@ export function endingViewOf(kind: CameraTurnKind | '', firstName: string, goes 
   const same = `${
     goes
       ? 'a moment later in the same walk, at mid-stride with the other foot forward, on the same straight path with nothing in the way'
-      : 'a person still doing the same thing, in the middle of the gesture and not posing, with what the hands hold or work on in exactly the same state'
-  }, the same size and position in the frame, the same camera height, distance and lens`;
+      : 'a person at the same instant of the same gesture, still doing it and not posing, with what the hands hold in exactly the same state and at the same height'
+  }, the same size and position in the frame, the same camera height, distance and lens, and no shadow of anybody else on the ground`;
   if (kind === 'QUARTER') {
     return `The camera has gone a quarter of a circle around the subject of @${firstName}, to the camera's right: the subject is now seen from its left side, in clean profile, facing the LEFT of the frame, ${same}. It is another part of the same place: do not copy the ground, the walls or the background of @${firstName}. A wall or a path that ran away from the camera there now runs straight across the frame, beyond the subject and never across the legs, and the light that came from the LEFT there now comes from beyond the subject, a soft rim on the head and the shoulders (one that came from the RIGHT, from behind the camera).`;
   }
@@ -106,10 +106,13 @@ const copiedGround = (kind: CameraTurnKind | '', firstName: string) =>
       ? 'the paving and the wall run across the frame and the light comes from beyond the subject'
       : 'left and right swapped, the sun and the long shadow on the OTHER side of the frame'
   }; no stone, joint, crack or plant may be where it is in @${firstName}.`;
+/** Told to Flow when the ending picture is the starting one seen in a mirror, with the subject turned round. */
+const mirroredPlace = (firstName: string) =>
+  `It is @${firstName} flipped from left to right, as in a mirror, with the subject turned round: the same walls, path, plants and far view. The reverse angle shows what is BEHIND THE CAMERA in @${firstName}: draw the stretch of the same place that goes on from there, with other stones, another part of the wall and of the ground, and another far view; nothing of the background of @${firstName} may be seen, flipped or not.`;
 
 // The words that worked in Flow with real clips (12/24/2026)
 const TURN_RULES =
-  "It is the camera that goes around, not the subject that turns. The camera sets off in the very first second and keeps exactly the same distance, the same height and the same lens, so the subject's size in the frame never changes; constant speed from the first to the last instant, no zoom, no pause; the background slides steadily from left to right behind the subject. A person is never still like a statue: the action goes on from the first to the last instant, always facing the same way in the place and never turning toward the camera. Nobody and nothing goes through a wall, a step or an object. The first and the last frame are two views of ONE real place: the camera travels all the way between them, passing the side of the subject; never a dissolve, a cross-fade or a morph from one picture to the other.";
+  "It is the camera that goes around, not the subject that turns. The camera sets off in the very first second and keeps exactly the same distance, the same height and the same lens, so the subject's size in the frame never changes; constant speed from the first to the last instant, no zoom, no pause; the background slides steadily from left to right behind the subject. A person is never still like a statue: the action goes on from the first to the last instant, always facing the same way in the place and never turning toward the camera. Nobody and nothing goes through a wall, a step or an object, and no shadow of a camera or of anybody else falls on the ground. The first and the last frame are two views of ONE real place: the camera travels all the way between them, passing the side of the subject; never a dissolve, a cross-fade or a morph from one picture to the other.";
 const TURN_ENDING = 'Single continuous shot, strictly no shot changes, cinematic documentary realism, no text, no spoken voice, no human speech, no music.';
 
 /** A turn's own words with the ending of a turn: the page's one says that the background does not move. */
@@ -385,9 +388,10 @@ export const FADE_MIXED = 0.15;
 /**
  * From these degrees on the person turned round and the camera did not: they get that far ahead of what the place has
  * slid (see leadOf in turnJoin.mjs). The user turned down three such clips, one of them approved by Gemini. Measured on
- * the real clips of 12/24/2026: those three, 99 to 108; the good ones, walking or working, 46 at most.
+ * the real clips of 12/24/2026. Half a turn: those three, 99 to 108; the good ones, 48 at most. A quarter: a woman who
+ * turned toward the sea before the camera moved, 51; the good ones, 35 and 46.
  */
-export const PERSON_LEADS = 70;
+export const PERSON_LEADS: Record<90 | 180, number> = { 90: 50, 180: 70 };
 
 /** What this Mac measures in a video of a turn (see turnJoin.mjs). */
 export interface TurnMeasure {
@@ -409,7 +413,7 @@ export interface TurnMeasure {
 export const fadeSecond = (m: TurnMeasure) => (m.keeps <= FADE_KEEPS ? m.keepsAt : m.mixed >= FADE_MIXED ? m.mixedAt : -1);
 
 /** Did the person turn round instead of the camera? (a statue or a column has nobody to look at: never) */
-const personTurned = (m: TurnMeasure) => (m.lead ?? 0) >= PERSON_LEADS;
+const personTurned = (m: TurnMeasure, degrees: 90 | 180) => (m.lead ?? 0) >= PERSON_LEADS[degrees];
 
 /** What a video of a turn of so many degrees does, or null when it could not be measured. */
 export async function measureTurn(
@@ -437,11 +441,21 @@ export async function measureTurn(
  */
 export const SAME_GROUND = 0.4;
 
-/** How much two pictures have the same ground and walls (0 to 1), or null when it could not be measured. */
-export async function measureGrounds(ffmpegBin: string, first: string, last: string, opts: { shouldStop?: () => boolean } = {}): Promise<number | null> {
+/** From here on the ending picture is the starting one flipped from left to right, and not the other side of the place. */
+export const MIRRORED_GROUND = 0.6;
+
+export interface Grounds {
+  /** how much two pictures have the same ground and walls, 0 to 1 */
+  same: number;
+  /** the same with one of them flipped from left to right */
+  mirrored: number;
+}
+
+/** The grounds and the walls of two pictures, one against the other; null when they could not be measured. */
+export async function measureGrounds(ffmpegBin: string, first: string, last: string, opts: { shouldStop?: () => boolean } = {}): Promise<Grounds | null> {
   try {
-    const m = await runDrawing<{ same: number }>(turnJoinerPath(), 'la comparación de los suelos', { ffmpeg: ffmpegBin, pictures: [first, last] }, '', 5 * 60 * 1000, opts.shouldStop);
-    return Number.isFinite(m?.same) ? m.same : null;
+    const m = await runDrawing<Grounds>(turnJoinerPath(), 'la comparación de los suelos', { ffmpeg: ffmpegBin, pictures: [first, last] }, '', 5 * 60 * 1000, opts.shouldStop);
+    return Number.isFinite(m?.same) && Number.isFinite(m?.mirrored) ? m : null;
   } catch (e: any) {
     if (!opts.shouldStop?.()) console.warn(`[Giros] No se pudo comparar ${path.basename(first)} con ${path.basename(last)}: ${String(e?.message || e).slice(0, 200)}`);
     return null;
@@ -541,8 +555,8 @@ export interface PairRun {
   join(o: { first: string; second: string; out: string; durationSec: number; aspect: Aspect }): Promise<TurnJoinResult>;
   /** what the camera and the person do in a downloaded turn of so many degrees (measureTurn); null: not known */
   turned?(file: string, degrees: 90 | 180): Promise<TurnMeasure | null>;
-  /** how much the two pictures of a turn have the same ground (measureGrounds); null: not known */
-  sameGround?(first: string, last: string): Promise<number | null>;
+  /** how much two pictures of a turn have the same ground (measureGrounds); null: not known */
+  sameGround?(first: string, last: string): Promise<Grounds | null>;
   maxPictureLooks: number;
   maxVideoTries: number;
   countLook?(l: PairLook, again: boolean, gaveUp: boolean): void;
@@ -576,8 +590,8 @@ interface Scene {
   faded: string;
   /** nobody could tell on this Mac whether the camera goes round (the measure failed or took too long) */
   notMeasured: boolean;
-  /** its ending picture insists on copying the ground: its video is made once and not again */
-  copied: boolean;
+  /** its ending picture insists on copying the starting one: its video is made once and not again. What the user is told, or '' */
+  copied: string;
   /** some video of it was in Flow when the run began */
   inFlow: boolean;
 }
@@ -589,6 +603,8 @@ const MAX_TURN_REMAKES = 4;
 const MAX_COPIED_GROUNDS = 3;
 const COPIED_NOTE =
   'La imagen final calca el suelo y los muros de la inicial. Pide en la inicial un sol bajo desde un lado y, en la final, el sol y la sombra desde el lado contrario.';
+const MIRROR_NOTE =
+  'La imagen final es la inicial vista en un espejo. Describe en la inicial lo que hay detrás de la cámara y, en la final, ese mismo sitio.';
 const NO_ANSWER = 'El clip se guardó, pero Gemini no contestó a su revisión.';
 /** more than this without anything seen moving, and nobody can tell whether the camera goes round */
 const TOO_BLIND = 0.5;
@@ -622,7 +638,7 @@ function sceneOf(x: PairRun, clip: any): Scene {
     itself: false,
     faded: '',
     notMeasured: false,
-    copied: Boolean(st.copiedGround),
+    copied: st.copiedGround ? COPIED_NOTE : '',
     inFlow: false,
   };
 }
@@ -849,35 +865,46 @@ async function checkPictures(x: PairRun, scenes: Scene[]): Promise<'stop' | void
         fail(x, s, 'image', `Flow no entregó las ${s.ends.length > 1 ? 'tres' : 'dos'} imágenes de la escena.`);
         continue;
       }
-      s.copied = false;
+      s.copied = '';
       s.st.copiedGround = undefined;
-      const copied: number[] = [];
+      const copied: Array<{ i: number; reason: string }> = [];
       for (const [i, end] of s.ends.entries()) {
         if (!s.kind || !x.sameGround) break;
         const which = s.ends.length < 2 ? 'sus dos imágenes' : `la imagen inicial y la ${end.middle ? 'de perfil' : 'final'}`;
-        const same = await x.sameGround(s.files[0], s.files[i + 1]);
+        const m = await x.sameGround(s.files[0], s.files[i + 1]);
         if (x.stopNow()) return 'stop';
-        if (same === null) {
+        if (!m) {
           x.say(`⚠️ Clip ${s.n}: no se pudo comparar en la Mac el suelo de ${which}. Sigue sin esa comprobación.`);
           continue;
         }
-        x.say(`📐 Clip ${s.n}: el suelo y los muros de ${which} se parecen ${inSpanish(same)} de 1 (calcados: desde ${inSpanish(SAME_GROUND)}).`);
-        if (same < SAME_GROUND) continue;
+        // (seen from the side nothing can be a mirror of the starting picture: only the reverse angle is looked at for that)
+        const reverse = end.kind !== 'QUARTER';
+        x.say(
+          `📐 Clip ${s.n}: el suelo y los muros de ${which} se parecen ${inSpanish(m.same)} de 1 (calcados: desde ${inSpanish(SAME_GROUND)})${
+            reverse ? ` y ${inSpanish(m.mirrored)} vistos en un espejo (desde ${inSpanish(MIRRORED_GROUND)})` : ''
+          }.`
+        );
+        const mirror = m.same < SAME_GROUND && reverse && m.mirrored >= MIRRORED_GROUND;
+        if (m.same < SAME_GROUND && !mirror) continue;
         const times = (copies.get(end.name) || 0) + 1;
         copies.set(end.name, times);
         if (times <= MAX_COPIED_GROUNDS) {
-          x.say(`🔁 Clip ${s.n} (${nameOf(s)}): la imagen ${end.middle ? 'de perfil' : 'final'} calca el suelo de la inicial y solo gira al personaje. Flow hace otra (0 cr · repetición ${times} de ${MAX_COPIED_GROUNDS} como mucho)…`);
-          copied.push(i);
+          x.say(
+            `🔁 Clip ${s.n} (${nameOf(s)}): la imagen ${end.middle ? 'de perfil' : 'final'} ${
+              mirror ? 'es la inicial vista en un espejo, y no el otro lado del lugar' : 'calca el suelo de la inicial y solo gira al personaje'
+            }. Flow hace otra (0 cr · repetición ${times} de ${MAX_COPIED_GROUNDS} como mucho)…`
+          );
+          copied.push({ i, reason: mirror ? mirroredPlace(s.first) : copiedGround(end.kind, s.first) });
           continue;
         }
         // its video cannot go round, however many times it is made
-        s.copied = true;
+        s.copied = mirror ? MIRROR_NOTE : COPIED_NOTE;
         s.st.copiedGround = true;
-        s.st.note = COPIED_NOTE;
+        s.st.note = s.copied;
         x.say(`⚠️ Clip ${s.n}: ${s.st.note}`);
       }
       if (copied.length) {
-        for (const i of copied) again.push({ s, reason: copiedGround(s.ends[i].kind, s.first), all: false, ends: [i] });
+        for (const c of copied) again.push({ s, reason: c.reason, all: false, ends: [c.i] });
         continue;
       }
       const looked = looks.get(s.n) || 0;
@@ -1080,13 +1107,13 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
     // always said, with its numbers: the limits can be corrected if one day they turn a good one down
     x.say(
       `📐 Clip ${s.n}${half}: el fondo corre ${inSpanish(m.widths)} veces el ancho de la imagen (en un giro, al menos ${inSpanish(LEAST_SLIDE)}); en su peor momento conserva ${inSpanish(m.keeps)} de los bordes y hay ${inSpanish(m.mixed)} de mezcla (es un fundido con ${inSpanish(FADE_KEEPS)} o menos, o con ${inSpanish(FADE_MIXED)} o más).${
-        m.lead === undefined ? '' : ` La persona se adelanta a la cámara ${Math.max(0, m.lead)}° como mucho (gira ella sola desde ${PERSON_LEADS}°).`
+        m.lead === undefined ? '' : ` La persona se adelanta a la cámara ${Math.max(0, m.lead)}° como mucho (gira ella sola desde ${PERSON_LEADS[v.degrees]}°).`
       }${eitherWay && m.widths <= -LEAST_SLIDE ? ' Gira hacia el otro lado, que en una media vuelta vale igual.' : ''}`
     );
     const blind = (m.blind || 0) > TOO_BLIND;
     const goesRound = blind || (eitherWay ? Math.abs(m.widths) : m.widths) >= LEAST_SLIDE;
     const fade = fadeSecond(m);
-    const fault: TurnFault | '' = !goesRound ? 'still' : personTurned(m) ? 'itself' : fade >= 0 ? 'faded' : '';
+    const fault: TurnFault | '' = !goesRound ? 'still' : personTurned(m, v.degrees) ? 'itself' : fade >= 0 ? 'faded' : '';
     if (!fault) {
       // (what is seen of it is not enough on its own: it goes round only if the rest goes on the same way)
       if (blind || Math.abs(m.widths) * (1 - (m.blind || 0)) < LEAST_SLIDE) {
@@ -1153,7 +1180,7 @@ async function bringClip(x: PairRun, s: Scene): Promise<string | 'stop'> {
       s.st.videoFile = s.st.replaceVideo.file;
       s.st.replaceVideo = undefined;
       s.st.stays = undefined;
-      s.st.note = `Flow no logró otra versión en la que la cámara dé la vuelta (${Math.max(...s.turnRemakes) + 1} intentos): se queda el clip que había. ${s.copied ? COPIED_NOTE : ''}`.trim();
+      s.st.note = `Flow no logró otra versión en la que la cámara dé la vuelta (${Math.max(...s.turnRemakes) + 1} intentos): se queda el clip que había. ${s.copied}`.trim();
       // for the user to decide, whatever its review said: it may be from before the scene was a turn
       s.st.review = { ...seen, verdict: 'warn', summary: `${s.st.note}${seen?.summary ? ` Su última revisión decía: ${seen.summary}` : ''}`, cause: seen?.cause || '', at: Date.now(), videoFile: s.st.videoFile };
       s.st.updatedAt = Date.now();
@@ -1216,8 +1243,8 @@ async function finishScene(x: PairRun, s: Scene): Promise<'stop' | void> {
       s.st.reviews = [...(s.st.reviews || []), s.st.review].slice(-6);
       const tries = `Son ${Math.max(...s.turnRemakes) + 1} intentos: revísalo a mano`;
       s.st.note = s.itself
-        ? `❌ Se gira la persona, y no la cámara. ${tries} o cambia su acción: que camine por un camino recto con los dos lados distintos, o que trabaje con algo fijo delante.`
-        : `❌ La cámara no da la vuelta. ${s.copied ? COPIED_NOTE : `${tries} o lleva la escena a otro lugar (abierto, con los dos lados distintos).`}`;
+        ? `❌ Se gira la persona, y no la cámara. ${tries} o cambia su acción: que esté en su sitio, en terreno abierto y sin nada delante, haciendo algo con lo que lleva en la mano.`
+        : `❌ La cámara no da la vuelta. ${s.copied || `${tries} o lleva la escena a otro lugar (abierto, con los dos lados distintos).`}`;
       x.say(`❌ Clip ${s.n} (${nameOf(s)}): ${s.notATurn}`);
       x.save();
       return;
