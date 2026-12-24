@@ -96,6 +96,19 @@ test('several at once, investigations one by one, and the queue says why', () =>
   assert.deepEqual(waiting(q.asks), [texts[6], texts[7], second]);
 });
 
+test('nobody takes it: it says where to look', () => {
+  const q = queue();
+  const id = q.ask();
+  assert.match(q.get(id).step, /la extensión lo toma enseguida/);
+  for (let i = 0; i < 3; i++) {
+    q.st.at += MIN;
+    q.get(id);
+  }
+  assert.match(q.get(id).step, /la extensión no pregunta por él/);
+  waiting(q.asks);
+  assert.match(q.get(id).step, /la extensión lo toma enseguida/);
+});
+
 test('the answer waits in a file and a restart of the server loses nothing', () => {
   const q = queue();
   const id = q.ask('NEON', 'if (a) {\n    b();\n}\n');
@@ -467,6 +480,7 @@ function world(over: Partial<{ draw: number; think: number; write: number; answe
       notice,
       limit: '',
       limitText: limit ? 'Demasiadas solicitudes (1155)' : '',
+      limitBar: true,
       pageLen: Math.floor(w.at / 1000),
       canvas: false,
       startButton: false,
@@ -517,7 +531,7 @@ function world(over: Partial<{ draw: number; think: number; write: number; answe
       if (show(t).turns) return { ok: true, sent: true };
       w.presses++;
       if (t.chat) w.twice++;
-      if (w.limit()) return { ok: true, pressed: true };
+      if (w.limit() === 'requests') return { ok: true, pressed: true };
       const id = `chat${String(w.chats.size + 1).padStart(6, '0')}`;
       t.chat = { id, prompt: t.box, model: t.model, sentAt: w.at, research: t.research, startedAt: 0 };
       t.drawnAt = w.at + w.draw;
@@ -815,6 +829,15 @@ test('a notice about the limits: gone in three seconds it counts, under a whole 
   const id = x.ask('NEON');
   await x.until(() => x.status(id) === 'waiting', 3 * MIN);
 
+  // the bar that says Neon is used up, there since before asking: a text goes on with it, an investigation waits
+  const z = world({ limit: () => 'quota', think: 60_000 });
+  const text = z.ask('NEON');
+  await z.until(() => z.status(text) === 'done');
+  assert.deepEqual([z.mac.get(text)!.attempt, z.w.presses], [1, 1]);
+  const research = z.ask('DEEP_RESEARCH');
+  await z.until(() => z.status(research) === 'waiting', 3 * MIN);
+  assert.equal(z.w.presses, 1);
+
   const y: ReturnType<typeof world> = world({ limit: () => ([...y.w.chats.values()].some((c) => y.w.at - c.sentAt > 100_000) ? 'quota' : '') });
   const whole = y.ask('NEON');
   await y.until(() => y.status(whole) !== 'queued' && y.status(whole) !== 'running');
@@ -1057,6 +1080,8 @@ test('the page: limits and errors come from what Gemini says, never from what an
   assert.deepEqual(await look({ answer: `Demasiadas solicitudes es lo que devuelve el servidor cuando…${long}` }), ['', false]);
   assert.deepEqual(await look({ answer: `An error occurred is a message that…${long}` }), ['', false]);
   assert.deepEqual(await look({ answer: 'Aquí está la función.', bars: ['Has alcanzado tu límite de Neon por hoy'] }), ['', false]);
+  assert.equal((await geminiPage({ bars: ['Has alcanzado tu límite de Neon'] }).step({ step: 'look' })).limitBar, true);
+  assert.equal((await geminiPage({ answer: 'Has alcanzado tu límite de Neon' }).step({ step: 'look' })).limitBar, false);
 });
 
 test('the page: only the whole text is sent, once', async () => {
@@ -1066,7 +1091,7 @@ test('the page: only the whole text is sent, once', async () => {
     return [b.same, b.chip];
   };
   assert.deepEqual(await box({ box: 'if (a) {    b();}', send: true }), [true, false]);
-  assert.deepEqual(await box({ box: 'if (a) {', send: true }), [false, false], 'half of it is not an attached paste');
+  assert.deepEqual(await box({ box: 'if (', send: true }), [false, false], 'a piece of it is not an attached paste');
   assert.deepEqual(await box({ box: '', send: true }), [false, true], 'Gemini made a file of it');
   assert.deepEqual(await box({ box: '' }), [false, false]);
 

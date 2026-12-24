@@ -6874,8 +6874,10 @@
     let notice = squash(noticeEl && noticeEl.textContent).slice(0, 300);
     if (!notice && LONG_ASK_FAILED_RE.test(short)) notice = short.slice(0, 300);
     // (with an answer written, a bar about the limit is about the next question)
-    const said = [notice, shortLimit, ...(written ? [] : bars)].filter(Boolean);
-    const limit = said.some((t) => LONG_ASK_REQUESTS_RE.test(t)) ? 'requests' : said.some((t) => LONG_ASK_QUOTA_RE.test(t)) ? 'quota' : '';
+    const own = [notice, shortLimit].filter(Boolean);
+    const said = [...own, ...(written ? [] : bars)];
+    const tooMany = said.find((t) => LONG_ASK_REQUESTS_RE.test(t));
+    const limitText = tooMany || said.find((t) => LONG_ASK_QUOTA_RE.test(t)) || '';
 
     const composer = Boolean(findPromptInput());
     const signIn = Array.from(document.querySelectorAll('a, button')).some(
@@ -6907,8 +6909,9 @@
       tail: written.slice(-60),
       footer: hasResponseFooterActionBar(answerEl),
       notice,
-      limit,
-      limitText: limit ? (said.find((t) => LONG_ASK_REQUESTS_RE.test(t) || LONG_ASK_QUOTA_RE.test(t)) || '').slice(0, 200) : '',
+      limit: tooMany ? 'requests' : limitText ? 'quota' : '',
+      limitText: limitText.slice(0, 200),
+      limitBar: Boolean(limitText && !own.includes(limitText)),
       pageLen: document.body ? (document.body.textContent || '').length : 0,
       canvas: Boolean(!panel && document.querySelector('immersive-panel, code-immersive-panel, immersive-entry-chip')),
       startButton: Boolean(findStartResearchButtonScoped()),

@@ -26,6 +26,7 @@ const huellasLongWorld = {
   sleep: (ms) => sleep(ms),
   log: (what, data) => huellasDebugLog(`bg:long-ask-${what}`, data),
   load: async () => {
+    await huellasWorkTabsLoaded; // (isWorkTab is asked right after)
     const st = await chrome.storage.local.get(HUELLAS_LONG_KEY);
     return (st && Array.isArray(st[HUELLAS_LONG_KEY]) && st[HUELLAS_LONG_KEY]) || [];
   },
@@ -78,7 +79,9 @@ const huellasLongWorld = {
     if (msg.step === 'read') await ensureScriptInjected(tabId, 'long-asks-page.js');
     const ask = () =>
       Promise.race([
-        chrome.tabs.sendMessage(tabId, { target: 'GEMINI', action: 'LONG_ASK_STEP', ...msg }).catch(() => 'nobody'),
+        chrome.tabs
+          .sendMessage(tabId, { target: 'GEMINI', action: 'LONG_ASK_STEP', ...msg })
+          .catch((err) => (/receiving end does not exist|could not establish/i.test(String(err && err.message)) ? 'nobody' : null)),
         sleep(ms).then(() => null),
       ]);
     let r = await ask();
@@ -145,6 +148,9 @@ const huellasLongElsewhere = (rec, look) => {
   return Boolean(chat && rec.chatUrl && chat !== huellasLongChatId(rec.chatUrl));
 };
 
+// The bar that was already there before asking stays there (Neon used up until tomorrow, say) and says nothing new
+const huellasLongLimit = (rec, look) => (look.limitBar && look.limitText === rec.bar ? '' : look.limit);
+
 function huellasLongSave() {
   const list = Array.from(huellasLongAsks.values()).filter((r) => !r.gone);
   return Promise.resolve(huellasLongWorld.save(list)).catch(() => {});
@@ -196,7 +202,7 @@ function huellasLongNext(rec, look, now) {
   }
   s.blockedAt = 0;
   // Gemini says it on a bar that goes away in a few seconds: once seen it counts, unless it writes after all
-  if (look.limit && !look.generating) {
+  if (huellasLongLimit(rec, look) && !look.generating) {
     s.limitAt = s.limitAt || now;
     s.limit = look.limit;
     s.limitText = look.limitText;
@@ -415,6 +421,10 @@ async function huellasLongOpen(rec) {
     return huellasLongSettle(rec, { error: 'No se pudo escribir el pedido en la caja de Gemini' });
   }
 
+  look = (await W.step(rec.tabId, { step: 'look' }, 10000)) || look;
+  if (look.limit === 'requests' || (look.limit === 'quota' && research)) return huellasLongSettle(rec, { limit: look.limit, error: look.limitText });
+  rec.bar = look.limitText;
+
   for (let press = 0; press < 3 && !rec.gone; press++) {
     // a long paste goes up as a file first: the button waits for it
     for (let i = 0; i < 30 && !(box && box.ready); i++) {
@@ -429,7 +439,7 @@ async function huellasLongOpen(rec) {
       await W.sleep(1000);
       look = await W.step(rec.tabId, { step: 'look' }, 10000);
       if (look && (look.turns || look.generating)) return huellasLongSent(rec, look);
-      if (look && look.limit) return huellasLongSettle(rec, { limit: look.limit, error: look.limitText });
+      if (look && huellasLongLimit(rec, look)) return huellasLongSettle(rec, { limit: look.limit, error: look.limitText });
     }
     box = null;
   }
@@ -650,10 +660,12 @@ async function huellasLongRestore() {
     const rec = { ...old, running: false, gone: false, missed: 0, said: '', resumed: true, lookedAt: 0, seen: { reloads: (old.seen && old.seen.reloads) || 0 } };
     huellasLongAsks.set(rec.id, rec);
     if (rec.tabId) W.mark(rec, false); // before anything else looks for a free tab
-    // Chrome gives its numbers to other tabs after a restart: only the tab that is still its chat, or still its empty page
+    // Chrome gives its numbers to other tabs after a restart: only the tab that shows its chat, or the one it was opened in
+    // while that chat has no address yet (or may still change: a plan)
     const tab = rec.tabId ? await W.tab(rec.tabId) : null;
-    const chat = tab ? huellasLongChatId(tab.url) : '';
-    const mine = Boolean(tab && (rec.chatUrl ? chat && chat === huellasLongChatId(rec.chatUrl) : W.isWorkTab(rec.tabId)));
+    const url = String((tab && tab.url) || '');
+    const sameChat = huellasLongChatId(url) && huellasLongChatId(url) === huellasLongChatId(rec.chatUrl);
+    const mine = Boolean(sameChat || (/^https:\/\/gemini\.google\.com\//i.test(url) && (!rec.chatUrl || rec.phase === 'plan') && W.isWorkTab(rec.tabId)));
     if (!mine) {
       W.unmark(rec);
       rec.tabId = 0;

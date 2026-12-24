@@ -187,6 +187,7 @@ export function createLongAsks(deps: LongAskDeps) {
   // too many requests is about the whole account: nothing new goes out until then
   let pausedUntil = 0;
   let lastSweepAt = 0;
+  let lastLookAt = 0;
   let lastCleanAt = 0;
   // nobody could tell it anything before this: the server was down, or the whole Mac was asleep
   let listeningSince = now();
@@ -333,6 +334,9 @@ export function createLongAsks(deps: LongAskDeps) {
   /** Why a question that waits is waiting, for people. */
   const why = (a: LongAsk): string => {
     if (a.status !== 'queued') return a.step;
+    if (now() - Math.max(lastLookAt, listeningSince, a.createdAt) > MIN) {
+      return 'En cola: la extensión no pregunta por él (¿está abierto Chrome con Huellas Master, y la extensión es la 2.9.113 o posterior?)';
+    }
     if (now() < pausedUntil) {
       return `En cola: Gemini pidió menos solicitudes; sigue en ${Math.max(1, Math.ceil((pausedUntil - now()) / MIN))} min`;
     }
@@ -577,6 +581,7 @@ export function createLongAsks(deps: LongAskDeps) {
 
   /** For the extension's look every second: what it may take and what is still wanted. Nothing when there is nothing. */
   const forExtension = () => {
+    lastLookAt = now();
     const pending = toDeliver().map((a) => ({ id: a.id, kind: isResearch(a) ? 'research' : 'text' }));
     const alive = [...asks.values()].filter((a) => a.status === 'running').map((a) => ({ id: a.id, attempt: a.attempt }));
     return { pending, running: alive };
