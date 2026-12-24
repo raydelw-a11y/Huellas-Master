@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import vm from 'node:vm';
 import express from 'express';
 import {
@@ -415,7 +416,7 @@ interface Tab {
 }
 
 /** Chrome, Gemini and the Mac of the tests, on one make-believe clock. */
-function world(over: Partial<{ think: number; write: number; answer: string; notice: (chat: Chat) => string; limit: () => string }> = {}) {
+function world(over: Partial<{ draw: number; think: number; write: number; answer: string; notice: (chat: Chat) => string; limit: () => string }> = {}) {
   const w = {
     at: Date.parse('2026-12-24T18:00:00Z'),
     dir: newDir(),
@@ -431,6 +432,7 @@ function world(over: Partial<{ think: number; write: number; answer: string; not
     /** questions written in a chat that already had one */
     twice: 0,
     mostOpen: 0,
+    draw: over.draw ?? 1500,
     think: over.think ?? 40_000,
     write: over.write ?? 60_000,
     answer: over.answer ?? 'Aquí está el código completo que pediste.',
@@ -518,7 +520,7 @@ function world(over: Partial<{ think: number; write: number; answer: string; not
       if (w.limit()) return { ok: true, pressed: true };
       const id = `chat${String(w.chats.size + 1).padStart(6, '0')}`;
       t.chat = { id, prompt: t.box, model: t.model, sentAt: w.at, research: t.research, startedAt: 0 };
-      t.drawnAt = w.at + 1500;
+      t.drawnAt = w.at + w.draw;
       t.box = '';
       t.url = `https://gemini.google.com/app/${id}`;
       w.chats.set(id, t.chat);
@@ -683,7 +685,7 @@ test('six at once, each in its tab; typed one after another; the seventh waits f
 });
 
 test('the extension is reloaded, the server too, and nothing is asked twice', async () => {
-  const x = world({ write: 6 * MIN });
+  const x = world({ write: 6 * MIN, draw: 10_000 });
   const id = x.ask('NEON');
   // while it opens, before anything is sent
   await x.until(() => x.w.tabs.size === 1);
@@ -714,12 +716,13 @@ test('the extension is reloaded, the server too, and nothing is asked twice', as
 });
 
 test('the Mac sleeps in the middle: that time does not count, and nothing is asked twice', async () => {
-  for (const hours of [0.5, 9]) {
-    const x = world({ write: 6 * MIN });
+  // (whole when it wakes up; and still being written, forty minutes after it was asked)
+  for (const [write, asleep] of [[6, 30], [6, 9 * 60], [40, 20]]) {
+    const x = world({ write: write * MIN });
     const id = x.ask('NEON');
     await x.until(() => /escribe/.test(x.mac.get(id)!.step));
-    x.w.at += hours * 60 * MIN;
-    await x.until(() => x.status(id) === 'done', 3 * MIN);
+    x.w.at += asleep * MIN;
+    await x.until(() => x.status(id) === 'done', Math.max(3, write - asleep) * MIN);
     const got = x.mac.get(id)!;
     assert.deepEqual([got.answeredBy, got.attempt, got.losses, x.w.presses], ['Neon', 1, 0, 1]);
   }
@@ -982,4 +985,157 @@ test('titles, lists, tables and links', () => {
   const cited = '<div><model-thoughts><p>pienso</p></model-thoughts><p>Se hundió<source-footnote><sup data-turn-source-index="4"></sup></source-footnote>.</p></div>';
   assert.equal(markdown(cited), 'Se hundió.');
   assert.equal(markdown(cited, { cites: true }), 'Se hundió[4].');
+});
+
+// ------------------------------------------------------------------ the page of Gemini
+
+/** The steps of gemini-content.js by themselves, over a page made of a few pieces. */
+function geminiPage(over: { answer?: string; bars?: string[]; notice?: string; box?: string; send?: boolean; asked?: number } = {}) {
+  const source = extensionFile('gemini-content.js');
+  const from = source.indexOf('  // Long questions (long-asks.js in the background');
+  const to = source.indexOf('  // Listen for commands from background.js');
+  assert.ok(from > 0 && to > from);
+  const node = (text: string, more: any = {}): any => ({
+    textContent: text,
+    getBoundingClientRect: () => ({ width: 100, height: 100 }),
+    closest: () => null,
+    contains: () => false,
+    getAttribute: () => null,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    childElementCount: 0,
+    ...more,
+  });
+  const st = { pressed: 0, asked: over.asked ?? 1, box: over.box ?? '' };
+  const answer = node(over.answer || '', {
+    querySelector: (sel: string) => (sel === 'response-failure-notice' && over.notice ? node(over.notice) : null),
+    querySelectorAll: () => (over.answer ? [node(over.answer)] : []),
+  });
+  const document = {
+    hidden: true,
+    body: node('página'),
+    querySelector: () => null,
+    querySelectorAll: (sel: string) =>
+      sel === 'user-query' ? Array.from({ length: st.asked }, () => node('pregunta')) : sel.startsWith('mat-snack-bar') ? (over.bars || []).map((b) => node(b)) : [],
+  };
+  const button = { dispatchEvent: () => true, click: () => st.pressed++ };
+  const stubs: Record<string, any> = {
+    document,
+    window: { location: { href: 'https://gemini.google.com/app/abc123' } },
+    Node: { DOCUMENT_POSITION_FOLLOWING: 4 },
+    MouseEvent: class {},
+    dismissGeminiBreakReminder: () => false,
+    getModelResponseElements: () => (st.asked ? [answer] : []),
+    hasResponseFooterActionBar: () => true,
+    isGeminiStillGenerating: () => false,
+    isDeepResearchActivelyBrowsing: () => false,
+    findStartResearchButtonScoped: () => null,
+    findPromptInput: () => node(st.box),
+    findSendButton: () => (over.send ? button : null),
+    markPromptSentNow: () => {},
+  };
+  const step = new Function(...Object.keys(stubs), `${source.slice(from, to)}\nreturn longAskStep;`)(...Object.values(stubs));
+  return { st, step: (msg: any): Promise<any> => step(msg) };
+}
+
+test('the page: limits and errors come from what Gemini says, never from what an answer is about', async () => {
+  const look = async (over: any) => {
+    const l = await geminiPage(over).step({ step: 'look' });
+    return [l.limit, Boolean(l.notice)];
+  };
+  const long = ' Lo explico con calma y con un ejemplo.'.repeat(12);
+  // Gemini's own
+  assert.deepEqual(await look({ answer: 'Demasiadas solicitudes. Inténtalo más tarde. (1155)' }), ['requests', false]);
+  assert.deepEqual(await look({ bars: ['Too many requests (1155)'] }), ['requests', false]);
+  assert.deepEqual(await look({ notice: 'Demasiadas solicitudes (1155)' }), ['requests', true]);
+  assert.deepEqual(await look({ bars: ['Has alcanzado tu límite de Neon por hoy'] }), ['quota', false]);
+  assert.deepEqual(await look({ answer: "You've reached your Deep Research limit until tomorrow" }), ['quota', false]);
+  assert.deepEqual(await look({ answer: 'Something went wrong (1076)' }), ['', true]);
+  assert.deepEqual(await look({ answer: 'Gemini dijo Se ha producido un error. Vuelve a intentarlo.' }), ['', true]);
+  // …and what only talks about it
+  assert.deepEqual(await look({ answer: 'Añade un rate limit y contesta 429 con «too many requests».' }), ['', false]);
+  assert.deepEqual(await look({ answer: `Demasiadas solicitudes es lo que devuelve el servidor cuando…${long}` }), ['', false]);
+  assert.deepEqual(await look({ answer: `An error occurred is a message that…${long}` }), ['', false]);
+  assert.deepEqual(await look({ answer: 'Aquí está la función.', bars: ['Has alcanzado tu límite de Neon por hoy'] }), ['', false]);
+});
+
+test('the page: only the whole text is sent, once', async () => {
+  const prompt = 'if (a) {\n    b();\n}';
+  const box = async (over: any) => {
+    const b = await geminiPage({ asked: 0, ...over }).step({ step: 'box', prompt });
+    return [b.same, b.chip];
+  };
+  assert.deepEqual(await box({ box: 'if (a) {    b();}', send: true }), [true, false]);
+  assert.deepEqual(await box({ box: 'if (a) {', send: true }), [false, false], 'half of it is not an attached paste');
+  assert.deepEqual(await box({ box: '', send: true }), [false, true], 'Gemini made a file of it');
+  assert.deepEqual(await box({ box: '' }), [false, false]);
+
+  const page = geminiPage({ asked: 0, box: prompt, send: true });
+  assert.deepEqual(await page.step({ step: 'send' }), { pressed: true });
+  page.st.asked = 1;
+  assert.deepEqual(await page.step({ step: 'send' }), { sent: true });
+  assert.equal(page.st.pressed, 1);
+});
+
+// ------------------------------------------------------------------ the console
+
+test('the console: asks, waits through a restart of the server and prints the answer', async () => {
+  const q = queue();
+  const anyone = () => true;
+  let port = 0;
+  let server: any = null;
+  const start = async () => {
+    const app = express();
+    app.use(express.json());
+    registerLongAskRoutes(app, q.asks, { local: anyone, extension: anyone });
+    server = app.listen(port, '127.0.0.1');
+    await new Promise((r) => server.once('listening', r));
+    port = (server.address() as AddressInfo).port;
+  };
+  const stop = () => new Promise((r) => (server.closeAllConnections(), server.close(r)));
+  const run = (...args: string[]) => {
+    const child = spawn(process.execPath, ['scripts/gemini-largo.mjs', ...args], { env: { ...process.env, HUELLAS_API: `http://127.0.0.1:${port}` } });
+    const said = { out: '', err: '' };
+    child.stdout.on('data', (d) => (said.out += d));
+    child.stderr.on('data', (d) => (said.err += d));
+    return { said, end: new Promise<{ code: number | null; out: string; err: string }>((r) => child.on('close', (code) => r({ code, ...said }))) };
+  };
+  const until = async (what: () => boolean) => {
+    for (let i = 0; i < 200 && !what(); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.ok(what());
+  };
+  await start();
+  try {
+    const folder = newDir();
+    fs.writeFileSync(path.join(folder, 'uno.ts'), 'if (a) {\n    b();\n}\n');
+    fs.writeFileSync(path.join(folder, 'dos.ts'), 'const c = 1;\n');
+    const waiter = run('neon', 'Revisa esto', `@${folder}/uno.ts`, `@${folder}/dos.ts`, '--from', 'Subtítulos', '--title', 'Dos archivos');
+    await until(() => q.asks.list().length === 1);
+    const { id, promptFile, title, from } = q.asks.list()[0];
+    assert.deepEqual([title, from], ['Dos archivos', 'Subtítulos']);
+    assert.equal(fs.readFileSync(promptFile, 'utf8'), 'Revisa esto\n\n===== uno.ts =====\nif (a) {\n    b();\n}\n\n===== dos.ts =====\nconst c = 1;');
+    q.take(id);
+    await stop();
+    await until(() => /sigo esperando/.test(waiter.said.err));
+    q.restart();
+    await start();
+    const answer = `${'línea con acentos: ñ\n'.repeat(20_000)}fin`;
+    q.asks.result({ id, attempt: 1, ok: true, text: answer });
+    const got = await waiter.end;
+    assert.equal(got.code, 0);
+    assert.ok(got.out.startsWith(`Contestado por Neon (${answer.length} caracteres): `), got.out.slice(0, 200));
+    assert.ok(got.out.endsWith('ñ\nfin\n'), 'whole, however long');
+
+    const secret = await run('helium', `la contraseña: ${'aB3dE5gH7'}`).end;
+    assert.equal(secret.code, 4);
+    assert.ok(!`${secret.out}${secret.err}`.includes('aB3dE5gH7'));
+    const later = await run('investigar', 'El Titanic', '--no-wait').end;
+    const other = later.out.split('\n')[0];
+    assert.equal(q.get(other).model, 'DEEP_RESEARCH');
+    assert.match((await run('lista').end).out, /en cola {2}investigación {2}El Titanic/);
+    assert.match((await run('cancelar', other).end).out, /Cancelado/);
+    assert.equal((await run('ver', other).end).code, 3);
+  } finally {
+    await stop();
+  }
 });

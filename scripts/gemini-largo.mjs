@@ -99,7 +99,7 @@ function ensenar(ask, texto) {
 async function esperar(id) {
   let dicho = '';
   let callado = false;
-  for (;;) {
+  for (let vuelta = 0; ; vuelta++) {
     const r = await llamar(`long-ask/${id}`);
     if (!r) {
       if (!callado) console.error('El servidor no contesta (¿se está reiniciando?). El pedido no se pierde: sigo esperando.');
@@ -115,7 +115,7 @@ async function esperar(id) {
     const linea = String(ask.step).replace(/\d[\d.]*/g, '#');
     if (linea !== dicho) console.error(`${ESTADOS[ask.status]}: ${ask.step}`);
     dicho = linea;
-    await dormir(5000);
+    await dormir(vuelta < 10 ? 1500 : 5000);
   }
 }
 
