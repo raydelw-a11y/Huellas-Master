@@ -68,11 +68,18 @@ export function flowChromeLog(line: string) {
   console.log(`[FlowChrome] ${new Date().toLocaleTimeString('en-GB', { hour12: false, timeZone: 'America/New_York' })} ${line}`);
 }
 
-/** What a command prints, or '' when it fails or takes too long. In UTF-8: without it `ps` does not write «ñ» as it is. */
-function outputOf(bin: string, args: string[], timeoutMs = 8000): Promise<string> {
-  return new Promise((resolve) => {
+/**
+ * What a command prints, or '' when it fails or takes too long. In UTF-8: without it `ps` does not write «ñ» as it is.
+ * With `orThrow`, one cut short is an error instead of «nothing there» (an exit code is not: `lsof` ends with 1 when it
+ * finds nothing).
+ */
+function outputOf(bin: string, args: string[], opts: { orThrow?: boolean; timeoutMs?: number } = {}): Promise<string> {
+  return new Promise((resolve, reject) => {
     const env = { ...process.env, LC_ALL: 'en_US.UTF-8' };
-    execFile(bin, args, { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024, env }, (_err, out) => resolve(String(out || '')));
+    execFile(bin, args, { timeout: opts.timeoutMs || 8000, maxBuffer: 4 * 1024 * 1024, env }, (err, out) => {
+      if (opts.orThrow && err && typeof (err as any).code !== 'number') reject(err);
+      else resolve(String(out || ''));
+    });
   });
 }
 
@@ -115,6 +122,7 @@ async function frontAppPid(): Promise<number> {
   return Number(info.match(/"pid"\s*=\s*(\d+)/)?.[1]) || 0;
 }
 
+/** Throws when it could not be seen whether somebody uses it: whoever asks takes that as being used. */
 export async function lookAtFlowChrome(): Promise<FlowChromeSignals> {
   const nobody: FlowChromeSignals = { pid: 0, tabs: [], frontPid: 0, untouchedMs: 0, clients: [], downloads: 0 };
   const pid = await dedicatedFlowChromePid();
@@ -122,9 +130,9 @@ export async function lookAtFlowChrome(): Promise<FlowChromeSignals> {
   const [list, frontPid, input, connected, files] = await Promise.all([
     fetch(`http://127.0.0.1:${FLOW_DEDICATED_CDP_PORT}/json/list`, { signal: AbortSignal.timeout(5000) }).then((r) => r.json() as Promise<any[]>),
     frontAppPid(),
-    outputOf('/usr/sbin/ioreg', ['-r', '-d', '1', '-k', 'HIDIdleTime', '-c', 'IOHIDSystem']),
-    outputOf('/usr/sbin/lsof', ['-nP', `-iTCP:${FLOW_DEDICATED_CDP_PORT}`, '-sTCP:ESTABLISHED', '-Fp']),
-    outputOf('/usr/sbin/lsof', ['-nP', '-a', '-p', String(pid), '-Fn']),
+    outputOf('/usr/sbin/ioreg', ['-r', '-d', '1', '-k', 'HIDIdleTime', '-c', 'IOHIDSystem'], { orThrow: true }),
+    outputOf('/usr/sbin/lsof', ['-nP', `-iTCP:${FLOW_DEDICATED_CDP_PORT}`, '-sTCP:ESTABLISHED', '-Fp'], { orThrow: true }),
+    outputOf('/usr/sbin/lsof', ['-nP', '-a', '-p', String(pid), '-Fn'], { orThrow: true }),
   ]);
   return {
     pid,
@@ -164,8 +172,9 @@ export async function closeDedicatedFlowChrome(stillQuiet: () => boolean): Promi
       if (!stillQuiet()) return { closed: false, why: 'se acaba de usar' };
       // the connection usually goes before the answer comes
       await conn.send('Browser.close', {}, undefined, 10_000).catch(() => {});
-      for (let i = 0; i < 80 && isAlive(pid); i++) await new Promise((r) => setTimeout(r, 500));
-      if (isAlive(pid)) return { closed: false, why: 'no se cerró en 40 s' };
+      // about a second; minutes on a very busy Mac, and an order that came meanwhile must not meet one on its way out
+      for (let i = 0; i < 360 && isAlive(pid); i++) await new Promise((r) => setTimeout(r, 500));
+      if (isAlive(pid)) return { closed: false, why: 'no se cerró en 3 min' };
       sharedFlowCdp = null;
       return { closed: true };
     } finally {
@@ -227,12 +236,23 @@ async function startDedicatedFlowChrome(openUrl: string): Promise<FlowChromeLaun
   if (existing?.webSocketDebuggerUrl) {
     return { ok: true, alreadyRunning: true, httpBase, profileDir };
   }
+  const t0 = Date.now();
+  // Open but too busy to answer: it is waited for. Another one would only leave a second Flow tab in it.
+  while (await dedicatedFlowChromePid()) {
+    const ver = await fetchJsonVersion(httpBase, 5000);
+    if (ver?.webSocketDebuggerUrl) return { ok: true, alreadyRunning: true, httpBase, profileDir };
+    if (Date.now() - t0 > FLOW_CHROME_START_MS) {
+      const error = `El Chrome de Flow está abierto, pero no contesta desde hace ${Math.round(FLOW_CHROME_START_MS / 1000)} s.`;
+      flowChromeLog(`⚠️ ${error}`);
+      return { ok: false, httpBase, profileDir, error };
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
   const bin = findChromeExecutable();
   if (!bin) {
     return { ok: false, httpBase, profileDir, error: 'No se encontró Google Chrome instalado en la Mac.' };
   }
   fs.mkdirSync(profileDir, { recursive: true });
-  const t0 = Date.now();
   let gone = '';
   for (let tries = 0; tries < 2; tries++) {
     gone = '';
@@ -1068,6 +1088,8 @@ export class FlowCdpDriver {
     if (gate0.blocked) return { ok: false, blocked: true, blockedReason: gate0.reason };
 
     await this.ensureChatOpen();
+    // it may have waited for the box: «Parar» pressed meanwhile means nothing is sent
+    if (shouldStop()) return { ok: false, error: 'Parado.' };
 
     // Capture baseline summary count so we detect the NEW Flow Agent response reliably
     const beforeSummaries = await this.evalJson<number>(

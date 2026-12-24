@@ -16,7 +16,7 @@ export function isFlowOrEmptyTab(url: string): boolean {
   return /^https:\/\/flow\.google\.com(\/|$)/i.test(u) || /^https:\/\/labs\.google\/fx\/([a-z-]+\/)?tools\/flow(\/|\?|#|$)/i.test(u);
 }
 
-/** Why it stays open, in Spanish for the log and the page; '' when nobody is using it. */
+/** Why it stays open, in Spanish for the log; '' when nobody is using it. */
 export function whyFlowChromeStays(s: FlowChromeSignals, ownPid: number): string {
   if (s.tabs.some((u) => !isFlowOrEmptyTab(u))) return 'tiene abierta una pestaña que no es de Flow';
   // In front counts only while somebody is at the Mac: a production asked for from the iPhone may leave the window there
@@ -54,6 +54,8 @@ export interface FlowChromeKeeper {
 export function createFlowChromeKeeper(deps: FlowChromeKeeperDeps): FlowChromeKeeper {
   const now = deps.now || Date.now;
   let quietSince = 0;
+  let lastTabs = '';
+  let stays = { why: '', since: 0, said: false };
   let lastLookAt = 0;
   let looking = false;
   let timer: ReturnType<typeof setInterval> | null = null;
@@ -71,11 +73,20 @@ export function createFlowChromeKeeper(deps: FlowChromeKeeperDeps): FlowChromeKe
         return;
       }
       const seen = await deps.look();
-      if (!seen.pid || whyFlowChromeStays(seen, deps.ownPid ?? process.pid)) {
+      const why = seen.pid ? whyFlowChromeStays(seen, deps.ownPid ?? process.pid) : '';
+      if (why !== stays.why) stays = { why, since: at, said: false };
+      if (why && !stays.said && at - stays.since >= FLOW_CHROME_QUIET_MS) {
+        stays.said = true; // once: a tab somebody forgot there would keep it open for days without a word
+        deps.log(`El Chrome de Flow no se cierra: ${why}.`);
+      }
+      if (!seen.pid || why) {
         quietSince = 0;
         return;
       }
-      if (!quietSince) quietSince = at;
+      // somebody goes from one page to another in it, by hand or with orders too short to be seen connected
+      const tabs = [...seen.tabs].sort().join('\n');
+      if (!quietSince || tabs !== lastTabs) quietSince = at;
+      lastTabs = tabs;
       const from = Math.max(quietSince, deps.lastUsedAt());
       if (at - from < FLOW_CHROME_QUIET_MS) return;
       quietSince = 0;
@@ -96,7 +107,7 @@ export function createFlowChromeKeeper(deps: FlowChromeKeeperDeps): FlowChromeKe
     look,
     start: () => {
       if (timer) return;
-      timer = setInterval(() => void look(), FLOW_CHROME_LOOK_MS);
+      timer = setInterval(look, FLOW_CHROME_LOOK_MS);
       timer.unref?.();
     },
     stop: () => {

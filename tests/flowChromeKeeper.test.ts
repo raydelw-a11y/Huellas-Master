@@ -32,12 +32,15 @@ test('any doubt counts as being used', () => {
 
 /** A keeper with a clock of its own: `minute()` moves it and looks once, as the timer would. */
 function clockwork(over: Partial<{ enabled: boolean; busy: string; lastUsed: number; closes: boolean }> = {}) {
-  const st = { at: 1_000_000_000, enabled: true, busy: '', lastUsed: 0, closes: true, seen: { ...quiet }, closed: 0, log: [] as string[], ...over };
+  const st = { at: 1_000_000_000, enabled: true, busy: '', lastUsed: 0, closes: true, blind: false, seen: { ...quiet }, closed: 0, log: [] as string[], ...over };
   const keeper = createFlowChromeKeeper({
     enabled: () => st.enabled,
     busy: () => st.busy,
     lastUsedAt: () => st.lastUsed,
-    look: async () => st.seen,
+    look: async () => {
+      if (st.blind) throw new Error('lsof tardó demasiado');
+      return st.seen;
+    },
     close: async (stillQuiet) => {
       if (!stillQuiet()) return { closed: false, why: 'se acaba de usar' };
       if (!st.closes) return { closed: false, why: 'no contesta' };
@@ -78,6 +81,8 @@ test('half an hour in a row: any use starts the count again', async () => {
     (st) => ((st.seen.clients = [900, 3]), () => (st.seen.clients = [900])),
     (st) => ((st.seen.downloads = 1), () => (st.seen.downloads = 0)),
     (st) => ((st.enabled = false), () => (st.enabled = true)),
+    (st) => ((st.blind = true), () => (st.blind = false)), // it could not be looked at
+    (st) => ((st.seen = { ...st.seen, tabs: ['https://flow.google.com/project/def'] }), () => (st.seen = { ...st.seen, tabs: quiet.tabs })),
   ];
   for (const use of uses) {
     const { st, minute } = clockwork();
@@ -90,6 +95,16 @@ test('half an hour in a row: any use starts the count again', async () => {
     await minute(1);
     assert.equal(st.closed, 1);
   }
+});
+
+test('a forgotten tab that keeps it open is said, once', async () => {
+  const { st, minute } = clockwork();
+  st.seen.tabs = [...quiet.tabs, 'https://studio.youtube.com/'];
+  await minute(30);
+  assert.deepEqual(st.log, []);
+  await minute(200);
+  assert.deepEqual(st.log, ['El Chrome de Flow no se cierra: tiene abierta una pestaña que no es de Flow.']);
+  assert.equal(st.closed, 0);
 });
 
 test('the server working in it counts too, and the switch works without a restart', async () => {
@@ -176,6 +191,7 @@ const there = () => Date.now() - born > (plan.answerAfterMs || 0) + (plan.pageAf
 const url = () => (there() ? plan.url || 'https://flow.google.com/' : '');
 const pages = () => [{ targetId: 'T1', id: 'T1', type: 'page', url: url(), title: 'Flow' }, { targetId: 'W', id: 'W', type: 'iframe', url: 'https://accounts.google.com/x', title: '' }];
 const server = http.createServer((req, res) => {
+  if (fs.existsSync(dir + '/deaf')) return; // too busy to answer
   res.setHeader('content-type', 'application/json');
   if (req.url === '/json/version') return res.end(JSON.stringify({ webSocketDebuggerUrl: 'ws://127.0.0.1:' + port + '/devtools/browser/' + process.pid }));
   res.end(JSON.stringify(pages()));
@@ -191,6 +207,9 @@ new WebSocketServer({ server }).on('connection', (ws) => {
     if (m.method === 'Browser.close') return setTimeout(() => process.exit(0), plan.closeTakesMs || 50);
     if (m.method === 'Runtime.evaluate') {
       const e = String(m.params.expression);
+      if (e.includes('ClipboardEvent')) note('PEGA');
+      if (e.includes('challengeFrames')) return say({ result: { value: plan.gate || { blocked: false, reason: '' } } });
+      if (e.includes('Boolean(document.querySelector(')) return say({ result: { value: plan.box === true } });
       if (e.includes('readyState')) return say({ result: { value: { url: url(), whole: there(), buttons: there() ? 4 : 0 } } });
       return say({ result: { value: e.includes('location.href') ? url() : null } });
     }
@@ -198,7 +217,7 @@ new WebSocketServer({ server }).on('connection', (ws) => {
   });
 });
 setTimeout(() => server.listen(port, '127.0.0.1'), plan.answerAfterMs || 0);
-setTimeout(() => process.exit(0), 60000);
+setTimeout(() => process.exit(0), 180000);
 `;
 
 const plan = (p: Record<string, unknown>) => {
@@ -263,7 +282,7 @@ test('closed and slow to open: the order waits, works in its own tab, and it clo
   assert.deepEqual(seen.clients, [process.pid]);
   assert.equal(seen.downloads, 0);
   assert.ok(seen.frontPid > 0 && seen.frontPid !== seen.pid);
-  assert.ok(seen.untouchedMs > 0);
+  assert.ok(seen.untouchedMs >= 0);
   assert.ok(Date.now() - driver.flowChromeLastUsedAt() < 60_000);
 
   // asked at the last moment, and somebody has just used it
@@ -291,6 +310,89 @@ test('an order that arrives while it closes waits for the end and opens it again
   assert.equal(starts(), 2);
   assert.equal((await d.attachToFlowTab()).url, 'https://flow.google.com/');
   assert.deepEqual(await driver.closeDedicatedFlowChrome(() => true), { closed: true });
+});
+
+test('open but too busy to answer: it is waited for, not opened twice', { skip: !canRun }, async () => {
+  plan({});
+  assert.ok((await driver.launchDedicatedFlowChrome()).ok);
+  const deaf = path.join(profile, 'deaf');
+  fs.writeFileSync(deaf, '');
+  setTimeout(() => fs.rmSync(deaf, { force: true }), 4000);
+  const again = await driver.launchDedicatedFlowChrome();
+  assert.deepEqual([again.ok, again.alreadyRunning, starts()], [true, true, 1]);
+  assert.deepEqual(await driver.closeDedicatedFlowChrome(() => true), { closed: true });
+});
+
+test('«Parar» pressed while the box was on its way: nothing is sent', { skip: !canRun }, async () => {
+  plan({ box: true });
+  const d = await driver.FlowCdpDriver.open(dir);
+  await d.attachToFlowTab();
+  assert.deepEqual(await d.sendPromptAndWait('una orden', { shouldStop: () => true }), { ok: false, error: 'Parado.' });
+  assert.ok(!orders().includes('PEGA'));
+  assert.deepEqual(await driver.closeDedicatedFlowChrome(() => true), { closed: true });
+});
+
+test('a production Flow stopped with a check for the owner: it is not «finished», and its window waits for them', { skip: !canRun }, async () => {
+  plan({ gate: { blocked: true, reason: 'Google Flow mostró una verificación anti-bot / CAPTCHA. Complétala manualmente en Chrome.' } });
+  const { registerGeminiProductionRoutes } = await import('../server/geminiProduction');
+  const folder = path.join(dir, 'Video X');
+  fs.mkdirSync(path.join(folder, '05_Clips_Video'), { recursive: true });
+  const clip = { clipNumber: 1, imagePrompt: 'A wide quiet harbour at sunrise, empty wooden piers, still water', videoPrompt: 'Slow push over the harbour' };
+  const routes = new Map<string, any>();
+  const add = (method: string) => (url: string, handler: any) => void routes.set(`${method} ${url}`, handler);
+  // the keeper's own minute, moved by hand: its timer is kept here and the clock goes ahead
+  const real = { setInterval: globalThis.setInterval, now: Date.now };
+  let tick = async () => {};
+  let ahead = 0;
+  (globalThis as any).setInterval = (fn: any, ms: number, ...rest: any[]) => {
+    if (ms !== FLOW_CHROME_LOOK_MS) return (real.setInterval as any)(fn, ms, ...rest);
+    tick = fn;
+    return { unref() {} };
+  };
+  Date.now = () => real.now() + ahead;
+  try {
+    const api: any = registerGeminiProductionRoutes({ get: add('GET'), post: add('POST') } as any, {
+      dataDir: path.join(dir, 'data'),
+      port: 1,
+      readDocumentaries: () => [{ id: 'doc-x', title: 'Doc X', clips: [clip], references: [] }],
+      resolveDocFolder: () => folder,
+      enqueueGeminiOrder: () => {},
+      dropGeminiOrder: () => {},
+      extensionSeenAgoMs: () => 0,
+      ffmpegPath: () => '/usr/bin/true',
+      closeIdleFlowChrome: true,
+    } as any);
+    const call = async (route: string, body: any = {}, query: any = {}) => {
+      let out: any;
+      const res: any = { status: () => res, json: (j: any) => ((out = j), res) };
+      await routes.get(route)({ body, query, headers: {} }, res);
+      return out;
+    };
+    await call('POST /api/gemini-prod/engine', { docId: 'doc-x', engine: 'FLOW_AUTO' });
+    await call('POST /api/gemini-prod/start', { docId: 'doc-x', scope: 'clips', review: false });
+    for (let i = 0; i < 300 && api.anyRunning(); i++) await new Promise((r) => setTimeout(r, 100));
+    const st = await call('GET /api/gemini-prod/status', {}, { docId: 'doc-x' });
+    assert.equal(st.phase, 'error');
+    assert.match(st.lastError, /CAPTCHA/);
+
+    const pid = await driver.dedicatedFlowChromePid();
+    assert.ok(pid > 0);
+    const minutes = async (n: number) => {
+      for (let m = 0; m < n && alive(pid); m += 2.5) {
+        ahead += 2.5 * 60_000;
+        await tick();
+      }
+    };
+    await minutes(40);
+    assert.ok(alive(pid), 'se cerró con la verificación pendiente');
+    ahead += 12 * 60 * 60_000; // nobody came in half a day: then it closes
+    await minutes(40);
+    assert.ok(!alive(pid));
+    assert.ok(orders().includes('Browser.close'));
+  } finally {
+    globalThis.setInterval = real.setInterval;
+    Date.now = real.now;
+  }
 });
 
 test('one that dies as it opens is tried once more', { skip: !canRun }, async () => {

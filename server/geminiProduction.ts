@@ -2770,7 +2770,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         if (job.stopRequested) {
           job.phase = 'stopped';
           say(job, '⏹️ Parado. Pulsa «Retomar» para seguir donde se quedó.');
-        } else if (job.phase !== 'limit') {
+        } else if (job.phase !== 'limit' && job.phase !== 'error') {
+          // «error»: Flow stopped it (a check to pass, downloads that failed) and has said why. It is not finished.
           job.phase = 'done';
           let filesNow: string[] = [];
           let dirNow = '';
