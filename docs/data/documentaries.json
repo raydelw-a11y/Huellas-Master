@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-24T21:18:28.003Z",
+    "updatedAt": "2026-12-24T21:20:14.805Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -233,8 +233,8 @@
         "videoPrompt": "Clip 48: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up, low angle, one slow continuous push-in, the camera travels straight toward the iron bolt of the nearest shackle, from the whole pair of shackles until the bolt fills the entire frame, while nothing moves except one drop of water that swells and trembles on the edge of the iron. Rigid iron and stone, steady low side light from the left, with zero people present and zero human figures, the object stays solid and still while only the camera moves closer, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, no dissolve, with subtle ambient foley of slow dripping water, a faint creak of iron, hollow cell air. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_48_generate_a_video_in_16_9",
         "narrationSegment": "río. [pausa: 1.5s] Cada historia deja una huella. Aquí seguimos sus rastros.",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
@@ -242,7 +242,10 @@
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "endImagePrompt": "Image 48_END: Create an image in 16-9 horizontal aspect ratio the SAME iron shackles in the SAME light at the same instant, now seen from extremely close, the camera only a few centimetres away: the thick iron bolt and the closed joint of the nearest cuff fill the whole frame from edge to edge, every flake of orange rust, every hammer mark and every scratch visible, one drop of water hanging from the lower edge of the iron and catching the light, the rest of the shackles out of the frame, extreme macro lens, razor-thin depth of field, with no people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Final_48_create_an_image_in_16_9"
+        "endImagePrompt": "Image 48_END: Create an image in 16-9 horizontal aspect ratio the SAME iron shackles in the SAME light at the same instant, now seen from extremely close, the camera only a few centimetres away: the thick iron bolt and the closed joint of the nearest cuff fill the whole frame from edge to edge, every flake of orange rust, every hammer mark and every scratch visible, one drop of water hanging from the lower edge of the iron and catching the light, the rest of the shackles out of the frame, extreme macro lens, razor-thin depth of field, with no people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Final_48_create_an_image_in_16_9",
+        "videoSavedFileName": "48_Clip_Flow_1080p_one_single_pair_heavy_4K.mp4",
+        "videoSavedAt": 1798147214805,
+        "videoDiscardOverriddenAt": 1798147214805
       }
     ],
     "capcutRawSrt": "",
@@ -492,7 +495,7 @@
       }
     },
     "thumbnailPsychVariant": "F",
-    "rev": 1798142674380
+    "rev": 1798142674381
   },
   {
     "id": "doc-1797699974934-35rs",
