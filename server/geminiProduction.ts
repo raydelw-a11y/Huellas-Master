@@ -2143,6 +2143,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               st.video = 'done';
               st.videoFile = saved.fileName;
               st.replaceVideo = undefined;
+              st.review = undefined; // a verdict on the video the scene had before it was a portal says nothing of this one
               st.note = keptNote;
               st.updatedAt = Date.now();
               try {
@@ -2150,7 +2151,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               } catch (e) {
                 console.warn('[GeminiProd] No se pudo enlazar el clip del portal', n, e);
               }
-              say(job, `✅ Clip ${n} (portal): montado en 05_Clips_Video (${saved.fileName}).`);
+              const how = made.info?.opening === 'óvalo central' ? ' No se vio un hueco claro en la Placa A: el paso se abre en un óvalo suave en el centro.' : '';
+              say(job, `✅ Clip ${n} (portal): montado en 05_Clips_Video (${saved.fileName}).${how}`);
             } catch (e: any) {
               st.video = 'error';
               st.note = `No se pudo montar el portal: ${String(e?.message || e).slice(0, 200)}`;

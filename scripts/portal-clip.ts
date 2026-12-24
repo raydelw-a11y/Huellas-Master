@@ -1,15 +1,19 @@
-// Puts together the clip of a «portal» scene (CINEMA_DIRECTION_V2) from its two still plates, with ffmpeg.
-// The same montage the automatic production makes (server/portalClip.ts), for a scene whose plates were made by hand.
+// Puts together the clip of a «portal» scene (CINEMA_DIRECTION_V2) from its two still plates: the camera goes through the
+// opening of plate A and comes out in plate B. The same montage the automatic production makes (server/portalClip.ts),
+// for a scene whose plates were made by hand.
 //
-//   npx tsx scripts/portal-clip.ts --a <Placa A> --b <Placa B> --out <clip.mp4> [--type GLASS_PASS] [--seconds 8] [--vertical] [--plan]
+//   npx tsx scripts/portal-clip.ts --a <Placa A> --b <Placa B> --out <clip.mp4> [--type GLASS_PASS] [--seconds 8] [--vertical] [--draft]
+//   npx tsx scripts/portal-clip.ts --a <Placa A> --b <Placa B> --sheet <hoja.jpg> [--type GLASS_PASS] [--seconds 8] [--vertical]
 //
-// --type: GLASS_PASS | MIRROR_PASS | EYE_PORTAL | WATER_BREACH | KEYHOLE_PASS (without it, a plain crossing).
-// --plan: prints the ffmpeg order and makes nothing.
+// --type: GLASS_PASS | MIRROR_PASS | EYE_PORTAL | WATER_BREACH | KEYHOLE_PASS (without it, a plain opening).
+// --sheet: twelve moments of the clip in one picture, in seconds, to judge it before making it.
+// --draft: a small, quick version of the clip, only to look at.
 // Save the clip in the documentary's 05_Clips_Video as «NN_Portal_Local_<words>.mp4» (NN = the scene number) and the
-// page takes it as that scene's clip. It is heavy for a minute or two: on this Mac run it with /usr/sbin/taskpolicy -b.
+// page takes it as that scene's clip. It runs in background priority and takes a few minutes.
+import { spawnSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
-import { planPortalClip, renderPortalClip } from '../server/portalClip';
+import { portalRendererPath, renderPortalClip } from '../server/portalClip';
 
 function arg(name: string): string {
   const i = process.argv.indexOf(`--${name}`);
@@ -27,36 +31,35 @@ async function main() {
   const plateA = arg('a');
   const plateB = arg('b');
   const out = arg('out');
-  if (!plateA || !plateB || !out) {
-    console.error('Uso: npx tsx scripts/portal-clip.ts --a <Placa A> --b <Placa B> --out <clip.mp4> [--type TIPO] [--seconds 8] [--vertical] [--plan]');
+  const sheet = arg('sheet');
+  if (!plateA || !plateB || (!out && !sheet)) {
+    console.error('Uso: npx tsx scripts/portal-clip.ts --a <Placa A> --b <Placa B> (--out <clip.mp4> [--draft] | --sheet <hoja.jpg>) [--type TIPO] [--seconds 8] [--vertical]');
     process.exit(2);
   }
   const options = {
     plateA: path.resolve(plateA),
     plateB: path.resolve(plateB),
-    out: path.resolve(out),
     portalType: arg('type'),
     durationSec: Number(arg('seconds')) || 8,
     aspect: has('vertical') ? ('9:16' as const) : ('16:9' as const),
   };
-  if (has('plan')) {
-    const plan = planPortalClip(options);
-    console.log(JSON.stringify({ ...plan, args: undefined }, null, 2));
-    console.log([ffmpegBin(), ...plan.args.map((a) => (/[\s;'\[\]()]/.test(a) ? JSON.stringify(a) : a))].join(' '));
-    return;
-  }
-  if (fs.existsSync(options.out)) {
-    console.error(`Ya existe ${options.out}: bórralo o elige otro nombre.`);
+  const target = path.resolve(sheet || out);
+  if (fs.existsSync(target)) {
+    console.error(`Ya existe ${target}: bórralo o elige otro nombre.`);
     process.exit(2);
   }
+  if (sheet) {
+    const r = spawnSync(process.execPath, [portalRendererPath(), JSON.stringify({ ...options, sheet: target, ffmpeg: ffmpegBin() })], { stdio: 'inherit' });
+    process.exit(r.status ?? 1);
+  }
   const t0 = Date.now();
-  const made = await renderPortalClip(ffmpegBin(), options);
-  if (!made.ok || !made.file || !made.plan) {
-    console.error(`No se pudo montar el portal: ${made.error || 'ffmpeg no terminó'}`);
+  const made = await renderPortalClip(ffmpegBin(), { ...options, out: target }, { draft: has('draft') });
+  if (!made.ok || !made.file || !made.info) {
+    console.error(`No se pudo montar el portal: ${made.error || 'no terminó'}`);
     process.exit(1);
   }
   const mb = (fs.statSync(made.file).size / 1024 / 1024).toFixed(1);
-  console.log(`Portal montado en ${Math.round((Date.now() - t0) / 1000)} s: ${made.file} (${mb} MB, ${made.plan.durationSec} s, cruce «${made.plan.transition}» en el segundo ${made.plan.crossAt}).`);
+  console.log(`Portal montado en ${Math.round((Date.now() - t0) / 1000)} s: ${made.file} (${mb} MB, ${made.info.durationSec} s, ${made.info.opening}, se cruza en el segundo ${made.info.crossAt}).`);
 }
 
 main().catch((e) => {

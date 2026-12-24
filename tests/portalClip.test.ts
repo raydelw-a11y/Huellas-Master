@@ -1,14 +1,15 @@
 // «Portal» scenes of CINEMA_DIRECTION_V2 in the automatic production (12/23/2026): what counts as one, the plates'
-// names and orders for Flow, the files in the folder and the ffmpeg plan of the local montage.
+// names and orders for Flow, the files in the folder, and the local montage: where the opening of plate A is, how the
+// camera goes through it, and the clip on disk.
 // Run: npx tsx --test tests/portalClip.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
   isPortalClip,
-  planPortalClip,
   portalLocalClipOf,
   portalPlateFileOf,
   portalPlatePrompt,
@@ -16,6 +17,7 @@ import {
   portalTypeOf,
   renderPortalClip,
 } from '../server/portalClip';
+import { cameraAt, findOpening, kindOf, portalTimeline, wallStateAt } from '../server/portalRender.mjs';
 import {
   buildFlowInitialImagesBatchPrompt,
   buildFlowPortalPlatesBatchPrompt,
@@ -103,95 +105,139 @@ test('the plates and the montage are found in the folder by their scene number, 
   assert.equal(portalLocalClipOf(files, 1), '');
 });
 
-test('the montage plan covers the whole scene: push into A, the crossing, arrival in B', () => {
-  const plan = planPortalClip({ plateA: '/t/a.png', plateB: '/t/b.png', out: '/t/out.mp4', portalType: 'GLASS_PASS', durationSec: 8 });
-  assert.equal(plan.durationSec, 8);
-  assert.equal(plan.fps, 60);
-  assert.equal(plan.crossSec, 1.28);
-  assert.equal(plan.crossAt, 3.36);
-  // A ends when the crossing ends; B starts when it starts and reaches the end of the scene
-  assert.equal(plan.framesA, 280); // 4.64 s at 60 fps and two to spare
-  assert.equal(plan.framesB, 280);
-  assert.match(plan.filter, /^\[0:v\][^;]*:d=280:[^;]*\[pa\];\[1:v\][^;]*:d=280:[^;]*\[pb\];\[pa\]\[pb\]xfade=/);
-  assert.equal(plan.transition, 'fade');
-  assert.match(plan.filter, /xfade=transition=fade:duration=1\.28:offset=3\.36/);
-  assert.match(plan.filter, /s=1920x1080:fps=60/);
-  assert.match(plan.filter, /^\[0:v\]scale=3840:2160:/);
-  const args = plan.args;
-  assert.deepEqual(args.slice(0, 8), ['-nostdin', '-y', '-threads', '0', '-i', '/t/a.png', '-i', '/t/b.png']);
-  assert.equal(args[args.indexOf('-t') + 1], '8.000');
-  // on the processor: the Mac's video engine belongs to an export
-  assert.equal(args[args.indexOf('-c:v') + 1], 'libx264');
-  assert.ok(!args.join(' ').includes('videotoolbox'));
-  assert.equal(args[args.indexOf('-map') + 1], '[v]');
-  assert.equal(args[args.lastIndexOf('-map') + 1], '2:a:0');
-  assert.equal(args[args.length - 1], '/t/out.mp4');
+// A made-up plate A: an even wall with something in the middle, as the drawing program sees it (a small copy, floats)
+const W = 240;
+const H = 135;
+function plate(paint: (x: number, y: number) => number[]): Float32Array {
+  const px = new Float32Array(W * H * 3);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) px.set(paint(x, y), (y * W + x) * 3);
+  return px;
+}
+const inside = (x: number, y: number, x0: number, y0: number, x1: number, y1: number) => x >= x0 && x < x1 && y >= y0 && y < y1;
+const near = (got: any, want: number[], by = 0.02) => [got.x0, got.y0, got.x1, got.y1].forEach((v, i) => assert.ok(Math.abs(v - want[i]) <= by, `${v} ≠ ${want[i]}`));
+
+test('the opening of plate A is found where it is: a pane, a pupil, a keyhole, a doorway', () => {
+  const pane = plate((x, y) => (inside(x, y, 106, 37, 134, 94) ? ((x + y) % 6 === 0 ? [40, 40, 44] : [170, 174, 178]) : [70, 58, 48]));
+  const glass = findOpening(pane, W, H, kindOf('GLASS_PASS'));
+  assert.equal(glass?.how, 'area');
+  near(glass!.box, [106 / W, 37 / H, 134 / W, 94 / H]);
+
+  const eye = plate((x, y) => {
+    const r = Math.hypot(x - 120, y - 68);
+    return r < 12 ? [14, 12, 12] : r < 38 ? [96, 110, 72] : [220, 210, 204];
+  });
+  const pupil = findOpening(eye, W, H, kindOf('EYE_PORTAL'));
+  near(pupil!.box, [108 / W, 56 / H, 132 / W, 80 / H]);
+  // a bright spot in the middle of a dark wall is not a pupil
+  assert.equal(findOpening(plate((x, y) => (Math.hypot(x - 120, y - 68) < 12 ? [230, 230, 220] : [40, 40, 40])), W, H, kindOf('EYE_PORTAL')), null);
+
+  // a doorway with a busy view behind: no even patch, but four clear sides
+  const door = plate((x, y) => (inside(x, y, 66, 20, 174, 112) ? (Math.floor(x / 9) + Math.floor(y / 7)) % 2 ? [150, 120, 90] : [90, 100, 120] : [30, 26, 24]));
+  const frame = findOpening(door, W, H, kindOf(''));
+  near(frame!.box, [66 / W, 20 / H, 174 / W, 112 / H], 0.03);
+
+  // nothing clear in the middle: the soft oval does the work
+  assert.equal(findOpening(plate((x) => [90 + x * 0.1, 90, 88]), W, H, kindOf('GLASS_PASS')), null);
+  // in a mirror a face is never taken for the way through
+  const mirror = plate((x, y) => (Math.hypot((x - 121) / 14, (y - 64) / 20) < 1 ? [205, 164, 140] : [74, 78, 84]));
+  assert.equal(findOpening(mirror, W, H, kindOf('MIRROR_PASS')), null);
 });
 
-test('each kind of portal has its own crossing, and odd inputs stay inside safe limits', () => {
-  const of = (portalType: string, extra: Record<string, unknown> = {}) =>
-    planPortalClip({ plateA: 'a', plateB: 'b', out: 'o.mp4', portalType, durationSec: 8, ...extra });
-  assert.equal(of('EYE_PORTAL').transition, 'circleopen');
-  assert.equal(of('KEYHOLE_PASS').transition, 'circleopen');
-  assert.equal(of('WATER_BREACH').transition, 'smoothup');
-  assert.equal(of('MIRROR_PASS').transition, 'fade');
-  assert.equal(of('').transition, 'fade');
-  assert.equal(of('NOT_A_TYPE').zoomA, of('').zoomA);
-  assert.ok(of('EYE_PORTAL').zoomA > of('GLASS_PASS').zoomA);
-  // zoompan takes a zoom of at most 10
-  for (const t of ['GLASS_PASS', 'MIRROR_PASS', 'EYE_PORTAL', 'WATER_BREACH', 'KEYHOLE_PASS', '']) assert.ok(of(t).zoomA <= 10);
-  assert.equal(of('GLASS_PASS', { durationSec: 1 }).durationSec, 3);
-  assert.equal(of('GLASS_PASS', { durationSec: 99 }).durationSec, 30);
-  assert.equal(of('GLASS_PASS', { durationSec: Number.NaN }).durationSec, 8);
-  // the crossing never takes the whole of a short scene nor drags on in a long one
-  assert.equal(of('GLASS_PASS', { durationSec: 3 }).crossSec, 0.6);
-  assert.equal(of('GLASS_PASS', { durationSec: 30 }).crossSec, 1.4);
-  const vertical = of('GLASS_PASS', { aspect: '9:16' });
-  assert.match(vertical.filter, /scale=2160:3840:/);
-  assert.match(vertical.filter, /s=1080x1920:fps=60/);
+test('the camera goes through in the middle of the clip and never stops, whatever the size of the opening', () => {
+  const boxes = [
+    { cx: 0.5, cy: 0.48, box: { x0: 0.44, y0: 0.27, x1: 0.56, y1: 0.7 }, zFill: 10 },
+    { cx: 0.5, cy: 0.5, box: { x0: 0.26, y0: 0.1, x1: 0.74, y1: 0.9 }, zFill: 2.1 },
+    { cx: 0.5, cy: 0.5, box: { x0: 0.47, y0: 0.44, x1: 0.53, y1: 0.56 }, zFill: 18 },
+  ];
+  for (const o of boxes)
+    for (const D of [3, 8, 30]) {
+      const tl = portalTimeline(D, o);
+      assert.equal(tl.D, D);
+      assert.ok(Math.abs(tl.crossAt - D / 2) < D * 0.12, `se cruza en ${tl.crossAt} de ${D}`);
+      let before = cameraAt(tl, 0);
+      assert.equal(before.zA, 1); // the first picture is plate A whole
+      for (let i = 1; i <= 100; i++) {
+        const cam = cameraAt(tl, (D * i) / 100);
+        assert.ok(cam.zA >= before.zA && cam.zB > before.zB, `se para en ${i} %`);
+        // plate B covers all that the opening lets see
+        const across = Math.min(1, (o.box.y1 - o.box.y0) * cam.zA);
+        assert.ok(cam.zB >= across - 0.02, `la placa B no llega a tapar el hueco en ${i} %`);
+        before = cam;
+      }
+      assert.ok(before.zB > 1.05 && before.zB < 1.4, `la placa B acaba en ${before.zB}`);
+      const last = cameraAt(tl, D).zB - cameraAt(tl, D * 0.9).zB;
+      assert.ok(last > 0.004, 'el final se queda quieto');
+    }
+  assert.equal(portalTimeline(1, boxes[0]).D, 3);
+  assert.equal(portalTimeline(99, boxes[0]).D, 30);
+  assert.equal(portalTimeline(Number.NaN, boxes[0]).D, 8);
 });
 
-test('the montage on disk: whole under its name or nothing, and it obeys «Parar» (with a make-believe ffmpeg)', async () => {
+test('the wall goes from sharp to out of focus to gone, in that order', () => {
+  let last = 0;
+  for (let z = 1; z < 14; z *= 1.02) {
+    const s = wallStateAt(z, 10);
+    const at = s.i + s.mix;
+    assert.ok(at >= last - 1e-6, `vuelve atrás en ${z}`);
+    last = at;
+  }
+  assert.deepEqual(wallStateAt(1, 10), { i: 0, mix: 0 });
+  assert.equal(wallStateAt(14, 10).mix, 1);
+  assert.equal(wallStateAt(14, 10).i, 2);
+});
+
+const realFfmpeg = path.join(process.cwd(), 'node_modules', 'ffmpeg-static', 'ffmpeg');
+
+test('the montage on disk: whole under its name or nothing, and it obeys «Parar»', { skip: !fs.existsSync(realFfmpeg) }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'portal prueba ñ '));
   try {
-    const script = (name: string, body: string) => {
-      const f = path.join(dir, name);
-      fs.writeFileSync(f, `#!/bin/sh\nfor last; do :; done\n${body}\n`, { mode: 0o755 });
-      return f;
-    };
     const plateA = path.join(dir, '12_PlacaA_Flow_x.png');
     const plateB = path.join(dir, '12_PlacaB_Flow_y.png');
-    for (const f of [plateA, plateB]) fs.writeFileSync(f, Buffer.alloc(6000, 1));
+    const paint = (file: string, filter: string) => execFileSync(realFfmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', filter, '-frames:v', '1', file]);
+    paint(plateA, 'color=c=0x503c30:s=1600x900,drawbox=x=700:y=250:w=200:h=380:c=0xb0b4b8:t=fill,noise=alls=12:allf=u');
+    paint(plateB, 'testsrc2=s=1600x900');
     const out = path.join(dir, '12_Portal_Local_x.mp4');
-    const o = { plateA, plateB, out, portalType: 'GLASS_PASS', durationSec: 8 };
+    const o = { plateA, plateB, out, portalType: 'GLASS_PASS', durationSec: 3 };
     const left = () => fs.readdirSync(dir).filter((f) => f.endsWith('.tmp'));
 
-    const good = await renderPortalClip(script('good', 'head -c 60000 /dev/zero > "$last"'), o);
+    const good = await renderPortalClip(realFfmpeg, o, { draft: true });
+    assert.equal(good.error, undefined);
     assert.equal(good.ok, true);
     assert.equal(good.file, out);
-    assert.equal(fs.statSync(out).size, 60000);
+    assert.equal(good.info?.durationSec, 3);
+    assert.equal(good.info?.opening, 'hueco encontrado');
+    assert.ok(fs.statSync(out).size > 50000);
     assert.deepEqual(left(), []);
     fs.rmSync(out);
 
-    const bad = await renderPortalClip(script('bad', 'head -c 60000 /dev/zero > "$last"; exit 3'), o);
+    // a plate that is not a picture: the reason reaches the caller, and nothing is left behind
+    const broken = path.join(dir, 'rota.png');
+    fs.writeFileSync(broken, Buffer.alloc(6000, 1));
+    const bad = await renderPortalClip(realFfmpeg, { ...o, plateB: broken }, { draft: true });
     assert.equal(bad.ok, false);
     assert.ok(!bad.stopped);
-    assert.match(String(bad.error), /código 3/);
+    assert.match(String(bad.error), /no se pudo leer la placa rota\.png/);
     assert.ok(!fs.existsSync(out));
     assert.deepEqual(left(), []);
 
     const t0 = Date.now();
-    const stopped = await renderPortalClip(script('slow', 'head -c 60000 /dev/zero > "$last"; exec sleep 20'), o, { shouldStop: () => true });
+    const stopped = await renderPortalClip(realFfmpeg, { ...o, durationSec: 30 }, { shouldStop: () => true });
     assert.equal(stopped.ok, false);
     assert.equal(stopped.stopped, true);
     assert.ok(Date.now() - t0 < 10_000);
     assert.ok(!fs.existsSync(out));
+    // nothing of it keeps writing in the folder once it has given back control
+    await new Promise((r) => setTimeout(r, 1500));
+    assert.deepEqual(left(), []);
 
-    const late = await renderPortalClip(script('slow2', 'exec sleep 20'), o, { timeoutMs: 700 });
+    const late = await renderPortalClip(realFfmpeg, { ...o, durationSec: 30 }, { timeoutMs: 6000 });
     assert.equal(late.ok, false);
     assert.ok(!late.stopped);
+    assert.match(String(late.error), /pasó de/);
+    assert.ok(!fs.existsSync(out));
+    assert.deepEqual(left(), []);
 
-    const missing = await renderPortalClip(script('never', 'exit 9'), { ...o, plateB: path.join(dir, 'no.png') });
+    const missing = await renderPortalClip(realFfmpeg, { ...o, plateB: path.join(dir, 'no.png') });
     assert.match(String(missing.error), /Falta una placa/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
