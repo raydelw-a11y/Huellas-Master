@@ -107,6 +107,7 @@ import { callLocalApiViaExtension, isHuellasExtensionDetected } from '../utils/w
 import { useNoticeStack } from '../utils/noticeStack';
 import DocGraphicsLayer, { browserGraphicMeasure } from './DocGraphicsLayer';
 import DocGraphicsPanel from './DocGraphicsPanel';
+import DocReviewPanel, { docReviewExportNote } from './DocReviewPanel';
 import { dropLocalDocumentariesCache } from '../utils/cloudSync';
 import {
   DOC_GRAPHIC_DEFAULT_DURATION,
@@ -2097,6 +2098,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     return 'medium';
   });
   const [showExportModal, setShowExportModal] = useState<boolean>(false);
+  // The whole documentary checked before it is exported (components/DocReviewPanel)
+  const [showDocReview, setShowDocReview] = useState<boolean>(false);
   // Warning before exporting the documentary with captions, Intro or Outro on (user, 12/19/2026: the Video 35 went
   // out with its captions burned in after they were left on from a check; YouTube carries captions in several
   // languages). Answer: 'off' = turn them off (in the documentary too) and export; 'keep' = export as it is.
@@ -17738,6 +17741,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   // (as a button's onClick it receives the click event, which is not that word: a normal export)
   // How the last "solo audio" run ended (read by the languages panel through langStemRunnerRef)
   const langStemResultRef = useRef<{ ok: boolean; message: string }>({ ok: false, message: '' });
+  // How the last light copy for the review ended (`mode === 'review-copy'`: the same export, 720p, kept by the Mac
+  // outside the documentary's folder; read by the review panel)
+  const reviewCopyResultRef = useRef<{ ok: boolean; message: string }>({ ok: false, message: '' });
   /** The subtitles of the montage on the timeline's clock (what the export and the other languages receive) */
   const buildTimelineSrtText = () =>
     captions
@@ -17793,17 +17799,21 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
 
   const handleExportMasterVideo = async (mode?: unknown) => {
     const stemOnly = mode === 'solo-audio';
+    // The light copy for the review: the 16:9 documentary as it would be exported now, small; what the export would
+    // still need is listed by the review itself, never asked here
+    const reviewCopyMode = mode === 'review-copy';
     const stemDone = (ok: boolean, message: string) => {
       if (stemOnly) langStemResultRef.current = { ok, message };
+      if (reviewCopyMode) reviewCopyResultRef.current = { ok, message };
     };
     // Solo audio is always the 16:9 video's sound, whichever format the editor is showing
-    const payloadAspect: EditorAspectRatio = stemOnly ? '16:9' : aspectRatio;
-    const payloadHiddenBrandRanges = stemOnly
+    const payloadAspect: EditorAspectRatio = stemOnly || reviewCopyMode ? '16:9' : aspectRatio;
+    const payloadHiddenBrandRanges = stemOnly || reviewCopyMode
       ? hiddenBrandClipRanges(clipsWithTimelineBounds, !showOfficialIntro, !showOfficialOutro)
       : hiddenIntroOutroRanges;
     // (solo audio: the picture is not used, and the Mac only keeps the result if it is the sound of the video
     // already exported — so what a new video would still need does not hold it back)
-    const missingForExport = stemOnly ? [] : getExportMissingItems();
+    const missingForExport = stemOnly || reviewCopyMode ? [] : getExportMissingItems();
     if (missingForExport.length > 0) {
       const blockMsg = `⚠️ No se puede exportar: ${
         missingForExport.length === 1 ? 'falta 1 cosa' : `faltan ${missingForExport.length} cosas`
@@ -17826,7 +17836,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           .map((c) => c.clipNumber)
       )
     ).sort((a, b) => a - b);
-    if (pendingInTimeline.length > 0 && !stemOnly) {
+    if (pendingInTimeline.length > 0 && !stemOnly && !reviewCopyMode) {
       const proceed = window.confirm(
         `⚠️ ${pendingInTimeline.length} clip(s) del timeline todavía se están preparando: ${pendingInTimeline.join(', ')}.\n\n` +
           'Lo recomendable es esperar a que terminen.\n\n' +
@@ -17846,12 +17856,12 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         '🔒 No hay clips revisados en el Timeline para exportar. Marca al menos un clip como "✅ Revisado" en la Etapa 6 antes de renderizar.';
       setStatusMessage(emptyMsg);
       stemDone(false, 'El editor todavía no tiene cargados los clips de este documental. Espera unos segundos y vuelve a pulsar.');
-      if (!stemOnly) alert(emptyMsg);
+      if (!stemOnly && !reviewCopyMode) alert(emptyMsg);
       return;
     }
 
     // 1. Mandatory Global Official Logo Check before rendering/downloading
-    if (!stemOnly && (!officialLogoUrl || !officialLogoUrl.trim())) {
+    if (!stemOnly && !reviewCopyMode && (!officialLogoUrl || !officialLogoUrl.trim())) {
       setActiveInspectorTab('branding');
       alert(
         '🔒 Obligatorio: Primero debes subir el Logo Oficial de "Huellas de la Humanidad" (es el mismo para todos los documentales) en la pestaña "Logo y Textos" o en la Etapa 5 antes de renderizar y descargar el video.'
@@ -17863,7 +17873,17 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     // or the 9:16 version, where the captions are burned on purpose, nor for "solo audio")
     let exportCaptionsOn = burnInCaptions;
     let exportHiddenBrandRanges = payloadHiddenBrandRanges;
-    if (!stemOnly && payloadAspect === '16:9') {
+    // The whole documentary checked before it is exported: a reminder when it was never reviewed or grave findings
+    // are still open, never a block (a Mac that does not answer in 4 s says nothing)
+    if (!stemOnly && !reviewCopyMode && payloadAspect === '16:9' && activeDoc?.id) {
+      const reviewNote = await docReviewExportNote(getEditorPrimaryServerOrigin(), activeDoc.id);
+      if (reviewNote && !window.confirm(`${reviewNote}\n\n¿Exportar de todos modos?`)) {
+        setShowDocReview(true);
+        setStatusMessage('Exportación no iniciada: revisión del documental abierta.');
+        return;
+      }
+    }
+    if (!stemOnly && !reviewCopyMode && payloadAspect === '16:9') {
       const extrasOn = { captions: burnInCaptions, intro: showOfficialIntro, outro: showOfficialOutro };
       if (extrasOn.captions || extrasOn.intro || extrasOn.outro) {
         // (a second press while the warning is open does nothing)
@@ -17912,7 +17932,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     const effectiveFolderPath = downloadFolderPath || activeDoc?.downloadFolderPath || '';
     const effectiveFolderName = downloadFolderName || activeDoc?.downloadFolderName || '';
     if (!effectiveFolderName && !effectiveFolderPath) {
-      if (stemOnly) {
+      if (stemOnly || reviewCopyMode) {
         stemDone(false, 'Este documental no tiene su carpeta elegida en la Mac (Etapa 1).');
         return;
       }
@@ -17935,7 +17955,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         ? 1.5
         : 1.0;
     const fpsFactor = exportFps === 60 ? 1.45 : exportFps === 24 ? 0.9 : 1.0;
-    const initialEtaSec = stemOnly
+    const initialEtaSec = stemOnly || reviewCopyMode
       ? Math.max(20, Math.round(totalSegs * 0.9 + 25))
       : Math.max(15, Math.round(totalSegs * baseSecPerSeg * fpsFactor + 12));
     const localStartMs = Date.now();
@@ -17950,10 +17970,14 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     setRenderStageLabel(
       stemOnly
         ? 'Solo audio: preparando...'
+        : reviewCopyMode
+        ? 'Copia ligera para la revisión: preparando (720p)...'
         : `Preparando capas visuales (Logo, Gancho y Subtítulos) en ${preset.badge} • ${exportFps} FPS • ${exportBitrateMbps} Mbps...`
     );
     setStatusMessage(
-      stemOnly
+      reviewCopyMode
+        ? '🔎 Copia ligera (720p) del montaje para la revisión: la Mac la guarda fuera de la carpeta del documental...'
+        : stemOnly
         ? '🎧 Solo audio: rehaciendo la música y los efectos sin voz para los otros idiomas (el video exportado no se toca)...'
         : `🎬 Renderizando y preparando descarga del video en ${preset.badge} (${width}×${height}, ${exportFps} FPS, ${exportBitrateMbps} Mbps)...`
     );
@@ -18455,6 +18479,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               folderName: effectiveFolderName,
               docTitle: activeDoc.title,
               ...(stemOnly ? { langStemOnly: true } : {}),
+              ...(reviewCopyMode ? { reviewCopy: true } : {}),
               aspectRatio: payloadAspect,
               resolution: exportResolution,
               fps: exportFps,
@@ -18583,6 +18608,17 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           }
           if (resp.ok && (resp.headers.get('content-type') || '').includes('application/json')) {
             const data = await resp.json();
+            if (data.ok && data.reviewCopy) {
+              // The light copy for the review: no video of the documentary was written
+              const copyNote = `Copia ligera lista (${data.elapsedLabel || `${data.elapsedSec}s`})${data.hookBlock?.error ? `; sin gancho: ${data.hookBlock.error}` : ''}.`;
+              stemDone(true, copyNote);
+              setRenderProgressPct(100);
+              setRenderRemainingSec(0);
+              setRenderStageLabel(`✅ ${copyNote}`);
+              setStatusMessage(`✅ ${copyNote}`);
+              setIsRenderingVideo(false);
+              return;
+            }
             if (data.ok && data.langStemOnly) {
               // Solo audio: no video was written; the Mac kept the music and effects for the other languages
               const checkNote = String(data.note || data.check?.note || '').trim();
@@ -18668,8 +18704,16 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               }
               const finishedOk =
                 Number(outcome.progressPct) >= 100 &&
-                (outcome.outputPath || outcome.langStemOnly) &&
+                (outcome.outputPath || outcome.langStemOnly || outcome.reviewCopy) &&
                 !(Number(outcome.errorAt) > Number(outcome.startedAt));
+              if (finishedOk && outcome.reviewCopy) {
+                stemDone(true, String(outcome.stageLabel || 'Copia ligera lista.').replace(/^✅\s*/, ''));
+                setRenderProgressPct(100);
+                setRenderRemainingSec(0);
+                setRenderStageLabel(String(outcome.stageLabel || '✅ Copia ligera lista.'));
+                setIsRenderingVideo(false);
+                return;
+              }
               if (finishedOk && outcome.langStemOnly) {
                 stemDone(true, String(outcome.langStemNote || ''));
                 setRenderProgressPct(100);
@@ -18727,12 +18771,14 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           return;
         }
       }
-      // Solo audio is the Mac's work only: it never falls back to recording the picture in the browser
-      if (stemOnly) {
+      // Solo audio (and the review's light copy) is the Mac's work only: it never falls back to recording the picture
+      // in the browser
+      if (stemOnly || reviewCopyMode) {
+        const noMacLabel = `⚠️ ${reviewCopyMode ? 'Copia ligera' : 'Solo audio'}: la Mac no respondió. Vuelve a intentarlo.`;
         stemDone(false, 'La Mac no respondió. Vuelve a intentarlo.');
         setRenderProgressPct(0);
-        setRenderStageLabel('⚠️ Solo audio: la Mac no respondió. Vuelve a intentarlo.');
-        setStatusMessage('⚠️ Solo audio: la Mac no respondió. Vuelve a intentarlo.');
+        setRenderStageLabel(noMacLabel);
+        setStatusMessage(noMacLabel);
         setIsRenderingVideo(false);
         return;
       }
@@ -19295,6 +19341,30 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   exportMasterVideoRef.current = handleExportMasterVideo;
   const isRenderingVideoRef = useRef(isRenderingVideo);
   isRenderingVideoRef.current = isRenderingVideo;
+  // The review panel: the light copy is made through the same export, with the shared montage (the Mac's) first
+  const runReviewCopy = async (): Promise<{ ok: boolean; message: string }> => {
+    if (isRenderingVideoRef.current) {
+      return { ok: false, message: 'Hay una exportación en curso. Espera a que termine y vuelve a pulsar.' };
+    }
+    reviewCopyResultRef.current = { ok: false, message: 'La Mac no terminó la copia ligera.' };
+    try {
+      const copyDocId = montageActiveDocIdRef.current;
+      if (copyDocId) {
+        await syncMontageWithMacRef.current(copyDocId).catch(() => {});
+        await new Promise((r) => window.setTimeout(r, 1500));
+      }
+      await exportMasterVideoRef.current('review-copy');
+    } catch (e: any) {
+      return { ok: false, message: String(e?.message || e || 'Error al hacer la copia ligera.') };
+    }
+    return reviewCopyResultRef.current;
+  };
+  // ...and the Mac's own check gets the montage exactly as the export would get it, with what it still lacks
+  const buildDocReviewTechRequest = () => ({
+    clips: clipsWithTimelineBounds.map((c) => buildExportClipEntry(c, '16:9')),
+    voiceStartSec: Number.isFinite(Number(voiceStartOffsetSec)) ? Number(voiceStartOffsetSec) : null,
+    missing: getExportMissingItems(),
+  });
   useEffect(() => {
     if (!langStemRunnerRef) return;
     langStemRunnerRef.current = async () => {
@@ -19960,6 +20030,18 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       {/* =====================================================================
           EXPORT CONFIGURATION MODAL (QUALITY, FPS, BITRATE & BURNED-IN OVERLAYS)
       ===================================================================== */}
+      {showDocReview && activeDoc?.id && (
+        <DocReviewPanel
+          docId={activeDoc.id}
+          docTitle={String(activeDoc.title || '')}
+          serverOrigin={getEditorPrimaryServerOrigin}
+          onClose={() => setShowDocReview(false)}
+          onGoTo={(sec) => seekToTimeRef.current(sec)}
+          buildTechRequest={buildDocReviewTechRequest}
+          runReviewCopy={runReviewCopy}
+          isRendering={isRenderingVideo}
+        />
+      )}
       {exportExtrasAsk && (
         <div
           className="fixed inset-0 z-[400] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
@@ -20406,6 +20488,14 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                   {isCancellingRender ? 'Cancelando...' : '🛑 Cancelar exportación'}
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => setShowDocReview(true)}
+                className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold text-xs cursor-pointer transition"
+                title="Repaso técnico, copia ligera y Gemini por trozos antes de exportar (no cambia nada del documental)"
+              >
+                🔎 Revisar el documental entero
+              </button>
               <button
                 type="button"
                 disabled={isRenderingVideo}
