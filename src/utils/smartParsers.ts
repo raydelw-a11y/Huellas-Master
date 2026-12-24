@@ -275,8 +275,8 @@ export function ensureOperationalHeaderInRawClips(
   const trimmed = (rawText || '').trim();
   if (!trimmed) return header;
 
-  // Strip any leading operational/corrupted header(s) before the first Image N / Clip N block
-  const firstPromptIdx = trimmed.search(/(?:^|\n)\s*(?:Image|Imagen|Clip)\s*\[?0*1\]?\s*[:(\-]/i);
+  // Strip any leading operational/corrupted header(s) before the first Image N / Clip N block («Image 01A [Portal: …]:» too)
+  const firstPromptIdx = trimmed.search(/(?:^|\n)\s*(?:Image|Imagen|Clip)\s*\[?0*1(?:[AB]|_END)?\]?\s*[:(\[\-]/i);
   if (firstPromptIdx >= 0) {
     const bodyOnly = trimmed.slice(firstPromptIdx).trim();
     return bodyOnly ? `${header}\n\n${bodyOnly}` : header;
@@ -2898,7 +2898,7 @@ export function stripOperationalHeaderOnly(raw?: string | null): string {
   const trimmed = String(raw || '').trim();
   if (!trimmed) return '';
   const firstPromptIdx = trimmed.search(
-    /(?:^|\n)\s*(?:[#*\-\d.)\s]*)(?:Image|Imagen|Clip)\s*\[?0*\d+\]?\s*(?:\([^)]*\))?\s*[:(\-–]/i
+    /(?:^|\n)\s*(?:[#*\-\d.)\s]*)(?:Image|Imagen|Clip)\s*\[?0*\d+(?:[AB]|_END)?\]?\s*(?:\([^)]*\))?(?:\s*\[[^\]\n]*\])*\s*[:(\-–]/i
   );
   if (firstPromptIdx >= 0) {
     return trimmed.slice(firstPromptIdx).trim();

@@ -54,6 +54,7 @@ import {
   sanitizeVideoClipPromptForFlowSafety,
   balanceCaptionsFor16x9,
   detectPromptSceneHasHumanSubjects,
+  specialSceneFields,
 } from './src/utils/smartParsers';
 import { previewProxyHoldReasonFor, type PreviewProxyHold } from './src/utils/previewProxyQueue';
 import { CHANNEL_SLOGAN, docPrimaryLanguage, isDocEnglish } from './src/utils/docLanguage';
@@ -332,7 +333,7 @@ import { writeForeignCopy } from './server/docStore/projection';
 import { registerDocRoutes } from './server/docRoutes';
 import type { ShadowComparer } from './server/docStore/shadow';
 import { setFsFaultInjector } from './server/docStore/fsx';
-import { authoredSceneNumbers, clipLineSceneNumber, imageLineSceneNumber } from './server/sceneHeaders';
+import { authoredSceneNumbers, clipLineSceneNumber, clipSceneLines, imageLineSceneNumber, mergeSpecialSceneFields, specialSceneLine } from './server/sceneHeaders';
 import { clearVideoAudit, isNewVideoForClip } from './server/clipVideoAudit';
 import { guardForeignClips } from './server/foreignClipsGuard';
 import { isAutoNumberedImport } from './server/autoNumberedImport';
@@ -1195,7 +1196,8 @@ function ensureOperationalHeaderText(
   const trimmed = (rawText || '').trim();
   if (!trimmed) return '';
 
-  const firstPromptIdx = trimmed.search(/(?:^|\n)\s*(?:Image|Imagen|Clip)\s*\[?0*1\]?\s*[:(\-]/i);
+  // «Image 01A [Portal: …]:» too: the first scene may be a portal, and its prompts went away with the old header
+  const firstPromptIdx = trimmed.search(/(?:^|\n)\s*(?:Image|Imagen|Clip)\s*\[?0*1(?:[AB]|_END)?\]?\s*[:(\[\-]/i);
   if (firstPromptIdx >= 0) {
     const bodyOnly = trimmed.slice(firstPromptIdx).trim();
     return bodyOnly ? `${header}\n\n${bodyOnly}` : header;
@@ -1434,6 +1436,11 @@ const LOCKED_CLIP_FROZEN_FIELDS = [
   'visualExplanation',
   'isStaticBroll',
   'brollCameraMotion',
+  'vfxEngine',
+  'portalType',
+  'motionEnergy',
+  'endImagePrompt',
+  'vfxNote',
   'auditStatus',
   'auditReason',
 ];
@@ -2001,7 +2008,7 @@ function stripServerOperationalHeaderOnly(raw?: any): string {
   const trimmed = String(raw || '').trim();
   if (!trimmed) return '';
   const firstPromptIdx = trimmed.search(
-    /(?:^|\n)\s*(?:[#*\-\d.)\s]*)(?:Image|Imagen|Clip)\s*\[?0*\d+\]?\s*(?:\([^)]*\))?\s*[:(\-–]/i
+    /(?:^|\n)\s*(?:[#*\-\d.)\s]*)(?:Image|Imagen|Clip)\s*\[?0*\d+(?:[AB]|_END)?\]?\s*(?:\([^)]*\))?(?:\s*\[[^\]\n]*\])*\s*[:(\-–]/i
   );
   if (firstPromptIdx >= 0) {
     return trimmed.slice(firstPromptIdx).trim();
@@ -2280,10 +2287,13 @@ function mergeServerClipsPreservingAuthored(
         ? o.flowClipEngine ?? c.flowClipEngine
         : c.flowClipEngine;
 
+    // A portal or an ending picture goes with the prompts that win, as in the page's merge (cloudSync.ts)
+    const specialFields = useOtherPrompt ? mergeSpecialSceneFields(o, c) : mergeSpecialSceneFields(c, o);
     const promptWinnerMeta = useOtherPrompt
       ? {
           imagePrompt: o.imagePrompt || c.imagePrompt,
-          videoPrompt: resolvedIsBroll ? '' : o.videoPrompt || c.videoPrompt,
+          videoPrompt: resolvedIsBroll || specialFields.vfxEngine === 'LAB2_BLENDER' ? '' : o.videoPrompt || c.videoPrompt,
+          ...specialFields,
           ...(resolvedIsBroll && preservedPrevVid ? { previousVideoPrompt: preservedPrevVid } : {}),
           isStaticBroll: resolvedIsBroll,
           brollCameraMotion: resolvedBrollMotion,
@@ -2300,6 +2310,7 @@ function mergeServerClipsPreservingAuthored(
             : {}),
         }
       : {
+          ...specialFields,
           flowClipEngine: resolvedClipFlowEngine,
           ...(resolvedIsBroll
             ? {
@@ -2849,9 +2860,14 @@ function mergeServerDocObjects(winner: any, other: any) {
       const rawBlocks = countServerAuthoredBlocksInRawText(baseWinner.rawClipsText);
       const authoredCount = countServerRealAuthoredClips(mergedClips);
       if (rawTier === 2 && authoredCount < rawBlocks && mergedClips.length > 0) {
-        const parsedByNum = new Map<number, { imagePrompt?: string; videoPrompt?: string; isStaticBroll?: boolean; brollCameraMotion?: string }>();
+        const parsedByNum = new Map<number, { imagePrompt?: string; videoPrompt?: string; isStaticBroll?: boolean; brollCameraMotion?: string; [special: string]: any }>();
         for (const rawLine of String(baseWinner.rawClipsText || '').split(/\r?\n/)) {
           const line = rawLine.trim();
+          const special = specialSceneLine(line);
+          if (special) {
+            parsedByNum.set(special.num, { ...(parsedByNum.get(special.num) || {}), ...special.fields });
+            continue;
+          }
           const imgNum = imageLineSceneNumber(line);
           if (imgNum) {
             const num = imgNum;
@@ -2880,11 +2896,14 @@ function mergeServerDocObjects(winner: any, other: any) {
             if (isServerClipRealAuthored(mc)) return mc;
             const pc = parsedByNum.get(Number(mc?.clipNumber));
             if (!pc || (!pc.imagePrompt && !pc.videoPrompt)) return mc;
-            const nextIsBroll = typeof pc.isStaticBroll === 'boolean' ? pc.isStaticBroll : Boolean(mc?.isStaticBroll);
+            const special = specialSceneFields(pc as any, mc);
+            const isPortal = special.vfxEngine === 'LAB2_BLENDER';
+            const nextIsBroll = isPortal ? false : typeof pc.isStaticBroll === 'boolean' ? pc.isStaticBroll : Boolean(mc?.isStaticBroll);
             return {
               ...mc,
+              ...special,
               imagePrompt: pc.imagePrompt || mc.imagePrompt || '',
-              videoPrompt: nextIsBroll ? '' : pc.videoPrompt || mc.videoPrompt || '',
+              videoPrompt: nextIsBroll || isPortal ? '' : pc.videoPrompt || mc.videoPrompt || '',
               isStaticBroll: nextIsBroll,
               brollCameraMotion: pc.brollCameraMotion || mc.brollCameraMotion,
               auditStatus: 'ok',
@@ -2895,14 +2914,7 @@ function mergeServerDocObjects(winner: any, other: any) {
           });
         }
       } else if (authoredCount > 0 && (rawTier < 2 || rawBlocks < authoredCount)) {
-        const blocks = mergedClips
-          .map((c: any) => {
-            const img = String(c?.imagePrompt || '').trim();
-            const vid = c?.isStaticBroll ? '' : String(c?.videoPrompt || '').trim();
-            if (!img && !vid) return '';
-            return [img, vid].filter(Boolean).join('\n');
-          })
-          .filter(Boolean);
+        const blocks = mergedClips.map((c: any) => clipSceneLines(c).join('\n')).filter(Boolean);
         if (blocks.length > 0) {
           const opHeader = String(baseWinner.operationalHeader || '').trim();
           baseWinner.rawClipsText = [opHeader, ...blocks].filter(Boolean).join('\n\n');
