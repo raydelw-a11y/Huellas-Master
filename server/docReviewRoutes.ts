@@ -13,6 +13,8 @@ export interface DocReviewRouteDeps {
   gemini: GeminiDocReview;
   /** the documentary as it is now (its clips' prompts tell Gemini what each scene asked for) */
   peekDoc: (docId: string) => any | null;
+  /** an export of that documentary is running (it may be remaking the light copy Gemini would cut) */
+  exportBusy?: (docId: string) => boolean;
 }
 
 const docIdOf = (v: unknown) => String(v || '').trim().slice(0, 120);
@@ -85,6 +87,7 @@ export function registerDocReviewRoutes(app: any, deps: DocReviewRouteDeps) {
     if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
     const info = readCopyInfo(deps.storeDir, docId);
     if (!info) return res.status(409).json({ ok: false, error: 'Primero hay que hacer la copia ligera del montaje.' });
+    if (deps.exportBusy?.(docId)) return res.status(409).json({ ok: false, error: 'Hay una exportación de este documental en marcha: espera a que termine.' });
     const doc = deps.peekDoc(docId);
     if (!doc) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
     const r = deps.gemini.start({
@@ -102,7 +105,7 @@ export function registerDocReviewRoutes(app: any, deps: DocReviewRouteDeps) {
   app.get('/api/doc-review/gemini', (req: any, res: any) => {
     const docId = docIdOf(req.query?.docId);
     if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
-    res.json({ ok: true, review: geminiForPage(deps.gemini.status(docId), req.query?.full === '1') });
+    res.json({ ok: true, review: geminiForPage(deps.gemini.status(docId), req.query?.full === '1'), busy: deps.gemini.isRunning(docId) });
   });
   app.post('/api/doc-review/gemini/cancel', (_req: any, res: any) => {
     res.json({ ok: true, cancelled: deps.gemini.cancel() });

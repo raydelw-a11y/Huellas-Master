@@ -100,6 +100,8 @@ export default function DocReviewPanel(props: Props) {
   const { docId, serverOrigin } = props;
   const [tech, setTech] = useState<any>(null);
   const [gemini, setGemini] = useState<any>(null);
+  // the Mac is still cutting pieces or pictures from the light copy (also after a limit stopped the run)
+  const [geminiBusy, setGeminiBusy] = useState(false);
   const [copy, setCopy] = useState<any>(null);
   const [marks, setMarks] = useState<Record<string, { mark: Mark }>>({});
   const [busy, setBusy] = useState<'' | 'tech' | 'copy' | 'gemini'>('');
@@ -128,7 +130,10 @@ export default function DocReviewPanel(props: Props) {
       ]);
       if (!alive.current) return;
       if (t) setTech(t);
-      if (g) setGemini(g.review);
+      if (g) {
+        setGemini(g.review);
+        setGeminiBusy(Boolean(g.busy));
+      }
       if (c) setCopy(c.copy);
       if (m) setMarks(m.marks || {});
     } catch {}
@@ -142,10 +147,10 @@ export default function DocReviewPanel(props: Props) {
   const geminiRunning = gemini?.status === 'running';
   // (while something runs, the list follows it)
   useEffect(() => {
-    if (!techRunning && !geminiRunning && busy !== 'copy') return;
+    if (!techRunning && !geminiRunning && !geminiBusy && busy !== 'copy') return;
     const id = window.setInterval(() => void refresh(), 4000);
     return () => window.clearInterval(id);
-  }, [techRunning, geminiRunning, busy, refresh]);
+  }, [techRunning, geminiRunning, geminiBusy, busy, refresh]);
 
   const runTech = async () => {
     setError('');
@@ -299,10 +304,16 @@ export default function DocReviewPanel(props: Props) {
             </div>
             <button
               type="button"
-              disabled={busy !== '' || props.isRendering}
+              disabled={busy !== '' || props.isRendering || geminiRunning || geminiBusy}
               onClick={() => void runCopy()}
               className="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-500 disabled:opacity-50 font-bold"
-              title={props.isRendering ? 'Hay una exportación en marcha' : ''}
+              title={
+                props.isRendering
+                  ? 'Hay una exportación en marcha'
+                  : geminiRunning || geminiBusy
+                  ? 'La revisión con Gemini está usando la copia: espera a que termine o párala'
+                  : ''
+              }
             >
               {busy === 'copy' ? 'Haciendo la copia…' : copy ? 'Rehacer la copia' : 'Hacer la copia'}
             </button>
@@ -327,10 +338,18 @@ export default function DocReviewPanel(props: Props) {
             ) : (
               <button
                 type="button"
-                disabled={busy !== '' || !copy}
+                disabled={busy !== '' || !copy || props.isRendering || geminiBusy}
                 onClick={() => void runGemini()}
                 className="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-500 disabled:opacity-50 font-bold"
-                title={!copy ? 'Primero la copia ligera' : ''}
+                title={
+                  !copy
+                    ? 'Primero la copia ligera'
+                    : props.isRendering
+                    ? 'Hay una exportación en marcha'
+                    : geminiBusy
+                    ? 'Todavía terminan los últimos trozos de la revisión anterior'
+                    : ''
+                }
               >
                 {gemini ? 'Revisar otra vez (solo lo que cambió)' : 'Revisar con Gemini'}
               </button>

@@ -28,17 +28,28 @@ test('revisión Gemini: trozos de 5 minutos como mucho, cortados entre clips', (
   for (const c of chunks) assert.ok(c.copyEnd - c.copyStart <= CHUNK_MAX_SEC);
   // cada corte cae donde acaba un clip, y no falta ninguno
   assert.deepEqual(chunks.flatMap((c) => c.segments.map((s) => s.clipNumber)), segs.map((s) => s.clipNumber));
-  // el último trozo de 100 s no se junta (no cabe en 5 min con el anterior)
-  assert.equal(chunks[2].copyEnd - chunks[2].copyStart, 100);
+  // parejos: 230, 240 y 230 s (antes 300, 300 y 100)
+  assert.deepEqual(chunks.map((c) => c.copyEnd - c.copyStart), [230, 240, 230]);
 });
 
-test('revisión Gemini: un último trozo corto va con el anterior si caben', () => {
+test('revisión Gemini: nunca un último trozo de pocos segundos (primeros 10 min del Video 33)', () => {
+  // gancho de 53,4 s y 68 clips de 8 s: llenando cada trozo hasta 5 min salían 293 s, 296 s y 8 s
+  const segs: CopySegment[] = [{ copyStart: 0, copyEnd: 53.4, docStart: null, clipNumber: null, kind: 'gancho', sig: 'gancho' }];
+  for (let i = 0; i < 68; i++) segs.push(seg(i + 2, 53.4 + i * 8, 53.4 + i * 8 + 8));
+  const chunks = planChunks(segs);
+  assert.equal(chunks.length, 3);
+  const lens = chunks.map((c) => Math.round((c.copyEnd - c.copyStart) * 10) / 10);
+  assert.deepEqual(lens, [197.4, 200, 200]);
+  assert.deepEqual(chunks.flatMap((c) => c.segments), segs);
+});
+
+test('revisión Gemini: dos trozos parejos cuando no cabe en uno', () => {
   const segs = [seg(1, 0, 100), seg(2, 100, 200), seg(3, 200, 290), seg(4, 290, 310)];
   const chunks = planChunks(segs);
-  // 0–290 y luego 290–310 (20 s): juntos pasan de 300, así que quedan dos
-  assert.equal(chunks.length, 2);
+  // 310 s no caben en 5 min: 0–200 y 200–310 (antes 0–290 y un trozo de 20 s)
+  assert.deepEqual(chunks.map((c) => [c.copyStart, c.copyEnd]), [[0, 200], [200, 310]]);
   const segs2 = [seg(1, 0, 200), seg(2, 200, 280), seg(3, 280, 320)];
-  const c2 = planChunks(segs2, 300, 60);
+  const c2 = planChunks(segs2, 300);
   assert.equal(c2.length, 2);
   // un clip de más de 5 min va solo
   assert.equal(planChunks([seg(1, 0, 400)]).length, 1);

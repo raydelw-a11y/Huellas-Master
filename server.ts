@@ -9824,6 +9824,17 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
     !langStemOnly &&
     String(req.body?.aspectRatio || '16:9') !== '9:16' &&
     Boolean(String(req.body?.docId || '').trim());
+  if (req.body?.reviewCopy === true) {
+    // asked where it cannot be made (9:16, no documentary, solo audio, the server's own stretch): refused, never turned
+    // into the documentary's real export
+    if (!reviewCopy) {
+      return res.status(400).json({ ok: false, error: 'La copia ligera para la revisión solo se hace del montaje 16:9 de un documental.' });
+    }
+    // Gemini is still cutting pieces and pictures from the last copy
+    if (docReviewGemini.isRunning(String(req.body?.docId || '').trim())) {
+      return res.status(409).json({ ok: false, error: 'La revisión con Gemini está usando la copia ligera: espera a que termine o párala antes de rehacerla.' });
+    }
+  }
   // Two lanes (see RenderLane): the editor's exports, one at a time (the editor can be minimized while rendering,
   // so a second request is refused); and a viral clip's stretch, one at a time, which may run beside them.
   const lane = isBackgroundMaster ? viralRenderLane : userRenderLane;
@@ -44041,6 +44052,7 @@ registerDocReviewRoutes(app, {
   tech: docReviewTech,
   gemini: docReviewGemini,
   peekDoc: (docId: string) => liveDocs.getDoc(docId)?.doc ?? null,
+  exportBusy: (docId: string) => Boolean(userRenderLane.state.running) && userRenderLane.docId === docId,
 });
 
 // Production in Gemini web (server/geminiProduction.ts, 12/15/2026): reference images, initial images and clips made

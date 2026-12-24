@@ -16,7 +16,6 @@ import { runLow, isBrandReviewClip, reviewTimeline } from './docReview';
 /** Gemini web takes videos of 5 minutes at most on an account without a subscription: never longer. */
 export const CHUNK_MAX_SEC = 300;
 /** A last piece shorter than this joins the one before when the two still fit. */
-export const CHUNK_MIN_SEC = 60;
 /** Tabs at once (each one uploads a piece of ~70 MB). */
 export const GEMINI_PARALLEL = 2;
 /** The extension gives a video order this long (stage 975 in gemini-content.js); the server waits a little more. */
@@ -45,32 +44,45 @@ export interface ReviewChunk {
   segments: CopySegment[];
 }
 
-/** Pieces of at most `maxSec`, cut where a clip ends (a clip longer than that is a piece of its own). */
-export function planChunks(segments: CopySegment[], maxSec = CHUNK_MAX_SEC, minSec = CHUNK_MIN_SEC): ReviewChunk[] {
-  const chunks: ReviewChunk[] = [];
-  let cur: CopySegment[] = [];
-  const flush = () => {
-    if (!cur.length) return;
-    chunks.push({ index: chunks.length, copyStart: cur[0].copyStart, copyEnd: cur[cur.length - 1].copyEnd, segments: cur });
-    cur = [];
-  };
-  for (const s of segments) {
-    if (!(s.copyEnd > s.copyStart)) continue;
-    if (cur.length && s.copyEnd - cur[0].copyStart > maxSec) flush();
-    cur.push(s);
-  }
-  flush();
-  // a short last piece goes with the one before when both fit in one
-  if (chunks.length >= 2) {
-    const last = chunks[chunks.length - 1];
-    const prev = chunks[chunks.length - 2];
-    if (last.copyEnd - last.copyStart < minSec && last.copyEnd - prev.copyStart <= maxSec) {
-      prev.segments.push(...last.segments);
-      prev.copyEnd = last.copyEnd;
-      chunks.pop();
+/**
+ * Pieces of at most `maxSec`, cut where a clip ends and as even as the clips allow (a clip longer than that is a piece
+ * of its own). Filling each piece to the brim left a last piece of a few seconds (the first 10 minutes of the Video 33,
+ * 12/24/2026: 293 s, 296 s and 8 s): now it tries n pieces with each cut at the clip end nearest n-ths of the length,
+ * and one more piece while any comes out too long (there 197 s, 200 s and 200 s).
+ */
+export function planChunks(segments: CopySegment[], maxSec = CHUNK_MAX_SEC): ReviewChunk[] {
+  const segs = segments.filter((s) => s.copyEnd > s.copyStart);
+  if (!segs.length) return [];
+  const start = segs[0].copyStart;
+  const total = segs[segs.length - 1].copyEnd - start;
+  for (let n = Math.max(1, Math.ceil(total / maxSec)); n <= segs.length; n++) {
+    const chunks: ReviewChunk[] = [];
+    let i = 0;
+    let fits = true;
+    for (let k = 1; k <= n && i < segs.length; k++) {
+      let j = i;
+      if (k === n) j = segs.length - 1;
+      else {
+        const target = start + (total * k) / n;
+        while (
+          j + 1 < segs.length &&
+          Math.abs(segs[j + 1].copyEnd - target) <= Math.abs(segs[j].copyEnd - target) &&
+          segs[j + 1].copyEnd - segs[i].copyStart <= maxSec
+        )
+          j++;
+      }
+      const piece = segs.slice(i, j + 1);
+      if (piece.length > 1 && piece[piece.length - 1].copyEnd - piece[0].copyStart > maxSec) {
+        fits = false;
+        break;
+      }
+      chunks.push({ index: chunks.length, copyStart: piece[0].copyStart, copyEnd: piece[piece.length - 1].copyEnd, segments: piece });
+      i = j + 1;
     }
+    if (fits && i >= segs.length) return chunks;
   }
-  return chunks;
+  // (one piece per clip always fits)
+  return segs.map((s, index) => ({ index, copyStart: s.copyStart, copyEnd: s.copyEnd, segments: [s] }));
 }
 
 /** The piece's place for a second of the light copy: which clip, and the second on the editor's timeline. */
@@ -691,6 +703,8 @@ export function createGeminiDocReview(deps: GeminiReviewDeps) {
     handleRemoteResult,
     // (the run in memory while it lasts: its pieces move on even after a limit stopped it, until the last one ends)
     status: (docId: string) => (current && current.docId === docId && runningDocId === docId ? current : last(docId)),
+    /** the light copy of that documentary is being cut into pieces or pictures (also after a limit stopped the run) */
+    isRunning: (docId: string) => Boolean(docId) && runningDocId === docId,
     framePath: (docId: string, name: string): string => {
       if (!/^t\d{1,6}\.jpg$/.test(name)) return '';
       const f = path.join(framesDir(docId), name);
