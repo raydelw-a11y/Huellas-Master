@@ -49,7 +49,7 @@ test('the sentences Gemini has to write are the ones the page and the production
 test('around whom and where: one person, the wide turns standing still, in an open place alike close by and different far away', () => {
   const v2 = { ...base, cinemaV2: true, cameraTurns: true };
   const first = buildShotDirectionClause(v2);
-  assert.match(first, /QUARTER: one person walking, working or standing\. HALF and FULL: ONLY one person who stays standing/);
+  assert.match(first, /QUARTER: one person walking, working or standing; one who WALKS goes along a STRAIGHT paved path[^.]* LEFT side of the frame, never inside a ring[^.]*\. HALF and FULL: ONLY one person who stays standing/);
   const onlyQuarter = buildShotDirectionContinuationClause({ ...v2, nextStartClip: 51, batchEndClip: 120, usedCameraTurns: ['HALF', 'FULL'] });
   assert.doesNotMatch(onlyQuarter, /HALF and FULL|ONLY one person who stays standing/);
   for (const text of [first, onlyQuarter]) {

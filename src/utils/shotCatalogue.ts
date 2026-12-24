@@ -56,7 +56,10 @@ function cameraTurnSubjects(kinds: readonly CameraTurnKind[]): string {
   const quarter = kinds.includes('QUARTER');
   const wide = kinds.filter((k) => k !== 'QUARTER');
   return [
-    quarter ? 'QUARTER: one person walking, working or standing.' : '',
+    // (in a round enclosure the wall of the ending picture ended up across the legs of the one who walked: 12/24/2026)
+    quarter
+      ? 'QUARTER: one person walking, working or standing; one who WALKS goes along a STRAIGHT paved path (a jetty, a rampart walk) with one low wall along the LEFT side of the frame, never inside a ring or an enclosure, whose wall would end up across the legs.'
+      : '',
     wide.length > 0
       ? `${wide.join(' and ')}: ONLY one person who stays standing in the same spot or, when no person suits it, one narrow upright thing (a statue, a column, a stone cross).`
       : '',
