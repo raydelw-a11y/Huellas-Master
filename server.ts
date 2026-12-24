@@ -298,7 +298,7 @@ import {
   withNewerArchiveFields,
 } from './src/utils/archiveImages';
 import type { ArchiveImageCredit, ThumbnailOptionId } from './src/types';
-import { isThumbnailBrandMarksOn, normalizeThumbnailOptionId, thumbnailMarksStampedKey } from './src/types';
+import { CINEMA_DIRECTION_V2_KEY, isThumbnailBrandMarksOn, normalizeThumbnailOptionId, thumbnailMarksStampedKey } from './src/types';
 import {
   getHuellasStoreRoot,
   replyWithClientLocalAudio,
@@ -4133,6 +4133,8 @@ app.post('/api/documentaries', (req, res) => {
       // New documentaries only: AI B-Roll only on its planned rows + a real archive image every ~4 minutes
       [BROLL_REGULAR_KEY]: '1',
       [ARCHIVE_REAL_INTERVAL_KEY]: String(ARCHIVE_REAL_INTERVAL_DEFAULT_MIN),
+      // The same options as the page's buildNewDocumentaryObject: Dirección V2 is ON in every new one (user, 12/23/2026)
+      [CINEMA_DIRECTION_V2_KEY]: 'SI',
       VOZ_NARRATIVA_EN_CLIPS: 'INCLUIR',
       UBICACION_INTRO_MARCA: 'INTRO_INICIO_00',
     },
