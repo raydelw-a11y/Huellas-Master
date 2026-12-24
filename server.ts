@@ -43931,6 +43931,8 @@ const geminiProdHandlers = registerGeminiProductionRoutes(app, {
   onProductionIdle: () => githubPushScheduler.replanHeld(),
   // review-file (a finished MP4 checked by Gemini): asked for on the Mac only, never by a page of another site
   isLocalCaller: (req) => isOwnPageOrLocalTool(req, isDirectLocalRequest(req)),
+  // the Chrome dedicated to Flow closes by itself when nobody uses it (server/flowChromeKeeper.ts)
+  closeIdleFlowChrome: process.platform === 'darwin' && IS_MAIN_CHECKOUT && !TEST_MODE,
   resolveDocFolder: (doc: any) =>
     resolveLocalDocumentaryFolder(
       doc?.downloadFolderPath || '',

@@ -57,6 +57,8 @@ interface ProdStatus {
   flowProjectUrl?: string;
   flowChatUrl?: string;
   flowCdpReady?: boolean;
+  /** the Chrome dedicated to Flow closes by itself after 30 minutes unused (only sent by the Mac that does it) */
+  flowAutoClose?: boolean;
   flowCdpSource?: string;
   flowDedicatedReady?: boolean;
   flowDedicatedInitialized?: boolean;
@@ -279,6 +281,36 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
             <p className="text-[11px] text-emerald-300">
               ✅ Chrome dedicado para Flow activo (puerto 9223 · listo para operar desde el iPhone sin diálogos).
             </p>
+          )}
+          {isFlowAuto && typeof status.flowAutoClose === 'boolean' && (
+            <label className="flex items-start gap-2 text-[11px] text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={status.flowAutoClose}
+                disabled={busy}
+                onChange={async (e) => {
+                  const on = e.target.checked;
+                  setBusy(true);
+                  setNotice('');
+                  try {
+                    const r = await fetch(`${serverOrigin()}/api/gemini-prod/flow-chrome/auto-close`, {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ on }),
+                    });
+                    const d = await r.json().catch(() => ({}));
+                    if (!r.ok || !d?.ok) setNotice(`⚠️ ${d?.error || `Error ${r.status}`}`);
+                    await load();
+                  } catch (err: any) {
+                    setNotice(`⚠️ ${err?.message || 'Sin conexión con la Mac.'}`);
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              />
+              <span>Cerrar el Chrome de Flow cuando lleve 30 minutos sin usarse. Se vuelve a abrir solo al empezar, sin quedarse delante.</span>
+            </label>
           )}
           {isVids && mode === 'clips' && status.vidsDocUrl && (
             <a href={status.vidsDocUrl} target="_blank" rel="noreferrer" className="inline-block text-xs text-violet-300 underline hover:text-violet-200">

@@ -14,7 +14,11 @@ import { execFile } from 'child_process';
 import {
   FlowCdpDriver,
   checkFlowCdpAvailability,
+  closeDedicatedFlowChrome,
+  flowChromeLastUsedAt,
+  flowChromeLog,
   launchDedicatedFlowChrome,
+  lookAtFlowChrome,
   chunkFlowBatch,
   flowInitialImageName,
   flowVideoClipName,
@@ -25,6 +29,7 @@ import {
   flowPortalPlateName,
   buildFlowPortalPlatesBatchPrompt,
 } from './flowCdpDriver';
+import { createFlowChromeKeeper } from './flowChromeKeeper';
 import { isPortalClip, portalPlatesOf, portalPlateFileOf, portalTypeOf, renderPortalClip } from './portalClip';
 import {
   REVIEW_COPY_MAX_BYTES,
@@ -188,6 +193,8 @@ export interface GeminiProdDeps {
   onProductionIdle?: () => void;
   /** Was this request made on the Mac itself, by its own page or a local tool? (review-file answers nobody else) */
   isLocalCaller?: (req: any) => boolean;
+  /** Close the Chrome dedicated to Flow when nobody uses it: only the owner's Mac says so, never a test server. */
+  closeIdleFlowChrome?: boolean;
 }
 
 /** Stage number of the review questions (text answers come back through /api/gemini-web/remote-stage-result). */
@@ -1043,7 +1050,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         job,
         '🌐 Conectando con Google Flow en Chrome vía CDP (sin extensión) — si Chrome muestra «Permitir depuración remota», pulsa Permitir una sola vez…'
       );
-      const driver = await FlowCdpDriver.open(deps.dataDir);
+      const driver = await FlowCdpDriver.open(deps.dataDir, { keepBehind: Boolean(deps.closeIdleFlowChrome) && flowAutoCloseOn() });
       try {
         await driver.attachToFlowTab(job.flowProjectUrl);
         const proj = await driver.ensureProject(String(doc.title || job.docId), flowAspect, job.flowProjectUrl);
@@ -2905,6 +2912,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       flowDedicatedReady: flowCdpCache.dedicatedReady,
       flowDedicatedInitialized: flowCdpCache.dedicatedInitialized,
       flowCdpHint: flowCdpCache.hint,
+      ...(deps.closeIdleFlowChrome ? { flowAutoClose: flowAutoCloseOn() } : {}),
       running: job.running,
       stopRequested: Boolean(job.stopRequested),
       phase: job.phase,
@@ -2941,6 +2949,54 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       flowDedicatedInitialized: flowCdpCache.dedicatedInitialized,
       flowCdpHint: flowCdpCache.hint,
     });
+  });
+
+  // ---- the Chrome dedicated to Flow closes by itself after half an hour unused (server/flowChromeKeeper.ts) ----
+  // The switch is a file, read on every look: turning it off or on needs no restart. Off, everything is as before: the
+  // window opens in front and stays there.
+  const flowStaysOpenFile = path.join(dir, 'cierre-chrome-flow-apagado');
+  function flowAutoCloseOn() {
+    return !fs.existsSync(flowStaysOpenFile);
+  }
+  /** Flow stopped a production to ask the owner for something in that very window: it stays there for them. */
+  const flowAwaitsOwner = () =>
+    [...jobs.values()].some(
+      (j) =>
+        j.engine === 'FLOW_AUTO' &&
+        j.phase === 'error' &&
+        /iniciar sesión|inicio de sesión|verificación|CAPTCHA/i.test(j.lastError || '') &&
+        Date.now() - (j.finishedAt || 0) < 12 * 60 * 60 * 1000
+    );
+  if (deps.closeIdleFlowChrome) {
+    createFlowChromeKeeper({
+      enabled: flowAutoCloseOn,
+      busy: () =>
+        anyRunning()
+          ? 'hay una producción en marcha'
+          : povActiveTid
+          ? 'se están haciendo las tomas de un Tráiler 3'
+          : fileReview
+          ? 'Gemini está revisando un archivo'
+          : flowAwaitsOwner()
+          ? 'Flow espera algo del dueño en esa ventana'
+          : '',
+      lastUsedAt: flowChromeLastUsedAt,
+      look: lookAtFlowChrome,
+      close: closeDedicatedFlowChrome,
+      log: flowChromeLog,
+    }).start();
+  }
+  app.post('/api/gemini-prod/flow-chrome/auto-close', (req: any, res: any) => {
+    const on = req.body?.on;
+    if (typeof on !== 'boolean') return res.status(400).json({ ok: false, error: 'Falta decir si se enciende o se apaga.' });
+    try {
+      if (on) fs.rmSync(flowStaysOpenFile, { force: true });
+      else fs.writeFileSync(flowStaysOpenFile, 'Mientras exista este archivo, el Chrome de Flow no se cierra solo y su ventana se abre delante, como antes.\n');
+    } catch (e: any) {
+      return res.status(500).json({ ok: false, error: `No se pudo guardar: ${String(e?.message || e).slice(0, 160)}` });
+    }
+    flowChromeLog(on ? 'Cierre automático encendido.' : 'Cierre automático apagado: se queda abierto.');
+    return res.json({ ok: true, flowAutoClose: flowAutoCloseOn() });
   });
 
   app.get('/api/gemini-prod/status', async (req: any, res: any) => {

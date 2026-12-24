@@ -13,7 +13,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { spawn } from 'child_process';
+import { execFile, spawn } from 'child_process';
 
 export const FLOW_DEDICATED_CDP_PORT = Math.max(
   1024,
@@ -47,15 +47,180 @@ function findChromeExecutable(): string {
   return candidates.find((p) => fs.existsSync(p)) || '';
 }
 
+// ---- the dedicated Chrome is opened when it is needed and closed when nobody uses it (12/24/2026) ----
+
+type FlowChromeLaunch = { ok: boolean; alreadyRunning?: boolean; httpBase: string; profileDir: string; error?: string };
+
+/** On a loaded Mac Chrome can take a minute to answer: whoever asked waits instead of failing. */
+const FLOW_CHROME_START_MS = 90_000;
+
+let flowChromeStarting: Promise<FlowChromeLaunch> | null = null;
+let flowChromeClosing: Promise<{ closed: boolean; why?: string }> | null = null;
+let flowChromeLastUse = 0;
+let flowChromeOpenedAt = 0;
+
+/** When the server last opened the dedicated Chrome or worked in it (0 = not since it started). */
+export function flowChromeLastUsedAt(): number {
+  return flowChromeLastUse;
+}
+
+export function flowChromeLog(line: string) {
+  console.log(`[FlowChrome] ${new Date().toLocaleTimeString('en-GB', { hour12: false, timeZone: 'America/New_York' })} ${line}`);
+}
+
+/** What a command prints, or '' when it fails or takes too long. In UTF-8: without it `ps` does not write «ñ» as it is. */
+function outputOf(bin: string, args: string[], timeoutMs = 8000): Promise<string> {
+  return new Promise((resolve) => {
+    const env = { ...process.env, LC_ALL: 'en_US.UTF-8' };
+    execFile(bin, args, { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024, env }, (_err, out) => resolve(String(out || '')));
+  });
+}
+
+/**
+ * The process of the dedicated Flow Chrome, or 0. It has to listen on the port AND run on the dedicated profile: the
+ * user's own Chrome is never taken for it.
+ */
+export async function dedicatedFlowChromePid(): Promise<number> {
+  const listening = await outputOf('/usr/sbin/lsof', ['-nP', `-iTCP:${FLOW_DEDICATED_CDP_PORT}`, '-sTCP:LISTEN', '-Fp']);
+  const pid = Number(listening.match(/^p(\d+)$/m)?.[1]) || 0;
+  if (!pid) return 0;
+  const command = await outputOf('/bin/ps', ['-ww', '-o', 'command=', '-p', String(pid)]);
+  const ours =
+    command.includes(`--user-data-dir=${getFlowDedicatedProfileDir()}`) &&
+    command.includes(`--remote-debugging-port=${FLOW_DEDICATED_CDP_PORT}`);
+  return ours ? pid : 0;
+}
+
+/** Who is using the dedicated Chrome right now, looked at from outside: nothing is written to it. */
+export interface FlowChromeSignals {
+  /** its process, 0 when it is not open */
+  pid: number;
+  /** addresses of its tabs */
+  tabs: string[];
+  /** process of the app in front on this Mac (0 = not known) */
+  frontPid: number;
+  /** how long nobody has touched this Mac's keyboard or mouse (0 when it is not known) */
+  untouchedMs: number;
+  /** programs connected to its debugging port, this server among them */
+  clients: number[];
+  /** files it has half downloaded */
+  downloads: number;
+}
+
+/** The process of the app in front, or 0. */
+async function frontAppPid(): Promise<number> {
+  const asn = (await outputOf('/usr/bin/lsappinfo', ['front'])).trim();
+  if (!asn) return 0;
+  const info = await outputOf('/usr/bin/lsappinfo', ['info', '-only', 'pid', asn]);
+  return Number(info.match(/"pid"\s*=\s*(\d+)/)?.[1]) || 0;
+}
+
+export async function lookAtFlowChrome(): Promise<FlowChromeSignals> {
+  const nobody: FlowChromeSignals = { pid: 0, tabs: [], frontPid: 0, untouchedMs: 0, clients: [], downloads: 0 };
+  const pid = await dedicatedFlowChromePid();
+  if (!pid) return nobody;
+  const [list, frontPid, input, connected, files] = await Promise.all([
+    fetch(`http://127.0.0.1:${FLOW_DEDICATED_CDP_PORT}/json/list`, { signal: AbortSignal.timeout(5000) }).then((r) => r.json() as Promise<any[]>),
+    frontAppPid(),
+    outputOf('/usr/sbin/ioreg', ['-r', '-d', '1', '-k', 'HIDIdleTime', '-c', 'IOHIDSystem']),
+    outputOf('/usr/sbin/lsof', ['-nP', `-iTCP:${FLOW_DEDICATED_CDP_PORT}`, '-sTCP:ESTABLISHED', '-Fp']),
+    outputOf('/usr/sbin/lsof', ['-nP', '-a', '-p', String(pid), '-Fn']),
+  ]);
+  return {
+    pid,
+    tabs: (Array.isArray(list) ? list : []).filter((t) => t?.type === 'page').map((t) => String(t?.url || '')),
+    frontPid,
+    untouchedMs: Math.round((Number(input.match(/"HIDIdleTime"\s*=\s*(\d+)/)?.[1]) || 0) / 1e6), // nanoseconds
+    clients: [...connected.matchAll(/^p(\d+)$/gm)].map((m) => Number(m[1])).filter((p) => p !== pid),
+    downloads: (files.match(/\.crdownload$/gm) || []).length,
+  };
+}
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Closes the dedicated Flow Chrome the normal way, as its own menu would: Chrome saves its profile, and with it the
+ * signed-in session. Never by killing it. `stillQuiet` is asked again at the last moment; an order that arrives while
+ * it closes waits for the end and opens it again (`open` and `launchDedicatedFlowChrome` look at `flowChromeClosing`).
+ */
+export async function closeDedicatedFlowChrome(stillQuiet: () => boolean): Promise<{ closed: boolean; why?: string }> {
+  if (flowChromeClosing) return { closed: false, why: 'ya se estaba cerrando' };
+  if (flowChromeStarting) return { closed: false, why: 'se está abriendo' };
+  if (!stillQuiet()) return { closed: false, why: 'se acaba de usar' };
+  const run = (async (): Promise<{ closed: boolean; why?: string }> => {
+    const pid = await dedicatedFlowChromePid();
+    if (!pid) return { closed: false, why: 'no se encontró su proceso' };
+    const ver = await fetchJsonVersion(`http://127.0.0.1:${FLOW_DEDICATED_CDP_PORT}`, 3500);
+    if (!ver?.webSocketDebuggerUrl) return { closed: false, why: 'no contesta' };
+    const conn = await CdpConnection.connect(ver.webSocketDebuggerUrl, 10_000);
+    try {
+      if (!stillQuiet()) return { closed: false, why: 'se acaba de usar' };
+      // the connection usually goes before the answer comes
+      await conn.send('Browser.close', {}, undefined, 10_000).catch(() => {});
+      for (let i = 0; i < 80 && isAlive(pid); i++) await new Promise((r) => setTimeout(r, 500));
+      if (isAlive(pid)) return { closed: false, why: 'no se cerró en 40 s' };
+      sharedFlowCdp = null;
+      return { closed: true };
+    } finally {
+      conn.close();
+    }
+  })().catch((e: any) => ({ closed: false, why: String(e?.message || e).slice(0, 160) }));
+  flowChromeClosing = run;
+  try {
+    return await run;
+  } finally {
+    flowChromeClosing = null;
+  }
+}
+
 /**
  * Launches Chrome with a dedicated user-data-dir and `--remote-debugging-port=9223`.
  * Because this uses Chrome's official dedicated debugging profile flag, Chrome NEVER pops up
  * the interactive "Allow remote debugging?" dialog — enabling 100% unattended runs from iPhone
  * once the user signs into Google Flow a single time in that profile.
  */
-export async function launchDedicatedFlowChrome(
-  openUrl = 'https://flow.google.com/'
-): Promise<{ ok: boolean; alreadyRunning?: boolean; httpBase: string; profileDir: string; error?: string }> {
+export function launchDedicatedFlowChrome(openUrl = 'https://flow.google.com/'): Promise<FlowChromeLaunch> {
+  // two orders at once never open it twice
+  if (!flowChromeStarting) {
+    flowChromeStarting = startDedicatedFlowChrome(openUrl).finally(() => {
+      flowChromeStarting = null;
+      flowChromeLastUse = Date.now();
+    });
+  }
+  return flowChromeStarting;
+}
+
+/**
+ * Chrome puts its window in front when it opens. For an order nobody asked for in that window (a production, often
+ * from the iPhone) the app that was in front gets its place back: by its process, never by its name (there are two
+ * «Google Chrome»), and only while Flow's Chrome is the one in front. Whoever put something else there keeps it.
+ */
+async function giveFrontBack(before: number): Promise<void> {
+  if (process.platform !== 'darwin' || !before) return;
+  for (let i = 0, given = 0; i < 16 && given < 2; i++) {
+    await new Promise((r) => setTimeout(r, 500));
+    const now = await frontAppPid();
+    if (!now || now === before) continue;
+    if (now !== (await dedicatedFlowChromePid())) return;
+    given++;
+    await outputOf('/usr/bin/osascript', [
+      '-l',
+      'JavaScript',
+      '-e',
+      `ObjC.import('AppKit'); var a = $.NSRunningApplication.runningApplicationWithProcessIdentifier(${before}); if (!a.isNil()) a.activateWithOptions(3); ''`,
+    ]);
+  }
+}
+
+async function startDedicatedFlowChrome(openUrl: string): Promise<FlowChromeLaunch> {
+  if (flowChromeClosing) await flowChromeClosing;
   const httpBase = `http://127.0.0.1:${FLOW_DEDICATED_CDP_PORT}`;
   const profileDir = getFlowDedicatedProfileDir();
   const existing = await fetchJsonVersion(httpBase, 1200);
@@ -67,34 +232,54 @@ export async function launchDedicatedFlowChrome(
     return { ok: false, httpBase, profileDir, error: 'No se encontró Google Chrome instalado en la Mac.' };
   }
   fs.mkdirSync(profileDir, { recursive: true });
-  const child = spawn(
-    bin,
-    [
-      `--remote-debugging-port=${FLOW_DEDICATED_CDP_PORT}`,
-      `--user-data-dir=${profileDir}`,
-      '--window-size=1440,1000',
-      '--mute-audio',
-      '--disable-accelerated-video-decode',
-      '--disable-accelerated-video-encode',
-      '--no-first-run',
-      '--no-default-browser-check',
-      '--disable-background-timer-throttling',
-      '--disable-backgrounding-occluded-windows',
-      '--disable-renderer-backgrounding',
-      '--disable-features=MacWebContentsOcclusionChecker',
-      openUrl,
-    ],
-    { detached: true, stdio: 'ignore' }
-  );
-  child.unref();
-  for (let i = 0; i < 35; i++) {
-    await new Promise((r) => setTimeout(r, 400));
-    const ver = await fetchJsonVersion(httpBase, 1000);
-    if (ver?.webSocketDebuggerUrl) {
-      return { ok: true, alreadyRunning: false, httpBase, profileDir };
+  const t0 = Date.now();
+  let gone = '';
+  for (let tries = 0; tries < 2; tries++) {
+    gone = '';
+    const child = spawn(
+      bin,
+      [
+        `--remote-debugging-port=${FLOW_DEDICATED_CDP_PORT}`,
+        `--user-data-dir=${profileDir}`,
+        '--window-size=1440,1000',
+        '--mute-audio',
+        '--disable-accelerated-video-decode',
+        '--disable-accelerated-video-encode',
+        '--no-first-run',
+        '--no-default-browser-check',
+        '--disable-background-timer-throttling',
+        '--disable-backgrounding-occluded-windows',
+        '--disable-renderer-backgrounding',
+        '--disable-features=MacWebContentsOcclusionChecker',
+        openUrl,
+      ],
+      { detached: true, stdio: 'ignore' }
+    );
+    child.on('error', (e) => (gone = String(e?.message || e)));
+    child.on('exit', (code) => (gone = gone || `se cerró al abrirse (código ${code})`));
+    child.unref();
+    const until = Date.now() + FLOW_CHROME_START_MS;
+    while (Date.now() < until && !gone) {
+      await new Promise((r) => setTimeout(r, 400));
+      const ver = await fetchJsonVersion(httpBase, 1500);
+      if (ver?.webSocketDebuggerUrl) {
+        flowChromeOpenedAt = Date.now();
+        flowChromeLog(`🌐 Chrome de Flow abierto (tardó ${Math.max(1, Math.round((Date.now() - t0) / 1000))} s).`);
+        return { ok: true, alreadyRunning: false, httpBase, profileDir };
+      }
     }
+    // still there and silent: a second one on the same profile would only hand its order over to it
+    if (!gone) break;
+    // it went at once: another one was still ending with this profile, or is there and slow to answer
+    await new Promise((r) => setTimeout(r, 3000));
+    const other = await fetchJsonVersion(httpBase, 5000);
+    if (other?.webSocketDebuggerUrl) return { ok: true, alreadyRunning: true, httpBase, profileDir };
   }
-  return { ok: false, httpBase, profileDir, error: `Chrome dedicado no respondió en ${httpBase} tras abrirse.` };
+  const error = gone
+    ? `El Chrome de Flow no se pudo abrir: ${gone}.`
+    : `El Chrome de Flow se abrió, pero no contestó en ${Math.round(FLOW_CHROME_START_MS / 1000)} s.`;
+  flowChromeLog(`⚠️ ${error}`);
+  return { ok: false, httpBase, profileDir, error };
 }
 
 export interface FlowCdpEndpoint {
@@ -456,33 +641,43 @@ export class FlowCdpDriver {
   private cdp: CdpConnection;
   private sessionId = '';
   private targetId = '';
+  /** Chrome was opened for this very order: its page is still loading */
+  private justOpened: boolean;
 
-  private constructor(cdp: CdpConnection) {
+  private constructor(cdp: CdpConnection, justOpened = false) {
     this.cdp = cdp;
+    this.justOpened = justOpened;
   }
 
-  static async open(dataDir?: string): Promise<FlowCdpDriver> {
+  /** `keepBehind`: if Chrome has to be opened, its window does not stay in front of what the owner had there. */
+  static async open(dataDir?: string, opts: { keepBehind?: boolean } = {}): Promise<FlowCdpDriver> {
+    flowChromeLastUse = Date.now();
+    if (flowChromeClosing) await flowChromeClosing;
     let ep = await resolveFlowCdpEndpoint(dataDir);
     // If the dedicated Flow Chrome profile was already initialized by the user (signed in once)
     // and is not currently running on port 9223, auto-launch it so iPhone runs stay 100% unattended!
     if (ep.source !== 'dedicated-flow-profile' && ep.source !== 'env' && ep.source !== 'config' && isFlowDedicatedProfileInitialized()) {
+      const front = opts.keepBehind ? await frontAppPid() : 0;
       const launched = await launchDedicatedFlowChrome('https://flow.google.com/');
-      if (launched.ok) {
-        ep = await resolveFlowCdpEndpoint(dataDir);
-      }
+      if (!launched.ok) throw new Error(launched.error || DEFAULT_CDP_HINT);
+      if (!launched.alreadyRunning) void giveFrontBack(front).catch(() => {});
+      ep = await resolveFlowCdpEndpoint(dataDir);
     }
+    // opened a moment ago, by this order or by the button on the page: its tab may still be on its way
+    const justOpened = Date.now() - flowChromeOpenedAt < 90_000;
     if (!ep.ok || !ep.browserWsUrl) {
       throw new Error(ep.hint || DEFAULT_CDP_HINT);
     }
     if (sharedFlowCdp && sharedFlowCdp.wsUrl === ep.browserWsUrl && sharedFlowCdp.conn.isOpen()) {
-      return new FlowCdpDriver(sharedFlowCdp.conn);
+      return new FlowCdpDriver(sharedFlowCdp.conn, justOpened);
     }
     const cdp = await CdpConnection.connect(ep.browserWsUrl, 60000);
     sharedFlowCdp = { wsUrl: ep.browserWsUrl, conn: cdp };
-    return new FlowCdpDriver(cdp);
+    return new FlowCdpDriver(cdp, justOpened);
   }
 
   close(forceSocketClose = false) {
+    flowChromeLastUse = Date.now();
     if (this.sessionId && this.cdp.isOpen()) {
       const sid = this.sessionId;
       this.sessionId = '';
@@ -500,16 +695,29 @@ export class FlowCdpDriver {
 
   /** Attaches to an existing Flow tab for this project (if open) or opens a background tab without stealing focus. */
   async attachToFlowTab(preferredUrl?: string): Promise<{ targetId: string; url: string }> {
-    const res = await this.cdp.send<{ targetInfos: Array<{ targetId: string; type: string; url: string; title: string }> }>(
-      'Target.getTargets'
-    );
-    const pages = (res?.targetInfos || []).filter((t) => t.type === 'page');
+    const listPages = async () => {
+      const res = await this.cdp.send<{ targetInfos: Array<{ targetId: string; type: string; url: string; title: string }> }>(
+        'Target.getTargets'
+      );
+      return (res?.targetInfos || []).filter((t) => t.type === 'page');
+    };
+    let pages = await listPages();
+    // Chrome just opened: its own Flow tab, the one in front, is on its way. Another one would work hidden behind it.
+    for (let i = 0; this.justOpened && i < 40; i++) {
+      if (pages.some((t) => /^https:\/\/(flow|accounts)\.google\.com\//i.test(t.url))) break;
+      await this.sleep(500);
+      pages = await listPages();
+    }
     const cleanPreferred = String(preferredUrl || '').trim();
     let match = cleanPreferred
       ? pages.find((t) => t.url.startsWith(cleanPreferred.split('/chat/')[0]))
       : undefined;
     if (!match) {
       match = pages.find((t) => /^https:\/\/flow\.google\.com\//i.test(t.url));
+    }
+    // just opened and sent to sign in: that is the tab to look at, and what it asks for is said
+    if (!match && this.justOpened) {
+      match = pages.find((t) => /^https:\/\/accounts\.google\.com\//i.test(t.url));
     }
     if (!match) {
       const created = await this.cdp.send<{ targetId: string }>('Target.createTarget', {
@@ -533,6 +741,7 @@ export class FlowCdpDriver {
     for (let i = 0; i < 20; i++) {
       const cur = await this.evalJson<string>(`(() => location.href)()`);
       if (cur && (/^https:\/\/flow\.google\.com\//i.test(cur) || /accounts\.google\.com/i.test(cur))) {
+        if (this.justOpened) await this.waitForFlowPage();
         await this.ensureMuted();
         return { targetId: this.targetId, url: cur };
       }
@@ -541,6 +750,23 @@ export class FlowCdpDriver {
     await this.ensureMuted();
     const finalUrl = (await this.evalJson<string>(`(() => location.href)()`)) || '';
     return { targetId: this.targetId, url: finalUrl };
+  }
+
+  /** Chrome just opened: waits until Flow is really on the page (or asks to sign in), for a minute at most. */
+  private async waitForFlowPage(timeoutMs = 60_000): Promise<void> {
+    this.justOpened = false;
+    const until = Date.now() + timeoutMs;
+    let steady = 0;
+    while (Date.now() < until) {
+      const at = await this.evalJson<{ url: string; whole: boolean; buttons: number }>(
+        `(() => ({ url: location.href, whole: document.readyState === 'complete', buttons: document.querySelectorAll('button').length }))()`,
+        8000
+      ).catch(() => null);
+      if (at && /accounts\.google\.com/i.test(at.url)) return;
+      steady = at?.whole && at.buttons > 0 ? steady + 1 : 0;
+      if (steady >= 3) return;
+      await this.sleep(700);
+    }
   }
 
   /** Registers the mute guard for future navigations and applies it immediately so Flow stays 100% silent on macOS. */
@@ -813,9 +1039,13 @@ export class FlowCdpDriver {
 
   /** Ensures the Flow Agent chat textbox is open and ready (either full chat or project chat panel). */
   async ensureChatOpen(): Promise<{ projectUrl: string; chatUrl: string }> {
-    const hasBox = await this.evalJson<boolean>(`(() => Boolean(document.querySelector('[role="textbox"][contenteditable="true"]')))()`);
-    if (!hasBox) {
+    const hasBox = () => this.evalJson<boolean>(`(() => Boolean(document.querySelector('[role="textbox"][contenteditable="true"]')))()`);
+    // A project still loading (a Chrome just opened, many pictures) has neither the box nor the link to the chat yet:
+    // it is waited for, half a minute at most, instead of giving the order up.
+    for (let i = 0; i < 20 && !(await hasBox()); i++) {
+      // once in a chat, no other one is opened: its box is on the way
       await this.evalJson(`(() => {
+        if (${i} > 0 && location.href.includes('/chat/')) return;
         const a = Array.from(document.querySelectorAll('a')).find(x => (x.getAttribute('href') || '').includes('/chat/'));
         if (a) a.click();
       })()`);
