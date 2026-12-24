@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-24T22:06:02.290Z",
+    "updatedAt": "2026-12-24T22:12:56.298Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -233,8 +233,8 @@
         "videoPrompt": "Clip 48: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full shot, the camera orbits a full circle, 360 degrees, around one anonymous man, a 28-year-old freckled Irish-born sailor in a plain dark wool coat with decorative blue silk ribbons, bareheaded with his dark hair tied back, to the camera's right, while the sailor stays in place and keeps tying a long blue silk ribbon around the crown of the tricorn hat he holds up at shoulder height in both hands from the first to the last instant. Rigid bastion paving, fixed count of 1 man, low late-afternoon winter sun, anonymous reenactment actor, the whole place stays solid and still while only the camera goes around the subject, so the background slides steadily across the frame, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of silk ribbons flapping, steady ocean wind, faint distant surf. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_48_generate_a_video_in_16_9",
         "narrationSegment": "río. [pausa: 1.5s] Cada historia deja una huella. Aquí seguimos sus rastros.",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
@@ -242,7 +242,10 @@
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "endImagePrompt": "Image 48_END: Create an image in 16-9 horizontal aspect ratio the SAME moment a little later with the same one anonymous man, the 28-year-old freckled Irish-born sailor in the plain dark wool coat with decorative blue silk ribbons, bareheaded, his dark hair tied back, still tying the blue silk ribbon around the crown of the tricorn hat held up at shoulder height in both hands, the same size in the frame, the same camera height and 35mm lens, now seen from the exact REVERSE ANGLE, from BEHIND: the back of his head with his dark hair tied back and the back of his coat with its blue ribbons, his raised elbows and the brim of the hat showing at both sides of his shoulders, the loose ends of the ribbon fluttering, no face visible; LEFT and RIGHT are swapped: the low winter sun now comes from the RIGHT of the frame and his long shadow falls to the LEFT over the paving stones; beyond him the far edge of the bastion with its low parapet and, far beyond it, the open turquoise sea with one small distant sloop; the watchtower is no longer seen, it is now behind the camera, with zero restraints or bandaged limb, anonymous reenactment actor, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Final_48_create_an_image_in_16_9"
+        "endImagePrompt": "Image 48_END: Create an image in 16-9 horizontal aspect ratio the SAME moment a little later with the same one anonymous man, the 28-year-old freckled Irish-born sailor in the plain dark wool coat with decorative blue silk ribbons, bareheaded, his dark hair tied back, still tying the blue silk ribbon around the crown of the tricorn hat held up at shoulder height in both hands, the same size in the frame, the same camera height and 35mm lens, now seen from the exact REVERSE ANGLE, from BEHIND: the back of his head with his dark hair tied back and the back of his coat with its blue ribbons, his raised elbows and the brim of the hat showing at both sides of his shoulders, the loose ends of the ribbon fluttering, no face visible; LEFT and RIGHT are swapped: the low winter sun now comes from the RIGHT of the frame and his long shadow falls to the LEFT over the paving stones; beyond him the far edge of the bastion with its low parapet and, far beyond it, the open turquoise sea with one small distant sloop; the watchtower is no longer seen, it is now behind the camera, with zero restraints or bandaged limb, anonymous reenactment actor, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Final_48_create_an_image_in_16_9",
+        "videoSavedFileName": "48_Clip_Flow_1080p_one_anonymous_man_28_4K.mp4",
+        "videoSavedAt": 1798150376297,
+        "videoDiscardOverriddenAt": 1798150376297
       }
     ],
     "capcutRawSrt": "",
@@ -492,7 +495,7 @@
       }
     },
     "thumbnailPsychVariant": "F",
-    "rev": 1798147969319
+    "rev": 1798147969320
   },
   {
     "id": "doc-1797699974934-35rs",
