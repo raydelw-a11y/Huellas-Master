@@ -50,8 +50,16 @@ function queue(over: { env?: Record<string, string> } = {}) {
     return r.ask;
   };
   const get = (id: string) => asks.get(id)!;
+  /** Time goes by with the extension looking every so often and saying nothing about anything. */
+  const quiet = (ms: number) => {
+    for (const end = st.at + ms; st.at < end; ) {
+      st.at += MIN;
+      asks.forExtension();
+    }
+  };
   return {
     st,
+    quiet,
     get asks() {
       return asks;
     },
@@ -145,6 +153,16 @@ test('Neon first; Helium once if it fails; the answer says who gave it', () => {
   assert.equal(q.get(other).status, 'done');
   assert.equal(q.asks.text(other), 'script entero\n');
 
+  // what Neon had written stays if Helium writes nothing
+  const half = q.ask();
+  q.take(half);
+  q.asks.result({ id: half, attempt: 1, ok: false, error: 'Pasaron 30 minutos sin terminar', text: 'la mitad de Neon' });
+  assert.equal(q.get(half).status, 'queued');
+  q.take(half);
+  q.asks.result({ id: half, attempt: 2, ok: false, error: 'nada', model: 'HELIUM' });
+  assert.match(q.get(half).step, /la parte que escribió Neon/);
+  assert.match(q.asks.text(half), /la mitad de Neon/);
+
   // Helium asked for by name does not fall back to anything, nor an investigation that had already started
   const helium = q.ask('HELIUM');
   q.take(helium);
@@ -205,24 +223,28 @@ test('cancelled, lost, forgotten and old', () => {
   const b = q.ask();
   q.take(b);
   q.asks.progress({ id: b, attempt: 1, step: 'pensando', chatUrl: 'https://gemini.google.com/u/0/app/abcdef99' });
-  q.st.at += LONG_SILENCE_MS + MIN;
+  q.quiet(LONG_SILENCE_MS + 2 * MIN);
   assert.deepEqual(waiting(q.asks), [b]);
   assert.equal(q.take(b).chatUrl, 'https://gemini.google.com/u/0/app/abcdef99');
   for (let i = 0; i < 2; i++) {
-    q.st.at += LONG_SILENCE_MS + MIN;
+    q.quiet(LONG_SILENCE_MS + 2 * MIN);
     assert.deepEqual(waiting(q.asks), [b]);
     q.take(b);
   }
-  q.st.at += LONG_SILENCE_MS + MIN;
+  q.quiet(LONG_SILENCE_MS + 2 * MIN);
   assert.deepEqual(waiting(q.asks), []);
   assert.equal(q.get(b).status, 'failed');
 
-  // the silence while this server was down is not the extension's
+  // the silence while this server was down is not the extension's, nor that of a Mac that slept
   const c = q.ask();
   q.take(c);
   q.st.at += 60 * MIN;
   q.restart();
   assert.equal(q.get(c).status, 'running');
+  q.quiet(5 * MIN);
+  q.st.at += 8 * 60 * MIN;
+  assert.equal(q.get(c).status, 'running');
+  assert.equal(q.get(c).losses, 0);
 
   // it does not start by surprise two days later
   const d = q.ask();
@@ -388,6 +410,8 @@ interface Tab {
   model: string;
   research: boolean;
   frozen?: boolean;
+  /** the page draws what the chat holds a little after it opens */
+  drawnAt: number;
 }
 
 /** Chrome, Gemini and the Mac of the tests, on one make-believe clock. */
@@ -404,6 +428,9 @@ function world(over: Partial<{ think: number; write: number; answer: string; not
     mostTyping: 0,
     presses: 0,
     reloads: 0,
+    /** questions written in a chat that already had one */
+    twice: 0,
+    mostOpen: 0,
     think: over.think ?? 40_000,
     write: over.write ?? 60_000,
     answer: over.answer ?? 'Aquí está el código completo que pediste.',
@@ -419,7 +446,7 @@ function world(over: Partial<{ think: number; write: number; answer: string; not
   let extension: any = null;
 
   const show = (t: Tab) => {
-    const c = t.chat;
+    const c = w.at >= t.drawnAt ? t.chat : null;
     const since = c ? w.at - c.sentAt : 0;
     const notice = c ? w.notice(c) : '';
     const limit = w.limit();
@@ -436,7 +463,7 @@ function world(over: Partial<{ think: number; write: number; answer: string; not
       tail: '',
       footer: false,
       notice,
-      limit,
+      limit: '',
       limitText: limit ? 'Demasiadas solicitudes (1155)' : '',
       pageLen: Math.floor(w.at / 1000),
       canvas: false,
@@ -449,13 +476,16 @@ function world(over: Partial<{ think: number; write: number; answer: string; not
       reportActions: false,
       sources: false,
     };
-    if (!c || notice) return look;
+    // (a bar about the limits is only looked at while nothing is written: gemini-content.js)
+    const bar = () => (look.textLen ? '' : limit);
+    if (!c || notice) return { ...look, limit: bar() };
     if (!c.research) {
       const part = Math.min(1, Math.max(0, (since - w.think) / w.write));
       look.generating = part < 1;
       look.textLen = Math.floor(w.answer.length * part);
       look.tail = w.answer.slice(0, look.textLen).slice(-60);
       look.footer = part >= 1;
+      look.limit = bar();
       return look;
     }
     if (!c.startedAt) {
@@ -482,11 +512,13 @@ function world(over: Partial<{ think: number; write: number; answer: string; not
       return { ok: true, box: true, same: t.box === msg.prompt, ready: Boolean(t.box) };
     }
     if (msg.step === 'send') {
-      if (t.chat) return { ok: true, sent: true };
+      if (show(t).turns) return { ok: true, sent: true };
       w.presses++;
+      if (t.chat) w.twice++;
       if (w.limit()) return { ok: true, pressed: true };
       const id = `chat${String(w.chats.size + 1).padStart(6, '0')}`;
       t.chat = { id, prompt: t.box, model: t.model, sentAt: w.at, research: t.research, startedAt: 0 };
+      t.drawnAt = w.at + 1500;
       t.box = '';
       t.url = `https://gemini.google.com/app/${id}`;
       w.chats.set(id, t.chat);
@@ -526,6 +558,7 @@ function world(over: Partial<{ think: number; write: number; answer: string; not
       load: live(() => JSON.parse(JSON.stringify(w.saved))),
       save: live((list: any[]) => {
         w.saved = JSON.parse(JSON.stringify(list));
+        w.mostOpen = Math.max(w.mostOpen, w.saved.filter((r) => r.phase === 'open').length);
       }),
       post: live((route: string, body: any) => {
         if (!w.macIsUp) return null;
@@ -536,7 +569,7 @@ function world(over: Partial<{ think: number; write: number; answer: string; not
       openTab: live((url: string) => {
         const id = next++;
         const chat = w.chats.get(url.split('/app/')[1] || '') || null;
-        w.tabs.set(id, { id, url, chat, box: '', model: chat ? chat.model : 'Helium', research: Boolean(chat?.research) });
+        w.tabs.set(id, { id, url, chat, box: '', model: chat ? chat.model : 'Helium', research: Boolean(chat?.research), drawnAt: w.at + 5000 });
         return id;
       }),
       tab: live((id: number) => w.tabs.get(id) || null),
@@ -553,9 +586,10 @@ function world(over: Partial<{ think: number; write: number; answer: string; not
       reload: live((id: number) => {
         w.reloads++;
         const t = w.tabs.get(id);
-        if (t) t.frozen = false;
+        if (t) Object.assign(t, { frozen: false, drawnAt: w.at + 5000 });
       }),
-      step: live((id: number, msg: any) => {
+      step: live(async (id: number, msg: any) => {
+        if (msg.step === 'prepare') await new Promise<void>((go) => w.timers.push({ at: w.at + 6000, go }));
         const t = w.tabs.get(id);
         return !t || t.frozen ? null : JSON.parse(JSON.stringify(page(t, msg)));
       }),
@@ -611,6 +645,12 @@ function world(over: Partial<{ think: number; write: number; answer: string; not
       mac = openMac();
     },
     reloadExtension: startExtension,
+    /** Chrome is closed: only the console goes on asking the Mac how it is going */
+    closeExtension: () => {
+      life++;
+      w.timers = [];
+      extension = { fromServer: () => {} };
+    },
   };
 }
 
@@ -636,6 +676,7 @@ test('six at once, each in its tab; typed one after another; the seventh waits f
   assert.equal(x.w.tabs.size, 6);
   assert.equal(x.status(ids[6]), 'queued');
   assert.equal(x.w.mostTyping, 1);
+  assert.equal(x.w.mostOpen, 1, 'none is taken before the last one has gone out');
   await x.until(() => ids.every((id) => x.status(id) === 'done'));
   assert.equal(x.w.chats.size, 7);
   assert.equal(x.w.presses, 7);
@@ -648,6 +689,9 @@ test('the extension is reloaded, the server too, and nothing is asked twice', as
   await x.until(() => x.w.tabs.size === 1);
   x.reloadExtension();
   await x.until(() => x.w.chats.size === 1);
+  // just sent, before it has seen it on the page or written it down
+  assert.equal(x.w.saved[0].sentAt, 0);
+  x.reloadExtension();
   // waiting for the answer, the same tab
   await x.until(() => Boolean(x.mac.get(id)!.chatUrl));
   x.reloadExtension();
@@ -665,7 +709,44 @@ test('the extension is reloaded, the server too, and nothing is asked twice', as
   await x.until(() => x.status(id) === 'done', 2 * MIN);
   assert.equal(x.w.chats.size, 1);
   assert.equal(x.w.presses, 1);
+  assert.equal(x.w.twice, 0);
   assert.equal(x.mac.get(id)!.attempt, 1);
+});
+
+test('the Mac sleeps in the middle: that time does not count, and nothing is asked twice', async () => {
+  for (const hours of [0.5, 9]) {
+    const x = world({ write: 6 * MIN });
+    const id = x.ask('NEON');
+    await x.until(() => /escribe/.test(x.mac.get(id)!.step));
+    x.w.at += hours * 60 * MIN;
+    await x.until(() => x.status(id) === 'done', 3 * MIN);
+    const got = x.mac.get(id)!;
+    assert.deepEqual([got.answeredBy, got.attempt, got.losses, x.w.presses], ['Neon', 1, 0, 1]);
+  }
+});
+
+test('Chrome closed until the Mac gives it up for lost: when it comes back it goes on, before and after sending', async () => {
+  for (const sent of [false, true]) {
+    const x = world();
+    const id = x.ask('NEON');
+    await x.until(() => (sent ? x.w.chats.size : x.w.tabs.size) === 1);
+    x.closeExtension();
+    await x.until(() => x.status(id) === 'queued', 20 * MIN);
+    x.reloadExtension();
+    await x.until(() => x.status(id) === 'done');
+    assert.deepEqual([x.mac.get(id)!.attempt, x.w.presses, x.w.twice], [1, 1, 0]);
+  }
+});
+
+test('its chat is not there any more: it is asked again, to the same model', async () => {
+  const x = world({ write: 6 * MIN });
+  const id = x.ask('NEON');
+  await x.until(() => Boolean(x.mac.get(id)!.chatUrl));
+  x.w.chats.clear();
+  x.w.tabs.clear();
+  await x.until(() => x.status(id) === 'done');
+  const got = x.mac.get(id)!;
+  assert.deepEqual([got.answeredBy, got.attempt, got.losses, x.w.presses], ['Neon', 2, 1, 2]);
 });
 
 test('its tab is closed, or somebody takes it: the answer is read in its chat', async () => {
@@ -674,11 +755,21 @@ test('its tab is closed, or somebody takes it: the answer is read in its chat', 
   await x.until(() => Boolean(x.mac.get(id)!.chatUrl));
   x.w.tabs.clear();
   await x.until(() => x.w.tabs.size === 1);
+  // taken while it opens, to a chat that has an answer of its own
+  const theirs = { id: 'delusuario1', prompt: 'otra cosa', model: 'Neon', sentAt: x.w.at - 60 * MIN, research: false, startedAt: 0 };
   const taken = [...x.w.tabs.values()][0];
-  Object.assign(taken, { url: 'https://gemini.google.com/app/delusuario1', chat: null });
+  Object.assign(taken, { url: 'https://gemini.google.com/app/delusuario1', chat: theirs });
+  await x.until(() => x.w.tabs.size === 2);
+  // …and another one, to a new chat, when it was already waiting
+  await x.until(() => /escribe/.test(x.mac.get(id)!.step));
+  const second = [...x.w.tabs.values()][1];
+  Object.assign(second, { url: 'https://gemini.google.com/app', chat: null });
+  const asked = x.w.at;
   await x.until(() => x.status(id) === 'done');
+  assert.ok(x.w.at > asked);
   assert.equal(x.w.presses, 1);
-  assert.ok(x.w.tabs.has(taken.id), 'the one somebody took stays open');
+  assert.match(x.mac.get(id)!.chatUrl, /chat000001$/);
+  assert.ok(x.w.tabs.has(taken.id) && x.w.tabs.has(second.id), 'the ones somebody took stay open');
 });
 
 test('an investigation: the plan, «Start research», the report and its sources', async () => {
@@ -713,6 +804,19 @@ test('too many requests: it waits and comes back by itself', async () => {
   limited = false;
   await x.until(() => x.status(id) === 'done', 15 * MIN);
   assert.equal(x.mac.get(id)!.answeredBy, 'Neon');
+});
+
+test('a notice about the limits: gone in three seconds it counts, under a whole answer it does not', async () => {
+  let at = 0;
+  const x: ReturnType<typeof world> = world({ think: 30 * MIN, limit: () => (x.w.presses === 1 && x.w.at < (at = at || x.w.at) + 3000 ? 'requests' : '') });
+  const id = x.ask('NEON');
+  await x.until(() => x.status(id) === 'waiting', 3 * MIN);
+
+  const y: ReturnType<typeof world> = world({ limit: () => ([...y.w.chats.values()].some((c) => y.w.at - c.sentAt > 100_000) ? 'quota' : '') });
+  const whole = y.ask('NEON');
+  await y.until(() => y.status(whole) !== 'queued' && y.status(whole) !== 'running');
+  assert.equal(y.status(whole), 'done');
+  assert.equal(y.mac.get(whole)!.answeredBy, 'Neon');
 });
 
 test('cancelled: its tab closes and nothing more is said', async () => {
@@ -751,10 +855,10 @@ test('what comes next, look by look', () => {
   const next = (r: any, l: any, now = at) => context.next(r, l, now);
   const same = { words: '0||0|', wordsAt: at - 4 * MIN, page: 10, pageAt: at - 4 * MIN, idleAt: at - 4 * MIN };
 
-  // while «Stop» is there it is still writing, however long nothing changes
+  // while «Stop» is there it is still writing, however long nothing changes; once it goes, a few seconds more, so that a
+  // blink of the button is not the end
   const written = { textLen: 900, tail: 'fin', footer: true };
   assert.equal(next(rec('answer', { words: '900|fin|0|', wordsAt: at - 60_000, page: 10, pageAt: at - 60_000 }), look({ ...written, generating: true })).act, 'wait');
-  // and once it goes, three looks, so that a blink of the button is not the end
   let seen: any = { words: '900|fin|0|', wordsAt: at - 60_000, page: 10, pageAt: at - 60_000 };
   const acts: string[] = [];
   for (let i = 0; i < 4; i++) {
@@ -792,8 +896,15 @@ test('what comes next, look by look', () => {
   assert.equal(next(rec('answer'), look({ blocked: 'inicia sesión' })).act, 'wait');
   assert.equal(next(rec('answer', { blockedAt: at - 30_000 }), look({ blocked: 'inicia sesión' })).act, 'stop');
   assert.equal(next(rec('answer', { limitAt: at - 10_000 }), look({ limit: 'requests' })).act, 'limit');
+  const bar = next(rec('answer'), look({ limit: 'requests', limitText: 'Demasiadas solicitudes' }));
+  assert.equal(bar.act, 'wait');
+  assert.equal(next(rec('answer', bar.seen), look(), at + 9000).why, 'Demasiadas solicitudes', 'the bar was gone, not the limit');
+  assert.equal(next(rec('answer', bar.seen), look({ generating: true }), at + 9000).act, 'wait', 'it writes after all');
   assert.equal(next(rec('answer', { missingAt: at - 90_000 }), look({ turns: 0 })).act, 'fail');
-  assert.equal(next(rec('answer', {}, { deadlineAt: at - 1 }), look()).act, 'late');
+  const over = { deadlineAt: at - 1 };
+  assert.equal(next(rec('answer', {}, over), look({ generating: true })).act, 'late');
+  assert.equal(next(rec('answer', {}, over), look(written)).act, 'wait', 'whole: it is about to be read');
+  assert.equal(next(rec('answer', { overAt: at - 2 * MIN }, over), null).act, 'late');
 });
 
 // ------------------------------------------------------------------ the answer as Markdown

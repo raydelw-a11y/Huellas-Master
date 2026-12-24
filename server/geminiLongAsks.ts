@@ -41,6 +41,8 @@ export interface LongAsk {
   attempt: number;
   /** times it got lost with nobody to blame (a closed tab, Chrome closed) */
   losses: number;
+  /** given up for lost and not taken again yet: if whoever had it comes back, it goes on */
+  strayed: boolean;
   limits: number;
   limitKind: '' | 'requests' | 'quota';
   waitUntil: number;
@@ -166,6 +168,8 @@ export interface LongAskResult {
   limit?: 'requests' | 'quota' | '';
   /** the tab or the browser went away: nothing to do with Gemini */
   lost?: boolean;
+  /** its chat does not have the question: it is asked again in a new one */
+  noChat?: boolean;
   /** it needs a person (sign in, a check that it is not a robot) */
   stop?: boolean;
   /** the investigation had already started: another model would only start all over */
@@ -184,8 +188,8 @@ export function createLongAsks(deps: LongAskDeps) {
   let pausedUntil = 0;
   let lastSweepAt = 0;
   let lastCleanAt = 0;
-  // while this server was down nobody could tell it anything
-  const bootAt = now();
+  // nobody could tell it anything before this: the server was down, or the whole Mac was asleep
+  let listeningSince = now();
 
   const save = (a: LongAsk) => {
     a.updatedAt = now();
@@ -265,6 +269,7 @@ export function createLongAsks(deps: LongAskDeps) {
   };
   const lost = (a: LongAsk, why: string) => {
     a.losses += 1;
+    a.strayed = true;
     // with its chat known, what comes next is reading it, not asking again
     if (a.losses <= MAX_LOSSES) again(a, a.chatUrl ? `${why}; se busca la respuesta en su chat` : `${why}; se vuelve a pedir`, true);
     else {
@@ -289,10 +294,12 @@ export function createLongAsks(deps: LongAskDeps) {
   const sweep = () => {
     const at = now();
     if (at - lastSweepAt < 5000 && lastSweepAt) return;
+    // the extension looks every second: two minutes without a look is not a question that got lost
+    if (at - lastSweepAt > 2 * MIN) listeningSince = at;
     lastSweepAt = at;
     for (const a of asks.values()) {
       if (a.status === 'waiting' && at >= a.waitUntil) again(a, 'En cola otra vez tras la espera', false);
-      else if (a.status === 'running' && at - Math.max(a.seenAt, bootAt) > LONG_SILENCE_MS) lost(a, 'La extensión dejó de dar noticias');
+      else if (a.status === 'running' && at - Math.max(a.seenAt, listeningSince) > LONG_SILENCE_MS) lost(a, 'La extensión dejó de dar noticias');
       else if (a.status === 'queued' && at - Math.max(a.createdAt, a.startedAt) > LONG_QUEUE_MAX_MS) {
         a.error = 'Nadie lo tomó en 48 horas (¿estaba cerrado Chrome?)';
         end(a, 'failed', a.error);
@@ -388,6 +395,7 @@ export function createLongAsks(deps: LongAskDeps) {
       seenAt: 0,
       attempt: 0,
       losses: 0,
+      strayed: false,
       limits: 0,
       limitKind: '',
       waitUntil: 0,
@@ -451,6 +459,7 @@ export function createLongAsks(deps: LongAskDeps) {
       const text = order();
       a.status = 'running';
       a.attempt += 1;
+      a.strayed = false;
       a.seenAt = now();
       a.startedAt = a.startedAt || now();
       a.step = a.chatUrl ? 'Buscando la respuesta en su chat' : 'Abriendo su pestaña en Gemini';
@@ -470,7 +479,12 @@ export function createLongAsks(deps: LongAskDeps) {
 
   const progress = (body: { id?: unknown; attempt?: unknown; step?: unknown; chatUrl?: unknown; chars?: unknown }) => {
     const a = find(body.id);
-    if (!a || a.status !== 'running' || Number(body.attempt) !== a.attempt) return { ok: false as const, forget: true };
+    if (!a || Number(body.attempt) !== a.attempt) return { ok: false as const, forget: true };
+    if (a.status === 'queued' && a.strayed) {
+      a.status = 'running';
+      a.strayed = false;
+    }
+    if (a.status !== 'running') return { ok: false as const, forget: true };
     const at = now();
     const step = String(body.step || '').replace(/\s+/g, ' ').trim().slice(0, 200) || a.step;
     const chat = chatOf(body.chatUrl) || a.chatUrl;
@@ -515,6 +529,7 @@ export function createLongAsks(deps: LongAskDeps) {
       const error = String(body.error || 'Gemini no contestó').replace(/\s+/g, ' ').trim().slice(0, 400);
       a.error = error;
       if (body.lost) {
+        if (body.noChat) a.chatUrl = '';
         lost(a, error);
         return { ok: true as const };
       }
@@ -522,6 +537,8 @@ export function createLongAsks(deps: LongAskDeps) {
         end(a, 'failed', `Necesita que lo mires: ${error}`);
         return { ok: true as const };
       }
+      // what was written stays, whatever comes next: Helium may not get that far
+      if (text) keep(true);
       const canSwitch = a.useModel === 'NEON' && !body.researching;
       if (body.limit === 'requests' || (body.limit === 'quota' && (!canSwitch || isResearch(a)))) {
         const waits = body.limit === 'requests' ? REQUEST_WAITS : QUOTA_WAITS;
@@ -549,8 +566,7 @@ export function createLongAsks(deps: LongAskDeps) {
         deps.wake?.();
         return { ok: true as const };
       }
-      if (text) keep(true);
-      end(a, 'failed', text ? `${error}. Quedó guardada la parte escrita (${text.length} caracteres)` : error);
+      end(a, 'failed', a.partial ? `${error}. Quedó guardada la parte que escribió ${a.answeredBy}` : error);
       return { ok: true as const };
     } catch (err: any) {
       // nothing is lost: the extension keeps the answer and tries again
@@ -607,11 +623,9 @@ export interface LongAskGuards {
 }
 
 export function registerLongAskRoutes(app: Express, asks: LongAsks, guards: LongAskGuards) {
-  const only = (who: keyof LongAskGuards, fn: (req: Request, res: Response) => unknown) => (req: Request, res: Response) => {
-    if (!guards[who](req)) {
-      return res.status(403).json({ ok: false, error: who === 'local' ? 'Solo desde esta Mac.' : 'Solo la extensión de esta Mac.' });
-    }
-    return fn(req, res);
+  const only = (who: keyof LongAskGuards, fn: (req: Request, res: Response) => unknown) => (req: Request, res: Response): void => {
+    if (guards[who](req)) fn(req, res);
+    else res.status(403).json({ ok: false, error: who === 'local' ? 'Solo desde esta Mac.' : 'Solo la extensión de esta Mac.' });
   };
   app.post(
     '/api/gemini-web/long-ask',

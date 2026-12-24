@@ -6873,7 +6873,8 @@
       .map((el) => squash(el.innerText || el.textContent).slice(0, 300));
     let notice = squash(noticeEl && noticeEl.textContent).slice(0, 300);
     if (!notice && LONG_ASK_FAILED_RE.test(short)) notice = short.slice(0, 300);
-    const said = [notice, shortLimit, ...bars].filter(Boolean);
+    // (with an answer written, a bar about the limit is about the next question)
+    const said = [notice, shortLimit, ...(written ? [] : bars)].filter(Boolean);
     const limit = said.some((t) => LONG_ASK_REQUESTS_RE.test(t)) ? 'requests' : said.some((t) => LONG_ASK_QUOTA_RE.test(t)) ? 'quota' : '';
 
     const composer = Boolean(findPromptInput());
@@ -6942,7 +6943,7 @@
       // letter by letter except for spaces, which each editor counts in its own way
       same: have === want,
       // (with nothing written and nothing attached there is no Send button to press)
-      chip: have.length < want.length * 0.5 && (chips > 0 || Boolean(findSendButton())),
+      chip: !have && (chips > 0 || Boolean(findSendButton())),
       lines: input ? input.childElementCount : 0,
       ready: Boolean(findSendButton()),
     };
