@@ -13,41 +13,46 @@ import path from 'path';
 import crypto from 'crypto';
 import { execFile, spawn } from 'child_process';
 
-const SWIFT_SOURCE = path.join(process.cwd(), 'scripts', 'vision-subjects.swift');
 const RUNTIME_DIR = path.join(os.homedir(), '.huellas-runtime');
 
-let binPromise: Promise<string | null> | null = null;
-let binFailedAt = 0;
+const programs = new Map<string, Promise<string | null>>();
+const failedAt = new Map<string, number>();
 
-function visionSubjectsBin(): Promise<string | null> {
-  if (process.platform !== 'darwin') return Promise.resolve(null);
+/**
+ * One of the small Vision programs of scripts/ (`name`.swift), built the first time it is needed; null without swiftc.
+ * HUELLAS_SIN_VISION=1 leaves them out (the tests with drawn clips: nobody to find in them, and a minute of this Mac each).
+ */
+export function visionProgram(name: string): Promise<string | null> {
+  if (process.platform !== 'darwin' || process.env.HUELLAS_SIN_VISION === '1') return Promise.resolve(null);
   // A failed build is tried again after 10 minutes (not on every clip)
-  if (binFailedAt && Date.now() - binFailedAt < 10 * 60 * 1000) return Promise.resolve(null);
-  if (!binPromise) {
-    binPromise = (async () => {
-      const src = fs.readFileSync(SWIFT_SOURCE, 'utf8');
-      const tag = crypto.createHash('sha1').update(src).digest('hex').slice(0, 10);
-      const bin = path.join(RUNTIME_DIR, `vision-subjects-${tag}`);
-      if (fs.existsSync(bin)) return bin;
-      fs.mkdirSync(RUNTIME_DIR, { recursive: true });
-      const tmp = `${bin}.${process.pid}.tmp`;
-      const built = await new Promise<boolean>((resolve) =>
-        execFile('/usr/sbin/taskpolicy', ['-b', '/usr/bin/swiftc', '-O', SWIFT_SOURCE, '-o', tmp], { timeout: 5 * 60 * 1000 }, (err) =>
-          resolve(!err)
-        )
-      );
-      if (!built || !fs.existsSync(tmp)) throw new Error('swiftc');
-      fs.renameSync(tmp, bin);
-      console.log(`[Reframe] Detector de personas (Vision) listo: ${path.basename(bin)}`);
-      return bin;
-    })().catch(() => {
-      binFailedAt = Date.now();
-      binPromise = null;
-      console.warn('[Reframe] No se pudo preparar el detector de personas (Vision): sigue el análisis anterior.');
-      return null;
-    });
-  }
-  return binPromise;
+  if (Date.now() - (failedAt.get(name) || 0) < 10 * 60 * 1000) return Promise.resolve(null);
+  const ready = programs.get(name);
+  if (ready) return ready;
+  const building = (async () => {
+    const source = path.join(process.cwd(), 'scripts', `${name}.swift`);
+    const src = fs.readFileSync(source, 'utf8');
+    const tag = crypto.createHash('sha1').update(src).digest('hex').slice(0, 10);
+    const bin = path.join(RUNTIME_DIR, `${name}-${tag}`);
+    if (fs.existsSync(bin)) return bin;
+    fs.mkdirSync(RUNTIME_DIR, { recursive: true });
+    const tmp = `${bin}.${process.pid}.tmp`;
+    const built = await new Promise<boolean>((resolve) =>
+      execFile('/usr/sbin/taskpolicy', ['-b', '/usr/bin/swiftc', '-O', source, '-o', tmp], { timeout: 5 * 60 * 1000 }, (err) =>
+        resolve(!err)
+      )
+    );
+    if (!built || !fs.existsSync(tmp)) throw new Error('swiftc');
+    fs.renameSync(tmp, bin);
+    console.log(`[Vision] Programa listo: ${path.basename(bin)}`);
+    return bin;
+  })().catch(() => {
+    failedAt.set(name, Date.now());
+    programs.delete(name);
+    console.warn(`[Vision] No se pudo preparar «${name}»: se sigue sin él.`);
+    return null;
+  });
+  programs.set(name, building);
+  return building;
 }
 
 type Box = number[]; // [x, y, w, h, confidence?] as fractions of the frame, origin at the top left
@@ -85,7 +90,7 @@ export async function findPeopleInClip(
   mp4Path: string,
   range?: { startSec: number; durSec: number }
 ): Promise<Array<number | null> | null> {
-  const bin = await visionSubjectsBin();
+  const bin = await visionProgram('vision-subjects');
   if (!bin) return null;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'huellas-vision-'));
   try {

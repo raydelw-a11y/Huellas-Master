@@ -46,13 +46,24 @@ test('the sentences Gemini has to write are the ones the page and the production
   }
 });
 
-test('around whom and where: one person, the wide turns standing still, in an open place alike close by and different far away', () => {
+test('around whom and where: one person who never stops walking or working, in an open place with two different sides', () => {
   const v2 = { ...base, cinemaV2: true, cameraTurns: true };
   const first = buildShotDirectionClause(v2);
-  assert.match(first, /QUARTER: one person walking, working or standing; one who WALKS goes along a STRAIGHT paved path[^.]* LEFT side of the frame, never inside a ring[^.]*\. HALF and FULL: ONLY one person who stays standing/);
+  assert.match(first, /One who WALKS \(QUARTER or HALF\) goes slowly along the middle of ONE STRAIGHT flat path[^.]* TWO SIDES ARE CLEARLY DIFFERENT[^.]* RIGHT side always open and free/);
+  assert.match(first, /One who WORKS in the same spot \(HALF or FULL, and QUARTER too\)[^.]* fixed right IN FRONT[^.]*\. FULL is never a person who walks\./);
   const onlyQuarter = buildShotDirectionContinuationClause({ ...v2, nextStartClip: 51, batchEndClip: 120, usedCameraTurns: ['HALF', 'FULL'] });
-  assert.doesNotMatch(onlyQuarter, /HALF and FULL|ONLY one person who stays standing/);
-  for (const text of [first, onlyQuarter]) {
+  assert.match(onlyQuarter, /One who WALKS goes slowly/);
+  assert.doesNotMatch(onlyQuarter, /HALF or FULL|FULL is never|One who WORKS/);
+  const onlyFull = buildShotDirectionContinuationClause({ ...v2, nextStartClip: 51, batchEndClip: 120, usedCameraTurns: ['HALF', 'QUARTER'] });
+  assert.match(onlyFull, /One who WORKS in the same spot \(FULL\)[\s\S]*FULL is never a person who walks/);
+  assert.doesNotMatch(onlyFull, /One who WALKS/);
+  for (const text of [first, onlyQuarter, onlyFull]) {
+    // the user turned down the first turns: people like statues, and one who walked through a kerb
+    assert.match(text, /NEVER A STILL PERSON: in every turn the person does ONE big continuous action/);
+    assert.match(text, /NOTHING IN THE WAY: no steps, thresholds, doorways, kerbs/);
+    assert.match(text, /keeps \[one continuous action\] from the first to the last instant/);
+    assert.match(text, /the SAME action a moment later[^.]*NEVER "the same pose"/);
+    assert.doesNotMatch(text, /only \[hair, clothes|stays standing|SAME instant with the same subject/);
     assert.match(text, /NEVER a ship, a vehicle, a building/);
     assert.match(text, /paved or walled ground close to the subject and far away ONE landmark behind the subject[^.]*LOW SUN from one side/);
     assert.match(text, /NEVER a furnished room, a street[^.]*NEVER a bare plain of snow/);

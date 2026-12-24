@@ -14,6 +14,7 @@ import ffmpegStatic from 'ffmpeg-static';
 import { FlowCdpDriver } from '../server/flowCdpDriver';
 import { GEMINI_PROD_REVIEW_STAGE, registerGeminiProductionRoutes } from '../server/geminiProduction';
 
+process.env.HUELLAS_SIN_VISION = '1'; // nobody walks in these drawn clips
 const ffmpeg = String(ffmpegStatic);
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'produccion-giros-'));
 const at = (f: string) => path.join(base, f);

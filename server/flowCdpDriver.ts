@@ -1329,7 +1329,7 @@ export class FlowCdpDriver {
     const maxScrollPx = Number.isFinite(Number(opts.maxScrollPx)) && Number(opts.maxScrollPx) > 0 ? Math.round(Number(opts.maxScrollPx)) : 0;
 
     const res = await this.withFramePump(() => this.evalJson<{ found: string[]; activePercentCount: number }>(`(async () => {
-      const normName = (s) => String(s || '').trim().replace(/^(Inicial|Final|Broll|Clip|ClipB|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
+      const normName = (s) => String(s || '').trim().replace(/^(Inicial|Final|Perfil|Broll|Clip|ClipB|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
       const targetMap = new Map();
       for (const orig of ${JSON.stringify(cleanExpected)}) targetMap.set(normName(orig), orig);
       const found = new Set();
@@ -1611,7 +1611,7 @@ export class FlowCdpDriver {
     await this.collapseChatCard();
     // Scroll All media from top to bottom looking for button[aria-label="<exactName>"] (normalizing zero-padding 01 vs 1)
     const imgSrc = await this.withFramePump(() => this.evalJson<string>(`(async () => {
-      const normName = (s) => String(s || '').trim().replace(/^(Inicial|Final|Broll|Clip|ClipB|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
+      const normName = (s) => String(s || '').trim().replace(/^(Inicial|Final|Perfil|Broll|Clip|ClipB|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
       const target = normName(${JSON.stringify(exactName)});
       const findImgForName = () => {
         const labelBtn = Array.from(document.querySelectorAll('button')).find(
@@ -1807,7 +1807,7 @@ export class FlowCdpDriver {
     // (safely below Flow's ~80px sticky top toolbar and well above the bottom chat card).
     const locateAndScrollTile = async () =>
       this.withFramePump(() => this.evalJson<{ ok: boolean; tilePoint?: { x: number; y: number }; error?: string }>(`(async () => {
-        const normName = (s) => String(s || '').trim().replace(/^(Inicial|Final|Broll|Clip|ClipB|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
+        const normName = (s) => String(s || '').trim().replace(/^(Inicial|Final|Perfil|Broll|Clip|ClipB|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
         const target = normName(${JSON.stringify(exactClipName)});
         const findTile = () => {
           const labelBtn = Array.from(document.querySelectorAll('button')).find(
@@ -1843,7 +1843,7 @@ export class FlowCdpDriver {
           // on screen, which may not be the first big box of the page.
           const big = (n) => n && n.scrollHeight > n.clientHeight + 100 && n.clientHeight > 300;
           const anyTile = Array.from(document.querySelectorAll('button')).find(
-            b => /^(@|Inicial_|Final_|Broll_|ClipB?_|Placa[AB]_)/i.test(String(b.getAttribute('aria-label') || b.innerText || '').trim())
+            b => /^(@|Inicial_|Final_|Perfil_|Broll_|ClipB?_|Placa[AB]_)/i.test(String(b.getAttribute('aria-label') || b.innerText || '').trim())
           );
           let alt = anyTile ? anyTile.parentElement : null;
           while (alt && !big(alt)) alt = alt.parentElement;
@@ -1882,7 +1882,7 @@ export class FlowCdpDriver {
 
     const queryMoreButton = () =>
       this.evalJson<{ x: number; y: number; hitOk: boolean } | null>(`(() => {
-        const normName = (s) => String(s || '').trim().replace(/^(Inicial|Final|Broll|Clip|ClipB|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
+        const normName = (s) => String(s || '').trim().replace(/^(Inicial|Final|Perfil|Broll|Clip|ClipB|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
         const target = normName(${JSON.stringify(exactClipName)});
         const labelBtn = Array.from(document.querySelectorAll('button')).find(
           b => normName(b.getAttribute('aria-label')) === target || normName(b.innerText) === target
@@ -2004,7 +2004,7 @@ export class FlowCdpDriver {
         await this.nativeClickPoint(morePt.x, morePt.y);
       } else {
         await this.evalJson(`(() => {
-          const normName = (s) => String(s || '').trim().replace(/^(Inicial|Final|Broll|Clip|ClipB|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
+          const normName = (s) => String(s || '').trim().replace(/^(Inicial|Final|Perfil|Broll|Clip|ClipB|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
           const target = normName(${JSON.stringify(exactClipName)});
           const labelBtn = Array.from(document.querySelectorAll('button')).find(
             b => normName(b.getAttribute('aria-label')) === target || normName(b.innerText) === target

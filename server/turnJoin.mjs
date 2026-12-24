@@ -2,7 +2,9 @@
 //
 //   node server/turnJoin.mjs '{"ffmpeg":…,"first":…,"second":…,"out":…,"durationSec":10}'
 //   node server/turnJoin.mjs '{"ffmpeg":…,"measure":"clip.mp4"}'          did the camera really go round, and without two
-//                                                                       pictures at once? (writes nothing)
+//                                                                       pictures at once? (writes nothing). With "body"
+//                                                                       (scripts/body-turn.swift, built) and "degrees":
+//                                                                       was it the camera or the person who turned?
 //   node server/turnJoin.mjs '{"ffmpeg":…,"pictures":["a.jpg","b.jpg"]}'  is the ground of both a copy? (idem)
 //
 // Flow makes a full turn as two clips: from the front picture to the back one, and from the back one to the front again.
@@ -24,8 +26,8 @@ const OUT_FPS = 60;
 const EASE = 1.2;
 /** a frame is never shown longer than this times its own time (the turn would look jerky) … */
 const SLOWEST = 1.12;
-/** … nor shorter than this part of it (at 60 frames per second it would hardly be seen) */
-const FASTEST = 0.2;
+/** … nor shorter than this part of it: the person is doing something all along, and faster than this it looks like an old film */
+const FASTEST = 0.3;
 
 const children = new Set();
 function start(bin, args, stdio) {
@@ -255,6 +257,7 @@ export function blendOf(clip, fps = 24) {
  * their upright edges at both sides of the subject, in the lower part, allowing for a small shift. 1 = copied stone by
  * stone. What goes from side to side (the horizon, the top of a low wall) is in both by right, and is left out: with it,
  * two different floors gave up to 0.9. Measured in 18 pairs from Flow: the copied ones 0.72 or more, the others 0.23 or less.
+ * (A place drawn as in a mirror is no such thing: with the house and the sea on the other side, Flow travels just the same.)
  */
 export function sameGround(a, b) {
   const edges = (p) => {
@@ -342,6 +345,77 @@ export function turnOf(slide, end, blind = []) {
   const deg = [0];
   for (let i = 1; i < n; i++) deg.push(deg[i - 1] + Math.max(soft[i], mean * 0.1, 1e-6));
   return deg.map((d) => (d / deg[end]) * 180);
+}
+
+/** What the Mac sees of the person along the clip (scripts/body-turn.swift); null when it cannot look. */
+function readBody(program, file) {
+  return new Promise((resolve) => {
+    const p = start(program, [file, '0.25'], ['ignore', 'pipe', 'ignore']);
+    // (its first look takes half a minute on this Mac, and more with other work beside it)
+    const tired = setTimeout(() => p.kill('SIGKILL'), 5 * 60 * 1000);
+    let said = '';
+    p.stdout.on('data', (c) => (said += c));
+    p.on('error', () => {
+      clearTimeout(tired);
+      resolve(null);
+    });
+    p.on('close', () => {
+      clearTimeout(tired);
+      try {
+        resolve(JSON.parse(said));
+      } catch {
+        resolve(null);
+      }
+    });
+  });
+}
+
+const middle = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
+
+/**
+ * How far the person gets ahead of the camera, in degrees, at the worst moment, and its second. When the camera goes round
+ * somebody who minds their own business, they are seen to turn exactly as much as the camera has travelled; when they turn
+ * by themselves, they are already in profile, or from behind, while the place has hardly begun to slide.
+ *
+ * `body`: [second, shoulders, hips] along the clip (how wide they look, against the trunk: + from the front, − from behind);
+ * `turned`: the degrees of `turnOf` for each frame, which here are the share of the way made; `whole`: the degrees of the
+ * whole clip, 90 or 180. Null when there is no person to follow, or the clip shows too little of them.
+ */
+export function leadOf(body, turned, fps, whole) {
+  if (!Array.isArray(body) || !turned.length) return null;
+  const angles = new Map();
+  for (const k of [1, 2]) {
+    const seen = body.filter((r) => Number.isFinite(r?.[k]));
+    if (seen.length < Math.max(8, body.length * 0.6)) continue;
+    // as wide as this person ever looks is facing the camera, or with the back to it
+    const widest = seen.map((r) => Math.abs(r[k])).sort((a, b) => b - a).slice(0, 4).reduce((a, b) => a + b, 0) / 4;
+    if (widest < 0.12) continue;
+    for (const r of seen) {
+      const deg = (Math.acos(Math.max(-1, Math.min(1, r[k] / widest))) * 180) / Math.PI;
+      angles.set(r[0], [...(angles.get(r[0]) || []), deg]);
+    }
+  }
+  const row = [...angles].sort((a, b) => a[0] - b[0]).map(([t, d]) => [t, d.reduce((a, b) => a + b, 0) / d.length]);
+  if (row.length < 8) return null;
+  // the clip begins in front of the person, at one side or behind
+  const begins = middle(row.slice(0, 3).map((r) => r[1]));
+  const from = begins < 45 ? 0 : begins > 135 ? 180 : 90;
+  const last = turned.length - 1;
+  let lead = -Infinity;
+  let leadAt = 0;
+  let behind = Infinity;
+  for (let i = 0; i < row.length; i++) {
+    const [t] = row[i];
+    if (t < 0.3 || t > (last + 1) / fps - 0.3) continue;
+    const made = Math.abs(middle(row.slice(Math.max(0, i - 1), i + 2).map((r) => r[1])) - from);
+    const by = made - (turned[Math.min(last, Math.round(t * fps))] / turned[last]) * whole;
+    if (by > lead) {
+      lead = by;
+      leadAt = t;
+    }
+    behind = Math.min(behind, by);
+  }
+  return Number.isFinite(lead) ? { lead, leadAt, behind } : null;
 }
 
 /**
@@ -450,14 +524,29 @@ async function main() {
   }
   if (job.measure) {
     // how far the place behind the subject slides in the whole clip, in widths of the picture (+ = to the right)
-    const [clip, fps] = await Promise.all([readFrames(job.ffmpeg, job.measure), readFps(job.ffmpeg, job.measure)]);
+    const [clip, fps, body] = await Promise.all([
+      readFrames(job.ffmpeg, job.measure),
+      readFps(job.ffmpeg, job.measure),
+      job.body ? readBody(job.body, job.measure) : null,
+    ]);
     const none = [];
     const slide = slides(clip, none);
     const blend = blendOf(clip, fps);
     const blind = none.length / Math.max(1, clip.n - 1);
     // a stretch where nothing can be seen moving counts as the rest of the clip
     const widths = blind < 1 ? slide.reduce((a, b) => a + b, 0) / W / (1 - blind) : 0;
-    process.stdout.write(`${JSON.stringify({ widths: Number(widths.toFixed(2)), clear: Number(wayOf(slide).clear.toFixed(2)), blind: Number(blind.toFixed(2)), ...Object.fromEntries(Object.entries(blend).map(([k, v]) => [k, Number(v.toFixed(2))])), tookMs: Date.now() - t0 })}\n`);
+    // (half of the clip without anything seen moving, and nobody knows where the camera was at each moment)
+    const lead = body && blind < 0.5 ? leadOf(body, turnOf(slide, clip.n - 1, none), fps, job.degrees === 90 ? 90 : 180) : null;
+    process.stdout.write(
+      `${JSON.stringify({
+        widths: Number(widths.toFixed(2)),
+        clear: Number(wayOf(slide).clear.toFixed(2)),
+        blind: Number(blind.toFixed(2)),
+        ...Object.fromEntries(Object.entries(blend).map(([k, v]) => [k, Number(v.toFixed(2))])),
+        ...(lead ? { lead: Math.round(lead.lead), leadAt: Number(lead.leadAt.toFixed(2)), behind: Math.round(lead.behind) } : {}),
+        tookMs: Date.now() - t0,
+      })}\n`
+    );
     return;
   }
   for (const k of ['ffmpeg', 'first', 'second', 'out']) if (!job[k]) throw new Error(`falta «${k}»`);

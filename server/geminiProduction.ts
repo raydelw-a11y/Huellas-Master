@@ -2267,7 +2267,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               if (what === 'clip') return parseReview(rev.text);
               const ms = Date.now() - t0;
               stats.ms += ms;
-              const causes = Array.from(rev.text.matchAll(/CAUSA[*_\s]*:[*_\s]*(primera|segunda|las dos|ambas|ninguna)/gi));
+              const causes = Array.from(rev.text.matchAll(/CAUSA[*_\s]*:[*_\s]*(primera|segunda|tercera|las dos|las tres|ambas|todas|ninguna)/gi));
               return { ...parseImageReview(rev.text), cause: causes.length ? causes[causes.length - 1][1].toLowerCase() : '', ms };
             },
             countLook: (look, again, gaveUp) => {
@@ -2304,7 +2304,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               if (marker) stateOf(c).replaceVideo = marker;
             },
             join: (o) => joinFullTurn(deps.ffmpegPath(), o, { shouldStop: stopNow }),
-            turned: (file) => measureTurn(deps.ffmpegPath(), file, { shouldStop: stopNow }),
+            turned: (file, degrees) => measureTurn(deps.ffmpegPath(), file, degrees, { shouldStop: stopNow }),
             sameGround: (first, last) => measureGrounds(deps.ffmpegPath(), first, last, { shouldStop: stopNow }),
             maxPictureLooks: MAX_IMAGE_CHECKS,
             maxVideoTries: MAX_VIDEO_ATTEMPTS,

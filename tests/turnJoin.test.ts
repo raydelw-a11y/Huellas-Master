@@ -10,9 +10,11 @@ import path from 'node:path';
 import ffmpegStatic from 'ffmpeg-static';
 import { fadeSecond, joinFullTurn, LEAST_SLIDE, measureGrounds, measureTurn, SAME_GROUND } from '../server/turnScenes';
 // @ts-ignore: a plain program, without types
-import { layOut, turnOf, wayOf } from '../server/turnJoin.mjs';
+import { layOut, leadOf, turnOf, wayOf } from '../server/turnJoin.mjs';
 
 const ffmpeg = String(ffmpegStatic);
+/** only the place: there is nobody in these clips, and looking for them takes this Mac a minute each */
+const place = (file: string) => measureTurn(ffmpeg, file, 180, { person: false });
 
 test('the camera ends up turning at one speed, with a soft start and a soft stop', () => {
   // 192 frames that slide fast in the middle and almost stop at the end
@@ -100,12 +102,12 @@ test('what tells a real turn from a false one: how far the place slides, and whe
     };
     const [a, copy, other] = [shot('a.jpg', 200), shot('copia.jpg', 206, ',eq=brightness=0.05'), shot('otra.jpg', 1100)];
     const [r, l, s, same, different, none] = await Promise.all([
-      measureTurn(ffmpeg, right),
-      measureTurn(ffmpeg, left),
-      measureTurn(ffmpeg, still),
+      place(right),
+      place(left),
+      place(still),
       measureGrounds(ffmpeg, a, copy),
       measureGrounds(ffmpeg, a, other),
-      measureTurn(ffmpeg, path.join(dir, 'no-existe.mp4')),
+      place(path.join(dir, 'no-existe.mp4')),
     ]);
     assert.ok(r!.widths > 0.85 && r!.widths < 1.15, `a la derecha: ${r!.widths}`);
     assert.ok(l!.widths < -0.85 && l!.widths > -1.15, `a la izquierda: ${l!.widths}`);
@@ -141,7 +143,7 @@ test('two pictures seen at once are found, quick or slow, and a clean turn is no
     dissolve('rapido.mp4', 'uno.mp4', 'dos.mp4', 0.5);
     dissolve('lento.mp4', 'quieto1.mp4', 'quieto2.mp4', 2);
     const at = async (name: string) => {
-      const m = await measureTurn(ffmpeg, path.join(dir, name));
+      const m = await place(path.join(dir, name));
       assert.ok(m, name);
       return { second: fadeSecond(m), text: `${name}: ${JSON.stringify(m)}` };
     };
@@ -171,19 +173,64 @@ test('what looks like something else: lines that two places share, moments with 
     const video = ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '16', '-pix_fmt', 'yuv420p'];
     // a black night counts for nothing: neither as a turn to the left nor as one to the right
     run('-f', 'lavfi', '-i', 'color=c=black:s=640x360:r=24', '-t', '3', ...video, at('negro.mp4'));
-    const night = (await measureTurn(ffmpeg, at('negro.mp4')))!;
+    const night = (await place(at('negro.mp4')))!;
     assert.ok(night.blind! > 0.9 && Math.abs(night.widths) < 0.05, JSON.stringify(night));
     assert.equal(fadeSecond(night), -1, JSON.stringify(night)); // nor as a drawing that is lost
     // … and a dark second in a good turn does not turn it into a false one
     run('-loop', '1', '-framerate', '24', '-i', at('a.png'), '-t', '4', '-vf', "crop=640:360:'1500-640*t/4':0,drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill:enable='between(t,1.5,2.4)'", ...video, at('apagon.mp4'));
-    const dark = (await measureTurn(ffmpeg, at('apagon.mp4')))!;
+    const dark = (await place(at('apagon.mp4')))!;
     assert.ok(dark.blind! > 0.1 && dark.blind! < 0.4 && dark.widths > 0.8 && dark.widths < 1.2, JSON.stringify(dark));
     // the sun that comes out on whoever stands in the middle is not a second picture
     run('-loop', '1', '-framerate', '24', '-i', at('a.png'), '-t', '4', '-filter_complex', "split[p][q];[p]crop=640:360:'1600-700*t/4':0[place];[q]crop=150:300:40:30,eq=brightness='0.35*sin(1.6*t)':eval=frame[who];[place][who]overlay=245:40", ...video, at('luz.mp4'));
-    const light = (await measureTurn(ffmpeg, at('luz.mp4')))!;
+    const light = (await place(at('luz.mp4')))!;
     assert.equal(fadeSecond(light), -1, JSON.stringify(light));
     assert.ok(light.widths > 0.85, JSON.stringify(light));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// What Vision sees of somebody who turns `deg(t)` degrees away from the camera in 8 seconds (0 = from the front): how wide
+// the shoulders and the hips look. `swing`: the shoulders of one who walks go to and fro.
+const looks = (deg: (t: number) => number, { swing = 0, shoulders = 0.7, hips = 0.4 } = {}) =>
+  Array.from({ length: 32 }, (_, i) => {
+    const t = i / 4;
+    const rad = ((deg(t) + swing * Math.sin(t * 6)) * Math.PI) / 180;
+    return [t, shoulders * Math.cos(rad), hips * Math.cos(((deg(t) - swing * Math.sin(t * 6)) * Math.PI) / 180)];
+  });
+/** the way made by the camera up to each of the 192 frames, from a function of the time (0 to 1) */
+const way = (share: (t: number) => number) => Array.from({ length: 192 }, (_, i) => 180 * share(i / 191));
+
+test('who turned, the camera or the person: they are seen to turn as much as the camera has travelled, and no more', () => {
+  const steady = way((p) => p);
+  // walking straight on while the camera goes round, also when it sets off slowly
+  assert.ok(leadOf(looks((t) => 22.5 * t), steady, 24, 180)!.lead < 15);
+  assert.ok(leadOf(looks((t) => 22.5 * t, { swing: 12 }), steady, 24, 180)!.lead < 35);
+  const slow = (p: number) => p * p;
+  assert.ok(leadOf(looks((t) => 180 * slow(t / 8)), way(slow), 24, 180)!.lead < 15);
+  // the three clips the user turned down: from behind already when the place has made a third of its way
+  const turnsRound = leadOf(looks((t) => Math.min(180, 60 * Math.max(0, t - 1))), way((p) => p * p), 24, 180)!;
+  assert.ok(turnsRound.lead > 85 && turnsRound.leadAt > 3 && turnsRound.leadAt < 5, JSON.stringify(turnsRound));
+  // the second half of a full turn begins behind the person, and a quarter ends in profile
+  assert.ok(leadOf(looks((t) => 180 - 22.5 * t), steady, 24, 180)!.lead < 15);
+  assert.ok(leadOf(looks((t) => 180 - Math.min(180, 90 * t)), steady, 24, 180)!.lead > 100);
+  assert.ok(leadOf(looks((t) => 11.25 * t), steady, 24, 90)!.lead < 15);
+  assert.ok(leadOf(looks((t) => Math.min(90, 90 * t)), steady, 24, 90)!.lead > 60);
+  // … and from profile to behind
+  assert.ok(leadOf(looks((t) => 90 + 11.25 * t), steady, 24, 90)!.lead < 20);
+  // the camera travels and the person keeps looking at it: not ahead, but behind
+  assert.ok(leadOf(looks((t) => (t < 6 ? 0 : 90 * (t - 6))), steady, 24, 180)!.behind < -100);
+});
+
+test('nobody to look at is not somebody who turned: a statue, a hood, a person seen for a moment', () => {
+  const steady = way((p) => p);
+  assert.equal(leadOf(null, steady, 24, 180), null);
+  assert.equal(leadOf([], steady, 24, 180), null);
+  assert.equal(leadOf(looks(() => 0).map(([t]) => [t, null, null]), steady, 24, 180), null);
+  assert.equal(leadOf(looks((t) => 90 * t).map((r, i) => (i < 9 ? r : [r[0], null, null])), steady, 24, 180), null);
+  // too narrow all along to know where they look (a small child far away, a cape)
+  assert.equal(leadOf(looks((t) => 90 * t, { shoulders: 0.05, hips: 0.04 }), steady, 24, 180), null);
+  // only the shoulders, or only the hips, are enough
+  const one = looks((t) => Math.min(180, 90 * t));
+  for (const k of [1, 2]) assert.ok(leadOf(one.map((r) => r.map((v, j) => (j === k ? null : v))), steady, 24, 180)!.lead > 85);
 });
