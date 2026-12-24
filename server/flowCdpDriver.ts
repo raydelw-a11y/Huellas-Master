@@ -1130,8 +1130,9 @@ export class FlowCdpDriver {
     await this.ensureChatOpen();
     // it may have waited for the box: «Parar» pressed meanwhile means nothing is sent
     if (shouldStop()) return { ok: false, error: 'Parado.' };
-    await this.answerOldCreditsQuestion();
+    await this.answerOldCreditsQuestion(shouldStop);
     if (this.creditsQuestionOpen) return { ok: false, blocked: true, blockedReason: CREDITS_QUESTION_OPEN };
+    if (shouldStop()) return { ok: false, error: 'Parado.' };
 
     // Capture baseline summary count so we detect the NEW Flow Agent response reliably
     const beforeSummaries = await this.evalJson<number>(
@@ -1388,12 +1389,29 @@ export class FlowCdpDriver {
     expectedNames: string[],
     opts: { projectUrl?: string; timeoutMs?: number; shouldStop?: () => boolean } = {}
   ): Promise<{ ok: boolean; found: Set<string>; missing: string[]; blocked?: boolean; blockedReason?: string; error?: string }> {
+    try {
+      return await this.waitForNamedMedia(expectedNames, opts);
+    } finally {
+      // a question that comes after this is about what was asked before: the next order says no to it, and never pays it
+      this.oldQuestionAnswered = false;
+    }
+  }
+
+  private async waitForNamedMedia(
+    expectedNames: string[],
+    opts: { projectUrl?: string; timeoutMs?: number; shouldStop?: () => boolean }
+  ): Promise<{ ok: boolean; found: Set<string>; missing: string[]; blocked?: boolean; blockedReason?: string; error?: string }> {
     const cleanExpected = expectedNames.map((s) => String(s || '').trim()).filter(Boolean);
     const timeoutMs = opts.timeoutMs || 10 * 60 * 1000;
     const shouldStop = opts.shouldStop || (() => false);
-    const startMs = Date.now();
+    let startMs = Date.now();
     let idleSince = 0;
-    let askedChatAt = 0;
+    // Where credits are answered one order at a time, Flow may ask after the order was taken for finished, in a chat that
+    // the look at All media keeps folded: it is unfolded now and then to answer.
+    const answersOneByOne = this.approveOnce || this.refuseCredits;
+    let askedChatAt = Date.now();
+    let chatLooked = false;
+    let approvals = 0;
 
     while (Date.now() - startMs < timeoutMs) {
       if (shouldStop()) return { ok: false, found: new Set(), missing: cleanExpected, error: 'Parado.' };
@@ -1421,39 +1439,44 @@ export class FlowCdpDriver {
         continue;
       }
       const missing = cleanExpected.filter((n) => !scan.found.has(n));
-      if (missing.length === 0 && scan.activePercentCount === 0) {
+      const busy = scan.activePercentCount > 0;
+      // All there. In an order to delete and make again, what is there may still be the old one, with the question open:
+      // the chat is looked at once before it is believed.
+      if (missing.length === 0 && !busy && (!answersOneByOne || chatLooked)) {
         return { ok: true, found: scan.found, missing: [] };
       }
-      if (scan.activePercentCount === 0) {
-        if (!idleSince) idleSince = Date.now();
-        const idle = Date.now() - idleSince;
-        const giveUp = idle > (scan.found.size > 0 ? 45_000 : 90_000);
-        // Nothing is being made and something is missing. Where credits are answered one order at a time, Flow may have
-        // asked after the order was taken for finished, in a chat that the look at All media keeps folded.
-        if (missing.length && (this.approveOnce || this.refuseCredits) && (giveUp || idle > 15_000) && Date.now() - askedChatAt > 25_000) {
-          askedChatAt = Date.now();
-          await this.expandChatCard();
-          const approved = await this.tryApproveCreditsPrompt();
-          if (this.creditsQuestionOpen) {
-            return { ok: false, found: new Set(), missing: cleanExpected, blocked: true, blockedReason: CREDITS_QUESTION_OPEN };
-          }
-          if (approved) {
-            idleSince = 0;
-            await this.sleep(4000);
-            continue;
-          }
+      if (busy) idleSince = 0;
+      else if (!idleSince) idleSince = Date.now();
+      const idle = busy ? 0 : Date.now() - idleSince;
+      const giveUp = !busy && idle > (scan.found.size > 0 ? 45_000 : 90_000);
+      const time = missing.length ? (busy ? Date.now() - askedChatAt > 40_000 : (giveUp || idle > 15_000) && Date.now() - askedChatAt > 25_000) : !busy;
+      if (answersOneByOne && time) {
+        askedChatAt = Date.now();
+        await this.expandChatCard();
+        if (!missing.length) await this.waitForAgentIdle({ timeoutMs: 25_000, shouldStop });
+        const approved = await this.tryApproveCreditsPrompt();
+        if (this.creditsQuestionOpen) {
+          return { ok: false, found: new Set(), missing: cleanExpected, blocked: true, blockedReason: CREDITS_QUESTION_OPEN };
         }
-        // If Flow shows zero active % tiles for >45s and at least some cards already appeared (or >90s total), return what we have
-        if (giveUp) {
-          return {
-            ok: missing.length === 0,
-            found: scan.found,
-            missing,
-            error: missing.length ? `No aparecieron en Flow: ${missing.join(', ')}` : undefined,
-          };
+        chatLooked = !approved;
+        if (approved) {
+          // what was waiting for the answer begins now (one question for each thing at most: a button that does not
+          // take the click must not keep this waiting for ever)
+          idleSince = 0;
+          if (++approvals <= cleanExpected.length) startMs = Date.now();
+          await this.sleep(4000);
+          continue;
         }
-      } else {
-        idleSince = 0;
+        if (!missing.length) continue;
+      }
+      // If Flow shows zero active % tiles for >45s and at least some cards already appeared (or >90s total), return what we have
+      if (giveUp) {
+        return {
+          ok: missing.length === 0,
+          found: scan.found,
+          missing,
+          error: missing.length ? `No aparecieron en Flow: ${missing.join(', ')}` : undefined,
+        };
       }
       await this.sleep(4000);
     }
@@ -1467,7 +1490,9 @@ export class FlowCdpDriver {
       return false;
     }
     const pt = await this.evalJson<{ x: number; y: number } | null>(`(() => {
-      const btns = Array.from(document.querySelectorAll('button'));
+      // answered one at a time, a question may stay in the chat with its buttons turned off
+      const off = (b) => ${this.approveOnce} && (b.disabled || b.getAttribute('aria-disabled') === 'true');
+      const btns = Array.from(document.querySelectorAll('button')).filter(b => !off(b));
       // the words of a button may come after the name of its icon, in a line of its own
       const lastLine = (b) => (b.innerText || b.getAttribute('aria-label') || '').trim().split(/\\n/).pop().trim();
       const approve =
@@ -1486,16 +1511,19 @@ export class FlowCdpDriver {
   }
 
   /**
-   * Before the first order of a run: a question about credits left open by an earlier one (it was stopped there) is not
-   * about this order. Where they are answered one at a time it gets a no: what it was for is asked again when its turn
-   * comes, and is never paid twice nor by a step that is free.
+   * Before the first order of a run, and the first one after every wait: a question about credits left open by an earlier
+   * order is not about this one. Where they are answered one at a time it gets a no: what it was for is asked again when
+   * its turn comes, and is never paid twice nor by a step that is free.
    */
-  private async answerOldCreditsQuestion(): Promise<void> {
+  private async answerOldCreditsQuestion(shouldStop: () => boolean): Promise<void> {
     if (this.oldQuestionAnswered || !(this.approveOnce || this.refuseCredits)) return;
     this.oldQuestionAnswered = true;
     await this.expandChatCard();
     const refused = this.creditsRefused;
+    this.creditsRefused = false;
     await this.turnDownCreditsPrompt();
+    // the agent answers to that no as to anything else: an order pasted meanwhile would find the button turned off
+    if (this.creditsRefused && !this.creditsQuestionOpen) await this.waitForAgentIdle({ timeoutMs: 40_000, shouldStop });
     this.creditsRefused = refused;
     // as every order finds it
     if (!this.creditsQuestionOpen) await this.collapseChatCard();
@@ -1509,7 +1537,7 @@ export class FlowCdpDriver {
       const says = (b, re) => words(b).some(t => re.test(t));
       const shown = (b) => { const r = b.getBoundingClientRect(); return r.width >= 10 && r.height >= 10; };
       // one already answered may stay in the chat with its buttons turned off
-      const approve = Array.from(document.querySelectorAll('button')).find(b => says(b, /always approve in project|^approve$/i) && shown(b) && !b.disabled);
+      const approve = Array.from(document.querySelectorAll('button')).find(b => says(b, /always approve in project|^approve$/i) && shown(b) && !b.disabled && b.getAttribute('aria-disabled') !== 'true');
       if (!approve) return { asked: false };
       let box = approve.parentElement;
       for (let i = 0; i < 5 && box; i++) {

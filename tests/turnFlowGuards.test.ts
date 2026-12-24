@@ -12,14 +12,14 @@ import { registerGeminiProductionRoutes } from '../server/geminiProduction';
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'giros-flow-'));
 after(() => fs.rmSync(base, { recursive: true, force: true }));
 
-type Button = { text: string; aria?: string; gone?: boolean };
+type Button = { text: string; aria?: string; gone?: boolean; off?: boolean };
 /** Flow's question about credits: some buttons in a card, and beside it the notice of a download with its own «Dismiss». */
 function page(card: Button[], o: { onClick?: (label: string, card: Button[]) => void; folded?: boolean } = {}) {
   const clicks: string[] = [];
   let folded = Boolean(o.folded);
   const make = (b: Button, i: number, row: number, parent: any) => ({
     innerText: b.text,
-    getAttribute: (k: string) => (k === 'aria-label' ? b.aria ?? null : null),
+    getAttribute: (k: string) => (k === 'aria-label' ? b.aria ?? null : k === 'aria-disabled' && b.off ? 'true' : null),
     getBoundingClientRect: () => ({ left: i * 100, top: row * 100, width: b.gone ? 0 : 80, height: b.gone ? 0 : 30 }),
     parentElement: parent,
   });
@@ -139,6 +139,86 @@ test('a question that comes late, in a chat already folded, is answered before g
   assert.deepEqual([plain.clicks, plain.isFolded()], [[], true]);
 });
 
+test('an old version still there is not believed before looking at the chat, nor is a question left waiting while others are made', async () => {
+  const buttons = () => [{ text: 'Cancel' }, { text: 'Approve' }];
+  const waits = async (p: ReturnType<typeof page>, names: string[], look: () => { found: string[]; making: number }) => {
+    p.driver.checkGateOrLogin = async () => ({ blocked: false });
+    p.driver.findExistingMediaNames = async () => {
+      p.fold();
+      const { found, making } = look();
+      return { found: new Set(found), activePercentCount: making };
+    };
+    const back = paperClock(p.driver);
+    const t0 = Date.now();
+    try {
+      const r = await p.driver.waitForMediaItemsReady(names, { timeoutMs: 600_000 });
+      return { ...r, seconds: (Date.now() - t0) / 1000 };
+    } finally {
+      back();
+    }
+  };
+  // an order to delete and make again: the old one has the same name, and nothing is being made
+  for (const [mode, answer] of [['approveOnce', 'Approve'], ['refuseCredits', 'Cancel']] as const) {
+    const p = page(buttons(), { folded: true, onClick: closes });
+    p.driver[mode] = true;
+    const r = await waits(p, ['Clip_1_x'], () => ({ found: ['Clip_1_x'], making: 0 }));
+    assert.deepEqual([r.ok, p.clicks, p.driver.creditsRefused], [true, [answer], mode === 'refuseCredits']);
+  }
+  // one of two is slow to be made: the question of the other does not wait for it
+  let made = false;
+  const p = page(buttons(), { folded: true, onClick: (l, c) => (closes(l, c), (made = true)) });
+  p.driver.approveOnce = true;
+  const r = await waits(p, ['Clip_1_x', 'Clip_2_x'], () => ({ found: made ? ['Clip_1_x', 'Clip_2_x'] : [], making: made ? 0 : 1 }));
+  assert.deepEqual([r.ok, p.clicks], [true, ['Approve']]);
+  assert.ok(r.seconds < 90, `${r.seconds} s`);
+  // one answered long ago, that stays in the chat turned off: neither clicked nor taken for an open one
+  for (const mode of ['approveOnce', 'refuseCredits'] as const) {
+    const old = page([{ text: 'Cancel', off: true }, { text: 'Approve', off: true }], { folded: true });
+    old.driver[mode] = true;
+    const s = await waits(old, ['Clip_1_x'], () => ({ found: ['Clip_1_x'], making: 0 }));
+    assert.deepEqual([s.ok, old.clicks, old.driver.creditsQuestionOpen], [true, [], false], mode);
+  }
+  // a button that never takes the click does not keep it waiting for ever
+  const stuck = page(buttons(), { folded: true });
+  stuck.driver.approveOnce = true;
+  const s = await waits(stuck, ['Clip_1_x'], () => ({ found: [], making: 0 }));
+  assert.equal(s.ok, false);
+  assert.ok(s.seconds < 1300, `${s.seconds} s`);
+  // a documentary without scenes of two pictures: what is there is there, at the first look
+  const plain = page(buttons(), { folded: true });
+  const t = await waits(plain, ['Clip_1_x'], () => ({ found: ['Clip_1_x'], making: 0 }));
+  assert.deepEqual([t.ok, t.seconds, plain.isFolded(), plain.clicks], [true, 0, true, []]);
+});
+
+test('a question that comes after a wait has ended gets a no from the next order, which waits for the agent to be free', async () => {
+  const p = page([{ text: 'Cancel', gone: true }, { text: 'Approve', gone: true }], { folded: true, onClick: closes });
+  const seen: string[] = [];
+  Object.assign(p.driver, {
+    approveOnce: true,
+    checkGateOrLogin: async () => ({ blocked: false }),
+    ensureChatOpen: async () => {},
+    collapseChatCard: async () => p.fold(),
+    findExistingMediaNames: async () => (p.fold(), { found: new Set(['Clip_1_x']), activePercentCount: 0 }),
+    waitForAgentIdle: async () => (seen.push('espera'), { ok: true }),
+  });
+  await p.driver.answerOldCreditsQuestion();
+  assert.deepEqual([p.clicks, seen], [[], []]); // nothing was open, and nobody is waited for
+  const back = paperClock(p.driver);
+  try {
+    assert.equal((await p.driver.waitForMediaItemsReady(['Clip_1_x'], { timeoutMs: 60_000 })).ok, true);
+  } finally {
+    back();
+  }
+  p.card.forEach((b) => (b.gone = false));
+  seen.length = 0;
+  // «Parar» while the agent answers to the no: the order is not sent
+  let stop = false;
+  p.driver.waitForAgentIdle = async () => (seen.push('espera'), (stop = true), { ok: true });
+  const r = await p.driver.sendPromptAndWait('otro pedido', { timeoutMs: 1000, shouldStop: () => stop });
+  assert.deepEqual([r.ok, r.error, p.clicks, seen], [false, 'Parado.', ['Cancel'], ['espera']]);
+  assert.equal(p.driver.creditsRefused, false);
+});
+
 test('a question left open by an earlier run gets a no before the first order, and is never approved by it', async () => {
   const asOrder = (p: ReturnType<typeof page>) => {
     p.driver.checkGateOrLogin = async () => ({ blocked: false });
@@ -202,7 +282,22 @@ test('«Rehacer» is remembered for a scene with two pictures, with a clip in th
     endImagePrompt: `Image ${n}_END: Create an image of the same keeper seen from BEHIND`,
     videoPrompt: 'the camera orbits half a circle, 180 degrees, around the keeper',
   });
-  const doc = { id: 'doc-papel', clips: [pair(40), pair(41), { clipNumber: 42, imagePrompt: 'A wide quiet harbour at sunrise, empty piers', videoPrompt: 'a slow dolly' }] };
+  // clips that were already there, each in its own state
+  const waiting = { file: 'el de antes.mp4', mtimeMs: 1 };
+  const had: Array<[number, any, any]> = [
+    [50, { review: { verdict: 'warn', summary: 'un detalle' } }, { review: { verdict: 'warn', summary: 'un detalle' } }],
+    [51, { review: { verdict: 'bad', summary: 'se deforma' } }, undefined],
+    [52, { replaceVideo: waiting }, undefined],
+    [53, { replaceVideo: waiting, redoAsked: true, stays: { review: { verdict: 'ok', summary: 'bien' } } }, { review: { verdict: 'ok', summary: 'bien' } }],
+  ];
+  const clips: Record<string, any> = {};
+  for (const [n, state] of had) {
+    fs.writeFileSync(path.join(folder, '05_Clips_Video', `${n}_Clip_Flow_1080p_x.mp4`), Buffer.alloc(60_000));
+    clips[n] = { n, image: 'done', video: 'done', imageAttempts: 1, videoAttempts: 1, updatedAt: 1, copiedGround: true, ...state };
+  }
+  fs.mkdirSync(path.join(base, 'datos', 'gemini-production'), { recursive: true });
+  fs.writeFileSync(path.join(base, 'datos', 'gemini-production', 'doc-papel.json'), JSON.stringify({ docId: 'doc-papel', engine: 'GEMINI', clips }));
+  const doc = { id: 'doc-papel', clips: [pair(40), pair(41), ...had.map(([n]) => pair(n)), { clipNumber: 42, imagePrompt: 'A wide quiet harbour at sunrise, empty piers', videoPrompt: 'a slow dolly' }] };
   const routes = new Map<string, any>();
   const add = (m: string) => (url: string, fn: any) => void routes.set(`${m} ${url}`, fn);
   const api = registerGeminiProductionRoutes(
@@ -229,6 +324,13 @@ test('«Rehacer» is remembered for a scene with two pictures, with a clip in th
   };
   const saved = await redo(40, true);
   assert.deepEqual([saved.redoAsked, saved.redoPictures, Boolean(saved.replaceVideo)], [true, true, true]);
+  // the clip in the folder is worth keeping, with its review, unless it was rejected or already waiting for another
+  assert.deepEqual(saved.stays, {});
+  for (const [n, , stays] of had) {
+    const st = await redo(n, false);
+    assert.deepEqual([st.stays, st.copiedGround, st.review, Boolean(st.replaceVideo)], [stays, true, undefined, true], String(n));
+  }
+  assert.equal((await redo(50, true)).copiedGround, undefined);
   const never = await redo(41, true);
   assert.deepEqual([never.redoAsked, never.redoPictures, never.replaceVideo], [true, true, undefined]);
   const onlyVideo = await redo(41, false);

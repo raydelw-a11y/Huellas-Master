@@ -222,6 +222,37 @@ test('with few scenes left, only the turns that fit are asked for', () => {
   assert.doesNotMatch(next(100), /parallax, orbital/);
 });
 
+test('the ending picture written with a dash or a space is not taken for the starting one', () => {
+  const ending = TURNS[1].split('\n').find((l) => /^Image 03_END/.test(l))!;
+  assert.match(ending, /^Image 03_END \[/);
+  const kept = parseClipsFromRawText(TURNS[1], []).find((c) => c.clipNumber === 3)!;
+  for (const label of ['Image 03-END', 'Image 3 – END', 'Image 03 — END', 'Image 03 END', 'Image 03\\_END', 'Image [03]_END', 'Imagen 003-End']) {
+    for (const line of [ending.replace('Image 03_END', label), ending.replace(/^Image 03_END(?:\s*\[[^\]]*\])*/, label)]) {
+      const clip = parseClipsFromRawText(TURNS[1].replace(ending, line), []).find((c) => c.clipNumber === 3)!;
+      assert.equal(clip.imagePrompt, kept.imagePrompt, line.slice(0, 60));
+      assert.match(String(clip.endImagePrompt), /open sea beyond him/, line.slice(0, 60));
+    }
+  }
+  // a starting picture whose own words begin with «End»
+  const [plain] = parseClipsFromRawText('Image 12 - End of the pier at dawn, 35mm lens, no text.\nClip 12: Create a video showing the end of the pier, no text.', []);
+  assert.match(plain.imagePrompt, /End of the pier/);
+  assert.ok(!plain.endImagePrompt);
+});
+
+test('correcting only the starting picture and the clip of a turn does not lose its ending picture', () => {
+  const read = (raw: string, before: any[]) =>
+    syncAndAuditProductionClips({ rawVoiceoverWithPauses: '', timelineText: '', rawClipsText: raw, existingClips: before, clip1Duration: 6, clipDuration: 10, references: [] } as any);
+  const one = read(TURNS[1], []);
+  const ending = one.find((c) => c.clipNumber === 3)!.endImagePrompt;
+  assert.ok(ending);
+  const two = (video: (l: string) => string) => read(TURNS[1].split('\n').filter((l) => !/^Image 03_END/.test(l)).map((l) => (/^Clip/.test(l) ? video(l) : l)).join('\n'), one).find((c) => c.clipNumber === 3)!;
+  assert.equal(two((l) => l).endImagePrompt, ending);
+  assert.equal(cameraTurnOf(two((l) => l)), 'HALF');
+  // another turn needs another ending picture, and an ordinary scene none
+  assert.equal(two((l) => l.replace(/half a circle, 180 degrees/, 'a quarter of a circle, 90 degrees')).endImagePrompt, '');
+  assert.equal(two(() => 'Clip 03: Create a video showing a wide shot, slow dolly-in toward the terrace, no text.').endImagePrompt, '');
+});
+
 test('a scene written again as an ordinary one loses its second picture and its portal, in every copy', async () => {
   const T = 'cinematic documentary realism, no text.';
   const ordinary = (n: string) => `Image ${n}: Create an image of a quiet chart room at dawn, 35mm lens, ${T}\nClip ${n} (00:22 - 00:32): Create a video showing a wide shot, slow dolly-in toward the chart room, ${T}`;

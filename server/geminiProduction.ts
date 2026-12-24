@@ -33,7 +33,7 @@ import {
 import { createFlowChromeKeeper } from './flowChromeKeeper';
 import { isPortalClip, portalPlatesOf, portalPlateFileOf, portalTypeOf, renderPortalClip } from './portalClip';
 import { isFramePairClip, joinFullTurn, measureGrounds, measureTurn, runPairScenes, turnReviewNote } from './turnScenes';
-import { cameraTurnOf } from '../src/utils/cameraTurns';
+import { asksForCameraTurns, cameraTurnOf, cameraTurnOfText } from '../src/utils/cameraTurns';
 import {
   REVIEW_COPY_MAX_BYTES,
   REVIEW_MAX_SECONDS,
@@ -46,6 +46,7 @@ import {
   sceneRequestOf,
 } from './reviewFile';
 import { resolveClipFlowVideoEngine } from '../src/utils/smartParsers';
+import { isCinemaDirectionV2Doc } from '../src/types';
 
 export type GeminiProdEngine = 'FLOW' | 'FLOW_AUTO' | 'GEMINI' | 'VIDS';
 type StepState = 'pending' | 'working' | 'done' | 'error' | 'skipped';
@@ -106,6 +107,10 @@ interface ClipJobState {
   /** «Rehacer» asked by hand for a scene with two pictures (server/turnScenes.ts), and whether its pictures go too */
   redoAsked?: boolean;
   redoPictures?: boolean;
+  /** of the same scenes: the ending picture insists on copying the ground of the starting one */
+  copiedGround?: boolean;
+  /** … and the clip that was in the folder when «Rehacer» was pressed, not a rejected one, with its review */
+  stays?: { review?: ClipReview };
 }
 
 interface RefJobState {
@@ -218,6 +223,10 @@ const MAX_VIDEO_ATTEMPTS = 3;
 /** Pictures checked per clip in a run (the user's cap, 12/18/2026): the second one still wrong goes on to its video. */
 const MAX_IMAGE_CHECKS = 2;
 const IMAGE_REVIEW_TIMEOUT_MS = 5 * 60 * 1000;
+/** A camera turn whose ending picture («Image NN_END») never came, in a documentary that is asked for turns (12/24/2026). */
+const turnWithoutEnding = (doc: any, c: any): boolean =>
+  asksForCameraTurns(doc, isCinemaDirectionV2Doc(doc?.promptConfig)) && !c.isStaticBroll && !isPortalClip(c) && !isFramePairClip(c) && Boolean(cameraTurnOfText(c.videoPrompt));
+const NO_ENDING = 'pide un giro de cámara y no trae su imagen final («Image NN_END»): no se hace hasta tenerla.';
 // What the user learned on the Video 35 test (12/15/2026): objects change, vanish or multiply, above all the ones a
 // person handles. Every video order carries this.
 const VIDEO_STABILITY_RULES =
@@ -1246,7 +1255,21 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           return true;
         };
 
-        const pendingClips = eligible.filter((c) => !clipIsFinished(c, stateOf(c)));
+        // A turn whose ending picture never came is not sent with its starting one alone: Flow would turn the person and
+        // not the camera, and with somebody in it that is the model that spends credits
+        const unfinished = eligible.filter((c) => !clipIsFinished(c, stateOf(c)));
+        const noEnding = unfinished.filter((c) => turnWithoutEnding(doc, c));
+        for (const c of unfinished) {
+          const st = stateOf(c);
+          if (noEnding.includes(c)) {
+            st.video = 'error';
+            st.note = NO_ENDING;
+            st.updatedAt = Date.now();
+            say(job, `⚠️ Clip ${Number(c.clipNumber)}: ${NO_ENDING}`);
+          } else if (st.note === NO_ENDING) st.note = '';
+        }
+        if (noEnding.length) saveJob(job);
+        const pendingClips = unfinished.filter((c) => !noEnding.includes(c));
         const clipBatches = chunkFlowBatch(pendingClips, 10);
         // Tracks batches whose 10 Inicial_N images (0 cr) were already sent to Flow while the prior batch was upscaling
         const preGeneratedImgBatches = new Set<number>();
@@ -2349,7 +2372,15 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     // CINEMA_DIRECTION_V2 (12/23/2026): a «portal» scene is two still plates and never a video. This engine would
     // animate plate A as if it were an initial image, so it leaves those scenes alone and says so.
     const portalSkipped: any[] = eligibleAll.filter((c: any) => isPortalClip(c));
-    const eligible: any[] = eligibleAll.filter((c: any) => !isPortalClip(c));
+    // Nor the camera turns (12/24/2026): this engine only takes the starting picture, and a turn also needs the ending one
+    const turnsSkipped: any[] = eligibleAll.filter((c: any) => cameraTurnOf(c) || turnWithoutEnding(doc, c));
+    const eligible: any[] = eligibleAll.filter((c: any) => !isPortalClip(c) && !turnsSkipped.includes(c));
+    if (turnsSkipped.length) {
+      say(
+        job,
+        `🎥 ${turnsSkipped.length} giro(s) de cámara (clips ${turnsSkipped.map((c) => Number(c.clipNumber)).join(', ')}) no se producen con este motor, que solo usa la imagen inicial: usa «Flow (automático)».`
+      );
+    }
     if (portalSkipped.length) {
       say(
         job,
@@ -3174,13 +3205,16 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       for (const n of onlyClips) {
         // «Rehacer video» keeps its picture: the check of that picture stays (a picture already checked, or left for the
         // user to decide, is not checked again); «Rehacer imagen y video» starts from a new picture
-        const keptCheck = req.body?.redoImage ? undefined : job.clips[String(n)]?.imageCheck;
+        const had = job.clips[String(n)];
+        const keptCheck = req.body?.redoImage ? undefined : had?.imageCheck;
         delete job.clips[String(n)];
         // a scene with two pictures is made by its own step, which looks for what is already in Flow: it has to know that
         // another one was asked for, also when no clip was ever saved
         const asked = isFramePairClip(docClips.find((c: any) => Number(c?.clipNumber) === n))
-          ? { redoAsked: true, ...(req.body?.redoImage ? { redoPictures: true } : {}) }
+          ? { redoAsked: true, ...(req.body?.redoImage ? { redoPictures: true } : had?.copiedGround ? { copiedGround: true } : {}) }
           : undefined;
+        // … and that the clip in the folder is a good one, unless it was already waiting for another to take its place
+        const stays = !asked ? undefined : had?.stays || (had?.replaceVideo || had?.review?.verdict === 'bad' ? undefined : { review: had?.review });
         const begun = { n, image: 'pending' as const, video: 'pending' as const, imageAttempts: 0, videoAttempts: 0, ...(keptCheck ? { imageCheck: keptCheck } : {}), ...asked };
         if (keptCheck || asked) job.clips[String(n)] = { ...begun, updatedAt: Date.now() };
         if (!clipsDir) continue;
@@ -3198,7 +3232,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         const current = clipVideoOf(files, n);
         const marker = current ? replaceMarkerFor(clipsDir, current) : undefined;
         if (marker) {
-          job.clips[String(n)] = { ...begun, updatedAt: Date.now(), replaceVideo: marker };
+          job.clips[String(n)] = { ...begun, updatedAt: Date.now(), replaceVideo: marker, ...(stays ? { stays } : {}) };
         }
       }
       saveJob(job);

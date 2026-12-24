@@ -72,9 +72,11 @@ function readFps(ffmpeg, file) {
 /**
  * How far the background slides between one frame and the next, in pixels of the small picture. Measured in the upper
  * half, where what is beyond the subject is, and at both sides, away from the subject, on edges only (a plain sky or a
- * plain wall says nothing).
+ * plain wall says nothing). `blind`: the frames where no position fits better than the others (all of it plain: a black
+ * night, a burnt sky, fog); nothing is seen to move there. In real clips the best one is at least a third below the
+ * worst, and in plain ones not even a twentieth.
  */
-export function slides(clip) {
+export function slides(clip, blind = []) {
   const y0 = Math.round(H * 0.1);
   const y1 = Math.round(H * 0.52);
   const cols = [];
@@ -111,6 +113,11 @@ export function slides(clip) {
         at = s;
       }
     }
+    if (best >= 0.85 * Math.max(...cost)) {
+      blind.push(i);
+      out.push(0);
+      continue;
+    }
     const j = at + REACH;
     let fine = at;
     if (j > 0 && j < cost.length - 1) {
@@ -136,7 +143,8 @@ const PARTS = [
  *   weakest moment keeps, against the best of the three quarters of a second before and after it, in at least two of the
  *   three parts of the picture (a view that passes over the open sea loses them in one).
  * - `mixed`, for a slow one: how much of the picture is better explained as the sum of what was there a third of a second
- *   before and will be a third of a second later, without moving, than as either of them moved.
+ *   before and will be a third of a second later, without moving, than as either of them moved. A piece where
+ *   only the brightness changes (the light on somebody who stays there) says nothing.
  */
 export function blendOf(clip, fps = 24) {
   const N = W * H;
@@ -190,17 +198,26 @@ export function blendOf(clip, fps = 24) {
       for (let bx = 0; bx + BW <= W; bx += BW) {
         const at = [];
         for (let y = by; y < by + BH; y += 2) for (let x = bx; x < bx + BW; x += 2) at.push(y * W + x);
-        let mean = 0;
-        for (const k of at) mean += clip.all[now + k] / at.length;
+        const meanOf = (from) => {
+          let m = 0;
+          for (const k of at) m += clip.all[from + k];
+          return m / at.length;
+        };
+        const mean = meanOf(now);
+        const light = meanOf(past) - meanOf(next);
         let texture = 0;
         let change = 0;
+        let drawing = 0;
         for (const k of at) {
+          const d = clip.all[past + k] - clip.all[next + k];
           texture += Math.abs(clip.all[now + k] - mean) / at.length;
-          change += Math.abs(clip.all[past + k] - clip.all[next + k]) / at.length;
+          change += Math.abs(d) / at.length;
+          drawing += Math.abs(d - light) / at.length;
         }
         // plain or still: it says nothing
         if (texture < 6 || change < 6) continue;
         told++;
+        if (drawing < 6) continue;
         let moved = Infinity;
         for (const other of [past, next]) {
           for (let dy = -4; dy <= 4; dy += 2) {
@@ -222,7 +239,7 @@ export function blendOf(clip, fps = 24) {
         if (sum < 0.55 * moved && sum / at.length < 0.4 * change) summed++;
       }
     }
-    const part = told >= 8 ? summed / told : 0;
+    const part = told >= 8 && summed >= 4 ? summed / told : 0;
     if (part > mixed) {
       mixed = part;
       mixedAt = i;
@@ -233,12 +250,24 @@ export function blendOf(clip, fps = 24) {
 
 /**
  * How much the ground and the walls close to the subject are one and the same in two pictures, 0 to 1: the drawing of
- * their edges at both sides of the subject, in the lower part, allowing for a small shift. 1 = copied stone by stone.
+ * their upright edges at both sides of the subject, in the lower part, allowing for a small shift. 1 = copied stone by
+ * stone. What goes from side to side (the horizon, the top of a low wall) is in both by right, and is left out: with it,
+ * two different floors gave up to 0.9. Measured in 18 pairs from Flow: the copied ones 0.72 or more, the others 0.23 or less.
  */
 export function sameGround(a, b) {
   const edges = (p) => {
     const o = new Float32Array(W * H);
-    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) o[y * W + x] = Math.hypot(p[y * W + x + 1] - p[y * W + x - 1], p[(y + 1) * W + x] - p[(y - 1) * W + x]);
+    for (let y = 1; y < H - 1; y++) {
+      let row = 0;
+      let k = 0;
+      for (let x = 1; x < W - 1; x++) {
+        o[y * W + x] = Math.abs(p[y * W + x + 1] - p[y * W + x - 1]);
+        if (x < 12 || x >= W - 12 || (x > W * 0.36 && x < W * 0.64)) continue;
+        row += o[y * W + x];
+        k++;
+      }
+      for (let x = 1; x < W - 1; x++) o[y * W + x] -= row / k;
+    }
     return o;
   };
   const A = edges(a);
@@ -414,10 +443,13 @@ async function main() {
   if (job.measure) {
     // how far the place behind the subject slides in the whole clip, in widths of the picture (+ = to the right)
     const [clip, fps] = await Promise.all([readFrames(job.ffmpeg, job.measure), readFps(job.ffmpeg, job.measure)]);
-    const slide = slides(clip);
+    const none = [];
+    const slide = slides(clip, none);
     const blend = blendOf(clip, fps);
-    const widths = slide.reduce((a, b) => a + b, 0) / W;
-    process.stdout.write(`${JSON.stringify({ widths: Number(widths.toFixed(2)), clear: Number(wayOf(slide).clear.toFixed(2)), ...Object.fromEntries(Object.entries(blend).map(([k, v]) => [k, Number(v.toFixed(2))])), tookMs: Date.now() - t0 })}\n`);
+    const blind = none.length / Math.max(1, clip.n - 1);
+    // a stretch where nothing can be seen moving counts as the rest of the clip
+    const widths = blind < 1 ? slide.reduce((a, b) => a + b, 0) / W / (1 - blind) : 0;
+    process.stdout.write(`${JSON.stringify({ widths: Number(widths.toFixed(2)), clear: Number(wayOf(slide).clear.toFixed(2)), blind: Number(blind.toFixed(2)), ...Object.fromEntries(Object.entries(blend).map(([k, v]) => [k, Number(v.toFixed(2))])), tookMs: Date.now() - t0 })}\n`);
     return;
   }
   for (const k of ['ffmpeg', 'first', 'second', 'out']) if (!job[k]) throw new Error(`falta «${k}»`);

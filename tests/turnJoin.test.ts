@@ -148,3 +148,35 @@ test('two pictures seen at once are found, quick or slow, and a clean turn is no
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('what looks like something else: lines that two places share, moments with nothing to see, a light that changes', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'parecidos-'));
+  try {
+    const run = (...args: string[]) => execFileSync(ffmpeg, ['-v', 'error', '-y', ...args]);
+    const at = (f: string) => path.join(dir, f);
+    run('-f', 'lavfi', '-i', 'nullsrc=s=2560x360,geq=lum=random(1)*255:cb=128:cr=128,gblur=sigma=5,eq=contrast=7', '-frames:v', '1', at('a.png'));
+    // the horizon of the sea and the top of the wall at the same height in both pictures, over different stones
+    const lines = 'drawbox=x=0:y=176:w=640:h=10:color=white:t=fill,drawbox=x=0:y=236:w=640:h=14:color=black:t=fill';
+    const shot = (name: string, x: number) => (run('-i', at('a.png'), '-frames:v', '1', '-vf', `crop=640:360:${x}:0,${lines}`, at(name)), at(name));
+    const [one, moved, other] = [shot('uno.png', 200), shot('casi.png', 204), shot('dos.png', 1500)];
+    const grounds = [await measureGrounds(ffmpeg, one, moved), await measureGrounds(ffmpeg, one, other)];
+    assert.ok(grounds[0]! >= SAME_GROUND && grounds[1]! < SAME_GROUND, `calcado ${grounds[0]}, otro ${grounds[1]}`);
+
+    const video = ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '16', '-pix_fmt', 'yuv420p'];
+    // a black night counts for nothing: neither as a turn to the left nor as one to the right
+    run('-f', 'lavfi', '-i', 'color=c=black:s=640x360:r=24', '-t', '3', ...video, at('negro.mp4'));
+    const night = (await measureTurn(ffmpeg, at('negro.mp4')))!;
+    assert.ok(night.blind! > 0.9 && Math.abs(night.widths) < 0.05, JSON.stringify(night));
+    // … and a dark second in a good turn does not turn it into a false one
+    run('-loop', '1', '-framerate', '24', '-i', at('a.png'), '-t', '4', '-vf', "crop=640:360:'1500-640*t/4':0,drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill:enable='between(t,1.5,2.4)'", ...video, at('apagon.mp4'));
+    const dark = (await measureTurn(ffmpeg, at('apagon.mp4')))!;
+    assert.ok(dark.blind! > 0.1 && dark.blind! < 0.4 && dark.widths > 0.8 && dark.widths < 1.2, JSON.stringify(dark));
+    // the sun that comes out on whoever stands in the middle is not a second picture
+    run('-loop', '1', '-framerate', '24', '-i', at('a.png'), '-t', '4', '-filter_complex', "split[p][q];[p]crop=640:360:'1600-700*t/4':0[place];[q]crop=150:300:40:30,eq=brightness='0.35*sin(1.6*t)':eval=frame[who];[place][who]overlay=245:40", ...video, at('luz.mp4'));
+    const light = (await measureTurn(ffmpeg, at('luz.mp4')))!;
+    assert.equal(fadeSecond(light), -1, JSON.stringify(light));
+    assert.ok(light.widths > 0.85, JSON.stringify(light));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

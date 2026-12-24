@@ -58,7 +58,7 @@ function cameraTurnSubjects(kinds: readonly CameraTurnKind[]): string {
   return [
     quarter ? 'QUARTER: one person walking, working or standing.' : '',
     wide.length > 0
-      ? `${wide.join(' and ')}: ONLY one person who stays standing in the same spot or, when no person suits it, one narrow upright thing (a statue, a column, a standing clock).`
+      ? `${wide.join(' and ')}: ONLY one person who stays standing in the same spot or, when no person suits it, one narrow upright thing (a statue, a column, a stone cross).`
       : '',
     'NEVER a ship, a vehicle, a building, an animal or anything long.',
     'THE PLACE AND THE LIGHT decide whether it works. Outdoors and open, paved or walled ground close to the subject and far away ONE landmark behind the subject (good places: a round terrace over the sea, a tower top with battlements, a jetty, a threshing floor, a walled clearing on a hill), in a LOW SUN from one side, at the start or the end of the day, that throws the long shadow of the subject across the ground. NEVER a furnished room, a street, a square or a forum with different buildings, where Google Flow dissolves one picture into the other; NEVER a bare plain of snow, sand or fog, a night or an overcast sky, where it turns the person instead of the camera.',
@@ -1155,7 +1155,7 @@ export function auditStage6Prompts(
 
   if (turnsWithoutEndClips.length > 0) {
     warnings.push(
-      `Giros de cámara sin su imagen final («Image NN_END»): clips ${turnsWithoutEndClips.join(', ')}. Con una sola imagen Flow casi no gira.`
+      `Giros de cámara sin su imagen final («Image NN_END»): clips ${turnsWithoutEndClips.join(', ')}. Con una sola imagen Flow no gira, y «Flow (automático)» no los hace hasta que la tengan.`
     );
   }
   // At least one portal, one quarter turn, one half turn and one full turn in every V2 documentary (asked by the user,
@@ -1166,7 +1166,7 @@ export function auditStage6Prompts(
     const missingScenes = [...(lab2VfxCount === 0 ? ['una escena portal'] : []), ...missingTurns.map((k) => `${k === 'QUARTER' ? 'un' : 'una'} ${CAMERA_TURN_LABELS[k]}`)];
     if (missingScenes.length > 0) {
       warnings.push(
-        `Escenas obligatorias que faltan: ${missingScenes.join(', ')}. Si aún no has producido clips, vuelve a pulsar «Generar Prompts»; si ya los hay, pídele a Gemini, en el chat de este documental, que convierta en ellas otras tantas escenas normales.`
+        `Escenas obligatorias que faltan: ${missingScenes.join(', ')}. Si aún no has producido clips, vuelve a pulsar «Generar Prompts»; si ya los hay, pídele a Gemini, en el chat de este documental, que convierta en ellas otras tantas escenas normales, mejor las que aún no tienen video. En un giro que salga de una escena que ya lo tenía, pulsa después «🖼️ Rehacer imagen y video» (en la lista de la producción, con «Ver todos los clips»).`
       );
     }
   }

@@ -309,6 +309,8 @@ export interface TurnMeasure {
   /** how much of the picture is the sum of two others at the worst moment, 0 to 1, and its second */
   mixed: number;
   mixedAt: number;
+  /** the part of the clip where nothing can be seen moving (a black night, a burnt sky, fog), 0 to 1 */
+  blind?: number;
 }
 /** The second at which two pictures are seen at once, or -1. */
 export const fadeSecond = (m: TurnMeasure) => (m.keeps <= FADE_KEEPS ? m.keepsAt : m.mixed >= FADE_MIXED ? m.mixedAt : -1);
@@ -318,15 +320,16 @@ export async function measureTurn(ffmpegBin: string, file: string, opts: { shoul
   try {
     const m = await runDrawing<TurnMeasure>(turnJoinerPath(), 'la medida del giro', { ffmpeg: ffmpegBin, measure: file }, '', 10 * 60 * 1000, opts.shouldStop);
     return [m?.widths, m?.keeps, m?.keepsAt, m?.mixed, m?.mixedAt].every((n) => Number.isFinite(n)) ? m : null;
-  } catch {
+  } catch (e: any) {
+    if (!opts.shouldStop?.()) console.warn(`[Giros] No se pudo medir ${path.basename(file)}: ${String(e?.message || e).slice(0, 200)}`);
     return null;
   }
 }
 
 /**
  * From here on the ending picture copies the ground and the walls of the starting one: only the subject was turned
- * round, so for Flow the camera has not moved, whatever there is far away. Measured on 14 real pairs (12/24/2026): the
- * three that turned give 0.05 to 0.11; the copies 0.65 to 0.98, and none of them turned.
+ * round, so for Flow the camera has not moved, whatever there is far away. Measured on 18 real pairs (12/24/2026): the
+ * copies give 0.72 to 0.97, and none of them turned; the others 0.23 at most.
  */
 export const SAME_GROUND = 0.4;
 
@@ -335,7 +338,8 @@ export async function measureGrounds(ffmpegBin: string, first: string, last: str
   try {
     const m = await runDrawing<{ same: number }>(turnJoinerPath(), 'la comparación de los suelos', { ffmpeg: ffmpegBin, pictures: [first, last] }, '', 5 * 60 * 1000, opts.shouldStop);
     return Number.isFinite(m?.same) ? m.same : null;
-  } catch {
+  } catch (e: any) {
+    if (!opts.shouldStop?.()) console.warn(`[Giros] No se pudo comparar ${path.basename(first)} con ${path.basename(last)}: ${String(e?.message || e).slice(0, 200)}`);
     return null;
   }
 }
@@ -381,8 +385,15 @@ export interface PairState {
   replaceVideo?: any;
   /** «Rehacer» by hand: what is in Flow is not good any more, whatever its review said, until Flow takes the new order */
   redoAsked?: boolean;
-  /** … «imagen y video»: both pictures are made again too */
+  /** … «imagen y video»: both pictures are made again too. Also while a new starting picture waits for its ending one. */
   redoPictures?: boolean;
+  /** its ending picture insists on copying the ground of the starting one (see `copied` below) */
+  copiedGround?: boolean;
+  /**
+   * The clip that was in the folder when «Rehacer» was pressed, if it was not a rejected one, with its review: when none
+   * of the new ones goes round, it is not lost for them.
+   */
+  stays?: { review?: any };
 }
 
 export interface PairLook {
@@ -460,6 +471,8 @@ interface Scene {
   notMeasured: boolean;
   /** its ending picture insists on copying the ground: its video is made once and not again */
   copied: boolean;
+  /** some video of it was in Flow when the run began */
+  inFlow: boolean;
 }
 
 const MIN = 60 * 1000;
@@ -469,6 +482,9 @@ const MAX_TURN_REMAKES = 4;
 const MAX_COPIED_GROUNDS = 3;
 const COPIED_NOTE =
   'La imagen final calca el suelo y los muros de la inicial. Pide en la inicial un sol bajo desde un lado y, en la final, el sol y la sombra desde el lado contrario.';
+const NO_ANSWER = 'El clip se guardó, pero Gemini no contestó a su revisión.';
+/** more than this without anything seen moving, and nobody can tell whether the camera goes round */
+const TOO_BLIND = 0.5;
 const iconOf = (v: string) => (v === 'ok' ? '✅' : v === 'warn' ? '⚠️' : '❌');
 const nameOf = (s: Scene) => (s.kind ? CAMERA_TURN_LABELS[s.kind] : 'imagen inicial y final');
 
@@ -478,11 +494,12 @@ function sceneOf(x: PairRun, clip: any): Scene {
   const [firstPrompt, lastPrompt, videoPrompt] = agreeOnPeople(
     [clip.imagePrompt, clip.endImagePrompt, clip.videoPrompt].map((t) => pairPrompt(t, x.cleanPrompt))
   );
+  const st = x.stateOf(clip);
   return {
     clip,
     n,
     kind,
-    st: x.stateOf(clip),
+    st,
     first: flowInitialImageName(n, x.aspect, false),
     last: flowFinalImageName(n, x.aspect),
     firstPrompt,
@@ -497,7 +514,8 @@ function sceneOf(x: PairRun, clip: any): Scene {
     notATurn: '',
     faded: '',
     notMeasured: false,
-    copied: false,
+    copied: Boolean(st.copiedGround),
+    inFlow: false,
   };
 }
 
@@ -512,7 +530,7 @@ function fail(x: PairRun, s: Scene, step: 'image' | 'video', why: string) {
 /**
  * One order to Flow and the wait for what it makes. The names that never appeared, or 'stop'. An order Flow did not
  * confirm in time is not a failure yet: what it made is looked for all the same. `accepted` is called as soon as Flow
- * has taken the order.
+ * has taken the order, unless it was one to make something again and Flow, that asked for credits first, was told no.
  *
  * The driver gives up after a minute and a half without seeing anything move, and the free videos may wait in Flow's
  * queue for longer than that (14 of 44 waits, 12/2026): here the wait goes on for what is missing until its minutes are
@@ -534,7 +552,7 @@ async function ask(
   }
   if (order.ok) {
     x.keepUrls(order);
-    o.accepted?.();
+    if (!(o.redo && x.driver.creditsRefused)) o.accepted?.();
     x.save();
   }
   if (x.stopNow()) return 'stop';
@@ -582,6 +600,12 @@ const alreadyLooked = (s: Scene) => {
 const alive = (list: Scene[]) => list.filter((s) => !s.failed);
 const numbers = (list: Scene[]) => list.map((s) => s.n).join(', ');
 
+/** A video that was already in Flow comes from the earlier pictures: it is made again, also if everything stops before that. */
+function withNewPicture(s: Scene) {
+  s.newPictures = true;
+  if (s.inFlow) s.st.redoAsked = true;
+}
+
 /** Asks for the starting pictures that are missing. */
 async function makeFirstPictures(x: PairRun, scenes: Scene[]): Promise<'stop' | void> {
   if (!scenes.length) return;
@@ -598,7 +622,7 @@ async function makeFirstPictures(x: PairRun, scenes: Scene[]): Promise<'stop' | 
   const r = await ask(x, prompt, scenes.map((s) => s.first), 7);
   if (r === 'stop') return 'stop';
   for (const s of scenes) {
-    s.newPictures = true;
+    withNewPicture(s);
     if (r.missing.has(s.first)) fail(x, s, 'image', `Flow no hizo la imagen inicial. ${r.error}`.trim());
   }
 }
@@ -636,7 +660,7 @@ async function makeLastPictures(x: PairRun, scenes: Scene[], stale: Map<number, 
     const r = await ask(x, o.prompt, o.list.map((s) => s.last), 7, { redo: o.list === again });
     if (r === 'stop') return 'stop';
     for (const s of o.list) {
-      s.newPictures = true;
+      withNewPicture(s);
       if (r.missing.has(s.last)) fail(x, s, 'image', `Flow no hizo la imagen final${s.kind ? ' del giro' : ''}. ${r.error}`.trim());
     }
   }
@@ -646,6 +670,9 @@ async function makeLastPictures(x: PairRun, scenes: Scene[], stale: Map<number, 
 async function remakePictures(x: PairRun, list: Array<{ s: Scene; reason: string; both: boolean }>): Promise<'stop' | void> {
   const firsts = list.filter((r) => r.both);
   if (firsts.length) {
+    // stopped between the new starting picture and its ending one, the two in Flow would be of different subjects
+    for (const f of firsts) f.s.st.redoPictures = true;
+    x.save();
     x.say(`🔁 Giros de cámara: borrando y rehaciendo ${firsts.length} imagen(es) inicial(es) con ❌ (Nano Banana 3 · 0 cr)…`);
     const r = await ask(
       x,
@@ -661,7 +688,8 @@ async function remakePictures(x: PairRun, list: Array<{ s: Scene; reason: string
     for (const f of firsts) if (r.missing.has(f.s.first)) fail(x, f.s, 'image', `Flow no rehízo la imagen inicial. ${r.error}`.trim());
   }
   const rest = list.filter((r) => !r.s.failed);
-  if (rest.length) return makeLastPictures(x, rest.map((r) => r.s), new Map(rest.map((r) => [r.s.n, r.reason])));
+  if (rest.length && (await makeLastPictures(x, rest.map((r) => r.s), new Map(rest.map((r) => [r.s.n, r.reason])))) === 'stop') return 'stop';
+  for (const r of rest) if (!r.s.failed) r.s.st.redoPictures = undefined;
 }
 
 /** Both pictures of a scene as files in `s.files`; false when Flow does not give them. */
@@ -694,9 +722,11 @@ async function checkPictures(x: PairRun, scenes: Scene[]): Promise<'stop' | void
         continue;
       }
       s.copied = false;
+      s.st.copiedGround = undefined;
       const same = s.kind && x.sameGround ? await x.sameGround(s.files[0], s.files[1]) : null;
       if (x.stopNow()) return 'stop';
       if (same !== null) x.say(`📐 Clip ${s.n}: el suelo y los muros de sus dos imágenes se parecen ${inSpanish(same)} de 1 (calcados: desde ${inSpanish(SAME_GROUND)}).`);
+      else if (s.kind && x.sameGround) x.say(`⚠️ Clip ${s.n}: no se pudo comparar en la Mac el suelo de sus dos imágenes. Sigue sin esa comprobación.`);
       if (same !== null && same >= SAME_GROUND) {
         const times = (copies.get(s.n) || 0) + 1;
         copies.set(s.n, times);
@@ -707,6 +737,7 @@ async function checkPictures(x: PairRun, scenes: Scene[]): Promise<'stop' | void
         }
         // its video cannot go round, however many times it is made
         s.copied = true;
+        s.st.copiedGround = true;
         s.st.note = COPIED_NOTE;
         x.say(`⚠️ Clip ${s.n}: ${s.st.note}`);
       }
@@ -780,6 +811,7 @@ async function makeVideos(x: PairRun, scenes: Scene[], has: Set<string>, redo: M
     x.working('video', o.list[0].n);
     x.say(`🎬 Giros de cámara (clips ${numbers(o.list)}): ${o.list === old ? 'rehaciendo' : 'generando'} ${o.videos.length} video(s) entre su imagen inicial y su final con ${PAIR_VIDEO_MODEL} (0 cr)…`);
     x.save();
+    const marks = o.list.map((s) => ({ s, review: s.st.review, redoAsked: s.st.redoAsked }));
     const r = await ask(x, o.prompt, o.videos.map((v) => v.name), 12, {
       redo: o.list === old,
       accepted: () => {
@@ -792,6 +824,14 @@ async function makeVideos(x: PairRun, scenes: Scene[], has: Set<string>, redo: M
         }
       },
     });
+    // Told no before the old ones were deleted: they still have to be made again, also when it stops right here
+    if (o.list === old && x.driver.creditsRefused) {
+      for (const m of marks) {
+        m.s.st.review = m.review;
+        m.s.st.redoAsked = m.redoAsked || !(m.s.st.replaceVideo && m.review?.verdict === 'bad') || undefined;
+      }
+      x.save();
+    }
     if (r === 'stop') return 'stop';
     for (const s of o.list) {
       const gone = s.videos.filter((v) => r.missing.has(v.name)).length;
@@ -828,60 +868,103 @@ async function remakeTurn(x: PairRun, s: Scene, i: number, faded: boolean): Prom
   if (r.missing.has(v.name)) fail(x, s, 'video', `Flow no rehízo el video del giro. ${r.error}`.trim());
 }
 
-/** One video of a scene, downloaded; when it should go round the subject and does not, another one is asked for. */
+/**
+ * One video of a scene, downloaded; when it should go round the subject and does not, or dissolves half way, another one
+ * is asked for. The best one that goes round is kept apart meanwhile: the next may be worse, or never come.
+ */
 async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'stop'> {
   const v = s.videos[i];
   const half = s.videos.length > 1 ? ` de la mitad ${i + 1} de 2` : '';
+  const which = s.videos.length > 1 ? ` en la mitad ${i + 1}` : '';
+  let best: { file: string; score: number; why: string } | null = null;
+  const drop = (file?: string) => {
+    if (file) fs.rmSync(file, { force: true });
+  };
+  /** the video that is brought in the end; whatever was kept apart and is not it goes */
+  const bring = (file: string) => {
+    if (best && best.file !== file) drop(best.file);
+    return file;
+  };
+  const useBest = () => {
+    s.faded = `Medido en la Mac: ${best!.why}. Mira el clip.`;
+    return best!.file;
+  };
   for (;;) {
     x.working('video', s.n);
     x.say(`⬇️ Clip ${s.n} (${nameOf(s)}): descarga 1080p${half}…`);
     const d = await x.driver.downloadVideo1080p(v.name, x.downloadDir, { projectUrl: x.projectUrl(), timeoutMs: 6 * MIN, shouldStop: x.stopNow });
     if (x.stopNow()) {
-      if (d.filePath) fs.rmSync(d.filePath, { force: true });
-      return 'stop';
+      drop(d.filePath);
+      return bring('stop');
     }
     if (!d.ok || !d.filePath) {
-      if (d.filePath) fs.rmSync(d.filePath, { force: true });
-      if (await flowWantsUser(x)) return 'stop';
+      drop(d.filePath);
+      if (await flowWantsUser(x)) return bring('stop');
+      if (best) return useBest();
       fail(x, s, 'video', d.error || 'No se pudo descargar en 1080p desde Flow.');
       return '';
     }
     const m = s.kind && x.turned ? await x.turned(d.filePath) : null;
     // stopped while it was being measured: the video is still in Flow, and is measured when it is brought again
     if (x.stopNow()) {
-      fs.rmSync(d.filePath, { force: true });
-      return 'stop';
+      drop(d.filePath);
+      return bring('stop');
     }
     if (m === null) {
       if (s.kind && x.turned) {
         s.notMeasured = true;
         x.say(`⚠️ Clip ${s.n}${half}: no se pudo medir en la Mac si la cámara da la vuelta. Sigue adelante sin esa comprobación.`);
       }
-      return d.filePath;
+      return bring(d.filePath);
     }
     // always said, with its numbers: the limits can be corrected if one day they turn a good one down
     x.say(
-      `📐 Clip ${s.n}${half}: el fondo corre ${inSpanish(m.widths)} veces el ancho de la imagen (en un giro, al menos ${inSpanish(LEAST_SLIDE)}); en su peor momento conserva ${inSpanish(m.keeps)} de los bordes y hay ${inSpanish(m.mixed)} de mezcla (es un fundido con ${inSpanish(FADE_KEEPS)} o menos, o con ${inSpanish(FADE_MIXED)} o más).${s.kind === 'HALF' && m.widths < 0 ? ' Gira hacia el otro lado, que en una media vuelta también vale.' : ''}`
+      `📐 Clip ${s.n}${half}: el fondo corre ${inSpanish(m.widths)} veces el ancho de la imagen (en un giro, al menos ${inSpanish(LEAST_SLIDE)}); en su peor momento conserva ${inSpanish(m.keeps)} de los bordes y hay ${inSpanish(m.mixed)} de mezcla (es un fundido con ${inSpanish(FADE_KEEPS)} o menos, o con ${inSpanish(FADE_MIXED)} o más).${
+        s.kind === 'HALF' && m.widths <= -LEAST_SLIDE ? ' Gira hacia el otro lado, que en una media vuelta vale igual.' : ''
+      }`
     );
+    const blind = (m.blind || 0) > TOO_BLIND;
     // a half turn ends behind the subject whichever way it goes: the other way is as good
-    const goesRound = (s.kind === 'HALF' ? Math.abs(m.widths) : m.widths) >= LEAST_SLIDE;
+    const goesRound = blind || (s.kind === 'HALF' ? Math.abs(m.widths) : m.widths) >= LEAST_SLIDE;
     const fade = fadeSecond(m);
-    if (goesRound && fade < 0) return d.filePath;
-    const which = s.videos.length > 1 ? ` en la mitad ${i + 1}` : '';
+    if (goesRound && fade < 0) {
+      if (blind) {
+        s.notMeasured = true;
+        x.say(`⚠️ Clip ${s.n}${half}: el fondo es demasiado liso para saber si la cámara da la vuelta. Sigue adelante sin esa comprobación.`);
+      }
+      return bring(d.filePath);
+    }
     const what = goesRound
       ? `hacia el segundo ${Math.round(fade)}${which} se ven dos imágenes a la vez (un fundido) en vez de una cámara que sigue girando`
       : `la cámara no da la vuelta${which}: el fondo corre ${inSpanish(m.widths)} veces el ancho de la imagen, y en un giro de verdad cerca de 1`;
-    if (s.copied || s.turnRemakes[i] >= MAX_TURN_REMAKES) {
-      // a turn with a cross-fade is still a turn: Gemini's review and the user decide
-      if (goesRound) s.faded = `Medido en la Mac: ${what}. Mira el clip.`;
-      else s.notATurn = `Medido en la Mac: ${what}.`;
+    // a turn with a cross-fade is still a turn: of those, the least dissolved is the one to keep
+    const score = m.keeps - m.mixed;
+    if (goesRound && (!best || score > best.score)) {
+      drop(best?.file);
+      const file = path.join(x.tempDir, `giro_${s.n}_${i + 1}_mejor.mp4`);
+      drop(file);
+      fs.renameSync(d.filePath, file);
+      best = { file, score, why: what };
+    } else if (goesRound || best) {
+      drop(d.filePath);
+    }
+    // with one half that does not go round, the whole clip cannot: the other half is not made again and again
+    if (s.copied || s.notATurn || s.turnRemakes[i] >= MAX_TURN_REMAKES) {
+      // Gemini's review and the user decide about a cross-fade
+      if (best) return useBest();
+      s.notATurn = `Medido en la Mac: ${what}.`;
       return d.filePath;
     }
-    fs.rmSync(d.filePath, { force: true });
-    if (x.stopNow()) return 'stop';
+    drop(d.filePath);
+    if (x.stopNow()) return bring('stop');
     x.say(`🔁 Clip ${s.n} (${nameOf(s)}): ${what}. Flow hace otro (0 cr · repetición ${s.turnRemakes[i] + 1} de ${MAX_TURN_REMAKES} como mucho)…`);
-    if ((await remakeTurn(x, s, i, goesRound)) === 'stop') return 'stop';
-    if (s.failed) return '';
+    if ((await remakeTurn(x, s, i, goesRound)) === 'stop') return bring('stop');
+    if (s.failed) {
+      if (!best) return '';
+      s.failed = false;
+      x.say(`↩️ Clip ${s.n}${half}: me quedo con la mejor toma que ya había.`);
+      return useBest();
+    }
   }
 }
 
@@ -897,6 +980,20 @@ async function bringClip(x: PairRun, s: Scene): Promise<string | 'stop'> {
       const file = await bringVideo(x, s, i);
       if (file === 'stop' || !file) return file;
       got.push(file);
+    }
+    if (s.st.stays && s.st.replaceVideo && s.notATurn) {
+      // no tries counted, as with one made by hand: no review of it is owed
+      s.st.video = 'done';
+      s.st.videoAttempts = 0;
+      s.st.videoFile = s.st.replaceVideo.file;
+      s.st.review = s.st.stays.review;
+      s.st.replaceVideo = undefined;
+      s.st.stays = undefined;
+      s.st.note = `Flow no logró otra versión que dé la vuelta (${Math.max(...s.turnRemakes) + 1} intentos): se queda el clip que había. ${s.copied ? COPIED_NOTE : ''}`.trim();
+      s.st.updatedAt = Date.now();
+      x.save();
+      x.say(`⚠️ Clip ${s.n} (${nameOf(s)}): ${s.st.note}`);
+      return '';
     }
     let file = got[0];
     let kept = '';
@@ -923,6 +1020,7 @@ async function bringClip(x: PairRun, s: Scene): Promise<string | 'stop'> {
     s.st.videoAttempts = Math.max(1, s.st.videoAttempts || 0);
     s.st.videoFile = path.basename(saved);
     s.st.replaceVideo = undefined;
+    s.st.stays = undefined;
     s.st.review = undefined;
     s.st.note = kept || (s.st.imageCheck?.gaveUp ? s.st.note : '');
     s.st.updatedAt = Date.now();
@@ -963,10 +1061,11 @@ async function finishScene(x: PairRun, s: Scene): Promise<'stop' | void> {
     const seen = await x.look('clip', s.n, clipReviewPrompt({ kind: s.kind, video: s.videoPrompt, seconds, frameTimes: frames.map((f) => f.t) }), [saved, ...s.files, ...frames.map((f) => f.file)]);
     if (seen === 'stop') return 'stop';
     if (!seen) {
-      s.st.note = s.st.note || 'El clip se guardó, pero Gemini no contestó a su revisión.';
+      s.st.note = s.st.note || NO_ANSWER;
       x.save();
       return;
     }
+    if (s.st.note === NO_ANSWER) s.st.note = '';
     s.st.review = { ...seen, at: Date.now(), videoFile: path.basename(saved) };
     s.st.reviews = [...(s.st.reviews || []), s.st.review].slice(-6);
     x.say(`${iconOf(seen.verdict)} Clip ${s.n} (${nameOf(s)}): ${seen.summary.slice(0, 220)}`);
@@ -983,11 +1082,14 @@ async function finishScene(x: PairRun, s: Scene): Promise<'stop' | void> {
     x.save();
     if (seen.cause === 'imagen' && !s.picturesRedone) {
       s.picturesRedone = true;
+      // what was measured and looked at were the earlier ones
+      s.st.imageCheck = undefined;
       for (const f of s.files) fs.rmSync(f, { force: true });
       s.files = [];
       if ((await remakePictures(x, [{ s, reason: seen.summary, both: true }])) === 'stop') return 'stop';
       if (s.failed) return;
-      s.st.image = 'done';
+      if ((await checkPictures(x, [s])) === 'stop') return 'stop';
+      if (s.failed) return;
     }
     if ((await makeVideos(x, [s], new Set(), new Map([[s.n, seen.summary]]))) === 'stop') return 'stop';
     if (s.failed) return;
@@ -1002,6 +1104,7 @@ async function runGroup(x: PairRun, group: any[]): Promise<'stop' | void> {
     if (toMake.length) {
       const all = toMake.flatMap((s) => [s.first, s.last, ...s.videos.map((v) => v.name)]);
       const { found } = await x.driver.findExistingMediaNames(all, { projectUrl: x.projectUrl() });
+      for (const s of toMake) s.inFlow = s.videos.some((v) => found.has(v.name));
       // what is in Flow is not good any more: its review said ❌, or the user asked for another one by hand
       const byHand = (s: Scene) => Boolean(s.st.redoAsked);
       const again = (s: Scene) => (Boolean(s.st.replaceVideo) && s.st.review?.verdict === 'bad') || byHand(s);

@@ -17,7 +17,7 @@ import {
 } from '../types';
 import { formatMMSS } from './formatTime';
 import { isTwoShotClipText } from './shotCatalogue';
-import { cameraTurnOfText, isFramePairClip, sayCameraTurn, type CameraTurnKind } from './cameraTurns';
+import { cameraTurnOf, cameraTurnOfText, isFramePairClip, sayCameraTurn, type CameraTurnKind } from './cameraTurns';
 import { officialBrandSeconds, officialBrandSecondsForTrimGuard } from './brandClips';
 
 export const BROLL_MOTION_TAG_BY_KEY: Record<BrollCameraMotion, string> = {
@@ -3224,7 +3224,10 @@ export function openingSloganPauseIsShort(sloganEndSec: number, pauseSec: number
  * with one of those two tags are touched; the time written there is kept.
  */
 const TURN_TAG_RE = /\[Turn\s*:\s*(QUARTER|HALF|FULL)\s*\]/i;
+/** «Image 21-END: …», «Image 21 END [Turn: HALF]: …»: read as the starting picture, the ending one would take its place. */
+const END_LABEL_RE = /^((?:[#*\-\d.)\s]*)(?:Image|Imagen)\s*\[?0*\d+)\]?\s*[-–—_\s\\]+\s*END\b\]?(?=\s*[:[(])/i;
 function withoutPairTagsBeforeColon(line: string): string {
+  line = line.replace(END_LABEL_RE, '$1_END');
   const head = line.match(/^(?:[#*\-\d.)\s]*)((?:Image|Imagen|Clip)\s*\[?0*\d+\]?)((?:\s*(?:\[(?:[^\[\]]|\[[^\]]*\])*\]|\([^)]*\)))+)\s*(?=:)/i);
   if (!head || !/\[(?:Frames|Turn)\s*:/i.test(head[2])) return line;
   const range = head[2].match(/\d+:\d{2}\s*(?:-|–|—|to)\s*\d+:\d{2}/);
@@ -3235,18 +3238,21 @@ type SpecialSceneFields = Pick<DocumentaryClip, 'vfxEngine' | 'portalType' | 'mo
 /**
  * What makes a scene special (a portal, or a second picture) after reading a text again. A text that brings the lines of
  * an ordinary scene has taken it away, and says so with an empty value, which wins over the older copies; a text that does
- * not bring those lines leaves everything as it was. Nothing is added to a clip that never was one.
+ * not bring those lines leaves everything as it was. Nothing is added to a clip that never was one. A scene whose camera
+ * still goes round as before is not an ordinary one: only its other two lines were corrected, and its ending picture stays.
  */
 export function specialSceneFields(fromText: Partial<DocumentaryClip>, before: Partial<DocumentaryClip>): SpecialSceneFields {
   const isPortal = (c: Partial<DocumentaryClip>) => c.vfxEngine === 'LAB2_BLENDER' || Boolean(c.portalType);
   const ordinary = !isPortal(fromText) && Boolean(fromText.imagePrompt) && Boolean(fromText.videoPrompt || fromText.isStaticBroll);
   const wasPortal = ordinary && isPortal(before);
+  const turn = cameraTurnOfText(fromText.videoPrompt);
+  const sameTurn = turn !== '' && turn === cameraTurnOf(before);
   const motionEnergy = fromText.motionEnergy ?? before.motionEnergy;
   return {
     vfxEngine: wasPortal ? 'FLOW' : fromText.vfxEngine ?? before.vfxEngine,
     portalType: wasPortal ? '' : fromText.portalType ?? before.portalType,
     motionEnergy: wasPortal && motionEnergy === 'portal' ? 'calm' : motionEnergy,
-    endImagePrompt: fromText.endImagePrompt || (ordinary && before.endImagePrompt ? '' : before.endImagePrompt),
+    endImagePrompt: fromText.endImagePrompt || (ordinary && !sameTurn && before.endImagePrompt ? '' : before.endImagePrompt),
     vfxNote: wasPortal ? '' : fromText.vfxNote || before.vfxNote,
   };
 }
