@@ -71,7 +71,7 @@ export function endingViewOf(kind: CameraTurnKind | '', firstName: string): stri
     return `The camera has gone a quarter of a circle around the subject of @${firstName}, to the camera's right: the subject is now seen from its left side, in clean profile, facing the LEFT of the frame, ${same}. It is another part of the same place: do not copy the ground, the walls or the background of @${firstName}. A wall or a path that ran away from the camera there now runs across the frame, beyond the subject, and the light that came from one side now comes from beyond the subject, a soft rim on the head and the shoulders.`;
   }
   if (kind === 'HALF' || kind === 'FULL') {
-    return `The camera has gone half a circle around the subject of @${firstName}: the exact REVERSE ANGLE at the same instant. The subject is now seen from its opposite side (a person, exactly from BEHIND: the back of the head and of the clothes, no face), ${same}. LEFT and RIGHT are swapped: the sun that came from one side of the frame now comes from the OTHER side, the long shadow falls to the OTHER side, and what the subject holds in the right hand is now on the RIGHT side of the frame. The ground and the wall are the ones of the other side of the place: do not copy their stones, joints and cracks from @${firstName}. What was behind the camera is now the background; everything that stood behind the subject there (buildings, trees, hills) is behind the camera and not visible.`;
+    return `The camera has gone half a circle around the subject of @${firstName}: the exact REVERSE ANGLE at the same instant. The subject is now seen from its opposite side (a person, exactly from BEHIND: the back of the head and of the clothes, no face), ${same}. LEFT and RIGHT are swapped: the light that came from one side of the frame (the sun, when there is one) now comes from the OTHER side, the shadows fall to the OTHER side, and what the subject holds in the right hand is now on the RIGHT side of the frame. The ground and the wall are the ones of the other side of the place: do not copy their stones, joints and cracks from @${firstName}. What was behind the camera is now the background; everything that stood behind the subject there (buildings, trees, hills) is behind the camera and not visible.`;
   }
   return '';
 }
@@ -187,7 +187,7 @@ const TURN_IN_WORDS: Record<CameraTurnKind, string> = {
 };
 /** Every review of a turn has to know it, whoever asks: the reviews of a still background would turn the clip down. */
 export const turnReviewNote = (kind: CameraTurnKind) =>
-  `En esta escena la cámara ${TURN_IN_WORDS[kind]}: el fondo cambia entero, y que un edificio, un barco o un árbol entre o salga por los lados del cuadro es lo correcto y NO es un fallo, como tampoco que el sujeto se vea de frente, de perfil o de espaldas. Compara solo al sujeto, su ropa y lo que lleva.`;
+  `En esta escena la cámara ${TURN_IN_WORDS[kind]}: el fondo cambia entero, y que un edificio, un barco o un árbol entre o salga por los lados del cuadro es lo correcto y NO es un fallo, como tampoco que el sol y las sombras cambien de lado ni que el sujeto se vea de frente, de perfil o de espaldas. Compara solo al sujeto, su ropa y lo que lleva.`;
 const FINAL_LINES = (cause: string) => [
   'Termina con estas tres líneas exactas, en este orden y al final de todo:',
   'RESUMEN: una frase con lo más importante (si falla, qué falla).',
@@ -210,7 +210,7 @@ export function picturesReviewPrompt(o: { kind: CameraTurnKind | ''; first: stri
     `Prompt de la primera: «${plain(o.first)}»`,
     `Prompt de la segunda: «${plain(o.last)}»`,
     `Prompt del video: «${plain(o.video)}»`,
-    ...(o.kind ? ['Que el fondo sea distinto en las dos es lo correcto cuando la cámara gira: eso no es un fallo.'] : []),
+    ...(o.kind ? ['Las dos son el MISMO instante visto desde dos sitios. Que el fondo sea distinto, y que la luz, las sombras y lo que lleva en la mano estén en la segunda al otro lado del cuadro, es lo correcto cuando la cámara gira: eso no es un fallo.'] : []),
     'Comprueba punto por punto: 1) Es la misma persona, animal, barco, edificio u objeto en las dos: edad, pelo, ropa, forma, y lo que lleva en las manos' +
       (o.kind ? '. ' : ', salvo lo que el prompt de la segunda diga que ha cambiado. ') +
       (o.kind
@@ -440,6 +440,11 @@ interface Scene {
 const MIN = 60 * 1000;
 /** free tries of the videos of one scene that turn out not to go round their subject */
 const MAX_TURN_REMAKES = 4;
+/**
+ * A half turn ends behind the subject whichever way it goes. The other way is not taken at once, because most of them
+ * came with a cross-fade; when Flow insists this many times, it is kept and Gemini's review decides.
+ */
+const OTHER_WAY_AFTER = 2;
 /** … and of its ending picture, when it copies the ground of the starting one */
 const MAX_COPIED_GROUNDS = 3;
 const COPIED_NOTE =
@@ -659,7 +664,7 @@ async function checkPictures(x: PairRun, scenes: Scene[]): Promise<'stop' | void
         const times = (copies.get(s.n) || 0) + 1;
         copies.set(s.n, times);
         if (times <= MAX_COPIED_GROUNDS) {
-          x.say(`🔁 Clip ${s.n} (${nameOf(s)}): la imagen final calca el suelo de la inicial y solo gira al personaje. Flow hace otra (0 cr)…`);
+          x.say(`🔁 Clip ${s.n} (${nameOf(s)}): la imagen final calca el suelo de la inicial y solo gira al personaje. Flow hace otra (0 cr · repetición ${times} de ${MAX_COPIED_GROUNDS} como mucho)…`);
           again.push({ s, reason: copiedGround(s.kind, s.first), both: false });
           continue;
         }
@@ -803,6 +808,10 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
     // always said, with its number: the limit can be corrected if one day it turns a good one down
     if (widths !== null) x.say(`📐 Clip ${s.n}${half}: el fondo corre ${inSpanish(widths)} veces el ancho de la imagen (en un giro, al menos ${inSpanish(LEAST_SLIDE)}).`);
     if (widths === null || widths >= LEAST_SLIDE) return d.filePath;
+    if (s.kind === 'HALF' && -widths >= LEAST_SLIDE && s.turnRemakes >= OTHER_WAY_AFTER) {
+      x.say(`↩️ Clip ${s.n}: Flow insiste en girar hacia el otro lado, y para una media vuelta también vale.`);
+      return d.filePath;
+    }
     const what = `la cámara no da la vuelta${s.videos.length > 1 ? ` en la mitad ${i + 1}` : ''}: el fondo corre ${inSpanish(widths)} veces el ancho de la imagen, y en un giro de verdad cerca de 1`;
     if (s.copied || s.turnRemakes >= MAX_TURN_REMAKES) {
       s.notATurn = `Medido en la Mac: ${what}.`;
@@ -810,7 +819,7 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
     }
     fs.rmSync(d.filePath, { force: true });
     if (x.stopNow()) return 'stop';
-    x.say(`🔁 Clip ${s.n} (${nameOf(s)}): ${what}. Flow hace otro (0 cr)…`);
+    x.say(`🔁 Clip ${s.n} (${nameOf(s)}): ${what}. Flow hace otro (0 cr · repetición ${s.turnRemakes + 1} de ${MAX_TURN_REMAKES} como mucho)…`);
     if ((await remakeTurn(x, s, v)) === 'stop') return 'stop';
     if (s.failed) return '';
   }

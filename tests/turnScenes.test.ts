@@ -402,6 +402,21 @@ test('a clip in which the camera does not go round is made again on its own, and
   assert.deepEqual(kinds(u.orders), ['iniciales', 'finales', 'videos']);
 });
 
+test('a half turn that insists on going the other way is kept after two more tries; a quarter or a full one never', async () => {
+  const p = paper([clipOf(31, HALF)], { turned: () => -1.1 });
+  await runPairScenes(p.run);
+  assert.deepEqual(kinds(p.orders), ['iniciales', 'finales', 'videos', 'rehacer videos', 'rehacer videos']);
+  assert.equal(p.states.get(31)!.review.verdict, 'ok');
+  assert.equal(p.states.get(31)!.note, '');
+  assert.match(p.log.join('\n'), /repetición 2 de 4 como mucho[\s\S]*↩️ Clip 31: Flow insiste en girar hacia el otro lado/);
+  for (const [n, words] of [[32, QUARTER], [33, FULL]] as const) {
+    const q = paper([clipOf(n, words)], { turned: () => -1.1 });
+    await runPairScenes(q.run);
+    assert.equal(kinds(q.orders).filter((k) => k === 'rehacer videos').length, 4);
+    assert.equal(q.states.get(n)!.review.verdict, 'bad');
+  }
+});
+
 test('an ending picture that copies the ground is made again before any video, and Gemini only sees a good one', async () => {
   const same = [0.99, 0.95, 0.3];
   const p = paper([clipOf(30, HALF)], { sameGround: () => same.shift()!, turned: () => 1 });
