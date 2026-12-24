@@ -8,6 +8,7 @@ import crypto from 'crypto';
 import { execFileSync, execSync, spawnSync, ChildProcess } from 'child_process';
 // spawn/execFile/exec lower the heavy tools (FFmpeg, Python, sips, unzip…) so the server keeps the CPU
 import { execFile, spawn, runAtFullPriority, execFileBuffer, execFileText, unhideFileLater } from './server/childPriority';
+import { createLightVideoMaker, FEW_THREADS, lightVideoName } from './server/lightVideo';
 import { ffprobeVideoFieldArgs, toLinear16RawArgs, wavToMp3Args } from './server/noShell';
 import { makeTtsWavFallback } from './server/ttsFilePaths';
 import { makeServableMediaPathCheck } from './server/servableMediaPath';
@@ -38104,7 +38105,9 @@ app.get('/api/viral-clips/trailer', (req, res) => {
   const fileOk = Boolean(file && fs.existsSync(file));
   const lightName = fileOk ? hookLightVideoName(String(state.fileName)) : '';
   const lightOk = Boolean(lightName && fs.existsSync(path.join(viralTrailerDirFor(tid), lightName)));
-  if (fileOk && !lightOk) void ensureHookLightVideo(viralTrailerDirFor(tid), String(state.fileName));
+  // (not while the trailer is being worked on: its video is about to be another one, and that work makes the copy)
+  const trailerBusy = viralTrailerJobs.get(tid)?.status === 'running';
+  if (fileOk && !lightOk && !trailerBusy) void ensureHookLightVideo(viralTrailerDirFor(tid), String(state.fileName));
   const lightUrl = lightOk ? `/viral-clips-media/trailers/${viralTrailerDirName(tid)}/${lightName}` : '';
   res.json({
     ok: true,
@@ -38447,9 +38450,9 @@ async function applyViralTrailerCover(
   const ffmpegBin = getFfmpegPath();
   const W = Number(art.outW) || 1440;
   const H = Number(art.outH) || 2560;
-  const run = (args: string[], timeout: number) =>
+  const run = (args: string[], timeout: number, bin = ffmpegBin) =>
     new Promise<void>((resolve, reject) =>
-      execFile(ffmpegBin, ['-hide_banner', '-v', 'error', '-y', ...args], { timeout, maxBuffer: 16 * 1024 * 1024 }, (err, _o, stderr) =>
+      execFile(bin, ['-hide_banner', '-v', 'error', '-y', ...args], { timeout, maxBuffer: 16 * 1024 * 1024 }, (err, _o, stderr) =>
         err ? reject(new Error(`ffmpeg: ${String(stderr || err.message).slice(-400)}`)) : resolve()
       )
     );
@@ -38532,7 +38535,8 @@ async function applyViralTrailerCover(
     } catch {}
   }
   if (!fs.existsSync(coverPng)) throw new Error('No se pudo preparar la portada.');
-  // Every frame of the trailer but the last, then the cover
+  // Every frame of the trailer but the last, then the cover. The whole video is encoded again: at background priority
+  // and with few threads (server/lightVideo.ts), or the Mac is left without room for anything else
   const frames = Math.round(Number(state.durationSec) * TRAILER_FPS);
   const stamp = Date.now();
   const tmpOut = path.join(dir, `trailer_${stamp}.encoding.mp4`);
@@ -38542,6 +38546,8 @@ async function applyViralTrailerCover(
   }
   await run(
     [
+      '-threads',
+      FEW_THREADS,
       '-i',
       src,
       '-loop',
@@ -38571,9 +38577,12 @@ async function applyViralTrailerCover(
       'copy',
       '-movflags',
       '+faststart',
+      '-threads',
+      FEW_THREADS,
       tmpOut,
     ],
-    600000
+    20 * 60_000,
+    getBackgroundFfmpegPath()
   );
   const fileName = `trailer_${stamp}.mp4`;
   fs.renameSync(tmpOut, path.join(dir, fileName));
@@ -39073,55 +39082,9 @@ const hookBlockConceptFile = (docId: string) => path.join(hookBlockDirFor(docId)
 const hookBlockFileUrl = (docId: string, name: string, v?: number) =>
   `/api/hook-block/file/${viralTrailerDirName(docId)}/${encodeURIComponent(name)}${v ? `?v=${v}` : ''}`;
 
-// A light copy of the montaged gancho (720p, ~2.5 Mbps) for the phone: the montage itself runs at ~15 Mbps, far more
-// than the tunnel carries to an iPhone. Made after each montage, and on demand for a montage that has none.
-// `turned` is the same copy turned 90° clockwise: the iPhone's full-screen player only goes landscape when the phone
-// itself rotates (never with its rotation lock on), so a horizontal gancho is played from a file that is already
-// sideways and fills the upright screen.
-const hookLightVideoName = (fileName: string, turned = false) => fileName.replace(/\.mp4$/i, turned ? '_ligero_girado.mp4' : '_ligero.mp4');
-const hookLightVideoRuns = new Map<string, Promise<boolean>>();
-function ensureHookLightVideo(dir: string, fileName: string, turned = false): Promise<boolean> {
-  const src = path.join(dir, fileName);
-  const out = path.join(dir, hookLightVideoName(fileName, turned));
-  if (fs.existsSync(out)) return Promise.resolve(true);
-  if (!fs.existsSync(src)) return Promise.resolve(false);
-  const running = hookLightVideoRuns.get(out);
-  if (running) return running;
-  const tmp = out.replace(/\.mp4$/i, '.haciendo.mp4');
-  const run = new Promise<boolean>((resolve) => {
-    const proc = spawn(
-      'nice',
-      [
-        '-n', '10', getFfmpegPath(), '-y', '-v', 'error', '-i', src,
-        '-vf', `scale=w=1280:h=1280:force_original_aspect_ratio=decrease:force_divisible_by=2${turned ? ',transpose=1' : ''}`,
-        '-metadata:s:v:0', 'rotate=0',
-        '-c:v', 'libx264', '-preset', 'veryfast', '-profile:v', 'main', '-crf', '25', '-maxrate', '2500k', '-bufsize', '5000k', '-pix_fmt', 'yuv420p',
-        '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', tmp,
-      ],
-      { stdio: ['ignore', 'ignore', 'ignore'] }
-    );
-    const timer = setTimeout(() => {
-      try {
-        proc.kill('SIGKILL');
-      } catch {}
-    }, 10 * 60_000);
-    const done = (ok: boolean) => {
-      clearTimeout(timer);
-      try {
-        if (ok) fs.renameSync(tmp, out);
-        else if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
-      } catch {
-        ok = false;
-      }
-      hookLightVideoRuns.delete(out);
-      resolve(ok);
-    };
-    proc.on('close', (code) => done(code === 0));
-    proc.on('error', () => done(false));
-  });
-  hookLightVideoRuns.set(out, run);
-  return run;
-}
+// The light copy of a trailer or a gancho that the page plays (720p, ~2.5 Mbps): server/lightVideo.ts
+const hookLightVideoName = lightVideoName;
+const ensureHookLightVideo = createLightVideoMaker(getBackgroundFfmpegPath);
 
 interface HookBlockJob {
   docId: string;
