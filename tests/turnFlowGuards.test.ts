@@ -143,7 +143,9 @@ test('an old version still there is not believed before looking at the chat, nor
   const buttons = () => [{ text: 'Cancel' }, { text: 'Approve' }];
   const waits = async (p: ReturnType<typeof page>, names: string[], look: () => { found: string[]; making: number }) => {
     p.driver.checkGateOrLogin = async () => ({ blocked: false });
+    let looks = 0;
     p.driver.findExistingMediaNames = async () => {
+      if (++looks > 2000) throw new Error('no acaba nunca');
       p.fold();
       const { found, making } = look();
       return { found: new Set(found), activePercentCount: making };

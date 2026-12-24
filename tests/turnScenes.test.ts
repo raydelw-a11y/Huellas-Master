@@ -532,6 +532,11 @@ test('stopped between the new pictures and the new video: the next run does not 
   const q = paper([clipOf(38, HALF)], { inFlow, states: { 38: { ...p.states.get(38)! } } });
   await runPairScenes(q.run);
   assert.deepEqual(kinds(q.orders), ['rehacer iniciales', 'rehacer finales', 'rehacer videos']);
+  assert.equal(q.states.get(38)!.redoPictures, undefined);
+  // the same when it was Gemini that turned the starting picture down: the two in Flow would be of different people
+  const r = paper([clipOf(38, HALF)], { looks: [{ verdict: 'bad', summary: 'dos faroles', cause: 'primera' }], stopAt: 3 });
+  await runPairScenes(r.run);
+  assert.deepEqual([kinds(r.orders), r.states.get(38)!.redoPictures], [['iniciales', 'finales', 'rehacer iniciales'], true]);
   // only one half was in Flow, its ending picture is made again, and it stops there
   const half = paper([clipOf(40, FULL)], { inFlow: ['Inicial_40_create_an_image_in_16_9', 'Clip_40_generate_a_video_in_16_9'], looks: ['stop'] });
   await runPairScenes(half.run);
@@ -610,6 +615,7 @@ test('a fault that is in the pictures: they are made again once, and then the cl
   await runPairScenes(q.run);
   assert.deepEqual(kinds(q.orders), ['iniciales', 'finales', 'videos', 'rehacer iniciales', 'rehacer finales', 'rehacer finales', 'rehacer videos']);
   assert.deepEqual(q.asked.map((a) => a.what), ['pictures', 'clip', 'pictures', 'clip']);
+  assert.deepEqual([p.states.get(21)!.redoPictures, q.states.get(21)!.redoPictures], [undefined, undefined]);
   assert.equal(q.states.get(21)!.imageCheck.verdict, 'ok');
   assert.deepEqual(q.left(), []);
 });
