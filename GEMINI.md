@@ -108,3 +108,10 @@ Las sesiones de Claude Code trabajan sobre esta misma carpeta. Desde el 12/21/20
 - Cuando una sesión o conversación publique un cambio en la página (build + push), debe **terminar su mensaje con la hora de actualización** que el usuario verá en la esquina, en una línea propia y con el mismo formato: `Actualizado: [hora] - [MM/DD/YYYY]` (hora de Nueva York).
 - Esa hora es la del build realmente publicado: léela de `docs/index.html` después de compilar y comprueba que `git show origin/main:docs/index.html` lleva la misma; no la escribas de memoria ni uses la hora del reloj.
 - Si el mensaje no publicó nada (solo datos, reglas o respuestas), no hace falta; si se compiló pero no se pudo subir, dilo junto a la hora.
+
+# Subagentes sin límite y Gemini web para trabajos largos (orden del usuario, 12/24/2026)
+- **Todos los agentes pueden lanzar por su cuenta los subagentes que necesiten, sin límite de cantidad y sin pedir permiso.** No los limites por la cuota ni por la carga de la Mac.
+- **El que los lanza revisa su trabajo y responde del resultado.**
+- **Los subagentes no publican, no reinician el servidor ni suben videos.**
+- **Los programas pesados que lance un subagente** (`tsc`, pruebas, compilaciones, `ffmpeg`, Blender) siguen ejecutándose en prioridad de fondo (`/usr/sbin/taskpolicy -b`) y de uno en uno; ese límite es de los programas pesados, no de los subagentes.
+- **Para investigaciones o códigos largos también pueden usar Gemini web** (en pestañas separadas si corren en paralelo; nunca pasar claves, tokens, contraseñas ni datos privados), y el agente lo revisa después (las fuentes si es investigación; con pruebas si es código). Vía actual: `POST http://localhost:4200/api/gemini-web/ask-external`.
