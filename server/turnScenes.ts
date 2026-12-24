@@ -419,13 +419,14 @@ const personTurned = (m: TurnMeasure, degrees: 90 | 180) => (m.lead ?? 0) >= PER
 export async function measureTurn(
   ffmpegBin: string,
   file: string,
-  degrees: 90 | 180,
+  /** 0: the clip does not go round anybody, and only its cross-fades matter */
+  degrees: 0 | 90 | 180,
   /** `person: false`: only the place is measured */
   opts: { shouldStop?: () => boolean; person?: boolean } = {}
 ): Promise<TurnMeasure | null> {
   try {
     // without the program that looks at the person (no swiftc), everything else is measured just the same
-    const body = opts.person === false ? undefined : (await visionProgram('body-turn')) || undefined;
+    const body = opts.person === false || !degrees ? undefined : (await visionProgram('body-turn')) || undefined;
     const m = await runDrawing<TurnMeasure>(turnJoinerPath(), 'la medida del giro', { ffmpeg: ffmpegBin, measure: file, body, degrees }, '', 10 * 60 * 1000, opts.shouldStop);
     return [m?.widths, m?.keeps, m?.keepsAt, m?.mixed, m?.mixedAt].every((n) => Number.isFinite(n)) ? m : null;
   } catch (e: any) {
@@ -553,8 +554,8 @@ export interface PairRun {
   /** a rejected clip: a copy is kept apart and the scene is marked as waiting for a new one */
   reject(clip: any, file: string): void;
   join(o: { first: string; second: string; out: string; durationSec: number; aspect: Aspect }): Promise<TurnJoinResult>;
-  /** what the camera and the person do in a downloaded turn of so many degrees (measureTurn); null: not known */
-  turned?(file: string, degrees: 90 | 180): Promise<TurnMeasure | null>;
+  /** what the camera and the person do in a downloaded clip that turns so many degrees, or none (measureTurn); null: not known */
+  turned?(file: string, degrees: 0 | 90 | 180): Promise<TurnMeasure | null>;
   /** how much two pictures of a turn have the same ground (measureGrounds); null: not known */
   sameGround?(first: string, last: string): Promise<Grounds | null>;
   maxPictureLooks: number;
@@ -599,6 +600,8 @@ interface Scene {
 const MIN = 60 * 1000;
 /** free tries of each video that turns out not to go round its subject, or that dissolves half way */
 const MAX_TURN_REMAKES = 4;
+/** the same for two pictures without a turn, where only a cross-fade is looked for */
+const MAX_PAIR_REMAKES = 2;
 /** … and of its ending picture, when it copies the ground of the starting one */
 const MAX_COPIED_GROUNDS = 3;
 const COPIED_NOTE =
@@ -1024,7 +1027,9 @@ async function remakeTurn(x: PairRun, s: Scene, i: number, fault: TurnFault): Pr
         fixReason: fault === 'itself'
           ? 'In that version it was the subject who turned round, not the camera: already in profile, or from behind, while the place had hardly begun to move. The subject must go on with the action facing always the same way in the place, and is seen from another side only as far as the camera has travelled: the place behind has to slide from the very first second, at the same rate as the subject is seen to turn.'
           : fault === 'faded'
-          ? 'In that version the first frame dissolved into the last one half way: two pictures were seen at once, one of them transparent, with two outlines of the subject. It must be ONE continuous move of the camera in which every instant is a single sharp picture: no dissolve, no cross-fade, no double exposure, no flash of light. The subject must not turn, and the place behind it has to slide steadily during the whole clip.'
+          ? `In that version the first frame dissolved into the last one half way: two pictures were seen at once, one of them transparent, with two outlines of the subject. It must be ONE continuous move of the camera in which every instant is a single sharp picture: no dissolve, no cross-fade, no double exposure, no flash of light.${
+              s.kind ? ' The subject must not turn, and the place behind it has to slide steadily during the whole clip.' : ''
+            }`
           : 'In that version the camera did not travel around the subject: the place behind hardly moved or moved the wrong way, the subject turned round by itself, or one picture dissolved into the other. The subject must not turn, and the place behind it has to slide steadily from left to right during the whole clip.',
         prompt: `Frames to Video with BOTH a first and a last frame, with ${PAIR_VIDEO_MODEL} (0 credits) and no other model. ${v.prompt}`,
         modelLabel: PAIR_VIDEO_MODEL,
@@ -1037,7 +1042,7 @@ async function remakeTurn(x: PairRun, s: Scene, i: number, fault: TurnFault): Pr
   );
   const r = await ask(x, prompt, [v.name], 12, { redo: true });
   if (r === 'stop') return 'stop';
-  if (r.missing.has(v.name)) fail(x, s, 'video', `Flow no rehízo el video del giro. ${r.error}`.trim());
+  if (r.missing.has(v.name)) fail(x, s, 'video', `Flow no rehízo el video ${s.kind ? 'del giro' : 'de la escena'}. ${r.error}`.trim());
 }
 
 /**
@@ -1050,6 +1055,7 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
   const eitherWay = s.kind === 'HALF' && s.videos.length === 1;
   const half = s.videos.length > 1 ? ` de la mitad ${i + 1} de 2` : '';
   const which = s.videos.length > 1 ? ` en la mitad ${i + 1}` : '';
+  const tries = s.kind ? MAX_TURN_REMAKES : MAX_PAIR_REMAKES;
   let best: { file: string; fault: TurnFault; score: number; why: string } | null = null;
   const drop = (file?: string) => {
     if (file) fs.rmSync(file, { force: true });
@@ -1086,7 +1092,7 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
       fail(x, s, 'video', d.error || 'No se pudo descargar en 1080p desde Flow.');
       return '';
     }
-    const m = s.kind && x.turned ? await x.turned(d.filePath, v.degrees) : null;
+    const m = x.turned ? await x.turned(d.filePath, s.kind ? v.degrees : 0) : null;
     // stopped while it was being measured: the video is still in Flow, and is measured when it is brought again
     if (x.stopNow()) {
       drop(d.filePath);
@@ -1106,17 +1112,19 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
     }
     // always said, with its numbers: the limits can be corrected if one day they turn a good one down
     x.say(
-      `📐 Clip ${s.n}${half}: el fondo corre ${inSpanish(m.widths)} veces el ancho de la imagen (en un giro, al menos ${inSpanish(LEAST_SLIDE)}); en su peor momento conserva ${inSpanish(m.keeps)} de los bordes y hay ${inSpanish(m.mixed)} de mezcla (es un fundido con ${inSpanish(FADE_KEEPS)} o menos, o con ${inSpanish(FADE_MIXED)} o más).${
-        m.lead === undefined ? '' : ` La persona se adelanta a la cámara ${Math.max(0, m.lead)}° como mucho (gira ella sola desde ${PERSON_LEADS[v.degrees]}°).`
+      `📐 Clip ${s.n}${half}: ${
+        s.kind ? `el fondo corre ${inSpanish(m.widths)} veces el ancho de la imagen (en un giro, al menos ${inSpanish(LEAST_SLIDE)}); ` : ''
+      }en su peor momento conserva ${inSpanish(m.keeps)} de los bordes y hay ${inSpanish(m.mixed)} de mezcla (es un fundido con ${inSpanish(FADE_KEEPS)} o menos, o con ${inSpanish(FADE_MIXED)} o más).${
+        !s.kind || m.lead === undefined ? '' : ` La persona se adelanta a la cámara ${Math.max(0, m.lead)}° como mucho (gira ella sola desde ${PERSON_LEADS[v.degrees]}°).`
       }${eitherWay && m.widths <= -LEAST_SLIDE ? ' Gira hacia el otro lado, que en una media vuelta vale igual.' : ''}`
     );
     const blind = (m.blind || 0) > TOO_BLIND;
-    const goesRound = blind || (eitherWay ? Math.abs(m.widths) : m.widths) >= LEAST_SLIDE;
+    const goesRound = !s.kind || blind || (eitherWay ? Math.abs(m.widths) : m.widths) >= LEAST_SLIDE;
     const fade = fadeSecond(m);
-    const fault: TurnFault | '' = !goesRound ? 'still' : personTurned(m, v.degrees) ? 'itself' : fade >= 0 ? 'faded' : '';
+    const fault: TurnFault | '' = !goesRound ? 'still' : s.kind && personTurned(m, v.degrees) ? 'itself' : fade >= 0 ? 'faded' : '';
     if (!fault) {
       // (what is seen of it is not enough on its own: it goes round only if the rest goes on the same way)
-      if (blind || Math.abs(m.widths) * (1 - (m.blind || 0)) < LEAST_SLIDE) {
+      if (s.kind && (blind || Math.abs(m.widths) * (1 - (m.blind || 0)) < LEAST_SLIDE)) {
         s.notMeasured = true;
         x.say(`⚠️ Clip ${s.n}${half}: el fondo es demasiado liso para saber si la cámara da la vuelta. Sigue adelante sin esa comprobación.`);
       }
@@ -1125,7 +1133,7 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
     const what = {
       still: `la cámara no da la vuelta${which}: el fondo corre ${inSpanish(m.widths)} veces el ancho de la imagen, y en un giro de verdad cerca de 1`,
       itself: `hacia el segundo ${Math.round(m.leadAt || 0)}${which} es la persona quien se gira, y no la cámara: va ${m.lead}° por delante del fondo`,
-      faded: `hacia el segundo ${Math.round(fade)}${which} se ven dos imágenes a la vez (un fundido) en vez de una cámara que sigue girando`,
+      faded: `hacia el segundo ${Math.round(fade)}${which} se ven dos imágenes a la vez (un fundido) en vez de ${s.kind ? 'una cámara que sigue girando' : 'un solo movimiento de cámara'}`,
     }[fault];
     // a turn with a cross-fade is still a turn, better than a person who turns round; of each kind, the least bad one
     const score = fault === 'faded' ? m.keeps - m.mixed : -(m.lead || 0);
@@ -1139,15 +1147,15 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
       drop(d.filePath);
     }
     // with one half that does not go round, the whole clip cannot: the other half is not made again and again
-    if (s.copied || s.notATurn || s.turnRemakes[i] >= MAX_TURN_REMAKES) {
+    if (s.copied || s.notATurn || s.turnRemakes[i] >= tries) {
       if (best) return useBest();
       s.notATurn = `Medido en la Mac: ${what}.`;
       return d.filePath;
     }
     drop(d.filePath);
     if (x.stopNow()) return bring('stop');
-    x.say(`🔁 Clip ${s.n} (${nameOf(s)}): ${what}. Flow hace otro (0 cr · repetición ${s.turnRemakes[i] + 1} de ${MAX_TURN_REMAKES} como mucho)…`);
-    const again = await remakeTurn(x, s, i, fault).catch((e: any) => fail(x, s, 'video', `No se pudo pedir otro video del giro: ${String(e?.message || e).slice(0, 180)}`));
+    x.say(`🔁 Clip ${s.n} (${nameOf(s)}): ${what}. Flow hace otro (0 cr · repetición ${s.turnRemakes[i] + 1} de ${tries} como mucho)…`);
+    const again = await remakeTurn(x, s, i, fault).catch((e: any) => fail(x, s, 'video', `No se pudo pedir otro video: ${String(e?.message || e).slice(0, 180)}`));
     if (again === 'stop') return bring('stop');
     if (s.failed) {
       if (!best) return '';

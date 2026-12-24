@@ -611,6 +611,32 @@ test('taken up again: the pictures already looked at are three, and a clip made 
   assert.deepEqual([all.orders, all.joins.length, all.states.get(50)!.video], [[], 1, 'done']);
 });
 
+test('two pictures without a turn: only a cross-fade is looked for, and made again twice at most', async () => {
+  const door = (n: number) => ({ ...clipOf(n, QUARTER), videoPrompt: `Clip ${n}: the camera travels straight toward the iron bolt` });
+  const asked: number[] = [];
+  const run = async (all: Array<Partial<TurnMeasure> | null>) => {
+    const p = paper([door(22)], { turned: () => all.shift()! as any });
+    const turned = p.run.turned!;
+    p.run.turned = (f, degrees) => (asked.push(degrees), turned(f, degrees));
+    await runPairScenes(p.run);
+    return p;
+  };
+  // nothing slides, and somebody who turns round is no fault here
+  const good = await run([{ widths: -0.1, lead: 120 }]);
+  assert.deepEqual([kinds(good.orders), asked], [['iniciales', 'finales', 'videos'], [0]]);
+  assert.ok(!good.log.some((l) => /el fondo corre|se adelanta/.test(l)));
+  const twice = await run([{ keeps: 0.5 }, { keeps: 0.96 }]);
+  assert.deepEqual(kinds(twice.orders), ['iniciales', 'finales', 'videos', 'rehacer videos']);
+  assert.match(twice.orders[3], /no double exposure/);
+  assert.doesNotMatch(twice.orders[3], /The subject must not turn/);
+  const always = await run([{ keeps: 0.5 }, { keeps: 0.6 }, { keeps: 0.4 }]);
+  assert.equal(always.orders.length, 5);
+  assert.match(always.states.get(22)!.note!, /un fundido\) en vez de un solo movimiento de cámara\. Mira el clip/);
+  // not known: it goes on without a word, because it is no turn
+  const unknown = await run([null]);
+  assert.ok(!unknown.log.some((l) => /no se pudo medir/.test(l)));
+});
+
 test('a half turn that goes the other way is as good, and a quarter or a full one never is', async () => {
   const p = paper([clipOf(31, HALF)], { turned: () => -1.1 });
   await runPairScenes(p.run);
