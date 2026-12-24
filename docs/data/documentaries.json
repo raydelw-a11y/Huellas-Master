@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-24T14:15:36.662Z",
+    "updatedAt": "2026-12-24T14:20:50.793Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -232,8 +232,8 @@
         "videoPrompt": "",
         "narrationSegment": "río. [pausa: 1.5s] Cada historia deja una huella. Aquí seguimos sus rastros.",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
@@ -244,7 +244,10 @@
         "vfxEngine": "LAB2_BLENDER",
         "portalType": "GLASS_PASS",
         "endImagePrompt": "Image 48B: Create an image in 16-9 horizontal aspect ratio, a completely still exterior view of the newly built stone London Bridge in 1209 crossing the River Thames, the bridge exactly centered in the frame, nineteen uneven pale limestone arches, fast grey tidal water between the piers, light rain and low mist, thatched and timber riverbank houses far away, 35mm lens, cinematic documentary realism, historical accuracy, zero people, 8k resolution, sharp focus, no modern objects, no text. fix the name to PlacaB_48_create_an_image_in_16_9",
-        "vfxNote": "The camera pushes slowly through the center of the rain-covered window and comes out over the river, facing the bridge."
+        "vfxNote": "The camera pushes slowly through the center of the rain-covered window and comes out over the river, facing the bridge.",
+        "videoSavedFileName": "48_Portal_Local_completely_still_wide_interior_4K.mp4",
+        "videoSavedAt": 1798122050792,
+        "videoDiscardOverriddenAt": 1798122050792
       }
     ],
     "capcutRawSrt": "",
@@ -494,7 +497,7 @@
       }
     },
     "thumbnailPsychVariant": "F",
-    "rev": 1798121680918
+    "rev": 1798121680919
   },
   {
     "id": "doc-1797699974934-35rs",
