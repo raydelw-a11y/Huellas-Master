@@ -755,6 +755,22 @@ test('Chrome closed until the Mac gives it up for lost: when it comes back it go
   }
 });
 
+test('Chrome started again and its number is another tab now: that one is left alone', async () => {
+  for (const sent of [false, true]) {
+    const x = world({ write: 6 * MIN });
+    const id = x.ask('NEON');
+    await x.until(() => (sent ? Boolean(x.mac.get(id)!.chatUrl) : x.w.tabs.size === 1));
+    x.closeExtension();
+    const theirs = [...x.w.tabs.values()][0];
+    Object.assign(theirs, { url: sent ? 'https://gemini.google.com/app/delusuario1' : 'https://www.youtube.com/', chat: null });
+    x.reloadExtension();
+    await x.until(() => x.status(id) === 'done');
+    await x.until(() => x.w.tabs.size === 1, MIN);
+    assert.ok(x.w.tabs.has(theirs.id), 'theirs is the one that stays');
+    assert.deepEqual([x.mac.get(id)!.attempt, x.w.presses, theirs.box], [1, 1, '']);
+  }
+});
+
 test('its chat is not there any more: it is asked again, to the same model', async () => {
   const x = world({ write: 6 * MIN });
   const id = x.ask('NEON');
