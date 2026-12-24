@@ -2103,6 +2103,14 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   // Warning before exporting the documentary with captions, Intro or Outro on (user, 12/19/2026: the Video 35 went
   // out with its captions burned in after they were left on from a check; YouTube carries captions in several
   // languages). Answer: 'off' = turn them off (in the documentary too) and export; 'keep' = export as it is.
+  // Reminder before exporting a documentary never reviewed whole, or with grave findings still open (Despachador,
+  // 12/24/2026: the same three-button format as the captions warning). 'review' = open the review and do not export;
+  // 'export' = export as it is; 'cancel' = nothing.
+  const exportReviewAskOpenRef = useRef(false);
+  const [exportReviewAsk, setExportReviewAsk] = useState<{
+    note: string;
+    resolve: (answer: 'review' | 'export' | 'cancel') => void;
+  } | null>(null);
   const exportExtrasAskOpenRef = useRef(false);
   const [exportExtrasAsk, setExportExtrasAsk] = useState<{
     captions: boolean;
@@ -17876,10 +17884,28 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     // The whole documentary checked before it is exported: a reminder when it was never reviewed or grave findings
     // are still open, never a block (a Mac that does not answer in 4 s says nothing)
     if (!stemOnly && !reviewCopyMode && payloadAspect === '16:9' && activeDoc?.id) {
-      const reviewNote = await docReviewExportNote(getEditorPrimaryServerOrigin(), activeDoc.id);
-      if (reviewNote && !window.confirm(`${reviewNote}\n\n¿Exportar de todos modos?`)) {
+      // (a second press while the Mac is asked or the reminder is open does nothing)
+      if (exportReviewAskOpenRef.current) return;
+      exportReviewAskOpenRef.current = true;
+      let reviewAnswer: 'review' | 'export' | 'cancel' = 'export';
+      try {
+        const reviewNote = await docReviewExportNote(getEditorPrimaryServerOrigin(), activeDoc.id);
+        if (reviewNote) {
+          reviewAnswer = await new Promise<'review' | 'export' | 'cancel'>((resolve) =>
+            setExportReviewAsk({ note: reviewNote, resolve })
+          );
+        }
+      } finally {
+        setExportReviewAsk(null);
+        exportReviewAskOpenRef.current = false;
+      }
+      if (reviewAnswer === 'review') {
         setShowDocReview(true);
         setStatusMessage('Exportación no iniciada: revisión del documental abierta.');
+        return;
+      }
+      if (reviewAnswer === 'cancel') {
+        setStatusMessage('Exportación cancelada: no se ha cambiado nada.');
         return;
       }
     }
@@ -18608,7 +18634,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           }
           if (resp.ok && (resp.headers.get('content-type') || '').includes('application/json')) {
             const data = await resp.json();
-            if (data.ok && data.reviewCopy) {
+            if (reviewCopyMode && data.ok && data.reviewCopy) {
               // The light copy for the review: no video of the documentary was written
               const copyNote = `Copia ligera lista (${data.elapsedLabel || `${data.elapsedSec}s`})${data.hookBlock?.error ? `; sin gancho: ${data.hookBlock.error}` : ''}.`;
               stemDone(true, copyNote);
@@ -18704,9 +18730,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               }
               const finishedOk =
                 Number(outcome.progressPct) >= 100 &&
-                (outcome.outputPath || outcome.langStemOnly || outcome.reviewCopy) &&
+                (outcome.outputPath || outcome.langStemOnly || (reviewCopyMode && outcome.reviewCopy)) &&
                 !(Number(outcome.errorAt) > Number(outcome.startedAt));
-              if (finishedOk && outcome.reviewCopy) {
+              if (reviewCopyMode && finishedOk && outcome.reviewCopy) {
                 stemDone(true, String(outcome.stageLabel || 'Copia ligera lista.').replace(/^✅\s*/, ''));
                 setRenderProgressPct(100);
                 setRenderRemainingSec(0);
@@ -18771,14 +18797,21 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           return;
         }
       }
-      // Solo audio (and the review's light copy) is the Mac's work only: it never falls back to recording the picture
-      // in the browser
-      if (stemOnly || reviewCopyMode) {
-        const noMacLabel = `⚠️ ${reviewCopyMode ? 'Copia ligera' : 'Solo audio'}: la Mac no respondió. Vuelve a intentarlo.`;
+      // The review's light copy is the Mac's work only, like solo audio
+      if (reviewCopyMode) {
         stemDone(false, 'La Mac no respondió. Vuelve a intentarlo.');
         setRenderProgressPct(0);
-        setRenderStageLabel(noMacLabel);
-        setStatusMessage(noMacLabel);
+        setRenderStageLabel('⚠️ Copia ligera: la Mac no respondió. Vuelve a intentarlo.');
+        setStatusMessage('⚠️ Copia ligera: la Mac no respondió. Vuelve a intentarlo.');
+        setIsRenderingVideo(false);
+        return;
+      }
+      // Solo audio is the Mac's work only: it never falls back to recording the picture in the browser
+      if (stemOnly) {
+        stemDone(false, 'La Mac no respondió. Vuelve a intentarlo.');
+        setRenderProgressPct(0);
+        setRenderStageLabel('⚠️ Solo audio: la Mac no respondió. Vuelve a intentarlo.');
+        setStatusMessage('⚠️ Solo audio: la Mac no respondió. Vuelve a intentarlo.');
         setIsRenderingVideo(false);
         return;
       }
@@ -20041,6 +20074,52 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           runReviewCopy={runReviewCopy}
           isRendering={isRenderingVideo}
         />
+      )}
+      {exportReviewAsk && (
+        <div
+          className="fixed inset-0 z-[400] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          data-export-review-warning="true"
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              exportReviewAsk.resolve('review');
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') exportReviewAsk.resolve('cancel');
+            }}
+            className="w-full max-w-lg rounded-2xl bg-[#14110d] border border-amber-500/60 shadow-2xl shadow-black/90 p-5 text-slate-100 space-y-3"
+          >
+            <div className="text-base font-bold text-amber-300">🔎 Antes de exportar: revisión del documental</div>
+            <div className="text-sm text-slate-200">{exportReviewAsk.note}</div>
+            <div className="text-xs text-slate-400">
+              «Revisar antes» abre la revisión del documental entero y no exporta. «Exportar igual» exporta como está.
+            </div>
+            <div className="flex flex-wrap gap-2 justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => exportReviewAsk.resolve('cancel')}
+                className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm font-semibold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => exportReviewAsk.resolve('export')}
+                className="px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-sm font-semibold"
+              >
+                Exportar igual
+              </button>
+              <button
+                type="submit"
+                autoFocus
+                className="px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-sm font-bold"
+              >
+                Revisar antes
+              </button>
+            </div>
+          </form>
+        </div>
       )}
       {exportExtrasAsk && (
         <div

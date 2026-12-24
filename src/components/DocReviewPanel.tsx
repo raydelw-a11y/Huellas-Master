@@ -86,9 +86,9 @@ export async function docReviewExportNote(origin: string, docId: string): Promis
   if (!origin || !docId) return '';
   try {
     const s = await getJson(`${origin}/api/doc-review/summary?docId=${encodeURIComponent(docId)}`, undefined, 4000);
-    if (!s.tech && !s.gemini) return '🔎 Este documental no se ha revisado entero antes de exportar (repaso técnico y Gemini, en «Revisar el documental entero»).';
+    if (!s.tech && !s.gemini) return 'Este documental no se ha revisado entero (repaso técnico de la Mac y Gemini).';
     if (Number(s.openGrave) > 0) {
-      return `⚠️ La revisión del documental tiene ${s.openGrave} ${Number(s.openGrave) === 1 ? 'aviso grave' : 'avisos graves'} sin decidir («Arreglar» o «Dejar así»).`;
+      return `La revisión del documental tiene ${s.openGrave} ${Number(s.openGrave) === 1 ? 'aviso grave' : 'avisos graves'} sin decidir («Arreglar» o «Dejar así»).`;
     }
     return '';
   } catch {
