@@ -17485,23 +17485,32 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     let alive = true;
     let timer = 0;
     const read = async (triesLeft: number) => {
-      // Away from the Mac the page learns its address a few seconds after loading: it is asked for again
+      // Away from the Mac the page learns its address a few seconds after loading: it is asked for again, also when a
+      // server without the ganchos (Render) answers that there is none
       for (const base of getOrderedMediaBridgeBases()) {
+        const ctrl = new AbortController();
+        const limit = window.setTimeout(() => ctrl.abort(), 10000);
         try {
-          const resp = await fetch(`${base}/api/hook-block?docId=${encodeURIComponent(stage9HookDocId)}`, { cache: 'no-store' });
+          const resp = await fetch(`${base}/api/hook-block?docId=${encodeURIComponent(stage9HookDocId)}`, {
+            cache: 'no-store',
+            signal: ctrl.signal,
+          });
           const data = await resp.json().catch(() => null);
           if (!alive) return;
           if (!resp.ok || !data?.ok) continue;
           const sec = hookDurationSec(data.hook);
-          if (sec > 0) stage9HookSecRef.current = { docId: stage9HookDocId, sec };
+          if (!(sec > 0)) continue;
+          stage9HookSecRef.current = { docId: stage9HookDocId, sec };
           return;
         } catch {
           if (!alive) return;
+        } finally {
+          window.clearTimeout(limit);
         }
       }
       if (triesLeft > 0) timer = window.setTimeout(() => void read(triesLeft - 1), 5000);
     };
-    void read(5);
+    void read(60);
     return () => {
       alive = false;
       window.clearTimeout(timer);

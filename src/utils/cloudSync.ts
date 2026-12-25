@@ -4820,11 +4820,9 @@ Output ONLY the 3 Spanish lines, one per line, without numbering or quotation ma
     );
     // Opción C: the length of the video as it is published, with its gancho and without an Intro that is switched off
     const publishedClock = publishedClockOf(doc);
-    const resolvedFinalDuration11 =
-      publishedClock && confirmedSec11 > 125
-        ? formatPublishedTime(publishedClock.total(confirmedSec11))
-        : formatSecToMmSs11(totalDocSec11);
-    const isLongDoc11 = totalDocSec11 > 480;
+    const publishedSec11 = publishedClock && confirmedSec11 > 125 ? publishedClock.total(confirmedSec11) : 0;
+    const resolvedFinalDuration11 = publishedSec11 > 0 ? formatPublishedTime(publishedSec11) : formatSecToMmSs11(totalDocSec11);
+    const isLongDoc11 = (publishedSec11 || totalDocSec11) > 480;
     const titleSuffixRule11 = isLongDoc11
       ? 'Because the video exceeds 8 minutes, every title MUST end verbatim with the Spanish suffix " | Documental Completo".'
       : 'End with a "|" separator and a short Spanish topic keyword (without AI suffix or "| Huellas de la Humanidad").';

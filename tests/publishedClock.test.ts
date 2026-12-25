@@ -43,6 +43,21 @@ test('a gancho that is switched off adds nothing', () => {
   assert.deepEqual(g.lines.map((l) => l.slice(0, 5)), ['00:00', '51:18']);
 });
 
+test('a documentary changed to Opción C that keeps its Clip 1 in the table starts at its Clip 2', () => {
+  const d = doc({ GANCHO_DURACION_SEG: '50' });
+  d.clips[0].timeRange = '00:08 - 00:16';
+  d.clips[1].timeRange = '00:16 - 00:24';
+  const g = guide(d);
+  assert.equal(g.lines[1].slice(0, 5), '00:50');
+  assert.equal(g.final, '52:07');
+});
+
+test('the gancho counts for the rule of the videos of more than 8 minutes', () => {
+  const d = doc({ GANCHO_DURACION_SEG: '50' });
+  d.confirmedFinalDuration = '07:40';
+  assert.match(String(buildStagePromptText(115, d)), /exceeds 8 minutes/);
+});
+
 test('while the length of the gancho is not known, the order still explains it', () => {
   assert.equal(publishedClockOf(doc({})), null);
   const g = guide(doc({}));

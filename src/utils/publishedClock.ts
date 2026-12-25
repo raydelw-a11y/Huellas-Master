@@ -9,6 +9,18 @@ import { isOfficialIntroShown, isOfficialOutroShown } from './brandClips';
 
 const BRAND_SEC = 8;
 
+/**
+ * Where the content starts on the documentary's clock: at Clip 2, because Clip 1 is the gancho's opening shot and is
+ * not on the video's track. That is 00:08 (after the Intro), and later in a documentary that was changed to Opción C
+ * and still has its Clip 1's seconds in the table.
+ */
+function contentStartSec(doc: any): number {
+  const second = (Array.isArray(doc?.clips) ? doc.clips : []).find((c: any) => Number(c?.clipNumber) === 2);
+  const m = /^\s*(?:(\d+):)?(\d{1,3}):(\d{2})/.exec(String(second?.timeRange || ''));
+  const sec = m ? Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) : BRAND_SEC;
+  return Math.max(BRAND_SEC, sec);
+}
+
 export interface PublishedClock {
   /** Seconds of gancho in front of the video (0 when it is switched off) */
   hookSec: number;
@@ -27,10 +39,11 @@ export function publishedClockOf(doc: any): PublishedClock | null {
   const hookSec = shown ? known : 0;
   const introSec = isOfficialIntroShown(doc) ? BRAND_SEC : 0;
   const outroSec = isOfficialOutroShown(doc) ? BRAND_SEC : 0;
+  const startSec = contentStartSec(doc);
   return {
     hookSec,
-    at: (docSec) => Math.max(0, hookSec + docSec - BRAND_SEC + introSec),
-    total: (contentSec) => hookSec + introSec + contentSec + outroSec,
+    at: (docSec) => Math.max(0, hookSec + docSec - startSec + introSec),
+    total: (contentSec) => hookSec + introSec + contentSec - (startSec - BRAND_SEC) + outroSec,
   };
 }
 
