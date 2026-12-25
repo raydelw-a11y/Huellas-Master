@@ -4,7 +4,7 @@ import { ensureViralFont, measureViralTextWidth100, viralFontCssFamily } from '.
 import { VIRAL_FONTS, viralFontById } from '../utils/viralStyle';
 import { docGraphicsDesignOf, docGraphicsFontById } from '../utils/docGraphicsDesign';
 import { hookWordsLook } from '../utils/sharedDocDesign';
-import { hookDurationSec, hookVideoStarts, type HookBlock } from '../utils/hookBlock';
+import { hookDurationSec, hookVideoStarts, isHookOwnClip, type HookBlock } from '../utils/hookBlock';
 
 // The gancho (Opción C) played straight from its pieces, with no video made on the Mac: the scenes' small copies on
 // video decks, the Mac's mix of its sound as the clock, and its words drawn on top. The editor's viewer plays it this
@@ -204,6 +204,8 @@ export function syncHookDecks(o: {
       if (el.getAttribute('data-src') !== src || el.error) {
         el.setAttribute('data-src', src);
         el.src = src;
+        // (a video of the gancho's own is shown whole, as the export frames it in a vertical video)
+        el.style.objectFit = isHookOwnClip(piece.clip) ? 'contain' : '';
       }
       try {
         el.currentTime = Math.max(0, Number(piece.fromSec) || 0);

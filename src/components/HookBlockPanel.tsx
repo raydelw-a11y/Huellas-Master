@@ -16,6 +16,7 @@ import {
   hookCaptions,
   hookDurationSec,
   hookFrameSec,
+  hookPieceMaxSec,
   hookVideoStarts,
   newHookId,
   normalizeHookBlock,
@@ -639,7 +640,7 @@ export function HookBlockPanel(props: {
     change((d) => {
       const i = d.video.findIndex((p) => p.id === id);
       if (i < 0) return;
-      const next = hookFrameSec(clamp(durSec, 0.1, 20));
+      const next = hookFrameSec(clamp(durSec, 0.1, hookPieceMaxSec(d.video[i])));
       const end = hookVideoStarts(d.video)[i] + d.video[i].durSec;
       ripple(d, end, next - d.video[i].durSec);
       d.video[i].durSec = next;
@@ -1882,7 +1883,7 @@ export function HookBlockPanel(props: {
                         </>
                       )}
                       <div className="grid grid-cols-2 gap-2">
-                        <NumField label="Duración" suffix="s" value={selectedVideo.durSec} min={0.1} max={20} onChange={(v) => setVideoDuration(selectedVideo.id, v)} />
+                        <NumField label="Duración" suffix="s" value={selectedVideo.durSec} min={0.1} max={hookPieceMaxSec(selectedVideo)} onChange={(v) => setVideoDuration(selectedVideo.id, v)} />
                         {selectedVideo.type === 'clip' && (
                           <NumField
                             label="Empieza en el segundo"
