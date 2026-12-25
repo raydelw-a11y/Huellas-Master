@@ -14,6 +14,7 @@ import ffmpegStatic from 'ffmpeg-static';
 import { FlowCdpDriver } from '../server/flowCdpDriver';
 import { GEMINI_PROD_REVIEW_STAGE, registerGeminiProductionRoutes } from '../server/geminiProduction';
 
+process.env.HUELLAS_SIN_VISION = '1'; // nobody walks in these drawn clips
 const ffmpeg = String(ffmpegStatic);
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'produccion-giros-'));
 const at = (f: string) => path.join(base, f);
@@ -120,7 +121,7 @@ function studio(name: string, clips: any[], more: Record<string, unknown> = {}) 
     await call('POST /api/gemini-prod/engine', { docId: doc.id, engine });
     const r = await call('POST /api/gemini-prod/start', { docId: doc.id, scope: 'clips', ...o });
     assert.equal(r.status, 200, JSON.stringify(r.json));
-    for (let i = 0; i < 3000 && api.anyRunning(); i++) await new Promise((ok) => setTimeout(ok, 40));
+    for (let i = 0; i < 7500 && api.anyRunning(); i++) await new Promise((ok) => setTimeout(ok, 40));
     assert.equal(api.anyRunning(), false, 'la producción no terminó');
     return JSON.parse(fs.readFileSync(path.join(dataDir, 'gemini-production', `${doc.id}.json`), 'utf8'));
   };

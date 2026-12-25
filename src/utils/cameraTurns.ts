@@ -88,10 +88,26 @@ export function cameraTurnOfText(videoPrompt: string | undefined | null): Camera
   return '';
 }
 
+/**
+ * Which way the camera goes round: to its left (true), and the subject is then seen from its right side, facing the right
+ * of the frame; or to its right. The words of the video say it, or else the ones of its ending picture. Told nothing,
+ * Google Flow goes to its left, and with an ending picture seen from the other side it has to dissolve into it: the same
+ * walk failed three times to the right and came out at the first try to the left (12/24/2026).
+ */
+export function cameraGoesLeft(clip: PairClipLike | null | undefined): boolean {
+  const video = String(clip?.videoPrompt || '').replace(/\u2019/g, "'");
+  const said = video.match(/\bto the camera's (left|right)\b/i)?.[1];
+  if (said) return said.toLowerCase() === 'left';
+  const side = video.match(/\bin front,?\s+(?:to|past|along) (?:the|its|his|her|their) (left|right) side\b/i)?.[1];
+  if (side) return side.toLowerCase() === 'right';
+  const faces = String(clip?.endImagePrompt || '').match(/\b(?:facing|toward) (?:and walking toward )?the (left|right) of the frame\b/i)?.[1];
+  return faces?.toLowerCase() !== 'left';
+}
+
 const TURN_WORDS: Record<CameraTurnKind, string> = {
-  QUARTER: "the camera orbits a quarter of a circle, 90 degrees, around the subject to the camera's right",
-  HALF: "the camera orbits half a circle, 180 degrees, around the subject to the camera's right",
-  FULL: "the camera orbits a full circle, 360 degrees, around the subject to the camera's right",
+  QUARTER: 'the camera orbits a quarter of a circle, 90 degrees, around the subject',
+  HALF: 'the camera orbits half a circle, 180 degrees, around the subject',
+  FULL: 'the camera orbits a full circle, 360 degrees, around the subject',
 };
 /** A video prompt whose turn was only in its tag, saying it in words; one that already says how much is left alone. */
 export function sayCameraTurn(videoPrompt: string, kind: CameraTurnKind): string {

@@ -2,8 +2,11 @@
 //
 //   node server/turnJoin.mjs '{"ffmpeg":…,"first":…,"second":…,"out":…,"durationSec":10}'
 //   node server/turnJoin.mjs '{"ffmpeg":…,"measure":"clip.mp4"}'          did the camera really go round, and without two
-//                                                                       pictures at once? (writes nothing)
-//   node server/turnJoin.mjs '{"ffmpeg":…,"pictures":["a.jpg","b.jpg"]}'  is the ground of both a copy? (idem)
+//                                                                       pictures at once? (writes nothing). With "body"
+//                                                                       (scripts/body-turn.swift, built) and "degrees":
+//                                                                       was it the camera or the person who turned?
+//   node server/turnJoin.mjs '{"ffmpeg":…,"pictures":["a.jpg","b.jpg"]}'  is the ground of both a copy? (idem). With
+//                                                                       "closer": is b a piece of a, seen from closer?
 //
 // Flow makes a full turn as two clips: from the front picture to the back one, and from the back one to the front again.
 // Both show the same picture where they meet, but each one starts slowly and ends at its own speed, so put one after the
@@ -24,8 +27,8 @@ const OUT_FPS = 60;
 const EASE = 1.2;
 /** a frame is never shown longer than this times its own time (the turn would look jerky) … */
 const SLOWEST = 1.12;
-/** … nor shorter than this part of it (at 60 frames per second it would hardly be seen) */
-const FASTEST = 0.2;
+/** … nor shorter than this part of it: the person is doing something all along, and faster than this it looks like an old film */
+const FASTEST = 0.3;
 
 const children = new Set();
 function start(bin, args, stdio) {
@@ -139,9 +142,11 @@ const PARTS = [
 /**
  * Two pictures seen at once: Flow sometimes dissolves one view into the other instead of taking the camera there. Two
  * signs, from the frames alone (its first and last moments, when nothing moves, do not count):
- * - `keeps`, for a quick one: the mean of two pictures has softer edges than either. The part of its edges that the
- *   weakest moment keeps, against the best of the three quarters of a second before and after it, in at least two of the
- *   three parts of the picture (a view that passes over the open sea loses them in one).
+ * - `keeps`, for a quick one: the mean of two pictures has edges half as strong as either, and what is measured is their
+ *   strength squared, which falls to a half however few they are (their plain sum does not fall at all when the edges of
+ *   the two pictures are in different places: the walls of a terrace, 12/24/2026). The part of it that the weakest moment
+ *   keeps, against the best of the three quarters of a second before and after it, in at least two of the three parts of
+ *   the picture (a view that passes over the open sea loses them in one).
  * - `mixed`, for a slow one: how much of the picture is better explained as the sum of what was there a third of a second
  *   before and will be a third of a second later, without moving, than as either of them moved. A piece where
  *   only the brightness changes (the light on somebody who stays there) says nothing.
@@ -158,7 +163,7 @@ export function blendOf(clip, fps = 24) {
     const o = i * N;
     where.forEach((at, z) => {
       let sum = 0;
-      for (const k of at) sum += Math.abs(clip.all[o + k + 1] - clip.all[o + k - 1]) + Math.abs(clip.all[o + k + W] - clip.all[o + k - W]);
+      for (const k of at) sum += (clip.all[o + k + 1] - clip.all[o + k - 1]) ** 2 + (clip.all[o + k + W] - clip.all[o + k - W]) ** 2;
       edges[z][i] = sum / at.length;
     });
   }
@@ -177,7 +182,7 @@ export function blendOf(clip, fps = 24) {
         }
         // a part that is plain all along (a burnt sky, a black night) has no drawing to lose
         const usual = Math.min(before, after);
-        return usual < 1 ? 1 : e[i] / usual;
+        return usual < 3 ? 1 : e[i] / usual;
       })
       .sort((a, b) => a - b)[1];
     if (kept < keeps) {
@@ -255,6 +260,8 @@ export function blendOf(clip, fps = 24) {
  * their upright edges at both sides of the subject, in the lower part, allowing for a small shift. 1 = copied stone by
  * stone. What goes from side to side (the horizon, the top of a low wall) is in both by right, and is left out: with it,
  * two different floors gave up to 0.9. Measured in 18 pairs from Flow: the copied ones 0.72 or more, the others 0.23 or less.
+ * With the second one flipped from left to right it tells a picture that is the first one seen in a mirror: Flow then goes
+ * half way round and the person does the rest (12/24/2026: those gave 0.80 and 0.92; the real reverse angles 0.36 or less).
  */
 export function sameGround(a, b) {
   const edges = (p) => {
@@ -303,6 +310,73 @@ export function sameGround(a, b) {
   return best;
 }
 
+/** A picture as seen in a mirror. */
+function flipped(p) {
+  const o = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) o[y * W + x] = p[y * W + W - 1 - x];
+  return o;
+}
+
+/**
+ * How well the second picture fits in the first one as a piece of it seen from closer, 0 to 1, and how many times closer.
+ * When it was drawn again from another angle, Flow turns the thing on its way there: a pistol that moved by itself. On the
+ * real pairs of 12/24/2026: 0.86 and 0.87 the exact enlargements; that pistol, 0.51 (0.61 when turned every way).
+ */
+export function fitsInside(a, b) {
+  const [w, h] = [40, 22];
+  // the middle of the second picture, small and soft: the grain and the scratches it adds are not in the first one
+  const piece = new Float32Array(w * h);
+  const step = (W / w) * 0.8;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const cx = Math.round(W / 2 + (x - w / 2 + 0.5) * step);
+      const cy = Math.round(H / 2 + (y - h / 2 + 0.5) * step);
+      let sum = 0;
+      for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) sum += b[(cy + j) * W + cx + i];
+      piece[y * w + x] = sum / 49;
+    }
+  }
+  const n = w * h;
+  const mean = piece.reduce((s, v) => s + v, 0) / n;
+  const spread = piece.reduce((s, v) => s + (v - mean) ** 2, 0) / n;
+  let best = { fits: 0, closer: 1 };
+  for (let z = 1.25; z <= 8; z *= 1.07) {
+    // the whole first picture at the size at which that piece would be as big as the second one
+    const across = Math.round(w * z);
+    const down = Math.round((across * H) / W);
+    if (down < h) continue;
+    const small = new Float32Array(across * down);
+    for (let y = 0; y < down; y++) {
+      const [y0, y1] = [Math.floor((y * H) / down), Math.max(Math.floor((y * H) / down) + 1, Math.floor(((y + 1) * H) / down))];
+      for (let x = 0; x < across; x++) {
+        const [x0, x1] = [Math.floor((x * W) / across), Math.max(Math.floor((x * W) / across) + 1, Math.floor(((x + 1) * W) / across))];
+        let sum = 0;
+        for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) sum += a[j * W + i];
+        small[y * across + x] = sum / ((y1 - y0) * (x1 - x0));
+      }
+    }
+    const hop = z > 5 ? 2 : 1;
+    for (let y = 0; y + h <= down; y += hop) {
+      for (let x = 0; x + w <= across; x += hop) {
+        let s = 0;
+        let ss = 0;
+        let both = 0;
+        for (let j = 0; j < h; j++) {
+          for (let i = 0; i < w; i++) {
+            const v = small[(y + j) * across + x + i];
+            s += v;
+            ss += v * v;
+            both += v * piece[j * w + i];
+          }
+        }
+        const like = (both / n - (s / n) * mean) / Math.sqrt(Math.max(1e-6, (ss / n - (s / n) ** 2) * spread));
+        if (like > best.fits) best = { fits: like, closer: z * 0.8 };
+      }
+    }
+  }
+  return best;
+}
+
 /** Which way the background slides in a clip (1 or -1), and how clearly: 0 = it does not move, 1 = always that way. */
 export function wayOf(slide) {
   let sum = 0;
@@ -342,6 +416,107 @@ export function turnOf(slide, end, blind = []) {
   const deg = [0];
   for (let i = 1; i < n; i++) deg.push(deg[i - 1] + Math.max(soft[i], mean * 0.1, 1e-6));
   return deg.map((d) => (d / deg[end]) * 180);
+}
+
+/** What the Mac sees of the person along the clip (scripts/body-turn.swift); null when it cannot look. */
+function readBody(program, file) {
+  return new Promise((resolve) => {
+    const p = start(program, [file, '0.25'], ['ignore', 'pipe', 'ignore']);
+    // (its first look takes half a minute on this Mac, and more with other work beside it)
+    const tired = setTimeout(() => p.kill('SIGKILL'), 5 * 60 * 1000);
+    let said = '';
+    p.stdout.on('data', (c) => (said += c));
+    p.on('error', () => {
+      clearTimeout(tired);
+      resolve(null);
+    });
+    p.on('close', () => {
+      clearTimeout(tired);
+      try {
+        resolve(JSON.parse(said));
+      } catch {
+        resolve(null);
+      }
+    });
+  });
+}
+
+const middle = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
+
+/**
+ * How far the person gets ahead of the camera, in degrees, at the worst moment, and its second. When the camera goes round
+ * somebody who minds their own business, they are seen to turn exactly as much as the camera has travelled; when they turn
+ * by themselves, they are already in profile, or from behind, while the place has hardly begun to slide.
+ *
+ * `body`: [second, shoulders, hips] along the clip (how wide they look, against the trunk: + from the front, − from behind);
+ * `turned`: the degrees of `turnOf` for each frame, which here are the share of the way made; `whole`: the degrees of the
+ * whole clip, 90 or 180. Null when there is no person to follow, or the clip shows too little of them.
+ */
+export function leadOf(body, turned, fps, whole) {
+  if (!Array.isArray(body) || !turned.length) return null;
+  const angles = new Map();
+  for (const k of [1, 2]) {
+    const seen = body.filter((r) => Number.isFinite(r?.[k]));
+    if (seen.length < Math.max(8, body.length * 0.6)) continue;
+    // as wide as this person ever looks is facing the camera, or with the back to it
+    const widest = seen.map((r) => Math.abs(r[k])).sort((a, b) => b - a).slice(0, 4).reduce((a, b) => a + b, 0) / 4;
+    if (widest < 0.12) continue;
+    for (const r of seen) {
+      const deg = (Math.acos(Math.max(-1, Math.min(1, r[k] / widest))) * 180) / Math.PI;
+      angles.set(r[0], [...(angles.get(r[0]) || []), deg]);
+    }
+  }
+  const row = [...angles].sort((a, b) => a[0] - b[0]).map(([t, d]) => [t, d.reduce((a, b) => a + b, 0) / d.length]);
+  if (row.length < 8) return null;
+  // the clip begins in front of the person, at one side or behind
+  const begins = middle(row.slice(0, 3).map((r) => r[1]));
+  const from = begins < 45 ? 0 : begins > 135 ? 180 : 90;
+  const last = turned.length - 1;
+  let lead = -Infinity;
+  let leadAt = 0;
+  let behind = Infinity;
+  for (let i = 0; i < row.length; i++) {
+    const [t] = row[i];
+    if (t < 0.3 || t > (last + 1) / fps - 0.3) continue;
+    const made = Math.abs(middle(row.slice(Math.max(0, i - 1), i + 2).map((r) => r[1])) - from);
+    const by = made - (turned[Math.min(last, Math.round(t * fps))] / turned[last]) * whole;
+    if (by > lead) {
+      lead = by;
+      leadAt = t;
+    }
+    behind = Math.min(behind, by);
+  }
+  return Number.isFinite(lead) ? { lead, leadAt, behind } : null;
+}
+
+/**
+ * How much the person of the clip does: how far the hand or the foot that moves the most goes up and down, in lengths of
+ * the trunk for each second. Null when none of them is seen for long enough. (A tremble of less than an eighth of the
+ * trunk is not a movement; and what goes from side to side would also be seen of a statue, as the camera goes round it.)
+ */
+export function busyOf(body, seconds) {
+  if (!Array.isArray(body) || !(seconds > 0)) return null;
+  let most = null;
+  for (const part of [3, 4]) {
+    for (const side of [0, 1]) {
+      const heights = body.map((r) => r?.[part]?.[side]).filter((h) => Number.isFinite(h));
+      if (heights.length < Math.max(8, body.length * 0.5)) continue;
+      const ends = [heights[0]];
+      let way = 0;
+      for (const h of heights) {
+        const gone = h - ends[ends.length - 1];
+        if (way * gone > 0) ends[ends.length - 1] = h;
+        else if (Math.abs(gone) > 0.12) {
+          way = Math.sign(gone);
+          ends.push(h);
+        }
+      }
+      let path = 0;
+      for (let i = 1; i < ends.length; i++) path += Math.abs(ends[i] - ends[i - 1]);
+      most = Math.max(most ?? 0, path / seconds);
+    }
+  }
+  return most;
 }
 
 /**
@@ -445,19 +620,42 @@ async function main() {
   const job = JSON.parse(process.argv[2] || '{}');
   if (job.pictures) {
     const [a, b] = await Promise.all(job.pictures.map((f) => readFrames(job.ffmpeg, f, 1)));
-    process.stdout.write(`${JSON.stringify({ same: Number(sameGround(a.all, b.all).toFixed(2)), tookMs: Date.now() - t0 })}\n`);
+    if (job.closer) {
+      const m = fitsInside(a.all, b.all);
+      process.stdout.write(`${JSON.stringify({ fits: Number(m.fits.toFixed(2)), closer: Number(m.closer.toFixed(1)), tookMs: Date.now() - t0 })}\n`);
+      return;
+    }
+    const alike = (p) => Number(sameGround(a.all, p).toFixed(2));
+    process.stdout.write(`${JSON.stringify({ same: alike(b.all), mirrored: alike(flipped(b.all)), tookMs: Date.now() - t0 })}\n`);
     return;
   }
   if (job.measure) {
     // how far the place behind the subject slides in the whole clip, in widths of the picture (+ = to the right)
-    const [clip, fps] = await Promise.all([readFrames(job.ffmpeg, job.measure), readFps(job.ffmpeg, job.measure)]);
+    const [clip, fps, body] = await Promise.all([
+      readFrames(job.ffmpeg, job.measure),
+      readFps(job.ffmpeg, job.measure),
+      job.body ? readBody(job.body, job.measure) : null,
+    ]);
     const none = [];
     const slide = slides(clip, none);
     const blend = blendOf(clip, fps);
     const blind = none.length / Math.max(1, clip.n - 1);
     // a stretch where nothing can be seen moving counts as the rest of the clip
     const widths = blind < 1 ? slide.reduce((a, b) => a + b, 0) / W / (1 - blind) : 0;
-    process.stdout.write(`${JSON.stringify({ widths: Number(widths.toFixed(2)), clear: Number(wayOf(slide).clear.toFixed(2)), blind: Number(blind.toFixed(2)), ...Object.fromEntries(Object.entries(blend).map(([k, v]) => [k, Number(v.toFixed(2))])), tookMs: Date.now() - t0 })}\n`);
+    // (half of the clip without anything seen moving, and nobody knows where the camera was at each moment)
+    const busy = body ? busyOf(body, clip.n / fps) : null;
+    const lead = body && blind < 0.5 ? leadOf(body, turnOf(slide, clip.n - 1, none), fps, job.degrees === 90 ? 90 : 180) : null;
+    process.stdout.write(
+      `${JSON.stringify({
+        widths: Number(widths.toFixed(2)),
+        clear: Number(wayOf(slide).clear.toFixed(2)),
+        blind: Number(blind.toFixed(2)),
+        ...Object.fromEntries(Object.entries(blend).map(([k, v]) => [k, Number(v.toFixed(2))])),
+        ...(busy === null ? {} : { busy: Number(busy.toFixed(2)) }),
+        ...(lead ? { lead: Math.round(lead.lead), leadAt: Number(lead.leadAt.toFixed(2)), behind: Math.round(lead.behind) } : {}),
+        tookMs: Date.now() - t0,
+      })}\n`
+    );
     return;
   }
   for (const k of ['ffmpeg', 'first', 'second', 'out']) if (!job[k]) throw new Error(`falta «${k}»`);
