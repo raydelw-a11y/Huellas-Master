@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:47:48.717Z",
+    "updatedAt": "2026-12-25T23:48:55.974Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -18309,9 +18309,57 @@
         "h": 720,
         "boxes": [],
         "at": 1798242468647
+      },
+      "283_Clip_Flow_1080p_along_overcast_1724_London_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242479935
+      },
+      "284_Clip_Flow_1080p_rain_damp_London_brick_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242488524
+      },
+      "285_Clip_Flow_1080p_inside_empty_stone_1724_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242496378
+      },
+      "286_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242503321
+      },
+      "287_Clip_Flow_1080p_sunlit_university_archive_oak_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242513072
+      },
+      "288_Clip_Flow_1080p_peering_through_casement_windowpanes_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242520287
+      },
+      "289_Clip_Flow_1080p_engraved_dark_copper_printing_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242528348
+      },
+      "290_Clip_Flow_1080p_open_woodcut_illustrated_antique_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242535904
       }
     },
-    "rev": 1798239417229
+    "rev": 1798239417231
   },
   {
     "id": "doc-1795222673241-r5vg",
