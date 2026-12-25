@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-25T22:30:09.670Z",
+    "updatedAt": "2026-12-25T22:39:50.927Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -969,9 +969,12 @@
         "clipNumber": 7250,
         "imagePrompt": "Image 7250: Create an image in 16-9 horizontal aspect ratio inside a sunlit paneled 1720 study, a 55-year-old Jamaican planter-governor, a white English-born man with fair ruddy skin, a clean-shaven deeply lined face and a long strong nose, in a short grey-white powdered wig with two rolled curls above each ear, tied at the back with a black silk ribbon, wearing a dark navy-blue broadcloth coat with thin embroidered trim and a cream silk cravat, standing upright behind a wide mahogany desk with one hand resting flat on one parchment sheet with a crimson wax seal and no writing and his other arm behind his back, one neat stack of silver coins standing at the right of the parchment, one glass inkwell with a quill at its left, the rest of the polished desk top bare, his face clearly visible, before 2 seated councilors in plain brown wool coats seen from behind, 35mm lens, anonymous reenactment actors, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_7250_create_an_image_in_16_9",
         "videoPrompt": "Clip 7250: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, eye-level, slow dolly-in toward a 55-year-old Jamaican planter-governor, a white English-born man with fair ruddy skin, a clean-shaven deeply lined face and a long strong nose, in a short grey-white powdered wig with two rolled curls above each ear, tied at the back with a black silk ribbon, in a dark navy-blue broadcloth coat with thin embroidered trim, standing upright behind a wide mahogany desk with one hand resting flat and still on one blank parchment sheet with a crimson wax seal from first to last frame and his other arm behind his back, breathing slowly, blinking and turning his eyes from one councilor to the other, one neat stack of silver coins at the right of the parchment and one glass inkwell with a quill at its left staying exactly as in the first frame, the rest of the desk top bare, before 2 seated councilors in plain brown wool coats who stay still. Rigid desk and wall geometry, his face and wig stay exactly as in the first frame, fixed count of 3 men, steady daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet room tone, a slow wooden floor creak, distant birds outside. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_7250_generate_a_video_in_16_9",
-        "imageReady": false,
-        "videoReady": false,
-        "reviewedForEditor": false
+        "imageReady": true,
+        "videoReady": true,
+        "reviewedForEditor": false,
+        "videoSavedFileName": "7250_Clip_Flow_1080p_inside_sunlit_paneled_1720_4K.mp4",
+        "videoSavedAt": 1798238390926,
+        "videoDiscardOverriddenAt": 1798238390926
       }
     ],
     "capcutRawSrt": "",
@@ -1221,7 +1224,7 @@
       }
     },
     "thumbnailPsychVariant": "F",
-    "rev": 1798225732638
+    "rev": 1798225732639
   },
   {
     "id": "doc-1798234864067-jx7i",
