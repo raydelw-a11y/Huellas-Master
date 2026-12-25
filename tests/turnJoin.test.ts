@@ -131,16 +131,18 @@ test('the four quarters of a full turn become one clip, each one from where the 
     const pictures = Number([...said.matchAll(/frame=\s*(\d+)/g)].pop()?.[1]);
     assert.ok(pictures >= 416 && pictures <= 422, `${pictures} imágenes de 420`);
     // It is one move: all of the way is there, and where the parts meet the place neither waits nor leaps. Its speed in
-    // every half second of the middle of the clip says so. (Counting «jumps» from one frame to the next says nothing of a
-    // clip whose frames were laid out again in time: here each one lasts a little less than a 24th of a second, and looked
-    // at 24 times a second one in twenty is skipped. Only what comes down from Flow is measured that way.)
+    // every second of the middle of the clip says so. (Counting «jumps» from one frame to the next says nothing of a clip
+    // whose frames were laid out again in time: here each one lasts a little less than a 24th of a second, and looked at
+    // 24 times a second one in twenty is skipped, so that even half a second of it goes from 66 to 79 pixels with nothing
+    // wrong; a wait of a quarter of a second where two parts meet would be ×1.5 here. Only what comes down from Flow is
+    // measured frame by frame.)
     const calm = path.join(dir, 'a24.mp4');
     execFileSync(ffmpeg, ['-v', 'error', '-y', '-i', out, '-vf', 'fps=24,scale=640:-2', '-an', '-c:v', 'libx264', '-preset', 'ultrafast', calm]);
     const slide: number[] = slides(await readFrames(ffmpeg, calm));
     const all = Math.abs(slide.reduce((a, b) => a + b, 0)) / 320;
     assert.ok(Math.abs(all - 3) < 0.15, `se ven ${all.toFixed(2)} anchos del lugar, de 3`);
     const speeds: number[] = [];
-    for (let i = 36; i + 12 <= slide.length - 36; i++) speeds.push(Math.abs(slide.slice(i, i + 12).reduce((a, b) => a + b, 0)));
+    for (let i = 36; i + 24 <= slide.length - 36; i++) speeds.push(Math.abs(slide.slice(i, i + 24).reduce((a, b) => a + b, 0)));
     const [slowest, fastest] = [Math.min(...speeds), Math.max(...speeds)];
     assert.ok(speeds.length > 60 && slowest > 0 && fastest / slowest < 1.3, `${speeds.length} tramos, del más lento al más rápido ×${(fastest / Math.max(0.01, slowest)).toFixed(2)}`);
     // one part alone is no turn
