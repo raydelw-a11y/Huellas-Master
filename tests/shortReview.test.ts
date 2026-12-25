@@ -186,7 +186,23 @@ test('revisión corta: sin fallos, sin veredicto, sin segundo o sin nota', () =>
   // la nota sin veredicto (o con uno que no es de los tres) da el de su franja; nunca se inventa una nota
   assert.equal(parseShortAnswer('NOTA | 6 de 10').verdict, 'arreglar');
   assert.equal(parseShortAnswer('NOTA | 3/10').verdict, 'rehacer');
-  assert.equal(parseShortAnswer('NOTA | 8/10\nVEREDICTO | no publicar').verdict, 'publicar');
+  // «no publicar» nunca se lee como «publicar», lo escriba Gemini como lo escriba: mandan sus otras palabras o la franja de la nota
+  for (const [score, said, verdict] of [
+    ['8/10', 'no publicar', 'arreglar'],
+    ['8/10', 'no publicar hasta arreglar el subtítulo', 'arreglar'],
+    ['8/10', 'No publicar. Rehacer.', 'arreglar'],
+    ['3/10', 'todavía no publicar', 'rehacer'],
+    ['6/10', 'aún no se puede publicar', 'arreglar'],
+    ['8/10', '¡No publicar!', 'arreglar'],
+    ['8/10', '«no publicar»', 'arreglar'],
+    ['7/10', 'arreglar; no publicar todavía', 'arreglar'],
+    // … y lo que sí dice publicar se sigue leyendo igual
+    ['8/10', 'publicar (no requiere arreglos)', 'publicar'],
+    ['8/10', 'publicar: no hay fallos', 'publicar'],
+    ['8/10', 'se puede publicar; no hace falta arreglar', 'publicar'],
+    ['8/10', 'publicar; no rehacer', 'publicar'],
+    ['6/10', 'arreglar antes de publicar', 'arreglar'],
+  ] as const) assert.equal(parseShortAnswer(`NOTA | ${score}\nVEREDICTO | ${said}`).verdict, verdict, `${score} · ${said}`);
   assert.equal(parseShortAnswer('NOTA | 8/10\nVEREDICTO | publicar, sin arreglos').verdict, 'publicar');
   const bare = parseShortAnswer('Me parece un buen clip, un 8/10.');
   assert.equal(bare.score, null);
@@ -530,8 +546,13 @@ test('revisión corta: una respuesta sin cierre se pregunta otra vez una sola ve
 test('revisión corta: más de ~70 MB va como copia ligera, que se borra al acabar', async () => {
   const h = harness();
   const piece = pieceIn(h.dir, SHORT_LIGHT_OVER_BYTES + 1);
+  // (la copia que dejó a medias un servidor que se paró en mitad de una revisión se va al hacer la siguiente)
+  const orphan = path.join(h.dir, 'trabajo', 'viral-vc-9-1.mp4');
+  fs.mkdirSync(path.dirname(orphan), { recursive: true });
+  fs.writeFileSync(orphan, 'x');
   h.review.add(piece);
   await waitFor(() => h.orders.length === 1);
+  assert.equal(fs.existsSync(orphan), false);
   const sent = h.orders[0].attachPaths[0];
   assert.notEqual(sent, piece.file);
   assert.ok(sent.startsWith(path.join(h.dir, 'trabajo')));
@@ -575,6 +596,23 @@ test('revisión corta: una pieza de más de 5 minutos no se pide', async () => {
   const r = readShortResult(piece.resultFile)!;
   assert.equal(r.status, 'failed');
   assert.match(r.error, /5 minutos/);
+});
+
+test('revisión corta: cancelada mientras esperaba y pedida otra vez enseguida, no se pierde', async () => {
+  let busy = true;
+  const h = harness({ busy: () => (busy ? 'revisión de un documental' : '') });
+  const piece = pieceIn(h.dir);
+  h.review.add(piece);
+  await waitFor(() => h.review.where('viral', 'vc-1').waitingFor === 'revisión de un documental');
+  assert.equal(h.review.cancel('viral', 'vc-1'), true);
+  // (la cancelada tarda hasta una espera en irse: la nueva no es «la que ya está», va a la cola)
+  const again = h.review.add(piece);
+  assert.deepEqual([again.ok, again.ok && again.already], [true, false]);
+  busy = false;
+  await waitFor(() => h.orders.length === 1);
+  h.review.handleRemoteResult({ remoteCommandId: h.orders[0].commandId, text: GOOD });
+  await waitFor(() => fs.existsSync(piece.resultFile));
+  assert.equal(readShortResult(piece.resultFile)!.status, 'done');
 });
 
 test('revisión corta: cancelar quita de la cola o para la que se está preguntando', async () => {

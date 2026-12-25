@@ -43584,12 +43584,16 @@ const shortReview = createShortReview({
     ),
   enqueueOrder: (cmd) => {
     pendingGeminiCommands.set(String(cmd.commandId), cmd as PendingGeminiCommandItem);
+    // (with no live tab of Huellas or Gemini the extension is asleep and nobody would take the order)
+    if (Date.now() - lastHuellasAppWindowPollAt > 5000) wakeExtensionInHuellasAppBrowser();
   },
   dropOrder: (commandId) => {
     pendingGeminiCommands.delete(commandId);
   },
   busyReason: () => {
     try {
+      // (a production that is running goes first, also between two of its orders and while it works outside the extension)
+      if (geminiProdHandlers.anyRunning()) return 'producción automática';
       const prod = geminiProdHandlers.busyReason() || '';
       if (prod) return prod;
     } catch {}
@@ -43599,7 +43603,8 @@ const shortReview = createShortReview({
 registerShortReviewRoutes(app, {
   viralDir: VIRAL_CLIPS_DIR,
   review: shortReview,
-  isLocal: isDirectLocalRequest,
+  // (the Mac's own tools and its own page: never a page of another site open in the Mac's browser)
+  isLocal: (req) => isOwnPageOrLocalTool(req, isDirectLocalRequest(req)),
   docFolderOf: (docId: string) => {
     const doc = liveDocs.getDoc(docId)?.doc;
     return doc ? resolveLocalDocumentaryFolder(String(doc.downloadFolderPath || ''), String(doc.downloadFolderName || ''), String(doc.title || '')) || '' : '';

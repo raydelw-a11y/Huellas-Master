@@ -196,6 +196,7 @@ export function parseShortAnswer(text: string): ParsedShortAnswer {
   while (from > 0 && field(lines[from])?.key !== 'NOTA') from--;
   const last = lines.slice(from).map(field);
   const fails = last.some((f) => f?.key === 'FALLO') ? last : lines.map(field);
+  let notPublish = false;
   for (const f of last) {
     if (f?.key === 'NOTA') {
       const n = f.value.match(/^(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:\/\s*10\b|de\s*10\b|sobre\s*10\b|$)/i);
@@ -203,7 +204,10 @@ export function parseShortAnswer(text: string): ParsedShortAnswer {
       if (v >= 0 && v <= 10) out.score = v;
     } else if (f?.key === 'VEREDICTO') {
       const v = f.value.toLowerCase();
-      const word = /^no\b/.test(v) ? '' : v.match(/rehac|arregl|public/)?.[0] || '';
+      // («no publicar», «todavía no se puede publicar»: never read as «publicar»; the other words or the score say which)
+      const startsNo = /^\W*no\b/.test(v);
+      notPublish = startsNo || /\bno\b[^.;:|]*public/.test(v);
+      const word = startsNo ? '' : (notPublish ? v.replace(/public\w*/g, '') : v).match(/rehac|arregl|public/)?.[0] || '';
       out.verdict = word === 'rehac' ? 'rehacer' : word === 'arregl' ? 'arreglar' : word === 'public' ? 'publicar' : '';
     } else if (f?.key === 'RESUMEN') {
       out.summary = oneLine(f.value, 500);
@@ -231,7 +235,7 @@ export function parseShortAnswer(text: string): ParsedShortAnswer {
       should: oneLine(parts.slice(4).join(' | '), 400),
     });
   }
-  if (!out.verdict && out.score !== null) out.verdict = out.score >= 7 ? 'publicar' : out.score >= 5 ? 'arreglar' : 'rehacer';
+  if (!out.verdict && out.score !== null) out.verdict = out.score >= 7 && !notPublish ? 'publicar' : out.score >= 5 ? 'arreglar' : 'rehacer';
   return out;
 }
 
@@ -516,6 +520,8 @@ export function createShortReview(deps: ShortReviewDeps) {
     if (!fs.existsSync(piece.file)) return fail('failed', 'El video de la pieza ya no está.');
     const ffmpeg = deps.ffmpegPath();
     const probe = await probeShort(ffmpeg, piece.file, stopped);
+    // (cancelled while its length was being read: nothing is asked)
+    if (stopped()) return;
     const seconds = probe.seconds;
     // (the video's own sound label says its language, when nobody asked for one)
     if (probe.audioLang && probe.audioLang !== piece.lang && !piece.langAsked) piece = { ...piece, lang: probe.audioLang };
@@ -531,6 +537,10 @@ export function createShortReview(deps: ShortReviewDeps) {
       else {
         cur.step = 'copia-ligera';
         fs.mkdirSync(deps.workDir, { recursive: true });
+        // (one piece at a time: a copy still here was left by a server that stopped in the middle of a review)
+        try {
+          for (const n of fs.readdirSync(deps.workDir)) if (/\.mp4$/i.test(n)) fs.rmSync(path.join(deps.workDir, n), { force: true });
+        } catch {}
         made = path.join(deps.workDir, `${piece.kind}-${piece.id}-${now()}.mp4`);
         const priority: RunPriority = deps.utilityOk?.() ? 'utility' : 'background';
         const r = await runLow(ffmpeg, shortLightArgs(piece.file, made), 30 * 60 * 1000, stopped, priority);
@@ -625,7 +635,8 @@ export function createShortReview(deps: ShortReviewDeps) {
     /** Puts a piece in the queue (asked twice, it is there once). */
     add(piece: ShortPiece): { ok: true; position: number; already: boolean } | { ok: false; status: number; error: string } {
       const k = key(piece);
-      if (current && key(current.piece) === k) return { ok: true, position: 0, already: true };
+      // (one that was cancelled is on its way out, which can take one wait: asked again, it goes in the queue)
+      if (current && !current.cancelled && key(current.piece) === k) return { ok: true, position: 0, already: true };
       const at = queue.findIndex((p) => key(p) === k);
       if (at >= 0) return { ok: true, position: at + 1, already: true };
       if (queue.length >= SHORT_QUEUE_MAX) return { ok: false, status: 429, error: `Ya hay ${SHORT_QUEUE_MAX} piezas esperando: pide más cuando avancen.` };
