@@ -44113,7 +44113,7 @@ registerShortReviewRoutes(app, {
   isLocal: isDirectLocalRequest,
   docFolderOf: (docId: string) => {
     const doc = liveDocs.getDoc(docId)?.doc;
-    return doc ? resolveLocalDocumentaryFolder(doc.downloadFolderPath || '', doc.downloadFolderName || '', doc.title || '') || '' : '';
+    return doc ? resolveLocalDocumentaryFolder(String(doc.downloadFolderPath || ''), String(doc.downloadFolderName || ''), String(doc.title || '')) || '' : '';
   },
 });
 
