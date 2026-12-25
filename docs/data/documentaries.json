@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:12:05.153Z",
+    "updatedAt": "2026-12-25T23:12:43.175Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -16401,9 +16401,46 @@
           ]
         ],
         "at": 1798240325065
+      },
+      "61_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240335079
+      },
+      "62_Clip_Flow_1080p_adult_historical_figure_24_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            45,
+            14.2,
+            59.1,
+            42.6
+          ],
+          [
+            66.4,
+            13.5,
+            87.6,
+            46.9
+          ]
+        ],
+        "at": 1798240344985
+      },
+      "63_Portal_Local_extreme_macro_close_up_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240354423
+      },
+      "64_Clip_Flow_1080p_antique_candlelit_walnut_merchant_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240363083
       }
     },
-    "rev": 1798239417169
+    "rev": 1798239417170
   },
   {
     "id": "doc-1795222673241-r5vg",
