@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyOps } from '../../src/sync/core/apply.ts';
 import { hashValue } from '../../src/sync/core/canonical.ts';
-import { planGroup } from '../../server/docStore/tx.ts';
+import { planGroup, promptsSaidBy } from '../../server/docStore/tx.ts';
 
 const doc = () => ({
   id: 'd',
@@ -66,6 +66,43 @@ test('a line of rawClipsText is replaced keeping the others and its line end; a 
   assert.equal(applied(d, p).rawClipsText, 'Header\nImage 1: puerto\nClip 1: barco\nImage 2: mercado de noche\nClip 2: gente\n');
   const add = planGroup(d, { prevCurrent: true, ops: [{ op: 'line', path: 'rawClipsText["Image 3"]', value: 'Image 3: playa' }] }, noBase);
   assert.ok(applied(d, add).rawClipsText.endsWith('Clip 2: gente\nImage 3: playa\n'));
+});
+
+test('a clip\'s new prompt goes into its line of the prompts\' text too, with the time it changed (12/25/2026)', () => {
+  // Video 36: 22 prompts changed only in the clips came back to the old ones when a tab recalculated Stage 6
+  const d: any = doc();
+  d.rawClipsText = 'Header\nImage 01 [B-Roll: STATIC_ZOOM_OUT]: puerto\nClip 01 (00:00 - 00:08): barco\nImage 2: mercado\nClip 2: gente\n';
+  d.clips[0].promptUpdatedAt = 5000;
+  const plan = (on: any, group: any, others: any[] = []) => planGroup(on, group, noBase, { prompts: promptsSaidBy([group, ...others]), now: 1000 });
+  const set = (path: string, value: any, more: any[] = []) => plan(d, { prevCurrent: true, ops: [{ op: 'set', path, value }, ...more] });
+  const two = applied(d, set('clips#2.videoPrompt', 'Clip 2: plaza'));
+  assert.equal(two.rawClipsText, d.rawClipsText.replace('Clip 2: gente', 'Clip 2: plaza'));
+  assert.equal(two.clips[1].promptUpdatedAt, 1000);
+  assert.equal(two.clips[0].promptUpdatedAt, 5000);
+  // What comes from GitHub does not ask for it
+  const plain = applied(d, planGroup(d, { prevCurrent: true, ops: [{ op: 'set', path: 'clips#2.videoPrompt', value: 'Clip 2: plaza' }] }, noBase));
+  assert.equal(plain.rawClipsText, d.rawClipsText);
+  assert.equal(plain.clips[1].promptUpdatedAt, undefined);
+  // The line keeps its label: the plate's tag and the time are not in the clip's text
+  const one = applied(d, set('clips#1.imagePrompt', 'Image 01: muelle'));
+  assert.ok(one.rawClipsText.includes('\nImage 01 [B-Roll: STATIC_ZOOM_OUT]: muelle\nClip 01 (00:00 - 00:08): barco\n'));
+  assert.equal(one.clips[0].promptUpdatedAt, 5001);
+  assert.ok(applied(d, set('clips#1.imagePrompt', 'Image 01 [B-Roll: STATIC_PAN_LEFT]: muelle')).rawClipsText.includes('\nImage 01 [B-Roll: STATIC_PAN_LEFT]: muelle\n'));
+  assert.ok(applied(d, set('clips#2.imagePrompt', 'sin rótulo')).rawClipsText.includes('\nImage 2: sin rótulo\n'));
+  // What the group says itself wins
+  const own = applied(d, set('clips#2.videoPrompt', 'Clip 2: plaza', [{ op: 'line', path: 'rawClipsText["Clip 2"]', value: 'Clip 2: otra' }, { op: 'set', path: 'clips#2.promptUpdatedAt', value: 77 }]));
+  assert.ok(own.rawClipsText.endsWith('Clip 2: otra\n'));
+  assert.equal(own.clips[1].promptUpdatedAt, 77);
+  // Another field, a clip without a line, an emptied prompt and a text that would become two lines leave the text alone
+  assert.equal(applied(d, set('clips#2.cameraSelection', 'x')).rawClipsText, d.rawClipsText);
+  assert.equal(applied(d, set('clips#2.cameraSelection', 'x')).clips[1].promptUpdatedAt, undefined);
+  assert.equal(applied(d, set('clips#2.videoPrompt', 'Clip 2: a\nImage 9: b')).rawClipsText, d.rawClipsText);
+  const bare: any = { ...d, rawClipsText: 'Header\nImage 2: mercado\n' };
+  assert.equal(applied(bare, plan(bare, { prevCurrent: true, ops: [{ op: 'set', path: 'clips#2.videoPrompt', value: 'Clip 2: plaza' }] })).rawClipsText, bare.rawClipsText);
+  // ... also when it says it in another group: that one still finds the value it read
+  const first = applied(d, plan(d, { prevCurrent: true, ops: [{ op: 'set', path: 'clips#2.videoPrompt', value: 'Clip 2: plaza' }] }, [{ ops: [{ op: 'line', path: 'rawClipsText["Clip 2"]', value: 'Clip 2: plaza' }, { op: 'set', path: 'clips#2.promptUpdatedAt', value: 7 }] }]));
+  assert.equal(first.rawClipsText, d.rawClipsText);
+  assert.equal(first.clips[1].promptUpdatedAt, undefined);
 });
 
 test('validators run on the planned ops: a locked doc refuses a frozen field', () => {

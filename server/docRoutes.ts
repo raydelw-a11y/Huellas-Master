@@ -37,7 +37,7 @@ import { type NotSavedRingEntry } from './docsFile';
 import { fmtBytes, renderConflictsView } from './docConflictsView';
 import type { ConflictEntry, ConflictQuery } from './docStore/conflictStore';
 import { reapplyOps } from './docStore/reapply';
-import { parseTxPath, planGroup, type TxGroupIn } from './docStore/tx';
+import { parseTxPath, planGroup, promptsSaidBy, type TxGroupIn } from './docStore/tx';
 import {
   SHADOW_MAX_BODY_BYTES,
   validateShadowPost,
@@ -566,6 +566,7 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
     const results: Array<Record<string, unknown>> = [];
     const allDropped: string[] = [];
     let applied = false;
+    const prompts = promptsSaidBy(groups);
     for (let gi = 0; gi < groups.length; gi++) {
       const group = groups[gi];
       const g = typeof group?.g === 'string' && group.g ? group.g : `g${gi + 1}`;
@@ -573,7 +574,7 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
       if (!current) return fail(res, 404, 'not-found', MSG_NOT_FOUND);
       let plan;
       try {
-        plan = planGroup(current as Record<string, unknown>, group, valueAtBase);
+        plan = planGroup(current as Record<string, unknown>, group, valueAtBase, { prompts });
       } catch (err) {
         if (isTooMuchHistory(err)) return fail(res, 422, 'too-much-history', tooMuchMessage(err));
         throw err;
