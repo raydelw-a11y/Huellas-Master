@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:48:55.974Z",
+    "updatedAt": "2026-12-25T23:50:10.498Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -18357,9 +18357,57 @@
         "h": 720,
         "boxes": [],
         "at": 1798242535904
+      },
+      "291_Clip_Flow_1080p_dim_Victorian_library_showing_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242547363
+      },
+      "292_Clip_Flow_1080p_sunlit_oak_research_table_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242556602
+      },
+      "293_Clip_Flow_1080p_sunlit_mahogany_showing_fanned_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242565708
+      },
+      "294_Clip_Flow_1080p_quiet_1924_British_oak_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242574278
+      },
+      "295_Clip_Flow_1080p_dark_walnut_library_shelf_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242585284
+      },
+      "296_Clip_Flow_1080p_antique_varnished_wooden_desk_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242592595
+      },
+      "297_Clip_Flow_1080p_mid_century_library_oak_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242602337
+      },
+      "298_Clip_Flow_1080p_dim_film_editing_workbench_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242610402
       }
     },
-    "rev": 1798239417231
+    "rev": 1798239417233
   },
   {
     "id": "doc-1795222673241-r5vg",
