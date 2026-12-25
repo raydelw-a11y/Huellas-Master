@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:23:06.096Z",
+    "updatedAt": "2026-12-25T23:24:14.214Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -17047,9 +17047,77 @@
         "h": 720,
         "boxes": [],
         "at": 1798240986027
+      },
+      "134_Clip_Flow_1080p_beneath_shaded_timber_veranda_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            34.6,
+            18,
+            50.7,
+            52.9
+          ],
+          [
+            76.4,
+            0,
+            98.7,
+            41.6
+          ]
+        ],
+        "at": 1798240998778
+      },
+      "135_Clip_Flow_1080p_sunlit_dusty_drill_yard_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            19,
+            9.8,
+            25.9,
+            24.2
+          ]
+        ],
+        "at": 1798241008470
+      },
+      "136_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241013770
+      },
+      "137_Clip_Flow_1080p_one_anonymous_man_28_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241020098
+      },
+      "138_Clip_Flow_1080p_standing_sandy_base_beneath_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241027976
+      },
+      "139_Clip_Flow_1080p_golden_dusk_along_empty_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241034977
+      },
+      "140_Clip_Flow_1080p_along_shadowed_dusk_sandy_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241045234
+      },
+      "141_Clip_Flow_1080p_inside_dim_1719_colonial_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241054121
       }
     },
-    "rev": 1798239417188
+    "rev": 1798239417190
   },
   {
     "id": "doc-1795222673241-r5vg",
