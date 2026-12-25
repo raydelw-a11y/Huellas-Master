@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-25T15:40:23.486Z",
+    "updatedAt": "2026-12-25T15:41:04.543Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -673,6 +673,68 @@
         "videoSavedFileName": "767_Clip_Flow_1080p_overcast_1714_English_naval_4K.mp4",
         "videoSavedAt": 1798213215391,
         "videoDiscardOverriddenAt": 1798213215391
+      },
+      {
+        "id": "fondos13-7104",
+        "clipNumber": 7104,
+        "timeRange": "13:42 - 13:50",
+        "cameraSelection": "",
+        "visualExplanation": "",
+        "imagePrompt": "Image 7104: Create an image in 16-9 horizontal aspect ratio an overcast 1702 English quay of worn stone and timber where a 52-year-old veteran sea captain with a short grey beard and grey hair, a cream neckcloth, in a dark charcoal wool knee-length sea coat and a black felt cocked hat with its wide brim turned up on three sides, stands beside a 29-year-old merchant privateer with light brown stubble and loose brown hair down to his jaw, in a faded blue knee-length wool coat over a buff waistcoat and a second black felt cocked hat with its wide brim turned up on three sides, both in wool breeches buckled at the knee, grey stockings and low black leather shoes with metal buckles, reviewing one open water-stained unlettered shipping ledger resting atop an oak barrel; behind them two battered dark wooden square-rigged ships with hemp rigging and furled canvas lie along the quay, the only two vessels on the whole river; beyond them the grey water runs bare and empty to a low dark wooded bank that fades into thick mist; on the land side low brick and timber-framed storehouses with steep tiled roofs and small leaded windows, 35mm lens, anonymous reenactment actors, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_7104_create_an_image_in_16_9",
+        "videoPrompt": "Clip 7104: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, eye-level, parallax past a foreground object gliding past a tarred timber mooring post toward a 52-year-old veteran sea captain with a short grey beard and grey hair, a cream neckcloth, in a dark charcoal wool knee-length sea coat and a black felt cocked hat with its wide brim turned up on three sides, and a 29-year-old merchant privateer with light brown stubble and loose brown hair down to his jaw, in a faded blue knee-length wool coat over a buff waistcoat and a second black felt cocked hat with its wide brim turned up on three sides, leaning calmly over one open wet shipping ledger atop an oak barrel, with two battered dark wooden square-rigged ships and low tiled storehouses behind them and the bare empty river fading into thick mist, both cocked hats staying exactly the same from the first to the last instant. Rigid quay lines, fixed count of 2 men, steady overcast daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of cold dockyard chop, dry ledger page turn, damp wool wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_7104_generate_a_video_in_16_9",
+        "narrationSegment": "sea captain born in Poole in 1650—whose shipping losses since 1702 pushed him to command the 1708 to",
+        "imageReady": false,
+        "videoReady": false,
+        "reviewedForEditor": false,
+        "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY"
+      },
+      {
+        "id": "fondos13-7139",
+        "clipNumber": 7139,
+        "timeRange": "18:22 - 18:30",
+        "cameraSelection": "",
+        "visualExplanation": "",
+        "imagePrompt": "Image 7139: Create an image in 16-9 horizontal aspect ratio at golden dusk along the empty coral-limestone parapet of a 1718 Fort Nassau's weathered coral-limestone ramparts in the Bahamas showing exactly 8 worn black wool felt cocked hats of 1718, each with a low round crown and a wide brim turned up and pinned to the crown on three sides so that it makes a soft triangle, faded by sun and salt, resting quietly in one straight solemn row along the stone, with exactly 8 plain folded linen kerchiefs, one laid in front of each hat, the calm turquoise sea below open and bare up to the horizon, 50mm lens, empty wall, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_7139_create_an_image_in_16_9",
+        "videoPrompt": "Clip 7139: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, ground-level, one perfectly still view held steady, the camera does not move at all, holding on exactly 8 worn black wool felt cocked hats of 1718, each with a low round crown and a wide brim turned up and pinned to the crown on three sides so that it makes a soft triangle, faded by sun and salt, set calmly in one straight row along weathered limestone blocks, with one plain folded linen kerchief in front of each hat, overlooking flat open dusk Bahamian water, all 8 hats in full view and keeping the same place and shape from the first to the last instant, only the sea ripples gently and the light softens. Rigid masonry geometry, gravity-locked stationary hats and cloth, steady golden twilight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of low evening ocean breeze, soft distant harbor chop, quiet stone stillness. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_7139_generate_a_video_in_16_9",
+        "narrationSegment": "Eight convicted mutineers—rounded to nine in several secondary accounts—lost their lives that",
+        "imageReady": false,
+        "videoReady": false,
+        "reviewedForEditor": false,
+        "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY"
+      },
+      {
+        "id": "fondos13-7177",
+        "clipNumber": 7177,
+        "timeRange": "23:26 - 23:34",
+        "cameraSelection": "",
+        "visualExplanation": "",
+        "imagePrompt": "Image 7177: Create an image in 16-9 horizontal aspect ratio outside whitewashed colonial stone fort gates in September 1720 showing a wooden posting board holding a fresh crimson-sealed unlettered broadsheet as 2 weathered colonial sailors, seen from behind, pause reading it in midday sun, the man on the left in a short dark blue open wool sailor's jacket down to his hips, wide knee-length canvas breeches, grey wool stockings and low black leather shoes with metal buckles, a knitted brown wool cap on his head; the man on the right in a sleeveless linen waistcoat over a loose linen shirt, the same wide knee-length breeches, stockings and buckled shoes and a black felt cocked hat with its wide brim turned up on three sides, holding a plain wooden staff; the thick limestone wall, the heavy nailed wooden gate and a few palms behind them, 35mm lens, anonymous reenactment actors, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_7177_create_an_image_in_16_9",
+        "videoPrompt": "Clip 7177: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, eye-level, slow dolly-in toward a fresh crimson-sealed unlettered proclamation nailed flat to a timber board at its four corners, the sheet lying flat with the same shape and the same four nails from the first to the last instant, outside a whitewashed fort gate, with 2 weathered colonial sailors standing still in front of it, seen from behind, both men staying in the frame from the first to the last instant, the man on the left in a short dark blue open wool sailor's jacket down to his hips, wide knee-length canvas breeches, grey wool stockings and low black leather shoes with metal buckles, a knitted brown wool cap on his head; the man on the right in a sleeveless linen waistcoat over a loose linen shirt, the same wide knee-length breeches, stockings and buckled shoes and a black felt cocked hat with its wide brim turned up on three sides, holding a plain wooden staff. Rigid masonry framing, fixed count of 2 men, steady sunlight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of warm harbor breeze, distant palm leaves, quiet courtyard tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_7177_generate_a_video_in_16_9",
+        "narrationSegment": "identifying \"Ann Fulford alias Bonny, & Mary Read\"—\"Pirates and Enemies to the Crown of Great-Brittain\" who",
+        "imageReady": false,
+        "videoReady": false,
+        "reviewedForEditor": false,
+        "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY"
+      },
+      {
+        "id": "fondos13-7316",
+        "clipNumber": 7316,
+        "timeRange": "41:58 - 42:06",
+        "cameraSelection": "",
+        "visualExplanation": "",
+        "imagePrompt": "Image 7316: Create an image in 16-9 horizontal aspect ratio along a sunlit rough plank wharf in the Caribbean about 1720 showing 6 diverse sailors (3 Black, 3 white) hauling one heavy hemp rope together past oak casks, all six in coarse loose collarless linen shirts with rolled sleeves and old-fashioned wide canvas breeches with a buttoned front flap, gathered into a narrow band just below the knee, with bare calves and bare feet, all six barefoot, two with plain linen kerchiefs tied round their heads, two in knitted brown wool caps and two bareheaded; behind them one weathered dark wooden single-masted sloop, her tarred plank side clean and bare from rail to waterline, with hemp rigging, a furled canvas sail and spars of bare dark wood right to their tips, made fast alongside with thick hemp ropes looped round plain upright wooden posts, low storehouses of weathered planks with palm-thatched roofs among coconut palms, and open turquoise water up to a bare horizon, 35mm lens, anonymous reenactment actors, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_7316_create_an_image_in_16_9",
+        "videoPrompt": "Clip 7316: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, ground-level, very slow lateral tracking shot alongside 6 diverse sailors (3 Black, 3 white) hauling one heavy hemp rope together past oak casks, all six in coarse loose collarless linen shirts with rolled sleeves and old-fashioned wide canvas breeches with a buttoned front flap, gathered into a narrow band just below the knee, with bare calves and bare feet, all six barefoot, two with plain linen kerchiefs tied round their heads, two in knitted brown wool caps and two bareheaded, leaning back and pulling the rope hand over hand on weathered bare wharf planks, with one weathered dark wooden single-masted sloop, her tarred plank side clean and bare from rail to waterline, with hemp rigging, a furled canvas sail and spars of bare dark wood right to their tips, made fast alongside with thick hemp ropes looped round plain upright wooden posts, low storehouses of weathered planks with palm-thatched roofs among coconut palms, and open turquoise water up to a bare horizon. Rigid dock perspective, fixed count of 6 men, steady daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of heavy hemp drag, bare feet on planks, lapping water. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_7316_generate_a_video_in_16_9",
+        "narrationSegment": "and Peter Linebaugh treat piracy as bottom-up labor resistance whose disruption of commerce—especially",
+        "imageReady": true,
+        "videoReady": true,
+        "reviewedForEditor": false,
+        "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY",
+        "videoSavedFileName": "316_Clip_Flow_1080p_along_sunlit_rough_plank_4K.mp4",
+        "videoSavedAt": 1798210817284,
+        "videoDiscardOverriddenAt": 1798210817284,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       }
     ],
     "capcutRawSrt": "",
@@ -922,7 +984,7 @@
       }
     },
     "thumbnailPsychVariant": "F",
-    "rev": 1798168296031
+    "rev": 1798168296032
   },
   {
     "id": "doc-1797317860301-2lxy",
