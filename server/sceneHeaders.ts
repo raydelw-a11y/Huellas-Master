@@ -73,8 +73,8 @@ export function clipSceneLines(clip: any): string[] {
   return [image, text(clip.endImagePrompt), move].filter(Boolean);
 }
 
-/** What makes a scene special. `''` says it no longer has it, on purpose (src/utils/smartParsers.ts specialSceneFields). */
-const SPECIAL_CLIP_FIELDS = ['vfxEngine', 'portalType', 'motionEnergy', 'endImagePrompt', 'vfxNote'] as const;
+/** What makes a scene special, and the notes of its characters' sheets. `''` says it no longer has it, on purpose (src/utils/smartParsers.ts specialSceneFields). */
+const SPECIAL_CLIP_FIELDS = ['vfxEngine', 'portalType', 'motionEnergy', 'endImagePrompt', 'vfxNote', 'imageSheets', 'endImageSheets'] as const;
 
 /** Those fields for two copies of a clip, as the page's merge joins them: the ones of the copy whose prompts win and, where it says nothing, the other's. */
 export function mergeSpecialSceneFields(winner: any, other: any): Record<string, any> {

@@ -1996,6 +1996,9 @@ function mergeTwoDocumentaryObjects(
             // '' = the scene no longer has it (specialSceneFields): it wins too
             endImagePrompt: o.endImagePrompt ?? c.endImagePrompt,
             vfxNote: o.vfxNote ?? c.vfxNote,
+            // the characters' sheets go with the prompts they were noted from (characterSheets.ts)
+            imageSheets: o.imageSheets ?? c.imageSheets,
+            endImageSheets: o.endImageSheets ?? c.endImageSheets,
             flowClipEngine: enforcedWinnerClipEngine ?? oSafeHybridClipEngine(o),
             cameraSelection: useOtherPrompt ? o.cameraSelection || c.cameraSelection : c.cameraSelection,
             visualExplanation: useOtherPrompt
@@ -2020,6 +2023,8 @@ function mergeTwoDocumentaryObjects(
             motionEnergy: c.motionEnergy ?? o.motionEnergy,
             endImagePrompt: c.endImagePrompt ?? o.endImagePrompt,
             vfxNote: c.vfxNote ?? o.vfxNote,
+            imageSheets: c.imageSheets ?? o.imageSheets,
+            endImageSheets: c.endImageSheets ?? o.endImageSheets,
             flowClipEngine: enforcedWinnerClipEngine ?? wSafeHybridClipEngine(c),
           };
 
@@ -2312,6 +2317,8 @@ function mergeTwoDocumentaryObjects(
                     (nextIsBroll && mc.videoPrompt ? mc.videoPrompt : undefined),
                   isStaticBroll: nextIsBroll,
                   brollCameraMotion: pc.brollCameraMotion || mc.brollCameraMotion,
+                  imageSheets: pc.imageSheets || mc.imageSheets,
+                  endImageSheets: pc.endImageSheets || mc.endImageSheets,
                   ...special,
                   flowClipEngine:
                     enforcedWinnerClipEngine ?? (pc.flowClipEngine ?? wSafeHybridClipEngine(mc)),

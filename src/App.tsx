@@ -501,6 +501,8 @@ function hydrateClipsFromRawIfNeeded(
       visualExplanation: pc.visualExplanation || ec.visualExplanation,
       isStaticBroll: mergedIsBroll,
       brollCameraMotion: pc.brollCameraMotion || ec.brollCameraMotion,
+      imageSheets: pc.imageSheets || ec.imageSheets,
+      endImageSheets: pc.endImageSheets || ec.endImageSheets,
       ...special,
       flowClipEngine: pc.flowClipEngine || ec.flowClipEngine,
     };
@@ -6379,6 +6381,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             visualExplanation: nc.visualExplanation || prev.visualExplanation,
             isStaticBroll: nc.isStaticBroll ?? prev.isStaticBroll,
             brollCameraMotion: nc.brollCameraMotion || prev.brollCameraMotion,
+            imageSheets: nc.imageSheets || prev.imageSheets,
             flowClipEngine: nc.flowClipEngine || prev.flowClipEngine,
             ...(staleAudit ? { auditStatus: 'ok' as const, auditReason: '' } : {}),
           };

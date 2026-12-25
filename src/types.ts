@@ -285,6 +285,9 @@ export interface DocumentaryClip {
   endImagePrompt?: string;
   /** Dirección técnica de transición/cámara 3D física para Lab 2.0 + Blender Cycles Metal (M6). */
   vfxNote?: string;
+  /** The @sheets of the people Gemini named in each picture, tied to its text (src/utils/characterSheets.ts) */
+  imageSheets?: { tags: string[]; of: string };
+  endImageSheets?: { tags: string[]; of: string };
 }
 
 /** Datos de una imagen real de archivo y de su licencia (lo que hace falta para el crédito). */

@@ -272,6 +272,25 @@ test('12/24: a tab, or a Pages copy, from before the user picked how often porta
   assert.deepEqual(settings(live), ['12', 'MINIMO']);
 });
 
+test('12/24: a tab, or a Pages copy, from before the characters’ sheets cannot take their notes out of the clips', async () => {
+  const { f, live } = await booted({ docStore: 'on', staleEcho: 'enforce', staleEchoPages: 'enforce' });
+  const k = live.store!.getDoc('doc-a')!.rev;
+  const s0 = JSON.parse(JSON.stringify(live.store!.peek('doc-a')));
+  const imageSheets = { tags: ['@Colonial_Governor_1720'], of: '0123456789ab' };
+  agentWrite(f, live, (d) => Object.assign(d.clips[0], { imageSheets, endImageSheets: imageSheets }));
+  const notes = () => (({ imageSheets: a, endImageSheets: b }) => [a, b])((live.store!.peek('doc-a') as any).clips[0]);
+  // all the clips of the old tab, which edited another one and does not know the two fields
+  const body = JSON.parse(JSON.stringify(s0));
+  body.clips[1].videoPrompt = 'Clip 2: b, editado en la pestaña';
+  tabPut(f, live, body, k, ['clips']);
+  assert.equal((live.store!.peek('doc-a') as any).clips[1].videoPrompt, 'Clip 2: b, editado en la pestaña');
+  assert.deepEqual(notes(), [imageSheets, imageSheets]);
+  const remote = { ...JSON.parse(JSON.stringify(s0)), rev: k, title: 'Video A (Pages)', updatedAt: new Date(Date.now() + 60_000).toISOString() };
+  assert.ok(live.write([remote], { ctx: live.githubPullCtx('c-pages', [remote]) }));
+  assert.equal((live.store!.peek('doc-a') as any).title, 'Video A (Pages)');
+  assert.deepEqual(notes(), [imageSheets, imageSheets]);
+});
+
 test('enforce: the frozen-cache copy of 12/17 (rev-less GitHub copy with blanked fields) cannot blank the stored doc', async () => {
   const { f, live } = await booted({ docStore: 'on', staleEchoPages: 'enforce' });
   const s0 = JSON.parse(JSON.stringify(live.store!.peek('doc-a')));
