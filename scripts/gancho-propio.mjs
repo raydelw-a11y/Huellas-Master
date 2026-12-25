@@ -35,6 +35,9 @@ export function wavOf(pcm, rate = 24000) {
   return Buffer.concat([h, pcm]);
 }
 
+/** Un trozo de la toma (24 kHz, mono, 16 bits) entre dos segundos. */
+export const cutVoice = (take, from, to) => take.subarray(Math.round(from * 1000) * 48, Math.min(take.length - (take.length % 2), Math.round(to * 1000) * 48));
+
 /** Comprueba el pedido y dice qué gancho sale de él. `durSec` es lo que dura el video. */
 export function planOwnHook(order, durSec) {
   const bad = [];
@@ -99,7 +102,9 @@ async function main() {
   if (!seen?.ok) throw new Error(`El servidor no conoce ese documental: ${seen?.error || 'sin respuesta'}`);
 
   // La voz, en frases
-  const voice = plan.lines.map((l) => execFileSync(FFMPEG, ['-v', 'error', '-ss', l.from.toFixed(3), '-t', (l.to - l.from).toFixed(3), '-i', at(order.voz), '-ac', '1', '-ar', '24000', '-f', 's16le', '-'], { maxBuffer: 64 * 1024 * 1024 }));
+  // (la toma entera se convierte una sola vez y se corta en milisegundos justos: frases seguidas la rehacen sin costuras)
+  const take = execFileSync(FFMPEG, ['-v', 'error', '-i', at(order.voz), '-ac', '1', '-ar', '24000', '-f', 's16le', '-'], { maxBuffer: 64 * 1024 * 1024 });
+  const voice = plan.lines.map((l) => cutVoice(take, l.from, l.to));
   const keys = voice.map((pcm, i) => `propia_${String(i + 1).padStart(2, '0')}_${crypto.createHash('sha1').update(pcm).digest('hex').slice(0, 10)}`);
   const hook = plan.hook(keys);
   if (flag('--probar')) {

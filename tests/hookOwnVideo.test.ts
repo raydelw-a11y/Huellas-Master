@@ -10,7 +10,7 @@ import { hookCaptions, hookDurationSec, hookPieceMaxSec, isHookOwnClip, normaliz
 import { buildHookFfmpeg } from '../server/hookBlock';
 import { isHookOwnVideoFile, listHookOwnVideos } from '../server/hookOwnVideo';
 // @ts-ignore (a plain script)
-import { planOwnHook, wavOf } from '../scripts/gancho-propio.mjs';
+import { cutVoice, planOwnHook, wavOf } from '../scripts/gancho-propio.mjs';
 
 const USUAL = {
   updatedAt: 1,
@@ -85,6 +85,9 @@ test('the order of a gancho made outside: its lines, its checks and what the pag
   assert.match(planOwnHook({ ...order, frases: [{ desde: 48, hasta: 50, texto: 'x' }] }, 49.4).bad.join(), /acaba después del video/);
   assert.match(planOwnHook({ ...order, frases: [{ desde: 0, hasta: 3, texto: 'x' }, { desde: 2, hasta: 4, texto: 'y' }] }, 49.4).bad.join(), /se pisan/);
   assert.match(planOwnHook(order, 90).bad.join(), /no puede pasar de 75/);
+  // lines that follow each other put the take back together, sample by sample
+  const take = Buffer.from(Array.from({ length: 48 * 1000 }, (_, i) => (i * 7) % 251));
+  assert.deepEqual(Buffer.concat([cutVoice(take, 0, 0.333), cutVoice(take, 0.333, 0.7), cutVoice(take, 0.7, 5)]), take);
   const wav = wavOf(Buffer.alloc(480));
   assert.deepEqual([wav.length, wav.toString('ascii', 0, 4), wav.toString('ascii', 36, 40), wav.readUInt32LE(24)], [524, 'RIFF', 'data', 24000]);
 });
