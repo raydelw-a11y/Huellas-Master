@@ -441,7 +441,7 @@ export function clipReviewPrompt(o: { kind: CameraTurnKind | ''; video: string; 
     '2) Escribe una sola línea que empiece por «Objetos:» con el sujeto, lo que lleva puesto y lo que lleva en las manos, y si algo de eso aparece, desaparece, cambia de forma, se deforma o se duplica.',
     '3) Escribe una sola línea que empiece por «Personas:» con cuántas personas se ven al principio, en medio y al final, y cuántas ' + (o.kind ? 'hay en la imagen del primer fotograma y en la del último.' : 'pide el prompt.'),
     o.kind
-      ? '4) Es ❌ si el sujeto cambia de cara, edad, ropa o cuerpo; si gira sobre sí mismo en vez de girar la cámara; si el prompt pide una acción y la persona se queda quieta como una estatua o la deja a medias; si alguien o algo atraviesa un muro, un escalón o un objeto; si se deforma, se duplica o pierde lo que lleva; si aparece alguien junto al sujeto, o entre él y la cámara, que no está en la imagen del primer fotograma ni en la del último, o si alguien del fondo aparece o desaparece de golpe en medio del cuadro; si hay un corte, un salto o un parón; si una vista se funde con la otra (dos imágenes a la vez, una transparente) en vez de viajar la cámara entre las dos; o si la cámara vuelve atrás o casi no gira.'
+      ? '4) Es ❌ si el sujeto cambia de cara, edad, ropa o cuerpo; si gira sobre sí mismo en vez de girar la cámara; si su asiento, o lo que tiene debajo (un bote, un tronco, un banco), gira o se desliza sobre el suelo, por ejemplo al final, con el suelo de al lado ya quieto; si el prompt pide una acción y la persona se queda quieta como una estatua o la deja a medias; si alguien o algo atraviesa un muro, un escalón o un objeto; si se deforma, se duplica o pierde lo que lleva; si aparece alguien junto al sujeto, o entre él y la cámara, que no está en la imagen del primer fotograma ni en la del último, o si alguien del fondo aparece o desaparece de golpe en medio del cuadro; si hay un corte, un salto o un parón; si una vista se funde con la otra (dos imágenes a la vez, una transparente) en vez de viajar la cámara entre las dos; o si la cámara vuelve atrás o casi no gira.'
       : '4) Es ❌ si algo se deforma, aparece o desaparece sin motivo, hay un corte, o el video no llega a su último fotograma.',
     ...FINAL_LINES('CAUSA: imagen si el fallo ya está en las imágenes, video si aparece al animar, ninguna si no hay fallo.'),
   ].join('\n');
@@ -518,6 +518,14 @@ export const PERSON_LEADS: Record<90 | 180, number> = { 90: 50, 180: 70 };
  * who beat a drum, 0.86 (see busyOf in turnJoin.mjs).
  */
 export const LEAST_BUSY = 0.2;
+/**
+ * From these degrees on, what is under the person (a boat, a log, a bench) turns by itself: it goes on when the place and
+ * the ground beside it are about to stop, or sets off before them (see seatOf in turnJoin.mjs). Measured on 84 real takes
+ * (12/25/2026): a boat that the user saw turn almost at the end, and neither this Mac nor Gemini had, 27; the good ones of
+ * who sits or works in the same spot, 3 at most; of who walks (no seat: they are not looked at for this), 5; and the ones
+ * that are bad for something else, 9.
+ */
+export const SEAT_ALONE = 10;
 
 /** What this Mac measures in a video of a turn (see turnJoin.mjs). */
 export interface TurnMeasure {
@@ -538,6 +546,9 @@ export interface TurnMeasure {
   busy?: number;
   /** its feet are seen for long enough to tell whether it walks */
   feet?: boolean;
+  /** how many degrees its seat turns by itself: at the end, with the ground already still (+), or at the beginning (−), and its second */
+  seat?: number;
+  seatAt?: number;
 }
 /** The second at which two pictures are seen at once, or -1. */
 export const fadeSecond = (m: TurnMeasure) => (m.keeps <= FADE_KEEPS ? m.keepsAt : m.mixed >= FADE_MIXED ? m.mixedAt : -1);
@@ -1234,8 +1245,8 @@ async function makeVideos(x: PairRun, scenes: Scene[], has: Set<string>, redo: M
 const inSpanish = (n: number) => n.toFixed(2).replace('.', ',');
 
 /** What was wrong with a video of a turn, from the worst to the least bad: the camera did not move, the person turned round
- * by themselves, two pictures were seen at once, the person stood like a statue. */
-type TurnFault = 'still' | 'itself' | 'faded' | 'frozen';
+ * by themselves, two pictures were seen at once, the seat turned by itself, the person stood like a statue. */
+type TurnFault = 'still' | 'itself' | 'faded' | 'seat' | 'frozen';
 /** A turn that is right but for that is made again this many times at most. */
 const MAX_FROZEN_REMAKES = 2;
 
@@ -1254,6 +1265,8 @@ async function remakeTurn(x: PairRun, s: Scene, i: number, fault: TurnFault): Pr
           ? `In that version the first frame dissolved into the last one half way: two pictures were seen at once, one of them transparent, with two outlines of the subject. It must be ONE continuous move of the camera in which every instant is a single sharp picture: no dissolve, no cross-fade, no double exposure, no flash of light.${
               s.kind ? ' The subject must not turn, and the place behind it has to slide steadily during the whole clip.' : ''
             }`
+          : fault === 'seat'
+          ? 'In that version what is under the subject (its seat, the boat, the log, the bench) turned by itself over the ground at a moment when the ground beside it was still. It is fixed to the ground and never turns nor slides: it is seen from another side only because the camera travels, so the seat, the ground around it and the place behind turn together, at the same rate, and all of them come to rest at the same instant.'
           : fault === 'frozen'
           ? 'In that version the person stood almost still, like a statue. The camera went round well: keep that. But the action has to be SEEN from the first to the last instant: the whole gesture, with the arms and the body, from one end to the other and back, again and again, at least once every second (or step after step, for one who walks).'
           : 'In that version the camera did not travel around the subject: the place behind hardly moved or moved the wrong way, the subject turned round by itself, or one picture dissolved into the other. The subject must not turn, and the place behind it has to slide steadily ' + `from ${v.left ? 'right to left' : 'left to right'} during the whole clip.`,
@@ -1343,6 +1356,8 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
     // Whether somebody stands like a statue is measured in who walks. A work of the hands goes from side to side and hardly
     // up and down (a buccaneer who sharpened his knife: 0.06, 12/24/2026): there it is Gemini who says it.
     const walks = Boolean(s.kind) && goesAlong(s.videoPrompt) && m.feet !== false;
+    // (who walks has no seat: around their feet there is only the path)
+    const alone = s.kind && !goesAlong(s.videoPrompt) ? m.seat : undefined;
     // always said, with its numbers: the limits can be corrected if one day they turn a good one down
     x.say(
       `📐 Clip ${s.n}${half}: ${
@@ -1351,12 +1366,14 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
         !s.kind || m.lead === undefined ? '' : ` La persona se adelanta a la cámara ${Math.max(0, m.lead)}° como mucho (gira ella sola desde ${PERSON_LEADS[v.degrees]}°).`
       }${
         !s.kind || m.busy === undefined ? '' : ` Sus manos o sus pies suben y bajan ${inSpanish(m.busy)} troncos por segundo${walks ? ` (quien camina: ${inSpanish(LEAST_BUSY)} o más)` : ' (el trabajo de las manos lo juzga Gemini)'}.`
+      }${
+        alone === undefined ? '' : ` Lo que hay bajo la persona gira por su cuenta ${Math.abs(alone)}° como mucho (es un fallo desde ${SEAT_ALONE}°).`
       }${eitherWay && asAsked(m) <= -LEAST_SLIDE ? ' Gira hacia el otro lado, que en una media vuelta vale igual.' : ''}`
     );
     const blind = (m.blind || 0) > TOO_BLIND;
     const goesRound = !s.kind || blind || travelled(m) >= LEAST_SLIDE;
     const fade = fadeSecond(m);
-    const fault: TurnFault | '' = !goesRound ? 'still' : s.kind && personTurned(m, v.degrees) ? 'itself' : fade >= 0 ? 'faded' : walks && (m.busy ?? 1) < LEAST_BUSY ? 'frozen' : '';
+    const fault: TurnFault | '' = !goesRound ? 'still' : s.kind && personTurned(m, v.degrees) ? 'itself' : fade >= 0 ? 'faded' : Math.abs(alone || 0) >= SEAT_ALONE ? 'seat' : walks && (m.busy ?? 1) < LEAST_BUSY ? 'frozen' : '';
     if (!fault) {
       // (what is seen of it is not enough on its own: it goes round only if the rest goes on the same way)
       if (s.kind && (blind || Math.abs(m.widths) * (1 - (m.blind || 0)) < LEAST_SLIDE)) {
@@ -1369,16 +1386,18 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
       still: `la cámara no da la vuelta${which}: el fondo corre ${inSpanish(travelled(m))} veces el ancho de la imagen${travelled(m) < 0 ? ' (hacia el lado contrario)' : ''}, y en un giro de verdad cerca de 1`,
       itself: `hacia el segundo ${Math.round(m.leadAt || 0)}${which} es la persona quien se gira, y no la cámara: va ${m.lead}° por delante del fondo`,
       faded: `hacia el segundo ${Math.round(fade)}${which} se ven dos imágenes a la vez (un fundido) en vez de ${s.kind ? 'una cámara que sigue girando' : 'un solo movimiento de cámara'}`,
+      seat: `${(alone || 0) > 0 ? `hacia el final${half} el asiento, o lo que hay bajo la persona, sigue girando con el suelo ya quieto` : `al principio${half} el asiento, o lo que hay bajo la persona, ya gira con el suelo todavía quieto`} (${Math.abs(alone || 0)}° por su cuenta, hacia el segundo ${Math.round(m.seatAt || 0)})`,
       frozen: `la cámara gira bien, pero la persona está casi quieta${which}, como una estatua`,
     }[fault];
     // a turn with a cross-fade is still a turn, better than a person who turns round; of each kind, the least bad one
-    const score = fault === 'frozen' ? 2 + (m.busy || 0) : fault === 'faded' ? m.keeps - m.mixed : -(m.lead || 0);
+    const score = fault === 'frozen' ? 2 + (m.busy || 0) : fault === 'seat' ? 2 - Math.abs(alone || 0) / 180 : fault === 'faded' ? m.keeps - m.mixed : -(m.lead || 0);
     if (fault !== 'still' && (!best || score > best.score)) {
       drop(best?.file);
       const file = path.join(x.tempDir, `giro_${s.n}_${i + 1}_mejor.mp4`);
       drop(file);
       fs.renameSync(d.filePath, file);
-      best = { file, fault, score, why: what };
+      // (a seat that turns by itself is kept as a cross-fade is: with its note, and Gemini decides)
+      best = { file, fault: fault === 'seat' ? 'faded' : fault, score, why: what };
     } else if (fault !== 'still' || best) {
       drop(d.filePath);
     }

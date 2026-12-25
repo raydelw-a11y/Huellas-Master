@@ -4,7 +4,8 @@
 //   node server/turnJoin.mjs '{"ffmpeg":…,"measure":"clip.mp4"}'          did the camera really go round, and without two
 //                                                                       pictures at once? (writes nothing). With "body"
 //                                                                       (scripts/body-turn.swift, built) and "degrees":
-//                                                                       was it the camera or the person who turned?
+//                                                                       was it the camera or the person who turned? With
+//                                                                       "degrees": does the seat turn by itself?
 //   node server/turnJoin.mjs '{"ffmpeg":…,"pictures":["a.jpg","b.jpg"]}'  is the ground of both a copy? (idem). With
 //                                                                       "closer": is b a piece of a, seen from closer?
 //
@@ -524,6 +525,186 @@ export function busyOf(body, seconds) {
 export const feetSeen = (body) =>
   Array.isArray(body) && [0, 1].some((side) => body.filter((r) => Number.isFinite(r?.[4]?.[side])).length >= Math.max(8, body.length * 0.5));
 
+/** The spots of the lower part of the picture that are followed, and the row of the horizon (28 rows up or down, much the same comes out). */
+const SPOT_W = 16;
+const SPOT_H = 12;
+const HORIZON = 57;
+
+/**
+ * How many pixels a spot (its upper left corner is now at x, y) has sunk in the picture in the last `back` frames, to a part
+ * of a pixel: when the camera is about to stop, nothing moves a whole one. Null when it is plain, or when it is not found up
+ * to `reach` pixels to each side.
+ */
+function sunk(clip, i, back, x, y, reach) {
+  const all = clip.all;
+  const now = i * W * H + y * W + x;
+  const past = (i - back) * W * H + y * W + x;
+  const n = SPOT_W * SPOT_H;
+  let mean = 0;
+  let drawing = 0;
+  for (let v = 0; v < SPOT_H; v++) for (let u = 0; u < SPOT_W; u++) mean += all[now + v * W + u] / n;
+  for (let v = 0; v < SPOT_H; v++) for (let u = 0; u < SPOT_W; u++) drawing += Math.abs(all[now + v * W + u] - mean) / n;
+  if (drawing < 2.5) return null;
+  // where it was, in whole pixels: one of every four is enough to find it
+  let best = Infinity;
+  let atX = 0;
+  let atY = 0;
+  for (let dy = -8; dy <= 8; dy++) {
+    for (let dx = -reach; dx <= reach; dx++) {
+      if (y + dy + SPOT_H > H || x + dx < 0 || x + dx + SPOT_W > W) continue;
+      let sum = 0;
+      for (let v = 0; v < SPOT_H && sum < best; v += 2) {
+        for (let u = 0; u < SPOT_W; u += 2) {
+          const d = all[now + v * W + u] - all[past + (v + dy) * W + u + dx];
+          sum += d < 0 ? -d : d;
+        }
+      }
+      if (sum < best) {
+        best = sum;
+        atX = dx;
+        atY = dy;
+      }
+    }
+  }
+  if (best > (n / 4) * Math.max(8, 0.8 * drawing)) return null;
+  // the rest, from how steep the picture is there, without counting a change of the light on it
+  let fx = atX;
+  let fy = atY;
+  for (let k = 0; k < 4; k++) {
+    const x0 = Math.floor(fx);
+    const y0 = Math.floor(fy);
+    if (x + x0 < 1 || x + x0 + SPOT_W + 1 >= W || y + y0 + SPOT_H + 1 >= H) return null;
+    const ax = fx - x0;
+    const ay = fy - y0;
+    const seen = (p) => (1 - ay) * ((1 - ax) * all[p] + ax * all[p + 1]) + ay * ((1 - ax) * all[p + W] + ax * all[p + W + 1]);
+    let sx = 0;
+    let sy = 0;
+    let sd = 0;
+    let xx = 0;
+    let xy = 0;
+    let yy = 0;
+    let xd = 0;
+    let yd = 0;
+    for (let v = 0; v < SPOT_H; v++) {
+      for (let u = 0; u < SPOT_W; u++) {
+        const p = past + (y0 + v) * W + x0 + u;
+        const gx = (seen(p + 1) - seen(p - 1)) / 2;
+        const gy = (seen(p + W) - seen(p - W)) / 2;
+        const d = all[now + v * W + u] - seen(p);
+        sx += gx;
+        sy += gy;
+        sd += d;
+        xx += gx * gx;
+        xy += gx * gy;
+        yy += gy * gy;
+        xd += gx * d;
+        yd += gy * d;
+      }
+    }
+    xx -= (sx * sx) / n;
+    xy -= (sx * sy) / n;
+    yy -= (sy * sy) / n;
+    xd -= (sx * sd) / n;
+    yd -= (sy * sd) / n;
+    const whole = xx * yy - xy * xy;
+    fx += (xd * yy - yd * xy) / whole;
+    fy += (yd * xx - xd * xy) / whole;
+    if (!(Math.abs(fx - atX) <= 2 && Math.abs(fy - atY) <= 2)) return null;
+  }
+  return -fy;
+}
+
+/**
+ * The slope of the line that most of some points ([across, how much]) make, whatever the rest of them do: a hand at work, a
+ * wave, the grass in the wind. Null without enough of them at both sides.
+ */
+function slopeOf(points) {
+  const left = points.filter((p) => p[0] < 0);
+  const right = points.filter((p) => p[0] > 0);
+  if (Math.min(left.length, right.length) < 4) return null;
+  const [ax, ay, bx, by] = [left, right].flatMap((side) => [0, 1].map((k) => middle(side.map((p) => p[k]))));
+  let slope = (by - ay) / (bx - ax);
+  let base = ay - slope * ax;
+  for (let k = 0; k < 8; k++) {
+    const off = points.map((p) => Math.abs(p[1] - base - slope * p[0]));
+    const far = 4.5 * middle(off) + 1e-7;
+    let w = 0;
+    let x = 0;
+    let y = 0;
+    let xx = 0;
+    let xy = 0;
+    points.forEach((p, i) => {
+      const g = off[i] < far ? (1 - (off[i] / far) ** 2) ** 2 : 0;
+      w += g;
+      x += g * p[0];
+      y += g * p[1];
+      xx += g * p[0] * p[0];
+      xy += g * p[0] * p[1];
+    });
+    const spread = w * xx - x * x;
+    if (!(spread > 0)) break;
+    slope = (w * xy - x * y) / spread;
+    base = (y - slope * x) / w;
+  }
+  return slope;
+}
+
+/**
+ * How many degrees of its turn the seat (a boat, a log, a bench, whatever is around the person) makes by itself, with the
+ * place and the ground beside it already stopped, or not moving yet, and the second. The user saw it in a half turn round a
+ * sailor on an overturned boat (12/24/2026): almost at the end the boat went on turning over the sand.
+ *
+ * When the camera goes round, what is at one side of the person comes near and sinks in the picture, and what is at the
+ * other side goes away and rises: turn × how far to the side × how low, whether it is sand or boat, near or far. So what
+ * each spot sinks, for how low it is, makes a straight line from one side to the other, and its slope is the turn. It is
+ * read every eighth of a second around the person and in the ground at both sides, and each of them, like the place with
+ * what it slides, is told by the share of its own way that it has made: when nothing turns by itself, the three go together.
+ * (Two witnesses, because each has its bad days: a near wall makes the place slide unevenly, and the sea the ground.) Right to
+ * 4 degrees in nine of every ten of the 72 times that the seat of a real take was played at another pace. A seat that covers
+ * less than half of what is looked at around the person (a stool) is not seen.
+ */
+export function seatOf(clip, slide, fps, whole) {
+  const { dir } = wayOf(slide);
+  const back = Math.max(1, Math.round(fps / 8));
+  const made = [[0, 0, 0, 0]];
+  let steps = 0;
+  for (let i = back; i < clip.n; i += back) {
+    steps++;
+    let slid = 0;
+    for (let j = i - back + 1; j <= i; j++) slid += slide[j] * dir;
+    const around = [];
+    const beside = [];
+    for (let y = Math.round(H * 0.6); y + SPOT_H < H; y += SPOT_H) {
+      for (let x = 0; x < W; x += SPOT_W) {
+        const across = x + SPOT_W / 2 - W / 2;
+        const far = Math.abs(across) / W;
+        // (the middle is the person, and there everything rises and sinks too little)
+        if (far < 0.06 || (far > 0.25 && far < 0.35)) continue;
+        const down = sunk(clip, i, back, x, y, Math.min(26, Math.ceil(Math.abs(slid)) + 6));
+        if (down !== null) (far < 0.3 ? around : beside).push([across, down / (y + SPOT_H / 2 - HORIZON)]);
+      }
+    }
+    const turns = [slopeOf(beside), slopeOf(around)];
+    if (turns.includes(null)) continue;
+    const [, place, ground, seat] = made[made.length - 1];
+    made.push([i, place + slid, ground + turns[0] * dir, seat + turns[1] * dir]);
+  }
+  const [, place, ground, seat] = made[made.length - 1];
+  // too little seen, a camera that hardly moves, or a ground that does not turn as the place slides (four times less than
+  // usual): nothing to compare
+  if (made.length < steps * 0.75 || place < W / 4 || Math.min(ground, seat) < place * 3e-6) return null;
+  // how much more than the ground, and than the place, it turns from there to the end (+) or from the beginning to there (−)
+  const alone = made.map(([, p, g, s]) => {
+    if (Math.min(p / place, g / ground) >= 0.7) return Math.max(0, Math.min((seat - s - (ground - g)) / seat, p / place - s / seat));
+    if (Math.max(p / place, g / ground) <= 0.3) return -Math.max(0, Math.min((s - g) / seat, s / seat - p / place));
+    return 0;
+  });
+  const most = alone.reduce((m, v) => (Math.abs(v) > Math.abs(m) ? v : m), 0);
+  // the second in the middle of it, which is when it is seen
+  const at = alone.findIndex((v, k) => (most > 0 ? k > alone.indexOf(most) && v < most / 2 : v < most / 2));
+  return { seat: most * whole, seatAt: made[Math.max(0, at)][0] / fps };
+}
+
 /**
  * When each frame is shown. Every frame lasts what its own piece of the turn takes at one steady speed, within the two
  * limits above, with the soft start and stop; the speed is the one that makes the whole last `seconds`.
@@ -666,6 +847,7 @@ async function main() {
     // (half of the clip without anything seen moving, and nobody knows where the camera was at each moment)
     const busy = body ? busyOf(body, clip.n / fps) : null;
     const lead = body && blind < 0.5 ? leadOf(body, turnOf(slide, clip.n - 1, none), fps, job.degrees === 90 ? 90 : 180) : null;
+    const seat = job.degrees && blind < 0.5 ? seatOf(clip, slide, fps, job.degrees === 90 ? 90 : 180) : null;
     process.stdout.write(
       `${JSON.stringify({
         widths: Number(widths.toFixed(2)),
@@ -674,6 +856,7 @@ async function main() {
         ...Object.fromEntries(Object.entries(blend).map(([k, v]) => [k, Number(v.toFixed(2))])),
         ...(busy === null ? {} : { busy: Number(busy.toFixed(2)), feet: feetSeen(body) }),
         ...(lead ? { lead: Math.round(lead.lead), leadAt: Number(lead.leadAt.toFixed(2)), behind: Math.round(lead.behind) } : {}),
+        ...(seat ? { seat: Math.round(seat.seat), seatAt: Number(seat.seatAt.toFixed(2)) } : {}),
         tookMs: Date.now() - t0,
       })}\n`
     );

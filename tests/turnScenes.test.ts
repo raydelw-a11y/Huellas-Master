@@ -1005,6 +1005,45 @@ test('the camera goes round somebody who should walk and stands like a statue: m
   assert.ok(knife.log.some((l) => /el trabajo de las manos lo juzga Gemini/.test(l)));
 });
 
+test('the seat goes on turning with the ground already still: made again as with any other fault, and the steadiest one stays with its note', async () => {
+  const run = async (takes: Array<Partial<TurnMeasure>>, clip = clipOf(21, QUARTER)) => {
+    const p = paper([clip], { turned: () => takes.shift()! });
+    await runPairScenes(p.run);
+    return { ...p, again: p.orders.filter((o) => /REDO/.test(o)), st: p.states.get(clip.clipNumber)!, said: p.log.join('\n') };
+  };
+  const twice = await run([{ seat: 27, seatAt: 5.8 }, { seat: 2, seatAt: 5 }]);
+  assert.equal(twice.again.length, 1);
+  assert.match(twice.again[0], /turned by itself over the ground at a moment when the ground beside it was still[\s\S]*come to rest at the same instant/);
+  assert.match(twice.said, /📐 Clip 21: [^\n]* Lo que hay bajo la persona gira por su cuenta 27° como mucho \(es un fallo desde 10°\)\./);
+  assert.match(twice.said, /🔁 Clip 21[^\n]*: hacia el final el asiento, o lo que hay bajo la persona, sigue girando con el suelo ya quieto \(27° por su cuenta, hacia el segundo 6\)\. Flow hace otro/);
+  assert.deepEqual([twice.st.review.verdict, twice.st.note], ['ok', '']);
+  // it insists: four more, the least bad of the five stays, Gemini looks at it and the user is told
+  const always = await run([{ seat: -30, seatAt: 1 }, { seat: 14, seatAt: 6 }, { seat: 12, seatAt: 7 }, { seat: 20 }, { seat: 16 }]);
+  assert.equal(always.again.length, 4);
+  assert.match(always.said, /al principio el asiento, o lo que hay bajo la persona, ya gira con el suelo todavía quieto \(30° por su cuenta, hacia el segundo 1\)/);
+  assert.match(always.st.note!, /^Medido en la Mac: hacia el final el asiento[^.]*\(12° por su cuenta, hacia el segundo 7\)\. Mira el clip\.$/);
+  assert.deepEqual([always.st.video, always.st.review.verdict, always.asked.map((a) => a.what)], ['done', 'ok', ['pictures', 'clip']]);
+  // it is better than two pictures at once, and than a person who turns round
+  const worse = await run([{ seat: 40 }, { keeps: 0.5 }, { lead: 80 }, { mixed: 0.3 }, { lead: 90 }]);
+  assert.match(worse.st.note!, /el asiento[^.]*\(40° por su cuenta/);
+  // in a turn made of two halves, it is said in which one
+  const full = await run([{ widths: -1 }, { widths: -1, seat: 20, seatAt: 7 }, { widths: -1 }], clipOf(40, FULL));
+  assert.match(full.said, /hacia el final de la mitad 2 de 2 el asiento/);
+  assert.deepEqual([full.again.length, full.st.note], [1, '']);
+  // a little is not a fault, nor is it one when it could not be measured
+  for (const seat of [9, -9, undefined]) assert.equal((await run([{ seat }])).again.length, 0);
+  assert.doesNotMatch((await run([{}])).said, /por su cuenta/);
+  // who walks has no seat, and two pictures that are not a turn have nothing that should turn
+  for (const videoPrompt of [video(QUARTER, 'keeps walking straight on'), 'Clip 21: a door slowly opens']) {
+    const other = await run([{ seat: 40 }], clipOf(21, QUARTER, { videoPrompt }));
+    assert.deepEqual([other.again.length, /por su cuenta/.test(other.said)], [0, false]);
+  }
+  // Gemini is asked for it too
+  const asked = (kind: 'HALF' | '') => clipReviewPrompt({ kind, video: 'v', seconds: 8, frameTimes: [] });
+  assert.match(asked('HALF'), /si su asiento, o lo que tiene debajo[^;]*, gira o se desliza sobre el suelo[^;]*con el suelo de al lado ya quieto;/);
+  assert.doesNotMatch(asked(''), /asiento/);
+});
+
 test('two pictures without a turn: only a cross-fade is looked for, and made again twice at most', async () => {
   const door = (n: number) => ({ ...clipOf(n, QUARTER), videoPrompt: `Clip ${n}: the camera travels straight toward the iron bolt` });
   const asked: number[] = [];
