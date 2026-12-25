@@ -852,6 +852,10 @@ test('the extension knows a super close-up by its words or by its tag, and only 
   for (const text of [whole, untagged, ordinary(untagged), ordinary(whole), tagFirst]) {
     assert.equal(kinds(text, true).length === 1, isObjectCloseUp(clipsOf(text)[0]), text.slice(0, 400));
   }
+  // … with its ending picture written after the clip
+  const [image, ending, clip] = untagged.split('\n');
+  const endingLast = [image, clip, ending].join('\n');
+  assert.deepEqual([kinds(endingLast, true), isObjectCloseUp(clipsOf(endingLast)[0])], [['CLOSE_UP'], true]);
   // … also when the detail is round, which is not a turn
   for (const detail of ['the graduated arc of 90 degrees', 'the rotating dial of 360 degrees']) {
     const text = untagged.replaceAll('the rim', detail);

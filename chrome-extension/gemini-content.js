@@ -1767,8 +1767,11 @@
     const alone = new Set();
     const closer = new Set();
     const tags = new Map();
-    // (the page finds the ending picture of a turn after its Clip line too)
-    for (const m of String(text || '').matchAll(/^[#*\-\d.) \t]*(?:Image|Imagen) *\[?0*(\d+)\]?[-–—_ \\]+END\b\]?(?= *[:[(])/gim)) endings.add(parseInt(m[1], 10));
+    // (the page finds the ending picture of a turn, or of a super close-up, after its Clip line too)
+    for (const m of String(text || '').matchAll(/^[#*\-\d.) \t]*(?:Image|Imagen) *\[?0*(\d+)\]?[-–—_ \\]+END\b\]?(?= *[:[(])(.*)/gim)) {
+      endings.add(parseInt(m[1], 10));
+      if (/\bmagnified\b/i.test(m[2])) closer.add(parseInt(m[1], 10));
+    }
     for (const l of String(text || '').split('\n')) {
       // («Image 12-END», «Image 12 END»: the page reads them as the ending picture too)
       const m = l.match(/^[#*\-\d.)\s]*(Image|Imagen|Clip|VFX)\s*\[?0*(\d+)([AB](?!\w))?\]?([-–—_\s\\]+END\b\]?(?=\s*[:[(]))?/i);
