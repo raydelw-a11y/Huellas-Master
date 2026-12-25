@@ -277,8 +277,8 @@ export function ensureOperationalHeaderInRawClips(
   const trimmed = (rawText || '').trim();
   if (!trimmed) return header;
 
-  // Strip any leading operational/corrupted header(s) before the first Image N / Clip N block («Image 01A [Portal: …]:» too)
-  const firstPromptIdx = trimmed.search(/(?:^|\n)\s*(?:Image|Imagen|Clip)\s*\[?0*1(?:[AB]|_END)?\]?\s*[:(\[\-]/i);
+  // Strip any leading operational/corrupted header(s) before the first Image N / Clip N block («Image 01A [Portal: …]:» and «VFX 01 (…):» too)
+  const firstPromptIdx = trimmed.search(/(?:^|\n)\s*(?:Image|Imagen|Clip|VFX)\s*\[?0*1(?:[AB]|_END)?\]?\s*[:(\[\-]/i);
   if (firstPromptIdx >= 0) {
     const bodyOnly = trimmed.slice(firstPromptIdx).trim();
     return bodyOnly ? `${header}\n\n${bodyOnly}` : header;
@@ -2409,7 +2409,7 @@ function finalizeCleanFlowPromptParagraph(
   // its colon: the server writes "Image 101 [B-Roll: STATIC_ZOOM_IN]:" on a row that shows a real photo, and a header
   // left in the body ended up inside a second copy of the template (12/24/2026)
   let body = raw
-    .replace(/^(?:Image|Imagen|Clip|Final)\s*\[?0*\d+(?:[AB]|_END)?\]?(?:\s*(?:\([^)]*\)|\[[^\]]*\]))*\s*[:\-–]\s*/i, '')
+    .replace(/^(?:Image|Imagen|Clip|Final)\s*\[?0*\d+(?:[AB]|_END)?\]?(?:\s*(?:\([^)]*\)|\[(?:[^\[\]]|\[[^\]]*\])*\]))*\s*[:\-–]\s*/i, '')
     .trim();
 
   // Strip all brackets and trailing rename
@@ -2923,7 +2923,7 @@ export function stripOperationalHeaderOnly(raw?: string | null): string {
   const trimmed = String(raw || '').trim();
   if (!trimmed) return '';
   const firstPromptIdx = trimmed.search(
-    /(?:^|\n)\s*(?:[#*\-\d.)\s]*)(?:Image|Imagen|Clip)\s*\[?0*\d+(?:[AB]|_END)?\]?\s*(?:\([^)]*\))?(?:\s*\[[^\]\n]*\])*\s*[:(\-–]/i
+    /(?:^|\n)\s*(?:[#*\-\d.)\s]*)(?:Image|Imagen|Clip|VFX)\s*\[?0*\d+(?:[AB]|_END)?\]?\s*(?:\([^)]*\))?(?:\s*\[[^\]\n]*\])*\s*[:(\-–]/i
   );
   if (firstPromptIdx >= 0) {
     return trimmed.slice(firstPromptIdx).trim();
@@ -3299,7 +3299,7 @@ export function parseClipsFromRawText(
   // Normalize pipe-separated blocks if AI returned multiple prompts on a single line
   const normalizedText = rawText
     .replace(/\r\n/g, '\n')
-    .replace(/\s*\|\s*(?=(?:[#*\-\d.)\s]*)(?:Image|Imagen|Clip)\s*\[?\d+)/gi, '\n');
+    .replace(/\s*\|\s*(?=(?:[#*\-\d.)\s]*)(?:Image|Imagen|Clip|VFX)\s*\[?\d+)/gi, '\n');
   const lines = normalizedText.split('\n');
   const clipsMap = new Map<number, DocumentaryClip>();
   const existingByNum = new Map<number, DocumentaryClip>();
@@ -7444,8 +7444,8 @@ function stripFlowPromptBoilerplateForSubjectCheck(rawPrompt: string): string {
     .replace(/\bhistorian's\s+(?:[a-z]+\s+){0,2}(?:desk|table|study)\b/gi, 'wooden desk')
     // «merchant square-riggers» and a «passenger hold» are ships (Video 36, clip 207), and the buildings and goods of the
     // trade are not merchants either. Nouns only: «the merchant sails…» and «a merchant counting coins» are people
-    .replace(/\b(?:merchant|passenger)[-\s]+(?:(?:privateer|sailing|tall|[a-z]+-masted)\s+)?(?:sloops?|ships?|vessels?|fleets?|barks?|schooners?|brigs?|brigantines?|craft|square[-\s]riggers?|galleons?|carracks?|caravels?|galleys?|frigates?|clippers?|barques?|steamers?|steamships?|liners?|ferry|boats?|convoys?|flotillas?|hulls?|masts?|hold)\b|\bsquare[-\s]riggers?\b|\bm[ae]n-of-war\b/gi, 'wooden vessel')
-    .replace(/\bmerchant[-\s]+(?:desks?|tables?|ledgers?|warehouses?|harbors?|harbours?|ports?|docks?|wharfs?|wharves|cargo|houses?|buildings|storehouses?|counting[-\s]?(?:houses?|rooms?|desks?|tables?)|exchange\s+(?:buildings?|halls?|courtyards?)|counter|weights?|coffers?)\b/gi, 'wooden vessel')
+    .replace(/\b(?:merchant|passenger)[-\s]+(?:(?:privateer|sailing|tall|[a-z]+-(?:masted|rigged))\s+)?(?:sloops?|ships?|vessels?|fleets?|barks?|schooners?|brigs?|brigantines?|craft|square[-\s]riggers?|galleons?|carracks?|caravels?|galleys?|frigates?|clippers?|barques?|steamers?|steamships?|liners?|ferry|boats?|convoys?|flotillas?|hulls?|masts?|hold)\b|\bsquare[-\s]riggers?\b|\bm[ae]n-of-war\b/gi, 'wooden vessel')
+    .replace(/\bmerchant[-\s]+(?:desks?|tables?|ledgers?|warehouses?|harbors?|harbours?|ports?|docks?|wharfs?|wharves|cargo|houses?|buildings|storehouses?|counting[-\s]?(?:houses?|rooms?|desks?|tables?)|exchange\s+(?:buildings?|halls?|courtyards?)|counter(?![-\s]*sign)|weights?|coffers?)\b/gi, 'wooden vessel')
     .replace(/\b(?:clerk|magistrate|governor|captain|scholar|printer|notary|judge|admiral)(?:'s|’s)\s+(?:[a-z-]+\s+){0,2}(?:desk|table|surface|ledger|bench|quill|inkwell|room|office|mansion|house|palace|seal|proclamation|hall|study|cabin|log|journal|quarters|chair|press|workshop|court)\b/gi, 'wooden surface')
     .replace(/\b(?:king|queen)(?:'s|’s)\s+(?:house|wharf|road|bench|seal|court|pardon|proclamation)\b/gi, 'colonial building')
     .replace(/,\s*with\s+subtle\s+ambient\s+foley\s+of\s+[\s\S]*$/i, ' ')
@@ -7697,7 +7697,7 @@ export function applyStaticBrollMotionToClip(
       const cleanSubject = cleanedImgBase
         .replace(/^(?:Image|Imagen)\s*\[?0*\d+\]?(?:\s*\([^)]*\))?\s*:\s*/i, '')
         .replace(
-          /^Create\s+an\s+image(?:\s+in\s+(?:16:9\s+horizontal|9:16\s+vertical)\s+aspect\s+ratio)?\s+(?:of\s+|showing\s+|depicting\s+)?/i,
+          /^Create\s+an\s+image(?:\s+in\s+(?:16[:-]9\s+horizontal|9[:-]16\s+vertical)\s+aspect\s+ratio)?\s+(?:of\s+|showing\s+|depicting\s+)?/i,
           ''
         )
         .replace(/,?\s*8k\s+photorealistic[\s\S]*$/i, '')

@@ -338,7 +338,7 @@ import { writeForeignCopy } from './server/docStore/projection';
 import { registerDocRoutes } from './server/docRoutes';
 import type { ShadowComparer } from './server/docStore/shadow';
 import { setFsFaultInjector } from './server/docStore/fsx';
-import { authoredSceneNumbers, clipLineSceneNumber, clipSceneLines, imageLineSceneNumber, mergeSpecialSceneFields, specialSceneLine } from './server/sceneHeaders';
+import { authoredSceneNumbers, clipLineSceneNumber, clipSceneLines, imageLineSceneNumber, mergeSpecialSceneFields, sceneLine, specialSceneLine } from './server/sceneHeaders';
 import { clearVideoAudit, isNewVideoForClip } from './server/clipVideoAudit';
 import { guardForeignClips } from './server/foreignClipsGuard';
 import { isAutoNumberedImport } from './server/autoNumberedImport';
@@ -1201,8 +1201,8 @@ function ensureOperationalHeaderText(
   const trimmed = (rawText || '').trim();
   if (!trimmed) return '';
 
-  // «Image 01A [Portal: …]:» too: the first scene may be a portal, and its prompts went away with the old header
-  const firstPromptIdx = trimmed.search(/(?:^|\n)\s*(?:Image|Imagen|Clip)\s*\[?0*1(?:[AB]|_END)?\]?\s*[:(\[\-]/i);
+  // «Image 01A [Portal: …]:» and «VFX 01 (…):» too: the first scene may be a portal, and its prompts went away with the old header
+  const firstPromptIdx = trimmed.search(/(?:^|\n)\s*(?:Image|Imagen|Clip|VFX)\s*\[?0*1(?:[AB]|_END)?\]?\s*[:(\[\-]/i);
   if (firstPromptIdx >= 0) {
     const bodyOnly = trimmed.slice(firstPromptIdx).trim();
     return bodyOnly ? `${header}\n\n${bodyOnly}` : header;
@@ -2013,7 +2013,7 @@ function stripServerOperationalHeaderOnly(raw?: any): string {
   const trimmed = String(raw || '').trim();
   if (!trimmed) return '';
   const firstPromptIdx = trimmed.search(
-    /(?:^|\n)\s*(?:[#*\-\d.)\s]*)(?:Image|Imagen|Clip)\s*\[?0*\d+(?:[AB]|_END)?\]?\s*(?:\([^)]*\))?(?:\s*\[[^\]\n]*\])*\s*[:(\-–]/i
+    /(?:^|\n)\s*(?:[#*\-\d.)\s]*)(?:Image|Imagen|Clip|VFX)\s*\[?0*\d+(?:[AB]|_END)?\]?\s*(?:\([^)]*\))?(?:\s*\[[^\]\n]*\])*\s*[:(\-–]/i
   );
   if (firstPromptIdx >= 0) {
     return trimmed.slice(firstPromptIdx).trim();
@@ -2867,7 +2867,7 @@ function mergeServerDocObjects(winner: any, other: any) {
       if (rawTier === 2 && authoredCount < rawBlocks && mergedClips.length > 0) {
         const parsedByNum = new Map<number, { imagePrompt?: string; videoPrompt?: string; isStaticBroll?: boolean; brollCameraMotion?: string; [special: string]: any }>();
         for (const rawLine of String(baseWinner.rawClipsText || '').split(/\r?\n/)) {
-          const line = rawLine.trim();
+          const line = sceneLine(rawLine);
           const special = specialSceneLine(line);
           if (special) {
             parsedByNum.set(special.num, { ...(parsedByNum.get(special.num) || {}), ...special.fields });

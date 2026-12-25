@@ -16,8 +16,9 @@ import { planGroup } from '../../server/docStore/tx';
 import { LOCKED_CLIP_FROZEN_FIELDS } from '../../src/sync/core/validate';
 
 register('./assetStubHooks.mjs', import.meta.url);
-const { buildRawClipsTextWithHeader, countAuthoredBlocksInRawText, ensureOperationalHeaderInRawClips, parseClipsFromRawText, specialSceneFields } = await import('../../src/utils/smartParsers');
+const { buildRawClipsTextWithHeader, countAuthoredBlocksInRawText, ensureOperationalHeaderInRawClips, parseClipsFromRawText, specialSceneFields, stripOperationalHeaderOnly } = await import('../../src/utils/smartParsers');
 const { DEFAULT_OPERATIONAL_HEADER } = await import('../../src/types');
+const { mergeDocumentariesLists } = await import('../../src/utils/cloudSync');
 
 const root = path.resolve(process.cwd());
 const SERVER = fs.readFileSync(path.join(root, 'server.ts'), 'utf8');
@@ -36,7 +37,7 @@ function serverMerge() {
     cut('function normalizeServerBrollMotion(', 'function isTransientStagingEntry(');
   const deps: Record<string, any> = { ...sceneHeaders, mergeClipVideoReview, mergeClipFaces, mergeDocGraphicsAuto, mergeDocGraphicsLists, mergeDocGraphicsDesign, withNewerArchiveFields, specialSceneFields };
   const names = Object.keys(deps);
-  const { code } = transformSync(`(function (${names.join(', ')}) { ${block}\nreturn { mergeServerDocObjects, mergeServerClipsPreservingAuthored, countServerAuthoredBlocksInRawText, ensureOperationalHeaderText }; })`, { loader: 'ts' });
+  const { code } = transformSync(`(function (${names.join(', ')}) { ${block}\nreturn { mergeServerDocObjects, mergeServerClipsPreservingAuthored, countServerAuthoredBlocksInRawText, ensureOperationalHeaderText, stripServerOperationalHeaderOnly }; })`, { loader: 'ts' });
   return (0, eval)(code)(...names.map((n) => deps[n]));
 }
 const S = serverMerge();
@@ -78,6 +79,16 @@ test('clips that lost their prompts are filled again from the text, second pictu
   assert.equal(clipOf(m, 11).endImagePrompt, undefined);
 });
 
+test('a text kept as it was pasted: the server fills the ending picture from the same labels the page reads', () => {
+  const empty = CLIPS.map((c) => ({ id: c.id, clipNumber: c.clipNumber, timeRange: c.timeRange, imagePrompt: '', videoPrompt: '' }));
+  for (const label of ['Image 13_END [Frames: START_END] (01:36 - 01:44)', 'Image 13-END [Frames: START_END]', 'Image 13 END [Turn: HALF]', 'Image [13]_END', 'Final 13', '- Image 13_END', '**Image 13_END**']) {
+    const pasted = STAGE8.replace('Image 13_END [Frames: START_END]', label);
+    const m = S.mergeServerDocObjects(doc({ updatedAt: at(11), rawClipsText: pasted, clips: empty }), doc({ rawClipsText: pasted, clips: [] }));
+    for (const [who, c] of [['server', clipOf(m, 13)], ['page', parseClipsFromRawText(pasted, [], 6, 8, [])[2]]] as const)
+      assert.match(c.endImagePrompt || '', /^Image 13_END\b[^*]*: Create an image[^:]* the same keeper seen from behind/, `${who}: ${label}`);
+  }
+});
+
 test('a text rebuilt from the clips keeps the portal and the ending picture, and the page reads them back', () => {
   const m = S.mergeServerDocObjects(doc({ updatedAt: at(11), rawClipsText: '' }), doc({ rawClipsText: '' }));
   assert.deepEqual(labels(m.rawClipsText), LABELS);
@@ -105,6 +116,23 @@ test('the copy with the newer prompts brings its portal whole, and one that does
   for (const k of ['vfxEngine', 'portalType', 'motionEnergy', 'endImagePrompt', 'vfxNote']) assert.equal(k in plain, k in CLIPS[0], k);
 });
 
+test('«Añadir Clip» with the number of a deleted portal, or of a scene with an ending picture, stays a blank clip', () => {
+  const app = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
+  const from = app.indexOf('const newClip: DocumentaryClip = {');
+  assert.ok(from > 0);
+  const blank = (0, eval)(`(nextNum, rangeStr, newClipId) => (${app.slice(app.indexOf('{', from), app.indexOf('};', from) + 1)})`);
+  for (const deleted of [CLIPS[1], CLIPS[2]]) {
+    const added = blank(deleted.clipNumber, deleted.timeRange, () => 'clip-new');
+    // the deleted scene is still in the other copy when the new one arrives
+    const server = S.mergeServerClipsPreservingAuthored([added], [deleted])[0];
+    const [page]: any[] = mergeDocumentariesLists([doc({ updatedAt: at(11), rawClipsText: '', clips: [added] })], [doc({ rawClipsText: '', clips: [deleted] })]);
+    for (const c of [server, clipOf(page, deleted.clipNumber)]) {
+      assert.deepEqual(special(c), { imagePrompt: added.imagePrompt, endImagePrompt: '', vfxEngine: 'FLOW', portalType: '', motionEnergy: 'calm', vfxNote: '' });
+      assert.doesNotMatch(c.videoPrompt, /keeper/);
+    }
+  }
+});
+
 test('a documentary that opens with a portal keeps its prompts when the header is renewed', () => {
   const body = 'Image 01A [Engine: LAB2_VFX] [Portal: EYE_PORTAL]: a\n\nImage 01B: b\n\nVFX 01 (00:00 - 00:06) [Engine: LAB2_VFX]: c\n\nImage 02: d\n\nClip 02: e';
   for (const raw of [body, `Act as a historian, an old header.\n\n${body}`]) {
@@ -113,6 +141,17 @@ test('a documentary that opens with a portal keeps its prompts when the header i
     assert.equal(S.countServerAuthoredBlocksInRawText(raw), 2, 'server');
   }
   assert.equal(countAuthoredBlocksInRawText(body.replace(/ \[[^\]]*\]/g, '')), 2, 'page');
+  // all its prompts in one line, as Gemini gives them now and then: the move is not left inside the second picture
+  assert.deepEqual(parseClipsFromRawText(STAGE8.replace(/\n\n/g, ' | '), [], 6, 8, []).map(special), CLIPS.map(special));
+  // with its «VFX 01» line before its two pictures too
+  const [a, b, vfx, ...rest] = body.split('\n\n');
+  const vfxFirst = [vfx, a, b, ...rest].join('\n\n');
+  for (const raw of [vfxFirst, `${DEFAULT_OPERATIONAL_HEADER}\n\n${vfxFirst}`]) {
+    assert.ok(S.ensureOperationalHeaderText(raw, DEFAULT_OPERATIONAL_HEADER).endsWith(`\n\n${vfxFirst}`), 'server');
+    assert.ok(ensureOperationalHeaderInRawClips(raw, DEFAULT_OPERATIONAL_HEADER).endsWith(`\n\n${vfxFirst}`), 'page');
+    assert.equal(S.stripServerOperationalHeaderOnly(raw), vfxFirst, 'server');
+    assert.equal(stripOperationalHeaderOnly(raw), vfxFirst, 'page');
+  }
 });
 
 test('the document store: each line of a portal is a line of its own, and changing «Clip 11» does not take the portal away', () => {
