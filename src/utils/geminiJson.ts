@@ -4,6 +4,9 @@
 // numbered) and then the JSON itself, twice. A reader that cuts from the first brace to the last one takes the three pieces
 // together and can read nothing, although the answer is right.
 
+/** Letters read, in all, looking for the JSON: a text full of braces that never close is given up in a moment. */
+const MOST_STEPS = 8_000_000;
+
 /** A value at `from` that opens and closes ({…} or […]), or '' when it never closes. Braces inside a text do not count. */
 function balancedAt(text: string, from: number): string {
   let depth = 0;
@@ -49,10 +52,14 @@ export function jsonInAnswer(answer: string, wanted: (value: any) => boolean): a
     const whole = a >= 0 && b > a ? read(text.slice(a, b + 1)) : null;
     if (whole) return whole;
   }
+  let steps = MOST_STEPS;
   // (what follows the brace tells the JSON from the tree, where no key has quotes and the items go as «0: {»)
   for (const m of text.matchAll(/\{(?=\s*["}])|\[(?=\s*["{[\]\d-])(?!\s*\d+\s*:)/g)) {
-    const value = read(balancedAt(text, m.index ?? 0));
+    const piece = balancedAt(text, m.index ?? 0);
+    const value = read(piece);
     if (value) return value;
+    steps -= piece ? piece.length : text.length - (m.index ?? 0);
+    if (steps < 0) break;
   }
   return null;
 }

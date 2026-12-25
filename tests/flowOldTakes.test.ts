@@ -448,6 +448,9 @@ test('the camera stays still without a tripod in the order; the tripod of the sc
     ['standing beside a vintage brass surveyor tripod on a tilted avenue', 'standing beside a vintage brass surveyor tripod on a tilted avenue'],
     ['Solid, non-deforming vintage tripod and stone facades', 'Solid, non-deforming vintage tripod and stone facades'],
     ['@Brass_Tripod_1925 beside @Tripod_shot', '@Brass_Tripod_1925 beside @Tripod_shot'],
+    ['a surveyor with a fixed tripod beside him', 'a surveyor with a fixed tripod beside him'],
+    ['an ancient Greek bronze tripod shot from below', 'an ancient Greek bronze tripod shot from below'],
+    ['@Tripod shot of the hall', '@Tripod shot of the hall'],
   ]) assert.equal(flow.flowSafeWords(from), to);
 });
 

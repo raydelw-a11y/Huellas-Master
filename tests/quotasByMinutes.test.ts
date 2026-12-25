@@ -61,7 +61,8 @@ const turnWords = (source: string) => {
   assert.ok(from > 0 && to > from);
   return source.slice(from, to);
 };
-const oldCatalogue = before('src/utils/shotCatalogue.ts');
+// (the word that drew a tripod of today in the scene left the recipe afterwards: the old one is given without it)
+const oldCatalogue = before('src/utils/shotCatalogue.ts').replaceAll('locked-off tripod shot', 'locked-off shot');
 fs.writeFileSync(path.join(tmp, 'package.json'), '{"type":"module"}');
 fs.writeFileSync(path.join(tmp, 'cameraTurns.ts'), before('src/utils/cameraTurns.ts'));
 fs.writeFileSync(path.join(tmp, 'shotCatalogue.ts'), oldCatalogue.replace(turnWords(oldCatalogue), () => turnWords(read('src/utils/shotCatalogue.ts'))));

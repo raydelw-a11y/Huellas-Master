@@ -696,8 +696,8 @@ export function cameraWithoutTripod(text: string): string {
   const still = '(?:static|locked[- ]off|fixed|steady|stationary|still)';
   return String(text || '')
     .replace(new RegExp(`\\b(${still}[,\\s]+)tripod[-\\s]+(?=(?:shot|camera|view|framing|frame|take|angle)s?\\b)`, 'gi'), '$1')
-    .replace(new RegExp(`\\b(with (?:a|the) (?:(?:completely|perfectly) )?${still}(?:[,\\s]+${still})*[,\\s]+)tripod\\b`, 'gi'), '$1camera')
-    .replace(/\b(?<![-\w])tripod[-\s]+shot(s?)\b/gi, 'locked-off shot$1');
+    .replace(new RegExp(`\\b((?:shot|video|take|view) with (?:a|the) (?:(?:completely|perfectly) )?${still}(?:[,\\s]+${still})*[,\\s]+)tripod\\b`, 'gi'), '$1camera')
+    .replace(/(^|[,.:;(]\s*|\b(?:an?|the|one|single|wide|medium|long|close-up|eye-level|low-angle|high-angle)\s+)tripod[-\s]+shot(s?)\b/gi, '$1locked-off shot$2');
 }
 
 /**

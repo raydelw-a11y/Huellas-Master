@@ -2327,7 +2327,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     try {
       const raw = String(text || '');
       const parsed =
-        jsonInAnswer(raw, (v) => Array.isArray(v.clips) && v.clips.every((c: any) => c && typeof c === 'object')) ||
+        jsonInAnswer(raw, (v) => Array.isArray(v.clips) && v.clips.some((c: any) => c && typeof c === 'object')) ||
         jsonInAnswer(raw, (v) => [v.style, v.graphicsText].some((x) => x && typeof x === 'object'));
       parsedList = Array.isArray(parsed?.clips) ? parsed.clips : [];
       parsedGraphicsText = parsed?.graphicsText && typeof parsed.graphicsText === 'object' ? parsed.graphicsText : null;

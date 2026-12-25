@@ -532,7 +532,7 @@ export function imageReviewPrompt(o: {
 }): string {
   const plain = (x: string) => cleanFlowPrompt(x).replace(TAG_RE, (_m, name) => humanName(`@${name}`));
   const imagePrompt = plain(o.imagePrompt);
-  const videoPrompt = plain(o.videoPrompt);
+  const videoPrompt = cameraWithoutTripod(plain(o.videoPrompt));
   const negatives = negativePhrases(imagePrompt, videoPrompt);
   const checks = [
     'Todo lo de «Debe verse» está en la imagen, con el número exacto de personas que el prompt de imagen pide para este primer fotograma.',
@@ -3919,7 +3919,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         frameTimes.length ? ` y ${frameTimes.length} fotogramas sacados del video en los segundos ${frameTimes.map((t) => t.toFixed(1)).join(', ')}` : ''
       }.`,
       'Comprueba, toma por toma: 1) que se ve como si fueran los ojos de la persona (sus manos, brazos o cuerpo desde su mirada; nunca su cara, ni espejos); 2) que las manos y las mangas son las de la referencia (misma piel, misma ropa) y tienen cinco dedos, sin deformarse ni duplicarse; 3) que ningún objeto aparece, desaparece, cambia de forma o se duplica; 4) que nadie habla con palabras claras; 5) que la acción, el lugar y la época coinciden con el prompt; 6) que la mirada va hacia donde ocurre la acción (al frente, arriba, a un lado o a lo que hacen las manos), a la altura de los ojos de alguien de pie, y que NO se ven su regazo, sus piernas ni sus pies, salvo que el prompt diga que está tumbado, sentado o que mira hacia abajo (si se ven sin que el prompt lo diga, es ❌ con causa imagen); 7) que ninguna persona aparece de la nada ni desaparece: alguien que entra en cuadro tiene que llegar caminando desde un borde o desde detrás de algo que se ve; si una persona (o un objeto) aparece o desaparece de golpe en mitad de la toma, aunque sea al fondo, el veredicto es ❌ con causa video, nunca ⚠️; 8) que ninguna persona, tampoco las del fondo, se deforma: mira su cara, cuerpo, brazos y piernas en cada fotograma; si alguien se estira, se funde con otra cosa, pierde o gana miembros o cambia de cara, es ❌, nunca ⚠️ (causa imagen si ya está deformada en la imagen inicial, causa video si se deforma al moverse); 9) catástrofe con balance: una toma que muestra un desastre con fuerza (olas rompiendo, barcos partiéndose, mástiles cayendo, fuego, humo, gente huyendo o luchando contra el agua de lejos, de espaldas o en silueta) NO se rechaza por eso; sí es ❌ si se ve sangre, heridas, cuerpos heridos o sin vida, personas ardiendo, mutilación, niños sufriendo o alguien herido en primer plano (causa imagen si ya está en la imagen inicial, causa video si aparece al moverse).',
-      `Prompt del video: «${cleanFlowPrompt(shot.videoPrompt)}»`,
+      `Prompt del video: «${cameraWithoutTripod(cleanFlowPrompt(shot.videoPrompt))}»`,
       'Escribe una línea que empiece por «Objetos:» con cada objeto importante y las manos, y si en algún momento cambian.',
       'Escribe una línea que empiece por «Personas:» con quién aparece aparte de la persona que mira y si alguien aparece, desaparece o cambia.',
       'Termina con estas tres líneas exactas, en este orden y al final de todo:',

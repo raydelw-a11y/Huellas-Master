@@ -71,6 +71,9 @@ test('a cut answer is not taken for a whole one, and one without JSON gives noth
   assert.equal(parseHookConceptAnswer('No puedo ayudarte con eso.'), null);
   assert.equal(jsonInAnswer('', () => true), null);
   assert.equal(readCommentReplies('Lo siento, [no] {puedo}.'), null);
+  // cut, with a «[]» somebody wrote in a comment: it is not «no comments»
+  assert.equal(readCommentReplies('{"replies":[{"commentText":"¿y esto []?","replyConcise":"Sí'), null);
+  assert.deepEqual(readCommentReplies('{"replies": []}'), []);
 });
 
 test('straight quotes only when the answer cannot be read as it came', () => {
@@ -83,4 +86,8 @@ test('a long list in the viewer is read at once', () => {
   const t0 = Date.now();
   assert.equal(jsonInAnswer(viewer(many), (v) => Array.isArray(v.clips)).clips.length, 60);
   assert.ok(Date.now() - t0 < 2000, `${Date.now() - t0} ms`);
+  // … and braces that never close are given up
+  const t1 = Date.now();
+  assert.equal(jsonInAnswer('[1 '.repeat(130_000), () => true), null);
+  assert.ok(Date.now() - t1 < 10_000, `${Date.now() - t1} ms`);
 });

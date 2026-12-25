@@ -98,7 +98,8 @@ export function readCommentReplies(answer: string): CommentReply[] | null {
       .filter((r) => r.replyConcise || r.replyAlternative);
     return replies.length || !list.length ? replies : null;
   };
-  const said = jsonInAnswer(answer, (v) => repliesOf(v) !== null);
+  // (an empty list on its own may be a «[]» somebody wrote: nothing to answer is told as {"replies": []})
+  const said = jsonInAnswer(answer, (v) => repliesOf(v) !== null && !(Array.isArray(v) && !v.length));
   return said ? repliesOf(said) : null;
 }
 

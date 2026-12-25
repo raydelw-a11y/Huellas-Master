@@ -48,7 +48,8 @@ const turnWords = (source: string) => {
   assert.ok(from > 0 && to > from);
   return source.slice(from, to);
 };
-const catalogueBefore = fs.readFileSync(path.join(tmp, CATALOGUE), 'utf8');
+// (and so has the word that drew a tripod of today in the scene)
+const catalogueBefore = fs.readFileSync(path.join(tmp, CATALOGUE), 'utf8').replaceAll('locked-off tripod shot', 'locked-off shot');
 fs.writeFileSync(path.join(tmp, CATALOGUE), catalogueBefore.replace(turnWords(catalogueBefore), () => turnWords(fs.readFileSync(path.join(process.cwd(), CATALOGUE), 'utf8'))));
 // So has where each stretch of the plan ends (12/25/2026: a minute before the next one starts, tested in
 // quotasByMinutes.test.ts): the old page and the old extension are given today's way of spreading the scenes
