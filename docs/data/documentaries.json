@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:13:55.303Z",
+    "updatedAt": "2026-12-25T23:14:57.921Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -16512,9 +16512,65 @@
         "h": 720,
         "boxes": [],
         "at": 1798240435214
+      },
+      "73_Clip_Flow_1080p_ferocious_July_1715_hurricane_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240448132
+      },
+      "74_Clip_Flow_1080p_sunlit_Florida_sandy_beach_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240457650
+      },
+      "75_Clip_Flow_1080p_December_1715_sandy_coastal_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240466649
+      },
+      "76_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240474691
+      },
+      "77_Clip_Flow_1080p_40_year_old_British_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            33,
+            8.6,
+            52.8,
+            41.6
+          ]
+        ],
+        "at": 1798240481573
+      },
+      "78_Clip_Flow_1080p_unlettered_cream_vellum_royal_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240489205
+      },
+      "79_Clip_Flow_1080p_43_year_old_colonial_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            43.3,
+            8.8,
+            62.7,
+            38.6
+          ]
+        ],
+        "at": 1798240497830
       }
     },
-    "rev": 1798239417172
+    "rev": 1798239417174
   },
   {
     "id": "doc-1795222673241-r5vg",
