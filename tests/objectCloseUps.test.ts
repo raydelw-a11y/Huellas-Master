@@ -213,6 +213,16 @@ test('from Gemini’s answer to the clip: the words stay, the ones about motion 
   const [tagged] = clipsOf(closeUp(12, THINGS[12]).replaceAll('old brass marine sextant', '@Prop_Old_Brass_Sextant'));
   assert.deepEqual([isObjectCloseUp(tagged), resolveClipFlowVideoEngine(tagged)], [true, 'VEO_3_1_LITE_LOWER_PRIORITY']);
   assert.equal(detectPromptSceneHasHumanSubjects(`${tagged.imagePrompt} ${tagged.videoPrompt}`), false);
+  // with every sentence of the general format copied by habit (actors, walls, lamps that sway), the same words are left
+  const general = (re: RegExp) => (WHOLE_ORDER.match(re) || [''])[0];
+  const [ofPictures, ofClips] = [general(/, clean uncluttered composition [^\n]*/), general(/Coherent 3D spatial perspective (?!\.)[\s\S]*?(?= Ambient Foley:)/)];
+  assert.ok(/reenactment actors/.test(ofPictures) && /theatre actors/.test(ofClips) && /hanging lamps/.test(ofClips));
+  const [copied] = clipsOf(closeUp(12, THINGS[12], undefined, ofClips).replaceAll(', cinematic documentary realism, no text.', ofPictures));
+  assert.deepEqual([copied.videoPrompt, isObjectCloseUp(copied)], [clips[0].videoPrompt, true]);
+  for (const [text, words] of [[copied.imagePrompt, wholeOf(THINGS[12])], [copied.endImagePrompt, endingOf(THINGS[12])]] as const) {
+    assert.ok(flat(text).includes(flat(words)), text);
+    assert.doesNotMatch(text || '', /actors|architectural|period props|anatomical/);
+  }
 });
 
 test('from the clip to what Flow gets: one video with its own words, and the server still knows what it is', () => {
