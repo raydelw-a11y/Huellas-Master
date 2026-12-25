@@ -626,7 +626,7 @@ test('the camera goes round to the side that its words say, and to its left when
 
 test('the sheets of the characters go in every picture where their face is seen, also when it is made again, and never in a video', async () => {
   const bad: PairLook = { verdict: 'bad', summary: 'es otro hombre', cause: 'primera' };
-  const p = paper([walking(50), clipOf(21, QUARTER), clipOf(40, FULL)], { turned: () => 0.9, looks: [bad] });
+  const p = paper([walking(50), clipOf(21, QUARTER), clipOf(40, FULL)], { looks: [bad] });
   const asked: string[] = [];
   p.run.sheetsOf = (c, side) => (asked.push(`${c.clipNumber} ${side}`), KEEPER);
   await runPairScenes(p.run);
@@ -679,7 +679,7 @@ test('a picture that Flow does not make with its sheets is asked for once more w
 test('Gemini compares the pictures of a scene with the sheets of whoever is seen in them', async () => {
   const PILOT = [{ tag: '@Harbour_Pilot_1880', who: 'the 35-year-old pilot' }];
   const door = { clipNumber: 5, imagePrompt: IMG, endImagePrompt: 'Image 05_END: the pilot at the open door', videoPrompt: 'Clip 05: a door slowly opens' };
-  const p = paper([walking(50), clipOf(21, QUARTER), clipOf(40, FULL), door], { turned: () => 0.9 });
+  const p = paper([walking(50), clipOf(21, QUARTER), clipOf(40, FULL), door]);
   p.run.sheetsOf = (c, side) => (c.clipNumber === 5 && side === 'end' ? PILOT : KEEPER);
   p.run.sheetFiles = async (list) =>
     list.map(({ tag, who }) => {
