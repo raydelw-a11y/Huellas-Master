@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:53:05.084Z",
+    "updatedAt": "2026-12-25T23:54:13.354Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -18552,9 +18552,71 @@
         "h": 720,
         "boxes": [],
         "at": 1798242785006
+      },
+      "319_Clip_Flow_1080p_behind_wrought_iron_gateposts_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242793979
+      },
+      "320_Clip_Flow_1080p_heavy_rusted_iron_padlock_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242802116
+      },
+      "321_Clip_Flow_1080p_foggy_morning_brick_Thames_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242810895
+      },
+      "323_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            40.7,
+            33.3,
+            50.2,
+            55.4
+          ],
+          [
+            57.5,
+            36.2,
+            65.9,
+            55.1
+          ]
+        ],
+        "at": 1798242819335
+      },
+      "324_Portal_Local_quiet_historian_s_study_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242830804
+      },
+      "325_Clip_Flow_1080p_inside_1721_colonial_printing_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            27,
+            11.6,
+            43.4,
+            42.6
+          ]
+        ],
+        "at": 1798242841817
+      },
+      "326_Clip_Flow_1080p_oak_drying_rack_inside_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242853071
       }
     },
-    "rev": 1798239417238
+    "rev": 1798239417240
   },
   {
     "id": "doc-1795222673241-r5vg",
