@@ -607,6 +607,17 @@ test('a half turn around somebody who walks goes through a third picture, in pro
   assert.equal(pairVideosOf(50, 'HALF', 'a smith keeps hammering', '16:9').length, 1);
 });
 
+test('a half turn of somebody who walks, saved when it had only two pictures: looked at with what there is, and made again whole', async () => {
+  const [first, last, clip] = ['Inicial_50_create_an_image_in_16_9', 'Final_50_create_an_image_in_16_9', 'Clip_50_generate_a_video_in_16_9'];
+  const st = { video: 'done', videoAttempts: 1, videoFile: '50_ya.mp4', image: 'done', imageCheck: { verdict: 'ok', file: `${first} + ${last}` } };
+  const p = paper([walking(50)], { inFlow: [first, last, clip], onDisk: [50], states: { 50: st }, looks: [{ verdict: 'bad', summary: 'el fondo no cuadra', cause: 'video' }], turned: () => 0.9 });
+  await runPairScenes(p.run);
+  assert.deepEqual([p.asked[0].what, p.asked[0].files.length], ['clip', 3]);
+  // the picture of half way was never made: no video is asked for with it before it exists
+  assert.ok(p.orders.findIndex((o) => /Perfil_50_\S+\]: /.test(o)) < p.orders.findIndex((o) => /First Frame: @Inicial_50_\S+\] \[Last Frame: @Perfil_50_/.test(o)));
+  assert.deepEqual([p.states.get(50)!.video, p.states.get(50)!.review.verdict], ['done', 'ok']);
+});
+
 test('the camera goes round to the side that its words say, and to its left when nothing is said', async () => {
   const said = (videoPrompt: string, endImagePrompt = '') => cameraGoesLeft({ videoPrompt, endImagePrompt });
   assert.equal(said("the camera orbits half a circle around the friar to the camera's left, while he walks"), true);

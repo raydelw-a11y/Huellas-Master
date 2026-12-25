@@ -1372,11 +1372,13 @@ async function finishScene(x: PairRun, s: Scene): Promise<'stop' | void> {
     }
     if (!saved || !x.reviews) return;
     if (s.files.length <= s.ends.length) await picturesToFiles(x, s, 'v');
+    // (a half turn of somebody who walks saved before 12/24/2026 at night has no picture of half way)
+    const lacking = s.files.length <= s.ends.length;
     const frames = await x.frames(saved, s.n);
     x.working('review', s.n);
     x.say(`🔍 Clip ${s.n} (${nameOf(s)}): Gemini revisa el video segundo a segundo…`);
     const seconds = s.videos.length > 1 ? x.secondsOf(s.clip) : PAIR_VIDEO_SECONDS;
-    const seen = await x.look('clip', s.n, clipReviewPrompt({ kind: s.kind, video: s.videoPrompt, seconds, frameTimes: frames.map((f) => f.t), middle: s.ends.length > 1 }), [saved, ...s.files, ...frames.map((f) => f.file)]);
+    const seen = await x.look('clip', s.n, clipReviewPrompt({ kind: s.kind, video: s.videoPrompt, seconds, frameTimes: frames.map((f) => f.t), middle: s.ends.length > 1 && !lacking }), [saved, ...s.files, ...frames.map((f) => f.file)]);
     if (seen === 'stop') return 'stop';
     if (!seen) {
       s.st.note = s.st.note || NO_ANSWER;
@@ -1398,7 +1400,8 @@ async function finishScene(x: PairRun, s: Scene): Promise<'stop' | void> {
     x.reject(s.clip, saved);
     s.st.video = 'pending';
     x.save();
-    if (seen.cause === 'imagen' && !s.picturesRedone) {
+    // (with a picture that is not in Flow its videos cannot be asked for either)
+    if ((seen.cause === 'imagen' || lacking) && !s.picturesRedone) {
       s.picturesRedone = true;
       // what was measured and looked at were the earlier ones
       s.st.imageCheck = undefined;
