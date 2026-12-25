@@ -1,8 +1,8 @@
 import type { ChildProcess } from 'node:child_process';
 
 /**
- * Asks a program we launched to finish, and ends it if it has not a few seconds later (one that is paused, or that is
- * waiting for a file of iCloud, does not hear the first signal).
+ * Asks a program we launched to finish, and ends it if it has not a few seconds later (a busy ffmpeg, or one that is
+ * waiting for a file of iCloud, may not answer the first signal).
  */
 export function stopChild(proc: ChildProcess, graceMs = 5000): void {
   if (proc.exitCode !== null || proc.signalCode !== null) return;

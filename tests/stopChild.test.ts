@@ -1,4 +1,4 @@
-// «Parar» of a trailer's montage: the program that is exporting ends, also when it is paused.
+// «Parar» of a trailer's montage: the program that is exporting ends, also when it does not answer.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -15,14 +15,14 @@ test('a program that is working ends at once', async () => {
   stopChild(p); // (already gone: nothing happens)
 });
 
-test('one that is paused is ended a moment later', async () => {
-  const p = spawn('sleep', ['30']);
+test('one that does not answer is ended a moment later', async () => {
+  const p = spawn('/bin/sh', ['-c', 'trap "" TERM; echo ready; while :; do sleep 0.2; done']);
   const end = closed(p);
-  p.kill('SIGSTOP');
+  await new Promise((r) => p.stdout.once('data', r));
   const t0 = Date.now();
-  stopChild(p, 300);
+  stopChild(p, 400);
   assert.equal(await end, 'SIGKILL');
-  assert.ok(Date.now() - t0 >= 250);
+  assert.ok(Date.now() - t0 >= 350);
 });
 
 test('the montage of a trailer hands its export to «Parar», and leaves no half-made file', () => {
