@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:27:50.381Z",
+    "updatedAt": "2026-12-25T23:29:03.234Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -17336,9 +17336,71 @@
         "h": 720,
         "boxes": [],
         "at": 1798241270286
+      },
+      "167_Clip_Flow_1080p_modest_1720_12_ton_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241281709
+      },
+      "168_Clip_Flow_1080p_along_sunlit_open_oak_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241289065
+      },
+      "169_Clip_Flow_1080p_looking_straight_down_through_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241296847
+      },
+      "170_Clip_Flow_1080p_cramped_sunlit_deck_modest_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            69.3,
+            18.1,
+            79.5,
+            36.2
+          ]
+        ],
+        "at": 1798241303741
+      },
+      "171_Clip_Flow_1080p_sunlit_low_Bahamian_limestone_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241314048
+      },
+      "173_Clip_Flow_1080p_looking_through_multipaneled_sash_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241322575
+      },
+      "174_Clip_Flow_1080p_one_anonymous_man_30_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            46.8,
+            13.9,
+            62.4,
+            31.4
+          ]
+        ],
+        "at": 1798241332317
+      },
+      "175_Clip_Flow_1080p_across_choppy_bright_blue_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241343160
       }
     },
-    "rev": 1798239417196
+    "rev": 1798239417198
   },
   {
     "id": "doc-1795222673241-r5vg",
