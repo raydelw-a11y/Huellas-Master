@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:30:07.970Z",
+    "updatedAt": "2026-12-25T23:30:40.607Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -17453,9 +17453,47 @@
         "h": 720,
         "boxes": [],
         "at": 1798241407879
+      },
+      "184_Clip_Flow_1080p_inside_shaded_whitewashed_courtyard_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241418563
+      },
+      "185_Clip_Flow_1080p_55_year_old_Jamaican_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            37.2,
+            1,
+            68.9,
+            66.8
+          ]
+        ],
+        "at": 1798241426689
+      },
+      "186_Clip_Flow_1080p_sunlit_mahogany_governor_s_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241434312
+      },
+      "187_Clip_Flow_1080p_down_empty_paneled_colonial_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            89.6,
+            9.7,
+            97.1,
+            25.3
+          ]
+        ],
+        "at": 1798241440538
       }
     },
-    "rev": 1798239417200
+    "rev": 1798239417201
   },
   {
     "id": "doc-1795222673241-r5vg",
