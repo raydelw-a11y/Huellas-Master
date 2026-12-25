@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:46:02.657Z",
+    "updatedAt": "2026-12-25T23:47:15.481Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -18241,9 +18241,52 @@
         "h": 720,
         "boxes": [],
         "at": 1798242362531
+      },
+      "273_Clip_Flow_1080p_candlelit_Georgian_study_oak_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242379539
+      },
+      "274_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242392204
+      },
+      "277_Clip_Flow_1080p_sunlit_archival_reading_table_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242404061
+      },
+      "278_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            63.2,
+            17.9,
+            73.3,
+            40
+          ],
+          [
+            27.1,
+            16.2,
+            38.9,
+            38.5
+          ]
+        ],
+        "at": 1798242420504
+      },
+      "279_Clip_Flow_1080p_2_early_18th_century_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242435376
       }
     },
-    "rev": 1798239417226
+    "rev": 1798239417228
   },
   {
     "id": "doc-1795222673241-r5vg",
