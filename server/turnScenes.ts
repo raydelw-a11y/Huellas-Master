@@ -296,7 +296,7 @@ const FINAL_LINES = (cause: string) => [
 ];
 
 /** What Gemini is asked about the two pictures, before any video is made. */
-export function picturesReviewPrompt(o: { kind: CameraTurnKind | ''; first: string; last: string; video: string; middle?: boolean; left?: boolean }): string {
+export function picturesReviewPrompt(o: { kind: CameraTurnKind | ''; first: string; last: string; video: string; middle?: boolean; left?: boolean; sheets?: string[] }): string {
   const side = o.left ? 'derech' : 'izquierd';
   const plain = (s: string) => s.replace(/@/g, '');
   const end = o.middle ? 'tercera' : 'segunda';
@@ -308,11 +308,14 @@ export function picturesReviewPrompt(o: { kind: CameraTurnKind | ''; first: stri
         : 'la segunda es a donde tiene que llegar el video';
   return [
     `Revisa las ${o.middle ? 'tres' : 'dos'} imágenes adjuntas ANTES de animarlas: son el primer fotograma, ${o.middle ? 'el de la mitad del camino ' : ''}y el último de un clip de un documental histórico${o.kind ? ` en el que la cámara ${TURN_IN_WORDS[o.kind]}${o.kind === 'FULL' ? ' (la segunda es la mitad del giro)' : ''}` : ''}.`,
-    `Adjuntos, en este orden: 1 = el primer fotograma; ${o.middle ? '2 = la mitad del camino; 3' : '2'} = el último.`,
+    `Adjuntos, en este orden: 1 = el primer fotograma; ${o.middle ? '2 = la mitad del camino; 3' : '2'} = el último${(o.sheets || []).map((who, i) => `; ${i + (o.middle ? 4 : 3)} = la ficha de ${who}`).join('')}.`,
     `Prompt de la primera: «${plain(o.first)}»`,
     `Prompt de la ${end}: «${plain(o.last)}»`,
     `Prompt del video: «${plain(o.video)}»`,
     ...(o.kind ? [`Las ${o.middle ? 'tres' : 'dos'} son el mismo momento de la MISMA acción visto desde sitios distintos: que el paso o el gesto vayan un poco más adelante en la segunda${o.middle ? ' y en la tercera' : ''} es lo correcto. Que el fondo sea distinto, y que la luz, las sombras y lo que lleva en la mano estén en la ${end} al otro lado del cuadro, es lo correcto cuando la cámara gira: eso no es un fallo. Tampoco lo es que lo que hay a los lados del camino (una casa, un muro, el mar) salga al otro lado, aunque recuerde a un espejo de la primera.`] : []),
+    ...(o.sheets?.length
+      ? ['Cada persona que tiene ficha es ESA misma persona en todas las imágenes en las que se le ve la cara: la misma cara, tono de piel, edad, pelo o peluca, barba y complexión. Si parece otra, es un ❌. La ropa y lo que lleva son los de los prompts, no los de la ficha, y una ficha con seis vistas es una sola persona.']
+      : []),
     'Comprueba punto por punto: 1) Es la misma persona, animal, barco, edificio u objeto en todas: edad, pelo, ropa, forma, y lo que lleva en las manos' +
       (o.kind ? '. ' : ', salvo lo que el prompt de la segunda diga que ha cambiado. ') +
       (o.kind
@@ -592,6 +595,8 @@ export interface PairRun {
   cleanPrompt(raw: string): string;
   /** the sheets of the characters of a scene's starting or ending picture that are in the Flow project */
   sheetsOf?(clip: any, side: 'start' | 'end'): PictureSheet[];
+  /** those sheets as files, for Gemini to compare the pictures with them */
+  sheetFiles?(sheets: PictureSheet[]): Promise<Array<{ who: string; file: string }>>;
   projectUrl(): string | undefined;
   keepUrls(r: { projectUrl?: string; chatUrl?: string }): void;
   stopNow(): boolean;
@@ -1027,7 +1032,14 @@ async function checkPictures(x: PairRun, scenes: Scene[]): Promise<'stop' | void
       }
       x.working('review', s.n);
       x.say(`🔎 Clip ${s.n} (${nameOf(s)}): Gemini compara la imagen inicial y la final (${looked + 1}/${allowed})…`);
-      const seen = await x.look('pictures', s.n, picturesReviewPrompt({ kind: s.kind, first: s.firstPrompt, last: s.lastPrompt, video: s.videoPrompt, middle: s.ends.length > 1, left: s.ends[0]?.left }), s.files);
+      const people = [x.sheetsOf?.(s.clip, 'start'), ...s.ends.map((end) => endingSheets(x, { s, end }))].flatMap((l) => l || []);
+      const sheets = (await x.sheetFiles?.(people.filter((p, i) => people.findIndex((q) => q.tag === p.tag) === i))) || [];
+      const seen = await x.look(
+        'pictures',
+        s.n,
+        picturesReviewPrompt({ kind: s.kind, first: s.firstPrompt, last: s.lastPrompt, video: s.videoPrompt, middle: s.ends.length > 1, left: s.ends[0]?.left, sheets: sheets.map((f) => f.who) }),
+        [...s.files, ...sheets.map((f) => f.file)]
+      );
       if (seen === 'stop') return 'stop';
       s.st.image = 'done';
       if (!seen) continue;

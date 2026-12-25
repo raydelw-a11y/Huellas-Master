@@ -517,6 +517,8 @@ export function imageReviewPrompt(o: {
   videoPrompt: string;
   /** what each attached reference shows, in order (images 2, 3…) */
   refNames: string[];
+  /** some of them are the sheets of characters: what counts is who they are, not what they wear there */
+  people?: boolean;
   extraChecks?: string[];
 }): string {
   const plain = (x: string) => cleanFlowPrompt(x).replace(TAG_RE, (_m, name) => humanName(`@${name}`));
@@ -529,7 +531,11 @@ export function imageReviewPrompt(o: {
     'No hay texto, letras, números, subtítulos, logotipos ni marcas de agua en ninguna parte de la imagen, salvo el texto que el prompt de imagen pida expresamente (un letrero, una carta, una fecha).',
     'No hay anacronismos: ropa, objetos, armas, barcos, vehículos o edificios de otra época que la de los prompts.',
     ...(o.refNames.length
-      ? ['Cada persona, objeto o lugar que tiene imagen de referencia se parece a ella: cara, edad, pelo, ropa y complexión de las personas; forma y detalles de los objetos; arquitectura de los lugares.']
+      ? [
+          o.people
+            ? 'Cada persona que tiene imagen de referencia es ESA misma persona: la misma cara, tono de piel, edad, pelo o peluca, barba y complexión. Si parece otra, es un ❌. La ropa y lo que lleva son los del prompt, no los de la referencia, y una referencia con seis vistas es una sola persona. Los objetos y los lugares se parecen a la suya en la forma y los detalles.'
+            : 'Cada persona, objeto o lugar que tiene imagen de referencia se parece a ella: cara, edad, pelo, ropa y complexión de las personas; forma y detalles de los objetos; arquitectura de los lugares.',
+        ]
       : []),
     'Manos con cinco dedos, cuerpos y caras sin deformar, nada duplicado ni fundido.',
     ...(o.extraChecks || []),
@@ -1122,6 +1128,21 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       // asking in this project for good.
       driver.approveOnce =
         asksForCameraTurns(doc, isCinemaDirectionV2Doc(doc?.promptConfig)) || (Array.isArray(doc.clips) ? doc.clips : []).some((c: any) => isFramePairClip(c));
+      // Gemini looks at each picture next to the sheets it was made with. A sheet is brought once per run ('' = it did not come)
+      const sheetFiles = new Map<string, string>();
+      const sheetsToReview = async (list: PictureSheet[]) => {
+        const out: Array<{ who: string; file: string }> = [];
+        for (const { tag, who } of list) {
+          if (!sheetFiles.has(tag)) {
+            const dataUrl = await driver.fetchMediaImageDataUrl(tag, job.flowProjectUrl).catch(() => '');
+            sheetFiles.set(tag, dataUrl ? await writeTempImageFromDataUrl(dataUrl, `ficha_${tag.slice(1)}`) : '');
+            if (!sheetFiles.get(tag)) say(job, `⚠️ No se pudo traer de Flow la ficha de ${humanName(tag)}: Gemini revisa sus imágenes sin compararlas con ella.`);
+          }
+          const file = sheetFiles.get(tag);
+          if (file) out.push({ who, file });
+        }
+        return out;
+      };
       try {
         await driver.attachToFlowTab(job.flowProjectUrl);
         const proj = await driver.ensureProject(String(doc.title || job.docId), flowAspect, job.flowProjectUrl);
@@ -1525,14 +1546,16 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 st.imageChecks = (st.imageChecks || 0) + 1;
                 job.current = { kind: 'review', clip: n, since: Date.now() };
                 say(job, `🔎 Clip ${n}: Gemini revisa imagen inicial de Flow (${st.imageChecks}/${MAX_IMAGE_CHECKS})…`);
+                const seenWith = await sheetsToReview(sheetsOf(c));
                 const t0 = Date.now();
                 const revPrompt = imageReviewPrompt({
                   what: `el primer fotograma de un clip de ${clipSeconds(c, fallbackSec)} segundos de un documental histórico`,
                   imagePrompt: c.imagePrompt || '',
                   videoPrompt: c.isStaticBroll ? '' : c.videoPrompt || '',
-                  refNames: [],
+                  refNames: seenWith.map((x) => x.who),
+                  people: true,
                 });
-                const rev = await orderWithPatience('REVIEW', revPrompt, [tmpPath], IMAGE_REVIEW_TIMEOUT_MS);
+                const rev = await orderWithPatience('REVIEW', revPrompt, [tmpPath, ...seenWith.map((x) => x.file)], IMAGE_REVIEW_TIMEOUT_MS);
                 const ms = Date.now() - t0;
                 if (stopNow()) return;
                 if (rev.ok && rev.text) {
@@ -2189,6 +2212,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 try {
                   job.current = { kind: 'review', clip: p.n, since: Date.now() };
                   say(job, `🔎 Clip ${p.n} (portal): Gemini revisa la Placa ${p.plate} (${round + 1}/${MAX_IMAGE_CHECKS})…`);
+                  const seenWith = await sheetsToReview(plateSheets(p));
                   const t0 = Date.now();
                   const rev = await orderWithPatience(
                     'REVIEW',
@@ -2199,9 +2223,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                           : 'la placa B de una escena «portal» de un documental histórico: una imagen fija de lo que hay justo al otro lado del cristal, espejo, ojo, agua o abertura',
                       imagePrompt: p.prompt,
                       videoPrompt: '',
-                      refNames: [],
+                      refNames: seenWith.map((x) => x.who),
+                      people: true,
                     }),
-                    [tmpPath],
+                    [tmpPath, ...seenWith.map((x) => x.file)],
                     IMAGE_REVIEW_TIMEOUT_MS
                   );
                   const ms = Date.now() - t0;
@@ -2393,6 +2418,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             secondsOf: (c) => clipSeconds(c, fallbackSec),
             cleanPrompt: cleanFlowPrompt,
             sheetsOf,
+            sheetFiles: sheetsToReview,
             projectUrl: () => job.flowProjectUrl,
             keepUrls: (r) => {
               if (r.projectUrl) job.flowProjectUrl = r.projectUrl;
@@ -2473,6 +2499,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         return;
       } finally {
         driver.close();
+        for (const file of sheetFiles.values()) if (file) fs.rmSync(file, { force: true });
       }
     }
 
@@ -2690,12 +2717,13 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           // the cap holds whatever picture turns up (never a third check in a run)
           if ((st.imageChecks || 0) >= MAX_IMAGE_CHECKS) return 'ok';
           st.imageChecks = (st.imageChecks || 0) + 1;
-          const refs = refAttachments(clip.imagePrompt, refsDir).slice(0, 4);
+          const refs = refAttachments(clip.imagePrompt, refsDir, peopleOf(clip)).slice(0, 4);
           const prompt = imageReviewPrompt({
             what: `el primer fotograma de un clip de ${clipSeconds(clip, fallbackSec)} segundos de un documental histórico`,
             imagePrompt: clip.imagePrompt || '',
             videoPrompt: clip.isStaticBroll ? '' : clip.videoPrompt || '',
-            refNames: refs.map((a) => humanName(a.tag)),
+            refNames: refs.map((a) => a.who || humanName(a.tag)),
+            people: refs.some((a) => a.who),
           });
           const files = [imagePath, ...refs.map((a) => a.file)];
           if (onPath) job.current = { kind: 'review', clip: n, since: Date.now() };

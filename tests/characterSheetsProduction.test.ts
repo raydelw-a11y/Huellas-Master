@@ -1,5 +1,6 @@
 // The sheets of the characters in a whole production (12/24/2026), with a Flow and a Gemini made of paper: which ones are
-// there, which are made first, what is asked for with them, and what happens when Flow does not make a picture with its sheet.
+// there, which are made first, what is asked for with them, what happens when Flow does not make a picture with its sheet, and
+// what Gemini compares each picture with.
 // No Chrome, no ffmpeg, nothing of the user's, no network beyond this Mac.
 // Run: npx tsx --test tests/characterSheetsProduction.test.ts
 import { after, before, test } from 'node:test';
@@ -10,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { FlowCdpDriver, buildFlowInitialImagesBatchPrompt } from '../server/flowCdpDriver';
-import { GEMINI_PROD_REVIEW_STAGE, registerGeminiProductionRoutes } from '../server/geminiProduction';
+import { GEMINI_PROD_REVIEW_STAGE, imageReviewPrompt, registerGeminiProductionRoutes } from '../server/geminiProduction';
 import { NO_SHEET_NOTE } from '../server/turnScenes';
 
 process.env.HUELLAS_SIN_VISION = '1';
@@ -89,7 +90,8 @@ function studio(name: string, clips: any[], o: Paper = {}) {
   const library = new Set<string>(o.sheets || []);
   const looked: string[][] = [];
   const asked: any[] = [];
-  const paper = { ...o, lookFails: false };
+  const brought: string[] = [];
+  const paper = { ...o, lookFails: false, bringsSheets: true };
   const make = (prompt: string) => {
     orders.push(prompt);
     if (/^First, permanently delete/.test(prompt)) for (const m of prompt.matchAll(/^REDO (\S+)/gm)) library.delete(m[1]);
@@ -113,7 +115,7 @@ function studio(name: string, clips: any[], o: Paper = {}) {
     waitForAgentIdle: async () => ({ ok: true }),
     findExistingMediaNames: async (names: string[]) => look(names),
     waitForMediaItemsReady: async (names: string[]) => look(names),
-    fetchMediaImageDataUrl: async (n: string) => (library.has(n) ? jpg : ''),
+    fetchMediaImageDataUrl: async (n: string) => (brought.push(n), library.has(n) && (paper.bringsSheets || !n.startsWith('@')) ? jpg : ''),
     triggerVideo1080pDownload: async (n: string, dir: string) => {
       if (!library.has(n)) return { ok: false, error: `no está ${n}` };
       fs.writeFileSync(path.join(dir, `${n}_ab12_1080p.mp4`), mp4);
@@ -135,6 +137,7 @@ function studio(name: string, clips: any[], o: Paper = {}) {
       ffmpegPath: () => '/usr/bin/true', orderClaimedAt: () => Date.now(), isLocalCaller: () => true, linkClipVideo: () => {},
       enqueueGeminiOrder: (cmd: any) => {
         asked.push(cmd);
+        for (const f of cmd.attachPaths) assert.ok(fs.existsSync(f), `no está el adjunto ${f}`);
         if (cmd.prodKind !== 'REVIEW') {
           const dataUrl = cmd.prodKind === 'IMAGE' ? jpg : `data:video/mp4;base64,${mp4.toString('base64')}`;
           return void setTimeout(() => call('POST /api/gemini-prod/order-result', { commandId: cmd.commandId, ok: true, dataUrl }), 5);
@@ -162,7 +165,7 @@ function studio(name: string, clips: any[], o: Paper = {}) {
     return JSON.parse(fs.readFileSync(stateFile, 'utf8'));
   };
   const putVideo = (n: number) => fs.writeFileSync(path.join(folder, '05_Clips_Video', `${n}_Clip_Flow_1080p_hecho.mp4`), mp4);
-  return { doc, orders, library, looked, asked, paper, call, produce, putVideo, dataDir, folder };
+  return { doc, orders, library, looked, asked, brought, paper, call, produce, putVideo, dataDir, folder };
 }
 /** the name of what an item of an order makes (a sheet says it only at its beginning) */
 const nameIn = (item: string) => (/fix the name to (\S+)\s*$/.exec(item) || /\[Image Name: ([^\]]+)\]/.exec(item))?.[1] || '';
@@ -354,4 +357,51 @@ test('in Gemini the sheet of a character nobody has seen yet is made first, as a
     '👤 Fichas de personajes en la carpeta: 1 de 2. No están: Colonial Governor 1720 (clips 2): ahí se pide sin ficha y la cara puede cambiar.',
   ]);
   assert.deepEqual(refs(job), { [PRINTER]: 'done' });
+});
+
+// ---- the review of the pictures
+
+/** The reviews of pictures: the files of each one, and its text */
+const reviewsOf = (s: any) =>
+  s.asked
+    .filter((c: any) => c.prodKind === 'REVIEW' && !/^Revisa el video/.test(c.prompt))
+    .map((c: any) => ({ files: c.attachPaths.map((f: string) => path.basename(f, '.jpg').replace(/^(\d+)_Imagen_Inicial_.*/, '$1')), text: c.prompt }));
+
+test('Gemini reviews each picture of Flow next to the sheets it was made with, brought once and deleted at the end', async () => {
+  const s = studio('revisa', [HARBOUR, governor(2), governor(3), portal(7), turn(8, 'a quarter of a circle, 90 degrees', 'his right side in clean profile')], { sheets: [GOVERNOR, PRINTER], review: true });
+  const job = await s.produce();
+  const [G, P] = ['ficha_Colonial_Governor_1720', 'ficha_Kingston_Colonial_Printer_1721'];
+  const seen = reviewsOf(s);
+  assert.deepEqual(seen.map((r: any) => r.files), [['init_1_r0'], ['init_2_r0', G], ['init_3_r0', G], ['placaA_7_r0', P], ['placaB_7_r0', G], [...seen[5].files.slice(0, 2), G]]);
+  assert.doesNotMatch(seen[0].text, /referencia/);
+  assert.match(seen[1].text, /Adjuntos, en este orden: la imagen inicial y las imágenes de referencia de: 2 = the 55-year-old colonial governor\./);
+  assert.match(seen[1].text, /5\) Cada persona que tiene imagen de referencia es ESA misma persona: la misma cara, .* Si parece otra, es un ❌\. La ropa y lo que lleva son los del prompt/);
+  assert.match(seen[5].text, /2 = el último; 3 = la ficha de the 55-year-old colonial governor\./);
+  assert.deepEqual(s.brought.filter((n) => n.startsWith('@')), [GOVERNOR, PRINTER]);
+  const left = path.join(s.dataDir, 'gemini-production', 'flow-tmp', s.doc.id);
+  assert.deepEqual(fs.readdirSync(left).filter((f) => f.startsWith('ficha_')), []);
+  assert.deepEqual(people(job), ['👤 Fichas de personajes en Flow: 2 de 2.']);
+});
+
+test('a picture made without its sheet is not compared with it, nor one whose sheet did not come from Flow', async () => {
+  const s = studio('revisa-sin', [governor(2), printer(3)], { sheets: [GOVERNOR, PRINTER], review: true, refuses: (item) => item.includes(`${GOVERNOR} =`) });
+  await s.produce();
+  assert.deepEqual(reviewsOf(s).map((r: any) => r.files), [['init_2_r0'], ['init_3_r0', 'ficha_Kingston_Colonial_Printer_1721']]);
+  const t = studio('no-llega', [governor(2), governor(3)], { sheets: [GOVERNOR], review: true });
+  t.paper.bringsSheets = false;
+  const job = await t.produce();
+  assert.deepEqual(reviewsOf(t).map((r: any) => r.files), [['init_2_r0'], ['init_3_r0']]);
+  assert.deepEqual(people(job), ['👤 Fichas de personajes en Flow: 1 de 1.', '⚠️ No se pudo traer de Flow la ficha de Colonial Governor 1720: Gemini revisa sus imágenes sin compararlas con ella.']);
+});
+
+test('in Gemini too, and the Tráiler 3 goes on looking at the clothes', async () => {
+  const s = studio('gemini-revisa', [governor(2), WHARF], { engine: 'GEMINI', sheets: [GOVERNOR, '@Nassau_Harbor_1718'], review: true });
+  await s.produce();
+  const [man, wharf] = reviewsOf(s);
+  assert.deepEqual([man.files, wharf.files], [['02', GOVERNOR], ['04', '@Nassau_Harbor_1718']]);
+  assert.match(man.text, /2 = the 55-year-old colonial governor\..*es ESA misma persona/);
+  const always = 'Cada persona, objeto o lugar que tiene imagen de referencia se parece a ella: cara, edad, pelo, ropa y complexión de las personas; forma y detalles de los objetos; arquitectura de los lugares.';
+  assert.ok(wharf.text.includes('2 = Nassau Harbor 1718.') && wharf.text.includes(always) && !wharf.text.includes('ESA misma'));
+  const trailer = imageReviewPrompt({ what: 'x', imagePrompt: 'a', videoPrompt: 'b', refNames: ['las manos, los brazos, las mangas y la ropa de la persona que mira'] });
+  assert.ok(trailer.includes(`5) ${always} 6) Manos con cinco dedos`) && !trailer.includes('ESA misma'));
 });

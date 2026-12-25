@@ -641,6 +641,37 @@ test('a picture that Flow does not make with its sheets is asked for once more w
   assert.deepEqual([noteWithSheet({}, 'Mira el clip.'), noteWithSheet({})], ['Mira el clip.', '']);
 });
 
+test('Gemini compares the pictures of a scene with the sheets of whoever is seen in them', async () => {
+  const PILOT = [{ tag: '@Harbour_Pilot_1880', who: 'the 35-year-old pilot' }];
+  const door = { clipNumber: 5, imagePrompt: IMG, endImagePrompt: 'Image 05_END: the pilot at the open door', videoPrompt: 'Clip 05: a door slowly opens' };
+  const p = paper([walking(50), clipOf(21, QUARTER), clipOf(40, FULL), door], { turned: () => 0.9 });
+  p.run.sheetsOf = (c, side) => (c.clipNumber === 5 && side === 'end' ? PILOT : KEEPER);
+  p.run.sheetFiles = async (list) =>
+    list.map(({ tag, who }) => {
+      const file = path.join(p.dirs.clips, `ficha_${tag.slice(1)}.jpg`);
+      fs.writeFileSync(file, tag);
+      return { who, file };
+    });
+  const texts: string[] = [];
+  const look = p.run.look;
+  p.run.look = (what, n, prompt, files) => (what === 'pictures' && texts.push(prompt), look(what, n, prompt, files));
+  await runPairScenes(p.run);
+  const files = Object.fromEntries(p.asked.filter((a) => a.what === 'pictures').map((a) => [a.n, [a.files.length, ...a.files.filter((f) => f.startsWith('ficha_'))]]));
+  const keeper = 'ficha_Lighthouse_Keeper_1880.jpg';
+  assert.deepEqual(files, { 50: [4, keeper], 21: [3, keeper], 40: [3, keeper], 5: [4, keeper, 'ficha_Harbour_Pilot_1880.jpg'] });
+  assert.match(texts[0], /1 = el primer fotograma; 2 = la mitad del camino; 3 = el último; 4 = la ficha de the 60-year-old keeper\.\n/);
+  assert.match(texts[1], /1 = el primer fotograma; 2 = el último; 3 = la ficha de the 60-year-old keeper\.\n/);
+  assert.match(texts[3], /2 = el último; 3 = la ficha de the 60-year-old keeper; 4 = la ficha de the 35-year-old pilot\.\n/);
+  // from behind there is no face to compare, and what they wear is what the prompts say
+  for (const t of texts) assert.match(t, /\nCada persona que tiene ficha es ESA misma persona en todas las imágenes en las que se le ve la cara: .* Si parece otra, es un ❌\. La ropa y lo que lleva son los de los prompts/);
+  // without sheets, or when they did not come, the text is the one of before
+  const o = { kind: 'HALF' as const, first: 'a', last: 'b', video: 'c' };
+  const plain = picturesReviewPrompt(o);
+  assert.equal(picturesReviewPrompt({ ...o, sheets: [] }), plain);
+  assert.match(plain, /\nAdjuntos, en este orden: 1 = el primer fotograma; 2 = el último\.\nPrompt de la primera: «a»\n/);
+  assert.doesNotMatch(plain, /ficha/);
+});
+
 test('the camera goes round to the side that its words say, and to its left when nothing is said', async () => {
   const said = (videoPrompt: string, endImagePrompt = '') => cameraGoesLeft({ videoPrompt, endImagePrompt });
   assert.equal(said("the camera orbits half a circle around the friar to the camera's left, while he walks"), true);
