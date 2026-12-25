@@ -825,6 +825,8 @@ export function createGeminiDocReview(deps: GeminiReviewDeps) {
     status: (docId: string) => (current && current.docId === docId && runningDocId === docId ? current : last(docId)),
     /** the light copy of that documentary is being cut into pieces or pictures (also after a limit stopped the run) */
     isRunning: (docId: string) => Boolean(docId) && runningDocId === docId,
+    /** the documentary being reviewed ('' = none): a viral clip or trailer review waits for it (server/shortReview.ts) */
+    runningDoc: (): string => runningDocId,
     framePath: (docId: string, name: string): string => {
       if (!/^t\d{1,6}\.jpg$/.test(name)) return '';
       const f = path.join(framesDir(docId), name);
