@@ -697,7 +697,7 @@ test('a half turn around somebody who walks goes through a third picture, in pro
 
 test('a half turn of somebody who walks, saved when it had only two pictures: looked at with what there is, and made again whole', async () => {
   const [first, last, clip] = ['Inicial_50_create_an_image_in_16_9', 'Final_50_create_an_image_in_16_9', 'Clip_50_generate_a_video_in_16_9'];
-  const st = { video: 'done', videoAttempts: 1, videoFile: '50_ya.mp4', image: 'done', imageCheck: { verdict: 'ok', file: `${first} + ${last}` } };
+  const st: Partial<PairState> = { video: 'done', videoAttempts: 1, videoFile: '50_ya.mp4', image: 'done', imageCheck: { verdict: 'ok', file: `${first} + ${last}` } };
   const p = paper([walking(50)], { inFlow: [first, last, clip], onDisk: [50], states: { 50: st }, looks: [{ verdict: 'bad', summary: 'el fondo no cuadra', cause: 'video' }], turned: () => 0.9 });
   await runPairScenes(p.run);
   assert.deepEqual([p.asked[0].what, p.asked[0].files.length], ['clip', 3]);
