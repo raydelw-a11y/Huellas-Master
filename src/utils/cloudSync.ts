@@ -77,7 +77,6 @@ import {
   safeRebuildRawClipsText,
   isAnonymousRoleReferenceTag,
   characterSheetsOf,
-  sanitizeImagePromptForFlowSafety,
   sanitizeVideoClipPromptForFlowSafety,
 } from './smartParsers';
 import {
