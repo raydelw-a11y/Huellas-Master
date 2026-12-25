@@ -17740,6 +17740,26 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   // What the user should know before exporting, but never holds the export back
   const getExportWarnings = (): string[] => {
     const warnings: string[] = [];
+    // Clips with no video: the timeline names their file from the clip's own text, so the name alone says nothing.
+    // Never a block: the Mac also finds a file by its clip number, and it is the one that knows (it stops the export at
+    // the end without it)
+    const noVideo = clipsWithTimelineBounds.filter(
+      (c) =>
+        c.id !== 'fixed-doc-intro' &&
+        c.id !== 'fixed-doc-outro' &&
+        c.clipNumber > 0 &&
+        c.clipNumber < 999 &&
+        !String(c.videoUrl || '').trim() &&
+        !String(c.opticalFlowUrl || '').trim()
+    );
+    if (noVideo.length > 0) {
+      const nums = Array.from(new Set(noVideo.map((c) => c.clipNumber))).sort((x, y) => x - y);
+      warnings.push(
+        `🎬 ${nums.length === 1 ? 'Clip sin video en el editor' : `${nums.length} clips sin video en el editor`}: ${nums.slice(0, 25).join(', ')}${
+          nums.length > 25 ? ` y ${nums.length - 25} más` : ''
+        }. Si tampoco está su archivo en la carpeta del documental, la Mac parará la exportación al final: complétalo en la Etapa 6.`
+      );
+    }
     // The channel's slogan in the montage's own subtitles (one the producer wrote by hand is kept)
     if (activeDoc && !isCustomSlogan(activeDoc.slogan)) {
       const sloganNote = sloganWarning({
