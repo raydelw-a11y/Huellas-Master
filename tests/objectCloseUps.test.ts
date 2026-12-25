@@ -212,7 +212,7 @@ test('the recipe: one object that the voice names, whole and alone, and never pe
   // the page changes these words before Flow reads them: «a powder horn» came out as «a crystalline granules horn», and
   // «an execution axe» as «a dramatic chiaroscuro shadow axe» in two of its lines and not in the third one
   const barred = (recipe.match(/Never write in the three lines the words ([a-z, ]+?) or ([a-z]+): /) || ['', '', '']).slice(1).join(', ').split(', ');
-  assert.equal(barred.length, 14, barred.join());
+  assert.equal(barred.length, 17, barred.join());
   for (const word of barred) {
     const [c] = clipsOf(closeUp(12, { ...THINGS[12], whole: `old ${word} box of the 18th century`, name: `${word} box` }));
     for (const text of [c.imagePrompt, c.videoPrompt]) assert.doesNotMatch(text, new RegExp(`\\b${word}\\b`, 'i'), word);

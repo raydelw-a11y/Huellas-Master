@@ -823,7 +823,7 @@ function meetingFrame(a, b) {
 }
 
 /** `rows`: for each clip, which of its frames are shown and when; `meets`: when each one gives way to the next, and how. */
-function encode(ffmpeg, job, { rows, meets, seconds }) {
+function encode(ffmpeg, job, { rows, meets, seconds, lengths }) {
   const chain = (k) => {
     const t0 = k[0][1];
     const pts = k.map(([, t], i) => `eq(N\\,${i})*${(t - t0).toFixed(5)}`).join('+');
@@ -848,8 +848,12 @@ function encode(ffmpeg, job, { rows, meets, seconds }) {
   const heard = rows
     .map((_, k) => {
       const last = k === rows.length - 1;
-      const own = `atrim=0:${(cuts[k + 1] - cuts[k] + (k && !last ? 0.5 : 0.25)).toFixed(3)},asetpts=PTS-STARTPTS`;
-      return `[${k}:a]${last ? `areverse,${own},areverse` : own}[s${k}];`;
+      const want = cuts[k + 1] - cuts[k] + (k && !last ? 0.5 : 0.25);
+      // seen for longer than its own sound lasts (its frames were slowed): its sound is slowed as much, at the same pitch.
+      // Without it two parts of 4 s in a scene of 8 s left the last half second silent (12/25/2026)
+      const slow = want > lengths[k] ? `atempo=${Math.max(0.5, lengths[k] / want).toFixed(4)},` : '';
+      const own = `atrim=0:${want.toFixed(3)},asetpts=PTS-STARTPTS`;
+      return `[${k}:a]${slow}${last ? `areverse,${own},areverse` : own}[s${k}];`;
     })
     .join('');
   const mixed = meets.map((_, k) => `[${k ? `m${k}` : 's0'}][s${k + 1}]acrossfade=d=0.5${k === meets.length - 1 ? `,apad,atrim=0:${end}[s]` : `[m${k + 1}];`}`).join('');
@@ -970,7 +974,7 @@ async function main() {
     }
     return row;
   });
-  await encode(job.ffmpeg, { ...job, files, sound: sounds.every(Boolean) }, { rows, meets, seconds: total });
+  await encode(job.ffmpeg, { ...job, files, sound: sounds.every(Boolean) }, { rows, meets, seconds: total, lengths: clips.map((c, k) => c.n / rates[k]) });
   const size = fs.statSync(job.out).size;
   if (size < 50_000) throw new Error(`el clip unido salió demasiado pequeño (${Math.round(size / 1000)} kB)`);
   const seen = await pictureSeconds(job.ffmpeg, job.out);

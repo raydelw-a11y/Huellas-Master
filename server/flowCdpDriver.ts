@@ -1586,6 +1586,8 @@ export class FlowCdpDriver {
   ): Promise<{ ok: boolean; found: Set<string>; missing: string[]; blocked?: boolean; blockedReason?: string; error?: string; filter?: string }> {
     const cleanExpected = expectedNames.map((s) => String(s || '').trim()).filter(Boolean);
     let filter = '';
+    /** what the look before this one said of Flow's filter */
+    let lastLook = '';
     const timeoutMs = opts.timeoutMs || 10 * 60 * 1000;
     const shouldStop = opts.shouldStop || (() => false);
     let startMs = Date.now();
@@ -1641,11 +1643,17 @@ export class FlowCdpDriver {
       if (busy) idleSince = 0;
       else if (!idleSince) idleSince = Date.now();
       const idle = busy ? 0 : Date.now() - idleSince;
-      filter = scan.filter || '';
+      // One look alone may count a blocked tile twice, when something new comes at the top of All media while it sweeps:
+      // «all that is missing was blocked» is believed when two looks in a row say it. Until then it is only «perhaps», and
+      // the wait does not end on it
+      const look = scan.filter || '';
+      const sure = look !== FLOW_FILTER_NOTE || lastLook === FLOW_FILTER_NOTE;
+      lastLook = look;
+      filter = sure ? look : FLOW_FILTER_MAYBE_NOTE;
       // A video that takes the place of another is given more time: the free ones may wait in Flow's queue for longer than a
       // minute and a half without anything seen moving, and its clip would stay with the take of before
       const again = missing.some((n) => /^clip/i.test(n) && this.oldTakes?.has(mediaKey(n)));
-      const giveUp = !busy && idle > (filter === FLOW_FILTER_NOTE ? 20_000 : again ? 240_000 : scan.found.size > 0 ? 45_000 : 90_000);
+      const giveUp = sure && !busy && idle > (filter === FLOW_FILTER_NOTE ? 20_000 : again ? 240_000 : scan.found.size > 0 ? 45_000 : 90_000);
       // always once more before giving up
       const time = missing.length ? (busy ? Date.now() - askedChatAt > 40_000 : giveUp || (idle > 15_000 && Date.now() - askedChatAt > 25_000)) : !busy;
       if (answersOneByOne && time) {
