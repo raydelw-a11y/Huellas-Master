@@ -929,6 +929,12 @@ test('an order of the page from «Continuar desde Clip N» goes on in the extens
   // the types of before the order count too, and are not taken for support shots
   assert.match(orders[0].prompt, /used so far, in this order: GLASS_PASS, EYE_PORTAL\)/);
   assert.doesNotMatch(orders[0].prompt, /SUPPORT SHOTS STILL PENDING[^\n]*Already used before Clip 171: [^\n]*GLASS_PASS/);
+  // without its own settings the page's order says a range for the portals, which is not the one of the orders that follow
+  const older = order(makeDoc(383, V2, { clips: clipsOf(written(1, 60)), rawClipsText: written(1, 60) }), 61);
+  assert.match(older, /Place \d+ more distinct portal scenes across Clips 61\.\.382 /);
+  const later = askedInParts(older, 383, { seed: 3, start: 61 }).orders.map((o) => o.prompt);
+  assert.ok(later.some((p) => /: Place each portal scene using unused types from: /.test(p)));
+  for (const p of later) assert.doesNotMatch(p, /Place each portal scene across/);
 });
 
 test('the next orders of the extension say again who each character is and when to write the @tag of the sheet', () => {
