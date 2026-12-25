@@ -305,6 +305,27 @@ test('a detail in the shape of an arc or of a circle is a thing, and not a turn 
   }
 });
 
+test('coming up to a castle, a ship, a mountain or somebody is not one of these, however still they are', () => {
+  const STILL = 'until it fills the whole frame, nothing moves except the camera';
+  const [CAPTAIN, HIS_CLOTHES] = ['a weathered 50-year-old ship captain', 'portrayed by an anonymous adult actor in authentic 1715 attire'];
+  const others: Array<[string, string, string]> = [
+    ['a ruined stone castle on a hill at dawn, wide-angle lens', 'the gate of the same castle, extremely close', 'the gate of the castle'],
+    ['a three-masted galleon at anchor in a calm bay, wide-angle lens', 'the stern lantern of the same galleon, extremely close', 'the stern lantern'],
+    ['a snow-covered mountain range at dawn, telephoto lens', 'the highest peak of the same range, extremely close', 'the highest peak'],
+    [`${CAPTAIN}, 85mm portrait lens`, 'the grey eyes of the same captain, extremely close', 'the eyes of the captain'],
+    [`one single ${CAPTAIN}, ${HIS_CLOTHES}`, `an exact magnified crop of the first frame centred on the grey eyes of the SAME captain, ${HIS_CLOTHES}`, 'the eyes of the captain'],
+  ];
+  for (const [image, ending, goal] of others) {
+    const text = [
+      `Image 12: Create an image in 16-9 horizontal aspect ratio of ${image}, no text.`,
+      `Image 12_END [Frames: START_END]: Create an image in 16-9 horizontal aspect ratio of ${ending}, no text. fix the name to Final_12_create_an_image_in_16_9`,
+      `Clip 12 (${at(12)}): Create a cinematic 8-second video showing a wide shot, one slow push-in, the camera travels straight toward ${goal} ${STILL}, no text. [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name`,
+    ].join('\n');
+    const [c] = clipsOf(text);
+    assert.deepEqual([isFramePairClip(c), closeUpOfText(c.videoPrompt), isObjectCloseUp(c)], [true, true, false], image);
+  }
+});
+
 test('the tag alone is enough: the page puts the words that are missing', () => {
   const lines = [
     `Image 12: Create an image in 16-9 horizontal aspect ratio of one single bronze ship's bell on a stone floor, seen whole, 50mm lens, no text.`,
@@ -326,6 +347,10 @@ test('the tag alone is enough: the page puts the words that are missing', () => 
   const short = clipsOf(lines.join('\n').replace(/: Create an image in 16-9 horizontal aspect ratio of the worn rim/, ': The worn rim'))[0];
   assert.match(short.endImagePrompt || '', /^Image 12_END: Create an image in 16-9 horizontal aspect ratio an exact magnified crop of the first frame[^.]*The worn rim of the same bell/);
   assert.equal(isObjectCloseUp(short), true);
+  // «extremely close» does not ask for an enlargement: that is how the pistol came from another angle and moved by itself
+  const near = clipsOf(lines.join('\n').replace('the worn rim of the same bell, macro lens', 'the worn rim of the same bell, seen from extremely close, extreme macro lens'))[0];
+  assert.match(near.endImagePrompt || '', /an exact magnified crop of the first frame[^.]*the worn rim of the same bell, seen from extremely close/);
+  assert.equal(isObjectCloseUp(near), true);
   // however Gemini writes it, or in the line of the clip
   for (const tag of ['[CloseUp: BELL]', '[Close-Up: OBJECT]', '[Close up: object]', '[CLOSEUP:OBJECT]']) {
     assert.equal(isObjectCloseUp(clipsOf(lines.join('\n').replace('[CloseUp: OBJECT]', tag))[0]), true, tag);

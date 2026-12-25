@@ -25,10 +25,13 @@ const GOES_IN_RE = /\bpush(?:es|ing)?[ -]?in\b|\btravels? straight (?:toward|int
 const FILLS_RE = /\bfills? the (?:(?:whole|entire|full) )?frame\b/i;
 /** … of a thing that does not move. A push-in toward a house or along a deck does not say this. */
 const STILL_RE = /\bnothing moves except\b|\bkeeps exactly the position it has in the first frame\b|\bonly the camera moves\b/i;
-/** The ending picture is the starting one from much closer. (goesStraightIn too) */
-const CLOSER_RE = /\bmagnified\b|\bextremely close\b|\bextreme (?:macro|close-?up)\b/i;
+/** The ending picture is asked for as an enlargement of the starting one… */
+const ENLARGED_RE = /\bmagnified\b/i;
+/** … or as seen from much closer, when the starting one shows one thing alone: a castle or a ship that the camera comes up to is not one of these. */
+const CLOSER_RE = /\bextremely close\b|\bextreme (?:macro|close-?up)\b/i;
+const ALONE_RE = /\bone single\b/i;
 /** With somebody in it (the eyes of a captain, a hand on a sword) it is not one of these, however close the camera gets. */
-const SOMEBODY_RE = /\breenactment\s+actors?\b|\banonymous\s+(?:man|woman|men|women|person|people)\b/i;
+const SOMEBODY_RE = /\bportrayed\s+by\b|\breenactment\s+actors?\b|\banonymous\s+(?:man|woman|men|women|person|people)\b/i;
 
 /** A video prompt whose camera goes straight in to a detail of a thing that stays as it was. */
 export function closeUpOfText(videoPrompt: string | undefined | null): boolean {
@@ -39,9 +42,10 @@ export function closeUpOfText(videoPrompt: string | undefined | null): boolean {
 /** A super close-up of an object, with its two pictures: any other pair of pictures is not one. */
 export function isObjectCloseUp(clip: Parameters<typeof isFramePairClip>[0]): boolean {
   if (!clip || !isFramePairClip(clip) || cameraTurnOf(clip)) return false;
+  const ending = clip.endImagePrompt || '';
   return (
     closeUpOfText(clip.videoPrompt) &&
-    CLOSER_RE.test(clip.endImagePrompt || '') &&
+    (ENLARGED_RE.test(ending) || (CLOSER_RE.test(ending) && ALONE_RE.test(clip.imagePrompt || ''))) &&
     !SOMEBODY_RE.test(`${clip.imagePrompt} ${clip.endImagePrompt} ${clip.videoPrompt}`)
   );
 }
@@ -75,9 +79,12 @@ export function sayCloseUp(videoPrompt: string): string {
     : `${text.replace(/[.\s]+$/, '')}, ${VIDEO_WORDS}.`;
 }
 
-/** The words of its ending picture, after «Create an image … aspect ratio of», when it does not say them. */
+/**
+ * The words of its ending picture, after «Create an image … aspect ratio of», when it does not say them. «Extremely close»
+ * is not enough for Flow: that is how the ending picture of the pistol came from another angle.
+ */
 export function sayCloserPicture(endImagePrompt: string): string {
-  if (CLOSER_RE.test(endImagePrompt)) return endImagePrompt;
+  if (ENLARGED_RE.test(endImagePrompt)) return endImagePrompt;
   const opening = endImagePrompt.match(/^\s*Create an image(?: in [^,.;]*? aspect ratio)?(?: of)?\s+/i)?.[0] || '';
   return `${opening}${ENDING_WORDS}, ${endImagePrompt.slice(opening.length)}`;
 }

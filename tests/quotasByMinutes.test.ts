@@ -788,6 +788,11 @@ test('the extension knows a super close-up by its words or by its tag, and only 
     const text = untagged.replaceAll('the rim', detail);
     assert.deepEqual([kinds(text, true), isObjectCloseUp(clipsOf(text)[0])], [['CLOSE_UP'], true], detail);
   }
+  // … and when the ending picture is only said to be closer: of one thing alone, and not of a castle
+  const closer = untagged.replace(/an exact magnified crop .*? frame, 100mm macro lens/, 'the rim of the SAME bell, now seen from extremely close');
+  assert.deepEqual([kinds(closer, true), isObjectCloseUp(clipsOf(closer)[0])], [['CLOSE_UP'], true]);
+  const castle = closer.replace(/one single bronze ship's bell .*? resting on a stone floor, seen whole/, 'a ruined stone castle on a hill, seen').replaceAll('bell', 'castle').replaceAll('rim', 'gate');
+  assert.deepEqual([kinds(castle, true), isObjectCloseUp(clipsOf(castle)[0])], [[], false]);
 });
 
 test('what Gemini forgot in one part is asked for in the next ones, and in the last one everything left', () => {

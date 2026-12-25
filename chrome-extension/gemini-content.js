@@ -1740,6 +1740,7 @@
   function stage8PlacedScenes(text, withCloseUps) {
     const placed = new Map();
     const endings = new Set();
+    const alone = new Set();
     const closer = new Set();
     const tags = new Map();
     for (const l of String(text || '').split('\n')) {
@@ -1755,7 +1756,8 @@
         placed.set(num, { num, kind: 'PORTAL', type: type ? type.toUpperCase() : (placed.get(num) || {}).type || '' });
       } else if (m[4]) {
         endings.add(num);
-        if (/\bmagnified\b|\bextremely close\b|\bextreme (?:macro|close-?up)\b/i.test(l)) closer.add(num);
+        // (its words are the ones of src/utils/objectCloseUps.ts, as below)
+        if (/\bmagnified\b/i.test(l) || (alone.has(num) && /\bextremely close\b|\bextreme (?:macro|close-?up)\b/i.test(l))) closer.add(num);
       } else if (/^Clip$/i.test(m[1])) {
         // The page reads the kind of turn in the words of the clip, and in its tag when they do not say it
         // (what it goes straight in to is a thing, also when it is an arc of 90 degrees)
@@ -1771,6 +1773,8 @@
         const kind = endings.has(num) ? { 90: 'QUARTER', 180: 'HALF', 360: 'FULL' }[degrees] || tags.get(num) || (goesIn ? 'CLOSE_UP' : '') : '';
         if (kind) placed.set(num, { num, kind, type: '' });
         else placed.delete(num);
+      } else if (/\bone single\b/i.test(l)) {
+        alone.add(num);
       }
     }
     return [...placed.values()].sort((a, b) => a.num - b.num);
