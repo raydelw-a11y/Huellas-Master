@@ -263,6 +263,9 @@ import { registerGeminiProductionRoutes } from './server/geminiProduction';
 import { createTechReview, reviewCopyPathFor } from './server/docReview';
 import { createGeminiDocReview, copyInfoFromExport, saveCopyInfo } from './server/docReviewGemini';
 import { registerDocReviewRoutes } from './server/docReviewRoutes';
+import { createShortReview } from './server/shortReview';
+import { registerShortReviewRoutes } from './server/shortReviewRoutes';
+import { questionFieldsFor } from './server/shortReviewFields';
 import { createLongAsks, registerLongAskRoutes } from './server/geminiLongAsks';
 import type { ProductionPushState } from './server/githubPushGap';
 import { GitHubPushScheduler } from './server/githubPushScheduler';
@@ -42662,6 +42665,11 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
     res.json({ ok: true });
     return;
   }
+  // A viral clip or trailer review (server/shortReview.ts): never a stage, nothing is written
+  if (shortReview.handleRemoteResult(req.body)) {
+    res.json({ ok: true });
+    return;
+  }
   // A question asked in the documentary's chat (other-language versions): never a stage, nothing is written
   // to the documentaries file. The answer goes back to whoever is waiting for it.
   if (stageNumber === DOC_CHAT_ASK_STAGE_NUMBER) {
@@ -43935,10 +43943,10 @@ const docReviewGemini = createGeminiDocReview({
   dropOrder: (commandId) => {
     pendingGeminiCommands.delete(commandId);
   },
-  // a production using Gemini goes first
+  // a production using Gemini goes first, and a viral clip or trailer that is being asked (server/shortReview.ts)
   busyReason: () => {
     try {
-      return geminiProdHandlers.busyReason() || '';
+      return geminiProdHandlers.busyReason() || (shortReview.busy() ? 'revisión de un viral o tráiler' : '');
     } catch {
       return '';
     }
@@ -43975,6 +43983,47 @@ registerDocReviewRoutes(app, {
   gemini: docReviewGemini,
   peekDoc: (docId: string) => liveDocs.getDoc(docId)?.doc ?? null,
   exportBusy: (docId: string) => Boolean(userRenderLane.state.running) && userRenderLane.docId === docId,
+});
+
+// Viral clips and trailers checked by Gemini web (server/shortReview.ts, 12/25/2026: every review in Gemini web, the API
+// only for the voice): one piece at a time in a clean tab with Helium on High, after any production or documentary
+// review; the result is saved next to the piece. Asked only from the Mac itself (the sessions, Antigravity).
+const shortReview = createShortReview({
+  workDir: path.join(HUELLAS_STORE_ROOT, 'short-review'),
+  ffmpegPath: () => getFfmpegPath(),
+  utilityOk: docReviewMacFree,
+  // (Antigravity's own questions, filled with what is kept of the piece as it was mounted)
+  questionFor: (piece) =>
+    questionFieldsFor(
+      {
+        viralDir: VIRAL_CLIPS_DIR,
+        docTitleOf: (docId: string) => String(liveDocs.getDoc(docId)?.doc?.title || ''),
+        onScreenTitle: (text, lang) => viralOnScreenNumbers(text, lang),
+      },
+      piece
+    ),
+  enqueueOrder: (cmd) => {
+    pendingGeminiCommands.set(String(cmd.commandId), cmd as PendingGeminiCommandItem);
+  },
+  dropOrder: (commandId) => {
+    pendingGeminiCommands.delete(commandId);
+  },
+  busyReason: () => {
+    try {
+      const prod = geminiProdHandlers.busyReason() || '';
+      if (prod) return prod;
+    } catch {}
+    return docReviewGemini.runningDoc() ? 'revisión de un documental' : '';
+  },
+});
+registerShortReviewRoutes(app, {
+  viralDir: VIRAL_CLIPS_DIR,
+  review: shortReview,
+  isLocal: isDirectLocalRequest,
+  docFolderOf: (docId: string) => {
+    const doc = liveDocs.getDoc(docId)?.doc;
+    return doc ? resolveLocalDocumentaryFolder(String(doc.downloadFolderPath || ''), String(doc.downloadFolderName || ''), String(doc.title || '')) || '' : '';
+  },
 });
 
 // Production in Gemini web (server/geminiProduction.ts, 12/15/2026): reference images, initial images and clips made
