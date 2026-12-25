@@ -313,6 +313,11 @@ export function buildHookFfmpeg(input: HookGraphInput, audioOnly: boolean): { ar
   let frameCursor = 0;
   // Frames each piece got, to know where the shot before a dissolve stopped in its file
   const pieceFrames: number[] = [];
+  // How a scene fills the frame: cut to it, or (a video of the gancho's own, in a vertical frame) shown whole
+  const framedAs = (s: HookShotSource, fx: string, fy: string) =>
+    s.whole && outH > outW
+      ? `scale=${outW}:${outH}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${outW}:${outH}:(ow-iw)/2:(oh-ih)/2,`
+      : `scale=${outW}:${outH}:force_original_aspect_ratio=increase:flags=lanczos,crop=${outW}:${outH}:'(iw-ow)*${fx}':'(ih-oh)*${fy}',`;
   hook.video.forEach((p, k) => {
     // Frames from the piece's own start and end, so rounding never piles up along the gancho
     const endFrame = Math.round((starts[k] + p.durSec) * fps);
@@ -340,13 +345,9 @@ export function buildHookFfmpeg(input: HookGraphInput, audioOnly: boolean): { ar
       if (!audioOnly) {
         const fx = Math.max(0, Math.min(1, src.focusX)).toFixed(4);
         const fy = Math.max(0, Math.min(1, src.focusY)).toFixed(4);
-        const framed =
-          src.whole && outH > outW
-            ? `scale=${outW}:${outH}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${outW}:${outH}:(ow-iw)/2:(oh-ih)/2,`
-            : `scale=${outW}:${outH}:force_original_aspect_ratio=increase:flags=lanczos,crop=${outW}:${outH}:'(iw-ow)*${fx}':'(ih-oh)*${fy}',`;
         const shot =
           `[${idx}:v]setpts=${Math.abs(speed - 1) > 0.011 ? `${(1 / speed).toFixed(4)}*` : ''}(PTS-STARTPTS),fps=${fps},` +
-          `${framed}tpad=stop_mode=clone:stop_duration=1,` +
+          `${framedAs(src, fx, fy)}tpad=stop_mode=clone:stop_duration=1,` +
           `trim=end_frame=${frames},setpts=PTS-STARTPTS,format=yuv420p`;
         const fades =
           `${fi > 0.02 && !(mix > 0) ? `,fade=t=in:st=0:d=${fi.toFixed(3)}` : ''}` +
@@ -377,8 +378,7 @@ export function buildHookFfmpeg(input: HookGraphInput, audioOnly: boolean): { ar
         args.push('-ss', prevEnd.toFixed(3), '-t', (mix * prevSpeed + 0.3).toFixed(3), '-i', prevSrc.file);
         parts.push(
           `[${idx}:v]setpts=${Math.abs(prevSpeed - 1) > 0.011 ? `${(1 / prevSpeed).toFixed(4)}*` : ''}(PTS-STARTPTS),fps=${fps},` +
-            `scale=${outW}:${outH}:force_original_aspect_ratio=increase:flags=lanczos,` +
-            `crop=${outW}:${outH}:'(iw-ow)*${pfx}':'(ih-oh)*${pfy}',tpad=stop_mode=clone:stop_duration=2,` +
+            `${framedAs(prevSrc, pfx, pfy)}tpad=stop_mode=clone:stop_duration=2,` +
             `trim=end_frame=${mixFrames},setpts=PTS-STARTPTS,format=yuv420p,setsar=1,settb=AVTB[t${k}]`,
           `[t${k}][b${k}]xfade=transition=fade:duration=${mix.toFixed(4)}:offset=0,trim=end_frame=${frames},setpts=PTS-STARTPTS,format=yuv420p` +
             `${fo > 0.02 ? `,fade=t=out:st=${Math.max(0, d - fo).toFixed(3)}:d=${fo.toFixed(3)}` : ''},setsar=1[v${k}]`

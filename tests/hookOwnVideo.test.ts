@@ -12,7 +12,7 @@ import { hookCaptions, hookDurationSec, hookPieceMaxSec, isHookOwnClip, normaliz
 import { buildHookFfmpeg } from '../server/hookBlock';
 import { isHookOwnVideoFile, listHookOwnVideos } from '../server/hookOwnVideo';
 // @ts-ignore (a plain script)
-import { cutVoice, planOwnHook, wavOf } from '../scripts/gancho-propio.mjs';
+import { cutVoice, mainDataDir, planOwnHook, wavOf } from '../scripts/gancho-propio.mjs';
 
 const USUAL = {
   updatedAt: 1,
@@ -70,6 +70,10 @@ test('in a vertical video, a video of its own is shown whole; a scene still fill
   const [own, scene] = build(1080, 1920);
   assert.match(own, /force_original_aspect_ratio=decrease.*pad=1080:1920/);
   assert.match(scene, /force_original_aspect_ratio=increase.*crop=1080:1920/);
+  // also while the next shot comes in over it
+  const mixed = normalizeHookBlock({ video: [{ type: 'clip', clip: 9001, durSec: 30 }, { type: 'clip', clip: 7, durSec: 4, mixInSec: 0.5 }], audio: [] });
+  const tail = buildHookFfmpeg({ hook: mixed, sourceOf: (c: number) => ({ file: `${c}.mp4`, hasAudio: false, focusX: 0.5, focusY: 0.5, ...(c === 9001 ? { whole: true } : {}) }), voiceFile: 'v', musicFile: 'm', sfxFile: 's', musicGain: 1, sfxGain: 1, outW: 1080, outH: 1920, fps: 30, mixGainDb: 0 } as any, false).graph.split(';').find((x) => x.endsWith('[t1]'));
+  assert.match(String(tail), /pad=1080:1920/);
   assert.match(build(1920, 1080)[0], /force_original_aspect_ratio=increase.*crop=1920:1080/);
 });
 
@@ -115,7 +119,7 @@ test('the script: tries without writing, installs, replaces with a copy, and lea
   const data = path.join(root, 'data');
   const dir = path.join(data, 'hook-blocks', 'doc-1');
   const hookFile = path.join(dir, 'gancho.json');
-  const mode = { sees: true, saves: true };
+  const mode = { sees: true, saves: true, version: '', claims: false };
   // a stand-in for the Mac's server, over the same folder
   const server = http.createServer((req, res) => {
     const send = (x: unknown) => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(x));
@@ -129,8 +133,8 @@ test('the script: tries without writing, installs, replaces with a copy, and lea
       });
       return;
     }
-    const scenes = mode.sees ? listHookOwnVideos(dir).map((v) => ({ clip: v.clip, v: `${Math.round(fs.statSync(v.file).mtimeMs)}-${fs.statSync(v.file).size}` })) : [];
-    send({ ok: true, hook: fs.existsSync(hookFile) ? JSON.parse(fs.readFileSync(hookFile, 'utf8')) : null, proxies: { ready: 1, total: 1 }, scenes });
+    const scenes = mode.sees ? listHookOwnVideos(dir).map((v) => ({ clip: v.clip, v: mode.version || `${Math.round(fs.statSync(v.file).mtimeMs)}-${fs.statSync(v.file).size}` })) : [];
+    send({ ok: true, hook: mode.claims ? { video: [] } : fs.existsSync(hookFile) ? JSON.parse(fs.readFileSync(hookFile, 'utf8')) : null, proxies: { ready: 1, total: 1 }, scenes });
   });
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
   const run = (...args: string[]) =>
@@ -159,6 +163,18 @@ test('the script: tries without writing, installs, replaces with a copy, and lea
     assert.match(blind.out, /no ve el video propio[\s\S]*como estaba/);
     assert.deepEqual(tree(data), []);
     mode.sees = true;
+    // it sees another file under the same name (another data folder), or it already has a gancho that is not here
+    mode.version = '1-1';
+    assert.match((await run()).out, /no ve el video propio/);
+    mode.version = '';
+    mode.claims = true;
+    assert.match((await run('--reemplazar')).out, /tiene un gancho y en .* no lo hay/);
+    mode.claims = false;
+    assert.deepEqual(tree(data), []);
+    write({ cancion: 'cancion' });
+    fs.writeFileSync(path.join(root, 'cancion'), 'x');
+    assert.match((await run()).out, /mp3, .m4a o .wav/);
+    write({ cancion: 'c.mp3' });
 
     const ok = await run();
     assert.equal(ok.code, 0, ok.out);
@@ -182,14 +198,26 @@ test('the script: tries without writing, installs, replaces with a copy, and lea
     assert.deepEqual(tree(dir), first);
     mode.saves = true;
 
+    // the song named in the order may be the one already there
+    write({ cancion: path.join(dir, 'musica.mp3') });
+    assert.equal((await run('--reemplazar')).code, 0);
+    assert.equal(fs.readFileSync(path.join(dir, 'musica.mp3'), 'utf8'), 'song');
+    write({ frases: [{ desde: 0, hasta: 2, texto: 'Other.' }] });
+    const before = tree(dir);
+
     // and one that works keeps a copy, and does not leave the old song playing
     assert.equal((await run('--reemplazar')).code, 0);
     assert.ok(!fs.existsSync(path.join(dir, 'musica.mp3')));
     const copies = fs.readdirSync(path.join(data, 'hook-blocks')).filter((n) => n !== 'doc-1');
     assert.ok(copies.length >= 1 && copies.every((n) => n.startsWith('_antes-doc-1-')));
-    assert.deepEqual(tree(path.join(data, 'hook-blocks', copies.sort().pop() as string)), first);
+    assert.deepEqual(tree(path.join(data, 'hook-blocks', copies.sort().pop() as string)), before);
   } finally {
     server.close();
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('the script writes in the main checkout’s data folder, also when it runs from a worktree', () => {
+  const git = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir']).toString().trim();
+  assert.equal(mainDataDir(), path.join(path.dirname(git), 'data'));
 });

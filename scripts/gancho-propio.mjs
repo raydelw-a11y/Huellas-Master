@@ -73,7 +73,7 @@ export function planOwnHook(order, durSec, voiceSec = Infinity) {
 }
 
 /** La carpeta data del servidor: la de la copia principal del repositorio, también si esto corre en un worktree. */
-function mainDataDir() {
+export function mainDataDir() {
   const here = path.dirname(fileURLToPath(import.meta.url));
   try {
     const git = execFileSync('git', ['-C', here, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
@@ -105,7 +105,7 @@ async function main() {
   for (const k of ['video', 'voz']) if (!order[k]) throw new Error(`Falta «${k}» en el pedido.`);
   for (const k of ['video', 'voz', 'cancion']) if (order[k] && !fs.existsSync(at(order[k]))) throw new Error(`No está el archivo de «${k}»: ${at(order[k])}`);
   const songExt = order.cancion ? path.extname(order.cancion).toLowerCase() : '';
-  if (songExt && !SONG_EXTS.includes(songExt)) throw new Error('La canción tiene que ser .mp3, .m4a o .wav');
+  if (order.cancion && !SONG_EXTS.includes(songExt)) throw new Error('La canción tiene que ser .mp3, .m4a o .wav');
   const probe = (() => { try { execFileSync(FFMPEG, ['-hide_banner', '-i', at(order.video)], { stdio: 'pipe' }); return ''; } catch (e) { return String(e.stderr || ''); } })();
   const d = probe.match(/Duration: (\d+):(\d+):([\d.]+)/);
   const size = probe.match(/Video:.*?(\d{3,5})x(\d{3,5})/);
@@ -156,8 +156,9 @@ async function main() {
     put(`propio_${OWN_CLIP}.mp4`, (tmp) => fs.copyFileSync(at(order.video), tmp));
     voice.forEach((pcm, i) => put(path.join('voz', `${keys[i]}.wav`), (tmp) => fs.writeFileSync(tmp, wavOf(pcm))));
     // (la canción anterior se quita siempre: sin una nueva tiene que sonar la provisional, no la del gancho de antes)
-    for (const e of SONG_EXTS) fs.rmSync(path.join(dir, `musica${e}`), { force: true });
+    // (se copia antes de quitar nada: el pedido puede nombrar la misma canción que ya estaba en la carpeta)
     if (order.cancion) put(`musica${songExt}`, (tmp) => fs.copyFileSync(at(order.cancion), tmp));
+    for (const e of SONG_EXTS) if (!order.cancion || e !== songExt) fs.rmSync(path.join(dir, `musica${e}`), { force: true });
     // El servidor tiene que ver este mismo archivo antes de cambiarle el gancho
     const st = fs.statSync(path.join(dir, `propio_${OWN_CLIP}.mp4`));
     const scene = ((await ask('&scenes=1'))?.scenes || []).find((s) => s.clip === OWN_CLIP);
@@ -166,11 +167,15 @@ async function main() {
     if (!saved?.ok) throw new Error(`El servidor no guardó el gancho: ${saved?.error || 'sin respuesta'}`);
     if (!(Math.abs(Number(saved.durationSec) - plan.total) < 0.05)) throw new Error(`El servidor le da ${saved.durationSec} s en vez de ${plan.total.toFixed(2)}.`);
     console.log(`Guardado: ${saved.durationSec} s.`);
+    console.log('Si el editor de este documental está abierto en alguna página, recárgala ya, antes de tocar nada: conserva el gancho anterior y podría volver a guardarlo.');
   } catch (e) {
     // Como estaba: la copia de antes, o sin lo que se acababa de poner
     if (keep) {
-      fs.rmSync(dir, { recursive: true, force: true });
-      fs.cpSync(keep, dir, { recursive: true, preserveTimestamps: true });
+      // (se cambian de nombre, sin volver a copiar: con el disco lleno también funciona)
+      const failed = path.join(dataDir, 'hook-blocks', `_fallido-${docId}-${Date.now()}`);
+      fs.renameSync(dir, failed);
+      fs.renameSync(keep, dir);
+      fs.rmSync(failed, { recursive: true, force: true });
     } else {
       for (const f of [...written, path.join(dir, 'gancho.json')]) fs.rmSync(f, { force: true });
     }
@@ -186,7 +191,6 @@ async function main() {
     if (!ready) await wait(Math.min(5000, Math.max(50, until - Date.now())));
   }
   console.log(ready ? 'La vista previa está lista.' : 'La copia pequeña de la vista previa todavía se está haciendo.');
-  console.log('Si el editor de este documental está abierto en alguna página, recárgala antes de tocar nada: conserva el gancho anterior y podría volver a guardarlo.');
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
