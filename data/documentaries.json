@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:44:47.615Z",
+    "updatedAt": "2026-12-25T23:46:02.657Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -18211,9 +18211,39 @@
           ]
         ],
         "at": 1798242287457
+      },
+      "268_Clip_Flow_1080p_pale_dawn_coastal_spit_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242304568
+      },
+      "269_Clip_Flow_1080p_along_sunlit_afternoon_Kingston_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242319918
+      },
+      "270_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242336492
+      },
+      "271_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242347805
+      },
+      "272_Clip_Flow_1080p_foggy_overcast_1730s_London_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242362531
       }
     },
-    "rev": 1798239417224
+    "rev": 1798239417226
   },
   {
     "id": "doc-1795222673241-r5vg",
