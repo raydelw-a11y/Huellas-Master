@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:42:48.759Z",
+    "updatedAt": "2026-12-25T23:44:05.233Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -18137,9 +18137,52 @@
           ]
         ],
         "at": 1798242168645
+      },
+      "258_Clip_Flow_1080p_barren_sandy_Caribbean_harbor_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242186253
+      },
+      "259_Clip_Flow_1080p_along_pale_morning_gravel_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242198997
+      },
+      "260_Clip_Flow_1080p_dusty_sunlit_Kingston_stone_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242212072
+      },
+      "261_Clip_Flow_1080p_overcast_sandy_harbor_point_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            19.7,
+            13.2,
+            34.6,
+            36.6
+          ],
+          [
+            38.5,
+            13,
+            51.3,
+            34
+          ]
+        ],
+        "at": 1798242229057
+      },
+      "264_Clip_Flow_1080p_dim_English_stone_parish_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242245080
       }
     },
-    "rev": 1798239417221
+    "rev": 1798239417223
   },
   {
     "id": "doc-1795222673241-r5vg",
