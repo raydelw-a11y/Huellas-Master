@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:24:50.315Z",
+    "updatedAt": "2026-12-25T23:26:04.797Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -17139,9 +17139,102 @@
         "h": 720,
         "boxes": [],
         "at": 1798241090217
+      },
+      "146_Clip_Flow_1080p_candlelit_stone_library_table_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241100686
+      },
+      "147_Clip_Flow_1080p_inside_sparse_sunlit_stone_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241107484
+      },
+      "148_Clip_Flow_1080p_looking_past_weathered_wooden_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241114004
+      },
+      "149_Clip_Flow_1080p_peering_through_heavy_vertical_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            42.8,
+            22.5,
+            56.6,
+            49.7
+          ]
+        ],
+        "at": 1798241120486
+      },
+      "150_Clip_Flow_1080p_across_quiet_sunlit_walnut_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241127435
+      },
+      "151_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241137006
+      },
+      "152_Clip_Flow_1080p_inside_vacant_1728_colonial_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241145840
+      },
+      "153_Clip_Flow_1080p_shadowed_dusk_tavern_porch_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            37.8,
+            29.6,
+            46,
+            46.7
+          ],
+          [
+            17.9,
+            19.9,
+            27.8,
+            40.8
+          ],
+          [
+            53.2,
+            31.1,
+            61.1,
+            47.3
+          ]
+        ],
+        "at": 1798241153955
+      },
+      "154_Clip_Flow_1080p_inside_lantern_lit_1718_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            22.2,
+            24.2,
+            38.8,
+            49.6
+          ],
+          [
+            62.3,
+            21.4,
+            75.1,
+            49.3
+          ]
+        ],
+        "at": 1798241164725
       }
     },
-    "rev": 1798239417191
+    "rev": 1798239417193
   },
   {
     "id": "doc-1795222673241-r5vg",
