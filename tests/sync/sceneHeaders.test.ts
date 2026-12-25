@@ -87,6 +87,30 @@ test('12/25: a tag that lost its last bracket is still read and counted', () => 
   assert.deepEqual([...authoredSceneNumbers(`Image 13 ${open}: a\n\nClip 14 ${open} [Duration: 8s]: b\n\nImage 15_END [Frames: START_END] ${open}: c`)], [13, 14, 15]);
 });
 
+test('12/25: a header with many odd tags and no separator is given up at once (the server reads it at every merge)', () => {
+  // (processor time, not the clock: the Mac may be busy with something else)
+  const spent = (run: () => void) => {
+    const from = process.cpuUsage();
+    run();
+    const used = process.cpuUsage(from);
+    return (used.user + used.system) / 1000;
+  };
+  // the two ways of reading «a tag with another inside» fit each of these groups: with no limit, twice the time for each one more
+  for (const group of ['[a [b] [c [d]] ', '[a [b] (x] (y) ']) {
+    const bad = `Image 13 ${group.repeat(24)}x`;
+    const ms = spent(() => {
+      assert.equal(imageLineSceneNumber(bad), 0);
+      assert.equal(clipLineSceneNumber(bad.replace('Image', 'Clip')), 0);
+      assert.deepEqual([...authoredSceneNumbers(`Image 12: a\n${bad}\nImage 14: b`)], [12, 14]);
+    });
+    assert.ok(ms < 1000, `${group}: ${Math.round(ms)} ms`);
+  }
+  // twelve notes and tags are still a header (a portal plate has seven); thirteen are not
+  const tags = (n: number) => Array.from({ length: n }, (_, i) => `[T${i}: x]`).join(' ');
+  assert.equal(imageLineSceneNumber(`Image 13 ${tags(12)}: a`), 13);
+  assert.equal(imageLineSceneNumber(`Image 13 ${tags(13)}: a`), 0);
+});
+
 test('12/24: what each line of those scenes says of its clip, and the lines a clip gives back', () => {
   const portal = { vfxEngine: 'LAB2_BLENDER', motionEnergy: 'portal', portalType: 'GLASS_PASS' };
   assert.deepEqual(specialSceneLine(PORTAL[0]), { num: 12, fields: { ...portal, imagePrompt: PORTAL[0] } });

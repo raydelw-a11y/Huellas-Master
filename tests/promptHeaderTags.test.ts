@@ -62,6 +62,11 @@ test('the tag may follow the time of the scene, and other tags and labels are he
   const open = lite.slice(0, -1);
   assert.equal(sanitizeVideoClipPromptForFlowSafety(`Clip 09 (01:04 - 01:12) ${open} [Duration: 8s]: ${video}`), sanitizeVideoClipPromptForFlowSafety(`Clip 09: ${video}`));
   assert.match(sanitizeVideoClipPromptForFlowSafety(`Clip 09 ${open}: ${video} [Motion: CALM]] - a slow tide`), /showing moonlit waves/);
+  // a label with many odd tags and no colon is given up at once (it took seconds: twice the time for each tag more)
+  const from = process.cpuUsage();
+  for (const group of ['[a [b] [c [d]] ', '[a [b] (x] (y) ']) assert.match(sanitizeVideoClipPromptForFlowSafety(`Clip 09 ${group.repeat(24)}x ${video}`), /showing moonlit waves/);
+  const used = process.cpuUsage(from);
+  assert.ok((used.user + used.system) / 1000 < 1500, `${Math.round((used.user + used.system) / 1000)} ms`);
 });
 
 test('a prompt that was already nested never gets one more level', () => {
