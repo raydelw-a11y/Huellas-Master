@@ -8,6 +8,10 @@
  */
 
 import type { DocGraphicsMotion } from './docGraphicsDesign';
+// The channel's slogan on a card is always the official one of its language, whatever the graphic was written with
+// (12/25/2026: a closing card copied from the English .srt read «leaves a mark»). Done here, so that the page, the
+// export, the sounds and the viral clips all paint the same.
+import { isOnlySlogan, officialSloganOnCard } from './officialSlogan';
 
 export const DOC_GRAPHICS_STAGE_HEIGHT = 520;
 
@@ -526,8 +530,8 @@ export function layoutDateCard(
   const isV = stageW < stageH;
   const lowerLeft = (g.placed?.position || g.position) === 'lower_left';
   const maxW = stageW * (isV ? 0.86 : lowerLeft ? 0.6 : 0.72);
-  const line1 = posterEs(g.line1, measure);
-  const line2 = upperEs(g.line2 || '');
+  const line1 = posterEs(officialSloganOnCard(g.line1), measure);
+  const line2 = upperEs(officialSloganOnCard(g.line2 || ''));
   const sp1 = 0.03;
   const sp2 = 0.2;
   const w1 = (s: string, px: number) => measure(s, 'League Gothic', px) + s.length * sp1 * px;
@@ -647,7 +651,8 @@ export function layoutQuoteCard(
   const lineH = fontPx * 1.38;
   const srcPx = isV ? 8.5 : 9.5;
   const srcLineH = srcPx * 1.45;
-  const quote = normalizeQuoteText(g.quote);
+  // (a real quote is never touched: only a card whose whole text is the slogan)
+  const quote = normalizeQuoteText(isOnlySlogan(g.quote) ? officialSloganOnCard(g.quote) : g.quote);
   const textW = w - 2 * pad;
   const qRows = wrapWords(quote, textW, (s) => measure(s, 'Georgia', fontPx));
   const srcText = g.source ? (g.plainSource ? String(g.source).trim() : `Fuente: ${String(g.source).trim()}`) : '';
@@ -1327,9 +1332,9 @@ export function layoutThesisCard(
   const oldPx = isV ? 14 : 17;
   const newPx = isV ? 26 : 32;
   const textW = w - 2 * pad;
-  const oldRowsTxt = wrapWords(String(g.oldText || '').trim(), textW, (s) => measure(s, 'Georgia', oldPx));
+  const oldRowsTxt = wrapWords(officialSloganOnCard(String(g.oldText || '').trim()), textW, (s) => measure(s, 'Georgia', oldPx));
   const sp = 0.03;
-  const newText = posterEs(g.newText, measure);
+  const newText = posterEs(officialSloganOnCard(g.newText), measure);
   const newRowsTxt = wrapWords(newText, textW, (s) => measure(s, 'League Gothic', newPx) + s.length * sp * newPx);
   const oldLh = oldPx * 1.4;
   const newLh = newPx * 1.05;
@@ -1466,7 +1471,7 @@ export function stampMarkPolygons(kind: StampMark, size: number, cx: number, cy:
 export function layoutStamp(g: StampGraphic, stageW: number, stageH: number, measure: DocGraphicMeasure): StampLayout {
   const isV = stageW < stageH;
   const split = splitStampMark(g.text);
-  const text = posterEs(split.text, measure);
+  const text = posterEs(officialSloganOnCard(split.text), measure);
   let fontPx = isV ? 36 : 46;
   const sp = 0.06;
   const maxW = stageW * (isV ? 0.78 : 0.5);

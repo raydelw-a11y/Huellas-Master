@@ -1,4 +1,5 @@
 import { CHANNEL_SLOGAN, PRIMARY_LANGUAGE_PROMPT_NAME, docPrimaryLanguage, usesNeutralGraphics } from '../src/utils/docLanguage';
+import { hasSlogan, isOnlySlogan, officialSloganTranslation, sloganLangOf, sloganWarning } from '../src/utils/officialSlogan';
 import { MEMBER_JOIN_URL, stripMemberFooter, withMemberFooter } from '../src/utils/memberFooter';
 import { properNamesRule, spellOutEnglishNumbers } from '../src/utils/translationRules';
 import { spellOutCaptionTextNumbers } from '../src/utils/viralClipCuts';
@@ -1832,33 +1833,52 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         ? // English (12/11/2026, the user's choice): a number reads better in words on the subtitles; years and dates stay in digits
           `(5) Years and dates in digits ("1976", "September 11, 2001"); every other number written out in words ("five hundred thousand", "thirteen hundred feet", "sixty miles per hour", "ten twenty-eight in the morning"). Sentence case with the normal punctuation of English.`
         : `(5) Years, dates and figures in digits${lang.rtl ? ' (Western digits 0-9)' : ''}. Sentence case with the normal punctuation of ${lang.english}.`,
+      sloganRule(lang.code) ? `(6)${sloganRule(lang.code)}` : '',
       `LINES:`,
       ...lines.map((t, i) => `[[${i + 1}]] ${t}`),
     ]);
 
-  /** The channel's slogan in Spanish is fixed (CHANNEL_SLOGAN): Gemini wrote «Aquí, seguimos su rastro» for the
-   * English «Here, we follow its trail» (Video 35, 12/20/2026; the user wants «sus rastros»). Applied to each
-   * translated sentence and to the translated description. */
-  const fixChannelSlogan = (text: string, code: string): string => {
-    if (code !== 'es' || !text) return text;
-    const [first, second] = CHANNEL_SLOGAN.es.split(/(?<=\.)\s+/);
-    return text
-      .replace(/Cada historia deja (?:una|su) huella\.?\s*Aqu[ií],?\s*(?:le\s+)?seguimos\s+(?:su|sus|el|los)\s+rastros?\.?/gi, CHANNEL_SLOGAN.es)
-      .replace(/^\s*Aqu[ií],?\s*(?:le\s+)?seguimos\s+(?:su|sus|el|los)\s+rastros?\.?\s*$/i, second)
-      .replace(/^\s*Cada historia deja (?:una|su) huella\.?\s*$/i, first);
+  /** The channel's slogan is fixed in Spanish and in English (CHANNEL_SLOGAN), and asking for it is not enough: Gemini
+   * wrote «Aquí, seguimos su rastro» for the English «Here, we follow its trail» (Video 35, 12/20/2026; the user wants
+   * «sus rastros») and «Every story leaves a mark… its traces» in the English Titanic (12/25/2026). So wherever the
+   * original line has it, its translation gets the official words: each translated sentence and the description. The
+   * other languages have no official slogan: their text is left as it comes. */
+  const withOfficialSlogan = (source: string, text: string, code: string): { text: string; placed: boolean } => {
+    const to = sloganLangOf(code);
+    return to ? officialSloganTranslation(source, text, to) : { text, placed: true };
+  };
+  /** The rule of the order to Gemini, only for the two languages with an official slogan */
+  const sloganRule = (code: string): string => {
+    const to = sloganLangOf(code);
+    return to
+      ? ` The channel's slogan is never translated freely: wherever a line has it ("${CHANNEL_SLOGAN[to === 'en' ? 'es' : 'en']}"), write exactly "${CHANNEL_SLOGAN[to]}" (only the first or the second sentence of it when the line has only that one).`
+      : '';
   };
 
   /** Makes sure every sentence has its translation (only the missing ones are asked). */
-  const ensureTranslation = async (doc: any, lang: LangVersionDef, base: BaseTiming, job: LangJob): Promise<Record<string, string>> => {
+  const ensureTranslation = async (
+    doc: any,
+    lang: LangVersionDef,
+    base: BaseTiming,
+    job: LangJob,
+    forVoice = false
+  ): Promise<Record<string, string>> => {
     const wanted = new Map<string, string>();
     for (const s of base.sentences) if (!wanted.has(s.key)) wanted.set(s.key, s.text);
     let cache = readCache(doc.id, lang.code);
     const missingKeys = () => Array.from(wanted.keys()).filter((k) => !normText(cache.sentences[k] || ''));
-    // Translations made before the slogan rule are put right without asking Gemini again
-    if (Object.values(cache.sentences).some((t) => fixChannelSlogan(t, lang.code) !== t)) {
-      cache = patchCache(doc.id, lang.code, (c) => {
-        for (const k of Object.keys(c.sentences)) c.sentences[k] = fixChannelSlogan(c.sentences[k], lang.code);
-      });
+    // Translations made before the slogan rule are put right without asking Gemini again, but never under a voice of
+    // this montage when only the subtitles are asked for: they would say one thing and the voice another, and lose its
+    // clock. The page warns about that voice, and making it again puts both right (only those takes are recorded).
+    if (forVoice || !cache.voiceCues || cache.voiceCues.baseMtimeMs !== base.mtimeMs) {
+      const changed = Array.from(wanted, ([k, src]) => [k, withOfficialSlogan(src, cache.sentences[k] || '', lang.code).text]).filter(
+        ([k, t]) => t !== (cache.sentences[k] || '')
+      );
+      if (changed.length > 0) {
+        cache = patchCache(doc.id, lang.code, (c) => {
+          for (const [k, t] of changed) c.sentences[k] = t;
+        });
+      }
     }
     const totalMissing = missingKeys().length;
     if (totalMissing === 0) return cache.sentences;
@@ -1915,7 +1935,14 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
               );
               if (round < 2) return;
             }
-            c.sentences[k] = fixChannelSlogan(t, lang.code);
+            const official = withOfficialSlogan(src, t, lang.code);
+            if (!official.placed) {
+              console.warn(
+                `[LangVersions] ${lang.code}: la traducción no trae el eslogan del canal${round < 2 ? ', se pide otra vez' : ', se queda (última vuelta)'}: «${t.slice(0, 80)}»`
+              );
+              if (round < 2) return;
+            }
+            c.sentences[k] = official.text;
           });
         });
         job.done = totalMissing - missingKeys().length;
@@ -1972,7 +1999,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       c.srt = { cues: cues.length, baseFile: base.fileName, baseMtimeMs: base.mtimeMs, at: Date.now(), timedToVoice };
     });
     job.done = job.total;
-    job.step = `Listo: ${cues.length} subtítulos con los tiempos ${base.fromMontage ? 'del montaje actual' : `de ${base.fileName}`}.`;
+    const sloganNote = trackSloganWarning(doc, lang, base);
+    job.step = `Listo: ${cues.length} subtítulos con los tiempos ${base.fromMontage ? 'del montaje actual' : `de ${base.fileName}`}.${sloganNote ? ` ⚠️ ${sloganNote}` : ''}`;
   };
 
   /** Length of the finished video, when its file is on this Mac (never asks iCloud for a file it has evicted) */
@@ -2167,6 +2195,64 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
   };
   const takeIsKept = (file: string) => (statOrNull(file)?.size || 0) >= 2000;
 
+  /** A small text file of the documentary's folder, read once while it does not change ('' = not there, or macOS keeps
+   *  it only in iCloud: it is never asked back just to look at it) */
+  const smallTexts = new Map<string, { mtimeMs: number; size: number; text: string }>();
+  const localText = (file: string): string => {
+    const st = statOrNull(file);
+    if (!st || st.size === 0 || st.size > 2_000_000 || st.blocks * 512 < st.size * 0.9) return '';
+    const kept = smallTexts.get(file);
+    if (kept && kept.mtimeMs === st.mtimeMs && kept.size === st.size) return kept.text;
+    try {
+      const text = fs.readFileSync(file, 'utf8');
+      smallTexts.set(file, { mtimeMs: st.mtimeMs, size: st.size, text });
+      return text;
+    } catch {
+      return '';
+    }
+  };
+  /**
+   * The channel's slogan in the track of a language that has an official one (12/25/2026: 18 of the 22 English dubs made
+   * until then said «leaves a mark»): what its voice was recorded with, its .srt, its description and, when those are
+   * right, what the recogniser heard in the takes that carry it. '' = nothing to say. It only warns: no file is changed.
+   */
+  const trackSloganWarning = (doc: any, lang: LangVersionDef, base: BaseTiming | null): string => {
+    const code = sloganLangOf(lang.code);
+    if (!code) return '';
+    const root = docRoot(doc);
+    const cache = readCache(doc.id, lang.code);
+    const voiceIsThere = Boolean(root && cache.voiceCues && statOrNull(outFile(root, lang, 'voice')));
+    const srt = root ? localText(outFile(root, lang, 'srt')) : '';
+    const o = {
+      lang: code,
+      voice: voiceIsThere ? cache.voiceCues!.cues.map((c) => c.text).join(' ') : '',
+      subtitles: srt ? parseSrtCues(srt).map((c) => c.text).join(' ') : '',
+      description: cache.seo?.description || '',
+      expected: Boolean(base && hasSlogan(base.sentences.map((s) => s.text).join(' '))),
+    };
+    const inText = sloganWarning(o);
+    if (inText) return `${inText} Se corrige al volver a crear esa pieza (en el audio, solo se graban otra vez los trozos que lo llevan).`;
+    if (!voiceIsThere || !base) return '';
+    const heard = voiceBlocksFor(
+      doc.id,
+      lang,
+      buildVoiceSegments(base.sentences),
+      cache.sentences,
+      String(doc.selectedVoice || 'Charon'),
+      String(doc.selectedStyle || 'dramatic'),
+      String(doc.selectedSpeed || 'medium')
+    )
+      .filter((b) => hasSlogan(b.text))
+      .flatMap((b) => {
+        try {
+          return (JSON.parse(localText(`${b.takeFile}.palabras.json`))?.words || []).map((w: any) => String(w?.w || ''));
+        } catch {
+          return [];
+        }
+      });
+    return sloganWarning({ ...o, heard });
+  };
+
   /**
    * The words the recogniser hears in a take (its Vosk model for the language), with their times; null when the
    * language has no model or the recogniser fails (the cut then goes by the silences). Kept beside the take.
@@ -2259,11 +2345,13 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
   ): Promise<number> => {
     let cache = readCache(doc.id, lang.code);
     const shortened = cache.shortened || {};
-    const lines: Array<{ key: string; text: string; share: number }> = [];
+    const lines: Array<{ key: string; source: string; text: string; share: number }> = [];
     for (const o of over) {
       for (const se of o.seg.sentences) {
         const text = cache.sentences[se.key];
-        if (text && (shortened[se.key] || 0) < 2 && !lines.some((l) => l.key === se.key)) lines.push({ key: se.key, text, share: o.share });
+        // (the channel's slogan is said whole, never shorter)
+        if (sloganLangOf(lang.code) && isOnlySlogan(se.text)) continue;
+        if (text && (shortened[se.key] || 0) < 2 && !lines.some((l) => l.key === se.key)) lines.push({ key: se.key, source: se.text, text, share: o.share });
       }
     }
     if (lines.length === 0) return 0;
@@ -2285,9 +2373,10 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     cache = patchCache(doc.id, lang.code, (c) => {
       c.shortened = c.shortened || {};
       lines.forEach((l, i) => {
-        const t = normText((got.get(i + 1) || '').replace(/^\(\s*\d+\s*%\s*\)\s*/, ''));
-        // Shorter, but not a stub
-        if (!t || t.length >= l.text.length || t.length < l.text.length * 0.4) return;
+        const official = withOfficialSlogan(l.source, normText((got.get(i + 1) || '').replace(/^\(\s*\d+\s*%\s*\)\s*/, '')), lang.code);
+        const t = official.text;
+        // Shorter, but not a stub (nor without the slogan it had)
+        if (!t || !official.placed || t.length >= l.text.length || t.length < l.text.length * 0.4) return;
         c.sentences[l.key] = t;
         c.shortened![l.key] = (c.shortened![l.key] || 0) + 1;
         changed++;
@@ -2300,7 +2389,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
   const runVoice = async (doc: any, lang: LangVersionDef, job: LangJob, shortenPass = 0, preview = false): Promise<void> => {
     const { base, error } = loadBase(doc);
     if (!base) throw new Error(error);
-    const translations = await ensureTranslation(doc, lang, base, job);
+    const translations = await ensureTranslation(doc, lang, base, job, !preview);
     const segments = buildVoiceSegments(base.sentences);
     const root = docRoot(doc);
     const ttsDir = path.join(docWorkDir(doc.id), `${lang.code}_tts`);
@@ -2760,6 +2849,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     job.step =
       `Listo: ${blocks.length} grabaciones en ${takes.length} frases, cada una en el segundo de su frase en español${spedUp > 0 ? `, ${spedUp} algo más rápidas para caber` : ''}${paceEvened > 0 ? `, ${paceEvened} llevadas al ritmo medio de la voz` : ''}${pushed > 0 ? `, ${pushed} empujadas un poco` : ''}. Subtítulos al ritmo de la voz. ` +
       (mixProblem ? 'Por ahora solo la voz: el audio completo saldrá cuando el video 16:9 se exporte otra vez.' : 'Audio completo con la música y los efectos guardado.');
+    const sloganNote = trackSloganWarning(doc, lang, base);
+    if (sloganNote) job.step += ` ⚠️ ${sloganNote}`;
   };
 
   // -- YouTube title and description ---------------------------------------------------------------------
@@ -2818,7 +2909,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       `(3) The other lines are the description, line by line: never merge, split, drop or reorder lines. Natural, fluent ${lang.english}, as written by a native speaker.`,
       `(4) A line that starts with a time (like 00:00 or 1:02:30) is a chapter: keep the time exactly as it is and translate only the chapter title.`,
       `(5) A line of hashtags stays a line of hashtags: the same number of them and in the same order, each translated into ${lang.english}, each starting with # and written without spaces. #DocumentalEnEspañol (or #HistoryDocumentary) becomes the hashtag for "documentary in ${lang.english}", written in ${lang.english}, and stays first.`,
-      `(6) ${properNamesRule(lang.english)} The channel name "Huellas de la Humanidad" stays in Spanish. Years, dates and figures in digits${lang.rtl ? ' (Western digits 0-9)' : ''}.`,
+      `(6) ${properNamesRule(lang.english)} The channel name "Huellas de la Humanidad" stays in Spanish. Years, dates and figures in digits${lang.rtl ? ' (Western digits 0-9)' : ''}.${sloganRule(lang.code)}`,
       `LINES:`,
       ...wanted.map((t, i) => `[[${i + 1}]] ${t}`),
     ]);
@@ -2840,7 +2931,9 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     job.done = 1;
     const title = String(got.get(1) || '');
     let n = 1;
-    const description = fixChannelSlogan(descLines.map((l) => (isBlankLine(l) ? l : String(got.get(++n) || ''))).join('\n'), lang.code);
+    const description = descLines
+      .map((l) => (isBlankLine(l) ? l : withOfficialSlogan(normText(l), String(got.get(++n) || ''), lang.code).text))
+      .join('\n');
     patchCache(doc.id, lang.code, (c) => {
       c.seo = { source: src.key, title, description, at: Date.now() };
     });
@@ -3601,6 +3694,8 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
             ? { name: path.basename(mixOutFile(root, lang)), size: mixStat.size, mtimeMs: mixStat.mtimeMs }
             : null,
           mixMissing: !mixStat && cache.mix && 'missing' in cache.mix ? cache.mix.missing : '',
+          // The voice, the subtitles or the description already made do not carry the channel's official slogan
+          sloganWarning: trackSloganWarning(doc, lang, base),
           voiceCallsLeft,
           thumbText: cache.thumb && cache.thumb.source === thumbLines.join('\n') ? cache.thumb.text : '',
           thumbnail: { horizontal: fileInfo('thumbnail', 'horizontal'), vertical: fileInfo('thumbnail', 'vertical') },
@@ -3845,5 +3940,13 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     }
   });
 
-  return { handleCapturedThumbnail, handleFailedThumbnail };
+  return {
+    handleCapturedThumbnail,
+    handleFailedThumbnail,
+    /** For an export that carries the saved track of that language ('' = nothing to say) */
+    savedTrackSloganWarning: (doc: any, code: string): string => {
+      const lang = [SPANISH_LANG_VERSION, ...LANG_VERSIONS].find((l) => l.code === code);
+      return doc?.id && lang ? trackSloganWarning(doc, lang, loadBase(doc).base) : '';
+    },
+  };
 }

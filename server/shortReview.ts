@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { channelReviewRule, sloganLangOf } from '../src/utils/officialSlogan';
 import type { ReviewSeverity, RunPriority } from './docReview';
 import { runLow } from './docReview';
 import { isGeminiLimitText, isGeminiShortFailure, DOC_REVIEW_GEMINI_STAGE } from './docReviewGemini';
@@ -138,9 +139,10 @@ const TEMPLATES: Record<ShortQuestion, string> = {
 };
 
 /** The question for one piece: Antigravity's, word for word, with its fields filled in; then the one about the
- * background and the lines the program reads. */
+ * background, the channel's name and official slogan, and the lines the program reads. */
 export function shortPrompt(question: ShortQuestion, fields: QuestionFields, light = false): string {
-  return [fillQuestion(TEMPLATES[question], fields), '', ...(light ? [LIGHT_COPY_NOTE, ''] : []), BACKGROUND_QUESTION, '', PROGRAM_LINES].join('\n');
+  const channel = `### ${channelReviewRule(sloganLangOf(fields.LANG_CODE) || '')}`;
+  return [fillQuestion(TEMPLATES[question], fields), '', ...(light ? [LIGHT_COPY_NOTE, ''] : []), BACKGROUND_QUESTION, '', channel, '', PROGRAM_LINES].join('\n');
 }
 
 /** What `ffmpeg -i` says of a piece: its length and the language label of its sound ('' = none, or «und»). */

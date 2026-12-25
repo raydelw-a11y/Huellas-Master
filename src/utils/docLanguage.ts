@@ -14,7 +14,15 @@ type LanguageDocLike = {
 
 export const DEFAULT_PRIMARY_LANGUAGE: DocPrimaryLanguage = 'es';
 
-/** Channel slogan spoken after the opening triad, per language (the editor places the Intro after it). */
+/** The channel's name. On screen and in the dubs it stays in Spanish; the English one is the name on its social pages. */
+export const CHANNEL_NAME: Record<DocPrimaryLanguage, string> = {
+  es: 'Huellas de la Humanidad',
+  en: 'Traces of Humanity',
+};
+
+/** Channel slogan spoken after the opening triad, per language (the editor places the Intro after it). The official
+ * one, word for word (12/25/2026): every other place reads it from here, and officialSlogan.ts puts right a free
+ * version of it in a translation or on a card. */
 export const CHANNEL_SLOGAN: Record<DocPrimaryLanguage, string> = {
   es: 'Cada historia deja una huella. Aquí seguimos sus rastros.',
   en: 'Every story leaves a trace. Here, we follow its trail.',

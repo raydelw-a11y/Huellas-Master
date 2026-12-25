@@ -265,6 +265,7 @@ import {
   isPrimaryLanguageLocked,
   primaryLanguagePatch,
   usesNeutralGraphics,
+  CHANNEL_SLOGAN,
 } from './utils/docLanguage';
 import { jsonInAnswer } from './utils/geminiJson';
 import { withMemberFooter } from './utils/memberFooter';
@@ -6838,7 +6839,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       publishDescription: '',
       youtubeChapters: '',
       aiNote: '',
-      slogan: 'Cada historia deja una huella. Aquí seguimos sus rastros.',
+      slogan: CHANNEL_SLOGAN.es,
       hashtags: '',
       youtubeTags: '',
       pinnedComment: '',

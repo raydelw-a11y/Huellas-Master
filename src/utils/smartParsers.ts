@@ -1,5 +1,5 @@
 import { noteOf, readSheets, sheetsOfPicture, sheetTagsIn, type PictureSheet, type Sheet } from './characterSheets';
-import { docChannelSlogan } from './docLanguage';
+import { CHANNEL_SLOGAN, docChannelSlogan } from './docLanguage';
 import { splitScreenGraphicsBlock } from './docGraphics';
 import {
   BrollCameraMotion,
@@ -3182,7 +3182,7 @@ export function getStage1ClipDurations(doc?: any): {
 // pause long enough for the story to open a clip of its own. Clips are cut every standard-clip seconds from the
 // first word of the voice, so the voice's own clock tells where a clip starts. Not in Opción B, where the Intro
 // itself goes after the slogan and the editor stops the voice for it.
-const DEFAULT_OPENING_SLOGAN = 'Cada historia deja una huella. Aquí seguimos sus rastros.';
+const DEFAULT_OPENING_SLOGAN = CHANNEL_SLOGAN.es;
 
 const plainForSloganMatch = (t: string): string =>
   String(t || '')

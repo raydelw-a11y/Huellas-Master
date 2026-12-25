@@ -58,6 +58,7 @@ import {
 } from './src/utils/smartParsers';
 import { previewProxyHoldReasonFor, type PreviewProxyHold } from './src/utils/previewProxyQueue';
 import { CHANNEL_SLOGAN, docPrimaryLanguage, isDocEnglish } from './src/utils/docLanguage';
+import { exportSloganNote } from './server/exportSlogan';
 import { jsonInAnswer } from './src/utils/geminiJson';
 import {
   STAGE1_PASO2_EXPAND_STAGE,
@@ -4209,7 +4210,7 @@ app.post('/api/documentaries', (req, res) => {
     publishDescription: body.publishDescription || '',
     youtubeChapters: body.youtubeChapters || '',
     aiNote: body.aiNote || '',
-    slogan: body.slogan || 'Cada historia deja una huella. Aquí seguimos sus rastros.',
+    slogan: body.slogan || CHANNEL_SLOGAN.es,
     hashtags: body.hashtags || '',
     youtubeTags: body.youtubeTags || '',
     pinnedComment: body.pinnedComment || '',
@@ -8492,6 +8493,8 @@ type RenderJobState = {
   /** A "solo audio" run (other languages) finished: it leaves no video file */
   langStemOnly?: boolean;
   langStemNote?: string;
+  /** The voice or subtitles of this export do not carry the channel's official slogan (server/exportSlogan.ts) */
+  sloganNote?: string;
 };
 const idleRenderJobState = (): RenderJobState => ({
   running: false,
@@ -9621,6 +9624,25 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
       overlays = {},
       skipRanges916 = [],
     } = req.body;
+    // The channel's official slogan, checked in what this export carries: a warning, never a block
+    let sloganNote = '';
+    if (!isBackgroundMaster && !langStemOnly) {
+      try {
+        const sloganDoc = (readDocumentaries() || []).find((d: any) => d && d.id === docId) || null;
+        sloganNote = exportSloganNote({
+          srt: String(srtContent || ''),
+          docLang: docPrimaryLanguage(sloganDoc),
+          docSlogan: sloganDoc?.slogan,
+          docScript: sloganDoc?.voiceoverScript,
+          otherVoice: Boolean(voiceoverFilePath),
+          savedTrack: (code) => langVersionHandlers.savedTrackSloganWarning(sloganDoc, code),
+        });
+      } catch {}
+      if (sloganNote) {
+        lane.state = { ...lane.state, sloganNote };
+        console.warn(`[render-ffmpeg] ⚠️ ${docId}: ${sloganNote}`);
+      }
+    }
     // Only the server itself asks for a window render (the piece of the documentary a viral clip needs)
     const renderWindows = isBackgroundMaster ? normalizeRenderWindows(req.body?.renderWindows) : [];
     const renderWindowMode = renderWindows.length > 0;
@@ -12713,6 +12735,7 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
         : reviewCopy
         ? { reviewCopy: true }
         : { outputPath: finalOutputPath, fileName: finalFileName }),
+      ...(sloganNote ? { sloganNote } : {}),
     };
     if (reviewCopy) {
       // Where each clip, the gancho and the voice fall on the copy's clock, for Gemini's minutes (server/docReviewGemini.ts)
@@ -12743,6 +12766,7 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
         copySec: reviewCopySec,
         elapsedSec: elapsedTotalSec,
         elapsedLabel,
+        ...(sloganNote ? { sloganNote } : {}),
         ...(hookBlockInfo ? { hookBlock: hookBlockInfo } : {}),
       });
       return;
@@ -12775,6 +12799,7 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
       fileName: finalFileName,
       clipsRendered: normalizedClipPaths.length,
       elapsedSec: elapsedTotalSec,
+      ...(sloganNote ? { sloganNote } : {}),
       ...(hookBlockInfo ? { hookBlock: hookBlockInfo } : {}),
       ...(renderWindowMode ? { renderedRanges, renderedSources } : {}),
       // (the loudness step changed only the video's own sound: a clip mixed from these parts gets the same gain)

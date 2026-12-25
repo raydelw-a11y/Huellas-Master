@@ -96,7 +96,7 @@ import {
 } from './geminiTtsAudioClean';
 import { groupTtsSegments, joinParagraphsForTake, slicePcm16AtCuts, insertSilencePcm16, type TtsSegmentGroup } from './ttsParagraphCuts';
 import { HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CORNER_CLAUSE } from './hdBadge';
-import { isDocEnglish, usesNeutralGraphics, usesNeutralScreenGraphics } from './docLanguage';
+import { CHANNEL_SLOGAN, isDocEnglish, usesNeutralGraphics, usesNeutralScreenGraphics } from './docLanguage';
 import {
   BRAND_SAFETY_LEXICAL_RULE_ENGLISH_DOC,
   UNIVERSAL_SCREEN_TEXT_RULE,
@@ -4065,7 +4065,7 @@ REWRITE AND CALIBRATE this Spanish historical script so it matches EXACTLY ${bud
 - Preserve all key historical milestones, dates, real names, dramatic tension, retention micro-hooks, and documentary rigor of the original story, condensing redundant descriptions without amputating any act.
 - Mandatorily preserve in Spanish:
   1) The opening triad first sentence closed with a period: "Año [digits], [Place, City, Country]. [Intriguing premise]." (Never write "en el" after the year).
-  2) Independent Paragraph 2 with the Full Channel Slogan: "En los próximos minutos... Si quieres seguir cruzando el umbral del tiempo para vivir la historia desde dentro, dale like a este video, compártelo y suscríbete. Cada historia deja una huella. Aquí seguimos sus rastros."${
+  2) Independent Paragraph 2 with the Full Channel Slogan: "En los próximos minutos... Si quieres seguir cruzando el umbral del tiempo para vivir la historia desde dentro, dale like a este video, compártelo y suscríbete. ${CHANNEL_SLOGAN.es}"${
     introPlacement === 'INTRO_POST_SLOGAN'
       ? introOnAir
         ? ' followed immediately by [pausa: 2s] (the 8-second Official Brand Intro is inserted there by the editor: NEVER write an 8-second pause for it)'
@@ -4073,7 +4073,7 @@ REWRITE AND CALIBRATE this Spanish historical script so it matches EXACTLY ${bud
       : ''
   }.
   3) Strategic pause tags [pausa: 1.5s] or [pausa: 2s] (~${budget.estPauseSec}s total pauses).
-  4) The final paragraph starting with "Déjanos saber en los comentarios..." and closing with "Cada historia deja una huella. Aquí seguimos sus rastros.".
+  4) The final paragraph starting with "Déjanos saber en los comentarios..." and closing with "${CHANNEL_SLOGAN.es}".
 ${COMPOSITE_CHARACTERS_NARRATION_RULE} If the current script labels them that way, rewrite those sentences.
 - Write all years in digits, centuries and monarchs in Roman numerals (e.g., siglo XIX, Felipe II), thousands using the Spanish word "mil" (e.g., "70 mil"), and ZERO exclamation marks (!).
 - MANDATORY FIRST DAY OF THE MONTH PHONETIC RULE IN SPANISH NARRATION ("primero", NEVER "1" NOR "uno"): Whenever the Spanish voiceover mentions the first day of any month, ALWAYS spell it out with the Spanish word "primero" (e.g., "el primero de septiembre de 1939", "Primero de enero de 1885, La Habana, Cuba.", "aquel primero de mayo"). Writing "1 de [month]", "01 de [month]", "1º de [month]", or "uno de [month]" is strictly forbidden.
@@ -4106,7 +4106,7 @@ Write the complete VOICEOVER SCRIPT 100% in Neutral Latin American Documentary S
 - MANDATORY FIRST DAY OF THE MONTH PHONETIC RULE IN SPANISH NARRATION ("primero", NEVER "1" NOR "uno"): Whenever the Spanish voiceover mentions the first day of any month, ALWAYS write the Spanish word "primero" (e.g., "el primero de septiembre de 1939", "Primero de enero de 1885, La Habana, Cuba.", "aquel primero de mayo"). Strictly FORBIDDEN to write "1 de [month]", "01 de [month]", "1º de [month]", or "uno de [month]".
 - Include strategic pause tags such as [pausa: 1.5s] or [pausa: 2s].
 - FACTS ONLY FROM THE RESEARCH: every date, number, name and quote in the narration must come from the Deep Historical Research above (leave its [n] citation numbers out of the narration). Where the research lists a figure under "CIFRAS EN CONFLICTO", use its recommended wording; never state as certain what it marks "(incierto)" — narrate it with a hedge such as "según las crónicas" or "cerca de". When the narration quotes one of the "CITAS PARA PANTALLA", quote it word for word between quotation marks («...») and name its author in the same sentence (the editor shows that quote on screen at that moment).
-- For long-form documentaries, include before second 30 the Full Channel Slogan as a standalone Paragraph 2, copying the channel call WORD FOR WORD (never shorten, paraphrase or drop any part of it): "En los próximos minutos [brief promise of what the documentary reveals]. Si quieres seguir cruzando el umbral del tiempo para vivir la historia desde dentro, dale like a este video, compártelo y suscríbete. Cada historia deja una huella. Aquí seguimos sus rastros."${
+- For long-form documentaries, include before second 30 the Full Channel Slogan as a standalone Paragraph 2, copying the channel call WORD FOR WORD (never shorten, paraphrase or drop any part of it): "En los próximos minutos [brief promise of what the documentary reveals]. Si quieres seguir cruzando el umbral del tiempo para vivir la historia desde dentro, dale like a este video, compártelo y suscríbete. ${CHANNEL_SLOGAN.es}"${
         introPlacement === 'INTRO_POST_SLOGAN'
           ? introOnAir
             ? ' and IMMEDIATELY at the end of Paragraph 2 place the mandatory tag [pausa: 2s]: the editor inserts the 8-second Official Brand Intro (Intro.mp4) exactly there and pauses the narration by itself, so NEVER write an 8-second pause for it, and start Paragraph 3 as a clean new beginning (Chapter 1) that does not depend on the previous sentence'
@@ -4120,7 +4120,7 @@ Write the complete VOICEOVER SCRIPT 100% in Neutral Latin American Documentary S
           : ''
       }
 ${COMPOSITE_CHARACTERS_NARRATION_RULE}
-- Close in a standalone final paragraph starting with "Déjanos saber en los comentarios..." and ending with the exact slogan: "Cada historia deja una huella. Aquí seguimos sus rastros."`;
+- Close in a standalone final paragraph starting with "Déjanos saber en los comentarios..." and ending with the exact slogan: "${CHANNEL_SLOGAN.es}"`;
     }
   } else if (stageNumber === 5) {
     const thumbOrientation =
@@ -4949,7 +4949,7 @@ All generated publication copy, chapters, disclaimers, slogans, hashtags, pinned
 3. Spanish description divided into EXACTLY 3 dense, immersive paragraphs separated by a braille line (⠀).
 4. Mandatory Spanish section "Capítulos:" with 10 chronological Spanish chapters from 00:00 to before ${resolvedFinalDuration11} (00:00 must name the opening story beat, NEVER "Prólogo" or "Introducción").
 5. Verbatim Spanish AI Disclaimer: (Nota: Este documental inmersivo ha sido recreado utilizando herramientas de inteligencia artificial generativa basándonos estrictamente en registros históricos de la época. Es posible que existan incongruencias o errores visuales).
-6. Verbatim Spanish Slogan: Cada historia deja una huella. Aquí seguimos sus rastros.
+6. Verbatim Spanish Slogan: ${CHANNEL_SLOGAN.es}
 7. Exactly 3 Spanish hashtags in #CamelCase composed of TWO WORDS each, never more and never fewer. The FIRST one MUST be exactly #DocumentalEnEspañol (verbatim, always first); the other 2 must relate specifically to this documentary (its event, protagonists, place or era), never generic like #DocumentalHistorico.]
 
 ===SECCION_FACEBOOK===
@@ -4957,7 +4957,7 @@ All generated publication copy, chapters, disclaimers, slogans, hashtags, pinned
 1. ZERO section labels anywhere.
 2. NO Chapters section and NO SEO Tags block.
 3. Total length ~2800 to 3000 characters.
-4. Line 1: Ultra-specific Spanish Title (obeying Historical Specificity + Magnetic Hook without "| Documental Completo") + braille line (⠀) + EXACTLY 3 Spanish paragraphs separated by braille lines (⠀) + braille line (⠀) + verbatim Spanish AI Disclaimer: (Nota: Este video inmersivo ha sido recreado utilizando herramientas de inteligencia artificial generativa basándonos estrictamente en registros históricos de la época. Es posible que existan incongruencias o errores visuales). + braille line (⠀) + verbatim Spanish Slogan: Cada historia deja una huella. Aquí seguimos sus rastros. + braille line (⠀) + 3 two-word #CamelCase Spanish hashtags, #DocumentalEnEspañol first.]
+4. Line 1: Ultra-specific Spanish Title (obeying Historical Specificity + Magnetic Hook without "| Documental Completo") + braille line (⠀) + EXACTLY 3 Spanish paragraphs separated by braille lines (⠀) + braille line (⠀) + verbatim Spanish AI Disclaimer: (Nota: Este video inmersivo ha sido recreado utilizando herramientas de inteligencia artificial generativa basándonos estrictamente en registros históricos de la época. Es posible que existan incongruencias o errores visuales). + braille line (⠀) + verbatim Spanish Slogan: ${CHANNEL_SLOGAN.es} + braille line (⠀) + 3 two-word #CamelCase Spanish hashtags, #DocumentalEnEspañol first.]
 
 ===SECCION_COMENTARIO===
 [Deliver EXCLUSIVELY the SPANISH PINNED COMMENT without any label or quotes: concise (~350 to 500 characters max, ~60 to 85 words, 1 single paragraph of EXACTLY 3 Spanish sentences: 1) brief human connection between that historical event and today without summarizing the video; 2) warm direct question "¿...?" inviting viewers to share a family memory or opinion; 3) warm closing like "Cuéntanos tu historia o reflexión aquí abajo, te leemos en los comentarios.". Forbidden "dale like" or "suscríbete", zero exclamation marks (!), years in digits, centuries/monarchs in Roman numerals.]
@@ -4981,7 +4981,7 @@ Generate STAGE 11: YOUTUBE PUBLICATION METADATA in continuous format separated O
 3. Spanish description divided into EXACTLY 3 dense paragraphs separated by a braille line (⠀).
 4. Mandatory "Capítulos:" section with 10 chronological Spanish chapters starting at 00:00 (NEVER write "Prólogo" or "Introducción").
 5. Verbatim Spanish AI Note: (Nota: Este documental inmersivo ha sido recreado utilizando herramientas de inteligencia artificial generativa basándonos estrictamente en registros históricos de la época. Es posible que existan incongruencias o errores visuales).
-6. Verbatim Spanish Slogan: Cada historia deja una huella. Aquí seguimos sus rastros.
+6. Verbatim Spanish Slogan: ${CHANNEL_SLOGAN.es}
 7. Exactly 3 two-word #CamelCase Spanish hashtags at the very end, never more and never fewer. The FIRST one MUST be exactly #DocumentalEnEspañol (verbatim, always first); the other 2 must relate specifically to this documentary (its event, protagonists, place or era), never generic like #DocumentalHistorico.
 8. Strictly FORBIDDEN to add any closing remark after the 3rd hashtag.`;
     } else if (stageNumber === 112) {
@@ -5003,7 +5003,7 @@ Generate STAGE 11: FACEBOOK PUBLICATION METADATA in continuous format separated 
 4. ${selectedPublishTitle ? `On Line 1 write EXACTLY this Spanish title: "${selectedPublishTitle.replace(/\s*\|\s*(?:Documental\s+Completo|Full\s+Documentary)\s*$/i, '')}"` : specificTitleLaw11.replace(/\s*\|\s*Documental Completo/g, '')}
 5. Spanish description divided into EXACTLY 3 paragraphs separated by a braille line (⠀).
 6. Verbatim Spanish AI Note: (Nota: Este video inmersivo ha sido recreado utilizando herramientas de inteligencia artificial generativa basándonos estrictamente en registros históricos de la época. Es posible que existan incongruencias o errores visuales).
-7. Verbatim Spanish Slogan: Cada historia deja una huella. Aquí seguimos sus rastros.
+7. Verbatim Spanish Slogan: ${CHANNEL_SLOGAN.es}
 8. Exactly 3 two-word #CamelCase Spanish hashtags at the end, never more and never fewer, with ZERO text after the 3rd hashtag. The FIRST one MUST be exactly #DocumentalEnEspañol (verbatim, always first); the other 2 must relate specifically to this documentary (its event, protagonists, place or era), never generic like #DocumentalHistorico.`;
     } else if (stageNumber === 113) {
       stagePrompt = `[STAGE_113_PINNED_COMMENT]
