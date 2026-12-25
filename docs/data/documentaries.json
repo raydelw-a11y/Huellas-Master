@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:50:10.498Z",
+    "updatedAt": "2026-12-25T23:50:43.754Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -18405,9 +18405,33 @@
         "h": 720,
         "boxes": [],
         "at": 1798242610402
+      },
+      "299_Clip_Flow_1080p_theatrical_wooden_ship_stage_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242621716
+      },
+      "300_Clip_Flow_1080p_one_single_theatrical_stage_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242629976
+      },
+      "301_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242636428
+      },
+      "302_Clip_Flow_1080p_1935_steel_movie_reel_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242643686
       }
     },
-    "rev": 1798239417233
+    "rev": 1798239417234
   },
   {
     "id": "doc-1795222673241-r5vg",
