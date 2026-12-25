@@ -83,6 +83,9 @@ test('around whom and where: a person who never stops doing something, who walks
     // the user, 12/24/2026: everyday activities, and more people in the scene when it needs them
     assert.match(text, /something of their EVERYDAY work or life/);
     assert.match(text, /OTHER PEOPLE belong in the scene when the place would have them[^.]*small groups, never a crowd/);
+    // tiny and far away, they came out in jackets of today
+    assert.match(text, /They are dressed like the main one, and every line that names them says "in the same period clothes"/);
+    assert.match(text, /"; far away, small, the porters, in the same period clothes, keep to their own task"/);
     assert.doesNotMatch(text, /never more than 2 people|[^r] a crowd|the crowd/);
     assert.match(text, /keeps \[one continuous action\] from the first to the last instant/);
     assert.match(text, /the SAME action a moment later[^.]*NEVER "the same pose"/);

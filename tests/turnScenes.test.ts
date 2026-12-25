@@ -16,6 +16,7 @@ import {
   buildFlowFinalImagesPrompt,
   buildFlowPairVideosPrompt,
   clipReviewPrompt,
+  dressOthers,
   endingsOf,
   endingViewOf,
   goesAlong,
@@ -1092,6 +1093,44 @@ test('what is long in the place goes only to the other side, and never straight 
   await runPairScenes(all.run);
   assert.deepEqual(kinds(all.orders), ['iniciales', 'finales', 'rehacer iniciales', 'rehacer finales', 'videos']);
   assert.doesNotMatch(all.orders.join('\n'), /The sea must/);
+});
+
+test('the other people of a turn are dressed like its own one, in the pictures where they are and in every video', async () => {
+  // (tiny and far away, they came out in blue and red jackets of today)
+  const dressed = 'Everybody far away wears the same period clothes as the rest of the scene.';
+  const says = (t: string) => t.split(dressed).length - 1;
+  for (const t of [
+    'on it, far away and small, two fishermen in a flat boat',
+    'a small group of porters unloads a sloop',
+    'far away, small, the reapers keep to their own task',
+    'everyone else stays far away',
+    'three washerwomen by the river',
+    'a wharf with several mounted soldiers',
+    'some villagers, a cart',
+  ])
+    assert.deepEqual(dressOthers([t, 'b', 'c']).map(says), [1, 0, 1], t);
+  for (const t of [
+    'one anonymous man, a fisherman, who carries two buckets past several towers, flowers and rivers',
+    'nobody else on the road, no other people near, without women or children',
+    'an omen in the sky, a specimen',
+    'portrayed by anonymous mature adult historical reenactment actors in authentic period costume (no real public figures or prominent people)',
+  ])
+    assert.deepEqual(dressOthers([t, 'b', 'c']), [t, 'b', 'c'], t);
+  // not in the picture where nobody sees them yet
+  assert.deepEqual(dressOthers(['behind the camera, not seen in this frame: two men pulling a boat', 'beyond him two men pull a boat', 'he sews a sail']).map(says), [0, 1, 1]);
+  const withThem = (n: number, how: string) => ({ ...clipOf(n, how), imagePrompt: `${IMG}, two women far away gathering seaweed, no music.`, endImagePrompt: `${END.split('. fix')[0]}, two men by a boat beyond him, no music. fix the name to x` });
+  const p = paper([withThem(48, HALF)]);
+  await runPairScenes(p.run);
+  assert.deepEqual(kinds(p.orders), ['iniciales', 'finales', 'videos']);
+  // the profile too, where the ones at the side are seen
+  assert.deepEqual(p.orders.map(says), [1, 2, 2]);
+  const alone = paper([clipOf(48, HALF)]);
+  await runPairScenes(alone.run);
+  assert.deepEqual(alone.orders.map(says), [0, 0, 0]);
+  // two pictures without a turn are none of its business
+  const still = paper([{ ...withThem(48, HALF), videoPrompt: 'Clip 48 [Frames: START_END]: a slow dolly along the beach where two women gather seaweed. fix the name to x' }]);
+  await runPairScenes(still.run);
+  assert.deepEqual([still.orders.length, still.orders.map(says)], [3, [0, 0, 0]]);
 });
 
 test('an ending picture that is the starting one in a mirror is made again, and the one in profile is not looked at for that', async () => {

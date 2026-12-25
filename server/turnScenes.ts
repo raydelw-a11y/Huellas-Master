@@ -80,6 +80,26 @@ export function agreeOnPeople(prompts: string[]): string[] {
   return somebody ? prompts.map((t) => t.replace(NOBODY, '')) : prompts;
 }
 
+/**
+ * Somebody else in a scene: a turn goes round ONE person, so whoever is told in the plural is far away («two porters…», «the
+ * reapers keep to their own task»). Not the «reenactment actors», who only play that one.
+ */
+const OTHER_PEOPLE_RE = new RegExp(
+  String.raw`\b(?:(?!(?:o|speci|abdo|regi)men\b)[a-z]*(?:men|folk)|people|every(?:one|body) else|(?:tiny|small|distant|other|few|several) figures|crowds?|crews?|famil(?:y|ies)|children|sentries|laundresses` +
+    String.raw`|(?:boy|girl|servant|maid|slave|captive|prisoner|peasant|merchant|monk|friar|nun|priest|pilgrim|troop|native|smith|mason|stonemason|blacksmith|shipwright|neighbou?r)s` +
+    String.raw`|[a-z]*(?:work|labou?r|port|farm|carri|sail|row|soldi|rid|cart|drov|herd|reap|harvest|mow|sow|glean|weav|trad|vend|sell|settl|travell?|build|carpent|coop|caulk|dock|min|hunt|trapp|warri|arch|musket|gunn|offic|drumm|danc|bak|pott|villag|buccan|privat|plant|woodcutt|stonecutt|onlook|bystand|strang|gather)(?:ers|ors|eers))\b`,
+  'i'
+);
+/** What a prompt says that is not there, or not in this picture. */
+const NOT_THERE_RE = /\b(?:no|zero|without|nobody|never|not|behind the camera)\b[^,.;]*/gi;
+/** Tiny and far away, they came out in blue and red jackets of today: nothing said how they are dressed (12/24/2026). */
+const SAME_CLOTHES = 'Everybody far away wears the same period clothes as the rest of the scene.';
+/** The three prompts of a turn, saying how the other people are dressed where there are some (in the video, all of them). */
+export function dressOthers(prompts: string[]): string[] {
+  const has = prompts.map((t) => OTHER_PEOPLE_RE.test(t.replace(NOT_THERE_RE, ' ')));
+  return prompts.map((t, i) => (has[i] || (i === 2 && has.includes(true)) ? `${t.replace(/[,;.\s]+$/, '')}. ${SAME_CLOTHES}` : t));
+}
+
 /** What the page adds after a scene's own words: how still everything is, the sound and the style. */
 const PAGE_ENDING =
   /,?\s*(?:with\s+(?:no|zero)\s+people\s+present\s+and\s+zero\s+human\s+figures,\s*)?(?:all\s+background\s+furniture,\s+architectural\s+fixtures|solid\s+non-deforming\s+architectural\s+walls|the\s+whole\s+place\s+stays\s+solid\s+and\s+still)\b[\s\S]*$/i;
@@ -192,8 +212,9 @@ const TURN_ENDING = 'Single continuous shot, strictly no shot changes, cinematic
 /** A turn's own words with the ending of a turn: the page's one says that the background does not move. */
 function turnText(body: string, left: boolean, slow = false): string {
   const sound = body.match(/\bwith\s+subtle\s+ambient\s+foley\s+of\s+[^.]{3,160}\./i)?.[0] || '';
-  const own = body.replace(PAGE_ENDING, '').replace(/[,;.\s]+$/, '');
-  return [`${own}.`, turnRules(left, roundAThing(body), slow), sound && sound[0].toUpperCase() + sound.slice(1), TURN_ENDING].filter(Boolean).join(' ');
+  const others = body.includes(SAME_CLOTHES) ? SAME_CLOTHES : '';
+  const own = body.replace(SAME_CLOTHES, '').replace(PAGE_ENDING, '').replace(/[,;.\s]+$/, '');
+  return [`${own}.`, turnRules(left, roundAThing(body), slow), others, sound && sound[0].toUpperCase() + sound.slice(1), TURN_ENDING].filter(Boolean).join(' ');
 }
 
 /** What comes into view behind the person («; as the camera comes round behind him, the beach…;»): only for the part that ends there. */
@@ -343,7 +364,8 @@ export function endingsOf(n: number, kind: CameraTurnKind | '', lastPrompt: stri
   const thing = Boolean(kind) && roundAThing(videoPrompt);
   const last: EndingPicture = { n, kind, prompt: lastPrompt, goes, left, thing };
   // the page writes the two ends of the scene; what is half way follows from the first
-  return kind === 'HALF' ? [{ n, kind: 'QUARTER', prompt: '', goes, middle: true, left, thing }, last] : [last];
+  const others = videoPrompt.includes(SAME_CLOTHES) ? SAME_CLOTHES : '';
+  return kind === 'HALF' ? [{ n, kind: 'QUARTER', prompt: others, goes, middle: true, left, thing }, last] : [last];
 }
 const endingName = (c: EndingPicture, aspect: Aspect) => (c.middle ? flowMiddleImageName(c.n, aspect) : flowFinalImageName(c.n, aspect));
 
@@ -404,7 +426,7 @@ const finalImageText = (c: EndingPicture, aspect: Aspect) => {
           ? 'further along the same walk'
           : 'still in the same spot and in the same posture as there, and still doing the same work with the same things in the hands; what the person sits on there, if anything, is the same one, now seen from its end, pointing straight away from the camera'
       }`;
-  return `Create an image in ${aspect === '9:16' ? '9-16 vertical' : '16-9 horizontal'} aspect ratio of the same ${who} as in @${first}, ${now}. ${view} The background is now what lies along the ${open} side of @${first}, beyond the ${who} and straight across the whole frame from one edge to the other, LEVEL${c.goes ? ' and parallel to the path' : ''}; what was far behind the ${who} there is out of the frame, beyond its ${shut} edge, and what runs along the ${shut} side is behind the camera and not seen. ${side && `${side} `}Cinematic documentary realism, 8k resolution, sharp focus, no modern objects, no text, no other person near.`;
+  return `Create an image in ${aspect === '9:16' ? '9-16 vertical' : '16-9 horizontal'} aspect ratio of the same ${who} as in @${first}, ${now}. ${view} The background is now what lies along the ${open} side of @${first}, beyond the ${who} and straight across the whole frame from one edge to the other, LEVEL${c.goes ? ' and parallel to the path' : ''}; what was far behind the ${who} there is out of the frame, beyond its ${shut} edge, and what runs along the ${shut} side is behind the camera and not seen. ${[side, c.prompt].filter(Boolean).map((t) => `${t} `).join('')}Cinematic documentary realism, 8k resolution, sharp focus, no modern objects, no text, no other person near.`;
 };
 
 /** The last words of an order with videos that are not of 8 seconds: with them Flow kept to the length of each one (12/24/2026). */
@@ -885,9 +907,8 @@ const nameOf = (s: Scene) => (s.kind ? CAMERA_TURN_LABELS[s.kind] : 'imagen inic
 function sceneOf(x: PairRun, clip: any): Scene {
   const n = Number(clip.clipNumber);
   const kind = cameraTurnOf(clip);
-  const [firstPrompt, lastPrompt, videoPrompt] = agreeOnPeople(
-    [clip.imagePrompt, clip.endImagePrompt, clip.videoPrompt].map((t) => pairPrompt(t, x.cleanPrompt))
-  );
+  const prompts = agreeOnPeople([clip.imagePrompt, clip.endImagePrompt, clip.videoPrompt].map((t) => pairPrompt(t, x.cleanPrompt)));
+  const [firstPrompt, lastPrompt, videoPrompt] = kind ? dressOthers(prompts) : prompts;
   const st = x.stateOf(clip);
   return {
     clip,

@@ -148,7 +148,7 @@ function cameraTurnSubjects(kinds: readonly CameraTurnKind[]): string {
         : ''
     }`,
     // (asked by the user, 12/24/2026: «que haya más personas en la escena si es necesario, no tienen que estar solas siempre»)
-    `OTHER PEOPLE belong in the scene when the place would have them (a wharf, a camp, a field, a beach where a boat is unloaded): small groups, never a crowd; a lonely traveller is alone. They are FAR from the main person and small in the frame, each one keeping to their own spot with the small movements of their own task, never beside the main person, nor on the circle the camera draws, nor between that person and the camera. ${
+    `OTHER PEOPLE belong in the scene when the place would have them (a wharf, a camp, a field, a beach where a boat is unloaded): small groups, never a crowd; a lonely traveller is alone. They are FAR from the main person and small in the frame, each one keeping to their own spot with the small movements of their own task, never beside the main person, nor on the circle the camera draws, nor between that person and the camera. They are dressed like the main one, and every line that names them says "in the same period clothes": tiny and far away, Google Flow gives them jackets of today when nothing tells it. ${
       quarter ? `${both ? 'In a QUARTER the' : 'The'} ones who end up beyond the subject are the ones far away along the RIGHT side of Image NN. ` : ''
     }${wide.length > 0 ? `${both ? 'In HALF and FULL the' : 'The'} ones BEHIND THE CAMERA, who come into view as it goes round, are told with what is behind the camera in Image NN, and in Image NN_END.` : ''}`.trim(),
     wide.length > 0
@@ -181,7 +181,7 @@ function cameraTurnFormat(kinds: readonly CameraTurnKind[]): string {
     .join('; ')}.
   Clip NN: (the normal line of this stage, always one single shot, with [Model: Veo 3.1 - Lite [Lower Priority]] also when there is a person: it is the exception to the Omni rule) right after "showing" write the shot size and then, LITERALLY and with its degrees, the sentence of its kind: ${kinds
     .map((k) => `${k} = ${CAMERA_TURN_SENTENCES[k]}`)
-    .join('; ')}. For one who walks, the word "walking" goes in that action. If Clip NN names the people far away, they go after that sentence and a semicolon ("; far away, small, the porters keep to their own task").`;
+    .join('; ')}. For one who walks, the word "walking" goes in that action. If Clip NN names the people far away, they go after that sentence and a semicolon ("; far away, small, the porters, in the same period clothes, keep to their own task").`;
 }
 
 /** Historical support shot types (a clip with camera movement only; nothing inside the frame moves). */
