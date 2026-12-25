@@ -242,9 +242,19 @@ export interface PairVideo {
 
 /**
  * Does the camera go to its own left? A full turn shows the same views whichever way it goes, and Flow goes to its left: told
- * to go to the right, its two halves came out well to the left and were turned down (12/24/2026). So it always goes left.
+ * to go to the right, its two halves came out well to the left and were turned down (12/24/2026). So it always goes left. And
+ * so does half a turn around somebody who stays in the spot: it ends behind them either way, the picture of half way is made
+ * here, and the good ones of that night went to the left. For somebody who walks the words rule: the open side is there.
  */
-const goesLeft = (kind: CameraTurnKind | '', clip: { videoPrompt: string; endImagePrompt?: string }) => kind === 'FULL' || cameraGoesLeft(clip);
+const goesLeft = (kind: CameraTurnKind | '', clip: { videoPrompt: string; endImagePrompt?: string }) =>
+  kind === 'FULL' || (kind === 'HALF' && !goesAlong(clip.videoPrompt)) || cameraGoesLeft(clip);
+/** The words of a turn that goes to the left, when they said the other way. */
+const leftInWords = (text: string) =>
+  cameraGoesLeft({ videoPrompt: text })
+    ? text
+    : text
+        .replace(/\bto the camera['’]s (?:own )?right\b/gi, "to the camera's left")
+        .replace(/\bpast (his|her|its|their|the(?: [\w-]+){0,2}(?:['’]s)?) left side\b/gi, 'past $1 right side');
 
 /**
  * The videos a scene needs from Flow: one, or the two parts of its turn. `text` is its clean video prompt, and `scene` how
@@ -256,7 +266,7 @@ export function pairVideosOf(n: number, kind: CameraTurnKind | '', text: string,
   const degrees = kind === 'QUARTER' ? 90 : 180;
   const seconds = partSeconds(kind, scene);
   const [way, side] = left ? ['left', 'right'] : ['right', 'left'];
-  const body = text
+  const body = (kind && left ? leftInWords(text) : text)
     .replace(/\bacross \d+ seconds\b/i, `across ${seconds} seconds`)
     .replace(/\bfrom 0s to \d+s\b/i, `from 0s to ${seconds}s`)
     .replace(/\b\d+-second shot\b/i, `${seconds}-second shot`);
@@ -307,8 +317,6 @@ export function pairVideosOf(n: number, kind: CameraTurnKind | '', text: string,
   }
   // each half says what it does before the scene's own words, where the full circle becomes the half it makes
   const halfBody = body
-    .replace(/\bto the camera's (?:own )?right\b/gi, "to the camera's left")
-    .replace(/\bpast (his|her|its|their|the(?: [\w-]+){0,2}(?:'s)?) left side\b/gi, 'past $1 right side')
     .replace(/\b(?:an? )?(?:full|complete|whole|entire)[ -](?:circle|turn|orbit|revolution)\b/gi, 'half a circle')
     .replace(/\b360\s*(?:°|-?\s*degrees?\b)/gi, '180 degrees');
   const half = (opening: string, own = halfBody) =>
@@ -921,7 +929,10 @@ function sceneOf(x: PairRun, clip: any): Scene {
   const n = Number(clip.clipNumber);
   const kind = cameraTurnOf(clip);
   const prompts = agreeOnPeople([clip.imagePrompt, clip.endImagePrompt, clip.videoPrompt].map((t) => pairPrompt(t, x.cleanPrompt)));
-  const [firstPrompt, lastPrompt, videoPrompt] = kind ? dressOthers(prompts) : prompts;
+  const [firstPrompt, lastPrompt, words] = kind ? dressOthers(prompts) : prompts;
+  const left = goesLeft(kind, { videoPrompt: words, endImagePrompt: lastPrompt });
+  // (what Gemini is asked about has to say the way it does go)
+  const videoPrompt = kind && left ? leftInWords(words) : words;
   const st = x.stateOf(clip);
   return {
     clip,
@@ -933,7 +944,7 @@ function sceneOf(x: PairRun, clip: any): Scene {
     ends: endingsOf(n, kind, lastPrompt, videoPrompt).map((c) => ({ ...c, name: endingName(c, x.aspect) })),
     lastPrompt,
     videoPrompt,
-    videos: pairVideosOf(n, kind, videoPrompt, x.aspect, goesLeft(kind, { videoPrompt, endImagePrompt: lastPrompt }), x.secondsOf(clip)),
+    videos: pairVideosOf(n, kind, videoPrompt, x.aspect, left, x.secondsOf(clip)),
     failed: false,
     files: [],
     picturesRedone: false,
