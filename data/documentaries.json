@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-25T15:45:55.485Z",
+    "updatedAt": "2026-12-25T15:46:43.016Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -738,9 +738,9 @@
         "videoReady": true,
         "reviewedForEditor": false,
         "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY",
-        "videoSavedFileName": "316_Clip_Flow_1080p_along_sunlit_rough_plank_4K.mp4",
-        "videoSavedAt": 1798210817284,
-        "videoDiscardOverriddenAt": 1798210817284,
+        "videoSavedFileName": "7316_Clip_Flow_1080p_along_sunlit_rough_plank_4K.mp4",
+        "videoSavedAt": 1798213603015,
+        "videoDiscardOverriddenAt": 1798213603015,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -993,7 +993,7 @@
       }
     },
     "thumbnailPsychVariant": "F",
-    "rev": 1798168296035
+    "rev": 1798168296036
   },
   {
     "id": "doc-1797317860301-2lxy",
