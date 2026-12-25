@@ -27116,6 +27116,13 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             narrationSegment: '',
                             imageReady: false,
                             videoReady: false,
+                            // empty on purpose, as the parser says it (specialSceneFields): with the number of a deleted portal
+                            // it would take that scene's second picture and its portal from the older copy
+                            vfxEngine: 'FLOW',
+                            portalType: '',
+                            motionEnergy: 'calm',
+                            endImagePrompt: '',
+                            vfxNote: '',
                           };
                           updateActiveDoc({ clips: [...(activeDoc.clips || []), newClip] });
                         }}

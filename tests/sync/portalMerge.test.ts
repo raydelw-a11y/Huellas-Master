@@ -116,6 +116,23 @@ test('the copy with the newer prompts brings its portal whole, and one that does
   for (const k of ['vfxEngine', 'portalType', 'motionEnergy', 'endImagePrompt', 'vfxNote']) assert.equal(k in plain, k in CLIPS[0], k);
 });
 
+test('«Añadir Clip» with the number of a deleted portal, or of a scene with an ending picture, stays a blank clip', () => {
+  const app = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
+  const from = app.indexOf('const newClip: DocumentaryClip = {');
+  assert.ok(from > 0);
+  const blank = (0, eval)(`(nextNum, rangeStr, newClipId) => (${app.slice(app.indexOf('{', from), app.indexOf('};', from) + 1)})`);
+  for (const deleted of [CLIPS[1], CLIPS[2]]) {
+    const added = blank(deleted.clipNumber, deleted.timeRange, () => 'clip-new');
+    // the deleted scene is still in the other copy when the new one arrives
+    const server = S.mergeServerClipsPreservingAuthored([added], [deleted])[0];
+    const [page]: any[] = mergeDocumentariesLists([doc({ updatedAt: at(11), rawClipsText: '', clips: [added] })], [doc({ rawClipsText: '', clips: [deleted] })]);
+    for (const c of [server, clipOf(page, deleted.clipNumber)]) {
+      assert.deepEqual(special(c), { imagePrompt: added.imagePrompt, endImagePrompt: '', vfxEngine: 'FLOW', portalType: '', motionEnergy: 'calm', vfxNote: '' });
+      assert.doesNotMatch(c.videoPrompt, /keeper/);
+    }
+  }
+});
+
 test('a documentary that opens with a portal keeps its prompts when the header is renewed', () => {
   const body = 'Image 01A [Engine: LAB2_VFX] [Portal: EYE_PORTAL]: a\n\nImage 01B: b\n\nVFX 01 (00:00 - 00:06) [Engine: LAB2_VFX]: c\n\nImage 02: d\n\nClip 02: e';
   for (const raw of [body, `Act as a historian, an old header.\n\n${body}`]) {
