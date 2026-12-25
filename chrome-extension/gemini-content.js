@@ -1784,11 +1784,7 @@
         // (a clip of two shots never is a turn, whatever its tag says)
         if (/\bcut to a second shot\b/i.test(l)) endings.delete(num);
         // The page reads the kind of turn in the words of the clip, and in its tag when they do not say it
-<<<<<<< HEAD
         const degrees = stage8TurnDegrees(l);
-        const kind = endings.has(num) ? { 90: 'QUARTER', 180: 'HALF', 360: 'FULL' }[degrees] || tags.get(num) : '';
-=======
-        const degrees = (l.match(/\bcamera\b[^.;]{0,80}?\b(?:orbit|arc|circl|revolv|rotat)\w*[^.;]{0,80}?\b(90|180|360)\b/i) || [])[1];
         // … and a super close-up in the same way (src/utils/objectCloseUps.ts)
         const goesIn =
           withCloseUps &&
@@ -1797,7 +1793,6 @@
           /\bfills? the (?:(?:whole|entire|full) )?frame\b/i.test(l) &&
           /\bnothing moves except\b|\bkeeps exactly the position it has in the first frame\b|\bonly the camera moves\b/i.test(l);
         const kind = endings.has(num) ? { 90: 'QUARTER', 180: 'HALF', 360: 'FULL' }[degrees] || tags.get(num) || (goesIn ? 'CLOSE_UP' : '') : '';
->>>>>>> claude/super-acercamientos
         if (kind) placed.set(num, { num, kind, type: '' });
         else placed.delete(num);
       }
