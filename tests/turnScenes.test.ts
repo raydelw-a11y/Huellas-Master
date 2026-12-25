@@ -765,6 +765,9 @@ test('a half turn around somebody who stays in the spot is made in two parts too
     assert.doesNotMatch(early.prompt, /beach|(?:comes round|swings round|is right) behind/, said);
     assert.ok(late.prompt.includes(said), said);
   }
+  // (and what the page adds is not lost with it)
+  const [styled] = pairVideosOf(48, 'HALF', seated.replace(/; the others[\s\S]*$/, ', cinematic documentary realism, 8k resolution, no modern objects.'), '16:9');
+  assert.match(styled.prompt, /from the first to the last instant, cinematic documentary realism, 8k resolution, no modern objects\./);
   // Flow is told that each one has its own length, and a scene with only videos of 8 seconds has the order of before
   assert.match(buildFlowPairVideosPrompt([a, b], '16:9'), /\[Duration: 4s\][\s\S]*\[Duration: 4s\][\s\S]*\n\nEvery clip has exactly the length written in its own \[Duration\]\.$/);
   assert.match(buildFlowPairVideosPrompt(pairVideosOf(21, 'QUARTER', seated, '16:9'), '16:9'), / fix the name to Clip_21_generate_a_video_in_16_9$/);
