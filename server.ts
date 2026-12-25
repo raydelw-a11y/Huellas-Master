@@ -39269,6 +39269,10 @@ function buildHookSoundMix(docId: string): Promise<HookSoundResult> {
         hook.audio.map((p) => [p.kind, p.startSec, p.volume, p.voiceKey, p.sfx, p.sfxDurSec, p.pan, p.metal, p.durSec, p.fromSec, p.fadeInSec, p.fadeOutSec]),
         hook.scenesFrom || '',
         songStamp,
+        // (a video of its own replaced by another version brings other sound; no such video: the same key as always)
+        ...listHookOwnVideos(dir)
+          .filter((v) => hook.video.some((p) => p.type === 'clip' && p.clip === v.clip))
+          .map((v) => `${v.clip}|${Math.round(fs.statSync(v.file).mtimeMs)}`),
       ])
     ).slice(0, 14);
     const name = `mezcla_${hash}.m4a`;
