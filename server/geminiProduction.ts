@@ -45,7 +45,8 @@ import {
   runInBackground,
   sceneRequestOf,
 } from './reviewFile';
-import { pictureSheetsOf, resolveClipFlowVideoEngine } from '../src/utils/smartParsers';
+import { characterSheetsOf, pictureSheetsOf, resolveClipFlowVideoEngine } from '../src/utils/smartParsers';
+import { sheetsInText, type PictureSheet } from '../src/utils/characterSheets';
 import { isCinemaDirectionV2Doc } from '../src/types';
 
 export type GeminiProdEngine = 'FLOW' | 'FLOW_AUTO' | 'GEMINI' | 'VIDS';
@@ -800,12 +801,15 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   };
 
   // ---------------------------------------------------------------- prompts
-  const refAttachments = (prompt: string, refsDir: string) => {
+  // The sheets of the characters of a picture (`who`: who that person is in its text), and what its prompt names with an @Tag
+  interface Attached { tag: string; file: string; who?: string }
+  const refAttachments = (prompt: string, refsDir: string, sheets: PictureSheet[] = []) => {
     const files = listDir(refsDir);
-    const attached: Array<{ tag: string; file: string }> = [];
-    for (const tag of tagsInPrompt(prompt)) {
+    const attached: Attached[] = [];
+    for (const { tag, who } of [...sheets, ...tagsInPrompt(prompt).map((t): { tag: string; who?: string } => ({ tag: t }))]) {
+      if (attached.some((a) => a.tag.toLowerCase() === tag.toLowerCase())) continue;
       const f = referenceFileOf(files, tag);
-      if (f) attached.push({ tag, file: path.join(refsDir, f) });
+      if (f) attached.push({ tag, file: path.join(refsDir, f), ...(who ? { who } : {}) });
     }
     return attached;
   };
@@ -851,12 +855,16 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       return idx >= 0 ? `${label} (reference image ${idx + firstImageNumber})` : label;
     });
 
-  const imagePromptFor = (clip: any, attached: Array<{ tag: string }>) => {
+  const imagePromptFor = (clip: any, attached: Attached[]) => {
     const body = replaceTags(cleanFlowPrompt(clip.imagePrompt), attached, 1);
     const refsLine = attached.length
-      ? `Attached reference images: ${attached
-          .map((a, i) => `image ${i + 1} = ${humanName(a.tag)}`)
-          .join('; ')}. Keep every person's face, age, hair and costume, and every place's architecture, exactly as in its reference image. `
+      ? `Attached reference images: ${attached.map((a, i) => `image ${i + 1} = ${a.who || humanName(a.tag)}`).join('; ')}. ${
+          attached.some((a) => a.who)
+            ? `Each of those people is the very same person as in the attached image: the same face, skin tone, hair or wig, beard, age and build, recognised at first sight. Clothes, hat, objects, pose and place are the ones of the text below, and only when it says nothing the ones of the image. A reference with several views is ONE person on a studio background: draw that person once, inside one single full-frame scene, never a grid and never that background. ${
+                attached.some((a) => !a.who) ? 'Keep every place and object exactly as in its reference image. ' : ''
+              }`
+            : "Keep every person's face, age, hair and costume, and every place's architecture, exactly as in its reference image. "
+        }`
       : '';
     return `${refsLine}${body}${exactCountLine(body)} No tables, chairs or furniture the prompt does not mention. Landscape 16:9 image, photorealistic, no text.`;
   };
@@ -868,12 +876,16 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     const oneTake = /\b(two shots|second shot|hard cut|cuts? to|shot 2)\b/i.test(body) ? '' : ' Single continuous take: no cuts, no jump back, no zoom out, no restart, no loop.';
     return `Animate the attached image: it is the exact opening frame of this ${seconds}-second video, with the same composition, people, costumes, objects and lighting. ${body}${exactCountLine(body)}${oneTake} ${VIDEO_STABILITY_RULES}`;
   };
-  const videoPromptFor = (clip: any, attached: Array<{ tag: string }>) => {
+  const videoPromptFor = (clip: any, attached: Attached[]) => {
     const body = cleanFlowPrompt(clip.videoPrompt || clip.imagePrompt).replace(/@/g, '');
     const refsLine = attached.length
-      ? ` Images ${attached.map((_a, i) => i + 2).join(', ')} are references of ${attached
-          .map((a) => humanName(a.tag))
-          .join(', ')}: keep their faces, costumes and architecture identical wherever they appear (also in a second shot).`
+      ? ` Images ${attached.map((_a, i) => i + 2).join(', ')} are references of ${attached.map((a) => a.who || humanName(a.tag)).join(', ')}: ${
+          attached.some((a) => a.who)
+            ? `those people are the very same ones wherever they appear (also in a second shot), with the same face, skin tone, hair or wig, beard, age and build; their clothes and objects are the ones of image 1 and of this text. A reference with several views is ONE person, never a grid.${
+                attached.some((a) => !a.who) ? ' The places and objects stay exactly as in their image.' : ''
+              }`
+            : 'keep their faces, costumes and architecture identical wherever they appear (also in a second shot).'
+        }`
       : '';
     return `Attached image 1 is the exact opening frame of this video: start from it with the same composition, people, costumes, objects and lighting.${refsLine} ${body}${exactCountLine(body)} ${VIDEO_STABILITY_RULES}`;
   };
@@ -883,7 +895,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       : String(ref?.category || '') === 'entorno_hero'
       ? `${prompt.replace(/@/g, '')} Reference image of this place or vessel: one single wide establishing frame (not a grid, not several views), no people, even daylight, landscape 16:9, photorealistic, no text.`
       : String(ref?.category || '') === 'persona'
-      ? `${prompt.replace(/@/g, '')} Portrait reference of this one person alone, standing, full figure, on a plain smooth neutral grey studio background: no furniture, no chairs, no windows, no vehicles, no props and no other people. Even light, landscape 16:9, photorealistic, no text.`
+      ? `${prompt.replace(/@/g, '')} Portrait reference of this one person alone, ${
+          // a sheet that asks for six views is not a single figure (one from before may only describe the person)
+          /6-view|3x2/i.test(prompt) ? 'the six views in one single picture, always the same face' : 'standing, full figure'
+        }, on a plain smooth neutral grey studio background: no furniture, no chairs, no windows, no vehicles, no props and no other people. Even light, landscape 16:9, photorealistic, no text.`
       : `${prompt.replace(/@/g, '')} Reference image of this place: a clear wide establishing view, no people, even daylight, landscape 16:9, photorealistic, no text.`;
   const reviewPromptFor = (clip: any, frameTimes: number[]) =>
     [
@@ -1039,6 +1054,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     };
 
     // Every picture goes with the sheets of the characters in it (src/utils/characterSheets.ts), whoever makes it
+    const allSheets = characterSheetsOf(doc.references);
     const peopleOf = pictureSheetsOf(doc);
     const tagsOf = (c: any) => [...peopleOf(c), ...peopleOf(c, 'end')].map((x) => x.tag);
     const docClips: any[] = Array.isArray(doc.clips) ? doc.clips : [];
@@ -1046,6 +1062,20 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     const seenInClips = (alsoMade: (n: number) => boolean = () => false) => {
       const files = listDir(clipsDir);
       return new Set(docClips.filter((c) => ((n) => alsoMade(n) || initialImageOf(files, n) || clipVideoOf(files, n))(Number(c?.clipNumber))).flatMap(tagsOf));
+    };
+    /** Said once per run: how many of the sheets of its clips there are, and which clips go without theirs. */
+    const saySheets = (where: string, clips: any[], there: Set<string>, looked = true) => {
+      const wanted = Array.from(new Set(clips.flatMap(tagsOf)));
+      const absent = wanted.filter((tag) => !there.has(tag));
+      const without = clips.filter((c) => tagsOf(c).some((tag) => absent.includes(tag))).map((c) => Number(c.clipNumber));
+      say(
+        job,
+        `👤 Fichas de personajes en ${where}: ${wanted.length - absent.length} de ${wanted.length}.${
+          absent.length
+            ? ` ${looked ? 'No están' : 'No se pudo mirar si están'}: ${absent.map(humanName).join(', ')} (clips ${without.join(', ')}): ahí se pide sin ficha y la cara puede cambiar.`
+            : ''
+        }`
+      );
     };
 
     // ---- «Flow (automático)» via Chrome DevTools Protocol (CDP), ZERO Chrome extension on flow.google.com ----
@@ -1334,16 +1364,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           }
           // … and if the project could not be looked at, the ones this production made in it (one with a file is Gemini's)
           sheetsInFlow = seen || new Set(wantedSheets.filter((tag) => job.refs[tag]?.status === 'done' && !job.refs[tag].file));
-          const absent = wantedSheets.filter((tag) => !sheetsInFlow.has(tag));
-          const without = withPeople.filter((c) => tagsOf(c).some((tag) => absent.includes(tag))).map((c) => Number(c.clipNumber));
-          say(
-            job,
-            `👤 Fichas de personajes en Flow: ${wantedSheets.length - absent.length} de ${wantedSheets.length}.${
-              absent.length
-                ? ` ${seen ? 'No están' : 'No se pudo mirar si están'}: ${absent.map(humanName).join(', ')} (clips ${without.join(', ')}): ahí se pide sin ficha y la cara puede cambiar.`
-                : ''
-            }`
-          );
+          saySheets('Flow', withPeople, sheetsInFlow, Boolean(seen));
           saveJob(job);
         }
         /**
@@ -2456,7 +2477,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     }
 
     // ---- Etapa 4: reference images ----
-    if (opts.scope !== 'clips') {
+    // `only`: the sheets that a run of clips finds missing
+    const makeRefs = async (only?: string[]): Promise<void> => {
       job.phase = 'refs';
       const refs: any[] = Array.isArray(doc.references) ? doc.references : [];
       for (const ref of refs) {
@@ -2465,6 +2487,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         const prompt = cleanFlowPrompt(String(ref?.prompt || ''));
         if (!rawTag || prompt.length < 20) continue;
         const tagKey = `@${rawTag.replace(/^@+/, '').replace(/[^\p{L}\p{N}_-]+/gu, '_')}`;
+        if (only && !only.includes(tagKey)) continue;
         const st: RefJobState = job.refs[tagKey] || { tag: tagKey, status: 'pending', updatedAt: Date.now() };
         job.refs[tagKey] = st;
         const existing = referenceFileOf(listDir(refsDir), tagKey);
@@ -2497,9 +2520,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           say(job, `⚠️ Referencia ${tagKey}: ${st.note}`);
         }
       }
-    }
-
-    if (opts.scope === 'refs') return;
+    };
+    if (opts.scope !== 'clips') await makeRefs();
+    if (stopNow() || opts.scope === 'refs') return;
 
     // ---- Etapa 6: initial images, clips and their review ----
     job.phase = 'clips';
@@ -2562,6 +2585,25 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       return true;
     };
 
+    // As in Flow: the sheets of the characters nobody has seen yet are made first, and the clips that go without theirs are said
+    const withPeople = eligible.filter((c) => tagsOf(c).length && !clipIsFinished(c, stateOf(c)));
+    if (withPeople.length) {
+      const inFolder = () => {
+        const files = listDir(refsDir);
+        return new Set(withPeople.flatMap(tagsOf).filter((tag) => referenceFileOf(files, tag)));
+      };
+      const there = inFolder();
+      const known = seenInClips();
+      const toMake = Array.from(new Set(withPeople.flatMap(tagsOf))).filter((tag) => !there.has(tag) && !known.has(tag));
+      if (toMake.length) {
+        say(job, `👤 Faltan las fichas de ${toMake.map(humanName).join(', ')}, que todavía no salen en ningún clip: se crean antes…`);
+        await makeRefs(toMake);
+        if (stopNow()) return;
+        job.phase = 'clips';
+      }
+      saySheets('la carpeta', withPeople, inFolder());
+    }
+
     // The initial image of a clip (one retry after a failure); replaceAny: the review found the fault in it
     const makeImage = async (clip: any, st: ClipJobState, replaceAny = false): Promise<'ok' | 'stop' | 'fail'> => {
       const n = Number(clip.clipNumber);
@@ -2569,7 +2611,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       for (let round = 0; round < 2; round++) {
         if (round > 0) await pause(30_000);
         if (stopNow()) return 'stop';
-        const attached = refAttachments(clip.imagePrompt, refsDir).slice(0, 8);
+        const attached = refAttachments(clip.imagePrompt, refsDir, peopleOf(clip)).slice(0, 8);
         st.image = 'working';
         st.imageAttempts += 1;
         say(
@@ -2873,8 +2915,14 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 say(job, `⚠️ Vids falló dos veces seguidas («${String(out.error || '').slice(0, 120)}»); los videos siguientes se hacen en Gemini.`);
               }
             } else {
-              const named = refAttachments(clip.imagePrompt, refsDir);
-              const attached = [...named, ...refsNamedInText(clip.videoPrompt || '', refsDir, named)].slice(0, 3);
+              // … and whoever comes in with the second shot. The loose words of a text only bring places and objects: with
+              // people they were wrong one time out of three (Video 36)
+              const before = docClips.find((c) => Number(c?.clipNumber) === n - 1)?.imagePrompt;
+              const named = refAttachments(clip.imagePrompt, refsDir, [...peopleOf(clip), ...sheetsInText(clip.videoPrompt, allSheets, { previous: before })]);
+              const people = (Array.isArray(doc.references) ? doc.references : [])
+                .filter((r: any) => r?.category === 'persona')
+                .map((r: any) => ({ tag: `@${String(r.tag || '').trim().replace(/^@+/, '').replace(/[^\p{L}\p{N}_-]+/gu, '_')}` }));
+              const attached = [...named, ...refsNamedInText(clip.videoPrompt || '', refsDir, [...named, ...people])].slice(0, 3);
               say(job, `🎬 Clip ${n}: Gemini está creando el video de 10 s (intento ${st.videoAttempts}; tarda 2-4 min)…`);
               out = await orderWithPatience('VIDEO', videoPromptFor(clip, attached), [imagePath, ...attached.map((a) => a.file)], VIDEO_TIMEOUT_MS);
             }

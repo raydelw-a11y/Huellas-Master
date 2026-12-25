@@ -1,5 +1,5 @@
-// The sheets of the characters in a whole production (12/24/2026), with a Flow made of paper: which ones are in the project,
-// which are made first, what is asked for with them, and what happens when Flow does not make a picture with its sheet.
+// The sheets of the characters in a whole production (12/24/2026), with a Flow and a Gemini made of paper: which ones are
+// there, which are made first, what is asked for with them, and what happens when Flow does not make a picture with its sheet.
 // No Chrome, no ffmpeg, nothing of the user's, no network beyond this Mac.
 // Run: npx tsx --test tests/characterSheetsProduction.test.ts
 import { after, before, test } from 'node:test';
@@ -69,8 +69,9 @@ const printer = (n: number, more?: object) => clip(n, 'the 42-year-old printer',
 interface Paper {
   /** what Flow does not make, by the text of the item in its order */
   refuses?: (item: string) => boolean;
-  /** the sheets that are in the project from before */
+  /** the sheets that are in the project from before (in the folder, with Gemini and Vids) */
   sheets?: string[];
+  engine?: 'GEMINI' | 'VIDS';
   review?: boolean;
   /** Gemini's answer to a review */
   says?: (prompt: string) => string;
@@ -79,6 +80,10 @@ function studio(name: string, clips: any[], o: Paper = {}) {
   const folder = at(`${name}-carpeta`);
   const dataDir = at(`${name}-datos`);
   fs.mkdirSync(path.join(folder, '05_Clips_Video'), { recursive: true });
+  if (o.engine) {
+    fs.mkdirSync(path.join(folder, '04_Referencias'), { recursive: true });
+    for (const tag of o.sheets || []) fs.writeFileSync(path.join(folder, '04_Referencias', `${tag}.jpg`), Buffer.from(jpg.split(',')[1], 'base64'));
+  }
   const doc: any = { id: `doc-${name}`, title: name, clips, references: REFS };
   const orders: string[] = [];
   const library = new Set<string>(o.sheets || []);
@@ -130,6 +135,10 @@ function studio(name: string, clips: any[], o: Paper = {}) {
       ffmpegPath: () => '/usr/bin/true', orderClaimedAt: () => Date.now(), isLocalCaller: () => true, linkClipVideo: () => {},
       enqueueGeminiOrder: (cmd: any) => {
         asked.push(cmd);
+        if (cmd.prodKind !== 'REVIEW') {
+          const dataUrl = cmd.prodKind === 'IMAGE' ? jpg : `data:video/mp4;base64,${mp4.toString('base64')}`;
+          return void setTimeout(() => call('POST /api/gemini-prod/order-result', { commandId: cmd.commandId, ok: true, dataUrl }), 5);
+        }
         const text = paper.says?.(cmd.prompt) || 'RESUMEN: Bien.\nVEREDICTO: ✅\nCAUSA: ninguna';
         setTimeout(() => api.handleRemoteResult({ stageNumber: GEMINI_PROD_REVIEW_STAGE, remoteCommandId: cmd.commandId, text }), 5);
       },
@@ -145,7 +154,7 @@ function studio(name: string, clips: any[], o: Paper = {}) {
   const stateFile = path.join(dataDir, 'gemini-production', `${doc.id}.json`);
   const produce = async (more: Record<string, unknown> = {}) => {
     (FlowCdpDriver as any).open = async () => flow;
-    await call('POST /api/gemini-prod/engine', { docId: doc.id, engine: 'FLOW_AUTO' });
+    await call('POST /api/gemini-prod/engine', { docId: doc.id, engine: o.engine || 'FLOW_AUTO' });
     const r = await call('POST /api/gemini-prod/start', { docId: doc.id, scope: 'clips', review: Boolean(paper.review), ...more });
     assert.equal(r.status, 200, JSON.stringify(r.json));
     for (let i = 0; i < 3000 && api.anyRunning(); i++) await new Promise((ok) => setTimeout(ok, 10));
@@ -290,4 +299,59 @@ test('the plates of a portal and the pictures of a turn: each side with its own 
   assert.deepEqual(itemsOf(t.orders[4]), ['Final_8']);
   assert.ok(t.library.has('PlacaB_7_create_an_image_in_16_9'));
   assert.match(job.clips['8'].note, /comprueba que la cara sea la misma/);
+});
+
+// ---- Gemini web and Google Vids: the sheets are files that go with the order
+
+/** «IMAGE 02 @Colonial_Governor_1720.jpg»: the orders to Gemini or Vids of one kind, each with its files */
+const filesOf = (s: any, kind: string) =>
+  s.asked.filter((c: any) => c.prodKind === kind).map((c: any) => c.attachPaths.map((f: string) => path.basename(f).replace(/^(\d+)_Imagen_Inicial_.*/, '$1')));
+const textsOf = (s: any, kind: string): string[] => s.asked.filter((c: any) => c.prodKind === kind).map((c: any) => c.prompt);
+const WHARF = {
+  clipNumber: 4,
+  imagePrompt: 'Image 4: Create an image in 16-9 of the wooden wharves of @Nassau_Harbor_1718 at dawn with zero people present',
+  videoPrompt: 'Clip 4: a slow dolly along the wharves where a colonial printer from Kingston once landed',
+};
+
+test('in Gemini each picture goes with the files of its sheets, named by who they are, and the video too', async () => {
+  const two = governor(2);
+  two.videoPrompt += ', then a hard cut to a second shot, the 42-year-old printer reads a broadsheet';
+  const s = studio('gemini', [HARBOUR, two, WHARF], { engine: 'GEMINI', sheets: [GOVERNOR, PRINTER, '@Nassau_Harbor_1718'] });
+  const job = await s.produce();
+  assert.equal(job.phase, 'done', job.lastError);
+  assert.deepEqual(filesOf(s, 'IMAGE'), [[], [`${GOVERNOR}.jpg`], ['@Nassau_Harbor_1718.jpg']]);
+  const [harbour, first, wharf] = textsOf(s, 'IMAGE');
+  assert.match(first, /^Attached reference images: image 1 = the 55-year-old colonial governor\. Each of those people is the very same person as in the attached image: the same face, skin tone, hair or wig, beard, age and build/);
+  assert.match(first, /draw that person once, inside one single full-frame scene, never a grid and never that background\. .* of the 55-year-old colonial governor beside a wide wooden table/);
+  // nobody in them: letter by letter the orders of always
+  assert.equal(harbour, 'Create an image in 16-9 of a wide quiet harbour at sunrise with zero people present No tables, chairs or furniture the prompt does not mention. Landscape 16:9 image, photorealistic, no text.');
+  assert.equal(wharf, "Attached reference images: image 1 = Nassau Harbor 1718. Keep every person's face, age, hair and costume, and every place's architecture, exactly as in its reference image. Create an image in 16-9 of the wooden wharves of Nassau Harbor 1718 (reference image 1) at dawn with zero people present No tables, chairs or furniture the prompt does not mention. Landscape 16:9 image, photorealistic, no text.");
+  // the video: whoever is in its picture and whoever comes in with the second shot; a printer the words only mention is not taken along
+  assert.deepEqual(filesOf(s, 'VIDEO'), [['01'], ['02', `${GOVERNOR}.jpg`, `${PRINTER}.jpg`], ['04', '@Nassau_Harbor_1718.jpg']]);
+  const [, second, along] = textsOf(s, 'VIDEO');
+  assert.match(second, / Images 2, 3 are references of the 55-year-old colonial governor, the 42-year-old printer: those people are the very same ones wherever they appear \(also in a second shot\), with the same face/);
+  assert.match(along, /lighting\. Images 2 are references of Nassau Harbor 1718: keep their faces, costumes and architecture identical wherever they appear \(also in a second shot\)\. a slow dolly along the wharves/);
+  assert.deepEqual(people(job), ['👤 Fichas de personajes en la carpeta: 1 de 1.']);
+});
+
+test('in Vids the sheets go with the picture, and the video starts from that picture alone', async () => {
+  const s = studio('vids', [governor(2)], { engine: 'VIDS', sheets: [GOVERNOR] });
+  const job = await s.produce();
+  assert.equal(job.phase, 'done', job.lastError);
+  assert.deepEqual([filesOf(s, 'IMAGE'), filesOf(s, 'VIDS'), filesOf(s, 'VIDEO')], [[[`${GOVERNOR}.jpg`]], [['02']], []]);
+});
+
+test('in Gemini the sheet of a character nobody has seen yet is made first, as a sheet; the ones of clips already made are not', async () => {
+  const s = studio('gemini-faltan', [governor(2), printer(3), governor(4)], { engine: 'GEMINI' });
+  s.putVideo(4);
+  const job = await s.produce();
+  assert.deepEqual(filesOf(s, 'IMAGE'), [[], [], [`${PRINTER}.jpg`]]);
+  const [made, second] = textsOf(s, 'IMAGE');
+  assert.match(made, /6-view character reference sheet .* Portrait reference of this one person alone, the six views in one single picture, always the same face, on a plain smooth neutral grey studio background: no furniture/);
+  assert.equal(second, 'Create an image in 16-9 of the 55-year-old colonial governor beside a wide wooden table in a quiet colonial room at noon in 1720 No tables, chairs or furniture the prompt does not mention. Landscape 16:9 image, photorealistic, no text.');
+  assert.deepEqual(people(job), [
+    '👤 Faltan las fichas de Kingston Colonial Printer 1721, que todavía no salen en ningún clip: se crean antes…',
+    '👤 Fichas de personajes en la carpeta: 1 de 2. No están: Colonial Governor 1720 (clips 2): ahí se pide sin ficha y la cara puede cambiar.',
+  ]);
+  assert.deepEqual(refs(job), { [PRINTER]: 'done' });
 });
