@@ -645,6 +645,31 @@ test('straight in to a detail: the ending picture has to be a piece of the start
   assert.equal(unknown.orders.length, 3);
 });
 
+test('the camera goes round somebody who stands like a statue: made again twice at most, and the liveliest one stays', async () => {
+  const run = async (busy: Array<Partial<TurnMeasure>>) => {
+    const takes = [...busy];
+    const p = paper([clipOf(21, QUARTER)], { turned: () => takes.shift()!, reviews: false });
+    await runPairScenes(p.run);
+    return { ...p, asked: p.orders.filter((o) => /REDO/.test(o)) };
+  };
+  const twice = await run([{ busy: 0.03 }, { busy: 0.9 }]);
+  assert.equal(twice.asked.length, 1);
+  assert.match(twice.asked[0], /stood almost still, like a statue[\s\S]*the whole gesture, with the arms and the body, from one end to the other and back/);
+  assert.ok(twice.log.some((l) => /suben y bajan 0,03 troncos por segundo \(quieta: menos de 0,20\)/.test(l)));
+  assert.equal(twice.states.get(21)!.note || '', '');
+  // it never moves: two more, the best of the three stays, and the user is told
+  const never = await run([{ busy: 0.02 }, { busy: 0.15 }, { busy: 0.1 }]);
+  assert.equal(never.asked.length, 2);
+  assert.match(never.states.get(21)!.review?.summary || never.states.get(21)!.note, /casi quieta, como una estatua/);
+  assert.equal(never.states.get(21)!.video, 'done');
+  // a still one is better than one in which the person turns round, and no more are asked for after it
+  const worse = await run([{ busy: 0.05 }, { busy: 0.9, lead: 80 }, { busy: 0.9, lead: 80 }, {}]);
+  assert.equal(worse.asked.length, 2);
+  assert.match(worse.states.get(21)!.review?.summary || worse.states.get(21)!.note, /casi quieta/);
+  // nobody to look at (a statue, a column): nothing is asked
+  assert.equal((await run([{}])).asked.length, 0);
+});
+
 test('two pictures without a turn: only a cross-fade is looked for, and made again twice at most', async () => {
   const door = (n: number) => ({ ...clipOf(n, QUARTER), videoPrompt: `Clip ${n}: the camera travels straight toward the iron bolt` });
   const asked: number[] = [];
@@ -896,7 +921,7 @@ const savedText = (p: ReturnType<typeof paper>, n: number) => fs.readFileSync(pa
 
 test('of several takes that go round but dissolve, the best one is kept, not the last one', async () => {
   // the second one is the least dissolved, and the three that follow do not even go round
-  const takes: Array<Partial<TurnMeasure>> = [{ keeps: 0.5 }, { keeps: 0.68 }, { keeps: 0.6 }, { widths: 0.1 }, { widths: 0.2, mixed: 0.5 }];
+  const takes: Array<Partial<TurnMeasure>> = [{ keeps: 0.5 }, { keeps: 0.66 }, { keeps: 0.6 }, { widths: 0.1 }, { widths: 0.2, mixed: 0.5 }];
   const p = numbered(paper([clipOf(41, HALF)], { turned: () => takes.shift()! as any }));
   await runPairScenes(p.run);
   const st = p.states.get(41)!;

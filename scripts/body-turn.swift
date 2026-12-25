@@ -1,7 +1,9 @@
 // Which way the person of a clip faces, moment by moment, with Apple's Vision framework (on the Mac, no network).
-// Usage: body-turn <clip.mp4> [seconds between looks]  →  one JSON line: [[second, shoulders, hips], ...]
+// Usage: body-turn <clip.mp4> [seconds between looks]  →  one JSON line: [[second, shoulders, hips, hands, feet], ...]
 // `shoulders` and `hips`: how far the person's left one is to the right of the right one, against the length of the
 // trunk: positive seen from the front, 0 in profile, negative from behind; null when they are not seen.
+// `hands` and `feet`: [left, right], how high each one is over the hips, against the length of the trunk (or null). A camera
+// that goes round does not change it: only the person does.
 import AVFoundation
 import Foundation
 import Vision
@@ -24,7 +26,7 @@ var out: [[Any]] = []
 var t = 0.0
 while t < seconds - 0.02 {
   autoreleasepool {
-    var row: [Any] = [round3(t), NSNull(), NSNull()]
+    var row: [Any] = [round3(t), NSNull(), NSNull(), [NSNull(), NSNull()], [NSNull(), NSNull()]]
     defer { out.append(row) }
     guard let img = try? frames.copyCGImage(at: CMTime(seconds: t, preferredTimescale: 600), actualTime: nil) else { return }
     let look = VNDetectHumanBodyPoseRequest()
@@ -47,6 +49,9 @@ while t < seconds - 0.02 {
       row[2] = NSNull()
       if let l = at(.leftShoulder), let r = at(.rightShoulder) { row[1] = round3((l.x - r.x) / trunk) }
       if let l = at(.leftHip), let r = at(.rightHip) { row[2] = round3((l.x - r.x) / trunk) }
+      let high = { (j: VNHumanBodyPoseObservation.JointName) -> Any in at(j).map { round3(($0.y - root.y) / trunk) } ?? NSNull() }
+      row[3] = [high(.leftWrist), high(.rightWrist)]
+      row[4] = [high(.leftAnkle), high(.rightAnkle)]
     }
   }
   t += every

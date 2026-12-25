@@ -490,6 +490,36 @@ export function leadOf(body, turned, fps, whole) {
 }
 
 /**
+ * How much the person of the clip does: how far the hand or the foot that moves the most goes up and down, in lengths of
+ * the trunk for each second. Null when none of them is seen for long enough. (A tremble of less than an eighth of the
+ * trunk is not a movement; and what goes from side to side would also be seen of a statue, as the camera goes round it.)
+ */
+export function busyOf(body, seconds) {
+  if (!Array.isArray(body) || !(seconds > 0)) return null;
+  let most = null;
+  for (const part of [3, 4]) {
+    for (const side of [0, 1]) {
+      const heights = body.map((r) => r?.[part]?.[side]).filter((h) => Number.isFinite(h));
+      if (heights.length < Math.max(8, body.length * 0.5)) continue;
+      const ends = [heights[0]];
+      let way = 0;
+      for (const h of heights) {
+        const gone = h - ends[ends.length - 1];
+        if (way * gone > 0) ends[ends.length - 1] = h;
+        else if (Math.abs(gone) > 0.12) {
+          way = Math.sign(gone);
+          ends.push(h);
+        }
+      }
+      let path = 0;
+      for (let i = 1; i < ends.length; i++) path += Math.abs(ends[i] - ends[i - 1]);
+      most = Math.max(most ?? 0, path / seconds);
+    }
+  }
+  return most;
+}
+
+/**
  * When each frame is shown. Every frame lasts what its own piece of the turn takes at one steady speed, within the two
  * limits above, with the soft start and stop; the speed is the one that makes the whole last `seconds`.
  */
@@ -613,6 +643,7 @@ async function main() {
     // a stretch where nothing can be seen moving counts as the rest of the clip
     const widths = blind < 1 ? slide.reduce((a, b) => a + b, 0) / W / (1 - blind) : 0;
     // (half of the clip without anything seen moving, and nobody knows where the camera was at each moment)
+    const busy = body ? busyOf(body, clip.n / fps) : null;
     const lead = body && blind < 0.5 ? leadOf(body, turnOf(slide, clip.n - 1, none), fps, job.degrees === 90 ? 90 : 180) : null;
     process.stdout.write(
       `${JSON.stringify({
@@ -620,6 +651,7 @@ async function main() {
         clear: Number(wayOf(slide).clear.toFixed(2)),
         blind: Number(blind.toFixed(2)),
         ...Object.fromEntries(Object.entries(blend).map(([k, v]) => [k, Number(v.toFixed(2))])),
+        ...(busy === null ? {} : { busy: Number(busy.toFixed(2)) }),
         ...(lead ? { lead: Math.round(lead.lead), leadAt: Number(lead.leadAt.toFixed(2)), behind: Math.round(lead.behind) } : {}),
         tookMs: Date.now() - t0,
       })}\n`

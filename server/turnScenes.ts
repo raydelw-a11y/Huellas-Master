@@ -92,7 +92,7 @@ export function endingViewOf(kind: CameraTurnKind | '', firstName: string, goes 
         'a person at the OTHER END of the same gesture, in full movement and not posing (an arm that was up is now down, or the other way round), with what the hands hold in exactly the same state'
   }, the same size and position in the frame, the same camera height, distance and lens, and no shadow of anybody else on the ground`;
   if (kind === 'QUARTER') {
-    return `The camera has gone a quarter of a circle around the subject of @${firstName}, to the camera's right: the subject is now seen from its left side, in clean profile, facing the LEFT of the frame, ${same}. It is another part of the same place: do not copy the ground, the walls or the background of @${firstName}. A wall or a path that ran away from the camera there now runs straight across the frame, beyond the subject and never across the legs, and the light that came from the LEFT there now comes from beyond the subject, a soft rim on the head and the shoulders (one that came from the RIGHT, from behind the camera).`;
+    return `The camera has gone a quarter of a circle around the subject of @${firstName}, to the camera's right: the subject is now seen from its left side, in clean profile, facing the LEFT of the frame, ${same}. It is another part of the same place: do not copy the ground, the walls or the background of @${firstName}. A wall, a road or a water's edge that ran away from the camera there now runs straight across the frame from its left edge to its right edge, LEVEL, parallel to the lower edge of the picture and with no vanishing point (one that still runs away in a slant is only half of the way), beyond the subject and never across the legs, and the light that came from the LEFT there now comes from beyond the subject, a soft rim on the head and the shoulders (one that came from the RIGHT, from behind the camera).`;
   }
   if (kind === 'HALF' || kind === 'FULL') {
     return `The camera has gone half a circle around the subject of @${firstName}: the exact REVERSE ANGLE. The subject is now seen from its opposite side (a person, exactly from BEHIND: the back of the head and of the clothes, no face), ${same}. LEFT and RIGHT are swapped: what ran along one side of the path (a wall, a house, the sea) is now on the OTHER side of the frame, the light that came from one side of the frame (the sun, when there is one) now comes from the OTHER side, the shadows fall to the OTHER side, and what the subject holds in the right hand is now on the RIGHT side of the frame. The ground and the wall are the ones of the other side of the place: do not copy their stones, joints and cracks from @${firstName}. What was behind the camera is now the background; everything that stood behind the subject there (buildings, trees, hills) is behind the camera and not visible.`;
@@ -382,10 +382,10 @@ export const LEAST_SLIDE = 0.6;
 /**
  * Two pictures seen at once: Flow went part of the way and dissolved into the rest (half of the takes of 12/24/2026).
  * Measured on the real clips of 12/24/2026, looked at one by one: the ones with a quick cross-fade keep at most 0.59 of the
- * strength of their edges at their worst moment, and the clean ones 0.79 or more; the slow ones have 0.21 of the picture
+ * strength of their edges at their worst moment, and the clean ones 0.75 or more; the slow ones have 0.21 of the picture
  * mixed or more, and the clean ones 0.11 at most.
  */
-export const FADE_KEEPS = 0.69;
+export const FADE_KEEPS = 0.67;
 export const FADE_MIXED = 0.15;
 /**
  * From these degrees on the person turned round and the camera did not: they get that far ahead of what the place has
@@ -394,6 +394,13 @@ export const FADE_MIXED = 0.15;
  * turned toward the sea before the camera moved, 51; the good ones, 35 and 46.
  */
 export const PERSON_LEADS: Record<90 | 180, number> = { 90: 50, 180: 70 };
+
+/**
+ * Under this, in lengths of the trunk for each second, nobody is doing anything: the user turned down the turns around
+ * people like statues (12/24/2026). A town crier with his bell held up all along, 0.03; people who walk, 0.45 or more, and
+ * who beat a drum, 0.86 (see busyOf in turnJoin.mjs).
+ */
+export const LEAST_BUSY = 0.2;
 
 /** What this Mac measures in a video of a turn (see turnJoin.mjs). */
 export interface TurnMeasure {
@@ -410,6 +417,8 @@ export interface TurnMeasure {
   /** how many degrees the person gets ahead of the camera at the worst moment, and its second; not there without a person */
   lead?: number;
   leadAt?: number;
+  /** how much the hands and the feet of the person go up and down, in lengths of the trunk for each second */
+  busy?: number;
 }
 /** The second at which two pictures are seen at once, or -1. */
 export const fadeSecond = (m: TurnMeasure) => (m.keeps <= FADE_KEEPS ? m.keepsAt : m.mixed >= FADE_MIXED ? m.mixedAt : -1);
@@ -1057,8 +1066,11 @@ async function makeVideos(x: PairRun, scenes: Scene[], has: Set<string>, redo: M
 
 const inSpanish = (n: number) => n.toFixed(2).replace('.', ',');
 
-/** What was wrong with a video of a turn, from the worst to the least bad. */
-type TurnFault = 'still' | 'itself' | 'faded';
+/** What was wrong with a video of a turn, from the worst to the least bad: the camera did not move, the person turned round
+ * by themselves, two pictures were seen at once, the person stood like a statue. */
+type TurnFault = 'still' | 'itself' | 'faded' | 'frozen';
+/** A turn that is right but for that is made again this many times at most. */
+const MAX_FROZEN_REMAKES = 2;
 
 /** A video in which the camera did not go round, or that dissolves half way, is deleted in Flow and made again, on its own. */
 async function remakeTurn(x: PairRun, s: Scene, i: number, fault: TurnFault): Promise<'stop' | void> {
@@ -1075,6 +1087,8 @@ async function remakeTurn(x: PairRun, s: Scene, i: number, fault: TurnFault): Pr
           ? `In that version the first frame dissolved into the last one half way: two pictures were seen at once, one of them transparent, with two outlines of the subject. It must be ONE continuous move of the camera in which every instant is a single sharp picture: no dissolve, no cross-fade, no double exposure, no flash of light.${
               s.kind ? ' The subject must not turn, and the place behind it has to slide steadily during the whole clip.' : ''
             }`
+          : fault === 'frozen'
+          ? 'In that version the person stood almost still, like a statue. The camera went round well: keep that. But the action has to be SEEN from the first to the last instant: the whole gesture, with the arms and the body, from one end to the other and back, again and again, at least once every second (or step after step, for one who walks).'
           : 'In that version the camera did not travel around the subject: the place behind hardly moved or moved the wrong way, the subject turned round by itself, or one picture dissolved into the other. The subject must not turn, and the place behind it has to slide steadily from left to right during the whole clip.',
         prompt: `Frames to Video with BOTH a first and a last frame, with ${PAIR_VIDEO_MODEL} (0 credits) and no other model. ${v.prompt}`,
         modelLabel: PAIR_VIDEO_MODEL,
@@ -1112,8 +1126,9 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
   };
   const useBest = () => {
     const { file, fault, why } = best!;
-    // Gemini's review and the user decide about a cross-fade; a person who turns round was already turned down
-    if (fault === 'faded') s.faded = `Medido en la Mac: ${why}. Mira el clip.`;
+    // Gemini's review and the user decide about a cross-fade or a person who hardly moves; one who turns round was already
+    // turned down
+    if (fault === 'faded' || fault === 'frozen') s.faded = `Medido en la Mac: ${why}. Mira el clip.`;
     else {
       s.notATurn = `Medido en la Mac: ${why}.`;
       s.itself = true;
@@ -1144,7 +1159,7 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
       return bring('stop');
     }
     if (m === null) {
-      if (best?.fault === 'faded') {
+      if (best?.fault === 'faded' || best?.fault === 'frozen') {
         // of this one nothing is known; the one kept apart does go round
         drop(d.filePath);
         return useBest();
@@ -1161,12 +1176,14 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
         s.kind ? `el fondo corre ${inSpanish(m.widths)} veces el ancho de la imagen (en un giro, al menos ${inSpanish(LEAST_SLIDE)}); ` : ''
       }en su peor momento conserva ${inSpanish(m.keeps)} de los bordes y hay ${inSpanish(m.mixed)} de mezcla (es un fundido con ${inSpanish(FADE_KEEPS)} o menos, o con ${inSpanish(FADE_MIXED)} o más).${
         !s.kind || m.lead === undefined ? '' : ` La persona se adelanta a la cámara ${Math.max(0, m.lead)}° como mucho (gira ella sola desde ${PERSON_LEADS[v.degrees]}°).`
+      }${
+        !s.kind || m.busy === undefined ? '' : ` Sus manos o sus pies suben y bajan ${inSpanish(m.busy)} troncos por segundo (quieta: menos de ${inSpanish(LEAST_BUSY)}).`
       }${eitherWay && m.widths <= -LEAST_SLIDE ? ' Gira hacia el otro lado, que en una media vuelta vale igual.' : ''}`
     );
     const blind = (m.blind || 0) > TOO_BLIND;
     const goesRound = !s.kind || blind || (eitherWay ? Math.abs(m.widths) : m.widths) >= LEAST_SLIDE;
     const fade = fadeSecond(m);
-    const fault: TurnFault | '' = !goesRound ? 'still' : s.kind && personTurned(m, v.degrees) ? 'itself' : fade >= 0 ? 'faded' : '';
+    const fault: TurnFault | '' = !goesRound ? 'still' : s.kind && personTurned(m, v.degrees) ? 'itself' : fade >= 0 ? 'faded' : s.kind && (m.busy ?? 1) < LEAST_BUSY ? 'frozen' : '';
     if (!fault) {
       // (what is seen of it is not enough on its own: it goes round only if the rest goes on the same way)
       if (s.kind && (blind || Math.abs(m.widths) * (1 - (m.blind || 0)) < LEAST_SLIDE)) {
@@ -1179,9 +1196,10 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
       still: `la cámara no da la vuelta${which}: el fondo corre ${inSpanish(m.widths)} veces el ancho de la imagen, y en un giro de verdad cerca de 1`,
       itself: `hacia el segundo ${Math.round(m.leadAt || 0)}${which} es la persona quien se gira, y no la cámara: va ${m.lead}° por delante del fondo`,
       faded: `hacia el segundo ${Math.round(fade)}${which} se ven dos imágenes a la vez (un fundido) en vez de ${s.kind ? 'una cámara que sigue girando' : 'un solo movimiento de cámara'}`,
+      frozen: `la cámara gira bien, pero la persona está casi quieta${which}, como una estatua`,
     }[fault];
     // a turn with a cross-fade is still a turn, better than a person who turns round; of each kind, the least bad one
-    const score = fault === 'faded' ? m.keeps - m.mixed : -(m.lead || 0);
+    const score = fault === 'frozen' ? 2 + (m.busy || 0) : fault === 'faded' ? m.keeps - m.mixed : -(m.lead || 0);
     if (fault !== 'still' && (!best || score > best.score)) {
       drop(best?.file);
       const file = path.join(x.tempDir, `giro_${s.n}_${i + 1}_mejor.mp4`);
@@ -1192,14 +1210,15 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
       drop(d.filePath);
     }
     // with one half that does not go round, the whole clip cannot: the other half is not made again and again
-    if (s.copied || s.notATurn || s.turnRemakes[i] >= tries) {
+    const most = best?.fault === 'frozen' ? MAX_FROZEN_REMAKES : tries;
+    if (s.copied || s.notATurn || s.turnRemakes[i] >= most) {
       if (best) return useBest();
       s.notATurn = `Medido en la Mac: ${what}.`;
       return d.filePath;
     }
     drop(d.filePath);
     if (x.stopNow()) return bring('stop');
-    x.say(`🔁 Clip ${s.n} (${nameOf(s)}): ${what}. Flow hace otro (0 cr · repetición ${s.turnRemakes[i] + 1} de ${tries} como mucho)…`);
+    x.say(`🔁 Clip ${s.n} (${nameOf(s)}): ${what}. Flow hace otro (0 cr · repetición ${s.turnRemakes[i] + 1} de ${most} como mucho)…`);
     const again = await remakeTurn(x, s, i, fault).catch((e: any) => fail(x, s, 'video', `No se pudo pedir otro video: ${String(e?.message || e).slice(0, 180)}`));
     if (again === 'stop') return bring('stop');
     if (s.failed) {

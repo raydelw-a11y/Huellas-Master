@@ -41,7 +41,7 @@ const CAMERA_TURN_SENTENCES: Record<CameraTurnKind, string> = {
 };
 const CAMERA_TURN_END_VIEWS: Record<CameraTurnKind, string> = {
   QUARTER:
-    "QUARTER = from the subject's LEFT side, in clean profile, facing the LEFT of the frame, what ran along the LEFT side of Image NN (the low wall, the water's edge) now running straight across the frame beyond the subject, and the low sun now coming from beyond the subject",
+    "QUARTER = from the subject's LEFT side, in clean profile, facing the LEFT of the frame, what ran along the LEFT side of Image NN (the low wall, the water's edge) now running straight across the frame beyond the subject, from edge to edge, LEVEL, never in a slant, and the low sun now coming from beyond the subject",
   HALF: 'HALF = the exact REVERSE ANGLE, from BEHIND, no face visible, with LEFT and RIGHT swapped: what ran along each side of the path now along the other one, the low sun now coming from the opposite side of the frame, the long shadow falling to the opposite side, and what the subject holds in the right hand now on the RIGHT side of the frame',
   FULL: 'FULL = the same view as HALF, from BEHIND and with LEFT and RIGHT swapped, the sun, the shadow and the hands among them (the turn passes through it half way and comes back to Image NN)',
 };
