@@ -8,16 +8,19 @@ import os from 'node:os';
 import path from 'node:path';
 import { cameraGoesLeft, cameraTurnOf, cameraTurnOfText, getCameraTurnQuota, isFramePairClip } from '../src/utils/cameraTurns';
 import { buildFlowDeleteAndRedoPrompt } from '../server/flowCdpDriver';
-import { sceneRequestOf } from '../server/reviewFile';
+import { fileReviewPrompt, sceneRequestOf } from '../server/reviewFile';
 import {
   buildFlowFinalImagesPrompt,
   buildFlowPairVideosPrompt,
   clipReviewPrompt,
+  endingsOf,
   endingViewOf,
   goesAlong,
+  noSameInstant,
   pairPrompt,
   pairVideosOf,
   picturesReviewPrompt,
+  roundAThing,
   runPairScenes,
   type PairLook,
   type PairRun,
@@ -133,6 +136,11 @@ test('nobody is asked to keep a pose: who walks goes on walking, and who works g
     'while the sailor keeps coiling the rope, two porters carrying sacks along the wharf beyond him',
     'while the smith keeps sharpening the blade, far behind him a woman walking to the well',
     'while the sailor keeps coiling the rope; beyond him a cart goes along the road',
+    'while the watchman keeps swinging a lit lantern from side to side, and small porters go on carrying sacks along the wharf far away',
+    'while the watchman keeps swinging a lit lantern from side to side, the porters carrying sacks along the wharf',
+    'while the watchman keeps swinging a lit lantern from side to side, with small porters carrying sacks along the wharf in the distance',
+    'while the woman, in the same spot, keeps shaking out a wet sheet, two women walking along the shore far behind her',
+    'while the buccaneer stays seated on the low driftwood log, knees apart, never turning his body, and keeps sharpening his knife from the first to the last instant; as the camera comes round, two men walk along the beach',
   ])
     assert.equal(goesAlong(t), false, t);
   // the same walk in the other words Gemini uses
@@ -154,8 +162,17 @@ test('nobody is asked to keep a pose: who walks goes on walking, and who works g
     'keeps climbing the broad stone steps',
     'keeps walking slowly along the jetty, two fishermen mending nets far beyond him',
     'keeps hauling a loaded sledge, with both hands, along the beach',
+    'keeps pushing the heavy cart, its wheels creaking, along the road',
   ])
     assert.equal(goesAlong(`the camera orbits half a circle, 180 degrees, around the man, while the man ${t} from the first to the last instant`), true, t);
+  // who it is may be told between commas before the verb
+  for (const t of [
+    'the water carrier, with two full buckets on her yoke, keeps walking slowly along the cart road',
+    'the water carrier, two full buckets on her yoke, keeps walking slowly along the cart road',
+    'from the first to the last instant the water carrier keeps walking slowly along the cart road',
+    'the pilgrim, walking along the shore, keeps swinging his staff',
+  ])
+    assert.equal(goesAlong(`the camera orbits half a circle, 180 degrees, around the carrier, while ${t}`), true, t);
   for (const kind of ['QUARTER', 'HALF', 'FULL'] as const) {
     assert.match(endingViewOf(kind, 'Inicial_1', true), /a moment later in the same walk, at mid-stride with the other foot forward/);
     assert.match(endingViewOf(kind, 'Inicial_1'), /at the OTHER END of the same gesture, in full movement and not posing/);
@@ -170,15 +187,20 @@ test('nobody is asked to keep a pose: who walks goes on walking, and who works g
   }
   // Gemini looks for the same three things
   assert.match(clipReviewPrompt({ kind: 'HALF', video: 'v', seconds: 8, frameTimes: [] }), /quieta como una estatua[\s\S]*atraviesa un muro, un escalón o un objeto/);
-  assert.match(picturesReviewPrompt({ kind: 'HALF', first: 'a', last: 'b', video: 'c' }), /un poco más adelante en la segunda es lo correcto[\s\S]*nada atraviesa a la persona ni le corta el paso/);
+  assert.match(picturesReviewPrompt({ kind: 'HALF', first: 'a', last: 'b', video: 'c' }), /vayan más adelante en la segunda, y hasta en el extremo contrario[^.]*es lo correcto[\s\S]*nada atraviesa a la persona ni le corta el paso/);
   assert.doesNotMatch(picturesReviewPrompt({ kind: '', first: 'a', last: 'b', video: 'c' }), /corta el paso/);
 });
 
 test('the people in the background of a turn are no fault: they come and go at the sides as the camera goes round', () => {
   const clip = clipReviewPrompt({ kind: 'HALF', video: 'v', seconds: 8, frameTimes: [] });
   assert.match(clip, /la gente del fondo entre o salga por los lados del cuadro es lo correcto/);
-  assert.match(clip, /si aparece alguien que no está en ninguna de las imágenes adjuntas/);
-  assert.doesNotMatch(clip, /si aparece otra persona/);
+  assert.match(clip, /si aparece alguien junto al sujeto, o entre él y la cámara, que no está en la imagen del primer fotograma ni en la del último/);
+  assert.doesNotMatch(clip, /si aparece otra persona|en ninguna de las imágenes adjuntas/);
+  // what the page says of a still background is not shown with the prompt of a turn
+  const counted = 'the drummer beats his drum, fixed subject count from 0s to 8s, single continuous shot';
+  assert.doesNotMatch(clipReviewPrompt({ kind: 'HALF', video: counted, seconds: 8, frameTimes: [] }), /fixed subject count/);
+  assert.match(clipReviewPrompt({ kind: '', video: counted, seconds: 8, frameTimes: [] }), /fixed subject count/);
+  assert.match(picturesReviewPrompt({ kind: 'QUARTER', first: 'a', last: 'b', video: 'c', left: true }), /en la segunda sale la que estaba a la derecha de la primera/);
   const pictures = picturesReviewPrompt({ kind: 'HALF', first: 'a', last: 'b', video: 'c' });
   assert.match(pictures, /en la segunda sale la que estaba detrás de la cámara/);
   assert.match(picturesReviewPrompt({ kind: '', first: 'a', last: 'b', video: 'c' }), /El número de personas que piden los prompts, y nadie más en ninguna/);
@@ -188,6 +210,56 @@ test('every review of a turn knows that its background changes, also the one of 
   const clean = (s: string) => s;
   assert.match(sceneRequestOf(clipOf(40, FULL), clean), /vuelta completa \(360°\)[\s\S]*NO es un fallo[\s\S]*Prompt de la escena/);
   assert.doesNotMatch(sceneRequestOf(clipOf(40, FULL, { endImagePrompt: '' }), clean), /NO es un fallo/);
+  const byHand = (turn: boolean) => fileReviewPrompt({ request: 'x', portal: false, turn, seconds: 8, frameTimes: [] });
+  assert.match(byHand(true), /solo en el sujeto, su ropa y lo que lleva[\s\S]*si alguien aparece junto al sujeto/);
+  assert.doesNotMatch(byHand(true), /lista de objetos y personas del PRIMER/);
+  assert.match(byHand(false), /lista de objetos y personas del PRIMER[\s\S]*si alguien desaparece o aparece sin que la escena lo pida/);
+  // the page wrote «no people present» in the video prompt of a trade it does not know
+  const nobody = clipOf(12, QUARTER, {
+    imagePrompt: 'Image 12: Create an image in 16-9 of one anonymous man, the harbour pilot, seen from the front.',
+    videoPrompt: `${video(QUARTER, 'keeps walking').replace(/\bman\b/g, 'pilot')}, with no people present and zero human figures`,
+  });
+  assert.doesNotMatch(sceneRequestOf(nobody, clean), /no people present/);
+});
+
+test('the ending picture of a turn: never the same instant, never a wall behind the one who walks, and a statue stays a statue', () => {
+  const old = 'Image 12_END: Create an image, the SAME instant of the same gesture with the same one anonymous man, in the same pose, the blade at the same point of its stroke, his elbows out';
+  assert.equal(noSameInstant(old), 'Image 12_END: Create an image, a moment later in the same action with the same one anonymous man, his elbows out');
+  const order = buildFlowFinalImagesPrompt([{ n: 12, kind: 'HALF', prompt: old, left: true }], '16:9');
+  assert.doesNotMatch(order, /same instant|same pose|same point/i);
+  // without a turn, the words of the scene are left alone
+  assert.match(buildFlowFinalImagesPrompt([{ n: 12, kind: '', prompt: old }], '16:9'), /the SAME instant of the same gesture/);
+  for (const [left, open, shut] of [[true, 'RIGHT', 'LEFT'], [false, 'LEFT', 'RIGHT']] as const) {
+    const view = endingViewOf('QUARTER', 'Inicial_1', true, left);
+    assert.match(view, new RegExp(`What lay along the ${open} side of @Inicial_1 now runs straight across the whole frame beyond the subject`));
+    assert.match(view, new RegExp(`what ran along the ${shut} side is behind the camera and not seen`));
+    assert.match(view, /the long shadow falling toward the camera/);
+    assert.doesNotMatch(view, /\bwall\b/);
+  }
+  const around = (what: string) => `the camera orbits half a circle, 180 degrees, around ${what} to the camera's left, while the smoke of the brazier keeps rising`;
+  for (const [what, thing] of [
+    ['the old bronze statue of a king', true],
+    ['one weathered marble column', true],
+    ['a tall stone cross with a torn banner', true],
+    ['the anonymous man by the stone cross', false],
+    ['the sculptor of the statue', false],
+    ['one anonymous stonemason', false],
+  ] as const)
+    assert.equal(roundAThing(around(what)), thing, what);
+  const [statue] = pairVideosOf(9, 'HALF', around('the old bronze statue of a king'), '16:9');
+  assert.match(statue.prompt, /The thing itself never moves nor turns/);
+  assert.doesNotMatch(statue.prompt, /A person is never still/);
+  assert.match(buildFlowFinalImagesPrompt(endingsOf(9, 'HALF', 'the statue from behind', around('the old bronze statue of a king')), '16:9'), /the thing itself exactly as it was/);
+  // a full turn is not asked «in calm and slow movements» and «at least once every second» at the same time
+  // (two takes share the length of the scene, so they are played at twice their speed and asked for slow)
+  const drums = 'the camera orbits a full circle around the drummer while the drummer beats his drum';
+  for (const v of pairVideosOf(21, 'FULL', drums, '16:9')) {
+    assert.match(v.prompt, /calm and slow, the whole gesture[^.]*about once every two seconds/);
+    assert.doesNotMatch(v.prompt, /at least once every second/);
+  }
+  assert.match(pairVideosOf(21, 'HALF', drums, '16:9')[0].prompt, /at least once every second/);
+  // the length of the shot is the one of the video that is asked for
+  assert.match(pairVideosOf(21, 'QUARTER', 'spatial perspective throughout the 10-second shot', '16:9')[0].prompt, /the 8-second shot/);
 });
 
 test('Gemini is told that the background of a turn changes on purpose', () => {
@@ -697,7 +769,7 @@ test('of three pictures, only the one that is wrong is made again', async () => 
   const c = paper([walking(50)], { sameGround: () => same.shift()! });
   await runPairScenes(c.run);
   assert.deepEqual(c.orders.filter((o) => /REDO/.test(o)).map(redone), [['Perfil']]);
-  assert.match(c.orders.find((o) => /REDO/.test(o))!, /the paving and the wall run across the frame/);
+  assert.match(c.orders.find((o) => /REDO/.test(o))!, /the path crosses the frame under the feet, what lay along that side runs level beyond the subject/);
   assert.ok(c.log.some((l) => /la imagen de perfil calca el suelo/.test(l)));
   // both copied: both again, each with its own words, and looked at once
   const two = [0.9, 0.9, 0.05, 0.05];

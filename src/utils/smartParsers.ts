@@ -383,7 +383,7 @@ export function applyAutomaticFlowPolicyShield(
   p = p
     .replace(/\bdead\s+of\s+night\b/gi, 'deepest hour of night')
     .replace(/\bdead\s+silence\b/gi, 'utter silence')
-    .replace(/\bdead\s+center\b/gi, 'exact center')
+    .replace(/\bdead\s+cent(?:er|re)\b/gi, 'exact center')
     .replace(/\b(assassin|assassins|murderer|murderers|killer|killers)\b/gi, 'cloaked historical adversary')
     .replace(
       /\b(assassination|assassinations|murder|murders|homicide|homicides|manslaughter|slaughter|massacre|massacres)\b/gi,

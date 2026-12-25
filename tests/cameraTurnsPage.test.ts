@@ -52,33 +52,45 @@ test('around whom and where: a person who never stops doing something, who walks
   const v2 = { ...base, cinemaV2: true, cameraTurns: true };
   const first = buildShotDirectionClause(v2);
   assert.match(first, /QUARTER is the turn for a person who WALKS or marches: slowly, along the middle of ONE STRAIGHT, wide, flat path[^.]* TWO SIDES ARE CLEARLY DIFFERENT[^.]*along the RIGHT side of the frame the WIDE OPEN LAND[^.]*which ends up as the whole background[^.]*along the LEFT side something LOW/);
-  assert.match(first, /HALF and FULL are for a person who STAYS IN THE SAME SPOT of a wide, flat, open ground and does something with a thing HELD IN THE HANDS[^.]* repeats[^.]*\. NOTHING fixed in front of the person or around/);
-  assert.match(first, /A HALF may also go round a person who WALKS[^.]*WIDE OPEN LAND along the RIGHT side of the frame[^.]*one of them walks\. FULL never walks/);
+  // the best half turn of 12/24/2026: a buccaneer seated on a log who sharpens a knife
+  assert.match(first, /HALF and FULL are for a person who STAYS IN THE SAME SPOT of a wide, flat, open ground\. The best of all, SEATED[^.]*ONE low thing fixed on the ground[^.]*with both its ends showing[^.]*a seated person cannot turn round/);
+  assert.match(first, /Or standing, with a thing HELD IN THE HANDS[^.]* repeats[^.]*\. NOTHING else fixed in front of the person or around/);
+  // (half a turn round the friar who walked came out at twice his speed: two takes of 8 seconds in a scene of 8)
+  assert.match(first, /HALF and FULL never go round somebody who walks/);
   const onlyQuarter = buildShotDirectionContinuationClause({ ...v2, nextStartClip: 51, batchEndClip: 120, usedCameraTurns: ['HALF', 'FULL'] });
   assert.match(onlyQuarter, /for a person who WALKS or marches/);
   assert.doesNotMatch(onlyQuarter, /HALF and FULL are|STAYS IN THE SAME SPOT/);
   const onlyFull = buildShotDirectionContinuationClause({ ...v2, nextStartClip: 51, batchEndClip: 120, usedCameraTurns: ['HALF', 'QUARTER'] });
   assert.match(onlyFull, /FULL is for a person who STAYS IN THE SAME SPOT/);
+  assert.match(onlyFull, /FULL never goes round somebody who walks/);
   assert.doesNotMatch(onlyFull, /WALKS/);
   for (const text of [first, onlyQuarter, onlyFull]) {
     // the user turned down the first turns: people like statues, and one who walked through a kerb
-    assert.match(text, /NEVER A STILL PERSON: in every turn the person does ONE big continuous action/);
+    assert.match(text, /NEVER A STILL PERSON: in every turn the person does ONE continuous action/);
     assert.match(text, /NOTHING IN THE WAY: no steps, thresholds, doorways, kerbs/);
     // the user, 12/24/2026: everyday activities, and more people in the scene when it needs them
     assert.match(text, /something of their EVERYDAY work or life/);
-    assert.match(text, /OTHER PEOPLE belong in the scene when the place would have them/);
-    assert.doesNotMatch(text, /never more than 2 people/);
+    assert.match(text, /OTHER PEOPLE belong in the scene when the place would have them[^.]*small groups, never a crowd/);
+    assert.doesNotMatch(text, /never more than 2 people|[^r] a crowd|the crowd/);
     assert.match(text, /keeps \[one continuous action\] from the first to the last instant/);
     assert.match(text, /the SAME action a moment later[^.]*NEVER "the same pose"/);
     assert.doesNotMatch(text, /only \[hair, clothes|stays standing|SAME instant with the same subject/);
-    assert.match(text, /NEVER a ship, a vehicle, a building/);
+    assert.match(text, /The subject is NEVER a ship, a vehicle, a building/);
     assert.match(text, /flat ground with a drawing of its own[^.]* far away ONE landmark behind the subject[^.]*LOW SUN from one side/);
     // the ending picture came out as the starting one in a mirror when nothing said what was behind the camera
-    assert.match(text, /BEHIND THE CAMERA: Image NN itself says[\s\S]*exactly what Image NN_END shows, never the view of Image NN flipped as in a mirror/);
-    assert.match(text, /no camera operator shadow/);
+    // (in a quarter turn the camera never sees what was behind it: there it is what lies along the open side)
+    if (text === onlyQuarter) assert.doesNotMatch(text, /BEHIND THE CAMERA|flipped as in a mirror/);
+    else assert.match(text, /BEHIND THE CAMERA(?: \(only HALF and FULL\))?: Image NN itself says[\s\S]*exactly what Image NN_END shows, never the view of Image NN flipped as in a mirror/);
+    assert.match(text, /no shadow of the camera, of its operator or of anybody who is not in the picture/);
     assert.match(text, /NEVER a furnished room, a street[^.]*NEVER a bare plain of snow/);
     assert.match(text, /a low sun from the RIGHT of the frame, a little behind the subject, whose long shadow falls to the LEFT/);
-    assert.match(text, /a clearly DIFFERENT view WITHOUT the landmark of Image NN/);
+    // asked to end with a wall behind the one who walks, Google Flow dissolved the two pictures every time
+    if (text !== onlyFull) assert.match(text, /QUARTER = only the open land that lay along the RIGHT side of Image NN, level from edge to edge;[^;]*what ran along the LEFT side is behind the camera/);
+    if (text !== onlyQuarter) assert.match(text, /= what Image NN said is behind the camera, a clearly DIFFERENT view, with the two sides of the place swapped and WITHOUT the landmark of Image NN/);
+    assert.doesNotMatch(text, /the wall of the other side|a round terrace over the sea|a rampart walk/);
+    // the free model also with a person, and the words that tell who walks
+    assert.match(text, /also when there is a person: it is the exception to the Omni rule/);
+    assert.match(text, /the word "walking" goes in that action/);
   }
 });
 

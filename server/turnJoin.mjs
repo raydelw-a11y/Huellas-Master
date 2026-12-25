@@ -588,9 +588,11 @@ function encode(ffmpeg, job, plan) {
   const fit = `scale=${size}:force_original_aspect_ratio=increase:flags=lanczos,crop=${size},setsar=1`;
   const T = plan.seconds;
   const half = plan.meet + 0.25;
+  // (tpad after fps: before it the stream has no frame rate and nothing is added, and when the two halves meet in the last
+  // frame of the first one the crossfade ended the clip there, without its second half: the friar of 12/24/2026)
   const graph =
-    `[0:v]${chain(plan.a)},${fit},tpad=stop_mode=clone:stop_duration=0.5,fps=${OUT_FPS},settb=1/${OUT_FPS}[a];` +
-    `[1:v]${chain(plan.b)},${fit},tpad=stop_mode=clone:stop_duration=0.5,fps=${OUT_FPS},settb=1/${OUT_FPS}[b];` +
+    `[0:v]${chain(plan.a)},${fit},fps=${OUT_FPS},tpad=stop_mode=clone:stop_duration=0.5,settb=1/${OUT_FPS}[a];` +
+    `[1:v]${chain(plan.b)},${fit},fps=${OUT_FPS},tpad=stop_mode=clone:stop_duration=0.5,settb=1/${OUT_FPS}[b];` +
     `[a]trim=0:${(plan.meet + plan.over).toFixed(3)},settb=1/${OUT_FPS}[a1];[a1][b]xfade=transition=fade:duration=${plan.over.toFixed(3)}:offset=${plan.meet.toFixed(3)},trim=0:${T.toFixed(3)},format=yuv420p[v];` +
     (job.sound
       ? `[0:a]atrim=0:${half.toFixed(3)},asetpts=PTS-STARTPTS[x];[1:a]areverse,atrim=0:${(T - plan.meet + 0.25).toFixed(3)},asetpts=PTS-STARTPTS,areverse[y];[x][y]acrossfade=d=0.5,apad,atrim=0:${T.toFixed(3)}[s]`
@@ -602,6 +604,20 @@ function encode(ffmpeg, job, plan) {
     p.stderr.on('data', (c) => (bad = (bad + c).slice(-600)));
     p.on('error', reject);
     p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(bad.trim().split('\n').pop() || `ffmpeg terminó con código ${code}`))));
+  });
+}
+
+/** How many seconds the pictures of a clip last (its sound may last longer than them). */
+function pictureSeconds(ffmpeg, file) {
+  return new Promise((resolve) => {
+    const p = start(ffmpeg, ['-hide_banner', '-nostdin', '-i', file, '-map', '0:v', '-c', 'copy', '-f', 'null', '-'], ['ignore', 'ignore', 'pipe']);
+    let said = '';
+    p.stderr.on('data', (c) => (said = (said + c).slice(-4000)));
+    p.on('error', () => resolve(0));
+    p.on('close', () => {
+      const [, h, m, sec] = [...said.matchAll(/time=(\d+):(\d+):([\d.]+)/g)].pop() || [0, 0, 0, 0];
+      resolve(Number(h) * 3600 + Number(m) * 60 + Number(sec));
+    });
   });
 }
 
@@ -697,6 +713,8 @@ async function main() {
   await encode(job.ffmpeg, { ...job, sound: soundA && soundB }, { a: planA, b: planB, meet: tMeet, over, seconds: total });
   const size = fs.statSync(job.out).size;
   if (size < 50_000) throw new Error(`el clip unido salió demasiado pequeño (${Math.round(size / 1000)} kB)`);
+  const seen = await pictureSeconds(job.ffmpeg, job.out);
+  if (seen < total - 0.25) throw new Error(`el clip unido salió incompleto (${seen.toFixed(1)} s de imagen de ${total.toFixed(1)})`);
   process.stdout.write(
     `${JSON.stringify({ durationSec: Number(total.toFixed(2)), fps: OUT_FPS, meetAt: Number(tMeet.toFixed(2)), meetFrame: meet.at, framesFirst: a.n, difference: Number(meet.difference.toFixed(1)), sameWay, degreesPerSecond: Number((360 / Math.max(1, total - EASE)).toFixed(1)), tookMs: Date.now() - t0 })}\n`
   );

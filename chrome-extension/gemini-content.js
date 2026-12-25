@@ -1859,7 +1859,7 @@
     const howTo = (clause, what) =>
       clause
         .replace(/^- [^\n]*?\): [^\n]*?\. /, `- HOW ${what} IS WRITTEN: `)
-        .replace(/Place \d+ more (?:distinct )?portal scenes?(?: in this batch)?/, 'Place each portal scene')
+        .replace(/Place \d+ more (?:distinct )?portal scenes?(?: in this batch)?(?: across Clips \d+\.\.\d+)?/, 'Place each portal scene')
         .replace(/ THIS IS THE LAST BATCH: [^\n]*$/m, '');
     if (turnClause && scenes.some((s) => s.kind !== 'PORTAL' && s.kind !== 'CLOSE_UP')) parts.push(howTo(turnClause, 'A CAMERA TURN'));
     let types = '';

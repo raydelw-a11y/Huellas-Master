@@ -82,6 +82,29 @@ test('two halves become one clip of the asked length, and nothing half made is l
   }
 });
 
+test('the two halves that meet in the very last picture of the first one are both in the clip', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ultima-'));
+  try {
+    const wide = path.join(dir, 'panorama.png');
+    execFileSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'mandelbrot=s=1920x360:start_scale=1.6', '-frames:v', '1', wide]);
+    const half = (name: string, x: string) => {
+      const f = path.join(dir, name);
+      execFileSync(ffmpeg, ['-v', 'error', '-y', '-loop', '1', '-framerate', '24', '-i', wide, '-t', '3', '-vf', `crop=640:360:'${x}':0`, '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', f]);
+      return f;
+    };
+    // the first one gets to its end only in its last picture, as Flow does when it obeys its last frame
+    const [first, second] = [half('a.mp4', '640*t/3'), half('b.mp4', '640+640*t/3')];
+    const out = path.join(dir, '41_Clip.mp4');
+    const joined = await joinFullTurn(ffmpeg, { first, second, out, durationSec: 4, draft: true });
+    assert.equal(joined.ok, true, joined.error);
+    const said = String(spawnSync(ffmpeg, ['-hide_banner', '-nostdin', '-i', out, '-map', '0:v', '-f', 'null', '-'], { encoding: 'utf8' }).stderr);
+    const pictures = Number([...said.matchAll(/frame=\s*(\d+)/g)].pop()?.[1]);
+    assert.ok(pictures >= 236 && pictures <= 242, `${pictures} imágenes de 240`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('what tells a real turn from a false one: how far the place slides, and whether the ground was copied', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'medida-'));
   try {
