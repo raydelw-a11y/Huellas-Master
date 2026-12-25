@@ -174,7 +174,7 @@ const pageSource = `
 function page(deps, React, window, setTimeout, clearTimeout) {
   const { isCloudMode, sync, notices, putWithRetry, state } = deps;
   const { pushDocumentariesToGitHub, isBrowserGitHubTokenRejected, hasPendingRemoteTombstones } = sync;
-  const { isUploadNotice, macNotSavedNotice, shouldSendAgain, uploadFailureNotice } = notices;
+  const { isUploadNotice, macNotSavedNotice, shouldSendAgain, uploadFailureNotice } = notices, Date = deps.Date;
   const set = (k) => (v) => { state[k] = typeof v === 'function' ? v(state[k]) : v; };
   const setSavingStatus = set('status'), setCloudUnsaved = set('unsaved'), setNotSavedNotice = set('notice');
   const setDocumentaries = set('docs');
@@ -206,9 +206,10 @@ function openPage(isCloudMode: boolean) {
   const state = { status: 'idle', unsaved: false, notice: '', docs: docs(), cacheWrites: 0 };
   let tick = () => {};
   let debounced: (() => Promise<void>) | null = null;
+  const clock = { now: 1_800_000_000_000 };
   const win: any = { setTimeout: () => 0, setInterval: (fn: () => void, ms: number) => ((tick = fn), assert.equal(ms, 60000)) };
   const api = page(
-    { isCloudMode, sync, notices, putWithRetry, state },
+    { isCloudMode, sync, notices, putWithRetry, state, Date: { now: () => clock.now } },
     { useRef: (v: unknown) => ({ current: v }) },
     win,
     (fn: () => Promise<void>) => ((debounced = fn), 1),
@@ -226,6 +227,7 @@ function openPage(isCloudMode: boolean) {
   return {
     state,
     win,
+    clock,
     header,
     save: async (patch: object) => (await api.save(patch), goUp()),
     /** one pass of the 60 s timer; true when it sent the list */
@@ -239,7 +241,7 @@ test('GitHub Pages, 500: one new try at the next pass of the timer, then nothing
   gitHubFails = () => 500;
   await p.save({ topic: 'x' });
   assert.equal(p.header(), '⚠️ Sin subir');
-  assert.match(p.state.notice, /^No se subió a GitHub: GitHub ref HTTP 500\. .*solo cada minuto\.$/);
+  assert.match(p.state.notice, /^No se subió a GitHub: GitHub ref HTTP 500\. .*Se vuelve a intentar solo durante 15 minutos; después, con el próximo cambio que hagas\.$/);
   const writes = p.state.cacheWrites;
   // still down: tried again, and a notice the user closed stays closed
   p.state.notice = '';
@@ -252,6 +254,28 @@ test('GitHub Pages, 500: one new try at the next pass of the timer, then nothing
   assert.equal(p.header(), '✓ Guardado');
   assert.equal(uploads(), 1);
   assert.equal(await p.minute(), false);
+});
+
+test('GitHub Pages: after 15 minutes it is not sent by itself any more; the next change made by hand takes it', async () => {
+  const p = openPage(true);
+  gitHubFails = () => 'no-network';
+  await p.save({ topic: 'x' });
+  p.clock.now += 14 * 60 * 1000;
+  assert.equal(await p.minute(), true);
+  p.clock.now += 2 * 60 * 1000;
+  gitHubFails = () => null;
+  assert.equal(await p.minute(), false, 'an old copy went up by itself');
+  assert.equal(p.header(), '⚠️ Sin subir');
+  await p.save({ topic: 'y' });
+  assert.equal(p.header(), '✓ Guardado');
+  assert.equal(uploads(), 1);
+});
+
+test('three uploads in a row that met another one can pass', async () => {
+  gitHubFails = (method) => (method === 'PATCH' ? 422 : null);
+  const res = await sync.pushDocumentariesToGitHub(docs());
+  assert.equal(res.synced, false);
+  assert.equal(res.transient, true);
 });
 
 test('GitHub Pages, no network: it says so in Spanish, and waits while the editor plays', async () => {
@@ -349,7 +373,7 @@ test('the Mac, a normal save: «Guardado» as always; a 500 still falls back to 
 });
 
 test('every place of the page that sends a documentary to the Mac reads the answer', () => {
-  assert.match(app, /if \(!res\.ok\) triggerDebouncedCloudPush\(nextList\);\s*else tellMacDidNotSave\(await res\.json\(\)\.catch\(\(\) => null\), 'by-hand'\);/);
+  assert.match(app, /if \(!res\.ok\) triggerDebouncedCloudPush\(nextList\);\s*else if \(!tellMacDidNotSave\(await res\.json\(\)\.catch\(\(\) => null\), 'by-hand'\)\) clearUploadNotice\(\);/);
   assert.match(app, /setMainView\('studio'\);\s*tellMacDidNotSave\(created\);\s*return;/);
   assert.match(app, /saveLocalCachedDocumentaries\(next\);\s*tellMacDidNotSave\(copy\);\s*return;/);
   assert.equal(notices.macNotSavedNotice({ id: 'doc-a', topic: 'x' }), '');

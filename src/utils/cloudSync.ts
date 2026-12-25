@@ -2760,7 +2760,7 @@ export interface GitHubPushResult {
   error?: string;
   /** GitHub refused this browser's credential (401): it is not sent again until another one is saved. */
   credentialRejected?: boolean;
-  /** No network, or GitHub failed (5xx): the same upload may work in a while. */
+  /** No network, GitHub failed (5xx) or another upload got there first (409, 422): the same upload may work in a while. */
   transient?: boolean;
 }
 
@@ -2786,7 +2786,8 @@ function gitHubPushFailure(error: string, status: number | undefined, token: str
     rejectedGitHubToken = { token, until: Date.now() + REJECTED_GH_TOKEN_PAUSE_MS };
     return { synced: false, error: REJECTED_GH_TOKEN_ERROR, credentialRejected: true };
   }
-  if (status === 0 || Number(status) >= 500) return { synced: false, error, transient: true };
+  // (409 and 422: three uploads in a row met another one that got there first)
+  if (status === 0 || status === 409 || status === 422 || Number(status) >= 500) return { synced: false, error, transient: true };
   return { synced: false, error };
 }
 

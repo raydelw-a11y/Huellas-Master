@@ -4698,9 +4698,12 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
   // The last upload failed for something that can pass (no network, GitHub down), or waits for a credential GitHub
   // takes: the 60 s timer below sends the list again (GitHub Pages only).
   const uploadWaitingRef = React.useRef(false);
+  /** When it first failed for something that can pass (0: it did not, or it waits for a credential) */
+  const uploadFailedAtRef = React.useRef(0);
   /** A save went through (to GitHub, or to the Mac): the «Sin subir» mark and its notice leave; any other notice stays. */
   const clearUploadNotice = () => {
     uploadWaitingRef.current = false;
+    uploadFailedAtRef.current = 0;
     setCloudUnsaved(false);
     setNotSavedNotice((prev) => (isUploadNotice(prev) ? '' : prev));
   };
@@ -4740,6 +4743,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         setSavingStatus('idle');
         setCloudUnsaved(true);
         uploadWaitingRef.current = Boolean(res.transient || res.credentialRejected);
+        // (a change made by hand starts the count again; the timer's own tries do not)
+        uploadFailedAtRef.current = !res.transient ? 0 : (again && uploadFailedAtRef.current) || Date.now();
         const msg = uploadFailureNotice(res, isCloudMode);
         if (again && res.transient) {
           // (still down on a later try: a notice the user closed does not come back every minute)
@@ -4794,6 +4799,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         !shouldSendAgain({
           pendingDeletes: hasPendingRemoteTombstones(),
           uploadWaiting: again,
+          waitedMs: uploadFailedAtRef.current ? Date.now() - uploadFailedAtRef.current : 0,
           uploadScheduled: Boolean(cloudPushTimerRef.current),
           credentialRejected: isBrowserGitHubTokenRejected(),
           editorPlaying: Boolean((window as any).__huellasEditorIsPlaying),
@@ -6065,7 +6071,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         }),
       });
       if (!res.ok) triggerDebouncedCloudPush(nextList);
-      else tellMacDidNotSave(await res.json().catch(() => null), 'by-hand');
+      else if (!tellMacDidNotSave(await res.json().catch(() => null), 'by-hand')) clearUploadNotice();
     } catch {
       triggerDebouncedCloudPush(nextList);
     }

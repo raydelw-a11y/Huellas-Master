@@ -29,7 +29,7 @@ export function uploadFailureNotice(res: UploadFailure, cloudMode: boolean): str
   const why = String(res.error || 'GitHub no contestó').replace(/[.\s]+$/, '');
   if (!cloudMode) return `${start}${why}. El cambio sigue en este navegador.`;
   return res.transient
-    ? `${start}${why}. El cambio sigue en este navegador y se vuelve a intentar solo cada minuto.`
+    ? `${start}${why}. El cambio sigue en este navegador. Se vuelve a intentar solo durante 15 minutos; después, con el próximo cambio que hagas.`
     : `${start}${why}. El cambio sigue en este navegador. Si se repite, revisa la credencial de GitHub en «🔑 Claves».`;
 }
 
@@ -46,12 +46,20 @@ export function macNotSavedNotice(answer: unknown, next: 'next-save' | 'by-hand'
     : `${MAC_REFUSED_PREFIX}ahora no puede guardar este documental. Vuelve a hacerlo en un rato.`;
 }
 
+/**
+ * How long an upload that failed for something that can pass is sent again by itself. Not for hours: this browser's copy
+ * would by then be old, and it would go over what the Mac changed meanwhile without anybody touching the page.
+ */
+export const SEND_AGAIN_FOR_MS = 15 * 60 * 1000;
+
 /** The 60 s timer of GitHub Pages: whether this pass sends the list again. */
 export function shouldSendAgain(now: {
   /** a delete made here that GitHub does not have yet */
   pendingDeletes: boolean;
   /** the last upload failed (and the page said so) for something that can pass, or waits for another credential */
   uploadWaiting: boolean;
+  /** since the first of those failures (0 when it waits for a credential: that one goes when the user gives another) */
+  waitedMs: number;
   /** a save is already about to go up */
   uploadScheduled: boolean;
   credentialRejected: boolean;
@@ -61,5 +69,5 @@ export function shouldSendAgain(now: {
   if (now.uploadScheduled) return false;
   // (refused: the upload answers so by itself, without asking GitHub. A waiting delete goes that way once, to be told)
   if (now.credentialRejected) return now.pendingDeletes && !now.uploadWaiting;
-  return now.pendingDeletes || (now.uploadWaiting && !now.editorPlaying);
+  return now.pendingDeletes || (now.uploadWaiting && now.waitedMs < SEND_AGAIN_FOR_MS && !now.editorPlaying);
 }
