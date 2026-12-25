@@ -271,6 +271,8 @@ test('a turn around somebody who does nothing is pointed out: it has to be writt
     'remains standing and keeps on waving his hat',
     'stays still in his seat and whittles away at a stick',
     'stays standing at the wheel, his hands turning it slowly one way and the other',
+    'stays standing and moves his arms up and down in a wide gesture',
+    'stays standing in the line and hands the buckets on',
   ])
     assert.equal(idle(does), false, does);
   assert.equal(idle('stands still and only the smoke of the brazier moves', 'the old bronze statue'), false);
