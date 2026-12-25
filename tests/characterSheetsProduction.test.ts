@@ -34,6 +34,7 @@ const saver = http.createServer((req, res) => {
     res.end(JSON.stringify({ ok: true, savedPath, fileName }));
   });
 });
+saver.keepAliveTimeout = 65000; // as the real server: with the Mac busy, five seconds go by between two files
 before(async () => {
   console.warn = () => {}; // nothing can be measured without ffmpeg, and it says so each time
   await new Promise<void>((r) => saver.listen(0, '127.0.0.1', r));
