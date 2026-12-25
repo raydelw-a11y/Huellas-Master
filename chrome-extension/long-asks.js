@@ -340,7 +340,16 @@ function huellasLongNext(rec, look, now) {
   const enough = look.sources ? (look.reportActions ? 15 : 25) : s.reloads || rec.resumed ? 120 : 60;
   const whole = look.reportLen >= Math.max(1500, Math.round((rec.planLen || 0) * 1.3));
   if (whole && !working && ago(rec.researchAt) > 60 * SEC && still >= enough * SEC) return act('finish');
-  return stuck(8 * MIN, 4);
+  // (it goes on being loaded, less often: the report of the «Titanic» may have come after the fourth and last time, and a
+  // page that had stopped listening to Google showed nothing new for the 90 minutes left, 12/24/2026)
+  return stuck((s.reloads || 0) < 4 ? 8 * MIN : 15 * MIN, Infinity);
+}
+
+// What the page of an investigation shows, for the log: what it was waiting for can be told afterwards
+function huellasLongSees(look) {
+  if (!look) return 'nada';
+  const { hidden, turns, answers, textLen, pageLen, generating, browsing, panel, chip, startButton, reportLen, sources, notice } = look;
+  return { hidden, turns, answers, textLen, pageLen, generating, browsing, panel, chip, startButton, reportLen, sources, notice };
 }
 
 // ---------------------------------------------------------------- one question, from its tab to its answer
@@ -603,11 +612,11 @@ async function huellasLongWatch(rec) {
       }
       return huellasLongSay(rec, 'Investigando');
     case 'wake':
-      W.log('wake', { id: rec.id, phase: rec.phase, wakes: next.seen.wakes });
+      W.log('wake', { id: rec.id, phase: rec.phase, wakes: next.seen.wakes, sees: huellasLongSees(look) });
       await W.awake(rec.tabId, 'still', 10000);
       return undefined;
     case 'reload':
-      W.log('reload', { id: rec.id, phase: rec.phase, reloads: next.seen.reloads });
+      W.log('reload', { id: rec.id, phase: rec.phase, reloads: next.seen.reloads, sees: huellasLongSees(look) });
       await huellasLongSave();
       await W.reload(rec.tabId);
       await W.sleep(5000);
@@ -626,6 +635,7 @@ async function huellasLongWatch(rec) {
       return rec.emptyReads >= 5 ? huellasLongSettle(rec, { lost: true, error: 'La respuesta de Gemini no se pudo leer' }) : undefined;
     }
     case 'late': {
+      W.log('late', { id: rec.id, phase: rec.phase, sees: huellasLongSees(look) });
       const out = await huellasLongRead(rec, look, true);
       return huellasLongSettle(rec, {
         ...out,
