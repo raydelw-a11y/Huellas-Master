@@ -34,6 +34,7 @@ import { createFlowChromeKeeper } from './flowChromeKeeper';
 import { isPortalClip, portalPlatesOf, portalPlateFileOf, portalTypeOf, renderPortalClip } from './portalClip';
 import { isFramePairClip, joinFullTurn, measureCloser, measureGrounds, measureTurn, runPairScenes, turnReviewNote } from './turnScenes';
 import { asksForCameraTurns, cameraTurnOf, cameraTurnOfText } from '../src/utils/cameraTurns';
+import { asksForCloseUps } from '../src/utils/objectCloseUps';
 import {
   REVIEW_COPY_MAX_BYTES,
   REVIEW_MAX_SECONDS,
@@ -1079,6 +1080,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       // make, the orders that may spend are approved one at a time. «Always approve in project» would stop Flow from
       // asking in this project for good.
       driver.approveOnce =
+        asksForCloseUps(doc, isCinemaDirectionV2Doc(doc?.promptConfig)) ||
         asksForCameraTurns(doc, isCinemaDirectionV2Doc(doc?.promptConfig)) || (Array.isArray(doc.clips) ? doc.clips : []).some((c: any) => isFramePairClip(c));
       try {
         await driver.attachToFlowTab(job.flowProjectUrl);

@@ -16,6 +16,11 @@ import { cameraTurnOf, isFramePairClip } from './cameraTurns';
 /** promptConfig key: minutes between super close-ups (src/utils/sceneQuotas.ts). */
 export const CLOSE_UPS_INTERVAL_KEY = 'ACERCAMIENTOS_INTERVALO_MIN';
 
+/** Is a documentary to have them? Only with its own setting, and with Dirección V2. */
+export function asksForCloseUps(doc: { promptConfig?: Record<string, any> } | null | undefined, cinemaV2: boolean): boolean {
+  return cinemaV2 && Boolean(String(doc?.promptConfig?.[CLOSE_UPS_INTERVAL_KEY] ?? '').trim());
+}
+
 /** Its tag, in the «Image NN_END» line: «[CloseUp: OBJECT]». */
 export const CLOSE_UP_TAG_RE = /\[Close[- ]?Up\s*:[^\[\]]*\]/i;
 
