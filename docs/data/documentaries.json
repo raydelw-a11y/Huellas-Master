@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:21:56.986Z",
+    "updatedAt": "2026-12-25T23:23:06.096Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -17004,9 +17004,52 @@
         "h": 720,
         "boxes": [],
         "at": 1798240916898
+      },
+      "128_Clip_Flow_1080p_inside_dim_weathered_limestone_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            40.4,
+            13.1,
+            63.7,
+            61.4
+          ]
+        ],
+        "at": 1798240929496
+      },
+      "129_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240940284
+      },
+      "130_Clip_Flow_1080p_sunlit_1718_colonial_stone_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240952529
+      },
+      "131_Clip_Flow_1080p_along_sunlit_coral_limestone_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240967319
+      },
+      "132_Clip_Flow_1080p_along_bright_sandy_Bahamian_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240976110
+      },
+      "133_Clip_Flow_1080p_along_empty_weathered_coral_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240986027
       }
     },
-    "rev": 1798239417186
+    "rev": 1798239417188
   },
   {
     "id": "doc-1795222673241-r5vg",
