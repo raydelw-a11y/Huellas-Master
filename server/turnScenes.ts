@@ -21,8 +21,8 @@
 // can be tested without Flow, Gemini or a documentary.
 import fs from 'fs';
 import path from 'path';
-import { CAMERA_TURN_LABELS, cameraGoesLeft, cameraTurnOf, isFramePairClip, type CameraTurnKind } from '../src/utils/cameraTurns';
 import { closeUpOfText } from '../src/utils/objectCloseUps';
+import { CAMERA_TURN_LABELS, cameraGoesLeft, cameraTurnOf, isFramePairClip, type CameraTurnKind } from '../src/utils/cameraTurns';
 import { buildFlowDeleteAndRedoPrompt, buildFlowInitialImagesBatchPrompt, flowInitialImageName, flowVideoClipName } from './flowCdpDriver';
 import { runDrawing } from './portalClip';
 import { visionProgram } from './visionSubjects';

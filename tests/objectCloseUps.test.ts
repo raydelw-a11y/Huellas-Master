@@ -402,9 +402,12 @@ test('six of them in the words of the recipe are not repeated scenes; the same o
 });
 
 // ============================================================================================== without the setting
-/** Special scenes of every kind in the clips a documentary already has, also super close-ups written by hand. */
 const byHand = (n: number, t: Thing) => closeUp(n, t, '', '');
-const MIXED: Record<number, string> = { 4: PAIR(4), 9: TURN(9), 14: PORTAL(14), 19: byHand(19, THINGS[12]), 24: byHand(24, THINGS[45]) };
+/**
+ * Special scenes of every kind in the clips a documentary already has, also two super close-ups written by hand: right
+ * before the clip a next batch starts from, where they would take a place from another scene if they counted.
+ */
+const MIXED: Record<number, string> = { 4: PAIR(4), 9: TURN(9), 14: PORTAL(14), 20: byHand(20, THINGS[12]), 40: byHand(40, THINGS[45]) };
 const mixed = (from: number, to: number, scenes = MIXED) => Array.from({ length: to - from + 1 }, (_, i) => from + i).map((n) => scenes[n] || plain(n)).join('\n\n');
 const WITHOUT: Array<[string, Record<string, string>, string]> = [
   ['sin Dirección V2', { ...V2, CINEMA_DIRECTION_V2: '' }, TODAY],
@@ -434,7 +437,7 @@ test('without the setting the whole order of Etapa 6 and its next batches are th
 });
 
 test('without the setting the audit is the one of before, word for word, and what Gemini writes is read the same', () => {
-  const raw = mixed(1, 30);
+  const raw = mixed(1, 40);
   const clips = clipsOf(raw);
   const withoutId = (list: any[]) => list.map(({ id: _id, ...c }) => c);
   assert.deepEqual(withoutId(clips), withoutId(clipsOf(raw, oldParsers.parseClipsFromRawText)));
