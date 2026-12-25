@@ -7,6 +7,7 @@
 //
 // Used by the page (selectors, order and audit of Etapa 6) and by the server (new documentaries).
 import {
+  CAMERA_TURNS_SINCE,
   CAMERA_TURN_KINDS,
   CAMERA_TURN_LABELS,
   CAMERA_TURN_LABELS_PLURAL,
@@ -28,8 +29,24 @@ type PromptConfigLike = Record<string, any> | null | undefined;
 export function sceneIntervalMin(promptConfig: PromptConfigLike, key: string): number | null {
   const raw = String(promptConfig?.[key] ?? '').trim().toUpperCase();
   if (!raw) return null;
-  if (raw === SCENE_INTERVAL_MINIMUM || raw === 'OFF' || raw === '0') return Infinity;
-  return Math.max(1, parseFloat(raw) || Number(SCENE_INTERVAL_DEFAULT_MIN));
+  const minutes = parseFloat(raw);
+  if (raw === SCENE_INTERVAL_MINIMUM || raw === 'OFF' || minutes <= 0) return Infinity;
+  return Math.max(1, minutes || Number(SCENE_INTERVAL_DEFAULT_MIN));
+}
+
+/**
+ * What the selector of a kind shows: its value as it works, also when it is one that the list does not have. '' is «como
+ * hasta ahora», no setting: a documentary from before them always has that way back, whatever was picked in it.
+ */
+export function sceneIntervalChoices(
+  doc: { createdAt?: string; promptConfig?: PromptConfigLike } | null | undefined,
+  key: string
+): { value: string; options: string[] } {
+  const minutes = sceneIntervalMin(doc?.promptConfig, key);
+  const value = minutes === null ? '' : minutes === Infinity ? SCENE_INTERVAL_MINIMUM : String(minutes);
+  const isOlder = !(Date.parse(String(doc?.createdAt || '')) >= Date.parse(CAMERA_TURNS_SINCE));
+  const options = !value || SCENE_INTERVAL_OPTIONS.includes(value) ? SCENE_INTERVAL_OPTIONS : [value, ...SCENE_INTERVAL_OPTIONS];
+  return { value, options: isOlder || !value ? ['', ...options] : options };
 }
 
 /** One scene every `everyMin` minutes, never fewer than `minimum`; none in a documentary under two minutes. */

@@ -176,6 +176,27 @@ test('enforce: a write whose only change is dropped leaves the doc as it was and
   assert.equal(rows(f.storeDir).filter((r) => r.mode === 'enforce').length, 1);
 });
 
+test('12/24: going back to «como hasta ahora» after a mistaken tap is stored, and a tab that still has the value does not undo it', async () => {
+  const { f, live } = await booted({ docStore: 'on', staleEcho: 'enforce', staleEchoPages: 'enforce' });
+  const stored = () => (live.store!.peek('doc-a') as any).promptConfig.PORTALES_INTERVALO_MIN;
+  const rev = () => live.store!.getDoc('doc-a')!.rev;
+  const tab = JSON.parse(JSON.stringify(live.store!.peek('doc-a')));
+  const pick = (value: string) => {
+    tab.promptConfig.PORTALES_INTERVALO_MIN = value;
+    tabPut(f, live, tab, rev(), ['promptConfig']);
+    assert.equal(stored(), value);
+  };
+  pick('8');
+  pick('');
+  pick('12');
+  const late = { ...JSON.parse(JSON.stringify(tab)), topic: 'Roma' };
+  const lateRev = rev();
+  pick('');
+  tabPut(f, live, late, lateRev, ['topic', 'promptConfig']);
+  assert.equal((live.store!.peek('doc-a') as any).topic, 'Roma');
+  assert.equal(stored(), '');
+});
+
 test('flags are independent: serverOwned in enforce does not drop a raw echo; the same write in log mode applies it', async () => {
   const { f, live } = await booted({ docStore: 'on', serverOwned: 'enforce' });
   const k = live.store!.getDoc('doc-a')!.rev;
