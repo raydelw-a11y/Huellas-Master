@@ -77,6 +77,14 @@ test('12/24: a line as it was pasted (bullet, bold, a time after the tags, anoth
   for (const l of ['Final 13: the last note', 'Final cut: Create an image', 'Image 13 ENDS here: b', '- The end of Image 13: b']) assert.equal(specialSceneLine(sceneLine(l)), null, l);
 });
 
+test('12/25: a tag that lost its last bracket is still read and counted', () => {
+  const open = '[Model: Veo 3.1 - Lite [Lower Priority]';
+  assert.equal(clipLineSceneNumber(sceneLine(`Clip 13 (01:36 - 01:44) ${open} [Duration: 8s]: a`)), 13);
+  assert.equal(imageLineSceneNumber(sceneLine(`Image 13 ${open}: a`)), 13);
+  assert.equal(specialSceneLine(sceneLine(`VFX 13 [Engine: LAB2_VFX] ${open}: a`))!.fields.vfxNote, 'a');
+  assert.deepEqual([...authoredSceneNumbers(`Image 13 ${open}: a\n\nClip 14 ${open} [Duration: 8s]: b\n\nImage 15_END [Frames: START_END] ${open}: c`)], [13, 14, 15]);
+});
+
 test('12/24: what each line of those scenes says of its clip, and the lines a clip gives back', () => {
   const portal = { vfxEngine: 'LAB2_BLENDER', motionEnergy: 'portal', portalType: 'GLASS_PASS' };
   assert.deepEqual(specialSceneLine(PORTAL[0]), { num: 12, fields: { ...portal, imagePrompt: PORTAL[0] } });

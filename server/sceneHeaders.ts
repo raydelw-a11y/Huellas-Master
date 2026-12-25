@@ -15,8 +15,8 @@
  */
 import { isPortalClip, portalTypeOf } from './portalClip';
 
-/** Any «(…)» notes and «[…]» tags (one line each, a tag may have another one inside) between the scene number and the colon. */
-const AFTER_NUMBER = String.raw`(?:\s*(?:\([^)]*\)|\[(?:[^\[\]\n]|\[[^\]\n]*\])*\]))*`;
+/** Any «(…)» notes and «[…]» tags (one line each; a tag may have another one inside, also with its last bracket missing) between the scene number and the colon. */
+const AFTER_NUMBER = String.raw`(?:\s*(?:\([^)]*\)|\[[^\[\]\n]*\[[^\]\n]*\]|\[(?:[^\[\]\n]|\[[^\]\n]*\])*\]))*`;
 
 /** A scene header anywhere in a text (global; the scene number is group 1). Used to count the authored scenes. */
 export function sceneHeaderRe(): RegExp {
