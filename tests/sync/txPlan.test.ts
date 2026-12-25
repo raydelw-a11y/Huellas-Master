@@ -122,6 +122,23 @@ test('the line of a new prompt: what follows it stays, one physical line, no for
   }
 });
 
+test('the first picture of a portal is the line «Image 12A»', () => {
+  const d: any = doc();
+  d.rawClipsText = 'Header\nImage 2A [Portal: EYE]: ojo\nImage 2B: mar\nVFX 2: paso\nClip 2: gente\n';
+  d.clips[1].imagePrompt = 'Image 2A: ojo';
+  const plan = (value: string) => {
+    const group = { prevCurrent: true, ops: [{ op: 'set' as const, path: 'clips#2.imagePrompt', value }] };
+    return planGroup(d, group, noBase, { prompts: promptsSaidBy([group]), now: 1000 }) as any;
+  };
+  for (const v of ['Image 2A: ojo verde', 'Image 2: ojo verde', 'ojo verde']) {
+    assert.equal(applied(d, plan(v)).rawClipsText, d.rawClipsText.replace('ojo', 'ojo verde'), v);
+  }
+  assert.match(plan('Image 2B: otro mar').error, /rótulo/);
+  assert.match(plan('Image 3A: ojo verde').error, /rótulo/);
+  // a measure is not a label
+  assert.ok(applied(d, plan('Image 16:9 of a ship')).rawClipsText.includes('\nImage 2A [Portal: EYE]: Image 16:9 of a ship\n'));
+});
+
 test('a line changed after the revision the caller read is a conflict; its own text again is not', () => {
   const d = doc();
   const old = d.rawClipsText.replace('Clip 2: gente', 'Clip 2: antes');

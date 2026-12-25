@@ -35,12 +35,13 @@ export function rawLineLabelKey(line: string): string | null {
 }
 
 /**
- * The label of an 'Image N' / 'Clip N' line as it is written, up to its ':' ("Image 129 [B-Roll: STATIC_ZOOM_OUT]:"), and
- * the text after it. Null when the text does not start with such a label.
+ * The label of a line as it is written, up to its ':' ("Image 129 [B-Roll: STATIC_ZOOM_OUT]:", "Image 12A [Portal: EYE]:"),
+ * and the text after it. Null when the text does not start with a label this model knows.
  */
 export function splitRawLineLabel(text: string): { key: string; label: string; body: string } | null {
-  const m = LABEL_RE.exec(text);
-  return m ? { key: `${m[1]} ${Number(m[2])}`, label: m[0], body: text.slice(m[0].length) } : null;
+  const m = LABEL_RE.exec(text) || SPECIAL_LABEL_RE.exec(text);
+  const key = m && rawLineLabelKey(m[0]);
+  return m && key ? { key, label: m[0], body: text.slice(m[0].length) } : null;
 }
 
 /** Ordered entries, or null when a key repeats (whole-field mode). Non-string input gives null. */

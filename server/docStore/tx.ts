@@ -97,7 +97,7 @@ function withLine(doc: AnyObj, key: string, value: unknown): AnyObj {
 const PROMPT_LINE: Record<string, 'Image' | 'Clip'> = { imagePrompt: 'Image', videoPrompt: 'Clip' };
 
 /** A label as people and models write it ("**Clip 24:**", "Imagen 7 [Turn: HALF] [Motion: ACTION]:", "Clip 24 - "): never part of the prompt. */
-const LOOSE_LABEL_RE = /^[\s*_#>-]*(image|imagen|clip|video)[ \t]+0*(\d+)(A|B|_END)?[ \t]*(?:(?:\[[^\]]*\]|\([^)]*\))[ \t]*)*\**[ \t]*(?::|[.–—-](?=[ \t]))[ \t]*\**[ \t]*/i;
+const LOOSE_LABEL_RE = /^[\s*_#>-]*(image|imagen|clip|video)[ \t]+0*(\d+)(A|B|_END)?[ \t]*(?:(?:\[[^\]]*\]|\([^)]*\))[ \t]*)*\**[ \t]*(?::(?!\d)|[.–—-](?=[ \t]))[ \t]*\**[ \t]*/i;
 /** The tags at the end of a line ("… no text. [Duration: 6s] [Model: Veo 3.1 - Lite [Lower Priority]]"). */
 const END_TAGS_RE = /(?:\s*\[(?:[^[\]]|\[[^[\]]*\])*\])+\s*$/;
 const TAG_RE = /\[(?:[^[\]]|\[[^[\]]*\])*\]/g;
@@ -106,6 +106,8 @@ function promptLabelKey(text: string): string | null {
   const m = LOOSE_LABEL_RE.exec(text.trimStart());
   return m ? `${/^i/i.test(m[1]) ? 'Image' : 'Clip'} ${Number(m[2])}${(m[3] || '').toUpperCase()}` : null;
 }
+/** «Image 12A» is the first picture of clip 12, a portal: its `imagePrompt`, as «Image 12» is of the others. */
+const clipOfLabel = (key: string) => key.replace(/^(Image \d+)A$/, '$1');
 const tagName = (tag: string) => tag.slice(1).split(/[:\]]/)[0].trim().toLowerCase();
 
 /**
@@ -117,13 +119,14 @@ function promptLineText(line: string, key: string, value: string): string | null
   // one line: the page reads a prompt up to its line end
   const text = value.replace(/\s*\r?\n\s*/g, ' ').trim();
   if (!old || !text) return null;
-  const given = splitRawLineLabel(text);
-  if (given && given.key !== key) return null;
+  // ("Image 16:9 of a ship" starts with a measure, not with a label)
+  const given = promptLabelKey(text) ? splitRawLineLabel(text) : null;
+  if (given && clipOfLabel(given.key) !== clipOfLabel(key)) return null;
   let body = given ? given.body : text;
   if (!given) {
     const loose = LOOSE_LABEL_RE.exec(text);
     if (loose) {
-      if (promptLabelKey(text) !== key) return null;
+      if (clipOfLabel(promptLabelKey(text) || '') !== clipOfLabel(key)) return null;
       body = text.slice(loose[0].length);
     }
   }
@@ -131,7 +134,7 @@ function promptLineText(line: string, key: string, value: string): string | null
   if (!body) return null;
   const has = new Set((body.match(TAG_RE) || []).map(tagName));
   const kept = (END_TAGS_RE.exec(old.body)?.[0].match(TAG_RE) || []).filter((t) => !has.has(tagName(t)));
-  return [given && /\[/.test(given.label) ? given.label : old.label, body, ...kept].join(' ');
+  return [given && given.key === key && /\[/.test(given.label) ? given.label : old.label, body, ...kept].join(' ');
 }
 
 /**
@@ -150,8 +153,11 @@ function withPromptsInTheirLines(
   const changedMeanwhile: Array<{ key: string; current: string }> = [];
   const entries = parseRawClipsText(doc[RAW_CLIPS_FIELD]);
   if (!entries) return { doc, changedMeanwhile };
+  const keys = new Set(entries.map((e) => e.key));
   const next = entries.map((e) => {
-    const value = prompts.get(e.key);
+    // (a portal's «Image 12A», when there is no «Image 12»)
+    const plain = clipOfLabel(e.key);
+    const value = prompts.get(plain === e.key || !keys.has(plain) ? plain : e.key);
     if (value === undefined) return e;
     const nl = /\r?\n/.exec(e.text);
     const line = nl ? e.text.slice(0, nl.index) : e.text;
@@ -204,7 +210,7 @@ function withPromptTimes(doc: AnyObj, before: AnyObj, prompts: ReadonlyArray<Cha
     const n = Number((path[1] as { n?: number })?.n);
     const key = `${PROMPT_LINE[field]} ${n}`;
     // (of two clips with one number the line belongs to either: it is left alone)
-    if (!said.text && !said.lines.has(key) && clips.filter((c) => Number(c?.clipNumber) === n).length === 1) lines.set(key, value);
+    if (!said.text && !said.lines.has(key) && !said.lines.has(`${key}A`) && clips.filter((c) => Number(c?.clipNumber) === n).length === 1) lines.set(key, value);
     if (said.times.has(n)) continue;
     const at: Path = [path[0], path[1], 'promptUpdatedAt'];
     const plan = reapplyOps(next, at, Math.max(now, (Number(getLeafValue(before, at)) || 0) + 1));
@@ -319,7 +325,7 @@ export function planGroup(
     if (opts.prompts && op.op === 'set' && p[0] === 'clips' && p.length === 3 && typeof target === 'string' && PROMPT_LINE[String(p[2])]) {
       const own = `${PROMPT_LINE[String(p[2])]} ${Number((p[1] as { n?: number })?.n)}`;
       const says = promptLabelKey(target);
-      if (says && says !== own) return { status: 'invalid', error: `operación ${i}: el texto empieza con el rótulo «${says}» y va en «${own}»` };
+      if (says && clipOfLabel(says) !== own) return { status: 'invalid', error: `operación ${i}: el texto empieza con el rótulo «${says}» y va en «${own}»` };
       prompts.push({ path: p, field: String(p[2]), value: target });
     }
     changed++;
@@ -337,7 +343,7 @@ export function planGroup(
     const res = withPromptsInTheirLines(working, lines, (key) => (read ? read.get(key) ?? '' : null));
     if (res.changedMeanwhile.length) {
       for (const c of res.changedMeanwhile) {
-        const i = group.ops.findIndex((o) => typeof o?.value === 'string' && o.value === lines.get(c.key));
+        const i = group.ops.findIndex((o) => typeof o?.value === 'string' && o.value === lines.get(clipOfLabel(c.key)));
         conflicts.push({ i, path: [RAW_CLIPS_FIELD, { line: c.key }], current: c.current, currentHash: hashValue(c.current) });
       }
       return { status: 'rejected', reasons: ['prev'], conflicts, dropped };
