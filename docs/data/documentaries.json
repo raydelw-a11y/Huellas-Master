@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-25T20:24:31.095Z",
+    "updatedAt": "2026-12-25T20:30:39.908Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -460,13 +460,16 @@
         "cameraSelection": "",
         "visualExplanation": "",
         "narrationSegment": "Jolly Roger on the Black Pearl—yet flag scholars and Benerson Little trace that emblem's link to",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY",
         "imagePrompt": "Image 300: Create an image in 16-9 horizontal aspect ratio one single theatrical stage-prop pirate flag of coarse black cloth painted with a stark white skull above two crossed curved cutlasses, spread flat on dark wooden stage boards that run straight from the LEFT to the RIGHT of the frame, the flag lying square to them with the skull upright, seen from close by and from above, the whole flag filling the frame from edge to edge with the skull in the centre, nothing else in the frame, thick hand-painted white theatrical paint on the black weave, frayed hems, one low hard side light from the LEFT, deep shadow behind, 50mm lens, shallow depth of field, with no people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_300_create_an_image_in_16_9",
         "endImagePrompt": "Image 300_END: Create an image in 16-9 horizontal aspect ratio the SAME stage-prop flag in the SAME light at the same instant, an exact magnified crop of the first frame centred on one eye socket of the skull: the same line of sight and the same camera angle, the stage boards running in exactly the same direction from the LEFT to the RIGHT of the frame, the flag in exactly the same position with the skull still upright, nothing redrawn from another angle, now seen from extremely close along the same line of sight, the camera almost touching it, about one centimetre away: only one eye socket of the painted white skull fills the whole frame from edge to edge, the thick white paint cracked into a fine web over the coarse black weave, a few loose black threads and flakes of paint lifting at the edge of the socket, nothing else of the flag or the skull is visible and their shape can no longer be recognised, extreme macro lens, razor-thin depth of field, with no people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Final_300_create_an_image_in_16_9",
-        "videoPrompt": "Clip 300: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up, overhead top-down, one slow continuous push-in straight forward along the camera's own line of sight toward one eye socket of the painted skull, from the whole flag until the cracked white paint of the eye socket fills the entire frame, the camera never changing its angle, while the flag stays nailed in place and does not move, slide or rotate at all, every part of it keeps exactly the position it has in the first frame, like a photograph; nothing opens, closes, tilts, snaps or moves, and nothing moves except fine dust drifting in the still air; the light stays exactly as in the first frame, one steady low side light from the left across the whole frame. Rigid cloth and dry paint, steady low side light from the left, with zero people present and zero human figures, the object stays solid and still while only the camera moves closer, still air and one steady light, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, no dissolve, with subtle ambient foley of the hush of an empty sound stage, a distant creak of wooden scenery. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_300_generate_a_video_in_16_9"
+        "videoPrompt": "Clip 300: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up, overhead top-down, one slow continuous push-in straight forward along the camera's own line of sight toward one eye socket of the painted skull, from the whole flag until the cracked white paint of the eye socket fills the entire frame, the camera never changing its angle, while the flag stays nailed in place and does not move, slide or rotate at all, every part of it keeps exactly the position it has in the first frame, like a photograph; nothing opens, closes, tilts, snaps or moves, and nothing moves except fine dust drifting in the still air; the light stays exactly as in the first frame, one steady low side light from the left across the whole frame. Rigid cloth and dry paint, steady low side light from the left, with zero people present and zero human figures, the object stays solid and still while only the camera moves closer, still air and one steady light, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, no dissolve, with subtle ambient foley of the hush of an empty sound stage, a distant creak of wooden scenery. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_300_generate_a_video_in_16_9",
+        "videoSavedFileName": "300_Clip_Flow_1080p_one_single_theatrical_stage_4K.mp4",
+        "videoSavedAt": 1798230639907,
+        "videoDiscardOverriddenAt": 1798230639907
       },
       {
         "id": "v33-350",
@@ -1093,7 +1096,7 @@
       }
     },
     "thumbnailPsychVariant": "F",
-    "rev": 1798225732589
+    "rev": 1798225732590
   },
   {
     "id": "doc-1797699974934-35rs",
