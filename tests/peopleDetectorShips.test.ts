@@ -67,3 +67,14 @@ test('real merchants are still people, also among their ships and their goods', 
   ]) assert.equal(detectPromptSceneHasHumanSubjects(scene), true, scene);
   assert.equal(resolveClipFlowVideoEngine({ ...CLIP_207, videoPrompt: `${CLIP_207.videoPrompt} A merchant waves from the nearest deck.` }), 'OMNI_1_1_FLASH');
 });
+
+test('people at sea are people, also beside a passenger liner or a merchant galleon', () => {
+  // «passenger» and «merchant» no longer count when they are a ship's, and these were the only words left in such a scene
+  for (const scene of [
+    'frozen survivors in cork life vests clinging to an overturned lifeboat beside the sinking passenger liner',
+    'exhausted survivors rowing a lifeboat away from the sinking passenger liner',
+    'twenty pirates swarming over the rail of a merchant galleon',
+    'soot-covered stokers feeding the furnaces of a passenger steamer',
+    'four seamen hauling a rope on the deck of a merchant brig',
+  ]) assert.equal(detectPromptSceneHasHumanSubjects(scene), true, scene);
+});
