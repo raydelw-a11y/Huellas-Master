@@ -9432,13 +9432,14 @@ app.post('/api/lang-versions/base', (req, res) => {
     const ranges = normalizeRenderWindows(req.body?.hiddenBrandRanges);
     let hookSec = 0;
     if (hook) {
-      // The exact length when the music and effects of this same montage were already made; else the montado's
+      // The exact length when the music and effects of this same montage were already made; else the montado's, while it is of
+      // this same gancho (one changed after its last montado has its own length); else what its pieces add up to
       const stem = readLangBaseStem(DATA_DIR, docId);
       const preview = readJsonSafe(path.join(hookBlockDirFor(docId), 'vista.json'));
       hookSec =
         stem && stem.info.montageSig === sig && stem.info.hookSec > 0
           ? stem.info.hookSec
-          : Number(preview?.durationSec) > 0
+          : Number(preview?.durationSec) > 0 && Number(preview?.hookUpdatedAt) === Number(hook.updatedAt)
             ? Number(preview.durationSec)
             : hookDurationSec(hook);
     }
