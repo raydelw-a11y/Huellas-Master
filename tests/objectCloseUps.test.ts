@@ -182,6 +182,8 @@ test('the recipe: one object that the voice names, whole and alone, and never pe
   assert.match(recipe, /"an exact magnified crop of the first frame centred on \[the detail\] of the SAME \[object\]: the same line of sight, the same angle and the same light, every edge running in the same direction as in the first frame, only extremely close, so that this detail fills the whole frame, /);
   assert.match(recipe, /"a full shot, one slow and steady push-in, the camera travels straight toward \[the detail\] of \[the object\] until that detail fills the whole frame, nothing moves except the camera; every part of the object keeps exactly the position it has in the first frame, like a photograph, /);
   assert.match(recipe, /Leave out of this clip the two general sentences about motion \("Coherent 3D spatial perspective/);
+  // (the page writes «the Prop Old Brass Sextant» where there was a tag, and the sentence of the recipe would not read)
+  assert.match(recipe, /never by its owner nor by its @Tag \(when it has a reference, say in words the object that the reference shows\)/);
   assert.ok(MOTION.every((s) => s.length > 60), MOTION.join(' | '));
 });
 
@@ -207,6 +209,10 @@ test('from Gemini’s answer to the clip: the words stay, the ones about motion 
     again.map((c) => [c.clipNumber, c.imagePrompt, c.endImagePrompt, c.videoPrompt]),
     clips.map((c) => [c.clipNumber, c.imagePrompt, c.endImagePrompt, c.videoPrompt])
   );
+  // written with the tag of its reference all the same, it is still one of these and still free
+  const [tagged] = clipsOf(closeUp(12, THINGS[12]).replaceAll('old brass marine sextant', '@Prop_Old_Brass_Sextant'));
+  assert.deepEqual([isObjectCloseUp(tagged), resolveClipFlowVideoEngine(tagged)], [true, 'VEO_3_1_LITE_LOWER_PRIORITY']);
+  assert.equal(detectPromptSceneHasHumanSubjects(`${tagged.imagePrompt} ${tagged.videoPrompt}`), false);
 });
 
 test('from the clip to what Flow gets: one video with its own words, and the server still knows what it is', () => {
