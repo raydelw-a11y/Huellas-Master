@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T20:02:24.955Z",
+    "updatedAt": "2026-12-25T20:05:39.867Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1798228841374",
+      "PROMPTS_RESTORED_AT": "1798229045071",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false",
@@ -14991,7 +14991,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro - Creeping low tremolo and heartbeat-like frame drum, a sail in the dark]\n[Warm Documentary Underscore Below Voice]\n[00:46 Tension peaks with low strings and soft timpani, never loud]\n[01:25 Sudden calm, one held cello note]\n[01:54 Stern harpsichord and slow low strings, a court without a jury]\n[02:52 Gentle 3s Fade-Out Outro]\n[End - 2:55]",
         "stylePrompt": "100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, no choir, no humming, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, featuring creeping low string tremolo, soft timpani, frame drum, solo cello and stern harpsichord, 84 BPM, nocturnal pursuit resolving into cold judicial gravity.",
         "explanation": "La captura en Negril y el primer juicio. Después, 55 s sin música: las once condenas y las cadenas se cuentan en silencio.",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_10_The_Broken_Boom.mp3",
+        "musicEngine": "FLOWMUSIC"
       },
       {
         "id": "suno-1798227734528-11",
@@ -15002,7 +15006,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro - Uneasy pizzicato strings and viola da gamba, nine men who came for a drink]\n[Warm Documentary Underscore Below Voice]\n[01:07 Low cello descends, another captain faces the court]\n[01:46 A brief warm major turn, sailors who won their gamble]\n[02:12 Brisk harpsichord and dry strings, London presses reopen the case]\n[03:19 Gentle 3s Fade-Out Outro]\n[End - 3:22]",
         "stylePrompt": "100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, no choir, no humming, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, featuring uneasy pizzicato strings, viola da gamba, descending solo cello and brisk harpsichord, 86 BPM, ironic judicial tension turning into literary mystery.",
         "explanation": "Los visitantes juzgados, Vane y el libro de 1724. Después, 59 s sin música: «Calico Jack» no se imprimió hasta 1924.",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_11_Prisoners_and_Printers.mp3",
+        "musicEngine": "FLOWMUSIC"
       },
       {
         "id": "suno-1798227734528-12",
@@ -15824,7 +15832,7 @@
       "datesSig": "v3|36310:1eg1gbw",
       "openingDateCard": true
     },
-    "rev": 1798225732579
+    "rev": 1798225732582
   },
   {
     "id": "doc-1795222673241-r5vg",
@@ -15833,7 +15841,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-25T19:47:43.758Z",
+    "updatedAt": "2026-12-25T20:03:09.841Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -16233,13 +16241,16 @@
         "cameraSelection": "",
         "visualExplanation": "",
         "narrationSegment": "5, 1718, covering offenses committed before January 5 of that year. To carry that pardon west,",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY",
         "imagePrompt": "Image 102: Create an image in 16-9 horizontal aspect ratio one single rolled cream parchment royal pardon of 1717 tied at its middle with a crimson silk ribbon in a flat knotted bow, lying on its side on dark weathered ship planks that run straight from the LEFT to the RIGHT of the frame, the roll lying along them, seen from close by, the whole roll filling the frame from edge to edge with the knot of the ribbon in the centre, nothing else in the frame, only the plain blank outer side of the parchment visible with no writing, soft creases and frayed deckled edges, one low hard side light from the LEFT, deep shadow behind, 50mm lens, shallow depth of field, with no people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_102_create_an_image_in_16_9",
         "endImagePrompt": "Image 102_END: Create an image in 16-9 horizontal aspect ratio the SAME rolled parchment pardon in the SAME light at the same instant, an exact magnified crop of the first frame centred on the knot of the ribbon: the same line of sight and the same camera angle, the ship planks running in exactly the same direction from the LEFT to the RIGHT of the frame, the roll in exactly the same position and orientation, nothing redrawn from another angle, now seen from extremely close along the same line of sight, the camera almost touching it, about one centimetre away: only the centre of the knot of the crimson silk ribbon fills the whole frame from edge to edge, every woven silk thread, the soft sheen of the twisted silk and a few frayed fibres where it presses into the cream parchment, nothing else of the roll is visible and its shape can no longer be recognised, extreme macro lens, razor-thin depth of field, with no people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Final_102_create_an_image_in_16_9",
-        "videoPrompt": "Clip 102: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up, eye-level, one slow continuous push-in straight forward along the camera's own line of sight toward the knot of the crimson silk ribbon, from the whole rolled parchment until the centre of the knot fills the entire frame, the camera never changing its angle, while the rolled parchment stays nailed in place and does not move, slide or rotate at all, every part of it keeps exactly the position it has in the first frame, like a photograph; nothing opens, closes, tilts, snaps or moves, and nothing moves except fine dust drifting in the still air; the light stays exactly as in the first frame, one steady low side light from the left across the whole frame. Rigid parchment and silk, steady low side light from the left, with zero people present and zero human figures, the object stays solid and still while only the camera moves closer, still air and one steady light, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, no dissolve, with subtle ambient foley of creaking ship timbers and the muffled hush of a closed cabin. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_102_generate_a_video_in_16_9"
+        "videoPrompt": "Clip 102: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up, eye-level, one slow continuous push-in straight forward along the camera's own line of sight toward the knot of the crimson silk ribbon, from the whole rolled parchment until the centre of the knot fills the entire frame, the camera never changing its angle, while the rolled parchment stays nailed in place and does not move, slide or rotate at all, every part of it keeps exactly the position it has in the first frame, like a photograph; nothing opens, closes, tilts, snaps or moves, and nothing moves except fine dust drifting in the still air; the light stays exactly as in the first frame, one steady low side light from the left across the whole frame. Rigid parchment and silk, steady low side light from the left, with zero people present and zero human figures, the object stays solid and still while only the camera moves closer, still air and one steady light, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, no dissolve, with subtle ambient foley of creaking ship timbers and the muffled hush of a closed cabin. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_102_generate_a_video_in_16_9",
+        "videoSavedFileName": "102_Clip_Flow_1080p_one_single_rolled_cream_4K.mp4",
+        "videoSavedAt": 1798228989839,
+        "videoDiscardOverriddenAt": 1798228989839
       },
       {
         "id": "v33-165",
@@ -16911,7 +16922,7 @@
       }
     },
     "thumbnailPsychVariant": "F",
-    "rev": 1798225732571
+    "rev": 1798225732580
   },
   {
     "id": "doc-1797317860301-2lxy",
