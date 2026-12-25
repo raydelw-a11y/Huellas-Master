@@ -98,6 +98,7 @@ export function registerDocReviewRoutes(app: any, deps: DocReviewRouteDeps) {
       voice: info.voice,
       clipAsks: clipAsksOf(doc),
       screenTexts: info.screenTexts,
+      copySec: info.copySec,
     });
     if ('error' in r) return res.status(r.status).json({ ok: false, error: r.error });
     res.json({ ok: true, id: r.id, chunks: r.chunks });

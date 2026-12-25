@@ -16,7 +16,7 @@ import {
   findingCopySec,
   pieceCopyArgs,
   pieceChipArgs,
-  copiedPieceFits,
+  copiedPieceStart,
   KEY_FRAME_SLACK_SEC,
   CHUNK_MAX_SEC,
   type CopySegment,
@@ -215,20 +215,33 @@ test('revisión Gemini: la pregunta avisa de que los bordes del trozo son solo s
   assert.match(ctx(2, 3), /llega hasta su final.*justo al principio del trozo es solo el corte del trozo/);
 });
 
-test('revisión Gemini: los trozos se cortan sin recodificar y solo valen si empiezan donde se pidió', () => {
+test('revisión Gemini: los trozos se cortan sin recodificar y se mide dónde empiezan de verdad', () => {
   const a = pieceCopyArgs('/copia.mp4', '/t.mp4', 197.253, 200);
   // a bit after the clip's start, so ffmpeg lands on that clip's own key frame and not the one before it
   assert.equal(a[a.indexOf('-ss') + 1], (197.253 + KEY_FRAME_SLACK_SEC).toFixed(3));
   assert.equal(a[a.indexOf('-t') + 1], '200.000');
   assert.equal(a[a.indexOf('-c') + 1], 'copy');
   assert.ok(!a.includes('libx264') && !a.includes('h264_videotoolbox'));
-  // on the clip's key frame it lasts what was asked (plus the slack and the last frame); a key frame further back
-  // (0.4 s in the exporter's video) makes it longer by that much, and then it is re-encoded
-  assert.equal(copiedPieceFits(200, 200.04), true);
-  assert.equal(copiedPieceFits(200, 199.97), true);
-  assert.equal(copiedPieceFits(200, 200.39), false);
-  assert.equal(copiedPieceFits(200, 199.5), false);
-  assert.equal(copiedPieceFits(200, 0), false);
+  // it starts at the key frame at or before the second asked and comes out longer by that much. Cuts of 2 s measured
+  // on Video 33's Rumble export (12/24/2026; its key frames listed by ffmpeg): asked at the map's 53.433 it lasted
+  // 2.35 s and its key frame is at 53.200; asked at 61.423, 2.42 s and 61.133 (each clip's own key frame was 0.10 s
+  // after the map's second, past the slack, so the cut took the one before it)
+  const near = (got: number | null, want: number) => assert.ok(got !== null && Math.abs(got - want) <= 0.035, `${got} ≈ ${want}`);
+  near(copiedPieceStart(53.433, 2, 2.35), 53.2);
+  near(copiedPieceStart(61.423, 2, 2.42), 61.133);
+  // on the clip's own key frame (up to the slack late) it lasts what was asked, plus the last frame
+  near(copiedPieceStart(77.403, 2, 2.02), 77.5);
+  // never before the copy's start
+  assert.equal(copiedPieceStart(0, 200, 200.1), 0);
+  // the last piece ends with the copy, not where it was asked: the real light copy of the test of 12/24/2026 (3:20,
+  // one piece) cut from 0 lasted 200.02 s, the whole copy, and starts at 0 (not 0.08)
+  near(copiedPieceStart(0, 200, 200.02, 200.02), 0);
+  // its clips started where the map says (no gancho, slots of whole frames): asked at 10 s, 3.11 s from 9.99
+  near(copiedPieceStart(10, 3, 3.11, 200.02), 10);
+  // a piece shorter than asked, empty, or starting farther back than any key frame of the exporter's video: re-encoded
+  assert.equal(copiedPieceStart(197.253, 200, 199.5), null);
+  assert.equal(copiedPieceStart(197.253, 200, 0), null);
+  assert.equal(copiedPieceStart(197.253, 200, 200.8), null);
   const c = pieceChipArgs('/copia.mp4', '/t.mp4', 197.253, 200);
   assert.equal(c[c.indexOf('-c:v') + 1], 'h264_videotoolbox');
   assert.equal(c[c.indexOf('-ss') + 1], '197.253');
