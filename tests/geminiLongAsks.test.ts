@@ -459,9 +459,11 @@ test('a question with a picture: every try gets it, and it goes when the questio
   // an extension that attaches gets the older one, the one with the picture, in that single place
   assert.deepEqual(q.asks.forExtension(true, true)!.pending.map((p) => p.id), [other]);
   assert.deepEqual(q.asks.forExtension(true, false)!.pending.map((p) => p.id), [plain]);
+  // (taken while the one with the picture is still ahead of it, and waits)
+  assert.equal(q.take(plain).files, undefined);
+  assert.equal(q.get(other).status, 'queued');
   q.asks.cancel(other);
   assert.deepEqual(files(), []);
-  assert.equal(q.take(plain).files, undefined);
 });
 
 test('a text with a key or a password is refused, and the value is never repeated', () => {

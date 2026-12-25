@@ -202,6 +202,10 @@ test('a screenshot, through the real queue: Gemini gets the picture and it does 
   const other = asks.add({ prompt: 'Escribe una función', model: 'NEON', from: 'otra sesión' });
   assert.equal((await m.look(other.ask!.id)).code, 404);
   assert.equal((await m.look('no-existe')).code, 404);
+  // the page looks up an id nobody has before it leaves a question, and leaves it only with a server that answers 'failed'
+  // (leaveCommentQuestion in src/utils/commentReplies.ts): the server of before 12/25/2026 answered 'Not found'
+  const nobody = await m.look('-');
+  assert.deepEqual([nobody.code, nobody.status], [404, 'failed']);
   // a key in the comments does not go out, and the notice does not repeat it
   const secret = `sk-ant-${'a1B2'.repeat(8)}`;
   const refused = await m.ask({ commentText: `Mira mi clave ${secret}` });
