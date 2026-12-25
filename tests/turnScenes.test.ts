@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { cameraGoesLeft, cameraTurnOf, cameraTurnOfText, getCameraTurnQuota, isFramePairClip } from '../src/utils/cameraTurns';
+import { sheetsRule } from '../src/utils/characterSheets';
 import { buildFlowDeleteAndRedoPrompt } from '../server/flowCdpDriver';
 import { sceneRequestOf } from '../server/reviewFile';
 import {
@@ -103,6 +104,35 @@ test('what Flow is asked: the ending picture from the starting one, both frames 
   const redo = (more: object) => buildFlowDeleteAndRedoPrompt([{ oldName: 'Clip_3_x', kind: 'video', fixReason: '', prompt: 'p', modelLabel: 'M', startingFrame: 'Inicial_3_x', ...more }], '16:9');
   assert.match(redo({ endingFrame: 'Final_3_x' }), /\[First Frame: @Inicial_3_x\] \[Last Frame: @Final_3_x\]/);
   assert.match(redo({}), /REDO Clip_3_x \[Model: M\] \[Starting Frame: @Inicial_3_x\] : p fix the name to Clip_3_x$/);
+});
+
+const KEEPER = [{ tag: '@Lighthouse_Keeper_1880', who: 'the 60-year-old keeper' }];
+const KEEPER_LABEL = '[Reference images: @Lighthouse_Keeper_1880 = the 60-year-old keeper] ';
+
+test('an ending picture says the sheets of its characters, and without them its order is letter by letter the one of before', () => {
+  const items = [{ n: 21, kind: 'QUARTER' as const, prompt: 'the same man' }, { n: 5, kind: '' as const, prompt: 'the ship is gone' }];
+  const plain = buildFlowFinalImagesPrompt(items, '16:9');
+  const cites = 'Reuse the exact @Reference sheets already in this project whenever a prompt cites an @Tag.\n';
+  assert.ok(
+    plain.startsWith(
+      [
+        'Act as a historian and documentary director of photography.',
+        'Use Nano Banana 3 (16:9 horizontal, 1 image per prompt, 0 credits) to generate ALL 2 of these ENDING frames.',
+        'Each one belongs to the same scene as the starting frame named in it: use that picture as the visual reference for the subject, the clothes, the place and the light.',
+        'In the ones marked [Camera turn] only the point of view changes, and the action goes on; in the others change only what its own text says.',
+        `${cites}Mandatory: rename every generated image strictly to its exact name (Final_21_create_an_image_in_16_9, Final_5_create_an_image_in_16_9).`,
+        'Do NOT generate any video clips in this turn — ONLY generate the images.',
+        '',
+        'Image 21_END [Camera turn] [Same scene as: @Inicial_21_create_an_image_in_16_9] [Image Name: Final_21_create_an_image_in_16_9]: the same man ',
+      ].join('\n')
+    )
+  );
+  assert.ok(plain.endsWith('Image 5_END [Same scene as: @Inicial_5_create_an_image_in_16_9] [Image Name: Final_5_create_an_image_in_16_9]: the ship is gone fix the name to Final_5_create_an_image_in_16_9'));
+  assert.equal(buildFlowFinalImagesPrompt(items.map((c) => ({ ...c, sheets: undefined })), '16:9'), plain);
+  assert.equal(
+    buildFlowFinalImagesPrompt([{ ...items[0], sheets: KEEPER }, items[1]], '16:9'),
+    plain.replace(cites, () => `${cites}${sheetsRule([{ sheets: KEEPER }])[0]}\n`).replace('[Image Name: Final_21', () => `${KEEPER_LABEL}[Image Name: Final_21`)
+  );
 });
 
 test('nobody is asked to keep a pose: who walks goes on walking, and who works goes on with it', () => {
@@ -555,6 +585,22 @@ test('a half turn around somebody who walks goes through a third picture, in pro
   assert.equal(wrong.states.get(50)!.review.verdict, 'bad');
   // who works in the same spot goes round in one go, as before
   assert.equal(pairVideosOf(50, 'HALF', 'a smith keeps hammering', '16:9').length, 1);
+});
+
+test('the sheets of the characters go in every picture where their face is seen, also when it is made again, and never in a video', async () => {
+  const bad: PairLook = { verdict: 'bad', summary: 'es otro hombre', cause: 'primera' };
+  const p = paper([walking(50), clipOf(21, QUARTER), clipOf(40, FULL)], { turned: () => 0.9, looks: [bad] });
+  const asked: string[] = [];
+  p.run.sheetsOf = (c, side) => (asked.push(`${c.clipNumber} ${side}`), KEEPER);
+  await runPairScenes(p.run);
+  assert.deepEqual(kinds(p.orders), ['iniciales', 'finales', 'rehacer iniciales', 'rehacer finales', 'videos']);
+  /** the pictures of an order that carry the label, by their name */
+  const labelled = (order: string) => order.split('\n').filter((l) => /^(?:Image|REDO) /.test(l) && l.includes(KEEPER_LABEL)).map((l) => l.match(/fix the name to (\w+?_\d+)_/)![1]);
+  assert.deepEqual(p.orders.map(labelled), [['Inicial_50', 'Inicial_21', 'Inicial_40'], ['Perfil_50', 'Final_21'], ['Inicial_50'], ['Perfil_50'], []]);
+  // half way it is the person of the starting picture; from behind nobody asks
+  assert.ok(!asked.includes('50 end') && !asked.includes('40 end') && asked.includes('21 end'));
+  assert.doesNotMatch(p.orders[4], /Reference images|@Lighthouse/);
+  for (const o of p.orders.slice(0, 4)) assert.equal((o.match(/^\[Reference images: @Sheet = person\] means/gm) || []).length, 1);
 });
 
 test('the camera goes round to the side that its words say, and to its left when nothing is said', async () => {

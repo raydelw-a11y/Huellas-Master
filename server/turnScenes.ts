@@ -22,6 +22,7 @@
 import fs from 'fs';
 import path from 'path';
 import { CAMERA_TURN_LABELS, cameraGoesLeft, cameraTurnOf, isFramePairClip, type CameraTurnKind } from '../src/utils/cameraTurns';
+import { sheetsLabel, sheetsRule, type PictureSheet } from '../src/utils/characterSheets';
 import { buildFlowDeleteAndRedoPrompt, buildFlowInitialImagesBatchPrompt, flowInitialImageName, flowVideoClipName } from './flowCdpDriver';
 import { runDrawing } from './portalClip';
 import { visionProgram } from './visionSubjects';
@@ -214,6 +215,8 @@ export interface EndingPicture {
   middle?: boolean;
   /** the camera goes round to its own left (cameraGoesLeft) */
   left?: boolean;
+  /** the sheets of its characters, when their face is seen in it */
+  sheets?: PictureSheet[];
 }
 
 /** The pictures of a scene besides the starting one, in the order in which the camera reaches them. */
@@ -239,13 +242,14 @@ export function buildFlowFinalImagesPrompt(items: EndingPicture[], aspect: Aspec
       : 'Each one is the same scene as the starting frame named in it: use that picture as the visual reference for the subject, the clothes, the place and the light. Only the point of view changes, and the action goes on.',
     ...(others ? [`${turns ? 'In the ones marked [Camera turn] only the point of view changes, and the action goes on; in the others' : 'It is where the shot ends:'} change only what its own text says.`] : []),
     'Reuse the exact @Reference sheets already in this project whenever a prompt cites an @Tag.',
+    ...sheetsRule(items),
     `Mandatory: rename every generated image strictly to its exact name (${names.join(', ')}).`,
     'Do NOT generate any video clips in this turn — ONLY generate the images.',
   ].join('\n');
   const body = items
     .map((c) => {
       const name = endingName(c, aspect);
-      return `Image ${c.n}_${c.middle ? 'MID' : 'END'}${c.kind && others ? ' [Camera turn]' : ''} [Same scene as: @${flowInitialImageName(c.n, aspect, false)}] [Image Name: ${name}]: ${finalImageText(c, aspect)} fix the name to ${name}`;
+      return `Image ${c.n}_${c.middle ? 'MID' : 'END'}${c.kind && others ? ' [Camera turn]' : ''} [Same scene as: @${flowInitialImageName(c.n, aspect, false)}] ${sheetsLabel(c.sheets)}[Image Name: ${name}]: ${finalImageText(c, aspect)} fix the name to ${name}`;
     })
     .join('\n\n');
   return `${header}\n\n${body}`;
@@ -579,6 +583,8 @@ export interface PairRun {
   stateOf(clip: any): PairState;
   secondsOf(clip: any): number;
   cleanPrompt(raw: string): string;
+  /** the sheets of the characters of a scene's starting or ending picture that are in the Flow project */
+  sheetsOf?(clip: any, side: 'start' | 'end'): PictureSheet[];
   projectUrl(): string | undefined;
   keepUrls(r: { projectUrl?: string; chatUrl?: string }): void;
   stopNow(): boolean;
@@ -800,7 +806,7 @@ async function makeFirstPictures(x: PairRun, scenes: Scene[]): Promise<'stop' | 
   x.working('image', scenes[0].n);
   x.say(`🎥 Giros de cámara (clips ${numbers(scenes)}): enviando ${scenes.length} imagen(es) inicial(es) a Flow (Nano Banana 3 · 0 cr)…`);
   const prompt = buildFlowInitialImagesBatchPrompt(
-    scenes.map((s) => ({ clipNumber: s.n, imagePrompt: s.firstPrompt })),
+    scenes.map((s) => ({ clipNumber: s.n, imagePrompt: s.firstPrompt, sheets: x.sheetsOf?.(s.clip, 'start') })),
     x.aspect
   );
   withNewPictures(x, scenes);
@@ -818,6 +824,13 @@ interface EndingToMake {
   reason?: string;
 }
 
+/**
+ * The sheets of an ending picture. Half way it is still the person of the starting one; from behind there is no face to keep,
+ * and a sheet full of faces could turn the person round: the starting picture is enough.
+ */
+const endingSheets = (x: PairRun, { s, end }: EndingToMake) =>
+  end.kind === 'HALF' || end.kind === 'FULL' ? undefined : x.sheetsOf?.(s.clip, end.middle ? 'start' : 'end');
+
 /** Asks for the ending pictures: the new ones in one order and the ones that take the place of another in a second one. */
 async function makeLastPictures(x: PairRun, wanted: EndingToMake[]): Promise<'stop' | void> {
   const fresh = wanted.filter((w) => !w.reason);
@@ -828,7 +841,7 @@ async function makeLastPictures(x: PairRun, wanted: EndingToMake[]): Promise<'st
     s.st.imageAttempts += 1;
   }
   const orders: Array<{ list: EndingToMake[]; prompt: string }> = [];
-  if (fresh.length) orders.push({ list: fresh, prompt: buildFlowFinalImagesPrompt(fresh.map((w) => w.end), x.aspect) });
+  if (fresh.length) orders.push({ list: fresh, prompt: buildFlowFinalImagesPrompt(fresh.map((w) => ({ ...w.end, sheets: endingSheets(x, w) })), x.aspect) });
   if (again.length) {
     orders.push({
       list: again,
@@ -839,6 +852,7 @@ async function makeLastPictures(x: PairRun, wanted: EndingToMake[]): Promise<'st
           fixReason: w.reason!,
           prompt: `The same scene as @${w.s.first}, which is the visual reference for the subject, the clothes, the place and the light. ${finalImageText(w.end, x.aspect)}`,
           modelLabel: 'Nano Banana 3',
+          sheets: endingSheets(x, w),
         })),
         x.aspect
       ),
@@ -871,7 +885,7 @@ async function remakePictures(x: PairRun, list: Array<{ s: Scene; reason: string
     const r = await ask(
       x,
       buildFlowDeleteAndRedoPrompt(
-        firsts.map((f) => ({ oldName: f.s.first, kind: 'image' as const, fixReason: f.reason, prompt: f.s.firstPrompt, modelLabel: 'Nano Banana 3' })),
+        firsts.map((f) => ({ oldName: f.s.first, kind: 'image' as const, fixReason: f.reason, prompt: f.s.firstPrompt, modelLabel: 'Nano Banana 3', sheets: x.sheetsOf?.(f.s.clip, 'start') })),
         x.aspect
       ),
       firsts.map((f) => f.s.first),

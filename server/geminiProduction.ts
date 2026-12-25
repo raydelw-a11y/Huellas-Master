@@ -45,7 +45,7 @@ import {
   runInBackground,
   sceneRequestOf,
 } from './reviewFile';
-import { resolveClipFlowVideoEngine } from '../src/utils/smartParsers';
+import { pictureSheetsOf, resolveClipFlowVideoEngine } from '../src/utils/smartParsers';
 import { isCinemaDirectionV2Doc } from '../src/types';
 
 export type GeminiProdEngine = 'FLOW' | 'FLOW_AUTO' | 'GEMINI' | 'VIDS';
@@ -1036,6 +1036,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       return { ...saved, fileName: path.basename(saved.savedPath || saved.fileName || `${baseName}${ext}`) };
     };
 
+    // Every picture goes with the sheets of the characters in it (src/utils/characterSheets.ts), whoever makes it
+    const peopleOf = pictureSheetsOf(doc);
+
     // ---- «Flow (automático)» via Chrome DevTools Protocol (CDP), ZERO Chrome extension on flow.google.com ----
     if (job.engine === 'FLOW_AUTO') {
       const safeDocKey = job.docId.replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -1278,6 +1281,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         if (noEnding.length) saveJob(job);
         const pendingClips = unfinished.filter((c) => !noEnding.includes(c));
         const clipBatches = chunkFlowBatch(pendingClips, 10);
+        // Only the sheets that are in this Flow project are named: nobody is told to look for a picture that does not exist
+        // (one with a file was made in Gemini, and is not there)
+        const sheetsInFlow = new Set(Object.values(job.refs).filter((r) => r.status === 'done' && !r.file).map((r) => r.tag));
+        const sheetsOf = (c: any, side: 'start' | 'end' = 'start') => peopleOf(c, side).filter((x) => sheetsInFlow.has(x.tag));
         // Tracks batches whose 10 Inicial_N images (0 cr) were already sent to Flow while the prior batch was upscaling
         const preGeneratedImgBatches = new Set<number>();
 
@@ -1329,6 +1336,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                       clipNumber: Number(c.clipNumber),
                       imagePrompt: cleanFlowPrompt(c.imagePrompt),
                       isStaticBroll: Boolean(c.isStaticBroll),
+                      sheets: sheetsOf(c),
                     })),
                     flowAspect
                   ),
@@ -1444,6 +1452,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                     fixReason: x.reason,
                     prompt: cleanFlowPrompt(x.clip.imagePrompt),
                     modelLabel: 'Nano Banana 3',
+                    sheets: sheetsOf(x.clip),
                   };
                 }),
                 flowAspect
@@ -1521,6 +1530,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                       fixReason: stateOf(c).review?.summary || 'Corregir fallo detectado en revisión previa.',
                       prompt: cleanFlowPrompt(c.imagePrompt),
                       modelLabel: 'Nano Banana 3',
+                      sheets: sheetsOf(c),
                     })),
                     flowAspect
                   ),
@@ -1723,6 +1733,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                           clipNumber: Number(x.clipNumber),
                           imagePrompt: cleanFlowPrompt(x.imagePrompt),
                           isStaticBroll: Boolean(x.isStaticBroll),
+                          sheets: sheetsOf(x),
                         })),
                         flowAspect
                       )
@@ -1837,6 +1848,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                     fixReason: x.review.summary,
                     prompt: cleanFlowPrompt(x.clip.imagePrompt),
                     modelLabel: 'Nano Banana 3',
+                    sheets: sheetsOf(x.clip),
                   })),
                   flowAspect
                 );
@@ -1963,7 +1975,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               say(job, `🌀 Escenas portal (clips ${groupLabel}): enviando ${missingPlates.length} placa(s) a Flow (Nano Banana 3 · 0 cr, sin video)…`);
               const plateRes = await driver.sendPromptAndWait(
                 buildFlowPortalPlatesBatchPrompt(
-                  missingPlates.map((p) => ({ clipNumber: p.n, plate: p.plate, prompt: p.prompt })),
+                  missingPlates.map((p) => ({ clipNumber: p.n, plate: p.plate, prompt: p.prompt, sheets: sheetsOf(p.clip, p.plate === 'A' ? 'start' : 'end') })),
                   flowAspect
                 ),
                 { timeoutMs: 7 * 60 * 1000, shouldStop: stopNow }
@@ -2093,6 +2105,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                     fixReason: x.reason,
                     prompt: `${x.plate.prompt} [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP]`,
                     modelLabel: 'Nano Banana 3',
+                    sheets: sheetsOf(x.plate.clip, x.plate.plate === 'A' ? 'start' : 'end'),
                   })),
                   flowAspect
                 ),
@@ -2234,6 +2247,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             stateOf,
             secondsOf: (c) => clipSeconds(c, fallbackSec),
             cleanPrompt: cleanFlowPrompt,
+            sheetsOf,
             projectUrl: () => job.flowProjectUrl,
             keepUrls: (r) => {
               if (r.projectUrl) job.flowProjectUrl = r.projectUrl;

@@ -14,6 +14,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { execFile, spawn } from 'child_process';
+import { sheetsLabel, sheetsRule, type PictureSheet } from '../src/utils/characterSheets';
 
 export const FLOW_DEDICATED_CDP_PORT = Math.max(
   1024,
@@ -2159,7 +2160,7 @@ export function flowPortalPlateName(clipNumber: number, aspect: '16:9' | '9:16',
 
 /** The order for the plates of some portal scenes: pictures only, one per plate, each under its exact name. */
 export function buildFlowPortalPlatesBatchPrompt(
-  plates: Array<{ clipNumber: number; plate: 'A' | 'B'; prompt: string }>,
+  plates: Array<{ clipNumber: number; plate: 'A' | 'B'; prompt: string; sheets?: PictureSheet[] }>,
   aspect: '16:9' | '9:16'
 ): string {
   const names = plates.map((p) => flowPortalPlateName(p.clipNumber, aspect, p.plate));
@@ -2168,6 +2169,7 @@ export function buildFlowPortalPlatesBatchPrompt(
     `Use Nano Banana 3 (${aspect === '9:16' ? '9:16 vertical' : '16:9 horizontal'}, 1 image per prompt, 0 credits) to generate ALL ${plates.length} of these still plates.`,
     'They are pairs: plate A is the near side of a glass, mirror, eye, water surface or opening, centred in the frame, and plate B is the scene just beyond it, with the same focal perspective and coherent lighting.',
     'Reuse the exact @Reference sheets already in this project whenever a prompt cites an @Tag.',
+    ...sheetsRule(plates),
     `Mandatory: rename every generated image strictly to its exact name (${names.join(', ')}).`,
     'Do NOT generate any video clips in this turn — ONLY generate the images.',
   ].join('\n');
@@ -2177,7 +2179,7 @@ export function buildFlowPortalPlatesBatchPrompt(
       const cleanPrompt = String(p.prompt || '')
         .replace(/fix\s+the\s+name\s+to\s+[^\n]+$/i, '')
         .trim();
-      return `Image ${p.clipNumber}${p.plate} [Image Name: ${name}]: ${cleanPrompt} [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] fix the name to ${name}`;
+      return `Image ${p.clipNumber}${p.plate} ${sheetsLabel(p.sheets)}[Image Name: ${name}]: ${cleanPrompt} [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] fix the name to ${name}`;
     })
     .join('\n\n');
   return `${header}\n\n${body}`;
@@ -2208,7 +2210,7 @@ export function buildFlowRefsBatchPrompt(
 }
 
 export function buildFlowInitialImagesBatchPrompt(
-  clips: Array<{ clipNumber: number; imagePrompt: string; isStaticBroll?: boolean }>,
+  clips: Array<{ clipNumber: number; imagePrompt: string; isStaticBroll?: boolean; sheets?: PictureSheet[] }>,
   aspect: '16:9' | '9:16'
 ): string {
   const names = clips.map((c) => flowInitialImageName(c.clipNumber, aspect, Boolean(c.isStaticBroll)));
@@ -2216,6 +2218,7 @@ export function buildFlowInitialImagesBatchPrompt(
     'Act as a historian and documentary director of photography.',
     `Use Nano Banana 3 (${aspect === '9:16' ? '9:16 vertical' : '16:9 horizontal'}, 1 image per prompt, 0 credits) to generate ALL ${clips.length} of these starting-frame / B-roll images.`,
     'Reuse the exact @Reference sheets already in this project whenever a prompt cites an @Tag.',
+    ...sheetsRule(clips),
     `Mandatory: rename every generated image strictly to its exact name (${names.join(', ')}).`,
     'Do NOT generate any video clips in this turn — ONLY generate the images.',
   ].join('\n');
@@ -2226,7 +2229,7 @@ export function buildFlowInitialImagesBatchPrompt(
         .replace(/fix\s+the\s+name\s+to\s+[^\n]+$/i, '')
         .trim();
       const brollMarker = c.isStaticBroll ? ' [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP]' : '';
-      return `Image ${c.clipNumber} [Image Name: ${name}]: ${cleanPrompt}${brollMarker} fix the name to ${name}`;
+      return `Image ${c.clipNumber} ${sheetsLabel(c.sheets)}[Image Name: ${name}]: ${cleanPrompt}${brollMarker} fix the name to ${name}`;
     })
     .join('\n\n');
   return `${header}\n\n${body}`;
@@ -2261,13 +2264,14 @@ export function buildFlowVideosBatchPrompt(
 
 /** Builds a delete-and-redo prompt instructing the Flow Agent to delete the old defective copy first. */
 export function buildFlowDeleteAndRedoPrompt(
-  items: Array<{ oldName: string; kind: 'ref' | 'image' | 'video'; fixReason: string; prompt: string; modelLabel: string; startingFrame?: string; endingFrame?: string; durationSec?: number }>,
+  items: Array<{ oldName: string; kind: 'ref' | 'image' | 'video'; fixReason: string; prompt: string; modelLabel: string; startingFrame?: string; endingFrame?: string; durationSec?: number; sheets?: PictureSheet[] }>,
   aspect: '16:9' | '9:16'
 ): string {
   const deleteNames = items.map((x) => x.oldName).join(', ');
   const header = [
     `First, permanently delete (move to trash) these defective/old items from this project so there are ZERO duplicates or confusion: ${deleteNames}.`,
     `Then immediately regenerate ALL ${items.length} replacement item(s) in ${aspect} with the fixes noted below, renaming each new item strictly to its exact original name.`,
+    ...sheetsRule(items),
   ].join('\n');
   const body = items
     .map((x) => {
@@ -2281,7 +2285,7 @@ export function buildFlowDeleteAndRedoPrompt(
       const cleanPrompt = String(x.prompt || '')
         .replace(/fix\s+the\s+name\s+to\s+[^\n]+$/i, '')
         .trim();
-      return `REDO ${x.oldName} [Model: ${x.modelLabel}] ${frameLine}${durLine}: ${fixLine}${cleanPrompt} fix the name to ${x.oldName}`;
+      return `REDO ${x.oldName} [Model: ${x.modelLabel}] ${sheetsLabel(x.sheets)}${frameLine}${durLine}: ${fixLine}${cleanPrompt} fix the name to ${x.oldName}`;
     })
     .join('\n\n');
   return `${header}\n\n${body}`;
