@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-25T15:33:35.720Z",
+    "updatedAt": "2026-12-25T15:35:04.941Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -595,10 +595,13 @@
         "imagePrompt": "Image 960: Create an image in 16-9 horizontal aspect ratio in a dusty sunlit Kingston stone yard in November 1720 showing 4 subdued sailors standing silently in line, bareheaded, in plain loose linen shirts, wide knee-length canvas breeches, bare calves and bare feet, four clearly different men, one about 25 with fair stubble, one about 35 with a dark beard, one about 45 with a lined clean-shaven face, one about 55 with grey hair and a grey beard, beside 2 militia guards in long red wool coats down to the knee with wide turned-back cuffs, white linen cravats, black felt cocked hats, white stockings and black buckled shoes, each holding one long flintlock musket upright, near a whitewashed wall; beyond the low rough stone wall of the yard, the open blue bay with exactly three tall wooden square-rigged ships at anchor, thick wooden masts, crossed yards and furled canvas, and on the far side one low wild shore of 1720, an unbroken dark green wall of forest from the ridge down to the water, 35mm lens, anonymous reenactment actors, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_960_create_an_image_in_16_9",
         "videoPrompt": "Clip 960: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, high angle, short slow lateral tracking shot across a sunlit stone yard showing 4 subdued sailors standing silently in line, bareheaded, in plain loose linen shirts, wide knee-length canvas breeches, bare calves and bare feet, and 2 militia guards in long red wool coats down to the knee with wide turned-back cuffs, white linen cravats, black felt cocked hats, white stockings and black buckled shoes, each holding one long flintlock musket upright, all composed beside a whitewashed wall, overlooking the open blue bay with exactly three tall wooden square-rigged ships at anchor, thick wooden masts, crossed yards and furled canvas, and on the far side one low wild shore of 1720, an unbroken dark green wall of forest from the ridge down to the water. Rigid masonry lines, fixed count of 6 men, steady daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of dry harbor wind, faint rope creak, quiet town air. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_960_generate_a_video_in_16_9",
         "narrationSegment": "Saturday, November 19 at Kingston (Noah Harwood, James Dobbin, Patrick Carty, Thomas Earl);",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
-        "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY"
+        "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY",
+        "videoSavedFileName": "960_Clip_Flow_1080p_dusty_sunlit_Kingston_stone_4K.mp4",
+        "videoSavedAt": 1798212904940,
+        "videoDiscardOverriddenAt": 1798212904940
       },
       {
         "id": "fondos13-936",
@@ -629,10 +632,13 @@
         "imagePrompt": "Image 941: Create an image in 16-9 horizontal aspect ratio along the shadowed dusk sandy lane of a 1718 New Providence harbor in the Bahamas where 4 subdued sailors seen from behind, all four in loose linen shirts hanging untucked over old-fashioned wide canvas breeches with a buttoned front flap, gathered into a narrow band just below the knee, all of the same undyed pale canvas, bare calves and low worn leather shoes, two of them in black felt cocked hats and two with plain linen kerchiefs tied round their heads, walk quietly away toward the water over soft pale sand smoothed by the wind and marked only by a few scattered footprints, under long late shadows stretching from the limestone fort; ahead of them three dark wooden sloops of 1718 lying at anchor, each with one thick wooden mast, a long wooden boom and its canvas sail furled, one small open rowing boat of dark planks with two wooden oars inside drawn up on the sand, the beach bare and wild all the way round, and a far shore that is one low unbroken dark line of palms and mangrove under the last orange light, 35mm lens, anonymous reenactment actors, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_941_create_an_image_in_16_9",
         "videoPrompt": "Clip 941: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, backlit silhouette, following shot from behind trailing 4 subdued sailors seen from behind, all four in loose linen shirts hanging untucked over old-fashioned wide canvas breeches with a buttoned front flap, gathered into a narrow band just below the knee, all of the same undyed pale canvas, bare calves and low worn leather shoes, two of them in black felt cocked hats and two with plain linen kerchiefs tied round their heads, walking slowly away down a shadowed sandy Bahamian lane toward three dark wooden sloops of 1718 lying at anchor, each with one thick wooden mast, a long wooden boom and its canvas sail furled, silhouetted against an orange-grey twilight sea, with a far shore that is one low unbroken dark line of palms and mangrove. Rigid lane geometry, fixed count of 4 men, steady fading dusk light, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft shuffling sand, quiet evening surf, faint distant hull creak. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_941_generate_a_video_in_16_9",
         "narrationSegment": "afternoon, delivering an unmistakable lesson to anyone tempted to break a royal pardon.",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
-        "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY"
+        "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY",
+        "videoSavedFileName": "941_Clip_Flow_1080p_along_shadowed_dusk_sandy_4K.mp4",
+        "videoSavedAt": 1798212861482,
+        "videoDiscardOverriddenAt": 1798212861482
       },
       {
         "id": "fondos13-967",
@@ -910,7 +916,7 @@
       }
     },
     "thumbnailPsychVariant": "F",
-    "rev": 1798168296024
+    "rev": 1798168296026
   },
   {
     "id": "doc-1797317860301-2lxy",
