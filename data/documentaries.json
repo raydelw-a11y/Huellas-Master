@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:17:44.752Z",
+    "updatedAt": "2026-12-25T23:18:51.704Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -16739,9 +16739,89 @@
         "h": 720,
         "boxes": [],
         "at": 1798240664649
+      },
+      "100_Clip_Flow_1080p_weathered_wooden_bowsprit_modest_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240673295
+      },
+      "101_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240681117
+      },
+      "102_Clip_Flow_1080p_one_single_rolled_cream_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240688073
+      },
+      "103_Clip_Flow_1080p_adult_historical_figure_40_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            37.2,
+            8.9,
+            55.1,
+            26.8
+          ]
+        ],
+        "at": 1798240696885
+      },
+      "104_Clip_Flow_1080p_overcast_1702_English_quay_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240706726
+      },
+      "105_Clip_Flow_1080p_two_early_18th_century_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240714176
+      },
+      "106_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240721711
+      },
+      "107_Clip_Flow_1080p_candlelit_1708_oak_boardroom_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            36.7,
+            7.9,
+            52.4,
+            42.4
+          ],
+          [
+            17.2,
+            14.2,
+            34.3,
+            41.1
+          ],
+          [
+            68.6,
+            20.2,
+            82,
+            55.1
+          ],
+          [
+            53,
+            17,
+            64.8,
+            50
+          ]
+        ],
+        "at": 1798240731591
       }
     },
-    "rev": 1798239417179
+    "rev": 1798239417181
   },
   {
     "id": "doc-1795222673241-r5vg",
