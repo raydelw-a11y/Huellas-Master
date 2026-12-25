@@ -9,6 +9,7 @@ import path from 'node:path';
 import { register } from 'node:module';
 import { mergeSpecialSceneFields } from '../server/sceneHeaders';
 import { markOf } from '../src/utils/characterSheets';
+import { MASTER_TEMPLATE_EN } from '../src/utils/masterTemplateEn';
 import { STAGE1_PASO4_STAGE } from '../src/utils/stage1Proposals';
 
 register('./sync/assetStubHooks.mjs', import.meta.url);
@@ -144,6 +145,12 @@ test('Stage 4 asks for the true looks of each character: age, skin, origin, hair
     buildStagePromptText(STAGE1_PASO4_STAGE, film()),
     /@Anonymous_Role_Handle: Create an image of a \[real age in that year\]-year-old \[white, Black, mixed-race, Indigenous\.\.\.\] \[country or people of birth\]-born \[male or female\] \[role\], \[exact skin tone\] skin, \[hair or wig: [^\]]*\], \[only for men: beard/
   );
+  // the prompt by hand (Prompt Maestro) says the same, word for word: its rules and the format of the sheet
+  const [, rules] = sheet.match(/\n- (TRUE APPEARANCE OF EVERY CHARACTER [^\n]*(?:\n  • [^\n]*)+)/)!;
+  const format = sheet.match(/depicting a \[age\]-year-old .*?, wearing \[head-to-toe authentic historical period attire/)![0];
+  for (const line of [...rules.split('\n  • '), format]) assert.ok(MASTER_TEMPLATE_EN.includes(line), line);
+  assert.doesNotMatch(format, /\[[^#/?][A-Z0-9_]+\]/); // nothing in it is one of that page's own variables
+  assert.ok(fs.readFileSync(path.join(process.cwd(), 'src/components/PromptGenerator.jsx'), 'utf8').includes(format));
   // written like that, the first phrase says who it is
   const bacteriologist = ref('@Scottish_Bacteriologist_1928', 'a 47-year-old white Scottish-born male bacteriologist, fair skin, short silver hair combed back, clean-shaven, blue eyes');
   assert.deepEqual(characterSheetsOf([bacteriologist]).map((x) => x.said), ['47-year-old white Scottish-born male bacteriologist']);
