@@ -815,6 +815,30 @@ test('half a turn around somebody who stays in the spot goes to the left whateve
   for (const v of [a, b]) assert.match(v.prompt, /to the camera's right,[\s\S]*the left side in clean profile/);
 });
 
+test('half a turn is told as two quarters, and to the left, in whatever words the scene says it', () => {
+  const said = (camera: string) => `a full shot, the camera ${camera}, while the sailor stays in place and gives the capstan a half turn to its right, single continuous shot`;
+  const QUARTERS = [/a quarter of a circle/, /from exactly in front to the right side in clean profile/, /from the right side in clean profile to exactly behind/];
+  for (const camera of [
+    // (a real one: what lay on the side it does not go to is not told either)
+    "orbits half a circle, 180 degrees, around the sailor, to the camera's right, toward the open side of the bastion and away from the watchtower, from exactly in front, past his left side, to exactly behind",
+    "makes a half turn of 180 degrees around the sailor to camera right, from exactly in front, past his left profile, to exactly behind",
+    'orbits half of a circle around the sailor to its right, from the front, passing his left flank, to the back view',
+    'orbits in a slow semicircular path around the sailor, starting in front of him, along his left side, and ending behind him',
+    'arcs half a full circle around the sailor, the background sliding from left to right, from his front, past his left side, to his back',
+  ]) {
+    assert.equal(cameraTurnOfText(said(camera)), 'HALF', camera);
+    const parts = pairVideosOf(1, 'HALF', said(camera), '16:9');
+    parts.forEach((v, i) => {
+      const told = v.prompt.slice(v.prompt.indexOf('a full shot'), v.prompt.indexOf(', while'));
+      assert.match(told, QUARTERS[0], told);
+      assert.match(told, QUARTERS[1 + i], told);
+      assert.doesNotMatch(told, /half|semi|180|\bright\b(?! side in clean profile)|left (?:side|profile|flank)|from left to right|toward the open side|to (?:his|the) back/, told);
+      // what he does is his own
+      assert.match(v.prompt, /gives the capstan a half turn to its right/);
+    });
+  }
+});
+
 test('a half turn that an earlier version made in one take is not made again: only one that is no good, and then in two parts', async () => {
   const seen = (p: ReturnType<typeof paper>) => {
     const texts: string[] = [];

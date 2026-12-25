@@ -230,7 +230,18 @@ const COMES_BEHIND_RE = new RegExp(
 );
 
 /** The way of a whole half turn, however it is told: «from exactly in front of him, past the man's right side, to exactly behind him». */
-const WHOLE_PATH_RE = /\bfrom\b[^,.;]{0,24}\bfront\b(?:(?!\bwhile\b)[^.;]){0,130}?\bbehind\b(?:\s+(?:him|her|them|it)\b|\s+the\s+[\w-]+(?:\s+[\w-]+)?(?=\s*,))?/i;
+const WHOLE_PATH_RE = /\b(?:from|starting|beginning)\b[^,.;]{0,24}\bfront\b(?:(?!\bwhile\b)[^.;]){0,130}?\bbehind\b(?:\s+(?:him|her|them|it)\b|\s+the\s+[\w-]+(?:\s+[\w-]+)?(?=\s*,))?/i;
+/** … or without that last word: «from the front, passing his right flank, to the back view». */
+const TO_THE_BACK_RE = /\bfrom\b[^,.;]{0,24}\bfront(?:al)?\b(?:(?!\bwhile\b)[^.;]){0,130}?\bto (?:the|his|her|its|their|an?) (?:back|rear)\b(?: view\b)?/i;
+/** Half a circle in the words that cameraTurnOf reads: «a half turn», «half of a circle», «a slow semicircular path». */
+const HALF_CIRCLE_RE =
+  /\b(?:an? )?(?:(?:slow|smooth|steady|wide|gentle),? )?(?:semi-?circle|semi-?circular (?:path|arc|orbit|turn|move(?:ment)?)|half[ -](?:of )?(?:an? |the )?(?:full )?(?:circle|turn|orbit|revolution|arc))\b(?! of [a-z])/gi;
+
+/** Changes what a text says of its camera, which comes before «while»: after it, a sailor may give the capstan a half turn to its right. */
+function ofTheCamera(text: string, change: (own: string) => string): string {
+  const at = text.search(/\bwhile\b/i);
+  return /\bcamera\b/i.test(text.slice(0, Math.max(0, at))) ? change(text.slice(0, at)) + text.slice(at) : change(text);
+}
 
 /** Part of that ending. In a scene that shows one object alone, a thing that is named may come out (12/24/2026). */
 const FURNITURE_RE = /,?\s*all\s+background\s+furniture,\s+architectural\s+fixtures,\s+and\s+tabletop\s+props\s+remain\s+100%\s+gravity-locked\s+and\s+stationary\b/i;
@@ -256,11 +267,17 @@ export interface PairVideo {
  */
 const goesLeft = (kind: CameraTurnKind | '', clip: { videoPrompt: string; endImagePrompt?: string }) =>
   kind === 'FULL' || (kind === 'HALF' && !goesAlong(clip.videoPrompt)) || cameraGoesLeft(clip);
-/** The words of a turn that goes to the left, when they said the other way. */
+/** The words of a turn that goes to the left, when they said the other way (in any of the forms that cameraGoesLeft reads). */
 const leftInWords = (text: string) =>
   cameraGoesLeft({ videoPrompt: text })
     ? text
-    : text
+    : ofTheCamera(text, (own) => {
+        // (what lay on that side goes too: «…, toward the open side of the bastion and away from the watchtower»)
+        const said = own.replace(/\b(?:to|towards?|on) (?:the )?camera(?:['’]s)?(?: own)? right\b(?:,? towards?\b[^,.;]*)?/gi, "to the camera's left");
+        return (said === own ? own.replace(/\b(to|towards?) its( own)? right\b(?! (?:side|profile|flank))/gi, '$1 its$2 left') : said)
+          .replace(/(\bfront\b[^.;]{0,40}?\b(?:to|past|passing|along|around|by) (?:his|her|its|their|the|the [\w'’ -]{2,30}['’]s)) left (side|profile|flank)\b/gi, '$1 right $2')
+          .replace(/(\bbackground\b[^.;]{0,40}\bfrom) left to right\b/gi, '$1 right to left');
+      })
         .replace(/\bto the camera['’]s (?:own )?right\b/gi, "to the camera's left")
         .replace(/\bpast (his|her|its|their|the(?: [\w-]+){0,2}(?:['’]s)?) left side\b/gi, 'past $1 right side');
 
@@ -284,10 +301,10 @@ export function pairVideosOf(n: number, kind: CameraTurnKind | '', text: string,
     const who = roundAThing(text) ? 'the subject' : 'the person';
     const leg = (own: string, path: string, opening: string) =>
       `${opening} ${goes ? `The camera goes around to the camera's ${way} while the person walks straight on along the same path, and never turns. ` : ''}${turnText(
-        own
-          .replace(WHOLE_PATH_RE, path)
+        ofTheCamera(own, (t) => t.replace(HALF_CIRCLE_RE, 'a quarter of a circle'))
+          .replace(WHOLE_PATH_RE.test(own) ? WHOLE_PATH_RE : TO_THE_BACK_RE, path)
           .replace(/\b(?:a )?(?:semi-?circle|half(?: a |-| )circle)\b|\bhalf a turn\b/gi, 'a quarter of a circle')
-          .replace(/\b180\s*(?:°|-?\s*degrees?\b)/gi, '90 degrees'),
+          .replace(/\b(?:180|one hundred and eighty)\s*(?:°|-?\s*degrees?\b)/gi, '90 degrees'),
         left
       )}`;
     return [
