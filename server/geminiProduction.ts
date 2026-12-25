@@ -112,7 +112,7 @@ interface ClipJobState {
   copiedGround?: boolean;
   /** … and the clip that was in the folder when «Rehacer» was pressed, not a rejected one, with its review */
   stays?: { review?: ClipReview };
-  /** Flow did not make a picture of it with the sheet of its character: it goes without it until it is made again by hand */
+  /** its picture did not come with the sheet of its character and was made without it (in Flow, until it is made again by hand) */
   noSheet?: boolean;
 }
 
@@ -2659,14 +2659,18 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       saySheets('la carpeta', withPeople, inFolder());
     }
 
-    // The initial image of a clip (one retry after a failure); replaceAny: the review found the fault in it
+    // The initial image of a clip (one retry after a failure, and as in Flow a last one without the sheets of its characters);
+    // replaceAny: the review found the fault in it
     const makeImage = async (clip: any, st: ClipJobState, replaceAny = false): Promise<'ok' | 'stop' | 'fail'> => {
       const n = Number(clip.clipNumber);
       const slug = slugFor(clip);
-      for (let round = 0; round < 2; round++) {
+      for (let round = 0; round < 3; round++) {
+        const bare = round === 2;
+        if (bare && !refAttachments('', refsDir, peopleOf(clip)).length) break;
         if (round > 0) await pause(30_000);
         if (stopNow()) return 'stop';
-        const attached = refAttachments(clip.imagePrompt, refsDir, peopleOf(clip)).slice(0, 8);
+        if (bare) say(job, `🔁 Clip ${n}: su imagen no sale con la ficha del personaje; se pide sin ella…`);
+        const attached = refAttachments(clip.imagePrompt, refsDir, bare ? [] : peopleOf(clip)).slice(0, 8);
         st.image = 'working';
         st.imageAttempts += 1;
         say(
@@ -2702,8 +2706,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         }
         st.image = 'done';
         st.imageFile = savedName;
-        st.note = '';
-        st.noSheet = undefined; // that was the picture of Flow
+        st.noSheet = bare || undefined; // (a mark of Flow was for another picture)
+        st.note = noteWithSheet(st);
         st.updatedAt = Date.now();
         say(job, `✅ Clip ${n}: imagen inicial guardada.`);
         return 'ok';
@@ -2746,7 +2750,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           // the cap holds whatever picture turns up (never a third check in a run)
           if ((st.imageChecks || 0) >= MAX_IMAGE_CHECKS) return 'ok';
           st.imageChecks = (st.imageChecks || 0) + 1;
-          const refs = refAttachments(clip.imagePrompt, refsDir, peopleOf(clip)).slice(0, 4);
+          const refs = refAttachments(clip.imagePrompt, refsDir, st.noSheet ? [] : peopleOf(clip)).slice(0, 4);
           const prompt = imageReviewPrompt({
             what: `el primer fotograma de un clip de ${clipSeconds(clip, fallbackSec)} segundos de un documental histórico`,
             imagePrompt: clip.imagePrompt || '',
@@ -2975,7 +2979,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               // … and whoever comes in with the second shot. The loose words of a text only bring places and objects: with
               // people they were wrong one time out of three (Video 36)
               const before = docClips.find((c) => Number(c?.clipNumber) === n - 1)?.imagePrompt;
-              const named = refAttachments(clip.imagePrompt, refsDir, [...peopleOf(clip), ...sheetsInText(clip.videoPrompt, allSheets, { previous: before })]);
+              const named = refAttachments(clip.imagePrompt, refsDir, st.noSheet ? [] : [...peopleOf(clip), ...sheetsInText(clip.videoPrompt, allSheets, { previous: before })]);
               const people = (Array.isArray(doc.references) ? doc.references : [])
                 .filter((r: any) => r?.category === 'persona')
                 .map((r: any) => ({ tag: `@${String(r.tag || '').trim().replace(/^@+/, '').replace(/[^\p{L}\p{N}_-]+/gu, '_')}` }));
@@ -3041,7 +3045,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               console.warn('[GeminiProd] No se pudo enlazar el video del clip', n, e);
             }
             st.review = undefined;
-            st.note = '';
+            st.note = noteWithSheet(st);
             st.updatedAt = Date.now();
             say(job, `✅ Clip ${n}: video guardado (${videoFile}).`);
           }

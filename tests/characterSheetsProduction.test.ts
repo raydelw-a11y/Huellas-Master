@@ -77,6 +77,8 @@ interface Paper {
   review?: boolean;
   /** Gemini's answer to a review */
   says?: (prompt: string) => string;
+  /** … and the orders it does not make */
+  geminiRefuses?: (cmd: any) => boolean;
 }
 function studio(name: string, clips: any[], o: Paper = {}) {
   const folder = at(`${name}-carpeta`);
@@ -151,7 +153,8 @@ function studio(name: string, clips: any[], o: Paper = {}) {
         for (const f of cmd.attachPaths) assert.ok(fs.existsSync(f), `no está el adjunto ${f}`);
         if (cmd.prodKind !== 'REVIEW') {
           const dataUrl = cmd.prodKind === 'IMAGE' ? jpg : `data:video/mp4;base64,${mp4.toString('base64')}`;
-          return void setTimeout(() => call('POST /api/gemini-prod/order-result', { commandId: cmd.commandId, ok: true, dataUrl }), 5);
+          const result = paper.geminiRefuses?.(cmd) ? { ok: false, error: 'Gemini no devolvió la imagen.' } : { ok: true, dataUrl };
+          return void setTimeout(() => call('POST /api/gemini-prod/order-result', { commandId: cmd.commandId, ...result }), 5);
         }
         const text = paper.says?.(cmd.prompt) || 'RESUMEN: Bien.\nVEREDICTO: ✅\nCAUSA: ninguna';
         setTimeout(() => api.handleRemoteResult({ stageNumber: GEMINI_PROD_REVIEW_STAGE, remoteCommandId: cmd.commandId, text }), 5);
@@ -451,6 +454,31 @@ test('a clip left without its sheet in Flow is no longer so when Gemini makes it
   assert.deepEqual(filesOf(s, 'IMAGE'), [[`${GOVERNOR}.jpg`]]);
   assert.deepEqual([job.clips['2'].video, job.clips['2'].noSheet, job.clips['2'].note], ['done', undefined, '']);
   assert.match(String(job.log.at(-1).text || job.log.at(-1)), /no queda nada por hacer/);
+});
+
+test('a picture that Gemini does not make with the sheet is made without it, and its clip says so', async () => {
+  // the thirty seconds between two tries go by at once
+  const [timer, now] = [globalThis.setTimeout, Date.now];
+  let ahead = 0;
+  Date.now = () => now() + ahead;
+  (globalThis as any).setTimeout = (fn: any, ms?: number, ...a: any[]) => timer(ms === 1000 ? () => ((ahead += 30_000), fn(...a)) : fn, ms === 1000 ? 1 : ms);
+  try {
+    const s = studio('gemini-rechaza', [HARBOUR, governor(2)], { engine: 'GEMINI', sheets: [GOVERNOR], review: true, geminiRefuses: (cmd) => cmd.prodKind === 'IMAGE' && cmd.attachPaths.length > 0 });
+    const job = await s.produce();
+    assert.deepEqual(filesOf(s, 'IMAGE'), [[], [`${GOVERNOR}.jpg`], [`${GOVERNOR}.jpg`], []]);
+    assert.match(people(job).join('\n'), /🔁 Clip 2: su imagen no sale con la ficha del personaje; se pide sin ella/);
+    // nor is it compared with the sheet, nor its video asked for with another face
+    assert.deepEqual(textsOf(s, 'REVIEW').filter((t) => /ESA misma persona/.test(t)), []);
+    assert.deepEqual(filesOf(s, 'VIDEO').at(-1), ['02']);
+    assert.deepEqual([job.clips['2'].video, job.clips['2'].note], ['done', NO_SHEET_NOTE]);
+    assert.match(String(job.log.at(-1).text || job.log.at(-1)), /1 con ⚠️ para decidir/);
+    // not even without it: it was not for the sheet
+    const never = studio('gemini-no-hace-nada', [governor(2)], { engine: 'GEMINI', sheets: [GOVERNOR], geminiRefuses: (cmd) => cmd.prodKind === 'IMAGE' });
+    assert.equal((await never.produce()).clips['2'].noSheet, undefined);
+  } finally {
+    Object.assign(globalThis, { setTimeout: timer });
+    Date.now = now;
+  }
 });
 
 test('in Vids the sheets go with the picture, and the video starts from that picture alone', async () => {

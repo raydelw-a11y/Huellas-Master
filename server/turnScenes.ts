@@ -545,7 +545,7 @@ export interface PairDriver {
 }
 
 /** What the user is told of a scene whose picture Flow did not make with the sheet of its character. */
-export const NO_SHEET_NOTE = '⚠️ Flow no hizo su imagen con la ficha del personaje y se pidió sin ella: comprueba que la cara sea la misma.';
+export const NO_SHEET_NOTE = '⚠️ Su imagen no salió con la ficha del personaje y se pidió sin ella: comprueba que la cara sea la misma.';
 /** A clip's note, that never loses that warning. */
 export const noteWithSheet = (st: { noSheet?: boolean }, note = '') => [note.replace(NO_SHEET_NOTE, '').trim(), st.noSheet ? NO_SHEET_NOTE : ''].filter(Boolean).join(' ');
 
@@ -561,7 +561,7 @@ export interface PairState {
   imageCheck?: any;
   imageChecks?: number;
   note?: string;
-  /** Flow did not make a picture of it with the sheet of its character: it goes without it */
+  /** a picture of it did not come with the sheet of its character: it goes without it */
   noSheet?: boolean;
   updatedAt: number;
   replaceVideo?: any;
