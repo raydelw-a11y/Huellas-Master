@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:34:11.120Z",
+    "updatedAt": "2026-12-25T23:34:45.395Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -17684,9 +17684,40 @@
         "h": 720,
         "boxes": [],
         "at": 1798241651033
+      },
+      "211_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241660586
+      },
+      "212_Clip_Flow_1080p_calm_1720_Caribbean_coastal_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241668978
+      },
+      "213_Clip_Flow_1080p_empty_1720_colonial_print_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241676275
+      },
+      "214_Clip_Flow_1080p_55_year_old_planter_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            51.9,
+            17.4,
+            68.6,
+            46.6
+          ]
+        ],
+        "at": 1798241685321
       }
     },
-    "rev": 1798239417207
+    "rev": 1798239417208
   },
   {
     "id": "doc-1795222673241-r5vg",
