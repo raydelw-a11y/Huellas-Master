@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:26:41.304Z",
+    "updatedAt": "2026-12-25T23:27:50.381Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -17269,9 +17269,76 @@
         "h": 720,
         "boxes": [],
         "at": 1798241201178
+      },
+      "159_Clip_Flow_1080p_dim_sunlit_archival_oak_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241215065
+      },
+      "160_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241224173
+      },
+      "161_Clip_Flow_1080p_along_lantern_lit_night_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            40.9,
+            29.5,
+            55,
+            48.9
+          ],
+          [
+            65.3,
+            9.6,
+            86.7,
+            50.9
+          ],
+          [
+            55.1,
+            26.7,
+            63.8,
+            44
+          ]
+        ],
+        "at": 1798241231635
+      },
+      "162_Clip_Flow_1080p_moonlit_wooden_pier_1718_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241238170
+      },
+      "163_Clip_Flow_1080p_viewing_past_dark_shoulder_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241247356
+      },
+      "164_Clip_Flow_1080p_open_1721_colonial_printed_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241256138
+      },
+      "165_Clip_Flow_1080p_one_single_folded_cream_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241263153
+      },
+      "166_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241270286
       }
     },
-    "rev": 1798239417194
+    "rev": 1798239417196
   },
   {
     "id": "doc-1795222673241-r5vg",
