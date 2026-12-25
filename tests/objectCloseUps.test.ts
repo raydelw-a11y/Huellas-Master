@@ -390,6 +390,25 @@ test('correcting its picture and its clip keeps the ending picture; an ordinary 
   const [bell, , toTheBell] = closeUp(12, THINGS[200]).split('\n');
   const another = read([bell, toTheBell].join('\n'), [one]);
   assert.deepEqual([another.endImagePrompt, isObjectCloseUp(another), closeUpOfText(another.videoPrompt)], ['', false, true]);
+  // also when its words do not say it as the recipe does, or when only its tag says what it is and the page put the rest
+  const byHand = (name: string, detail: string) =>
+    closeUp(12, { ...THINGS[12], whole: `old ${name}`, name, detail }, '', '')
+      .replace(/showing .*? nothing moves/, `showing one slow continuous push-in straight forward toward ${detail} of the ${name}, the camera never changing its angle, until it fills the entire frame, nothing moves`)
+      .split('\n');
+  const onlyTag = (name: string) => [
+    `Image 12: Create an image of an old ${name} on a stone floor, 50mm lens, no text.`,
+    `Image 12_END [Frames: START_END] [CloseUp: OBJECT]: Create an image of the lock of the ${name}, no text.`,
+    `Clip 12 (${at(12)}): Create a cinematic 8-second video showing a slow approach to the ${name}, no text. [CloseUp: OBJECT] [Duration: 8s] fix the name`,
+  ];
+  for (const [mine, other] of [
+    [byHand('flintlock pistol', 'the grey flint'), byHand('iron key', 'the teeth')],
+    [onlyTag('musket'), onlyTag('iron chest')],
+  ]) {
+    const was = read(mine.join('\n'), []);
+    assert.equal(isObjectCloseUp(was), true, was.videoPrompt);
+    assert.equal(read([mine[0].replace('no text', 'cold light, no text'), mine[2]].join('\n'), [was]).endImagePrompt, was.endImagePrompt);
+    assert.equal(read([other[0], other[2]].join('\n'), [was]).endImagePrompt, '', other[2]);
+  }
   // and any other pair of pictures goes on as before: written again as a scene like this one, it needs its own
   const pair = read(PAIR(12), []);
   assert.equal(read([first, video].join('\n'), [pair]).endImagePrompt, '');

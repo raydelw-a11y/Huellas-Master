@@ -50,9 +50,14 @@ export function isObjectCloseUp(clip: Parameters<typeof isFramePairClip>[0]): bo
   );
 }
 
+const ANY_DETAIL = 'one detail of the object';
 /** What the camera goes to, as its video prompt says it: «the chipped grey flint of the flintlock pistol». */
-const goalOf = (videoPrompt: string | undefined) =>
-  (videoPrompt || '').match(/\b(?:toward|into)\s+([^,.;]+?)\s+until\b/i)?.[1].toLowerCase() || '';
+const goalOf = (videoPrompt: string | undefined) => {
+  const text = (videoPrompt || '').toLowerCase();
+  const goal = text.match(/\b(?:towards?|into)\s+([^,.;]+?)(?=\s+until\b|[,.;])/)?.[1] || ANY_DETAIL;
+  // (said by the page and not by Gemini, it does not tell which object: then nothing else in the text may have changed)
+  return goal === ANY_DETAIL ? text : goal;
+};
 
 /** The super close-up a clip already was, with its words corrected: another object needs its own ending picture. */
 export function isSameCloseUp(videoPrompt: string | undefined, before: Parameters<typeof isFramePairClip>[0]): boolean {
@@ -60,7 +65,7 @@ export function isSameCloseUp(videoPrompt: string | undefined, before: Parameter
 }
 
 const VIDEO_WORDS =
-  'one slow and steady push-in, the camera travels straight toward one detail of the object until that detail fills the whole frame, nothing moves except the camera; every part of the object keeps exactly the position it has in the first frame, like a photograph, with zero people present';
+  `one slow and steady push-in, the camera travels straight toward ${ANY_DETAIL} until that detail fills the whole frame, nothing moves except the camera; every part of the object keeps exactly the position it has in the first frame, like a photograph, with zero people present`;
 const ENDING_WORDS =
   'an exact magnified crop of the first frame centred on one detail of the SAME object, the same line of sight, the same angle and the same light, every edge running in the same direction as in the first frame, only extremely close, so that this detail fills the whole frame, with zero people present';
 
