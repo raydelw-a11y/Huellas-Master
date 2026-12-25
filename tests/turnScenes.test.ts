@@ -12,12 +12,12 @@ import { buildFlowDeleteAndRedoPrompt } from '../server/flowCdpDriver';
 import { sceneRequestOf } from '../server/reviewFile';
 import {
   NO_SHEET_NOTE,
+  noteWithSheet,
   buildFlowFinalImagesPrompt,
   buildFlowPairVideosPrompt,
   clipReviewPrompt,
   endingViewOf,
   goesAlong,
-  noteWithSheet,
   pairPrompt,
   pairVideosOf,
   picturesReviewPrompt,
@@ -589,6 +589,41 @@ test('a half turn around somebody who walks goes through a third picture, in pro
   assert.equal(pairVideosOf(50, 'HALF', 'a smith keeps hammering', '16:9').length, 1);
 });
 
+test('the camera goes round to the side that its words say, and to its left when nothing is said', async () => {
+  const said = (videoPrompt: string, endImagePrompt = '') => cameraGoesLeft({ videoPrompt, endImagePrompt });
+  assert.equal(said("the camera orbits half a circle around the friar to the camera's left, while he walks"), true);
+  assert.equal(said("the camera orbits half a circle around the friar to the camera\u2019s right, while he walks"), false);
+  // past his right side it goes to its own left; the horse that turns to its left is nobody's camera
+  assert.equal(said('the camera orbits from exactly in front, past his left side, to exactly behind, while a horse turns to its right'), false);
+  assert.equal(said('the camera orbits from exactly in front to the right side in clean profile'), true);
+  assert.equal(said('the camera orbits half a circle, 180 degrees, around the friar', 'in clean profile, facing the LEFT of the frame'), false);
+  assert.equal(said('the camera orbits half a circle, 180 degrees, around the friar', 'walking toward the RIGHT of the frame'), true);
+  assert.equal(said('the camera orbits half a circle, 180 degrees, around the friar'), true);
+
+  // somebody who walks, with the open land on the right of the starting picture: the two parts go to the left
+  const toTheLeft = (n: number) => clipOf(n, HALF, { videoPrompt: video('half a circle, 180 degrees,', 'keeps walking slowly along the road').replace("to the camera's right", "to the camera's left, from exactly in front, past the right side, to exactly behind,") });
+  const p = paper([toTheLeft(50)], { turned: () => -0.75 });
+  await runPairScenes(p.run);
+  assert.deepEqual(kinds(p.orders), ['iniciales', 'finales', 'videos']);
+  assert.match(p.orders[1], /Image 50_MID [\s\S]*to the camera's left: the subject is now seen from its right side, in clean profile, facing the RIGHT of the frame[\s\S]*The background is now what lies along the RIGHT side of @Inicial_50[\s\S]*beyond its LEFT edge/);
+  assert.match(p.orders[2], /FIRST PART of a half turn[^\n]*to the camera's left while[^\n]*from exactly in front to the right side in clean profile,[^\n]*slides steadily from right to left/);
+  assert.match(p.orders[2], /SECOND PART of the same half turn[^\n]*from the right side in clean profile to exactly behind,[^\n]*slides steadily from right to left/);
+  assert.doesNotMatch(p.orders.slice(1).join('\n'), /camera's right|from left to right/);
+  assert.deepEqual([p.states.get(50)!.video, p.states.get(50)!.review.verdict, p.states.get(50)!.note], ['done', 'ok', '']);
+  // the other way is a mistake there, and Flow is told which one it is
+  const takes = [0.9, -0.9, -0.9];
+  const wrong = paper([toTheLeft(50)], { turned: () => takes.shift()! });
+  await runPairScenes(wrong.run);
+  const again = wrong.orders.filter((o) => /REDO/.test(o));
+  assert.equal(again.length, 1);
+  assert.match(again[0], /slide steadily from right to left during the whole clip/);
+  assert.match(wrong.log.join('\n'), /el fondo corre -0,90 veces el ancho de la imagen \(hacia el lado contrario\)/);
+  assert.equal(wrong.states.get(50)!.review.verdict, 'ok');
+  // what Gemini is asked about the pictures says the same side
+  assert.match(picturesReviewPrompt({ kind: 'QUARTER', first: 'a', last: 'b', video: 'c', left: true }), /desde su lado derecho, mirando hacia la derecha del cuadro/);
+  assert.match(picturesReviewPrompt({ kind: 'QUARTER', first: 'a', last: 'b', video: 'c' }), /desde su lado izquierdo, mirando hacia la izquierda del cuadro/);
+});
+
 test('the sheets of the characters go in every picture where their face is seen, also when it is made again, and never in a video', async () => {
   const bad: PairLook = { verdict: 'bad', summary: 'es otro hombre', cause: 'primera' };
   const p = paper([walking(50), clipOf(21, QUARTER), clipOf(40, FULL)], { turned: () => 0.9, looks: [bad] });
@@ -670,41 +705,6 @@ test('Gemini compares the pictures of a scene with the sheets of whoever is seen
   assert.equal(picturesReviewPrompt({ ...o, sheets: [] }), plain);
   assert.match(plain, /\nAdjuntos, en este orden: 1 = el primer fotograma; 2 = el último\.\nPrompt de la primera: «a»\n/);
   assert.doesNotMatch(plain, /ficha/);
-});
-
-test('the camera goes round to the side that its words say, and to its left when nothing is said', async () => {
-  const said = (videoPrompt: string, endImagePrompt = '') => cameraGoesLeft({ videoPrompt, endImagePrompt });
-  assert.equal(said("the camera orbits half a circle around the friar to the camera's left, while he walks"), true);
-  assert.equal(said("the camera orbits half a circle around the friar to the camera\u2019s right, while he walks"), false);
-  // past his right side it goes to its own left; the horse that turns to its left is nobody's camera
-  assert.equal(said('the camera orbits from exactly in front, past his left side, to exactly behind, while a horse turns to its right'), false);
-  assert.equal(said('the camera orbits from exactly in front to the right side in clean profile'), true);
-  assert.equal(said('the camera orbits half a circle, 180 degrees, around the friar', 'in clean profile, facing the LEFT of the frame'), false);
-  assert.equal(said('the camera orbits half a circle, 180 degrees, around the friar', 'walking toward the RIGHT of the frame'), true);
-  assert.equal(said('the camera orbits half a circle, 180 degrees, around the friar'), true);
-
-  // somebody who walks, with the open land on the right of the starting picture: the two parts go to the left
-  const toTheLeft = (n: number) => clipOf(n, HALF, { videoPrompt: video('half a circle, 180 degrees,', 'keeps walking slowly along the road').replace("to the camera's right", "to the camera's left, from exactly in front, past the right side, to exactly behind,") });
-  const p = paper([toTheLeft(50)], { turned: () => -0.75 });
-  await runPairScenes(p.run);
-  assert.deepEqual(kinds(p.orders), ['iniciales', 'finales', 'videos']);
-  assert.match(p.orders[1], /Image 50_MID [\s\S]*to the camera's left: the subject is now seen from its right side, in clean profile, facing the RIGHT of the frame[\s\S]*The background is now what lies along the RIGHT side of @Inicial_50[\s\S]*beyond its LEFT edge/);
-  assert.match(p.orders[2], /FIRST PART of a half turn[^\n]*to the camera's left while[^\n]*from exactly in front to the right side in clean profile,[^\n]*slides steadily from right to left/);
-  assert.match(p.orders[2], /SECOND PART of the same half turn[^\n]*from the right side in clean profile to exactly behind,[^\n]*slides steadily from right to left/);
-  assert.doesNotMatch(p.orders.slice(1).join('\n'), /camera's right|from left to right/);
-  assert.deepEqual([p.states.get(50)!.video, p.states.get(50)!.review.verdict, p.states.get(50)!.note], ['done', 'ok', '']);
-  // the other way is a mistake there, and Flow is told which one it is
-  const takes = [0.9, -0.9, -0.9];
-  const wrong = paper([toTheLeft(50)], { turned: () => takes.shift()! });
-  await runPairScenes(wrong.run);
-  const again = wrong.orders.filter((o) => /REDO/.test(o));
-  assert.equal(again.length, 1);
-  assert.match(again[0], /slide steadily from right to left during the whole clip/);
-  assert.match(wrong.log.join('\n'), /el fondo corre -0,90 veces el ancho de la imagen \(hacia el lado contrario\)/);
-  assert.equal(wrong.states.get(50)!.review.verdict, 'ok');
-  // what Gemini is asked about the pictures says the same side
-  assert.match(picturesReviewPrompt({ kind: 'QUARTER', first: 'a', last: 'b', video: 'c', left: true }), /desde su lado derecho, mirando hacia la derecha del cuadro/);
-  assert.match(picturesReviewPrompt({ kind: 'QUARTER', first: 'a', last: 'b', video: 'c' }), /desde su lado izquierdo, mirando hacia la izquierda del cuadro/);
 });
 
 test('of three pictures, only the one that is wrong is made again', async () => {

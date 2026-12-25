@@ -309,13 +309,13 @@ export function picturesReviewPrompt(o: { kind: CameraTurnKind | ''; first: stri
   return [
     `Revisa las ${o.middle ? 'tres' : 'dos'} imágenes adjuntas ANTES de animarlas: son el primer fotograma, ${o.middle ? 'el de la mitad del camino ' : ''}y el último de un clip de un documental histórico${o.kind ? ` en el que la cámara ${TURN_IN_WORDS[o.kind]}${o.kind === 'FULL' ? ' (la segunda es la mitad del giro)' : ''}` : ''}.`,
     `Adjuntos, en este orden: 1 = el primer fotograma; ${o.middle ? '2 = la mitad del camino; 3' : '2'} = el último${(o.sheets || []).map((who, i) => `; ${i + (o.middle ? 4 : 3)} = la ficha de ${who}`).join('')}.`,
+    ...(o.sheets?.length
+      ? ['Cada persona que tiene ficha es ESA misma persona en todas las imágenes en las que se le ve la cara: la misma cara, tono de piel, edad, pelo o peluca, barba y complexión. Si parece otra, es un ❌. La ropa y lo que lleva son los de los prompts, no los de la ficha, y una ficha con seis vistas es una sola persona.']
+      : []),
     `Prompt de la primera: «${plain(o.first)}»`,
     `Prompt de la ${end}: «${plain(o.last)}»`,
     `Prompt del video: «${plain(o.video)}»`,
     ...(o.kind ? [`Las ${o.middle ? 'tres' : 'dos'} son el mismo momento de la MISMA acción visto desde sitios distintos: que el paso o el gesto vayan un poco más adelante en la segunda${o.middle ? ' y en la tercera' : ''} es lo correcto. Que el fondo sea distinto, y que la luz, las sombras y lo que lleva en la mano estén en la ${end} al otro lado del cuadro, es lo correcto cuando la cámara gira: eso no es un fallo. Tampoco lo es que lo que hay a los lados del camino (una casa, un muro, el mar) salga al otro lado, aunque recuerde a un espejo de la primera.`] : []),
-    ...(o.sheets?.length
-      ? ['Cada persona que tiene ficha es ESA misma persona en todas las imágenes en las que se le ve la cara: la misma cara, tono de piel, edad, pelo o peluca, barba y complexión. Si parece otra, es un ❌. La ropa y lo que lleva son los de los prompts, no los de la ficha, y una ficha con seis vistas es una sola persona.']
-      : []),
     'Comprueba punto por punto: 1) Es la misma persona, animal, barco, edificio u objeto en todas: edad, pelo, ropa, forma, y lo que lleva en las manos' +
       (o.kind ? '. ' : ', salvo lo que el prompt de la segunda diga que ha cambiado. ') +
       (o.kind

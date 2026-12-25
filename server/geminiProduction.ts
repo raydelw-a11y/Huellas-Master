@@ -1073,7 +1073,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     const saySheets = (where: string, clips: any[], there: Set<string>, looked = true) => {
       const wanted = Array.from(new Set(clips.flatMap(tagsOf)));
       const absent = wanted.filter((tag) => !there.has(tag));
-      const without = clips.filter((c) => tagsOf(c).some((tag) => absent.includes(tag))).map((c) => Number(c.clipNumber));
+      const without = clips.filter((c) => tagsOf(c).some((tag) => absent.includes(tag))).map((c) => Number(c.clipNumber)).sort((a, b) => a - b);
       say(
         job,
         `👤 Fichas de personajes en ${where}: ${wanted.length - absent.length} de ${wanted.length}.${
@@ -2418,7 +2418,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             secondsOf: (c) => clipSeconds(c, fallbackSec),
             cleanPrompt: cleanFlowPrompt,
             sheetsOf,
-            sheetFiles: sheetsToReview,
+            sheetFiles: async (sheets) => (imageChecksOff() ? [] : sheetsToReview(sheets)),
             projectUrl: () => job.flowProjectUrl,
             keepUrls: (r) => {
               if (r.projectUrl) job.flowProjectUrl = r.projectUrl;

@@ -209,6 +209,10 @@ test('a character nobody has seen yet gets the sheet first; one who is in clips 
   const b = await known.produce();
   assert.deepEqual(itemsOf(known.orders[0]), ['Inicial_2', 'Inicial_3[Printer]']);
   assert.deepEqual(people(b), ['👤 Fichas de personajes en Flow: 1 de 2. No están: Colonial Governor 1720 (clips 2): ahí se pide sin ficha y la cara puede cambiar.']);
+  // … in the order of the documentary, whatever step makes each one
+  const mixed = studio('ya-sale-y-giro', [governor(2), turn(3, 'a quarter of a circle, 90 degrees', 'his right side in clean profile'), governor(4), governor(5)]);
+  mixed.putVideo(5);
+  assert.match(people(await mixed.produce())[0], /0 de 1\. No están: Colonial Governor 1720 \(clips 2, 3, 4\)/);
   // without any sheet, the order is letter by letter the one of always
   const none = studio('ninguna', [governor(2), governor(4)]);
   none.putVideo(4);
@@ -381,6 +385,13 @@ test('Gemini reviews each picture of Flow next to the sheets it was made with, b
   const left = path.join(s.dataDir, 'gemini-production', 'flow-tmp', s.doc.id);
   assert.deepEqual(fs.readdirSync(left).filter((f) => f.startsWith('ficha_')), []);
   assert.deepEqual(people(job), ['👤 Fichas de personajes en Flow: 2 de 2.']);
+
+  // with the check of the pictures turned off (by its file, without a restart), no sheet is brought for nothing
+  const off = studio('revisa-apagada', [governor(2), turn(8, 'a quarter of a circle, 90 degrees', 'his right side in clean profile')], { sheets: [GOVERNOR], review: true });
+  fs.mkdirSync(path.join(off.dataDir, 'gemini-production'), { recursive: true });
+  fs.writeFileSync(path.join(off.dataDir, 'gemini-production', 'revision-imagen-apagada'), '');
+  await off.produce();
+  assert.deepEqual([reviewsOf(off), off.brought.filter((n) => n.startsWith('@'))], [[], []]);
 });
 
 test('a picture made without its sheet is not compared with it, nor one whose sheet did not come from Flow', async () => {
