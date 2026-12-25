@@ -1,0 +1,728 @@
+// An old take in Google Flow never passes for the new one, and the user is told when Flow's filter blocks a result
+// (12/24/2026: an order to make Clip_1 again was blocked, and the old Clip_1 of an earlier trial was downloaded, measured and
+// counted four times as four new takes). The real driver, the production and the scenes with two pictures, on top of a Flow
+// project made of paper: no Chrome, no network beyond this Mac, no ffmpeg, nothing of the user's.
+// Run: npx tsx --test tests/flowOldTakes.test.ts
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import type { AddressInfo } from 'node:net';
+import * as flow from '../server/flowCdpDriver';
+import { GEMINI_PROD_REVIEW_STAGE, registerGeminiProductionRoutes } from '../server/geminiProduction';
+import { runPairScenes, type PairRun, type PairState } from '../server/turnScenes';
+
+process.env.HUELLAS_SIN_VISION = '1';
+const base = fs.mkdtempSync(path.join(os.tmpdir(), 'tomas-viejas-'));
+const openForReal = flow.FlowCdpDriver.open;
+const warn = console.warn;
+// the time that the driver sleeps goes by at once
+const realNow = Date.now;
+let skipped = 0;
+let port = 0;
+const saver = http.createServer((req, res) => {
+  let body = '';
+  req.on('data', (d) => (body += d));
+  req.on('end', () => {
+    const { folderPath, subFolder, fileName, dataUrl } = JSON.parse(body);
+    const savedPath = path.join(folderPath, subFolder, fileName);
+    fs.mkdirSync(path.dirname(savedPath), { recursive: true });
+    fs.writeFileSync(savedPath, Buffer.from(String(dataUrl).split(',')[1], 'base64'));
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ ok: true, savedPath, fileName }));
+  });
+});
+before(async () => {
+  Date.now = () => realNow() + skipped;
+  console.warn = () => {}; // nothing can be measured without ffmpeg, and it says so each time
+  await new Promise<void>((r) => saver.listen(0, '127.0.0.1', r));
+  port = (saver.address() as AddressInfo).port;
+});
+after(() => {
+  Date.now = realNow;
+  console.warn = warn;
+  (flow.FlowCdpDriver as any).open = openForReal;
+  saver.close();
+  fs.rmSync(base, { recursive: true, force: true });
+});
+
+const clipName = (n: number) => `Clip_${n}_generate_a_video_in_16_9`;
+const imageName = (n: number) => `Inicial_${n}_create_an_image_in_16_9`;
+const BLOCKED = 'Failed\nThis result was blocked because it may include harmful content. Send feedback if you think this may be an error.';
+
+/** What Flow does with something it is asked to make again: is the old one deleted, and does the new one come? */
+const ENDINGS = {
+  'la vieja se fue y la nueva está': { deletes: true, makes: true },
+  'la vieja sigue y la nueva se bloqueó': { deletes: false, makes: false },
+  'la vieja se fue y la nueva se bloqueó': { deletes: true, makes: false },
+  'están las dos': { deletes: false, makes: true },
+};
+type Ending = (typeof ENDINGS)[keyof typeof ENDINGS];
+
+type Tile = { name: string; take: string; failed?: string };
+/** A project of Flow, with its All media: a list that only has what is on the screen, the newest first. */
+function project(o: { ending?: Ending; blocks?: (item: string) => boolean; refused?: boolean; stuckPointer?: boolean; bare?: boolean; behind?: boolean } = {}) {
+  const tiles: Tile[] = [];
+  const orders: string[] = [];
+  const downloads: string[] = [];
+  const made = new Map<string, number>();
+  const paper = { ending: ENDINGS['la vieja se fue y la nueva está'], ...o };
+  const pointer = { x: 0, y: 0 };
+  let menu: { tile: Tile; open: boolean } | null = null;
+  let downloadDir = '';
+  let answers = '';
+  let signed = 0;
+  let prints = 0;
+  let sweeps = 0;
+  const urls = new Map<string, Tile>();
+  const list = {
+    clientHeight: 900,
+    get scrollHeight() {
+      return tiles.length * 300;
+    },
+    top: 0,
+    get scrollTop() {
+      return list.top;
+    },
+    set scrollTop(y: number) {
+      if (y > 0 && !list.top) sweeps++;
+      list.top = Math.max(0, Math.min(y, list.scrollHeight));
+    },
+  };
+  const rect = (left: number, top: number, width: number, height: number) => ({ left, top, width, height });
+  const el = (text: string, r: any, more: object = {}): any => ({
+    innerText: text, parentElement: null, getAttribute: () => null, getBoundingClientRect: () => r, querySelector: () => null,
+    contains: () => true, scrollIntoView: () => {}, focus: () => {}, click: () => {}, ...more,
+  });
+  const labelled = (label: string) => ({ getAttribute: (k: string) => (k === 'aria-label' ? label : null) });
+  // the grid around the tiles: who looks for a picture there finds the one of any other
+  const grid = el('', rect(0, 100, 900, 900), { innerText: 'All media '.repeat(60), querySelector: (q: string) => cards().map((c) => c.querySelector(q)).find(Boolean) || null });
+  const cards = (): any[] =>
+    (paper.behind ? [] : tiles).flatMap((t, i) => {
+      const top = 100 + i * 300 - list.top;
+      if (top < -300 || top > 900) return [];
+      // (above 100 there is Flow's own bar)
+      const hovered = pointer.x < 300 && pointer.y >= Math.max(100, top) && pointer.y < top + 300;
+      const card = el(t.failed ? `${t.failed}\nrefresh\nundo\ndelete_forever` : t.name, rect(0, top, 300, 300), { parentElement: grid });
+      const inside = paper.bare ? { parentElement: card } : { parentElement: card, closest: () => card };
+      if (!paper.bare) card.closest = () => card;
+      const more = el('more_vert', rect(250, top + 10, 30, 30), { ...inside, ...labelled('More options'), tile: t });
+      const media = el('', rect(0, top, 300, 250), inside);
+      Object.defineProperty(media, 'src', {
+        get: () => {
+          const url = `https://flow.google.com/asb/${++signed}`; // signed again at each look
+          urls.set(url, t);
+          return url;
+        },
+      });
+      card.querySelector = (q: string) =>
+        /More options/.test(q) ? (t.failed ? null : more) : !t.failed && (/\bvideo\b/.test(q) || (/\bimg\b/.test(q) && !hovered)) && !(q === 'video' && !hovered) ? media : null;
+      card.buttons = t.failed
+        ? ['refresh', 'undo', 'delete_forever'].map((x) => el(x, rect(0, top, 20, 20), inside))
+        : [el(t.name, rect(0, top + 260, 200, 30), { ...inside, ...labelled(t.name), scrollIntoView: () => void (list.scrollTop = i * 300) }), more];
+      return [card];
+    });
+  const items = () =>
+    !menu ? [] : [el('download\nDownload', rect(400, 200, 120, 30)), ...(menu.open ? [el('4K', rect(540, 160, 120, 30)), el('1080p Upscaled', rect(540, 200, 120, 30))] : [])];
+  const on = (e: any, x: number, y: number) => ((r) => x >= r.left && x <= r.left + r.width && y >= r.top && y <= r.top + r.height)(e.getBoundingClientRect());
+  const send = el('arrow_forward', rect(900, 800, 40, 40), { ...labelled('Start generation'), disabled: false });
+  const box: any = el('', rect(600, 700, 300, 40), { dispatchEvent: (e: any) => void (box.innerText = e.clipboardData.text) });
+  const doc: any = {
+    get visibilityState() {
+      return paper.behind ? 'hidden' : 'visible';
+    },
+    get body() {
+      return { innerText: `${cards().map((c) => c.innerText).join('\n')}\n${answers}` };
+    },
+    querySelectorAll: (q: string) => (q === 'button' ? cards().flatMap((c) => c.buttons) : /menuitem/.test(q) ? items() : /flow-grid-tile/.test(q) ? (paper.bare ? [] : cards()) : q === 'div, main' ? [list] : []),
+    querySelector: (q: string) => (/textbox/.test(q) ? box : /Start generation/.test(q) ? send : null),
+    elementFromPoint: () => ({}),
+    createRange: () => ({ selectNodeContents: () => {} }),
+    execCommand: () => {},
+  };
+  const bytesOf = (t: Tile) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(20_000, 7), Buffer.from(t.take)]);
+  const add = (name: string) => {
+    made.set(name, (made.get(name) || 0) + 1);
+    tiles.unshift({ name, take: `${name} toma ${made.get(name)}` });
+  };
+  /** Flow's agent: makes what an order asks for, under the names it says */
+  const agent = (text: string) => {
+    orders.push(text);
+    answers += `\nSummary · ${orders.length} results`;
+    for (const item of text.split('\n\n').slice(1)) {
+      const name = (/fix the name to (\S+)\s*$/.exec(item) || /\[Image Name: ([^\]]+)\]/.exec(item))?.[1];
+      if (!name) continue;
+      const again = /^REDO /.test(item);
+      if (again && paper.ending.deletes) for (let i = tiles.length - 1; i >= 0; i--) if (tiles[i].name === name) tiles.splice(i, 1);
+      if (paper.blocks ? paper.blocks(item) : again && !paper.ending.makes) tiles.unshift({ name: '', take: '', failed: BLOCKED });
+      else add(name);
+    }
+  };
+  class DataTransfer {
+    text = '';
+    setData(_: string, text: string) {
+      this.text = text;
+    }
+  }
+  class ClipboardEvent {
+    clipboardData: any;
+    constructor(_: string, init: any) {
+      this.clipboardData = init.clipboardData;
+    }
+  }
+  class FileReader {
+    result = '';
+    onload = () => {};
+    readAsDataURL(b: Buffer) {
+      this.result = `data:image/jpeg;base64,${b.toString('base64')}`;
+      this.onload();
+    }
+  }
+  const page: Record<string, any> = {
+    document: doc, DataTransfer, ClipboardEvent, FileReader,
+    window: { getSelection: () => ({ removeAllRanges: () => {}, addRange: () => {} }) },
+    location: { href: 'https://flow.google.com/project/papel' },
+    fetch: async (url: string, init: any) => {
+      if (init?.signal) prints++;
+      const t = urls.get(url)!;
+      return paper.refused && init?.signal ? { ok: false } : { ok: true, arrayBuffer: async () => bytesOf(t), blob: async () => bytesOf(t) };
+    },
+    setTimeout: (fn: () => void, ms: number) => ((skipped += ms), setImmediate(fn)),
+  };
+  /** what a run of the production opens: the real driver, that remembers nothing of the runs before */
+  const open = (): any => {
+    const d: any = Object.create(flow.FlowCdpDriver.prototype);
+    Object.assign(d, { refuseCredits: false, creditsRefused: false, creditsQuestionOpen: false, approveOnce: false });
+    d.cdp = { send: async (m: string, p: any) => void (m === 'Browser.setDownloadBehavior' && (downloadDir = p.downloadPath)) };
+    d.evalJson = async (code: string) => new Function(...Object.keys(page), `return ${code}`)(...Object.values(page));
+    d.sleep = (ms: number) => new Promise<void>((r) => ((skipped += ms), setImmediate(r)));
+    for (const still of ['closeOverlays', 'collapseChatCard', 'expandChatCard', 'ensureChatOpen', 'ensureMuted', 'openAllMedia', 'close']) d[still] = async () => {};
+    d.attachToFlowTab = async () => ({ targetId: 't', url: '' });
+    d.ensureProject = async () => ({ projectUrl: page.location.href, chatUrl: '' });
+    d.checkGateOrLogin = async () => ({ blocked: false });
+    d.tryApproveCreditsPrompt = async () => false;
+    d.nativeHoverPoint = async (x: number, y: number) => {
+      if (paper.stuckPointer) throw new Error('CDP timeout');
+      Object.assign(pointer, { x, y });
+      if (menu && on(items()[0], x, y)) menu.open = true;
+    };
+    d.nativeClickPoint = async (x: number, y: number) => {
+      const more = cards().flatMap((c) => c.buttons).find((b) => b.tile && on(b, x, y));
+      if (menu?.open && on(items()[2], x, y)) {
+        const { name, take } = menu.tile;
+        downloads.push(take);
+        const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(200_000, 9), Buffer.from(take)]);
+        fs.writeFileSync(path.join(downloadDir, `${name}_${String(downloads.length).padStart(8, '0')}_1080p.mp4`), mp4);
+        menu = null;
+      } else if (menu) return;
+      else if (more) menu = { tile: more.tile, open: false };
+      else if (on(send, x, y) && box.innerText) {
+        const text = box.innerText;
+        box.innerText = '';
+        agent(text);
+      }
+    };
+    return d;
+  };
+  return { tiles, orders, downloads, paper, add, open, pointer, prints: () => prints, sweeps: () => sweeps };
+}
+/** many other things of the project, to need several screens to see it all */
+const fill = (p: ReturnType<typeof project>, from: number, many: number) => {
+  for (let n = from; n < from + many; n++) p.add(clipName(n));
+};
+const redoOrder = (names: string[], prompt = 'the same scene, with its fault mended') =>
+  flow.buildFlowDeleteAndRedoPrompt(names.map((oldName) => ({ oldName, kind: 'video' as const, fixReason: 'falla algo', prompt, modelLabel: 'Veo 3.1 - Lite [Lower Priority]' })), '16:9');
+const takeOf = (file: string) => fs.readFileSync(file).subarray(200_012).toString();
+const down = (name: string) => {
+  const dir = path.join(base, name);
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+};
+const FILTER = /Flow bloqueó el resultado con su filtro: cambia alguna palabra del prompt/;
+
+// ------------------------------------------------------------------------------------------------------------ the driver
+
+test('what was there under a name when it was asked for again is never taken for the new one', async () => {
+  for (const bare of [false, true]) {
+    for (const [how, ending] of Object.entries(ENDINGS)) {
+      const p = project({ ending, bare });
+      // the old one is three screens down, with a zero in its number, and there is another one older still
+      p.add('Clip_01_generate_a_video_in_16_9');
+      fill(p, 30, 4);
+      p.add('Clip_01_generate_a_video_in_16_9');
+      fill(p, 40, 8);
+      const old = new Set(p.tiles.map((t) => t.take));
+      const d = p.open();
+      const sent = await d.sendPromptAndWait(redoOrder([clipName(1)]), { again: [clipName(1)] });
+      assert.equal(sent.ok, true, how);
+      if (ending.deletes) for (const t of [...p.tiles]) if (/^Clip_01_/.test(t.name)) p.tiles.splice(p.tiles.indexOf(t), 1);
+      // … and the pointer is left on top of the newest one, that shows a video instead of its thumbnail
+      Object.assign(p.pointer, { x: 100, y: 150 });
+      const started = Date.now();
+      const r = await d.waitForMediaItemsReady([clipName(1)], { timeoutMs: 12 * 60_000 });
+      const got = await d.downloadVideo1080p(clipName(1), down('d'));
+      const picture = Buffer.from(String(await d.fetchMediaImageDataUrl(clipName(1))).split(',')[1] || '', 'base64').subarray(20_004).toString();
+      if (ending.makes) {
+        assert.deepEqual([r.ok, r.missing, r.filter], [true, [], undefined], how);
+        assert.equal(takeOf(got.filePath), `${clipName(1)} toma 1`, how);
+        assert.equal(picture, `${clipName(1)} toma 1`, how);
+        assert.ok(!old.has(p.downloads[0]), how);
+      } else {
+        assert.deepEqual([r.ok, r.missing], [false, [clipName(1)]], how);
+        assert.match(r.filter, FILTER, how);
+        assert.ok(Date.now() - started < 90_000, `${how}: bloqueado, no se espera más de la cuenta`);
+        assert.deepEqual([got.ok, p.downloads], [false, []], how);
+        assert.match(got.error, ending.deletes ? /No se encontró el clip/ : /Flow no hizo otro: en All media solo está el de antes/, how);
+        // a picture is told when there is no other: who asks for it knows that it is the one of before
+        assert.equal(picture, ending.deletes ? '' : 'Clip_01_generate_a_video_in_16_9 toma 2', how);
+      }
+    }
+  }
+});
+
+test('made again twice, neither of the two old ones passes for the third', async () => {
+  const p = project({ ending: ENDINGS['están las dos'] });
+  p.add(clipName(1));
+  const d = p.open();
+  for (const ending of [ENDINGS['están las dos'], ENDINGS['la vieja sigue y la nueva se bloqueó']]) {
+    p.paper.ending = ending;
+    await d.sendPromptAndWait(redoOrder([clipName(1)]), { again: [clipName(1)] });
+    const r = await d.waitForMediaItemsReady([clipName(1)], { timeoutMs: 60_000 });
+    assert.equal(r.ok, ending.makes);
+  }
+  assert.equal(p.tiles.filter((t) => t.name).length, 2);
+});
+
+test('when the thumbnails cannot be read everything goes on as always, and so in another run, that asked for nothing', async () => {
+  const refused = project({ ending: ENDINGS['la vieja sigue y la nueva se bloqueó'], refused: true });
+  const stuck = project({ ending: ENDINGS['la vieja sigue y la nueva se bloqueó'], stuckPointer: true });
+  Object.assign(stuck.pointer, { x: 100, y: 150 });
+  for (const p of [refused, stuck]) {
+    p.add(clipName(1));
+    const d = p.open();
+    assert.equal((await d.sendPromptAndWait(redoOrder([clipName(1)]), { again: [clipName(1)] })).ok, true);
+    assert.deepEqual([...(await d.findExistingMediaNames([clipName(1)])).found], [clipName(1)]);
+  }
+  // the same picture for all (not drawn yet) tells nothing apart
+  const same = project({ ending: ENDINGS['la vieja sigue y la nueva se bloqueó'] });
+  for (const n of [1, 2]) same.tiles.unshift({ name: clipName(n), take: 'gris' });
+  const e = same.open();
+  await e.sendPromptAndWait(redoOrder([clipName(1)]), { again: [clipName(1)] });
+  assert.equal((await e.waitForMediaItemsReady([clipName(1)], { timeoutMs: 60_000 })).ok, true);
+  // «Retomar»: another run takes what is in Flow for good, and looks at no thumbnail
+  const p = project({ ending: ENDINGS['la vieja sigue y la nueva se bloqueó'] });
+  p.add(clipName(1));
+  await p.open().sendPromptAndWait(redoOrder([clipName(1)]), { again: [clipName(1)] });
+  const seen = p.prints();
+  const next = p.open();
+  assert.deepEqual(await next.findExistingMediaNames([clipName(1)]), { found: new Set([clipName(1)]), activePercentCount: 0 });
+  assert.equal((await next.downloadVideo1080p(clipName(1), down('r'))).ok, true);
+  assert.equal(p.prints(), seen);
+});
+
+test('an order that makes things for the first time looks at nothing before, and names seen on the way cost nothing', async () => {
+  const p = project();
+  fill(p, 40, 12);
+  const d = p.open();
+  await d.sendPromptAndWait(flow.buildFlowVideosBatchPrompt([{ clipNumber: 1, videoPrompt: 'a slow dolly along the pier', durationSec: 8 }], 'VEO_3_1_LITE_LOWER_PRIORITY', '16:9'));
+  assert.deepEqual([p.sweeps(), p.prints()], [0, 0]);
+  assert.equal((await d.waitForMediaItemsReady([clipName(1)], {})).ok, true);
+  assert.deepEqual([p.sweeps(), p.prints()], [0, 0]);
+  // Clip_1 is on the first screen: the look ends there, though the other name is nowhere, or further down
+  const seen = await d.findExistingMediaNames([clipName(1)], { also: [clipName(51), clipName(40), clipName(99)] });
+  assert.deepEqual([[...seen.found].sort(), p.sweeps()], [[clipName(1), clipName(51)], 0]);
+});
+
+test('a block is told apart from anything else, and from the ones of other orders', async () => {
+  const order = (...n: number[]) => flow.buildFlowVideosBatchPrompt(n.map((clipNumber) => ({ clipNumber, videoPrompt: `scene ${clipNumber}`, durationSec: 8 })), 'VEO_3_1_LITE_LOWER_PRIORITY', '16:9');
+  const wait = async (p: ReturnType<typeof project>, d: any, ...n: number[]) => (await d.waitForMediaItemsReady(n.map(clipName), { timeoutMs: 12 * 60_000 })).filter;
+  const p = project({ blocks: (item) => /scene [57]\b/.test(item) });
+  const failed = (why: string) => p.tiles.unshift({ name: '', take: '', failed: why });
+  failed(BLOCKED);
+  fill(p, 40, 9);
+  failed(BLOCKED);
+  const d = p.open();
+  await d.findExistingMediaNames([clipName(5), clipName(6)]);
+  // all that is missing was blocked
+  await d.sendPromptAndWait(order(5, 6));
+  assert.match(await wait(p, d, 5, 6), FILTER);
+  // the three that were blocked before say nothing of what is missing now for another reason
+  await d.sendPromptAndWait(order(6));
+  assert.equal(await wait(p, d, 6, 8), undefined);
+  // one was blocked and two are missing: it may be either
+  await d.sendPromptAndWait(order(7));
+  assert.match(await wait(p, d, 7, 8), /Flow bloqueó con su filtro algo de ese pedido, quizá esto/);
+  // something else that failed is not the filter
+  await d.sendPromptAndWait(order(6));
+  failed('Failed\nSomething went wrong. Please try again.');
+  assert.equal(await wait(p, d, 8), undefined);
+});
+
+test('«dyke» does not go to Flow in any order, and an order without it does not change by one letter', async () => {
+  const p = project();
+  const d = p.open();
+  const say = (videoPrompt: string) => flow.buildFlowVideosBatchPrompt([{ clipNumber: 1, videoPrompt, durationSec: 8 }], 'VEO_3_1_LITE_LOWER_PRIORITY', '16:9');
+  const scene = 'A man walks on a straight dyke road beside the Hudson; two dikes close the field.';
+  await d.sendPromptAndWait(say(scene));
+  await d.sendPromptNonBlocking(say(scene));
+  await d.sendPromptAndWait(redoOrder([clipName(1)], scene), { again: [clipName(1)] });
+  for (const sent of p.orders) assert.match(sent, /A man walks on a straight raised river road beside the Hudson; two river embankments close the field\./);
+  const plain = say('A “calm” harbour — Van Dyck’s sitter, @Dyke_House_1720, a bodyke, 1720…\t two  spaces');
+  await d.sendPromptAndWait(plain);
+  await d.sendPromptNonBlocking(plain);
+  assert.deepEqual(p.orders.slice(-2), [plain, plain]);
+
+  for (const [from, to] of [
+    ['on a straight dyke road', 'on a straight raised river road'],
+    ['the dike-roads of the polder', 'the raised river roads of the polder'],
+    ['Dyke roads cross the marsh', 'Raised river roads cross the marsh'],
+    ['a dyke of earth and three dykes', 'a river embankment of earth and three river embankments'],
+    ['along the river dyke', 'along the river embankment'],
+    ['the DYKE holds', 'the river embankment holds'],
+    ['a pointed Van Dyke beard', 'a pointed Vandyke beard'],
+    ['the long rampart of Offa’s Dyke', 'the long rampart of Offa’s Embankment'],
+    // names of people and of pictures, and other words
+    ['Colonel Dyke salutes', 'Colonel Dyke salutes'],
+    ['@Dyke_Keeper_1720 beside @Old_Dyke', '@Dyke_Keeper_1720 beside @Old_Dyke'],
+    ['Klondyke, Vandyke, dykelands', 'Klondyke, Vandyke, dykelands'],
+  ]) assert.equal(flow.flowSafeWords(from), to);
+});
+
+// ---------------------------------------------------------------------------------------------- the ordinary production
+
+const scene = (n: number, more: object = {}): any => ({
+  clipNumber: n,
+  imagePrompt: `Image ${n}: Create an image in 16-9 of a wide quiet harbour at sunrise with zero people present, view ${n}`,
+  videoPrompt: `Clip ${n}: a slow dolly along the empty pier, view ${n}`,
+  ...more,
+});
+/** the verdicts of Gemini, one after another; then everything is fine */
+function studio(name: string, clips: any[], p: ReturnType<typeof project>, verdicts: string[] = [], references: any[] = []) {
+  const folder = path.join(base, `${name}-carpeta`);
+  const dataDir = path.join(base, `${name}-datos`);
+  fs.mkdirSync(path.join(folder, '05_Clips_Video'), { recursive: true });
+  const doc: any = { id: `doc-${name}`, title: name, clips, references };
+  const asked: string[] = [];
+  const routes = new Map<string, any>();
+  const add = (m: string) => (url: string, fn: any) => void routes.set(`${m} ${url}`, fn);
+  const api: any = registerGeminiProductionRoutes(
+    { get: add('GET'), post: add('POST') },
+    {
+      dataDir, port, readDocumentaries: () => [doc], resolveDocFolder: () => folder, dropGeminiOrder: () => {}, extensionSeenAgoMs: () => 0,
+      ffmpegPath: () => '/usr/bin/true', orderClaimedAt: () => Date.now(), isLocalCaller: () => true, linkClipVideo: () => {},
+      enqueueGeminiOrder: (cmd: any) => {
+        asked.push(cmd.prompt);
+        const text = verdicts.shift() || 'RESUMEN: Bien.\nVEREDICTO: ✅\nCAUSA: ninguna';
+        setTimeout(() => api.handleRemoteResult({ stageNumber: GEMINI_PROD_REVIEW_STAGE, remoteCommandId: cmd.commandId, text }), 5);
+      },
+    } as any
+  );
+  const call = async (key: string, body: any) => {
+    let status = 200;
+    let json: any = null;
+    const res: any = { status: (c: number) => ((status = c), res), json: (j: any) => ((json = j), res) };
+    await routes.get(key)({ body, query: body, headers: {} }, res);
+    return { status, json };
+  };
+  const produce = async (more: Record<string, unknown> = {}) => {
+    (flow.FlowCdpDriver as any).open = async () => p.open();
+    await call('POST /api/gemini-prod/engine', { docId: doc.id, engine: 'FLOW_AUTO' });
+    const r = await call('POST /api/gemini-prod/start', { docId: doc.id, scope: 'clips', review: true, ...more });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    for (let i = 0; i < 6000 && api.anyRunning(); i++) await new Promise((ok) => setTimeout(ok, 10));
+    assert.equal(api.anyRunning(), false, 'la producción no terminó');
+    return JSON.parse(fs.readFileSync(path.join(dataDir, 'gemini-production', `${doc.id}.json`), 'utf8'));
+  };
+  const saved = () => fs.readdirSync(path.join(folder, '05_Clips_Video')).sort();
+  const savedTake = (n: number) => saved().filter((f) => f.startsWith(String(n).padStart(2, '0')) && f.endsWith('.mp4')).map((f) => takeOf(path.join(folder, '05_Clips_Video', f)));
+  return { doc, asked, produce, saved, savedTake };
+}
+const OK = 'RESUMEN: Bien.\nVEREDICTO: ✅\nCAUSA: ninguna';
+const BAD = (cause: string) => `RESUMEN: Hay un barco de otra época.\nVEREDICTO: ❌\nCAUSA: ${cause}`;
+const redoes = (p: ReturnType<typeof project>, name: string) => p.orders.filter((o) => o.includes(`REDO ${name}`)).length;
+const lines = (job: any): string => (job.log || []).map((l: any) => String(l.text || l)).join('\n');
+
+test('a clip made again: the four ways it can end', async () => {
+  for (const [how, ending] of Object.entries(ENDINGS)) {
+    const p = project({ ending });
+    fill(p, 40, 8);
+    // the picture is fine and the video is not
+    const s = studio(`video-${Object.keys(ENDINGS).indexOf(how)}`, [scene(1), scene(2)], p, [OK, OK, BAD('video')]);
+    const job = await s.produce();
+    const st = job.clips['1'];
+    assert.equal(job.phase, 'done', `${how}: ${job.lastError}`);
+    assert.equal(redoes(p, clipName(1)), 1, how);
+    assert.deepEqual(s.savedTake(2), [`${clipName(2)} toma 1`], how);
+    if (ending.makes) {
+      assert.deepEqual([s.savedTake(1), st.video, st.review.verdict, st.note, st.videoAttempts], [[`${clipName(1)} toma 2`], 'done', 'ok', '', 2], how);
+      continue;
+    }
+    // the one in the folder stays, still marked with its ❌, and nobody looks at it again as if it were another
+    assert.deepEqual([s.savedTake(1), st.video, st.review.verdict, st.videoAttempts], [[`${clipName(1)} toma 1`], 'error', 'bad', 1], how);
+    assert.match(st.note, /^Flow no hizo otro video: se queda el que había\. /, how);
+    assert.match(st.note, FILTER, how);
+    assert.equal(s.asked.length, 4, how);
+    assert.match(job.log.at(-1).text || job.log.at(-1), /Quedan 1 clip\(s\) con ❌ o error/, how);
+    // and in the next run it is asked for once more, with what is still in Flow deleted or not
+    p.paper.ending = ENDINGS['la vieja se fue y la nueva está'];
+    const next = await s.produce();
+    assert.deepEqual([s.savedTake(1), next.clips['1'].video, next.clips['1'].review.verdict, next.clips['1'].note], [[`${clipName(1)} toma 2`], 'done', 'ok', ''], how);
+  }
+});
+
+test('a starting picture made again: the four ways it can end', async () => {
+  for (const [how, ending] of Object.entries(ENDINGS)) {
+    const p = project({ ending });
+    const s = studio(`imagen-${Object.keys(ENDINGS).indexOf(how)}`, [scene(1), scene(2, { isStaticBroll: true, videoPrompt: '' })], p, [BAD('imagen'), BAD('imagen')]);
+    const job = await s.produce();
+    const [clip, broll] = [job.clips['1'], job.clips['2']];
+    assert.equal(job.phase, 'done', `${how}: ${job.lastError}`);
+    assert.deepEqual([redoes(p, imageName(1)), clip.video, broll.video], [1, 'done', 'done'], how);
+    const looks = s.asked.filter((x) => /Revisa la imagen adjunta/.test(x)).length;
+    if (ending.makes) {
+      assert.deepEqual([clip.imageCheck.verdict, clip.note, broll.note, looks], ['ok', '', '', 4], how);
+      continue;
+    }
+    // the one that was turned down is not looked at again, stays marked for the user, and the note outlives the clip
+    assert.deepEqual([clip.imageCheck.verdict, clip.imageCheck.gaveUp, broll.imageCheck.gaveUp, looks, job.imageCheckStats.gaveUp], ['bad', true, true, 2, 2], how);
+    for (const st of [clip, broll]) {
+      assert.match(st.note, ending.deletes ? /^Flow no hizo otra imagen inicial\. / : /^Flow no hizo otra imagen inicial y se queda la que había\. /, how);
+      assert.match(st.note, FILTER, how);
+    }
+  }
+});
+
+test('the picture and the clip that a stopped run left turned down are asked for again, and the old ones do not pass for new', async () => {
+  const p = project();
+  const s = studio('retomar-malo', [scene(1)], p, [OK, BAD('imagen')]);
+  p.paper.ending = ENDINGS['la vieja sigue y la nueva se bloqueó'];
+  const first = await s.produce();
+  assert.equal(first.clips['1'].video, 'error');
+  assert.deepEqual([redoes(p, imageName(1)), redoes(p, clipName(1))], [1, 1]);
+  // «Retomar»: both are still in Flow, and Flow blocks them again: asked for once, and not more
+  const again = await s.produce();
+  assert.deepEqual([redoes(p, imageName(1)), redoes(p, clipName(1))], [2, 2]);
+  assert.deepEqual([again.phase, again.clips['1'].video, s.savedTake(1)], ['done', 'error', [`${clipName(1)} toma 1`]]);
+  assert.match(again.clips['1'].note, FILTER);
+  assert.equal(p.downloads.length, 1);
+});
+
+test('the same bytes are the same take, whatever the page of Flow says', async () => {
+  // the thumbnails cannot be read, so the old one is taken for the new one: the file tells
+  const p = project({ ending: ENDINGS['la vieja sigue y la nueva se bloqueó'], refused: true });
+  const s = studio('mismos-bytes', [scene(1)], p, [OK, BAD('video')]);
+  const job = await s.produce();
+  assert.deepEqual(p.downloads, [`${clipName(1)} toma 1`, `${clipName(1)} toma 1`]);
+  assert.deepEqual([job.phase, job.clips['1'].video, job.clips['1'].videoAttempts, redoes(p, clipName(1)), s.asked.length], ['done', 'error', 1, 1, 2]);
+  assert.match(job.clips['1'].note, /^Flow no hizo otro video: se queda el que había\./);
+  assert.equal(s.saved().length, 1);
+  // «Rehacer» by hand of a good clip, when nothing is asked of Flow: it is what there is, and it is said
+  const q = project();
+  const t = studio('a-mano', [scene(1)], q);
+  await t.produce();
+  const hand = await t.produce({ onlyClips: [1], redo: true });
+  assert.equal(hand.clips['1'].video, 'done');
+  assert.match(hand.clips['1'].note, /Es el mismo video que ya había/);
+});
+
+test('a stopped run takes for good what is in Flow, and asks for nothing', async () => {
+  const p = project();
+  fill(p, 40, 8);
+  for (const n of [1, 2]) p.add(imageName(n));
+  for (const n of [1, 2]) p.add(clipName(n));
+  const s = studio('retomar', [scene(1), scene(2)], p);
+  const job = await s.produce();
+  assert.deepEqual([job.phase, p.orders, p.prints()], ['done', [], 0]);
+  assert.deepEqual([s.savedTake(1), s.savedTake(2)], [[`${clipName(1)} toma 1`], [`${clipName(2)} toma 1`]]);
+});
+
+test('the pictures of the next batch that Flow already has are not asked for twice', async () => {
+  const clips = Array.from({ length: 13 }, (_, i) => scene(i + 1));
+  const p = project();
+  // of an earlier run: two of the three pictures of the second batch
+  for (const n of [11, 12]) p.add(imageName(n));
+  const s = studio('por-delante', clips, p);
+  const job = await s.produce();
+  assert.equal(job.phase, 'done', job.lastError);
+  const pictures = p.orders.filter((o) => /ONLY generate the images/.test(o)).map((o) => Array.from(o.matchAll(/fix the name to Inicial_(\d+)_/g)).map((m) => m[1]).join(' '));
+  assert.deepEqual(pictures, ['1 2 3 4 5 6 7 8 9 10', '13']);
+  assert.equal(p.tiles.filter((t) => /^Inicial_1[123]_/.test(t.name)).length, 3);
+});
+
+test('a clip that Flow blocks the first time says why, and so does the stop', async () => {
+  const p = project({ blocks: (item) => /^Clip 2 /.test(item) });
+  const s = studio('primera', [scene(1), scene(2)], p);
+  const job = await s.produce();
+  assert.deepEqual([job.phase, job.clips['1'].video, job.clips['2'].video], ['error', 'done', 'error']);
+  assert.match(job.clips['2'].note, /^Flow no hizo el video\. Flow bloqueó el resultado con su filtro/);
+  assert.match(job.lastError, /se pausa antes de avanzar al siguiente lote\. Clip 2: Flow bloqueó el resultado con su filtro/);
+  assert.equal(p.orders.filter((o) => /^Clip 2 /m.test(o)).length, 1);
+  // … and a picture: its clip is made all the same, as before, and says it; a B-Roll is nothing but its picture
+  const q = project({ blocks: (item) => /^Image /.test(item) });
+  const t = studio('primera-imagen', [scene(1), scene(2, { isStaticBroll: true, videoPrompt: '' })], q);
+  const other = await t.produce();
+  assert.deepEqual([other.phase, other.clips['1'].video, other.clips['2'].image], ['done', 'done', 'error']);
+  for (const n of ['1', '2']) assert.match(other.clips[n].note, /^Flow no hizo su imagen\. Flow bloqueó el resultado con su filtro/);
+  assert.match(String(other.log.at(-1).text || other.log.at(-1)), /Quedan 1 clip\(s\) con ❌ o error/);
+});
+
+test('a list that is not drawn, with Flow behind another window, is not taken for a clip that Flow did not make', async () => {
+  const p = project();
+  p.add(clipName(1));
+  const d = p.open();
+  await d.sendPromptAndWait(redoOrder([clipName(1)]), { again: [clipName(1)] });
+  p.paper.behind = true;
+  const r = await d.triggerVideo1080pDownload(clipName(1), down('detras'));
+  assert.deepEqual([r.ok, Boolean(r.missing)], [false, false]);
+  assert.match(r.error, /Flow está en segundo plano/);
+  p.paper.behind = false;
+  assert.equal((await d.triggerVideo1080pDownload(clipName(1), down('detras'))).ok, true);
+  assert.deepEqual([(await d.triggerVideo1080pDownload(clipName(9), down('detras'))).missing, p.downloads], [true, [`${clipName(1)} toma 2`]]);
+});
+
+const portal = {
+  clipNumber: 7, vfxEngine: 'LAB2_BLENDER', portalType: 'GLASS_PASS',
+  imagePrompt: 'Image 7A: Create an image in 16-9 of a rain-streaked window seen from the street, centred, 1720',
+  endImagePrompt: 'Image 7B: Create an image in 16-9 of a quiet panelled room beyond the glass, 1720',
+};
+test('the plate of a portal made again: the one that was turned down stays, marked', async () => {
+  for (const [how, ending] of Object.entries(ENDINGS)) {
+    const p = project({ ending });
+    const s = studio(`portal-${Object.keys(ENDINGS).indexOf(how)}`, [portal], p, [BAD('imagen')]);
+    const job = await s.produce();
+    const plate = 'PlacaA_7_create_an_image_in_16_9';
+    assert.equal(redoes(p, plate), 1, how);
+    const kept = fs.readFileSync(path.join(base, `portal-${Object.keys(ENDINGS).indexOf(how)}-carpeta`, '05_Clips_Video', s.saved().find((f) => /PlacaA/.test(f))!)).subarray(20_004).toString();
+    assert.equal(kept, `${plate} toma ${ending.makes ? 2 : 1}`, how);
+    assert.deepEqual([s.asked.length, Boolean(job.clips['7'].imageCheck.gaveUp)], ending.makes ? [3, false] : [2, true], how);
+    if (!ending.makes) assert.match(lines(job), /La Placa A salió con un fallo y Flow no hizo otra: mírala antes de usar el clip\. Flow bloqueó el resultado con su filtro/, how);
+  }
+});
+
+test('the sheet of a character made again: the one that was turned down is not looked at twice', async () => {
+  const tag = '@Governor_1720';
+  const refs = [{ id: 'g', tag, category: 'persona', prompt: 'Create an image in 16:9 of a 6-view character reference sheet of a 55-year-old colonial governor against a neutral background.' }];
+  for (const [how, ending] of Object.entries(ENDINGS)) {
+    const p = project({ ending });
+    const s = studio(`ficha-${Object.keys(ENDINGS).indexOf(how)}`, [], p, [BAD('imagen')], refs);
+    const ref = (await s.produce({ scope: 'refs' })).refs[tag];
+    assert.deepEqual([ref.status, s.asked.length, redoes(p, tag)], [ending.makes || !ending.deletes ? 'done' : 'error', ending.makes ? 2 : 1, 1], how);
+    if (!ending.makes) assert.match(ref.note, /^⚠️ Hay un barco de otra época\. Flow no hizo otra.* Flow bloqueó el resultado con su filtro/, how);
+  }
+  const p = project({ blocks: () => true });
+  const job = await studio('ficha-bloqueada', [], p, [], refs).produce({ scope: 'refs' });
+  assert.deepEqual([job.refs[tag].status, p.orders.length], ['error', 1]);
+  assert.match(job.refs[tag].note, /^Flow no hizo esta ficha\. Flow bloqueó el resultado con su filtro/);
+});
+
+// ------------------------------------------------------------------------------------------ the scenes with two pictures
+
+const quarter = {
+  clipNumber: 1,
+  imagePrompt: 'Image 1: Create an image in 16-9 of a buccaneer at the tiller of a sloop, seen exactly from the FRONT, 1720',
+  endImagePrompt: 'Image 1_END: Create an image in 16-9 of the same man seen from his right side in clean profile, the open sea beyond him',
+  videoPrompt: 'Clip 1: showing a full shot, the camera orbits a quarter of a circle, 90 degrees, around the buccaneer to the camera\'s right while he steers the tiller',
+};
+type Measure = { widths?: number; keeps?: number; mixed?: number; lead?: number; leadAt?: number } | null;
+function turns(p: ReturnType<typeof project>, measures: Measure[], state: Partial<PairState> = {}, more: Partial<PairRun> = {}) {
+  const root = fs.mkdtempSync(path.join(base, 'giros-'));
+  const dirs = { down: path.join(root, 'down'), temp: path.join(root, 'temp'), clips: path.join(root, 'clips') };
+  for (const d of Object.values(dirs)) fs.mkdirSync(d);
+  const log: string[] = [];
+  const measured: string[] = [];
+  const st: PairState = { image: 'pending', video: 'pending', imageAttempts: 0, videoAttempts: 0, updatedAt: 0, ...state };
+  const run: PairRun = {
+    aspect: '16:9', clips: [quarter], driver: p.open(), stateOf: () => st, secondsOf: () => 8, cleanPrompt: (s) => s.trim(),
+    projectUrl: () => 'https://flow.google.com/project/papel', keepUrls: () => {}, stopNow: () => false, block: () => {}, say: (l) => void log.push(l), save: () => {}, working: () => {},
+    downloadDir: dirs.down, tempDir: dirs.temp,
+    pictureFile: async (_name, stem) => {
+      const f = path.join(dirs.temp, `${stem}.jpg`);
+      fs.writeFileSync(f, 'imagen');
+      return f;
+    },
+    reviews: true, look: async () => ({ verdict: 'ok', summary: 'bien', cause: '' }), frames: async () => [], clipOnDisk: () => '',
+    saveClip: async (_c, file) => {
+      const f = path.join(dirs.clips, '1_Clip.mp4');
+      fs.copyFileSync(file, f);
+      return f;
+    },
+    reject: () => void (st.replaceVideo = { file: '1_Clip.mp4', mtimeMs: 1 }),
+    join: async () => ({ ok: false, error: 'no hace falta' }),
+    turned: async (file) => {
+      measured.push(takeOf(file));
+      const m = measures.shift();
+      return m === undefined ? assert.fail('se mide más de lo que hay') : m && { widths: 1, keeps: 0.9, keepsAt: 4, mixed: 0.03, mixedAt: 1, ...m };
+    },
+    maxPictureLooks: 2, maxVideoTries: 3, ...more,
+  };
+  const left = () => [...fs.readdirSync(dirs.down), ...fs.readdirSync(dirs.temp)];
+  const savedClip = () => (fs.existsSync(path.join(dirs.clips, '1_Clip.mp4')) ? takeOf(path.join(dirs.clips, '1_Clip.mp4')) : '');
+  return { run, st, log, measured, dirs, left, savedClip };
+}
+
+test('a turn made again for what the Mac measured: the four ways it can end', async () => {
+  for (const [how, ending] of Object.entries(ENDINGS)) {
+    const p = project({ ending });
+    // the camera hardly moves in the first take
+    const t = turns(p, [{ widths: 0.1 }, {}]);
+    await runPairScenes(t.run);
+    assert.equal(redoes(p, clipName(1)), 1, how);
+    if (ending.makes) {
+      assert.deepEqual([t.measured, t.savedClip(), t.st.video], [[`${clipName(1)} toma 1`, `${clipName(1)} toma 2`], `${clipName(1)} toma 2`, 'done'], how);
+    } else {
+      assert.deepEqual([t.measured, t.savedClip(), t.st.video], [[`${clipName(1)} toma 1`], '', 'error'], how);
+      assert.match(t.st.note!, /^Flow no rehízo el video del giro\. Flow bloqueó el resultado con su filtro/, how);
+    }
+    assert.deepEqual(t.left(), [], how);
+    // with one that at least goes round (two pictures seen at once), that one is used, and the note says it too
+    const q = project({ ending });
+    const u = turns(q, [{ keeps: 0.5 }, {}]);
+    await runPairScenes(u.run);
+    assert.equal(u.savedClip(), `${clipName(1)} toma ${ending.makes ? 2 : 1}`, how);
+    if (!ending.makes) assert.match(u.st.note!, /un fundido[\s\S]*Flow bloqueó el resultado con su filtro: cambia alguna palabra del prompt\. Mira el clip/, how);
+  }
+});
+
+test('the night of 12/24/2026: the old Clip_1 of another trial does not come down as four new takes', async () => {
+  for (const refused of [false, true]) {
+    const p = project({ ending: ENDINGS['la vieja sigue y la nueva se bloqueó'], refused });
+    for (const n of ['Final_1_create_an_image_in_16_9', imageName(1), clipName(1)]) p.add(n);
+    fill(p, 40, 8);
+    // «Rehacer» by hand; the clip in the folder is that same take
+    const t = turns(p, [], { redoAsked: true, replaceVideo: { file: '1_Clip.mp4', mtimeMs: 1 } }, { replaced: () => path.join(t.dirs.clips, '1_Clip.mp4') });
+    const d = p.open();
+    const old = await d.downloadVideo1080p(clipName(1), t.dirs.down);
+    fs.renameSync(old.filePath, path.join(t.dirs.clips, '1_Clip.mp4'));
+    p.downloads.length = 0;
+    await runPairScenes(t.run);
+    assert.deepEqual([t.measured, p.downloads.length, redoes(p, clipName(1))], [[], refused ? 1 : 0, 1]);
+    assert.deepEqual([t.st.video, t.st.redoAsked], ['error', true]); // the next run asks for it again
+    assert.match(t.st.note!, refused ? /^Flow no hizo otro video: dio el mismo de antes\./ : /^Flow no hizo el video de la escena\. Flow bloqueó el resultado con su filtro/);
+    assert.deepEqual(t.left(), []);
+    // and that run, with a Flow that does make it
+    p.paper.ending = ENDINGS['la vieja se fue y la nueva está'];
+    p.paper.refused = false;
+    const next = turns(p, [{}], t.st);
+    await runPairScenes(next.run);
+    assert.deepEqual([next.measured, next.st.video], [[`${clipName(1)} toma 2`], 'done']);
+  }
+});
+
+test('with the thumbnails unread, the same bytes twice are not measured twice, and the best take stays', async () => {
+  const p = project({ ending: ENDINGS['la vieja sigue y la nueva se bloqueó'], refused: true });
+  const t = turns(p, [{ keeps: 0.5 }]);
+  await runPairScenes(t.run);
+  assert.deepEqual([t.measured.length, p.downloads.length, redoes(p, clipName(1)), t.st.video], [1, 2, 1, 'done']);
+  assert.match(t.log.join('\n'), /Flow dio otra vez el mismo video\. Me quedo con la mejor toma que ya había/);
+  assert.deepEqual(t.left(), []);
+});
+
+test('a scene whose first picture is blocked says it, and its video is not asked for', async () => {
+  const p = project({ blocks: (item) => /^Image 1 /.test(item) });
+  const t = turns(p, []);
+  await runPairScenes(t.run);
+  assert.deepEqual([t.st.image, p.orders.length], ['error', 1]);
+  assert.match(t.st.note!, /^Flow no hizo la imagen inicial\. Flow bloqueó el resultado con su filtro: cambia alguna palabra del prompt\.$/);
+});

@@ -684,6 +684,91 @@ export function flowClipKeyOf(name: string): string {
   return m ? `${m[1].toLowerCase()}_${m[2]}` : '';
 }
 
+/** What a clip says when Flow's filter blocked all that is missing of an order, or perhaps only another part of it. */
+export const FLOW_FILTER_NOTE = 'Flow bloqueó el resultado con su filtro: cambia alguna palabra del prompt.';
+export const FLOW_FILTER_MAYBE_NOTE = 'Flow bloqueó con su filtro algo de ese pedido, quizá esto: si vuelve a faltar, cambia alguna palabra del prompt.';
+
+/**
+ * Flow's filter takes «dyke» for an insult: the same scene was blocked 3 times out of 3 with «on a straight dyke road» and
+ * came out 2 out of 2 with «raised river road» (12/24/2026). Only what is sent to Flow changes, never the documentary's text.
+ * The @names of its pictures stay as they are, and so does a surname («Colonel Dyke»): it is not a road.
+ */
+export function flowSafeWords(text: string): string {
+  return String(text || '').replace(
+    /@[\p{L}\p{N}_-]+|\b(?:van[ -])?(d[yi]ke)(s?)\b(?:[ \u00a0-]+(roads?)\b)?/giu,
+    (m: string, word: string, many: string, road: string | undefined, at: number, all: string) => {
+      if (m[0] === '@') return m;
+      // the beard: the same word, written together
+      if (/^van/i.test(m)) return `${m[0]}andyke${m.slice(8)}`;
+      const before = all.slice(0, at);
+      const last = before.match(/([\p{L}'’]+)[ -]$/u)?.[1] || '';
+      const water = /^(?:river|sea|canal|lake|coastal|harbou?r)$/i.test(last);
+      // a capital after another one is a name; the one of a place says what it is («Offa's Dyke»)
+      if (/^D[a-z]/.test(word) && /^\p{Lu}/u.test(last) && !/^(?:the|an?)$/i.test(last) && !road && !water) return /['’]s$/.test(last) ? `Embankment${many}` : m;
+      const words = water ? `embankment${many}${road ? ` ${road}` : ''}` : road ? `raised river ${road.toLowerCase()}` : `river embankment${many}`;
+      return /^D/.test(word) && /(?:^|[.!?:\n]|[("“]) *$/.test(before) ? words[0].toUpperCase() + words.slice(1) : words;
+    }
+  );
+}
+
+/** A name of All media as the page's code compares it: «Clip_01_…» is «clip_1_…». */
+const mediaKey = (name: string) =>
+  String(name || '').trim().replace(/^(Inicial|Final|Perfil|Broll|Clip|ClipB|PlacaA|PlacaB)_0*(\d+)_/i, '$1_$2_').toLowerCase();
+
+/** The new things of a project come at the top of All media. Down to here (px) a blocked result may be one of the last order … */
+const NEWEST_PX = 22_000;
+/** … and down to here one of before can be, that moves up when what was above it is deleted. */
+const NEWEST_BEFORE_PX = 30_000;
+
+/**
+ * For the page: whether a tile is a take that was already there when its name was asked for again (FlowCdpDriver.oldTakes).
+ * Its thumbnail has another address each time it is looked at, and always the same bytes; while the pointer is on the tile
+ * there is a <video> in its place. What cannot be read is never called old.
+ */
+const takesInPage = (old: Record<string, string[]>) => `
+      const oldTakes = ${JSON.stringify(old)};
+      const tileOf = (b) => b.closest?.('flow-grid-tile-container');
+      const thumbOf = (b) => {
+        const tile = tileOf(b);
+        let node = tile || b.parentElement;
+        for (let i = 0; i < 5 && node; i++) {
+          const img = node.querySelector('img');
+          if (img) return img.src || '';
+          // (out of its own tile there are only the pictures of others)
+          if (tile || node.querySelector('video')) return '';
+          node = node.parentElement;
+        }
+        return '';
+      };
+      // a slow network must not eat up the time of the sweep that is asking
+      let readingFor = 0;
+      const read = {};
+      const printOf = async (b, tries) => {
+        for (let t = 0; t < tries && readingFor < 25000; t++) {
+          const began = Date.now();
+          const before = readingFor;
+          if (t) await new Promise(r => setTimeout(r, 600));
+          const src = thumbOf(b);
+          if (src && read[src]) return read[src];
+          try {
+            const r = src && await fetch(src, { signal: AbortSignal.timeout(8000) });
+            if (r && r.ok) {
+              const h = await crypto.subtle.digest('SHA-1', await r.arrayBuffer());
+              return read[src] = Array.from(new Uint8Array(h)).slice(0, 6).map(x => x.toString(16).padStart(2, '0')).join('');
+            }
+          } catch {} finally {
+            // (several are read at once)
+            readingFor = Math.max(readingFor, before + Date.now() - began);
+          }
+        }
+        return '';
+      };
+      const isOld = async (b, name, tries) => Boolean(oldTakes[name]) && oldTakes[name].includes(await printOf(b, tries));
+      const firstNew = async (tiles, name, tries) => {
+        for (const b of tiles) if (!(await isOld(b, name, tries))) return b;
+        return undefined;
+      };`;
+
 /** High-level Google Flow browser driver operating strictly via CDP (no extension scripts on flow.google.com). */
 export class FlowCdpDriver {
   private cdp: CdpConnection;
@@ -704,6 +789,15 @@ export class FlowCdpDriver {
   approveOnce = false;
   /** the question an earlier run may have left open has been looked for */
   private oldQuestionAnswered = false;
+  /**
+   * What there was in Flow under each name when it was asked for again: the prints of its thumbnails. From then on a tile with
+   * one of them is the take of before, and not what was asked for (12/24/2026: Flow's filter blocked a new Clip_1, and the old
+   * one of another trial came down four times as four new takes). Another run remembers nothing: what it finds is good.
+   */
+  private oldTakes?: Map<string, Set<string>>;
+  /** results blocked by Flow's filter near the top of All media: in the last look that went far enough, and at the last order */
+  private blockedSeen?: number;
+  private blockedBefore?: number;
 
   private constructor(cdp: CdpConnection, justOpened = false) {
     this.cdp = cdp;
@@ -1120,14 +1214,19 @@ export class FlowCdpDriver {
   /** Sends a prompt to the Flow Agent using ClipboardEvent('paste') + trusted CDP click on Start generation, then waits for completion. */
   async sendPromptAndWait(
     promptText: string,
-    opts: { timeoutMs?: number; shouldStop?: () => boolean } = {}
+    /** `again`: the names in this order that Flow may already have something under, which is not what is wanted any more */
+    opts: { timeoutMs?: number; shouldStop?: () => boolean; again?: string[]; projectUrl?: string } = {}
   ): Promise<FlowSendResult> {
+    promptText = flowSafeWords(promptText);
     const timeoutMs = opts.timeoutMs || 6 * 60 * 1000;
     const shouldStop = opts.shouldStop || (() => false);
 
     const gate0 = await this.checkGateOrLogin();
     if (gate0.blocked) return { ok: false, blocked: true, blockedReason: gate0.reason };
 
+    // (if it cannot be looked at, the order goes out all the same)
+    if (opts.again?.length) await this.findExistingMediaNames(opts.again, { projectUrl: opts.projectUrl, asOld: true }).catch(() => null);
+    this.blockedBefore = this.blockedSeen;
     await this.ensureChatOpen();
     // it may have waited for the box: «Parar» pressed meanwhile means nothing is sent
     if (shouldStop()) return { ok: false, error: 'Parado.' };
@@ -1314,36 +1413,78 @@ export class FlowCdpDriver {
     await this.sleep(250);
   }
 
+  /** The takes of before that are known under some names, as the page's code needs them. */
+  private oldTakesOf(names: string[]): Record<string, string[]> {
+    const known = names.map((n) => [mediaKey(n), [...(this.oldTakes?.get(mediaKey(n)) || [])]] as const);
+    return Object.fromEntries(known.filter(([, prints]) => prints.length));
+  }
+
   /**
    * Scans `All media` (including virtual scroll) and returns the subset of `expectedNames` that are already rendered
    * with a thumbnail image (`<img>`) in Flow — used to skip duplicate image/video generations and verify render completion.
+   *
+   * What is there only as the take of before (oldTakes) is not found, and comes in `old`. `asOld`: these names are about to be
+   * asked for again, and what there is under them now is remembered as that take. `filter`: what to tell the user of what is
+   * missing, when there are more results blocked by Flow's filter than at the last order. `also`: names that come in `found`
+   * if they are seen on the way, without looking any further for them.
    */
   async findExistingMediaNames(
     expectedNames: string[],
-    opts: { projectUrl?: string; maxScrollPx?: number } = {}
-  ): Promise<{ found: Set<string>; activePercentCount: number }> {
+    opts: { projectUrl?: string; maxScrollPx?: number; asOld?: boolean; also?: string[] } = {}
+  ): Promise<{ found: Set<string>; activePercentCount: number; old?: Set<string>; filter?: string }> {
     const cleanExpected = expectedNames.map((s) => String(s || '').trim()).filter(Boolean);
     if (cleanExpected.length === 0) return { found: new Set(), activePercentCount: 0 };
     await this.closeOverlays();
     await this.openAllMedia(opts.projectUrl);
     await this.collapseChatCard();
     const maxScrollPx = Number.isFinite(Number(opts.maxScrollPx)) && Number(opts.maxScrollPx) > 0 ? Math.round(Number(opts.maxScrollPx)) : 0;
+    const asOld = Boolean(opts.asOld);
+    const oldTakes = asOld ? {} : this.oldTakesOf(cleanExpected);
+    // the tile under the pointer has no thumbnail to tell it by
+    if (asOld || Object.keys(oldTakes).length) await this.nativeHoverPoint(2, 2).catch(() => {});
 
-    const res = await this.withFramePump(() => this.evalJson<{ found: string[]; activePercentCount: number }>(`(async () => {
-      const normName = (s) => String(s || '').trim().replace(/^(Inicial|Final|Perfil|Broll|Clip|ClipB|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
+    type Look = { found: string[]; activePercentCount: number; old?: string[]; prints?: Record<string, string[]>; blocked?: number[] };
+    const res = await this.withFramePump(() => this.evalJson<Look>(`(async () => {
+      const normName = (s) => String(s || '').trim().replace(/^(Inicial|Final|Perfil|Broll|Clip|ClipB|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();${takesInPage(oldTakes)}
       const targetMap = new Map();
-      for (const orig of ${JSON.stringify(cleanExpected)}) targetMap.set(normName(orig), orig);
+      for (const orig of ${JSON.stringify([...(opts.also || []), ...cleanExpected])}) targetMap.set(normName(orig), orig);
       const found = new Set();
+      const notAll = () => ${JSON.stringify(cleanExpected)}.some(n => !found.has(targetMap.get(normName(n))));
+      const old = new Set();
+      const prints = {};
+      const otherPrints = [];
+      const blocked = [];
       let maxPct = 0;
 
-      const scan = () => {
+      // It has no name, only «Failed / This result was blocked because it may include harmful content» and some buttons
+      const noteBlocked = (b) => {
+        const tile = tileOf(b);
+        for (let node = tile || b.parentElement, i = 0; i < 6 && node; i++, node = tile ? null : node.parentElement) {
+          const words = node.innerText || '';
+          if (words.length > 400) return;
+          if (!/\\bfailed\\b/i.test(words)) continue;
+          const r = node.getBoundingClientRect();
+          const y = r.top + (scroller ? scroller.scrollTop : 0);
+          // the sweep sees some tiles twice
+          const seen = blocked.some(o => Math.abs(o.x - r.left) < 100 && Math.abs(o.y - y) < 100);
+          if (!seen && /\\bblocked\\b|harmful|polic(y|ies)|violat/i.test(words)) blocked.push({ x: r.left, y });
+          return;
+        }
+      };
+
+      const scan = async () => {
         const txt = document.body?.innerText || '';
         const pcts = txt.match(/\\b\\d{1,3}%/g) || [];
         if (pcts.length > maxPct) maxPct = pcts.length;
+        const inDoubt = [];
+        const others = [];
+        for (const tile of Array.from(document.querySelectorAll('flow-grid-tile-container'))) noteBlocked(tile);
         for (const b of Array.from(document.querySelectorAll('button'))) {
           const k1 = normName(b.getAttribute('aria-label'));
           const k2 = normName(b.innerText);
+          if (k2.includes('delete_forever')) noteBlocked(b);
           const hit = targetMap.get(k1) || targetMap.get(k2);
+          if (!hit && ${asOld} && /^(@|inicial_|final_|perfil_|broll_|clipb?_|placa[ab]_)/.test(k1 || k2)) others.push(b);
           if (!hit || found.has(hit)) continue;
           let node = b.parentElement;
           let hasMediaThumb = false;
@@ -1351,8 +1492,18 @@ export class FlowCdpDriver {
             if (node.querySelector('img')) { hasMediaThumb = true; break; }
             node = node.parentElement;
           }
-          if (hasMediaThumb) found.add(hit);
+          if (!hasMediaThumb) continue;
+          if (${asOld} || oldTakes[normName(hit)]) inDoubt.push([b, hit]);
+          else found.add(hit);
         }
+        if (!inDoubt.length) return;
+        await Promise.all(inDoubt.map(async ([b, hit]) => {
+          const key = normName(hit);
+          if (${asOld}) (prints[key] = prints[key] || []).push(await printOf(b, 3));
+          else if (await isOld(b, key, 3)) old.add(hit);
+          else found.add(hit);
+        }));
+        for (const b of others.slice(0, 2)) if (otherPrints.length < 4) otherPrints.push(await printOf(b, 1));
       };
 
       const scroller = Array.from(document.querySelectorAll('div, main')).find(
@@ -1360,36 +1511,63 @@ export class FlowCdpDriver {
       );
       if (scroller) scroller.scrollTop = 0;
       await new Promise(r => setTimeout(r, 180));
-      scan();
-      if (found.size < targetMap.size && scroller) {
+      await scan();
+      if (notAll() && scroller) {
         const step = Math.max(500, scroller.clientHeight - 80);
         const cap = ${maxScrollPx} > 0 ? Math.min(scroller.scrollHeight, ${maxScrollPx}) : scroller.scrollHeight;
         for (let y = step; y <= cap + step; y += step) {
           scroller.scrollTop = y;
           await new Promise(r => setTimeout(r, 105));
-          scan();
-          if (found.size >= targetMap.size) break;
+          await scan();
+          if (!notAll()) break;
         }
         scroller.scrollTop = 0;
       }
-      return { found: Array.from(found), activePercentCount: maxPct };
+      return {
+        found: Array.from(found),
+        activePercentCount: maxPct,
+        old: Array.from(old).filter(n => !found.has(n)),
+        // a picture that other names have too (one drawn for all while they load) tells nothing apart
+        prints: Object.fromEntries(Object.entries(prints).map(([k, list]) => [
+          k,
+          list.filter(p => p && !otherPrints.includes(p) && !Object.keys(prints).some(o => o !== k && prints[o].includes(p)))
+        ])),
+        // … and a sweep that ended because everything was there did not see them all
+        blocked: !scroller || notAll() ? blocked.map(o => Math.round(o.y)) : undefined
+      };
     })()`, 120000));
 
+    if (asOld) {
+      this.oldTakes = this.oldTakes || new Map();
+      for (const [key, prints] of Object.entries(res?.prints || {})) {
+        if (prints.length) this.oldTakes.set(key, new Set([...(this.oldTakes.get(key) || []), ...prints]));
+      }
+    }
+    const found = new Set<string>(res?.found || []);
+    const missing = cleanExpected.filter((n) => !found.has(n)).length;
+    let filter = '';
+    if (res?.blocked) {
+      const newlyBlocked = this.blockedBefore === undefined ? 0 : res.blocked.filter((y) => y < NEWEST_PX).length - this.blockedBefore;
+      if (missing && newlyBlocked > 0) filter = newlyBlocked >= missing ? FLOW_FILTER_NOTE : FLOW_FILTER_MAYBE_NOTE;
+      this.blockedSeen = res.blocked.filter((y) => y < NEWEST_BEFORE_PX).length;
+    }
     return {
-      found: new Set(res?.found || []),
+      found,
       activePercentCount: Number(res?.activePercentCount || 0),
+      ...(res?.old?.length ? { old: new Set(res.old) } : {}),
+      ...(filter ? { filter } : {}),
     };
   }
 
   /**
    * Waits until Flow actually finishes rendering ALL `expectedNames` in `All media` (zero `%` spinners AND
    * all expected thumbnail cards present). Critical because Flow Agent replies "Video generation has started..."
-   * immediately while video tiles are still at 0%–99%.
+   * immediately while video tiles are still at 0%–99%. `filter`: as in findExistingMediaNames.
    */
   async waitForMediaItemsReady(
     expectedNames: string[],
     opts: { projectUrl?: string; timeoutMs?: number; shouldStop?: () => boolean } = {}
-  ): Promise<{ ok: boolean; found: Set<string>; missing: string[]; blocked?: boolean; blockedReason?: string; error?: string }> {
+  ): Promise<{ ok: boolean; found: Set<string>; missing: string[]; blocked?: boolean; blockedReason?: string; error?: string; filter?: string }> {
     try {
       return await this.waitForNamedMedia(expectedNames, opts);
     } finally {
@@ -1401,8 +1579,9 @@ export class FlowCdpDriver {
   private async waitForNamedMedia(
     expectedNames: string[],
     opts: { projectUrl?: string; timeoutMs?: number; shouldStop?: () => boolean }
-  ): Promise<{ ok: boolean; found: Set<string>; missing: string[]; blocked?: boolean; blockedReason?: string; error?: string }> {
+  ): Promise<{ ok: boolean; found: Set<string>; missing: string[]; blocked?: boolean; blockedReason?: string; error?: string; filter?: string }> {
     const cleanExpected = expectedNames.map((s) => String(s || '').trim()).filter(Boolean);
+    let filter = '';
     const timeoutMs = opts.timeoutMs || 10 * 60 * 1000;
     const shouldStop = opts.shouldStop || (() => false);
     let startMs = Date.now();
@@ -1438,7 +1617,7 @@ export class FlowCdpDriver {
 
       // Newly rendered batch items always land at the top of All media; bound polling scan to top 24,000px (~60 newest tiles, ~2.5s)
       // so huge 387-clip projects (100k–300k px) never stall or hit CDP timeouts while polling!
-      let scan: { found: Set<string>; activePercentCount: number };
+      let scan: { found: Set<string>; activePercentCount: number; filter?: string };
       try {
         scan = await this.findExistingMediaNames(cleanExpected, {
           projectUrl: opts.projectUrl,
@@ -1458,7 +1637,11 @@ export class FlowCdpDriver {
       if (busy) idleSince = 0;
       else if (!idleSince) idleSince = Date.now();
       const idle = busy ? 0 : Date.now() - idleSince;
-      const giveUp = !busy && idle > (scan.found.size > 0 ? 45_000 : 90_000);
+      filter = scan.filter || '';
+      // A video that takes the place of another is given more time: the free ones may wait in Flow's queue for longer than a
+      // minute and a half without anything seen moving, and its clip would stay with the take of before
+      const again = missing.some((n) => /^clip/i.test(n) && this.oldTakes?.has(mediaKey(n)));
+      const giveUp = !busy && idle > (filter === FLOW_FILTER_NOTE ? 20_000 : again ? 240_000 : scan.found.size > 0 ? 45_000 : 90_000);
       // always once more before giving up
       const time = missing.length ? (busy ? Date.now() - askedChatAt > 40_000 : giveUp || (idle > 15_000 && Date.now() - askedChatAt > 25_000)) : !busy;
       if (answersOneByOne && time) {
@@ -1487,11 +1670,12 @@ export class FlowCdpDriver {
           found: scan.found,
           missing,
           error: missing.length ? `No aparecieron en Flow: ${missing.join(', ')}` : undefined,
+          ...(filter ? { filter } : {}),
         };
       }
       await this.sleep(4000);
     }
-    return { ok: false, found: new Set(), missing: cleanExpected, error: 'Tiempo agotado esperando el renderizado en Google Flow.' };
+    return { ok: false, found: new Set(), missing: cleanExpected, error: 'Tiempo agotado esperando el renderizado en Google Flow.', ...(filter ? { filter } : {}) };
   }
 
   /** If Flow Agent displays a credit confirmation bar ("Generate N videos, costing X credits?"), clicks "Always approve in project". */
@@ -1610,19 +1794,26 @@ export class FlowCdpDriver {
     await this.closeOverlays();
     await this.openAllMedia(projectUrl);
     await this.collapseChatCard();
+    const oldTakes = this.oldTakesOf([exactName]);
+    if (Object.keys(oldTakes).length) await this.nativeHoverPoint(2, 2).catch(() => {});
     // Scroll All media from top to bottom looking for button[aria-label="<exactName>"] (normalizing zero-padding 01 vs 1)
     const imgSrc = await this.withFramePump(() => this.evalJson<string>(`(async () => {
-      const normName = (s) => String(s || '').trim().replace(/^(Inicial|Final|Perfil|Broll|Clip|ClipB|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
+      const normName = (s) => String(s || '').trim().replace(/^(Inicial|Final|Perfil|Broll|Clip|ClipB|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();${takesInPage(oldTakes)}
       const target = normName(${JSON.stringify(exactName)});
-      const findImgForName = () => {
-        const labelBtn = Array.from(document.querySelectorAll('button')).find(
+      // the picture of before, only when there is no other
+      let oldSrc = '';
+      const findImgForName = async () => {
+        const tiles = Array.from(document.querySelectorAll('button')).filter(
           b => normName(b.getAttribute('aria-label')) === target || normName(b.innerText) === target
         );
+        const isNew = await firstNew(tiles, target, 3);
+        const labelBtn = isNew || tiles[0];
         if (!labelBtn) return '';
         let node = labelBtn.parentElement;
         for (let i = 0; i < 5 && node; i++) {
           const img = node.querySelector('img[src*="flow.google.com/asb/"], img[src^="https://"], img[src^="blob:"]');
-          if (img && img.src) return img.src;
+          if (img && img.src && isNew) return img.src;
+          if (img && img.src) { oldSrc = oldSrc || img.src; return ''; }
           node = node.parentElement;
         }
         return '';
@@ -1632,18 +1823,18 @@ export class FlowCdpDriver {
       );
       if (scroller) scroller.scrollTop = 0;
       await new Promise(r => setTimeout(r, 180));
-      let src = findImgForName();
+      let src = await findImgForName();
       if (src) return src;
       if (scroller) {
         const step = Math.max(500, scroller.clientHeight - 80);
         for (let y = step; y <= scroller.scrollHeight + step; y += step) {
           scroller.scrollTop = y;
           await new Promise(r => setTimeout(r, 105));
-          src = findImgForName();
+          src = await findImgForName();
           if (src) return src;
         }
       }
-      return '';
+      return oldSrc;
     })()`, 120000));
 
     if (!imgSrc) return '';
@@ -1667,9 +1858,11 @@ export class FlowCdpDriver {
    * or video generations while a single `1080p Upscaled` job is running on Flow's backend.
    */
   async sendPromptNonBlocking(promptText: string): Promise<{ ok: boolean; blocked?: boolean; blockedReason?: string; error?: string }> {
+    promptText = flowSafeWords(promptText);
     const gate0 = await this.checkGateOrLogin();
     if (gate0.blocked) return { ok: false, blocked: true, blockedReason: gate0.reason };
 
+    this.blockedBefore = this.blockedSeen;
     await this.ensureMuted();
     await this.ensureChatOpen();
 
@@ -1766,7 +1959,7 @@ export class FlowCdpDriver {
     exactClipName: string,
     downloadDir: string,
     opts: { projectUrl?: string } = {}
-  ): Promise<{ ok: boolean; beforeFiles?: Map<string, number>; error?: string }> {
+  ): Promise<{ ok: boolean; beforeFiles?: Map<string, number>; error?: string; missing?: boolean }> {
     fs.mkdirSync(downloadDir, { recursive: true });
     await this.ensureMuted();
 
@@ -1804,16 +1997,23 @@ export class FlowCdpDriver {
     await this.openAllMedia(opts.projectUrl);
     await this.collapseChatCard();
 
+    // The take of before may still be there, next to the new one: it is never the one that is brought
+    const oldTakes = this.oldTakesOf([exactClipName]);
+    if (Object.keys(oldTakes).length) await this.nativeHoverPoint(2, 2).catch(() => {});
+
     // Find the video tile by button[aria-label="<exactClipName>"] and scroll it into the TOP unobstructed zone
     // (safely below Flow's ~80px sticky top toolbar and well above the bottom chat card).
     const locateAndScrollTile = async () =>
-      this.withFramePump(() => this.evalJson<{ ok: boolean; tilePoint?: { x: number; y: number }; error?: string }>(`(async () => {
-        const normName = (s) => String(s || '').trim().replace(/^(Inicial|Final|Perfil|Broll|Clip|ClipB|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
+      this.withFramePump(() => this.evalJson<{ ok: boolean; tilePoint?: { x: number; y: number }; error?: string; missing?: boolean }>(`(async () => {
+        const normName = (s) => String(s || '').trim().replace(/^(Inicial|Final|Perfil|Broll|Clip|ClipB|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();${takesInPage(oldTakes)}
         const target = normName(${JSON.stringify(exactClipName)});
-        const findTile = () => {
-          const labelBtn = Array.from(document.querySelectorAll('button')).find(
+        let onlyOld = false;
+        const findTile = async () => {
+          const tiles = Array.from(document.querySelectorAll('button')).filter(
             b => normName(b.getAttribute('aria-label')) === target || normName(b.innerText) === target
           );
+          const labelBtn = await firstNew(tiles, target, 3);
+          onlyOld = onlyOld || (tiles.length > 0 && !labelBtn);
           if (!labelBtn) return null;
           labelBtn.scrollIntoView({ block: 'start', inline: 'center' });
           let node = labelBtn.parentElement;
@@ -1829,13 +2029,13 @@ export class FlowCdpDriver {
         );
         if (scroller) scroller.scrollTop = 0;
         await new Promise(r => setTimeout(r, 180));
-        let el = findTile();
+        let el = await findTile();
         if (!el && scroller) {
           const step = Math.max(500, scroller.clientHeight - 80);
           for (let y = step; y <= scroller.scrollHeight + step; y += step) {
             scroller.scrollTop = y;
             await new Promise(r => setTimeout(r, 105));
-            el = findTile();
+            el = await findTile();
             if (el) break;
           }
         }
@@ -1851,20 +2051,22 @@ export class FlowCdpDriver {
           if (alt && alt !== scroller) {
             alt.scrollTop = 0;
             await new Promise(r => setTimeout(r, 180));
-            el = findTile();
+            el = await findTile();
             const step = Math.max(500, alt.clientHeight - 80);
             for (let y = step; !el && y <= alt.scrollHeight + step; y += step) {
               alt.scrollTop = y;
               await new Promise(r => setTimeout(r, 105));
-              el = findTile();
+              el = await findTile();
             }
             if (el) scroller = alt;
           }
         }
+        if (!el && onlyOld) return { ok: false, missing: true, error: 'Flow no hizo otro: en All media solo está el de antes (' + target + ').' };
         if (!el) {
           const hiddenTab = document.visibilityState !== 'visible';
           return {
             ok: false,
+            missing: !hiddenTab,
             error: 'No se encontró el clip en All media: ' + target +
               (hiddenTab ? ' (causa probable: Flow está en segundo plano, con otra pestaña de esa ventana delante, y su lista no se redibuja)' : ''),
           };
@@ -1878,16 +2080,17 @@ export class FlowCdpDriver {
 
     const located0 = await locateAndScrollTile();
     if (!located0?.ok || !located0.tilePoint) {
-      return { ok: false, error: located0?.error || `No se encontró ${exactClipName} en Flow.` };
+      return { ok: false, missing: located0?.missing, error: located0?.error || `No se encontró ${exactClipName} en Flow.` };
     }
 
     const queryMoreButton = () =>
-      this.evalJson<{ x: number; y: number; hitOk: boolean } | null>(`(() => {
-        const normName = (s) => String(s || '').trim().replace(/^(Inicial|Final|Perfil|Broll|Clip|ClipB|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
+      this.evalJson<{ x: number; y: number; hitOk: boolean } | null>(`(async () => {
+        const normName = (s) => String(s || '').trim().replace(/^(Inicial|Final|Perfil|Broll|Clip|ClipB|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();${takesInPage(oldTakes)}
         const target = normName(${JSON.stringify(exactClipName)});
-        const labelBtn = Array.from(document.querySelectorAll('button')).find(
+        // (the one wanted has the pointer on it, and no thumbnail: that is not to be an old take)
+        const labelBtn = await firstNew(Array.from(document.querySelectorAll('button')).filter(
           b => normName(b.getAttribute('aria-label')) === target || normName(b.innerText) === target
-        );
+        ), target, 1);
         let node = labelBtn?.parentElement;
         let moreBtn = null;
         for (let i = 0; i < 6 && node; i++) {
@@ -2004,12 +2207,12 @@ export class FlowCdpDriver {
       if (morePt.hitOk) {
         await this.nativeClickPoint(morePt.x, morePt.y);
       } else {
-        await this.evalJson(`(() => {
-          const normName = (s) => String(s || '').trim().replace(/^(Inicial|Final|Perfil|Broll|Clip|ClipB|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();
+        await this.evalJson(`(async () => {
+          const normName = (s) => String(s || '').trim().replace(/^(Inicial|Final|Perfil|Broll|Clip|ClipB|PlacaA|PlacaB)_0*(\\d+)_/i, '$1_$2_').toLowerCase();${takesInPage(oldTakes)}
           const target = normName(${JSON.stringify(exactClipName)});
-          const labelBtn = Array.from(document.querySelectorAll('button')).find(
+          const labelBtn = await firstNew(Array.from(document.querySelectorAll('button')).filter(
             b => normName(b.getAttribute('aria-label')) === target || normName(b.innerText) === target
-          );
+          ), target, 1);
           let node = labelBtn?.parentElement;
           for (let i = 0; i < 6 && node; i++) {
             const btn = node.querySelector('button[aria-label="More options"], button[aria-label="More"]');

@@ -327,6 +327,8 @@ function paper(clips: any[], o: { looks?: Array<PairLook | null | 'stop'>; never
   const dirs = { down: path.join(root, 'down'), temp: path.join(root, 'temp'), clips: path.join(root, 'clips') };
   for (const d of Object.values(dirs)) fs.mkdirSync(d);
   const flow = new Set(o.inFlow || []);
+  /** how many times each thing was made: another take of a video is another file */
+  const takes = new Map<string, number>();
   const orders: string[] = [];
   const log: string[] = [];
   const looks = [...(o.looks || [])];
@@ -355,7 +357,7 @@ function paper(clips: any[], o: { looks?: Array<PairLook | null | 'stop'>; never
         return { ok: true, projectUrl: 'https://flow/p' };
       }
       const wanted = Array.from(prompt.matchAll(/fix the name to (\S+)/g)).map((m) => m[1]);
-      for (const w of wanted) if (!o.never || !o.never.test(w)) flow.add(w);
+      for (const w of wanted) if (!o.never || !o.never.test(w)) flow.add(w), takes.set(w, (takes.get(w) || 0) + 1);
       if (o.asksCredits && wanted.some((w) => o.never?.test(w))) driver.creditsRefused = true;
       waits = 0;
       return { ok: true, projectUrl: 'https://flow/p' };
@@ -367,7 +369,7 @@ function paper(clips: any[], o: { looks?: Array<PairLook | null | 'stop'>; never
     async downloadVideo1080p(name: string, dir: string) {
       if (o.badDownload?.test(name)) return { ok: false, error: 'La descarga no terminó.' };
       const f = path.join(dir, `${name}.mp4`);
-      fs.writeFileSync(f, name);
+      fs.writeFileSync(f, (takes.get(name) || 0) > 1 ? `${name} toma ${takes.get(name)}` : name);
       return { ok: true, filePath: f };
     },
   };
@@ -425,7 +427,7 @@ function paper(clips: any[], o: { looks?: Array<PairLook | null | 'stop'>; never
     async join(j) {
       joins.push(j);
       if (o.joinError) return { ok: false, error: o.joinError };
-      assert.equal(fs.readFileSync(j.first, 'utf8'), path.basename(j.first, '.mp4'));
+      assert.equal(fs.readFileSync(j.first, 'utf8').replace(/ toma \d+$/, ''), path.basename(j.first, '.mp4'));
       fs.writeFileSync(j.out, 'unido');
       return { ok: true };
     },
