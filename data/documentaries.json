@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:33:02.051Z",
+    "updatedAt": "2026-12-25T23:34:11.120Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -17628,9 +17628,65 @@
           ]
         ],
         "at": 1798241581970
+      },
+      "204_Clip_Flow_1080p_6_anonymous_crew_members_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241593291
+      },
+      "205_Clip_Flow_1080p_32_year_old_Black_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            46.1,
+            17.5,
+            55.9,
+            38.2
+          ]
+        ],
+        "at": 1798241603772
+      },
+      "206_Clip_Flow_1080p_44_year_old_merchant_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241612229
+      },
+      "207_Clip_Flow_1080p_open_cobalt_Atlantic_trade_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241619816
+      },
+      "208_Clip_Flow_1080p_3_early_18th_century_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241631860
+      },
+      "209_Clip_Flow_1080p_42_year_old_bearded_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            28.5,
+            6.9,
+            47.6,
+            44.5
+          ]
+        ],
+        "at": 1798241642524
+      },
+      "210_Clip_Flow_1080p_overhead_atop_sunlit_dark_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241651033
       }
     },
-    "rev": 1798239417205
+    "rev": 1798239417207
   },
   {
     "id": "doc-1795222673241-r5vg",
