@@ -76,7 +76,7 @@ interface TrailerRecipe {
 }
 interface TrailerInfo {
   trailer: any | null;
-  job: { status: string; step: string; pct: number; error?: string } | null;
+  job: { status: string; step: string; pct: number; error?: string; exported?: boolean } | null;
   draft: { recipe?: TrailerRecipe; at?: number; source?: string; error?: string; errorAt?: number } | null;
   song: string;
   /** This documentary's template ('' with no script), the one its next script is asked in, and the last trailer made */
@@ -550,7 +550,11 @@ export function ViralTrailerPanel(props: {
       );
     } else if (phase === 'render' && st === 'error') {
       setPhase('');
-      notify(`⚠️ El tráiler no se pudo montar: ${String(info?.job?.error || '').slice(0, 220)}`);
+      notify(
+        info?.job?.error === 'Parado.'
+          ? `⏹️ Tráiler ${slot} parado.`
+          : `⚠️ El tráiler no se pudo montar: ${String(info?.job?.error || '').slice(0, 220)}`
+      );
     }
     lastJobStatusRef.current = st;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1787,7 +1791,7 @@ export function ViralTrailerPanel(props: {
                 ))}
               </div>
               {stepLabel && <p className="text-[11px] text-amber-200">{stepLabel}</p>}
-              {jobRunning && !coverJob && (
+              {jobRunning && !coverJob && !job?.exported && (
                 <button
                   type="button"
                   onClick={async () => {
@@ -1799,6 +1803,7 @@ export function ViralTrailerPanel(props: {
                       });
                       const data = r.ok ? await r.json() : null;
                       if (!data?.ok) throw new Error(data?.error || `HTTP ${r.status}`);
+                      if (data.tooLate) return notify(`ℹ️ El Tráiler ${slot} ya estaba montado: solo falta guardarlo.`);
                       notify(
                         slot === 3
                           ? '⏹️ Parando el Tráiler 3: las escenas ya hechas se guardan y se usan la próxima vez.'

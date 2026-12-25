@@ -7456,7 +7456,10 @@ function refuseFolderWrite(
   asked: { folderPath?: unknown; subFolder?: unknown; fileName?: unknown }
 ): void {
   console.warn(describeFolderWriteRefusal(route, why, asked));
-  res.status(403).json({ ok: false, error: 'Esa carpeta no es la de un documental: no se guardó nada.', reason: why });
+  const error = why.startsWith('nombre de archivo')
+    ? 'Uno de los archivos tiene un nombre que no es válido: no se guardó nada.'
+    : 'Esa carpeta no es la de un documental: no se guardó nada.';
+  res.status(403).json({ ok: false, error, reason: why });
 }
 
 function ensureDocumentarySubfolders(rootFolderPath: string) {
@@ -10366,6 +10369,7 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
           if (
             vidFile &&
             fs.existsSync(vidFile) &&
+            !docFolderWrites.why(path.dirname(path.resolve(vidFile))) &&
             !vidFile.includes('huellas-preview-cache') &&
             !vidFile.includes('.preview_cache') &&
             !vidFile.includes('.foley_only_cache') &&
@@ -10392,6 +10396,7 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
           if (
             optFile &&
             fs.existsSync(optFile) &&
+            !docFolderWrites.why(path.dirname(path.resolve(optFile))) &&
             !optFile.includes('.foley_only_cache') &&
             !optFile.includes('_foley_') &&
             (!optFile.includes('.optical_flow_cache') || /_of[34]/.test(optFile))
@@ -35602,6 +35607,8 @@ interface ViralTrailerJob {
   cancelRequested?: boolean;
   /** Ends the ffmpeg of the final export, only while it runs */
   stopExport?: () => void;
+  /** Its video is made (or it is only a change of cover): there is nothing left that «Parar» could leave as it was */
+  exported?: boolean;
   status: 'running' | 'done' | 'error';
   step: string;
   pct: number;
@@ -36765,8 +36772,12 @@ function localizeViralTrailerRecipe(recipe: TrailerRecipe, lang: ViralLang): Tra
  */
 async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailerJob, opts: { save?: boolean } = {}) {
   const setStep = (step: string, pct: number) => {
-    job.step = step;
+    // («Parando…» stays on the page until it has stopped)
+    if (!job.cancelRequested) job.step = step;
     job.pct = pct;
+  };
+  const stopIfAsked = () => {
+    if (job.cancelRequested) throw new Error('Parado.');
   };
   // `tid` names the trailer (trailer 2: "<id>~2"); `docId` is its documentary's
   const docId = viralTrailerDocIdOf(tid);
@@ -36787,6 +36798,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   for (const until = Date.now() + 15 * 60 * 1000; awayUsed() > 0 && Date.now() < until; ) {
     setStep(`Bajando de iCloud ${awayUsed()} escenas del guion…`, 1);
     await new Promise((r) => setTimeout(r, 5000));
+    stopIfAsked();
     scenes = viralTrailerSceneFiles(doc);
   }
   let fileOf = scenes.here;
@@ -36815,9 +36827,6 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     const povRoot = viralTrailerDocRoot(doc);
     if (!povRoot || !fs.existsSync(povRoot)) throw new Error('No se encontró la carpeta del documental en esta Mac.');
   }
-  const stopIfAsked = () => {
-    if (job.cancelRequested) throw new Error('Parado.');
-  };
   const dir = viralTrailerDirFor(tid);
   const workDir = path.join(dir, 'trabajo');
   fs.mkdirSync(workDir, { recursive: true });
@@ -37068,6 +37077,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   let shotIdx = 0;
   for (const seg of timeline.segments) {
     if (seg.type !== 'shot') continue;
+    stopIfAsked();
     shotIdx++;
     setStep(`Encuadre de las escenas: ${shotIdx} de ${shotTotal}`, 32 + Math.floor((shotIdx / Math.max(1, shotTotal)) * 6));
     const file = fileOf.get(seg.clip)!;
@@ -37564,6 +37574,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
       else reject(new Error(`ffmpeg no pudo exportar el tráiler (salida ${code ?? signal}): ${stderrTail.slice(-600)}`));
     });
   });
+  job.exported = true;
   // Older exports of this trailer are removed; the new one is served under a name of its own
   const fileName = `trailer_${stamp}.mp4`;
   for (const f of fs.readdirSync(dir)) {
@@ -38470,7 +38481,7 @@ app.post('/api/viral-clips/trailer/cover', (req, res) => {
   // «Vista previa» (save false) only changes the trailer seen here; «Guardar» (save true) then puts it in
   // 07_Viral_Clips; an older page sends nothing (as before)
   const save: boolean | undefined = typeof req.body?.save === 'boolean' ? req.body.save : undefined;
-  const job: ViralTrailerJob = { docId, status: 'running', step: 'Cambiando la portada', pct: 5, startedAt: Date.now() };
+  const job: ViralTrailerJob = { docId, status: 'running', step: 'Cambiando la portada', pct: 5, startedAt: Date.now(), exported: true };
   viralTrailerJobs.set(tid, job);
   applyViralTrailerCover(tid, choice, job, { save })
     .then(async () => {
@@ -38520,6 +38531,12 @@ app.post('/api/viral-clips/trailer/render', (req, res) => {
     const stateFile = path.join(viralTrailerDirFor(tid), 'trailer.json');
     const saved = readJsonSafe(stateFile);
     if (saved) {
+      const coverBefore = saved.cover ?? null;
+      const videoBefore = saved.fileName;
+      viralTrailerCoverUndo.set(tid, () => {
+        const now = readJsonSafe(stateFile);
+        if (now && now.fileName === videoBefore) writeFileAtomicUtf8(stateFile, JSON.stringify({ ...now, cover: coverBefore }));
+      });
       saved.cover = {
         clip: Number(pickedCover.clip),
         sec: Number(pickedCover.sec),
@@ -38569,13 +38586,31 @@ app.post('/api/viral-clips/trailer/stop', (req, res) => {
   const tid = viralTrailerId(docId, viralTrailerSlotParam(req.body?.slot));
   const job = viralTrailerJobs.get(tid);
   if (job && job.status === 'running') {
+    if (job.exported) return res.json({ ok: true, tooLate: true, job });
     job.cancelRequested = true;
     job.step = 'Parando…';
+    // (still waiting for a song asked from another device: that order goes too, and the job ends here)
+    if (viralTrailerSongOrders.has(tid)) failViralTrailerSongOrder(tid, 'Parado.');
     job.stopExport?.();
     geminiProdHandlers.stopPovShots(tid);
   }
   res.json({ ok: true, job: job || null });
 });
+
+/**
+ * The cover picked with a montage is written before it starts (the montage keeps the saved one). If that montage is
+ * stopped or fails, the video there still has its old cover: this puts the old one back in its record too.
+ */
+const viralTrailerCoverUndo = new Map<string, () => void>();
+function undoViralTrailerCover(tid: string) {
+  const undo = viralTrailerCoverUndo.get(tid);
+  viralTrailerCoverUndo.delete(tid);
+  try {
+    undo?.();
+  } catch (e) {
+    console.warn('[Tráiler] No se pudo devolver la portada anterior:', e);
+  }
+}
 
 /** Starts a trailer's montage in the background («Vista previa»: save false; «Guardar»: true). */
 function startViralTrailerRender(tid: string, recipe: any, job: ViralTrailerJob, save: boolean) {
@@ -38583,6 +38618,7 @@ function startViralTrailerRender(tid: string, recipe: any, job: ViralTrailerJob,
   const slot = viralTrailerSlotOf(tid);
   renderViralTrailer(tid, recipe, job, { save })
     .then(() => {
+      viralTrailerCoverUndo.delete(tid);
       job.status = 'done';
       job.step = 'Listo';
       job.pct = 100;
@@ -38592,6 +38628,7 @@ function startViralTrailerRender(tid: string, recipe: any, job: ViralTrailerJob,
       fetch(`http://127.0.0.1:${PORT}/api/viral-clips/trailer/cover-candidates?docId=${encodeURIComponent(docId)}&slot=${slot}`).catch(() => {});
     })
     .catch((err: any) => {
+      undoViralTrailerCover(tid);
       job.status = 'error';
       job.error = String(err?.message || err).slice(0, 900);
       job.finishedAt = Date.now();
@@ -38624,6 +38661,7 @@ const VIRAL_TRAILER_SONG_CLAIM_MS = 2 * 60 * 1000;
 const VIRAL_TRAILER_SONG_DELIVER_MS = 15 * 60 * 1000;
 function failViralTrailerSongOrder(tid: string, why: string) {
   viralTrailerSongOrders.delete(tid);
+  undoViralTrailerCover(tid);
   const job = viralTrailerJobs.get(tid);
   if (job && job.status === 'running') {
     job.status = 'error';
