@@ -194,7 +194,8 @@ test('from Gemini’s answer to what Flow gets: the scene’s own words, a turn�
   for (const v of parts) {
     // (half a turn is made in two parts, a quarter of a circle each)
     assert.match(v.prompt, /across 4 seconds showing[\s\S]*orbits a quarter of a circle, 90 degrees, around the lighthouse keeper/);
-    assert.match(v.prompt, /the background slides steadily from left to right behind the subject/);
+    // (and to the camera's left, whatever the words say, when the person stays in the spot)
+    assert.match(v.prompt, /to the camera's left, while he stays in place[\s\S]*the background slides steadily from right to left behind the subject/);
     assert.doesNotMatch(v.prompt, /stays solid and still|gravity-locked/);
     assert.equal((v.prompt.match(/no spoken voice/g) || []).length, 1);
   }
