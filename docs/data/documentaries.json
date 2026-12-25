@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:06:53.735Z",
+    "updatedAt": "2026-12-25T23:08:08.601Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -16031,9 +16031,51 @@
           ]
         ],
         "at": 1798240013451
+      },
+      "31_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240028445
+      },
+      "32_Clip_Flow_1080p_empty_colonial_Jamaican_town_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240040231
+      },
+      "33_Clip_Flow_1080p_one_anonymous_woman_32_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240049166
+      },
+      "34_Clip_Flow_1080p_weathered_18th_century_Port_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240059899
+      },
+      "35_Clip_Flow_1080p_viewed_over_shoulder_adult_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240069406
+      },
+      "36_Clip_Flow_1080p_quiet_cobblestone_lane_inside_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240079322
+      },
+      "37_Clip_Flow_1080p_looking_straight_down_onto_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240088526
       }
     },
-    "rev": 1798239417161
+    "rev": 1798239417163
   },
   {
     "id": "doc-1795222673241-r5vg",
