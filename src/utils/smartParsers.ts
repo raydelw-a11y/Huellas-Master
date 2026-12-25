@@ -7398,7 +7398,10 @@ function stripFlowPromptBoilerplateForSubjectCheck(rawPrompt: string): string {
     .replace(/objects and hands maintain solid physical persistence[^.]*\.?/gi, ' ')
     .replace(/natural human anatomy[^.]*\.?/gi, ' ')
     .replace(/\bhistorian's\s+(?:[a-z]+\s+){0,2}(?:desk|table|study)\b/gi, 'wooden desk')
-    .replace(/\bmerchant\s+(?:sloops?|ships?|vessels?|desks?|tables?|ledgers?|warehouses?|harbors?|harbours?|ports?|docks?|wharfs?|wharves|fleets?|barks?|schooners?|brigs?|brigantines?|craft|cargo)\b/gi, 'wooden vessel')
+    // «merchant square-riggers» and a «passenger hold» are ships (Video 36, clip 207), and the buildings and goods of the
+    // trade are not merchants either. Nouns only: «the merchant sails…» and «a merchant counting coins» are people
+    .replace(/\b(?:merchant|passenger)[-\s]+(?:(?:privateer|sailing|tall|[a-z]+-masted)\s+)?(?:sloops?|ships?|vessels?|fleets?|barks?|schooners?|brigs?|brigantines?|craft|square[-\s]riggers?|galleons?|carracks?|caravels?|galleys?|frigates?|clippers?|barques?|steamers?|steamships?|liners?|ferry|boats?|convoys?|flotillas?|hulls?|masts?|hold)\b|\bsquare[-\s]riggers?\b|\bm[ae]n-of-war\b/gi, 'wooden vessel')
+    .replace(/\bmerchant[-\s]+(?:desks?|tables?|ledgers?|warehouses?|harbors?|harbours?|ports?|docks?|wharfs?|wharves|cargo|houses?|buildings|storehouses?|counting[-\s]?(?:houses?|rooms?|desks?|tables?)|exchange\s+(?:buildings?|halls?|courtyards?)|counter|weights?|coffers?)\b/gi, 'wooden vessel')
     .replace(/\b(?:clerk|magistrate|governor|captain|scholar|printer|notary|judge|admiral)(?:'s|’s)\s+(?:[a-z-]+\s+){0,2}(?:desk|table|surface|ledger|bench|quill|inkwell|room|office|mansion|house|palace|seal|proclamation|hall|study|cabin|log|journal|quarters|chair|press|workshop|court)\b/gi, 'wooden surface')
     .replace(/\b(?:king|queen)(?:'s|’s)\s+(?:house|wharf|road|bench|seal|court|pardon|proclamation)\b/gi, 'colonial building')
     .replace(/,\s*with\s+subtle\s+ambient\s+foley\s+of\s+[\s\S]*$/i, ' ')
