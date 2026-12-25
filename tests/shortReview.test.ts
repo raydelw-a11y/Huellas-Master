@@ -22,6 +22,7 @@ import {
   VIRAL_PROMPT,
   EPIC_TRAILER_PROMPT,
   POV_TRAILER_PROMPT,
+  TIMELINE_TRAILER_PROMPT,
   OTHER_TRAILER_PROMPT,
   OTHER_TRAILER_CHANGES,
   FIELD_WORDS,
@@ -115,7 +116,9 @@ test('revisión corta: un campo que falta se lleva su línea, y nunca se inventa
     for (const capa of ['Capa 1', 'Capa 2', 'Capa 3']) assert.match(bare, new RegExp(`\\*\\*${capa} — `));
   }
   // cada trozo que se puede quitar existe tal cual en alguna de las tres preguntas
-  for (const [f, words] of FIELD_WORDS) assert.ok([VIRAL_PROMPT, EPIC_TRAILER_PROMPT, POV_TRAILER_PROMPT].some((q) => q.includes(words)), `${f}: «${words}»`);
+  for (const [f, words] of FIELD_WORDS) {
+    assert.ok([VIRAL_PROMPT, EPIC_TRAILER_PROMPT, POV_TRAILER_PROMPT, TIMELINE_TRAILER_PROMPT].some((q) => q.includes(words)), `${f}: «${words}»`);
+  }
   assert.deepEqual(missingFields(VIRAL_PROMPT, rest), ['CLIP_NUMBER', 'EXPECTED_GRAPHICS_LIST', 'MUSIC_TRACK_INFO']);
 });
 
@@ -830,4 +833,175 @@ test('revisión corta: la etiqueta de idioma del sonido corrige el idioma, salvo
   assert.match(orders[1].prompt, /Viral Clip in Spanish/);
   review.handleRemoteResult({ remoteCommandId: orders[1].commandId, text: GOOD });
   await waitFor(() => fs.existsSync(b.resultFile));
+});
+
+// ---- el tráiler «línea del tiempo»: el texto de Antigravity (escrito para el Video 33) con sus datos como campos
+
+function timelineFixture(lang: 'en' | 'es' = 'en') {
+  const dir = tmp();
+  const t = path.join(dir, 'trailers', 'doc-33');
+  fs.mkdirSync(t, { recursive: true });
+  const line = (year: string | undefined, es: string, en: string) => ({ text: es, ...(year ? { year } : {}), en: { text: en } });
+  fs.writeFileSync(
+    path.join(t, 'trailer.json'),
+    JSON.stringify({
+      fileName: 't.mp4',
+      slot: 1,
+      ...(lang === 'en' ? { lang: 'en' } : {}),
+      template: 'timeline',
+      mountedTitle: lang === 'en' ? 'INDIES FLEET: THE ARMORED TREASURE' : 'FLOTA DE INDIAS: EL TESORO BLINDADO',
+      music: 'Canción_Tráiler_Video_33.mp3',
+      recipe: {
+        template: 'timeline',
+        title: 'FLOTA DE INDIAS: EL TESORO BLINDADO',
+        titleEn: 'INDIES FLEET: THE ARMORED TREASURE',
+        lines: [
+          line('1545', 'En los Andes, un pastor arranca un arbusto y descubre una montaña de plata.', 'In the Andes, a shepherd pulls up a shrub and uncovers a mountain of silver.'),
+          line('1561', 'España prohíbe navegar en solitario.', 'Spain bans sailing alone and locks down the Atlantic with massive armed convoys.'),
+          line('1708', 'Una explosión parte al galeón San José y lo hunde a seiscientos metros.', 'An explosion splits the galleon San José and sends it six hundred meters down.'),
+          line('HOY', 'Su tesoro reaparece bajo el Caribe, pero ¿quién tiene derecho a reclamarlo?', 'Its treasure resurfaces beneath the Caribbean, but who has the right to claim it?'),
+          line(undefined, 'El documental completo ya está disponible.', 'The full documentary is out now.'),
+        ],
+      },
+      timeline: {
+        segments: [{ type: 'black', startSec: 0, durSec: 1.8 }, { type: 'shot', clip: 15, startSec: 1.8, durSec: 3 }],
+        years: [
+          { text: '1545', startSec: 0.25, endSec: 10.8, cornerAtSec: 1.9, kind: 'mark' },
+          { text: '1561', startSec: 10.8, endSec: 20.4, cornerAtSec: 12.1, kind: 'mark' },
+          { text: '1659', startSec: 46.8, endSec: 47.4, kind: 'step' },
+          { text: '1706', startSec: 58.35, endSec: 58.8, kind: 'step' },
+          { text: '1708', startSec: 58.8, endSec: 71.4, cornerAtSec: 60, kind: 'freeze' },
+          { text: 'HOY', startSec: 71.4, endSec: 78.6, cornerAtSec: 72.7, kind: 'mark' },
+        ],
+        climaxSec: 60,
+        voice: [
+          { line: 0, startSec: 2.05, durSec: 7.07 },
+          { line: 1, startSec: 11.7, durSec: 7.28 },
+          { line: 2, startSec: 60, durSec: 7.66 },
+          { line: 3, startSec: 71.4, durSec: 5.91 },
+          { line: 4, startSec: 80.2, durSec: 2.6 },
+        ],
+      },
+    })
+  );
+  return dir;
+}
+
+test('revisión corta: el tráiler «línea del tiempo» lleva el texto de Antigravity con los años y las líneas de la pieza', () => {
+  const dir = timelineFixture('en');
+  const q = trailerQuestionFields({ viralDir: dir, docTitleOf: () => 'Video 33: La Flota de Indias' }, { id: 'doc-33', docId: 'doc-33', lang: 'en', file: '/x/t.mp4' });
+  assert.equal(q.question, 'timeline');
+  const f = q.fields;
+  // los años como se dibujan: las fechas, la carrera hasta el año del clímax y «HOY», que en inglés se dibuja «TODAY»
+  assert.equal(f.EXPECTED_YEARS_INLINE, '`1545`, `1561`, contador rápido hasta `1708`, y `TODAY`');
+  assert.equal(f.CLIMAX_YEAR, '1708');
+  assert.equal(f.TODAY_WORD, 'TODAY');
+  assert.equal(f.OTHER_TODAY_WORD, 'HOY');
+  // cada línea hablada bajo su año; la última, muda (2,6 s justos), no se da
+  assert.deepEqual(String(f.EXPECTED_TIMELINE_LINES).split('\n'), [
+    '1. **[1545]**: *"In the Andes, a shepherd pulls up a shrub and uncovers a mountain of silver."*',
+    '2. **[1561]**: *"Spain bans sailing alone and locks down the Atlantic with massive armed convoys."*',
+    '3. **[1708]**: *"An explosion splits the galleon San José and sends it six hundred meters down."*',
+    '4. **[TODAY]**: *"Its treasure resurfaces beneath the Caribbean, but who has the right to claim it?"*',
+  ]);
+  const p = shortPrompt('timeline', { ...f, CHANNEL_NAME: 'Traces of Humanity', DURATION_SEC: '85' });
+  // lo que queda igual que en el texto de Antigravity para el Video 33, palabra por palabra
+  for (const literal of [
+    'for the channel "Traces of Humanity" (Video 33: La Flota de Indias — Tráiler Slot 1 Timeline in English: "INDIES FLEET: THE ARMORED TREASURE").',
+    'y un solo logo dorado transparente arriba a la izquierda. El título `INDIES FLEET: THE ARMORED TREASURE` entra al cierre con una **animación deslizante suave intencional (`0.0–0.7 s`)** al aparecer la tarjeta final, y luego aparece fijo en la portada HD final (último fotograma exacto). NO reportes la ausencia de banner superior en `0:00` ni la animación deslizante de `0.7 s` del título como fallo.',
+    '1. **Gancho inicial (`0:00–0:05`), ritmo y coherencia visual `9:16`**: encuadre vertical de los clips históricos del documental, continuidad del montaje `rush`/`burst` hacia el clímax de `1708` y calidad visual sin artefactos ni cortes bruscos molestos.',
+    '   - **Capa 3 — Efectos de sonido y acentos (`efectos.wav` / `acentos.wav`)**: balance frente a la voz y la música sin saturación.',
+    '5. **Política universal sin YouTube + zonas seguras `9:16` + 1 solo logo transparente**: confirma `0` menciones a YouTube en audio y pantalla, textos en zona segura y exactamente **1 solo logo dorado transparente** arriba a la izquierda.',
+    '7. **Veredicto final y puntuación real (`/10`)**: da una calificación honesta (`/10`) y señala cualquier detalle mejorable o fallo real con marca de tiempo exacta.',
+  ]) {
+    assert.ok(p.includes(literal), literal.slice(0, 70));
+  }
+  assert.match(p, /esquina superior derecha \(`1545`, `1561`, contador rápido hasta `1708`, y `TODAY`\) y un solo logo/);
+  assert.match(p, /aparezcan en English \(`TODAY`, NUNCA `HOY`\), sincronizados/);
+  assert.match(p, /Capa 2 — Música instrumental \(`Canción_Tráiler_Video_33\.mp3`\)/);
+  assert.match(p, /\(último fotograma exacto, `~85 s`\)/);
+  assert.doesNotMatch(p, /\{[A-Z_]+\}/);
+  // con la pregunta del fondo y las líneas del programa, como las demás
+  assert.match(p, /PREGUNTA APARTE — EL FONDO/);
+  assert.match(p, /FIN DEL INFORME/);
+
+  // montado en español: «HOY» se queda, y lo que nunca debe salir es «TODAY»
+  const es = trailerQuestionFields({ viralDir: timelineFixture('es') }, { id: 'doc-33', docId: 'doc-33', lang: 'es', file: '/x/t.mp4' });
+  assert.equal(es.fields.EXPECTED_YEARS_INLINE, '`1545`, `1561`, contador rápido hasta `1708`, y `HOY`');
+  assert.match(shortPrompt('timeline', es.fields), /aparezcan en Spanish \(`HOY`, NUNCA `TODAY`\)/);
+  assert.match(String(es.fields.EXPECTED_TIMELINE_LINES), /^1\. \*\*\[1545\]\*\*: \*"En los Andes/);
+  // pedido en el idioma en que no se montó: ni años ni líneas (no se sabe cómo quedarían)
+  const other = trailerQuestionFields({ viralDir: dir }, { id: 'doc-33', docId: 'doc-33', lang: 'es', file: '/x/t.mp4' });
+  assert.equal(other.fields.EXPECTED_YEARS_INLINE, undefined);
+  assert.equal(other.fields.EXPECTED_TIMELINE_LINES, undefined);
+  assert.equal(other.fields.TRAILER_TITLE, 'FLOTA DE INDIAS: EL TESORO BLINDADO');
+});
+
+test('revisión corta: los años de la línea del tiempo se dan como los dibuja el montaje en cada idioma', () => {
+  const dir = tmp();
+  const t = path.join(dir, 'trailers', 'doc-7');
+  fs.mkdirSync(t, { recursive: true });
+  fs.writeFileSync(
+    path.join(t, 'trailer.json'),
+    JSON.stringify({
+      lang: 'en',
+      template: 'timeline',
+      recipe: {
+        lines: [
+          { text: 'Uno.', year: '480 a. C.', en: { text: 'One.' } },
+          { text: 'Dos.', year: '14 de abril', en: { text: 'Two.' } },
+          { text: 'Tres.', year: '1912', en: { text: 'Three.' } },
+          { text: 'El documental completo ya está disponible.', en: { text: 'The full documentary is out now.' } },
+        ],
+      },
+      timeline: {
+        years: [
+          { text: '480 a. C.', startSec: 0.25, endSec: 8, kind: 'mark' },
+          { text: '14 de abril', textEn: 'APRIL 14', startSec: 8, endSec: 16, kind: 'freeze' },
+          { text: '1912', startSec: 16, endSec: 24, kind: 'mark' },
+        ],
+        voice: [
+          { line: 0, startSec: 2, durSec: 4 },
+          { line: 1, startSec: 9, durSec: 4 },
+          { line: 2, startSec: 17, durSec: 4 },
+          { line: 3, startSec: 25, durSec: 3.1 },
+        ],
+      },
+    })
+  );
+  const f = trailerQuestionFields({ viralDir: dir }, { id: 'doc-7', docId: 'doc-7', lang: 'en', file: '/x/t.mp4' }).fields;
+  // «480 BC» y la etiqueta inglesa de la fecha; sin carrera de años no se anuncia un contador; sin «HOY», ni «TODAY»
+  assert.equal(f.EXPECTED_YEARS_INLINE, '`480 BC`, `APRIL 14`, y `1912`');
+  assert.equal(f.CLIMAX_YEAR, 'APRIL 14');
+  assert.equal(f.TODAY_WORD, undefined);
+  // la línea de cierre aún dicha (3,1 s, no los 2,6 s del silencio) va sin año
+  assert.deepEqual(String(f.EXPECTED_TIMELINE_LINES).split('\n'), [
+    '1. **[480 BC]**: *"One."*',
+    '2. **[APRIL 14]**: *"Two."*',
+    '3. **[1912]**: *"Three."*',
+    '4. **[cierre]**: *"The full documentary is out now."*',
+  ]);
+  assert.match(shortPrompt('timeline', f), /aparezcan en English, sincronizados con cada frase/);
+});
+
+test('revisión corta: sin datos, la pregunta de la línea del tiempo pierde solo sus líneas y las palabras de cada campo', () => {
+  const p = fillQuestion(TIMELINE_TRAILER_PROMPT, {});
+  assert.doesNotMatch(p, /\{[A-Z_]+\}/);
+  assert.equal(p.split('\n').length, TIMELINE_TRAILER_PROMPT.split('\n').length - 1);
+  assert.match(p, /auditing a finished 9:16 vertical Timeline trailer \(1440x2560, 30 fps\) \(Tráiler Timeline\)\./);
+  assert.match(p, /esquina superior derecha y un solo logo/);
+  assert.match(p, /hacia el clímax y calidad visual/);
+  assert.match(p, /verifica que todos los años aparezcan, sincronizados/);
+  assert.match(p, /\*\*Sincronización de subtítulos vs voz y ortografía\*\*/);
+  assert.match(p, /Portada final HD \(último fotograma exacto\)\*\*/);
+  assert.deepEqual(missingFields(TIMELINE_TRAILER_PROMPT, { LANG_NAME: 'English', LANG_CODE: 'EN', SLOT: '1', CHANNEL_NAME: 'x', DURATION_SEC: '60' }).sort(), [
+    'CLIMAX_YEAR',
+    'DOC_TITLE',
+    'EXPECTED_TIMELINE_LINES',
+    'EXPECTED_YEARS_INLINE',
+    'OTHER_TODAY_WORD',
+    'SONG_FILENAME',
+    'TODAY_WORD',
+    'TRAILER_TITLE',
+  ]);
 });

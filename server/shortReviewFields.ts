@@ -8,7 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { QuestionFields } from './shortReviewPrompts';
 
-export type ShortQuestion = 'viral' | 'epic' | 'pov' | 'trailer';
+/** Antigravity's four questions, and «trailer»: the epic one adapted to a template with no question of its own (mystery). */
+export type ShortQuestion = 'viral' | 'epic' | 'pov' | 'timeline' | 'trailer';
 type Lang = 'es' | 'en';
 
 /** The channel's name on screen: the same in every language (server/langVersions.ts never translates it). */
@@ -155,7 +156,7 @@ export function trailerQuestionFields(deps: ShortFieldsDeps, piece: { id: string
   const state = readJson(path.join(dir, 'trailer.json')) || {};
   const recipe = state.recipe && typeof state.recipe === 'object' ? state.recipe : {};
   const template = String(state.template || recipe.template || 'epic').toLowerCase();
-  const question: ShortQuestion = template === 'pov' ? 'pov' : template === 'epic' ? 'epic' : 'trailer';
+  const question: ShortQuestion = template === 'pov' ? 'pov' : template === 'epic' ? 'epic' : template === 'timeline' ? 'timeline' : 'trailer';
   const master = readJson(path.join(deps.viralDir, 'masters', `${piece.docId}_9x16_receta.json`))?.body;
   const docTitle = clean(deps.docTitleOf?.(piece.docId) || master?.docTitle, 160);
   if (docTitle) fields.DOC_TITLE = docTitle;
@@ -199,6 +200,35 @@ export function trailerQuestionFields(deps: ShortFieldsDeps, piece: { id: string
       .filter(Boolean)
       .join('; ');
     if (rows.length) fields.EXPECTED_POV_SCENES_AND_LINES = [head ? `- ${head}.` : '', ...rows].filter(Boolean).join('\n');
+  } else if (question === 'timeline') {
+    // The years as they are drawn: the dated lines, the quick run up to the climax's year and today or the epilogue.
+    // They are kept in Spanish; an English trailer draws each one's English label when it has one (dates with
+    // months, days or times), and otherwise «TODAY» for «HOY» and «480 BC» for «480 a. C.», as the montage does.
+    const years: any[] = Array.isArray(timeline.years) ? timeline.years : [];
+    const isToday = (text: unknown) => /^hoy$/i.test(clean(text, 20));
+    const shown = (text: unknown, textEn?: unknown) => {
+      const es = clean(text, 20);
+      if (lang !== 'en') return es;
+      return clean(textEn, 20) || es.replace(/^HOY$/i, 'TODAY').replace(/\s*A\.\s*C\.$/i, ' BC');
+    };
+    const big = years.filter((y) => y && (y.kind === 'mark' || y.kind === 'freeze') && clean(y.text, 20));
+    const run = years.some((y) => y && y.kind === 'step');
+    if (big.length) {
+      const items = big.map((y) => `${y.kind === 'freeze' && run ? 'contador rápido hasta ' : ''}\`${shown(y.text, y.textEn)}\``);
+      fields.EXPECTED_YEARS_INLINE = items.length > 2 ? `${items.slice(0, -1).join(', ')}, y ${items[items.length - 1]}` : items.join(' y ');
+      const climax = big.find((y) => y.kind === 'freeze');
+      if (climax) fields.CLIMAX_YEAR = shown(climax.text, climax.textEn);
+      if (big.some((y) => isToday(y.text))) {
+        fields.TODAY_WORD = lang === 'en' ? 'TODAY' : 'HOY';
+        fields.OTHER_TODAY_WORD = lang === 'en' ? 'HOY' : 'TODAY';
+      }
+    }
+    // Each spoken line under its year, written as it is drawn: the dated lines and the big years go in the same order
+    // (a closing line that is still said, in a trailer mounted before 12/20, has no year)
+    const dated = lines.map((l, i) => ({ i, year: clean(l?.year, 20) })).filter((x) => x.year);
+    const label = new Map<number, string>();
+    dated.forEach((x, k) => label.set(x.i, dated.length === big.length ? shown(big[k].text, big[k].textEn) : shown(x.year)));
+    if (spoken.length) fields.EXPECTED_TIMELINE_LINES = spoken.map((v, k) => `${k + 1}. **[${label.get(v.i) || 'cierre'}]**: *"${lineText(v.i)}"*`).join('\n');
   } else {
     const rows = [
       ...spoken.map((v) => ({ t: v.t, row: `- **[${at(v.t)}] Voz**: *"${lineText(v.i)}"*` })),

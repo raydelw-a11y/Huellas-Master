@@ -19,6 +19,7 @@ import {
   VIRAL_PROMPT,
   EPIC_TRAILER_PROMPT,
   POV_TRAILER_PROMPT,
+  TIMELINE_TRAILER_PROMPT,
   OTHER_TRAILER_PROMPT,
   BACKGROUND_QUESTION,
   PROGRAM_LINES,
@@ -80,8 +81,8 @@ export interface ShortReviewResult {
   file: string;
   /** what went to Gemini: the piece itself or a light copy of it */
   sent: 'original' | 'copia ligera';
-  /** the question asked: Antigravity's for a viral clip, an epic trailer or one in first person; «trailer» is the epic
-   * one adapted to a template with no question of its own (its score is not calibrated) */
+  /** the question asked: Antigravity's for a viral clip or an epic, first-person or timeline trailer; «trailer» is the
+   * epic one adapted to a template with no question of its own, mystery (its score is not calibrated) */
   question?: ShortQuestion;
   /** the fields of the question that were not known: their lines were left out */
   fieldsLeftOut?: string[];
@@ -128,7 +129,13 @@ export function nyDateText(ms: number): string {
 }
 
 export type { ShortQuestion } from './shortReviewFields';
-const TEMPLATES: Record<ShortQuestion, string> = { viral: VIRAL_PROMPT, epic: EPIC_TRAILER_PROMPT, pov: POV_TRAILER_PROMPT, trailer: OTHER_TRAILER_PROMPT };
+const TEMPLATES: Record<ShortQuestion, string> = {
+  viral: VIRAL_PROMPT,
+  epic: EPIC_TRAILER_PROMPT,
+  pov: POV_TRAILER_PROMPT,
+  timeline: TIMELINE_TRAILER_PROMPT,
+  trailer: OTHER_TRAILER_PROMPT,
+};
 
 /** The question for one piece: Antigravity's, word for word, with its fields filled in; then the one about the
  * background and the lines the program reads. */

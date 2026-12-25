@@ -1,5 +1,6 @@
-// The questions for a finished viral clip or trailer (server/shortReview.ts, 12/25/2026): the three texts Antigravity
-// evaluated them with until now, word for word, so a score out of 10 in Gemini web means the same as before. The words in
+// The questions for a finished viral clip or trailer (server/shortReview.ts, 12/25/2026): the texts Antigravity
+// evaluated them with until now (viral clip, epic trailer, first-person trailer, word for word; timeline trailer, with
+// its fixed data turned into fields), so a score out of 10 in Gemini web means the same as before. The words in
 // {BRACES} are filled by the server with what it keeps about the piece; a line whose field is missing is left out
 // (never invented). Then a question of its own about the background (ships, houses, posts, lights or flags of another
 // time, however small) and the fixed lines the program reads the score, the verdict and each failure from.
@@ -81,8 +82,37 @@ export const POV_TRAILER_PROMPT = [
   "7. **Veredicto final y puntuación real (`/10`)**: da una calificación honesta (`/10`) y señala cualquier fallo real o detalle mejorable con segundo exacto.",
 ].join('\n');
 
-/** A trailer of a template with no question of its own (mystery, timeline): the epic one without the words that are
- * only true of the epic template. Its score is not calibrated against the earlier ones. */
+/** The «timeline» trailer. Antigravity's text was written for one piece (Video 33, trailer 1 in English, 12/24/2026):
+ * its fixed data are fields here, and what was only true of that piece is said in general (the example of a number in
+ * words) or left out (its proper names, its instruments, the count of its lines). */
+export const TIMELINE_TRAILER_PROMPT = [
+  "You are a senior broadcast QA director & viral short-form video editor auditing a finished 9:16 vertical Timeline trailer (`~{DURATION_SEC}s`, 1440x2560, 30 fps) for the channel \"{CHANNEL_NAME}\" ({DOC_TITLE} — Tráiler Slot {SLOT} Timeline in {LANG_NAME}: \"{TRAILER_TITLE}\").",
+  "Watch AND listen to the ENTIRE video carefully from 0:00 to the exact final cover frame. Write your audit report in **Spanish** with exact timestamps (`M:SS` or `SS.s`). Be completely honest and critical — do NOT flatter; report any real visual, subtitle, audio, pacing, or historical defect with exact seconds.",
+  "",
+  "### REGLAS INTENCIONALES DE DISEÑO (NO REPORTAR COMO ERRORES):",
+  "1. **Plantilla oficial «Línea del tiempo» (`timeline`)**: Apertura limpia a pantalla completa con años históricos grandes centrados que pasan a la esquina superior derecha ({EXPECTED_YEARS_INLINE}) y un solo logo dorado transparente arriba a la izquierda. El título `{TRAILER_TITLE}` entra al cierre con una **animación deslizante suave intencional (`0.0–0.7 s`)** al aparecer la tarjeta final, y luego aparece fijo en la portada HD final (último fotograma exacto). NO reportes la ausencia de banner superior en `0:00` ni la animación deslizante de `0.7 s` del título como fallo.",
+  "2. **Cierre SIN voz narrativa en los últimos ~6 s**: El aviso `\"FULL DOCUMENTARY | OUT NOW\"` (o `\"FULL DOCUMENTARY OUT NOW\"`; en español, `\"DOCUMENTAL COMPLETO | YA DISPONIBLE\"`) se muestra únicamente en pantalla sin voz hablada a propósito mientras la música instrumental cierra el tráiler (regla oficial del dueño). NO reportes silencio vocal en los últimos ~6 s como fallo.",
+  "3. **Subtítulos de cifras en palabras**: Por regla del canal, los números que no son años ni dinero se muestran en palabras (por ejemplo `SIX HUNDRED` en lugar de `600`). NO reportes un número escrito en palabras como error.",
+  "",
+  "### LÍNEAS ESPERADAS ({LANG_NAME}, FIDELIDAD 1:1 CON EL DOCUMENTAL):",
+  "{EXPECTED_TIMELINE_LINES}",
+  "- **[Cierre silencioso + tarjeta final + portada HD]**: Título `{TRAILER_TITLE}` + aviso universal `FULL DOCUMENTARY OUT NOW` (cero menciones a YouTube).",
+  "",
+  "### Evalúa honestamente los 7 criterios:",
+  "1. **Gancho inicial (`0:00–0:05`), ritmo y coherencia visual `9:16`**: encuadre vertical de los clips históricos del documental, continuidad del montaje `rush`/`burst` hacia el clímax de `{CLIMAX_YEAR}` y calidad visual sin artefactos ni cortes bruscos molestos.",
+  "2. **Años en pantalla y fidelidad histórica 1:1**: verifica que todos los años ({EXPECTED_YEARS_INLINE}) aparezcan en {LANG_NAME} (`{TODAY_WORD}`, NUNCA `{OTHER_TODAY_WORD}`), sincronizados con cada frase y sin solaparse con el logo.",
+  "3. **Sincronización de subtítulos vs voz ({LANG_CODE}) y ortografía**: verifica coincidencia palabra por palabra, ausencia de palabras pegadas, errores ortográficos o recortes de borde.",
+  "4. **Auditoría OBLIGATORIA de las 3 capas de audio por separado**:",
+  "   - **Capa 1 — Voz narrativa ({LANG_CODE})**: pronunciación clara, tono/volumen homogéneo en todas las líneas habladas, sin cortes, repeticiones ni clics.",
+  "   - **Capa 2 — Música instrumental (`{SONG_FILENAME}`)**: confirma si se escucha música instrumental real a lo largo del video, con crecimiento hacia el clímax y sosteniendo los últimos segundos silenciosos sin voz.",
+  "   - **Capa 3 — Efectos de sonido y acentos (`efectos.wav` / `acentos.wav`)**: balance frente a la voz y la música sin saturación.",
+  "5. **Política universal sin YouTube + zonas seguras `9:16` + 1 solo logo transparente**: confirma `0` menciones a YouTube en audio y pantalla, textos en zona segura y exactamente **1 solo logo dorado transparente** arriba a la izquierda.",
+  "6. **Portada final HD (último fotograma exacto, `~{DURATION_SEC} s`)**: impacto visual de la escena elegida, legibilidad del título `{TRAILER_TITLE}` e insignia `HD`.",
+  "7. **Veredicto final y puntuación real (`/10`)**: da una calificación honesta (`/10`) y señala cualquier detalle mejorable o fallo real con marca de tiempo exacta.",
+].join('\n');
+
+/** A trailer of a template with no question of its own (mystery): the epic one without the words that are only true of
+ * the epic template. Its score is not calibrated against the earlier ones. */
 export const OTHER_TRAILER_CHANGES: Array<[from: string, to: string]> = [
   [' vertical Epic trailer (', ' vertical trailer ('],
   ['Tráiler Slot {SLOT} Epic in', 'Tráiler Slot {SLOT} in'],
@@ -125,11 +155,13 @@ export type QuestionFields = Partial<Record<string, string>>;
  * and the criteria. Without them, a missing song name would take the whole question about the music with it. */
 export const FIELD_WORDS: Array<[field: string, words: string]> = [
   ['DURATION_SEC', '`~{DURATION_SEC}s`, '],
+  ['DURATION_SEC', ', `~{DURATION_SEC} s`'],
   ['CHANNEL_NAME', ' for the channel "{CHANNEL_NAME}"'],
   ['DOC_TITLE', '{DOC_TITLE} — '],
   ['CLIP_NUMBER', ' #{CLIP_NUMBER}'],
   ['SLOT', ' Slot {SLOT}'],
   ['LANG_NAME', ' in {LANG_NAME}'],
+  ['LANG_NAME', ' en {LANG_NAME}'],
   ['LANG_NAME', '{LANG_NAME}, '],
   ['LANG_CODE', ' ({LANG_CODE})'],
   ['LANG_CODE', '{LANG_CODE}, '],
@@ -147,6 +179,10 @@ export const FIELD_WORDS: Array<[field: string, words: string]> = [
   ['MUSIC_TRACK_INFO', ' ({MUSIC_TRACK_INFO})'],
   ['SONG_FILENAME', ' (`{SONG_FILENAME}`)'],
   ['LAST_WORDS', ' en *"{LAST_WORDS}"*'],
+  ['EXPECTED_YEARS_INLINE', ' ({EXPECTED_YEARS_INLINE})'],
+  ['CLIMAX_YEAR', ' de `{CLIMAX_YEAR}`'],
+  ['TODAY_WORD', ' (`{TODAY_WORD}`, NUNCA `{OTHER_TODAY_WORD}`)'],
+  ['OTHER_TODAY_WORD', ' (`{TODAY_WORD}`, NUNCA `{OTHER_TODAY_WORD}`)'],
 ];
 
 /** A question with its fields filled in; nothing is ever invented for a missing one. A line that is only about it (the
