@@ -7,7 +7,7 @@
 // of the extension or of Chrome does not lose it: the chat is found again and read, never asked twice.
 //
 // In <store>/gemini-long: <id>.json (how it goes), <id>.pedido.md (what was asked), <id>.md (the answer) and ajustes.json
-// (how many at once). Finished ones are deleted after 14 days.
+// (how many at once). Finished ones are deleted after 14 days. The pictures of a question (<id>-1.png) go when it ends.
 //
 // The tabs are driven by chrome-extension/long-asks.js; the console command is scripts/gemini-largo.mjs.
 import crypto from 'node:crypto';
@@ -60,6 +60,13 @@ export interface LongAsk {
   limitSince: number;
   /** times Gemini failed with the model it is using now */
   fails: number;
+  /** its pictures, files of this same folder, until it ends */
+  files?: string[];
+}
+/** A picture to go with a question. */
+export interface LongAskPicture {
+  ext: 'png' | 'jpg' | 'webp';
+  data: Buffer;
 }
 
 const MIN = 60_000;
@@ -295,6 +302,8 @@ export interface LongAskOrder {
   prompt: string;
   /** how much of it is the question itself; what follows is what every question says at its end */
   promptChars: number;
+  /** its pictures, where they are on this Mac: attached before writing */
+  files?: string[];
 }
 interface Said {
   ok: boolean;
@@ -352,6 +361,7 @@ export function createLongAsks(deps: LongAskDeps) {
   };
   let lastSweepAt = 0;
   let lastLookAt = 0;
+  let attaches = true;
   let lastCleanAt = 0;
   // nobody could tell it anything before this: the server was down, or the whole Mac was asleep
   let listeningSince = now();
@@ -419,11 +429,20 @@ export function createLongAsks(deps: LongAskDeps) {
     log(`[Gemini largo] No se pudo abrir ${deps.dir}: ${String(err?.message || err)}`);
   }
 
+  const dropFiles = (a: LongAsk) => {
+    for (const name of a.files || []) {
+      try {
+        fs.rmSync(file(name, ''), { force: true });
+      } catch {}
+    }
+    delete a.files;
+  };
   const end = (a: LongAsk, status: 'done' | 'failed' | 'cancelled', step: string) => {
     a.status = status;
     a.step = step;
     a.endedAt = now();
     a.waitUntil = 0;
+    dropFiles(a);
     save(a);
     log(`[Gemini largo] ${a.id} (${a.title}): ${step}`);
   };
@@ -510,6 +529,7 @@ export function createLongAsks(deps: LongAskDeps) {
       return `En cola: ${pausedWhy}; sigue en ${Math.max(1, Math.ceil((pausedUntil - now()) / MIN))} min`;
     }
     if (now() < a.waitUntil) return a.step;
+    if (a.files && !attaches) return 'En cola: la extensión de Chrome todavía no sabe adjuntar imágenes; se pone al día sola en cuanto queda libre';
     const s = settings();
     const ahead = inOrder().filter((x) => x.status === 'queued' && isResearch(x) === isResearch(a) && x.createdAt < a.createdAt).length;
     const busy = running(isResearch(a));
@@ -529,7 +549,8 @@ export function createLongAsks(deps: LongAskDeps) {
     hasText: a.status === 'done' || a.partial,
   });
 
-  const add = (input: { prompt?: unknown; model?: unknown; title?: unknown; from?: unknown }): SaidToCaller => {
+  /** `pictures` come from this server's own code, never from what a request says: no file of the disk goes out by its name. */
+  const add = (input: { prompt?: unknown; model?: unknown; title?: unknown; from?: unknown }, pictures: LongAskPicture[] = []): SaidToCaller => {
     const raw = String(input.prompt ?? '').replace(/\r\n/g, '\n');
     const prompt = raw.replace(/^\n+/, '').trimEnd();
     const m = String(input.model || 'NEON').trim().toUpperCase().replace(/[\s-]+/g, '_');
@@ -587,11 +608,14 @@ export function createLongAsks(deps: LongAskDeps) {
       partialChars: 0,
       limitSince: 0,
       fails: 0,
+      ...(pictures.length ? { files: pictures.map((p, i) => `${id}-${i + 1}.${p.ext}`) } : {}),
     };
     try {
+      pictures.forEach((p, i) => writeAtomicDurable(file(a.files![i], ''), p.data));
       writeAtomicDurable(file(id, '.pedido.md'), prompt);
       writeAtomicDurable(file(id, '.json'), JSON.stringify(a, null, 2));
     } catch (err: any) {
+      dropFiles(a);
       return { ok: false, code: 500, error: `No se pudo guardar el pedido: ${String(err?.message || err)}` };
     }
     asks.set(id, a);
@@ -629,6 +653,7 @@ export function createLongAsks(deps: LongAskDeps) {
       ms: isResearch(a) ? LONG_RESEARCH_MS : LONG_TEXT_MS,
       prompt: prompt(),
       promptChars: a.promptChars,
+      ...(a.files ? { files: a.files.map((name) => file(name, '')) } : {}),
     });
     try {
       // the same try again: the extension started over before sending it
@@ -783,11 +808,14 @@ export function createLongAsks(deps: LongAskDeps) {
   };
 
   /** For the extension's look every second: what it may take and what is still wanted. An older one, which does not know
-   *  what to do with them, does not count as looking. */
-  const forExtension = (knows = true) => {
+   *  what to do with them, does not count as looking; one that cannot attach would send a question without its pictures. */
+  const forExtension = (knows = true, canAttach = true) => {
     if (!knows) return undefined;
     lastLookAt = now();
-    const pending = toDeliver().map((a) => ({ id: a.id, kind: isResearch(a) ? 'research' : 'text' }));
+    attaches = canAttach;
+    const pending = toDeliver()
+      .filter((a) => canAttach || !a.files)
+      .map((a) => ({ id: a.id, kind: isResearch(a) ? 'research' : 'text' }));
     const alive = [...asks.values()].filter((a) => a.status === 'running').map((a) => ({ id: a.id, attempt: a.attempt }));
     return { pending, running: alive };
   };

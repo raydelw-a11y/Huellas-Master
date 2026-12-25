@@ -19,6 +19,7 @@ import {
   LONG_SILENCE_MS,
   registerLongAskRoutes,
   withoutEndMark,
+  type LongAskPicture,
   type LongAsks,
 } from '../server/geminiLongAsks';
 import { isOwnPageOrLocalTool } from '../server/ownPageOnly';
@@ -396,6 +397,39 @@ test('cancelled, lost, forgotten and old', () => {
 
 // ------------------------------------------------------------------ what never goes out
 
+test('a question with a picture: every try gets it, and it goes when the question ends', () => {
+  const q = queue();
+  const picture: LongAskPicture = { ext: 'png', data: Buffer.from('una captura') };
+  const files = () => fs.readdirSync(q.st.dir).filter((n) => n.endsWith('.png'));
+  const add = () => {
+    const r = q.asks.add({ prompt: '¿Qué dicen?', model: 'NEON' }, [picture]);
+    assert.ok(r.ok);
+    q.st.at += 1000;
+    return r.ask.id;
+  };
+  const id = add();
+  q.restart();
+  assert.deepEqual(waiting(q.asks), [id]);
+  const first = q.take(id);
+  assert.deepEqual(first.files!.map((f) => fs.readFileSync(f, 'utf8')), ['una captura']);
+  q.asks.result({ id, attempt: 1, error: 'Something went wrong' });
+  assert.deepEqual(q.take(id).files, first.files, 'the second try too');
+  q.asks.result({ id, attempt: 2, ok: true, text: `Dicen esto.\n\nFIN ${id}` });
+  assert.equal(q.get(id).status, 'done');
+  assert.deepEqual(files(), []);
+
+  const other = add();
+  assert.equal(files().length, 1);
+  // an extension of before would send it without its picture: it is not offered, and the queue says why
+  assert.deepEqual(q.asks.forExtension(true, false)!.pending, []);
+  assert.match(q.get(other).step, /todavía no sabe adjuntar imágenes/);
+  const plain = q.ask();
+  assert.deepEqual(q.asks.forExtension(true, false)!.pending.map((p) => p.id), [plain]);
+  q.asks.cancel(other);
+  assert.deepEqual(files(), []);
+  assert.equal(q.take(plain).files, undefined);
+});
+
 test('a text with a key or a password is refused, and the value is never repeated', () => {
   // (made here out of pieces, so that no file of the project looks like it carries one)
   const r = (n: number) => 'aB3dE5gH7jK9mN1pQ2sT4vW6yZ8bC0fG3hJ5kL7'.slice(0, n);
@@ -582,7 +616,7 @@ test('only this Mac asks, and only the extension answers', async () => {
     assert.equal((await call('long-ask', { prompt: '  ', model: 'NEON' })).code, 400);
     assert.equal((await call('long-ask', { prompt: 'hola', model: 'CARBON' })).code, 400);
 
-    const made = await call('long-ask', { prompt: 'hola', model: 'neon', title: 'Saludo', from: 'prueba' });
+    const made = await call('long-ask', { prompt: 'hola', model: 'neon', title: 'Saludo', from: 'prueba', files: ['/etc/hosts'], pictures: ['/etc/hosts'] });
     assert.equal(made.code, 200);
     assert.equal(made.status, 'queued');
     assert.ok(made.file.endsWith(`${made.id}.md`));
@@ -593,6 +627,7 @@ test('only this Mac asks, and only the extension answers', async () => {
     assert.equal((await call('long-ask-claim', { id: made.id }, extension)).ok, false, 'another Chrome, without Huellas');
     const taken = await call('long-ask-claim', claim, extension);
     assert.match(taken.ask.prompt, /^hola\n\nContesta/);
+    assert.equal(taken.ask.files, undefined, 'a request cannot name a file of the disk');
     assert.equal((await call('long-ask-claim', claim, extension)).ok, false, 'not twice');
     assert.equal((await call('long-ask-progress', { id: made.id, attempt: 1, step: 'pensando' }, extension)).ok, true);
     assert.equal((await call('long-ask-result', { id: made.id, attempt: 1, ok: true, text: 'buenas' }, page)).code, 403);
@@ -621,6 +656,7 @@ interface Chat {
   sentAt: number;
   research: boolean;
   startedAt: number;
+  pictures: string[];
 }
 interface Tab {
   id: number;
@@ -629,6 +665,8 @@ interface Tab {
   box: string;
   model: string;
   research: boolean;
+  /** what is attached in its box */
+  pictures: string[];
   frozen?: boolean;
   /** the page draws what the chat holds a little after it opens */
   drawnAt: number;
@@ -660,6 +698,8 @@ interface Over {
   addressAfter: number;
   /** the network goes away this long after the question goes out: the page stays as it was, with no «Stop» */
   netOffAfter: number;
+  /** Gemini does not take the pictures */
+  noPictures: () => boolean;
   /** how long an investigation takes at Google */
   research: number;
   /** its page stops hearing from Google this long after it starts: only loaded again does it show what there is */
@@ -771,6 +811,11 @@ function world(over: Partial<Over> = {}) {
       t.research = msg.research;
       return { ok: true, modelOk: !gone, levelOk: true, researchOk: true, label: t.model };
     }
+    if (msg.step === 'attach') {
+      if (over.noPictures?.()) return null;
+      t.pictures.push(...msg.files);
+      return { ok: true, attached: true, chips: t.pictures.length };
+    }
     if (msg.step === 'put' || msg.step === 'box') {
       if (msg.step === 'put') t.box = msg.prompt;
       return { ok: true, box: true, same: t.box === msg.prompt && !over.asFile, chip: Boolean(over.asFile), ready: Boolean(t.box) };
@@ -781,9 +826,10 @@ function world(over: Partial<Over> = {}) {
       if (t.chat) w.twice++;
       if (w.limit() === 'requests') return { ok: true, pressed: true };
       const id = `chat${String(w.chats.size + 1).padStart(6, '0')}`;
-      t.chat = { id, prompt: t.box, model: t.model, sentAt: w.at, research: t.research, startedAt: 0 };
+      t.chat = { id, prompt: t.box, model: t.model, sentAt: w.at, research: t.research, startedAt: 0, pictures: t.pictures };
       t.drawnAt = w.at + w.draw;
       t.box = '';
+      t.pictures = [];
       t.url = `https://gemini.google.com/app/${id}`;
       w.chats.set(id, t.chat);
       return { ok: true, pressed: true };
@@ -835,7 +881,7 @@ function world(over: Partial<Over> = {}) {
       openTab: live((url: string) => {
         const id = next++;
         const chat = w.chats.get(url.split('/app/')[1] || '') || null;
-        w.tabs.set(id, { id, url, chat, box: '', model: chat ? chat.model : 'Helium', research: Boolean(chat?.research), drawnAt: w.at + 5000, loadedAt: chat ? w.at : 0 });
+        w.tabs.set(id, { id, url, chat, box: '', pictures: [], model: chat ? chat.model : 'Helium', research: Boolean(chat?.research), drawnAt: w.at + 5000, loadedAt: chat ? w.at : 0 });
         return id;
       }),
       tab: live((id: number) => w.tabs.get(id) || null),
@@ -856,7 +902,7 @@ function world(over: Partial<Over> = {}) {
         if (t) Object.assign(t, { frozen: false, drawnAt: w.at + 5000, loadedAt: w.at });
       }),
       step: live(async (id: number, msg: any) => {
-        if (msg.step === 'prepare') await new Promise<void>((go) => w.timers.push({ at: w.at + 6000, go }));
+        if (msg.step === 'prepare' || msg.step === 'attach') await new Promise<void>((go) => w.timers.push({ at: w.at + 6000, go }));
         const t = w.tabs.get(id);
         return !t || t.frozen ? null : JSON.parse(JSON.stringify(page(t, msg)));
       }),
@@ -900,8 +946,8 @@ function world(over: Partial<Over> = {}) {
     get mac() {
       return mac;
     },
-    ask: (model: string, prompt = 'Escribe el código') => {
-      const r = mac.add({ prompt, model });
+    ask: (model: string, prompt = 'Escribe el código', pictures: LongAskPicture[] = []) => {
+      const r = mac.add({ prompt, model }, pictures);
       assert.ok(r.ok);
       w.at += 1;
       return r.ask.id;
@@ -934,6 +980,51 @@ test('from the question to the answer, in a tab of its own that closes at the en
   assert.equal(x.w.presses, 1);
   assert.equal(x.w.marks.size, 0);
   assert.deepEqual(x.w.saved, []);
+});
+
+const capture: LongAskPicture = { ext: 'jpg', data: Buffer.from('una captura') };
+
+test('a question with its picture: attached before writing, and sent once', async () => {
+  const x = world();
+  const id = x.ask('NEON', '¿Qué dicen los comentarios?', [capture]);
+  await x.until(() => x.status(id) === 'done');
+  assert.equal(x.w.presses, 1);
+  assert.deepEqual(x.w.chats.get('chat000001')!.pictures, [path.join(x.w.dir, `${id}-1.jpg`)]);
+  await x.until(() => x.w.tabs.size === 0, MIN);
+});
+
+test('Gemini does not take the picture: the question never goes out without it', async () => {
+  let bad = true;
+  const x = world({ noPictures: () => bad });
+  const id = x.ask('NEON', '¿Qué dicen los comentarios?', [capture]);
+  await x.until(() => /No se pudo adjuntar la imagen/.test(x.mac.get(id)!.step), 5 * MIN);
+  assert.equal(x.w.presses, 0);
+  // (it was nobody's fault: the same model again, a minute later)
+  bad = false;
+  await x.until(() => x.status(id) === 'done');
+  assert.equal(x.mac.get(id)!.answeredBy, 'Neon');
+  assert.equal(x.w.presses, 1);
+  assert.equal(x.w.chats.get('chat000001')!.pictures.length, 1);
+
+  const never = world({ noPictures: () => true });
+  const lost = never.ask('NEON', '¿Qué dicen los comentarios?', [capture]);
+  await never.until(() => never.status(lost) === 'failed');
+  assert.match(never.mac.get(lost)!.error, /No se pudo adjuntar la imagen en Gemini \(4 veces\)/);
+  assert.equal(never.w.presses, 0);
+});
+
+test('the extension is reloaded while it attaches: another tab, one picture, one question', async () => {
+  const x = world();
+  const id = x.ask('NEON', '¿Qué dicen los comentarios?', [capture]);
+  await x.until(() => Boolean(x.w.saved[0]?.attachedIn), 5 * MIN);
+  const first = x.w.saved[0].tabId;
+  x.reloadExtension();
+  await x.until(() => x.status(id) === 'done');
+  assert.ok(x.w.closed.includes(first), 'the one that may already have it is closed');
+  assert.equal(x.w.presses, 1);
+  assert.equal(x.w.twice, 0);
+  assert.equal(x.w.chats.size, 1);
+  assert.equal(x.w.chats.get('chat000001')!.pictures.length, 1);
 });
 
 test('six at once, each in its tab; typed one after another; the seventh waits for a place', async () => {
@@ -1578,7 +1669,7 @@ test('titles, lists, tables and links', () => {
 // ------------------------------------------------------------------ the page of Gemini
 
 /** The steps of gemini-content.js by themselves, over a page made of a few pieces. */
-function geminiPage(over: { answer?: string; bars?: string[]; notice?: string; box?: string; send?: boolean; asked?: number } = {}) {
+function geminiPage(over: { answer?: string; bars?: string[]; notice?: string; box?: string; send?: boolean; asked?: number; chips?: number; attached?: any; uploaded?: boolean } = {}) {
   const source = extensionFile('gemini-content.js');
   const from = source.indexOf('  // Long questions (long-asks.js in the background');
   const to = source.indexOf('  // Listen for commands from background.js');
@@ -1594,7 +1685,7 @@ function geminiPage(over: { answer?: string; bars?: string[]; notice?: string; b
     childElementCount: 0,
     ...more,
   });
-  const st = { pressed: 0, asked: over.asked ?? 1, box: over.box ?? '', asks: [] as any[] };
+  const st = { pressed: 0, asked: over.asked ?? 1, box: over.box ?? '', asks: [] as any[], sent: [] as any[] };
   const answer = node(over.answer || '', {
     querySelector: (sel: string) => (sel === 'response-failure-notice' && over.notice ? node(over.notice) : null),
     querySelectorAll: () => (over.answer ? [node(over.answer)] : []),
@@ -1604,7 +1695,13 @@ function geminiPage(over: { answer?: string; bars?: string[]; notice?: string; b
     body: node('página'),
     querySelector: () => null,
     querySelectorAll: (sel: string) =>
-      sel === 'user-query' ? Array.from({ length: st.asked }, () => node('pregunta')) : sel.startsWith('mat-snack-bar') ? (over.bars || []).map((b) => node(b)) : [],
+      sel === 'user-query'
+        ? Array.from({ length: st.asked }, () => node('pregunta'))
+        : sel.startsWith('mat-snack-bar')
+          ? (over.bars || []).map((b) => node(b))
+          : sel.startsWith('uploader-file-preview')
+            ? Array.from({ length: over.chips || 0 }, () => node(''))
+            : [],
   };
   const button = { dispatchEvent: () => true, click: () => st.pressed++ };
   const stubs: Record<string, any> = {
@@ -1621,6 +1718,8 @@ function geminiPage(over: { answer?: string; bars?: string[]; notice?: string; b
     findPromptInput: () => node(st.box),
     findSendButton: () => (over.send ? button : null),
     markPromptSentNow: () => {},
+    chrome: { runtime: { sendMessage: async (m: any) => (st.sent.push(m), over.attached ?? { ok: true, count: 1 }) } },
+    waitForComposerUploads: async () => ({ done: over.uploaded ?? true, previews: over.chips || 0 }),
     configureGeminiModelAndDeepResearch: async (_a: any, research: boolean, _c: any, _d: any, _e: any, _f: any, model: string, more: any) => {
       st.asks.push([model, research, more.thinkingLevel]);
       return { thinkingOk: true, levelOk: true, deepResearchOk: research, verifiedModel: model };
@@ -1681,6 +1780,25 @@ test('the page: only the whole text is sent, once', async () => {
   // Neon with Thinking level Low, as everything the owner asks Gemini
   assert.deepEqual(await page.step({ step: 'prepare', model: 'NEON', research: false }), { modelOk: true, levelOk: true, researchOk: true, model: 'NEON', label: '', diag: [] });
   assert.deepEqual(page.st.asks, [['NEON', false, 'LOW']]);
+});
+
+test('the page: a picture in the box is not the text', async () => {
+  const prompt = '¿Qué dicen los comentarios?';
+  const box = async (over: any, attached: number) => {
+    const b = await geminiPage({ asked: 0, send: true, ...over }).step({ step: 'box', prompt, attached });
+    return [b.same, b.chip];
+  };
+  assert.deepEqual(await box({ chips: 1 }, 1), [false, false], 'nothing was written: there is a Send button only because of the picture');
+  assert.deepEqual(await box({ chips: 0 }, 0), [false, false]);
+  assert.deepEqual(await box({ chips: 2 }, 1), [false, true], 'the text went up as a file, beside it');
+  assert.deepEqual(await box({ chips: 1, box: prompt }, 1), [true, false]);
+
+  const files = ['/Users/alguien/gemini-long/gl-20261225-0200-abcdef-1.png'];
+  const page = geminiPage({ asked: 0, chips: 1 });
+  assert.deepEqual(await page.step({ step: 'attach', files }), { attached: true, chips: 1 });
+  assert.deepEqual(page.st.sent, [{ type: 'GEMINI_ATTACH_FILE_PATHS', paths: files }]);
+  assert.equal((await geminiPage({ asked: 0, uploaded: false }).step({ step: 'attach', files })).attached, false);
+  await assert.rejects(geminiPage({ asked: 0, attached: { ok: false, error: 'no está la caja' } }).step({ step: 'attach', files }), /no está la caja/);
 });
 
 // ------------------------------------------------------------------ the console

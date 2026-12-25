@@ -7199,22 +7199,27 @@
     };
   }
 
-  // What the box holds after pasting. Gemini turns a very long paste into an attached «pasted text»: then it is empty
-  function longAskBox(prompt) {
+  // What the box holds after pasting. Gemini turns a very long paste into an attached «pasted text»: then it is empty.
+  // `attached`: the previews its own pictures already have there
+  function longAskChips() {
+    return document.querySelectorAll(
+      'uploader-file-preview, file-preview, .file-preview-container, [data-test-id*="file-preview" i], [data-test-id*="pasted" i]'
+    ).length;
+  }
+  function longAskBox(prompt, attached) {
     const input = findPromptInput();
     const bare = (t) => String(t || '').replace(/\s+/g, '');
     const want = bare(prompt);
     const have = bare(input ? (input.value ?? input.textContent) : '');
-    const chips = document.querySelectorAll(
-      'uploader-file-preview, file-preview, .file-preview-container, [data-test-id*="file-preview" i], [data-test-id*="pasted" i]'
-    ).length;
+    const chips = longAskChips();
     return {
       box: Boolean(input),
       chars: have.length,
       // letter by letter except for spaces, which each editor counts in its own way
       same: have === want,
-      // (with nothing written and nothing attached there is no Send button to press)
-      chip: !have && (chips > 0 || Boolean(findSendButton())),
+      // (with nothing written and nothing attached there is no Send button to press; with a picture there always is one, and
+      // only one more preview is the text)
+      chip: !have && (attached === undefined ? chips > 0 || Boolean(findSendButton()) : chips > attached),
       lines: input ? input.childElementCount : 0,
       ready: Boolean(findSendButton()),
     };
@@ -7257,7 +7262,7 @@
   async function longAskStep(msg) {
     if (msg.step === 'look') return longAskLook(Boolean(msg.research));
     if (msg.step === 'read') return longAskRead(Boolean(msg.research));
-    if (msg.step === 'box') return longAskBox(msg.prompt);
+    if (msg.step === 'box') return longAskBox(msg.prompt, msg.attached);
     if (msg.step === 'prepare') {
       const cfg = await configureGeminiModelAndDeepResearch(true, Boolean(msg.research), false, false, '', false, msg.model, {
         thinkingLevel: 'LOW',
@@ -7270,6 +7275,13 @@
         label: longAskModelLabel(),
         diag: cfg && Array.isArray(cfg.diag) ? cfg.diag.slice(-6) : [],
       };
+    }
+    if (msg.step === 'attach') {
+      // straight from the Mac's disk, by the background, as the documentary's orders do
+      const r = await chrome.runtime.sendMessage({ type: 'GEMINI_ATTACH_FILE_PATHS', paths: msg.files });
+      if (!r || !r.ok) throw new Error(`no se pudo adjuntar: ${(r && r.error) || 'sin respuesta'}`);
+      const up = await waitForComposerUploads(msg.files.length, 90000);
+      return { attached: up.done, chips: longAskChips() };
     }
     if (msg.step === 'put') {
       const input = findPromptInput();
@@ -7286,7 +7298,7 @@
       data.setData('text/plain', String(msg.prompt || ''));
       input.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, composed: true, clipboardData: data }));
       await sleep(600);
-      return longAskBox(msg.prompt);
+      return longAskBox(msg.prompt, msg.attached);
     }
     if (msg.step === 'send') {
       // one press per message; the background looks at the page before asking for another
