@@ -111,9 +111,11 @@ const OTHER_PEOPLE_RE = new RegExp(
  */
 const BEHIND_STOP = String.raw`(?:no|not|without|zero|with (?:no|zero)|cinematic|photo|documentary|anonymous|portrayed|sharp|8k)\b`;
 const BEHIND_CAMERA_RE = new RegExp(
-  String.raw`\bbehind the camera(?:,? (?:and )?(?:not|never) seen(?: in (?:this|the) (?:frame|picture|image))?\s*[:,]|\s*:)(?!\s*${BEHIND_STOP})\s*((?:(?!,\s*${BEHIND_STOP})[^.;:]){8,240})`,
+  String.raw`\bbehind the camera(?:,? (?:and )?(?:not|never) seen(?: in (?:this|the) (?:frame|picture|image))?\s*[:,]|\s*:)(?!\s*${BEHIND_STOP})\s*((?:(?!,\s*${BEHIND_STOP}|(?:,\s*(?:and\s+)?|\s+and\s+)(?:also\s+)?behind the camera\b)[^.;:]){8,240})`,
   'i'
 );
+/** … every time a picture says it («…, and also behind the camera, not seen in this frame, four porters…»): each one ends where the next begins. */
+const BEHIND_CAMERA_ALL_RE = new RegExp(BEHIND_CAMERA_RE.source, 'gi');
 /** What a prompt says that is not there, or not in this picture. */
 const NOT_THERE_RE = /\b(?:no|zero|without|nobody|never|not|behind the camera)\b[^,.;]*/gi;
 /** Tiny and far away, they came out in blue and red jackets of today: nothing said how they are dressed (12/24/2026). */
@@ -121,7 +123,7 @@ const SAME_CLOTHES = 'Everybody far away wears the same period clothes as the re
 /** The three prompts of a turn, saying how the other people are dressed where there are some (in the video, all of them). */
 export function dressOthers(prompts: string[]): string[] {
   // (what the starting picture says there is behind its camera is not in it)
-  const has = prompts.map((t, i) => OTHER_PEOPLE_RE.test((i ? t : t.replace(BEHIND_CAMERA_RE, ' ')).replace(NOT_THERE_RE, ' ')));
+  const has = prompts.map((t, i) => OTHER_PEOPLE_RE.test((i ? t : t.replace(BEHIND_CAMERA_ALL_RE, ' ')).replace(NOT_THERE_RE, ' ')));
   return prompts.map((t, i) => (has[i] || (i === 2 && has.includes(true)) ? `${t.replace(/[,;.\s]+$/, '')}. ${SAME_CLOTHES}` : t));
 }
 
@@ -135,10 +137,10 @@ const BOAT_RE = /\b(?:(?:row|sail|long|fishing|jolly|ship's)?[- ]?boats?|(?:war|
 /** (a harbour has its ships, named or not; «Port Royal» may be only the name of the town) */
 const PORT_RE = /\bport\b/;
 const WATER_RE = /\b(?:sea|ocean|bay|river|lake|lagoon|cove|strait|estuary)\b/i;
-const HOUSE_RE = /\b(?:houses?|villages?|towns?|city|forts?|fortress|church|barns?|buildings?|streets?|walls?(?! of (?:[a-z-]+ ){0,2}(?:sugar ?cane|canes?|reeds?|rocks?|trees|palms|mangroves?|jungle|forest|bamboo|maize|corn|wheat|grass|vegetation|fog|mist|water|smoke|flames?)\b)|huts?|cottages?|sheds?|warehouses?|quays?|wharf|wharves|jetty|pier|farms?|mills?|plantations?|fences?)\b/i;
+const HOUSE_RE = /\b(?:houses?|villages?|towns?|city|forts?|fortress|church|barns?|buildings?|streets?|walls?(?! of (?:(?:[a-z-]+,? )?[a-z-]+ )?(?:sugar[ -]?cane|canes?|reeds?|rocks?|trees|palms|mangroves?|jungle|forest|bamboo|maize|corn|wheat|grass|vegetation|fog|mist|water|smoke|flames?)\b)|huts?|cottages?|sheds?|warehouses?|quays?|wharf|wharves|jetty|pier|farms?|mills?|plantations?|fences?)\b/i;
 /** The three prompts of a turn (its two pictures and its video), saying of what time is what is far away. `year`: 0 when it is not known. */
 export function ofItsTime(prompts: string[], year = 0): string[] {
-  const said = prompts.map((t, i) => (i ? t : t.replace(BEHIND_CAMERA_RE, ' ')).replace(NOT_THERE_RE, ' '));
+  const said = prompts.map((t, i) => (i ? t : t.replace(BEHIND_CAMERA_ALL_RE, ' ')).replace(NOT_THERE_RE, ' '));
   const ships = said.map((t) => BOAT_RE.test(t) || PORT_RE.test(t));
   const old = Boolean(year) && year < MODERN_FROM;
   return prompts.map((t, i) => {
@@ -336,7 +338,8 @@ function ofTheCamera(text: string, change: (own: string) => string): string {
 const WAY_BACK_RE = /,?\s*\b(?:and|then)\s+(?:then\s+)?(?:all the way\s+)?(?:back|on|round|around)\b[^,.;]{0,60}\b(?:front|starts?|started|began|begins|first (?:frame|view|picture|image))\b(?:\s+again\b)?/i;
 /** The words of a scene for one part of its turn: only the way made in it, where the whole one was told. */
 function onlyThisWay(own: string, way: string, path: string): string {
-  const once = own.replace(WAY_BACK_RE, '');
+  // (the way back is the camera's, and is told before «while»: after it, a cook may stir her pot round and round in front of her)
+  const once = ofTheCamera(own, (t) => t.replace(WAY_BACK_RE, ''));
   const told = [WHOLE_PATH_RE, TO_THE_BACK_RE].find((re) => re.test(once));
   if (told) return once.replace(told, path);
   // («… around the woman to the camera's left, past her right side, while…»)
@@ -415,7 +418,7 @@ export function pairVideosOf(n: number, kind: CameraTurnKind | '', text: string,
       `${opening} ${goes ? `The camera goes around to the camera's ${way} while the person walks straight on along the same path, and never turns. ` : ''}${goesOut} toward the ${out} while ${comesIn}, little by little and at an even pace: every frame follows from the one before, and at every instant it is one single solid picture. ${turnText(
         onlyThisWay(ofTheCamera(own, (t) => t.replace(HALF_CIRCLE_RE, 'a quarter of a circle')), way, path)
           .replace(/\b(?:a )?(?:semi-?circle|half(?: a |-| )circle)\b|\bhalf a turn\b|\b(?:an? )?(?:full|complete|whole|entire)[ -](?:circle|turn|orbit|revolution)\b/gi, 'a quarter of a circle')
-          .replace(/\b(?:180|360|one hundred and eighty)\s*(?:°|-?\s*degrees?\b)/gi, '90 degrees'),
+          .replace(/\b(?:180|360|one[ -]hundred(?: and|-and)?[ -]eighty|three[ -]hundred(?: and|-and)?[ -]sixty)\s*(?:°|-?\s*degrees?\b)/gi, '90 degrees'),
         left,
         slow
       )}`;
