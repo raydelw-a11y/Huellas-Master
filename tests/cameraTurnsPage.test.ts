@@ -106,7 +106,10 @@ test('around whom and where: a person who never stops doing something, who walks
     // the free model also with a person, and the words that tell who walks
     assert.match(text, /also when there is a person: it is the exception to the Omni rule/);
     assert.match(text, /the word "walking" goes in that action/);
+    // Google Flow's filter takes that word for an insult and blocks the video (12/24/2026)
+    assert.doesNotMatch(text, /\bd[iy]kes?\b/i);
   }
+  assert.match(onlyQuarter, /a raised river road with a low bank along its LEFT side/);
 });
 
 test('the following batches ask only for the turns still missing', () => {
