@@ -93,10 +93,11 @@ test('a clip\'s new prompt goes into its line of the prompts\' text too, with th
   const own = applied(d, set('clips#2.videoPrompt', 'Clip 2: plaza', [{ op: 'line', path: 'rawClipsText["Clip 2"]', value: 'Clip 2: otra' }, { op: 'set', path: 'clips#2.promptUpdatedAt', value: 77 }]));
   assert.ok(own.rawClipsText.endsWith('Clip 2: otra\n'));
   assert.equal(own.clips[1].promptUpdatedAt, 77);
-  // Another field, a clip without a line, an emptied prompt and another clip's text leave the text alone
+  // Another field, a clip without a line and an emptied prompt leave the text alone
   assert.equal(applied(d, set('clips#2.cameraSelection', 'x')).rawClipsText, d.rawClipsText);
   assert.equal(applied(d, set('clips#2.cameraSelection', 'x')).clips[1].promptUpdatedAt, undefined);
-  assert.equal(applied(d, set('clips#2.videoPrompt', '**Clip 3:** otro')).rawClipsText, d.rawClipsText);
+  // ... that starts with another one's label is refused: the page would not keep it
+  for (const v of ['**Clip 3:** otro', 'Image 2: otro', 'Clip 2A: otro']) assert.match((set('clips#2.videoPrompt', v) as any).error, /rótulo/, v);
   const bare: any = { ...d, rawClipsText: 'Header\nImage 2: mercado\n' };
   assert.equal(applied(bare, plan(bare, { prevCurrent: true, ops: [{ op: 'set', path: 'clips#2.videoPrompt', value: 'Clip 2: plaza' }] })).rawClipsText, bare.rawClipsText);
   // ... also when it says it in another group: that one still finds the value it read
@@ -116,7 +117,7 @@ test('the line of a new prompt: what follows it stays, one physical line, no for
   assert.equal(set('clips#1.videoPrompt', 'Clip 1: vela'), d.rawClipsText.replace('barco.', 'vela'));
   assert.ok(set('clips#1.videoPrompt', 'Clip 1: vela [Duration: 8s]').includes('\nClip 1: vela [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]]\n=== ACTO II ===\n'));
   assert.ok(set('clips#2.videoPrompt', 'Clip 2: plaza\r\n  con lluvia\n').includes('\nClip 2: plaza con lluvia\nImage 21 '));
-  for (const v of ['**Clip 2:** plaza', 'clip 02: plaza', 'Clip 2 [Turn: HALF] [Motion: ACTION]: plaza', '- Clip 2 (00:08 - 00:16): plaza']) {
+  for (const v of ['**Clip 2:** plaza', 'clip 02: plaza', 'Clip 2 [Turn: HALF] [Motion: ACTION]: plaza', '- Clip 2 (00:08 - 00:16): plaza', 'Clip 2 - plaza', 'Clip 2. plaza']) {
     assert.equal(set('clips#2.videoPrompt', v), d.rawClipsText.replace('gente', 'plaza'), v);
   }
 });
@@ -131,6 +132,12 @@ test('a line changed after the revision the caller read is a conflict; its own t
   assert.deepEqual(bad.conflicts[0].path, ['rawClipsText', { line: 'Clip 2' }]);
   assert.equal(bad.conflicts[0].i, 0);
   assert.equal(plan({ force: true, ops: [{ op: 'set', path: 'clips#2.videoPrompt', value: 'Clip 2: plaza' }] }).status, 'ops');
+  // Only the prompt's own line counts, and one that was not there yet is a change too
+  const atText = (text: string) => (p: any) => (p[0] === 'rawClipsText' ? { value: text } : { value: 'Clip 2: gente' });
+  const one = { ops: [{ op: 'set' as const, path: 'clips#2.videoPrompt', value: 'Clip 2: plaza' }] };
+  const from = (text: string) => planGroup(d, one, atText(text), { prompts: promptsSaidBy([one]), now: 1000 }).status;
+  assert.equal(from(d.rawClipsText + '=== ACTO II ===\n'), 'ops');
+  assert.equal(from('Header\nClip 1: barco\n'), 'rejected');
   // «clip» wrote the line; «line» with the same text and the old revision changes nothing
   assert.equal(plan({ ops: [{ op: 'line', path: 'rawClipsText["Clip 2"]', value: 'Clip 2: gente' }] }).status, 'noop');
 });

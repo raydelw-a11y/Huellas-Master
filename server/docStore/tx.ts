@@ -96,11 +96,16 @@ function withLine(doc: AnyObj, key: string, value: unknown): AnyObj {
 /** The line of the prompts' text each prompt of a clip is taken from. */
 const PROMPT_LINE: Record<string, 'Image' | 'Clip'> = { imagePrompt: 'Image', videoPrompt: 'Clip' };
 
-/** A label as people and models write it ("**Clip 24:**", "Imagen 7 [Turn: HALF] [Motion: ACTION]:"): never part of the prompt. */
-const LOOSE_LABEL_RE = /^[\s*_#>-]*(image|imagen|clip|video)[ \t]+0*(\d+)[ \t]*(?:(?:\[[^\]]*\]|\([^)]*\))[ \t]*)*\**[ \t]*:[ \t]*\**[ \t]*/i;
+/** A label as people and models write it ("**Clip 24:**", "Imagen 7 [Turn: HALF] [Motion: ACTION]:", "Clip 24 - "): never part of the prompt. */
+const LOOSE_LABEL_RE = /^[\s*_#>-]*(image|imagen|clip|video)[ \t]+0*(\d+)(A|B|_END)?[ \t]*(?:(?:\[[^\]]*\]|\([^)]*\))[ \t]*)*\**[ \t]*(?::|[.–—-](?=[ \t]))[ \t]*\**[ \t]*/i;
 /** The tags at the end of a line ("… no text. [Duration: 6s] [Model: Veo 3.1 - Lite [Lower Priority]]"). */
 const END_TAGS_RE = /(?:\s*\[(?:[^[\]]|\[[^[\]]*\])*\])+\s*$/;
 const TAG_RE = /\[(?:[^[\]]|\[[^[\]]*\])*\]/g;
+/** The clip a text says it is for, by the label it starts with; null when it starts with none. */
+function promptLabelKey(text: string): string | null {
+  const m = LOOSE_LABEL_RE.exec(text.trimStart());
+  return m ? `${/^i/i.test(m[1]) ? 'Image' : 'Clip'} ${Number(m[2])}${(m[3] || '').toUpperCase()}` : null;
+}
 const tagName = (tag: string) => tag.slice(1).split(/[:\]]/)[0].trim().toLowerCase();
 
 /**
@@ -118,7 +123,7 @@ function promptLineText(line: string, key: string, value: string): string | null
   if (!given) {
     const loose = LOOSE_LABEL_RE.exec(text);
     if (loose) {
-      if (`${/^i/i.test(loose[1]) ? 'Image' : 'Clip'} ${Number(loose[2])}` !== key) return null;
+      if (promptLabelKey(text) !== key) return null;
       body = text.slice(loose[0].length);
     }
   }
@@ -139,7 +144,7 @@ function promptLineText(line: string, key: string, value: string): string | null
 function withPromptsInTheirLines(
   doc: AnyObj,
   prompts: ReadonlyMap<string, string>,
-  /** the line the caller read; null = not known */
+  /** the entry the caller read ('' = there was none); null = not known */
   lineAtBase: (key: string) => string | null
 ): { doc: AnyObj; changedMeanwhile: Array<{ key: string; current: string }> } {
   const changedMeanwhile: Array<{ key: string; current: string }> = [];
@@ -153,7 +158,7 @@ function withPromptsInTheirLines(
     const text = promptLineText(line, e.key, value);
     if (text === null || text === line) return e;
     const read = lineAtBase(e.key);
-    if (read !== null && read.replace(/\s+$/, '') !== e.text.replace(/\s+$/, '')) changedMeanwhile.push({ key: e.key, current: e.text });
+    if (read !== null && read.split(/\r?\n/)[0].trimEnd() !== line.trimEnd()) changedMeanwhile.push({ key: e.key, current: e.text });
     return { key: e.key, text: text + (nl ? e.text.slice(nl.index) : '') };
   });
   const joined = joinRawClipsText(next);
@@ -312,6 +317,9 @@ export function planGroup(
       working = res.doc as AnyObj;
     }
     if (opts.prompts && op.op === 'set' && p[0] === 'clips' && p.length === 3 && typeof target === 'string' && PROMPT_LINE[String(p[2])]) {
+      const own = `${PROMPT_LINE[String(p[2])]} ${Number((p[1] as { n?: number })?.n)}`;
+      const says = promptLabelKey(target);
+      if (says && says !== own) return { status: 'invalid', error: `operación ${i}: el texto empieza con el rótulo «${says}» y va en «${own}»` };
       prompts.push({ path: p, field: String(p[2]), value: target });
     }
     changed++;
@@ -324,8 +332,9 @@ export function planGroup(
     working = followed.doc;
     // the prompts' text the caller read, when it said which revision that was: a line changed since then is not overwritten
     const base = lines.size && !group.force && !group.prevCurrent ? valueAtBase([RAW_CLIPS_FIELD]) : null;
-    const read = base ? new Map((parseRawClipsText(base.value) || []).map((e) => [e.key, e.text])) : null;
-    const res = withPromptsInTheirLines(working, lines, (key) => read?.get(key) ?? null);
+    const baseEntries = base ? parseRawClipsText(base.value ?? '') : null;
+    const read = baseEntries ? new Map(baseEntries.map((e) => [e.key, e.text])) : null;
+    const res = withPromptsInTheirLines(working, lines, (key) => (read ? read.get(key) ?? '' : null));
     if (res.changedMeanwhile.length) {
       for (const c of res.changedMeanwhile) {
         const i = group.ops.findIndex((o) => typeof o?.value === 'string' && o.value === lines.get(c.key));
