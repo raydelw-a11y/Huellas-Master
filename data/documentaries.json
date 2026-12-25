@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:44:05.233Z",
+    "updatedAt": "2026-12-25T23:44:47.615Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -18180,9 +18180,40 @@
         "h": 720,
         "boxes": [],
         "at": 1798242245080
+      },
+      "265_Clip_Flow_1080p_dark_oak_desk_holding_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242260461
+      },
+      "266_Portal_Local_extreme_close_up_right_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242274072
+      },
+      "267_Clip_Flow_1080p_behind_elevated_bench_1720_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            66.4,
+            8.9,
+            82,
+            34.5
+          ],
+          [
+            3.3,
+            3.3,
+            58.3,
+            48
+          ]
+        ],
+        "at": 1798242287457
       }
     },
-    "rev": 1798239417223
+    "rev": 1798239417224
   },
   {
     "id": "doc-1795222673241-r5vg",
