@@ -252,6 +252,21 @@ test('a sheet made in a run of clips is waited for before the pictures that need
   assert.deepEqual(people(other).slice(-1), ['👤 Fichas de personajes en Flow: 1 de 1.']);
 });
 
+test('once a run has looked, the panel says which sheets Flow has, whatever was made in Gemini', async () => {
+  const s = studio('panel', [governor(2), printer(3), governor(4)], { sheets: [PRINTER] });
+  fs.mkdirSync(path.join(s.folder, '04_Referencias'), { recursive: true });
+  fs.writeFileSync(path.join(s.folder, '04_Referencias', `${GOVERNOR}.jpg`), Buffer.from(jpg.split(',')[1], 'base64'));
+  const panel = async () => {
+    const { json } = await s.call('GET /api/gemini-prod/status', { docId: s.doc.id });
+    return { clips: json.clips.map((c: any) => c.sheets), refs: json.refs.filter((r: any) => r.category === 'persona').map((r: any) => [r.tag, r.status, r.hasFile]) };
+  };
+  await s.call('POST /api/gemini-prod/engine', { docId: s.doc.id, engine: 'FLOW_AUTO' });
+  assert.deepEqual((await panel()).clips, [[GOVERNOR], [PRINTER], [GOVERNOR]]);
+  s.putVideo(4); // seen already: no sheet is made for him now
+  await s.produce();
+  assert.deepEqual((await panel()).refs, [[GOVERNOR, 'pending', false], [PRINTER, 'done', true]]);
+});
+
 test('when the project cannot be looked at, only the sheets this production made in it are named', async () => {
   const s = studio('sin-mirar', [governor(2), printer(3)], { sheets: [GOVERNOR] });
   await s.produce({ scope: 'refs' });

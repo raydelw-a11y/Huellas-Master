@@ -1384,7 +1384,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             }
             for (const tag of wantedSheets) {
               const there = seen.has(tag);
-              if (there === (job.refs[tag]?.status === 'done')) continue;
+              const status = job.refs[tag]?.status;
+              if (status && there === (status === 'done')) continue;
               job.refs[tag] = { tag, status: there ? 'done' : 'pending', note: `${there ? 'Está' : 'No está'} en el proyecto de Flow.`, updatedAt: Date.now() };
             }
           }
@@ -3312,7 +3313,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       .map((r: any) => {
         const tag = `@${String(r.tag).trim().replace(/^@+/, '').replace(/[^\p{L}\p{N}_-]+/gu, '_')}`;
         const st = job.refs[tag];
-        const hasFile = job.engine === 'FLOW_AUTO' ? st?.status === 'done' || Boolean(referenceFileOf(refFiles, tag)) : Boolean(referenceFileOf(refFiles, tag));
+        // in Flow, whether its project has it, once a run has looked: one made in Gemini is only in the folder
+        const hasFile = job.engine === 'FLOW_AUTO' && st?.status ? st.status === 'done' : Boolean(referenceFileOf(refFiles, tag));
         return { tag, category: r.category || '', hasFile, status: st?.status || '', note: st?.note || '' };
       });
     return {
