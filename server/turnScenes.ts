@@ -83,10 +83,15 @@ const ALONG_RE = new RegExp(
   'i'
 );
 
+/** Where the action of the person ends, and what the ones far away do begins. */
+const OTHERS_RE =
+  /[;.]|\bfrom the first to the last instant\b|,\s*(?:(?:and|with)\s+)?(?:far|beyond|behind|around|in the (?:back|fore)ground|in the distance|two|three|four|five|six|some|several|a few|other|others|another|many|more|people|men|women)\b/i;
+
 /**
  * Does the person of the scene go along (true), or work in the same spot? Read in the words of its video prompt, where
- * its action comes after «while»; what comes after another «while» or «as» is somebody else's («…waves his hat while two
- * women walk along the shore»), except when it goes on with «he» or «she».
+ * its action comes after «while»; what comes after another «while» or «as», or after its action is told, is somebody
+ * else's («…waves his hat while two women walk along the shore», «…, two porters carrying sacks along the wharf»), except
+ * when it goes on with «he» or «she».
  */
 export function goesAlong(videoPrompt: string): boolean {
   const own = String(videoPrompt || '')
@@ -95,7 +100,7 @@ export function goesAlong(videoPrompt: string): boolean {
     .replace(NOT_WALKING_RE, ' ');
   const action = (own.match(/\bwhile\b([\s\S]*)/i)?.[1] || own).split(/\b(?:while|as)\b(?!\s+(?:he|she|they|it)\b)/i);
   // (without «while» there is no telling whose words these are: all of them count)
-  const words = /\bwhile\b/i.test(own) ? action[0] : own.replace(/\b(?:statue|figure|relief|carving|painting) of [^,.;]*/gi, ' ');
+  const words = /\bwhile\b/i.test(own) ? action[0].split(OTHERS_RE)[0] : own.replace(/\b(?:statue|figure|relief|carving|painting) of [^,.;]*/gi, ' ');
   if (/\b(?:in place|on the spot|(?:in|on) the same spot)\b/i.test(words)) return false;
   return WALKS_RE.test(words) || ALONG_RE.test(words);
 }

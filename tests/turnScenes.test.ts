@@ -129,6 +129,10 @@ test('nobody is asked to keep a pose: who walks goes on walking, and who works g
     'while the drummer keeps beating the drum hung from his neck in a steady marching rhythm',
     'while the man keeps waving his hat a few paces from the edge of the headland',
     'while the guard, ten paces away from the gate, keeps ringing the bell',
+    'while the sailor keeps coiling the rope from the first to the last instant, two porters carrying sacks along the wharf',
+    'while the sailor keeps coiling the rope, two porters carrying sacks along the wharf beyond him',
+    'while the smith keeps sharpening the blade, far behind him a woman walking to the well',
+    'while the sailor keeps coiling the rope; beyond him a cart goes along the road',
   ])
     assert.equal(goesAlong(t), false, t);
   // the same walk in the other words Gemini uses
@@ -148,6 +152,8 @@ test('nobody is asked to keep a pose: who walks goes on walking, and who works g
     'keeps running along the straight road',
     'keeps sowing the field, throwing seed with one wide sweep of the arm, one step at a time',
     'keeps climbing the broad stone steps',
+    'keeps walking slowly along the jetty, two fishermen mending nets far beyond him',
+    'keeps hauling a loaded sledge, with both hands, along the beach',
   ])
     assert.equal(goesAlong(`the camera orbits half a circle, 180 degrees, around the man, while the man ${t} from the first to the last instant`), true, t);
   for (const kind of ['QUARTER', 'HALF', 'FULL'] as const) {
