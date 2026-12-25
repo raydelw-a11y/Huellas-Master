@@ -64,6 +64,18 @@ test('around whom and where: a person who never stops doing something, who walks
   assert.match(onlyFull, /FULL is for a person who STAYS IN THE SAME SPOT/);
   assert.match(onlyFull, /FULL never goes round somebody who walks/);
   assert.doesNotMatch(onlyFull, /WALKS/);
+  // the sea behind a fisherman in profile and again from behind: every take dissolved (12/24/2026)
+  const onItsSide = /EVERY LONG THING ON ITS SIDE: whatever is long in the place \(the sea, a river, a road, a wall, the edge of a wood, a row of houses\)[^.]* runs along ONE side of Image NN, better the RIGHT one[^.]*NEVER told as behind the camera too/;
+  const onlyLeft = /ran along the RIGHT side is in Image NN_END "now ONLY on the LEFT side of the frame", running away in perspective from the left edge toward the horizon, and NEVER straight across behind the subject[^.]*\. Straight ahead, beyond the subject, is what was behind the camera, which is ANOTHER thing/;
+  const across = /ran along the RIGHT side runs in Image NN_END straight across behind the subject/;
+  for (const [text, quarter, wide] of [[first, true, true], [onlyQuarter, true, false], [onlyFull, false, true]] as const) {
+    assert.match(text, onItsSide);
+    assert.equal(across.test(text), quarter);
+    assert.equal(onlyLeft.test(text), wide);
+    // what the recipe gives as an example says the same
+    assert.doesNotMatch(text, /headland|open channel|ship at anchor/);
+  }
+  assert.match(onlyFull, /FULL = the exact REVERSE ANGLE, from BEHIND, no face visible, with LEFT and RIGHT swapped: what ran along the RIGHT side of Image NN now ONLY on the LEFT side of the frame/);
   for (const text of [first, onlyQuarter, onlyFull]) {
     // the user turned down the first turns: people like statues, and one who walked through a kerb
     assert.match(text, /NEVER A STILL PERSON: in every turn the person does ONE continuous action/);

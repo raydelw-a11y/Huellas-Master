@@ -22,6 +22,7 @@ import {
   noSameInstant,
   pairPrompt,
   pairVideosOf,
+  picturesAnswer,
   picturesReviewPrompt,
   roundAThing,
   runPairScenes,
@@ -1035,6 +1036,62 @@ test('of three pictures, only the one that is wrong is made again', async () => 
   await runPairScenes(d.run);
   assert.deepEqual(d.orders.filter((o) => /REDO/.test(o)).map(redone), [['Perfil', 'Final']]);
   assert.deepEqual(d.asked.map((a) => a.what), ['pictures', 'clip']);
+});
+
+test('what is long in the place goes only to the other side, and never straight across again: told to Flow and asked to Gemini', async () => {
+  // (the sea straight across behind a fisherman in profile, and again from behind: three takes of three dissolved)
+  for (const [left, open, shut] of [[true, 'RIGHT', 'LEFT'], [false, 'LEFT', 'RIGHT']] as const) {
+    for (const kind of ['HALF', 'FULL'] as const) {
+      const view = endingViewOf(kind, 'Inicial_1', false, left);
+      assert.match(view, new RegExp(`and lay along the ${open} side of @Inicial_1 is now ONLY on the ${shut} side of the frame, running away in perspective from the ${shut.toLowerCase()} edge`));
+      assert.match(view, new RegExp(`along its ${shut} side is now ONLY on the ${open}\\. Whatever else is said here, neither of them runs straight across behind the subject`));
+    }
+    assert.doesNotMatch(endingViewOf('QUARTER', 'Inicial_1', true, left), /ONLY on the/);
+  }
+  const ask = (kind: '' | 'QUARTER' | 'HALF' | 'FULL', more: object = {}) => picturesReviewPrompt({ kind, first: 'a', last: 'b', video: 'c', left: true, ...more });
+  const half = ask('HALF', { middle: true });
+  assert.match(half, /va a lo largo del borde derecho de la primera, y no del otro, y dónde está en la tercera\. Tiene que estar SOLO a la izquierda[^.]*\. Es un ❌, aunque su prompt lo pida, si cruza el cuadro detrás del sujeto/);
+  // (an open field is on every side of somebody seated in it)
+  assert.doesNotMatch(half + ask('FULL'), /el campo abierto/);
+  assert.match(half, /si la tercera es la misma vista que la segunda con el sujeto vuelto de espaldas[^.]*\. Si solo falla eso, la CAUSA es tercera\./);
+  assert.match(ask('HALF', { middle: true, left: false }), /del borde izquierdo de la primera[^.]*\. Tiene que estar SOLO a la derecha/);
+  assert.match(ask('FULL'), /dónde está en la segunda\. Tiene que estar SOLO a la izquierda[\s\S]*la CAUSA es segunda\./);
+  assert.match(ask('QUARTER'), /dónde está en la segunda\. Tiene que cruzar el cuadro detrás del sujeto, de lado a lado/);
+  // its name comes in a line of its own, before the three of always
+  for (const q of [half, ask('FULL'), ask('QUARTER')]) assert.match(q, /empiece por «LADO:»[\s\S]*al final de todo:\nRESUMEN:[^\n]*\nVEREDICTO:[^\n]*\nCAUSA:/);
+  assert.doesNotMatch(ask(''), /LADO|Cada cosa larga/);
+  const answer = (line: string) => picturesAnswer(`1) Es el mismo.\n${line}\nRESUMEN: El mar cruza el fondo.\nVEREDICTO: ❌\nCAUSA: **tercera**`);
+  for (const [line, side] of [
+    ['LADO: the sea', 'the sea'],
+    ['**LADO:** «the calm sea».', 'the calm sea'],
+    ['- LADO: a row of houses (a la derecha)', 'a row of houses'],
+    ['LADO: the dyke', 'the raised road'],
+    ['LADO: nada', ''],
+    ['LADO: Ninguna.', ''],
+    ['LADO: —', ''],
+    ['', ''],
+  ])
+    assert.deepEqual(answer(line), { cause: 'tercera', side }, line);
+  // the picture that is wrong is made again, and its new order names the thing
+  const toLeft = { ...clipOf(48, HALF), videoPrompt: video(HALF).replace("camera's right", "camera's left") };
+  const wrong = (cause: string): PairLook => ({ verdict: 'bad', summary: 'el mar cruza el fondo', cause, side: 'the sea' });
+  for (const [cause, redone, words] of [
+    ['tercera', /^REDO Final_48/m, /REDO Final_48[\s\S]*el mar cruza el fondo[\s\S]*The sea must be ONLY on the LEFT side of the frame, running away in perspective from the left edge toward the horizon, and never straight across behind the subject/],
+    ['segunda', /^REDO Perfil_48/m, /REDO Perfil_48[\s\S]*The sea must run straight across the whole frame behind the subject, LEVEL/],
+  ] as const) {
+    const p = paper([toLeft], { looks: [wrong(cause)] });
+    await runPairScenes(p.run);
+    assert.deepEqual(kinds(p.orders), ['iniciales', 'finales', 'rehacer finales', 'videos']);
+    assert.equal((p.orders[2].match(/^REDO /gm) || []).length, 1);
+    assert.match(p.orders[2], redone);
+    assert.match(p.orders[2], words);
+    assert.doesNotMatch(p.orders[1] + p.orders[3], /The sea must/);
+  }
+  // in a new starting picture it may be somewhere else
+  const all = paper([toLeft], { looks: [wrong('primera')] });
+  await runPairScenes(all.run);
+  assert.deepEqual(kinds(all.orders), ['iniciales', 'finales', 'rehacer iniciales', 'rehacer finales', 'videos']);
+  assert.doesNotMatch(all.orders.join('\n'), /The sea must/);
 });
 
 test('an ending picture that is the starting one in a mirror is made again, and the one in profile is not looked at for that', async () => {

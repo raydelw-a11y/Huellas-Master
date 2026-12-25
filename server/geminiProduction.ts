@@ -32,7 +32,7 @@ import {
 } from './flowCdpDriver';
 import { createFlowChromeKeeper } from './flowChromeKeeper';
 import { isPortalClip, portalPlatesOf, portalPlateFileOf, portalTypeOf, renderPortalClip } from './portalClip';
-import { NO_SHEET_NOTE, isFramePairClip, joinFullTurn, measureCloser, measureGrounds, measureTurn, noteWithSheet, runPairScenes, turnReviewNote } from './turnScenes';
+import { NO_SHEET_NOTE, isFramePairClip, joinFullTurn, measureCloser, measureGrounds, measureTurn, noteWithSheet, picturesAnswer, runPairScenes, turnReviewNote } from './turnScenes';
 import { asksForCameraTurns, cameraTurnOf, cameraTurnOfText } from '../src/utils/cameraTurns';
 import {
   REVIEW_COPY_MAX_BYTES,
@@ -2454,8 +2454,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               if (what === 'clip') return parseReview(rev.text);
               const ms = Date.now() - t0;
               stats.ms += ms;
-              const causes = Array.from(rev.text.matchAll(/CAUSA[*_\s]*:[*_\s]*(primera|segunda|tercera|las dos|las tres|ambas|todas|ninguna)/gi));
-              return { ...parseImageReview(rev.text), cause: causes.length ? causes[causes.length - 1][1].toLowerCase() : '', ms };
+              return { ...parseImageReview(rev.text), ...picturesAnswer(rev.text), ms };
             },
             countLook: (look, again, gaveUp) => {
               stats.checked += 1;

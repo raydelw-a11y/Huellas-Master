@@ -141,7 +141,9 @@ export const roundAThing = (videoPrompt: string): boolean =>
  * Where the camera is when the turn ends (for a full turn, when it is half way), said the same way every time. What makes
  * Flow travel is the light: with the sun and the shadow on the other side, the ground comes out seen from the other side.
  * The person is never asked for the same pose: it was read as «stay still», and the turns came out around statues.
- * `left`: the camera goes to its own left (cameraGoesLeft), and what was on the right of the frame ends behind the subject.
+ * `left`: the camera goes to its own left (cameraGoesLeft), and what was on the right of the frame ends behind the subject
+ * in a quarter, and only on the left in half a turn. With the sea straight across in both, only the subject had turned
+ * between them, and Flow dissolved one into the other (12/24/2026).
  */
 export function endingViewOf(kind: CameraTurnKind | '', firstName: string, goes = false, left = true, thing = false): string {
   const [seen, faces, other] = left ? ['right', 'RIGHT', 'LEFT'] : ['left', 'LEFT', 'RIGHT'];
@@ -157,7 +159,7 @@ export function endingViewOf(kind: CameraTurnKind | '', firstName: string, goes 
     return `The camera has gone a quarter of a circle around the subject of @${firstName}, to the camera's ${left ? 'left' : 'right'}: the subject is now seen from its ${seen} side, in clean profile, facing the ${faces} of the frame, ${same}. It is another part of the same place: do not copy the ground, the walls or the background of @${firstName}. What lay along the ${faces} side of @${firstName} now runs straight across the whole frame beyond the subject, from its left edge to its right edge, LEVEL, parallel to the lower edge of the picture and with no vanishing point (what still runs away in a slant is only half of the way), and never across the legs; ${goes ? 'the path itself crosses the frame under the feet; ' : ''}what ran along the ${other} side is behind the camera and not seen, and what was far behind the subject is out of the frame, beyond its ${other} edge. The light that came from the ${faces} there now comes from beyond the subject, a soft rim on the head and the shoulders, with the long shadow falling toward the camera (one that came from the ${other}, from behind the camera).`;
   }
   if (kind === 'HALF' || kind === 'FULL') {
-    return `The camera has gone half a circle around the subject of @${firstName}: the exact REVERSE ANGLE. The subject is now seen from its opposite side (a person, exactly from BEHIND: the back of the head and of the clothes, no face), ${same}. LEFT and RIGHT are swapped: what lay along one side of the place is now on the OTHER side of the frame, the light that came from one side of the frame (the sun, when there is one) now comes from the OTHER side, the shadows fall to the OTHER side, and what the subject holds in the right hand is now on the RIGHT side of the frame. The ground is another stretch of the same place: do not copy its stones, joints and cracks from @${firstName}. What was behind the camera is now the background; everything that stood behind the subject there (buildings, trees, hills) is behind the camera and not visible.`;
+    return `The camera has gone half a circle around the subject of @${firstName}: the exact REVERSE ANGLE. The subject is now seen from its opposite side (a person, exactly from BEHIND: the back of the head and of the clothes, no face), ${same}. LEFT and RIGHT are swapped: whatever is long in the place (the sea, a river, a road, a wall, a row of houses, the edge of a wood) and lay along the ${faces} side of @${firstName} is now ONLY on the ${other} side of the frame, running away in perspective from the ${other.toLowerCase()} edge toward the horizon, and what lay along its ${other} side is now ONLY on the ${faces}. Whatever else is said here, neither of them runs straight across behind the subject: that is how they are seen from the side, half way round. The light that came from one side of the frame (the sun, when there is one) now comes from the OTHER side, the shadows fall to the OTHER side, and what the subject holds in the right hand is now on the RIGHT side of the frame. The ground is another stretch of the same place: do not copy its stones, joints and cracks from @${firstName}. Straight ahead, beyond the subject, is what was behind the camera; everything that stood behind the subject there (buildings, trees, hills) is behind the camera and not visible.`;
   }
   return '';
 }
@@ -171,7 +173,7 @@ const copiedGround = (kind: CameraTurnKind | '', firstName: string, goes?: boole
   }; no stone, joint, crack or plant may be where it is in @${firstName}.`;
 /** Told to Flow when the ending picture is the starting one seen in a mirror, with the subject turned round. */
 const mirroredPlace = (firstName: string) =>
-  `It is @${firstName} flipped from left to right, as in a mirror, with the subject turned round: the same walls, path, plants and far view. The reverse angle shows what is BEHIND THE CAMERA in @${firstName}: draw the stretch of the same place that goes on from there, with other stones, another part of the wall and of the ground, and another far view; nothing of the background of @${firstName} may be seen, flipped or not.`;
+  `It is @${firstName} flipped from left to right, as in a mirror, with the subject turned round: the same walls, path, plants and far view. The reverse angle shows what is BEHIND THE CAMERA in @${firstName}: draw the stretch of the same place that goes on from there, with other stones, another part of the wall and of the ground, and another far view. Whatever is long and ran along one side there (the sea, a road, a wall) goes on along the OTHER one, in its next stretch; nothing else of the background of @${firstName} may be seen, flipped or not.`;
 
 // The words that worked in Flow with real clips (12/24/2026)
 // (`slow`: a take that shares the length of the scene with another one is played at twice its speed)
@@ -330,6 +332,8 @@ export interface EndingPicture {
   left?: boolean;
   /** the sheets of its characters, when their face is seen in it */
   sheets?: PictureSheet[];
+  /** what runs along the open side of the starting picture («the sea»), named by Gemini when this one had it out of its place */
+  side?: string;
 }
 
 /** The pictures of a scene besides the starting one, in the order in which the camera reaches them. */
@@ -383,7 +387,14 @@ const finalImageText = (c: EndingPicture, aspect: Aspect) => {
   const first = flowInitialImageName(c.n, aspect, false);
   const view = endingViewOf(c.kind, first, c.goes, c.left, c.thing);
   const [open, shut] = c.left ? ['RIGHT', 'LEFT'] : ['LEFT', 'RIGHT'];
-  if (!c.middle) return [c.kind ? noSameInstant(c.prompt) : c.prompt, view].filter(Boolean).join(' ');
+  const side = !c.kind || !c.side
+    ? ''
+    : `${c.side[0].toUpperCase()}${c.side.slice(1)} must ${
+        c.kind === 'QUARTER'
+          ? 'run straight across the whole frame behind the subject, LEVEL, from one edge to the other'
+          : `be ONLY on the ${shut} side of the frame, running away in perspective from the ${shut.toLowerCase()} edge toward the horizon, and never straight across behind the subject, whatever is said above`
+      }.`;
+  if (!c.middle) return [c.kind ? noSameInstant(c.prompt) : c.prompt, view, side].filter(Boolean).join(' ');
   const who = c.thing ? 'subject' : 'person';
   // (what a seated person sits on, seen from its end, is what tells that it was the camera that went round)
   const now = c.thing
@@ -393,7 +404,7 @@ const finalImageText = (c: EndingPicture, aspect: Aspect) => {
           ? 'further along the same walk'
           : 'still in the same spot and in the same posture as there, and still doing the same work with the same things in the hands; what the person sits on there, if anything, is the same one, now seen from its end, pointing straight away from the camera'
       }`;
-  return `Create an image in ${aspect === '9:16' ? '9-16 vertical' : '16-9 horizontal'} aspect ratio of the same ${who} as in @${first}, ${now}. ${view} The background is now what lies along the ${open} side of @${first}, beyond the ${who} and straight across the whole frame from one edge to the other, LEVEL${c.goes ? ' and parallel to the path' : ''}; what was far behind the ${who} there is out of the frame, beyond its ${shut} edge, and what runs along the ${shut} side is behind the camera and not seen. Cinematic documentary realism, 8k resolution, sharp focus, no modern objects, no text, no other person near.`;
+  return `Create an image in ${aspect === '9:16' ? '9-16 vertical' : '16-9 horizontal'} aspect ratio of the same ${who} as in @${first}, ${now}. ${view} The background is now what lies along the ${open} side of @${first}, beyond the ${who} and straight across the whole frame from one edge to the other, LEVEL${c.goes ? ' and parallel to the path' : ''}; what was far behind the ${who} there is out of the frame, beyond its ${shut} edge, and what runs along the ${shut} side is behind the camera and not seen. ${side && `${side} `}Cinematic documentary realism, 8k resolution, sharp focus, no modern objects, no text, no other person near.`;
 };
 
 /** The last words of an order with videos that are not of 8 seconds: with them Flow kept to the length of each one (12/24/2026). */
@@ -435,6 +446,23 @@ const FINAL_LINES = (cause: string) => [
 const forReview = (text: string, turn: boolean) =>
   (turn ? noSameInstant(text).replace(/,?\s*\bfixed subject count from 0s to \d+s\b/i, '') : String(text || '')).replace(/@/g, '');
 
+/**
+ * What Gemini answers about the pictures besides its verdict: the one to be made again, and the long thing that has to
+ * change side with the turn («LADO: the sea»), which the new order names.
+ */
+export function picturesAnswer(text: string): { cause: string; side: string } {
+  const last = (re: RegExp) => Array.from(String(text || '').matchAll(re)).pop()?.[1] || '';
+  const side = last(/(?:^|\n)[\s*_>•#-]*LADO[ \t*_]*:[ \t*_]*([^\n]{0,60})/gi)
+    .split(/[(,;.]/)[0]
+    .replace(/["“”«»*_@[\]]/g, '')
+    .replace(/\bd[iy]kes?\b/gi, 'raised road') // (Flow's filter takes it for an insult)
+    .trim();
+  return {
+    cause: last(/CAUSA[*_\s]*:[*_\s]*(primera|segunda|tercera|las dos|las tres|ambas|todas|ninguna)/gi).toLowerCase(),
+    side: /^(?:nada|ning[uú]n[oa]?|nothing|none|no|n\/a)\b|^[^\p{L}]*$/iu.test(side) ? '' : side,
+  };
+}
+
 /** What Gemini is asked about the two pictures, before any video is made. */
 export function picturesReviewPrompt(o: { kind: CameraTurnKind | ''; first: string; last: string; video: string; middle?: boolean; goes?: boolean; left?: boolean; sheets?: string[] }): string {
   const side = o.left ? 'derech' : 'izquierd';
@@ -470,6 +498,21 @@ export function picturesReviewPrompt(o: { kind: CameraTurnKind | ''; first: stri
         : '4) El número de personas que piden los prompts, y nadie más en ninguna. ') +
       '5) Sin texto, letras, logotipos ni marcas de agua que el prompt no pida, sin anacronismos, y con manos, caras y cuerpos sin deformar.' +
       (o.kind ? ' 6) Los pies están sobre el suelo, y nada atraviesa a la persona ni le corta el paso: ni un muro, ni un escalón, ni un bordillo, ni un objeto.' : ''),
+    // (a sea straight across behind him in profile and from behind: nobody saw it, and three takes of three dissolved)
+    ...(o.kind
+      ? [
+          `7) Cada cosa larga, en su lado. Di qué cosa larga del lugar (el mar, un río, un camino, un muro, una hilera de casas, el borde de un bosque${
+            o.kind === 'QUARTER' ? ', el campo abierto' : ''
+          }) va a lo largo del borde ${side}o de la primera, y no del otro, y dónde está en la ${end}. ${
+            o.kind === 'QUARTER'
+              ? 'Tiene que cruzar el cuadro detrás del sujeto, de lado a lado. Es un ❌, aunque su prompt lo pida, si lo que se ve ahí es lo que en la primera estaba al otro lado o lejos detrás del sujeto'
+              : `Tiene que estar SOLO a la ${o.left ? 'izquierd' : 'derech'}a, alejándose en perspectiva hacia el horizonte. Es un ❌, aunque su prompt lo pida, si cruza el cuadro detrás del sujeto, de lado a lado: así se ve de perfil, a la mitad del camino${
+                  o.middle ? '. También lo es si la tercera es la misma vista que la segunda con el sujeto vuelto de espaldas: entre las dos la cámara no tiene por dónde ir' : ''
+                }`
+          }. Si solo falla eso, la CAUSA es ${end}.`,
+          'Escribe después una sola línea que empiece por «LADO:» con el nombre de esa cosa en inglés, en pocas palabras (por ejemplo «LADO: the sea»), o «LADO: nada» si no hay ninguna.',
+        ]
+      : []),
     ...FINAL_LINES(
       o.middle
         ? 'CAUSA: primera si hay que rehacer la primera imagen, segunda o tercera si basta con rehacer esa, ninguna si sirven.'
@@ -732,6 +775,8 @@ export interface PairLook {
   verdict: 'ok' | 'warn' | 'bad';
   summary: string;
   cause: string;
+  /** of the pictures: the long thing of the place that has to change side (picturesAnswer) */
+  side?: string;
   [more: string]: any;
 }
 
@@ -1079,7 +1124,9 @@ async function makeLastPictures(x: PairRun, wanted: EndingToMake[]): Promise<'st
  * Pictures that were rejected: all of the scene's when the fault is in the starting one, from which the others are made;
  * if not, only `ends` (their places in the scene), or every ending one when it is not known which.
  */
-async function remakePictures(x: PairRun, list: Array<{ s: Scene; reason: string; all: boolean; ends?: number[] }>): Promise<'stop' | void> {
+async function remakePictures(x: PairRun, list: Array<{ s: Scene; reason: string; all: boolean; ends?: number[]; side?: string }>): Promise<'stop' | void> {
+  // (in a new starting picture it may be another thing, or be somewhere else)
+  for (const r of list) for (const end of r.s.ends) end.side = r.all ? undefined : r.side || end.side;
   const firsts = list.filter((r) => r.all);
   if (firsts.length) {
     // stopped between the new starting picture and its ending one, the two in Flow would be of different subjects
@@ -1131,7 +1178,7 @@ async function checkPictures(x: PairRun, scenes: Scene[]): Promise<'stop' | void
   const copies = new Map<string, number>();
   const allowed = Math.max(1, x.maxPictureLooks);
   for (let pass = 0; toLook.length; pass++) {
-    const again: Array<{ s: Scene; reason: string; all: boolean; ends?: number[] }> = [];
+    const again: Array<{ s: Scene; reason: string; all: boolean; ends?: number[]; side?: string }> = [];
     for (const s of toLook) {
       if (x.stopNow()) return 'stop';
       if (!(await picturesToFiles(x, s, String(pass)))) {
@@ -1226,7 +1273,7 @@ async function checkPictures(x: PairRun, scenes: Scene[]): Promise<'stop' | void
       x.countLook?.(seen, bad && !lastLook, bad && lastLook);
       x.say(`${iconOf(seen.verdict)} Clip ${s.n} · imágenes de la escena: ${seen.summary.slice(0, 200)}`);
       const only = /segunda/i.test(seen.cause) ? [0] : /tercera/i.test(seen.cause) ? [1] : undefined;
-      if (bad && !lastLook) again.push({ s, reason: seen.summary, all: /primera|dos|tres|ambas|todas/i.test(seen.cause), ends: only });
+      if (bad && !lastLook) again.push({ s, reason: seen.summary, all: /primera|dos|tres|ambas|todas/i.test(seen.cause), ends: only, side: seen.side });
       else if (bad) {
         s.st.note = `Las imágenes siguen mal tras ${allowed} intentos: mira el clip antes de usarlo, y que su «Image NN_END» describa a la misma persona y el mismo lugar que su «Image NN».`;
         x.say(`⚠️ Clip ${s.n}: ${s.st.note}`);
