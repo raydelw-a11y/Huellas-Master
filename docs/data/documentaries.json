@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T17:25:26.082Z",
+    "updatedAt": "2026-12-25T17:32:09.730Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3106,7 +3106,8 @@
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
-        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
+        "promptUpdatedAt": 1798219921456
       },
       {
         "id": "clip-17-1797829971183-17",
@@ -3479,7 +3480,8 @@
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
-        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
+        "promptUpdatedAt": 1798219921456
       },
       {
         "id": "clip-29-1797829971184-29",
@@ -4740,7 +4742,8 @@
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
-        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
+        "promptUpdatedAt": 1798219921456
       },
       {
         "id": "clip-68-1797829971188-68",
@@ -5910,7 +5913,8 @@
         "reframeFocusXEnd": 67,
         "reframeFocusY": 50,
         "reframeConfidence": 0.92,
-        "reframeReason": "Video nuevo: ventana fija al 67%, los dos hombres y el libro enteros (Vision 67%)"
+        "reframeReason": "Video nuevo: ventana fija al 67%, los dos hombres y el libro enteros (Vision 67%)",
+        "promptUpdatedAt": 1798219921456
       },
       {
         "id": "clip-105-1797829971191-105",
@@ -6244,7 +6248,8 @@
             "src": 4
           }
         ],
-        "frameTransformAt": 1798003105302
+        "frameTransformAt": 1798003105302,
+        "promptUpdatedAt": 1798219921456
       },
       {
         "id": "clip-114-1797829971192-114",
@@ -6944,7 +6949,8 @@
         "reframeFocusXEnd": 40,
         "reframeFocusY": 50,
         "reframeConfidence": 0.92,
-        "reframeReason": "Video nuevo: ventana fija al 40%, el hombre que escribe, centrado (Vision 40%)"
+        "reframeReason": "Video nuevo: ventana fija al 40%, el hombre que escribe, centrado (Vision 40%)",
+        "promptUpdatedAt": 1798219921456
       },
       {
         "id": "clip-135-1797829971194-135",
@@ -7089,7 +7095,8 @@
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
-        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
+        "promptUpdatedAt": 1798219921456
       },
       {
         "id": "clip-140-1797829971194-140",
@@ -7118,7 +7125,8 @@
         "reframeFocusXEnd": 36,
         "reframeFocusY": 50,
         "reframeConfidence": 0.92,
-        "reframeReason": "Video nuevo: ventana fija al 36%, tres de los cuatro hombres enteros (Vision 31%)"
+        "reframeReason": "Video nuevo: ventana fija al 36%, tres de los cuatro hombres enteros (Vision 31%)",
+        "promptUpdatedAt": 1798219921456
       },
       {
         "id": "clip-141-1797829971194-141",
@@ -8286,7 +8294,8 @@
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.92,
-        "reframeReason": "Video nuevo: ventana fija al 50%, los dos hombres enteros al empezar (Vision 55%)"
+        "reframeReason": "Video nuevo: ventana fija al 50%, los dos hombres enteros al empezar (Vision 55%)",
+        "promptUpdatedAt": 1798219921456
       },
       {
         "id": "clip-178-1797829971198-178",
@@ -9339,7 +9348,8 @@
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
-        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
+        "promptUpdatedAt": 1798219921456
       },
       {
         "id": "clip-213-1797829971202-213",
@@ -10939,7 +10949,8 @@
         "reframeFocusXEnd": 32,
         "reframeFocusY": 50,
         "reframeConfidence": 0.92,
-        "reframeReason": "Video nuevo: ventana fija al 32%, tres de los presos (Vision 29%)"
+        "reframeReason": "Video nuevo: ventana fija al 32%, tres de los presos (Vision 29%)",
+        "promptUpdatedAt": 1798219921456
       },
       {
         "id": "clip-261-1797829971207-261",
@@ -12700,7 +12711,8 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Video nuevo: ventana fija al 67%, dos marineros enteros y la balandra detrás (Vision ve un grupo; elegida a la vista)",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "promptUpdatedAt": 1798219921456
       },
       {
         "id": "clip-317-1797829971213-317",
@@ -14920,7 +14932,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798214257609
+    "rev": 1798214257610
   },
   {
     "id": "doc-1795222673241-r5vg",
