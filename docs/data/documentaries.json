@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:54:47.508Z",
+    "updatedAt": "2026-12-25T23:56:01.265Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -18639,9 +18639,52 @@
           ]
         ],
         "at": 1798242887248
+      },
+      "329_Clip_Flow_1080p_behind_bench_1720_Georgian_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            37.3,
+            6.2,
+            53.5,
+            42.9
+          ]
+        ],
+        "at": 1798242905328
+      },
+      "330_Clip_Flow_1080p_quiet_overcast_London_stone_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242915115
+      },
+      "331_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242922639
+      },
+      "332_Clip_Flow_1080p_sunlit_worn_oak_displaying_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242935744
+      },
+      "333_Clip_Flow_1080p_inside_historic_English_stone_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242946289
+      },
+      "334_Clip_Flow_1080p_aged_oak_clerk_desk_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242961153
       }
     },
-    "rev": 1798239417241
+    "rev": 1798239417243
   },
   {
     "id": "doc-1795222673241-r5vg",
