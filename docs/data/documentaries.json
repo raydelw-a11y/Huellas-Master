@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-25T19:14:12.987Z",
+    "updatedAt": "2026-12-25T19:18:06.468Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -99,7 +99,50 @@
       "includeLineNumbers": true
     },
     "rawReferencePrompts": "",
-    "references": [],
+    "references": [
+      {
+        "id": "ref-jamaican_planter_governor_1720",
+        "tag": "@Jamaican_Planter_Governor_1720",
+        "category": "persona",
+        "description": "Jamaican Planter Governor 1720",
+        "prompt": "Create an image in 16:9 horizontal aspect ratio structured as a 6-view character reference sheet (6 distinct views in a single 3x2 grid image of the exact same person with 100% identical facial, hair, and wardrobe continuity: 1. front full-body standing view, 2. three-quarter full-body view, 3. side profile full-body view, 4. back full-body view, 5. neutral front close-up portrait of head and shoulders, 6. three-quarter close-up portrait showing skin pores and facial structure), depicting a 55-year-old Jamaican planter-governor, a white English-born man with fair ruddy skin, a clean-shaven deeply lined face and a long strong nose, in a short grey-white powdered wig with two rolled curls above each ear, tied at the back with a black silk ribbon, a dark navy-blue broadcloth coat with thin embroidered trim, a cream silk cravat, a silk waistcoat, white lace cuffs, knee breeches, stockings and buckled shoes, 1720 Jamaica style against a neutral studio background with even lighting, strictly zero person proper names or surnames anywhere in the prompt, portrayed by an anonymous historical reenactment actor in authentic period costume, no real public figures or prominent people, 8k photorealistic cinematic documentary realism, uncropped 6-panel reference sheet, strictly no text, no labels, no numbers, no words, no speech, no music. fix the name to @Jamaican_Planter_Governor_1720"
+      },
+      {
+        "id": "ref-bahamian_royal_governor_1718",
+        "tag": "@Bahamian_Royal_Governor_1718",
+        "category": "persona",
+        "description": "Bahamian Royal Governor 1718",
+        "prompt": "Create an image in 16:9 horizontal aspect ratio structured as a 6-view character reference sheet (6 distinct views in a single 3x2 grid image of the exact same person with 100% identical facial, hair, and wardrobe continuity: 1. front full-body standing view, 2. three-quarter full-body view, 3. side profile full-body view, 4. back full-body view, 5. neutral front close-up portrait of head and shoulders, 6. three-quarter close-up portrait showing skin pores and facial structure), depicting a 40-year-old English colonial governor and former privateer, a white man who looks about forty-seven, clean-shaven, with a square jaw, a broad lined forehead and dark brown hair streaked with grey, combed back and tied in a short queue with a black ribbon, bareheaded, in a dark navy-blue knee-length wool coat with brass buttons, a white linen cravat, knee breeches, stockings and buckled shoes, 1718 Bahamas style against a neutral studio background with even lighting, strictly zero person proper names or surnames anywhere in the prompt, portrayed by an anonymous historical reenactment actor in authentic period costume, no real public figures or prominent people, 8k photorealistic cinematic documentary realism, uncropped 6-panel reference sheet, strictly no text, no labels, no numbers, no words, no speech, no music. fix the name to @Bahamian_Royal_Governor_1718"
+      },
+      {
+        "id": "ref-female_pirate_boarder_a_1720",
+        "tag": "@Female_Pirate_Boarder_A_1720",
+        "category": "persona",
+        "description": "Female Pirate Boarder A 1720",
+        "prompt": "Create an image in 16:9 horizontal aspect ratio structured as a 6-view character reference sheet (6 distinct views in a single 3x2 grid image of the exact same person with 100% identical facial, hair, and wardrobe continuity: 1. front full-body standing view, 2. three-quarter full-body view, 3. side profile full-body view, 4. back full-body view, 5. neutral front close-up portrait of head and shoulders, 6. three-quarter close-up portrait showing skin pores and facial structure), depicting a 24-year-old female coastal pirate crew member, a white woman with fair, lightly freckled skin, a soft round face, a small straight nose and light brown hair tied back under a grey-brown linen kerchief, in a coarse brown wool sailor's jacket over a linen shirt, long canvas trousers and worn leather shoes, 1720 Caribbean style against a neutral studio background with even lighting, strictly zero person proper names or surnames anywhere in the prompt, portrayed by an anonymous historical reenactment actor in authentic period costume, no real public figures or prominent people, 8k photorealistic cinematic documentary realism, uncropped 6-panel reference sheet, strictly no text, no labels, no numbers, no words, no speech, no music. fix the name to @Female_Pirate_Boarder_A_1720"
+      },
+      {
+        "id": "ref-female_pirate_boarder_b_1720",
+        "tag": "@Female_Pirate_Boarder_B_1720",
+        "category": "persona",
+        "description": "Female Pirate Boarder B 1720",
+        "prompt": "Create an image in 16:9 horizontal aspect ratio structured as a 6-view character reference sheet (6 distinct views in a single 3x2 grid image of the exact same person with 100% identical facial, hair, and wardrobe continuity: 1. front full-body standing view, 2. three-quarter full-body view, 3. side profile full-body view, 4. back full-body view, 5. neutral front close-up portrait of head and shoulders, 6. three-quarter close-up portrait showing skin pores and facial structure), depicting a 30-year-old female coastal pirate crew member, a white woman who looks about thirty-eight, with light olive weathered skin, an oval face, fine lines around her dark brown eyes, dark eyebrows and very dark brown hair under a knotted beige linen kerchief, in a short dark charcoal wool jacket over a cream linen shirt, long canvas trousers, a leather belt and buckled shoes, 1720 Caribbean style against a neutral studio background with even lighting, strictly zero person proper names or surnames anywhere in the prompt, portrayed by an anonymous historical reenactment actor in authentic period costume, no real public figures or prominent people, 8k photorealistic cinematic documentary realism, uncropped 6-panel reference sheet, strictly no text, no labels, no numbers, no words, no speech, no music. fix the name to @Female_Pirate_Boarder_B_1720"
+      },
+      {
+        "id": "ref-coastal_pirate_captain_1720",
+        "tag": "@Coastal_Pirate_Captain_1720",
+        "category": "persona",
+        "description": "Coastal Pirate Captain 1720",
+        "prompt": "Create an image in 16:9 horizontal aspect ratio structured as a 6-view character reference sheet (6 distinct views in a single 3x2 grid image of the exact same person with 100% identical facial, hair, and wardrobe continuity: 1. front full-body standing view, 2. three-quarter full-body view, 3. side profile full-body view, 4. back full-body view, 5. neutral front close-up portrait of head and shoulders, 6. three-quarter close-up portrait showing skin pores and facial structure), depicting a 36-year-old coastal pirate sloop captain, a lean sun-browned white man with a short dark stubble beard, deep lines across his forehead and long dark brown hair under a plain black headscarf knotted at the nape, in a loose cream linen shirt open at the neck, a worn short dark wool coat, canvas breeches and leather boots, 1720 Caribbean maritime workwear against a neutral studio background with even lighting, strictly zero person proper names or surnames anywhere in the prompt, portrayed by an anonymous historical reenactment actor in authentic period costume, no real public figures or prominent people, 8k photorealistic cinematic documentary realism, uncropped 6-panel reference sheet, strictly no text, no labels, no numbers, no words, no speech, no music. fix the name to @Coastal_Pirate_Captain_1720"
+      },
+      {
+        "id": "ref-jamaican_merchant_captain_1720",
+        "tag": "@Jamaican_Merchant_Captain_1720",
+        "category": "persona",
+        "description": "Jamaican Merchant Captain 1720",
+        "prompt": "Create an image in 16:9 horizontal aspect ratio structured as a 6-view character reference sheet (6 distinct views in a single 3x2 grid image of the exact same person with 100% identical facial, hair, and wardrobe continuity: 1. front full-body standing view, 2. three-quarter full-body view, 3. side profile full-body view, 4. back full-body view, 5. neutral front close-up portrait of head and shoulders, 6. three-quarter close-up portrait showing skin pores and facial structure), depicting a 35-year-old Jamaican merchant sloop captain, a tanned white man with a square jaw, short dark stubble and dark brown hair tied back in a queue under a black tricorn hat, in a faded blue sea coat over an open white linen shirt, wool breeches, a brass-buckled belt and leather boots, 1720 Jamaica style against a neutral studio background with even lighting, strictly zero person proper names or surnames anywhere in the prompt, portrayed by an anonymous historical reenactment actor in authentic period costume, no real public figures or prominent people, 8k photorealistic cinematic documentary realism, uncropped 6-panel reference sheet, strictly no text, no labels, no numbers, no words, no speech, no music. fix the name to @Jamaican_Merchant_Captain_1720"
+      }
+    ],
     "clip1TextMode": "CAPCUT_MANUAL",
     "clip1Line1LocationTime": "Londres, Inglaterra, Año 1209",
     "clip1Line2Hook": "El puente donde vivía una ciudad entera",
@@ -430,6 +473,20 @@
         "imagePrompt": "Image 350: Create an image in 16-9 horizontal aspect ratio one single pair of heavy hand-forged 18th-century iron leg shackles joined by a short chain, lying on dry scattered straw on a dark dry stone gaol floor whose joints run straight from the LEFT to the RIGHT of the frame, the short chain lying along them, seen from close by at a low angle, the whole pair filling the frame from edge to edge with the thick iron bolt of the nearest cuff in the centre, nothing else in the frame, pitted orange rust and hammer marks on black iron, everything completely dry, one low hard side light from the LEFT, deep shadow behind, 50mm lens, shallow depth of field, with no people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_350_create_an_image_in_16_9",
         "endImagePrompt": "Image 350_END: Create an image in 16-9 horizontal aspect ratio the SAME iron shackles in the SAME light at the same instant, an exact magnified crop of the first frame centred on the iron bolt of the nearest cuff: the same line of sight and the same camera angle, the joints of the stone floor running in exactly the same direction from the LEFT to the RIGHT of the frame, the shackles and their chain in exactly the same position and orientation, nothing redrawn from another angle, now seen from extremely close along the same line of sight, the camera almost touching the iron, about one centimetre away: only the rounded head of the thick iron bolt fills the whole frame from edge to edge, every flake of orange rust, every pit and every hammer mark on the dry black iron, nothing else of the shackles is visible and their shape can no longer be recognised, extreme macro lens, razor-thin depth of field, with no people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Final_350_create_an_image_in_16_9",
         "videoPrompt": "Clip 350: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up, low angle, one slow continuous push-in straight forward along the camera's own line of sight toward the head of the iron bolt of the nearest cuff, from the whole pair of shackles until the head of the bolt fills the entire frame, the camera never changing its angle, while the shackles stays nailed in place and does not move, slide or rotate at all, every part of it keeps exactly the position it has in the first frame, like a photograph; nothing opens, closes, tilts, snaps or moves, and nothing moves except fine dust drifting in the still air; the light stays exactly as in the first frame, one steady low side light from the left across the whole frame. Rigid dry iron, straw and stone, steady low side light from the left, with zero people present and zero human figures, the object stays solid and still while only the camera moves closer, everything dry, still air and one steady light, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, no dissolve, with subtle ambient foley of hollow cell air and a faint distant murmur of the sea. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_350_generate_a_video_in_16_9"
+      },
+      {
+        "id": "v33-185",
+        "clipNumber": 185,
+        "timeRange": "24:30 - 24:38",
+        "cameraSelection": "",
+        "visualExplanation": "",
+        "narrationSegment": "elder—shared that compact administrative hub. Leading it stood Governor Sir Nicholas Lawes,",
+        "imageReady": false,
+        "videoReady": false,
+        "reviewedForEditor": false,
+        "flowClipEngine": "OMNI_1_1_FLASH",
+        "imagePrompt": "Image 185: Create an image in 16-9 horizontal aspect ratio a 55-year-old Jamaican planter-governor, a white English-born man with fair ruddy skin, a clean-shaven deeply lined face and a long strong nose, in a short grey-white powdered wig with two rolled curls above each ear, tied at the back with a black silk ribbon, wearing a dark navy-blue broadcloth coat with thin embroidered trim, a cream silk cravat and white lace cuffs, standing poised beside tall louvered wooden shutters inside his dark paneled 1720 Spanish Town study, his face clearly visible in three-quarter view in crisp warm afternoon window light, 85mm portrait lens, shallow depth of field, anonymous reenactment actor, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_185_create_an_image_in_16_9",
+        "videoPrompt": "Clip 185: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, eye-level, slow dolly-in toward a 55-year-old Jamaican planter-governor, a white English-born man with fair ruddy skin, a clean-shaven deeply lined face and a long strong nose, in a short grey-white powdered wig with two rolled curls above each ear, tied at the back with a black silk ribbon, in a dark navy-blue broadcloth coat with thin embroidered trim and a cream silk cravat, holding a stern composed expression beside sunlit wooden shutter slats, breathing slowly, his eyes steady. Rigid study paneling, his face and wig stay exactly as in the first frame, fixed count of 1 man, steady warm daylight, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of subtle breeze on wooden louvers, quiet room echo, soft silk cuff brush. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_185_generate_a_video_in_16_9"
       }
     ],
     "capcutRawSrt": "",
@@ -679,7 +736,7 @@
       }
     },
     "thumbnailPsychVariant": "F",
-    "rev": 1798225732554
+    "rev": 1798225732556
   },
   {
     "id": "doc-1797699974934-35rs",
