@@ -692,7 +692,7 @@ interface Chat {
   sentAt: number;
   research: boolean;
   startedAt: number;
-  pictures: string[];
+  pictures?: string[];
 }
 interface Tab {
   id: number;
@@ -1040,7 +1040,7 @@ test('Gemini does not take the picture: the question never goes out without it',
   await x.until(() => x.status(id) === 'done');
   assert.equal(x.mac.get(id)!.answeredBy, 'Neon');
   assert.equal(x.w.presses, 1);
-  assert.equal(x.w.chats.get('chat000001')!.pictures.length, 1);
+  assert.equal(x.w.chats.get('chat000001')!.pictures!.length, 1);
 
   const never = world({ noPictures: () => true });
   const lost = never.ask('NEON', '¿Qué dicen los comentarios?', [capture]);
@@ -1060,7 +1060,7 @@ test('the extension is reloaded while it attaches: another tab, one picture, one
   assert.equal(x.w.presses, 1);
   assert.equal(x.w.twice, 0);
   assert.equal(x.w.chats.size, 1);
-  assert.equal(x.w.chats.get('chat000001')!.pictures.length, 1);
+  assert.equal(x.w.chats.get('chat000001')!.pictures!.length, 1);
 });
 
 test('six at once, each in its tab; typed one after another; the seventh waits for a place', async () => {
