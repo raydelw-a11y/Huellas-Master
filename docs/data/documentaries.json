@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T22:59:42.192Z",
+    "updatedAt": "2026-12-25T23:02:07.518Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -15737,7 +15737,47 @@
         "date_card_my3d8x35_zhakm|1798238691867"
       ]
     },
-    "rev": 1798239417152
+    "clipFaces": {
+      "01_Clip_Flow_1080p_extreme_wide_shot_aerial_birds_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798239705123
+      },
+      "02_Clip_Flow_1080p_wide_establishing_shot_merchant_sloop_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            41.6,
+            10.9,
+            57,
+            39.7
+          ]
+        ],
+        "at": 1798239712643
+      },
+      "03_Clip_Flow_1080p_cowboy_shot_iron_carriage_cannons_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            28.5,
+            10.7,
+            36.2,
+            26.4
+          ]
+        ],
+        "at": 1798239719657
+      },
+      "04_Clip_Flow_1080p_full_ensemble_shot_smoke_deck_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798239727456
+      }
+    },
+    "rev": 1798239417153
   },
   {
     "id": "doc-1795222673241-r5vg",
