@@ -541,6 +541,11 @@ export interface PairDriver {
   ): Promise<{ ok: boolean; filePath?: string; error?: string }>;
 }
 
+/** What the user is told of a scene whose picture Flow did not make with the sheet of its character. */
+export const NO_SHEET_NOTE = '⚠️ Flow no hizo su imagen con la ficha del personaje y se pidió sin ella: comprueba que la cara sea la misma.';
+/** A clip's note, that never loses that warning. */
+export const noteWithSheet = (st: { noSheet?: boolean }, note = '') => [note.replace(NO_SHEET_NOTE, '').trim(), st.noSheet ? NO_SHEET_NOTE : ''].filter(Boolean).join(' ');
+
 /** The part of a clip's state (in the production's own file) that this step reads and writes. */
 export interface PairState {
   image: StepState;
@@ -553,6 +558,8 @@ export interface PairState {
   imageCheck?: any;
   imageChecks?: number;
   note?: string;
+  /** Flow did not make a picture of it with the sheet of its character: it goes without it */
+  noSheet?: boolean;
   updatedAt: number;
   replaceVideo?: any;
   /** «Rehacer» by hand: what is in Flow is not good any more, whatever its review said, until Flow takes the new order */
@@ -796,6 +803,18 @@ function withNewPictures(x: PairRun, list: Scene[]) {
   x.save();
 }
 
+/**
+ * A picture asked for with the sheets of its characters that did not come (with an error, it was not for them): the scene goes
+ * without them from now on and says so. A sheet that Flow refuses must not leave it without its picture in every run.
+ */
+function goesWithoutSheets(x: PairRun, s: Scene, error: string, sheets: PictureSheet[] | undefined): boolean {
+  if (error || s.failed || s.st.noSheet || !sheets?.length) return false;
+  s.st.noSheet = true;
+  s.st.note = NO_SHEET_NOTE;
+  x.say(`🔁 Clip ${s.n} (${nameOf(s)}): Flow no hizo su imagen con la ficha del personaje. Se pide otra vez sin ella (0 cr)…`);
+  return true;
+}
+
 /** Asks for the starting pictures that are missing. */
 async function makeFirstPictures(x: PairRun, scenes: Scene[]): Promise<'stop' | void> {
   if (!scenes.length) return;
@@ -812,9 +831,11 @@ async function makeFirstPictures(x: PairRun, scenes: Scene[]): Promise<'stop' | 
   withNewPictures(x, scenes);
   const r = await ask(x, prompt, scenes.map((s) => s.first), 7);
   if (r === 'stop') return 'stop';
+  const again = scenes.filter((s) => r.missing.has(s.first) && goesWithoutSheets(x, s, r.error, x.sheetsOf?.(s.clip, 'start')));
   for (const s of scenes) {
-    if (r.missing.has(s.first)) fail(x, s, 'image', `Flow no hizo la imagen inicial. ${r.error}`.trim());
+    if (r.missing.has(s.first) && !again.includes(s)) fail(x, s, 'image', `Flow no hizo la imagen inicial. ${r.error}`.trim());
   }
+  return makeFirstPictures(x, again);
 }
 
 /** An ending picture to be made; with a `reason`, there is one in Flow already and it is not good any more. */
@@ -865,9 +886,13 @@ async function makeLastPictures(x: PairRun, wanted: EndingToMake[]): Promise<'st
     withNewPictures(x, scenes);
     const r = await ask(x, o.prompt, o.list.map((w) => w.end.name), 7, { redo: o.list === again });
     if (r === 'stop') return 'stop';
-    for (const { s, end } of o.list) {
-      if (!s.failed && r.missing.has(end.name)) fail(x, s, 'image', `Flow no hizo la imagen ${end.middle ? 'de la mitad' : 'final'}${s.kind ? ' del giro' : ''}. ${r.error}`.trim());
+    const refused = o.list.filter((w) => r.missing.has(w.end.name) && goesWithoutSheets(x, w.s, r.error, endingSheets(x, w)));
+    for (const w of o.list) {
+      const { s, end } = w;
+      if (!s.failed && r.missing.has(end.name) && !refused.includes(w)) fail(x, s, 'image', `Flow no hizo la imagen ${end.middle ? 'de la mitad' : 'final'}${s.kind ? ' del giro' : ''}. ${r.error}`.trim());
     }
+    const once = refused.filter((w) => !w.s.failed);
+    if (once.length && (await makeLastPictures(x, once)) === 'stop') return 'stop';
   }
 }
 
@@ -893,7 +918,9 @@ async function remakePictures(x: PairRun, list: Array<{ s: Scene; reason: string
       { redo: true }
     );
     if (r === 'stop') return 'stop';
-    for (const f of firsts) if (r.missing.has(f.s.first)) fail(x, f.s, 'image', `Flow no rehízo la imagen inicial. ${r.error}`.trim());
+    const again = firsts.map((f) => f.s).filter((s) => r.missing.has(s.first) && goesWithoutSheets(x, s, r.error, x.sheetsOf?.(s.clip, 'start')));
+    for (const f of firsts) if (r.missing.has(f.s.first) && !again.includes(f.s)) fail(x, f.s, 'image', `Flow no rehízo la imagen inicial. ${r.error}`.trim());
+    if ((await makeFirstPictures(x, again)) === 'stop') return 'stop';
   }
   const rest = list.filter((r) => !r.s.failed);
   const endings = rest.flatMap((r) =>
@@ -1320,7 +1347,7 @@ async function bringClip(x: PairRun, s: Scene): Promise<string | 'stop'> {
     s.st.replaceVideo = undefined;
     s.st.stays = undefined;
     s.st.review = undefined;
-    s.st.note = kept || (s.st.imageCheck?.gaveUp ? s.st.note : '');
+    s.st.note = noteWithSheet(s.st, kept || (s.st.imageCheck?.gaveUp ? s.st.note : ''));
     s.st.updatedAt = Date.now();
     x.save();
     x.say(`✅ Clip ${s.n} (${nameOf(s)}): guardado en 1080p (${s.st.videoFile}).${kept ? ` ⚠️ ${kept}` : ''}`);
@@ -1401,7 +1428,7 @@ async function runGroup(x: PairRun, group: any[]): Promise<'stop' | void> {
   const scenes = group.map((c) => sceneOf(x, c));
   try {
     const toMake = scenes.filter((s) => !x.clipOnDisk(s.clip));
-    for (const s of toMake) s.st.note = s.st.imageCheck?.gaveUp ? s.st.note : '';
+    for (const s of toMake) s.st.note = noteWithSheet(s.st, s.st.imageCheck?.gaveUp ? s.st.note : '');
     if (toMake.length) {
       const all = toMake.flatMap((s) => [s.first, ...s.ends.map((e) => e.name), ...s.videos.map((v) => v.name)]);
       const { found } = await x.driver.findExistingMediaNames(all, { projectUrl: x.projectUrl() });

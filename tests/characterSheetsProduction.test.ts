@@ -1,0 +1,293 @@
+// The sheets of the characters in a whole production (12/24/2026), with a Flow made of paper: which ones are in the project,
+// which are made first, what is asked for with them, and what happens when Flow does not make a picture with its sheet.
+// No Chrome, no ffmpeg, nothing of the user's, no network beyond this Mac.
+// Run: npx tsx --test tests/characterSheetsProduction.test.ts
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import type { AddressInfo } from 'node:net';
+import { FlowCdpDriver, buildFlowInitialImagesBatchPrompt } from '../server/flowCdpDriver';
+import { GEMINI_PROD_REVIEW_STAGE, registerGeminiProductionRoutes } from '../server/geminiProduction';
+import { NO_SHEET_NOTE } from '../server/turnScenes';
+
+process.env.HUELLAS_SIN_VISION = '1';
+const base = fs.mkdtempSync(path.join(os.tmpdir(), 'produccion-fichas-'));
+const at = (f: string) => path.join(base, f);
+const openForReal = FlowCdpDriver.open;
+const warn = console.warn;
+const jpg = `data:image/jpeg;base64,${Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(30_000, 7)]).toString('base64')}`;
+const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(200_000, 9)]);
+let port = 0;
+const saver = http.createServer((req, res) => {
+  let body = '';
+  req.on('data', (d) => (body += d));
+  req.on('end', () => {
+    const { folderPath, subFolder, fileName, dataUrl } = JSON.parse(body);
+    const savedPath = path.join(folderPath, subFolder, fileName);
+    fs.mkdirSync(path.dirname(savedPath), { recursive: true });
+    fs.writeFileSync(savedPath, Buffer.from(String(dataUrl).split(',')[1], 'base64'));
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ ok: true, savedPath, fileName }));
+  });
+});
+before(async () => {
+  console.warn = () => {}; // nothing can be measured without ffmpeg, and it says so each time
+  await new Promise<void>((r) => saver.listen(0, '127.0.0.1', r));
+  port = (saver.address() as AddressInfo).port;
+});
+after(() => {
+  console.warn = warn;
+  (FlowCdpDriver as any).open = openForReal;
+  saver.close();
+  fs.rmSync(base, { recursive: true, force: true });
+});
+
+const sheet = (tag: string, who: string, category = 'persona'): any => ({
+  id: tag, tag, category, description: tag,
+  prompt: `Create an image in 16:9 horizontal aspect ratio structured as a 6-view character reference sheet (6 distinct views in a single 3x2 grid image), depicting ${who} against a clean neutral studio background.`,
+});
+const GOVERNOR = '@Colonial_Governor_1720';
+const PRINTER = '@Kingston_Colonial_Printer_1721';
+const REFS = [
+  sheet(GOVERNOR, 'a 55-year-old white English-born male colonial governor, fair ruddy skin, short white powdered wig, clean-shaven'),
+  sheet(PRINTER, 'a 42-year-old white Scottish-born male printer, pale skin, brown hair tied back, short brown beard'),
+  sheet('@Nassau_Harbor_1718', 'the wooden wharves of a small harbour', 'lugar'),
+];
+const clip = (n: number, who: string, more: object = {}): any => ({
+  clipNumber: n,
+  imagePrompt: `Image ${n}: Create an image in 16-9 of ${who} beside a wide wooden table in a quiet colonial room at noon in 1720`,
+  videoPrompt: `Clip ${n}: Generate a video of ${who}, who slowly turns his head to the window, calm light, static camera`,
+  ...more,
+});
+const HARBOUR = { clipNumber: 1, imagePrompt: 'Image 1: Create an image in 16-9 of a wide quiet harbour at sunrise with zero people present', videoPrompt: 'Clip 1: a slow dolly along the empty pier' };
+const governor = (n: number, more?: object) => clip(n, 'the 55-year-old colonial governor', more);
+const printer = (n: number, more?: object) => clip(n, 'the 42-year-old printer', more);
+
+interface Paper {
+  /** what Flow does not make, by the text of the item in its order */
+  refuses?: (item: string) => boolean;
+  /** the sheets that are in the project from before */
+  sheets?: string[];
+  review?: boolean;
+  /** Gemini's answer to a review */
+  says?: (prompt: string) => string;
+}
+function studio(name: string, clips: any[], o: Paper = {}) {
+  const folder = at(`${name}-carpeta`);
+  const dataDir = at(`${name}-datos`);
+  fs.mkdirSync(path.join(folder, '05_Clips_Video'), { recursive: true });
+  const doc: any = { id: `doc-${name}`, title: name, clips, references: REFS };
+  const orders: string[] = [];
+  const library = new Set<string>(o.sheets || []);
+  const looked: string[][] = [];
+  const asked: any[] = [];
+  const paper = { ...o, lookFails: false };
+  const make = (prompt: string) => {
+    orders.push(prompt);
+    if (/^First, permanently delete/.test(prompt)) for (const m of prompt.matchAll(/^REDO (\S+)/gm)) library.delete(m[1]);
+    for (const item of prompt.split('\n\n').slice(1)) {
+      const made = nameIn(item);
+      if (made && !paper.refuses?.(item)) library.add(made);
+    }
+    return { ok: true, projectUrl: 'https://flow.google.com/project/papel', chatUrl: '' };
+  };
+  const look = (names: string[]) => {
+    looked.push(names);
+    if (paper.lookFails && names.some((n) => n.startsWith('@'))) throw new Error('CDP timeout');
+    return { ok: true, found: new Set(names.filter((n) => library.has(n))), missing: names.filter((n) => !library.has(n)), activePercentCount: 0 };
+  };
+  const flow: any = {
+    refuseCredits: false, creditsRefused: false, creditsQuestionOpen: false, approveOnce: false,
+    attachToFlowTab: async () => ({ targetId: 't', url: '' }),
+    ensureProject: async () => ({ projectUrl: 'https://flow.google.com/project/papel', chatUrl: '' }),
+    sendPromptAndWait: async (p: string) => make(p),
+    sendPromptNonBlocking: async (p: string) => make(p),
+    waitForAgentIdle: async () => ({ ok: true }),
+    findExistingMediaNames: async (names: string[]) => look(names),
+    waitForMediaItemsReady: async (names: string[]) => look(names),
+    fetchMediaImageDataUrl: async (n: string) => (library.has(n) ? jpg : ''),
+    triggerVideo1080pDownload: async (n: string, dir: string) => {
+      if (!library.has(n)) return { ok: false, error: `no está ${n}` };
+      fs.writeFileSync(path.join(dir, `${n}_ab12_1080p.mp4`), mp4);
+      return { ok: true, beforeFiles: new Map() };
+    },
+    waitForDownloadedFile: async (n: string, dir: string) => ({ ok: true, filePath: path.join(dir, `${n}_ab12_1080p.mp4`) }),
+    downloadVideo1080p: async (n: string, dir: string) => {
+      const r = await flow.triggerVideo1080pDownload(n, dir);
+      return r.ok ? flow.waitForDownloadedFile(n, dir) : r;
+    },
+    close: () => {},
+  };
+  const routes = new Map<string, any>();
+  const add = (m: string) => (url: string, fn: any) => void routes.set(`${m} ${url}`, fn);
+  const api: any = registerGeminiProductionRoutes(
+    { get: add('GET'), post: add('POST') },
+    {
+      dataDir, port, readDocumentaries: () => [doc], resolveDocFolder: () => folder, dropGeminiOrder: () => {}, extensionSeenAgoMs: () => 0,
+      ffmpegPath: () => '/usr/bin/true', orderClaimedAt: () => Date.now(), isLocalCaller: () => true, linkClipVideo: () => {},
+      enqueueGeminiOrder: (cmd: any) => {
+        asked.push(cmd);
+        const text = paper.says?.(cmd.prompt) || 'RESUMEN: Bien.\nVEREDICTO: ✅\nCAUSA: ninguna';
+        setTimeout(() => api.handleRemoteResult({ stageNumber: GEMINI_PROD_REVIEW_STAGE, remoteCommandId: cmd.commandId, text }), 5);
+      },
+    } as any
+  );
+  const call = async (key: string, body: any) => {
+    let status = 200;
+    let json: any = null;
+    const res: any = { status: (c: number) => ((status = c), res), json: (j: any) => ((json = j), res) };
+    await routes.get(key)({ body, query: body, headers: {} }, res);
+    return { status, json };
+  };
+  const stateFile = path.join(dataDir, 'gemini-production', `${doc.id}.json`);
+  const produce = async (more: Record<string, unknown> = {}) => {
+    (FlowCdpDriver as any).open = async () => flow;
+    await call('POST /api/gemini-prod/engine', { docId: doc.id, engine: 'FLOW_AUTO' });
+    const r = await call('POST /api/gemini-prod/start', { docId: doc.id, scope: 'clips', review: Boolean(paper.review), ...more });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    for (let i = 0; i < 3000 && api.anyRunning(); i++) await new Promise((ok) => setTimeout(ok, 10));
+    assert.equal(api.anyRunning(), false, 'la producción no terminó');
+    return JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+  };
+  const putVideo = (n: number) => fs.writeFileSync(path.join(folder, '05_Clips_Video', `${n}_Clip_Flow_1080p_hecho.mp4`), mp4);
+  return { doc, orders, library, looked, asked, paper, call, produce, putVideo, dataDir, folder };
+}
+/** the name of what an item of an order makes (a sheet says it only at its beginning) */
+const nameIn = (item: string) => (/fix the name to (\S+)\s*$/.exec(item) || /\[Image Name: ([^\]]+)\]/.exec(item))?.[1] || '';
+/** «Inicial_2[Governor]»: what an order makes, and with which sheets */
+const itemsOf = (order: string) =>
+  order.split('\n\n').slice(1).map((item) => {
+    const name = nameIn(item).replace(/_(?:create|generate)_.*$/, '');
+    const label = /\[Reference images: ([^\]]*)\]/.exec(item)?.[1];
+    return label ? `${name}[${label.split('; ').map((x) => x.replace(/^@(?:\w+_)?Colonial_(\w+?)_\d+ = .*/, '$1')).join('+')}]` : name;
+  });
+const people = (job: any) => (job.log || []).map((l: any) => String(l.text || l).replace(/^\d+:\d+ /, '')).filter((l: string) => /👤|ficha/.test(l) && !/^👤 Mirando si están en Flow las fichas de \d personaje\(s\)…$/.test(l));
+const refs = (job: any) => Object.fromEntries(Object.entries<any>(job.refs).map(([k, v]) => [k, v.status]));
+
+test('the sheets of the project are looked for once, and go in the orders of pictures and never in the ones of videos', async () => {
+  const s = studio('estan', [HARBOUR, governor(2), printer(3)], { sheets: [GOVERNOR, PRINTER] });
+  const job = await s.produce();
+  assert.equal(job.phase, 'done', job.lastError);
+  assert.deepEqual(s.orders.slice(0, 1).map(itemsOf), [['Inicial_1', 'Inicial_2[Governor]', 'Inicial_3[Printer]']]);
+  assert.match(s.orders[0], /Image 2 \[Reference images: @Colonial_Governor_1720 = the 55-year-old colonial governor\] \[Image Name: Inicial_2_/);
+  for (const o of s.orders.slice(1)) assert.doesNotMatch(o, /Reference images|@Colonial_Governor|@Kingston/);
+  assert.deepEqual(people(job), ['👤 Fichas de personajes en Flow: 2 de 2.']);
+  assert.equal(s.looked.filter((names) => names.some((n) => n.startsWith('@'))).length, 1);
+  assert.deepEqual(refs(job), { [GOVERNOR]: 'done', [PRINTER]: 'done' });
+  assert.deepEqual([job.clips['2'].video, job.clips['2'].note], ['done', '']);
+  // nobody in its clips: nothing is looked for, and the order is the one of always
+  const empty = studio('nadie', [HARBOUR]);
+  const j = await empty.produce();
+  assert.deepEqual([people(j), empty.looked.flat().filter((n) => n.startsWith('@'))], [[], []]);
+  assert.equal(empty.orders[0], buildFlowInitialImagesBatchPrompt([{ clipNumber: 1, imagePrompt: HARBOUR.imagePrompt.replace('Image 1: ', '') }], '16:9'));
+});
+
+test('a character nobody has seen yet gets the sheet first; one who is in clips already made does not, and it is said', async () => {
+  const fresh = studio('nuevo', [HARBOUR, governor(2), printer(3)], { sheets: [GOVERNOR] });
+  const a = await fresh.produce();
+  assert.deepEqual(fresh.orders.slice(0, 2).map(itemsOf), [[PRINTER], ['Inicial_1', 'Inicial_2[Governor]', 'Inicial_3[Printer]']]);
+  assert.deepEqual(people(a), ['👤 Faltan en Flow las fichas de Kingston Colonial Printer 1721, que todavía no salen en ningún clip: se crean ahora (0 cr)…', '👤 Fichas de personajes en Flow: 2 de 2.']);
+  assert.equal(a.phase, 'done');
+
+  const known = studio('ya-sale', [governor(2), printer(3), governor(4)], { sheets: [PRINTER] });
+  known.putVideo(4);
+  const b = await known.produce();
+  assert.deepEqual(itemsOf(known.orders[0]), ['Inicial_2', 'Inicial_3[Printer]']);
+  assert.deepEqual(people(b), ['👤 Fichas de personajes en Flow: 1 de 2. No están: Colonial Governor 1720 (clips 2): ahí se pide sin ficha y la cara puede cambiar.']);
+  // without any sheet, the order is letter by letter the one of always
+  const none = studio('ninguna', [governor(2), governor(4)]);
+  none.putVideo(4);
+  await none.produce();
+  assert.equal(none.orders[0], buildFlowInitialImagesBatchPrompt([{ clipNumber: 2, imagePrompt: governor(2).imagePrompt.replace('Image 2: ', '') }], '16:9'));
+  // a sheet that Flow does not make is not named either
+  const never = studio('no-la-hace', [governor(2)], { refuses: (item) => /6-view/.test(item) });
+  const c = await never.produce();
+  assert.deepEqual(never.orders.slice(0, 2).map(itemsOf), [[GOVERNOR], ['Inicial_2']]);
+  assert.match(people(c).at(-1)!, /0 de 1\. No están: Colonial Governor 1720 \(clips 2\)/);
+});
+
+test('when the project cannot be looked at, only the sheets this production made in it are named', async () => {
+  const s = studio('sin-mirar', [governor(2), printer(3)], { sheets: [GOVERNOR] });
+  await s.produce({ scope: 'refs' });
+  assert.deepEqual(s.orders.map(itemsOf), [[PRINTER, '@Nassau_Harbor_1718']]);
+  // one that was made in Gemini has its file, and is not in Flow
+  const state = path.join(s.dataDir, 'gemini-production', `${s.doc.id}.json`);
+  s.paper.lookFails = true;
+  const job = await s.produce();
+  assert.deepEqual(itemsOf(s.orders[1]), ['Inicial_2[Governor]', 'Inicial_3[Printer]']);
+  assert.deepEqual(people(job).slice(-1), ['👤 Fichas de personajes en Flow: 2 de 2.']);
+
+  const t = studio('sin-mirar-gemini', [governor(2), printer(3)]);
+  fs.mkdirSync(path.join(t.dataDir, 'gemini-production'), { recursive: true });
+  fs.writeFileSync(state.replace(/sin-mirar/g, 'sin-mirar-gemini'), JSON.stringify({ docId: t.doc.id, engine: 'FLOW_AUTO', running: false, phase: 'idle', step: '', clips: {}, log: [], refs: { [GOVERNOR]: { tag: GOVERNOR, status: 'done', file: `${GOVERNOR}.jpg`, updatedAt: 1 }, [PRINTER]: { tag: PRINTER, status: 'done', updatedAt: 1 } } }));
+  t.paper.lookFails = true;
+  const other = await t.produce();
+  assert.deepEqual(itemsOf(t.orders[0]), ['Inicial_2', 'Inicial_3[Printer]']);
+  assert.deepEqual(people(other), ['👤 Fichas de personajes en Flow: 1 de 2. No se pudo mirar si están: Colonial Governor 1720 (clips 2): ahí se pide sin ficha y la cara puede cambiar.']);
+});
+
+test('Stage 4 in Flow does not make again the sheets that are in the project, whatever its own state says', async () => {
+  const s = studio('etapa4', [], { sheets: [GOVERNOR] });
+  const job = await s.produce({ scope: 'refs' });
+  assert.deepEqual(s.orders.map(itemsOf), [[PRINTER, '@Nassau_Harbor_1718']]);
+  assert.deepEqual(refs(job), { [GOVERNOR]: 'done', [PRINTER]: 'done', '@Nassau_Harbor_1718': 'done' });
+  assert.match((job.log || []).map((l: any) => l.text || l).join('\n'), /♻️ 1 @Referencia\(s\) ya están en el proyecto de Flow: no se piden otra vez\./);
+});
+
+test('a picture that Flow does not make with its sheet is asked for once more without it, and its clip says so for good', async () => {
+  const s = studio('rechaza', [HARBOUR, governor(2), printer(3)], { sheets: [GOVERNOR, PRINTER], refuses: (item) => item.includes(`${GOVERNOR} =`) });
+  const job = await s.produce();
+  assert.deepEqual(s.orders.slice(0, 2).map(itemsOf), [['Inicial_1', 'Inicial_2[Governor]', 'Inicial_3[Printer]'], ['Inicial_2']]);
+  assert.doesNotMatch(s.orders[1], /Reference images/);
+  assert.match(people(job).join('\n'), /🔁 Flow no hizo 1 imagen\(es\) con la ficha de su personaje \(clips 2\): se piden otra vez sin ella/);
+  // its video is there, and the warning stays; the user is told that there is something to decide
+  assert.deepEqual([job.clips['2'].video, job.clips['2'].note, job.clips['3'].note], ['done', NO_SHEET_NOTE, '']);
+  assert.match(String(job.log.at(-1).text || job.log.at(-1)), /1 con ⚠️ para decidir/);
+  // made again by hand, it is tried with its sheet once more
+  s.library.delete('Inicial_2_create_an_image_in_16_9');
+  s.paper.refuses = undefined;
+  const count = s.orders.length;
+  const again = await s.produce({ onlyClips: [2], redo: true, redoImage: true });
+  assert.deepEqual(itemsOf(s.orders[count]), ['Inicial_2[Governor]']);
+  assert.equal(again.clips['2'].note, '');
+});
+
+test('the pictures of the next batch, sent ahead while the clips are brought, have the same second chance', async () => {
+  const clips = Array.from({ length: 12 }, (_, i) => (i === 11 ? governor(12) : { ...HARBOUR, clipNumber: i + 1, imagePrompt: HARBOUR.imagePrompt.replace('Image 1', `Image ${i + 1}`), videoPrompt: HARBOUR.videoPrompt.replace('Clip 1', `Clip ${i + 1}`) }));
+  const s = studio('por-delante', clips, { sheets: [GOVERNOR], refuses: (item) => item.includes(`${GOVERNOR} =`) });
+  const job = await s.produce();
+  assert.equal(job.phase, 'done', job.lastError);
+  const pictures = s.orders.map(itemsOf).filter((x) => /^Inicial/.test(x[0]));
+  assert.deepEqual(pictures.slice(1), [['Inicial_11', 'Inicial_12[Governor]'], ['Inicial_12']]);
+  assert.deepEqual([job.clips['12'].video, job.clips['12'].note], ['done', NO_SHEET_NOTE]);
+});
+
+const portal = (n: number) => ({
+  clipNumber: n, vfxEngine: 'LAB2_BLENDER', portalType: 'GLASS_PASS',
+  imagePrompt: `Image ${n}A: Create an image in 16-9 of the 42-year-old printer behind a rain-streaked window, centred, 1720`,
+  endImagePrompt: `Image ${n}B: Create an image in 16-9 of the 55-year-old colonial governor alone in a panelled room beyond the glass, 1720`,
+});
+const turn = (n: number, words: string, side: string) => ({
+  clipNumber: n,
+  imagePrompt: `Image ${n}: Create an image in 16-9 of the 55-year-old colonial governor in a navy coat, seen exactly from the FRONT on a round stone terrace, 1720`,
+  endImagePrompt: `Image ${n}_END: Create an image in 16-9 of the same man seen from ${side}, the open sea beyond him`,
+  videoPrompt: `Clip ${n}: showing a full shot, the camera orbits ${words}, around the governor to the camera's right while he waves his hat`,
+});
+
+test('the plates of a portal and the pictures of a turn: each side with its own people, nobody from behind, and the same second chance', async () => {
+  const s = studio('portal-y-giros', [portal(7), turn(8, 'a quarter of a circle, 90 degrees', 'his right side in clean profile'), turn(9, 'half a circle, 180 degrees', 'BEHIND')], { sheets: [GOVERNOR, PRINTER] });
+  await s.produce();
+  const made = s.orders.map(itemsOf);
+  assert.deepEqual(made.slice(0, 4), [['PlacaA_7[Printer]', 'PlacaB_7[Governor]'], ['Inicial_8[Governor]', 'Inicial_9[Governor]'], ['Final_8[Governor]', 'Final_9'], ['Clip_8', 'Clip_9']]);
+
+  const t = studio('portal-y-giros-no', [portal(7), turn(8, 'a quarter of a circle, 90 degrees', 'his right side in clean profile')], { sheets: [GOVERNOR, PRINTER], refuses: (item) => /^(?:Image 7B|Image 8 )/.test(item) && item.includes('[Reference images') });
+  const job = await t.produce();
+  assert.deepEqual(t.orders.map(itemsOf).slice(0, 4), [['PlacaA_7[Printer]', 'PlacaB_7[Governor]'], ['PlacaB_7'], ['Inicial_8[Governor]'], ['Inicial_8']]);
+  // the scene goes on without its sheet: the ending picture is made from a starting one that does not have that face
+  assert.deepEqual(itemsOf(t.orders[4]), ['Final_8']);
+  assert.ok(t.library.has('PlacaB_7_create_an_image_in_16_9'));
+  assert.match(job.clips['8'].note, /comprueba que la cara sea la misma/);
+});

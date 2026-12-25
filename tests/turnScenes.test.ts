@@ -11,11 +11,13 @@ import { sheetsRule } from '../src/utils/characterSheets';
 import { buildFlowDeleteAndRedoPrompt } from '../server/flowCdpDriver';
 import { sceneRequestOf } from '../server/reviewFile';
 import {
+  NO_SHEET_NOTE,
   buildFlowFinalImagesPrompt,
   buildFlowPairVideosPrompt,
   clipReviewPrompt,
   endingViewOf,
   goesAlong,
+  noteWithSheet,
   pairPrompt,
   pairVideosOf,
   picturesReviewPrompt,
@@ -601,6 +603,42 @@ test('the sheets of the characters go in every picture where their face is seen,
   assert.ok(!asked.includes('50 end') && !asked.includes('40 end') && asked.includes('21 end'));
   assert.doesNotMatch(p.orders[4], /Reference images|@Lighthouse/);
   for (const o of p.orders.slice(0, 4)) assert.equal((o.match(/^\[Reference images: @Sheet = person\] means/gm) || []).length, 1);
+});
+
+test('a picture that Flow does not make with its sheets is asked for once more without them, and its scene says so', async () => {
+  const refusing = (clips: any[], item: RegExp, looks: PairLook[] = []) => {
+    const p = paper(clips, { turned: () => 0.9, looks });
+    p.run.sheetsOf = (c) => (p.run.stateOf(c).noSheet ? [] : KEEPER);
+    const send = p.run.driver.sendPromptAndWait;
+    p.run.driver.sendPromptAndWait = async (prompt, o) => {
+      const r = await send(prompt, o);
+      for (const i of prompt.split('\n\n')) if (item.test(i) && i.includes(KEEPER_LABEL)) p.flow.delete(/fix the name to (\S+)/.exec(i)![1]);
+      return r;
+    };
+    return p;
+  };
+  const names = (order: string) => [...order.matchAll(/fix the name to (\w+?_\d+)_/g)].map((m) => m[1]);
+  // the ones made from the starting picture: half way, and the end of a quarter
+  const p = refusing([walking(50), clipOf(21, QUARTER)], /^Image \d+_(?:MID|END)/);
+  await runPairScenes(p.run);
+  assert.deepEqual(p.orders.map(names).slice(0, 3), [['Inicial_50', 'Inicial_21'], ['Perfil_50', 'Final_50', 'Final_21'], ['Perfil_50', 'Final_21']]);
+  assert.doesNotMatch(p.orders[2], /Reference images/);
+  assert.deepEqual([50, 21].map((n) => [p.states.get(n)!.video, p.states.get(n)!.note]), Array(2).fill(['done', NO_SHEET_NOTE]));
+  // a starting one, new and made again: there is no third try, and without a sheet it fails as always
+  const bad: PairLook = { verdict: 'bad', summary: 'otra cara', cause: 'primera' };
+  const q = refusing([clipOf(21, QUARTER)], /^REDO Inicial/, [bad]);
+  await runPairScenes(q.run);
+  assert.deepEqual(q.orders.map(names).slice(0, 5), [['Inicial_21'], ['Final_21'], ['Inicial_21'], ['Inicial_21'], ['Final_21']]);
+  assert.match(q.orders[2], /^First, permanently delete[\s\S]*Reference images: @Lighthouse/);
+  assert.doesNotMatch(q.orders.slice(3).join('\n'), /Reference images/);
+  assert.equal(q.states.get(21)!.note, NO_SHEET_NOTE);
+  const never = paper([clipOf(21, QUARTER)], { never: /^Inicial_21/ });
+  never.run.sheetsOf = () => KEEPER;
+  await runPairScenes(never.run);
+  assert.deepEqual([never.orders.length, never.states.get(21)!.note], [2, 'Flow no hizo la imagen inicial.']);
+  // another note does not take its place, and neither is said twice
+  assert.equal(noteWithSheet({ noSheet: true }, `Mira el clip. ${NO_SHEET_NOTE}`), `Mira el clip. ${NO_SHEET_NOTE}`);
+  assert.deepEqual([noteWithSheet({}, 'Mira el clip.'), noteWithSheet({})], ['Mira el clip.', '']);
 });
 
 test('the camera goes round to the side that its words say, and to its left when nothing is said', async () => {
