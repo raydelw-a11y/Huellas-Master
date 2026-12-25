@@ -103,6 +103,38 @@ test('several at once, investigations one by one, and the queue says why', () =>
   assert.match(q.get(texts[6]).step, /los pedidos de texto están apagados en ajustes\.json/);
 });
 
+test('an investigation is asked to Helium on High from its first try; the texts stay as they were', () => {
+  // (with Neon on Low the two of 12/24/2026 never got past «Starting research…»; four with Helium on High ended the day after)
+  const q = queue();
+  const how = (id: string) => {
+    const { model, level } = q.take(id);
+    return [model, level];
+  };
+  const id = q.ask('DEEP_RESEARCH');
+  assert.deepEqual(how(id), ['HELIUM', 'HIGH']);
+  // asked again after a failure, and after a limit
+  q.asks.result({ id, attempt: 1, ok: false, error: 'Gemini contestó sin investigar' });
+  assert.deepEqual(how(id), ['HELIUM', 'HIGH']);
+  q.asks.result({ id, attempt: 2, ok: false, limit: 'quota', error: 'Has alcanzado tu límite' });
+  assert.equal(q.get(id).status, 'waiting');
+  q.st.at += 31 * MIN;
+  assert.deepEqual(how(id), ['HELIUM', 'HIGH']);
+  // and nothing says that Neon failed: it was never asked
+  q.asks.result({ id, attempt: 3, ok: true, text: 'informe', model: 'HELIUM' });
+  assert.equal(q.get(id).step, 'Contestado por Helium: 7 caracteres');
+
+  // three tries when it never gets to start
+  const never = q.ask('DEEP_RESEARCH');
+  for (const attempt of [1, 2, 3]) {
+    q.take(never);
+    q.asks.result({ id: never, attempt, ok: false, error: 'Gemini contestó sin investigar' });
+  }
+  assert.equal(q.get(never).status, 'failed');
+
+  assert.deepEqual(how(q.ask()), ['NEON', 'LOW']);
+  assert.deepEqual(how(q.ask('HELIUM')), ['HELIUM', 'LOW']);
+});
+
 test('nobody takes it: it says where to look', () => {
   const q = queue();
   const id = q.ask();
@@ -756,6 +788,8 @@ function world(over: Partial<Over> = {}) {
     mostTyping: 0,
     presses: 0,
     reloads: 0,
+    /** the model and the level each question was prepared with */
+    prepared: [] as string[],
     /** questions written in a chat that already had one */
     twice: 0,
     mostOpen: 0,
@@ -845,6 +879,7 @@ function world(over: Partial<Over> = {}) {
     if (msg.step === 'look') return show(t);
     if (msg.step === 'prepare') {
       const gone = over.neonGone && msg.model === 'NEON';
+      w.prepared.push(`${msg.model} ${msg.level}${msg.research ? ' research' : ''}`);
       t.model = msg.model === 'NEON' && !gone ? 'Neon' : 'Helium';
       t.research = msg.research;
       return { ok: true, modelOk: !gone, levelOk: true, researchOk: true, label: t.model };
@@ -1202,6 +1237,20 @@ test('an investigation: the plan, «Start research», the report and its sources
   assert.ok(deaf.w.starts > 3 && deaf.w.starts < 25, String(deaf.w.starts));
 });
 
+test('several investigations at once, each on Helium with High, and a text beside them on Neon with Low', async () => {
+  const x = world({ research: 45 * MIN });
+  fs.writeFileSync(path.join(x.w.dir, 'ajustes.json'), '{"textos_a_la_vez": 6, "investigaciones_a_la_vez": 5}');
+  fs.utimesSync(path.join(x.w.dir, 'ajustes.json'), new Date(), new Date(Date.now() + 5000));
+  const ids = Array.from({ length: 5 }, (_, i) => x.ask('DEEP_RESEARCH', `Investiga el barco número ${i + 1}`));
+  const text = x.ask('NEON', 'Una pregunta corta');
+  await x.until(() => ids.every((id) => /Investigando/.test(x.mac.get(id)!.step)), 40 * MIN);
+  await x.until(() => [...ids, text].every((id) => x.status(id) === 'done'), 90 * MIN);
+  assert.deepEqual([...x.w.prepared].sort(), [...Array(5).fill('HELIUM HIGH research'), 'NEON LOW']);
+  assert.equal(x.w.chats.size, 6, 'each one in its own chat');
+  assert.equal(x.w.mostTyping, 1, 'one types at a time');
+  assert.equal(x.w.twice, 0);
+});
+
 test('an investigation of more than an hour whose page stopped listening: its report is still found', async () => {
   // (four reloads in the first forty minutes and none after: the «Titanic» was given up at 130 with nothing read, 12/24/2026)
   const x = world({ research: 75 * MIN, deafAfter: 5 * MIN });
@@ -1210,6 +1259,15 @@ test('an investigation of more than an hour whose page stopped listening: its re
   assert.equal(x.status(id), 'done', x.mac.get(id)!.error);
   assert.match(x.mac.text(id), /^I{9000}\n/);
   assert.ok(x.w.reloads > 4 && x.w.reloads < 9, String(x.w.reloads));
+
+  // «Starting research…» stands still for a quarter of an hour: it is left alone, not loaded again
+  const y = world({ research: 45 * MIN, deafAfter: 1000 });
+  const slow = y.ask('DEEP_RESEARCH', 'Investiga el Titanic');
+  await y.until(() => /Investigando/.test(y.mac.get(slow)!.step), 10 * MIN);
+  const began = y.w.at;
+  await y.until(() => y.w.at - began > 18 * MIN, 19 * MIN);
+  assert.equal(y.w.reloads, 0);
+  assert.equal(y.status(slow), 'running');
 });
 
 test('somebody goes elsewhere with its tab: nothing is done to what is there', async () => {
@@ -1818,6 +1876,9 @@ test('the page: only the whole text is sent, once', async () => {
   // Neon with Thinking level Low, as everything the owner asks Gemini
   assert.deepEqual(await page.step({ step: 'prepare', model: 'NEON', research: false }), { modelOk: true, levelOk: true, researchOk: true, model: 'NEON', label: '', diag: [] });
   assert.deepEqual(page.st.asks, [['NEON', false, 'LOW']]);
+  // an investigation, Helium on High: what the order says is what reaches the menu
+  await page.step({ step: 'prepare', model: 'HELIUM', level: 'HIGH', research: true });
+  assert.deepEqual(page.st.asks[1], ['HELIUM', true, 'HIGH']);
 });
 
 test('the page: a picture in the box is not the text', async () => {

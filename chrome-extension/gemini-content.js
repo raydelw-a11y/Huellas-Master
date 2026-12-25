@@ -10,8 +10,8 @@
     oldGeminiBar.remove();
   }
 
-  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 47) return;
-  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 47;
+  if (window.__HUELLAS_GEMINI_SCRIPT_VERSION__ === 48) return;
+  window.__HUELLAS_GEMINI_SCRIPT_VERSION__ = 48;
   window.__HUELLAS_GEMINI_SCRIPT_LOADED__ = true;
 
   // Chrome frena a 1 vez por minuto los temporizadores de pestañas ocultas. Mientras hay una orden en
@@ -7265,7 +7265,7 @@
     if (msg.step === 'box') return longAskBox(msg.prompt, msg.attached);
     if (msg.step === 'prepare') {
       const cfg = await configureGeminiModelAndDeepResearch(true, Boolean(msg.research), false, false, '', false, msg.model, {
-        thinkingLevel: 'LOW',
+        thinkingLevel: msg.level === 'HIGH' ? 'HIGH' : 'LOW',
       });
       return {
         modelOk: Boolean(cfg && cfg.thinkingOk),
