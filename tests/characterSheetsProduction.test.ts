@@ -91,13 +91,19 @@ function studio(name: string, clips: any[], o: Paper = {}) {
   const looked: string[][] = [];
   const asked: any[] = [];
   const brought: string[] = [];
-  const paper = { ...o, lookFails: false, bringsSheets: true };
-  const make = (prompt: string) => {
+  /** `thinksAhead`: the order sent ahead is still at work when its pictures are looked for */
+  const paper = { ...o, lookFails: false, bringsSheets: true, thinksAhead: false };
+  const drawing = new Set<string>();
+  const finish = () => {
+    for (const n of drawing) library.add(n);
+    drawing.clear();
+  };
+  const make = (prompt: string, later = false) => {
     orders.push(prompt);
     if (/^First, permanently delete/.test(prompt)) for (const m of prompt.matchAll(/^REDO (\S+)/gm)) library.delete(m[1]);
     for (const item of prompt.split('\n\n').slice(1)) {
       const made = nameIn(item);
-      if (made && !paper.refuses?.(item)) library.add(made);
+      if (made && !paper.refuses?.(item)) (later ? drawing : library).add(made);
     }
     return { ok: true, projectUrl: 'https://flow.google.com/project/papel', chatUrl: '' };
   };
@@ -111,8 +117,8 @@ function studio(name: string, clips: any[], o: Paper = {}) {
     attachToFlowTab: async () => ({ targetId: 't', url: '' }),
     ensureProject: async () => ({ projectUrl: 'https://flow.google.com/project/papel', chatUrl: '' }),
     sendPromptAndWait: async (p: string) => make(p),
-    sendPromptNonBlocking: async (p: string) => make(p),
-    waitForAgentIdle: async () => ({ ok: true }),
+    sendPromptNonBlocking: async (p: string) => make(p, paper.thinksAhead),
+    waitForAgentIdle: async () => (finish(), { ok: true }),
     findExistingMediaNames: async (names: string[]) => look(names),
     waitForMediaItemsReady: async (names: string[]) => look(names),
     fetchMediaImageDataUrl: async (n: string) => (brought.push(n), library.has(n) && (paper.bringsSheets || !n.startsWith('@')) ? jpg : ''),
@@ -279,6 +285,12 @@ test('the pictures of the next batch, sent ahead while the clips are brought, ha
   const pictures = s.orders.map(itemsOf).filter((x) => /^Inicial/.test(x[0]));
   assert.deepEqual(pictures.slice(1), [['Inicial_11', 'Inicial_12[Governor]'], ['Inicial_12']]);
   assert.deepEqual([job.clips['12'].video, job.clips['12'].note], ['done', NO_SHEET_NOTE]);
+  // … but Flow is let finish with that order first
+  const slow = studio('por-delante-despacio', clips, { sheets: [GOVERNOR] });
+  slow.paper.thinksAhead = true;
+  const other = await slow.produce();
+  assert.deepEqual(slow.orders.map(itemsOf).filter((x) => /^Inicial/.test(x[0])).slice(1), [['Inicial_11', 'Inicial_12[Governor]']]);
+  assert.deepEqual([other.clips['12'].video, other.clips['12'].note], ['done', '']);
 });
 
 const portal = (n: number) => ({
@@ -306,6 +318,55 @@ test('the plates of a portal and the pictures of a turn: each side with its own 
   assert.deepEqual(itemsOf(t.orders[4]), ['Final_8']);
   assert.ok(t.library.has('PlacaB_7_create_an_image_in_16_9'));
   assert.match(job.clips['8'].note, /comprueba que la cara sea la misma/);
+});
+
+test('an order of which Flow makes nothing is not blamed on the sheets: it is asked for once more as it was', async () => {
+  /** `refuses` also knows how many orders there have been */
+  const tired = (name: string, clips: any[], refuses: (item: string, nth: number) => boolean): any => {
+    const s: any = studio(name, clips, { sheets: [GOVERNOR, PRINTER], refuses: (item) => refuses(item, s.orders.length) });
+    return s;
+  };
+  // only the first time: every picture comes with its sheet, and no clip has anything to say
+  const once = tired('se-cae', [HARBOUR, governor(2), printer(3)], (_item, nth) => nth === 1);
+  const a = await once.produce();
+  assert.deepEqual(once.orders.slice(0, 2).map(itemsOf), Array(2).fill(['Inicial_1', 'Inicial_2[Governor]', 'Inicial_3[Printer]']));
+  assert.deepEqual(['1', '2', '3'].map((n) => [a.clips[n].video, a.clips[n].note, a.clips[n].noSheet]), Array(3).fill(['done', '', undefined]));
+  assert.match(people(a).join('\n'), /🔁 A Flow le faltaron 3 imagen\(es\), con ficha y sin ella: se piden otra vez igual/);
+  // … and if one of them does not come with its sheet that time either, it is for the sheet
+  const both = tired('se-cae-y-rechaza', [HARBOUR, governor(2), printer(3)], (item, nth) => nth === 1 || item.includes(`${GOVERNOR} =`));
+  const b = await both.produce();
+  assert.deepEqual(both.orders.slice(1, 3).map(itemsOf), [['Inicial_1', 'Inicial_2[Governor]', 'Inicial_3[Printer]'], ['Inicial_2']]);
+  assert.deepEqual([b.clips['2'].note, b.clips['3'].note], [NO_SHEET_NOTE, '']);
+  // Flow makes no picture at all: they are tried without the sheets too, but the next run starts with them again
+  const never = tired('no-hace-nada', [governor(2), printer(3)], (item) => /^(?:Image|REDO) /.test(item));
+  const c = await never.produce();
+  assert.deepEqual(never.orders.slice(0, 2).map(itemsOf), [['Inicial_2[Governor]', 'Inicial_3[Printer]'], ['Inicial_2', 'Inicial_3']]);
+  assert.deepEqual([c.clips['2'].noSheet, c.clips['3'].noSheet], [undefined, undefined]);
+  assert.doesNotMatch(JSON.stringify([c.clips, c.log.at(-1)]), /comprueba que la cara|para decidir/);
+});
+
+test('… nor in the plates of a portal, nor in the pictures of a turn', async () => {
+  const WALK = 'half a circle, 180 degrees, while he walks along the wharf';
+  const kindOf = (order: string) => itemsOf(order)[0].replace(/_.*/, '');
+  /** Flow makes nothing of the first order of these pictures */
+  const tired = (name: string, clips: any[], first: RegExp): any => {
+    const s: any = studio(name, clips, { sheets: [GOVERNOR], refuses: () => first.test(kindOf(s.orders.at(-1))) && s.orders.filter((o: string) => kindOf(o) === kindOf(s.orders.at(-1))).length === 1 });
+    return s;
+  };
+  const window = { ...portal(7), imagePrompt: 'Image 7A: Create an image in 16-9 of a rain-streaked window in an empty street, centred, 1720' };
+  const s = tired('se-cae-la-mitad', [window, turn(9, WALK, 'BEHIND')], /Placa|Perfil/);
+  const job = await s.produce();
+  const plates = ['PlacaA_7', 'PlacaB_7[Governor]'];
+  const ends = ['Perfil_9[Governor]', 'Final_9'];
+  assert.deepEqual(s.orders.map(itemsOf).slice(0, 5), [plates, plates, ['Inicial_9[Governor]'], ends, ends]);
+  assert.deepEqual([job.clips['7'].noSheet, job.clips['9'].noSheet, job.clips['9'].image], [undefined, undefined, 'done']);
+  // where all of them have a sheet nobody can tell: they are asked for without it, and say so if they come
+  const t = tired('se-cae-la-primera', [turn(8, 'a quarter of a circle, 90 degrees', 'his right side in clean profile')], /Inicial/);
+  assert.equal((await t.produce()).clips['8'].noSheet, true);
+  assert.deepEqual(t.orders.map(itemsOf).slice(0, 3), [['Inicial_8[Governor]'], ['Inicial_8'], ['Final_8']]);
+  const never: any = studio('ni-la-primera', [turn(8, 'a quarter of a circle, 90 degrees', 'his right side in clean profile')], { sheets: [GOVERNOR], refuses: () => true });
+  const state = (await never.produce()).clips['8'];
+  assert.deepEqual([never.orders.map(itemsOf), state.noSheet, state.note], [[['Inicial_8[Governor]'], ['Inicial_8']], undefined, 'Flow no hizo la imagen inicial.']);
 });
 
 // ---- Gemini web and Google Vids: the sheets are files that go with the order

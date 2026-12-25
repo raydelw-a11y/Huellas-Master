@@ -1388,40 +1388,59 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           saySheets('Flow', withPeople, sheetsInFlow, Boolean(seen));
           saveJob(job);
         }
+        type AskedPicture = { clip: any; name: string; side: 'start' | 'end' };
         /**
-         * Pictures asked for with a sheet that did not come: once more without it, and their clips say so. A sheet that Flow
-         * refuses must not leave a scene without its picture, for its video would be asked for all the same.
+         * The pictures of an order that did not come, when any of them was asked for with a sheet. If others without one are
+         * missing too, it was the order and not the sheets: all of them are asked for once more as they were. The ones with a
+         * sheet that are still missing are asked for without it, and their clips say so: a sheet that Flow refuses must not
+         * leave a scene without its picture, for its video would be asked for all the same.
          */
-        const askWithoutSheet = async (asked: Array<{ clip: any; name: string }>, order: (left: Set<string>) => string): Promise<void> => {
-          if (!asked.length || stopNow()) return;
+        const askAgain = async (asked: AskedPicture[], missing: string[] | undefined, order: (names: Set<string>) => string): Promise<void> => {
+          const withSheet = (list: AskedPicture[]) => list.filter((x) => sheetsOf(x.clip, x.side).length);
           // the wait may have run out of time with some of them there, or on their way
-          const seen = await driver.findExistingMediaNames(asked.map((x) => x.name), { projectUrl: job.flowProjectUrl }).catch(() => null);
-          const left = seen && !seen.activePercentCount ? asked.filter((x) => !seen.found.has(x.name)) : [];
-          if (!left.length || stopNow()) return;
-          const nums = Array.from(new Set(left.map((x) => Number(x.clip.clipNumber))));
-          for (const x of left) Object.assign(stateOf(x.clip), { noSheet: true, note: NO_SHEET_NOTE });
-          say(job, `🔁 Flow no hizo ${left.length} imagen(es) con la ficha de su personaje (clips ${nums.join(', ')}): se piden otra vez sin ella (Nano Banana 3 · 0 cr)…`);
-          const r = await driver.sendPromptAndWait(order(new Set(left.map((x) => x.name))), { timeoutMs: 7 * 60 * 1000, shouldStop: stopNow });
-          if (r.blocked) {
-            halted = true;
-            job.phase = 'error';
-            job.lastError = r.blockedReason || 'Google Flow pidió verificación en Chrome.';
-            say(job, `⚠️ ${job.lastError}`);
-            return;
+          const stillMissing = async (list: AskedPicture[]): Promise<AskedPicture[]> => {
+            const seen = stopNow() ? null : await driver.findExistingMediaNames(list.map((x) => x.name), { projectUrl: job.flowProjectUrl }).catch(() => null);
+            return seen && !seen.activePercentCount ? list.filter((x) => !seen.found.has(x.name)) : [];
+          };
+          const send = async (list: AskedPicture[]): Promise<AskedPicture[]> => {
+            const names = list.map((x) => x.name);
+            const r = await driver.sendPromptAndWait(order(new Set(names)), { timeoutMs: 7 * 60 * 1000, shouldStop: stopNow });
+            if (r.blocked) {
+              halted = true;
+              job.phase = 'error';
+              job.lastError = r.blockedReason || 'Google Flow pidió verificación en Chrome.';
+              say(job, `⚠️ ${job.lastError}`);
+              return [];
+            }
+            if (r.ok) await driver.waitForMediaItemsReady(names, { projectUrl: job.flowProjectUrl, timeoutMs: 6 * 60 * 1000, shouldStop: stopNow });
+            return stillMissing(list);
+          };
+          const clipsOf = (list: AskedPicture[]) => Array.from(new Set(list.map((x) => Number(x.clip.clipNumber)))).join(', ');
+          if (!withSheet(asked).some((x) => missing?.includes(x.name))) return;
+          let gone = await stillMissing(asked);
+          if (withSheet(gone).length && withSheet(gone).length < gone.length) {
+            say(job, `🔁 A Flow le faltaron ${gone.length} imagen(es), con ficha y sin ella: se piden otra vez igual (clips ${clipsOf(gone)}; Nano Banana 3 · 0 cr)…`);
+            gone = await send(gone);
           }
-          if (r.ok) await driver.waitForMediaItemsReady(left.map((x) => x.name), { projectUrl: job.flowProjectUrl, timeoutMs: 6 * 60 * 1000, shouldStop: stopNow });
+          const left = withSheet(gone);
+          if (!left.length || stopNow()) return;
+          for (const x of left) Object.assign(stateOf(x.clip), { noSheet: true, note: NO_SHEET_NOTE });
+          say(job, `🔁 Flow no hizo ${left.length} imagen(es) con la ficha de su personaje (clips ${clipsOf(left)}): se piden otra vez sin ella (Nano Banana 3 · 0 cr)…`);
+          const never = await send(left);
+          // not even without it: it was not for the sheet, and no picture of those clips was made without one
+          const came = new Set(left.filter((x) => !never.includes(x)).map((x) => x.clip));
+          for (const x of never) if (!came.has(x.clip)) Object.assign(stateOf(x.clip), { noSheet: undefined, note: '' });
+          if (never.length) say(job, `⚠️ Tampoco salieron sin la ficha: clips ${clipsOf(never)}.`);
           saveJob(job);
         };
-        /** … the starting pictures and B-Rolls of some clips, by the names that a wait did not find. */
-        const startsWithoutSheet = (clips: any[], missing: string[] | undefined): Promise<void> => {
-          const named = clips.map((c) => ({ clip: c, name: flowInitialImageName(Number(c.clipNumber), flowAspect, Boolean(c.isStaticBroll)) }));
-          return askWithoutSheet(
-            named.filter((x) => missing?.includes(x.name) && sheetsOf(x.clip).length),
-            (left) =>
-              buildFlowInitialImagesBatchPrompt(
-                named.filter((x) => left.has(x.name)).map(({ clip: c }) => ({ clipNumber: Number(c.clipNumber), imagePrompt: cleanFlowPrompt(c.imagePrompt), isStaticBroll: Boolean(c.isStaticBroll) })),
-                flowAspect
-              )
+        /** … the starting pictures and B-Rolls of an order, by the names that its wait did not find. */
+        const startsAgain = (clips: any[], missing: string[] | undefined): Promise<void> => {
+          const asked = clips.map((c) => ({ clip: c, name: flowInitialImageName(Number(c.clipNumber), flowAspect, Boolean(c.isStaticBroll)), side: 'start' as const }));
+          return askAgain(asked, missing, (names) =>
+            buildFlowInitialImagesBatchPrompt(
+              asked.filter((x) => names.has(x.name)).map(({ clip: c }) => ({ clipNumber: Number(c.clipNumber), imagePrompt: cleanFlowPrompt(c.imagePrompt), isStaticBroll: Boolean(c.isStaticBroll), sheets: sheetsOf(c) })),
+              flowAspect
+            )
           );
         };
         // Tracks batches whose 10 Inicial_N images (0 cr) were already sent to Flow while the prior batch was upscaling
@@ -1442,6 +1461,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             if (preGeneratedImgBatches.has(bi)) {
               job.current = { kind: 'image', clip: batchNums[0], since: Date.now() };
               say(job, `🖼️ Lote ${bi + 1}/${clipBatches.length} (${rangeLabel}): imágenes iniciales ya pre-enviadas durante el upscaling anterior; esperando a que terminen…`);
+              // nobody waited for the answer to that order, and what does not come with its sheet is asked for again
+              if (batch.some((c) => sheetsOf(c).length)) await driver.waitForAgentIdle({ timeoutMs: 7 * 60 * 1000, shouldStop: stopNow });
               const waitRes = await driver.waitForMediaItemsReady(expectedImgNames, {
                 projectUrl: job.flowProjectUrl,
                 timeoutMs: 7 * 60 * 1000,
@@ -1454,7 +1475,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 say(job, `⚠️ ${job.lastError}`);
                 return;
               }
-              await startsWithoutSheet(batch, waitRes.missing);
+              await startsAgain(batch, waitRes.missing);
               if (halted) return;
             } else {
               const existingImgs = await driver.findExistingMediaNames(expectedImgNames, { projectUrl: job.flowProjectUrl });
@@ -1507,7 +1528,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   timeoutMs: 6 * 60 * 1000,
                   shouldStop: stopNow,
                 });
-                await startsWithoutSheet(missingImgClips, madeImgs?.missing);
+                await startsAgain(missingImgClips, madeImgs?.missing);
                 if (halted) return;
               }
             }
@@ -1617,7 +1638,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   withSheet.map((c) => flowInitialImageName(Number(c.clipNumber), flowAspect, Boolean(c.isStaticBroll))),
                   { projectUrl: job.flowProjectUrl, timeoutMs: 6 * 60 * 1000, shouldStop: stopNow }
                 );
-                await startsWithoutSheet(withSheet, redone.missing);
+                await startsAgain(needImgAudit, redone.missing);
                 if (halted) return;
               }
             }
@@ -1701,7 +1722,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   staleImgCause.map((c) => flowInitialImageName(Number(c.clipNumber), flowAspect, false)),
                   { projectUrl: job.flowProjectUrl, timeoutMs: 6 * 60 * 1000, shouldStop: stopNow }
                 );
-                await startsWithoutSheet(staleImgCause, redone?.missing);
+                await startsAgain(staleImgCause, redone?.missing);
                 if (halted) return;
               }
 
@@ -2020,7 +2041,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   imgCauseItems.map((x) => flowInitialImageName(Number(x.clip.clipNumber), flowAspect, false)),
                   { projectUrl: job.flowProjectUrl, timeoutMs: 6 * 60 * 1000, shouldStop: stopNow }
                 );
-                await startsWithoutSheet(imgCauseItems.map((x) => x.clip), redone?.missing);
+                await startsAgain(imgCauseItems.map((x) => x.clip), redone?.missing);
                 if (halted) return;
               }
 
@@ -2094,10 +2115,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         });
         type PortalPlate = { clip: any; n: number; plate: 'A' | 'B'; name: string; prompt: string };
         const plateSheets = (p: PortalPlate) => sheetsOf(p.clip, p.plate === 'A' ? 'start' : 'end');
-        const platesWithoutSheet = (list: PortalPlate[], missing: string[] | undefined): Promise<void> =>
-          askWithoutSheet(
-            list.filter((p) => missing?.includes(p.name) && plateSheets(p).length),
-            (left) => buildFlowPortalPlatesBatchPrompt(list.filter((p) => left.has(p.name)).map((p) => ({ clipNumber: p.n, plate: p.plate, prompt: p.prompt })), flowAspect)
+        const platesAgain = (list: PortalPlate[], missing: string[] | undefined): Promise<void> =>
+          askAgain(
+            list.map((p) => ({ clip: p.clip, name: p.name, side: p.plate === 'A' ? 'start' : 'end' })),
+            missing,
+            (names) => buildFlowPortalPlatesBatchPrompt(list.filter((p) => names.has(p.name)).map((p) => ({ clipNumber: p.n, plate: p.plate, prompt: p.prompt, sheets: plateSheets(p) })), flowAspect)
           );
         for (const group of chunkFlowBatch(pendingPortals, 5)) {
           if (stopNow()) return;
@@ -2174,7 +2196,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   plates.map((p) => p.name),
                   { projectUrl: job.flowProjectUrl, timeoutMs: 6 * 60 * 1000, shouldStop: stopNow }
                 );
-                await platesWithoutSheet(missingPlates, madePlates?.missing);
+                await platesAgain(missingPlates, madePlates?.missing);
                 if (halted) return;
               }
             } else {
@@ -2292,7 +2314,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 redoPlates.map((x) => x.plate.name),
                 { projectUrl: job.flowProjectUrl, timeoutMs: 6 * 60 * 1000, shouldStop: stopNow }
               );
-              await platesWithoutSheet(redoPlates.map((x) => x.plate), redonePlates?.missing);
+              await platesAgain(redoPlates.map((x) => x.plate), redonePlates?.missing);
               if (halted) return;
               // the ❌ was about the picture that is gone
               for (const x of redoPlates) {

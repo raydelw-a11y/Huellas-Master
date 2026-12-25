@@ -808,20 +808,40 @@ function withNewPictures(x: PairRun, list: Scene[]) {
   x.save();
 }
 
+/** How some pictures are being asked for: the first time, once more as they were, or without the sheets of their characters. */
+type Tried = '' | 'same' | 'bare';
+
 /**
- * A picture asked for with the sheets of its characters that did not come (with an error, it was not for them): the scene goes
- * without them from now on and says so. A sheet that Flow refuses must not leave it without its picture in every run.
+ * Of the pictures of an order that did not come, the ones to ask for again, and how. An error of Flow is not for the sheets:
+ * none. Missing with a sheet and without one, it was the order: all of them once more as they were. Missing only with a sheet:
+ * without it from now on, and the scene says so, for a sheet that Flow refuses must not leave it without its picture in every
+ * run. The scenes of the others wait for the next run.
  */
-function goesWithoutSheets(x: PairRun, s: Scene, error: string, sheets: PictureSheet[] | undefined): boolean {
-  if (error || s.failed || s.st.noSheet || !sheets?.length) return false;
-  s.st.noSheet = true;
-  s.st.note = NO_SHEET_NOTE;
-  x.say(`🔁 Clip ${s.n} (${nameOf(s)}): Flow no hizo su imagen con la ficha del personaje. Se pide otra vez sin ella (0 cr)…`);
-  return true;
+function askedAgain<T extends { s: Scene }>(x: PairRun, gone: T[], hasSheet: (p: T) => boolean, why: (p: T) => string, error: string, tried: Tried): { list: T[]; tried: Tried } {
+  const withSheet = error || tried === 'bare' ? [] : gone.filter(hasSheet);
+  if (!tried && withSheet.length && withSheet.length < gone.length) {
+    x.say(`🔁 Giros de cámara: a Flow le faltaron ${gone.length} imagen(es), con ficha y sin ella. Se piden otra vez igual (0 cr)…`);
+    return { list: gone, tried: 'same' };
+  }
+  for (const p of gone) {
+    if (withSheet.includes(p) || p.s.failed) continue;
+    // not even without its sheet: it was not for it
+    if (tried === 'bare') p.s.st.noSheet = undefined;
+    fail(x, p.s, 'image', `${why(p)} ${error}`.trim());
+  }
+  const list = withSheet.filter((p) => !p.s.failed);
+  for (const { s } of list) {
+    s.st.noSheet = true;
+    s.st.note = NO_SHEET_NOTE;
+    x.say(`🔁 Clip ${s.n} (${nameOf(s)}): Flow no hizo su imagen con la ficha del personaje. Se pide otra vez sin ella (0 cr)…`);
+  }
+  return { list, tried: 'bare' };
 }
 
+const firstSheets = (x: PairRun, s: Scene) => x.sheetsOf?.(s.clip, 'start');
+
 /** Asks for the starting pictures that are missing. */
-async function makeFirstPictures(x: PairRun, scenes: Scene[]): Promise<'stop' | void> {
+async function makeFirstPictures(x: PairRun, scenes: Scene[], tried: Tried = ''): Promise<'stop' | void> {
   if (!scenes.length) return;
   for (const s of scenes) {
     s.st.image = 'working';
@@ -830,17 +850,19 @@ async function makeFirstPictures(x: PairRun, scenes: Scene[]): Promise<'stop' | 
   x.working('image', scenes[0].n);
   x.say(`🎥 Giros de cámara (clips ${numbers(scenes)}): enviando ${scenes.length} imagen(es) inicial(es) a Flow (Nano Banana 3 · 0 cr)…`);
   const prompt = buildFlowInitialImagesBatchPrompt(
-    scenes.map((s) => ({ clipNumber: s.n, imagePrompt: s.firstPrompt, sheets: x.sheetsOf?.(s.clip, 'start') })),
+    scenes.map((s) => ({ clipNumber: s.n, imagePrompt: s.firstPrompt, sheets: firstSheets(x, s) })),
     x.aspect
   );
   withNewPictures(x, scenes);
   const r = await ask(x, prompt, scenes.map((s) => s.first), 7);
   if (r === 'stop') return 'stop';
-  const again = scenes.filter((s) => r.missing.has(s.first) && goesWithoutSheets(x, s, r.error, x.sheetsOf?.(s.clip, 'start')));
-  for (const s of scenes) {
-    if (r.missing.has(s.first) && !again.includes(s)) fail(x, s, 'image', `Flow no hizo la imagen inicial. ${r.error}`.trim());
-  }
-  return makeFirstPictures(x, again);
+  return makeMissingFirsts(x, scenes.filter((s) => r.missing.has(s.first)), 'Flow no hizo la imagen inicial.', r.error, tried);
+}
+
+/** … the ones that did not come, again or not. */
+async function makeMissingFirsts(x: PairRun, gone: Scene[], why: string, error: string, tried: Tried): Promise<'stop' | void> {
+  const again = askedAgain(x, gone.map((s) => ({ s })), ({ s }) => Boolean(firstSheets(x, s)?.length), () => why, error, tried);
+  return makeFirstPictures(x, again.list.map(({ s }) => s), again.tried);
 }
 
 /** An ending picture to be made; with a `reason`, there is one in Flow already and it is not good any more. */
@@ -858,7 +880,7 @@ const endingSheets = (x: PairRun, { s, end }: EndingToMake) =>
   end.kind === 'HALF' || end.kind === 'FULL' ? undefined : x.sheetsOf?.(s.clip, end.middle ? 'start' : 'end');
 
 /** Asks for the ending pictures: the new ones in one order and the ones that take the place of another in a second one. */
-async function makeLastPictures(x: PairRun, wanted: EndingToMake[]): Promise<'stop' | void> {
+async function makeLastPictures(x: PairRun, wanted: EndingToMake[], tried: Tried = ''): Promise<'stop' | void> {
   const fresh = wanted.filter((w) => !w.reason);
   const again = wanted.filter((w) => w.reason);
   const scenesOf = (list: EndingToMake[]) => [...new Set(list.map((w) => w.s))];
@@ -891,13 +913,15 @@ async function makeLastPictures(x: PairRun, wanted: EndingToMake[]): Promise<'st
     withNewPictures(x, scenes);
     const r = await ask(x, o.prompt, o.list.map((w) => w.end.name), 7, { redo: o.list === again });
     if (r === 'stop') return 'stop';
-    const refused = o.list.filter((w) => r.missing.has(w.end.name) && goesWithoutSheets(x, w.s, r.error, endingSheets(x, w)));
-    for (const w of o.list) {
-      const { s, end } = w;
-      if (!s.failed && r.missing.has(end.name) && !refused.includes(w)) fail(x, s, 'image', `Flow no hizo la imagen ${end.middle ? 'de la mitad' : 'final'}${s.kind ? ' del giro' : ''}. ${r.error}`.trim());
-    }
-    const once = refused.filter((w) => !w.s.failed);
-    if (once.length && (await makeLastPictures(x, once)) === 'stop') return 'stop';
+    const more = askedAgain(
+      x,
+      o.list.filter((w) => r.missing.has(w.end.name)),
+      (w) => Boolean(endingSheets(x, w)?.length),
+      ({ s, end }) => `Flow no hizo la imagen ${end.middle ? 'de la mitad' : 'final'}${s.kind ? ' del giro' : ''}.`,
+      r.error,
+      tried
+    );
+    if (more.list.length && (await makeLastPictures(x, more.list, more.tried)) === 'stop') return 'stop';
   }
 }
 
@@ -923,9 +947,8 @@ async function remakePictures(x: PairRun, list: Array<{ s: Scene; reason: string
       { redo: true }
     );
     if (r === 'stop') return 'stop';
-    const again = firsts.map((f) => f.s).filter((s) => r.missing.has(s.first) && goesWithoutSheets(x, s, r.error, x.sheetsOf?.(s.clip, 'start')));
-    for (const f of firsts) if (r.missing.has(f.s.first) && !again.includes(f.s)) fail(x, f.s, 'image', `Flow no rehízo la imagen inicial. ${r.error}`.trim());
-    if ((await makeFirstPictures(x, again)) === 'stop') return 'stop';
+    const gone = firsts.map((f) => f.s).filter((s) => r.missing.has(s.first));
+    if ((await makeMissingFirsts(x, gone, 'Flow no rehízo la imagen inicial.', r.error, '')) === 'stop') return 'stop';
   }
   const rest = list.filter((r) => !r.s.failed);
   const endings = rest.flatMap((r) =>
