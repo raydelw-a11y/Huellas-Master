@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  applyAutomaticFlowPolicyShield,
   applyStaticBrollMotionToClip,
   buildRawClipsTextWithHeader,
   normalizeBrollImagePrompt,
@@ -52,6 +53,11 @@ test('the tag may follow the time of the scene, and other tags and labels are he
   );
   const video = 'Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing moonlit waves with zero people present';
   assert.equal(sanitizeVideoClipPromptForFlowSafety(`Clip 09 [Time: 01:04 - 01:12]: ${video}`), sanitizeVideoClipPromptForFlowSafety(`Clip 09: ${video}`));
+  // a tag with another one inside is one tag
+  const lite = '[Model: Veo 3.1 - Lite [Lower Priority]]';
+  assert.equal(sanitizeVideoClipPromptForFlowSafety(`Clip 09 ${lite}: ${video}`), sanitizeVideoClipPromptForFlowSafety(`Clip 09: ${video}`));
+  assert.equal(sanitizeVideoClipPromptForFlowSafety(`Clip 09 (01:04 - 01:12) [Duration: 8s] ${lite}: ${video}`), sanitizeVideoClipPromptForFlowSafety(`Clip 09: ${video}`));
+  assert.equal(sanitizeImagePromptForFlowSafety(`Image 21 ${lite} [Era: 1717]: ${plateA}`), sanitizeImagePromptForFlowSafety(`Image 21: ${plateA}`));
 });
 
 test('a prompt that was already nested never gets one more level', () => {
@@ -59,4 +65,16 @@ test('a prompt that was already nested never gets one more level', () => {
   assert.equal(templates(nested), 2);
   const again = imageLine(buildRawClipsTextWithHeader([clipOf(useRealPhoto(nested))])) as string;
   assert.equal(templates(again), 2);
+});
+
+test('a B-Roll turned into a clip again: its video prompt never carries the opening of the image prompt', () => {
+  for (const aspect of ['16-9 horizontal', '16:9 horizontal', '9-16 vertical', '9:16 vertical']) {
+    const { videoPrompt } = applyStaticBrollMotionToClip(clipOf(PLATE.replace('16-9 horizontal', aspect)), false);
+    assert.match(videoPrompt, /camera glide across an antique 1717 royal parchment proclamation/, aspect);
+    assert.equal((videoPrompt.match(/aspect ratio/g) || []).length, 1, aspect);
+  }
+});
+
+test('«dead centre» is a place of the frame, like «dead center», and not somebody dead', () => {
+  for (const centre of ['dead center', 'dead centre']) assert.equal(applyAutomaticFlowPolicyShield(`a brass bell standing ${centre} on an oak table`), 'a brass bell standing exact center on an oak table');
 });

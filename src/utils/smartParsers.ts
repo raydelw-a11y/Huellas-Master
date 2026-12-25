@@ -2400,7 +2400,7 @@ function finalizeCleanFlowPromptParagraph(
   // its colon: the server writes "Image 101 [B-Roll: STATIC_ZOOM_IN]:" on a row that shows a real photo, and a header
   // left in the body ended up inside a second copy of the template (12/24/2026)
   let body = raw
-    .replace(/^(?:Image|Imagen|Clip|Final)\s*\[?0*\d+(?:[AB]|_END)?\]?(?:\s*(?:\([^)]*\)|\[[^\]]*\]))*\s*[:\-–]\s*/i, '')
+    .replace(/^(?:Image|Imagen|Clip|Final)\s*\[?0*\d+(?:[AB]|_END)?\]?(?:\s*(?:\([^)]*\)|\[(?:[^\[\]]|\[[^\]]*\])*\]))*\s*[:\-–]\s*/i, '')
     .trim();
 
   // Strip all brackets and trailing rename
@@ -7687,7 +7687,7 @@ export function applyStaticBrollMotionToClip(
       const cleanSubject = cleanedImgBase
         .replace(/^(?:Image|Imagen)\s*\[?0*\d+\]?(?:\s*\([^)]*\))?\s*:\s*/i, '')
         .replace(
-          /^Create\s+an\s+image(?:\s+in\s+(?:16:9\s+horizontal|9:16\s+vertical)\s+aspect\s+ratio)?\s+(?:of\s+|showing\s+|depicting\s+)?/i,
+          /^Create\s+an\s+image(?:\s+in\s+(?:16[:-]9\s+horizontal|9[:-]16\s+vertical)\s+aspect\s+ratio)?\s+(?:of\s+|showing\s+|depicting\s+)?/i,
           ''
         )
         .replace(/,?\s*8k\s+photorealistic[\s\S]*$/i, '')
