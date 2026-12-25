@@ -190,7 +190,9 @@ test('the recipe: one object that the voice names, whole and alone, and never pe
   }
   assert.match(recipe, /ONLY that object, whole and by itself, on ONE simple surface that is not a table or a desk/);
   assert.match(recipe, /NEVER people, hands or animals; NEVER a table, papers, books, documents or maps; no readable text/);
-  assert.match(recipe, /NEVER on Clip 01, a ★ row, a ◆ row, a \[Support: \.\.\.\] scene, an \[Engine: LAB2_VFX\] scene, a two-shot clip, the opening slogan desk or the final vista, nor right before or after a portal or a camera turn/);
+  assert.match(recipe, /NEVER on Clip 01, a ★ row, a ◆ row, a \[Support: \.\.\.\] scene, an \[Engine: LAB2_VFX\] scene, a two-shot clip, the one scene in selective colour, the opening slogan desk or the final vista, nor right before or after a portal or a camera turn/);
+  // (that one is black and white with one thing in colour, and its order does not know of these scenes)
+  assert.match(WHOLE_ORDER, /SELECTIVE COLOUR AT THE CLIMAX \(EXACTLY ONE SCENE\)/);
   // the words that came out perfect in Flow
   assert.match(recipe, /"an exact magnified crop of the first frame centred on \[the detail\] of the SAME \[object\]: the same line of sight, the same angle and the same light, every edge running in the same direction as in the first frame, only extremely close, so that this detail fills the whole frame, /);
   assert.match(recipe, /"a full shot, one slow and steady push-in, the camera travels straight toward \[the detail\] of \[the object\] until that detail fills the whole frame, nothing moves except the camera; every part of the object keeps exactly the position it has in the first frame, like a photograph, /);
