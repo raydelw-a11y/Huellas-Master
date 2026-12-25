@@ -311,7 +311,6 @@ import {
   pushDocumentariesToGitHub,
   buildStagePromptText,
   isTemplateStructureSummary,
-  auditClipsClientSide,
   auditClipVideoClientSide,
   auditThumbnailPsychologyClientSide,
   ThumbnailPsychologyAuditResult,
@@ -2413,8 +2412,6 @@ export default function App() {
   const [srtStatsMsg, setSrtStatsMsg] = useState<string>('');
   const [srtMaxChars, setSrtMaxChars] = useState<number>(32);
   const [srtLineMode, setSrtLineMode] = useState<'subdivide' | 'wrap' | 'original'>('original');
-  const [auditingClips, setAuditingClips] = useState(false);
-  const [auditSummary, setAuditSummary] = useState<string>('');
   const [showOpHeaderInProd, setShowOpHeaderInProd] = useState<boolean>(false);
 
   // Web Studio (Embedded Gemini Web & Google Flow Free Quotas) — OFF by default across the entire page
@@ -17709,168 +17706,6 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     return synced;
   };
 
-  // Stage 8 (Producción): AI Deep Coherence Audit + Suggested Prompt Fixes
-  const handleAuditProductionClipsWithAI = async () => {
-    if (!activeDoc) return;
-    setAuditingClips(true);
-    try {
-      // First make sure clips are synced with the latest text boxes
-      const { clip1Sec, standardClipSec } = getStage1ClipDurations(activeDoc);
-      const baseClips = syncAndAuditProductionClips({
-        rawVoiceoverWithPauses: activeDoc.voiceoverScript || '',
-        timelineText: activeDoc.timelineFormattedText || '',
-        rawClipsText: activeDoc.rawClipsText || '',
-        existingClips: activeDoc.clips || [],
-        clip1Duration: clip1Sec,
-        clipDuration: standardClipSec,
-        clip1SyncMode: activeDoc.clip1SyncMode || 'VOZ_EN_CLIP_2',
-        topic: activeDoc.topic || activeDoc.title || '',
-        historicalTime: activeDoc.historicalTime || '',
-        historicalLocation: activeDoc.historicalLocation || '',
-        references: activeDoc.references || [],
-        includeNarrationInClip: activeDoc.promptConfig?.VOZ_NARRATIVA_EN_CLIPS !== 'EXCLUIR',
-      });
-
-      if (baseClips.length === 0) {
-        alert(
-          'Primero pega o genera la Voz con Timestamps o los Prompts de Clips para poder armar y revisar el timeline.'
-        );
-        return;
-      }
-
-      if (!confirmPaidGeminiApiUsage('Auditoría de Clips con API Directa de Gemini')) {
-        updateActiveDoc({ clips: baseClips });
-        return;
-      }
-
-      let data: any = null;
-      if (!isCloudMode) {
-        try {
-          const res = await fetch('/api/ai/audit-clips', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              documentary: { ...activeDoc, clips: baseClips },
-              clips: baseClips,
-              voiceoverScript: activeDoc.voiceoverScript || '',
-              timelineFormattedText: activeDoc.timelineFormattedText || '',
-            }),
-          });
-          if ((res.headers.get('content-type') || '').includes('application/json')) {
-            data = await res.json();
-            if (!res.ok) {
-              alert(data.error || 'Error al revisar los clips con IA.');
-              updateActiveDoc({ clips: baseClips });
-              return;
-            }
-          } else {
-            data = await auditClipsClientSide(activeDoc, baseClips);
-          }
-        } catch {
-          data = await auditClipsClientSide(activeDoc, baseClips);
-        }
-      } else {
-        data = await auditClipsClientSide(activeDoc, baseClips);
-      }
-
-      const audits: Array<{
-        clipNumber: number;
-        auditStatus: 'ok' | 'warning' | 'mismatch';
-        auditReason: string;
-        suggestedImagePrompt?: string;
-        suggestedVideoPrompt?: string;
-      }> = Array.isArray(data.audits) ? data.audits : [];
-
-      const clipsToQuarantineFromAudit: Array<{
-        clip: DocumentaryClip;
-        rejectedFileName: string;
-        auditReason: string;
-        discardedAt: number;
-      }> = [];
-      const auditNowMs = Date.now();
-      const merged = baseClips.map((c) => {
-        const found = audits.find((a) => Number(a.clipNumber) === c.clipNumber);
-        if (!found) return c;
-        const wasExplicitManualOverride =
-          isClipDiscardOverridden(c) &&
-          c.videoReady &&
-          /Descarte sobreescrito manualmente/i.test(String(c.auditReason || ''));
-        const nextAuditStatus: 'ok' | 'warning' | 'mismatch' =
-          found.auditStatus === 'mismatch' && wasExplicitManualOverride
-            ? 'warning'
-            : found.auditStatus || c.auditStatus || 'ok';
-        const activeFile =
-          folderClipFileNamesMapRef.current[c.clipNumber] || c.videoSavedFileName || '';
-        const shouldQuarantineNewMismatch =
-          nextAuditStatus === 'mismatch' &&
-          Boolean(activeFile || capturedClipVideosMapRef.current[c.clipNumber]);
-        const rowDiscAt = Math.max(
-          auditNowMs,
-          Number(c.videoDiscardedAt || 0) + 1,
-          Number(c.videoDiscardOverriddenAt || 0) + 1,
-          Number(c.videoSavedAt || 0) + 1
-        );
-        if (shouldQuarantineNewMismatch) {
-          clipsToQuarantineFromAudit.push({
-            clip: c,
-            rejectedFileName: activeFile,
-            auditReason: found.auditReason || c.auditReason || '',
-            discardedAt: rowDiscAt,
-          });
-        }
-        return {
-          ...c,
-          auditStatus: nextAuditStatus,
-          auditReason: found.auditReason || c.auditReason || '',
-          ...(shouldQuarantineNewMismatch
-            ? {
-                videoAuditStatus: 'rejected' as const,
-                discardedVideoFileName: activeFile || c.discardedVideoFileName,
-                videoDiscardedAt: rowDiscAt,
-                videoSavedFileName: '',
-                videoSavedAt: 0,
-                videoReady: false,
-                imageReady: false,
-                reviewedForEditor: false,
-                reviewedUpdatedAt: Math.max(rowDiscAt, Number(c.reviewedUpdatedAt || 0) + 1),
-              }
-            : {}),
-          suggestedImagePrompt:
-            found.suggestedImagePrompt && found.suggestedImagePrompt.trim()
-              ? sanitizeImagePromptForFlowSafety(
-                  found.suggestedImagePrompt.trim(),
-                  activeDoc.references || []
-                )
-              : undefined,
-          suggestedVideoPrompt:
-            found.suggestedVideoPrompt && found.suggestedVideoPrompt.trim()
-              ? sanitizeVideoClipPromptForFlowSafety(
-                  found.suggestedVideoPrompt.trim(),
-                  activeDoc.references || []
-                )
-              : undefined,
-        };
-      });
-
-      if (data.summary) {
-        setAuditSummary(data.summary);
-      }
-      updateActiveDoc({ clips: merged });
-      for (const qItem of clipsToQuarantineFromAudit) {
-        void quarantineRejectedClipOnServer(qItem.clip, {
-          rejectedFileName: qItem.rejectedFileName,
-          auditReason: qItem.auditReason,
-          discardedAtHint: qItem.discardedAt,
-          force: true,
-        });
-      }
-    } catch (e: any) {
-      alert('Error en la auditoría de producción: ' + e.message);
-    } finally {
-      setAuditingClips(false);
-    }
-  };
-
   // Apply suggested prompt change to a single clip and sync rawClipsText (keeping the 9-line initial paragraph)
   const handleApplyClipSuggestion = (clipId: string) => {
     if (!activeDoc) return;
@@ -27366,8 +27201,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                     if (
                       suggestionsCount === 0 &&
                       warnCount === 0 &&
-                      rejectedOrMismatchCount === 0 &&
-                      !auditSummary
+                      rejectedOrMismatchCount === 0
                     ) {
                       return null;
                     }
@@ -27454,11 +27288,6 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                               )}
                             </div>
                           </div>
-                        )}
-                        {auditSummary && (
-                          <p className="text-xs text-slate-300 bg-slate-950/80 border border-slate-800 rounded-xl p-3">
-                            <strong className="text-amber-300">Diagnóstico General IA:</strong> {auditSummary}
-                          </p>
                         )}
                       </div>
                     );

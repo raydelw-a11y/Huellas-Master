@@ -50,10 +50,10 @@ import {
   normalizeFirstDayOfMonthInVoiceover,
   parseReferencesFromRawText,
   normalizeReferenceTagSlug,
-  sanitizeImagePromptForFlowSafety,
   sanitizeVideoClipPromptForFlowSafety,
   balanceCaptionsFor16x9,
   detectPromptSceneHasHumanSubjects,
+  specialSceneFields,
 } from './src/utils/smartParsers';
 import { previewProxyHoldReasonFor, type PreviewProxyHold } from './src/utils/previewProxyQueue';
 import { CHANNEL_SLOGAN, docPrimaryLanguage, isDocEnglish } from './src/utils/docLanguage';
@@ -299,7 +299,7 @@ import {
 import { CAMERA_TURNS_INTERVAL_KEY } from './src/utils/cameraTurns';
 import { PORTALS_INTERVAL_KEY, SCENE_INTERVAL_DEFAULT_MIN } from './src/utils/sceneQuotas';
 import type { ArchiveImageCredit, ThumbnailOptionId } from './src/types';
-import { isThumbnailBrandMarksOn, normalizeThumbnailOptionId, thumbnailMarksStampedKey } from './src/types';
+import { CINEMA_DIRECTION_V2_KEY, isThumbnailBrandMarksOn, normalizeThumbnailOptionId, thumbnailMarksStampedKey } from './src/types';
 import {
   getHuellasStoreRoot,
   replyWithClientLocalAudio,
@@ -334,7 +334,7 @@ import { writeForeignCopy } from './server/docStore/projection';
 import { registerDocRoutes } from './server/docRoutes';
 import type { ShadowComparer } from './server/docStore/shadow';
 import { setFsFaultInjector } from './server/docStore/fsx';
-import { authoredSceneNumbers, clipLineSceneNumber, imageLineSceneNumber } from './server/sceneHeaders';
+import { authoredSceneNumbers, clipLineSceneNumber, clipSceneLines, imageLineSceneNumber, mergeSpecialSceneFields, specialSceneLine } from './server/sceneHeaders';
 import { clearVideoAudit, isNewVideoForClip } from './server/clipVideoAudit';
 import { guardForeignClips } from './server/foreignClipsGuard';
 import { isAutoNumberedImport } from './server/autoNumberedImport';
@@ -1197,7 +1197,8 @@ function ensureOperationalHeaderText(
   const trimmed = (rawText || '').trim();
   if (!trimmed) return '';
 
-  const firstPromptIdx = trimmed.search(/(?:^|\n)\s*(?:Image|Imagen|Clip)\s*\[?0*1\]?\s*[:(\-]/i);
+  // «Image 01A [Portal: …]:» too: the first scene may be a portal, and its prompts went away with the old header
+  const firstPromptIdx = trimmed.search(/(?:^|\n)\s*(?:Image|Imagen|Clip)\s*\[?0*1(?:[AB]|_END)?\]?\s*[:(\[\-]/i);
   if (firstPromptIdx >= 0) {
     const bodyOnly = trimmed.slice(firstPromptIdx).trim();
     return bodyOnly ? `${header}\n\n${bodyOnly}` : header;
@@ -1436,6 +1437,11 @@ const LOCKED_CLIP_FROZEN_FIELDS = [
   'visualExplanation',
   'isStaticBroll',
   'brollCameraMotion',
+  'vfxEngine',
+  'portalType',
+  'motionEnergy',
+  'endImagePrompt',
+  'vfxNote',
   'auditStatus',
   'auditReason',
 ];
@@ -2003,7 +2009,7 @@ function stripServerOperationalHeaderOnly(raw?: any): string {
   const trimmed = String(raw || '').trim();
   if (!trimmed) return '';
   const firstPromptIdx = trimmed.search(
-    /(?:^|\n)\s*(?:[#*\-\d.)\s]*)(?:Image|Imagen|Clip)\s*\[?0*\d+\]?\s*(?:\([^)]*\))?\s*[:(\-–]/i
+    /(?:^|\n)\s*(?:[#*\-\d.)\s]*)(?:Image|Imagen|Clip)\s*\[?0*\d+(?:[AB]|_END)?\]?\s*(?:\([^)]*\))?(?:\s*\[[^\]\n]*\])*\s*[:(\-–]/i
   );
   if (firstPromptIdx >= 0) {
     return trimmed.slice(firstPromptIdx).trim();
@@ -2282,10 +2288,13 @@ function mergeServerClipsPreservingAuthored(
         ? o.flowClipEngine ?? c.flowClipEngine
         : c.flowClipEngine;
 
+    // A portal or an ending picture goes with the prompts that win, as in the page's merge (cloudSync.ts)
+    const specialFields = useOtherPrompt ? mergeSpecialSceneFields(o, c) : mergeSpecialSceneFields(c, o);
     const promptWinnerMeta = useOtherPrompt
       ? {
           imagePrompt: o.imagePrompt || c.imagePrompt,
-          videoPrompt: resolvedIsBroll ? '' : o.videoPrompt || c.videoPrompt,
+          videoPrompt: resolvedIsBroll || specialFields.vfxEngine === 'LAB2_BLENDER' ? '' : o.videoPrompt || c.videoPrompt,
+          ...specialFields,
           ...(resolvedIsBroll && preservedPrevVid ? { previousVideoPrompt: preservedPrevVid } : {}),
           isStaticBroll: resolvedIsBroll,
           brollCameraMotion: resolvedBrollMotion,
@@ -2302,6 +2311,7 @@ function mergeServerClipsPreservingAuthored(
             : {}),
         }
       : {
+          ...specialFields,
           flowClipEngine: resolvedClipFlowEngine,
           ...(resolvedIsBroll
             ? {
@@ -2851,9 +2861,14 @@ function mergeServerDocObjects(winner: any, other: any) {
       const rawBlocks = countServerAuthoredBlocksInRawText(baseWinner.rawClipsText);
       const authoredCount = countServerRealAuthoredClips(mergedClips);
       if (rawTier === 2 && authoredCount < rawBlocks && mergedClips.length > 0) {
-        const parsedByNum = new Map<number, { imagePrompt?: string; videoPrompt?: string; isStaticBroll?: boolean; brollCameraMotion?: string }>();
+        const parsedByNum = new Map<number, { imagePrompt?: string; videoPrompt?: string; isStaticBroll?: boolean; brollCameraMotion?: string; [special: string]: any }>();
         for (const rawLine of String(baseWinner.rawClipsText || '').split(/\r?\n/)) {
           const line = rawLine.trim();
+          const special = specialSceneLine(line);
+          if (special) {
+            parsedByNum.set(special.num, { ...(parsedByNum.get(special.num) || {}), ...special.fields });
+            continue;
+          }
           const imgNum = imageLineSceneNumber(line);
           if (imgNum) {
             const num = imgNum;
@@ -2882,11 +2897,14 @@ function mergeServerDocObjects(winner: any, other: any) {
             if (isServerClipRealAuthored(mc)) return mc;
             const pc = parsedByNum.get(Number(mc?.clipNumber));
             if (!pc || (!pc.imagePrompt && !pc.videoPrompt)) return mc;
-            const nextIsBroll = typeof pc.isStaticBroll === 'boolean' ? pc.isStaticBroll : Boolean(mc?.isStaticBroll);
+            const special = specialSceneFields(pc as any, mc);
+            const isPortal = special.vfxEngine === 'LAB2_BLENDER';
+            const nextIsBroll = isPortal ? false : typeof pc.isStaticBroll === 'boolean' ? pc.isStaticBroll : Boolean(mc?.isStaticBroll);
             return {
               ...mc,
+              ...special,
               imagePrompt: pc.imagePrompt || mc.imagePrompt || '',
-              videoPrompt: nextIsBroll ? '' : pc.videoPrompt || mc.videoPrompt || '',
+              videoPrompt: nextIsBroll || isPortal ? '' : pc.videoPrompt || mc.videoPrompt || '',
               isStaticBroll: nextIsBroll,
               brollCameraMotion: pc.brollCameraMotion || mc.brollCameraMotion,
               auditStatus: 'ok',
@@ -2897,14 +2915,7 @@ function mergeServerDocObjects(winner: any, other: any) {
           });
         }
       } else if (authoredCount > 0 && (rawTier < 2 || rawBlocks < authoredCount)) {
-        const blocks = mergedClips
-          .map((c: any) => {
-            const img = String(c?.imagePrompt || '').trim();
-            const vid = c?.isStaticBroll ? '' : String(c?.videoPrompt || '').trim();
-            if (!img && !vid) return '';
-            return [img, vid].filter(Boolean).join('\n');
-          })
-          .filter(Boolean);
+        const blocks = mergedClips.map((c: any) => clipSceneLines(c).join('\n')).filter(Boolean);
         if (blocks.length > 0) {
           const opHeader = String(baseWinner.operationalHeader || '').trim();
           baseWinner.rawClipsText = [opHeader, ...blocks].filter(Boolean).join('\n\n');
@@ -4123,7 +4134,9 @@ app.post('/api/documentaries', (req, res) => {
       // New documentaries only: AI B-Roll only on its planned rows + a real archive image every ~4 minutes
       [BROLL_REGULAR_KEY]: '1',
       [ARCHIVE_REAL_INTERVAL_KEY]: String(ARCHIVE_REAL_INTERVAL_DEFAULT_MIN),
-      // New documentaries only: one portal and one camera turn every so many minutes (they need Dirección V2)
+      // The same options as the page's buildNewDocumentaryObject: Dirección V2 is ON in every new one (user, 12/23/2026),
+      // with one portal and one camera turn every so many minutes (12/24/2026)
+      [CINEMA_DIRECTION_V2_KEY]: 'SI',
       [PORTALS_INTERVAL_KEY]: SCENE_INTERVAL_DEFAULT_MIN,
       [CAMERA_TURNS_INTERVAL_KEY]: SCENE_INTERVAL_DEFAULT_MIN,
       VOZ_NARRATIVA_EN_CLIPS: 'INCLUIR',
@@ -7231,133 +7244,6 @@ app.post('/api/ai/generate-thumbnail-image', async (req, res) => {
     res.status(500).json({
       error: err?.message || 'Error generando imagen de miniatura con Nano Banana.',
     });
-  }
-});
-
-// ============================================================================
-// AI PRODUCTION AUDITOR: VERIFY VOICEOVER vs CLIPS & SUGGEST IMPROVEMENTS
-// ============================================================================
-app.post('/api/ai/audit-clips', async (req, res) => {
-  try {
-    const { documentary } = req.body;
-    const ai = getGeminiClient();
-    if (!ai) {
-      res.status(400).json({
-        error: 'No hay Gemini API Key activa. Configúrala en el botón de llave superior.',
-      });
-      return;
-    }
-
-    const doc = documentary || {};
-    const clipsList = Array.isArray(doc.clips) ? doc.clips : [];
-    if (clipsList.length === 0) {
-      res.status(400).json({ error: 'No hay clips cargados para auditar.' });
-      return;
-    }
-
-    const auditPrompt = `Act as Film Director, Historian, and Continuity Supervisor for "Huellas de la Humanidad".
-Your task is to audit the visual and narrative coherence across:
-1) RAW VOICEOVER SCRIPT WITH PAUSES (Spanish reference):
-"""
-${doc.voiceoverScript || ''}
-"""
-
-2) TIMESTAMPED VOICEOVER TIMELINE (Narration Timeline Extractor):
-"""
-${doc.timelineFormattedText || ''}
-"""
-
-3) CURRENT DOCUMENTARY CLIPS (Topic: "${doc.topic || doc.title}", Era: "${doc.historicalTime}", Location: "${doc.historicalLocation}"):
-${JSON.stringify(
-  clipsList.map((c: any) => ({
-    clipNumber: c.clipNumber,
-    timeRange: c.timeRange,
-    narrationSegment: c.narrationSegment,
-    pauseNotes: c.pauseNotes,
-    imagePrompt: c.imagePrompt,
-    videoPrompt: c.videoPrompt,
-  })),
-  null,
-  2
-)}
-
-CLIP-BY-CLIP AUDIT RULES:
-- For Clip 1 (00:00 - 00:04 / 00:06): Silent visual opening hook with ambient Foley only. Verify it is dramatic, historically grounded, and aligned with the central topic.
-- For every Clip from Clip 2 onward:
-  1. Check whether the Starting Image Prompt (Image N) and Video Prompt (Clip N) make direct VISUAL AND NARRATIVE SENSE with what the narrator says in "narrationSegment" during "timeRange".
-  2. STRICT NON-DUPLICATION BETWEEN CONSECUTIVE CLIPS (Clip N vs Clip N-1): If the narration stays on the same scene or storyline across multiple clips, Clip [N] MUST NEVER visually duplicate the staging of Clip [N-1] (forbidden to chain two wooden office desks with documents or two identical rooms back-to-back). If Clip [N] repeats a setting or composition similar to Clip [N-1], flag it as "warning" or "mismatch" and propose in "suggestedImagePrompt" and "suggestedVideoPrompt" una escena visualmente diferente pero referente a la locución (ej. pasar de un interior de oficina a un exterior luminoso en un muelle frente a un buque de vapor, o cambiar radicalmente de entorno y escala).
-  3. If the narrator speaks about a specific place, object, or action while the clip depicts something disconnected or repetitive, flag it as "mismatch" or "warning".
-  4. Check pause tags ([pausa: Xs]): If mid-clip the narrator pauses and shifts to a completely new scene, suggest a two-shot 5s+5s sequence; otherwise enforce "single continuous shot, strictly no shot changes".
-  5. 100% PURE ENGLISH PROMPTS FOR GOOGLE FLOW & ZERO PERSON PROPER NAMES (CRITICAL FOR OMNI 1.2 FLASH): Whenever a clip has empty, overloaded, or improvable prompts, write "suggestedImagePrompt" IN PURE ENGLISH (starting with "Image [N]: Create an image of ", concise ~20-35 English words with era, location, clear subject, ending with "cinematic lighting, historical accuracy, no text.") and "suggestedVideoPrompt" IN PURE ENGLISH (starting with "Clip [N] ([timeRange]): Create a video showing ", 1 short English sentence with 1 smooth camera movement + 1 physical micro-action on the starting image, followed by "Ambient Foley: [2-3 period sounds], single continuous shot, strictly no shot changes, no music, no speech, no text. [Model: Omni 1.2 Flash or Veo 3.1 - Lite [Lower Priority]] fix the name" — NEVER embed Spanish voiceover sentences). STRICTLY FORBIDDEN to include any real or fictional person proper names, surnames, or @Person tags in "suggestedImagePrompt" or "suggestedVideoPrompt" (always describe people solely by anonymous historical role, adult age, and period attire, e.g., "the 47-year-old silver-haired Scottish bacteriologist in a white lab coat").
-  6. If the clip is already coherent and obeys all rules, set auditStatus: "ok", briefly explain why in Spanish in "auditReason", and leave "suggestedImagePrompt" and "suggestedVideoPrompt" as empty strings ("").
-
-Return EXCLUSIVELY a valid JSON object with the "audits" array property:
-{
-  "summary": "Brief overall timeline review summary in Spanish for the producer UI",
-  "audits": [
-    {
-      "clipNumber": 1,
-      "auditStatus": "ok" | "warning" | "mismatch",
-      "auditReason": "Clear explanation in Spanish of whether the clip matches the voiceover or what change is suggested",
-      "suggestedImagePrompt": "Image N: Create an image ... (100% pure English with ZERO person proper names only if change needed, otherwise empty string)",
-      "suggestedVideoPrompt": "Clip N (MM:SS - MM:SS): Create a video ... fix the name (100% pure English with ZERO person proper names and ZERO @Tags only if change needed, otherwise empty string)"
-    }
-  ]
-}`;
-
-    const models = [
-      'gemini-3.1-pro-preview',
-      'gemini-3.6-flash',
-      'gemini-3-flash-preview',
-      'gemini-2.5-flash',
-    ];
-    let responseText = '';
-    let lastErr: any = null;
-
-    for (const m of models) {
-      try {
-        const resp = await ai.models.generateContent({
-          model: m,
-          contents: [{ role: 'user', parts: [{ text: auditPrompt }] }],
-          config: {
-            responseMimeType: 'application/json',
-          },
-        });
-        if (resp.text) {
-          responseText = resp.text;
-          break;
-        }
-      } catch (e: any) {
-        lastErr = e;
-      }
-    }
-
-    if (!responseText) {
-      throw new Error(lastErr?.message || 'No se recibió respuesta del modelo al auditar los clips.');
-    }
-
-    const parsed = JSON.parse(responseText.trim());
-    const docRefs = Array.isArray(doc.references) ? doc.references : [];
-    if (parsed && Array.isArray(parsed.audits)) {
-      parsed.audits = parsed.audits.map((item: any) => {
-        if (!item || typeof item !== 'object') return item;
-        const rawSugImg = typeof item.suggestedImagePrompt === 'string' ? item.suggestedImagePrompt.trim() : '';
-        const rawSugVid = typeof item.suggestedVideoPrompt === 'string' ? item.suggestedVideoPrompt.trim() : '';
-        return {
-          ...item,
-          ...(rawSugImg
-            ? { suggestedImagePrompt: sanitizeImagePromptForFlowSafety(rawSugImg, docRefs) }
-            : {}),
-          ...(rawSugVid
-            ? { suggestedVideoPrompt: sanitizeVideoClipPromptForFlowSafety(rawSugVid, docRefs) }
-            : {}),
-        };
-      });
-    }
-    res.json(parsed);
-  } catch (err: any) {
-    console.error('Error en /api/ai/audit-clips:', err);
-    res.status(500).json({ error: err.message || 'Error al auditar coherencia de los clips.' });
   }
 });
 

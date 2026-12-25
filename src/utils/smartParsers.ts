@@ -275,8 +275,8 @@ export function ensureOperationalHeaderInRawClips(
   const trimmed = (rawText || '').trim();
   if (!trimmed) return header;
 
-  // Strip any leading operational/corrupted header(s) before the first Image N / Clip N block
-  const firstPromptIdx = trimmed.search(/(?:^|\n)\s*(?:Image|Imagen|Clip)\s*\[?0*1\]?\s*[:(\-]/i);
+  // Strip any leading operational/corrupted header(s) before the first Image N / Clip N block («Image 01A [Portal: …]:» too)
+  const firstPromptIdx = trimmed.search(/(?:^|\n)\s*(?:Image|Imagen|Clip)\s*\[?0*1(?:[AB]|_END)?\]?\s*[:(\[\-]/i);
   if (firstPromptIdx >= 0) {
     const bodyOnly = trimmed.slice(firstPromptIdx).trim();
     return bodyOnly ? `${header}\n\n${bodyOnly}` : header;
@@ -2380,9 +2380,11 @@ function finalizeCleanFlowPromptParagraph(
     (options.motionEnergy === 'action' ||
       inlineMotionMatch?.[1]?.toUpperCase() === 'ACTION');
 
-  // Strip leading header ("Image 01:", "Image 12A:", "Image 12_END:", "Clip 01 (00:08 - 00:16):")
+  // Strip leading header ("Image 01:", "Image 12A:", "Image 12_END:", "Clip 01 (00:08 - 00:16):"), with any [tag] before
+  // its colon: the server writes "Image 101 [B-Roll: STATIC_ZOOM_IN]:" on a row that shows a real photo, and a header
+  // left in the body ended up inside a second copy of the template (12/24/2026)
   let body = raw
-    .replace(/^(?:Image|Imagen|Clip|Final)\s*\[?0*\d+(?:[AB]|_END)?\]?(?:\s*\([^)]*\))?\s*[:\-–]\s*/i, '')
+    .replace(/^(?:Image|Imagen|Clip|Final)\s*\[?0*\d+(?:[AB]|_END)?\]?(?:\s*(?:\([^)]*\)|\[[^\]]*\]))*\s*[:\-–]\s*/i, '')
     .trim();
 
   // Strip all brackets and trailing rename
@@ -2896,7 +2898,7 @@ export function stripOperationalHeaderOnly(raw?: string | null): string {
   const trimmed = String(raw || '').trim();
   if (!trimmed) return '';
   const firstPromptIdx = trimmed.search(
-    /(?:^|\n)\s*(?:[#*\-\d.)\s]*)(?:Image|Imagen|Clip)\s*\[?0*\d+\]?\s*(?:\([^)]*\))?\s*[:(\-–]/i
+    /(?:^|\n)\s*(?:[#*\-\d.)\s]*)(?:Image|Imagen|Clip)\s*\[?0*\d+(?:[AB]|_END)?\]?\s*(?:\([^)]*\))?(?:\s*\[[^\]\n]*\])*\s*[:(\-–]/i
   );
   if (firstPromptIdx >= 0) {
     return trimmed.slice(firstPromptIdx).trim();
@@ -7396,7 +7398,10 @@ function stripFlowPromptBoilerplateForSubjectCheck(rawPrompt: string): string {
     .replace(/objects and hands maintain solid physical persistence[^.]*\.?/gi, ' ')
     .replace(/natural human anatomy[^.]*\.?/gi, ' ')
     .replace(/\bhistorian's\s+(?:[a-z]+\s+){0,2}(?:desk|table|study)\b/gi, 'wooden desk')
-    .replace(/\bmerchant\s+(?:sloops?|ships?|vessels?|desks?|tables?|ledgers?|warehouses?|harbors?|harbours?|ports?|docks?|wharfs?|wharves|fleets?|barks?|schooners?|brigs?|brigantines?|craft|cargo)\b/gi, 'wooden vessel')
+    // «merchant square-riggers» and a «passenger hold» are ships (Video 36, clip 207), and the buildings and goods of the
+    // trade are not merchants either. Nouns only: «the merchant sails…» and «a merchant counting coins» are people
+    .replace(/\b(?:merchant|passenger)[-\s]+(?:(?:privateer|sailing|tall|[a-z]+-masted)\s+)?(?:sloops?|ships?|vessels?|fleets?|barks?|schooners?|brigs?|brigantines?|craft|square[-\s]riggers?|galleons?|carracks?|caravels?|galleys?|frigates?|clippers?|barques?|steamers?|steamships?|liners?|ferry|boats?|convoys?|flotillas?|hulls?|masts?|hold)\b|\bsquare[-\s]riggers?\b|\bm[ae]n-of-war\b/gi, 'wooden vessel')
+    .replace(/\bmerchant[-\s]+(?:desks?|tables?|ledgers?|warehouses?|harbors?|harbours?|ports?|docks?|wharfs?|wharves|cargo|houses?|buildings|storehouses?|counting[-\s]?(?:houses?|rooms?|desks?|tables?)|exchange\s+(?:buildings?|halls?|courtyards?)|counter|weights?|coffers?)\b/gi, 'wooden vessel')
     .replace(/\b(?:clerk|magistrate|governor|captain|scholar|printer|notary|judge|admiral)(?:'s|’s)\s+(?:[a-z-]+\s+){0,2}(?:desk|table|surface|ledger|bench|quill|inkwell|room|office|mansion|house|palace|seal|proclamation|hall|study|cabin|log|journal|quarters|chair|press|workshop|court)\b/gi, 'wooden surface')
     .replace(/\b(?:king|queen)(?:'s|’s)\s+(?:house|wharf|road|bench|seal|court|pardon|proclamation)\b/gi, 'colonial building')
     .replace(/,\s*with\s+subtle\s+ambient\s+foley\s+of\s+[\s\S]*$/i, ' ')

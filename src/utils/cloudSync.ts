@@ -5146,44 +5146,6 @@ export async function generateThumbnailImageClientSide(
   return `data:${mime};base64,${imgPart.inlineData.data}`;
 }
 
-export async function auditClipsClientSide(doc: DocumentaryProject, clipsList: any[]): Promise<any> {
-  const auditPrompt = `Act as Film Director, Historian, and Continuity Supervisor for "Huellas de la Humanidad".
-Audit narrative-to-visual coherence across the clips of documentary "${doc.topic || doc.title}":
-${JSON.stringify(
-  clipsList.map((c: any) => ({
-    clipNumber: c.clipNumber,
-    timeRange: c.timeRange,
-    narrationSegment: c.narrationSegment,
-    pauseNotes: c.pauseNotes,
-    imagePrompt: c.imagePrompt,
-    videoPrompt: c.videoPrompt,
-  })),
-  null,
-  2
-)}
-UNBREAKABLE NON-DUPLICATION RULE ACROSS CONSECUTIVE CLIPS (Clip N vs Clip N-1): If narration stays on the same topic across consecutive clips, Clip [N] MUST NOT visually duplicate the staging, room, desk, or framing of Clip [N-1]. If Clip [N] repeats a similar setting or framing, mark "auditStatus" as "warning" or "mismatch" and write in "suggestedImagePrompt" (~20-35 words, 100% in English starting with "Image [N]: Create an image of ...") and "suggestedVideoPrompt" (100% in English starting with "Clip [N] ([MM:SS - MM:SS]): Create a video showing ..." and ending with "fix the name", ZERO Spanish words inside prompts) a visually distinct scene matching the narration.
-STRICT OMNI 1.2 FLASH ZERO PERSON PROPER NAMES LAW: NEVER write any real or fictional person's first name, surname, full name, title + name, possessive (e.g. write "the scientist's", NEVER "Fleming's"), or @Person tag inside "suggestedImagePrompt" or "suggestedVideoPrompt" (and ZERO @Tags of any kind inside "suggestedVideoPrompt"); describe human subjects exclusively by adult age, physical traits, anonymous historical role, and period attire.
-Write "summary" and "auditReason" in Spanish for the producer UI.
-Return EXCLUSIVELY valid JSON: {"summary": "...", "audits": [{"clipNumber": 1, "auditStatus": "ok"|"warning"|"mismatch", "auditReason": "...", "suggestedImagePrompt": "", "suggestedVideoPrompt": ""}]}`;
-
-  const raw = await callGeminiGenerateContentClientSide([{ text: auditPrompt }], true);
-  const parsed = JSON.parse(raw.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim());
-  if (parsed && Array.isArray(parsed.audits)) {
-    parsed.audits = parsed.audits.map((item: any) => ({
-      ...item,
-      suggestedImagePrompt:
-        typeof item?.suggestedImagePrompt === 'string' && item.suggestedImagePrompt.trim()
-          ? sanitizeImagePromptForFlowSafety(item.suggestedImagePrompt, doc.references)
-          : item?.suggestedImagePrompt || '',
-      suggestedVideoPrompt:
-        typeof item?.suggestedVideoPrompt === 'string' && item.suggestedVideoPrompt.trim()
-          ? sanitizeVideoClipPromptForFlowSafety(item.suggestedVideoPrompt, doc.references)
-          : item?.suggestedVideoPrompt || '',
-    }));
-  }
-  return parsed;
-}
-
 export async function auditClipVideoClientSide(
   doc: DocumentaryProject,
   clip: any,

@@ -5,6 +5,7 @@
  * - '@header': everything before the first label (may be '');
  * - 'Image N' / 'Clip N': a label line, normalized to an unpadded number ('Image 07' → 'Image 7'). Padding, the
  *   '[B-Roll: …]' tag and the '(MM:SS - MM:SS)' suffix stay inside the text;
+ * - 'Image 12A' / 'Image 12B' / 'VFX 12' (a portal) and 'Image 13_END' (an ending picture): the same, with their letter;
  * - '@graphics': the '=== ON-SCREEN GRAPHICS ===' block (labels are not detected inside it until its END marker);
  * - any other text belongs to the preceding entry.
  * Duplicated keys mean the doc uses whole-field mode (parse returns null).
@@ -17,6 +18,9 @@ export const GRAPHICS_KEY = '@graphics';
 // A label is the number, then optionally a [tag] and a (MM:SS - MM:SS) suffix, then ':' — "Image 01:",
 // "Image 2 [B-Roll: STATIC_PAN_LEFT]:", "Clip 01 (00:00 - 00:08):". Prose such as "Clip 2 shows…:" is not a label.
 const LABEL_RE = /^(Image|Clip)[ \t]+0*(\d+)[ \t]*(?:\[[^\]\n]*\][ \t]*)?(?:\([^)\n]*\)[ \t]*)?:/;
+// CINEMA_DIRECTION_V2, any mix of tags and time. They used to be part of the entry above: replacing «Clip 11» dropped the
+// portal after it, and two copies that changed one line each clashed.
+const SPECIAL_LABEL_RE = /^(?:(Image)[ \t]+0*(\d+)(A|B|_END)|(VFX)[ \t]+0*(\d+))[ \t]*(?:(?:\[[^\]\n]*\]|\([^)\n]*\))[ \t]*)*:/;
 const GRAPHICS_START_RE = /^\s*=== ON-SCREEN GRAPHICS ===\s*$/;
 const GRAPHICS_END_RE = /^\s*=== END ON-SCREEN GRAPHICS ===\s*$/;
 
@@ -24,6 +28,8 @@ const GRAPHICS_END_RE = /^\s*=== END ON-SCREEN GRAPHICS ===\s*$/;
 export function rawLineLabelKey(line: string): string | null {
   const m = LABEL_RE.exec(line);
   if (m) return `${m[1]} ${Number(m[2])}`;
+  const s = SPECIAL_LABEL_RE.exec(line);
+  if (s) return s[1] ? `Image ${Number(s[2])}${s[3]}` : `VFX ${Number(s[5])}`;
   if (GRAPHICS_START_RE.test(line)) return GRAPHICS_KEY;
   return null;
 }

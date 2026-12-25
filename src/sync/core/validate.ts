@@ -51,6 +51,11 @@ export const LOCKED_CLIP_FROZEN_FIELDS = [
   'visualExplanation',
   'isStaticBroll',
   'brollCameraMotion',
+  'vfxEngine',
+  'portalType',
+  'motionEnergy',
+  'endImagePrompt',
+  'vfxNote',
   'auditStatus',
   'auditReason',
 ] as const;
