@@ -1442,6 +1442,8 @@ test('the seat goes on turning with the ground already still: made again as with
   const twice = await run([{ seat: 27, seatAt: 5.8 }, { seat: 2, seatAt: 5 }]);
   assert.equal(twice.again.length, 1);
   assert.match(twice.again[0], /turned by itself over the ground at a moment when the ground beside it was still[\s\S]*come to rest at the same instant/);
+  // (what is named may come out in the scene: nothing is, that is not in it)
+  assert.doesNotMatch(twice.again[0], /\b(?:boat|log|bench|seat)\b/);
   assert.match(twice.said, /📐 Clip 21: [^\n]* Lo que hay bajo la persona gira por su cuenta 27° como mucho \(es un fallo desde 10°\)\./);
   assert.match(twice.said, /🔁 Clip 21[^\n]*: hacia el final el asiento, o lo que hay bajo la persona, sigue girando con el suelo ya quieto \(27° por su cuenta, hacia el segundo 6\)\. Flow hace otro/);
   assert.deepEqual([twice.st.review.verdict, twice.st.note], ['ok', '']);

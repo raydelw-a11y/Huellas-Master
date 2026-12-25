@@ -362,7 +362,7 @@ const pace = (from: number, to: number): Pace => (t) => {
  * Four seconds of a camera that goes half round somebody at work on a round seat, drawn as a camera sees them: the place
  * slides by, and the ground and the seat are seen from one side and then from the other, each at its own pace.
  */
-const orbit = (ground: Pace, seat = ground, { left = true, forward = 0, waves = false, plain = false } = {}) => {
+const orbit = (ground: Pace, seat = ground, { left = true, forward = 0, waves = false, plain = false, sea = 2 } = {}) => {
   let seed = 7;
   const grain = Uint8Array.from({ length: 65536 }, () => (seed = (seed * 1103515245 + 12345) % 2147483648) >> 23);
   const drawn = (u: number, v: number) => {
@@ -376,6 +376,8 @@ const orbit = (ground: Pace, seat = ground, { left = true, forward = 0, waves = 
   for (let i = 0; i < n; i++) {
     const t = i / (n - 1);
     const [ofGround, ofSeat] = [ground(t), seat(t)].map((p) => [Math.cos(way * Math.PI * p), Math.sin(way * Math.PI * p)]);
+    // from there on the camera looks at the open sea: nothing in the view, and waves at one side of the ground
+    const atSea = ground(t) > sea;
     for (let y = 0; y < 180; y++) {
       // the ground, for a camera as high as 1 that looks at a seat at 4.3, with the horizon in the row 57
       const far = 320 / Math.max(1, y - 57);
@@ -383,8 +385,8 @@ const orbit = (ground: Pace, seat = ground, { left = true, forward = 0, waves = 
         const across = x - 160;
         const [side, deep] = [(across * far) / 320, far - 4.3];
         let light = 128;
-        if (y < 100) light = drawn((x + way * 380 * ground(t)) / 6, y / 6);
-        else if (waves && across < -90) light = drawn(x / 9 + 3 * Math.sin(t * 40 + y / 5), y / 4 + 2 * Math.cos(t * 31 + x / 11));
+        if (y < 100) light = atSea ? 128 : drawn((x + way * 380 * ground(t)) / 6, y / 6);
+        else if ((waves || atSea) && across < -90) light = drawn(x / 9 + 3 * Math.sin(t * 40 + y / 5), y / 4 + 2 * Math.cos(t * 31 + x / 11));
         else if (!plain) {
           const onSeat = side * side + deep * deep < 1.5 * 1.5;
           const [c, s] = onSeat ? ofSeat : ofGround;
@@ -400,7 +402,7 @@ const orbit = (ground: Pace, seat = ground, { left = true, forward = 0, waves = 
   }
   return { all, n };
 };
-const seatIn = (clip: { all: Buffer; n: number }) => seatOf(clip, slides(clip, []), 24, 180) as { seat: number; seatAt: number } | null;
+const seatIn = (clip: { all: Buffer; n: number }, blind: number[] = []) => seatOf(clip, slides(clip, blind), 24, 180, blind) as { seat: number; seatAt: number } | null;
 
 test('the seat turns with the ground beside it, or sets off before it: whichever way the camera goes, and when it goes along too', () => {
   const all = pace(0, 1);
@@ -420,6 +422,10 @@ test('with nothing to compare the seat with, nothing is said of it: a plain grou
   const sea = orbit(all, all, { waves: true });
   assert.ok(Math.abs(seatIn(sea)?.seat || 0) < SEAT_ALONE);
   assert.equal(seatOf(sea, Array(sea.n).fill(0.2), 24, 180), null);
+  // a view that ends in the open sea, where nothing can be seen moving, is not a place that has stopped (it gave 14 and 38)
+  const toTheSea = seatIn(orbit(all, all, { sea: 0.9 }))!;
+  assert.ok(Math.abs(toTheSea.seat) < 3, JSON.stringify(toTheSea));
+  assert.equal(seatIn(orbit(all, all, { sea: 0.7 })), null);
 });
 
 test('what is measured in a clip says how much its seat goes on turning when the ground has already stopped', async () => {

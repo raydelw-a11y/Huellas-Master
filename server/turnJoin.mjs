@@ -723,13 +723,15 @@ function slopeOf(points) {
  * 4 degrees in nine of every ten of the 72 times that the seat of a real take was played at another pace. A seat that covers
  * less than half of what is looked at around the person (a stool) is not seen.
  */
-export function seatOf(clip, slide, fps, whole) {
+export function seatOf(clip, slide, fps, whole, blind = []) {
   const { dir } = wayOf(slide);
   const back = Math.max(1, Math.round(fps / 8));
   const made = [[0, 0, 0, 0]];
   let steps = 0;
   for (let i = back; i < clip.n; i += back) {
     steps++;
+    // (where nothing can be seen moving, the open sea at the end of a turn, the place has not stopped: it says nothing)
+    if (blind.some((j) => j > i - back && j <= i)) continue;
     let slid = 0;
     for (let j = i - back + 1; j <= i; j++) slid += slide[j] * dir;
     const around = [];
@@ -923,7 +925,7 @@ async function main() {
     // (half of the clip without anything seen moving, and nobody knows where the camera was at each moment)
     const busy = body ? busyOf(body, clip.n / fps) : null;
     const lead = body && blind < 0.5 ? leadOf(body, turnOf(slide, clip.n - 1, none), fps, job.degrees === 90 ? 90 : 180) : null;
-    const seat = job.degrees && blind < 0.5 ? seatOf(clip, slide, fps, job.degrees === 90 ? 90 : 180) : null;
+    const seat = job.degrees && blind < 0.5 ? seatOf(clip, slide, fps, job.degrees === 90 ? 90 : 180, none) : null;
     process.stdout.write(
       `${JSON.stringify({
         widths: Number(widths.toFixed(2)),
