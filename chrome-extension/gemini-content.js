@@ -1817,7 +1817,7 @@
       const n = m ? parseInt(m[1], 10) : 0;
       if (n > 1 && n < expectedClips && !/[★◆]|seguimos sus rastros|we follow its trail/i.test(row)) free.push(n);
     }
-    const spread = (scenes, clips) => {
+    const spread = (scenes, clips, apartClips) => {
       let last = -1;
       const apart = clips.filter((n) => {
         if (n - last < 2) return false;
@@ -1826,13 +1826,13 @@
       });
       const fit = scenes.slice(0, apart.length);
       const first = (i) => Math.floor((i * apart.length) / fit.length);
-      // (a minute, 8 clips, from the start of one to the start of the next wherever there is room: see spreadScenes)
+      // (`apartClips` from the start of one to the start of the next wherever there is room: see spreadScenes)
       return fit.map((s, i) => {
         const from = apart[first(i)];
         let end = first(i + 1) - 1;
         if (i + 1 < fit.length) {
           const next = apart[first(i + 1)];
-          const gap = Math.min(8, Math.floor((next - from) / 2));
+          const gap = Math.min(apartClips, Math.floor((next - from) / 2));
           while (apart[end] > from && next - apart[end] < gap) end--;
         }
         return { ...s, from, to: apart[end] };
@@ -1841,6 +1841,8 @@
     let plan = [...master.matchAll(/^ +(turn|portal|close-up) (\d+) of (\d+):(?: (QUARTER|HALF|FULL),)? between Clip 0*(\d+) and Clip 0*(\d+)\s*$/gm)].map(
       (m) => ({ kind: m[4] || (m[1] === 'close-up' ? 'CLOSE_UP' : 'PORTAL'), n: Number(m[2]), of: Number(m[3]), from: Number(m[5]), to: Number(m[6]) })
     );
+    // With its own settings, a minute (8 clips) between two of them; without them, the places it always had
+    const apartClips = plan.length > 0 ? 8 : 0;
     if (plan.length === 0) {
       // A documentary without its own settings: its order only says how many, so they are given a place here
       const turns = (stage8MasterClause(master, 'CAMERA TURNS AROUND ONE SUBJECT').match(/\(MANDATORY[^)]*\)/) || [''])[0].match(/QUARTER|HALF|FULL/g) || [];
@@ -1851,7 +1853,8 @@
           ...turns.map((kind, i) => ({ kind, n: i + 1, of: turns.length })),
           ...Array.from({ length: portals }, (_, i) => ({ kind: 'PORTAL', n: i + 1, of: portals })),
         ].sort((a, b) => height(a) - height(b)),
-        free
+        free,
+        apartClips
       );
     }
     const done = placed.map((s) => s.kind);
@@ -1866,7 +1869,7 @@
       const own = batch.filter((n) => n >= s.from && n <= s.to);
       return { ...s, from: own[0], to: own[own.length - 1] };
     });
-    return inside.every((s) => s.from) ? inside : spread(due, batch);
+    return inside.every((s) => s.from) ? inside : spread(due, batch, apartClips);
   }
 
   /** Dirección V2 in the order of the next batch: its catalogue, and the portals, turns and super close-ups that go in it. */

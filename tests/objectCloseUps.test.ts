@@ -50,6 +50,35 @@ const turnWords = (source: string) => {
 };
 const catalogueBefore = fs.readFileSync(path.join(tmp, CATALOGUE), 'utf8');
 fs.writeFileSync(path.join(tmp, CATALOGUE), catalogueBefore.replace(turnWords(catalogueBefore), () => turnWords(fs.readFileSync(path.join(process.cwd(), CATALOGUE), 'utf8'))));
+// So has where each stretch of the plan ends (12/25/2026: a minute before the next one starts, tested in
+// quotasByMinutes.test.ts): the old page and the old extension are given today's way of spreading the scenes
+const here = (file: string) => fs.readFileSync(path.join(process.cwd(), file), 'utf8');
+const piece = (source: string, start: string, end: string) => {
+  const from = source.indexOf(start);
+  const to = source.indexOf(end, from);
+  assert.ok(from > 0 && to > from, start);
+  return source.slice(from, to);
+};
+const QUOTAS = 'src/utils/sceneQuotas.ts';
+const PLAN_START = '/**\n * The plan of a whole documentary';
+const quotasBefore = fs.readFileSync(path.join(tmp, QUOTAS), 'utf8');
+fs.writeFileSync(
+  path.join(tmp, QUOTAS),
+  quotasBefore.replace(piece(quotasBefore, 'function spreadScenes(', '/** The plan of a whole documentary'), () => piece(here(QUOTAS), 'export const SCENES_APART_CLIPS', PLAN_START))
+);
+const EXTENSION = 'chrome-extension/gemini-content.js';
+const extensionBefore = fs.readFileSync(path.join(tmp, EXTENSION), 'utf8');
+let extensionGiven = extensionBefore.replace(piece(extensionBefore, '    const spread = (scenes, clips', '    let plan = ['), () => piece(here(EXTENSION), '    const spread = (scenes, clips', '    let plan = ['));
+// (and told, as today's, in which documentaries the minute is kept: the ones with their own settings)
+for (const [was, is] of [
+  ['    if (plan.length === 0) {\n      // A documentary without its own settings', '    const apartClips = plan.length > 0 ? 8 : 0;\n    if (plan.length === 0) {\n      // A documentary without its own settings'],
+  ['        free\n      );', '        free,\n        apartClips\n      );'],
+  ['spread(due, batch)', 'spread(due, batch, apartClips)'],
+]) {
+  assert.equal(extensionGiven.split(was).length, 2, was);
+  extensionGiven = extensionGiven.replace(was, () => is);
+}
+fs.writeFileSync(path.join(tmp, EXTENSION), extensionGiven);
 const old = async (file: string) => import(pathToFileURL(path.join(tmp, file)).href);
 const oldSync = await old('src/utils/cloudSync.ts');
 const oldCatalogue = await old(CATALOGUE);
