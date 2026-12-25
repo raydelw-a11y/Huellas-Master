@@ -110,6 +110,8 @@ interface ClipJobState {
   redoPictures?: boolean;
   /** of the same scenes: the ending picture insists on copying the ground of the starting one */
   copiedGround?: boolean;
+  /** … and its half turn was asked for in two videos, not in one take as before the night of 12/24/2026 */
+  inTwo?: boolean;
   /** … and the clip that was in the folder when «Rehacer» was pressed, not a rejected one, with its review */
   stays?: { review?: ClipReview };
   /** Flow did not make a picture of it with the sheet of its character: it goes without it until it is made again by hand */

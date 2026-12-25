@@ -114,9 +114,10 @@ const CAMERA_TURN_END_VIEWS: Record<CameraTurnKind, string> = {
  * its left, toward the open side of the path: asked to end with the wall behind the person it dissolved every time (a
  * terrace, a road, an avenue), and with the open fields there it came out at the first try, also on to behind the person.
  * The best half turn of all (12/24/2026) goes round a buccaneer SEATED on a log who sharpens a knife: seated he cannot turn
- * round, and the log under him shows that it is the camera that goes. Around somebody who walks, half a turn takes two
- * takes of 8 seconds that share the 8 of the scene, and the friar of 12/24/2026 walked at twice his speed (2.8 steps each
- * second): it is not asked for until shorter takes are tried.
+ * round, and the log under him shows that it is the camera that goes. Around somebody who walks, half a turn took two
+ * takes of 8 seconds that shared the 8 of the scene, and the friar of 12/24/2026 walked at twice his speed (2.8 steps each
+ * second). They are of 4 seconds now (server/turnScenes.ts), but half a turn has not been tried with them around somebody
+ * who walks: it is still not asked for.
  */
 function cameraTurnSubjects(kinds: readonly CameraTurnKind[]): string {
   const quarter = kinds.includes('QUARTER');

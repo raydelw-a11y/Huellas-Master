@@ -171,11 +171,15 @@ test('from Gemini’s answer to what Flow gets: the scene’s own words, a turn�
   for (const t of three) assert.doesNotMatch(t, /_create_an_image_|_generate_a_video_|\[|^Image|^Clip/);
   const [first, last, video] = agreeOnPeople(three);
   for (const t of [first, last, video]) assert.doesNotMatch(t, /no people present|zero human figures/);
-  const [v] = pairVideosOf(3, 'HALF', video, '16:9');
-  assert.match(v.prompt, /orbits half a circle, 180 degrees, around the lighthouse keeper/);
-  assert.match(v.prompt, /the background slides steadily from left to right behind the subject/);
-  assert.doesNotMatch(v.prompt, /stays solid and still|gravity-locked/);
-  assert.equal((v.prompt.match(/no spoken voice/g) || []).length, 1);
+  const parts = pairVideosOf(3, 'HALF', video, '16:9');
+  assert.equal(parts.length, 2);
+  for (const v of parts) {
+    // (half a turn is made in two parts, a quarter of a circle each)
+    assert.match(v.prompt, /across 4 seconds showing[\s\S]*orbits a quarter of a circle, 90 degrees, around the lighthouse keeper/);
+    assert.match(v.prompt, /the background slides steadily from left to right behind the subject/);
+    assert.doesNotMatch(v.prompt, /stays solid and still|gravity-locked/);
+    assert.equal((v.prompt.match(/no spoken voice/g) || []).length, 1);
+  }
   // a scene without anybody keeps saying so
   const ship = ['a ship at anchor, with no people present, 8k', 'the same ship from astern, with no people present', 'the camera orbits half a circle, 180 degrees, around the ship, with no people present and zero human figures'];
   assert.deepEqual(agreeOnPeople(ship), ship);
