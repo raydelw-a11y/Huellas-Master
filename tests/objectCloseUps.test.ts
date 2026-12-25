@@ -40,9 +40,19 @@ after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 fs.writeFileSync(path.join(tmp, 'before.tar'), git('archive', BEFORE, 'src', 'chrome-extension/gemini-content.js'));
 execFileSync('tar', ['-xf', path.join(tmp, 'before.tar'), '-C', tmp]);
 fs.writeFileSync(path.join(tmp, 'package.json'), '{"type":"module"}');
+// The words of the camera turns have their own history (and their own tests): the old catalogue is given today's
+const CATALOGUE = 'src/utils/shotCatalogue.ts';
+const turnWords = (source: string) => {
+  const from = source.indexOf('// ---------------------------------------------------------------- camera turns (12/24/2026)');
+  const to = source.indexOf('/** Historical support shot types');
+  assert.ok(from > 0 && to > from);
+  return source.slice(from, to);
+};
+const catalogueBefore = fs.readFileSync(path.join(tmp, CATALOGUE), 'utf8');
+fs.writeFileSync(path.join(tmp, CATALOGUE), catalogueBefore.replace(turnWords(catalogueBefore), () => turnWords(fs.readFileSync(path.join(process.cwd(), CATALOGUE), 'utf8'))));
 const old = async (file: string) => import(pathToFileURL(path.join(tmp, file)).href);
 const oldSync = await old('src/utils/cloudSync.ts');
-const oldCatalogue = await old('src/utils/shotCatalogue.ts');
+const oldCatalogue = await old(CATALOGUE);
 const oldParsers = await old('src/utils/smartParsers.ts');
 
 // ---------------------------------------------------------------------------------------------- a documentary
