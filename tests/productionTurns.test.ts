@@ -38,9 +38,9 @@ before(async () => {
   run('-f', 'lavfi', '-i', 'mandelbrot=s=2560x360:start_scale=1.6', '-frames:v', '1', at('panorama.png'));
   const slide = (name: string, x: string) =>
     run('-loop', '1', '-framerate', '24', '-i', at('panorama.png'), '-f', 'lavfi', '-i', 'sine=frequency=220', '-t', '3', '-vf', `crop=640:360:'${x}':0`, '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '14', '-pix_fmt', 'yuv420p', '-c:a', 'aac', at(name));
-  // the window goes to the left: the place slides to the right, one width in each half
-  slide('primera.mp4', '1600-640*t/2.96');
-  slide('segunda.mp4', '960-640*t/2.96');
+  // the window goes to the right: the place slides to the left, one width in each half
+  slide('primera.mp4', '320+640*t/2.96');
+  slide('segunda.mp4', '960+640*t/2.96');
   run('-i', at('panorama.png'), '-frames:v', '1', '-vf', 'crop=640:360:1600:0,scale=1920:1080', '-q:v', '2', at('delante.jpg'));
   run('-i', at('panorama.png'), '-frames:v', '1', '-vf', 'crop=640:360:300:0,scale=1920:1080', '-q:v', '2', at('detras.jpg'));
   await new Promise<void>((r) => saver.listen(0, '127.0.0.1', r));
@@ -133,7 +133,7 @@ const turn = (n: number, words: string) => ({
   clipNumber: n,
   imagePrompt: `Image ${n}: Create an image in 16-9 of one anonymous man, a keeper, seen exactly from the FRONT on a round stone terrace`,
   endImagePrompt: `Image ${n}_END: Create an image in 16-9 of the same keeper seen from BEHIND, the open sea beyond him`,
-  videoPrompt: `Clip ${n}: showing a full shot, the camera orbits ${words}, around the keeper to the camera's right`,
+  videoPrompt: `Clip ${n}: showing a full shot, the camera orbits ${words}, around the keeper to the camera's left`,
 });
 const HALF = turn(2, 'half a circle, 180 degrees');
 // four seconds: joining ten at full quality takes this Mac minutes, and turnJoin.test.ts already looks at how it joins

@@ -513,11 +513,16 @@ export function busyOf(body, seconds) {
       }
       let path = 0;
       for (let i = 1; i < ends.length; i++) path += Math.abs(ends[i] - ends[i - 1]);
-      most = Math.max(most ?? 0, path / seconds);
+      // (in the seconds in which it is seen: hidden for a while, nobody knows what it did)
+      most = Math.max(most ?? 0, path / (seconds * (heights.length / body.length)));
     }
   }
   return most;
 }
+
+/** Are the feet seen for long enough to tell whether somebody walks? (under a habit or behind the grass they are not) */
+export const feetSeen = (body) =>
+  Array.isArray(body) && [0, 1].some((side) => body.filter((r) => Number.isFinite(r?.[4]?.[side])).length >= Math.max(8, body.length * 0.5));
 
 /**
  * When each frame is shown. Every frame lasts what its own piece of the turn takes at one steady speed, within the two
@@ -667,7 +672,7 @@ async function main() {
         clear: Number(wayOf(slide).clear.toFixed(2)),
         blind: Number(blind.toFixed(2)),
         ...Object.fromEntries(Object.entries(blend).map(([k, v]) => [k, Number(v.toFixed(2))])),
-        ...(busy === null ? {} : { busy: Number(busy.toFixed(2)) }),
+        ...(busy === null ? {} : { busy: Number(busy.toFixed(2)), feet: feetSeen(body) }),
         ...(lead ? { lead: Math.round(lead.lead), leadAt: Number(lead.leadAt.toFixed(2)), behind: Math.round(lead.behind) } : {}),
         tookMs: Date.now() - t0,
       })}\n`

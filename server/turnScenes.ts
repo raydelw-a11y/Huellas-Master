@@ -194,8 +194,14 @@ export interface PairVideo {
   left?: boolean;
 }
 
+/**
+ * Does the camera go to its own left? A full turn shows the same views whichever way it goes, and Flow goes to its left: told
+ * to go to the right, its two halves came out well to the left and were turned down (12/24/2026). So it always goes left.
+ */
+const goesLeft = (kind: CameraTurnKind | '', clip: { videoPrompt: string; endImagePrompt?: string }) => kind === 'FULL' || cameraGoesLeft(clip);
+
 /** The videos a scene needs from Flow: one, or the two parts of its turn. `text` is its clean video prompt. */
-export function pairVideosOf(n: number, kind: CameraTurnKind | '', text: string, aspect: Aspect, left = cameraGoesLeft({ videoPrompt: text })): PairVideo[] {
+export function pairVideosOf(n: number, kind: CameraTurnKind | '', text: string, aspect: Aspect, left = goesLeft(kind, { videoPrompt: text })): PairVideo[] {
   const first = flowInitialImageName(n, aspect, false);
   const last = flowFinalImageName(n, aspect);
   const degrees = kind === 'QUARTER' ? 90 : 180;
@@ -239,6 +245,8 @@ export function pairVideosOf(n: number, kind: CameraTurnKind | '', text: string,
   }
   // each half says what it does before the scene's own words, where the full circle becomes the half it makes
   const halfBody = body
+    .replace(/\bto the camera's (?:own )?right\b/gi, "to the camera's left")
+    .replace(/\bpast (his|her|its|their|the(?: [\w-]+){0,2}(?:'s)?) left side\b/gi, 'past $1 right side')
     .replace(/\b(?:an? )?(?:full|complete|whole|entire)[ -](?:circle|turn|orbit|revolution)\b/gi, 'half a circle')
     .replace(/\b360\s*(?:°|-?\s*degrees?\b)/gi, '180 degrees');
   const half = (opening: string) =>
@@ -281,7 +289,7 @@ export interface EndingPicture {
 /** The pictures of a scene besides the starting one, in the order in which the camera reaches them. */
 export function endingsOf(n: number, kind: CameraTurnKind | '', lastPrompt: string, videoPrompt: string): EndingPicture[] {
   const goes = Boolean(kind) && goesAlong(videoPrompt);
-  const left = Boolean(kind) && cameraGoesLeft({ videoPrompt, endImagePrompt: lastPrompt });
+  const left = Boolean(kind) && goesLeft(kind, { videoPrompt, endImagePrompt: lastPrompt });
   const last: EndingPicture = { n, kind, prompt: lastPrompt, goes, left, thing: Boolean(kind) && roundAThing(videoPrompt) };
   // the page writes the two ends of the scene; what is half way follows from the first
   return kind === 'HALF' && goes ? [{ n, kind: 'QUARTER', prompt: '', goes, middle: true, left }, last] : [last];
@@ -516,6 +524,8 @@ export interface TurnMeasure {
   leadAt?: number;
   /** how much the hands and the feet of the person go up and down, in lengths of the trunk for each second */
   busy?: number;
+  /** its feet are seen for long enough to tell whether it walks */
+  feet?: boolean;
 }
 /** The second at which two pictures are seen at once, or -1. */
 export const fadeSecond = (m: TurnMeasure) => (m.keeps <= FADE_KEEPS ? m.keepsAt : m.mixed >= FADE_MIXED ? m.mixedAt : -1);
@@ -766,7 +776,7 @@ function sceneOf(x: PairRun, clip: any): Scene {
     ends: endingsOf(n, kind, lastPrompt, videoPrompt).map((c) => ({ ...c, name: endingName(c, x.aspect) })),
     lastPrompt,
     videoPrompt,
-    videos: pairVideosOf(n, kind, videoPrompt, x.aspect, cameraGoesLeft({ videoPrompt, endImagePrompt: lastPrompt })),
+    videos: pairVideosOf(n, kind, videoPrompt, x.aspect, goesLeft(kind, { videoPrompt, endImagePrompt: lastPrompt })),
     failed: false,
     files: [],
     picturesRedone: false,
@@ -1272,6 +1282,9 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
       }
       return bring(d.filePath);
     }
+    // Whether somebody stands like a statue is measured in who walks. A work of the hands goes from side to side and hardly
+    // up and down (a buccaneer who sharpened his knife: 0.06, 12/24/2026): there it is Gemini who says it.
+    const walks = Boolean(s.kind) && goesAlong(s.videoPrompt) && m.feet !== false;
     // always said, with its numbers: the limits can be corrected if one day they turn a good one down
     x.say(
       `📐 Clip ${s.n}${half}: ${
@@ -1279,13 +1292,13 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
       }en su peor momento conserva ${inSpanish(m.keeps)} de los bordes y hay ${inSpanish(m.mixed)} de mezcla (es un fundido con ${inSpanish(FADE_KEEPS)} o menos, o con ${inSpanish(FADE_MIXED)} o más).${
         !s.kind || m.lead === undefined ? '' : ` La persona se adelanta a la cámara ${Math.max(0, m.lead)}° como mucho (gira ella sola desde ${PERSON_LEADS[v.degrees]}°).`
       }${
-        !s.kind || m.busy === undefined ? '' : ` Sus manos o sus pies suben y bajan ${inSpanish(m.busy)} troncos por segundo (quieta: menos de ${inSpanish(LEAST_BUSY)}).`
+        !s.kind || m.busy === undefined ? '' : ` Sus manos o sus pies suben y bajan ${inSpanish(m.busy)} troncos por segundo${walks ? ` (quien camina: ${inSpanish(LEAST_BUSY)} o más)` : ' (el trabajo de las manos lo juzga Gemini)'}.`
       }${eitherWay && asAsked(m) <= -LEAST_SLIDE ? ' Gira hacia el otro lado, que en una media vuelta vale igual.' : ''}`
     );
     const blind = (m.blind || 0) > TOO_BLIND;
     const goesRound = !s.kind || blind || travelled(m) >= LEAST_SLIDE;
     const fade = fadeSecond(m);
-    const fault: TurnFault | '' = !goesRound ? 'still' : s.kind && personTurned(m, v.degrees) ? 'itself' : fade >= 0 ? 'faded' : s.kind && !roundAThing(s.videoPrompt) && (m.busy ?? 1) < LEAST_BUSY ? 'frozen' : '';
+    const fault: TurnFault | '' = !goesRound ? 'still' : s.kind && personTurned(m, v.degrees) ? 'itself' : fade >= 0 ? 'faded' : walks && (m.busy ?? 1) < LEAST_BUSY ? 'frozen' : '';
     if (!fault) {
       // (what is seen of it is not enough on its own: it goes round only if the rest goes on the same way)
       if (s.kind && (blind || Math.abs(m.widths) * (1 - (m.blind || 0)) < LEAST_SLIDE)) {
