@@ -297,6 +297,7 @@ import {
   withNewerArchiveFields,
 } from './src/utils/archiveImages';
 import { CAMERA_TURNS_INTERVAL_KEY } from './src/utils/cameraTurns';
+import { CLOSE_UPS_INTERVAL_KEY } from './src/utils/objectCloseUps';
 import { PORTALS_INTERVAL_KEY, SCENE_INTERVAL_DEFAULT_MIN } from './src/utils/sceneQuotas';
 import type { ArchiveImageCredit, ThumbnailOptionId } from './src/types';
 import { CINEMA_DIRECTION_V2_KEY, isThumbnailBrandMarksOn, normalizeThumbnailOptionId, thumbnailMarksStampedKey } from './src/types';
@@ -4135,10 +4136,11 @@ app.post('/api/documentaries', (req, res) => {
       [BROLL_REGULAR_KEY]: '1',
       [ARCHIVE_REAL_INTERVAL_KEY]: String(ARCHIVE_REAL_INTERVAL_DEFAULT_MIN),
       // The same options as the page's buildNewDocumentaryObject: Dirección V2 is ON in every new one (user, 12/23/2026),
-      // with one portal and one camera turn every so many minutes (12/24/2026)
+      // with one portal, one camera turn and one super close-up of an object every so many minutes (12/24/2026)
       [CINEMA_DIRECTION_V2_KEY]: 'SI',
       [PORTALS_INTERVAL_KEY]: SCENE_INTERVAL_DEFAULT_MIN,
       [CAMERA_TURNS_INTERVAL_KEY]: SCENE_INTERVAL_DEFAULT_MIN,
+      [CLOSE_UPS_INTERVAL_KEY]: SCENE_INTERVAL_DEFAULT_MIN,
       VOZ_NARRATIVA_EN_CLIPS: 'INCLUIR',
       UBICACION_INTRO_MARCA: 'INTRO_INICIO_00',
     },

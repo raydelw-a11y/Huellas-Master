@@ -1,6 +1,7 @@
-// Portals and camera turns by the minute (asked by the user, 12/24/2026: one of each every 8 minutes): how many, where
-// each one goes, the order of Etapa 6 and its next batches (the page's and the extension's) and the audit. What a
-// documentary without the two settings gets is compared with the code from before them.
+// Portals and camera turns by the minute (asked by the user, 12/24/2026: one of each every 8 minutes), and the super
+// close-ups that came later (their words and their audit are in objectCloseUps.test.ts): how many, where each one goes,
+// the order of Etapa 6 and its next batches (the page's and the extension's) and the audit. What a documentary without
+// the first two settings gets is compared with the code from before them.
 // Run: npx tsx --test tests/quotasByMinutes.test.ts
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -33,6 +34,7 @@ import {
   type PlannedScene,
   type SpecialSceneKind,
 } from '../src/utils/sceneQuotas';
+import { isObjectCloseUp } from '../src/utils/objectCloseUps';
 import { parseClipsFromRawText } from '../src/utils/smartParsers';
 
 register('./sync/assetStubHooks.mjs', import.meta.url);
@@ -67,6 +69,8 @@ const old = await import(pathToFileURL(path.join(tmp, 'shotCatalogue.ts')).href)
 const two = (n: number) => String(n).padStart(2, '0');
 const mm = (sec: number) => `${two(Math.floor(sec / 60))}:${two(sec % 60)}`;
 const EIGHT = { PORTALES_INTERVALO_MIN: '8', GIROS_INTERVALO_MIN: '8' };
+/** … and the super close-ups */
+const THREE = { ...EIGHT, ACERCAMIENTOS_INTERVALO_MIN: '8' };
 const V2 = { CINEMA_DIRECTION_V2: 'SI', BROLL_ESTATICO_INTERVALO_MIN: '2', BROLL_REGULAR: '1', ARCHIVO_REAL_INTERVALO_MIN: '4' };
 const V1 = { ...V2, CINEMA_DIRECTION_V2: '' };
 /** The row that ends the slogan: Clip 05. */
@@ -88,9 +92,10 @@ const rowsMarked = (text: string, mark: RegExp) =>
   [...text.matchAll(/^Clip (\d+) \([^\n]*$/gm)].filter((m) => mark.test(m[0]) && /\[Stage 1 Flow Duration:/.test(m[0])).map((m) => Number(m[1]));
 /** The plan as it is written in an order. */
 const planIn = (text: string): PlannedScene[] =>
-  [...text.matchAll(/^  (turn|portal) (\d+) of (\d+):(?: (QUARTER|HALF|FULL),)? between Clip (\d+) and Clip (\d+)$/gm)].map((m) => {
+  [...text.matchAll(/^  (turn|portal|close-up) (\d+) of (\d+):(?: (QUARTER|HALF|FULL),)? between Clip (\d+) and Clip (\d+)$/gm)].map((m) => {
     assert.equal(Boolean(m[4]), m[1] === 'turn', m[0]);
-    return { kind: (m[4] || 'PORTAL') as SpecialSceneKind, n: Number(m[2]), of: Number(m[3]), from: Number(m[5]), to: Number(m[6]) };
+    const kind = (m[4] || (m[1] === 'portal' ? 'PORTAL' : 'CLOSE_UP')) as SpecialSceneKind;
+    return { kind, n: Number(m[2]), of: Number(m[3]), from: Number(m[5]), to: Number(m[6]) };
   });
 const kindsOf = (plan: Array<{ kind: SpecialSceneKind }>) => plan.map((s) => s.kind);
 
@@ -115,15 +120,22 @@ const turnScene = (n: number, kind: keyof typeof DEGREES) =>
     `Image ${two(n)}_END [Frames: START_END] [Turn: ${kind}]: Create an image in 16-9 horizontal aspect ratio of the same keeper seen from where the turn takes the camera, 35mm lens, no text. fix the name to Final_${two(n)}_create_an_image_in_16_9`,
     `Clip ${two(n)} (${at(n)}): Create a cinematic 8-second video showing a full shot, the camera orbits ${DEGREES[kind]} around the keeper to the camera's right, while he hauls a rope, no speech, no text. [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name`,
   ].join('\n');
-/** clip → kind of turn, or type of portal */
+const closeUpScene = (n: number) =>
+  [
+    `Image ${two(n)}: Create an image in 16-9 horizontal aspect ratio of one single bronze ship's bell of the 18th century resting on a stone floor, seen whole from the front, 50mm lens, no text.`,
+    `Image ${two(n)}_END [Frames: START_END] [CloseUp: OBJECT]: Create an image in 16-9 horizontal aspect ratio of an exact magnified crop of the first frame centred on the rim of the SAME bell, only extremely close, so that this detail fills the whole frame, 100mm macro lens, no text. fix the name to Final_${two(n)}_create_an_image_in_16_9`,
+    `Clip ${two(n)} (${at(n)}): Create a cinematic 8-second video showing an extreme close-up, one slow and steady push-in, the camera travels straight toward the rim of the bell until that detail fills the whole frame, nothing moves except the camera, no speech, no text. [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name`,
+  ].join('\n');
+/** clip → kind of turn, type of portal, or CLOSE_UP */
 type Special = Record<number, string>;
-const scene = (n: number, what?: string) => (!what ? plain(n) : what in DEGREES ? turnScene(n, what as keyof typeof DEGREES) : portalScene(n, what));
+const scene = (n: number, what?: string) =>
+  !what ? plain(n) : what === 'CLOSE_UP' ? closeUpScene(n) : what in DEGREES ? turnScene(n, what as keyof typeof DEGREES) : portalScene(n, what);
 /** Clips `from`..`to` of a documentary as Gemini writes them (`still`: the rows of image only). */
 const written = (from: number, to: number, special: Special = {}, still: number[] = []) =>
   Array.from({ length: to - from + 1 }, (_, i) => from + i)
     .map((n) => (!special[n] && still.includes(n) ? plate(n) : scene(n, special[n])))
     .join('\n\n');
-/** Only its portals and turns, which is what a next order looks at. */
+/** Only its special scenes, which is what a next order looks at. */
 const onlySpecial = (special: Special) => Object.keys(special).map((n) => scene(Number(n), special[Number(n)])).join('\n\n');
 const clipsOf = (raw: string) => parseClipsFromRawText(raw, [], 6, 8, []);
 
@@ -179,14 +191,14 @@ test('an older documentary has its turns looked after once the user picks how of
   assert.equal(asksForCameraTurns({ ...doc, promptConfig: { GIROS_INTERVALO_MIN: ' ' } }, true), false);
 });
 
-test('every new documentary is born with one portal and one turn every 8 minutes, made by the page or by the server', () => {
-  const both = /\[PORTALS_INTERVAL_KEY\]: SCENE_INTERVAL_DEFAULT_MIN,\s+\[CAMERA_TURNS_INTERVAL_KEY\]: SCENE_INTERVAL_DEFAULT_MIN,/;
+test('every new documentary is born with one portal, one turn and one super close-up every 8 minutes, made by the page or by the server', () => {
+  const all = /\[PORTALS_INTERVAL_KEY\]: SCENE_INTERVAL_DEFAULT_MIN,\s+\[CAMERA_TURNS_INTERVAL_KEY\]: SCENE_INTERVAL_DEFAULT_MIN,\s+\[CLOSE_UPS_INTERVAL_KEY\]: SCENE_INTERVAL_DEFAULT_MIN,/;
   const page = read('src/App.tsx');
   const made = page.slice(page.indexOf('const buildNewDocumentaryObject ='), page.indexOf("title: 'Nuevo Documental", page.indexOf('const buildNewDocumentaryObject =')) + 2500);
-  assert.match(made, both);
+  assert.match(made, all);
   const server = read('server.ts');
   const route = server.slice(server.indexOf("app.post('/api/documentaries', "), server.indexOf("app.post('/api/documentaries', ") + 2500);
-  assert.match(route, both);
+  assert.match(route, all);
   assert.equal(SCENE_INTERVAL_DEFAULT_MIN, '8');
   // … and its two audits (after an answer, and the one always in view) go by the quotas
   assert.equal(page.match(/sceneQuotas: sceneQuotasOf\(/g)?.length, 2);
@@ -218,6 +230,28 @@ test('the plan: each scene in its own stretch, all of a length, with a clip betw
       if (quotas.portals === quotas.turns) assert.ok(plan.every((s, i) => (s.kind === 'PORTAL') === (i % 2 === 1)), `${label}: alternan`);
     }
   }
+});
+
+test('with the super close-ups: the three kinds one after another, each scene in its own stretch, never two together', () => {
+  for (const clips of [20, 38, 75, 113, 150, 225, 383, 450]) {
+    const barred = new Set([SLOGAN, ...Array.from({ length: 40 }, (_, i) => 16 + i * 15), ...Array.from({ length: 20 }, (_, i) => 10 + i * 31)]);
+    const free = Array.from({ length: clips - 2 }, (_, i) => i + 2).filter((n) => !barred.has(n));
+    const quotas = { portals: quotaByMinutes(clips * 8, 8, 1), turns: quotaByMinutes(clips * 8, 8, 3), closeUps: quotaByMinutes(clips * 8, 8, 1) };
+    const plan = planScenes(quotas, free);
+    assert.equal(plan.length, quotas.portals + quotas.turns + quotas.closeUps, `${clips} clips`);
+    assert.deepEqual(plan.filter((s) => s.kind === 'CLOSE_UP').map((s) => [s.n, s.of]), Array.from({ length: quotas.closeUps }, (_, i) => [i + 1, quotas.closeUps]));
+    assert.equal(plan.filter((s) => s.kind === 'PORTAL').length, quotas.portals);
+    plan.forEach((s, i) => {
+      assert.ok(s.from <= s.to && free.includes(s.from) && free.includes(s.to));
+      if (i > 0) assert.ok(s.from - plan[i - 1].to >= 2, `${clips}: ${plan[i - 1].to} y ${s.from}`);
+      if (quotas.portals === quotas.turns) assert.equal(s.kind === 'CLOSE_UP' ? 2 : s.kind === 'PORTAL' ? 1 : 0, i % 3, `${clips}: por turnos`);
+    });
+  }
+  const free = Array.from({ length: 381 }, (_, i) => i + 2);
+  assert.deepEqual(planScenes({ portals: 6, turns: 6, closeUps: 0 }, free), planScenes({ portals: 6, turns: 6 }, free));
+  // they are counted one by one, as the others
+  const plan = planScenes({ portals: 2, turns: 2, closeUps: 2 }, free);
+  assert.deepEqual(pendingScenes(plan, ['CLOSE_UP', 'QUARTER']).map((s) => `${s.kind} ${s.n}`), ['PORTAL 1', 'HALF 2', 'PORTAL 2', 'CLOSE_UP 2']);
 });
 
 test('more scenes than fit: only the ones with a clip between them, never two together', () => {
@@ -352,6 +386,38 @@ test('the settings do nothing in a documentary without Dirección V2, and little
   assert.deepEqual(kindsOf(planIn(order(makeDoc(383, { ...V2, GIROS_INTERVALO_MIN: '15' }, old24)))).sort(), ['FULL', 'HALF', 'PORTAL', 'PORTAL', 'PORTAL', 'PORTAL', 'QUARTER']);
 });
 
+test('the super close-ups are asked for in the same plan, and nothing else in the order changes', () => {
+  const text = order(makeDoc(383, { ...V2, ...THREE }));
+  assert.match(text, /^- SUPER CLOSE-UPS OF ONE OBJECT \(MANDATORY, EXACTLY 6 SCENES IN THIS DOCUMENTARY\): 6 different scenes, each one inside its own range of THE PLAN below\. For each one choose a row whose narration NAMES one object/m);
+  assert.match(text, /\n {2}Image NN: [^\n]*\n {2}Image NN_END \[Frames: START_END\] \[CloseUp: OBJECT\]: [^\n]*\n {2}Clip NN: [^\n]*\[Model: Veo 3\.1 - Lite \[Lower Priority\]\]/);
+  assert.match(text, /^- THE PLAN OF THE CAMERA TURNS, PORTAL SCENES AND SUPER CLOSE-UPS \(MANDATORY:/m);
+  assert.match(text, /Besides the camera turns and the super close-ups asked for below, for up to 3–5 demanding/);
+  const plan = planIn(text);
+  assert.deepEqual(kindsOf(plan), ['QUARTER', 'HALF', 'FULL', 'QUARTER', 'HALF', 'FULL'].flatMap((turn) => [turn, 'PORTAL', 'CLOSE_UP']));
+  const barred = [...rowsMarked(text, /[★◆]/), SLOGAN, 1, 383];
+  plan.forEach((s, i) => {
+    assert.ok(![s.from, s.to].some((n) => barred.includes(n)), `${s.from}-${s.to}`);
+    if (i > 0) assert.ok(s.from - plan[i - 1].to >= 2);
+  });
+  const shape = { totalDocSec: 383 * 8, expectedTotalClips: 383, brollSceneNumbers: rowsMarked(text, /★/), cinemaV2: true, cameraTurns: true };
+  const mine = buildShotDirectionClause({ ...shape, plan });
+  assert.ok(text.includes(mine));
+  assert.equal(text.replace(mine, () => buildShotDirectionClause(shape)), order(makeDoc(383, V2)));
+
+  // one alone in ten minutes, none under two, none without Dirección V2
+  const short = order(makeDoc(75, { ...V2, ...THREE }));
+  assert.match(short, /\(MANDATORY, EXACTLY 1 SCENE IN THIS DOCUMENTARY\): one scene, inside its range of THE PLAN below\. /);
+  assert.equal(planIn(short).filter((s) => s.kind === 'CLOSE_UP').length, 1);
+  assert.doesNotMatch(order(makeDoc(14, { ...V2, ...THREE })), /CLOSE-UPS OF ONE OBJECT|THE PLAN/);
+  assert.equal(order(makeDoc(150, { ...V1, ...THREE })), order(makeDoc(150, V1)));
+  // only their setting, in an older one: it keeps its portals, gets no turns, and all of them share one plan
+  const only = order(makeDoc(383, { ...V2, ACERCAMIENTOS_INTERVALO_MIN: '8' }, { createdAt: '2026-12-20T10:00:00.000Z' }));
+  assert.deepEqual(kindsOf(planIn(only)).sort(), [...Array(6).fill('CLOSE_UP'), ...Array(4).fill('PORTAL')]);
+  assert.match(only, /- THE PLAN OF THE PORTAL SCENES AND SUPER CLOSE-UPS \(/);
+  assert.match(only, /Besides the super close-ups asked for below, for up to 3–5/);
+  assert.doesNotMatch(only, /CAMERA TURNS AROUND/);
+});
+
 // ============================================================================================== the next batches, the page's
 test('the next batch of the page counts one by one what is there, and asks for the rest in its places', () => {
   const special = { 12: 'QUARTER', 40: 'GLASS_PASS', 70: 'HALF', 100: 'EYE_PORTAL', 140: 'FULL', 170: 'MIRROR_PASS', 200: 'QUARTER', 230: 'WATER_BREACH' };
@@ -386,6 +452,32 @@ test('the next batch of the page counts one by one what is there, and asks for t
   const done = order(makeDoc(383, settings, { clips: clipsOf(all), rawClipsText: all }), 301);
   assert.match(done, /- CAMERA TURNS AND PORTAL SCENES: all the ones of this documentary were already placed in earlier clips; do NOT add more\./);
   assert.deepEqual(planIn(done), []);
+});
+
+test('the next batch of the page asks for the super close-ups that are left, in their places', () => {
+  const settings = { ...V2, ...THREE };
+  const plan = planIn(order(makeDoc(383, settings)));
+  const special = { 12: 'QUARTER', 33: 'GLASS_PASS', 54: 'CLOSE_UP', 75: 'HALF', 96: 'EYE_PORTAL', 117: 'CLOSE_UP' };
+  const raw = onlySpecial(special);
+  const doc = makeDoc(383, settings, { clips: clipsOf(raw), rawClipsText: raw });
+  const from = plan[6].from;
+  assert.ok(from > 118);
+  const text = order(doc, from);
+  assert.match(text, /^- SUPER CLOSE-UPS OF ONE OBJECT STILL PENDING \(MANDATORY, 4 OF 6 LEFT\): place 4 in this batch, each one inside its own range of THE PLAN below, of an object that no earlier one shows\. For each one choose a row/m);
+  assert.match(text, /^- THE PLAN OF THE CAMERA TURNS, PORTAL SCENES AND SUPER CLOSE-UPS, WHAT IS LEFT OF IT \(/m);
+  assert.deepEqual(planIn(text), plan.slice(6), 'los mismos sitios del primer pedido');
+  // asked again from an earlier clip, the ones after it are going to be written again
+  assert.match(order(doc, 60), /STILL PENDING \(MANDATORY, 5 OF 6 LEFT\): place 5 in this batch/);
+  // one that is an ordinary scene now is asked for again, and the clip beside one is not a place for another
+  const plainNow = onlySpecial({ ...special, 117: '' });
+  assert.match(order({ ...doc, clips: clipsOf(plainNow), rawClipsText: plainNow }, from), /MANDATORY, 5 OF 6 LEFT\)/);
+  const atTheEnd = onlySpecial({ ...special, 117: '', [from - 1]: 'CLOSE_UP' });
+  assert.equal(planIn(order({ ...doc, clips: clipsOf(atTheEnd), rawClipsText: atTheEnd }, from))[0].from, from + 1);
+  // all there
+  const done = Object.fromEntries(plan.map((s, i) => [s.from, s.kind === 'PORTAL' ? PORTAL_SHOT_TYPES[Math.floor(i / 3) % 5] : s.kind]));
+  const whole = onlySpecial(done);
+  const last = order(makeDoc(383, settings, { clips: clipsOf(whole), rawClipsText: whole }), plan[17].from + 1);
+  assert.match(last, /- CAMERA TURNS, PORTAL SCENES AND SUPER CLOSE-UPS: all the ones of this documentary were already placed in earlier clips; do NOT add more\./);
 });
 
 test('a scene that had to be there and is not is asked for in the next batch; one that ended the last batch leaves its neighbour free', () => {
@@ -520,7 +612,7 @@ const nextOrder = continuationOf(read(EXTENSION));
 const nextOrderBefore = continuationOf(before(EXTENSION));
 const helpers = new Function(`${helpersOf(read(EXTENSION))}\nreturn { stage8PortalScenes, stage8PlacedScenes, stage8ScenesForBatch };`)() as {
   stage8PortalScenes: (text: string) => Array<{ num: number; line: number }>;
-  stage8PlacedScenes: (text: string) => Array<{ num: number; kind: SpecialSceneKind; type: string }>;
+  stage8PlacedScenes: (text: string, withCloseUps?: boolean) => Array<{ num: number; kind: SpecialSceneKind; type: string }>;
   stage8ScenesForBatch: (master: string, placed: Array<{ num: number; kind: SpecialSceneKind }>, from: number, to: number, expected: number) => PlannedScene[];
 };
 const firstMeta = (master: string, clips: number) => ({ expectedClipCount: clips, rawPrompt: master, taskType: 'STAGE_GENERATION' });
@@ -609,7 +701,7 @@ test('the next orders of the extension keep Dirección V2, the portals and the t
     // the five types, and then the first one again
     assert.equal(new Set(Object.values(placed).filter((v) => !(v in DEGREES))).size, 5);
     // the clips themselves count as read by the page: six portals and six turns
-    const report = auditStage6Prompts(clipsOf(onlySpecial(placed)), { totalDocSec: 3064, cinemaV2: true, cameraTurns: true, sceneQuotas: { portals: 6, turns: 6, byMinutes: true } });
+    const report = auditStage6Prompts(clipsOf(onlySpecial(placed)), { totalDocSec: 3064, cinemaV2: true, cameraTurns: true, sceneQuotas: { portals: 6, turns: 6, closeUps: 0, byMinutes: true } });
     assert.match(report.summaryLine, /portales: 6\/6 · 🎥 giros: 2\/2 cuartos de vuelta, 2\/2 medias vueltas, 2\/2 vueltas completas/);
     assert.equal(planIn(last.prompt).every((s) => s.to <= 382), true);
   }
@@ -623,6 +715,60 @@ test('the next orders of the extension keep Dirección V2, the portals and the t
     const now = planIn(prompt);
     assert.equal(/^- HOW A CAMERA TURN IS WRITTEN: .*\n {2}Image NN: .*\n {2}Image NN_END .*\n {2}Clip NN: /m.test(prompt), now.some((s) => s.kind !== 'PORTAL'));
     assert.equal(/^- HOW A PORTAL SCENE IS WRITTEN: .*\n {2}Image NNA .*\n {2}Image NNB .*\n {2}VFX NN /m.test(prompt), now.some((s) => s.kind === 'PORTAL'));
+  }
+});
+
+test('the next orders of the extension ask for the super close-ups too, each one once and in its place', () => {
+  const master = order(makeDoc(383, { ...V2, ...THREE }));
+  const plan = planIn(master);
+  const barred = [...rowsMarked(master, /[★◆]/), SLOGAN, 1, 383];
+  const kindOf = (v: string) => (v in DEGREES || v === 'CLOSE_UP' ? v : 'PORTAL');
+  for (const seed of [11, 222, 3333]) {
+    const { placed, orders } = askedInParts(master, 383, { seed });
+    assert.equal(orders.length, 7);
+    assert.deepEqual(Object.values(placed).map(kindOf).sort(), kindsOf(plan).sort());
+    assert.ok(neverTogether(placed));
+    assert.ok(Object.keys(placed).every((n) => !barred.includes(Number(n))));
+    const report = auditStage6Prompts(clipsOf(onlySpecial(placed)), { totalDocSec: 3064, cinemaV2: true, cameraTurns: true, sceneQuotas: { portals: 6, turns: 6, closeUps: 6, byMinutes: true } });
+    assert.match(report.summaryLine, /portales: 6\/6 · 🎥 giros: 2\/2 cuartos de vuelta, 2\/2 medias vueltas, 2\/2 vueltas completas · 🔎 super acercamientos: 6\/6/);
+    for (const { prompt } of orders) {
+      const now = planIn(prompt);
+      const asked = now.some((s) => s.kind === 'CLOSE_UP');
+      assert.equal(/^- HOW A SUPER CLOSE-UP IS WRITTEN: For each one choose a row .*\n {2}Image NN: .*\n {2}Image NN_END .*\[CloseUp: OBJECT\].*\n {2}Clip NN: /m.test(prompt), asked);
+      assert.equal(/^- HOW A CAMERA TURN IS WRITTEN: /m.test(prompt), now.some((s) => s.kind in DEGREES));
+      if (now.length > 0) assert.match(prompt, /THE PLAN OF THE CAMERA TURNS, PORTAL SCENES AND SUPER CLOSE-UPS IN THIS BATCH .*a camera turn and a super close-up have one line more, "Image NN_END"/);
+      assert.doesNotMatch(prompt, /EXACTLY 6|SCENES IN THIS DOCUMENTARY/);
+    }
+  }
+  // the ones it forgot come in the next parts, and all the ones left in the last one
+  const forgetful = askedInParts(master, 383, { seed: 5, skips: (label, round) => round < 3 || (label.startsWith('CLOSE_UP') && round < 7) });
+  assert.deepEqual(Object.values(forgetful.placed).map(kindOf).sort(), kindsOf(plan).sort());
+  assert.ok(neverTogether(forgetful.placed));
+  assert.match(forgetful.orders[1].prompt, /written in the earlier (?:batches|ones): none/);
+  // an order that goes on from «Continuar desde Clip N» counts the ones from before too
+  const special = { 12: 'QUARTER', 33: 'GLASS_PASS', 54: 'CLOSE_UP', 75: 'HALF', 96: 'EYE_PORTAL', 117: 'CLOSE_UP' };
+  const raw = onlySpecial(special);
+  const later = order(makeDoc(383, { ...V2, ...THREE }, { clips: clipsOf(raw), rawClipsText: raw }), 128);
+  const rest = askedInParts(later, 383, { seed: 3, start: 128 });
+  assert.equal(Object.values(rest.placed).filter((v) => v === 'CLOSE_UP').length, 4);
+  assert.equal(Object.keys(rest.placed).length, 12);
+});
+
+test('the extension knows a super close-up by its words or by its tag, and only in a documentary that has them', () => {
+  const kinds = (text: string, withCloseUps?: boolean) => helpers.stage8PlacedScenes(text, withCloseUps).map((s) => s.kind);
+  const whole = closeUpScene(20);
+  assert.deepEqual([kinds(whole, true), kinds(whole, false), kinds(whole)], [['CLOSE_UP'], [], []]);
+  const untagged = whole.replace(' [CloseUp: OBJECT]', '');
+  assert.deepEqual(kinds(untagged, true), ['CLOSE_UP']);
+  // the words of an ordinary push-in, with two pictures: only the tag tells
+  const ordinary = (text: string) => text.replace(/one slow and steady push-in.*?nothing moves except the camera/, 'slow push-in toward the bell');
+  assert.deepEqual([kinds(ordinary(untagged), true), kinds(ordinary(whole), true)], [[], ['CLOSE_UP']]);
+  // a turn and a portal are still what they were, and so is a scene without its ending picture
+  assert.deepEqual(kinds([turnScene(12, 'HALF'), portalScene(16, 'EYE_PORTAL'), whole].join('\n\n'), true), ['HALF', 'PORTAL', 'CLOSE_UP']);
+  assert.deepEqual(kinds(whole.split('\n').filter((l) => !/_END/.test(l)).join('\n'), true), []);
+  // the same ones as the page
+  for (const text of [whole, untagged, ordinary(untagged), ordinary(whole)]) {
+    assert.equal(kinds(text, true).length === 1, isObjectCloseUp(clipsOf(text)[0]), text.slice(0, 400));
   }
 });
 
@@ -707,7 +853,9 @@ test('the extension and the page put the same scenes in the same batch', () => {
   const pick = (n: number) => Math.floor(random() * n);
   for (let i = 0; i < 200; i++) {
     const clips = 60 + pick(390);
-    const cfg = { ...V2, PORTALES_INTERVALO_MIN: SCENE_INTERVAL_OPTIONS[pick(6)], GIROS_INTERVALO_MIN: SCENE_INTERVAL_OPTIONS[pick(6)] };
+    const cfg: Record<string, string> = { ...V2, PORTALES_INTERVALO_MIN: SCENE_INTERVAL_OPTIONS[pick(6)], GIROS_INTERVALO_MIN: SCENE_INTERVAL_OPTIONS[pick(6)] };
+    // (with the super close-ups in two of every three)
+    if (i % 3 > 0) cfg.ACERCAMIENTOS_INTERVALO_MIN = SCENE_INTERVAL_OPTIONS[pick(6)];
     // the table of the first order, without the words around it
     const slogan = 2 + pick(clips - 3);
     const barred = new Set([slogan, ...Array.from({ length: 30 }, (_, k) => 16 + k * 15)]);

@@ -18,6 +18,7 @@ import {
 import { formatMMSS } from './formatTime';
 import { isTwoShotClipText } from './shotCatalogue';
 import { cameraTurnOf, cameraTurnOfText, isFramePairClip, sayCameraTurn, type CameraTurnKind } from './cameraTurns';
+import { CLOSE_UP_TAG_RE, closeUpOfText, isObjectCloseUp, sayCloserPicture, sayCloseUp } from './objectCloseUps';
 import { officialBrandSeconds, officialBrandSecondsForTrimGuard } from './brandClips';
 
 export const BROLL_MOTION_TAG_BY_KEY: Record<BrollCameraMotion, string> = {
@@ -3223,7 +3224,7 @@ export function openingSloganPauseIsShort(sloganEndSec: number, pauseSec: number
 /**
  * «Image 21 [Frames: START_END] [Turn: HALF]: …» → «Image 21: …» (12/24/2026). The _END line of a pair does carry its
  * tags before the colon, so the other two may come the same way, and a normal line is not read like that. Only lines
- * with one of those two tags are touched; the time written there is kept.
+ * with one of those tags (or the one of a super close-up) are touched; the time written there is kept.
  */
 const TURN_TAG_RE = /\[Turn\s*:\s*(QUARTER|HALF|FULL)\s*\]/i;
 /** «Image 21-END: …», «Image 21 END [Turn: HALF]: …»: read as the starting picture, the ending one would take its place. */
@@ -3231,7 +3232,7 @@ const END_LABEL_RE = /^((?:[#*\-\d.)\s]*)(?:Image|Imagen)\s*\[?0*\d+)\]?\s*[-–
 function withoutPairTagsBeforeColon(line: string): string {
   line = line.replace(END_LABEL_RE, '$1_END');
   const head = line.match(/^(?:[#*\-\d.)\s]*)((?:Image|Imagen|Clip)\s*\[?0*\d+\]?)((?:\s*(?:\[(?:[^\[\]]|\[[^\]]*\])*\]|\([^)]*\)))+)\s*(?=:)/i);
-  if (!head || !/\[(?:Frames|Turn)\s*:/i.test(head[2])) return line;
+  if (!head || !(/\[(?:Frames|Turn)\s*:/i.test(head[2]) || CLOSE_UP_TAG_RE.test(head[2]))) return line;
   const range = head[2].match(/\d+:\d{2}\s*(?:-|–|—|to)\s*\d+:\d{2}/);
   return `${head[1]}${range ? ` (${range[0]})` : ''}${line.slice(head[0].length)}`;
 }
@@ -3241,20 +3242,21 @@ type SpecialSceneFields = Pick<DocumentaryClip, 'vfxEngine' | 'portalType' | 'mo
  * What makes a scene special (a portal, or a second picture) after reading a text again. A text that brings the lines of
  * an ordinary scene has taken it away, and says so with an empty value, which wins over the older copies; a text that does
  * not bring those lines leaves everything as it was. Nothing is added to a clip that never was one. A scene whose camera
- * still goes round as before is not an ordinary one: only its other two lines were corrected, and its ending picture stays.
+ * still goes round as before (or straight in, to a detail of the same object) is not an ordinary one: only its other two
+ * lines were corrected, and its ending picture stays.
  */
 export function specialSceneFields(fromText: Partial<DocumentaryClip>, before: Partial<DocumentaryClip>): SpecialSceneFields {
   const isPortal = (c: Partial<DocumentaryClip>) => c.vfxEngine === 'LAB2_BLENDER' || Boolean(c.portalType);
   const ordinary = !isPortal(fromText) && Boolean(fromText.imagePrompt) && Boolean(fromText.videoPrompt || fromText.isStaticBroll);
   const wasPortal = ordinary && isPortal(before);
   const turn = cameraTurnOfText(fromText.videoPrompt);
-  const sameTurn = turn !== '' && turn === cameraTurnOf(before);
+  const sameScene = turn !== '' ? turn === cameraTurnOf(before) : closeUpOfText(fromText.videoPrompt) && isObjectCloseUp(before);
   const motionEnergy = fromText.motionEnergy ?? before.motionEnergy;
   return {
     vfxEngine: wasPortal ? 'FLOW' : fromText.vfxEngine ?? before.vfxEngine,
     portalType: wasPortal ? '' : fromText.portalType ?? before.portalType,
     motionEnergy: wasPortal && motionEnergy === 'portal' ? 'calm' : motionEnergy,
-    endImagePrompt: fromText.endImagePrompt || (ordinary && !sameTurn && before.endImagePrompt ? '' : before.endImagePrompt),
+    endImagePrompt: fromText.endImagePrompt || (ordinary && !sameScene && before.endImagePrompt ? '' : before.endImagePrompt),
     vfxNote: wasPortal ? '' : fromText.vfxNote || before.vfxNote,
   };
 }
@@ -3286,6 +3288,8 @@ export function parseClipsFromRawText(
   const brought = new Map<number, Set<'image' | 'end' | 'video' | 'portal' | 'motion'>>();
   // the kind of camera turn its tag says, for a prompt that does not say it in words
   const turnAsked = new Map<number, CameraTurnKind>();
+  // the same for the super close-ups of an object
+  const closeUpAsked = new Set<number>();
   const bring = (num: number, what: 'image' | 'end' | 'video' | 'portal' | 'motion') =>
     brought.set(num, (brought.get(num) || new Set()).add(what));
 
@@ -3393,8 +3397,10 @@ export function parseClipsFromRawText(
         bring(num, 'end');
         const turn = rawLine.match(TURN_TAG_RE)?.[1];
         if (turn) turnAsked.set(num, turn.toUpperCase() as CameraTurnKind);
+        const closeUp = !turn && CLOSE_UP_TAG_RE.test(rawLine);
+        if (closeUp) closeUpAsked.add(num);
         clip.endImagePrompt = sanitizeImagePromptForFlowSafety(
-          `Image ${numStr}_END: ${normalizedBody}`,
+          `Image ${numStr}_END: ${closeUp ? sayCloserPicture(normalizedBody) : normalizedBody}`,
           references,
           undefined,
           {
@@ -3494,13 +3500,14 @@ export function parseClipsFromRawText(
       const targetSec = num === 1 ? clip1Duration : standardClipDuration;
       const numStr = num < 10 ? String(num).padStart(2, '0') : String(num);
       const turnTag = (rawLine.match(TURN_TAG_RE)?.[1]?.toUpperCase() as CameraTurnKind | undefined) || turnAsked.get(num);
+      const closeUp = !turnTag && (closeUpAsked.has(num) || CLOSE_UP_TAG_RE.test(rawLine) || closeUpOfText(normalizedBody));
       const motionTagM = bodyRaw.match(/\[Motion\s*:\s*(CALM|MYSTERY|ACTION|PORTAL)\s*\]/i);
       if (motionTagM) {
         clip.motionEnergy = motionTagM[1].toLowerCase() as ClipMotionEnergy;
         bring(num, 'motion');
       }
       const candidateVideoPrompt = ensureAntiMutationPhysicsInPrompt(
-        `Clip ${numStr}: ${turnTag ? sayCameraTurn(normalizedBody, turnTag) : normalizedBody}`,
+        `Clip ${numStr}: ${turnTag ? sayCameraTurn(normalizedBody, turnTag) : closeUp ? sayCloseUp(normalizedBody) : normalizedBody}`,
         false,
         targetSec,
         references

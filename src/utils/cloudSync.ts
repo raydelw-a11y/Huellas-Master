@@ -17,6 +17,7 @@ import {
   type ShotPlanStoredTags,
 } from './shotCatalogue';
 import { asksForCameraTurns, cameraTurnOf } from './cameraTurns';
+import { isObjectCloseUp } from './objectCloseUps';
 import { planScenes } from './sceneQuotas';
 import { isHookIntroPlacement } from './hookBlock';
 import { isOfficialIntroShown, isOfficialOutroShown } from './brandClips';
@@ -4517,8 +4518,8 @@ UNBREAKABLE STAGE 7 RULES:
     const plannedBrollSceneNums = Array.from(periodicBrollTargets.keys())
       .filter((n) => !realArchiveSlots.has(n))
       .sort((a, b) => a - b);
-    // Portals and camera turns by the minute (12/24/2026): how many, and among which clips Gemini chooses each one.
-    // Counted over the clips and not over the last second, as the audit and the selector do: the three say the same.
+    // Portals, camera turns and super close-ups by the minute (12/24/2026): how many, and among which clips Gemini chooses
+    // each one. Counted over the clips and not over the last second, as the audit and the selector do: the three say the same.
     const sceneQuotas = sceneQuotasOf(doc, cinemaV2, expectedTotalClips * standardClipSec);
     const sloganClip = openingSloganEndIndex(tlSentences.map((s) => s.text)) + 2;
     const freeSceneClips = stage8TimelineRows
@@ -4531,7 +4532,7 @@ UNBREAKABLE STAGE 7 RULES:
         const usedTypesSet = new Set<string>();
         const usedPortalsSet = new Set<string>();
         const usedTurnsSet = new Set<string>();
-        // The same portals and turns by their clip: a plan counts them one by one
+        // The same portals and turns, and the super close-ups, by their clip: a plan counts them one by one
         const placedScenes = new Map<number, PlacedScene>();
         let hasArchiveAlready = false;
         let hasSelectiveColourAlready = false;
@@ -4573,6 +4574,7 @@ UNBREAKABLE STAGE 7 RULES:
           if (turn) usedTurnsSet.add(turn);
           const num = Number(c.clipNumber);
           if (turn) placedScenes.set(num, { num, kind: turn });
+          else if (sceneQuotas.closeUps > 0 && isObjectCloseUp(c)) placedScenes.set(num, { num, kind: 'CLOSE_UP' });
           else if (c.portalType || c.vfxEngine === 'LAB2_BLENDER') {
             placedScenes.set(num, { num, kind: 'PORTAL', portalType: c.portalType || placedScenes.get(num)?.portalType });
           } else if (c.videoPrompt) placedScenes.delete(num); // a portal once, an ordinary scene now
