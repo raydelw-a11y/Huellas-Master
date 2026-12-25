@@ -11,6 +11,9 @@ export const VIRAL_MASTER_SEGMENTS_AT_ONCE = 2;
 /** Threads of each input, and of the filters */
 export const VIRAL_THREADS = 2;
 
+/** …but four for the filters of a segment: with two a 60 fps scene took 81 s, and with four 54, as with all, in the same memory */
+export const VIRAL_MASTER_FILTER_THREADS = 4;
+
 /**
  * Threads of libx264 in the final composition: told nothing it takes one and a half per core, each with its own pictures
  * (250 MB more). The bits of the file change, not how good it is: against the pictures that go in, 42.10 dB (42.08 before).
@@ -21,7 +24,7 @@ export const VIRAL_ENCODER_THREADS = 4;
  * An ffmpeg order with those threads: the same pictures come out. The encoder's own are left alone (libx264 shares the
  * bits out differently with other threads; the Mac's video engine has none).
  */
-export function viralFewThreads(args: string[]): string[] {
+export function viralFewThreads(args: string[], filterThreads = VIRAL_THREADS): string[] {
   const few = String(VIRAL_THREADS);
-  return ['-filter_complex_threads', few, ...args.flatMap((a) => (a === '-i' ? ['-threads', few, a] : [a]))];
+  return ['-filter_complex_threads', String(filterThreads), ...args.flatMap((a) => (a === '-i' ? ['-threads', few, a] : [a]))];
 }

@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { VIRAL_MASTER_SEGMENTS_AT_ONCE, viralFewThreads } from '../server/viralThreads';
+import { VIRAL_MASTER_FILTER_THREADS, VIRAL_MASTER_SEGMENTS_AT_ONCE, viralFewThreads } from '../server/viralThreads';
 
 const server = fs.readFileSync(path.join(process.cwd(), 'server.ts'), 'utf8');
 
@@ -23,10 +23,12 @@ test('two threads for each input and for the filters; the rest of the order as i
     few.join(' '),
     `-filter_complex_threads 2 ${before.join(' ')}`.replace('-i clip.mp4', '-threads 2 -i clip.mp4').replace('-i logo.png', '-threads 2 -i logo.png')
   );
+  // a segment of the master: its filters may have more
+  assert.deepEqual(viralFewThreads(order, 4), ['-filter_complex_threads', '4', ...few.slice(2)]);
 });
 
 test('only the master of a viral clip: the other exports keep their orders and their four at once', () => {
-  assert.match(server, /const segArgs = isBackgroundMaster \? viralFewThreads\(args\) : args;/);
+  assert.match(server, /const segArgs = isBackgroundMaster \? viralFewThreads\(args, VIRAL_MASTER_FILTER_THREADS\) : args;/);
   const rule = server.match(/const workerConcurrency = (Math\.min\([\s\S]*?\n    \));/);
   assert.ok(rule);
   const atOnce = new Function('is8K', 'laneCpuOnly', 'isBackgroundMaster', 'totalSegTasks', 'VIRAL_MASTER_SEGMENTS_AT_ONCE', `return ${rule[1]};`);
@@ -61,13 +63,14 @@ test('the same pictures and the same sound come out', { skip: !fs.existsSync(ffm
     const picture =
       "[0:v]setpts=1.08*(PTS-STARTPTS),scale=360:640:force_original_aspect_ratio=increase:flags=lanczos,framerate=fps=30:interp_start=0:interp_end=255:scene=8.2,crop=360:640:'max(0,min(iw-ow,(iw-ow)*(0.2+0.5*min(1,t/2))))':0,format=yuv420p[vb0];[vb0][1:v]overlay=20:20:format=auto[vb_1];[vb_1]format=yuv420p[vout]";
     const order = ['-v', 'error', '-y', '-i', clip, '-i', logo, '-filter_complex', `${picture};[0:a]volume=0.5[aout]`, '-map', '[vout]', '-map', '[aout]', '-r', '30', '-c:v', 'rawvideo', '-c:a', 'pcm_s16le', '-f', 'framemd5'];
-    const seen = [order, viralFewThreads(order)].map((args, i) => {
+    const seen = [order, viralFewThreads(order), viralFewThreads(order, VIRAL_MASTER_FILTER_THREADS)].map((args, i) => {
       const out = path.join(dir, `${i}.md5`);
       execFileSync(ffmpeg, [...args, out]);
       return fs.readFileSync(out, 'utf8').split('\n').filter((l) => /^\d+,/.test(l));
     });
     assert.ok(seen[0].filter((l) => l.startsWith('0,')).length > 60);
     assert.deepEqual(seen[1], seen[0]);
+    assert.deepEqual(seen[2], seen[0]);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

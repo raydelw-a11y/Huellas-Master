@@ -9,7 +9,7 @@ import { execFileSync, execSync, spawnSync, ChildProcess } from 'child_process';
 // spawn/execFile/exec lower the heavy tools (FFmpeg, Python, sips, unzip…) so the server keeps the CPU
 import { execFile, spawn, runAtFullPriority, execFileBuffer, execFileText, unhideFileLater } from './server/childPriority';
 import { createLightVideoMaker, FEW_THREADS, lightVideoName } from './server/lightVideo';
-import { VIRAL_ENCODER_THREADS, VIRAL_MASTER_SEGMENTS_AT_ONCE, viralFewThreads } from './server/viralThreads';
+import { VIRAL_ENCODER_THREADS, VIRAL_MASTER_FILTER_THREADS, VIRAL_MASTER_SEGMENTS_AT_ONCE, viralFewThreads } from './server/viralThreads';
 import { ffprobeVideoFieldArgs, toLinear16RawArgs, wavToMp3Args } from './server/noShell';
 import { makeTtsWavFallback } from './server/ttsFilePaths';
 import { makeServableMediaPathCheck } from './server/servableMediaPath';
@@ -11719,7 +11719,7 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
             return;
           }
           // (a viral stretch, at low priority and with few threads, can be slow on a busy Mac: it gets more time)
-          const segArgs = isBackgroundMaster ? viralFewThreads(args) : args;
+          const segArgs = isBackgroundMaster ? viralFewThreads(args, VIRAL_MASTER_FILTER_THREADS) : args;
           const segProc = execFile(ffmpegBin, segArgs, { timeout: isBackgroundMaster ? 1800000 : 600000 }, (err) => {
             lane.childProcs.delete(segProc);
             if (lane.cancelRequested) reject(new Error(RENDER_CANCELLED_MESSAGE));
