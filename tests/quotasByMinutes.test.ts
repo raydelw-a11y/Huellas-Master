@@ -780,7 +780,9 @@ test('the extension knows a super close-up by its words or by its tag, and only 
   assert.deepEqual(kinds([turnScene(12, 'HALF'), portalScene(16, 'EYE_PORTAL'), whole].join('\n\n'), true), ['HALF', 'PORTAL', 'CLOSE_UP']);
   assert.deepEqual(kinds(whole.split('\n').filter((l) => !/_END/.test(l)).join('\n'), true), []);
   // the same ones as the page
-  for (const text of [whole, untagged, ordinary(untagged), ordinary(whole)]) {
+  const tagFirst = ordinary(untagged).replace('no text.\n', 'no text. [CloseUp: OBJECT] fix the name\n');
+  assert.deepEqual(kinds(tagFirst, true), ['CLOSE_UP']);
+  for (const text of [whole, untagged, ordinary(untagged), ordinary(whole), tagFirst]) {
     assert.equal(kinds(text, true).length === 1, isObjectCloseUp(clipsOf(text)[0]), text.slice(0, 400));
   }
   // … also when the detail is round, which is not a turn

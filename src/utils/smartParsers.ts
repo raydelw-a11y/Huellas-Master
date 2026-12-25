@@ -3399,7 +3399,7 @@ export function parseClipsFromRawText(
         bring(num, 'end');
         const turn = rawLine.match(TURN_TAG_RE)?.[1];
         if (turn) turnAsked.set(num, turn.toUpperCase() as CameraTurnKind);
-        const closeUp = !turn && CLOSE_UP_TAG_RE.test(rawLine);
+        const closeUp = !turn && (closeUpAsked.has(num) || CLOSE_UP_TAG_RE.test(rawLine));
         if (closeUp) closeUpAsked.add(num);
         clip.endImagePrompt = sanitizeImagePromptForFlowSafety(
           `Image ${numStr}_END: ${closeUp ? sayCloserPicture(normalizedBody) : normalizedBody}`,
@@ -3452,6 +3452,7 @@ export function parseClipsFromRawText(
       currentClipNum = num;
       const clip = ensureClip(num);
       bring(num, 'image');
+      if (CLOSE_UP_TAG_RE.test(rawLine)) closeUpAsked.add(num);
       const inlineTimeRange = extractInlineTimeRangeFromPrompt(bodyRaw) || headerRangeRaw;
       if (inlineTimeRange) clip.timeRange = inlineTimeRange;
       const normalizedBody = /^Create an image/i.test(bodyRaw)

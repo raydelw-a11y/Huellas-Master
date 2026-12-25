@@ -376,6 +376,11 @@ test('the tag alone is enough: the page puts the words that are missing', () => 
     assert.equal(isObjectCloseUp(clipsOf(lines.join('\n').replace('[CloseUp: OBJECT]', tag))[0]), true, tag);
   }
   assert.equal(closeUpOfText(clipsOf([lines[0], lines[1].replace(' [CloseUp: OBJECT]', ''), lines[2].replace('[Duration', '[CloseUp: OBJECT] [Duration')].join('\n'))[0].videoPrompt), true);
+  // … or only in the line of its first picture, from which nothing of it goes to Flow
+  for (const image of [`${lines[0]} [CloseUp: OBJECT] fix the name`, lines[0].replace('Image 12:', 'Image 12 [CloseUp: OBJECT]:')]) {
+    const [first] = clipsOf([image, lines[1].replace(' [CloseUp: OBJECT]', ''), lines[2]].join('\n'));
+    assert.deepEqual([first.imagePrompt, first.endImagePrompt, first.videoPrompt], [c.imagePrompt, c.endImagePrompt, c.videoPrompt], image);
+  }
   // without it, it is a pair of pictures like any other
   assert.equal(isObjectCloseUp(clipsOf(lines.join('\n').replace(' [CloseUp: OBJECT]', ''))[0]), false);
   // a turn with both tags is a turn
