@@ -11,10 +11,13 @@ import {
   buildShotDirectionClause,
   buildShotDirectionContinuationClause,
   extractShotPlanTags,
+  sceneQuotasOf,
   SHOT_CATALOGUE_SELECTIVE_COLOUR_REGEX,
+  type PlacedScene,
   type ShotPlanStoredTags,
 } from './shotCatalogue';
 import { asksForCameraTurns, cameraTurnOf } from './cameraTurns';
+import { planScenes } from './sceneQuotas';
 import { isHookIntroPlacement } from './hookBlock';
 import { isOfficialIntroShown, isOfficialOutroShown } from './brandClips';
 import {
@@ -50,6 +53,7 @@ import {
   ttsWordsPerMinuteFor,
   ttsWordsPerSecFor,
   autoFitVoiceoverScriptToDuration,
+  openingSloganEndIndex,
   openingSloganPausePlan,
   openingSloganPauseSec,
   openingSloganPauseIsShort,
@@ -4513,12 +4517,22 @@ UNBREAKABLE STAGE 7 RULES:
     const plannedBrollSceneNums = Array.from(periodicBrollTargets.keys())
       .filter((n) => !realArchiveSlots.has(n))
       .sort((a, b) => a - b);
+    // Portals and camera turns by the minute (12/24/2026): how many, and among which clips Gemini chooses each one.
+    // Counted over the clips and not over the last second, as the audit and the selector do: the three say the same.
+    const sceneQuotas = sceneQuotasOf(doc, cinemaV2, expectedTotalClips * standardClipSec);
+    const sloganClip = openingSloganEndIndex(tlSentences.map((s) => s.text)) + 2;
+    const freeSceneClips = stage8TimelineRows
+      .map((r) => r.clipNum)
+      .filter((n) => n < expectedTotalClips && n !== sloganClip && !periodicBrollTargets.has(n) && !realArchiveSlots.has(n));
+    const scenePlan = sceneQuotas.byMinutes ? planScenes(sceneQuotas, freeSceneClips) : null;
     let shotDirectionClause = '';
     if (tlSentences.length > 0) {
       if (isStage8Resume) {
         const usedTypesSet = new Set<string>();
         const usedPortalsSet = new Set<string>();
         const usedTurnsSet = new Set<string>();
+        // The same portals and turns by their clip: a plan counts them one by one
+        const placedScenes = new Map<number, PlacedScene>();
         let hasArchiveAlready = false;
         let hasSelectiveColourAlready = false;
         try {
@@ -4528,6 +4542,7 @@ UNBREAKABLE STAGE 7 RULES:
           }
           for (const p of stored.lab2Portals || []) {
             if (p.num < requestedStartClip && p.type) usedPortalsSet.add(String(p.type).toUpperCase());
+            placedScenes.set(Number(p.num), { num: Number(p.num), kind: 'PORTAL', portalType: p.type });
           }
           if ((stored.archive || []).some((a) => a.num < requestedStartClip)) hasArchiveAlready = true;
           if (stored.hasSelectiveColour) hasSelectiveColourAlready = true;
@@ -4544,6 +4559,7 @@ UNBREAKABLE STAGE 7 RULES:
         }
         for (const p of rawExtracted.lab2Portals || []) {
           if (p.num < requestedStartClip) usedPortalsSet.add(p.type);
+          placedScenes.set(p.num, { num: p.num, kind: 'PORTAL', portalType: p.type });
         }
         if (rawExtracted.archive.some((a) => a.num < requestedStartClip)) hasArchiveAlready = true;
         if (rawExtracted.hasSelectiveColour) hasSelectiveColourAlready = true;
@@ -4555,6 +4571,11 @@ UNBREAKABLE STAGE 7 RULES:
           if (c.portalType) usedPortalsSet.add(String(c.portalType).toUpperCase());
           const turn = cameraTurnOf(c);
           if (turn) usedTurnsSet.add(turn);
+          const num = Number(c.clipNumber);
+          if (turn) placedScenes.set(num, { num, kind: turn });
+          else if (c.portalType || c.vfxEngine === 'LAB2_BLENDER') {
+            placedScenes.set(num, { num, kind: 'PORTAL', portalType: c.portalType || placedScenes.get(num)?.portalType });
+          } else if (c.videoPrompt) placedScenes.delete(num); // a portal once, an ordinary scene now
         }
         shotDirectionClause = buildShotDirectionContinuationClause({
           totalDocSec: stage8TotalDocSec,
@@ -4569,6 +4590,9 @@ UNBREAKABLE STAGE 7 RULES:
           usedPortalTypes: Array.from(usedPortalsSet),
           cameraTurns: asksForCameraTurns(doc, cinemaV2),
           usedCameraTurns: Array.from(usedTurnsSet),
+          plan: scenePlan,
+          freeClips: freeSceneClips,
+          placedScenes: Array.from(placedScenes.values()),
         });
       } else {
         shotDirectionClause = buildShotDirectionClause({
@@ -4577,6 +4601,7 @@ UNBREAKABLE STAGE 7 RULES:
           brollSceneNumbers: plannedBrollSceneNums,
           cinemaV2,
           cameraTurns: asksForCameraTurns(doc, cinemaV2),
+          plan: scenePlan,
         });
       }
     }

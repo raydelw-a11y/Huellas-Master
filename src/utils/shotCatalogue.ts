@@ -1,7 +1,27 @@
 // Cinematography catalogue, historical support shots and era-appropriate archival media for the
 // Stage 8 clip prompts. The page fixes the quotas and checks them afterwards; Gemini decides which
 // scene gets each resource, because only Gemini reads the narration.
-import { CAMERA_TURN_KINDS, CAMERA_TURN_LABELS, cameraTurnOf, cameraTurnOfText, getCameraTurnQuota, type CameraTurnKind } from './cameraTurns';
+import {
+  CAMERA_TURN_KINDS,
+  CAMERA_TURN_LABELS,
+  CAMERA_TURN_LABELS_PLURAL,
+  CAMERA_TURNS_INTERVAL_KEY,
+  asksForCameraTurns,
+  cameraTurnOf,
+  cameraTurnOfText,
+  getCameraTurnQuota,
+  type CameraTurnKind,
+} from './cameraTurns';
+import {
+  PORTALS_INTERVAL_KEY,
+  pendingScenes,
+  quotaByMinutes,
+  sceneIntervalMin,
+  scenesForBatch,
+  turnsByKind,
+  type PlannedScene,
+  type SpecialSceneKind,
+} from './sceneQuotas';
 
 /** Signature portal transitions rendered in Lab 2.0 + Blender Cycles (CPU on this Mac; Metal on future M6 Mac) from 2 Nano Banana 3 plates (0 cr). */
 export const PORTAL_SHOT_TYPES = [
@@ -28,6 +48,37 @@ export function getPortalShotQuota(totalDocSec: number): number {
   if (totalDocSec < 900) return 2;
   if (totalDocSec < 1500) return 3;
   return 4;
+}
+
+export interface SceneQuotas {
+  portals: number;
+  turns: number;
+  /** the documentary has its own settings: its order and its audit go by them */
+  byMinutes: boolean;
+}
+
+/**
+ * Portals and camera turns a documentary has to carry: one every so many minutes when it has its own settings
+ * (12/24/2026), and what it always had when it has none, so an older one does not change by itself.
+ */
+export function sceneQuotasOf(
+  doc: { createdAt?: string; promptConfig?: Record<string, any> } | null | undefined,
+  cinemaV2: boolean,
+  totalDocSec: number
+): SceneQuotas {
+  if (!cinemaV2) return { portals: 0, turns: 0, byMinutes: false };
+  const portalsEvery = sceneIntervalMin(doc?.promptConfig, PORTALS_INTERVAL_KEY);
+  const turnsEvery = sceneIntervalMin(doc?.promptConfig, CAMERA_TURNS_INTERVAL_KEY);
+  return {
+    portals: portalsEvery === null ? getPortalShotQuota(totalDocSec) : quotaByMinutes(totalDocSec, portalsEvery, 1),
+    turns:
+      turnsEvery !== null
+        ? quotaByMinutes(totalDocSec, turnsEvery, CAMERA_TURN_KINDS.length)
+        : asksForCameraTurns(doc, cinemaV2)
+        ? getCameraTurnQuota(totalDocSec)
+        : 0,
+    byMinutes: portalsEvery !== null || turnsEvery !== null,
+  };
 }
 
 // ---------------------------------------------------------------- camera turns (12/24/2026)
@@ -200,6 +251,35 @@ export function getArchiveMediumForYear(year: number) {
   return ARCHIVE_MEDIA_BY_ERA.find((m) => year >= m.from && year <= m.to) || null;
 }
 
+const portalsIn = (scenes: PlannedScene[]) => scenes.filter((s) => s.kind === 'PORTAL').length;
+const turnKindsIn = (scenes: PlannedScene[]) => CAMERA_TURN_KINDS.filter((k) => scenes.some((s) => s.kind === k));
+const specialNamesIn = (scenes: PlannedScene[]) =>
+  [turnKindsIn(scenes).length > 0 ? 'CAMERA TURNS' : '', portalsIn(scenes) > 0 ? 'PORTAL SCENES' : ''].filter(Boolean).join(' AND ');
+/** «ONE QUARTER TURN, 2 HALF TURNS»: the turns among the scenes of a plan. */
+const turnNamesIn = (scenes: PlannedScene[]) =>
+  turnKindsIn(scenes)
+    .map((k) => {
+      const many = scenes.filter((s) => s.kind === k).length;
+      return many === 1 ? CAMERA_TURN_NAMES[k] : `${many} ${k} TURNS`;
+    })
+    .join(', ');
+
+/** The three lines of a portal scene, in the short words of the continuations. */
+const PORTAL_LINES =
+  'Format (NO Flow "Clip NN:" line): output "Image NNA [Engine: LAB2_VFX] [Portal: TYPE] ... [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] ... fix the name to PlacaA_NN_create_an_image_in_16_9", "Image NNB [Engine: LAB2_VFX] [Portal: TYPE] ... [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] ... fix the name to PlacaB_NN_create_an_image_in_16_9", and "VFX NN (MM:SS - MM:SS) [Engine: LAB2_VFX] [Portal: TYPE] [Duration: Xs]: ...".';
+const describePortals = (types: readonly PortalShotType[]) => types.map((t) => `${t} (${PORTAL_SHOT_DESCRIPTIONS[t]})`).join('; ');
+
+/**
+ * The places of the portals and the turns, one line each. The extension reads these lines when it writes the next batch
+ * by itself (stage8ScenesForBatch in chrome-extension/gemini-content.js): a change here goes there too.
+ */
+function scenePlanClause(scenes: PlannedScene[], left = false): string {
+  const clip = (n: number) => String(n).padStart(2, '0');
+  return `- THE PLAN OF THE ${specialNamesIn(scenes)}${left ? ', WHAT IS LEFT OF IT' : ''} (MANDATORY: ONE SCENE PER LINE, NONE MISSING AND NONE ADDED): every line below is ONE scene and the range of clips where it goes. Read the narration of the whole range and choose the clip that suits that scene best, never one outside its range, so that these scenes are spread over the documentary and two of them are never in consecutive clips; never a row marked ★ or ◆, a [Support: ...] scene, the opening slogan desk or the final vista:${scenes
+    .map((s) => `\n  ${s.kind === 'PORTAL' ? `portal ${s.n} of ${s.of}:` : `turn ${s.n} of ${s.of}: ${s.kind},`} between Clip ${clip(s.from)} and Clip ${clip(s.to)}`)
+    .join('')}`;
+}
+
 /** Rules appended to the Stage 8 request. `brollSceneNumbers` are the rows the page already marked as static B-roll. */
 export function buildShotDirectionClause(opts: {
   totalDocSec: number;
@@ -208,10 +288,17 @@ export function buildShotDirectionClause(opts: {
   cinemaV2?: boolean;
   /** a V2 documentary that asks for its three camera turns (asksForCameraTurns) */
   cameraTurns?: boolean;
+  /** the portals and turns of a V2 documentary with its own settings, each with its place (planScenes) */
+  plan?: PlannedScene[] | null;
 }): string {
   const quota = getSupportShotQuota(opts.totalDocSec);
-  const portalQuota = opts.cinemaV2 ? getPortalShotQuota(opts.totalDocSec) : 0;
-  const turnQuota = opts.cinemaV2 && opts.cameraTurns ? getCameraTurnQuota(opts.totalDocSec) : 0;
+  const plan = opts.cinemaV2 ? opts.plan : null;
+  const portalQuota = plan ? portalsIn(plan) : opts.cinemaV2 ? getPortalShotQuota(opts.totalDocSec) : 0;
+  const turnQuota = plan
+    ? plan.length - portalQuota
+    : opts.cinemaV2 && opts.cameraTurns
+    ? getCameraTurnQuota(opts.totalDocSec)
+    : 0;
   const hasBroll = opts.brollSceneNumbers.length > 0;
   const eraTable = ARCHIVE_MEDIA_BY_ERA.map((m) => {
     const range =
@@ -241,9 +328,11 @@ export function buildShotDirectionClause(opts: {
       ? `
 - SIGNATURE PORTAL / COMPLEX VFX SCENES FOR LAB 2.0 + BLENDER CYCLES (EXACTLY ${portalQuota} IN THIS DOCUMENTARY — ZERO FLOW VIDEO): Choose exactly ${portalQuota} high-impact scene${
           portalQuota === 1 ? '' : 's'
-        } (ideal for act transitions, mystery reveals, time jumps, or the climax; NEVER on a ★ Static B-Roll row, ◆ Real Archive row, [Support: ...] row, opening slogan desk, or final panoramic vista) where a complex physical camera passage would deform reflections, glass or faces in Veo/Omni. Use a DIFFERENT portal type on each chosen scene from: ${PORTAL_SHOT_TYPES.map(
-          (t) => `${t} (${PORTAL_SHOT_DESCRIPTIONS[t]})`
-        ).join('; ')}. ROUTING RULE: For each chosen portal scene NN, DO NOT output a Google Flow "Clip NN:" prompt! Instead output EXACTLY these 3 lines so Google Flow generates ONLY 2 clean 4K Nano Banana 3 still plates (0 credits) while Lab 2.0 + Blender Cycles renders the physical 3D camera push, refraction/reflection and depth-of-field:
+        }${plan ? `, ${portalQuota === 1 ? 'inside its' : 'each one inside its own'} range of THE PLAN below` : ''} (ideal for act transitions, mystery reveals, time jumps, or the climax; NEVER on a ★ Static B-Roll row, ◆ Real Archive row, [Support: ...] row, opening slogan desk, or final panoramic vista) where a complex physical camera passage would deform reflections, glass or faces in Veo/Omni. ${
+          portalQuota > PORTAL_SHOT_TYPES.length
+            ? 'Use the five portal types before repeating any of them, and never the same type in two portal scenes in a row, from'
+            : 'Use a DIFFERENT portal type on each chosen scene from'
+        }: ${describePortals(PORTAL_SHOT_TYPES)}. ROUTING RULE: For each chosen portal scene NN, DO NOT output a Google Flow "Clip NN:" prompt! Instead output EXACTLY these 3 lines so Google Flow generates ONLY 2 clean 4K Nano Banana 3 still plates (0 credits) while Lab 2.0 + Blender Cycles renders the physical 3D camera push, refraction/reflection and depth-of-field:
   Image NNA [Engine: LAB2_VFX] [Portal: TYPE] [Time: MM:SS - MM:SS] [Duration: Xs] [Model: Nano Banana 3] [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP]: Create an image in 16-9 horizontal aspect ratio ... (origin plate with the portal surface — rain window, mirror, eye/iris, water horizon, or porthole/keyhole — centered cleanly in frame) ... fix the name to PlacaA_NN_create_an_image_in_16_9
   Image NNB [Engine: LAB2_VFX] [Portal: TYPE] [Time: MM:SS - MM:SS] [Duration: Xs] [Model: Nano Banana 3] [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP]: Create an image in 16-9 horizontal aspect ratio ... (destination plate immediately beyond the portal with matching focal perspective and coherent lighting) ... fix the name to PlacaB_NN_create_an_image_in_16_9
   VFX NN (MM:SS - MM:SS) [Engine: LAB2_VFX] [Portal: TYPE] [Duration: Xs]: <concise English 3D camera, refraction/reflection shader, focus pull, and ambient Foley direction for Lab 2.0 + Blender Cycles bridging PlacaA_NN into PlacaB_NN>.`
@@ -290,10 +379,13 @@ export function buildShotDirectionClause(opts: {
   const turnClause =
     turnQuota > 0
       ? `
-- CAMERA TURNS AROUND ONE SUBJECT (MANDATORY, EXACTLY ${turnQuota} SCENES IN THIS DOCUMENTARY: ${CAMERA_TURN_KINDS.map((k) => CAMERA_TURN_NAMES[k]).join(', ')}): three different scenes, spread over the documentary, never two in consecutive scenes. ${cameraTurnFormat(CAMERA_TURN_KINDS)}`
+- CAMERA TURNS AROUND ONE SUBJECT (MANDATORY, EXACTLY ${turnQuota} SCENES IN THIS DOCUMENTARY: ${plan ? turnNamesIn(plan) : CAMERA_TURN_KINDS.map((k) => CAMERA_TURN_NAMES[k]).join(', ')}): ${
+          plan ? `${turnQuota} different scenes, each one inside its own range of THE PLAN below` : 'three different scenes, spread over the documentary'
+        }, never two in consecutive scenes. ${cameraTurnFormat(plan ? turnKindsIn(plan) : CAMERA_TURN_KINDS)}`
       : '';
+  const planClause = plan && plan.length > 0 ? `\n${scenePlanClause(plan)}` : '';
 
-  return `${catalogue}${turnClause}${portalClause}${support}${archive}${selectiveColour}${sceneAccuracy}`;
+  return `${catalogue}${turnClause}${portalClause}${planClause}${support}${archive}${selectiveColour}${sceneAccuracy}`;
 }
 
 export interface ShotPlanClipLike {
@@ -401,6 +493,70 @@ export function mergeShotPlanTags(
   };
 }
 
+/** A portal or a camera turn a documentary already has. */
+export interface PlacedScene {
+  num: number;
+  kind: SpecialSceneKind;
+  portalType?: string;
+}
+
+/** Which portal types come next: none is repeated until the five have been used, and never two equal ones in a row. */
+function nextPortalTypes(portals: number, used: string[]): string {
+  const times = PORTAL_SHOT_TYPES.map((t) => used.filter((u) => u === t).length);
+  const next = PORTAL_SHOT_TYPES.filter((_, i) => times[i] === Math.min(...times));
+  const last = used[used.length - 1];
+  return `with types from this list, none of them twice: ${describePortals(next)}${
+    portals > next.length ? `; once they are used, the five start again (${PORTAL_SHOT_TYPES.join(', ')})` : ''
+  }; and never the same type in two portal scenes in a row${next.some((t) => t === last) ? ` (the last one placed was ${last})` : ''}`;
+}
+
+/**
+ * What is left of the plan of a documentary with its own settings, for one batch. Its scenes are counted one by one: a
+ * portal type or a kind of turn may be in it more than once.
+ */
+function plannedScenesLeft(opts: {
+  plan: PlannedScene[];
+  freeClips: number[];
+  placedScenes: PlacedScene[];
+  nextStartClip: number;
+  batchEndClip: number;
+  isLastBatch: boolean;
+}): string[] {
+  const placed = opts.placedScenes.filter((s) => s.num < opts.nextStartClip).sort((a, b) => a.num - b.num);
+  const pending = pendingScenes(opts.plan, placed.map((s) => s.kind));
+  if (pending.length === 0) {
+    return [`- ${specialNamesIn(opts.plan)}: all the ones of this documentary were already placed in earlier clips; do NOT add more.`];
+  }
+  // the clip right after a portal or a turn cannot be another one
+  const free = opts.freeClips.filter(
+    (n) => n >= opts.nextStartClip && n <= opts.batchEndClip && !placed.some((s) => s.num === n - 1)
+  );
+  const now = scenesForBatch(pending, free, opts.batchEndClip);
+  if (now.length === 0) {
+    // (in the last batch: no clip is left to place one in)
+    return opts.isLastBatch ? [] : [`- ${specialNamesIn(opts.plan)}: none goes in this batch, the ones left come in later clips; do NOT add any here.`];
+  }
+  const portals = portalsIn(now);
+  const turns = now.length - portals;
+  const parts: string[] = [];
+  if (portals > 0) {
+    const used = placed.filter((s) => s.kind === 'PORTAL' && s.portalType).map((s) => String(s.portalType).toUpperCase());
+    parts.push(
+      `- LAB 2.0 + BLENDER CYCLES PORTAL SCENES STILL PENDING (${portalsIn(pending)} OF ${portalsIn(opts.plan)} LEFT): Already used before Clip ${opts.nextStartClip}: ${
+        used.length > 0 ? used.join(', ') : 'none yet'
+      }. Place ${portals} more portal scene${portals === 1 ? ' in this batch, inside its' : 's in this batch, each one inside its own'} range of THE PLAN below, ${nextPortalTypes(portals, used)}. ${PORTAL_LINES}`
+    );
+  }
+  if (turns > 0) {
+    parts.push(
+      `- CAMERA TURNS AROUND ONE SUBJECT STILL PENDING (MANDATORY: ${turnNamesIn(now)}): place ${
+        turns === 1 ? 'it inside its range of THE PLAN below' : `these ${turns} scenes, each one inside its own range of THE PLAN below, never two in consecutive scenes`
+      }. ${cameraTurnFormat(turnKindsIn(now))}`
+    );
+  }
+  return [...parts, scenePlanClause(now, true)];
+}
+
 /**
  * Compact Stage 8 continuation clause: keeps the full cinematography catalogue, optics, two-shot rule,
  * Lab 2.0 portal quota (when cinemaV2 is enabled), and remaining historical support shots active on batches 2..N.
@@ -420,9 +576,15 @@ export function buildShotDirectionContinuationClause(opts: {
   cameraTurns?: boolean;
   /** kinds of camera turn already placed before `nextStartClip` */
   usedCameraTurns?: string[];
+  /** the portals and turns of a V2 documentary with its own settings, each with its place (planScenes) */
+  plan?: PlannedScene[] | null;
+  /** with a plan: the clips that may be one of its scenes, and the portals and turns already there */
+  freeClips?: number[];
+  placedScenes?: PlacedScene[];
 }): string {
   const quota = getSupportShotQuota(opts.totalDocSec);
-  const portalQuota = opts.cinemaV2 ? getPortalShotQuota(opts.totalDocSec) : 0;
+  const plan = opts.cinemaV2 ? opts.plan : null;
+  const portalQuota = opts.cinemaV2 && !plan ? getPortalShotQuota(opts.totalDocSec) : 0;
   const usedUnique = Array.from(
     new Set((opts.usedSupportTypes || []).map((t) => String(t || '').trim().toUpperCase()).filter(Boolean))
   );
@@ -440,7 +602,9 @@ export function buildShotDirectionContinuationClause(opts: {
   const unusedTypes = SUPPORT_SHOT_TYPES.filter((t) => !usedUnique.includes(t));
   const unusedPortalTypes = PORTAL_SHOT_TYPES.filter((t) => !usedPortalUnique.includes(t));
 
-  const turnsAsked = Boolean(opts.cinemaV2 && opts.cameraTurns) && getCameraTurnQuota(opts.totalDocSec) > 0;
+  const turnsAsked = plan
+    ? turnKindsIn(plan).length > 0
+    : Boolean(opts.cinemaV2 && opts.cameraTurns) && getCameraTurnQuota(opts.totalDocSec) > 0;
   // the last scene is the final vista: nothing special goes there
   const lastFreeClip = opts.expectedTotalClips - 1;
 
@@ -461,7 +625,7 @@ export function buildShotDirectionContinuationClause(opts: {
           remainingPortals === 1 ? '' : 's'
         } across Clips ${opts.nextStartClip}..${opts.expectedTotalClips - 1} using unused types from: ${unusedPortalTypes
           .map((t) => `${t} (${PORTAL_SHOT_DESCRIPTIONS[t]})`)
-          .join('; ')}. Format (NO Flow "Clip NN:" line): output "Image NNA [Engine: LAB2_VFX] [Portal: TYPE] ... [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] ... fix the name to PlacaA_NN_create_an_image_in_16_9", "Image NNB [Engine: LAB2_VFX] [Portal: TYPE] ... [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] ... fix the name to PlacaB_NN_create_an_image_in_16_9", and "VFX NN (MM:SS - MM:SS) [Engine: LAB2_VFX] [Portal: TYPE] [Duration: Xs]: ...".${
+          .join('; ')}. ${PORTAL_LINES}${
           isLastBatch
             ? ` THIS IS THE LAST BATCH: place ALL ${remainingPortals} remaining portal scene${
                 remainingPortals === 1 ? '' : 's'
@@ -476,7 +640,18 @@ export function buildShotDirectionContinuationClause(opts: {
     }
   }
 
-  if (turnsAsked) {
+  if (plan && plan.length > 0) {
+    parts.push(
+      ...plannedScenesLeft({
+        plan,
+        freeClips: opts.freeClips || [],
+        placedScenes: opts.placedScenes || [],
+        nextStartClip: opts.nextStartClip,
+        batchEndClip: opts.batchEndClip,
+        isLastBatch,
+      })
+    );
+  } else if (turnsAsked) {
     const placed = new Set((opts.usedCameraTurns || []).map((t) => String(t || '').trim().toUpperCase()));
     const missing = CAMERA_TURN_KINDS.filter((k) => !placed.has(k));
     // never two in consecutive scenes: only the ones that fit in what is left
@@ -941,6 +1116,8 @@ export function auditStage6Prompts(
     cinemaV2?: boolean;
     /** a V2 documentary that has to have its four compulsory scenes (asksForCameraTurns) */
     cameraTurns?: boolean;
+    /** its portals and turns (sceneQuotasOf): looked at one by one when they go by the minute */
+    sceneQuotas?: SceneQuotas | null;
   }
 ): Stage6AutoAuditReport {
   const sorted = [...(Array.isArray(clips) ? clips : [])].sort((a, b) => a.clipNumber - b.clipNumber);
@@ -985,7 +1162,8 @@ export function auditStage6Prompts(
     const isLab2Vfx = Boolean(
       c.vfxEngine === 'LAB2_BLENDER' ||
         c.portalType ||
-        prevPortalNums.has(c.clipNumber) ||
+        // (counted one by one, a portal written again as an ordinary scene is not one, whatever its old tag says)
+        (prevPortalNums.has(c.clipNumber) && !(opts.sceneQuotas?.byMinutes && (c.videoPrompt || '').trim())) ||
         /\[Engine:\s*LAB2_VFX\s*\]|\[Portal:\s*[A-Z_]+\s*\]/i.test(rawChunk) ||
         /\bPlacaA_\d+/i.test(c.imagePrompt || '')
     );
@@ -1162,11 +1340,20 @@ export function auditStage6Prompts(
     );
   }
   // At least one portal, one quarter turn, one half turn and one full turn in every V2 documentary (asked by the user,
-  // 12/24/2026). Looked at only when every prompt is there.
-  const turnQuota = opts.cinemaV2 && opts.cameraTurns ? getCameraTurnQuota(opts.totalDocSec) : 0;
+  // 12/24/2026), and all the ones of its quota when it has its own settings. Looked at only when every prompt is there.
+  const byMinutes = opts.sceneQuotas?.byMinutes ? opts.sceneQuotas : null;
+  const turnQuota = byMinutes ? byMinutes.turns : opts.cinemaV2 && opts.cameraTurns ? getCameraTurnQuota(opts.totalDocSec) : 0;
+  const turnShare = turnsByKind(turnQuota);
   const missingTurns = CAMERA_TURN_KINDS.filter((k) => cameraTurnClips[k].length === 0);
-  if (isComplete && turnQuota > 0) {
-    const missingScenes = [...(lab2VfxCount === 0 ? ['una escena portal'] : []), ...missingTurns.map((k) => `${k === 'QUARTER' ? 'un' : 'una'} ${CAMERA_TURN_LABELS[k]}`)];
+  if (isComplete && (byMinutes || turnQuota > 0)) {
+    const lacking = (have: number, asked: number, one: string, many: string) =>
+      have < asked ? [`${asked - have} ${asked - have === 1 ? one : many} (hay ${have} de ${asked})`] : [];
+    const missingScenes = byMinutes
+      ? [
+          ...lacking(lab2VfxCount, byMinutes.portals, 'escena portal', 'escenas portal'),
+          ...CAMERA_TURN_KINDS.flatMap((k) => lacking(cameraTurnClips[k].length, turnShare[k], CAMERA_TURN_LABELS[k], CAMERA_TURN_LABELS_PLURAL[k])),
+        ]
+      : [...(lab2VfxCount === 0 ? ['una escena portal'] : []), ...missingTurns.map((k) => `${k === 'QUARTER' ? 'un' : 'una'} ${CAMERA_TURN_LABELS[k]}`)];
     if (missingScenes.length > 0) {
       warnings.push(
         `Escenas obligatorias que faltan: ${missingScenes.join(', ')}. Si aún no has producido clips, vuelve a pulsar «Generar Prompts»; si ya los hay, pídele a Gemini, en el chat de este documental, que convierta en ellas otras tantas escenas normales, mejor las que aún no tienen video. En un giro que salga de una escena que ya lo tenía, pulsa después «🖼️ Rehacer imagen y video» (en la lista de la producción, con «Ver todos los clips»).`
@@ -1182,8 +1369,13 @@ export function auditStage6Prompts(
   const redLabel =
     redundantPairs.length === 0 ? '0 redundantes ✅' : `${redundantPairs.length} redundante${redundantPairs.length === 1 ? '' : 's'} ⚠️`;
   const turnsLabel =
-    turnQuota > 0 ? ` · 🎥 giros ${CAMERA_TURN_KINDS.map((k) => `${k === 'QUARTER' ? '¼' : k === 'HALF' ? '½' : '1'}${cameraTurnClips[k].length > 0 ? '✅' : '❌'}`).join(' ')}` : '';
-  const lab2Label = (lab2VfxCount > 0 || opts.cinemaV2 ? ` · 🌀${lab2VfxCount} Lab2 VFX` : '') + turnsLabel;
+    turnQuota <= 0
+      ? ''
+      : byMinutes
+      ? ` · 🎥 giros: ${CAMERA_TURN_KINDS.map((k) => `${cameraTurnClips[k].length}/${turnShare[k]} ${CAMERA_TURN_LABELS_PLURAL[k]}`).join(', ')}`
+      : ` · 🎥 giros ${CAMERA_TURN_KINDS.map((k) => `${k === 'QUARTER' ? '¼' : k === 'HALF' ? '½' : '1'}${cameraTurnClips[k].length > 0 ? '✅' : '❌'}`).join(' ')}`;
+  const lab2Label =
+    (byMinutes ? ` · 🌀 portales: ${lab2VfxCount}/${byMinutes.portals}` : lab2VfxCount > 0 || opts.cinemaV2 ? ` · 🌀${lab2VfxCount} Lab2 VFX` : '') + turnsLabel;
   const summaryLine = `${warnings.length > 0 ? '⚠️' : '✅'} Auditoría Etapa 6: ${authored.length}/${sorted.length} clips (⚡${withPeopleCount} personas · 🟢${withoutPeopleVideoCount} sin personas · 🖼️${brollCount} B-Roll${lab2Label}) · ${maquetaLabel} · ${archiveLabel} · ${redLabel}`;
 
   return {

@@ -1701,6 +1701,168 @@
     }
   }
 
+  // ---- Stage 8 asked in parts: what the next batch keeps of Dirección V2 (12/24/2026) ----
+  // The order of the next batch is written here, and it only carried the classic catalogue: the camera of Dirección V2,
+  // the portals and the camera turns were lost from the second batch on. Their clauses are cut from the first order, which
+  // is whole, so their words live in one place (src/utils/shotCatalogue.ts); what is left to place is counted as in
+  // src/utils/sceneQuotas.ts.
+
+  /** The portal scenes written whole («Image NNA», «Image NNB» and «VFX NN»), with the line where each one ends. */
+  function stage8PortalScenes(text) {
+    const lines = String(text || '').split('\n');
+    const lastLine = lines.reduce((last, l, i) => (l.trim() ? i : last), -1);
+    const plates = new Set();
+    const scenes = [];
+    lines.forEach((l, line) => {
+      const m = l.match(/^[#*\-\d.)\s]*(Image|Imagen|VFX)\s*\[?0*(\d+)([AB]?)\]?(?!\w)/i);
+      if (!m) return;
+      const num = parseInt(m[2], 10);
+      if (m[3]) plates.add(`${num}${m[3].toUpperCase()}`);
+      // The VFX line has no «fix the name»: it is whole when something comes after it, or when its last sentence ends
+      else if (/^VFX$/i.test(m[1]) && plates.has(`${num}A`) && plates.has(`${num}B`) && (line < lastLine || /[.!?]["”»)*>\]\s]*$/.test(l))) {
+        scenes.push({ num, line });
+      }
+    });
+    return scenes;
+  }
+
+  /** One clause of the first order: its «- NAME …» line and the indented ones below it, or ''. */
+  function stage8MasterClause(master, name) {
+    const lines = master.split('\n');
+    const from = lines.findIndex((l) => l.startsWith(`- ${name}`));
+    if (from < 0) return '';
+    let to = from + 1;
+    while (to < lines.length && /^\s+\S/.test(lines[to])) to++;
+    return lines.slice(from, to).join('\n');
+  }
+
+  /** The portals (with their type) and the camera turns already written, by their clip. */
+  function stage8PlacedScenes(text) {
+    const placed = new Map();
+    const endings = new Set();
+    const tags = new Map();
+    for (const l of String(text || '').split('\n')) {
+      // («Image 12-END», «Image 12 END»: the page reads them as the ending picture too)
+      const m = l.match(/^[#*\-\d.)\s]*(Image|Imagen|Clip|VFX)\s*\[?0*(\d+)([AB](?!\w))?\]?([-–—_\s\\]+END\b\]?(?=\s*[:[(]))?/i);
+      if (!m) continue;
+      const num = parseInt(m[2], 10);
+      const tag = (l.match(/\[Turn\s*:\s*(QUARTER|HALF|FULL)\s*\]/i) || [])[1];
+      if (tag) tags.set(num, tag.toUpperCase());
+      if (m[3] || /^VFX$/i.test(m[1])) {
+        const type = (l.match(/\[Portal\s*:\s*([A-Z_]+)\s*\]/i) || [])[1];
+        placed.set(num, { num, kind: 'PORTAL', type: type ? type.toUpperCase() : (placed.get(num) || {}).type || '' });
+      } else if (m[4]) {
+        endings.add(num);
+      } else if (/^Clip$/i.test(m[1])) {
+        // The page reads the kind of turn in the words of the clip, and in its tag when they do not say it
+        const degrees = (l.match(/\bcamera\b[^.;]{0,80}?\b(?:orbit|arc|circl|revolv|rotat)\w*[^.;]{0,80}?\b(90|180|360)\b/i) || [])[1];
+        const kind = endings.has(num) ? { 90: 'QUARTER', 180: 'HALF', 360: 'FULL' }[degrees] || tags.get(num) : '';
+        if (kind) placed.set(num, { num, kind, type: '' });
+        else placed.delete(num);
+      }
+    }
+    return [...placed.values()].sort((a, b) => a.num - b.num);
+  }
+
+  /** The portals and turns that go in a batch and the clips each one may be: planScenes, pendingScenes and scenesForBatch. */
+  function stage8ScenesForBatch(master, placed, nextStartClip, batchEndClip, expectedClips) {
+    const free = [];
+    for (const row of master.split('\n')) {
+      const m = row.match(/^\s*Clip\s+0*(\d+)\s+\([0-9:]+\s*-\s*[0-9:]+\)\s*\[Stage 1 Flow Duration:/i);
+      const n = m ? parseInt(m[1], 10) : 0;
+      if (n > 1 && n < expectedClips && !/[★◆]|seguimos sus rastros|we follow its trail/i.test(row)) free.push(n);
+    }
+    const spread = (scenes, clips) => {
+      let last = -1;
+      const apart = clips.filter((n) => {
+        if (n - last < 2) return false;
+        last = n;
+        return true;
+      });
+      const fit = scenes.slice(0, apart.length);
+      return fit.map((s, i) => ({
+        ...s,
+        from: apart[Math.floor((i * apart.length) / fit.length)],
+        to: apart[Math.floor(((i + 1) * apart.length) / fit.length) - 1],
+      }));
+    };
+    let plan = [...master.matchAll(/^ +(?:turn|portal) (\d+) of (\d+):(?: (QUARTER|HALF|FULL),)? between Clip 0*(\d+) and Clip 0*(\d+)\s*$/gm)].map(
+      (m) => ({ kind: m[3] || 'PORTAL', n: Number(m[1]), of: Number(m[2]), from: Number(m[4]), to: Number(m[5]) })
+    );
+    if (plan.length === 0) {
+      // A documentary without its own settings: its order only says how many, so they are given a place here
+      const turns = (stage8MasterClause(master, 'CAMERA TURNS AROUND ONE SUBJECT').match(/\(MANDATORY[^)]*\)/) || [''])[0].match(/QUARTER|HALF|FULL/g) || [];
+      const portals = Number((master.match(/^- [^(\n]*BLENDER CYCLES[^(\n]*\((?:EXACTLY )?(\d+)/m) || [])[1]) || 0;
+      const height = (s) => (s.n - 0.5) / s.of;
+      plan = spread(
+        [
+          ...turns.map((kind, i) => ({ kind, n: i + 1, of: turns.length })),
+          ...Array.from({ length: portals }, (_, i) => ({ kind: 'PORTAL', n: i + 1, of: portals })),
+        ].sort((a, b) => height(a) - height(b)),
+        free
+      );
+    }
+    const done = placed.map((s) => s.kind);
+    const pending = plan.filter((s) => {
+      const at = done.indexOf(s.kind);
+      if (at >= 0) done.splice(at, 1);
+      return at < 0;
+    });
+    const due = pending.filter((s) => (s.from + s.to) / 2 <= batchEndClip);
+    const batch = free.filter((n) => n >= nextStartClip && n <= batchEndClip && !placed.some((s) => s.num === n - 1));
+    const inside = due.map((s) => {
+      const own = batch.filter((n) => n >= s.from && n <= s.to);
+      return { ...s, from: own[0], to: own[own.length - 1] };
+    });
+    return inside.every((s) => s.from) ? inside : spread(due, batch);
+  }
+
+  /** Dirección V2 in the order of the next batch: its catalogue, and the portals and turns that go in it. */
+  function stage8V2Clauses(master, written, nextStartClip, batchEndClip, expectedClips) {
+    const placed = stage8PlacedScenes(written);
+    const scenes = stage8ScenesForBatch(master, placed, nextStartClip, batchEndClip, expectedClips);
+    // (the pairs that are no turn are «up to 3–5» in the whole documentary)
+    const endings = (String(written || '').match(/^[#*\-\d.)\s]*Image\s*\[?\d+\]?[-–—_\s\\]+END\b(?=\]?\s*[:[(])/gim) || []).length;
+    const pairs = endings - placed.filter((s) => s.kind !== 'PORTAL').length;
+    const parts = [
+      'DYNAMIC CINEMATOGRAPHY CATALOGUE V2',
+      'KEEP THE DYNAMIC CINEMATOGRAPHY CATALOGUE V2', // its name in an order the page wrote with «Continuar desde Clip N»
+      ...(pairs < 3 ? ['OPTIONAL FLOW START→END FRAME PAIRS'] : []),
+      'OPTICS IN IMAGE NN ONLY',
+      'ONE OR TWO SHOTS PER CLIP',
+    ]
+      .map((name) => stage8MasterClause(master, name).replace(/\(CLIPS \d+\.\.\d+\)/, `(CLIPS ${nextStartClip}..${batchEndClip})`))
+      .filter(Boolean);
+    const portalClause = stage8MasterClause(master, 'SIGNATURE PORTAL') || stage8MasterClause(master, 'LAB 2.0 + BLENDER CYCLES PORTAL SCENES STILL PENDING');
+    const turnClause = stage8MasterClause(master, 'CAMERA TURNS AROUND ONE SUBJECT');
+    if (!portalClause && !turnClause) return parts;
+    const already = placed.map((s) => (s.kind === 'PORTAL' ? `portal ${s.type || ''}`.trim() : `turn ${s.kind}`) + ` (Clip ${s.num})`).join(', ') || 'none';
+    if (scenes.length === 0) {
+      return [...parts, `- CAMERA TURNS AND PORTAL SCENES: none goes in this batch (written in the earlier ones: ${already}); do NOT add any.`];
+    }
+    // How each one is written, without the counts of the first order: they are the ones of the whole documentary
+    const howTo = (clause, what) =>
+      clause
+        .replace(/^- [^\n]*?\): [^\n]*?\. /, `- HOW ${what} IS WRITTEN: `)
+        .replace(/Place \d+ more (?:distinct )?portal scenes?(?: in this batch)?/, 'Place each portal scene')
+        .replace(/ THIS IS THE LAST BATCH: [^\n]*$/m, '');
+    if (turnClause && scenes.some((s) => s.kind !== 'PORTAL')) parts.push(howTo(turnClause, 'A CAMERA TURN'));
+    let types = '';
+    if (portalClause && scenes.some((s) => s.kind === 'PORTAL')) {
+      parts.push(howTo(portalClause, 'A PORTAL SCENE'));
+      const before = ((portalClause.match(/Already used before Clip \d+: ([A-Z_, ]+)\./) || [])[1] || '').split(', ');
+      const used = [...before, ...placed.map((s) => s.type)].filter(Boolean);
+      types = ` No portal type is repeated until the five have been used, nor twice in a row (used so far, in this order: ${used.join(', ') || 'none'}).`;
+    }
+    const clip = (n) => String(n).padStart(2, '0');
+    parts.push(
+      `- THE PLAN OF THE CAMERA TURNS AND PORTAL SCENES IN THIS BATCH (MANDATORY: ONE SCENE PER LINE, NONE MISSING AND NONE ADDED): written in the earlier batches: ${already}. Every line below is ONE scene and the range of clips where it goes: choose in it the clip whose narration suits that scene best, never two of these scenes in consecutive clips, never a row marked ★ or ◆, a [Support: ...] scene, the opening slogan desk or the final vista.${types} They are the exception to the format above: a portal scene is ONLY its three lines "Image NNA", "Image NNB" and "VFX NN" (NO "Clip NN:" line), and a camera turn has one line more, "Image NN_END". The ones that are not in this list come in later batches: do NOT add them now.${scenes
+        .map((s) => `\n  ${s.kind === 'PORTAL' ? 'portal' : 'turn'} ${s.n} of ${s.of}:${s.kind === 'PORTAL' ? '' : ` ${s.kind},`} between Clip ${clip(s.from)} and Clip ${clip(s.to)}`)
+        .join('')}`
+    );
+    return parts;
+  }
+
   function watchForNewResponse(initialCount, initialLastText, meta) {
     if (activeWatchTimer) clearInterval(activeWatchTimer);
     if (meta && meta.enableDeepResearch) {
@@ -2449,6 +2611,11 @@
                 const lines = String(chunkText || '').replace(/\r\n/g, '\n').split('\n');
                 let lastCompleteClipIdx = -1;
                 let lastClipNum = 0;
+                // (a portal scene has no Clip line: it ends in its «VFX K» line)
+                for (const portal of stage8PortalScenes(lines.join('\n'))) {
+                  lastCompleteClipIdx = portal.line;
+                  if (portal.num > lastClipNum) lastClipNum = portal.num;
+                }
                 for (let li = 0; li < lines.length; li++) {
                   const ln = lines[li].trim();
                   if (!/fix\s+the\s+name/i.test(ln)) continue;
@@ -2463,7 +2630,7 @@
                   if (m) {
                     const parsedN = parseInt(m[1], 10);
                     if (parsedN > 0) {
-                      lastCompleteClipIdx = li;
+                      lastCompleteClipIdx = Math.max(lastCompleteClipIdx, li);
                       if (parsedN > lastClipNum) lastClipNum = parsedN;
                     }
                   }
@@ -2497,6 +2664,9 @@
               while ((cm = imgOnlyRe.exec(combinedStage8)) !== null) {
                 const n = parseInt(cm[1], 10);
                 if (n > maxGenClipNum) maxGenClipNum = n;
+              }
+              for (const portal of stage8PortalScenes(combinedStage8)) {
+                if (portal.num > maxGenClipNum) maxGenClipNum = portal.num;
               }
               const prevMaxClipNum = Number(meta && meta.prevMaxClipNum) || 0;
               const masterStage8Prompt = String(
@@ -2547,7 +2717,10 @@
                     ? parseInt(quotaContM[1], 10)
                     : 0;
                   const usedSupportSet = new Set();
-                  const prevUsedLine = masterStage8Prompt.match(/Already used before Clip\s+\d+:\s*([^\n(]+)/i);
+                  // (in an order of Dirección V2 the portals already used are listed before, in their own clause)
+                  const prevUsedLine = masterStage8Prompt.match(
+                    /SUPPORT SHOTS STILL PENDING[^\n]*?Already used before Clip\s+\d+:\s*([^\n(]+)/i
+                  );
                   if (prevUsedLine && !/none yet/i.test(prevUsedLine[1])) {
                     prevUsedLine[1]
                       .split(',')
@@ -2574,9 +2747,11 @@
                     /MUST be (?:the |\[Support:\s*)?ROUTE_MAP/i.test(masterStage8Prompt) &&
                     !usedSupportSet.has('ROUTE_MAP');
                   const isLastBatch = batchEndClip >= expectedClips;
-                  const catParts = [
-                    `- KEEP THE FULL CINEMATOGRAPHY CATALOGUE & OPTICS IN THIS BATCH (CLIPS ${nextStartClip}..${batchEndClip}): Open EVERY Clip NN right after "showing" with shot size + ONE camera movement (vary shot size, angle, and camera movement across consecutive scenes; never collapse into repetitive locked-off static prompts). Include ONE short lens phrase in EVERY Image NN ("wide-angle lens", "35mm lens", "50mm lens", "85mm portrait lens, shallow depth of field", "telephoto lens", "macro lens", or "deep focus"). Keep the ONE OR TWO SHOTS PER CLIP rule ("[Shots: 2]" + "first shot, ..., then a hard cut to a second shot, ..." when a row's narration holds two distinct beats; never on ★, ◆, or support shots).`,
-                  ];
+                  const catParts = /DYNAMIC CINEMATOGRAPHY CATALOGUE V2/.test(masterStage8Prompt)
+                    ? stage8V2Clauses(masterStage8Prompt, combinedStage8, nextStartClip, batchEndClip, expectedClips)
+                    : [
+                        `- KEEP THE FULL CINEMATOGRAPHY CATALOGUE & OPTICS IN THIS BATCH (CLIPS ${nextStartClip}..${batchEndClip}): Open EVERY Clip NN right after "showing" with shot size + ONE camera movement (vary shot size, angle, and camera movement across consecutive scenes; never collapse into repetitive locked-off static prompts). Include ONE short lens phrase in EVERY Image NN ("wide-angle lens", "35mm lens", "50mm lens", "85mm portrait lens, shallow depth of field", "telephoto lens", "macro lens", or "deep focus"). Keep the ONE OR TWO SHOTS PER CLIP rule ("[Shots: 2]" + "first shot, ..., then a hard cut to a second shot, ..." when a row's narration holds two distinct beats; never on ★, ◆, or support shots).`,
+                      ];
                   if (supportQuota > 0) {
                     if (remainingSupport > 0) {
                       catParts.push(

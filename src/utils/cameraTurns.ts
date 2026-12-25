@@ -17,18 +17,32 @@ export const CAMERA_TURN_LABELS: Record<CameraTurnKind, string> = {
   HALF: 'media vuelta',
   FULL: 'vuelta completa',
 };
+export const CAMERA_TURN_LABELS_PLURAL: Record<CameraTurnKind, string> = {
+  QUARTER: 'cuartos de vuelta',
+  HALF: 'medias vueltas',
+  FULL: 'vueltas completas',
+};
 
 /** Documentaries shorter than this carry no compulsory turns (nor portals). */
 export const CAMERA_TURN_MIN_DOC_SEC = 120;
+
+/** promptConfig key: minutes between camera turns (src/utils/sceneQuotas.ts). */
+export const CAMERA_TURNS_INTERVAL_KEY = 'GIROS_INTERVALO_MIN';
 
 /** The beginning of 12/24/2026 in New York, the day of the rule. */
 export const CAMERA_TURNS_SINCE = '2026-12-24T05:00:00.000Z';
 /**
  * The rule is for the documentaries begun since then: one from before does not suddenly miss scenes that nobody asked
- * for, not even when Dirección V2 is switched on in it by hand.
+ * for, not even when Dirección V2 is switched on in it by hand. It does carry them once the user picks in it how often
+ * they come.
  */
-export function asksForCameraTurns(doc: { createdAt?: string } | null | undefined, cinemaV2: boolean): boolean {
-  return cinemaV2 && Date.parse(String(doc?.createdAt || '')) >= Date.parse(CAMERA_TURNS_SINCE);
+export function asksForCameraTurns(
+  doc: { createdAt?: string; promptConfig?: Record<string, any> } | null | undefined,
+  cinemaV2: boolean
+): boolean {
+  if (!cinemaV2) return false;
+  if (String(doc?.promptConfig?.[CAMERA_TURNS_INTERVAL_KEY] ?? '').trim()) return true;
+  return Date.parse(String(doc?.createdAt || '')) >= Date.parse(CAMERA_TURNS_SINCE);
 }
 
 export function getCameraTurnQuota(totalDocSec: number): number {
