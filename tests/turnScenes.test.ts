@@ -1153,6 +1153,14 @@ test('what is long in the place goes only to the other side, and never straight 
     ['**LADO:** «the calm sea».', 'the calm sea'],
     ['- LADO: a row of houses (a la derecha)', 'a row of houses'],
     ['LADO: the dyke', 'the raised road'],
+    // numbered like the points above it, between quotes, or with where it is: only its name goes in the order
+    ['7) LADO: the sea', 'the sea'],
+    ['7. **LADO:** `the sea`', 'the sea'],
+    ["«LADO: 'the sea'»", 'the sea'],
+    ['LADO: the sea on the right side', 'the sea'],
+    ['LADO: the river along the far right edge of the frame', 'the river'],
+    ['LADO: the sea - runs along the right edge in the first picture', 'the sea'],
+    ['LADO: the long stone wall with the wooden gate and the climbing roses near the barn', 'the long stone wall with the wooden gate and the climbing roses'],
     ['LADO: nada', ''],
     ['LADO: Ninguna.', ''],
     ['LADO: —', ''],
@@ -1167,6 +1175,9 @@ test('what is long in the place goes only to the other side, and never straight 
     ['**CAUSA:** tercera (la última)', 'tercera'],
     ['CAUSA: primera si hay que rehacer la primera imagen, ninguna si sirven.\nCAUSA: Ninguna', 'ninguna'],
     ['CAUSA: las tres', 'las tres'],
+    ['CAUSA: «tercera»', 'tercera'],
+    ['CAUSA: la imagen tercera', 'tercera'],
+    ['CAUSA: segunda imagen y tercera imagen', 'segunda imagen y tercera'],
     ['CAUSA: no lo sé', ''],
   ])
     assert.equal(cause(line), said, line);

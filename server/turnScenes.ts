@@ -508,14 +508,16 @@ const forReview = (text: string, turn: boolean) =>
 export function picturesAnswer(text: string): { cause: string; side: string } {
   const last = (re: RegExp) => Array.from(String(text || '').matchAll(re)).pop()?.[1] || '';
   const which = String.raw`primera|segunda|tercera|las dos|las tres|ambas|todas|ninguna`;
-  const side = last(/(?:^|\n)[\s*_>•#-]*LADO[ \t*_]*:[ \t*_]*([^\n]{0,60})/gi)
-    .split(/[(,;.]/)[0]
-    .replace(/["“”«»*_@[\]]/g, '')
+  const side = last(/(?:^|\n)[^\p{L}\n]*LADO[ \t*_]*:[ \t*_]*([^\n]*)/giu)
+    // (its name alone, without where it is: «the sea, …», «the sea - along…», «the sea on the right side»)
+    .split(/[(,;.]|\s[-–—]+\s|\s(?:(?:runs?|running) )?(?:on|along|at|to|in|down|by) (?:the )?(?:far )?(?:right|left)\b|\sa la (?:derecha|izquierda)\b/i)[0]
+    .replace(/["“”«»*_@[\]`]|^\s*['‘]|['’]\s*$/g, '')
+    .replace(/^(.{60}[^\s]*).*$/, '$1')
     .replace(/\bd[iy]kes?\b/gi, 'raised road') // (Flow's filter takes it for an insult)
     .trim();
   return {
     // (more than one: «segunda y tercera»)
-    cause: last(new RegExp(String.raw`CAUSA[*_\s]*:[*_\s]*(?:la )?((?:${which})(?:(?:,| y| e|,? y) (?:la )?(?:${which}))*)`, 'gi')).toLowerCase(),
+    cause: last(new RegExp(String.raw`CAUSA[*_\s]*:[*_\s"“«'‘]*(?:la )?(?:imagen )?((?:${which})(?:(?: imagen)?(?:,| y| e|,? y) (?:la )?(?:imagen )?(?:${which}))*)`, 'gi')).toLowerCase(),
     side: /^(?:nada|ning[uú]n[oa]?|nothing|none|no|n\/a)\b|^[^\p{L}]*$/iu.test(side) ? '' : side,
   };
 }
