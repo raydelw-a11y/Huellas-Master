@@ -1,5 +1,5 @@
-// The master of a viral clip with few threads and two segments at a time (server/viralThreads.ts, 12/25/2026): the
-// same pictures, and nothing else of the exporter changes.
+// The master of a viral clip with few threads and two segments at a time, and its final composition with few threads
+// (server/viralThreads.ts, 12/25/2026): the same pictures, and nothing else of the exporter changes.
 // Run: npx tsx --test tests/viralThreads.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -27,7 +27,6 @@ test('two threads for each input and for the filters; the rest of the order as i
 
 test('only the master of a viral clip: the other exports keep their orders and their four at once', () => {
   assert.match(server, /const segArgs = isBackgroundMaster \? viralFewThreads\(args\) : args;/);
-  assert.equal(server.split('viralFewThreads(').length, 2);
   const rule = server.match(/const workerConcurrency = (Math\.min\([\s\S]*?\n    \));/);
   assert.ok(rule);
   const atOnce = new Function('is8K', 'laneCpuOnly', 'isBackgroundMaster', 'totalSegTasks', 'VIRAL_MASTER_SEGMENTS_AT_ONCE', `return ${rule[1]};`);
@@ -37,6 +36,17 @@ test('only the master of a viral clip: the other exports keep their orders and t
   assert.equal(of(false, false, true), 2); // the master of a viral clip
   assert.equal(of(false, true, true), 1); // …beside an export of the user
   assert.equal(of(false, false, false, 1), 1);
+});
+
+test('its final composition: the inputs, the filters, the encoder and the frame of the cover', () => {
+  const start = server.indexOf('async function renderViralClipMp4Internal(');
+  const body = server.slice(start, server.indexOf('const VIRAL_SEPARATE_THUMB_8K', start));
+  assert.ok(start > 0 && body.length > 20000);
+  assert.match(body, /const proc = spawn\(ffmpegBin, viralFewThreads\(args\)\);/);
+  assert.match(body, /'-threads',\s+String\(VIRAL_ENCODER_THREADS\),\s+'-c:v',\s+'libx264',/);
+  assert.match(body, /execFile\(ffmpegBin, viralFewThreads\(coverArgs\), /);
+  // and nowhere else: the master's segments, the clip and its cover
+  assert.equal(server.split('viralFewThreads(').length, 4);
 });
 
 const ffmpeg = path.join(process.cwd(), 'node_modules', 'ffmpeg-static', 'ffmpeg');

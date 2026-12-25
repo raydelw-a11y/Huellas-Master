@@ -9,7 +9,7 @@ import { execFileSync, execSync, spawnSync, ChildProcess } from 'child_process';
 // spawn/execFile/exec lower the heavy tools (FFmpeg, Python, sips, unzip…) so the server keeps the CPU
 import { execFile, spawn, runAtFullPriority, execFileBuffer, execFileText, unhideFileLater } from './server/childPriority';
 import { createLightVideoMaker, FEW_THREADS, lightVideoName } from './server/lightVideo';
-import { VIRAL_MASTER_SEGMENTS_AT_ONCE, viralFewThreads } from './server/viralThreads';
+import { VIRAL_ENCODER_THREADS, VIRAL_MASTER_SEGMENTS_AT_ONCE, viralFewThreads } from './server/viralThreads';
 import { ffprobeVideoFieldArgs, toLinear16RawArgs, wavToMp3Args } from './server/noShell';
 import { makeTtsWavFallback } from './server/ttsFilePaths';
 import { makeServableMediaPathCheck } from './server/servableMediaPath';
@@ -32949,7 +32949,7 @@ async function renderViralClipMp4Internal(params: {
         }
         coverArgs.push('-filter_complex', coverGraph, '-map', `[${coverOutLabel}]`, '-frames:v', '1', coverPath);
         const coverOk = await new Promise<boolean>((resolve) => {
-          execFile(ffmpegBin, coverArgs, { timeout: 120000 }, (err) => resolve(!err && fs.existsSync(coverPath)));
+          execFile(ffmpegBin, viralFewThreads(coverArgs), { timeout: 120000 }, (err) => resolve(!err && fs.existsSync(coverPath)));
         });
         if (coverOk) {
           titleArtFiles.push(coverPath);
@@ -33001,6 +33001,8 @@ async function renderViralClipMp4Internal(params: {
           ...(sourceHasAudio ? ['-map', '[aout]'] : []),
           '-r',
           '30',
+          '-threads',
+          String(VIRAL_ENCODER_THREADS),
           '-c:v',
           'libx264',
           '-preset',
@@ -33021,7 +33023,7 @@ async function renderViralClipMp4Internal(params: {
         ];
       if (params.cancel?.cancelled) return reject(new Error(VIRAL_RENDER_CANCELLED_MESSAGE));
       // Progress: ffmpeg writes "out_time_us=…" lines to stdout (-progress pipe:1)
-      const proc = spawn(ffmpegBin, args);
+      const proc = spawn(ffmpegBin, viralFewThreads(args));
       if (params.cancel) {
         params.cancel.kill = () => {
           try {
