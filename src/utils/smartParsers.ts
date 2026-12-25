@@ -3242,10 +3242,12 @@ export function openingSloganPauseIsShort(sloganEndSec: number, pauseSec: number
  * with one of those tags (or the one of a super close-up) are touched; the time written there is kept.
  */
 const TURN_TAG_RE = /\[Turn\s*:\s*(QUARTER|HALF|FULL)\s*\]/i;
-/** «Image 21-END: …», «Image 21 END [Turn: HALF]: …»: read as the starting picture, the ending one would take its place. */
-const END_LABEL_RE = /^((?:[#*\-\d.)\s]*)(?:Image|Imagen)\s*\[?0*\d+)\]?\s*[-–—_\s\\]+\s*END\b\]?(?=\s*[:[(])/i;
+/** «Image 21-END: …», «Image 21 END [Turn: HALF]: …», «Image 21-END - Create an image…»: read as the starting picture, the ending one would take its place. */
+const END_LABEL_RE = /^((?:[#*\-\d.)\s]*)(?:Image|Imagen)\s*\[?0*\d+)\]?\s*[-–—_\s\\]+\s*END\b\]?(?:(?=\s*[:[(])|\s*[-–—](?=\s*Create\s+an\s+image\b))/i;
+/** The same with the plates of a portal, «Image 12-A [Engine: LAB2_VFX] …»: only with the tags that a portal alone has. */
+const PLATE_LABEL_RE = /^((?:[#*\-\d.)\s]*)(?:Image|Imagen)\s*\[?0*\d+)\]?[-–—_\s\\]*([AB])\]?(?=\s*(?:\([^)]*\)\s*)?\[(?:Engine|Portal)\s*:)/i;
 function withoutPairTagsBeforeColon(line: string): string {
-  line = line.replace(END_LABEL_RE, '$1_END');
+  line = line.replace(END_LABEL_RE, (m, label) => `${label}_END${/[-–—]$/.test(m) ? ':' : ''}`).replace(PLATE_LABEL_RE, '$1$2');
   const head = line.match(/^(?:[#*\-\d.)\s]*)((?:Image|Imagen|Clip)\s*\[?0*\d+\]?)((?:\s*(?:\[(?:[^\[\]]|\[[^\]]*\])*\]|\([^)]*\)))+)\s*(?=:)/i);
   if (!head || !(/\[(?:Frames|Turn)\s*:/i.test(head[2]) || CLOSE_UP_TAG_RE.test(head[2]))) return line;
   const range = head[2].match(/\d+:\d{2}\s*(?:-|–|—|to)\s*\d+:\d{2}/);

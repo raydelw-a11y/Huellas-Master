@@ -89,6 +89,14 @@ test('a text kept as it was pasted: the server fills the ending picture from the
   }
 });
 
+test('labels with a hyphen: the ending picture and the second plate never take the place of the first one', () => {
+  const pasted = STAGE8.replace('Image 13_END [Frames: START_END]:', 'Image 13-END -').replace('Image 12A', 'Image 12-A').replace('Image 12B', 'Image 12-B');
+  assert.deepEqual(parseClipsFromRawText(pasted, [], 6, 8, []).map(special), CLIPS.map(special), 'page');
+  const empty = CLIPS.map((c) => ({ id: c.id, clipNumber: c.clipNumber, timeRange: c.timeRange, imagePrompt: '', videoPrompt: '' }));
+  const filled = (raw: string) => S.mergeServerDocObjects(doc({ updatedAt: at(11), rawClipsText: raw, clips: empty }), doc({ rawClipsText: raw, clips: [] })).clips.map(special);
+  assert.deepEqual(filled(pasted), filled(STAGE8.replace(' [Frames: START_END]', '')), 'server');
+});
+
 test('a text rebuilt from the clips keeps the portal and the ending picture, and the page reads them back', () => {
   const m = S.mergeServerDocObjects(doc({ updatedAt: at(11), rawClipsText: '' }), doc({ rawClipsText: '' }));
   assert.deepEqual(labels(m.rawClipsText), LABELS);
