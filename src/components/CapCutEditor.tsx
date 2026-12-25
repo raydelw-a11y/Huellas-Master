@@ -22045,7 +22045,15 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                       src={officialLogoUrl}
                       alt=""
                       className="absolute pointer-events-none select-none"
-                      style={{ top: `${logoPosY}%`, left: `${logoPosX}%`, width: `${logoScalePct}%`, minWidth: '46px', opacity: 0, height: 'auto' }}
+                      style={{
+                        top: `${logoPosY}%`,
+                        left: `${logoPosX}%`,
+                        width: `${logoScalePct}%`,
+                        minWidth: '46px',
+                        opacity: 0,
+                        height: 'auto',
+                        filter: hookTrack?.hook?.logoEdge ? 'drop-shadow(0 0 1.5px rgba(0,0,0,0.85)) drop-shadow(0 0 1.5px rgba(0,0,0,0.6))' : undefined,
+                      }}
                     />
                   )}
                   {hookCaptionIdx >= 0 && hookCaptionList[hookCaptionIdx] && (

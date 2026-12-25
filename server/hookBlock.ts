@@ -263,6 +263,31 @@ export function hookWordsAss(opts: {
   ].join('\n');
 }
 
+/**
+ * The gancho's graph with the channel's logo on top, from its first shot to its last. `edge` (hook.logoEdge) puts a
+ * soft dark edge around it, drawn once and repeated; without it the text is the one every gancho has always had.
+ */
+export function hookGraphWithLogo(
+  graph: string,
+  o: { input: number; fps: number; totalSec: number; outW: number; xPx: number; yPx: number; win: { startSec: number; endSec: number; fadeInSec: number; fadeOutSec: number }; edge?: boolean }
+): string {
+  const { win } = o;
+  const fadeIn = win.fadeInSec > 0.01 ? `,fade=t=in:st=${win.startSec.toFixed(3)}:d=${win.fadeInSec.toFixed(3)}:alpha=1` : '';
+  const fadeOut = `,fade=t=out:st=${Math.max(0, win.endSec - win.fadeOutSec).toFixed(3)}:d=${Math.max(0.04, win.fadeOutSec).toFixed(3)}:alpha=1`;
+  const sigma = (o.outW / 1920) * 2.4;
+  const pad = o.edge ? 2 * Math.ceil(sigma * 2) : 0;
+  const edge = o.edge
+    ? `format=rgba,pad=iw+${2 * pad}:ih+${2 * pad}:${pad}:${pad}:color=black@0,split[hlogo][hedge];` +
+      `[hedge]colorchannelmixer=rr=0:gg=0:bb=0,gblur=sigma=${sigma.toFixed(2)},colorchannelmixer=aa=1.7[hedged];` +
+      `[hedged][hlogo]overlay=0:0:format=rgb,`
+    : '';
+  return (
+    graph.replace('[vout]', '[vnologo]') +
+    `;[${o.input}:v]${edge}loop=loop=-1:size=1:start=0,fps=${o.fps},trim=duration=${o.totalSec.toFixed(4)},setpts=PTS-STARTPTS,format=rgba${fadeIn}${fadeOut}[hooklogo]` +
+    `;[vnologo][hooklogo]overlay=${Math.round(o.xPx) - pad}:${Math.round(o.yPx) - pad}:format=auto,format=yuv420p[vout]`
+  );
+}
+
 export interface HookShotSource {
   file: string;
   hasAudio: boolean;

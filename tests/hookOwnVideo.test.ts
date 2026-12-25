@@ -9,7 +9,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { hookCaptions, hookDurationSec, hookPieceMaxSec, isHookOwnClip, normalizeHookBlock } from '../src/utils/hookBlock';
-import { buildHookFfmpeg } from '../server/hookBlock';
+import { buildHookFfmpeg, hookGraphWithLogo } from '../server/hookBlock';
 import { isHookOwnVideoFile, listHookOwnVideos } from '../server/hookOwnVideo';
 // @ts-ignore (a plain script)
 import { cutVoice, mainDataDir, planOwnHook, wavOf } from '../scripts/gancho-propio.mjs';
@@ -48,6 +48,28 @@ test('a usual gancho is read, and its ffmpeg graph built, exactly as before vide
   // a scene of the documentary still lasts 20 s at most, also the highest number below the own ones
   assert.equal(hook.video[2].durSec, 20);
   assert.equal(hook.video[3].durSec, 20);
+});
+
+test('the logo: the graph is letter for letter the usual one, and the dark edge is only for the gancho that asks for it', () => {
+  const o = { input: 4, fps: 30, totalSec: 49.4, outW: 1920, xPx: 57.6, yPx: 32.4, win: { startSec: 1.5, endSec: 49.4, fadeInSec: 1.5, fadeOutSec: 1 } };
+  const graph = '[0:v]scale=1920:1080[x];[x]format=yuv420p[vout]';
+  // written out as the exporter had it before the edge existed
+  const usual =
+    '[0:v]scale=1920:1080[x];[x]format=yuv420p[vnologo]' +
+    ';[4:v]loop=loop=-1:size=1:start=0,fps=30,trim=duration=49.4000,setpts=PTS-STARTPTS,format=rgba,fade=t=in:st=1.500:d=1.500:alpha=1,fade=t=out:st=48.400:d=1.000:alpha=1[hooklogo]' +
+    ';[vnologo][hooklogo]overlay=58:32:format=auto,format=yuv420p[vout]';
+  assert.equal(hookGraphWithLogo(graph, o), usual);
+  assert.equal(hookGraphWithLogo(graph, { ...o, edge: false }), usual);
+  assert.ok(!hookGraphWithLogo(graph, { ...o, win: { ...o.win, fadeInSec: 0 } }).includes('fade=t=in'));
+
+  // the edge grows on every side, so the logo itself stays where it was
+  const edged = hookGraphWithLogo(graph, { ...o, edge: true });
+  const pad = Number(/pad=iw\+\d+:ih\+\d+:(\d+):/.exec(edged)?.[1]);
+  assert.ok(pad >= 4 && edged.includes(`pad=iw+${2 * pad}:ih+${2 * pad}:${pad}:${pad}:`) && edged.includes(`overlay=${58 - pad}:${32 - pad}:format=auto`));
+
+  // the field: kept when it is on, absent (the same saved gancho as before) when it is not
+  assert.equal(normalizeHookBlock({ ...USUAL, logoEdge: true }).logoEdge, true);
+  assert.ok(!('logoEdge' in normalizeHookBlock(USUAL)) && !('logoEdge' in normalizeHookBlock({ ...USUAL, logoEdge: false })));
 });
 
 test('a video of its own can last the whole gancho, never more than a gancho can', () => {
