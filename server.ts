@@ -140,6 +140,7 @@ import {
   TRAILER_FPS,
   TRAILER_CRUSH_BLACKS,
   buildTrailerFfmpeg,
+  trailerInputsOf,
   mapDisplayWords,
   mergeAssParts,
   pickTimelineMusicFit,
@@ -37901,13 +37902,7 @@ async function backfillViralTrailerCoverData(tid: string): Promise<any | null> {
   } catch {}
   const segs: any[] = (state.timeline?.segments || []).filter((sg: any) => sg.type === 'shot');
   if (!args.length || !graph || !segs.length) return null;
-  const inputs: Array<{ file: string; ss: number; t: number }> = [];
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] !== '-i') continue;
-    const ss = args[i - 4] === '-ss' ? Number(args[i - 3]) : NaN;
-    const t = args[i - 2] === '-t' ? Number(args[i - 1]) : NaN;
-    inputs.push({ file: String(args[i + 1]), ss, t });
-  }
+  const inputs = trailerInputsOf(args);
   const filters = graph.split(';');
   const coverShots: any[] = [];
   for (let k = 0; k < segs.length; k++) {

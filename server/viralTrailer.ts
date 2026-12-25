@@ -1486,6 +1486,25 @@ export interface TrailerGraphInput {
  */
 export const TRAILER_INPUT_THREADS = 2;
 
+/**
+ * The inputs of a montage's order as they were written in it (trabajo/orden.json), in order: the file, where it starts and
+ * how long it is. Each one is read by the options before its «-i», not by their place: with and without the threads above.
+ */
+export function trailerInputsOf(args: string[]): Array<{ file: string; ss: number; t: number }> {
+  const inputs: Array<{ file: string; ss: number; t: number }> = [];
+  let own: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] !== '-i') {
+      own.push(args[i]);
+      continue;
+    }
+    const said = (name: string) => (own.lastIndexOf(name) >= 0 ? Number(own[own.lastIndexOf(name) + 1]) : NaN);
+    inputs.push({ file: String(args[++i]), ss: said('-ss'), t: said('-t') });
+    own = [];
+  }
+  return inputs;
+}
+
 /** ffmpeg inputs and filter graph for the audio alone (the loudness pass) or the whole trailer. */
 /**
  * Deeper blacks for the cinema look: the black point moves up 4%, on luma and chroma alike so
