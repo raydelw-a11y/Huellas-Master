@@ -1215,6 +1215,8 @@ test('the other people of a turn are dressed like its own one, in the pictures w
     'three washerwomen by the river',
     'a wharf with several mounted soldiers',
     'some villagers, a cart',
+    'two pirates by a fire at the far end of the beach',
+    'a line of emigrants on the quay',
   ])
     assert.deepEqual(dressOthers([t, 'b', 'c']).map(says), [1, 0, 1], t);
   for (const t of [

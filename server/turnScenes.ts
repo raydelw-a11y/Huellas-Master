@@ -86,7 +86,7 @@ export function agreeOnPeople(prompts: string[]): string[] {
  */
 const OTHER_PEOPLE_RE = new RegExp(
   String.raw`\b(?:(?!(?:o|speci|abdo|regi)men\b)[a-z]*(?:men|folk)|people|every(?:one|body) else|(?:tiny|small|distant|other|few|several) figures|crowds?|crews?|famil(?:y|ies)|children|sentries|laundresses` +
-    String.raw`|(?:boy|girl|servant|maid|slave|captive|prisoner|peasant|merchant|monk|friar|nun|priest|pilgrim|troop|native|smith|mason|stonemason|blacksmith|shipwright|neighbou?r)s` +
+    String.raw`|(?:boy|girl|servant|maid|slave|captive|prisoner|peasant|merchant|monk|friar|nun|priest|pilgrim|troop|native|smith|mason|stonemason|blacksmith|shipwright|neighbou?r|pirate|corsair|mariner|emigrant|passenger|convict|knight|noble|shepherd|artisan)s` +
     String.raw`|[a-z]*(?:work|labou?r|port|farm|carri|sail|row|soldi|rid|cart|drov|herd|reap|harvest|mow|sow|glean|weav|trad|vend|sell|settl|travell?|build|carpent|coop|caulk|dock|min|hunt|trapp|warri|arch|musket|gunn|offic|drumm|danc|bak|pott|villag|buccan|privat|plant|woodcutt|stonecutt|onlook|bystand|strang|gather)(?:ers|ors|eers))\b`,
   'i'
 );
