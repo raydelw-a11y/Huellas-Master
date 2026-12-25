@@ -6280,7 +6280,7 @@ app.post('/api/tts/merge', async (req, res) => {
       const wavCandidate = path.join(TTS_DIR, `${baseWithoutExt}.wav`);
       const exactCandidate = path.join(TTS_DIR, safeName);
       const targetWavPath = fs.existsSync(wavCandidate) ? wavCandidate : exactCandidate;
-      if (!fs.existsSync(targetWavPath)) {
+      if (!isPlainFileName(safeName) || !fs.existsSync(targetWavPath)) {
         res.status(404).json({ error: `Archivo no encontrado: ${safeName}` });
         return;
       }
@@ -7148,7 +7148,7 @@ app.post('/api/transcribe-tts-file', async (req, res) => {
   }
   const safeName = path.basename(filename);
   const sourcePath = path.join(TTS_DIR, safeName);
-  if (!fs.existsSync(sourcePath)) {
+  if (!isPlainFileName(safeName) || !fs.existsSync(sourcePath)) {
     res.status(404).json({ error: 'El archivo de audio no existe en la biblioteca local.' });
     return;
   }
@@ -7319,7 +7319,7 @@ app.get('/api/editor/route-map-frame', async (req, res) => {
     const base = path.basename(String(req.query.fileName || ''));
     let source = '';
     for (const d of dirs) {
-      if (base && /\.(mp4|mov|webm)$/i.test(base) && fs.existsSync(path.join(d, base))) {
+      if (isPlainFileName(base) && /\.(mp4|mov|webm)$/i.test(base) && fs.existsSync(path.join(d, base))) {
         source = path.join(d, base);
         break;
       }
@@ -8364,6 +8364,18 @@ app.post('/api/project/export-organized-package', async (req, res) => {
       refuseFolderWrite(res, 'export-organized-package', packageDest.why, { folderPath: String(folderPath).trim() });
       return;
     }
+    // The names of its songs and thumbnails too: each one a plain name of its folder
+    const songNameOf = (st: any, i: number): string =>
+      path.basename(String(st?.fileName || `FlowMusic_${String(i + 1).padStart(2, '0')}.mp3`));
+    const thumbNameOf = (th: any): string => path.basename(String(th?.fileName || `Miniatura_Opcion_${th?.option || 'A'}.png`));
+    const notPlainName = [
+      ...(Array.isArray(sunoTracks) ? sunoTracks : []).map((st: any, i: number) => songNameOf(st, i)),
+      ...(Array.isArray(thumbnails) ? thumbnails : []).map((th: any) => thumbNameOf(th)),
+    ].find((name) => !isPlainFileName(name));
+    if (notPlainName !== undefined) {
+      refuseFolderWrite(res, 'export-organized-package', 'nombre de archivo no válido', { folderPath: packageDest.root, fileName: notPlainName });
+      return;
+    }
     const targetRoot = packageDest.root;
     ensureDocumentarySubfolders(targetRoot);
 
@@ -8423,10 +8435,10 @@ app.post('/api/project/export-organized-package', async (req, res) => {
         const st = sunoTracks[i];
         if (st && st.audioDataUrl && String(st.audioDataUrl).startsWith('data:')) {
           const cleanB64 = String(st.audioDataUrl).replace(/^data:[^;]+;base64,/, '');
-          const name = st.fileName || `FlowMusic_${String(i + 1).padStart(2, '0')}.mp3`;
-          const stPath = path.join(audioDir, path.basename(name));
+          const name = songNameOf(st, i);
+          const stPath = path.join(audioDir, name);
           fs.writeFileSync(stPath, Buffer.from(cleanB64, 'base64'));
-          savedFiles.push(`02_Audio/${path.basename(name)}`);
+          savedFiles.push(`02_Audio/${name}`);
         }
       }
     }
@@ -8435,13 +8447,13 @@ app.post('/api/project/export-organized-package', async (req, res) => {
       for (const th of thumbnails) {
         if (th && th.imageDataUrl && String(th.imageDataUrl).startsWith('data:')) {
           const cleanB64 = String(th.imageDataUrl).replace(/^data:[^;]+;base64,/, '');
-          const name = th.fileName || `Miniatura_Opcion_${th.option || 'A'}.png`;
-          const thPath = path.join(thumbsDir, path.basename(name));
+          const name = thumbNameOf(th);
+          const thPath = path.join(thumbsDir, name);
           const thBuf = Buffer.from(cleanB64, 'base64');
           // Never write the small cloud-sync preview over a full-resolution (8K) thumbnail already on disk
           if (thBuf.length < 60000 && fs.existsSync(thPath) && fs.statSync(thPath).size > thBuf.length) continue;
           fs.writeFileSync(thPath, thBuf);
-          savedFiles.push(`03_Miniaturas/${path.basename(name)}`);
+          savedFiles.push(`03_Miniaturas/${name}`);
         }
       }
     }
@@ -9226,6 +9238,10 @@ function normalizeRenderWindows(raw: unknown): RenderTimeRange[] {
 function timeRangeTouchesWindows(start: number, end: number, windows: RenderTimeRange[]): boolean {
   return windows.some((w) => start < w.end - 0.001 && end > w.start + 0.001);
 }
+/** The name of a clip's file in an export request (a clip without one: the usual name for its number). */
+function exportClipFileName(c: any, index: number): string {
+  return c?.fileName || `${String(c?.clipNumber || index + 1).padStart(2, '0')}_Clip.mp4`;
+}
 /** Where a clip of an export request sits on the timeline, before any file is looked at (0 length = unknown). */
 function exportClipSlot(c: any, runningTimelineSec: number): { start: number; dur: number; isIntro: boolean; isOutro: boolean } {
   const fileName = String(c?.fileName || '');
@@ -9486,6 +9502,14 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
       !resolveLocalDocumentaryFolder(req.body?.folderPath, req.body?.folderName, req.body?.docTitle)
     ) {
       refuseFolderWrite(res, 'render-ffmpeg', docFolderWrites.why(askedFolder), { folderPath: askedFolder });
+      return;
+    }
+    // …and each clip's file is one plain name of that folder, never a path
+    const notPlainName = (Array.isArray(req.body?.clips) ? req.body.clips : [])
+      .map((c: any, i: number) => exportClipFileName(c, i))
+      .find((name: string) => !isPlainFileName(name));
+    if (notPlainName !== undefined) {
+      refuseFolderWrite(res, 'render-ffmpeg', 'nombre de archivo no válido', { folderPath: askedFolder, fileName: notPlainName });
       return;
     }
   }
@@ -10224,7 +10248,7 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
 
     for (let i = 0; i < clips.length; i++) {
       const c = clips[i];
-      const fileName = c.fileName || `${String(c.clipNumber || i + 1).padStart(2, '0')}_Clip.mp4`;
+      const fileName = exportClipFileName(c, i);
       let sourceMp4 = '';
 
       const isIntroClip =
@@ -14258,7 +14282,7 @@ app.get('/api/flow/orphan-clip-frame', async (req, res) => {
       String(req.query.docTitle || '')
     );
     const safeName = path.basename(String(req.query.fileName || ''));
-    const src = targetRoot && safeName ? path.join(targetRoot, '05_Clips_Video', safeName) : '';
+    const src = targetRoot && isPlainFileName(safeName) ? path.join(targetRoot, '05_Clips_Video', safeName) : '';
     if (!src || !fs.existsSync(src) || !/\.(mp4|webm|mov)$/i.test(safeName)) {
       res.status(404).json({ ok: false, error: 'No se encontró ese video.' });
       return;
@@ -16938,7 +16962,8 @@ app.get('/api/flow/list-folder-media', async (req, res) => {
       }
       const orphanNameSet = new Set(orphanClipVideos.map((o) => o.fileName));
       recentOrphanAssignments = readOrphanAssignmentsLog(clipsDir).filter(
-        (r: any) => Number(r?.at) > Date.now() - 6 * 60 * 60 * 1000 && fs.existsSync(path.join(clipsDir, String(r?.to || '')))
+        (r: any) =>
+          Number(r?.at) > Date.now() - 6 * 60 * 60 * 1000 && isPlainFileName(r?.to) && fs.existsSync(path.join(clipsDir, String(r.to)))
       );
 
       // Fast non-blocking scan over in-memory statted entries
@@ -18514,6 +18539,9 @@ function findArchivedBrollSourceImage(
     if (fs.existsSync(metaPath)) {
       try {
         meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+        // The name it keeps becomes the name of the clip's files: one plain name of the folder. Without a good one it
+        // is made again from the clip's prompt, as for a picture that never had it.
+        if (meta && !isPlainFileName(meta.baseName)) meta = { ...meta, baseName: undefined };
       } catch {}
     }
     for (const entry of fs.readdirSync(brollSourcesDir)) {
@@ -26707,7 +26735,7 @@ app.post('/api/video/optical-flow', async (req, res) => {
           .replace(/_foley_(?:only|v2)(?=\.[^.]+$)/i, '');
         for (const d of searchDirs) {
           const cand = path.join(d, cleanFileName);
-          if (fs.existsSync(cand) && fs.statSync(cand).isFile()) {
+          if (isPlainFileName(cleanFileName) && fs.existsSync(cand) && fs.statSync(cand).isFile()) {
             sourceMp4 = cand;
             break;
           }
@@ -27358,9 +27386,10 @@ app.post('/api/flow/separate-clip-vocals', async (req, res) => {
         (d) => d && fs.existsSync(d)
       );
       if (fileName) {
+        const safeName = path.basename(fileName);
         for (const d of searchDirs) {
-          const cand = path.join(d, path.basename(fileName));
-          if (fs.existsSync(cand) && fs.statSync(cand).isFile()) {
+          const cand = path.join(d, safeName);
+          if (isPlainFileName(safeName) && fs.existsSync(cand) && fs.statSync(cand).isFile()) {
             sourceMp4 = cand;
             break;
           }
@@ -27587,9 +27616,10 @@ app.post('/api/flow/separate-clip-music', async (req, res) => {
         (d) => d && fs.existsSync(d)
       );
       if (fileName) {
+        const safeName = path.basename(fileName);
         for (const d of searchDirs) {
-          const cand = path.join(d, path.basename(fileName));
-          if (fs.existsSync(cand) && fs.statSync(cand).isFile()) {
+          const cand = path.join(d, safeName);
+          if (isPlainFileName(safeName) && fs.existsSync(cand) && fs.statSync(cand).isFile()) {
             sourceMp4 = cand;
             break;
           }
@@ -27975,7 +28005,7 @@ app.post('/api/flow/isolate-clip-foley', async (req, res) => {
           .replace(/_foley_(?:only|v2)(?=\.[^.]+$)/i, '');
         for (const d of searchDirs) {
           const cand = path.join(d, cleanFileName);
-          if (fs.existsSync(cand) && fs.statSync(cand).isFile()) {
+          if (isPlainFileName(cleanFileName) && fs.existsSync(cand) && fs.statSync(cand).isFile()) {
             sourceMp4 = cand;
             break;
           }
@@ -28204,6 +28234,11 @@ app.post('/api/flow/repair-choppy-zoom', async (req, res) => {
     if (!sourceMp4) {
       const targetRoot = resolveLocalDocumentaryFolder(folderPath, folderName, docTitle);
       if (targetRoot && fs.existsSync(targetRoot)) {
+        // The file is one plain name of that folder, never a path
+        if (fileName && !isPlainFileName(fileName)) {
+          refuseFolderWrite(res, 'repair-choppy-zoom', 'nombre de archivo no válido', { folderPath: targetRoot, fileName });
+          return;
+        }
         const clipsDir = path.join(targetRoot, '05_Clips_Video');
         const searchDirs = fs.existsSync(clipsDir) ? [clipsDir, targetRoot] : [targetRoot];
         const padded = String(Number(clipNumber) || 0).padStart(2, '0');
@@ -30565,7 +30600,8 @@ app.post('/api/viral-clips/resolve-doc-source', async (req, res) => {
       folderCandidates.push(path.join(icloudVideosBase, downloadFolderName));
     }
 
-    let rootFolder = folderCandidates[0] || '';
+    // Only one of the documentaries' folders, as when a clip is saved (server/docFolderConfine.ts)
+    const rootFolder = folderCandidates.map((f) => confineDocFolder(f)).find((f) => f && fs.existsSync(f)) || '';
     let masterVideoPath = '';
     let masterVideo9x16Path = '';
 
