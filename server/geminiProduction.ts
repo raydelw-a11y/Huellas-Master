@@ -2702,6 +2702,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         st.image = 'done';
         st.imageFile = savedName;
         st.note = '';
+        st.noSheet = undefined; // that was the picture of Flow
         st.updatedAt = Date.now();
         say(job, `✅ Clip ${n}: imagen inicial guardada.`);
         return 'ok';

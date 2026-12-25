@@ -423,6 +423,18 @@ test('in Gemini each picture goes with the files of its sheets, named by who the
   assert.deepEqual(people(job), ['👤 Fichas de personajes en la carpeta: 1 de 1.']);
 });
 
+test('a clip left without its sheet in Flow is no longer so when Gemini makes its picture', async () => {
+  const s = studio('de-flow-a-gemini', [governor(2)], { engine: 'GEMINI', sheets: [GOVERNOR] });
+  const state = path.join(s.dataDir, 'gemini-production', `${s.doc.id}.json`);
+  fs.mkdirSync(path.dirname(state), { recursive: true });
+  const left = { n: 2, image: 'pending', video: 'pending', imageAttempts: 1, videoAttempts: 0, updatedAt: 1, noSheet: true, note: NO_SHEET_NOTE };
+  fs.writeFileSync(state, JSON.stringify({ docId: s.doc.id, engine: 'FLOW_AUTO', running: false, phase: 'idle', step: '', clips: { 2: left }, log: [], refs: {} }));
+  const job = await s.produce();
+  assert.deepEqual(filesOf(s, 'IMAGE'), [[`${GOVERNOR}.jpg`]]);
+  assert.deepEqual([job.clips['2'].video, job.clips['2'].noSheet, job.clips['2'].note], ['done', undefined, '']);
+  assert.match(String(job.log.at(-1).text || job.log.at(-1)), /no queda nada por hacer/);
+});
+
 test('in Vids the sheets go with the picture, and the video starts from that picture alone', async () => {
   const s = studio('vids', [governor(2)], { engine: 'VIDS', sheets: [GOVERNOR] });
   const job = await s.produce();
