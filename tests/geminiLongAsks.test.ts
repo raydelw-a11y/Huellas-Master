@@ -660,6 +660,10 @@ interface Over {
   addressAfter: number;
   /** the network goes away this long after the question goes out: the page stays as it was, with no «Stop» */
   netOffAfter: number;
+  /** how long an investigation takes at Google */
+  research: number;
+  /** its page stops hearing from Google this long after it starts: only loaded again does it show what there is */
+  deafAfter: number;
 }
 function world(over: Partial<Over> = {}) {
   const w = {
@@ -752,8 +756,9 @@ function world(over: Partial<Over> = {}) {
       look.startButton = since >= 60_000;
       return look;
     }
-    const done = w.at - c.startedAt > 20 * MIN;
-    Object.assign(look, { textLen: 300, chip: true, panel: true, browsing: !done, reportLen: done ? 9000 : 0, reportTail: done ? 'fin' : '', reportActions: done, sources: done });
+    const heard = over.deafAfter ? Math.max(t.loadedAt, Math.min(w.at, c.startedAt + over.deafAfter)) : w.at;
+    const done = heard - c.startedAt > (over.research ?? 20 * MIN);
+    Object.assign(look, { pageLen: Math.floor(heard / 1000), textLen: 300, chip: true, panel: true, browsing: !done, reportLen: done ? 9000 : 0, reportTail: done ? 'fin' : '', reportActions: done, sources: done });
     return look;
   };
 
@@ -1066,6 +1071,16 @@ test('an investigation: the plan, «Start research», the report and its sources
   const stuck = deaf.ask('DEEP_RESEARCH', 'Investiga el Titanic');
   await deaf.until(() => /«Start research» no responde/.test(deaf.mac.get(stuck)!.step), 20 * MIN);
   assert.ok(deaf.w.starts > 3 && deaf.w.starts < 25, String(deaf.w.starts));
+});
+
+test('an investigation of more than an hour whose page stopped listening: its report is still found', async () => {
+  // (four reloads in the first forty minutes and none after: the «Titanic» was given up at 130 with nothing read, 12/24/2026)
+  const x = world({ research: 75 * MIN, deafAfter: 5 * MIN });
+  const id = x.ask('DEEP_RESEARCH', 'Investiga el Titanic');
+  await x.until(() => x.status(id) === 'done' || x.status(id) === 'failed', 135 * MIN);
+  assert.equal(x.status(id), 'done', x.mac.get(id)!.error);
+  assert.match(x.mac.text(id), /^I{9000}\n/);
+  assert.ok(x.w.reloads > 4 && x.w.reloads < 9, String(x.w.reloads));
 });
 
 test('somebody goes elsewhere with its tab: nothing is done to what is there', async () => {
@@ -1451,9 +1466,12 @@ test('what comes next, look by look', () => {
     if (n.act === 'fail') break;
   }
   assert.equal(pressed, 20);
-  // Google investigates with a still page: it is looked at until its time is over, and not given up
-  const slow = { ...same, words: '0||0|', wordsAt: at - 50 * MIN, pageAt: at - 50 * MIN, reloadedAt: at - 40 * MIN, reloads: 4, wokenAt: at - 4 * MIN };
-  assert.equal(next(rec('research', slow, { sentAt: at - 60 * MIN, researchAt: at - 55 * MIN }), look()).act, 'wake');
+  // Google investigates with a still page: it is looked at until its time is over, and not given up; and loaded again now
+  // and then, for a page that stopped listening shows no report however long it is waited for
+  const slow = (ago: number) => ({ ...same, words: '0||0|', wordsAt: at - 90 * MIN, pageAt: at - 90 * MIN, reloadedAt: at - ago * MIN, reloads: 6, wokenAt: at - 4 * MIN });
+  const old = { sentAt: at - 100 * MIN, researchAt: at - 95 * MIN };
+  assert.equal(next(rec('research', slow(10), old), look()).act, 'wake');
+  assert.equal(next(rec('research', slow(16), old), look()).act, 'reload');
 
   // a report without its sources may only be paused
   const report = { panel: true, reportLen: 9000, reportTail: 'fin' };
