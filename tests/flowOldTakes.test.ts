@@ -436,6 +436,28 @@ test('«dyke» does not go to Flow in any order, and an order without it does no
   ]) assert.equal(flow.flowSafeWords(from), to);
 });
 
+test('the camera stays still without a tripod in the order; the tripod of the scene stays', () => {
+  for (const [from, to] of [
+    ['wide shot, static locked-off tripod shot of a quay', 'wide shot, static locked-off shot of a quay'],
+    ['Use a completely static, locked-off tripod camera that never moves', 'Use a completely static, locked-off camera that never moves'],
+    ['wide shot, static tripod shot, twelve monks', 'wide shot, static shot, twelve monks'],
+    ['a high angle, tripod shot above a chart', 'a high angle, locked-off shot above a chart'],
+    ['A 10-second shot with a locked-off tripod and only a very slow tilt', 'A 10-second shot with a locked-off camera and only a very slow tilt'],
+    // 1925: a surveyor works with his
+    ['peering through a brass surveyor level on a wooden tripod on a tilting street', 'peering through a brass surveyor level on a wooden tripod on a tilting street'],
+    ['standing beside a vintage brass surveyor tripod on a tilted avenue', 'standing beside a vintage brass surveyor tripod on a tilted avenue'],
+    ['Solid, non-deforming vintage tripod and stone facades', 'Solid, non-deforming vintage tripod and stone facades'],
+    ['@Brass_Tripod_1925 beside @Tripod_shot', '@Brass_Tripod_1925 beside @Tripod_shot'],
+  ]) assert.equal(flow.flowSafeWords(from), to);
+});
+
+test('neither the recipe nor what the server adds asks for a tripod', () => {
+  for (const file of ['../src/utils/shotCatalogue.ts', '../server/geminiProduction.ts']) {
+    const said = fs.readFileSync(new URL(file, import.meta.url), 'utf8').replace(/cameraWithoutTripod/g, '');
+    assert.deepEqual(said.split('\n').filter((l) => /tripod/i.test(l) && !/^\s*(?:\/\/|\*)/.test(l)), []);
+  }
+});
+
 // ---------------------------------------------------------------------------------------------- the ordinary production
 
 const scene = (n: number, more: object = {}): any => ({

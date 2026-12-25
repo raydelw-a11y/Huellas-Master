@@ -689,13 +689,25 @@ export const FLOW_FILTER_NOTE = 'Flow bloqueó el resultado con su filtro: cambi
 export const FLOW_FILTER_MAYBE_NOTE = 'Flow bloqueó con su filtro algo de ese pedido, quizá esto: si vuelve a faltar, cambia alguna palabra del prompt.';
 
 /**
+ * «A static locked-off tripod shot» puts a tripod of today in the scene (Etapa 6 saw it, 12/25/2026): the camera is asked to
+ * stay still without naming what holds it. A tripod that is in the scene («a surveyor's level on a wooden tripod») stays.
+ */
+export function cameraWithoutTripod(text: string): string {
+  const still = '(?:static|locked[- ]off|fixed|steady|stationary|still)';
+  return String(text || '')
+    .replace(new RegExp(`\\b(${still}[,\\s]+)tripod[-\\s]+(?=(?:shot|camera|view|framing|frame|take|angle)s?\\b)`, 'gi'), '$1')
+    .replace(new RegExp(`\\b(with (?:a|the) (?:(?:completely|perfectly) )?${still}(?:[,\\s]+${still})*[,\\s]+)tripod\\b`, 'gi'), '$1camera')
+    .replace(/\b(?<![-\w])tripod[-\s]+shot(s?)\b/gi, 'locked-off shot$1');
+}
+
+/**
  * Flow's filter takes «dyke» for an insult: the same scene was blocked 3 times out of 3 with «on a straight dyke road» and
  * came out 2 out of 2 with «raised river road» (12/24/2026). Only what is sent to Flow changes, never the documentary's text.
  * The @names of its pictures stay as they are, and so does a surname («Colonel Dyke», «Lt. Dyke»): it is not a road.
  * Without a road, and without its water before it, it is only «raised»: the one of Lake Texcoco has no river.
  */
 export function flowSafeWords(text: string): string {
-  return String(text || '').replace(
+  return cameraWithoutTripod(text).replace(
     /@[\p{L}\p{N}_-]+|\b(?:van[ -])?(d[yi]ke)(s?)\b(?:[ \u00a0-]+(roads?)\b)?/giu,
     (m: string, word: string, many: string, road: string | undefined, at: number, all: string) => {
       if (m[0] === '@') return m;
