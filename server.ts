@@ -36024,7 +36024,7 @@ function viralTrailerPlaces(doc: any): { audioDir: string; clipsDir: string; tag
   };
 }
 /** Copies the finished trailer into the documentary's 07_Viral_Clips with its usual name, replacing the older one
- *  ("Video_31_Trailer_…", trailer 2 "Video_31_Trailer2_…"). The path, or '' when the documentary has no folder. */
+ *  ("Video_31_Trailer1_…" .. "Video_31_Trailer4_…", or "…_Trailer1EN_…" .. "…_Trailer4EN_…"). The path, or '' when the documentary has no folder. */
 function copyViralTrailerToDocFolder(doc: any, slot: ViralTrailerSlot, title: string, srcFile: string, lang: ViralLang = 'es'): string {
   const places = viralTrailerPlaces(doc);
   if (!places.clipsDir) return '';
@@ -36035,12 +36035,18 @@ function copyViralTrailerToDocFolder(doc: any, slot: ViralTrailerSlot, title: st
     .replace(/[^a-zA-Z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
     .slice(0, 80);
-  // Trailer 2 goes as "Video_31_Trailer2_…" (never mistaken for trailer 1's "Video_31_Trailer_…"); an English one
-  // as "…_TrailerEN_…" / "…_Trailer2EN_…", so the Spanish copy stays beside it
-  const kind = `${slot === 1 ? 'Trailer' : `Trailer${slot}`}${lang === 'en' ? 'EN' : ''}`;
+  // Every trailer always carries its slot number 1–4 ("Video_31_Trailer1_…" .. "Video_31_Trailer4_…",
+  // and "…_Trailer1EN_…" .. "…_Trailer4EN_…" in English so the Spanish copy stays beside it).
+  const langTag = lang === 'en' ? 'EN' : '';
+  const kind = `Trailer${slot}${langTag}`;
   const docCopy = path.join(places.clipsDir, `${places.tag}_${kind}_${safeTitle}.mp4`);
+  // For slot 1 also clean up legacy copies that omitted the "1" ("Video_31_Trailer_…" / "Video_31_TrailerEN_…")
+  const replaceRe =
+    slot === 1
+      ? new RegExp(`^${places.tag}_Trailer1?${langTag}_.*\\.mp4$`)
+      : new RegExp(`^${places.tag}_${kind}_.*\\.mp4$`);
   for (const n of fs.readdirSync(places.clipsDir)) {
-    if (new RegExp(`^${places.tag}_${kind}_.*\\.mp4$`).test(n) && path.join(places.clipsDir, n) !== docCopy) fs.unlinkSync(path.join(places.clipsDir, n));
+    if (replaceRe.test(n) && path.join(places.clipsDir, n) !== docCopy) fs.unlinkSync(path.join(places.clipsDir, n));
   }
   fs.copyFileSync(srcFile, docCopy);
   return docCopy;
@@ -36099,7 +36105,7 @@ async function saveViralTrailerToFolder(tid: string): Promise<{ savedInDocFolder
     if (thumb8k) {
       for (const n of fs.readdirSync(path.dirname(saved))) {
         const f = path.join(path.dirname(saved), n);
-        if (/_Miniatura_8K\.jpg$/i.test(n) && f !== thumb8k && /_Trailer[2-4]?(EN)?_/.test(n) && !fs.existsSync(f.replace(/_Miniatura_8K\.jpg$/i, '.mp4'))) fs.unlinkSync(f);
+        if (/_Miniatura_8K\.jpg$/i.test(n) && f !== thumb8k && /_Trailer[1-4]?(EN)?_/.test(n) && !fs.existsSync(f.replace(/_Miniatura_8K\.jpg$/i, '.mp4'))) fs.unlinkSync(f);
       }
       console.log(`[Tráiler] ${tid}: miniatura 8K guardada (${path.basename(thumb8k)}, ${(fs.statSync(thumb8k).size / 1e6).toFixed(1)} MB)`);
     }
