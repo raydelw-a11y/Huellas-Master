@@ -1726,6 +1726,28 @@
     return scenes;
   }
 
+  /** How many degrees the camera of a Clip line goes round (90, 180 or 360), or '': cameraTurnOfText of src/utils/cameraTurns.ts, in short. */
+  function stage8TurnDegrees(line) {
+    const said = line
+      .replace(/\bone[ -]hundred(?:[ -]and)?[ -]eighty\b/gi, '180')
+      .replace(/\bthree[ -]hundred(?:[ -]and)?[ -]sixty\b/gi, '360')
+      .replace(/\bninety\b/gi, '90');
+    // Only what the camera does counts, up to its «while»: a lens may revolve 360 degrees and a man walk in a full circle
+    const moves =
+      /\bcamera(,[^,.;]{0,70},)?\s+(?:(?:[a-z]+ly|then|now|itself|that|is|keeps|begins to|starts to)\s+){0,4}(orbit|arc|circl|revolv|rotat|sweep|swing|go|travel|mov|glid|fl[iy]|turn|mak|trac|draw|complet|describ)[a-z]*\b(?=((?:(?!\bwhile\b)[^.;]){0,90}))/gi;
+    for (const [, aside, verb, near] of said.matchAll(moves)) {
+      if (!/^(?:orbit|arc|circl|revolv)/i.test(verb) && (aside || !/\b(?:a?round|circle|arc|orbit)\b/i.test(near))) continue;
+      // (what comes after «as», up to the next comma, is somebody else's: «… as the key makes a half turn»)
+      const goes = near.replace(/\bas\b[^,]*/gi, '');
+      const degrees = goes.match(/\b(90|180|360)(?=\s*[°º]|[\s-]*degrees?\b|\s+around\b)/i);
+      if (degrees) return degrees[1];
+      const figure = goes.match(/\b(quarter|half|full|complete|whole)[ -](?:of )?(?:an? |the )?(?:full )?(?:circle|turn|orbit)\b|\ball the way a?round\b/i);
+      if (figure) return { quarter: '90', half: '180' }[String(figure[1]).toLowerCase()] || '360';
+    }
+    // … or the name of the shot: «a slow 180-degree arc around the keeper»
+    return (said.match(/\b(90|180|360)(?:\s*[°º]|[\s-]*degrees?)\s+(?:(?:slow|smooth|steady)\s+)?(?:camera\s+)?(?:arc|orbit|turn)\b[^.;,]{0,25}\baround\b/i) || [])[1] || '';
+  }
+
   /** One clause of the first order: its «- NAME …» line and the indented ones below it, or ''. */
   function stage8MasterClause(master, name) {
     const lines = master.split('\n');
@@ -1741,6 +1763,8 @@
     const placed = new Map();
     const endings = new Set();
     const tags = new Map();
+    // (the page finds the ending picture of a turn after its Clip line too)
+    for (const m of String(text || '').matchAll(/^[#*\-\d.) \t]*(?:Image|Imagen) *\[?0*(\d+)\]?[-–—_ \\]+END\b\]?(?= *[:[(])/gim)) endings.add(parseInt(m[1], 10));
     for (const l of String(text || '').split('\n')) {
       // («Image 12-END», «Image 12 END»: the page reads them as the ending picture too)
       const m = l.match(/^[#*\-\d.)\s]*(Image|Imagen|Clip|VFX)\s*\[?0*(\d+)([AB](?!\w))?\]?([-–—_\s\\]+END\b\]?(?=\s*[:[(]))?/i);
@@ -1754,8 +1778,10 @@
       } else if (m[4]) {
         endings.add(num);
       } else if (/^Clip$/i.test(m[1])) {
+        // (a clip of two shots never is a turn, whatever its tag says)
+        if (/\bcut to a second shot\b/i.test(l)) endings.delete(num);
         // The page reads the kind of turn in the words of the clip, and in its tag when they do not say it
-        const degrees = (l.match(/\bcamera\b[^.;]{0,80}?\b(?:orbit|arc|circl|revolv|rotat)\w*[^.;]{0,80}?\b(90|180|360)\b/i) || [])[1];
+        const degrees = stage8TurnDegrees(l);
         const kind = endings.has(num) ? { 90: 'QUARTER', 180: 'HALF', 360: 'FULL' }[degrees] || tags.get(num) : '';
         if (kind) placed.set(num, { num, kind, type: '' });
         else placed.delete(num);
@@ -2677,12 +2703,17 @@
               const masterStage8Prompt = String(
                 (meta && (meta.rawOriginalStage8Prompt || meta.rawPrompt)) || ''
               );
+              // Nine answers hold 450 scenes and a documentary of more than an hour has more: with Dirección V2 the limit
+              // goes by its length (one of the classic catalogue keeps the limit it always had)
+              const maxRounds = /DYNAMIC CINEMATOGRAPHY CATALOGUE V2/.test(masterStage8Prompt)
+                ? Math.max(8, Math.ceil(expectedClips / 50) + 4)
+                : 8;
               if (
                 expectedClips > 10 &&
                 maxGenClipNum >= 10 &&
                 maxGenClipNum > prevMaxClipNum &&
                 maxGenClipNum < expectedClips &&
-                contRound < 8
+                contRound < maxRounds
               ) {
                 const nextStartClip = maxGenClipNum + 1;
                 const batchEndClip = Math.min(expectedClips, nextStartClip + 49);
@@ -6600,13 +6631,21 @@
         // and the order was lost; a request for a few dozen scenes starts within a minute. The first order
         // asks for scenes 1-50 only and the usual auto-continuation asks for the rest, 50 at a time.
         const stage8TotalScenes = Number(payload.expectedClipCount) || 0;
+        // «Continuar desde Clip N» only asks for the scenes from N on, so its first part is the next fifty, not 1-50 again
+        // (an order of the classic catalogue keeps the words it always had)
+        const stage8Resume = /DYNAMIC CINEMATOGRAPHY CATALOGUE V2/.test(basePrompt)
+          ? basePrompt.match(/^MANDATORY RESUME RANGE[^\n]*? Output ONLY scenes 0*(\d+) through /m)
+          : null;
+        const stage8From = stage8Resume ? parseInt(stage8Resume[1], 10) : 1;
+        const stage8To = stage8From + 49;
+        const stage8FromLabel = String(stage8From).padStart(2, '0');
         const isFirstPartOfLongStage8 =
           stageNumPayload === 8 &&
-          stage8TotalScenes > 100 &&
+          stage8TotalScenes - stage8From + 1 > 100 &&
           !(Number(payload.continuationRound) > 0) &&
           !String(payload.accumulatedStage8Text || '').trim();
         const rawPrompt = isFirstPartOfLongStage8
-          ? `${basePrompt}\n\nDELIVERY IN PARTS (MANDATORY — this overrides any instruction above about writing every row in a single answer): this documentary has ${stage8TotalScenes} scenes and one answer cannot hold them all. In THIS answer write ONLY the operational header and Image 01 / Clip 01 through Image 50 / Clip 50, every one of them complete, and STOP right after scene 50. Do NOT write scene 51 or any later scene, do NOT write the "=== ON-SCREEN GRAPHICS ===" block yet, and do NOT summarize or shorten any prompt: the following rows will be requested in the next messages.`
+          ? `${basePrompt}\n\nDELIVERY IN PARTS (MANDATORY — this overrides any instruction above about writing every row in a single answer): this documentary has ${stage8TotalScenes} scenes and one answer cannot hold them all. In THIS answer write ONLY ${stage8Resume ? '' : 'the operational header and '}Image ${stage8FromLabel} / Clip ${stage8FromLabel} through Image ${stage8To} / Clip ${stage8To}, every one of them complete, and STOP right after scene ${stage8To}. Do NOT write scene ${stage8To + 1} or any later scene, do NOT write the "=== ON-SCREEN GRAPHICS ===" block yet, and do NOT summarize or shorten any prompt: the following rows will be requested in the next messages.`
           : basePrompt;
         const preserveStageNewlines =
           stageNumPayload === 4 ||

@@ -54,7 +54,7 @@ import {
   PORTALS_INTERVAL_KEY,
   SCENE_INTERVAL_DEFAULT_MIN,
   SCENE_INTERVAL_MINIMUM,
-  SCENE_INTERVAL_OPTIONS,
+  sceneIntervalChoices,
   turnsInWords,
 } from './utils/sceneQuotas';
 import {
@@ -26501,7 +26501,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                 }`,
                               },
                             ].map((setting) => {
-                              const value = String(activeDoc.promptConfig?.[setting.key] || '');
+                              const { value, options } = sceneIntervalChoices(activeDoc, setting.key);
                               return (
                                 <span key={setting.key} className="inline-flex items-center gap-2 flex-wrap">
                                   <span className="text-[11px] font-black text-sky-300">{setting.name}:</span>
@@ -26519,10 +26519,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                     className="bg-slate-900 border border-sky-500/40 rounded-lg px-2 py-1 text-[11px] font-bold text-sky-200 cursor-pointer"
                                     title="Cada cuántos minutos se piden en este documental. Vale para el próximo pedido de prompts: lo que ya está escrito no cambia."
                                   >
-                                    {(SCENE_INTERVAL_OPTIONS.includes(value)
-                                      ? SCENE_INTERVAL_OPTIONS
-                                      : [value, ...SCENE_INTERVAL_OPTIONS]
-                                    ).map((opt) => (
+                                    {options.map((opt) => (
                                       <option key={opt} value={opt}>
                                         {opt === ''
                                           ? 'Como hasta ahora'
