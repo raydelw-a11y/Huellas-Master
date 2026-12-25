@@ -41,6 +41,8 @@ interface ClipRow {
   review: ReviewInfo | null;
   imageCheck?: ImageCheckInfo | null;
   note: string;
+  /** the sheets of the characters its pictures are made with */
+  sheets?: string[];
 }
 interface RefRow {
   tag: string;
@@ -439,6 +441,19 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
                         {c.hasVideo ? '✓' : c.video === 'working' ? '⏳' : '—'}
                         {c.videoAttempts > 1 ? ` · ${c.videoAttempts} intentos` : ''}
                       </div>
+                      {c.sheets && (
+                        <div className="text-slate-400">
+                          👤 Ficha:{' '}
+                          {c.sheets
+                            .map((tag) => {
+                              const ref = status.refs.find((r) => r.tag === tag);
+                              // whether Flow has them is only known once a production has looked
+                              const missing = isFlowAuto && !ref?.status ? ' (sin comprobar)' : ' (no está hecha)';
+                              return `${tag.replace(/^@/, '').replace(/_/g, ' ')}${ref?.hasFile ? '' : missing}`;
+                            })
+                            .join(' · ')}
+                        </div>
+                      )}
                       {c.imageCheck && (
                         <div className={c.imageCheck.gaveUp ? 'text-amber-300' : 'text-slate-400'}>
                           🖼️ Imagen inicial {c.imageCheck.verdict === 'ok' ? '✅' : c.imageCheck.verdict === 'warn' ? '⚠️' : '❌'}

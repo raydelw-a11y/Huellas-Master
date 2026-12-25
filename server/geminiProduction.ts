@@ -3226,6 +3226,19 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   };
 
   // ---------------------------------------------------------------- routes
+  // The sheets that each clip's pictures go with, for the panel, which asks every 4 seconds: read once per version of the
+  // documentary (after a change the store lends another object), for a long one takes a quarter of a second
+  const sheetsRead = new WeakMap<object, Map<number, string[]>>();
+  const sheetsPerClip = (doc: any): Map<number, string[]> => {
+    let of = sheetsRead.get(doc);
+    if (!of) {
+      const people = pictureSheetsOf(doc);
+      of = new Map<number, string[]>();
+      for (const c of doc.clips) of.set(Number(c?.clipNumber), Array.from(new Set([...people(c), ...people(c, 'end')].map((x) => x.tag))));
+      sheetsRead.set(doc, of);
+    }
+    return of;
+  };
   const summary = (job: ProdJob) => {
     const doc = peekDoc(job.docId);
     const clips: any[] = Array.isArray(doc?.clips) ? doc.clips : [];
@@ -3243,6 +3256,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         const n = Number(c.clipNumber);
         const raw = job.clips[String(n)];
         const st = staleState(raw, root ? path.join(root, '05_Clips_Video') : '', clipFiles, n) ? undefined : raw;
+        const sheets = sheetsPerClip(doc).get(n);
         return {
           n,
           broll: Boolean(c.isStaticBroll),
@@ -3262,6 +3276,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             ? { verdict: st.imageCheck.verdict, summary: st.imageCheck.summary, mustSee: st.imageCheck.mustSee || '', mustNot: st.imageCheck.mustNot || '', gaveUp: Boolean(st.imageCheck.gaveUp), at: st.imageCheck.at }
             : null,
           note: st?.note || '',
+          ...(sheets?.length ? { sheets } : {}),
         };
       });
     const refRows = refs
