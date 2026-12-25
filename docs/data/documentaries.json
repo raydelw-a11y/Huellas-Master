@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:54:13.354Z",
+    "updatedAt": "2026-12-25T23:54:47.508Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -18614,9 +18614,34 @@
         "h": 720,
         "boxes": [],
         "at": 1798242853071
+      },
+      "327_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242876427
+      },
+      "328_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            56.4,
+            11.7,
+            67.4,
+            36.6
+          ],
+          [
+            32.4,
+            6.7,
+            45.3,
+            35.6
+          ]
+        ],
+        "at": 1798242887248
       }
     },
-    "rev": 1798239417240
+    "rev": 1798239417241
   },
   {
     "id": "doc-1795222673241-r5vg",
