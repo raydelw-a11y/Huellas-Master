@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:12:43.175Z",
+    "updatedAt": "2026-12-25T23:13:55.303Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -16438,9 +16438,83 @@
         "h": 720,
         "boxes": [],
         "at": 1798240363083
+      },
+      "65_Clip_Flow_1080p_dusk_turquoise_water_across_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240373615
+      },
+      "66_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240381653
+      },
+      "67_Clip_Flow_1080p_overcast_1714_English_naval_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240389149
+      },
+      "68_Clip_Flow_1080p_7_unemployed_18th_century_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240397994
+      },
+      "69_Clip_Flow_1080p_45_year_old_naval_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            64.4,
+            16.5,
+            72.4,
+            31.8
+          ],
+          [
+            18.8,
+            24.7,
+            33.4,
+            47.6
+          ],
+          [
+            76,
+            12.1,
+            89.3,
+            31.8
+          ]
+        ],
+        "at": 1798240409579
+      },
+      "70_Clip_Flow_1080p_6_idle_weathered_English_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            0.2,
+            19.6,
+            25.9,
+            36.7
+          ]
+        ],
+        "at": 1798240418074
+      },
+      "71_Clip_Flow_1080p_40_year_old_merchant_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240426500
+      },
+      "72_Clip_Flow_1080p_dim_18th_century_lower_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240435214
       }
     },
-    "rev": 1798239417170
+    "rev": 1798239417172
   },
   {
     "id": "doc-1795222673241-r5vg",
