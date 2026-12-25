@@ -80,6 +80,7 @@ import {
   sanitizeImagePromptForFlowSafety,
   sanitizeVideoClipPromptForFlowSafety,
 } from './smartParsers';
+import { readSheets } from './characterSheets';
 import {
   realArchiveIntervalMin,
   isBrollRegularDoc,
@@ -4632,7 +4633,7 @@ UNBREAKABLE STAGE 7 RULES:
         ? doc.references
             .map((r) => {
               if (r.category === 'persona') {
-                const said = characterSheetsOf([r])[0]?.said;
+                const said = readSheets([r])[0]?.said; // Gemini is told the true trade
                 return isAnonymousRoleReferenceTag(r.tag || '', r)
                   ? `${r.tag}${said ? ` = the ${said}` : ''} (Anonymous Role Sheet — use ONLY in Image NN, NEVER in Clip NN; triggers Omni 1.2 Flash)`
                   : `Anonymous period role descriptor from reference (DO NOT output ${r.tag} or any real person name; describe by adult age, physical traits, role, and period attire — triggers Omni 1.2 Flash)`;
