@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:08:08.601Z",
+    "updatedAt": "2026-12-25T23:08:46.521Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -16073,9 +16073,60 @@
         "h": 720,
         "boxes": [],
         "at": 1798240088526
+      },
+      "38_Clip_Flow_1080p_overlooking_vast_18th_century_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            46.9,
+            20,
+            58.6,
+            47
+          ]
+        ],
+        "at": 1798240100440
+      },
+      "39_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240108162
+      },
+      "40_Clip_Flow_1080p_24_year_old_female_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            55.4,
+            14.1,
+            69.3,
+            42.8
+          ],
+          [
+            30.4,
+            10.9,
+            44.8,
+            40.5
+          ]
+        ],
+        "at": 1798240117123
+      },
+      "41_Clip_Flow_1080p_hands_38_year_old_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            43.7,
+            0,
+            53.6,
+            14.6
+          ]
+        ],
+        "at": 1798240126435
       }
     },
-    "rev": 1798239417163
+    "rev": 1798239417164
   },
   {
     "id": "doc-1795222673241-r5vg",
