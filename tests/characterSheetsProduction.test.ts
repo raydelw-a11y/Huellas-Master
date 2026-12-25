@@ -91,14 +91,17 @@ function studio(name: string, clips: any[], o: Paper = {}) {
   const looked: string[][] = [];
   const asked: any[] = [];
   const brought: string[] = [];
-  /** `thinksAhead`: the order sent ahead is still at work when its pictures are looked for */
-  const paper = { ...o, lookFails: false, bringsSheets: true, thinksAhead: false };
+  /**
+   * `thinksAhead`: the order sent ahead is still at work when its pictures are looked for. `slow`: Flow answers before its
+   * pictures are finished. `misses`: so many looks for the sheets that do not see them.
+   */
+  const paper = { ...o, lookFails: false, bringsSheets: true, thinksAhead: false, slow: false, misses: 0 };
   const drawing = new Set<string>();
   const finish = () => {
     for (const n of drawing) library.add(n);
     drawing.clear();
   };
-  const make = (prompt: string, later = false) => {
+  const make = (prompt: string, later = paper.slow) => {
     orders.push(prompt);
     if (/^First, permanently delete/.test(prompt)) for (const m of prompt.matchAll(/^REDO (\S+)/gm)) library.delete(m[1]);
     for (const item of prompt.split('\n\n').slice(1)) {
@@ -110,6 +113,7 @@ function studio(name: string, clips: any[], o: Paper = {}) {
   const look = (names: string[]) => {
     looked.push(names);
     if (paper.lookFails && names.some((n) => n.startsWith('@'))) throw new Error('CDP timeout');
+    if (paper.misses && names.some((n) => n.startsWith('@'))) return paper.misses--, { ok: true, found: new Set<string>(), missing: names, activePercentCount: 0 };
     return { ok: true, found: new Set(names.filter((n) => library.has(n))), missing: names.filter((n) => !library.has(n)), activePercentCount: 0 };
   };
   const flow: any = {
@@ -120,7 +124,7 @@ function studio(name: string, clips: any[], o: Paper = {}) {
     sendPromptNonBlocking: async (p: string) => make(p, paper.thinksAhead),
     waitForAgentIdle: async () => (finish(), { ok: true }),
     findExistingMediaNames: async (names: string[]) => look(names),
-    waitForMediaItemsReady: async (names: string[]) => look(names),
+    waitForMediaItemsReady: async (names: string[]) => (paper.slow && finish(), look(names)),
     fetchMediaImageDataUrl: async (n: string) => (brought.push(n), library.has(n) && (paper.bringsSheets || !n.startsWith('@')) ? jpg : ''),
     triggerVideo1080pDownload: async (n: string, dir: string) => {
       if (!library.has(n)) return { ok: false, error: `no está ${n}` };
@@ -229,6 +233,22 @@ test('a character nobody has seen yet gets the sheet first; one who is in clips 
   const c = await never.produce();
   assert.deepEqual(never.orders.slice(0, 2).map(itemsOf), [[GOVERNOR], ['Inicial_2']]);
   assert.match(people(c).at(-1)!, /0 de 1\. No están: Colonial Governor 1720 \(clips 2\)/);
+});
+
+test('a sheet made in a run of clips is waited for before the pictures that need it, and never made twice for a bad look', async () => {
+  const s = studio('ficha-lenta', [printer(3)], { review: true });
+  s.paper.slow = true;
+  const job = await s.produce();
+  assert.deepEqual(s.orders.slice(0, 2).map(itemsOf), [[PRINTER], ['Inicial_3[Printer]']]);
+  assert.deepEqual(people(job).slice(-1), ['👤 Fichas de personajes en Flow: 1 de 1.']);
+  // … and Gemini has looked at it
+  assert.match(textsOf(s, 'REVIEW')[0], /una hoja de referencia histórica de 6 vistas/);
+  // the first look did not see it, for its picture was still loading: another one with the same name would have another face
+  const t = studio('ficha-que-no-se-vio', [printer(3)], { sheets: [PRINTER] });
+  t.paper.misses = 1;
+  const other = await t.produce();
+  assert.deepEqual(itemsOf(t.orders[0]), ['Inicial_3[Printer]']);
+  assert.deepEqual(people(other).slice(-1), ['👤 Fichas de personajes en Flow: 1 de 1.']);
 });
 
 test('when the project cannot be looked at, only the sheets this production made in it are named', async () => {

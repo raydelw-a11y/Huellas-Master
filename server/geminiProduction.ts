@@ -1163,6 +1163,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         // `only`: the sheets that a run of clips finds missing
         const makeFlowRefs = async (only?: string[]): Promise<void> => {
           job.phase = 'refs';
+          // Flow answers before its pictures are finished, and the very next order of a run of clips names these
+          const finished = (list: Array<{ tag: string }>) =>
+            only ? driver.waitForMediaItemsReady(list.map((r) => r.tag), { projectUrl: job.flowProjectUrl, timeoutMs: 6 * 60 * 1000, shouldStop: stopNow }) : undefined;
           const allRefs: Array<{ tag: string; prompt: string; category: string }> = (Array.isArray(doc.references) ? doc.references : [])
             .map((r: any) => ({
               tag: `@${String(r?.tag || '').trim().replace(/^@+/, '').replace(/[^\p{L}\p{N}_-]+/gu, '_')}`,
@@ -1174,7 +1177,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           const unmade = allRefs.filter((r) => (only ? only.includes(r.tag) : job.refs[r.tag]?.status !== 'done'));
           // The state of a production can start over while its project keeps the sheets: a second one with the same name would
           // leave two faces under one name
-          const there = only || !unmade.length ? null : await sheetsThere(unmade.map((r) => r.tag));
+          const there = unmade.length ? await sheetsThere(unmade.map((r) => r.tag)) : null;
           for (const tag of there || []) job.refs[tag] = { tag, status: 'done', note: 'Ya estaba en el proyecto de Flow.', updatedAt: Date.now() };
           if (there?.size) say(job, `♻️ ${there.size} @Referencia(s) ya están en el proyecto de Flow: no se piden otra vez.`);
           const pendingRefs = unmade.filter((r) => !there?.has(r.tag));
@@ -1207,6 +1210,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             }
             if (sendRes.projectUrl) job.flowProjectUrl = sendRes.projectUrl;
             if (sendRes.chatUrl) job.flowChatUrl = sendRes.chatUrl;
+            await finished(batch);
 
             // Optional Gemini visual audit of each newly generated @Referencia (temp only; never saved to 04_Referencias)
             if (imageCheckOn && !imageChecksOff()) {
@@ -1272,6 +1276,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   return;
                 }
                 toAudit = failedRedo.map((x) => x.ref);
+                await finished(toAudit);
               }
             } else {
               for (const r of batch) {
