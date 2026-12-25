@@ -1291,6 +1291,21 @@ test('taken up again: the pictures already looked at are three, and a clip made 
   const all = paper([walking(50)], { inFlow: [first, MIDDLE(50), last, clip, clipB], states: { 50: looked } });
   await runPairScenes(all.run);
   assert.deepEqual([all.orders, all.joins.length, all.states.get(50)!.video], [[], 1, 'done']);
+  // only one of its two videos, from when they were of 8 seconds: with one of 6 the walk would change its pace where they meet
+  const half = paper([walking(50)], { inFlow: [first, MIDDLE(50), last, clip], states: { 50: looked } });
+  await runPairScenes(half.run);
+  assert.deepEqual([kinds(half.orders), half.joins.length], [['rehacer videos'], 1]);
+  assert.match(half.orders[0], /REDO Clip_50[^\n]*\[Duration: 6s\][^\n]*have to be of the same length[\s\S]*REDO ClipB_50[^\n]*\[Duration: 6s\]/);
+  // … and when only one of the two is bad, the other one is not kept either
+  const slides = [0.9, 0.1, 0.9, 0.9];
+  const bad = paper([walking(50)], { inFlow: [first, MIDDLE(50), last, clip, clipB], states: { 50: looked }, turned: () => slides.shift()! });
+  await runPairScenes(bad.run);
+  assert.deepEqual([kinds(bad.orders), bad.joins.length, slides.length, bad.states.get(50)!.review.verdict, bad.left()], [['rehacer videos'], 1, 0, 'ok', []]);
+  assert.deepEqual(bad.orders[0].match(/^REDO \w+?_/gm), ['REDO Clip_', 'REDO ClipB_']);
+  // (one asked for in two videos has them of the same length: only the one that did not come is asked for)
+  const own = paper([walking(50)], { inFlow: [first, MIDDLE(50), last, clip], states: { 50: { ...looked, inTwo: true } } });
+  await runPairScenes(own.run);
+  assert.deepEqual([kinds(own.orders), own.orders[0].match(/^Clip \S+/gm)], [['videos'], ['Clip 50B']]);
 });
 
 test('straight in to a detail: the ending picture has to be a piece of the starting one, or it is made again', async () => {

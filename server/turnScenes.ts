@@ -998,6 +998,11 @@ function asOneTake(s: Scene) {
   s.ends = [last];
 }
 const maybeOneTake = (s: Scene) => s.kind === 'HALF' && !s.st.inTwo && s.ends.length > 1 && !s.ends[1].goes;
+/**
+ * And the half turn of somebody who walks already was two videos, but of 8 seconds. Beside a new one of 4 or 6, they would go at
+ * twice their pace up to the middle and at their own from there on: neither of the two is kept without the other.
+ */
+const ofEight = (s: Scene) => s.kind === 'HALF' && !s.oneTake && !s.st.inTwo;
 /** Is what Flow has of the scene one of those, made with its two pictures? */
 const leftInOneTake = (s: Scene, found: Set<string>) =>
   maybeOneTake(s) &&
@@ -1577,14 +1582,18 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
       faded: `hacia el segundo ${Math.round(fade)}${which} se ven dos imágenes a la vez (un fundido) en vez de ${s.kind ? 'una cámara que sigue girando' : 'un solo movimiento de cámara'}`,
       frozen: `la cámara gira bien, pero la persona está casi quieta${which}, como una estatua`,
     }[fault];
-    if (s.oneTake) {
-      // not another one like it: the scene is made again in two quarters (see runGroup)
+    if (s.oneTake || ofEight(s)) {
+      // not another one like it: the scene is made again in two quarters of its own length (see runGroup)
       drop(d.filePath);
       s.takeUp = true;
       s.st.redoAsked = true;
       s.st.video = 'pending';
       x.save();
-      x.say(`🔁 Clip ${s.n} (${nameOf(s)}): ${what}. Era una sola toma: ahora se hace en dos cuartos de vuelta, con una imagen de perfil en medio (0 cr)…`);
+      x.say(
+        `🔁 Clip ${s.n} (${nameOf(s)}): ${what}. ${
+          s.oneTake ? 'Era una sola toma: ahora se hace en dos cuartos de vuelta, con una imagen de perfil en medio' : `Eran dos videos de ${PAIR_VIDEO_SECONDS} segundos: se hacen otra vez los dos, de ${v.seconds}`
+        } (0 cr)…`
+      );
       return '';
     }
     // a turn with a cross-fade is still a turn, better than a person who turns round; of each kind, the least bad one
@@ -1791,10 +1800,14 @@ async function runGroup(x: PairRun, group: any[]): Promise<'stop' | void> {
       for (const s of toMake) if (!turnedDown(s) && leftInOneTake(s, found)) asOneTake(s);
       // … or it was made when the scene did not have all its pictures yet (if they were looked at, it was only not seen now)
       const oneFrame = (s: Scene) => s.inFlow && !s.st.inTwo && s.ends.some((e) => !found.has(e.name)) && s.st.imageCheck?.file !== pairFile(s);
-      const again = (s: Scene) => turnedDown(s) || oneFrame(s);
+      // … or it is only one of the two videos of a half turn, and not of the length of the one that is missing
+      const oneOfTwo = (s: Scene) => s.inFlow && ofEight(s) && s.videos.some((v) => !found.has(v.name));
+      const again = (s: Scene) => turnedDown(s) || oneFrame(s) || oneOfTwo(s);
       const why = (s: Scene) =>
         !turnedDown(s)
-          ? 'That video was made without the ending picture of the scene.'
+          ? oneFrame(s)
+            ? 'That video was made without the ending picture of the scene.'
+            : 'The two videos of this turn have to be of the same length.'
           : maybeOneTake(s) && !found.has(s.videos[1].name)
           ? 'That video was the whole half turn in one take: now it is made in two parts, one video for each.'
           : byHand(s)
