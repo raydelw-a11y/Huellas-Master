@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-25T15:35:04.941Z",
+    "updatedAt": "2026-12-25T15:35:59.858Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -368,7 +368,7 @@
         "cameraSelection": "",
         "visualExplanation": "",
         "imagePrompt": "Image 177: Create an image in 16-9 horizontal aspect ratio outside whitewashed colonial stone fort gates in September 1720 showing a wooden posting board holding a fresh crimson-sealed unlettered broadsheet as 2 weathered colonial sailors, seen from behind, pause reading it in midday sun, the man on the left in a short dark blue open wool sailor's jacket down to his hips, wide knee-length canvas breeches, grey wool stockings and low black leather shoes with metal buckles, a knitted brown wool cap on his head; the man on the right in a sleeveless linen waistcoat over a loose linen shirt, the same wide knee-length breeches, stockings and buckled shoes and a black felt cocked hat with its wide brim turned up on three sides, holding a plain wooden staff; the thick limestone wall, the heavy nailed wooden gate and a few palms behind them, 35mm lens, anonymous reenactment actors, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_177_create_an_image_in_16_9",
-        "videoPrompt": "Clip 177: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, eye-level, slow dolly-in toward a fresh crimson-sealed unlettered proclamation fluttering gently on a timber board outside a whitewashed fort gate, with 2 weathered colonial sailors standing still in front of it, seen from behind, both men staying in the frame from the first to the last instant, the man on the left in a short dark blue open wool sailor's jacket down to his hips, wide knee-length canvas breeches, grey wool stockings and low black leather shoes with metal buckles, a knitted brown wool cap on his head; the man on the right in a sleeveless linen waistcoat over a loose linen shirt, the same wide knee-length breeches, stockings and buckled shoes and a black felt cocked hat with its wide brim turned up on three sides, holding a plain wooden staff. Rigid masonry framing, fixed count of 2 men, steady sunlight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of crisp fluttering parchment edge, warm harbor breeze, quiet courtyard tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_177_generate_a_video_in_16_9",
+        "videoPrompt": "Clip 177: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, eye-level, slow dolly-in toward a fresh crimson-sealed unlettered proclamation nailed flat to a timber board at its four corners, the sheet lying flat with the same shape and the same four nails from the first to the last instant, outside a whitewashed fort gate, with 2 weathered colonial sailors standing still in front of it, seen from behind, both men staying in the frame from the first to the last instant, the man on the left in a short dark blue open wool sailor's jacket down to his hips, wide knee-length canvas breeches, grey wool stockings and low black leather shoes with metal buckles, a knitted brown wool cap on his head; the man on the right in a sleeveless linen waistcoat over a loose linen shirt, the same wide knee-length breeches, stockings and buckled shoes and a black felt cocked hat with its wide brim turned up on three sides, holding a plain wooden staff. Rigid masonry framing, fixed count of 2 men, steady sunlight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of warm harbor breeze, distant palm leaves, quiet courtyard tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_177_generate_a_video_in_16_9",
         "narrationSegment": "identifying \"Ann Fulford alias Bonny, & Mary Read\"—\"Pirates and Enemies to the Crown of Great-Brittain\" who",
         "imageReady": false,
         "videoReady": false,
@@ -916,7 +916,7 @@
       }
     },
     "thumbnailPsychVariant": "F",
-    "rev": 1798168296026
+    "rev": 1798168296027
   },
   {
     "id": "doc-1797317860301-2lxy",
