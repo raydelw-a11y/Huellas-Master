@@ -326,6 +326,21 @@ test('coming up to a castle, a ship, a mountain or somebody is not one of these,
   }
 });
 
+test('a scene of action that becomes one of these stays still: what it had saved does not bring wind and smoke into it', () => {
+  const read = (raw: string, before: any[]) =>
+    syncAndAuditProductionClips({ rawVoiceoverWithPauses: '', timelineText: '', rawClipsText: raw, existingClips: before, clip1Duration: 6, clipDuration: 8, references: [] } as any).find((c) => c.clipNumber === 12)!;
+  const storm = read(plain(12).replace('[Duration', '[Motion: ACTION] [Duration'), []);
+  assert.match(storm.videoPrompt, /while water, wind, smoke, debris, and environmental motion move naturally/);
+  const alone = read(closeUp(12, THINGS[12]), []);
+  for (const [text, before] of [
+    [closeUp(12, THINGS[12]), [storm]],
+    [closeUp(12, THINGS[12]).replace('[Duration', '[Motion: ACTION] [Duration'), []],
+  ] as const) {
+    const c = read(text, [...before]);
+    assert.deepEqual([c.motionEnergy, c.videoPrompt, isObjectCloseUp(c)], ['action', alone.videoPrompt, true]);
+  }
+});
+
 test('the tag alone is enough: the page puts the words that are missing', () => {
   const lines = [
     `Image 12: Create an image in 16-9 horizontal aspect ratio of one single bronze ship's bell on a stone floor, seen whole, 50mm lens, no text.`,

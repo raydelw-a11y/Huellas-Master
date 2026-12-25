@@ -2376,10 +2376,12 @@ function finalizeCleanFlowPromptParagraph(
   // Two-shot clip & explicit V2 dynamic motion energy (detected before brackets are stripped; never triggers on V1 prompts)
   const isTwoShotClip = mode === 'video' && isTwoShotClipText(raw);
   const inlineMotionMatch = raw.match(/\[Motion\s*:\s*(CALM|MYSTERY|ACTION|PORTAL)\s*\]/i);
+  // (a super close-up made out of an action scene keeps the energy that one had saved, and nothing moves in it)
   const isDynamicActionClip =
     mode === 'video' &&
     (options.motionEnergy === 'action' ||
-      inlineMotionMatch?.[1]?.toUpperCase() === 'ACTION');
+      inlineMotionMatch?.[1]?.toUpperCase() === 'ACTION') &&
+    !closeUpOfText(raw);
 
   // Strip leading header ("Image 01:", "Image 12A:", "Image 12_END:", "Clip 01 (00:08 - 00:16):"), with any [tag] before
   // its colon: the server writes "Image 101 [B-Roll: STATIC_ZOOM_IN]:" on a row that shows a real photo, and a header
