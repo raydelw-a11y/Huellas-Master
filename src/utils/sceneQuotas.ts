@@ -85,8 +85,16 @@ export interface PlannedScene {
 }
 
 /**
- * Gives each scene its own stretch of the documentary, in the order they come and all of the same length. There is always
- * a clip between two stretches: whichever scenes Gemini chooses inside them, two special ones are never consecutive.
+ * From the start of one special scene to the start of the next, this many clips at least: a minute, in clips of 8 seconds.
+ * Two of them one right after the other (a turn, and 16 seconds later a super close-up) look like a trick shown twice.
+ */
+export const SCENES_APART_CLIPS = 8;
+
+/**
+ * Gives each scene its own stretch of the documentary, in the order they come and all of the same length, and takes off
+ * the end of each one the clips that are less than a minute before the next stretch (never more than half of it: in a
+ * short documentary there is not a minute for each). Whichever scenes Gemini chooses inside them, two special ones are
+ * never consecutive, and wherever there is room they are a minute apart.
  * `freeClips` are the clips that may be one, in order; the scenes that do not fit are left out.
  */
 function spreadScenes(scenes: Array<Pick<PlannedScene, 'kind' | 'n' | 'of'>>, freeClips: number[]): PlannedScene[] {
@@ -97,13 +105,17 @@ function spreadScenes(scenes: Array<Pick<PlannedScene, 'kind' | 'n' | 'of'>>, fr
     return true;
   });
   const fit = scenes.slice(0, apart.length);
-  return fit.map((s, i) => ({
-    kind: s.kind,
-    n: s.n,
-    of: s.of,
-    from: apart[Math.floor((i * apart.length) / fit.length)],
-    to: apart[Math.floor(((i + 1) * apart.length) / fit.length) - 1],
-  }));
+  const first = (i: number) => Math.floor((i * apart.length) / fit.length);
+  return fit.map((s, i) => {
+    const from = apart[first(i)];
+    let end = first(i + 1) - 1;
+    if (i + 1 < fit.length) {
+      const next = apart[first(i + 1)];
+      const gap = Math.min(SCENES_APART_CLIPS, Math.floor((next - from) / 2));
+      while (apart[end] > from && next - apart[end] < gap) end--;
+    }
+    return { kind: s.kind, n: s.n, of: s.of, from, to: apart[end] };
+  });
 }
 
 /**

@@ -1825,11 +1825,18 @@
         return true;
       });
       const fit = scenes.slice(0, apart.length);
-      return fit.map((s, i) => ({
-        ...s,
-        from: apart[Math.floor((i * apart.length) / fit.length)],
-        to: apart[Math.floor(((i + 1) * apart.length) / fit.length) - 1],
-      }));
+      const first = (i) => Math.floor((i * apart.length) / fit.length);
+      // (a minute, 8 clips, from the start of one to the start of the next wherever there is room: see spreadScenes)
+      return fit.map((s, i) => {
+        const from = apart[first(i)];
+        let end = first(i + 1) - 1;
+        if (i + 1 < fit.length) {
+          const next = apart[first(i + 1)];
+          const gap = Math.min(8, Math.floor((next - from) / 2));
+          while (apart[end] > from && next - apart[end] < gap) end--;
+        }
+        return { ...s, from, to: apart[end] };
+      });
     };
     let plan = [...master.matchAll(/^ +(turn|portal|close-up) (\d+) of (\d+):(?: (QUARTER|HALF|FULL),)? between Clip 0*(\d+) and Clip 0*(\d+)\s*$/gm)].map(
       (m) => ({ kind: m[4] || (m[1] === 'close-up' ? 'CLOSE_UP' : 'PORTAL'), n: Number(m[2]), of: Number(m[3]), from: Number(m[5]), to: Number(m[6]) })

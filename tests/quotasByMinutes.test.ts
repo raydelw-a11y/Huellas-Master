@@ -24,6 +24,7 @@ import {
   SCENE_INTERVAL_DEFAULT_MIN,
   SCENE_INTERVAL_MINIMUM,
   SCENE_INTERVAL_OPTIONS,
+  SCENES_APART_CLIPS,
   pendingScenes,
   planScenes,
   quotaByMinutes,
@@ -277,6 +278,8 @@ test('the plan: each scene in its own stretch, all of a length, with a clip betw
       plan.forEach((s, i) => {
         assert.ok(s.from <= s.to && free.includes(s.from) && free.includes(s.to), label);
         if (i > 0) assert.ok(s.from - plan[i - 1].to >= 2, `${label}: ${plan[i - 1].to} y ${s.from}`);
+        // … and a minute from the start of one to the start of the next, or half a stretch where they are shorter than two
+        if (i > 0) assert.ok(s.from - plan[i - 1].to >= Math.min(SCENES_APART_CLIPS, Math.floor((s.from - plan[i - 1].from) / 2)), `${label}: ${plan[i - 1].from}-${plan[i - 1].to} y ${s.from}`);
       });
       // spread over the whole documentary: from its beginning to its end, and no stretch under half of another
       const room = plan.map((s) => free.filter((n) => n >= s.from && n <= s.to).length);
@@ -299,6 +302,8 @@ test('with the super close-ups: the three kinds one after another, each scene in
     plan.forEach((s, i) => {
       assert.ok(s.from <= s.to && free.includes(s.from) && free.includes(s.to));
       if (i > 0) assert.ok(s.from - plan[i - 1].to >= 2, `${clips}: ${plan[i - 1].to} y ${s.from}`);
+      // (51 minutes, 18 scenes: stretches of 21 clips, and a minute is kept between two of them)
+      if (i > 0 && clips >= 383) assert.ok(s.from - plan[i - 1].to >= SCENES_APART_CLIPS && s.to - s.from >= 8, `${clips}: ${plan[i - 1].to}, ${s.from}-${s.to}`);
       if (quotas.portals === quotas.turns) assert.equal(s.kind === 'CLOSE_UP' ? 2 : s.kind === 'PORTAL' ? 1 : 0, i % 3, `${clips}: por turnos`);
     });
   }
@@ -326,12 +331,13 @@ test('what is left of a plan is counted one by one, and goes in the batch that h
   ]);
   const inBatch = (from: number, to: number) => free.filter((n) => n >= from && n <= to);
   const left = pendingScenes(plan, ['QUARTER', 'PORTAL']);
-  assert.deepEqual(places(left).slice(0, 3), ['HALF 2: 64-94', 'PORTAL 2: 96-126', 'FULL 3: 128-158']);
-  assert.deepEqual(places(scenesForBatch(left, inBatch(51, 100), 100)), ['HALF 2: 64-94']);
-  assert.deepEqual(places(scenesForBatch(left, inBatch(66, 115), 115)), ['HALF 2: 66-94', 'PORTAL 2: 96-115']);
+  // (each stretch ends a minute, 8 clips, before the next one starts)
+  assert.deepEqual(places(left).slice(0, 3), ['HALF 2: 64-88', 'PORTAL 2: 96-120', 'FULL 3: 128-152']);
+  assert.deepEqual(places(scenesForBatch(left, inBatch(51, 100), 100)), ['HALF 2: 64-88']);
+  assert.deepEqual(places(scenesForBatch(left, inBatch(66, 115), 115)), ['HALF 2: 66-88', 'PORTAL 2: 96-115']);
   // one that had to be there before and is not: the scenes of the batch are spread over it again
   const late = scenesForBatch(pendingScenes(plan, ['QUARTER']), inBatch(66, 115), 115);
-  assert.deepEqual(places(late), ['PORTAL 1: 66-80', 'HALF 2: 82-96', 'PORTAL 2: 98-114']);
+  assert.deepEqual(places(late), ['PORTAL 1: 66-74', 'HALF 2: 82-90', 'PORTAL 2: 98-114']);
   // the last batch takes everything left
   assert.deepEqual(kindsOf(scenesForBatch(pendingScenes(plan, kindsOf(plan).slice(0, 8)), inBatch(351, 382), 383)), ['HALF', 'PORTAL', 'FULL', 'PORTAL']);
 });
