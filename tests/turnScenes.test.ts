@@ -472,7 +472,8 @@ function paper(clips: any[], o: { looks?: Array<PairLook | null | 'stop'>; never
     async join(j) {
       joins.push(j);
       if (o.joinError) return { ok: false, error: o.joinError };
-      for (const f of j.parts) assert.equal(fs.readFileSync(f, 'utf8'), path.basename(f, '.mp4'));
+      // each part is its own video, whatever the file is called by now (the best take of a part is kept apart under another name)
+      j.parts.forEach((f: string, i: number) => assert.match(fs.readFileSync(f, 'utf8'), new RegExp(`^Clip${['', 'B', 'C', 'D'][i]}_\\d+_`), `la parte ${i + 1} no es la suya`));
       fs.writeFileSync(j.out, 'unido');
       return { ok: true };
     },
@@ -1919,7 +1920,8 @@ test('a turn that passed its review is looked at from closer: what is far away a
   assert.match(p.questions[0], /y las 3 siguientes = lo que hay lejos en cada una de las tres primeras, AMPLIADO/);
   assert.match(p.questions[0], /«FONDO:» con TODO lo que se ve lejos en cada ampliación[\s\S]*no existía hacia el año 1720[\s\S]*un velero o una lancha de casco blanco/);
   assert.match(p.questions[2], /1 a 8 = lo que hay lejos[\s\S]*en los segundos 0\.0, 1\.0, 2\.0 y 3\.0, dos imágenes por momento[\s\S]*9 a 10 = los pies de quien camina en todo el clip[\s\S]*«FONDO:»[\s\S]*«PIES:»[\s\S]*No juzgues nada más/);
-  assert.deepEqual(p.enlarged[3], { file: '51_Clip.mp4', seconds: 8, feet: true });
+  // (the two quarters joined last what the scene lasts)
+  assert.deepEqual(p.enlarged[3], { file: '51_Clip.mp4', seconds: 10, feet: true });
   assert.equal(p.states.get(51)!.review.verdict, 'ok');
   assert.deepEqual(p.left(), []);
 
@@ -1979,7 +1981,7 @@ test('two pictures that follow one another have something far away in common: wh
   // on the way back the person faces the other way, and what comes next is what was behind in the starting picture
   const full = lines('FULL', beach);
   assert.match(full[0], /At the RIGHT edge of the frame, far away and small, begins what is straight ahead/);
-  assert.match(full[2], /^Image 9_MIDB [\s\S]*At the RIGHT edge of the frame, far away and small, begins what is far behind the person in @Inicial_09_create_an_image_in_16_9\. /);
+  assert.match(full[2], /^Image 9_MIDB [\s\S]*At the RIGHT edge of the frame, far away and small, begins what is far behind the person in @Inicial_9_create_an_image_in_16_9\. /);
   // nothing said of what is ahead: nothing is made up
   assert.doesNotMatch(lines('HALF', `${IMG}, seen from the sea, nothing behind the camera`)[0], /begins what is/);
 });

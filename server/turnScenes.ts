@@ -2051,10 +2051,6 @@ async function runGroup(x: PairRun, group: any[]): Promise<'stop' | void> {
 export async function runPairScenes(x: PairRun): Promise<void> {
   const before = x.driver.refuseCredits;
   x.driver.refuseCredits = true;
-  // what a server that died in the middle of a turn left there: up to 40 MB a take
-  for (const f of fs.existsSync(x.tempDir) ? fs.readdirSync(x.tempDir) : []) {
-    if (/^(?:giro|vuelta)_\d+[_.]/.test(f)) fs.rmSync(path.join(x.tempDir, f), { force: true });
-  }
   try {
     const videosOf = (clip: any) => ({ FULL: 4, HALF: 2, QUARTER: 1, '': 1 }[cameraTurnOf(clip)]);
     for (let i = 0; i < x.clips.length; ) {
