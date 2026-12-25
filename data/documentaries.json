@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:38:07.583Z",
+    "updatedAt": "2026-12-25T23:39:14.744Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -17856,9 +17856,70 @@
         "h": 720,
         "boxes": [],
         "at": 1798241887510
+      },
+      "233_Clip_Flow_1080p_authentic_1720_black_white_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241897355
+      },
+      "234_Clip_Flow_1080p_dense_coastal_Jamaican_mangrove_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241905449
+      },
+      "235_Clip_Flow_1080p_sunlit_deck_modest_1720_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241913532
+      },
+      "236_Clip_Flow_1080p_one_single_large_dark_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241920254
+      },
+      "237_Clip_Flow_1080p_dim_lantern_lit_oak_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241929169
+      },
+      "238_Clip_Flow_1080p_night_off_1720_Jamaica_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241936207
+      },
+      "239_Clip_Flow_1080p_adult_historical_figure_35_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            28.5,
+            21.9,
+            40.6,
+            47.3
+          ],
+          [
+            0,
+            26.9,
+            5.4,
+            41
+          ]
+        ],
+        "at": 1798241944897
+      },
+      "240_Clip_Flow_1080p_dark_oiled_mahogany_ship_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241954653
       }
     },
-    "rev": 1798239417213
+    "rev": 1798239417215
   },
   {
     "id": "doc-1795222673241-r5vg",
