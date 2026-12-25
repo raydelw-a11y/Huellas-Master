@@ -424,6 +424,13 @@ test('«dyke» does not go to Flow in any order, and an order without it does no
     ['Colonel Dyke salutes', 'Colonel Dyke salutes'],
     ['Lt. Dyke, J. Dyke and Mrs. Dyke wait', 'Lt. Dyke, J. Dyke and Mrs. Dyke wait'],
     ['He reached the shore. Dykes closed it', 'He reached the shore. Raised embankments closed it'],
+    // … and a sentence may end in an initial or in an abbreviation: the next one is not a surname
+    ['It is 1450 B.C. Dykes of mud hold the Nile back', 'It is 1450 B.C. Raised embankments of mud hold the Nile back'],
+    ['begun under Moctezuma I. Dikes of stone close the lake', 'begun under Moctezuma I. Raised embankments of stone close the lake'],
+    ['Mary J. Dyke and Á. Dyke wait', 'Mary J. Dyke and Á. Dyke wait'],
+    // what is already «raised» is not raised twice
+    ['two men walk on a raised dyke', 'two men walk on a raised embankment'],
+    ['They raised dykes along the shore', 'They raised embankments along the shore'],
     ['@Dyke_Keeper_1720 beside @Old_Dyke', '@Dyke_Keeper_1720 beside @Old_Dyke'],
     ['Klondyke, Vandyke, dykelands', 'Klondyke, Vandyke, dykelands'],
   ]) assert.equal(flow.flowSafeWords(from), to);

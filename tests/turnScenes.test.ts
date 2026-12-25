@@ -910,6 +910,20 @@ test('half a turn is told as two quarters, and to the left, in whatever words th
     assert.ok(v.prompt.includes(', while the cook keeps stirring the pot round and round in front of her'), v.prompt);
     assert.doesNotMatch(v.prompt.slice(0, v.prompt.indexOf(', while')), /front again|360|full circle/, v.prompt);
   }
+  // … also when the scene tells the way after its «while», or the page opened it with the camera («the camera orbits a full circle, 360 degrees, around the subject, …»)
+  for (const body of [
+    "a full shot, the camera orbits a full circle, 360 degrees, around the cook to the camera's left while the cook keeps stirring the pot round and round in front of her, from exactly in front, past the right side, to exactly behind and on past the left side to the front again, single continuous shot",
+    "the camera orbits a full circle, 360 degrees, around the subject, a full shot, while the cook keeps stirring the pot round and round in front of her, the camera glides round her from exactly in front, past her right side, to exactly behind and on past her left side to the front again, single continuous shot",
+  ]) {
+    const parts = pairVideosOf(1, 'FULL', body, '16:9');
+    assert.equal(parts.length, 4);
+    for (const v of parts) {
+      assert.ok(v.prompt.includes('keeps stirring the pot round and round in front of her'), v.prompt);
+      assert.doesNotMatch(v.prompt, /front again|to exactly behind and on/, v.prompt);
+    }
+    assert.match(parts[0].prompt, /from exactly in front to the right side in clean profile/);
+    assert.match(parts[3].prompt, /from the left side in clean profile to exactly in front/);
+  }
   // … and a full one that spells its degrees out: each quarter says its own
   for (const v of pairVideosOf(1, 'FULL', said("orbits a full circle, three hundred and sixty degrees, around the sailor to the camera's left, from exactly in front, past his right side, to exactly behind and on past his left side to the front again"), '16:9'))
     assert.match(v.prompt, /the camera orbits a quarter of a circle, 90 degrees, around the sailor/);
@@ -2159,6 +2173,13 @@ test('what the independent review of 12/25 found: the prompts as the page keeps 
   assert.match(lines(twice)[0], /begins what is straight ahead of the person: the same cart road going on toward ONE small far barn\. /);
   assert.deepEqual(dressOthers([twice, 'the same man from behind', 'he walks']).map(says), [0, 0, 0]);
   assert.doesNotMatch(ofItsTime([twice, 'the same man from behind', 'he walks'], 1720)[0], /every boat and ship/);
+  // (said bare the second time, it is no clause of its own: it stays inside the first one, and out of the starting picture too)
+  const bare = twice.replace('and also behind the camera, not seen in this frame,', 'and also behind the camera,');
+  assert.deepEqual(dressOthers([bare, 'the same man from behind', 'he walks']).map(says), [0, 0, 0]);
+  assert.doesNotMatch(ofItsTime([bare, 'the same man from behind', 'he walks'], 1720)[0], /every boat and ship/);
+  const beside = `${IMG}, walking along a cart road, behind the camera, not seen in this frame, the long cane field that runs beside and behind the camera position, and four porters, cinematic documentary realism`;
+  assert.match(lines(beside)[0], /straight ahead of the person: the long cane field that runs beside and behind the camera position, and four porters\. /);
+  assert.deepEqual(dressOthers([beside, 'the same man from behind', 'he walks']).map(says), [0, 0, 0]);
 
   // --- the last of the scene's own words, with what the page puts after it (the words of now and the two of before)
   const turn =
@@ -2209,10 +2230,10 @@ test('what the independent review of 12/25 found: the prompts as the page keeps 
   // --- «a wall of sugarcane» is not a building
   assert.match(ofItsTime(['a man on a path, a wall of sugarcane ONLY along the RIGHT side of the frame, a low ditch along the LEFT side', 'a', 'b'], 1720)[0], /rest of the scene\.$/);
   assert.match(ofItsTime(['a man on a path, a wall of tall green sugarcane along the right and a low stone wall on the left', 'a', 'b'], 1720)[0], /every house, wall and fence is of old timber/);
-  for (const cane of ['a wall of tall, green sugarcane', 'a wall of ripe sugar-cane'])
-    assert.match(ofItsTime([`a man on a path, ${cane} ONLY along the RIGHT side of the frame, a low ditch along the LEFT side`, 'a', 'b'], 1720)[0], /rest of the scene\.$/, cane);
+  assert.match(ofItsTime(['a man on a path, a wall of ripe sugar-cane ONLY along the RIGHT side of the frame, a low ditch along the LEFT side', 'a', 'b'], 1720)[0], /rest of the scene\.$/);
   // (a real wall still is one, with a plant named after a comma)
-  assert.match(ofItsTime(['a man on a path, a wall of whitewashed adobe, palms beyond it', 'a', 'b'], 1720)[0], /every house, wall and fence is of old timber/);
+  for (const wall of ['a wall of whitewashed adobe, palms beyond it', 'a low wall of stone, tall palms beyond it', 'a wall of adobe, green sugarcane beyond it'])
+    assert.match(ofItsTime([`a man on a path, ${wall}`, 'a', 'b'], 1720)[0], /every house, wall and fence is of old timber/, wall);
 
   // --- a full turn whose picture from behind and whose other profile copy the ground in the same pass: each is asked for once
   const redos = (orders: string[]) => orders.map((o) => Array.from(o.matchAll(/(?:^|\n)REDO ([A-Za-z]+)_\d+/g)).map((m) => m[1]).join('+')).filter(Boolean);

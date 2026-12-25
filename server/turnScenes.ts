@@ -110,8 +110,9 @@ const OTHER_PEOPLE_RE = new RegExp(
  * camera, …» is not (the comma alone says nothing), nor what goes on with the style or with what there is not.
  */
 const BEHIND_STOP = String.raw`(?:no|not|without|zero|with (?:no|zero)|cinematic|photo|documentary|anonymous|portrayed|sharp|8k)\b`;
+const BEHIND_OPENS = String.raw`behind the camera(?:,? (?:and )?(?:not|never) seen(?: in (?:this|the) (?:frame|picture|image))?\s*[:,]|\s*:)`;
 const BEHIND_CAMERA_RE = new RegExp(
-  String.raw`\bbehind the camera(?:,? (?:and )?(?:not|never) seen(?: in (?:this|the) (?:frame|picture|image))?\s*[:,]|\s*:)(?!\s*${BEHIND_STOP})\s*((?:(?!,\s*${BEHIND_STOP}|(?:,\s*(?:and\s+)?|\s+and\s+)(?:also\s+)?behind the camera\b)[^.;:]){8,240})`,
+  String.raw`\b${BEHIND_OPENS}(?!\s*${BEHIND_STOP})\s*((?:(?!,\s*${BEHIND_STOP}|(?:,\s*(?:and\s+)?|\s+and\s+)(?:also\s+)?${BEHIND_OPENS})[^.;:]){8,240})`,
   'i'
 );
 /** … every time a picture says it («…, and also behind the camera, not seen in this frame, four porters…»): each one ends where the next begins. */
@@ -137,7 +138,7 @@ const BOAT_RE = /\b(?:(?:row|sail|long|fishing|jolly|ship's)?[- ]?boats?|(?:war|
 /** (a harbour has its ships, named or not; «Port Royal» may be only the name of the town) */
 const PORT_RE = /\bport\b/;
 const WATER_RE = /\b(?:sea|ocean|bay|river|lake|lagoon|cove|strait|estuary)\b/i;
-const HOUSE_RE = /\b(?:houses?|villages?|towns?|city|forts?|fortress|church|barns?|buildings?|streets?|walls?(?! of (?:(?:[a-z-]+,? )?[a-z-]+ )?(?:sugar[ -]?cane|canes?|reeds?|rocks?|trees|palms|mangroves?|jungle|forest|bamboo|maize|corn|wheat|grass|vegetation|fog|mist|water|smoke|flames?)\b)|huts?|cottages?|sheds?|warehouses?|quays?|wharf|wharves|jetty|pier|farms?|mills?|plantations?|fences?)\b/i;
+const HOUSE_RE = /\b(?:houses?|villages?|towns?|city|forts?|fortress|church|barns?|buildings?|streets?|walls?(?! of (?:[a-z-]+ ){0,2}(?:sugar[ -]?cane|canes?|reeds?|rocks?|trees|palms|mangroves?|jungle|forest|bamboo|maize|corn|wheat|grass|vegetation|fog|mist|water|smoke|flames?)\b)|huts?|cottages?|sheds?|warehouses?|quays?|wharf|wharves|jetty|pier|farms?|mills?|plantations?|fences?)\b/i;
 /** The three prompts of a turn (its two pictures and its video), saying of what time is what is far away. `year`: 0 when it is not known. */
 export function ofItsTime(prompts: string[], year = 0): string[] {
   const said = prompts.map((t, i) => (i ? t : t.replace(BEHIND_CAMERA_ALL_RE, ' ')).replace(NOT_THERE_RE, ' '));
@@ -336,12 +337,17 @@ function ofTheCamera(text: string, change: (own: string) => string): string {
 
 /** … and the way back of a full one («…, behind her and all the way round to the front again»). */
 const WAY_BACK_RE = /,?\s*\b(?:and|then)\s+(?:then\s+)?(?:all the way\s+)?(?:back|on|round|around)\b[^,.;]{0,60}\b(?:front|starts?|started|began|begins|first (?:frame|view|picture|image))\b(?:\s+again\b)?/i;
+/** … which may also come right after the way that is told, wherever that is («…while she walks, from exactly in front, past the right side, to exactly behind and on past the left side to the front again»). */
+const WAY_BACK_NEXT_RE = new RegExp(`^${WAY_BACK_RE.source}`, 'i');
 /** The words of a scene for one part of its turn: only the way made in it, where the whole one was told. */
 function onlyThisWay(own: string, way: string, path: string): string {
   // (the way back is the camera's, and is told before «while»: after it, a cook may stir her pot round and round in front of her)
   const once = ofTheCamera(own, (t) => t.replace(WAY_BACK_RE, ''));
   const told = [WHOLE_PATH_RE, TO_THE_BACK_RE].find((re) => re.test(once));
-  if (told) return once.replace(told, path);
+  if (told) {
+    const m = once.match(told)!;
+    return once.slice(0, m.index) + path + once.slice(m.index! + m[0].length).replace(WAY_BACK_NEXT_RE, '');
+  }
   // («… around the woman to the camera's left, past her right side, while…»)
   return once.replace(
     /\bto the camera's (?:own )?(?:left|right)\b(?:,?\s+past (?:his|her|its|their|the(?: [\w-]+){0,2}(?:'s)?) (?:left|right) side\b)?/i,

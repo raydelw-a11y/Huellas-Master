@@ -702,12 +702,16 @@ export function flowSafeWords(text: string): string {
       // the beard: the same word, written together
       if (/^van/i.test(m)) return `${m[0]}andyke${m.slice(8)}`;
       const before = all.slice(0, at);
-      // (the dot of «Lt.», or of an initial, does not end a sentence)
-      const last = before.match(/((?:\b(?:Mrs?|Ms|Dr|St|Lt|Sgt|Cpl|Capt|Col|Gen|Maj|Adm|Prof|Rev|\p{Lu})\.)|[\p{L}'’]+)[ -]$/u)?.[1] || '';
+      // (the dot of «Lt.» does not end a sentence)
+      const prev = before.match(/((?:\b(?:Mrs?|Ms|Dr|St|Lt|Sgt|Cpl|Capt|Col|Gen|Maj|Adm|Prof|Rev)\.)|[\p{L}'’]+)[ -]$/u)?.[1];
+      // … nor that of one initial before a surname; but «… 1450 B.C. Dykes» and «… Moctezuma I. Dikes» are two sentences
+      const initial = many ? '' : before.match(/(?<![\p{L}\p{N}_.])(\p{Lu}\.)[ -]$/u)?.[1];
+      const last = prev || initial || '';
       const water = /^(?:river|sea|canal|lake|coastal|harbou?r)$/i.test(last);
       // a capital after another one is a name; the one of a place says what it is («Offa's Dyke»)
       if (/^D[a-z]/.test(word) && /^\p{Lu}/u.test(last) && !/^(?:the|an?)$/i.test(last) && !road && !water) return /['’]s$/.test(last) ? `Embankment${many}` : m;
-      const words = water ? `embankment${many}${road ? ` ${road}` : ''}` : road ? `raised river ${road.toLowerCase()}` : `raised embankment${many}`;
+      // («a raised dyke» is not «a raised raised embankment»)
+      const words = water ? `embankment${many}${road ? ` ${road}` : ''}` : road ? `raised river ${road.toLowerCase()}` : /^raised$/i.test(last) ? `embankment${many}` : `raised embankment${many}`;
       return /^D/.test(word) && /(?:^|[.!?:\n]|[("“]) *$/.test(before) ? words[0].toUpperCase() + words.slice(1) : words;
     }
   );
