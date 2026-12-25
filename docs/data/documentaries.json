@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:34:45.395Z",
+    "updatedAt": "2026-12-25T23:36:01.292Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -17715,9 +17715,57 @@
           ]
         ],
         "at": 1798241685321
+      },
+      "215_Clip_Flow_1080p_empty_colonial_coffeehouse_oak_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241695469
+      },
+      "216_Clip_Flow_1080p_aged_clerk_s_hands_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241705859
+      },
+      "217_Portal_Local_plain_wide_open_rectangular_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241714382
+      },
+      "218_Clip_Flow_1080p_cramped_afternoon_deck_modest_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241724674
+      },
+      "219_Clip_Flow_1080p_sunlit_turquoise_Caribbean_cove_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241734903
+      },
+      "220_Clip_Flow_1080p_sunlit_colonial_timber_wharf_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241743197
+      },
+      "221_Clip_Flow_1080p_modest_single_masted_trading_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241751265
+      },
+      "222_Clip_Flow_1080p_colonial_customs_desk_displaying_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241761170
       }
     },
-    "rev": 1798239417208
+    "rev": 1798239417210
   },
   {
     "id": "doc-1795222673241-r5vg",
