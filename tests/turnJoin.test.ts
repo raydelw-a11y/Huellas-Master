@@ -8,9 +8,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import ffmpegStatic from 'ffmpeg-static';
-import { EXACT_CLOSER, fadeSecond, HIDDEN_CUT, joinFullTurn, LEAST_SLIDE, measureCloser, measureGrounds, measureTurn, SAME_GROUND } from '../server/turnScenes';
+import { EXACT_CLOSER, fadeSecond, HIDDEN_CUT, joinFullTurn, LEAST_SLIDE, measureCloser, measureGrounds, measureTurn, SAME_GROUND, SEAT_ALONE } from '../server/turnScenes';
 // @ts-ignore: a plain program, without types
-import { layOut, leadOf, readFrames, slides, turnOf, wayOf } from '../server/turnJoin.mjs';
+import { layOut, leadOf, readFrames, seatOf, slides, turnOf, wayOf } from '../server/turnJoin.mjs';
 
 const ffmpeg = String(ffmpegStatic);
 /** only the place: there is nobody in these clips, and looking for them takes this Mac a minute each */
@@ -350,4 +350,95 @@ test('nobody to look at is not somebody who turned: a statue, a hood, a person s
   // only the shoulders, or only the hips, are enough
   const one = looks((t) => Math.min(180, 90 * t));
   for (const k of [1, 2]) assert.ok(leadOf(one.map((r) => r.map((v, j) => (j === k ? null : v))), steady, 24, 180)!.lead > 85);
+});
+
+type Pace = (t: number) => number;
+/** from standing still to standing still, between two moments of the clip (0 to 1) */
+const pace = (from: number, to: number): Pace => (t) => {
+  const p = Math.max(0, Math.min(1, (t - from) / (to - from)));
+  return p * p * (3 - 2 * p);
+};
+/**
+ * Four seconds of a camera that goes half round somebody at work on a round seat, drawn as a camera sees them: the place
+ * slides by, and the ground and the seat are seen from one side and then from the other, each at its own pace.
+ */
+const orbit = (ground: Pace, seat = ground, { left = true, forward = 0, waves = false, plain = false } = {}) => {
+  let seed = 7;
+  const grain = Uint8Array.from({ length: 65536 }, () => (seed = (seed * 1103515245 + 12345) % 2147483648) >> 23);
+  const drawn = (u: number, v: number) => {
+    const [a, b] = [Math.floor(u), Math.floor(v)];
+    const [here, below, next] = [(b & 255) * 256, ((b + 1) & 255) * 256, (a + 1) & 255];
+    return (grain[here + (a & 255)] * (a + 1 - u) + grain[here + next] * (u - a)) * (b + 1 - v) + (grain[below + (a & 255)] * (a + 1 - u) + grain[below + next] * (u - a)) * (v - b);
+  };
+  const n = 96;
+  const all = Buffer.alloc(n * 320 * 180);
+  const way = left ? 1 : -1;
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1);
+    const [ofGround, ofSeat] = [ground(t), seat(t)].map((p) => [Math.cos(way * Math.PI * p), Math.sin(way * Math.PI * p)]);
+    for (let y = 0; y < 180; y++) {
+      // the ground, for a camera as high as 1 that looks at a seat at 4.3, with the horizon in the row 57
+      const far = 320 / Math.max(1, y - 57);
+      for (let x = 0; x < 320; x++) {
+        const across = x - 160;
+        const [side, deep] = [(across * far) / 320, far - 4.3];
+        let light = 128;
+        if (y < 100) light = drawn((x + way * 380 * ground(t)) / 6, y / 6);
+        else if (waves && across < -90) light = drawn(x / 9 + 3 * Math.sin(t * 40 + y / 5), y / 4 + 2 * Math.cos(t * 31 + x / 11));
+        else if (!plain) {
+          const onSeat = side * side + deep * deep < 1.5 * 1.5;
+          const [c, s] = onSeat ? ofSeat : ofGround;
+          const ahead = deep + (onSeat ? 0 : forward * t);
+          light = drawn((side * c + ahead * s) * 16 + (onSeat ? 90 : 0), (ahead * c - side * s) * 16);
+        }
+        // whoever sits there, with a white sleeve that goes from side to side
+        if (Math.abs(across) < 14 && y > 30 && y < 140) light = 40 + (y % 9) * 6;
+        if (Math.abs(across - 45 * Math.sin(t * 25)) < 9 && y > 92 && y < 122) light = 215;
+        all[(i * 180 + y) * 320 + x] = light;
+      }
+    }
+  }
+  return { all, n };
+};
+const seatIn = (clip: { all: Buffer; n: number }) => seatOf(clip, slides(clip, []), 24, 180) as { seat: number; seatAt: number } | null;
+
+test('the seat turns with the ground beside it, or sets off before it: whichever way the camera goes, and when it goes along too', () => {
+  const all = pace(0, 1);
+  const together = seatIn(orbit(all, all, { left: false, forward: 1.5 }))!;
+  assert.ok(Math.abs(together.seat) < 3, JSON.stringify(together));
+  // the ground sets off one second later: the seat has made 45 of its 180 degrees when it is about to
+  const before = seatIn(orbit(pace(0.25, 1), all, { left: false }))!;
+  assert.ok(Math.abs(before.seat + 45) < 8 && before.seatAt > 0 && before.seatAt < 1.6, JSON.stringify(before));
+  // a little is only a little
+  const little = seatIn(orbit(pace(0, 0.97), all))!;
+  assert.ok(Math.abs(little.seat) < SEAT_ALONE, JSON.stringify(little));
+});
+
+test('with nothing to compare the seat with, nothing is said of it: a plain ground, a rough sea at one side, a camera that stays', () => {
+  const all = pace(0, 1);
+  assert.equal(seatIn(orbit(all, all, { plain: true })), null);
+  const sea = orbit(all, all, { waves: true });
+  assert.ok(Math.abs(seatIn(sea)?.seat || 0) < SEAT_ALONE);
+  assert.equal(seatOf(sea, Array(sea.n).fill(0.2), 24, 180), null);
+});
+
+test('what is measured in a clip says how much its seat goes on turning when the ground has already stopped', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asiento-'));
+  try {
+    const film = (name: string, clip: { all: Buffer }) => {
+      const f = path.join(dir, name);
+      const raw = ['-f', 'rawvideo', '-pix_fmt', 'gray', '-s', '320x180', '-r', '24', '-i', 'pipe:0'];
+      execFileSync(ffmpeg, ['-v', 'error', '-y', ...raw, '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '16', '-pix_fmt', 'yuv420p', f], { input: clip.all });
+      return place(f);
+    };
+    // the second one, with the ground still from the third second on: the seat has 45 of its 180 degrees left when it is about to stop
+    const [stops, goesOn] = await Promise.all([film('quieto.mp4', orbit(pace(0, 1))), film('sigue.mp4', orbit(pace(0, 0.75), pace(0, 1)))]);
+    assert.ok(Math.abs(stops!.seat!) < 3, JSON.stringify(stops));
+    assert.ok(goesOn!.seat! >= SEAT_ALONE && Math.abs(goesOn!.seat! - 45) < 8, JSON.stringify(goesOn));
+    assert.ok(goesOn!.seatAt! > 2.4 && goesOn!.seatAt! < 4, JSON.stringify(goesOn));
+    // nothing else is wrong in it, and that is why nobody saw it
+    assert.ok(Math.abs(goesOn!.widths) > LEAST_SLIDE && fadeSecond(goesOn!) === -1, JSON.stringify(goesOn));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
