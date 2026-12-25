@@ -296,6 +296,8 @@ import {
   realArchiveIntervalMin,
   withNewerArchiveFields,
 } from './src/utils/archiveImages';
+import { CAMERA_TURNS_INTERVAL_KEY } from './src/utils/cameraTurns';
+import { PORTALS_INTERVAL_KEY, SCENE_INTERVAL_DEFAULT_MIN } from './src/utils/sceneQuotas';
 import type { ArchiveImageCredit, ThumbnailOptionId } from './src/types';
 import { isThumbnailBrandMarksOn, normalizeThumbnailOptionId, thumbnailMarksStampedKey } from './src/types';
 import {
@@ -4121,6 +4123,9 @@ app.post('/api/documentaries', (req, res) => {
       // New documentaries only: AI B-Roll only on its planned rows + a real archive image every ~4 minutes
       [BROLL_REGULAR_KEY]: '1',
       [ARCHIVE_REAL_INTERVAL_KEY]: String(ARCHIVE_REAL_INTERVAL_DEFAULT_MIN),
+      // New documentaries only: one portal and one camera turn every so many minutes (they need Dirección V2)
+      [PORTALS_INTERVAL_KEY]: SCENE_INTERVAL_DEFAULT_MIN,
+      [CAMERA_TURNS_INTERVAL_KEY]: SCENE_INTERVAL_DEFAULT_MIN,
       VOZ_NARRATIVA_EN_CLIPS: 'INCLUIR',
       UBICACION_INTRO_MARCA: 'INTRO_INICIO_00',
     },
