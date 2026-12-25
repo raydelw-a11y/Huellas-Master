@@ -10,7 +10,7 @@ import path from 'node:path';
 import ffmpegStatic from 'ffmpeg-static';
 import { EXACT_CLOSER, fadeSecond, HIDDEN_CUT, joinFullTurn, LEAST_SLIDE, measureCloser, measureGrounds, measureTurn, SAME_GROUND } from '../server/turnScenes';
 // @ts-ignore: a plain program, without types
-import { layOut, leadOf, turnOf, wayOf } from '../server/turnJoin.mjs';
+import { layOut, leadOf, readFrames, slides, turnOf, wayOf } from '../server/turnJoin.mjs';
 
 const ffmpeg = String(ffmpegStatic);
 /** only the place: there is nobody in these clips, and looking for them takes this Mac a minute each */
@@ -130,11 +130,19 @@ test('the four quarters of a full turn become one clip, each one from where the 
     const said = String(spawnSync(ffmpeg, ['-hide_banner', '-nostdin', '-i', out, '-map', '0:v', '-f', 'null', '-'], { encoding: 'utf8' }).stderr);
     const pictures = Number([...said.matchAll(/frame=\s*(\d+)/g)].pop()?.[1]);
     assert.ok(pictures >= 416 && pictures <= 422, `${pictures} imágenes de 420`);
-    // and nothing jumps in it: looked at 24 times a second, as the clips of Flow are
+    // It is one move: all of the way is there, and where the parts meet the place neither waits nor leaps. Its speed in
+    // every half second of the middle of the clip says so. (Counting «jumps» from one frame to the next says nothing of a
+    // clip whose frames were laid out again in time: here each one lasts a little less than a 24th of a second, and looked
+    // at 24 times a second one in twenty is skipped. Only what comes down from Flow is measured that way.)
     const calm = path.join(dir, 'a24.mp4');
     execFileSync(ffmpeg, ['-v', 'error', '-y', '-i', out, '-vf', 'fps=24,scale=640:-2', '-an', '-c:v', 'libx264', '-preset', 'ultrafast', calm]);
-    const m = await place(calm);
-    assert.ok(m!.jump! < HIDDEN_CUT, JSON.stringify(m));
+    const slide: number[] = slides(await readFrames(ffmpeg, calm));
+    const all = Math.abs(slide.reduce((a, b) => a + b, 0)) / 320;
+    assert.ok(Math.abs(all - 3) < 0.15, `se ven ${all.toFixed(2)} anchos del lugar, de 3`);
+    const speeds: number[] = [];
+    for (let i = 36; i + 12 <= slide.length - 36; i++) speeds.push(Math.abs(slide.slice(i, i + 12).reduce((a, b) => a + b, 0)));
+    const [slowest, fastest] = [Math.min(...speeds), Math.max(...speeds)];
+    assert.ok(speeds.length > 60 && slowest > 0 && fastest / slowest < 1.3, `${speeds.length} tramos, del más lento al más rápido ×${(fastest / Math.max(0.01, slowest)).toFixed(2)}`);
     // one part alone is no turn
     assert.match(String((await joinFullTurn(ffmpeg, { parts: [parts[0]], out: path.join(dir, 'una.mp4'), durationSec: 4 })).error), /faltan partes del giro/);
   } finally {
