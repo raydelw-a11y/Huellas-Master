@@ -2103,3 +2103,85 @@ test('two pictures that follow one another have something far away in common: wh
   // nothing said of what is ahead: nothing is made up
   assert.doesNotMatch(lines('HALF', `${IMG}, seen from the sea, nothing behind the camera`)[0], /begins what is/);
 });
+
+test('what the independent review of 12/25 found: the prompts as the page keeps them, the soft light and the other profile', async () => {
+  // --- the page keeps every picture prompt with its colons turned into commas: what is behind the camera is read all the same
+  const kept = `${IMG}, walking along a beach, the calm sea ONLY along the RIGHT side, behind the camera, not seen in this frame, the same beach going on toward ONE long dugout canoe pulled up on the sand, no modern objects, no text.`;
+  const goes = video('half a circle, 180 degrees,', 'keeps walking along the beach').replace("camera's right", "camera's left");
+  const lines = (first: string, last = 'the same man from behind') =>
+    buildFlowFinalImagesPrompt(endingsOf(9, 'HALF', last, goes, first), '16:9')
+      .split('\n\n')
+      .slice(1);
+  assert.match(lines(kept)[0], /begins what is straight ahead of the person: the same beach going on toward ONE long dugout canoe pulled up on the sand\. /);
+  assert.match(lines(kept.replace('behind the camera, not seen in this frame,', 'behind the camera and never seen in this picture,'))[0], /begins what is straight ahead of the person: the same beach going on/);
+  // nothing after it but the style or what there is not, or a bare comma: nothing is made up
+  for (const none of [
+    `${IMG}, the sea ONLY along the RIGHT side, behind the camera, not seen in this frame, cinematic documentary realism, 8k resolution`,
+    `${IMG}, the sea ONLY along the RIGHT side, behind the camera, not seen in this frame, no modern objects at all on the sand`,
+    `${IMG}, behind the camera, the same beach going on toward the dunes`,
+  ])
+    assert.doesNotMatch(lines(none)[0], /begins what is/, none);
+  // … and it is not in the starting picture: nobody to dress there, and no boat on its water
+  const dressed = 'Everybody far away wears the same period clothes as the rest of the scene.';
+  const says = (t: string) => t.split(dressed).length - 1;
+  assert.deepEqual(dressOthers(['behind the camera, not seen in this frame, two men pulling a boat', 'beyond him two men pull a boat', 'he sews a sail']).map(says), [0, 1, 1]);
+  const [front] = ofItsTime(
+    ['a man on a beach, the calm sea ONLY along the RIGHT side, behind the camera, not seen in this frame, the same beach going on toward ONE long dugout canoe pulled up on the sand, no modern objects', 'the same man from behind, the open sea beyond him', 'the camera goes round the man'],
+    1720
+  );
+  assert.match(front, /: the water is open and empty all the way out\.$/);
+  assert.doesNotMatch(front, /every boat and ship/);
+
+  // --- the last of the scene's own words, with what the page puts after it (the words of now and the two of before)
+  const turn =
+    "Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing a full shot, the camera orbits half a circle, 180 degrees, around the fisherman to the camera's left, from exactly in front, past his right side, to exactly behind, while the fisherman stays seated on the log and keeps mending the net from the first to the last instant";
+  for (const page of [
+    ', the whole place stays solid and still while only the camera goes around the subject, with subtle ambient foley of small waves.',
+    ', all background furniture, architectural fixtures and props remain solid and locked in place, with subtle ambient foley of small waves.',
+    ', solid non-deforming architectural walls and floor, with subtle ambient foley of small waves.',
+  ]) {
+    for (const v of pairVideosOf(48, 'HALF', `${turn}; far away, small, the porters, in the same period clothes, keep to their own task${page}`, '16:9')) assert.doesNotMatch(v.prompt, /porters/, page);
+    const [early, late] = pairVideosOf(48, 'HALF', `${turn}; as the camera comes round behind him, the long warehouse comes into view${page}`, '16:9');
+    assert.doesNotMatch(early.prompt, /warehouse/, page);
+    assert.match(late.prompt, /the long warehouse comes into view/, page);
+  }
+
+  // --- the page ends every turn with «…while only the camera goes around the subject»: that «while» is not the person's
+  const pageEnd = ', the whole place stays solid and still while only the camera goes around the subject, with subtle ambient foley of surf.';
+  for (const t of [
+    'the camera orbits half a circle, 180 degrees, around the subject, a full shot of the water carrier walking slowly along the cart road',
+    'the camera orbits half a circle around her as she walks along the cart road',
+    'as the sentry marches along the wall',
+    'the woman strides along the beach',
+  ])
+    assert.equal(goesAlong(`${t}${pageEnd}`), true, t);
+  assert.equal(goesAlong(`${video(QUARTER)}${pageEnd}`), false);
+
+  // --- a scene told in a soft even light has no long shadow to move from one picture to the next; one with a low sun keeps its words
+  const soft = `${IMG}, walking along a path, in a soft even light under a high overcast sky, only a faint soft shadow right under him`;
+  const [softProfile] = lines(soft, 'the same man from behind, in the same soft even light');
+  assert.match(softProfile, /The light is the same soft even light as in @Inicial_9_create_an_image_in_16_9, from no side, with only the same faint shadow right under the subject\./);
+  assert.doesNotMatch(softProfile, /long shadow falling toward the camera/);
+  for (const sun of [`${IMG}, walking along a path under a low sun`, `${soft}, a low sun behind the hills`]) {
+    assert.match(lines(sun)[0], /with the long shadow falling toward the camera/, sun);
+    assert.doesNotMatch(lines(sun)[0], /The light is the same soft even light/, sun);
+  }
+  assert.match(endingViewOf('QUARTER', 'Inicial_9', false, true, false, true), /The light is the same soft even light as in @Inicial_9, from no side/);
+  assert.match(endingViewOf('QUARTER', 'Inicial_9'), /with the long shadow falling toward the camera/);
+
+  // --- «a wall of sugarcane» is not a building
+  assert.match(ofItsTime(['a man on a path, a wall of sugarcane ONLY along the RIGHT side of the frame, a low ditch along the LEFT side', 'a', 'b'], 1720)[0], /rest of the scene\.$/);
+  assert.match(ofItsTime(['a man on a path, a wall of tall green sugarcane along the right and a low stone wall on the left', 'a', 'b'], 1720)[0], /every house, wall and fence is of old timber/);
+
+  // --- a full turn whose picture from behind and whose other profile copy the ground in the same pass: each is asked for once
+  const redos = (orders: string[]) => orders.map((o) => Array.from(o.matchAll(/(?:^|\n)REDO ([A-Za-z]+)_\d+/g)).map((m) => m[1]).join('+')).filter(Boolean);
+  const both = [0.1, 0.9, 0.9];
+  const p = paper([clipOf(40, FULL)], { sameGround: () => both.shift() ?? 0.1, turned: () => -1 });
+  await runPairScenes(p.run);
+  assert.deepEqual(redos(p.orders), ['Final', 'PerfilB']);
+  // (only the one from behind: the other profile, which is drawn with it, still goes after it)
+  const only = [0.1, 0.9];
+  const q = paper([clipOf(41, FULL)], { sameGround: () => only.shift() ?? 0.1, turned: () => -1 });
+  await runPairScenes(q.run);
+  assert.deepEqual(redos(q.orders), ['Final', 'PerfilB']);
+});
