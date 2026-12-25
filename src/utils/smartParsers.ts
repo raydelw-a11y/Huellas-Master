@@ -1537,9 +1537,16 @@ export function isAnonymousRoleReferenceTag(tag: string, ref?: ReferenceAsset): 
   return hasRoleWord;
 }
 
-/** The people's sheets that may go with a picture: anonymous roles only, never a real person's name. */
+/**
+ * The people's sheets that may go with a picture: anonymous roles only, never a real person's name. In the words the cleaner
+ * leaves in the prompts («botanical research scientist» for a bacteriologist): the ones it takes out, Flow refuses.
+ */
 export const characterSheetsOf = (references: ReferenceAsset[] | undefined): Sheet[] =>
-  readSheets((references || []).filter((r) => r?.category === 'persona' && isAnonymousRoleReferenceTag(r.tag || '', r)));
+  readSheets(
+    (references || [])
+      .filter((r) => r?.category === 'persona' && isAnonymousRoleReferenceTag(r.tag || '', r))
+      .map((r) => ({ ...r, prompt: sanitizeCbrnAndWarKeywordsForFlow(r.prompt || '') }))
+  );
 
 /** Who is in each picture of a documentary (the starting or the ending one, or a plate), with its sheets read only once. */
 export function pictureSheetsOf(doc: any): (clip: any, side?: 'start' | 'end') => PictureSheet[] {

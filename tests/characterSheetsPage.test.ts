@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { register } from 'node:module';
 import { mergeSpecialSceneFields } from '../server/sceneHeaders';
-import { markOf } from '../src/utils/characterSheets';
+import { markOf, readSheets } from '../src/utils/characterSheets';
 import { STAGE1_PASO4_STAGE } from '../src/utils/stage1Proposals';
 
 register('./sync/assetStubHooks.mjs', import.meta.url);
@@ -146,10 +146,24 @@ test('Stage 4 asks for the true looks of each character: age, skin, origin, hair
   );
   // written like that, the first phrase says who it is
   const bacteriologist = ref('@Scottish_Bacteriologist_1928', 'a 47-year-old white Scottish-born male bacteriologist, fair skin, short silver hair combed back, clean-shaven, blue eyes');
-  assert.deepEqual(characterSheetsOf([bacteriologist]).map((x) => x.said), ['47-year-old white Scottish-born male bacteriologist']);
+  assert.deepEqual(readSheets([bacteriologist]).map((x) => x.said), ['47-year-old white Scottish-born male bacteriologist']);
 });
 
 const listIn = (doc: any) => buildStagePromptText(8, doc).match(/Mandatory visual references[^\n]+/i)![0]; // as the extension takes it for the next orders
+
+test('a trade that the cleaner changes for Flow is still the same person, and its word does not come back with the sheet', () => {
+  const tag = '@Scottish_Bacteriologist_1928';
+  const refs = [ref(tag, 'a 47-year-old white Scottish-born male bacteriologist, fair ruddy skin, short grey hair, clean-shaven')];
+  const who = 'the 47-year-old white Scottish-born male botanical research scientist';
+  const [{ imageSheets, ...c }]: any[] = parseClipsFromRawText(image('01', `of ${tag}, in a white lab coat, lifts a glass plate to the window`), [], 6, 8, refs);
+  assert.ok(c.imagePrompt.includes(who.slice(4)), c.imagePrompt);
+  const doc = docOf([c], { references: refs });
+  assert.deepEqual(pictureSheetsOf(doc)({ ...c, imageSheets }), [{ tag, who }]);
+  // … and by its words alone, when somebody has written on the prompt and the note no longer holds
+  assert.deepEqual(pictureSheetsOf(doc)(c), [{ tag, who }]);
+  // Gemini writes the scenes for the true trade
+  assert.ok(listIn(film({ references: refs })).includes(`${tag} = the 47-year-old white Scottish-born male bacteriologist (Anonymous Role Sheet`));
+});
 
 test('Stage 6 says who each sheet is and when to write its @tag, all in the line that the next orders repeat', () => {
   const list = listIn(film());
