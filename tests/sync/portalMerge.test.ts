@@ -16,8 +16,9 @@ import { planGroup } from '../../server/docStore/tx';
 import { LOCKED_CLIP_FROZEN_FIELDS } from '../../src/sync/core/validate';
 
 register('./assetStubHooks.mjs', import.meta.url);
-const { buildRawClipsTextWithHeader, countAuthoredBlocksInRawText, ensureOperationalHeaderInRawClips, parseClipsFromRawText, specialSceneFields } = await import('../../src/utils/smartParsers');
+const { buildRawClipsTextWithHeader, countAuthoredBlocksInRawText, ensureOperationalHeaderInRawClips, parseClipsFromRawText, specialSceneFields, stripOperationalHeaderOnly } = await import('../../src/utils/smartParsers');
 const { DEFAULT_OPERATIONAL_HEADER } = await import('../../src/types');
+const { mergeDocumentariesLists } = await import('../../src/utils/cloudSync');
 
 const root = path.resolve(process.cwd());
 const SERVER = fs.readFileSync(path.join(root, 'server.ts'), 'utf8');
@@ -36,7 +37,7 @@ function serverMerge() {
     cut('function normalizeServerBrollMotion(', 'function isTransientStagingEntry(');
   const deps: Record<string, any> = { ...sceneHeaders, mergeClipVideoReview, mergeClipFaces, mergeDocGraphicsAuto, mergeDocGraphicsLists, mergeDocGraphicsDesign, withNewerArchiveFields, specialSceneFields };
   const names = Object.keys(deps);
-  const { code } = transformSync(`(function (${names.join(', ')}) { ${block}\nreturn { mergeServerDocObjects, mergeServerClipsPreservingAuthored, countServerAuthoredBlocksInRawText, ensureOperationalHeaderText }; })`, { loader: 'ts' });
+  const { code } = transformSync(`(function (${names.join(', ')}) { ${block}\nreturn { mergeServerDocObjects, mergeServerClipsPreservingAuthored, countServerAuthoredBlocksInRawText, ensureOperationalHeaderText, stripServerOperationalHeaderOnly }; })`, { loader: 'ts' });
   return (0, eval)(code)(...names.map((n) => deps[n]));
 }
 const S = serverMerge();
@@ -113,6 +114,17 @@ test('a documentary that opens with a portal keeps its prompts when the header i
     assert.equal(S.countServerAuthoredBlocksInRawText(raw), 2, 'server');
   }
   assert.equal(countAuthoredBlocksInRawText(body.replace(/ \[[^\]]*\]/g, '')), 2, 'page');
+  // all its prompts in one line, as Gemini gives them now and then: the move is not left inside the second picture
+  assert.deepEqual(parseClipsFromRawText(STAGE8.replace(/\n\n/g, ' | '), [], 6, 8, []).map(special), CLIPS.map(special));
+  // with its «VFX 01» line before its two pictures too
+  const [a, b, vfx, ...rest] = body.split('\n\n');
+  const vfxFirst = [vfx, a, b, ...rest].join('\n\n');
+  for (const raw of [vfxFirst, `${DEFAULT_OPERATIONAL_HEADER}\n\n${vfxFirst}`]) {
+    assert.ok(S.ensureOperationalHeaderText(raw, DEFAULT_OPERATIONAL_HEADER).endsWith(`\n\n${vfxFirst}`), 'server');
+    assert.ok(ensureOperationalHeaderInRawClips(raw, DEFAULT_OPERATIONAL_HEADER).endsWith(`\n\n${vfxFirst}`), 'page');
+    assert.equal(S.stripServerOperationalHeaderOnly(raw), vfxFirst, 'server');
+    assert.equal(stripOperationalHeaderOnly(raw), vfxFirst, 'page');
+  }
 });
 
 test('the document store: each line of a portal is a line of its own, and changing «Clip 11» does not take the portal away', () => {
