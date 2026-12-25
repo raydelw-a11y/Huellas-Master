@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:03:54.207Z",
+    "updatedAt": "2026-12-25T23:05:03.235Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -15881,9 +15881,71 @@
         "h": 720,
         "boxes": [],
         "at": 1798239834136
+      },
+      "16_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798239845480
+      },
+      "17_Clip_Flow_1080p_expansive_vacant_interior_1720_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798239854594
+      },
+      "18_Clip_Flow_1080p_empty_dark_stained_colonial_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798239864435
+      },
+      "19_Clip_Flow_1080p_adult_historical_figure_52_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            65.1,
+            24.3,
+            80.6,
+            45.4
+          ],
+          [
+            20.1,
+            24,
+            34.4,
+            45
+          ],
+          [
+            45,
+            23.6,
+            56.6,
+            44.2
+          ]
+        ],
+        "at": 1798239872533
+      },
+      "20_Clip_Flow_1080p_heavy_folio_18th_century_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798239892040
+      },
+      "21_Clip_Flow_1080p_viewed_over_dark_robed_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            64.2,
+            0,
+            87.1,
+            36.4
+          ]
+        ],
+        "at": 1798239903157
       }
     },
-    "rev": 1798239417156
+    "rev": 1798239417158
   },
   {
     "id": "doc-1795222673241-r5vg",
