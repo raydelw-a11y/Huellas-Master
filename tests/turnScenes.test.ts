@@ -427,7 +427,8 @@ function paper(clips: any[], o: { looks?: Array<PairLook | null | 'stop'>; never
     async join(j) {
       joins.push(j);
       if (o.joinError) return { ok: false, error: o.joinError };
-      assert.equal(fs.readFileSync(j.first, 'utf8').replace(/ toma \d+$/, ''), path.basename(j.first, '.mp4'));
+      // each half is its own video, whatever the file is called by now (the best take of a half is kept apart under another name)
+      for (const [f, own] of [[j.first, /^Clip_\d+_/], [j.second, /^ClipB_\d+_/]] as const) assert.match(fs.readFileSync(f, 'utf8'), own);
       fs.writeFileSync(j.out, 'unido');
       return { ok: true };
     },

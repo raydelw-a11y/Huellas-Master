@@ -747,6 +747,8 @@ interface Scene {
   lastPrompt: string;
   videoPrompt: string;
   videos: PairVideo[];
+  /** the last take of each one that was downloaded (see takeOf) */
+  takes: string[];
   /** something could not be made: the scene waits for the next run, with its reason in the note */
   failed: boolean;
   files: string[];
@@ -755,8 +757,6 @@ interface Scene {
   newPictures: boolean;
   /** how many times each video has been asked for again for what this Mac measured (at most MAX_TURN_REMAKES in a run) */
   turnRemakes: number[];
-  /** the last take of each video that was downloaded (see takeOf) */
-  takes: string[];
   /** what is saved still is not a turn */
   notATurn: string;
   /** … because it is the person who turns, and not the camera */
@@ -1351,18 +1351,10 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
       drop(d.filePath);
       return bring('stop');
     }
-    if (!d.ok || !d.filePath) {
-      drop(d.filePath);
-      if (await flowWantsUser(x)) return bring('stop');
-      if (best) return useBest();
-      fail(x, s, 'video', d.error || 'No se pudo descargar en 1080p desde Flow.');
-      return '';
-    }
     // Whatever the page of Flow showed, the same bytes are the same take: it is not measured again nor counted as another one
     // (12/24/2026: four new takes in a row were the old one of another trial)
-    const before = s.takes[i] ?? (s.videos.length === 1 ? takeOf(x.replaced?.(s.clip)) : '');
-    s.takes[i] = takeOf(d.filePath);
-    if (before && s.takes[i] === before) {
+    const take = d.ok ? takeOf(d.filePath) : '';
+    if (take && take === (s.takes[i] ?? (s.videos.length === 1 ? takeOf(x.replaced?.(s.clip)) : ''))) {
       drop(d.filePath);
       s.turnRemakes[i] = Math.max(0, s.turnRemakes[i] - 1);
       if (best) {
@@ -1371,6 +1363,14 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
       }
       s.st.redoAsked = true;
       fail(x, s, 'video', 'Flow no hizo otro video: dio el mismo de antes.');
+      return '';
+    }
+    if (take) s.takes[i] = take;
+    if (!d.ok || !d.filePath) {
+      drop(d.filePath);
+      if (await flowWantsUser(x)) return bring('stop');
+      if (best) return useBest();
+      fail(x, s, 'video', d.error || 'No se pudo descargar en 1080p desde Flow.');
       return '';
     }
     const m = x.turned ? await x.turned(d.filePath, s.kind ? v.degrees : 0) : null;

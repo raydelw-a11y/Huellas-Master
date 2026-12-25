@@ -103,8 +103,8 @@ function project(o: { ending?: Ending; blocks?: (item: string) => boolean; refus
     (paper.behind ? [] : tiles).flatMap((t, i) => {
       const top = 100 + i * 300 - list.top;
       if (top < -300 || top > 900) return [];
-      // (above 100 there is Flow's own bar)
-      const hovered = pointer.x < 300 && pointer.y >= Math.max(100, top) && pointer.y < top + 300;
+      // (above 100 there is Flow's own bar; and only a video plays under the pointer)
+      const hovered = /^clip/i.test(t.name) && pointer.x < 300 && pointer.y >= Math.max(100, top) && pointer.y < top + 300;
       const card = el(t.failed ? `${t.failed}\nrefresh\nundo\ndelete_forever` : t.name, rect(0, top, 300, 300), { parentElement: grid });
       const inside = paper.bare ? { parentElement: card } : { parentElement: card, closest: () => card };
       if (!paper.bare) card.closest = () => card;
