@@ -289,6 +289,10 @@ test('the tag alone is enough: the page puts the words that are missing', () => 
   const saved = buildRawClipsTextWithHeader([c], undefined, 'HYBRID_PEOPLE_OMNI_REST_LOWER', 6, 8, []);
   const [again] = clipsOf(saved);
   assert.deepEqual([again.imagePrompt, again.endImagePrompt, again.videoPrompt], [c.imagePrompt, c.endImagePrompt, c.videoPrompt]);
+  // an ending picture that does not even begin as one
+  const short = clipsOf(lines.join('\n').replace(/: Create an image in 16-9 horizontal aspect ratio of the worn rim/, ': The worn rim'))[0];
+  assert.match(short.endImagePrompt || '', /^Image 12_END: Create an image in 16-9 horizontal aspect ratio an exact magnified crop of the first frame[^.]*The worn rim of the same bell/);
+  assert.equal(isObjectCloseUp(short), true);
   // however Gemini writes it, or in the line of the clip
   for (const tag of ['[CloseUp: BELL]', '[Close-Up: OBJECT]', '[Close up: object]', '[CLOSEUP:OBJECT]']) {
     assert.equal(isObjectCloseUp(clipsOf(lines.join('\n').replace('[CloseUp: OBJECT]', tag))[0]), true, tag);
@@ -324,6 +328,10 @@ test('correcting its picture and its clip keeps the ending picture; an ordinary 
   assert.equal(corrected.endImagePrompt, one.endImagePrompt);
   assert.equal(isObjectCloseUp(corrected), true);
   assert.equal(read(plain(12), [one]).endImagePrompt, '');
+  // another object in the same clip needs an ending picture of its own, and the audit says so
+  const [bell, , toTheBell] = closeUp(12, THINGS[200]).split('\n');
+  const another = read([bell, toTheBell].join('\n'), [one]);
+  assert.deepEqual([another.endImagePrompt, isObjectCloseUp(another), closeUpOfText(another.videoPrompt)], ['', false, true]);
   // and any other pair of pictures goes on as before: written again as a scene like this one, it needs its own
   const pair = read(PAIR(12), []);
   assert.equal(read([first, video].join('\n'), [pair]).endImagePrompt, '');

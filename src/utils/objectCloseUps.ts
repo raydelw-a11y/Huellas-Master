@@ -46,6 +46,15 @@ export function isObjectCloseUp(clip: Parameters<typeof isFramePairClip>[0]): bo
   );
 }
 
+/** What the camera goes to, as its video prompt says it: «the chipped grey flint of the flintlock pistol». */
+const goalOf = (videoPrompt: string | undefined) =>
+  (videoPrompt || '').match(/\b(?:toward|into)\s+([^,.;]+?)\s+until\b/i)?.[1].toLowerCase() || '';
+
+/** The super close-up a clip already was, with its words corrected: another object needs its own ending picture. */
+export function isSameCloseUp(videoPrompt: string | undefined, before: Parameters<typeof isFramePairClip>[0]): boolean {
+  return closeUpOfText(videoPrompt) && isObjectCloseUp(before) && goalOf(videoPrompt) === goalOf(before?.videoPrompt);
+}
+
 const VIDEO_WORDS =
   'one slow and steady push-in, the camera travels straight toward one detail of the object until that detail fills the whole frame, nothing moves except the camera; every part of the object keeps exactly the position it has in the first frame, like a photograph, with zero people present';
 const ENDING_WORDS =
@@ -66,8 +75,9 @@ export function sayCloseUp(videoPrompt: string): string {
     : `${text.replace(/[.\s]+$/, '')}, ${VIDEO_WORDS}.`;
 }
 
-/** The words of its ending picture («Create an image … aspect ratio …»), when it does not say them. */
+/** The words of its ending picture, after «Create an image … aspect ratio of», when it does not say them. */
 export function sayCloserPicture(endImagePrompt: string): string {
   if (CLOSER_RE.test(endImagePrompt)) return endImagePrompt;
-  return endImagePrompt.replace(/^(Create an image(?: in [^,.;]*? aspect ratio)?(?: of)?)\s+/i, (_m, opening) => `${opening} ${ENDING_WORDS}, `);
+  const opening = endImagePrompt.match(/^\s*Create an image(?: in [^,.;]*? aspect ratio)?(?: of)?\s+/i)?.[0] || '';
+  return `${opening}${ENDING_WORDS}, ${endImagePrompt.slice(opening.length)}`;
 }

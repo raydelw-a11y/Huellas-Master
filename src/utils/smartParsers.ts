@@ -18,7 +18,7 @@ import {
 import { formatMMSS } from './formatTime';
 import { isTwoShotClipText } from './shotCatalogue';
 import { cameraTurnOf, cameraTurnOfText, isFramePairClip, sayCameraTurn, type CameraTurnKind } from './cameraTurns';
-import { CLOSE_UP_TAG_RE, closeUpOfText, isObjectCloseUp, sayCloserPicture, sayCloseUp } from './objectCloseUps';
+import { CLOSE_UP_TAG_RE, closeUpOfText, isSameCloseUp, sayCloserPicture, sayCloseUp } from './objectCloseUps';
 import { officialBrandSeconds, officialBrandSecondsForTrimGuard } from './brandClips';
 
 export const BROLL_MOTION_TAG_BY_KEY: Record<BrollCameraMotion, string> = {
@@ -3250,7 +3250,7 @@ export function specialSceneFields(fromText: Partial<DocumentaryClip>, before: P
   const ordinary = !isPortal(fromText) && Boolean(fromText.imagePrompt) && Boolean(fromText.videoPrompt || fromText.isStaticBroll);
   const wasPortal = ordinary && isPortal(before);
   const turn = cameraTurnOfText(fromText.videoPrompt);
-  const sameScene = turn !== '' ? turn === cameraTurnOf(before) : closeUpOfText(fromText.videoPrompt) && isObjectCloseUp(before);
+  const sameScene = turn !== '' ? turn === cameraTurnOf(before) : isSameCloseUp(fromText.videoPrompt, before);
   const motionEnergy = fromText.motionEnergy ?? before.motionEnergy;
   return {
     vfxEngine: wasPortal ? 'FLOW' : fromText.vfxEngine ?? before.vfxEngine,

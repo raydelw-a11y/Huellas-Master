@@ -233,7 +233,7 @@ test('the plan: each scene in its own stretch, all of a length, with a clip betw
 });
 
 test('with the super close-ups: the three kinds one after another, each scene in its own stretch, never two together', () => {
-  for (const clips of [20, 38, 75, 113, 150, 225, 383, 450]) {
+  for (const clips of [15, 16, 20, 38, 75, 113, 150, 225, 383, 450]) {
     const barred = new Set([SLOGAN, ...Array.from({ length: 40 }, (_, i) => 16 + i * 15), ...Array.from({ length: 20 }, (_, i) => 10 + i * 31)]);
     const free = Array.from({ length: clips - 2 }, (_, i) => i + 2).filter((n) => !barred.has(n));
     const quotas = { portals: quotaByMinutes(clips * 8, 8, 1), turns: quotaByMinutes(clips * 8, 8, 3), closeUps: quotaByMinutes(clips * 8, 8, 1) };
