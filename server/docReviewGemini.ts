@@ -10,8 +10,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import type { ReviewFinding, ReviewSeverity, ReviewClipIn } from './docReview';
-import { runLow, isBrandReviewClip, reviewTimeline } from './docReview';
+import type { ReviewFinding, ReviewSeverity, ReviewClipIn, RunPriority } from './docReview';
+import { runLow, mediaSeconds, isBrandReviewClip, reviewTimeline } from './docReview';
 
 /** Gemini web takes videos of 5 minutes at most on an account without a subscription: never longer. */
 export const CHUNK_MAX_SEC = 300;
@@ -96,6 +96,21 @@ export function locateOnCopy(segments: CopySegment[], copySec: number): { clipNu
   };
 }
 
+/** Gemini answers in whole seconds and the clip times of its question are rounded («4:05» for a clip that starts at
+ * 4:05.3), so a whole second given this close before a cut is the clip that starts at that cut (Video 33's 27 answers
+ * of 12/24/2026: 8 fell on the clip before, and the clip Gemini itself named was always the one after the cut). */
+export const CUT_SNAP_SEC = 0.55;
+
+/** The second of the light copy for a time Gemini gave in a piece (t, in seconds of the piece): a whole second just
+ * before a cut, or on it, moves to just after it, so the clip and the picture are the ones the finding speaks of
+ * (locateOnCopy gives the twentieth of a second after a cut to the clip before it). */
+export function findingCopySec(segments: CopySegment[], pieceStart: number, t: number, pieceEnd: number): number {
+  const raw = pieceStart + Math.max(0, t);
+  const whole = Math.abs(t - Math.round(t)) < 1e-6;
+  const cut = whole ? segments.find((s) => s.copyStart >= raw - 0.05 && s.copyStart - raw <= CUT_SNAP_SEC && s.copyStart < pieceEnd - 0.05) : undefined;
+  return Math.min(pieceEnd - 0.05, cut ? cut.copyStart + 0.3 : raw);
+}
+
 const clock = (sec: number) => {
   const s = Math.max(0, Math.round(sec));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -120,6 +135,15 @@ export interface ChunkContext {
   screenTexts: Array<{ t0: number; t1: number; text: string }>;
 }
 
+/** Where the piece is cut out of the documentary: the voice, the music or a text cut off at a piece's own start or
+ * end is only that cut (Video 33's test of 12/24/2026: «it ends abruptly mid-sentence» at the end of its piece). */
+function pieceEdgeLine(c: ChunkContext): string[] {
+  if (c.count <= 1) return [];
+  if (c.index === 0) return ['El documental sigue después de este trozo: que la voz, la música o un texto queden cortados justo al final del trozo es solo el corte del trozo, no un fallo.'];
+  if (c.index >= c.count - 1) return ['Este trozo empieza a mitad del documental y llega hasta su final: que la voz, la música o un texto empiecen cortados justo al principio del trozo es solo el corte del trozo, no un fallo.'];
+  return ['Este trozo empieza y termina a mitad del documental: que la voz, la música o un texto empiecen o acaben cortados justo al principio o al final del trozo es solo el corte del trozo, no un fallo.'];
+}
+
 /** The question for one piece. Gemini describes with its minute and lists problems in lines that are read back here. */
 export function chunkPrompt(c: ChunkContext): string {
   const len = Math.max(1, Math.round(c.copyEnd - c.copyStart));
@@ -127,6 +151,7 @@ export function chunkPrompt(c: ChunkContext): string {
     `Revisa este trozo de un documental histórico ya montado (trozo ${c.index + 1} de ${c.count}, del ${clock(c.copyStart)} al ${clock(c.copyEnd)} del video${c.title ? ` «${oneLine(c.title, 90)}»` : ''}; dura ${clock(len)}).`,
     'El video adjunto es una copia ligera en 720p con su voz, su música, sus textos en pantalla y su logo: no juzgues la nitidez ni la compresión.',
     'Los tiempos de abajo y los de tu respuesta son del TROZO: empiezan en 0:00.',
+    ...pieceEdgeLine(c),
     'Busca: que la imagen cuente lo que dice la voz; personajes que cambian de cara, de ropa o de edad entre un clip y otro; ropa, objetos, edificios o barcos fuera de época; manos, caras o cuerpos deformes; textos en pantalla mal escritos o que no coinciden con lo que dice la voz; cortes bruscos, imagen en negro o congelada; música que tapa la voz, silencios raros o cortes de sonido; fechas, cifras o nombres que no cuadran entre la voz y la pantalla.',
     'No digas que algo está bien sin describirlo: describe lo que ves y lo que oyes con su minuto.',
     'Responde exactamente en este formato:',
@@ -248,7 +273,62 @@ export function wholeTextPrompt(o: { title: string; pieces: Array<{ copyStart: n
 }
 
 // ---------------------------------------------------------------- cutting the copy
-/** ffmpeg's arguments for one piece of the light copy: re-encoded so it starts exactly where the piece starts. */
+// (12/24/2026) Re-encoding a 5-minute piece took 10 min 52 s in the background with a production running, so the
+// pieces are cut without re-encoding (a second or two). Such a cut starts at the key frame at or before the second
+// asked, so a piece may start a little before its planned second: the second it really starts at is measured (the
+// piece comes out longer by that much) and Gemini's seconds are counted from there. It does not have to start on a
+// clip: on Video 33's Rumble export each clip does start with a key frame, but 0.10-0.12 s after the second the map
+// gives, so asking the map's second landed on the clip in only 95 of 244 cuts. Only a cut that cannot be used is
+// re-encoded, with the video chip, or by software after it.
+
+/** Asked this much after the planned second, a cut lands on the clip's own key frame when that key frame is up to
+ * this much late (instead of the one before it, 0.4 s further back in the exporter's video). */
+export const KEY_FRAME_SLACK_SEC = 0.1;
+/** The farthest a key frame of the exporter's video sits before any second (one every 12 frames, 0.4 s; the scene cuts
+ * the video chip adds only bring them closer): a cut that starts farther back than this is not used. */
+export const KEY_FRAME_GAP_MAX_SEC = 0.5;
+
+/** ffmpeg's arguments for one piece cut out of the light copy without re-encoding (a second or two). */
+export function pieceCopyArgs(copy: string, out: string, from: number, seconds: number): string[] {
+  return [
+    '-hide_banner', '-nostdin', '-y',
+    '-ss', (Math.max(0, from) + KEY_FRAME_SLACK_SEC).toFixed(3),
+    '-i', copy,
+    '-t', Math.max(1, seconds).toFixed(3),
+    '-map', '0:v:0', '-map', '0:a:0?',
+    '-c', 'copy', '-avoid_negative_ts', 'make_zero',
+    '-movflags', '+faststart', '-f', 'mp4', out,
+  ];
+}
+
+/** Where a piece cut without re-encoding really starts on the copy's clock, or null when it cannot be used: it starts
+ * at the key frame at or before the second asked (the planned second plus the slack) and ends where asked (or at the
+ * copy's end, for the last piece), so it comes out longer by exactly that much: a piece of 200 s asked at 61.42 that
+ * lasts 200.42 s starts at 61.10. */
+export function copiedPieceStart(from: number, askedSec: number, gotSec: number, copySec = Infinity): number | null {
+  if (!(gotSec > 0)) return null;
+  const asked = Math.max(0, from) + KEY_FRAME_SLACK_SEC;
+  const start = Math.min(asked + askedSec, copySec > 0 ? copySec : Infinity) - gotSec;
+  // (shorter than asked: something of it is missing; or starting farther back than any key frame of the exporter's video)
+  if (start > asked + 0.12 || asked - start > KEY_FRAME_SLACK_SEC + KEY_FRAME_GAP_MAX_SEC) return null;
+  return Math.max(0, start);
+}
+
+/** ffmpeg's arguments for one piece re-encoded with the Mac's video chip (when the cut without re-encoding does not fit). */
+export function pieceChipArgs(copy: string, out: string, from: number, seconds: number): string[] {
+  return [
+    '-hide_banner', '-nostdin', '-y',
+    '-ss', Math.max(0, from).toFixed(3),
+    '-i', copy,
+    '-t', Math.max(1, seconds).toFixed(3),
+    '-map', '0:v:0', '-map', '0:a:0?',
+    '-c:v', 'h264_videotoolbox', '-b:v', '2M', '-pix_fmt', 'yuv420p',
+    '-c:a', 'aac', '-b:a', '96k', '-ac', '1',
+    '-movflags', '+faststart', '-f', 'mp4', out,
+  ];
+}
+
+/** ffmpeg's arguments for one piece of the light copy re-encoded by software, when the video chip fails. */
 export function chunkCutArgs(copy: string, out: string, from: number, seconds: number): string[] {
   return [
     '-hide_banner', '-nostdin', '-y',
@@ -276,6 +356,9 @@ export interface GeminiReviewDeps {
   dropOrder: (commandId: string) => void;
   /** why Gemini cannot take this now ('' = free): a production using it */
   busyReason?: () => string;
+  /** true while the Mac has nothing else heavy (no export, no production, a low load): that piece is then cut at
+   * utility priority instead of the background (asked again before every piece) */
+  utilityOk?: () => boolean;
   /** a long text question to Gemini web (server/geminiLongAsks.ts), for the pass over the whole documentary */
   askText?: (prompt: string, title: string, isStopped: () => boolean) => Promise<{ ok: boolean; text?: string; error?: string; limit?: boolean }>;
   log?: (line: string) => void;
@@ -294,6 +377,12 @@ export interface GeminiChunkResult {
   description?: Array<{ t: number; text: string }>;
   complete?: boolean;
   tookMs?: number;
+  /** how long cutting it took, and how: 'copia' (without re-encoding), 'chip' (video chip) or 'software' */
+  cutMs?: number;
+  cutHow?: 'copia' | 'chip' | 'software';
+  /** seconds the piece really starts from its planned start (a cut without re-encoding starts at the key frame before
+   * it, so usually a few tenths before): Gemini's seconds are the piece's own, counted from there */
+  pieceShift?: number;
 }
 
 export interface GeminiReviewState {
@@ -322,6 +411,8 @@ export interface GeminiReviewInput {
   clipAsks: Record<string, string>;
   /** texts on screen, in seconds of the light copy */
   screenTexts: Array<{ t0: number; t1: number; text: string }>;
+  /** how long the light copy lasts (the last piece ends with it, not where it was asked) */
+  copySec?: number;
   /** pieces whose answer is kept from the last review when their fingerprint is the same */
   reuse?: GeminiReviewState | null;
 }
@@ -501,25 +592,54 @@ export function createGeminiDocReview(deps: GeminiReviewDeps) {
         r.status = 'cutting';
         save(st);
         const piece = path.join(work, `trozo_${String(i + 1).padStart(2, '0')}.mp4`);
-        const cut = await oneCutAtATime(() =>
-          stopped()
-            ? Promise.resolve({ code: 130, stderr: '' })
-            : runLow(ffmpeg, chunkCutArgs(input.copyFile, piece, chunks[i].copyStart, chunks[i].copyEnd - chunks[i].copyStart), 15 * 60 * 1000, stopped)
-        );
+        const from = chunks[i].copyStart;
+        const len = chunks[i].copyEnd - chunks[i].copyStart;
+        // (utility priority only while the Mac has nothing else heavy, asked again before each try)
+        const priority = (): RunPriority => (deps.utilityOk?.() ? 'utility' : 'background');
+        const made = () => fs.existsSync(piece) && fs.statSync(piece).size >= 20_000;
+        const cutStart = now();
+        // (where the piece really starts and how long it lasts: a cut without re-encoding starts at its key frame)
+        let pieceStart = from;
+        let pieceLen = len;
+        const cut = await oneCutAtATime(async (): Promise<{ code: number; how: GeminiChunkResult['cutHow'] }> => {
+          if (stopped()) return { code: 130, how: undefined };
+          const copied = await runLow(ffmpeg, pieceCopyArgs(input.copyFile, piece, from, len), 5 * 60 * 1000, stopped, priority());
+          if (copied.code === 0 && made()) {
+            const got = await mediaSeconds(ffmpeg, piece, stopped);
+            const start = copiedPieceStart(from, len, got, input.copySec);
+            if (start !== null) {
+              pieceStart = start;
+              pieceLen = got;
+              return { code: 0, how: 'copia' };
+            }
+          }
+          if (stopped()) return { code: 130, how: undefined };
+          const chip = await runLow(ffmpeg, pieceChipArgs(input.copyFile, piece, from, len), 15 * 60 * 1000, stopped, priority());
+          if (chip.code === 0 && made()) return { code: 0, how: 'chip' };
+          if (stopped()) return { code: 130, how: undefined };
+          const soft = await runLow(ffmpeg, chunkCutArgs(input.copyFile, piece, from, len), 15 * 60 * 1000, stopped, priority());
+          return { code: soft.code, how: 'software' };
+        });
         if (stopped()) return;
+        r.cutMs = now() - cutStart;
+        r.cutHow = cut.how;
+        r.pieceShift = Math.round((pieceStart - from) * 1000) / 1000;
         if (cut.code !== 0 || !fs.existsSync(piece) || fs.statSync(piece).size < 20_000) {
           r.status = 'failed';
           r.error = 'No se pudo cortar el trozo de la copia ligera.';
           save(st);
           continue;
         }
+        log(`[Revisión] ${st.docId}: trozo ${i + 1} cortado (${cut.how === 'copia' ? 'sin recodificar' : cut.how === 'chip' ? 'con el chip de video' : 'por software'}) en ${Math.round(r.cutMs / 1000)} s`);
         r.status = 'asking';
         save(st);
-        let out = await ask(chunkPrompt(contexts[i]), piece);
+        // (the voice, the clips and the texts in seconds of the piece as it was really cut)
+        const context = r.pieceShift ? chunkContext(input, { ...chunks[i], copyStart: pieceStart, copyEnd: pieceStart + pieceLen }, chunks.length) : contexts[i];
+        let out = await ask(chunkPrompt(context), piece);
         // one more time when Gemini answered without its closing line or failed by itself (never after a limit or
         // a silence: the extension does not tell the limit of this kind of order, so a silence may be it)
         if (!stopped() && !out.limit && !out.silent && (!out.ok || !parseChunkAnswer(out.text || '').complete)) {
-          const again = await ask(chunkPrompt(contexts[i]), piece);
+          const again = await ask(chunkPrompt(context), piece);
           if (again.ok || again.limit) out = again;
         }
         try {
@@ -587,7 +707,7 @@ export function createGeminiDocReview(deps: GeminiReviewDeps) {
       if (r.status !== 'done' || !r.answer) continue;
       const parsed = parseChunkAnswer(r.answer);
       for (const f of parsed.findings) {
-        const copySec = Math.min(chunks[i].copyEnd - 0.05, chunks[i].copyStart + f.t);
+        const copySec = findingCopySec(input.segments, chunks[i].copyStart + (r.pieceShift || 0), f.t, chunks[i].copyEnd);
         const where = locateOnCopy(input.segments, copySec);
         const frameName = `t${Math.round(copySec * 10)}.jpg`;
         const frameFile = path.join(framesDir(st.docId), frameName);
@@ -613,7 +733,7 @@ export function createGeminiDocReview(deps: GeminiReviewDeps) {
     if (st.whole?.status === 'done' && st.whole.answer) {
       const parsed = parseChunkAnswer(st.whole.answer);
       for (const f of parsed.findings) {
-        const copySec = Math.max(0, f.t);
+        const copySec = findingCopySec(input.segments, 0, f.t, Infinity);
         const where = locateOnCopy(input.segments, copySec);
         const frameName = `t${Math.round(copySec * 10)}.jpg`;
         const frameFile = path.join(framesDir(st.docId), frameName);

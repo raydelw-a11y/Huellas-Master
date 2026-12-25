@@ -237,7 +237,11 @@ export default function DocReviewPanel(props: Props) {
     const list: Finding[] = [];
     if (tech?.last?.ok) list.push(...(tech.last.findings || []));
     if (gemini && Array.isArray(gemini.findings)) list.push(...gemini.findings);
-    return list.sort((a, b) => (a.atSec ?? a.copySec ?? -1) - (b.atSec ?? b.copySec ?? -1));
+    // In the order they play: what has no second first (the whole documentary), then the gancho (it plays before the
+    // documentary, so its seconds of the copy go before every second of the timeline), then the timeline
+    const playOrder = (f: Finding) =>
+      typeof f.atSec === 'number' ? f.atSec : f.kind === 'gemini' && typeof f.copySec === 'number' ? f.copySec - 1e6 : -2e6;
+    return list.sort((a, b) => playOrder(a) - playOrder(b));
   }, [tech, gemini]);
   const shown = findings.filter((f) => (filter === 'todo' || f.severity === filter) && !(hideLeft && marks[f.id]?.mark === 'dejar'));
   const counts = useMemo(() => {
@@ -252,8 +256,10 @@ export default function DocReviewPanel(props: Props) {
 
   const panel = (
     <div className="fixed inset-0 z-[420] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3" data-doc-review-panel="true">
-      <div className="w-[min(64rem,100%)] max-h-[92vh] flex flex-col rounded-2xl border border-slate-700 bg-slate-950 text-slate-100 shadow-2xl">
-        <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-800">
+      {/* (on a phone the whole panel scrolls, with its title and «Cerrar» kept on top: with only the list scrolling, the
+          three steps left room for one finding at a time) */}
+      <div className="w-[min(64rem,100%)] max-h-[92vh] flex flex-col overflow-y-auto sm:overflow-visible rounded-2xl border border-slate-700 bg-slate-950 text-slate-100 shadow-2xl">
+        <div className="sticky top-0 z-10 sm:static flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-800 bg-slate-950 rounded-t-2xl">
           <div className="min-w-0">
             <div className="text-sm font-black">🔎 Revisión del documental entero</div>
             <div className="text-[11px] text-slate-400 truncate">{props.docTitle}</div>
@@ -381,7 +387,7 @@ export default function DocReviewPanel(props: Props) {
           </span>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-2 py-2">
+        <div className="flex-none sm:flex-1 overflow-visible sm:overflow-y-auto px-2 py-2">
           {shown.length === 0 ? (
             <div className="text-center text-xs text-slate-500 py-10">
               {findings.length === 0 ? 'Todavía no hay resultados: empieza por el repaso técnico.' : 'Nada con este filtro.'}
@@ -391,7 +397,9 @@ export default function DocReviewPanel(props: Props) {
               const m = marks[f.id]?.mark;
               const goSec = typeof f.atSec === 'number' ? f.atSec : undefined;
               return (
-                <div key={f.id} className={`flex gap-2 items-start rounded-xl border px-2.5 py-2 mb-1.5 ${m === 'dejar' ? 'opacity-50 border-slate-800' : 'border-slate-800 bg-slate-900/50'}`}>
+                // (on a phone the text gets its own line and the buttons go in a row under it: beside the picture it
+                // was one word per line)
+                <div key={f.id} className={`flex flex-wrap sm:flex-nowrap gap-2 items-start rounded-xl border px-2.5 py-2 mb-1.5 ${m === 'dejar' ? 'opacity-50 border-slate-800' : 'border-slate-800 bg-slate-900/50'}`}>
                   <div className="w-14 shrink-0 text-[11px] font-mono text-slate-300 pt-0.5">{goSec !== undefined ? mmss(goSec) : f.kind === 'gemini' ? 'Gancho' : '—'}</div>
                   <span className={`shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded border ${SEV_CLASS[f.severity]}`}>{SEV_LABEL[f.severity]}</span>
                   {f.frame ? (
@@ -402,14 +410,14 @@ export default function DocReviewPanel(props: Props) {
                       loading="lazy"
                     />
                   ) : null}
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 basis-full sm:basis-0">
                     <div className="text-xs font-bold text-slate-100">
                       {f.kind === 'gemini' ? '✦ ' : ''}
                       {f.title}
                     </div>
                     {f.detail ? <div className="text-[11px] text-slate-400">{f.detail}</div> : null}
                   </div>
-                  <div className="flex flex-col gap-1 shrink-0">
+                  <div className="flex flex-row sm:flex-col gap-1 shrink-0">
                     {goSec !== undefined ? (
                       <button type="button" onClick={() => props.onGoTo(goSec)} className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] font-bold">
                         Ir
