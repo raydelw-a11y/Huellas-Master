@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-25T15:47:37.897Z",
+    "updatedAt": "2026-12-25T15:50:12.139Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -754,10 +754,13 @@
         "imagePrompt": "Image 7204: Create an image in 16-9 horizontal aspect ratio an overcast 1702 English quay of worn stone and timber where a 52-year-old veteran sea captain with a short grey beard and grey hair, a cream neckcloth, in a dark charcoal wool knee-length sea coat and a black felt cocked hat with its wide brim turned up on three sides, stands beside a 29-year-old merchant privateer with light brown stubble and loose brown hair down to his jaw, in a faded blue knee-length wool coat over a buff waistcoat and a second black felt cocked hat with its wide brim turned up on three sides, both in wool breeches buckled at the knee, grey stockings and low black leather shoes with metal buckles, reviewing one open water-stained unlettered shipping ledger resting atop an oak barrel; behind them two battered dark wooden square-rigged ships with hemp rigging and furled canvas lie along the quay, the only two vessels on the whole river; beyond them the grey water runs bare and empty to a low dark wooded bank that fades into thick mist; on the land side low brick and timber-framed storehouses with steep tiled roofs and small leaded windows, 35mm lens, anonymous reenactment actors, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_7204_create_an_image_in_16_9",
         "videoPrompt": "Clip 7204: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, eye-level, one very slow and short lateral drift with open bare paving between the camera and the two men, on a 52-year-old veteran sea captain with a short grey beard and grey hair, a cream neckcloth, in a dark charcoal wool knee-length sea coat and a black felt cocked hat with its wide brim turned up on three sides, and a 29-year-old merchant privateer with light brown stubble and loose brown hair down to his jaw, in a faded blue knee-length wool coat over a buff waistcoat and a second black felt cocked hat with its wide brim turned up on three sides, leaning calmly over one open wet shipping ledger atop an oak barrel, with two battered dark wooden square-rigged ships and low tiled storehouses behind them and the bare empty river fading into thick mist, both cocked hats staying exactly the same from the first to the last instant. Rigid quay lines, fixed count of 2 men, steady overcast daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of cold dockyard chop, dry ledger page turn, damp wool wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_7204_generate_a_video_in_16_9",
         "narrationSegment": "sea captain born in Poole in 1650—whose shipping losses since 1702 pushed him to command the 1708 to",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
-        "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY"
+        "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY",
+        "videoSavedFileName": "7204_Clip_Flow_1080p_overcast_1702_English_quay_4K.mp4",
+        "videoSavedAt": 1798213812139,
+        "videoDiscardOverriddenAt": 1798213812139
       }
     ],
     "capcutRawSrt": "",
@@ -1007,7 +1010,7 @@
       }
     },
     "thumbnailPsychVariant": "F",
-    "rev": 1798168296037
+    "rev": 1798168296038
   },
   {
     "id": "doc-1797317860301-2lxy",
