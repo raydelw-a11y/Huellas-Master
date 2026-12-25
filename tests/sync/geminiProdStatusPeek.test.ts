@@ -255,9 +255,10 @@ test('gprodStatus.theServerGivesItsOwnReadOnlyCopy', () => {
   // one documentary by its id, frozen, no copy; a deleted one or one that cannot be read is null, as in the full read
   assert.match(src, /peekDocumentary: \(docId: string\) => liveDocs\.getDoc\(docId\)\?\.doc \?\? null,/);
   const mod = fs.readFileSync(path.join(path.resolve(process.cwd()), 'server/geminiProduction.ts'), 'utf8');
-  // the status and the job's last look at its folder read without copying; everything else still gets its own copy
+  // the status, the job's last look at its folder and the review of a loose MP4 (review-file) read without copying;
+  // everything else still gets its own copy
   assert.match(mod, /const summary = \(job: ProdJob\) => \{\s*const doc = peekDoc\(job\.docId\);/);
-  assert.equal(mod.split('peekDoc(').length - 1, 2, 'two readers of the lent documentary, no more');
+  assert.equal(mod.split('peekDoc(').length - 1, 3, 'three readers of the lent documentary, no more');
   assert.match(mod, /if \(!docId \|\| !findDoc\(docId\)\) return res\.status\(404\)/);
   assert.match(mod, /async function runJob\([\s\S]{0,220}const doc = findDoc\(job\.docId\);/);
   assert.match(mod, /if \(!anyRunning\(\)\) deps\.onProductionIdle\?\.\(\);/);

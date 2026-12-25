@@ -7,8 +7,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ARCHIVE_REAL_INTERVAL_DEFAULT_MIN, ARCHIVE_REAL_INTERVAL_KEY, BROLL_REGULAR_KEY } from '../src/utils/archiveImages';
 import { CINEMA_DIRECTION_V2_KEY, isCinemaDirectionV2Doc } from '../src/types';
+import { CAMERA_TURNS_INTERVAL_KEY } from '../src/utils/cameraTurns';
+import { PORTALS_INTERVAL_KEY, SCENE_INTERVAL_DEFAULT_MIN } from '../src/utils/sceneQuotas';
 
-const KEYS = { ARCHIVE_REAL_INTERVAL_DEFAULT_MIN, ARCHIVE_REAL_INTERVAL_KEY, BROLL_REGULAR_KEY, CINEMA_DIRECTION_V2_KEY };
+const KEYS = {
+  ARCHIVE_REAL_INTERVAL_DEFAULT_MIN,
+  ARCHIVE_REAL_INTERVAL_KEY,
+  BROLL_REGULAR_KEY,
+  CINEMA_DIRECTION_V2_KEY,
+  PORTALS_INTERVAL_KEY,
+  CAMERA_TURNS_INTERVAL_KEY,
+  SCENE_INTERVAL_DEFAULT_MIN,
+};
 
 /** The options a file gives a new documentary: the value of the first `promptConfig` after `from`, run as it is written. */
 function newDocOptions(file: string, from: string, body: any = {}): any {
@@ -24,6 +34,7 @@ const onServer = (body?: any) => newDocOptions('server.ts', "app.post('/api/docu
 test('the server and the page give a new documentary the same options, with Dirección V2 ON', () => {
   const onPage = newDocOptions('src/App.tsx', 'const buildNewDocumentaryObject = ');
   assert.equal(isCinemaDirectionV2Doc(onPage), true);
+  assert.deepEqual([onPage[PORTALS_INTERVAL_KEY], onPage[CAMERA_TURNS_INTERVAL_KEY]], ['8', '8'], 'a portal and a camera turn every 8 minutes');
   assert.deepEqual(onServer(), onPage);
   // whoever brings its own options keeps them
   assert.deepEqual(onServer({ promptConfig: { TIPO_PRODUCCION: 'REELS' } }), { TIPO_PRODUCCION: 'REELS' });
