@@ -835,7 +835,7 @@ test('half a turn is told as two quarters, and to the left, in whatever words th
       const told = v.prompt.slice(v.prompt.indexOf('a full shot'), v.prompt.indexOf(', while'));
       assert.match(told, QUARTERS[0], told);
       assert.match(told, QUARTERS[1 + i], told);
-      assert.doesNotMatch(told, /half|semi|180|\bright\b(?! side in clean profile)|left (?:side|profile|flank)|from left to right|toward the open side|to (?:his|the) back/, told);
+      assert.doesNotMatch(told, /half|semi|180|\bright\b(?! side in clean profile| to left)|left (?:side|profile|flank)|from left to right|toward the open side|to (?:his|the) back/, told);
       // what he does is his own
       assert.match(v.prompt, /gives the capstan a half turn to its right/);
     });

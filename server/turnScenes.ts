@@ -511,7 +511,8 @@ export function picturesAnswer(text: string): { cause: string; side: string } {
   const side = last(/(?:^|\n)[^\p{L}\n]*LADO[ \t*_]*:[ \t*_]*([^\n]*)/giu)
     // (its name alone, without where it is: «the sea, …», «the sea - along…», «the sea on the right side»)
     .split(/[(,;.]|\s[-–—]+\s|\s(?:(?:runs?|running) )?(?:on|along|at|to|in|down|by) (?:the )?(?:far )?(?:right|left)\b|\sa la (?:derecha|izquierda)\b/i)[0]
-    .replace(/["“”«»*_@[\]`]|^\s*['‘]|['’]\s*$/g, '')
+    .replace(/["“”«»*_@[\]`]/g, '')
+    .replace(/^\s*['‘]|['’]\s*$/g, '')
     .replace(/^(.{60}[^\s]*).*$/, '$1')
     .replace(/\bd[iy]kes?\b/gi, 'raised road') // (Flow's filter takes it for an insult)
     .trim();
