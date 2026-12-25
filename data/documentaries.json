@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:50:43.754Z",
+    "updatedAt": "2026-12-25T23:51:58.367Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -18429,9 +18429,64 @@
         "h": 720,
         "boxes": [],
         "at": 1798242643686
+      },
+      "303_Clip_Flow_1080p_inside_early_18th_century_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242654160
+      },
+      "304_Clip_Flow_1080p_inside_early_18th_century_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            32.6,
+            11.4,
+            63,
+            62
+          ]
+        ],
+        "at": 1798242663637
+      },
+      "305_Clip_Flow_1080p_oak_clerk_desk_inside_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242673966
+      },
+      "306_Clip_Flow_1080p_sunlit_oak_archive_desk_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242683561
+      },
+      "307_Clip_Flow_1080p_candlelit_oak_parlor_table_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242694561
+      },
+      "308_Clip_Flow_1080p_sunlit_library_oak_desk_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242702938
+      },
+      "309_Clip_Flow_1080p_inside_empty_paneled_1720_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242710173
+      },
+      "310_Clip_Flow_1080p_inside_dim_18th_century_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242718288
       }
     },
-    "rev": 1798239417234
+    "rev": 1798239417236
   },
   {
     "id": "doc-1795222673241-r5vg",
