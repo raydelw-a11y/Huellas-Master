@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:08:46.521Z",
+    "updatedAt": "2026-12-25T23:10:10.007Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -16124,9 +16124,104 @@
           ]
         ],
         "at": 1798240126435
+      },
+      "42_Clip_Flow_1080p_along_sunlit_rocky_northern_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            55.3,
+            13.4,
+            66.4,
+            30.4
+          ]
+        ],
+        "at": 1798240136686
+      },
+      "43_Clip_Flow_1080p_viewing_35_year_old_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240147155
+      },
+      "44_Clip_Flow_1080p_along_sunlit_low_timber_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            30.8,
+            8.5,
+            39.5,
+            26
+          ],
+          [
+            61.5,
+            8,
+            70.3,
+            24.9
+          ]
+        ],
+        "at": 1798240156798
+      },
+      "45_Clip_Flow_1080p_one_single_18th_century_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240169832
+      },
+      "46_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240179250
+      },
+      "47_Clip_Flow_1080p_35_year_old_Jamaican_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            54.3,
+            15.2,
+            67.8,
+            41.6
+          ]
+        ],
+        "at": 1798240189152
+      },
+      "48_Clip_Flow_1080p_bright_sunlit_open_deck_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            58,
+            0,
+            70.7,
+            37.5
+          ],
+          [
+            24.4,
+            0.5,
+            34.9,
+            37.2
+          ]
+        ],
+        "at": 1798240199700
+      },
+      "49_Clip_Flow_1080p_adult_historical_figure_24_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            49.1,
+            11.1,
+            69.5,
+            52.5
+          ]
+        ],
+        "at": 1798240209910
       }
     },
-    "rev": 1798239417164
+    "rev": 1798239417166
   },
   {
     "id": "doc-1795222673241-r5vg",
