@@ -15,8 +15,8 @@
  */
 import { isPortalClip, portalTypeOf } from './portalClip';
 
-/** Any «(…)» notes and «[…]» tags (one line each, a tag may have another one inside) between the scene number and the colon. */
-const AFTER_NUMBER = String.raw`(?:\s*(?:\([^)]*\)|\[(?:[^\[\]\n]|\[[^\]\n]*\])*\]))*`;
+/** Any «(…)» notes and «[…]» tags (one line each; a tag may have another one inside, also with its last bracket missing) between the scene number and the colon. */
+const AFTER_NUMBER = String.raw`(?:\s*(?:\([^)]*\)|\[[^\[\]\n]*\[[^\]\n]*\]|\[(?:[^\[\]\n]|\[[^\]\n]*\])*\]))*`;
 
 /** A scene header anywhere in a text (global; the scene number is group 1). Used to count the authored scenes. */
 export function sceneHeaderRe(): RegExp {
@@ -25,16 +25,19 @@ export function sceneHeaderRe(): RegExp {
 
 /**
  * A line of the text as the page reads it: without its bullet, its bold marks nor anything else before «Image 13», and with
- * one name for the ending picture («Image 13-END», «Image 13 END», «Image [13]_END», «Final 13»).
+ * one name for the ending picture («Image 13-END», «Image 13 END», «Image [13]_END», «Final 13») and for the plates of a
+ * portal («Image 12-A [Engine: …»): read as «Image 12», the second one would take the place of the first.
  */
 export function sceneLine(raw: string): string {
   const line = raw.replace(/\*\*/g, '').replace(/^[#*•\-\d.)\s]*(?=(?:Image|Imagen|Clip|VFX|Final)\s*\[?\d)/i, '').trim();
   // («Final 13» may be any other note: only when it is said to be a picture)
   const isPicture = /\[Frames\s*:\s*START_END\s*\]|:\s*Create\s+an\s+image\b|\bfix\s+the\s+name\s+to\s+Final_\d/i.test(line);
   const end =
-    line.match(/^(?:Image|Imagen)\s*\[?(\d+)\]?[-–—_\s\\]+END\b\]?(?=\s*[:[(])/i) ||
+    line.match(/^(?:Image|Imagen)\s*\[?(\d+)\]?[-–—_\s\\]+END\b\]?(?:(?=\s*[:[(])|\s*[-–—](?=\s*Create\s+an\s+image\b))/i) ||
     (isPicture && line.match(/^Final\s*\[?(\d+)\]?(?=\s*[:[(])/i));
-  return end ? `Image ${end[1]}_END${line.slice(end[0].length)}` : line;
+  if (end) return `Image ${end[1]}_END${/[-–—]$/.test(end[0]) ? ':' : ''}${line.slice(end[0].length)}`;
+  const plate = line.match(/^(?:Image|Imagen)\s*\[?(\d+)\]?[-–—_\s\\]*([AB])\]?(?=\s*(?:\([^)]*\)\s*)?\[(?:Engine|Portal)\s*:)/i);
+  return plate ? `Image ${plate[1]}${plate[2].toUpperCase()}${line.slice(plate[0].length)}` : line;
 }
 
 /** One line (sceneLine) «Image N…: text» / «Imagen N…: text»: the scene number, else 0. */

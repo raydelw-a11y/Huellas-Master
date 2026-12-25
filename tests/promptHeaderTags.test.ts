@@ -58,6 +58,10 @@ test('the tag may follow the time of the scene, and other tags and labels are he
   assert.equal(sanitizeVideoClipPromptForFlowSafety(`Clip 09 ${lite}: ${video}`), sanitizeVideoClipPromptForFlowSafety(`Clip 09: ${video}`));
   assert.equal(sanitizeVideoClipPromptForFlowSafety(`Clip 09 (01:04 - 01:12) [Duration: 8s] ${lite}: ${video}`), sanitizeVideoClipPromptForFlowSafety(`Clip 09: ${video}`));
   assert.equal(sanitizeImagePromptForFlowSafety(`Image 21 ${lite} [Era: 1717]: ${plateA}`), sanitizeImagePromptForFlowSafety(`Image 21: ${plateA}`));
+  // the same tag without its last bracket ends at the one it has: the label goes, and the prompt after it stays whole
+  const open = lite.slice(0, -1);
+  assert.equal(sanitizeVideoClipPromptForFlowSafety(`Clip 09 (01:04 - 01:12) ${open} [Duration: 8s]: ${video}`), sanitizeVideoClipPromptForFlowSafety(`Clip 09: ${video}`));
+  assert.match(sanitizeVideoClipPromptForFlowSafety(`Clip 09 ${open}: ${video} [Motion: CALM]] - a slow tide`), /showing moonlit waves/);
 });
 
 test('a prompt that was already nested never gets one more level', () => {
