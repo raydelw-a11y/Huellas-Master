@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:14:57.921Z",
+    "updatedAt": "2026-12-25T23:16:01.729Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -16568,9 +16568,57 @@
           ]
         ],
         "at": 1798240497830
+      },
+      "80_Clip_Flow_1080p_pale_lace_cuffed_hands_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240507559
+      },
+      "81_Clip_Flow_1080p_dusk_1716_colonial_Jamaican_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240514626
+      },
+      "82_Clip_Flow_1080p_three_modest_18th_century_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240522175
+      },
+      "83_Clip_Flow_1080p_1718_New_Providence_harbor_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240529242
+      },
+      "84_Clip_Flow_1080p_deserted_sandy_lane_winding_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240537858
+      },
+      "85_Clip_Flow_1080p_steep_forested_rocky_cliffs_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240545078
+      },
+      "86_Clip_Flow_1080p_one_anonymous_man_weathered_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240552644
+      },
+      "87_Clip_Flow_1080p_antique_1717_hand_colored_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240561654
       }
     },
-    "rev": 1798239417174
+    "rev": 1798239417176
   },
   {
     "id": "doc-1795222673241-r5vg",
