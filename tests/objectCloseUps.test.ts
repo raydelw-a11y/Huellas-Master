@@ -180,6 +180,14 @@ test('the recipe: one object that the voice names, whole and alone, and never pe
   // the stage asks every picture for «~25-40 words», and this sentence has some sixty
   assert.match(WHOLE_ORDER, /~25-40 word English visual scene/);
   assert.match(recipe, /Image NN: \([^)]*the ~25-40 words do not count here\) the object WHOLE: "one single /);
+  // the page changes these words before Flow reads them: «a powder horn» came out as «a crystalline granules horn», and
+  // «an execution axe» as «a dramatic chiaroscuro shadow axe» in two of its lines and not in the third one
+  const barred = (recipe.match(/Never write in the three lines the words ([a-z, ]+?) or ([a-z]+): /) || ['', '', '']).slice(1).join(', ').split(', ');
+  assert.equal(barred.length, 14, barred.join());
+  for (const word of barred) {
+    const [c] = clipsOf(closeUp(12, { ...THINGS[12], whole: `old ${word} box of the 18th century`, name: `${word} box` }));
+    for (const text of [c.imagePrompt, c.videoPrompt]) assert.doesNotMatch(text, new RegExp(`\\b${word}\\b`, 'i'), word);
+  }
   assert.match(recipe, /ONLY that object, whole and by itself, on ONE simple surface that is not a table or a desk/);
   assert.match(recipe, /NEVER people, hands or animals; NEVER a table, papers, books, documents or maps; no readable text/);
   assert.match(recipe, /NEVER on Clip 01, a ★ row, a ◆ row, a \[Support: \.\.\.\] scene, an \[Engine: LAB2_VFX\] scene, a two-shot clip, the opening slogan desk or the final vista, nor right before or after a portal or a camera turn/);
