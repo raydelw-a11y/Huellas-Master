@@ -27,6 +27,7 @@ import {
   buildFlowInitialImagesBatchPrompt,
   buildFlowVideosBatchPrompt,
   buildFlowDeleteAndRedoPrompt,
+  flowDeleteFirst,
   flowPortalPlateName,
   buildFlowPortalPlatesBatchPrompt,
 } from './flowCdpDriver';
@@ -1449,14 +1450,19 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
          */
         const askAgain = async (asked: AskedPicture[], missing: string[] | undefined, order: (names: Set<string>) => string): Promise<void> => {
           const withSheet = (list: AskedPicture[]) => list.filter((x) => sheetsOf(x.clip, x.side).length);
+          /** … and is still there as it was turned down: it leaves first, or there would be two and the video could start from it */
+          let old: Set<string> | undefined;
           // the wait may have run out of time with some of them there, or on their way
           const stillMissing = async (list: AskedPicture[]): Promise<AskedPicture[]> => {
             const seen = stopNow() ? null : await driver.findExistingMediaNames(list.map((x) => x.name), { projectUrl: job.flowProjectUrl }).catch(() => null);
+            old = seen?.old;
             return seen && !seen.activePercentCount ? list.filter((x) => !seen.found.has(x.name)) : [];
           };
           const send = async (list: AskedPicture[]): Promise<AskedPicture[]> => {
             const names = list.map((x) => x.name);
-            const r = await driver.sendPromptAndWait(order(new Set(names)), { timeoutMs: 7 * 60 * 1000, shouldStop: stopNow });
+            const leave = names.filter((n) => old?.has(n));
+            const text = order(new Set(names));
+            const r = await driver.sendPromptAndWait(leave.length ? `${flowDeleteFirst(leave)}\n${text}` : text, { timeoutMs: 7 * 60 * 1000, shouldStop: stopNow });
             if (r.blocked) {
               halted = true;
               job.phase = 'error';
@@ -2204,8 +2210,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 say(job, `⚠️ ${job.lastError}`);
                 return;
               }
-              const redoneVids = await driver.waitForMediaItemsReady(againVids, { projectUrl: job.flowProjectUrl, timeoutMs: 12 * 60 * 1000, shouldStop: stopNow });
-              for (const name of againVids) whyNot.set(name, (redoneVids?.missing?.includes(name) && redoneVids.filter) || '');
+              // it never got to Flow (no box, no button): there is nothing to wait for
+              const unsent = !rVid.ok && !/no terminó en/i.test(rVid.error || '') ? rVid.error || 'Flow no recibió el pedido.' : '';
+              const redoneVids = unsent ? undefined : await driver.waitForMediaItemsReady(againVids, { projectUrl: job.flowProjectUrl, timeoutMs: 12 * 60 * 1000, shouldStop: stopNow });
+              for (const name of againVids) whyNot.set(name, unsent || (redoneVids?.missing?.includes(name) && redoneVids.filter) || '');
               clipsToVerify = redoVideos.map((x) => x.clip);
             }
 

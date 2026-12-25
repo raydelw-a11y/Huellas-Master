@@ -12,7 +12,7 @@ import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import * as flow from '../server/flowCdpDriver';
 import { GEMINI_PROD_REVIEW_STAGE, registerGeminiProductionRoutes } from '../server/geminiProduction';
-import { runPairScenes, type PairRun, type PairState } from '../server/turnScenes';
+import { NO_SHEET_NOTE, runPairScenes, type PairLook, type PairRun, type PairState } from '../server/turnScenes';
 
 process.env.HUELLAS_SIN_VISION = '1';
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'tomas-viejas-'));
@@ -63,8 +63,11 @@ type Ending = (typeof ENDINGS)[keyof typeof ENDINGS];
 
 /** `versions`: a picture that has them is called «NAME, 3 versions» in its label and «V3⏎NAME» in its text */
 type Tile = { name: string; take: string; failed?: string; versions?: number };
-/** A project of Flow, with its All media: a list that only has what is on the screen, the newest first. */
-function project(o: { ending?: Ending; blocks?: (item: string) => boolean; refused?: boolean; stuckPointer?: boolean; bare?: boolean; behind?: boolean } = {}) {
+/**
+ * A project of Flow, with its All media: a list that only has what is on the screen, the newest first. `unsent`: the orders
+ * for which its button is not there.
+ */
+function project(o: { ending?: Ending; blocks?: (item: string) => boolean; unsent?: RegExp; refused?: boolean; stuckPointer?: boolean; bare?: boolean; behind?: boolean } = {}) {
   const tiles: Tile[] = [];
   const orders: string[] = [];
   const downloads: string[] = [];
@@ -130,6 +133,7 @@ function project(o: { ending?: Ending; blocks?: (item: string) => boolean; refus
   const on = (e: any, x: number, y: number) => ((r) => x >= r.left && x <= r.left + r.width && y >= r.top && y <= r.top + r.height)(e.getBoundingClientRect());
   const send = el('arrow_forward', rect(900, 800, 40, 40), { ...labelled('Start generation'), disabled: false });
   const box: any = el('', rect(600, 700, 300, 40), { dispatchEvent: (e: any) => void (box.innerText = e.clipboardData.text) });
+  Object.defineProperty(send, 'disabled', { get: () => Boolean(paper.unsent?.test(box.innerText)) });
   const doc: any = {
     get visibilityState() {
       return paper.behind ? 'hidden' : 'visible';
@@ -152,12 +156,15 @@ function project(o: { ending?: Ending; blocks?: (item: string) => boolean; refus
   const agent = (text: string) => {
     orders.push(text);
     answers += `\nSummary · ${orders.length} results`;
+    const leave = /^First, permanently delete .*?: (.+)\.$/m.exec(text)?.[1].split(', ') || [];
     for (const item of text.split('\n\n').slice(1)) {
       const name = (/fix the name to (\S+)\s*$/.exec(item) || /\[Image Name: ([^\]]+)\]/.exec(item))?.[1];
       if (!name) continue;
       const again = /^REDO /.test(item);
-      if (again && paper.ending.deletes) for (let i = tiles.length - 1; i >= 0; i--) if (tiles[i].name === name) tiles.splice(i, 1);
-      if (paper.blocks ? paper.blocks(item) : again && !paper.ending.makes) tiles.unshift({ name: '', take: '', failed: BLOCKED });
+      const blocked = paper.blocks?.(item);
+      // (the night of 12/24/2026 the old one of what the filter blocked was still there)
+      if (leave.includes(name) && paper.ending.deletes && !blocked) for (let i = tiles.length - 1; i >= 0; i--) if (tiles[i].name === name) tiles.splice(i, 1);
+      if (blocked ?? (again && !paper.ending.makes)) tiles.unshift({ name: '', take: '', failed: BLOCKED });
       else add(name);
     }
   };
@@ -395,7 +402,7 @@ test('«dyke» does not go to Flow in any order, and an order without it does no
   await d.sendPromptAndWait(say(scene));
   await d.sendPromptNonBlocking(say(scene));
   await d.sendPromptAndWait(redoOrder([clipName(1)], scene), { again: [clipName(1)] });
-  for (const sent of p.orders) assert.match(sent, /A man walks on a straight raised river road beside the Hudson; two river embankments close the field\./);
+  for (const sent of p.orders) assert.match(sent, /A man walks on a straight raised river road beside the Hudson; two raised embankments close the field\./);
   const plain = say('A “calm” harbour — Van Dyck’s sitter, @Dyke_House_1720, a bodyke, 1720…\t two  spaces');
   await d.sendPromptAndWait(plain);
   await d.sendPromptNonBlocking(plain);
@@ -405,13 +412,18 @@ test('«dyke» does not go to Flow in any order, and an order without it does no
     ['on a straight dyke road', 'on a straight raised river road'],
     ['the dike-roads of the polder', 'the raised river roads of the polder'],
     ['Dyke roads cross the marsh', 'Raised river roads cross the marsh'],
-    ['a dyke of earth and three dykes', 'a river embankment of earth and three river embankments'],
+    ['a dyke of earth and three dykes', 'a raised embankment of earth and three raised embankments'],
     ['along the river dyke', 'along the river embankment'],
-    ['the DYKE holds', 'the river embankment holds'],
+    ['the DYKE holds', 'the raised embankment holds'],
+    // it does not always hold a river (these are of the documentary about Tenochtitlan)
+    ['a stone and timber dike built across Lake Texcoco', 'a stone and timber raised embankment built across Lake Texcoco'],
+    ['the stone spine of the great lake dike', 'the stone spine of the great lake embankment'],
     ['a pointed Van Dyke beard', 'a pointed Vandyke beard'],
     ['the long rampart of Offa’s Dyke', 'the long rampart of Offa’s Embankment'],
     // names of people and of pictures, and other words
     ['Colonel Dyke salutes', 'Colonel Dyke salutes'],
+    ['Lt. Dyke, J. Dyke and Mrs. Dyke wait', 'Lt. Dyke, J. Dyke and Mrs. Dyke wait'],
+    ['He reached the shore. Dykes closed it', 'He reached the shore. Raised embankments closed it'],
     ['@Dyke_Keeper_1720 beside @Old_Dyke', '@Dyke_Keeper_1720 beside @Old_Dyke'],
     ['Klondyke, Vandyke, dykelands', 'Klondyke, Vandyke, dykelands'],
   ]) assert.equal(flow.flowSafeWords(from), to);
@@ -521,6 +533,33 @@ test('a starting picture made again: the four ways it can end', async () => {
   }
 });
 
+test('a picture that Flow blocks when it is made again with its sheet: the one that was turned down leaves before another comes', async () => {
+  const sheet = '@Colonial_Governor_1720';
+  const refs = [{
+    id: 'g', tag: sheet, category: 'persona', description: sheet,
+    prompt: 'Create an image in 16:9 horizontal aspect ratio structured as a 6-view character reference sheet (6 distinct views in a single 3x2 grid image), depicting a 55-year-old white English-born male colonial governor, fair ruddy skin, short white powdered wig, clean-shaven against a clean neutral studio background.',
+  }];
+  const imagePrompt = 'Image 1: Create an image in 16-9 of the 55-year-old colonial governor beside a wide wooden table in a quiet colonial room at noon in 1720';
+  const p = project();
+  p.add(sheet);
+  let turnedDown = false;
+  p.paper.blocks = (item) => (turnedDown ||= item.startsWith(`REDO ${imageName(1)}`)) && item.includes('[Reference images');
+  const s = studio('ficha-al-rehacer', [scene(1, { imagePrompt })], p, [BAD('imagen')], refs);
+  const job = await s.produce();
+  assert.equal(job.phase, 'done', job.lastError);
+  const pictures = p.orders.filter((o) => o.includes(`fix the name to ${imageName(1)}`));
+  assert.deepEqual(pictures.map((o) => [o.startsWith('First, permanently delete'), o.includes('[Reference images')]), [[false, true], [true, true], [true, true], [true, false]]);
+  // with two of that name, the video could start from the one that was turned down
+  assert.deepEqual(p.tiles.filter((t) => t.name === imageName(1)).map((t) => t.take), [`${imageName(1)} toma 2`]);
+  assert.deepEqual([job.clips['1'].video, job.clips['1'].note], ['done', NO_SHEET_NOTE]);
+  // one that never came has nothing to delete
+  const q = project({ blocks: (item) => item.includes('[Reference images') });
+  q.add(sheet);
+  await studio('ficha-la-primera-vez', [scene(1, { imagePrompt })], q, [], refs).produce();
+  assert.equal(q.tiles.filter((t) => t.name === imageName(1)).length, 1);
+  assert.doesNotMatch(q.orders.join('\n'), /permanently delete/);
+});
+
 test('the picture and the clip that a stopped run left turned down are asked for again, and the old ones do not pass for new', async () => {
   const p = project();
   const s = studio('retomar-malo', [scene(1)], p, [OK, BAD('imagen')]);
@@ -534,6 +573,14 @@ test('the picture and the clip that a stopped run left turned down are asked for
   assert.deepEqual([again.phase, again.clips['1'].video, s.savedTake(1)], ['done', 'error', [`${clipName(1)} toma 1`]]);
   assert.match(again.clips['1'].note, FILTER);
   assert.equal(p.downloads.length, 1);
+});
+
+test('a clip that could not even be asked for again says why, and nobody waits for it', async () => {
+  const p = project({ unsent: /^First, permanently delete/ });
+  const s = studio('sin-boton', [scene(1)], p, [OK, BAD('video')]);
+  const job = await s.produce();
+  assert.deepEqual([job.phase, job.clips['1'].video, job.clips['1'].videoAttempts, s.savedTake(1)], ['done', 'error', 1, [`${clipName(1)} toma 1`]]);
+  assert.match(job.clips['1'].note, /^Flow no hizo otro video: se queda el que había\. Botón Start generation no disponible/);
 });
 
 test('the same bytes are the same take, whatever the page of Flow says', async () => {
@@ -744,6 +791,18 @@ test('with the thumbnails unread, the same bytes twice are not measured twice, a
   assert.deepEqual([t.measured.length, p.downloads.length, redoes(p, clipName(1)), t.st.video], [1, 2, 1, 'done']);
   assert.match(t.log.join('\n'), /Flow dio otra vez el mismo video\. Me quedo con la mejor toma que ya había/);
   assert.deepEqual(t.left(), []);
+});
+
+test('the first picture of a turn that Flow blocks when it is made again with its sheet: the one that was turned down leaves first', async () => {
+  const p = project();
+  let turnedDown = false;
+  p.paper.blocks = (item) => (turnedDown ||= item.startsWith(`REDO ${imageName(1)}`)) && item.includes(`fix the name to ${imageName(1)}`) && item.includes('[Reference images');
+  const looks: PairLook[] = [{ verdict: 'bad', summary: 'es otro hombre', cause: 'primera' }];
+  const t = turns(p, [{}], {}, { look: async () => looks.shift() || { verdict: 'ok', summary: 'bien', cause: '' } });
+  t.run.sheetsOf = () => (t.st.noSheet ? [] : [{ tag: '@Buccaneer_1720', who: 'the buccaneer' }]);
+  await runPairScenes(t.run);
+  assert.deepEqual(p.tiles.filter((x) => x.name === imageName(1)).map((x) => x.take), [`${imageName(1)} toma 2`]);
+  assert.equal(t.st.video, 'done');
 });
 
 test('a scene whose first picture is blocked says it, and its video is not asked for', async () => {

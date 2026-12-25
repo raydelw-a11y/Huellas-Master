@@ -25,7 +25,7 @@ import path from 'path';
 import { closeUpOfText } from '../src/utils/objectCloseUps';
 import { CAMERA_TURN_LABELS, cameraGoesLeft, cameraTurnOf, isFramePairClip, type CameraTurnKind } from '../src/utils/cameraTurns';
 import { sheetsLabel, sheetsRule, type PictureSheet } from '../src/utils/characterSheets';
-import { FLOW_FILTER_NOTE, buildFlowDeleteAndRedoPrompt, buildFlowInitialImagesBatchPrompt, flowInitialImageName, flowVideoClipName } from './flowCdpDriver';
+import { FLOW_FILTER_NOTE, buildFlowDeleteAndRedoPrompt, buildFlowInitialImagesBatchPrompt, flowDeleteFirst, flowInitialImageName, flowVideoClipName } from './flowCdpDriver';
 import { MODERN_FROM, closeLookLines, farQuestion, type Pieces } from './closeLook';
 import { runDrawing } from './portalClip';
 import { visionProgram } from './visionSubjects';
@@ -1360,8 +1360,8 @@ function askedAgain<T extends { s: Scene }>(x: PairRun, gone: T[], whole: boolea
 
 const firstSheets = (x: PairRun, s: Scene) => x.sheetsOf?.(s.clip, 'start');
 
-/** Asks for the starting pictures that are missing. */
-async function makeFirstPictures(x: PairRun, scenes: Scene[], tried: Tried = ''): Promise<'stop' | void> {
+/** Asks for the starting pictures that are missing. `old`: the ones that are still in Flow as they were turned down, which leave first. */
+async function makeFirstPictures(x: PairRun, scenes: Scene[], tried: Tried = '', old?: Set<string>): Promise<'stop' | void> {
   if (!scenes.length) return;
   for (const s of scenes) {
     s.st.image = 'working';
@@ -1373,17 +1373,18 @@ async function makeFirstPictures(x: PairRun, scenes: Scene[], tried: Tried = '')
     scenes.map((s) => ({ clipNumber: s.n, imagePrompt: s.firstPrompt, sheets: firstSheets(x, s) })),
     x.aspect
   );
+  const leave = scenes.map((s) => s.first).filter((n) => old?.has(n));
   withNewPictures(x, scenes);
-  const r = await ask(x, prompt, scenes.map((s) => s.first), 7);
+  const r = await ask(x, leave.length ? `${flowDeleteFirst(leave)}\n${prompt}` : prompt, scenes.map((s) => s.first), 7);
   if (r === 'stop') return 'stop';
   return makeMissingFirsts(x, scenes, r, 'Flow no hizo la imagen inicial.', tried);
 }
 
 /** … the ones of an order that did not come, again or not. `r`: what its order gave, and what the user is told (see `ask`). */
-async function makeMissingFirsts(x: PairRun, asked: Scene[], r: { missing: Set<string>; error: string; why: string }, why: string, tried: Tried): Promise<'stop' | void> {
+async function makeMissingFirsts(x: PairRun, asked: Scene[], r: { missing: Set<string>; error: string; why: string; old: Set<string> }, why: string, tried: Tried): Promise<'stop' | void> {
   const gone = asked.filter((s) => r.missing.has(s.first)).map((s) => ({ s }));
   const again = askedAgain(x, gone, gone.length === asked.length, ({ s }) => Boolean(firstSheets(x, s)?.length), () => why, r, tried);
-  return makeFirstPictures(x, again.list.map(({ s }) => s), again.tried);
+  return makeFirstPictures(x, again.list.map(({ s }) => s), again.tried, r.old);
 }
 
 /** An ending picture to be made; with a `reason`, there is one in Flow already and it is not good any more. */

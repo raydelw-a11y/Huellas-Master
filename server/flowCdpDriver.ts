@@ -691,7 +691,8 @@ export const FLOW_FILTER_MAYBE_NOTE = 'Flow bloqueó con su filtro algo de ese p
 /**
  * Flow's filter takes «dyke» for an insult: the same scene was blocked 3 times out of 3 with «on a straight dyke road» and
  * came out 2 out of 2 with «raised river road» (12/24/2026). Only what is sent to Flow changes, never the documentary's text.
- * The @names of its pictures stay as they are, and so does a surname («Colonel Dyke»): it is not a road.
+ * The @names of its pictures stay as they are, and so does a surname («Colonel Dyke», «Lt. Dyke»): it is not a road.
+ * Without a road, and without its water before it, it is only «raised»: the one of Lake Texcoco has no river.
  */
 export function flowSafeWords(text: string): string {
   return String(text || '').replace(
@@ -701,11 +702,12 @@ export function flowSafeWords(text: string): string {
       // the beard: the same word, written together
       if (/^van/i.test(m)) return `${m[0]}andyke${m.slice(8)}`;
       const before = all.slice(0, at);
-      const last = before.match(/([\p{L}'’]+)[ -]$/u)?.[1] || '';
+      // (the dot of «Lt.», or of an initial, does not end a sentence)
+      const last = before.match(/((?:\b(?:Mrs?|Ms|Dr|St|Lt|Sgt|Cpl|Capt|Col|Gen|Maj|Adm|Prof|Rev|\p{Lu})\.)|[\p{L}'’]+)[ -]$/u)?.[1] || '';
       const water = /^(?:river|sea|canal|lake|coastal|harbou?r)$/i.test(last);
       // a capital after another one is a name; the one of a place says what it is («Offa's Dyke»)
       if (/^D[a-z]/.test(word) && /^\p{Lu}/u.test(last) && !/^(?:the|an?)$/i.test(last) && !road && !water) return /['’]s$/.test(last) ? `Embankment${many}` : m;
-      const words = water ? `embankment${many}${road ? ` ${road}` : ''}` : road ? `raised river ${road.toLowerCase()}` : `river embankment${many}`;
+      const words = water ? `embankment${many}${road ? ` ${road}` : ''}` : road ? `raised river ${road.toLowerCase()}` : `raised embankment${many}`;
       return /^D/.test(word) && /(?:^|[.!?:\n]|[("“]) *$/.test(before) ? words[0].toUpperCase() + words.slice(1) : words;
     }
   );
@@ -2477,14 +2479,17 @@ export function buildFlowVideosBatchPrompt(
   return `${header}\n\n${body}`;
 }
 
+/** The line that takes out of the project what it has under some names: two things with one name are never told apart. */
+export const flowDeleteFirst = (names: string[]): string =>
+  `First, permanently delete (move to trash) these defective/old items from this project so there are ZERO duplicates or confusion: ${names.join(', ')}.`;
+
 /** Builds a delete-and-redo prompt instructing the Flow Agent to delete the old defective copy first. */
 export function buildFlowDeleteAndRedoPrompt(
   items: Array<{ oldName: string; kind: 'ref' | 'image' | 'video'; fixReason: string; prompt: string; modelLabel: string; startingFrame?: string; endingFrame?: string; durationSec?: number; sheets?: PictureSheet[] }>,
   aspect: '16:9' | '9:16'
 ): string {
-  const deleteNames = items.map((x) => x.oldName).join(', ');
   const header = [
-    `First, permanently delete (move to trash) these defective/old items from this project so there are ZERO duplicates or confusion: ${deleteNames}.`,
+    flowDeleteFirst(items.map((x) => x.oldName)),
     `Then immediately regenerate ALL ${items.length} replacement item(s) in ${aspect} with the fixes noted below, renaming each new item strictly to its exact original name.`,
     ...sheetsRule(items),
   ].join('\n');
