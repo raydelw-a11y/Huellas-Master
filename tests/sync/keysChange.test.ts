@@ -141,7 +141,7 @@ test('un guardado que no llega a GitHub se dice; y la lectura periódica no baja
   const pollAt = sync.indexOf('function gitHubTokenForPolling(): string {');
   const pollBody = sync.slice(pollAt, sync.indexOf('\n}\n', pollAt));
   assert.match(pollBody, /rejectedGitHubToken\.token === token && Date\.now\(\) < rejectedGitHubToken\.until\) return '';/);
-  // (the upload never goes through that filter: a save is always tried with the credential the browser has)
+  // (the upload does not use that ten-minute filter: it has its own check, tested with a fake fetch in tests/saveRetry.test.ts)
   const pushAt = sync.indexOf('export async function pushDocumentariesToGitHub(');
   assert.ok(!sync.slice(pushAt, pushAt + 9000).includes('gitHubTokenForPolling'));
   // a credential saved on the public page is tried at once, whether or not the page remembers a failed upload

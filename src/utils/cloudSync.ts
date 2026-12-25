@@ -771,6 +771,8 @@ export function saveBrowserCredentials(geminiKey?: string, ghToken?: string) {
       const h = ghToken.trim();
       localStorage.setItem('huellas_master_gh_token', h);
       localStorage.setItem('rs_apps_studio_gh_token', h);
+      // (a credential given again by hand is tried once more, also the one GitHub had refused)
+      rejectedGitHubToken = null;
     }
   } catch (e) {
     console.warn('Could not save browser credentials:', e);
@@ -2588,7 +2590,16 @@ export function mergeDocumentariesLists(
 // time ALL of that account's attempts, the ones with a good credential too — the Mac's own uploads among them
 // (12/23/2026, the day before the credential is changed). Kept in memory only: a reload, or another credential, starts clean.
 const REJECTED_GH_TOKEN_PAUSE_MS = 10 * 60 * 1000;
+const REJECTED_GH_TOKEN_ERROR = 'GitHub no acepta la credencial de este navegador';
 let rejectedGitHubToken: { token: string; until: number } | null = null;
+/**
+ * Whether GitHub refused (401) the credential this browser has now. An upload never sends it again (the pause above is
+ * only the poll's): the mark goes when another credential is saved, or when GitHub takes this one again in a read.
+ */
+export function isBrowserGitHubTokenRejected(): boolean {
+  const token = getBrowserGitHubToken();
+  return Boolean(token) && rejectedGitHubToken?.token === token;
+}
 /** The credential the periodic poll may send now: none while GitHub's last answer to this same one was 401. */
 function gitHubTokenForPolling(): string {
   const token = getBrowserGitHubToken();
@@ -2743,7 +2754,41 @@ export async function fetchRemoteDocumentariesFromGitHub(opts?: {
   return fallbacksFailed();
 }
 
-let browserGitHubPushMutex: Promise<{ synced: boolean; error?: string }> | null = null;
+/** What became of an upload to GitHub. */
+export interface GitHubPushResult {
+  synced: boolean;
+  error?: string;
+  /** GitHub refused this browser's credential (401): it is not sent again until another one is saved. */
+  credentialRejected?: boolean;
+  /** No network, or GitHub failed (5xx): the same upload may work in a while. */
+  transient?: boolean;
+}
+
+let browserGitHubPushMutex: Promise<GitHubPushResult> | null = null;
+
+/** One request of an upload. A request that got no answer (no network) is marked with status 0, apart from our own errors. */
+async function gitHubPushFetch(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (e) {
+    console.warn('GitHub no contestó:', e);
+    throw gitHubPushError('No hay conexión con GitHub', 0);
+  }
+}
+
+function gitHubPushError(message: string, status: number): Error & { status: number } {
+  return Object.assign(new Error(message), { status });
+}
+
+/** An upload GitHub did not take. Only a 401 refuses the credential; a 403 or a 429 (permissions, limits) never marks it. */
+function gitHubPushFailure(error: string, status: number | undefined, token: string): GitHubPushResult {
+  if (status === 401) {
+    rejectedGitHubToken = { token, until: Date.now() + REJECTED_GH_TOKEN_PAUSE_MS };
+    return { synced: false, error: REJECTED_GH_TOKEN_ERROR, credentialRejected: true };
+  }
+  if (status === 0 || Number(status) >= 500) return { synced: false, error, transient: true };
+  return { synced: false, error };
+}
 
 async function fetchRemoteDocsBlobForBrowserPush(
   ghToken: string,
@@ -2757,7 +2802,7 @@ async function fetchRemoteDocsBlobForBrowserPush(
   remoteTombstones?: any;
   remoteTombstonesUnreadable?: boolean;
 }> {
-  const refRes = await fetch(
+  const refRes = await gitHubPushFetch(
     `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/ref/heads/${GITHUB_BRANCH}?t=${Date.now()}`,
     { headers, cache: 'no-store' }
   );
@@ -2765,7 +2810,7 @@ async function fetchRemoteDocsBlobForBrowserPush(
     return { latestCommitSha: null, baseTreeSha: null, remoteDocs: [], remoteRawText: null, remoteTombstones: null };
   }
   if (!refRes.ok) {
-    throw new Error(`GitHub ref HTTP ${refRes.status}`);
+    throw gitHubPushError(`GitHub ref HTTP ${refRes.status}`, refRes.status);
   }
   const refData = await refRes.json();
   const latestCommitSha = String(refData?.object?.sha || '').trim();
@@ -2773,12 +2818,12 @@ async function fetchRemoteDocsBlobForBrowserPush(
     throw new Error('Missing remote HEAD commit SHA');
   }
 
-  const commitRes = await fetch(
+  const commitRes = await gitHubPushFetch(
     `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/commits/${latestCommitSha}?t=${Date.now()}`,
     { headers, cache: 'no-store' }
   );
   if (!commitRes.ok) {
-    throw new Error(`GitHub commit HTTP ${commitRes.status}`);
+    throw gitHubPushError(`GitHub commit HTTP ${commitRes.status}`, commitRes.status);
   }
   const commitData = await commitRes.json();
   const baseTreeSha = String(commitData?.tree?.sha || '').trim();
@@ -2786,12 +2831,12 @@ async function fetchRemoteDocsBlobForBrowserPush(
     throw new Error('Missing remote base tree SHA');
   }
 
-  const treeRes = await fetch(
+  const treeRes = await gitHubPushFetch(
     `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/trees/${baseTreeSha}?recursive=1&t=${Date.now()}`,
     { headers, cache: 'no-store' }
   );
   if (!treeRes.ok) {
-    throw new Error(`GitHub tree HTTP ${treeRes.status}`);
+    throw gitHubPushError(`GitHub tree HTTP ${treeRes.status}`, treeRes.status);
   }
   const treeData = await treeRes.json();
   const entry = Array.isArray(treeData?.tree)
@@ -2831,7 +2876,7 @@ async function fetchRemoteDocsBlobForBrowserPush(
     };
   }
 
-  const blobRes = await fetch(
+  const blobRes = await gitHubPushFetch(
     `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/blobs/${entry.sha}?t=${Date.now()}`,
     {
       headers: {
@@ -2842,9 +2887,11 @@ async function fetchRemoteDocsBlobForBrowserPush(
     }
   );
   if (!blobRes.ok) {
-    throw new Error(`GitHub blob HTTP ${blobRes.status}`);
+    throw gitHubPushError(`GitHub blob HTTP ${blobRes.status}`, blobRes.status);
   }
-  const remoteRawText = await blobRes.text();
+  const remoteRawText = await blobRes.text().catch((): never => {
+    throw gitHubPushError('Se cortó la conexión con GitHub', 0);
+  });
   const parsed = JSON.parse(remoteRawText);
   if (!Array.isArray(parsed)) {
     throw new Error('Remote documentaries blob is not an array');
@@ -2854,11 +2901,14 @@ async function fetchRemoteDocsBlobForBrowserPush(
 
 export async function pushDocumentariesToGitHub(
   docsList: DocumentaryProject[]
-): Promise<{ synced: boolean; error?: string }> {
-  const executePush = async (): Promise<{ synced: boolean; error?: string }> => {
+): Promise<GitHubPushResult> {
+  const executePush = async (): Promise<GitHubPushResult> => {
     const ghToken = getBrowserGitHubToken();
     if (!ghToken) {
       return { synced: false, error: 'Sin GitHub Token configurado en este dispositivo.' };
+    }
+    if (isBrowserGitHubTokenRejected()) {
+      return { synced: false, error: REJECTED_GH_TOKEN_ERROR, credentialRejected: true };
     }
 
     const headers: Record<string, string> = {
@@ -2905,7 +2955,7 @@ export async function pushDocumentariesToGitHub(
         }
 
         const createBlob = async (content: string): Promise<string | null> => {
-          const blobRes = await fetch(
+          const blobRes = await gitHubPushFetch(
             `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/blobs`,
             {
               method: 'POST',
@@ -2913,7 +2963,7 @@ export async function pushDocumentariesToGitHub(
               body: JSON.stringify({ content, encoding: 'utf-8' }),
             }
           );
-          if (!blobRes.ok) throw new Error(`GitHub blob HTTP ${blobRes.status}`);
+          if (!blobRes.ok) throw gitHubPushError(`GitHub blob HTTP ${blobRes.status}`, blobRes.status);
           const blobData = await blobRes.json();
           return blobData?.sha || null;
         };
@@ -2940,7 +2990,7 @@ export async function pushDocumentariesToGitHub(
           );
         }
 
-        const treeRes = await fetch(
+        const treeRes = await gitHubPushFetch(
           `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/trees`,
           {
             method: 'POST',
@@ -2952,7 +3002,7 @@ export async function pushDocumentariesToGitHub(
           }
         );
         if (!treeRes.ok) {
-          return { synced: false, error: `GitHub tree HTTP ${treeRes.status}` };
+          return gitHubPushFailure(`GitHub tree HTTP ${treeRes.status}`, treeRes.status, ghToken);
         }
         const treeData = await treeRes.json();
         const newTreeSha = treeData?.sha;
@@ -2960,7 +3010,7 @@ export async function pushDocumentariesToGitHub(
           return { synced: false, error: 'GitHub tree sin SHA' };
         }
 
-        const newCommitRes = await fetch(
+        const newCommitRes = await gitHubPushFetch(
           `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/commits`,
           {
             method: 'POST',
@@ -2976,14 +3026,14 @@ export async function pushDocumentariesToGitHub(
           }
         );
         if (!newCommitRes.ok) {
-          return { synced: false, error: `GitHub commit HTTP ${newCommitRes.status}` };
+          return gitHubPushFailure(`GitHub commit HTTP ${newCommitRes.status}`, newCommitRes.status, ghToken);
         }
         const newCommitData = await newCommitRes.json();
         if (!newCommitData?.sha) {
           return { synced: false, error: 'GitHub commit sin SHA' };
         }
 
-        const updateRefRes = await fetch(
+        const updateRefRes = await gitHubPushFetch(
           `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/git/refs/heads/${GITHUB_BRANCH}`,
           {
             method: 'PATCH',
@@ -3002,14 +3052,15 @@ export async function pushDocumentariesToGitHub(
           await new Promise((r) => setTimeout(r, 250 * attempt));
           continue;
         }
-        return { synced: false, error: `GitHub ref PATCH HTTP ${updateRefRes.status}` };
+        return gitHubPushFailure(`GitHub ref PATCH HTTP ${updateRefRes.status}`, updateRefRes.status, ghToken);
       } catch (e: any) {
-        if (attempt < 3) {
+        // (a refused credential is never sent again: many bad attempts make GitHub refuse the whole account for a while)
+        if (attempt < 3 && e?.status !== 401) {
           await new Promise((r) => setTimeout(r, 250 * attempt));
           continue;
         }
         console.warn('Error pushing documentaries to GitHub (fail-closed):', e);
-        return { synced: false, error: e?.message || 'Error al sincronizar con GitHub' };
+        return gitHubPushFailure(e?.message || 'Error al sincronizar con GitHub', e?.status, ghToken);
       }
     }
     return { synced: false, error: 'Límite de reintentos CAS alcanzado en GitHub.' };
