@@ -1382,9 +1382,12 @@ test('the seat goes on turning with the ground already still: made again as with
   // it is better than two pictures at once, and than a person who turns round
   const worse = await run([{ seat: 40 }, { keeps: 0.5 }, { lead: 80 }, { mixed: 0.3 }, { lead: 90 }]);
   assert.match(worse.st.note!, /el asiento[^.]*\(40° por su cuenta/);
-  // in a turn made of two halves, it is said in which one
-  const full = await run([{ widths: -1 }, { widths: -1, seat: 20, seatAt: 7 }, { widths: -1 }], clipOf(40, FULL));
-  assert.match(full.said, /hacia el final de la mitad 2 de 2 el asiento/);
+  // in a turn made of parts, it is said in which one: the two quarters of a half turn, the four of a full one
+  const half = await run([{ widths: -1 }, { widths: -1, seat: 20, seatAt: 3 }, { widths: -1 }], clipOf(40, HALF));
+  assert.match(half.said, /hacia el final de la mitad 2 de 2 el asiento/);
+  assert.deepEqual([half.again.length, half.st.note], [1, '']);
+  const full = await run([{ widths: -1 }, { widths: -1, seat: 20, seatAt: 3 }, ...Array(3).fill({ widths: -1 })], clipOf(40, FULL));
+  assert.match(full.said, /hacia el final del cuarto 2 de 4 el asiento/);
   assert.deepEqual([full.again.length, full.st.note], [1, '']);
   // a little is not a fault, nor is it one when it could not be measured
   for (const seat of [9, -9, undefined]) assert.equal((await run([{ seat }])).again.length, 0);
