@@ -1419,7 +1419,7 @@ export class FlowCdpDriver {
 
   /** The takes of before that are known under some names, as the page's code needs them. */
   private oldTakesOf(names: string[]): Record<string, string[]> {
-    const known = names.map((n) => [mediaKey(n), [...(this.oldTakes?.get(mediaKey(n)) || [])]] as const);
+    const known = names.map((n): [string, string[]] => [mediaKey(n), [...(this.oldTakes?.get(mediaKey(n)) || [])]]);
     return Object.fromEntries(known.filter(([, prints]) => prints.length));
   }
 

@@ -1931,6 +1931,7 @@ async function closeLook(x: PairRun, s: Scene, file: string, seconds: number): P
     if (!p.far.length) return null;
     x.say(`🔎 Clip ${s.n} (${nameOf(s)}): Gemini mira ampliado lo que hay lejos${p.feet.length ? ' y los pasos' : ''}…`);
     const seen = await x.look('clip', s.n, closeLookPrompt({ farAt: [...new Set(p.far.map((f) => f.t))], feet: p.feet.length, year: x.yearOf?.(s.clip) || 0, question: x.closeQuestion?.() }), [...p.far.map((f) => f.file), ...p.feet]);
+    if (seen === 'stop') return 'stop';
     if (!seen) x.say(`⚠️ Clip ${s.n}: Gemini no contestó sobre las ampliaciones. Vale la primera revisión.`);
     if (seen?.verdict !== 'bad') return seen;
     if (!s.closerBad) return (s.closerBad = true), seen;
