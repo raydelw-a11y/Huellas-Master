@@ -2,6 +2,9 @@ import { isOfficialIntroShown } from '../utils/brandClips';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isHuellasExtensionDetected, sendCommandToWebBridge } from '../utils/webStudioBridge';
+import type { MusicEngine } from '../types';
+import { DEFAULT_MUSIC_ENGINE, flowMusicPrompt, musicEngineName, requestSong } from '../utils/musicEngine';
+import { MusicEnginePicker } from './MusicEnginePicker';
 import { isLocalMediaRuntimeOrigin, subscribeMediaBridge } from '../utils/mediaBridge';
 import { HOOK_DECKS, HookDecks, announceHookChange, HookWordsOverlay, hookApi, hookMedia, hookPieceIndexAt, hookSceneBlobUrl, hookServerOrigin, hookUsedClipsKey, loadHookSceneBlob, subscribeHookSceneBlobs, syncHookDecks } from './HookLivePlayer';
 import {
@@ -34,9 +37,9 @@ import { formatHookConceptBrief, type HookConcept, type HookConceptRecord } from
 
 /** Gemini orders that are not a stage travel under this number (the same channel as Viral Clips) */
 const HOOK_GEMINI_STAGE = 970;
-/** Track number of a Suno song that is not one of the documentary's (the Etapa 8 queue ignores it) */
+/** Track number of a song that is not one of the documentary's (the Etapa 8 queue ignores it) */
 const HOOK_SONG_TRACK = 971;
-const SONG_WAIT_MS = 10 * 60 * 1000;
+const HOOK_SONG_LENGTH = '1:00';
 const SCRIPT_WAIT_MS = 6 * 60 * 1000;
 
 interface HookSceneInfo {
@@ -348,6 +351,8 @@ export function HookBlockPanel(props: {
   const [copiedConcept, setCopiedConcept] = useState<boolean>(false);
   const [busy, setBusy] = useState<string>('');
   const [songNote, setSongNote] = useState<string>('');
+  /** Who makes the gancho's song: Flow Music unless Suno is picked here */
+  const [songEngine, setSongEngine] = useState<MusicEngine>(DEFAULT_MUSIC_ENGINE);
   const [scenePickerFor, setScenePickerFor] = useState<string>('');
   const [sceneFilter, setSceneFilter] = useState<string>('');
 
@@ -369,7 +374,6 @@ export function HookBlockPanel(props: {
   const wallRef = useRef<{ at: number; from: number }>({ at: 0, from: 0 });
   const lanesRef = useRef<HTMLDivElement | null>(null);
   const [lanesWidth, setLanesWidth] = useState<number>(900);
-  const songWaitRef = useRef<{ resolve: (dataUrl: string) => void; reject: (why: string) => void } | null>(null);
   const lastJobStatusRef = useRef<string>('');
 
   const total = useMemo(() => hookDurationSec(hook), [hook]);
@@ -1065,84 +1069,53 @@ export function HookBlockPanel(props: {
     }
   };
 
-  // The song comes back from Suno through the extension, as a message to this page
-  useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      const msg = event.data;
-      if (!msg || msg.source !== 'HUELLAS_EXTENSION' || !songWaitRef.current) return;
-      const mine = Number(msg.trackNumber) === HOOK_SONG_TRACK;
-      if (msg.type === 'SUNO_AUDIO_CAPTURED') {
-        if (!mine || msg.fromPassiveScan) return;
-        const dataUrl = String(msg.audioDataUrl || '');
-        if (/^data:audio\//i.test(dataUrl)) songWaitRef.current?.resolve(dataUrl);
-        else songWaitRef.current?.reject('Suno creó la canción, pero su audio llegó vacío.');
-      } else if (msg.type === 'BRIDGE_STATUS' && msg.service === 'SUNO') {
-        const untagged = msg.trackNumber === undefined || msg.trackNumber === null;
-        if (msg.status === 'ERROR' && (mine || untagged)) songWaitRef.current?.reject(String(msg.message || 'Suno no pudo crear la canción.'));
-        else if (mine && msg.message) setSongNote(String(msg.message));
-      }
-    };
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, []);
-
   const makeSong = async () => {
     if (busy) return;
     if (!isHuellasExtensionDetected()) {
-      notify('⚠️ La canción la crea Suno desde Chrome de la Mac, con la extensión de Huellas. Abre esta página allí.');
+      notify('⚠️ La canción se crea desde Chrome de la Mac, con la extensión de Huellas. Abre esta página allí.');
       return;
     }
     if ((window as any).__HUELLAS_SUNO_TRACK_BUSY__) {
-      notify('⚠️ Suno está creando ahora una canción del documental (Etapa 8). Cuando termine, vuelve a pedir la del gancho.');
+      notify('⚠️ Ahora se está creando una canción del documental (Etapa 8). Cuando termine, vuelve a pedir la del gancho.');
       return;
     }
     // A trailer's song comes back under the same track number: one at a time
     if (Number((window as any).__HUELLAS_TRAILER_SONG_SLOT__) || (window as any).__HUELLAS_TRAILER_SONG_RELAY__) {
-      notify('⚠️ Suno está creando ahora la canción de un tráiler. Cuando termine, vuelve a pedir la del gancho.');
+      notify('⚠️ Ahora se está creando la canción de un tráiler. Cuando termine, vuelve a pedir la del gancho.');
       return;
     }
-    if (!window.confirm('Se pedirá a Suno una canción para este gancho (gasta créditos de tu plan de Suno).\n\n¿Continuar?')) return;
+    const engineName = musicEngineName(songEngine);
+    if (!window.confirm(`Se pedirá a ${engineName} una canción para este gancho (gasta créditos de tu plan de ${engineName}).\n\n¿Continuar?`)) return;
     const styles =
       String(recipe?.musicPrompt || hook?.recipe?.musicPrompt || '').trim() ||
       'Cinematic teaser score, instrumental, no vocals: starts almost silent on a low drone, adds a slow pulse, rises without rest and ends on one massive final hit';
     setBusy('song');
     (window as any).__HUELLAS_HOOK_SONG_BUSY__ = true;
-    setSongNote('Pidiendo la canción a Suno…');
+    setSongNote(`Pidiendo la canción a ${engineName}…`);
     const safeName = String(doc?.title || 'Documental')
       .normalize('NFD')
       .replace(/[̀-ͯ]/g, '')
       .replace(/[^a-zA-Z0-9]+/g, '_')
       .replace(/^_+|_+$/g, '')
       .slice(0, 40);
-    const wait = new Promise<string>((resolve, reject) => {
-      const timer = window.setTimeout(() => reject('Suno no entregó la canción en 10 minutos.'), SONG_WAIT_MS);
-      songWaitRef.current = {
-        resolve: (d) => {
-          window.clearTimeout(timer);
-          resolve(d);
-        },
-        reject: (why) => {
-          window.clearTimeout(timer);
-          reject(why);
-        },
-      };
-    });
-    sendCommandToWebBridge('SUNO', {
-      action: 'SEND_PROMPT',
-      engine: 'SUNO',
-      prompt: styles,
-      stylePrompt: /no vocals/i.test(styles) ? styles : `${styles}, 100% instrumental, no vocals`,
-      lyricsPrompt: '',
-      durationLabel: '1:00',
-      songTitle: `Gancho_${safeName}_${String(Date.now()).slice(-6)}`,
-      reuseExistingTitleMatch: false,
-      trackNumber: HOOK_SONG_TRACK,
-      trackTitle: 'Gancho',
-      autoSubmit: true,
-      focusTab: true,
-    } as any);
     try {
-      const dataUrl = await wait;
+      const dataUrl = await requestSong(
+        {
+          action: 'SEND_PROMPT',
+          engine: songEngine,
+          prompt: flowMusicPrompt(styles, HOOK_SONG_LENGTH),
+          stylePrompt: /no vocals/i.test(styles) ? styles : `${styles}, 100% instrumental, no vocals`,
+          lyricsPrompt: '',
+          durationLabel: HOOK_SONG_LENGTH,
+          songTitle: `Gancho_${safeName}_${String(Date.now()).slice(-6)}`,
+          reuseExistingTitleMatch: false,
+          trackNumber: HOOK_SONG_TRACK,
+          trackTitle: 'Gancho',
+          autoSubmit: true,
+          focusTab: true,
+        },
+        setSongNote
+      );
       setSongNote('Canción recibida; guardándola en la Mac…');
       const resp = await fetch(hookApi('/api/hook-block/music'), {
         method: 'POST',
@@ -1160,7 +1133,6 @@ export function HookBlockPanel(props: {
     } catch (why) {
       notify(`⚠️ ${String(why)}`);
     } finally {
-      songWaitRef.current = null;
       (window as any).__HUELLAS_HOOK_SONG_BUSY__ = false;
       setSongNote('');
       setBusy('');
@@ -1675,7 +1647,7 @@ export function HookBlockPanel(props: {
                       />
                     </label>
                     <label className="flex flex-col gap-0.5 text-[10px] text-slate-400 font-semibold">
-                      Pedido de la canción (en inglés, para Suno)
+                      Pedido de la canción (en inglés)
                       <textarea
                         rows={2}
                         value={recipe.musicPrompt || ''}
@@ -1694,8 +1666,9 @@ export function HookBlockPanel(props: {
                 <span className="text-[11px] font-black text-amber-300 uppercase">Canción</span>
                 <span className="text-[11px] text-slate-300">{server?.song ? 'Este gancho tiene su propia canción.' : 'Suena la música provisional (hecha por la app).'}</span>
                 <button type="button" className={btnDark} onClick={() => void makeSong()} disabled={Boolean(busy)}>
-                  {server?.song ? '🔄 Otra canción en Suno' : '🎵 Crear la canción en Suno'}
+                  {server?.song ? '🔄 Otra canción' : '🎵 Crear la canción'}
                 </button>
+                <MusicEnginePicker value={songEngine} onChange={setSongEngine} disabled={Boolean(busy)} />
                 {server?.song && (
                   <button type="button" className={btnRed} onClick={() => void removeSong()} disabled={Boolean(busy)}>
                     Quitar canción

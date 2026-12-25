@@ -99,6 +99,7 @@ import {
 } from './components/CapCutEditor';
 import { ViralClipsStudio } from './components/ViralClipsStudio';
 import { TrailerSongRelay } from './components/TrailerSongRelay';
+import { docMusicEngine, SUNO_OFFER } from './utils/musicEngine';
 import { useViralFullyPublishedDocIds } from './utils/viralPublishedSummary';
 import MultiVideoResearchPanel from './components/MultiVideoResearchPanel';
 import { FlowPcModal } from './components/FlowPcModal';
@@ -4364,6 +4365,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     } catch {}
     setSunoCurrentTrackNumState(n);
   };
+  // Etapa 8: Flow Music no pudo con una canción. Se queda a la vista con la segunda opción (los avisos se van a los 30 s)
+  const [flowMusicError, setFlowMusicError] = useState<{ docId: string; text: string } | null>(null);
   // Etapa 8: botón "Hacer Todo" — id del documental que debe lanzar la cola de canciones al llegar los prompts de Gemini
   const musicFullAutoDocIdRef = React.useRef<string | null>(null);
   const handleStartFlowMusicAutoPilotRef = React.useRef<(tracks?: SunoTrack[]) => void>(() => {});
@@ -15221,8 +15224,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       ? styleWithDucking
       : `${styleWithDucking}\n\n${normalizedLyricsWithEnd}`;
 
-    const engine = (activeDocRef.current?.musicEngine || activeDoc?.musicEngine || 'SUNO') as MusicEngine;
+    const engine = docMusicEngine(activeDocRef.current || activeDoc);
     const engineName = engine === 'SUNO' ? 'Suno' : 'Flow Music';
+    setFlowMusicError(null);
     const songFileBase = buildSongFileBase(trackNumber, title);
     const durationLabel = toSongDurationLabel(duration);
     // Suno recibe Lyrics y Styles por separado (la duración va en More Options → Duration), sin la cláusula de duración en el estilo
@@ -15729,6 +15733,10 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
               setFlowStatusLog(
                 `${msg.message || '⚠️ Error en FlowMusic.'} — Cola detenida en la Pista #${String(failedNum).padStart(2, '0')}. Pulsa "🚀 Crear Todas" para reanudar desde las pendientes.`
               );
+              const songDoc = activeDocRef.current;
+              if (songDoc && docMusicEngine(songDoc) === 'FLOWMUSIC') {
+                setFlowMusicError({ docId: songDoc.id, text: String(msg.message || '⚠️ Flow Music no pudo crear la canción.') });
+              }
             }
           }
         } else if (msg.status === 'COMPLETED') {
@@ -31242,7 +31250,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         className="px-3.5 py-2 rounded-xl bg-fuchsia-500 hover:bg-fuchsia-400 text-white font-black text-xs flex items-center gap-1.5 cursor-pointer shadow disabled:opacity-50 disabled:cursor-not-allowed"
                         title="Hace todo seguido: Gemini escribe los prompts de las canciones y, en cuanto llegan, se crean todas con el motor elegido"
                       >
-                        ⚡ Hacer Todo (Prompts + Canciones en {(activeDoc.musicEngine || 'SUNO') === 'SUNO' ? 'Suno' : 'Flow Music'})
+                        ⚡ Hacer Todo (Prompts + Canciones en {docMusicEngine(activeDoc) === 'SUNO' ? 'Suno' : 'Flow Music'})
                       </button>
                       <button
                         disabled={aiGenerating}
@@ -31264,7 +31272,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                       >
                         <span className="px-2 text-slate-400">🎵 Motor:</span>
                         {(['FLOWMUSIC', 'SUNO'] as MusicEngine[]).map((eng) => {
-                          const selected = (activeDoc.musicEngine || 'SUNO') === eng;
+                          const selected = docMusicEngine(activeDoc) === eng;
                           return (
                             <button
                               key={eng}
@@ -31289,7 +31297,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer shadow"
                           title="Crea las canciones una por una con el motor elegido, las guarda en MP3 como Canción_##_Título en 02_Audio y las coloca en la Pista 5 del Editor"
                         >
-                          🚀 Crear Todas las Canciones ({(activeDoc.musicEngine || 'SUNO') === 'SUNO' ? 'Suno' : 'Flow Music'})
+                          🚀 Crear Todas las Canciones ({docMusicEngine(activeDoc) === 'SUNO' ? 'Suno' : 'Flow Music'})
                         </button>
                       ) : (
                         <button
@@ -31370,6 +31378,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           <Trash2 className="w-3.5 h-3.5" />
                           <span>Borrar Todas ({activeDoc.sunoTracks.length})</span>
                         </button>
+                      )}
+                      {flowMusicError?.docId === activeDoc.id && docMusicEngine(activeDoc) === 'FLOWMUSIC' && (
+                        <div className="w-full rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200">
+                          {flowMusicError.text} {SUNO_OFFER}
+                        </div>
                       )}
                     </div>
                   </div>
@@ -31647,7 +31660,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer flex items-center gap-1.5 shadow disabled:opacity-50 disabled:cursor-not-allowed"
                             title="Crea esta canción con el motor elegido, la guarda en MP3 como Canción_##_Título en 02_Audio y la coloca en la Pista 5 del Editor"
                           >
-                            🎵 Crear con {(activeDoc.musicEngine || 'SUNO') === 'SUNO' ? 'Suno' : 'Flow Music'} (Pista 5)
+                            🎵 Crear con {docMusicEngine(activeDoc) === 'SUNO' ? 'Suno' : 'Flow Music'} (Pista 5)
                           </button>
                           <label className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-xs text-amber-300 cursor-pointer flex items-center gap-1.5 border border-slate-700">
                             <Upload className="w-3.5 h-3.5" /> Adjuntar Audio Manual
