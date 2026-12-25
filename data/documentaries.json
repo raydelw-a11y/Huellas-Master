@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-25T19:18:06.468Z",
+    "updatedAt": "2026-12-25T19:26:26.890Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -487,6 +487,44 @@
         "flowClipEngine": "OMNI_1_1_FLASH",
         "imagePrompt": "Image 185: Create an image in 16-9 horizontal aspect ratio a 55-year-old Jamaican planter-governor, a white English-born man with fair ruddy skin, a clean-shaven deeply lined face and a long strong nose, in a short grey-white powdered wig with two rolled curls above each ear, tied at the back with a black silk ribbon, wearing a dark navy-blue broadcloth coat with thin embroidered trim, a cream silk cravat and white lace cuffs, standing poised beside tall louvered wooden shutters inside his dark paneled 1720 Spanish Town study, his face clearly visible in three-quarter view in crisp warm afternoon window light, 85mm portrait lens, shallow depth of field, anonymous reenactment actor, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_185_create_an_image_in_16_9",
         "videoPrompt": "Clip 185: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, eye-level, slow dolly-in toward a 55-year-old Jamaican planter-governor, a white English-born man with fair ruddy skin, a clean-shaven deeply lined face and a long strong nose, in a short grey-white powdered wig with two rolled curls above each ear, tied at the back with a black silk ribbon, in a dark navy-blue broadcloth coat with thin embroidered trim and a cream silk cravat, holding a stern composed expression beside sunlit wooden shutter slats, breathing slowly, his eyes steady. Rigid study paneling, his face and wig stay exactly as in the first frame, fixed count of 1 man, steady warm daylight, anonymous reenactment actor, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of subtle breeze on wooden louvers, quiet room echo, soft silk cuff brush. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_185_generate_a_video_in_16_9"
+      },
+      {
+        "id": "v33-7124",
+        "clipNumber": 7124,
+        "timeRange": "16:22 - 16:30",
+        "cameraSelection": "",
+        "visualExplanation": "",
+        "narrationSegment": "vessels, three naval ships, soldiers, and rebuilding timber. Charles Vane reportedly fled at night",
+        "imageReady": false,
+        "videoReady": false,
+        "reviewedForEditor": false,
+        "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY",
+        "vfxEngine": "LAB2_BLENDER",
+        "portalType": "WATER_BREACH",
+        "motionEnergy": "portal",
+        "vfxNote": "VFX 124: the camera sinks slowly toward the black water as the fireship drifts toward the anchored warships, crosses the surface and keeps drifting under the water past the warship's hull lit orange from above; subtle ambient foley of roaring timber flames above, muffled water, deep hull creak.",
+        "imagePrompt": "Image 7124A: Create an image in 16-9 horizontal aspect ratio the dark mouth of Nassau harbor in the Bahamas on a July night in 1718, seen from just above the calm black water: 3 wooden 18th-century Royal Navy warships with furled sails riding at anchor in the middle distance while one unmanned blazing wooden fireship drifts toward them, its orange flames and sparks reflected across the water under a pale moon, the waterline running straight across the exact middle of the frame, wide-angle lens, with no people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to PlacaA_7124_create_an_image_in_16_9",
+        "endImagePrompt": "Image 7124B: Create an image in 16-9 horizontal aspect ratio the same harbor seen by a diver just beneath the surface at night, with the same lens, looking slightly upward: the rounded underwater belly and keel of one floating wooden Royal Navy warship hang down from the bright rippling surface at the top of the frame, only the part of the hull that lies below the waterline is seen, with clear dark green water between its keel and the bottom, its thick hemp anchor cable slanting down into the dark; the orange glow of a burning ship spreads across the rippling surface above in broken shafts of light, drifting embers and fine bubbles, pale sand and sea grass far below, wide-angle lens, with no people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to PlacaB_7124_create_an_image_in_16_9",
+        "videoPrompt": ""
+      },
+      {
+        "id": "v33-7217",
+        "clipNumber": 7217,
+        "timeRange": "28:46 - 28:54",
+        "cameraSelection": "",
+        "visualExplanation": "",
+        "narrationSegment": "fairly, Rackham left Nassau with a core crew reported at roughly 12 men and two women, rising",
+        "imageReady": false,
+        "videoReady": false,
+        "reviewedForEditor": false,
+        "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY",
+        "vfxEngine": "LAB2_BLENDER",
+        "portalType": "GLASS_PASS",
+        "motionEnergy": "portal",
+        "vfxNote": "VFX 217: slow push toward the rain-streaked tavern window, sliding between the glazing bars and through the wet glass into the bright harbour beyond, drifting on after the sloop as it slips out to sea; subtle ambient foley of rain on glass and a creaking taproom, then open harbour wind, snapping canvas and gulls.",
+        "imagePrompt": "Image 7217A: Create an image in 16-9 horizontal aspect ratio the rain-streaked multipaned glass window of a 1720 Nassau waterfront tavern, seen straight on at eye level from inside the dim plank-walled taproom, the small square panes held by thin dark wooden glazing bars centered cleanly in the frame and filling most of its height, raindrops running down the glass, beyond it only the blurred turquoise harbour, a rough plank sill and an unlit iron lantern hook beside the window, cool grey dawn light, 35mm lens, with no people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to PlacaA_7217_create_an_image_in_16_9",
+        "endImagePrompt": "Image 7217B: Create an image in 16-9 horizontal aspect ratio an open-air view taken from the end of the wharf, sky and water reaching all four edges of the picture, seen at the same eye level and with the same lens: a modest 12-ton single-masted wooden sloop under full sail slipping out of Nassau harbour in New Providence at sunrise after the rain, a dozen tiny crew figures at its lines with no faces visible, calm turquoise water, a low green island shore of unbroken palms and scrub and clearing clouds, 35mm lens, anonymous reenactment actor, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to PlacaB_7217_create_an_image_in_16_9",
+        "videoPrompt": ""
       }
     ],
     "capcutRawSrt": "",
@@ -736,7 +774,7 @@
       }
     },
     "thumbnailPsychVariant": "F",
-    "rev": 1798225732556
+    "rev": 1798225732557
   },
   {
     "id": "doc-1797699974934-35rs",
