@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-25T21:08:21.103Z",
+    "updatedAt": "2026-12-25T21:12:56.046Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -899,9 +899,12 @@
         "clipNumber": 7040,
         "imagePrompt": "Image 7040: Create an image in 16-9 horizontal aspect ratio a 24-year-old female coastal pirate crew member, a white woman with fair, lightly freckled skin, a soft round face, a small straight nose and light brown hair tied back under a white linen kerchief, standing calmly beside a 30-year-old female coastal pirate crew member, a white woman who looks about thirty-eight, with light olive weathered skin, an oval face, fine lines around her dark brown eyes, dark eyebrows and very dark brown hair tucked beneath a white knotted linen kerchief, both wearing plain modest undyed colonial linen shifts and skirts, behind the dark carved wooden dock rail inside a 1720 Georgian brick-and-timber colonial courtroom in Spanish Town, their folded hands resting on the rail, dignified steady expressions facing forward, both faces clearly visible under warm slanted daylight, behind them only a bare brick wall and one closed louvered timber shutter, 35mm lens, clean uncluttered composition with rigid interior framing and clear spacing, anonymous historical reenactment actors in period costume, cinematic light, historical accuracy, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_7040_create_an_image_in_16_9",
         "videoPrompt": "Clip 7040: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, eye-level, locked-off tripod view with the camera perfectly still from first to last frame, on the wooden courtroom dock inside a sunlit Georgian brick-and-timber hall as a 24-year-old female coastal pirate crew member, a white woman with fair, lightly freckled skin, a soft round face, a small straight nose and light brown hair under a white linen kerchief, and a 30-year-old female coastal pirate crew member, a white woman who looks about thirty-eight, with light olive weathered skin, an oval face, fine lines around her dark brown eyes, dark eyebrows and very dark brown hair tucked under a white linen kerchief, both in modest plain undyed colonial linen shifts and skirts, stand composed and upright side by side with folded hands resting still on the worn timber rail in steady warm afternoon daylight. Rigid dock and shutter geometry, subtle calm breathing and one slow blink, neither woman walks, turns or leaves her place, both faces and kerchiefs stay exactly as in the first frame, fixed count of 2 women, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint linen sleeve rustle, subtle wooden floor creak, quiet reverberant courtroom air. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_7040_generate_a_video_in_16_9",
-        "imageReady": false,
-        "videoReady": false,
-        "reviewedForEditor": false
+        "imageReady": true,
+        "videoReady": true,
+        "reviewedForEditor": false,
+        "videoSavedFileName": "7040_Clip_Flow_1080p_24_year_old_female_4K.mp4",
+        "videoSavedAt": 1798233136716,
+        "videoDiscardOverriddenAt": 1798233136716
       },
       {
         "timeRange": "20:14 - 20:22",
@@ -913,9 +916,12 @@
         "clipNumber": 7153,
         "imagePrompt": "Image 7153: Create an image in 16-9 horizontal aspect ratio on the shadowed dusk tavern porch of a 1718 New Providence harbor in the Bahamas showing three people standing motionless side by side at the wooden rail, a 36-year-old coastal pirate sloop captain, a lean sun-browned white man with a short dark stubble beard, deep lines across his forehead and long dark brown hair under a plain black headscarf knotted at the nape, in a worn short wool coat; a 24-year-old female coastal pirate crew member, a white woman with fair, lightly freckled skin, a soft round face, a small straight nose and light brown hair tied back under a grey-brown linen kerchief, in a sailor's jacket over a linen shirt; and a 30-year-old female coastal pirate crew member, a white woman who looks about thirty-eight, with light olive weathered skin, an oval face, fine lines around her dark brown eyes, dark eyebrows and very dark brown hair under a knotted beige linen kerchief, in a short wool jacket and long wide canvas trousers; beyond the rail the quiet dark water with three wooden sloops of 1718 and one brig lying at anchor, with thick wooden masts, long wooden booms and furled canvas sails, and a far shore that is one low unbroken dark line of palms under the last blue light; one candle lantern hanging from the porch beam, 35mm lens, anonymous reenactment actors, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_7153_create_an_image_in_16_9",
         "videoPrompt": "Clip 7153: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, eye-level, locked-off tripod view with the camera perfectly still from first to last frame, on a shadowed dusk harbor porch where three people stand silently at the wooden rail watching the dark water, a 36-year-old coastal pirate sloop captain, a lean sun-browned white man with a short dark stubble beard, deep lines across his forehead and long dark brown hair under a plain black headscarf knotted at the nape, in a worn short wool coat; a 24-year-old female coastal pirate crew member, a white woman with fair, lightly freckled skin, a soft round face, a small straight nose and light brown hair tied back under a grey-brown linen kerchief, in a sailor's jacket over a linen shirt; and a 30-year-old female coastal pirate crew member, a white woman who looks about thirty-eight, with light olive weathered skin, an oval face, fine lines around her dark brown eyes, dark eyebrows and very dark brown hair under a knotted beige linen kerchief, in a short wool jacket and long wide canvas trousers; beyond the rail three wooden sloops of 1718 and one brig lying at anchor, with thick wooden masts, long wooden booms and furled canvas sails, and a far shore that is one low unbroken dark line of palms under the last blue light. Rigid timber framing, nobody walks, turns away or leaves, all three keep their places, clothes and faces exactly as in the first frame and only breathe, blink and let the breeze move the cloth, nothing new enters the porch, fixed count of 3 people, steady twilight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of low shore lap, creaking porch beam, evening breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_7153_generate_a_video_in_16_9",
-        "imageReady": false,
-        "videoReady": false,
-        "reviewedForEditor": false
+        "imageReady": true,
+        "videoReady": true,
+        "reviewedForEditor": false,
+        "videoSavedFileName": "7153_Clip_Flow_1080p_shadowed_dusk_tavern_porch_4K.mp4",
+        "videoSavedAt": 1798233176046,
+        "videoDiscardOverriddenAt": 1798233176046
       }
     ],
     "capcutRawSrt": "",
@@ -1165,7 +1171,7 @@
       }
     },
     "thumbnailPsychVariant": "F",
-    "rev": 1798225732611
+    "rev": 1798225732613
   },
   {
     "id": "doc-1797699974934-35rs",
