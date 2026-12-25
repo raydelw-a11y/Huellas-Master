@@ -175,6 +175,7 @@ import {
   type TrailerMusicAnalysis,
 } from './server/trailerSound';
 import { buildHookFfmpeg, buildHookSoundStems, hookWordsAss, type HookShotSource } from './server/hookBlock';
+import { isHookOwnVideoFile, listHookOwnVideos } from './server/hookOwnVideo';
 import { musicTracksWithGapFills } from './server/musicGapFill';
 import {
   HOOK_FPS,
@@ -38677,7 +38678,7 @@ function hookSceneFilesMemo(docId: string): Map<number, string> {
   const hit = hookSceneFileMemo.get(docId);
   if (hit && Date.now() - hit.at < 60000) return hit.files;
   const scenesFrom = String(readHookBlock(docId)?.scenesFrom || readJsonSafe(hookBlockDraftFile(docId))?.scenesFrom || '');
-  const files = new Map<number, string>(hookSceneCatalog(hookScenesDoc(docId, scenesFrom)).map((s) => [s.clip, s.file]));
+  const files = new Map<number, string>([...hookSceneCatalog(hookScenesDoc(docId, scenesFrom)), ...hookOwnScenes(docId)].map((s) => [s.clip, s.file]));
   hookSceneFileMemo.set(docId, { at: Date.now(), files });
   return files;
 }
@@ -38726,6 +38727,11 @@ function hookSceneCatalog(doc: any): HookScene[] {
     });
   }
   return out;
+}
+
+/** The gancho's own videos (made outside the app), as scenes with a number no documentary has: server/hookOwnVideo.ts */
+function hookOwnScenes(docId: string): HookScene[] {
+  return listHookOwnVideos(hookBlockDirFor(docId)).map((v) => ({ clip: v.clip, file: v.file, still: false, voice: '', image: 'Video propio del gancho' }));
 }
 
 const hookSceneProbes = new Map<string, { dur: number; hasAudio: boolean; lead: number; tail: number }>();
@@ -38783,11 +38789,13 @@ function ensureHookSceneProxy(file: string): Promise<string> {
   if (!job) {
     fs.mkdirSync(HOOK_PROXY_DIR, { recursive: true });
     const tmp = path.join(HOOK_PROXY_DIR, `${key}.haciendo.mp4`);
+    // (a finished video of the gancho's own carries small text and lasts the whole gancho: larger, and with time to be made)
+    const own = isHookOwnVideoFile(file);
     job = hookProxySlot().then(() => new Promise<string>((resolve, reject) => {
       execFile(
         getFfmpegPath(),
-        ['-hide_banner', '-v', 'error', '-y', '-i', file, '-an', '-vf', 'scale=960:-2:flags=bilinear,fps=30', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-g', '10', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', tmp],
-        { timeout: 180000 },
+        ['-hide_banner', '-v', 'error', '-y', '-i', file, '-an', '-vf', `scale=${own ? 1280 : 960}:-2:flags=bilinear,fps=30`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-g', '10', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', tmp],
+        { timeout: own ? 900000 : 180000 },
         (err) => {
           hookProxyRelease();
           if (err || !fs.existsSync(tmp)) return reject(new Error('No se pudo preparar la escena para la vista previa.'));
@@ -39178,7 +39186,7 @@ interface HookSoundResult {
 /** Where each scene of a gancho comes from, for the graph (focus = where a vertical frame looks). */
 function hookSourceResolver(docId: string, hook: HookBlock, probes: Map<number, { hasAudio: boolean }>) {
   const scenesDoc = hookScenesDoc(docId, hook.scenesFrom);
-  const catalog = new Map(hookSceneCatalog(scenesDoc).map((s) => [s.clip, s]));
+  const catalog = new Map([...hookSceneCatalog(scenesDoc), ...hookOwnScenes(docId)].map((s) => [s.clip, s]));
   const reframe = new Map<number, any>();
   try {
     const cached = readJsonSafe(path.join(String(scenesDoc?.downloadFolderPath || ''), '05_Clips_Video', '.reframe_9x16_cache.json')) || {};
@@ -39716,7 +39724,7 @@ app.get('/api/hook-block', (req, res) => {
     if (proxies.ready < proxies.total) void prepareHookBlockProxies(docId, hook).catch(() => {});
     const scenes =
       String(req.query.scenes || '') === '1'
-        ? hookSceneCatalog(hookScenesDoc(docId, scenesFrom)).map((s) => {
+        ? [...hookSceneCatalog(hookScenesDoc(docId, scenesFrom)), ...hookOwnScenes(docId)].map((s) => {
             // The scene file's version: the page keeps each scene in the browser and takes it again only when the
             // clip changes (a regenerated clip has another date or size)
             let v = '';

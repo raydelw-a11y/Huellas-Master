@@ -35,6 +35,14 @@ export function isHookBlockShown(doc: any): boolean {
 export const HOOK_FPS = 30;
 /** Largest gancho the page lets build (seconds) */
 export const HOOK_MAX_SEC = 75;
+/** A shot of one of the documentary's scenes lasts this at most */
+const HOOK_SHOT_MAX_SEC = 20;
+/** From this number on, a «scene» is a video of the gancho's own, made outside the app (server/hookOwnVideo.ts) */
+export const HOOK_OWN_CLIP_FROM = 9001;
+export const isHookOwnClip = (clip: any): boolean => Number(clip) >= HOOK_OWN_CLIP_FROM && Number(clip) <= 99999;
+/** How long a picture piece may last: a video of the gancho's own can be the whole gancho */
+export const hookPieceMaxSec = (piece: { type?: string; clip?: number } | null | undefined): number =>
+  piece?.type !== 'black' && isHookOwnClip(piece?.clip) ? HOOK_MAX_SEC : HOOK_SHOT_MAX_SEC;
 
 export type HookSfxKind = 'boom' | 'hit' | 'riser' | 'whoosh' | 'braam' | 'subdrop';
 export const HOOK_SFX_KINDS: HookSfxKind[] = ['boom', 'hit', 'riser', 'whoosh', 'braam', 'subdrop'];
@@ -267,9 +275,9 @@ export function normalizeHookBlock(raw: any): HookBlock {
   const video: HookVideoPiece[] = [];
   for (const p of Array.isArray(raw?.video) ? raw.video : []) {
     const type = p?.type === 'black' ? 'black' : 'clip';
-    const durSec = hookFrameSec(clamp(num(p?.durSec, 0), 0, 20));
-    if (!(durSec >= 1 / HOOK_FPS)) continue;
     const clip = Math.round(num(p?.clip, 0));
+    const durSec = hookFrameSec(clamp(num(p?.durSec, 0), 0, hookPieceMaxSec({ type, clip })));
+    if (!(durSec >= 1 / HOOK_FPS)) continue;
     if (type === 'clip' && !(clip > 0)) continue;
     const act = p?.act === 1 || p?.act === 3 ? p.act : 2;
     video.push({
