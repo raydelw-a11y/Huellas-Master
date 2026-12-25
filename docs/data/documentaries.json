@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-25T20:30:39.908Z",
+    "updatedAt": "2026-12-25T20:32:42.021Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -847,6 +847,21 @@
         "flowClipEngine": "OMNI_1_1_FLASH",
         "imagePrompt": "Image 379: Create an image in 16-9 horizontal aspect ratio on the sunlit open timber deck of a modest 1720 12-ton single-masted Caribbean coastal sloop about 35 feet long, beside a plain bare wooden mast, a 24-year-old female coastal pirate crew member, a white woman with fair, lightly freckled skin, a soft round face, a small straight nose and light brown hair tied back under a grey-brown linen kerchief, in a coarse brown wool sailor's jacket over a linen shirt, and a 30-year-old female coastal pirate crew member, a white woman who looks about thirty-eight, with light olive weathered skin, an oval face, fine lines around her dark brown eyes, dark eyebrows and very dark brown hair under a knotted beige linen kerchief, in a short dark charcoal wool jacket, both in long canvas trousers, gripping one taut hemp rigging rope side by side, both faces clearly visible, the open sea behind them empty of any other vessel up to a clean bare horizon, 50mm lens, anonymous reenactment actors, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_379_create_an_image_in_16_9",
         "videoPrompt": "Clip 379: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, eye-level, handheld immersive watching a 24-year-old female coastal pirate crew member, a white woman with fair, lightly freckled skin, a soft round face, a small straight nose and light brown hair under a grey-brown linen kerchief, in a coarse brown wool sailor's jacket, and a 30-year-old female coastal pirate crew member, a white woman who looks about thirty-eight, with light olive weathered skin, an oval face, fine lines around her dark brown eyes, dark eyebrows and very dark brown hair under a knotted beige linen kerchief, in a short dark charcoal wool jacket, brace calmly side by side at the sunlit rail of a small single-masted wooden sloop, both holding the same taut hemp rope, the open sea behind them empty of any other vessel up to a clean bare horizon. Rigid rail and mast lines, both faces, hair and kerchiefs stay exactly as in the first frame, fixed count of 2 women, steady bright sunlight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of snapping canvas, brisk sea breeze, hull creak. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_379_generate_a_video_in_16_9"
+      },
+      {
+        "id": "v33-6300",
+        "clipNumber": 6300,
+        "timeRange": "39:50 - 39:58",
+        "cameraSelection": "",
+        "visualExplanation": "",
+        "narrationSegment": "Jolly Roger on the Black Pearl—yet flag scholars and Benerson Little trace that emblem's link to",
+        "imageReady": false,
+        "videoReady": false,
+        "reviewedForEditor": false,
+        "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY",
+        "imagePrompt": "Image 6300: Create an image in 16-9 horizontal aspect ratio one single theatrical stage-prop pirate flag of coarse black cloth painted with a stark white skull above two crossed curved cutlasses, spread flat on dark wooden stage boards that run straight from the LEFT to the RIGHT of the frame, the flag lying square to them with the skull upright, seen from close by and from above, the whole flag filling the frame from edge to edge with the skull in the centre, nothing else in the frame, thick hand-painted white theatrical paint on the black weave, frayed hems, one low hard side light from the LEFT, deep shadow behind, 50mm lens, shallow depth of field, with no people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_6300_create_an_image_in_16_9",
+        "endImagePrompt": "Image 6300_END: Create an image in 16-9 horizontal aspect ratio the SAME stage-prop flag in the SAME light at the same instant, an exact magnified crop of the first frame centred on the dark nose hollow in the very middle of the skull: the same line of sight and the same camera angle, the stage boards running in exactly the same direction from the LEFT to the RIGHT of the frame, the flag in exactly the same position with the skull still upright, nothing redrawn from another angle, now seen from extremely close along the same line of sight, the camera almost touching it, about one centimetre away: only the very middle of the painted white skull fills the whole frame from edge to edge: its dark nose hollow in the exact centre of the picture, the inner edge of its left eye socket at the upper left corner and the inner edge of its right eye socket at the upper right corner, exactly as they are in the first frame, the thick white paint cracked into a fine web over the coarse black weave, a few loose black threads and flakes of paint lifting at the edges, nothing else of the flag or the skull is visible and their shape can no longer be recognised, extreme macro lens, razor-thin depth of field, with no people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Final_6300_create_an_image_in_16_9",
+        "videoPrompt": "Clip 6300: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up, overhead top-down, one slow continuous push-in straight forward along the camera's own line of sight toward the dark nose hollow in the middle of the painted skull, from the whole flag until the nose hollow and the cracked white paint around it fill the entire frame, the camera never changing its angle, while the flag stays nailed in place and does not move, slide or rotate at all, every part of it keeps exactly the position it has in the first frame, like a photograph; nothing opens, closes, tilts, snaps or moves, and nothing moves except fine dust drifting in the still air; the light stays exactly as in the first frame, one steady low side light from the left across the whole frame. Rigid cloth and dry paint, steady low side light from the left, with zero people present and zero human figures, the object stays solid and still while only the camera moves closer, still air and one steady light, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, no dissolve, with subtle ambient foley of the hush of an empty sound stage, a distant creak of wooden scenery. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_6300_generate_a_video_in_16_9"
       }
     ],
     "capcutRawSrt": "",
@@ -1096,7 +1111,7 @@
       }
     },
     "thumbnailPsychVariant": "F",
-    "rev": 1798225732590
+    "rev": 1798225732591
   },
   {
     "id": "doc-1797699974934-35rs",
