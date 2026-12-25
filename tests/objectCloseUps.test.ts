@@ -175,6 +175,11 @@ test('the selector is beside the other two, only with Dirección V2, and startin
 test('the recipe: one object that the voice names, whole and alone, and never people, tables, papers nor text', () => {
   const recipe = ORDER.slice(ORDER.indexOf('- SUPER CLOSE-UPS OF ONE OBJECT'), ORDER.indexOf('- THE PLAN OF THE'));
   assert.match(recipe, /a row whose narration NAMES one object that matters in the story/);
+  // (in a documentary of two minutes its range may be a single clip, and the scene is compulsory)
+  assert.match(recipe, /when no row of its range names one, the row of that range where an object of that moment of the story fits best/);
+  // the stage asks every picture for «~25-40 words», and this sentence has some sixty
+  assert.match(WHOLE_ORDER, /~25-40 word English visual scene/);
+  assert.match(recipe, /Image NN: \([^)]*the ~25-40 words do not count here\) the object WHOLE: "one single /);
   assert.match(recipe, /ONLY that object, whole and by itself, on ONE simple surface that is not a table or a desk/);
   assert.match(recipe, /NEVER people, hands or animals; NEVER a table, papers, books, documents or maps; no readable text/);
   assert.match(recipe, /NEVER on Clip 01, a ★ row, a ◆ row, a \[Support: \.\.\.\] scene, an \[Engine: LAB2_VFX\] scene, a two-shot clip, the opening slogan desk or the final vista, nor right before or after a portal or a camera turn/);
