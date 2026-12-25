@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T22:44:53.415Z",
+    "updatedAt": "2026-12-25T22:53:57.573Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -15299,8 +15299,8 @@
         "source": "Source: Testimony of Dorothy Thomas, The Tryals of Captain John Rackam, and Other Pirates, 1721",
         "plainSource": true,
         "side": "left",
-        "anchorSpoken": "wore men's jackets, and long trousers, and handkerchiefs tied about their heads",
-        "yPct": 72
+        "yPct": 72,
+        "anchorSpoken": "wore men's jackets, and long trousers, and handkerchiefs tied about their heads"
       },
       {
         "id": "stamp_my3d8xtp_1ulct",
@@ -15309,9 +15309,9 @@
         "editedAt": 1798238691867,
         "kind": "stamp",
         "text": "STAYED",
-        "anchorSpoken": "Execution was stayed at once",
         "xPct": 81,
-        "yPct": 72
+        "yPct": 72,
+        "anchorSpoken": "Execution was stayed at once"
       },
       {
         "id": "name_tag_my3d8xgu_30h40",
@@ -15529,8 +15529,8 @@
         "source": "Source: Governor Sir Nicholas Lawes, Letter to the Council of Trade and Plantations, 1720",
         "plainSource": true,
         "side": "right",
-        "anchorSpoken": "a brisk fellow one Jonathan Barnet did us a very good peice of service",
-        "yPct": 72
+        "yPct": 72,
+        "anchorSpoken": "a brisk fellow one Jonathan Barnet did us a very good peice of service"
       },
       {
         "id": "name_tag_my3d8xpy_iu6qn",
@@ -15554,8 +15554,19 @@
         "source": "Source: James Spatchears, The Tryals of Captain John Rackam, and Other Pirates, 1721",
         "plainSource": true,
         "side": "right",
-        "anchorSpoken": "carried away the Enemy's Sloops Boom, and then they called to Barnet for Quarter, which he gave them",
-        "yPct": 72
+        "yPct": 72,
+        "anchorSpoken": "carried away the Enemy's Sloops Boom, and then they called to Barnet for Quarter, which he gave them"
+      },
+      {
+        "id": "date_card_36nov18_ed",
+        "startSec": 2062.5,
+        "durationSec": 6,
+        "editedAt": 1798238691867,
+        "kind": "date_card",
+        "line1": "November 18, 1720",
+        "line2": "",
+        "position": "lower_left",
+        "anchorSpoken": "November 18"
       },
       {
         "id": "stamp_my3d8xsw_ha8ql",
@@ -15564,9 +15575,9 @@
         "editedAt": 1798238691867,
         "kind": "stamp",
         "text": "CONVICTED",
-        "anchorSpoken": "a majority convicted all nine",
         "xPct": 70,
-        "yPct": 82
+        "yPct": 82,
+        "anchorSpoken": "a majority convicted all nine"
       },
       {
         "id": "date_card_my3d8x35_9xy7s",
@@ -15601,8 +15612,8 @@
         "source": "Source: Captain Charles Johnson, A General History of the Pyrates, 1724",
         "plainSource": true,
         "side": "right",
-        "anchorSpoken": "She was sorry to see him there, but if he had fought like a Man, he need not have been hang'd like a Dog.",
-        "yPct": 70
+        "yPct": 70,
+        "anchorSpoken": "She was sorry to see him there, but if he had fought like a Man, he need not have been hang'd like a Dog."
       },
       {
         "id": "date_card_my3d8x35_kp96l",
@@ -15626,8 +15637,8 @@
         "source": "Source: The Tryals of Captain John Rackam, and Other Pirates, 1721",
         "plainSource": true,
         "side": "right",
-        "anchorSpoken": "both the Prisoners inform'd the Court, that they were both quick with Child, and prayed that Execution of the Sentence might be stayed.",
-        "yPct": 72
+        "yPct": 72,
+        "anchorSpoken": "both the Prisoners inform'd the Court, that they were both quick with Child, and prayed that Execution of the Sentence might be stayed."
       },
       {
         "id": "date_card_my3d8x35_3b4bp",
@@ -15651,8 +15662,8 @@
         "source": "Source: Captain Charles Johnson, A General History of the Pyrates, 1724",
         "plainSource": true,
         "side": "right",
-        "anchorSpoken": "She was continued in Prison, to the Time of her lying in, and afterward reprieved from Time to Time",
-        "yPct": 72
+        "yPct": 72,
+        "anchorSpoken": "She was continued in Prison, to the Time of her lying in, and afterward reprieved from Time to Time"
       },
       {
         "id": "date_card_my3d8x35_8c7lm",
@@ -15664,17 +15675,6 @@
         "line2": "",
         "position": "center",
         "anchorSpoken": "December 29, 1733"
-      },
-      {
-        "id": "date_card_36nov18_ed",
-        "kind": "date_card",
-        "startSec": 2062.5,
-        "durationSec": 6,
-        "line1": "November 18, 1720",
-        "line2": "",
-        "position": "lower_left",
-        "anchorSpoken": "November 18",
-        "editedAt": 1798238691867
       }
     ],
     "docGraphicsAuto": {
@@ -15737,7 +15737,7 @@
         "date_card_my3d8x35_zhakm|1798238691867"
       ]
     },
-    "rev": 1798225732642
+    "rev": 1798225732643
   },
   {
     "id": "doc-1795222673241-r5vg",
