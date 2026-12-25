@@ -533,7 +533,7 @@ export function imageReviewPrompt(o: {
     ...(o.refNames.length
       ? [
           o.people
-            ? 'Cada persona que tiene imagen de referencia es ESA misma persona: la misma cara, tono de piel, edad, pelo o peluca, barba y complexión. Si parece otra, es un ❌. La ropa y lo que lleva son los del prompt, no los de la referencia, y una referencia con seis vistas es una sola persona. Los objetos y los lugares se parecen a la suya en la forma y los detalles.'
+            ? 'Cada persona que tiene imagen de referencia es ESA misma persona: la misma cara, tono de piel, edad, pelo o peluca, barba y complexión. Si parece otra, es un ❌. La ropa y lo que lleva son los del prompt, no los de la referencia, y una referencia con seis vistas es una sola persona. Si el prompt no pide que se le vea la cara (solo sus manos, de espaldas, a contraluz, de lejos), compara lo que se vea de esa persona: que no se le vea la cara no es un fallo. Los objetos y los lugares se parecen a la suya en la forma y los detalles.'
             : 'Cada persona, objeto o lugar que tiene imagen de referencia se parece a ella: cara, edad, pelo, ropa y complexión de las personas; forma y detalles de los objetos; arquitectura de los lugares.',
         ]
       : []),

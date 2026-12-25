@@ -462,6 +462,8 @@ test('Gemini reviews each picture of Flow next to the sheets it was made with, b
   assert.doesNotMatch(seen[0].text, /referencia/);
   assert.match(seen[1].text, /Adjuntos, en este orden: la imagen inicial y las imágenes de referencia de: 2 = the 55-year-old colonial governor\./);
   assert.match(seen[1].text, /5\) Cada persona que tiene imagen de referencia es ESA misma persona: la misma cara, .* Si parece otra, es un ❌\. La ropa y lo que lleva son los del prompt/);
+  // over the shoulder, or only the hands: there is no face to compare, and that is no reason to make the picture again
+  assert.match(seen[1].text, /Si el prompt no pide que se le vea la cara \(solo sus manos, de espaldas, .*\), compara lo que se vea de esa persona: que no se le vea la cara no es un fallo\./);
   assert.match(seen[5].text, /2 = el último; 3 = la ficha de the 55-year-old colonial governor\./);
   assert.deepEqual(s.brought.filter((n) => n.startsWith('@')), [GOVERNOR, PRINTER]);
   const left = path.join(s.dataDir, 'gemini-production', 'flow-tmp', s.doc.id);
