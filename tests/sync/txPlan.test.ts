@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyOps } from '../../src/sync/core/apply.ts';
 import { hashValue } from '../../src/sync/core/canonical.ts';
-import { planGroup, promptsSaidBy } from '../../server/docStore/tx.ts';
+import { planGroup, promptsSaidBy, withPromptFollowers } from '../../server/docStore/tx.ts';
 
 const doc = () => ({
   id: 'd',
@@ -93,16 +93,58 @@ test('a clip\'s new prompt goes into its line of the prompts\' text too, with th
   const own = applied(d, set('clips#2.videoPrompt', 'Clip 2: plaza', [{ op: 'line', path: 'rawClipsText["Clip 2"]', value: 'Clip 2: otra' }, { op: 'set', path: 'clips#2.promptUpdatedAt', value: 77 }]));
   assert.ok(own.rawClipsText.endsWith('Clip 2: otra\n'));
   assert.equal(own.clips[1].promptUpdatedAt, 77);
-  // Another field, a clip without a line, an emptied prompt and a text that would become two lines leave the text alone
+  // Another field, a clip without a line, an emptied prompt and another clip's text leave the text alone
   assert.equal(applied(d, set('clips#2.cameraSelection', 'x')).rawClipsText, d.rawClipsText);
   assert.equal(applied(d, set('clips#2.cameraSelection', 'x')).clips[1].promptUpdatedAt, undefined);
-  assert.equal(applied(d, set('clips#2.videoPrompt', 'Clip 2: a\nImage 9: b')).rawClipsText, d.rawClipsText);
+  assert.equal(applied(d, set('clips#2.videoPrompt', '**Clip 3:** otro')).rawClipsText, d.rawClipsText);
   const bare: any = { ...d, rawClipsText: 'Header\nImage 2: mercado\n' };
   assert.equal(applied(bare, plan(bare, { prevCurrent: true, ops: [{ op: 'set', path: 'clips#2.videoPrompt', value: 'Clip 2: plaza' }] })).rawClipsText, bare.rawClipsText);
   // ... also when it says it in another group: that one still finds the value it read
   const first = applied(d, plan(d, { prevCurrent: true, ops: [{ op: 'set', path: 'clips#2.videoPrompt', value: 'Clip 2: plaza' }] }, [{ ops: [{ op: 'line', path: 'rawClipsText["Clip 2"]', value: 'Clip 2: plaza' }, { op: 'set', path: 'clips#2.promptUpdatedAt', value: 7 }] }]));
   assert.equal(first.rawClipsText, d.rawClipsText);
   assert.equal(first.clips[1].promptUpdatedAt, undefined);
+});
+
+test('the line of a new prompt: what follows it stays, one physical line, no foreign label, its end tags', () => {
+  const d: any = doc();
+  d.rawClipsText = 'Header\nClip 1: barco. [Duration: 6s] [Model: Veo 3.1 - Lite [Lower Priority]]\n=== ACTO II ===\nClip 2: gente\nImage 21 [Frames: START_END] [Turn: HALF]: giro\n';
+  const set = (path: string, value: any) => {
+    const group = { prevCurrent: true, ops: [{ op: 'set' as const, path, value }] };
+    return applied(d, planGroup(d, group, noBase, { prompts: promptsSaidBy([group]), now: 1000 })).rawClipsText as string;
+  };
+  assert.equal(set('clips#2.videoPrompt', 'Clip 2: plaza'), d.rawClipsText.replace('gente', 'plaza'));
+  assert.equal(set('clips#1.videoPrompt', 'Clip 1: vela'), d.rawClipsText.replace('barco.', 'vela'));
+  assert.ok(set('clips#1.videoPrompt', 'Clip 1: vela [Duration: 8s]').includes('\nClip 1: vela [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]]\n=== ACTO II ===\n'));
+  assert.ok(set('clips#2.videoPrompt', 'Clip 2: plaza\r\n  con lluvia\n').includes('\nClip 2: plaza con lluvia\nImage 21 '));
+  for (const v of ['**Clip 2:** plaza', 'clip 02: plaza', 'Clip 2 [Turn: HALF] [Motion: ACTION]: plaza', '- Clip 2 (00:08 - 00:16): plaza']) {
+    assert.equal(set('clips#2.videoPrompt', v), d.rawClipsText.replace('gente', 'plaza'), v);
+  }
+});
+
+test('a line changed after the revision the caller read is a conflict; its own text again is not', () => {
+  const d = doc();
+  const old = d.rawClipsText.replace('Clip 2: gente', 'Clip 2: antes');
+  const at = (p: any) => (p[0] === 'rawClipsText' ? { value: p.length === 1 ? old : 'Clip 2: antes\n' } : { value: 'Clip 2: gente' });
+  const plan = (group: any) => planGroup(d, group, at, { prompts: promptsSaidBy([group]), now: 1000 });
+  const bad: any = plan({ ops: [{ op: 'set', path: 'clips#2.videoPrompt', value: 'Clip 2: plaza' }] });
+  assert.equal(bad.status, 'rejected');
+  assert.deepEqual(bad.conflicts[0].path, ['rawClipsText', { line: 'Clip 2' }]);
+  assert.equal(bad.conflicts[0].i, 0);
+  assert.equal(plan({ force: true, ops: [{ op: 'set', path: 'clips#2.videoPrompt', value: 'Clip 2: plaza' }] }).status, 'ops');
+  // «clip» wrote the line; «line» with the same text and the old revision changes nothing
+  assert.equal(plan({ ops: [{ op: 'line', path: 'rawClipsText["Clip 2"]', value: 'Clip 2: gente' }] }).status, 'noop');
+});
+
+test('undoing one prompt undoes its line too, with a later time', () => {
+  const d: any = doc();
+  d.clips[1].promptUpdatedAt = 5000;
+  const back = [{ k: 'set', p: ['clips', { n: 2 }, 'videoPrompt'], pv: 'Clip 2: gente', nv: 'Clip 2: feria' }] as any;
+  const out = applyOps(d, withPromptFollowers(d, back, [['clips', { n: 2 }, 'videoPrompt']] as any, 1000)).doc as any;
+  assert.equal(out.clips[1].videoPrompt, 'Clip 2: feria');
+  assert.ok(out.rawClipsText.endsWith('Clip 2: feria\n'));
+  assert.equal(out.clips[1].promptUpdatedAt, 5001);
+  const other = [{ k: 'set', p: ['topic'], pv: 'Roma', nv: 'R' }] as any;
+  assert.equal(withPromptFollowers(d, other, [['topic']] as any), other);
 });
 
 test('validators run on the planned ops: a locked doc refuses a frozen field', () => {

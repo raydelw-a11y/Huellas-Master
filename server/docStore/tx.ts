@@ -96,25 +96,70 @@ function withLine(doc: AnyObj, key: string, value: unknown): AnyObj {
 /** The line of the prompts' text each prompt of a clip is taken from. */
 const PROMPT_LINE: Record<string, 'Image' | 'Clip'> = { imagePrompt: 'Image', videoPrompt: 'Clip' };
 
+/** A label as people and models write it ("**Clip 24:**", "Imagen 7 [Turn: HALF] [Motion: ACTION]:"): never part of the prompt. */
+const LOOSE_LABEL_RE = /^[\s*_#>-]*(image|imagen|clip|video)[ \t]+0*(\d+)[ \t]*(?:(?:\[[^\]]*\]|\([^)]*\))[ \t]*)*\**[ \t]*:[ \t]*\**[ \t]*/i;
+/** The tags at the end of a line ("… no text. [Duration: 6s] [Model: Veo 3.1 - Lite [Lower Priority]]"). */
+const END_TAGS_RE = /(?:\s*\[(?:[^[\]]|\[[^[\]]*\])*\])+\s*$/;
+const TAG_RE = /\[(?:[^[\]]|\[[^[\]]*\])*\]/g;
+const tagName = (tag: string) => tag.slice(1).split(/[:\]]/)[0].trim().toLowerCase();
+
 /**
- * The doc with a clip's new prompt written in its line of `rawClipsText` too. The page takes the clips' prompts from
- * those lines each time it recalculates Stage 6: a prompt changed only in the clip came back to the old one as soon as a
- * tab opened the documentary (22 prompts of Video 36, 12/25/2026). The line keeps its own label, with the plate's tag the
- * clip does not carry, unless the new text brings one. A clip without a line, or a text that would not stay one line,
- * leaves the doc as it is.
+ * The line of a prompt with a new text. It keeps its own label (a plate's tag is not in the clip), unless the new text
+ * brings one with a tag, and the tags at its end the new text does not name. Null when the text is another clip's.
  */
-function withPromptInItsLine(doc: AnyObj, clipNumber: number, field: string, value: string): AnyObj {
-  const key = `${PROMPT_LINE[field]} ${clipNumber}`;
+function promptLineText(line: string, key: string, value: string): string | null {
+  const old = splitRawLineLabel(line);
+  // one line: the page reads a prompt up to its line end
+  const text = value.replace(/\s*\r?\n\s*/g, ' ').trim();
+  if (!old || !text) return null;
+  const given = splitRawLineLabel(text);
+  if (given && given.key !== key) return null;
+  let body = given ? given.body : text;
+  if (!given) {
+    const loose = LOOSE_LABEL_RE.exec(text);
+    if (loose) {
+      if (`${/^i/i.test(loose[1]) ? 'Image' : 'Clip'} ${Number(loose[2])}` !== key) return null;
+      body = text.slice(loose[0].length);
+    }
+  }
+  body = body.trim();
+  if (!body) return null;
+  const has = new Set((body.match(TAG_RE) || []).map(tagName));
+  const kept = (END_TAGS_RE.exec(old.body)?.[0].match(TAG_RE) || []).filter((t) => !has.has(tagName(t)));
+  return [given && /\[/.test(given.label) ? given.label : old.label, body, ...kept].join(' ');
+}
+
+/**
+ * The doc with the new prompts of some clips written in their lines of `rawClipsText` too. The page takes the clips'
+ * prompts from those lines each time it recalculates Stage 6: a prompt changed only in the clip came back to the old one
+ * as soon as a tab opened the documentary (22 prompts of Video 36, 12/25/2026). Only the first physical line of an entry
+ * is the prompt: what follows it (a scene's title, a label this model does not know) stays. A clip without a line, or a
+ * text that would change the list of lines, leaves its line as it is.
+ */
+function withPromptsInTheirLines(
+  doc: AnyObj,
+  prompts: ReadonlyMap<string, string>,
+  /** the line the caller read; null = not known */
+  lineAtBase: (key: string) => string | null
+): { doc: AnyObj; changedMeanwhile: Array<{ key: string; current: string }> } {
+  const changedMeanwhile: Array<{ key: string; current: string }> = [];
   const entries = parseRawClipsText(doc[RAW_CLIPS_FIELD]);
-  const line = entries?.find((e) => e.key === key);
-  const old = line && splitRawLineLabel(line.text);
-  if (!entries || !line || !old || !value.trim()) return doc;
-  const given = splitRawLineLabel(value.trimStart());
-  if (given && given.key !== key) return doc;
-  const label = given && /\[/.test(given.label) ? given.label : old.label;
-  const next = withLine(doc, key, `${label} ${(given ? given.body : value).trim()}`);
-  const after = parseRawClipsText(next[RAW_CLIPS_FIELD]);
-  return after && after.length === entries.length ? next : doc;
+  if (!entries) return { doc, changedMeanwhile };
+  const next = entries.map((e) => {
+    const value = prompts.get(e.key);
+    if (value === undefined) return e;
+    const nl = /\r?\n/.exec(e.text);
+    const line = nl ? e.text.slice(0, nl.index) : e.text;
+    const text = promptLineText(line, e.key, value);
+    if (text === null || text === line) return e;
+    const read = lineAtBase(e.key);
+    if (read !== null && read.replace(/\s+$/, '') !== e.text.replace(/\s+$/, '')) changedMeanwhile.push({ key: e.key, current: e.text });
+    return { key: e.key, text: text + (nl ? e.text.slice(nl.index) : '') };
+  });
+  const joined = joinRawClipsText(next);
+  const after = parseRawClipsText(joined);
+  const same = after && after.length === entries.length && after.every((e, i) => e.key === entries[i].key);
+  return { doc: same ? { ...doc, [RAW_CLIPS_FIELD]: joined } : doc, changedMeanwhile };
 }
 
 /** What a transaction says itself, in any of its groups, about the prompts' text and the clips' times: never written for it. */
@@ -140,6 +185,45 @@ export function promptsSaidBy(groups: ReadonlyArray<TxGroupIn | null | undefined
   return said;
 }
 
+type ChangedPrompt = { path: Path; field: string; value: string };
+
+/**
+ * The doc with the time of each changed prompt, and the lines those prompts go in. The time tells a tab that still holds
+ * the old prompt which of the two is newer: it is always later than the one the clip had.
+ */
+function withPromptTimes(doc: AnyObj, before: AnyObj, prompts: ReadonlyArray<ChangedPrompt>, said: PromptsSaid, now: number) {
+  const lines = new Map<string, string>();
+  let next = doc;
+  for (const { path, field, value } of prompts) {
+    const clips = Array.isArray(next.clips) ? (next.clips as AnyObj[]) : [];
+    const n = Number((path[1] as { n?: number })?.n);
+    const key = `${PROMPT_LINE[field]} ${n}`;
+    // (of two clips with one number the line belongs to either: it is left alone)
+    if (!said.text && !said.lines.has(key) && clips.filter((c) => Number(c?.clipNumber) === n).length === 1) lines.set(key, value);
+    if (said.times.has(n)) continue;
+    const at: Path = [path[0], path[1], 'promptUpdatedAt'];
+    const plan = reapplyOps(next, at, Math.max(now, (Number(getLeafValue(before, at)) || 0) + 1));
+    if (!('why' in plan)) next = applyOps(next, plan.ops).doc as AnyObj;
+  }
+  return { doc: next, lines };
+}
+
+/**
+ * The ops that set some prompts of clips back, with the ones their lines and times need: without them the page put the
+ * undone text back when it opened. `paths` are the ones asked for: what they name is left as they say.
+ */
+export function withPromptFollowers(before: AnyObj, ops: LeafOp[], paths: ReadonlyArray<Path>, now: number = Date.now()): LeafOp[] {
+  const prompts: ChangedPrompt[] = ops
+    .filter((o) => o.k === 'set' && o.p[0] === 'clips' && o.p.length === 3 && typeof o.nv === 'string' && PROMPT_LINE[String(o.p[2])])
+    .map((o) => ({ path: o.p, field: String(o.p[2]), value: o.nv as string }));
+  if (!prompts.length) return ops;
+  const res = applyOps(before, ops);
+  if (res.skipped.length) return ops;
+  const said = promptsSaidBy([{ ops: paths.map((path) => ({ op: 'set' as const, path })) }]);
+  const timed = withPromptTimes(res.doc as AnyObj, before, prompts, said, now);
+  return diffLeaves(before, withPromptsInTheirLines(timed.doc, timed.lines, () => null).doc);
+}
+
 /**
  * valueAtBase(path): the value the path had at the transaction's baseRev, or `null` when no baseRev was given or it
  * cannot be read exactly (then a prev is required).
@@ -160,7 +244,7 @@ export function planGroup(
   let noops = 0;
   let changed = 0;
   // The prompts of clips this group changes
-  const prompts: Array<{ path: Path; field: string; value: string }> = [];
+  const prompts: ChangedPrompt[] = [];
   for (let i = 0; i < group.ops.length; i++) {
     const op = group.ops[i];
     if (!op || !['set', 'del', 'line'].includes(op.op)) return { status: 'invalid', error: `operación ${i}: tipo desconocido` };
@@ -187,7 +271,9 @@ export function planGroup(
     const target = op.op === 'del' ? undefined : op.value;
     if (op.op !== 'del' && target === undefined) return { status: 'invalid', error: `operación ${i}: falta value` };
     const cur = getLeafValue(working, p);
-    if (sameValue(cur, target)) {
+    // (a line's own end is not part of what the caller writes)
+    const sameLine = op.op === 'line' && typeof cur === 'string' && typeof target === 'string' && cur.replace(/(\r?\n)+$/, '') === target.replace(/(\r?\n)+$/, '');
+    if (sameLine || sameValue(cur, target)) {
       noops++;
       continue;
     }
@@ -232,21 +318,22 @@ export function planGroup(
   }
   if (reasons.size) return { status: 'rejected', reasons: [...reasons], conflicts, dropped };
   if (!changed) return { status: 'noop', dropped };
-  const said = opts.prompts || promptsSaidBy([group]);
-  for (const { path, field, value } of prompts) {
-    const clips = Array.isArray(working.clips) ? (working.clips as AnyObj[]) : [];
-    const n = Number((path[1] as { n?: number })?.n);
-    // (of two clips with one number the line belongs to either: it is left alone)
-    if (!said.text && !said.lines.has(`${PROMPT_LINE[field]} ${n}`) && clips.filter((c) => Number(c?.clipNumber) === n).length === 1) {
-      working = withPromptInItsLine(working, n, field, value);
+  if (prompts.length) {
+    const followed = withPromptTimes(working, current, prompts, opts.prompts || promptsSaidBy([group]), opts.now ?? Date.now());
+    const lines = followed.lines;
+    working = followed.doc;
+    // the prompts' text the caller read, when it said which revision that was: a line changed since then is not overwritten
+    const base = lines.size && !group.force && !group.prevCurrent ? valueAtBase([RAW_CLIPS_FIELD]) : null;
+    const read = base ? new Map((parseRawClipsText(base.value) || []).map((e) => [e.key, e.text])) : null;
+    const res = withPromptsInTheirLines(working, lines, (key) => read?.get(key) ?? null);
+    if (res.changedMeanwhile.length) {
+      for (const c of res.changedMeanwhile) {
+        const i = group.ops.findIndex((o) => typeof o?.value === 'string' && o.value === lines.get(c.key));
+        conflicts.push({ i, path: [RAW_CLIPS_FIELD, { line: c.key }], current: c.current, currentHash: hashValue(c.current) });
+      }
+      return { status: 'rejected', reasons: ['prev'], conflicts, dropped };
     }
-    // The time tells a tab that still holds the old prompt which of the two is newer
-    const at: Path = [path[0], path[1], 'promptUpdatedAt'];
-    if (!said.times.has(n)) {
-      const before = Number(getLeafValue(current, at)) || 0;
-      const plan = reapplyOps(working, at, Math.max(opts.now ?? Date.now(), before + 1));
-      if (!('why' in plan)) working = applyOps(working, plan.ops).doc as AnyObj;
-    }
+    working = res.doc;
   }
   const ops = diffLeaves(current, working);
   if (!ops.length) return { status: 'noop', dropped };

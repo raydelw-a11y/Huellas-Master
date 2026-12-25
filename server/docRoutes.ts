@@ -37,7 +37,7 @@ import { type NotSavedRingEntry } from './docsFile';
 import { fmtBytes, renderConflictsView } from './docConflictsView';
 import type { ConflictEntry, ConflictQuery } from './docStore/conflictStore';
 import { reapplyOps } from './docStore/reapply';
-import { parseTxPath, planGroup, promptsSaidBy, type TxGroupIn } from './docStore/tx';
+import { parseTxPath, planGroup, promptsSaidBy, withPromptFollowers, type TxGroupIn } from './docStore/tx';
 import {
   SHADOW_MAX_BODY_BYTES,
   validateShadowPost,
@@ -76,7 +76,7 @@ export interface DocRoutesStore {
   restore(
     id: string,
     rev: number,
-    opts: { paths?: Path[]; dryRun?: boolean },
+    opts: { paths?: Path[]; dryRun?: boolean; finish?: (before: Record<string, unknown>, ops: LeafOp[]) => LeafOp[] },
     ctx: CommitCtx
   ): { ops: LeafOp[]; result?: OpsCommitResult; inexactPaths: Path[] };
   /** P3: a new doc (POST /api/docs/create); refuses an existing or tombstoned id */
@@ -832,7 +832,7 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
     const ctx = ctxFor('restore');
     let out: ReturnType<DocRoutesStore['restore']>;
     try {
-      out = store.restore(id, rev, { ...(paths.length ? { paths } : {}), dryRun }, ctx);
+      out = store.restore(id, rev, { ...(paths.length ? { paths, finish: (before, ops) => withPromptFollowers(before, ops, paths) } : {}), dryRun }, ctx);
     } catch (err) {
       if (isTooMuchHistory(err)) return fail(res, 422, 'too-much-history', tooMuchMessage(err));
       if (isStoreUnavailable(err)) return fail(res, 503, 'not-saved', `${MSG_NOT_SAVED} (${messageOf(err)})`);

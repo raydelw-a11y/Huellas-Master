@@ -2156,7 +2156,8 @@ export class DocStore {
   restore(
     id: string,
     rev: number,
-    opts: { paths?: Path[]; dryRun?: boolean; budget?: HistoryBudget },
+    /** `finish`: the caller completes the ops that set the doc back */
+    opts: { paths?: Path[]; dryRun?: boolean; budget?: HistoryBudget; finish?: (before: Record<string, unknown>, ops: LeafOp[]) => LeafOp[] },
     ctx: CommitCtx
   ): { ops: LeafOp[]; result?: OpsCommitResult; inexactPaths: Path[] } {
     const cur = this.docs.get(id);
@@ -2175,6 +2176,7 @@ export class DocStore {
         return prefixes.some((p) => k === p || k.startsWith(`${p}/`));
       });
     }
+    if (opts.finish && ops.length) ops = opts.finish(stripForStore(cur.doc) as Record<string, unknown>, ops);
     if (opts.dryRun || !ops.length) return { ops, inexactPaths: target.inexactPaths };
     const result = this.commitDocOps(id, ops, { ...ctx, origin: { ...ctx.origin, kind: 'restore' } }, { mode: 'checked', mark: 'restore' });
     return { ops, result, inexactPaths: target.inexactPaths };

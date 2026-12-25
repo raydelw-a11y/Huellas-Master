@@ -537,11 +537,13 @@ test('restore: dry run schedules nothing; an applied restore journals kind resto
   assert.equal(env.store.peek('doc-a')!.topic, 'Roma 2');
   assert.equal(env.calls.after.length, 0);
 
-  // A partial clip selector (no clip id) resolves against the current doc; only that leaf comes back.
+  // A partial clip selector (no clip id) resolves against the current doc; only that leaf comes back, with the time
+  // that tells the tabs it is the newest (12/25/2026).
   const one = await env.req('POST', '/api/docs/doc-a/restore', { rev: String(r0), paths: ['clips#1.videoPrompt'] });
   assert.equal(one.status, 200);
   assert.equal(one.body.status, 'applied');
-  assert.deepEqual(one.body.ops.map((o: any) => o.path), ['clips#1.videoPrompt']);
+  assert.deepEqual(one.body.ops.map((o: any) => o.path), ['clips#1.videoPrompt', 'clips#1.promptUpdatedAt']);
+  assert.ok((env.store.peek('doc-a') as any).clips[0].promptUpdatedAt > 0);
   assert.equal(one.body.rev, env.store.getDoc('doc-a')!.rev);
   assert.equal((env.store.peek('doc-a') as any).clips[0].videoPrompt, 'v1');
   assert.equal(env.store.peek('doc-a')!.topic, 'Roma 2');

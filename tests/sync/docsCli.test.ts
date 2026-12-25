@@ -364,7 +364,8 @@ test('restore and undelete: dry run, applied (push scheduled), no-op, conflict 2
   // --paths takes every argument up to the next option.
   const one = await docs(['restore', 'doc-a', '--paths', 'clips#1.videoPrompt', 'promptConfig.TEMA_VIDEO', '--rev', String(r0)], { url });
   assert.equal(one.code, 0, one.stderr);
-  assert.match(one.stdout, /Restaurado: rev nueva \d+ · 1 cambio\(s\)/);
+  // (the prompt and its time)
+  assert.match(one.stdout, /Restaurado: rev nueva \d+ · 2 cambio\(s\)/);
   assert.equal((srv.store.peek('doc-a') as any).clips[0].videoPrompt, 'v1');
   assert.equal(srv.store.peek('doc-a')!.topic, 'Roma 2');
   assert.equal(srv.calls.after.length, 1);
