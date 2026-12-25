@@ -19,12 +19,13 @@
 // It is a step of its own, after the normal batches and the portals: a documentary without any of these scenes sends
 // Flow and Gemini exactly the same orders as before. Everything it needs from the production comes in `PairRun`, so it
 // can be tested without Flow, Gemini or a documentary.
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { closeUpOfText } from '../src/utils/objectCloseUps';
 import { CAMERA_TURN_LABELS, cameraGoesLeft, cameraTurnOf, isFramePairClip, type CameraTurnKind } from '../src/utils/cameraTurns';
 import { sheetsLabel, sheetsRule, type PictureSheet } from '../src/utils/characterSheets';
-import { buildFlowDeleteAndRedoPrompt, buildFlowInitialImagesBatchPrompt, flowInitialImageName, flowVideoClipName } from './flowCdpDriver';
+import { FLOW_FILTER_NOTE, buildFlowDeleteAndRedoPrompt, buildFlowInitialImagesBatchPrompt, flowInitialImageName, flowVideoClipName } from './flowCdpDriver';
 import { MODERN_FROM, closeLookLines, farQuestion, type Pieces } from './closeLook';
 import { runDrawing } from './portalClip';
 import { visionProgram } from './visionSubjects';
@@ -889,15 +890,18 @@ export interface PairDriver {
   creditsRefused?: boolean;
   /** does Flow want the user in its window (CAPTCHA, sign-in)? */
   checkGateOrLogin?(): Promise<{ blocked: boolean; reason?: string }>;
-  findExistingMediaNames(names: string[], opts: { projectUrl?: string }): Promise<{ found: Set<string> }>;
+  /** `old`: the ones that are only there as they were before they were asked for again */
+  findExistingMediaNames(names: string[], opts: { projectUrl?: string }): Promise<{ found: Set<string>; old?: Set<string> }>;
+  /** `again`: names in the order that Flow may already have something under */
   sendPromptAndWait(
     prompt: string,
-    opts: { timeoutMs: number; shouldStop: () => boolean }
+    opts: { timeoutMs: number; shouldStop: () => boolean; again?: string[]; projectUrl?: string }
   ): Promise<{ ok: boolean; blocked?: boolean; blockedReason?: string; error?: string; projectUrl?: string; chatUrl?: string }>;
+  /** `filter`: what to tell the user when Flow's filter blocked something of what is missing */
   waitForMediaItemsReady(
     names: string[],
     opts: { projectUrl?: string; timeoutMs: number; shouldStop: () => boolean }
-  ): Promise<{ missing: string[]; blocked?: boolean; blockedReason?: string }>;
+  ): Promise<{ missing: string[]; blocked?: boolean; blockedReason?: string; filter?: string }>;
   downloadVideo1080p(
     name: string,
     dir: string,
@@ -994,6 +998,8 @@ export interface PairRun {
   yearOf?(clip: any): number;
   /** full path of the scene's clip when it is already in the folder and only its review is missing, or '' */
   clipOnDisk(clip: any): string;
+  /** full path of the clip in the folder that waits for another one to take its place, or '' */
+  replaced?(clip: any): string;
   /** saves the clip in the documentary's folder under the scene's name and gives back its full path */
   saveClip(clip: any, file: string): Promise<string>;
   /** a rejected clip: a copy is kept apart and the scene is marked as waiting for a new one */
@@ -1037,6 +1043,8 @@ interface Scene {
   newPictures: boolean;
   /** how many times each video has been asked for again for what this Mac measured (at most MAX_TURN_REMAKES in a run) */
   turnRemakes: number[];
+  /** the last take of each video that was downloaded (see takeOf) */
+  takes: string[];
   /** what is saved still is not a turn: what was measured, in each of its halves (see `also`) */
   notATurn: string;
   /** … because it is the person who turns, and not the camera (in the first half that is not one: the one made again) */
@@ -1105,6 +1113,7 @@ function sceneOf(x: PairRun, clip: any): Scene {
     picturesRedone: false,
     newPictures: false,
     turnRemakes: [0, 0, 0, 0],
+    takes: [],
     notATurn: '',
     itself: false,
     faded: '',
@@ -1154,6 +1163,9 @@ function fail(x: PairRun, s: Scene, step: 'image' | 'video', why: string) {
  * The driver gives up after a minute and a half without seeing anything move, and the free videos may wait in Flow's
  * queue for longer than that (14 of 44 waits, 12/2026): here the wait goes on for what is missing until its minutes are
  * over, and the whole project is looked at once more before saying that Flow did not make it.
+ *
+ * `why` is what the user is told of what is missing: the error or, with none, that Flow's filter blocked it (which may be for
+ * the sheet of a character, so it is not an error). `old`: what is missing, and is still there as it was before a `redo`.
  */
 async function ask(
   x: PairRun,
@@ -1162,9 +1174,9 @@ async function ask(
   minutes: number,
   /** `redo`: what is asked for takes the place of something that has the same name in Flow */
   o: { redo?: boolean; accepted?: () => void } = {}
-): Promise<{ missing: Set<string>; error: string } | 'stop'> {
+): Promise<{ missing: Set<string>; error: string; why: string; old: Set<string> } | 'stop'> {
   x.driver.creditsRefused = false;
-  const order = await x.driver.sendPromptAndWait(prompt, { timeoutMs: minutes * MIN, shouldStop: x.stopNow });
+  const order = await x.driver.sendPromptAndWait(prompt, { timeoutMs: minutes * MIN, shouldStop: x.stopNow, ...(o.redo ? { again: names, projectUrl: x.projectUrl() } : {}) });
   if (order.blocked) {
     x.block(order.blockedReason || 'Google Flow pidió verificación en Chrome.');
     return 'stop';
@@ -1177,9 +1189,14 @@ async function ask(
   if (x.stopNow()) return 'stop';
   // It never got to Flow (no box, no button): there is nothing to wait for, and an old one with the same name must not
   // pass for the new one. When Flow is only slow, it was sent, and may still be on its way.
-  if (!order.ok && !/no terminó en/i.test(order.error || '')) return { missing: new Set(names), error: order.error || 'Flow no recibió el pedido.' };
+  let old = new Set<string>();
+  if (!order.ok && !/no terminó en/i.test(order.error || '')) {
+    const error = order.error || 'Flow no recibió el pedido.';
+    return { missing: new Set(names), error, why: error, old };
+  }
   const until = Date.now() + minutes * MIN;
   let missing = names;
+  let filter = '';
   for (let round = 0; round < minutes && missing.length; round++) {
     const left = until - Date.now();
     if (left <= 0 || (round > 0 && x.driver.creditsRefused)) break;
@@ -1191,16 +1208,29 @@ async function ask(
     }
     if (x.stopNow()) return 'stop';
     missing = ready.missing || [];
+    filter = ready.filter || '';
+    // blocked, all that is missing: it is not on its way
+    if (filter === FLOW_FILTER_NOTE) break;
   }
   if (missing.length) {
-    const { found } = await x.driver.findExistingMediaNames(missing, { projectUrl: x.projectUrl() });
-    missing = missing.filter((n) => !found.has(n));
+    const seen = await x.driver.findExistingMediaNames(missing, { projectUrl: x.projectUrl() });
+    missing = missing.filter((n) => !seen.found.has(n));
+    old = new Set(missing.filter((n) => seen.old?.has(n)));
   }
-  const why = x.driver.creditsRefused ? 'Pedía créditos y no se aceptaron: no se gastó nada.' : order.ok ? '' : order.error || '';
+  const error = x.driver.creditsRefused ? 'Pedía créditos y no se aceptaron: no se gastó nada.' : order.ok ? '' : order.error || '';
   // Flow may ask before deleting the old one: what there is under those names is still it
-  if (o.redo && x.driver.creditsRefused) return { missing: new Set(names), error: why };
-  return { missing: new Set(missing), error: why };
+  if (o.redo && x.driver.creditsRefused) return { missing: new Set(names), error, why: error, old };
+  return { missing: new Set(missing), error, why: error || filter, old };
 }
+
+/** What tells one downloaded video from another: its bytes ('' without a file). */
+const takeOf = (file?: string): string => {
+  try {
+    return file ? crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex') : '';
+  } catch {
+    return '';
+  }
+};
 
 /** Something could not be brought from Flow: if it is because Flow wants the user in its window, everything stops there. */
 async function flowWantsUser(x: PairRun): Promise<boolean> {
@@ -1239,12 +1269,12 @@ type Tried = '' | 'same' | 'bare';
 
 /**
  * Of the pictures of an order that did not come, the ones to ask for again, and how. An error of Flow is not for the sheets:
- * none. Missing with a sheet and without one, it was the order: all of them once more as they were. Missing only with a sheet:
+ * none (its filter is not an error: it may be for the sheet, and `r.why` says it to the user when nothing else is tried). Missing with a sheet and without one, it was the order: all of them once more as they were. Missing only with a sheet:
  * without it from now on, and the scene says so, for a sheet that Flow refuses must not leave it without its picture in every
  * run. The scenes of the others wait for the next run.
  */
-function askedAgain<T extends { s: Scene }>(x: PairRun, gone: T[], hasSheet: (p: T) => boolean, why: (p: T) => string, error: string, tried: Tried): { list: T[]; tried: Tried } {
-  const withSheet = error || tried === 'bare' ? [] : gone.filter(hasSheet);
+function askedAgain<T extends { s: Scene }>(x: PairRun, gone: T[], hasSheet: (p: T) => boolean, why: (p: T) => string, r: { error: string; why: string }, tried: Tried): { list: T[]; tried: Tried } {
+  const withSheet = r.error || tried === 'bare' ? [] : gone.filter(hasSheet);
   if (!tried && withSheet.length && withSheet.length < gone.length) {
     x.say(`🔁 Giros de cámara: a Flow le faltaron ${gone.length} imagen(es), con ficha y sin ella. Se piden otra vez igual (0 cr)…`);
     return { list: gone, tried: 'same' };
@@ -1253,7 +1283,7 @@ function askedAgain<T extends { s: Scene }>(x: PairRun, gone: T[], hasSheet: (p:
     if (withSheet.includes(p) || p.s.failed) continue;
     // not even without its sheet: it was not for it
     if (tried === 'bare') p.s.st.noSheet = undefined;
-    fail(x, p.s, 'image', `${why(p)} ${error}`.trim());
+    fail(x, p.s, 'image', `${why(p)} ${r.why}`.trim());
   }
   const list = withSheet.filter((p) => !p.s.failed);
   for (const { s } of list) {
@@ -1282,12 +1312,12 @@ async function makeFirstPictures(x: PairRun, scenes: Scene[], tried: Tried = '')
   withNewPictures(x, scenes);
   const r = await ask(x, prompt, scenes.map((s) => s.first), 7);
   if (r === 'stop') return 'stop';
-  return makeMissingFirsts(x, scenes.filter((s) => r.missing.has(s.first)), 'Flow no hizo la imagen inicial.', r.error, tried);
+  return makeMissingFirsts(x, scenes.filter((s) => r.missing.has(s.first)), 'Flow no hizo la imagen inicial.', r, tried);
 }
 
-/** … the ones that did not come, again or not. */
-async function makeMissingFirsts(x: PairRun, gone: Scene[], why: string, error: string, tried: Tried): Promise<'stop' | void> {
-  const again = askedAgain(x, gone.map((s) => ({ s })), ({ s }) => Boolean(firstSheets(x, s)?.length), () => why, error, tried);
+/** … the ones that did not come, again or not. `r`: the error of their order, and what the user is told (see `ask`). */
+async function makeMissingFirsts(x: PairRun, gone: Scene[], why: string, r: { error: string; why: string }, tried: Tried): Promise<'stop' | void> {
+  const again = askedAgain(x, gone.map((s) => ({ s })), ({ s }) => Boolean(firstSheets(x, s)?.length), () => why, r, tried);
   return makeFirstPictures(x, again.list.map(({ s }) => s), again.tried);
 }
 
@@ -1348,14 +1378,17 @@ async function makeLastPictures(x: PairRun, wanted: EndingToMake[], tried: Tried
     withNewPictures(x, scenes);
     const r = await ask(x, o.prompt, o.list.map((w) => w.end.name), 7, { redo: o.list === again });
     if (r === 'stop') return 'stop';
+    const gone = o.list.filter((w) => r.missing.has(w.end.name));
     const more = askedAgain(
       x,
-      o.list.filter((w) => r.missing.has(w.end.name)),
+      gone,
       (w) => Boolean(endingSheets(x, w)?.length),
       ({ s, end }) => `Flow no hizo la imagen ${end.back ? 'del otro perfil' : end.middle ? 'de la mitad' : 'final'}${s.kind ? ' del giro' : ''}.`,
-      r.error,
+      r,
       tried
     );
+    // the next run must not take for good the one that is still there as it was before it was asked for again
+    for (const w of gone) if (w.s.failed && r.old.has(w.end.name)) w.s.st.redoPictures = true;
     if (more.list.length && (await makeLastPictures(x, more.list, more.tried)) === 'stop') return 'stop';
   }
 }
@@ -1386,7 +1419,7 @@ async function remakePictures(x: PairRun, list: Array<{ s: Scene; reason: string
     );
     if (r === 'stop') return 'stop';
     const gone = firsts.map((f) => f.s).filter((s) => r.missing.has(s.first));
-    if ((await makeMissingFirsts(x, gone, 'Flow no rehízo la imagen inicial.', r.error, '')) === 'stop') return 'stop';
+    if ((await makeMissingFirsts(x, gone, 'Flow no rehízo la imagen inicial.', r, '')) === 'stop') return 'stop';
   }
   const rest = list.filter((r) => !r.s.failed);
   const endings = rest.flatMap((r) =>
@@ -1583,18 +1616,18 @@ async function makeVideos(x: PairRun, scenes: Scene[], has: Set<string>, redo: M
         }
       },
     });
-    // Told no before the old ones were deleted: they still have to be made again, also when it stops right here
-    if (o.list === old && x.driver.creditsRefused) {
-      for (const m of marks) {
-        m.s.st.review = m.review;
-        m.s.st.redoAsked = m.redoAsked || !(m.s.st.replaceVideo && m.review?.verdict === 'bad') || undefined;
-      }
-      x.save();
+    // Told no before the old ones were deleted, or a new one never came and the old one is there: they still have to be made
+    // again, also when it stops right here
+    const undone = marks.filter((m) => o.list === old && (x.driver.creditsRefused || (r !== 'stop' && m.s.videos.some((v) => r.old.has(v.name)))));
+    for (const m of undone) {
+      m.s.st.review = m.review;
+      m.s.st.redoAsked = m.redoAsked || !(m.s.st.replaceVideo && m.review?.verdict === 'bad') || undefined;
     }
+    if (undone.length) x.save();
     if (r === 'stop') return 'stop';
     for (const s of o.list) {
       const gone = s.videos.filter((v) => r.missing.has(v.name)).length;
-      if (gone) fail(x, s, 'video', `Flow no hizo ${s.videos.length > 1 ? `${gone} de las ${s.videos.length === 2 ? '2 mitades' : `${s.videos.length} partes`} del giro` : 'el video de la escena'}. ${r.error}`.trim());
+      if (gone) fail(x, s, 'video', `Flow no hizo ${s.videos.length > 1 ? `${gone} de las ${s.videos.length === 2 ? '2 mitades' : `${s.videos.length} partes`} del giro` : 'el video de la escena'}. ${r.why}`.trim());
     }
   }
 }
@@ -1641,7 +1674,10 @@ async function remakeTurn(x: PairRun, s: Scene, i: number, fault: TurnFault): Pr
   )}${lengths([v])}`;
   const r = await ask(x, prompt, [v.name], 12, { redo: true });
   if (r === 'stop') return 'stop';
-  if (r.missing.has(v.name)) fail(x, s, 'video', `Flow no rehízo el video ${s.kind ? 'del giro' : 'de la escena'}. ${r.error}`.trim());
+  if (!r.missing.has(v.name)) return;
+  // one that never came is not one more try
+  s.turnRemakes[i] -= 1;
+  fail(x, s, 'video', `Flow no rehízo el video ${s.kind ? 'del giro' : 'de la escena'}. ${r.why}`.trim());
 }
 
 /**
@@ -1693,6 +1729,21 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
       if (await flowWantsUser(x)) return bring('stop');
       if (best) return useBest();
       fail(x, s, 'video', d.error || 'No se pudo descargar en 1080p desde Flow.');
+      return '';
+    }
+    // Whatever the page of Flow showed, the same bytes are the same take: it is not measured again nor counted as another one
+    // (12/24/2026: four new takes in a row were the old one of another trial)
+    const before = s.takes[i] ?? (s.videos.length === 1 ? takeOf(x.replaced?.(s.clip)) : '');
+    s.takes[i] = takeOf(d.filePath);
+    if (before && s.takes[i] === before) {
+      drop(d.filePath);
+      s.turnRemakes[i] = Math.max(0, s.turnRemakes[i] - 1);
+      if (best) {
+        x.say(`↩️ Clip ${s.n}${half}: Flow dio otra vez el mismo video. Me quedo con la mejor toma que ya había.`);
+        return useBest();
+      }
+      s.st.redoAsked = true;
+      fail(x, s, 'video', 'Flow no hizo otro video: dio el mismo de antes.');
       return '';
     }
     const m = x.turned ? await x.turned(d.filePath, s.kind ? v.degrees : 0, Boolean(s.kind) && !roundAThing(s.videoPrompt)) : null;
@@ -1782,6 +1833,7 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
     if (s.failed) {
       if (!best) return '';
       s.failed = false;
+      if (s.st.note?.includes(FLOW_FILTER_NOTE)) best.why += `. ${FLOW_FILTER_NOTE.slice(0, -1)}`;
       x.say(`↩️ Clip ${s.n}${half}: me quedo con la mejor toma que ya había.`);
       return useBest();
     }

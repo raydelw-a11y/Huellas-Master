@@ -310,7 +310,8 @@ test('a picture that Flow does not make with its sheet is asked for once more wi
   const count = s.orders.length;
   const again = await s.produce({ onlyClips: [2], redo: true, redoImage: true });
   assert.deepEqual(itemsOf(s.orders[count]), ['Inicial_2[Governor]']);
-  assert.equal(again.clips['2'].note, '');
+  // (its clip is still the one that was in Flow, and that is all it says)
+  assert.equal(again.clips['2'].note, '⚠️ Es el mismo video que ya había: Flow lo tenía con ese nombre.');
 });
 
 test('the pictures of the next batch, sent ahead while the clips are brought, have the same second chance', async () => {

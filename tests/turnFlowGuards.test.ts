@@ -316,6 +316,10 @@ test('a question left open by an earlier run gets a no before the first order, a
 test('a slow download of another scene is not taken for this one', async () => {
   assert.equal(flowClipKeyOf('ClipB_040_generate_a_video_in_16_9_1dc0_1080p.mp4'), 'clipb_40');
   assert.equal(flowClipKeyOf('Clip_4_generate_a_video_in_16_9'), 'clip_4');
+  // the third and the fourth quarter of a full turn
+  assert.equal(flowClipKeyOf('ClipC_040_generate_a_video_in_16_9_1dc0_1080p.mp4'), 'clipc_40');
+  assert.equal(flowClipKeyOf('ClipD_9_generate_a_video_in_16_9'), 'clipd_9');
+  assert.equal(flowClipKeyOf('ClipE_9_generate_a_video_in_16_9'), '');
   assert.equal(flowClipKeyOf('Sunset over the bay.mp4'), '');
   const dir = path.join(base, 'bajadas');
   fs.mkdirSync(dir);
