@@ -783,6 +783,11 @@ test('the extension knows a super close-up by its words or by its tag, and only 
   for (const text of [whole, untagged, ordinary(untagged), ordinary(whole)]) {
     assert.equal(kinds(text, true).length === 1, isObjectCloseUp(clipsOf(text)[0]), text.slice(0, 400));
   }
+  // … also when the detail is round, which is not a turn
+  for (const detail of ['the graduated arc of 90 degrees', 'the rotating dial of 360 degrees']) {
+    const text = untagged.replaceAll('the rim', detail);
+    assert.deepEqual([kinds(text, true), isObjectCloseUp(clipsOf(text)[0])], [['CLOSE_UP'], true], detail);
+  }
 });
 
 test('what Gemini forgot in one part is asked for in the next ones, and in the last one everything left', () => {

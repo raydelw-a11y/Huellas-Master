@@ -1758,7 +1758,9 @@
         if (/\bmagnified\b|\bextremely close\b|\bextreme (?:macro|close-?up)\b/i.test(l)) closer.add(num);
       } else if (/^Clip$/i.test(m[1])) {
         // The page reads the kind of turn in the words of the clip, and in its tag when they do not say it
-        const degrees = (l.match(/\bcamera\b[^.;]{0,80}?\b(?:orbit|arc|circl|revolv|rotat)\w*[^.;]{0,80}?\b(90|180|360)\b/i) || [])[1];
+        // (what it goes straight in to is a thing, also when it is an arc of 90 degrees)
+        const moves = l.replace(/\bstraight (?:in |forward )?(?:towards?|into)\b[^,.;]*?\buntil\b(?=[^,.;]{0,90}?\bfills? the\b)/gi, 'straight until');
+        const degrees = (moves.match(/\bcamera\b[^.;]{0,80}?\b(?:orbit|arc|circl|revolv|rotat)\w*[^.;]{0,80}?\b(90|180|360)\b/i) || [])[1];
         // … and a super close-up in the same way (src/utils/objectCloseUps.ts)
         const goesIn =
           withCloseUps &&

@@ -45,6 +45,12 @@ test('the kind of turn is read from the words of the video prompt', () => {
   // a measure without a camera that goes round, or a camera that goes round without saying how much
   assert.equal(cameraTurnOfText('a door opens at 90 degrees while the camera stays still'), '');
   assert.equal(cameraTurnOfText('controlled orbital shot of the map'), '');
+  // what the camera goes straight in to may be round, and that is no turn; one that goes near somebody first still is
+  for (const thing of ['the full circle of the compass rose', 'the 90-degree arc around the edge of the quadrant', 'the semicircular scale']) {
+    assert.equal(cameraTurnOfText(`one slow push-in, the camera travels straight toward ${thing} until that detail fills the whole frame, nothing moves except the camera`), '', thing);
+  }
+  assert.equal(cameraTurnOfText('the camera travels straight toward him in a half circle around the mast until it is behind him'), 'HALF');
+  assert.equal(cameraTurnOfText('the camera orbits half a circle, 180 degrees, around him, straight toward the sea, until the open sea fills the whole frame'), 'HALF');
   assert.equal(cameraTurnOfText(''), '');
 });
 

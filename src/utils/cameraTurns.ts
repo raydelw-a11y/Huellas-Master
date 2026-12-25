@@ -61,6 +61,8 @@ const MOVES_RE = new RegExp(
 );
 /** The movement as the name of the shot: «a 90-degree arc around…», «orbital shot, 180 degrees, around…». */
 const SHOT_RE = /\b(?:90|180|360)\s*(?:°|-?\s*degrees?)\s+(?:(?:slow|smooth|steady)\s+)?(?:camera\s+)?(?:arc|orbit|turn)\w*(?=[^.;,]{0,25}\baround\b)|\b(?:orbit(?:al|ing)?|arc)(?:\s+shot)?(?=(?:\s+of|,)\s+[^.;]{0,40}\baround\b)/gi;
+/** What the camera goes straight in to is a thing, also when it is round: «straight toward the full circle of the compass rose until it fills the frame». */
+const GOAL_RE = /\bstraight (?:in |forward )?(?:towards?|into)\b[^,.;]*?\buntil\b(?=[^,.;]{0,90}?\bfills? the\b)/gi;
 
 const DEGREES_RE = /\b(90|180|360)\s*(?:°|-?\s*degrees?\b|(?=\s+around\b))/i;
 const OF_CIRCLE = String.raw`[ -](?:of )?(?:an? |the )?(?:full )?(?:circle|turn|orbit|revolution)\b`;
@@ -84,7 +86,8 @@ export function cameraTurnOfText(videoPrompt: string | undefined | null): Camera
     .replace(/º/g, '°')
     .replace(/\bone[ -]hundred(?: and|-and)?[ -]eighty\b/gi, '180')
     .replace(/\bthree[ -]hundred(?: and|-and)?[ -]sixty\b/gi, '360')
-    .replace(/\bninety\b/gi, '90');
+    .replace(/\bninety\b/gi, '90')
+    .replace(GOAL_RE, 'straight until');
   if (/\bcut to a second shot\b/i.test(text)) return '';
   for (const re of [ORBITS_RE, MOVES_RE, SHOT_RE]) {
     for (const m of text.matchAll(re)) {

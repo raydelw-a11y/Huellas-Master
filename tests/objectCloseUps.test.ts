@@ -288,6 +288,23 @@ test('a super close-up is told by its words, and whatever is one has its enlarge
   assert.deepEqual(others.map((c) => [c.clipNumber, isObjectCloseUp(c), closeUpOfText(c.videoPrompt)]), [2, 4, 6, 8].map((n) => [n, false, false]));
 });
 
+test('a detail in the shape of an arc or of a circle is a thing, and not a turn of the camera', () => {
+  for (const [name, detail] of [
+    ['brass navigation quadrant', 'the engraved 90-degree arc'],
+    ['brass surveying graphometer', 'the semicircular scale'],
+    ['wooden compass', 'the full circle of the painted rose'],
+    ['silver pocket watch', 'the half circle of scratches around its winding crown'],
+  ]) {
+    const [c] = clipsOf(closeUp(12, { ...THINGS[12], whole: `old ${name}`, name, detail }));
+    assert.deepEqual([isObjectCloseUp(c), cameraTurnOf(c)], [true, ''], detail);
+    // … so neither the page nor the server says that the place slides behind it, nor makes it in two halves
+    const [, last, video] = agreeOnPeople([c.imagePrompt, c.endImagePrompt || '', c.videoPrompt].map((t) => pairPrompt(t, cleanFlowPrompt)));
+    const videos = pairVideosOf(12, cameraTurnOf(c), video, '16:9');
+    assert.deepEqual([videos.length, goesStraightIn(videos[0].prompt, last)], [1, true], detail);
+    assert.doesNotMatch(`${c.videoPrompt} ${videos[0].prompt}`, /goes around|slides steadily/, detail);
+  }
+});
+
 test('the tag alone is enough: the page puts the words that are missing', () => {
   const lines = [
     `Image 12: Create an image in 16-9 horizontal aspect ratio of one single bronze ship's bell on a stone floor, seen whole, 50mm lens, no text.`,
