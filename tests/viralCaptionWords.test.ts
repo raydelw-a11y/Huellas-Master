@@ -2,7 +2,7 @@
 // Run: npx tsx --test tests/viralCaptionWords.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildViralCaptionChunks, captionTextWords, cleanViralCaptionWord, separateJoinedCaptionWords } from '../src/utils/viralClipCuts';
+import { buildViralCaptionChunks, captionTextWords, cleanViralCaptionWord, separateJoinedCaptionWords, shownCaptionWordStarts, viralCaptionWords } from '../src/utils/viralClipCuts';
 import { hookCaptions } from '../src/utils/hookBlock';
 
 const spoken = (text: string) => text.split(' ').map((word, i) => ({ word, start: i * 0.3, end: i * 0.3 + 0.3 }));
@@ -40,6 +40,27 @@ test('what is one word stays one, and the signs still go', () => {
     ['ships — eleven', ['ships', 'eleven']], ['the 1712–1715 fleet', ['the', '1712-1715', 'fleet']], ['1716—December 27', ['1716', 'December', '27']],
     ['—and then', ['and', 'then']], ['and then—', ['and', 'then']],
   ] as const) assert.deepEqual(captionTextWords(text), words, text);
+});
+
+test('figures joined by a dash come apart once they are in words, and years stay together', () => {
+  assert.match(shown('sank in 1924—204 years after the wreck').replace(/ \/ /g, ' '), /IN 1924 TWO HUNDRED FOUR YEARS/);
+  assert.match(shown('with 20–30 ships').replace(/ \/ /g, ' '), /TWENTY THIRTY SHIPS/);
+  assert.match(shown('the 1712–1715 fleet').replace(/ \/ /g, ' '), /THE 1712-1715 FLEET/);
+  const timed = viralCaptionWords(spoken('in 1924—204 years after'), 'en');
+  timed.forEach((w, i) => assert.ok(w.end >= w.start && (i === 0 || w.start >= timed[i - 1].end - 0.002), `${w.word} ${w.start}`));
+});
+
+test('a line never joins two sentences written with a dash and no space, and a Spanish quote closes', () => {
+  assert.equal(shown('he said.—Then she left'), 'HE SAID / THEN SHE LEFT');
+  assert.deepEqual(captionTextWords("'las dos hermanas'", 'es'), ['las', 'dos', 'hermanas']);
+  assert.deepEqual(captionTextWords("the sailors' ears", 'en'), ['the', "sailors'", 'ears']);
+  assert.ok(captionTextWords('—'.repeat(5000)).length <= 1);
+});
+
+test('the 9:16 editor keeps the real moments of the other words when one is split', () => {
+  assert.deepEqual(shownCaptionWordStarts('their diet—80% wild', [0, 2, 2.7], 3.2).map((t) => Number(t.toFixed(2))), [0, 2, 2.4, 2.7]);
+  assert.deepEqual(shownCaptionWordStarts('ships — eleven', [1, 1.5, 2], 3), [1, 2]);
+  assert.deepEqual(shownCaptionWordStarts('one two', [1], 3), [1]);
 });
 
 test('the hook and the 9:16 editor write them the same way', () => {

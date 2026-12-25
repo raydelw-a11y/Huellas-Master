@@ -401,7 +401,7 @@ export function hookCaptions(
     // (heardKnown: the voice's own words are known, so a figure is written the way it is spoken)
     text = spellOutCaptionTextNumbers(text, lang, { sentenceStart: true, heardKnown: true });
     if (opts.plain) {
-      text = captionTextWords(text).join(' ').toLocaleUpperCase('es-ES');
+      text = captionTextWords(text, lang).join(' ').toLocaleUpperCase('es-ES');
     } else if (opts.textCase === 'uppercase') text = text.toLocaleUpperCase('es-ES');
     else if (opts.textCase === 'lowercase') text = text.toLocaleLowerCase('es-ES');
     if (!text) continue;

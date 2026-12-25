@@ -1,5 +1,5 @@
 import { isDocEnglish, usesNeutralGraphics, usesNeutralScreenGraphics } from '../utils/docLanguage';
-import { captionTextWords, spellOutCaptionTextNumbers } from '../utils/viralClipCuts';
+import { captionTextWords, shownCaptionWordStarts, spellOutCaptionTextNumbers } from '../utils/viralClipCuts';
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import {
   Film,
@@ -1184,12 +1184,15 @@ export function getCaptionWordStarts(
   const tokens = String(displayText ?? cap.text ?? '').split(/\s+/).filter(Boolean);
   const dur = Math.max(0.01, cap.end - cap.start);
   const timed = Array.isArray(cap.words) ? cap.words : [];
+  let starts = timed.map((w) => Number(w?.audioStartSec));
+  // (two words joined by a dash are shown apart, and a lone sign is not shown: see captionTextWords)
+  if (starts.length !== tokens.length) starts = shownCaptionWordStarts(cap.text, starts, Number(cap.audioEndSec));
   let out: number[];
-  if (timed.length === tokens.length && timed.length > 0 && timed.every((w) => Number.isFinite(Number(w?.audioStartSec)))) {
-    const a0 = Number.isFinite(Number(cap.audioStartSec)) ? Number(cap.audioStartSec) : Number(timed[0].audioStartSec);
+  if (starts.length === tokens.length && starts.length > 0 && starts.every((t) => Number.isFinite(t))) {
+    const a0 = Number.isFinite(Number(cap.audioStartSec)) ? Number(cap.audioStartSec) : starts[0];
     const a1 = Number(cap.audioEndSec);
     const scale = Number.isFinite(a1) && a1 > a0 + 0.05 ? dur / (a1 - a0) : 1;
-    out = timed.map((w) => cap.start + (Number(w.audioStartSec) - a0) * scale);
+    out = starts.map((t) => cap.start + (t - a0) * scale);
   } else {
     const weights = tokens.map((t) => t.length + 1);
     const total = weights.reduce((a, b) => a + b, 0) || 1;
@@ -3589,7 +3592,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     if (aspectRatio === '9:16') {
       // 9:16: mayúsculas y sin puntos, comas ni otros signos (un signo suelto desaparece)
       // (an apostrophe inside a word stays: English "DIDN'T", "NAPOLEON'S"; Spanish "O'HIGGINS")
-      return captionTextWords(raw).join(' ').toLocaleUpperCase('es-ES');
+      return captionTextWords(raw, isDocEnglish(activeDoc) ? 'en' : 'es').join(' ').toLocaleUpperCase('es-ES');
     }
     if (captionTextCase === 'uppercase') return raw.toLocaleUpperCase('es-ES');
     if (captionTextCase === 'lowercase') return raw.toLocaleLowerCase('es-ES');

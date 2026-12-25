@@ -507,7 +507,7 @@ export const VIRAL_CAPTION_PAUSE_SEC = 0.35;
  * stays (12/12/2026: "$15.40" came out as "$1540"; money and figures keep their format), and so does the apostrophe
  * of a word (12/25/2026: "the Louvre's" came out as "THE LOUVRES"; "the sailors' bread", as "SAILORS").
  */
-export const cleanViralCaptionWord = (w: string): string =>
+export const cleanViralCaptionWord = (w: string, lang?: string): string =>
   String(w || '')
     .replace(/(?<=\d)[—–](?=\d)/g, '-')
     .replace(/[.,](?!\d)|(?<!\d)[.,]/g, '')
@@ -516,8 +516,8 @@ export const cleanViralCaptionWord = (w: string): string =>
       const after = all[at + 1] || '';
       if (ch === ':') return /\d/.test(before) && /\d/.test(after) ? ch : '';
       if (!/['’]/.test(ch) || !/[\p{L}\d]/u.test(before)) return '';
-      // (the plural's, at the end of a word that no quote opens: "sailors'")
-      const plural = /s/i.test(before) && !/[\p{L}\d]/u.test(all.slice(at + 1)) && !/^[^\p{L}\d]*['‘]/u.test(all);
+      // (the plural's, at the end of a word that no quote opens: "sailors'"; Spanish has none, there it closes a quote)
+      const plural = !/^es/i.test(lang || '') && /s/i.test(before) && !/[\p{L}\d]/u.test(all.slice(at + 1)) && !/^[^\p{L}\d]*['‘]/u.test(all);
       return /\p{L}/u.test(after) || plural ? "'" : '';
     })
     .replace(/^-+|-+$/g, '')
@@ -529,7 +529,10 @@ export const cleanViralCaptionWord = (w: string): string =>
  * stretch of figures ("1715–1716") is one word.
  */
 const splitJoinedCaptionWord = (w: string): string[] =>
-  String(w || '')
+  // (nothing said is this long; a row of dashes would take the search very long)
+  String(w || '').length > 200
+    ? [String(w)]
+    : String(w || '')
     .split(/(?<=[\p{L}\p{N}][^\p{L}\p{N}\s]*(?:[—–…]|\.{3}|--))(?=[^\p{L}\p{N}\s—–….-]*[\p{L}\p{N}])(?<!\d[—–](?=\d))/u)
     .filter(Boolean);
 
@@ -552,8 +555,33 @@ export function separateJoinedCaptionWords(words: ViralCutWord[]): ViralCutWord[
 }
 
 /** The words of a caption's text as the captions in capitals show them: the joined ones apart, and without punctuation. */
-export const captionTextWords = (text: string): string[] =>
-  String(text || '').split(/\s+/).flatMap(splitJoinedCaptionWord).map(cleanViralCaptionWord).filter(Boolean);
+export const captionTextWords = (text: string, lang?: string): string[] =>
+  String(text || '')
+    .split(/\s+/)
+    .flatMap(splitJoinedCaptionWord)
+    .map((w) => cleanViralCaptionWord(w, lang))
+    .filter(Boolean);
+
+/**
+ * The moments of a caption's words, one for each word shown: a word that captionTextWords splits shares its time (up to
+ * the next word, or `end`) by length, and a lone sign gives its moment up. The same moments when they do not go with the text.
+ */
+export function shownCaptionWordStarts(text: string, starts: number[], end?: number): number[] {
+  const words = String(text || '').split(/\s+/).filter(Boolean);
+  if (words.length !== starts.length) return starts;
+  return words.flatMap((w, i) => {
+    const parts = captionTextWords(w);
+    const next = Number(i + 1 < starts.length ? starts[i + 1] : end);
+    const span = Number.isFinite(next) ? Math.max(0, next - starts[i]) : 0;
+    const total = parts.reduce((n, p) => n + p.length, 0) || 1;
+    let said = 0;
+    return parts.map((p) => {
+      const t = starts[i] + (span * said) / total;
+      said += p.length;
+      return t;
+    });
+  });
+}
 
 /** Words of money (12/12/2026, the user's rule: «el dinero tiene que ir en su formato»): a number before one stays in digits. */
 const MONEY_WORD =
@@ -775,6 +803,15 @@ export function spellOutCaptionTextNumbers(
 }
 
 /**
+ * The clip's words as its captions take them: the joined ones apart and, with a language, the numbers in words. They are
+ * taken apart again after that: a stretch of figures ("1924—204 years", "20–30") is one word until they are written in words.
+ */
+export function viralCaptionWords(words: ViralCutWord[], lang?: string): ViralCutWord[] {
+  const apart = separateJoinedCaptionWords(words);
+  return lang ? separateJoinedCaptionWords(spellOutViralCaptionNumbers(apart, lang)) : apart;
+}
+
+/**
  * The clip's words (on the clip's own timeline, as spoken, with their punctuation) grouped into caption
  * lines. A line holds up to `wordsPerLine` words (3 at most) and never joins words of two sentences, words
  * with a pause between them, or words on both sides of a cut. The words come back without punctuation.
@@ -783,8 +820,7 @@ export function buildViralCaptionChunks(
   rawWords: ViralCutWord[],
   opts: { wordsPerLine: number; cutTimes?: number[]; maxChars?: number; /** 'es' | 'en': numbers are shown in words; absent, as they come */ lang?: string }
 ): ViralCutWord[][] {
-  const apart = separateJoinedCaptionWords(rawWords);
-  const words = opts.lang ? spellOutViralCaptionNumbers(apart, opts.lang) : apart;
+  const words = viralCaptionWords(rawWords, opts.lang);
   const maxChars = Math.max(4, Math.min(VIRAL_CAPTION_MAX_CHARS, Math.round(Number(opts.maxChars) || VIRAL_CAPTION_MAX_CHARS)));
   const perLine = Math.max(1, Math.min(VIRAL_CAPTION_MAX_WORDS, Math.round(Number(opts.wordsPerLine) || VIRAL_CAPTION_MAX_WORDS)));
   const cutTimes = opts.cutTimes || [];
@@ -795,8 +831,8 @@ export function buildViralCaptionChunks(
   let sentenceEnded = false;
   for (const raw of words) {
     const rawText = String(raw.word || '');
-    const endsSentence = /[.!?…]["”’»)\]]*$/.test(rawText.trim());
-    const word = cleanViralCaptionWord(rawText);
+    const endsSentence = /[.!?…]["”’»)\]]*[—–]*$/.test(rawText.trim());
+    const word = cleanViralCaptionWord(rawText, opts.lang);
     if (!word) {
       // A lone sign takes no place on screen, but it still closes the sentence
       if (endsSentence) sentenceEnded = true;

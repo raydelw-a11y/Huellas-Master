@@ -13,12 +13,11 @@ import {
   timelineToMasterTime,
   buildViralCaptionChunks,
   cleanViralCaptionWord,
-  separateJoinedCaptionWords,
+  viralCaptionWords,
   viralCaptionMaxChars,
   viralCaptionLineShrink,
   VIRAL_CLIP_SPEEDS,
   normalizeViralClipSpeed,
-  spellOutViralCaptionNumbers,
 } from '../utils/viralClipCuts';
 import {
   Sparkles,
@@ -3497,8 +3496,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   }, [clipCuts, selectedClip?.words]);
   const captionBoundaries = useMemo(() => {
     const out: number[] = [8]; // the on-screen title disappears at 8 s
-    // (a number is shown as its words, each with its own moment: see spellOutViralCaptionNumbers)
-    for (const w of spellOutViralCaptionNumbers(separateJoinedCaptionWords(clipRawLocalWords), selectedClipLang)) {
+    // (a number is shown as its words, each with its own moment: see viralCaptionWords)
+    for (const w of viralCaptionWords(clipRawLocalWords, selectedClipLang)) {
       out.push(w.start - 0.08, w.start, w.end, w.end + 0.15);
     }
     return out.sort((a, b) => a - b);
