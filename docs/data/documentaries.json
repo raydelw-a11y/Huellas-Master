@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-25T15:41:04.543Z",
+    "updatedAt": "2026-12-25T15:45:55.485Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -683,10 +683,13 @@
         "imagePrompt": "Image 7104: Create an image in 16-9 horizontal aspect ratio an overcast 1702 English quay of worn stone and timber where a 52-year-old veteran sea captain with a short grey beard and grey hair, a cream neckcloth, in a dark charcoal wool knee-length sea coat and a black felt cocked hat with its wide brim turned up on three sides, stands beside a 29-year-old merchant privateer with light brown stubble and loose brown hair down to his jaw, in a faded blue knee-length wool coat over a buff waistcoat and a second black felt cocked hat with its wide brim turned up on three sides, both in wool breeches buckled at the knee, grey stockings and low black leather shoes with metal buckles, reviewing one open water-stained unlettered shipping ledger resting atop an oak barrel; behind them two battered dark wooden square-rigged ships with hemp rigging and furled canvas lie along the quay, the only two vessels on the whole river; beyond them the grey water runs bare and empty to a low dark wooded bank that fades into thick mist; on the land side low brick and timber-framed storehouses with steep tiled roofs and small leaded windows, 35mm lens, anonymous reenactment actors, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_7104_create_an_image_in_16_9",
         "videoPrompt": "Clip 7104: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, eye-level, parallax past a foreground object gliding past a tarred timber mooring post toward a 52-year-old veteran sea captain with a short grey beard and grey hair, a cream neckcloth, in a dark charcoal wool knee-length sea coat and a black felt cocked hat with its wide brim turned up on three sides, and a 29-year-old merchant privateer with light brown stubble and loose brown hair down to his jaw, in a faded blue knee-length wool coat over a buff waistcoat and a second black felt cocked hat with its wide brim turned up on three sides, leaning calmly over one open wet shipping ledger atop an oak barrel, with two battered dark wooden square-rigged ships and low tiled storehouses behind them and the bare empty river fading into thick mist, both cocked hats staying exactly the same from the first to the last instant. Rigid quay lines, fixed count of 2 men, steady overcast daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of cold dockyard chop, dry ledger page turn, damp wool wind. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_7104_generate_a_video_in_16_9",
         "narrationSegment": "sea captain born in Poole in 1650—whose shipping losses since 1702 pushed him to command the 1708 to",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
-        "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY"
+        "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY",
+        "videoSavedFileName": "7104_Clip_Flow_1080p_overcast_1702_English_quay_4K.mp4",
+        "videoSavedAt": 1798213460711,
+        "videoDiscardOverriddenAt": 1798213460711
       },
       {
         "id": "fondos13-7139",
@@ -697,10 +700,13 @@
         "imagePrompt": "Image 7139: Create an image in 16-9 horizontal aspect ratio at golden dusk along the empty coral-limestone parapet of a 1718 Fort Nassau's weathered coral-limestone ramparts in the Bahamas showing exactly 8 worn black wool felt cocked hats of 1718, each with a low round crown and a wide brim turned up and pinned to the crown on three sides so that it makes a soft triangle, faded by sun and salt, resting quietly in one straight solemn row along the stone, with exactly 8 plain folded linen kerchiefs, one laid in front of each hat, the calm turquoise sea below open and bare up to the horizon, 50mm lens, empty wall, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_7139_create_an_image_in_16_9",
         "videoPrompt": "Clip 7139: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, ground-level, one perfectly still view held steady, the camera does not move at all, holding on exactly 8 worn black wool felt cocked hats of 1718, each with a low round crown and a wide brim turned up and pinned to the crown on three sides so that it makes a soft triangle, faded by sun and salt, set calmly in one straight row along weathered limestone blocks, with one plain folded linen kerchief in front of each hat, overlooking flat open dusk Bahamian water, all 8 hats in full view and keeping the same place and shape from the first to the last instant, only the sea ripples gently and the light softens. Rigid masonry geometry, gravity-locked stationary hats and cloth, steady golden twilight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of low evening ocean breeze, soft distant harbor chop, quiet stone stillness. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_7139_generate_a_video_in_16_9",
         "narrationSegment": "Eight convicted mutineers—rounded to nine in several secondary accounts—lost their lives that",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
-        "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY"
+        "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY",
+        "videoSavedFileName": "7139_Clip_Flow_1080p_golden_dusk_along_empty_4K.mp4",
+        "videoSavedAt": 1798213514471,
+        "videoDiscardOverriddenAt": 1798213514471
       },
       {
         "id": "fondos13-7177",
@@ -711,10 +717,13 @@
         "imagePrompt": "Image 7177: Create an image in 16-9 horizontal aspect ratio outside whitewashed colonial stone fort gates in September 1720 showing a wooden posting board holding a fresh crimson-sealed unlettered broadsheet as 2 weathered colonial sailors, seen from behind, pause reading it in midday sun, the man on the left in a short dark blue open wool sailor's jacket down to his hips, wide knee-length canvas breeches, grey wool stockings and low black leather shoes with metal buckles, a knitted brown wool cap on his head; the man on the right in a sleeveless linen waistcoat over a loose linen shirt, the same wide knee-length breeches, stockings and buckled shoes and a black felt cocked hat with its wide brim turned up on three sides, holding a plain wooden staff; the thick limestone wall, the heavy nailed wooden gate and a few palms behind them, 35mm lens, anonymous reenactment actors, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_7177_create_an_image_in_16_9",
         "videoPrompt": "Clip 7177: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, eye-level, slow dolly-in toward a fresh crimson-sealed unlettered proclamation nailed flat to a timber board at its four corners, the sheet lying flat with the same shape and the same four nails from the first to the last instant, outside a whitewashed fort gate, with 2 weathered colonial sailors standing still in front of it, seen from behind, both men staying in the frame from the first to the last instant, the man on the left in a short dark blue open wool sailor's jacket down to his hips, wide knee-length canvas breeches, grey wool stockings and low black leather shoes with metal buckles, a knitted brown wool cap on his head; the man on the right in a sleeveless linen waistcoat over a loose linen shirt, the same wide knee-length breeches, stockings and buckled shoes and a black felt cocked hat with its wide brim turned up on three sides, holding a plain wooden staff. Rigid masonry framing, fixed count of 2 men, steady sunlight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of warm harbor breeze, distant palm leaves, quiet courtyard tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_7177_generate_a_video_in_16_9",
         "narrationSegment": "identifying \"Ann Fulford alias Bonny, & Mary Read\"—\"Pirates and Enemies to the Crown of Great-Brittain\" who",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
-        "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY"
+        "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY",
+        "videoSavedFileName": "7177_Clip_Flow_1080p_outside_whitewashed_colonial_stone_4K.mp4",
+        "videoSavedAt": 1798213555485,
+        "videoDiscardOverriddenAt": 1798213555485
       },
       {
         "id": "fondos13-7316",
@@ -984,7 +993,7 @@
       }
     },
     "thumbnailPsychVariant": "F",
-    "rev": 1798168296032
+    "rev": 1798168296035
   },
   {
     "id": "doc-1797317860301-2lxy",
