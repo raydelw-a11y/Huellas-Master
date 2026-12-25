@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:20:46.119Z",
+    "updatedAt": "2026-12-25T23:21:56.986Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -16936,9 +16936,77 @@
         "h": 720,
         "boxes": [],
         "at": 1798240846040
+      },
+      "120_Clip_Flow_1080p_heavy_dark_oak_English_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240855769
+      },
+      "121_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240863692
+      },
+      "122_Clip_Flow_1080p_overlooking_sunlit_cleared_Bahamian_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240871643
+      },
+      "123_Clip_Flow_1080p_sunlit_wooden_quarterdeck_arriving_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            43.6,
+            12.6,
+            57.9,
+            31.7
+          ]
+        ],
+        "at": 1798240880242
+      },
+      "124_Portal_Local_dark_mouth_Nassau_harbor_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240891107
+      },
+      "125_Clip_Flow_1080p_night_overlooking_mouth_1718_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240899526
+      },
+      "126_Clip_Flow_1080p_peering_through_tied_canvas_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            87.2,
+            79.6,
+            100,
+            100
+          ],
+          [
+            5.9,
+            53.2,
+            31.9,
+            83
+          ]
+        ],
+        "at": 1798240908902
+      },
+      "127_Clip_Flow_1080p_looking_out_from_quiet_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240916898
       }
     },
-    "rev": 1798239417184
+    "rev": 1798239417186
   },
   {
     "id": "doc-1795222673241-r5vg",
