@@ -71,8 +71,11 @@ const PAGE_ENDING =
   /,?\s*(?:with\s+(?:no|zero)\s+people\s+present\s+and\s+zero\s+human\s+figures,\s*)?(?:all\s+background\s+furniture,\s+architectural\s+fixtures|solid\s+non-deforming\s+architectural\s+walls|the\s+whole\s+place\s+stays\s+solid\s+and\s+still)\b[\s\S]*$/i;
 
 const ON_FOOT = 'walk|march|strid|stroll|trudg|plod|wad|pac|patrol|hik|tramp|limp|hobbl|shuffl';
-const WALKS_RE = new RegExp(String.raw`\b(?:${ON_FOOT})l?(?:e?s|ing)\b|\bstep (?:after|by) step\b|\bstep(?:s|ping) (?:forward|onward|along)\b|\bmak(?:es|ing) (?:his|her|their|its) way\b|\bat a (?:slow |steady |calm )?walk\b`, 'i');
+const WALKS_RE = new RegExp(String.raw`\b(?:${ON_FOOT})l?(?:e?s|ing)\b|\bstep (?:after|by) step\b|\b(?:one|a) step at a time\b|\bclimb(?:s|ing)\s+(?:up\s+|down\s+)?(?:the|an?|his|her|their)\s+(?:[\w-]+\s+){0,3}(?:steps|stairs|staircase|stairway|slope|hill|path|ramp)\b|\bstep(?:s|ping) (?:forward|onward|along)\b|\bmak(?:es|ing) (?:his|her|their|its) way\b|\bat a (?:slow |steady |calm )?walk\b`, 'i');
 const NOT_WALKING_RE = new RegExp(String.raw`\b(?:(?:never|not|without|nobody|no one|instead of)\s+(?:\w+\s+)?|no\s+(?:\w+\s+){0,3})(?:${ON_FOOT})\w*`, 'gi');
+/** The same words when nobody walks: a walking stick, a marching rhythm, «a few paces from the edge». */
+const NO_WALK_RE =
+  /\bwalking[ -](?:cane|stick|staff|boots?|shoes?)\b|\b(?:walking|marching)[ -](?:pace|rhythm|beat|cadence|tune|song|band|drums?|order)\b|\b(?:few|some|several|many|two|three|four|five|six|ten|twenty|\d+)\s+(?:\w+\s+)?paces\b|\bpaces\s+(?:from|away|ahead|behind|beyond|apart|off)\b/gi;
 /** What goes along only when it says along what: «pushes a handcart along the road», and not «hauls up the net». */
 const ALONG_RE = new RegExp(
   String.raw`\b(?:push|pull|drag|haul|tow|roll|wheel|carr(?:y|i)|bear|lead|guid|follow|driv|herd|rid|runn?|advanc|go|com|mov|head|proceed|travel|pass|progress)(?:e?s|ing)\b[^.;]{0,70}\b(?:along|down|up)\s+(?:the|an?|one|his|her|their|its)\s+(?:[\w-]+\s+){0,3}` +
@@ -88,7 +91,7 @@ const ALONG_RE = new RegExp(
 export function goesAlong(videoPrompt: string): boolean {
   const own = String(videoPrompt || '')
     .replace(/\bwith\s+subtle\s+ambient\s+foley\s+of\s+[^.]*\./gi, ' ')
-    .replace(/\bwalking[ -](?:cane|stick|staff|boots?|shoes?)\b/gi, ' ')
+    .replace(NO_WALK_RE, ' ')
     .replace(NOT_WALKING_RE, ' ');
   const action = (own.match(/\bwhile\b([\s\S]*)/i)?.[1] || own).split(/\b(?:while|as)\b(?!\s+(?:he|she|they|it)\b)/i);
   // (without «while» there is no telling whose words these are: all of them count)
