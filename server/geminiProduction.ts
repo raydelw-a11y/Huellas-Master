@@ -566,12 +566,12 @@ async function reviewFrames(
   ffmpeg: string,
   video: string,
   outDir: string,
-  exec: (bin: string, args: string[], timeoutMs?: number) => Promise<{ code: number; stderr: string }> = run
+  runFile: (bin: string, args: string[], timeoutMs?: number) => Promise<{ code: number; stderr: string }> = run
 ): Promise<Array<{ t: number; file: string }>> {
   try {
     fs.rmSync(outDir, { recursive: true, force: true });
     fs.mkdirSync(outDir, { recursive: true });
-    const probe = await exec(ffmpeg, ['-hide_banner', '-nostdin', '-i', video, '-vf', "select='gt(scene,0.30)',showinfo", '-an', '-f', 'null', '-'], 60000);
+    const probe = await runFile(ffmpeg, ['-hide_banner', '-nostdin', '-i', video, '-vf', "select='gt(scene,0.30)',showinfo", '-an', '-f', 'null', '-'], 60000);
     const dm = probe.stderr.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
     const dur = dm ? Number(dm[1]) * 3600 + Number(dm[2]) * 60 + Number(dm[3]) : 10;
     const cuts = Array.from(probe.stderr.matchAll(/pts_time:(\d+(?:\.\d+)?)/g))
@@ -582,7 +582,7 @@ async function reviewFrames(
     const out: Array<{ t: number; file: string }> = [];
     for (const t of times) {
       const file = path.join(outDir, `fotograma_${t.toFixed(1).replace('.', '_')}s.jpg`);
-      const r = await exec(ffmpeg, ['-hide_banner', '-nostdin', '-y', '-ss', t.toFixed(2), '-i', video, '-frames:v', '1', '-q:v', '3', file]);
+      const r = await runFile(ffmpeg, ['-hide_banner', '-nostdin', '-y', '-ss', t.toFixed(2), '-i', video, '-frames:v', '1', '-q:v', '3', file]);
       if (r.code === 0 && fs.existsSync(file) && fs.statSync(file).size > 2000) out.push({ t, file });
     }
     return out;

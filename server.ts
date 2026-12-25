@@ -259,6 +259,9 @@ import {
   langMontageKey,
 } from './server/langVersions';
 import { registerGeminiProductionRoutes } from './server/geminiProduction';
+import { createTechReview, reviewCopyPathFor } from './server/docReview';
+import { createGeminiDocReview, copyInfoFromExport, saveCopyInfo } from './server/docReviewGemini';
+import { registerDocReviewRoutes } from './server/docReviewRoutes';
 import { createLongAsks, registerLongAskRoutes } from './server/geminiLongAsks';
 import type { ProductionPushState } from './server/githubPushGap';
 import { GitHubPushScheduler } from './server/githubPushScheduler';
@@ -9674,7 +9677,7 @@ app.post('/api/lang-versions/base', (req, res) => {
  * "solo audio" of other languages (Etapa 11) run like every other heavy tool: lowered (server/childPriority.ts).
  */
 function exportChildPriority(req: express.Request, _res: express.Response, next: express.NextFunction) {
-  const background = Boolean(req.body?.viralMasterExport) || req.body?.langStemOnly === true;
+  const background = Boolean(req.body?.viralMasterExport) || req.body?.langStemOnly === true || req.body?.reviewCopy === true;
   if (background) next();
   else runAtFullPriority(() => next());
 }
@@ -9705,6 +9708,26 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
   // the music and effects without the Spanish voice of a documentary whose video is already exported. Nothing
   // in the documentary's folder is written or removed, and the video in 06_Video_Final is not touched.
   const langStemOnly = req.body?.langStemOnly === true && !isBackgroundMaster;
+  // The whole documentary checked before it is exported (server/docReview*.ts, 12/24/2026): the same export of the
+  // 16:9 montage, small (720p), kept in the app's own folder for the review. Nothing in the documentary's folder is
+  // written, and nothing of the other languages is kept.
+  const reviewCopy =
+    req.body?.reviewCopy === true &&
+    !isBackgroundMaster &&
+    !langStemOnly &&
+    String(req.body?.aspectRatio || '16:9') !== '9:16' &&
+    Boolean(String(req.body?.docId || '').trim());
+  if (req.body?.reviewCopy === true) {
+    // asked where it cannot be made (9:16, no documentary, solo audio, the server's own stretch): refused, never turned
+    // into the documentary's real export
+    if (!reviewCopy) {
+      return res.status(400).json({ ok: false, error: 'La copia ligera para la revisión solo se hace del montaje 16:9 de un documental.' });
+    }
+    // Gemini is still cutting pieces and pictures from the last copy
+    if (docReviewGemini.isRunning(String(req.body?.docId || '').trim())) {
+      return res.status(409).json({ ok: false, error: 'La revisión con Gemini está usando la copia ligera: espera a que termine o párala antes de rehacerla.' });
+    }
+  }
   // Two lanes (see RenderLane): the editor's exports, one at a time (the editor can be minimized while rendering,
   // so a second request is refused); and a viral clip's stretch, one at a time, which may run beside them.
   const lane = isBackgroundMaster ? viralRenderLane : userRenderLane;
@@ -9879,7 +9902,7 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
     // Automatic macOS iCloud Drive storage guard: if free SSD space < 45 GB, evict local cache of older sibling episodes in both Videos/ and Reels/ already uploaded to iCloud
     // (never for a background stretch of a viral clip: it writes little, outside iCloud, and this step holds the
     // whole server for about a minute while it runs)
-    if (!isBackgroundMaster && !langStemOnly && process.platform === 'darwin' && targetRoot.includes('com~apple~CloudDocs')) {
+    if (!isBackgroundMaster && !langStemOnly && !reviewCopy && process.platform === 'darwin' && targetRoot.includes('com~apple~CloudDocs')) {
       try {
         const dfOut = String(await execFileBuffer('/bin/df', ['-k', '/'], { timeout: 20000 }));
         const dfLines = dfOut.trim().split('\n');
@@ -9960,6 +9983,8 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
     // (solo audio: the picture is thrown away, so it is made small — the sound does not depend on its size)
     const preset = langStemOnly
       ? { w169: 1280, h169: 720, label: 'solo_audio_720p', defaultBitrateMbps: 4 }
+      : reviewCopy
+      ? { w169: 1280, h169: 720, label: 'revision_720p', defaultBitrateMbps: 3 }
       : resMap[resolution] || resMap.HD_1080P;
     const isIntelMac = (os.cpus()[0]?.model || '').includes('Intel');
     const rawOutW = aspectRatio === '9:16' ? preset.h169 : preset.w169;
@@ -10000,6 +10025,8 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
     const safeFps = [24, 25, 30, 50, 60].includes(wantedFps) ? wantedFps : 30;
     const safeBitrateMbps = langStemOnly
       ? 4
+      : reviewCopy
+      ? 3
       : Math.max(4, Math.min(350, Number(bitrateMbps) > 0 ? Number(bitrateMbps) : preset.defaultBitrateMbps));
     const is8K = outW > 4096 || outH > 4096;
     // Clips are scaled to the export size with Lanczos (sharper than fast_bilinear) at every resolution.
@@ -11945,7 +11972,7 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
     const ratioSlug = String(aspectRatio || '16:9').replace(':', 'x').replace(/[^0-9x]/g, '').slice(0, 9) || '16x9';
     const finalFileName = `${videoNumPrefix}_${platformSlug}_${ratioSlug}_${safeDocName}_${effectiveResLabel}_${safeFps}fps_${safeBitrateMbps}Mbps.mp4`;
     const videoFinalSubdir = path.join(targetRoot, '06_Video_Final');
-    if (!langStemOnly && !fs.existsSync(videoFinalSubdir)) {
+    if (!langStemOnly && !reviewCopy && !fs.existsSync(videoFinalSubdir)) {
       try {
         fs.mkdirSync(videoFinalSubdir, { recursive: true });
       } catch {}
@@ -11954,6 +11981,8 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
     // and a solo-audio run stays in its own work folder, which is removed at the end
     const finalOutputPath = langStemOnly
       ? path.join(workDir, 'solo_audio_referencia.mp4')
+      : reviewCopy
+      ? reviewCopyPathFor(HUELLAS_STORE_ROOT, String(docId))
       : isBackgroundMaster && typeof req.body?.viralMasterOutputPath === 'string' && req.body.viralMasterOutputPath
         ? String(req.body.viralMasterOutputPath)
         : fs.existsSync(videoFinalSubdir)
@@ -11969,7 +11998,7 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
       } catch {}
     }
 
-    if (srtContent && !isBackgroundMaster && !langStemOnly) {
+    if (srtContent && !isBackgroundMaster && !langStemOnly && !reviewCopy) {
       const srtFileName = aspectRatio === '9:16' ? 'Subtitulos_9x16.srt' : 'Subtitulos.srt';
       // In its own folder; loose in the documentary's root only when that folder is missing (it used to be
       // written in both places, which left a copy outside the folders after every export)
@@ -12245,7 +12274,7 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
       // Window render: voice, music and effects were placed on the documentary's clock. They are summed there,
       // over the whole timeline, and then cut to the rendered ranges and laid end to end like the picture.
       // (the same for a documentary exported without its Intro or its Outro)
-      const wantLangStem = hasVo && Boolean(docId) && aspectRatio !== '9:16' && !isBackgroundMaster && !renderWindowMode;
+      const wantLangStem = hasVo && Boolean(docId) && aspectRatio !== '9:16' && !isBackgroundMaster && !renderWindowMode && !reviewCopy;
       const stemLabels: string[] = [];
       if (wantLangStem) {
         langStemVoiceGain = boostedVoVol;
@@ -12664,7 +12693,7 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
           console.log(`[render-ffmpeg] Gancho delante del documental: ${hookResult.note}`);
           // Subtitulos.srt keeps the documentary's own clock (Viral Clips read it); the file to upload with
           // this video carries the gancho's seconds in front
-          if (srtContent && !langStemOnly) {
+          if (srtContent && !langStemOnly && !reviewCopy) {
             try {
               const seoDir = path.join(targetRoot, '01_Guion_y_SEO');
               const shiftedName = aspectRatio === '9:16' ? 'Subtitulos_9x16_con_gancho.srt' : 'Subtitulos_con_gancho.srt';
@@ -12694,7 +12723,7 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
     // 16:9 without Intro and/or Outro: Subtitulos.srt keeps the documentary's own clock (Viral Clips read it), so
     // the subtitles that match THIS video go in a file of their own, without the seconds that were left out
     // (and with the gancho's in front, if it has one). A stale one from an earlier export is removed.
-    if (!isBackgroundMaster && !renderWindowMode && !langStemOnly && aspectRatio !== '9:16') {
+    if (!isBackgroundMaster && !renderWindowMode && !langStemOnly && !reviewCopy && aspectRatio !== '9:16') {
       try {
         const seoDirFinal = path.join(targetRoot, '01_Guion_y_SEO');
         const finalSrtPath = path.join(fs.existsSync(seoDirFinal) ? seoDirFinal : targetRoot, 'Subtitulos_video_final.srt');
@@ -12785,7 +12814,7 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
           ? `Música y efectos sin voz preparados con el montaje actual${langHookSec > 0 ? ' (con el gancho)' : ''}. ${langStemCheck.note}`
           : `Música y efectos sin voz preparados con el montaje actual${langHookSec > 0 ? ' (con el gancho)' : ''}, sin necesidad de exportar el video.`;
       console.log(`[render-ffmpeg] Solo audio (${docId}): ${langStemNote}`);
-    } else if (docId && aspectRatio !== '9:16' && !isBackgroundMaster && !renderWindowMode) {
+    } else if (docId && aspectRatio !== '9:16' && !isBackgroundMaster && !renderWindowMode && !reviewCopy) {
       let exportSig = '';
       let exportTotalSec = 0;
       try {
@@ -12841,11 +12870,50 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
       totalSteps: clips.length,
       stageLabel: langStemOnly
         ? `✅ Música y efectos guardados para los otros idiomas en ${elapsedLabel}.`
+        : reviewCopy
+        ? `✅ Copia ligera para la revisión lista en ${elapsedLabel}.`
         : `✅ ¡Exportación completada en ${elapsedLabel}!`,
       startedAt,
-      // (a solo-audio run leaves no video: there is no file to point at)
-      ...(langStemOnly ? { langStemOnly: true, langStemNote } : { outputPath: finalOutputPath, fileName: finalFileName }),
+      // (a solo-audio run leaves no video: there is no file to point at; a review copy is not the documentary's video)
+      ...(langStemOnly
+        ? { langStemOnly: true, langStemNote }
+        : reviewCopy
+        ? { reviewCopy: true }
+        : { outputPath: finalOutputPath, fileName: finalFileName }),
     };
+    if (reviewCopy) {
+      // Where each clip, the gancho and the voice fall on the copy's clock, for Gemini's minutes (server/docReviewGemini.ts)
+      const reviewHookSec = hookBlockInfo && 'sec' in hookBlockInfo ? Number(hookBlockInfo.sec) || 0 : 0;
+      let reviewCopySec = 0;
+      try {
+        reviewCopySec = await probeMediaDurationSec(ffmpegBin, finalOutputPath);
+        const onCopyClock = remapSrtToFinalVideo(String(srtContent || ''), brandSkipRanges, reviewHookSec);
+        saveCopyInfo(
+          HUELLAS_STORE_ROOT,
+          copyInfoFromExport({
+            docId: String(docId),
+            body: req.body,
+            hookSec: reviewHookSec,
+            finalSrt: reviewHookSec > 0 ? prependHookVoiceToSrt(onCopyClock, String(docId)) : onCopyClock,
+            copyFile: finalOutputPath,
+            copySec: reviewCopySec,
+            at: Date.now(),
+          })
+        );
+      } catch (mapErr: any) {
+        console.warn('[render-ffmpeg] Copia para la revisión sin su mapa:', mapErr?.message || mapErr);
+      }
+      console.log(`[render-ffmpeg] Copia ligera para la revisión (${docId}): ${Math.round(reviewCopySec)} s en ${elapsedLabel}.`);
+      res.json({
+        ok: true,
+        reviewCopy: true,
+        copySec: reviewCopySec,
+        elapsedSec: elapsedTotalSec,
+        elapsedLabel,
+        ...(hookBlockInfo ? { hookBlock: hookBlockInfo } : {}),
+      });
+      return;
+    }
     if (langStemOnly) {
       res.json({
         ok: true,
@@ -36026,7 +36094,7 @@ function viralTrailerPlaces(doc: any): { audioDir: string; clipsDir: string; tag
   };
 }
 /** Copies the finished trailer into the documentary's 07_Viral_Clips with its usual name, replacing the older one
- *  ("Video_31_Trailer_…", trailer 2 "Video_31_Trailer2_…"). The path, or '' when the documentary has no folder. */
+ *  ("Video_31_Trailer1_…" .. "Video_31_Trailer4_…", or "…_Trailer1EN_…" .. "…_Trailer4EN_…"). The path, or '' when the documentary has no folder. */
 function copyViralTrailerToDocFolder(doc: any, slot: ViralTrailerSlot, title: string, srcFile: string, lang: ViralLang = 'es'): string {
   const places = viralTrailerPlaces(doc);
   if (!places.clipsDir) return '';
@@ -36037,12 +36105,18 @@ function copyViralTrailerToDocFolder(doc: any, slot: ViralTrailerSlot, title: st
     .replace(/[^a-zA-Z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
     .slice(0, 80);
-  // Trailer 2 goes as "Video_31_Trailer2_…" (never mistaken for trailer 1's "Video_31_Trailer_…"); an English one
-  // as "…_TrailerEN_…" / "…_Trailer2EN_…", so the Spanish copy stays beside it
-  const kind = `${slot === 1 ? 'Trailer' : `Trailer${slot}`}${lang === 'en' ? 'EN' : ''}`;
+  // Every trailer always carries its slot number 1–4 ("Video_31_Trailer1_…" .. "Video_31_Trailer4_…",
+  // and "…_Trailer1EN_…" .. "…_Trailer4EN_…" in English so the Spanish copy stays beside it).
+  const langTag = lang === 'en' ? 'EN' : '';
+  const kind = `Trailer${slot}${langTag}`;
   const docCopy = path.join(places.clipsDir, `${places.tag}_${kind}_${safeTitle}.mp4`);
+  // For slot 1 also clean up legacy copies that omitted the "1" ("Video_31_Trailer_…" / "Video_31_TrailerEN_…")
+  const replaceRe =
+    slot === 1
+      ? new RegExp(`^${places.tag}_Trailer1?${langTag}_.*\\.mp4$`)
+      : new RegExp(`^${places.tag}_${kind}_.*\\.mp4$`);
   for (const n of fs.readdirSync(places.clipsDir)) {
-    if (new RegExp(`^${places.tag}_${kind}_.*\\.mp4$`).test(n) && path.join(places.clipsDir, n) !== docCopy) fs.unlinkSync(path.join(places.clipsDir, n));
+    if (replaceRe.test(n) && path.join(places.clipsDir, n) !== docCopy) fs.unlinkSync(path.join(places.clipsDir, n));
   }
   fs.copyFileSync(srcFile, docCopy);
   return docCopy;
@@ -36101,7 +36175,7 @@ async function saveViralTrailerToFolder(tid: string): Promise<{ savedInDocFolder
     if (thumb8k) {
       for (const n of fs.readdirSync(path.dirname(saved))) {
         const f = path.join(path.dirname(saved), n);
-        if (/_Miniatura_8K\.jpg$/i.test(n) && f !== thumb8k && /_Trailer[2-4]?(EN)?_/.test(n) && !fs.existsSync(f.replace(/_Miniatura_8K\.jpg$/i, '.mp4'))) fs.unlinkSync(f);
+        if (/_Miniatura_8K\.jpg$/i.test(n) && f !== thumb8k && /_Trailer[1-4]?(EN)?_/.test(n) && !fs.existsSync(f.replace(/_Miniatura_8K\.jpg$/i, '.mp4'))) fs.unlinkSync(f);
       }
       console.log(`[Tráiler] ${tid}: miniatura 8K guardada (${path.basename(thumb8k)}, ${(fs.statSync(thumb8k).size / 1e6).toFixed(1)} MB)`);
     }
@@ -42573,6 +42647,11 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
     res.json({ ok: true });
     return;
   }
+  // A piece of the whole-documentary review (server/docReviewGemini.ts): never a stage, nothing is written
+  if (docReviewGemini.handleRemoteResult(req.body)) {
+    res.json({ ok: true });
+    return;
+  }
   // A question asked in the documentary's chat (other-language versions): never a stage, nothing is written
   // to the documentaries file. The answer goes back to whoever is waiting for it.
   if (stageNumber === DOC_CHAT_ASK_STAGE_NUMBER) {
@@ -43797,6 +43876,82 @@ const langVersionHandlers = registerLangVersionRoutes(app, {
   },
   readHookBlock: (docId) => readHookBlock(docId),
   extensionSeenAgoMs: () => (lastExtensionOrderPollAt ? Date.now() - lastExtensionOrderPollAt : null),
+});
+
+// The whole documentary checked before it is exported (server/docReview*.ts, 12/24/2026): the Mac's own check of the
+// montage and its files, then Gemini on a light copy of the montage (made by render-ffmpeg with reviewCopy), piece by
+// piece. A list for the user; nothing in the documentary is changed.
+const docReviewTech = createTechReview({
+  storeDir: HUELLAS_STORE_ROOT,
+  montagesDir: EDITOR_MONTAGES_DIR,
+  ffmpegPath: () => getFfmpegPath(),
+  peekDoc: (docId: string) => liveDocs.getDoc(docId)?.doc ?? null,
+  resolveDocFolder: (doc: any) => resolveLocalDocumentaryFolder(doc?.downloadFolderPath || '', doc?.downloadFolderName || '', doc?.title || ''),
+  pickVoiceFileIn: (dir: string) => pickDocVoiceFileIn(dir),
+  filesAreNumbered: (root: string) => !clipFilesAreNotNumbered(root),
+  // (a 720p preview copy already made says the same about motion and costs a fraction of the 4K file)
+  previewCopyOf: (file: string) => {
+    try {
+      const st = fs.statSync(file);
+      return (
+        getReadyPreviewProxySync(file, st.size, st.mtimeMs, 'medium')?.proxyPath ||
+        getReadyPreviewProxySync(file, st.size, st.mtimeMs, 'low')?.proxyPath ||
+        ''
+      );
+    } catch {
+      return '';
+    }
+  },
+});
+const docReviewGemini = createGeminiDocReview({
+  storeDir: HUELLAS_STORE_ROOT,
+  ffmpegPath: () => getFfmpegPath(),
+  enqueueOrder: (cmd) => {
+    pendingGeminiCommands.set(String(cmd.commandId), cmd as PendingGeminiCommandItem);
+  },
+  dropOrder: (commandId) => {
+    pendingGeminiCommands.delete(commandId);
+  },
+  // a production using Gemini goes first
+  busyReason: () => {
+    try {
+      return geminiProdHandlers.busyReason() || '';
+    } catch {
+      return '';
+    }
+  },
+  // the pass over the whole documentary, as text, through the long questions to Gemini web (Neon); stopped at
+  // Gemini's first «too many requests» instead of waiting it out
+  askText: async (prompt, title, isStopped) => {
+    const added = longAsks.add({ prompt, model: 'NEON', title, from: 'Revisión del documental' });
+    if (!added.ok || !added.ask) return { ok: false, error: String((added as any).error || 'No se pudo pedir.') };
+    const id = added.ask.id;
+    const until = Date.now() + 40 * 60 * 1000;
+    while (Date.now() < until) {
+      await new Promise((r) => setTimeout(r, 10_000));
+      if (isStopped()) {
+        longAsks.cancel(id);
+        return { ok: false, error: 'Parada.' };
+      }
+      const a = longAsks.get(id);
+      if (!a) return { ok: false, error: 'El pedido se perdió.' };
+      if (a.status === 'done') return { ok: true, text: longAsks.text(id) };
+      if (a.limitSince > 0 || a.limitKind === 'requests' || a.limitKind === 'quota') {
+        longAsks.cancel(id);
+        return { ok: false, limit: true, error: 'Gemini dice que hay demasiadas solicitudes.' };
+      }
+      if (a.status === 'failed' || a.status === 'cancelled') return { ok: false, error: a.error || a.step || 'sin respuesta' };
+    }
+    longAsks.cancel(id);
+    return { ok: false, error: 'Gemini no contestó en 40 minutos.' };
+  },
+});
+registerDocReviewRoutes(app, {
+  storeDir: HUELLAS_STORE_ROOT,
+  tech: docReviewTech,
+  gemini: docReviewGemini,
+  peekDoc: (docId: string) => liveDocs.getDoc(docId)?.doc ?? null,
+  exportBusy: (docId: string) => Boolean(userRenderLane.state.running) && userRenderLane.docId === docId,
 });
 
 // Production in Gemini web (server/geminiProduction.ts, 12/15/2026): reference images, initial images and clips made

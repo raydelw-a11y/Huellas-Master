@@ -2630,9 +2630,11 @@
                 const lines = String(chunkText || '').replace(/\r\n/g, '\n').split('\n');
                 let lastCompleteClipIdx = -1;
                 let lastClipNum = 0;
+                let lastPortalNum = 0;
                 // (a portal scene has no Clip line: it ends in its «VFX K» line)
                 for (const portal of stage8PortalScenes(lines.join('\n'))) {
                   lastCompleteClipIdx = portal.line;
+                  lastPortalNum = portal.num;
                   if (portal.num > lastClipNum) lastClipNum = portal.num;
                 }
                 for (let li = 0; li < lines.length; li++) {
@@ -2658,9 +2660,10 @@
                   return {
                     cleanText: lines.slice(0, lastCompleteClipIdx + 1).join('\n').trim(),
                     lastClipNum,
+                    lastPortalNum,
                   };
                 }
-                return { cleanText: String(chunkText || '').trim(), lastClipNum: 0 };
+                return { cleanText: String(chunkText || '').trim(), lastClipNum: 0, lastPortalNum: 0 };
               };
 
               const prevAccumulated = String((meta && meta.accumulatedStage8Text) || '').trim();
@@ -2687,6 +2690,8 @@
               for (const portal of stage8PortalScenes(combinedStage8)) {
                 if (portal.num > maxGenClipNum) maxGenClipNum = portal.num;
               }
+              // (one whose VFX line has no full stop is seen as whole only while the cut scene after it is still there)
+              if (sanitizedTurn.lastPortalNum > maxGenClipNum) maxGenClipNum = sanitizedTurn.lastPortalNum;
               const prevMaxClipNum = Number(meta && meta.prevMaxClipNum) || 0;
               const masterStage8Prompt = String(
                 (meta && (meta.rawOriginalStage8Prompt || meta.rawPrompt)) || ''

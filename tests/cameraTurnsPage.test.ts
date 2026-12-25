@@ -64,6 +64,10 @@ test('around whom and where: a person who never stops doing something, who walks
     // the user turned down the first turns: people like statues, and one who walked through a kerb
     assert.match(text, /NEVER A STILL PERSON: in every turn the person does ONE big continuous action/);
     assert.match(text, /NOTHING IN THE WAY: no steps, thresholds, doorways, kerbs/);
+    // the user, 12/24/2026: everyday activities, and more people in the scene when it needs them
+    assert.match(text, /something of their EVERYDAY work or life/);
+    assert.match(text, /OTHER PEOPLE belong in the scene when the place would have them/);
+    assert.doesNotMatch(text, /never more than 2 people/);
     assert.match(text, /keeps \[one continuous action\] from the first to the last instant/);
     assert.match(text, /the SAME action a moment later[^.]*NEVER "the same pose"/);
     assert.doesNotMatch(text, /only \[hair, clothes|stays standing|SAME instant with the same subject/);
