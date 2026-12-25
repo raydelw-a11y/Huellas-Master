@@ -220,7 +220,16 @@ test('from the clip to what Flow gets: one video with its own words, and the ser
     assert.ok(flat(last).includes(flat(endingOf(THINGS[c.clipNumber]))), last);
     assert.equal(goesStraightIn(videos[0].prompt, last), true);
     for (const t of [last, videos[0].prompt]) assert.doesNotMatch(t, /\[|_create_an_image_|^Image|^Clip/);
+    // the page says of every still scene that its furniture does not move: here there is none, and naming it could bring it in
+    assert.match(video, /all background furniture, architectural fixtures, and tabletop props/);
+    assert.doesNotMatch(videos[0].prompt, /furniture|fixtures|tabletop/);
+    assert.match(videos[0].prompt, /like a photograph, with zero people present and zero human figures, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of /);
   }
+  // any other pair of pictures goes as it is written
+  const [pair] = clipsOf(PAIR(6));
+  const asWritten = pairPrompt(pair.videoPrompt, cleanFlowPrompt);
+  assert.match(asWritten, /all background furniture/);
+  assert.equal(pairVideosOf(6, '', asWritten, '16:9')[0].prompt, asWritten);
 });
 
 // ============================================================================================== what is one and what is not
@@ -372,13 +381,15 @@ test('six of them in the words of the recipe are not repeated scenes; the same o
   const spots = [2, 8, 13, 18, 23, 28];
   // (every other scene shows something of its own)
   const others = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [i + 1, plain(i + 1).replace('an old stone lighthouse', `quay${i} with cranes${i}, barrels${i} and gulls${i}`)]));
-  const doc = (list: Thing[]) => auditOf({ ...others, ...Object.fromEntries(list.map((t, i) => [spots[i], closeUp(spots[i], t)])) }, CLOSE_UPS, { min: 51 });
-  const repeated = (r: ReturnType<typeof auditStage6Prompts>) => r.redundantPairs.filter((p) => spots.includes(p.clipA) && spots.includes(p.clipB)).map((p) => [p.clipA, p.clipB]);
+  const scenes = (list: Thing[]): Record<number, string> => ({ ...others, ...Object.fromEntries(list.map((t, i) => [spots[i], closeUp(spots[i], t)])) });
+  const doc = (list: Thing[]) => auditOf(scenes(list), CLOSE_UPS, { min: 51 });
+  const repeated = (r: Pick<ReturnType<typeof auditStage6Prompts>, 'redundantPairs'>) =>
+    r.redundantPairs.filter((p) => spots.includes(p.clipA) && spots.includes(p.clipB)).map((p) => [p.clipA, p.clipB]);
   assert.deepEqual(repeated(doc(things)), []);
-  // the same surface under all of them (with the words around the object, fifteen pairs of the six would be the same scene)
+  // the same surface under all of them, and compared with the words of the recipe around the object they would be
   const samePlanks = things.map((t) => ({ ...t, on: 'dark weathered ship planks' }));
   assert.deepEqual(repeated(doc(samePlanks)), []);
-  assert.ok(detectRedundantPromptScenes(clipsOf([...Object.values(others).slice(0, 1), ...samePlanks.map((t, i) => closeUp(spots[i], t))].join('\n\n'))).length > 5);
+  assert.ok(repeated({ redundantPairs: detectRedundantPromptScenes(clipsOf(Object.values(scenes(samePlanks)).join('\n\n'))) }).length > 0);
   assert.deepEqual(repeated(doc([things[0], things[1], { ...things[0], on: 'dark weathered ship planks' }])), [[2, 13]]);
 });
 

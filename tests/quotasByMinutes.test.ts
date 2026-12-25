@@ -763,6 +763,8 @@ test('the next orders of the extension ask for the super close-ups too, each one
   const rest = askedInParts(later, 383, { seed: 3, start: 128 });
   assert.equal(Object.values(rest.placed).filter((v) => v === 'CLOSE_UP').length, 4);
   assert.equal(Object.keys(rest.placed).length, 12);
+  assert.ok(rest.orders.some((o) => /^- HOW A SUPER CLOSE-UP IS WRITTEN: For each one choose a row /m.test(o.prompt)));
+  assert.match(rest.orders[0].prompt, /written in the earlier (?:batches|ones): (?!none)/);
 });
 
 test('the extension knows a super close-up by its words or by its tag, and only in a documentary that has them', () => {
