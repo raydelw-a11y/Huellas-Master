@@ -260,6 +260,9 @@ test('a turn around somebody who does nothing is pointed out: it has to be writt
     'remains motionless, her shawl in the wind',
     'stays standing, always facing the same way, holding her lantern, and looks at the sea',
     'stands still and holds his banner high, watching the valley',
+    'stands motionless on the headland, his cloak stirring in the wind and his hair blowing over his brow',
+    'stays standing, his hands resting on the parapet, his cloak and boots in the dust',
+    'stands still, his arms hanging at his sides, and only the feathers of his hat sway',
   ])
     assert.equal(idle(does), true, does);
   for (const does of [
@@ -269,6 +272,18 @@ test('a turn around somebody who does nothing is pointed out: it has to be writt
     'stays still on his feet and swings the lantern again and again',
     'stands still on the wall, beating the drum hung from his neck',
     'walks slowly along the rampart walk, her basket on her hip',
+    // (told without «keeps» or without an object right behind the verb: they waited for ever for a new text)
+    'stays standing in the same spot and sows with wide sweeps of his right arm',
+    'stays standing, always facing the same way, and beats on his drum with both hands',
+    'stays standing and fans herself with a straw hat',
+    'stays standing by the river and wrings out her wet cloth',
+    'stays standing in the same spot, hauling in the rope hand over hand',
+    'stays standing in the same spot, his right arm sweeping the cane across the land',
+    'remains standing and keeps on waving his hat',
+    'stays still in his seat and whittles away at a stick',
+    'stays standing at the wheel, his hands turning it slowly one way and the other',
+    'stays standing and moves his arms up and down in a wide gesture',
+    'stays standing in the line and hands the buckets on',
   ])
     assert.equal(idle(does), false, does);
   assert.equal(idle('stands still and only the smoke of the brazier moves', 'the old bronze statue'), false);

@@ -806,6 +806,20 @@ test('a half turn around somebody who stays in the spot is made in two parts too
   assert.doesNotMatch(a.prompt, /comes into view/);
   assert.match(a.prompt, /from the first to the last instant; the others keep to their own tasks[\s\S]*With subtle ambient foley of small waves\./);
   assert.match(b.prompt, /as the camera comes round behind him, the long beach comes into view beyond him;/);
+  // … also when it is the last thing said, with only a comma before what the page adds, and told in other words
+  for (const said of [
+    '; as the camera comes round behind him, the long beach comes into view beyond him',
+    '; the long beach comes into view beyond him as the camera swings round behind him',
+    '; once the camera is right behind the fisherman, the long beach appears far beyond him',
+  ]) {
+    const [early, late] = pairVideosOf(48, 'HALF', seated.replace(/; as the camera comes[^.]*tasks/, said), '16:9');
+    assert.match(early.prompt, /keeps mending the net from the first to the last instant[.,]/, said);
+    assert.doesNotMatch(early.prompt, /beach|(?:comes round|swings round|is right) behind/, said);
+    assert.ok(late.prompt.includes(said), said);
+  }
+  // (and what the page adds is not lost with it)
+  const [styled] = pairVideosOf(48, 'HALF', seated.replace(/; the others[\s\S]*$/, ', cinematic documentary realism, 8k resolution, no modern objects.'), '16:9');
+  assert.match(styled.prompt, /from the first to the last instant, cinematic documentary realism, 8k resolution, no modern objects\./);
   // Flow is told that each one has its own length, and a scene with only videos of 8 seconds has the order of before
   assert.match(buildFlowPairVideosPrompt([a, b], '16:9'), /\[Duration: 4s\][\s\S]*\[Duration: 4s\][\s\S]*\n\nEvery clip has exactly the length written in its own \[Duration\]\.$/);
   assert.match(buildFlowPairVideosPrompt(pairVideosOf(21, 'QUARTER', seated, '16:9'), '16:9'), / fix the name to Clip_21_generate_a_video_in_16_9$/);
@@ -854,6 +868,30 @@ test('half a turn around somebody who stays in the spot goes to the left whateve
   for (const t of [p.orders[1], p.orders[2], ...texts]) assert.doesNotMatch(t, /camera['’]s right|(?:past|to|from) the left side|its left side/);
   const [a, b] = pairVideosOf(50, 'HALF', walking(50).videoPrompt, '16:9');
   for (const v of [a, b]) assert.match(v.prompt, /to the camera's right,[\s\S]*the left side in clean profile/);
+});
+
+test('half a turn is told as two quarters, and to the left, in whatever words the scene says it', () => {
+  const said = (camera: string) => `a full shot, the camera ${camera}, while the sailor stays in place and gives the capstan a half turn to its right, single continuous shot`;
+  const QUARTERS = [/a quarter of a circle/, /from exactly in front to the right side in clean profile/, /from the right side in clean profile to exactly behind/];
+  for (const camera of [
+    // (a real one: what lay on the side it does not go to is not told either)
+    "orbits half a circle, 180 degrees, around the sailor, to the camera's right, toward the open side of the bastion and away from the watchtower, from exactly in front, past his left side, to exactly behind",
+    "makes a half turn of 180 degrees around the sailor to camera right, from exactly in front, past his left profile, to exactly behind",
+    'orbits half of a circle around the sailor to its right, from the front, passing his left flank, to the back view',
+    'orbits in a slow semicircular path around the sailor, starting in front of him, along his left side, and ending behind him',
+    'arcs half a full circle around the sailor, the background sliding from left to right, from his front, past his left side, to his back',
+  ]) {
+    assert.equal(cameraTurnOfText(said(camera)), 'HALF', camera);
+    const parts = pairVideosOf(1, 'HALF', said(camera), '16:9');
+    parts.forEach((v, i) => {
+      const told = v.prompt.slice(v.prompt.indexOf('a full shot'), v.prompt.indexOf(', while'));
+      assert.match(told, QUARTERS[0], told);
+      assert.match(told, QUARTERS[1 + i], told);
+      assert.doesNotMatch(told, /half|semi|180|\bright\b(?! side in clean profile| to left)|left (?:side|profile|flank)|from left to right|toward the open side|to (?:his|the) back/, told);
+      // what he does is his own
+      assert.match(v.prompt, /gives the capstan a half turn to its right/);
+    });
+  }
 });
 
 test('a half turn that an earlier version made in one take is not made again: only one that is no good, and then in two parts', async () => {
@@ -1180,6 +1218,14 @@ test('what is long in the place goes only to the other side, and never straight 
     ['**LADO:** «the calm sea».', 'the calm sea'],
     ['- LADO: a row of houses (a la derecha)', 'a row of houses'],
     ['LADO: the dyke', 'the raised road'],
+    // numbered like the points above it, between quotes, or with where it is: only its name goes in the order
+    ['7) LADO: the sea', 'the sea'],
+    ['7. **LADO:** `the sea`', 'the sea'],
+    ["«LADO: 'the sea'»", 'the sea'],
+    ['LADO: the sea on the right side', 'the sea'],
+    ['LADO: the river along the far right edge of the frame', 'the river'],
+    ['LADO: the sea - runs along the right edge in the first picture', 'the sea'],
+    ['LADO: the long stone wall with the wooden gate and the climbing roses near the barn', 'the long stone wall with the wooden gate and the climbing roses'],
     ['LADO: nada', ''],
     ['LADO: Ninguna.', ''],
     ['LADO: —', ''],
@@ -1194,6 +1240,9 @@ test('what is long in the place goes only to the other side, and never straight 
     ['**CAUSA:** tercera (la última)', 'tercera'],
     ['CAUSA: primera si hay que rehacer la primera imagen, ninguna si sirven.\nCAUSA: Ninguna', 'ninguna'],
     ['CAUSA: las tres', 'las tres'],
+    ['CAUSA: «tercera»', 'tercera'],
+    ['CAUSA: la imagen tercera', 'tercera'],
+    ['CAUSA: segunda imagen y tercera imagen', 'segunda imagen y tercera'],
     ['CAUSA: no lo sé', ''],
   ])
     assert.equal(cause(line), said, line);
@@ -1231,6 +1280,8 @@ test('the other people of a turn are dressed like its own one, in the pictures w
     'three washerwomen by the river',
     'a wharf with several mounted soldiers',
     'some villagers, a cart',
+    'two pirates by a fire at the far end of the beach',
+    'a line of emigrants on the quay',
   ])
     assert.deepEqual(dressOthers([t, 'b', 'c']).map(says), [1, 0, 1], t);
   for (const t of [
@@ -1282,6 +1333,27 @@ test('taken up again: the pictures already looked at are three, and a clip made 
   const all = paper([walking(50)], { inFlow: [first, MIDDLE(50), last, clip, clipB], states: { 50: looked } });
   await runPairScenes(all.run);
   assert.deepEqual([all.orders, all.joins.length, all.states.get(50)!.video], [[], 1, 'done']);
+  // only one of its two videos, from when they were of 8 seconds: with one of 6 the walk would change its pace where they meet
+  const half = paper([walking(50)], { inFlow: [first, MIDDLE(50), last, clip], states: { 50: looked } });
+  await runPairScenes(half.run);
+  assert.deepEqual([kinds(half.orders), half.joins.length], [['rehacer videos'], 1]);
+  assert.match(half.orders[0], /REDO Clip_50[^\n]*\[Duration: 6s\][^\n]*have to be of the same length[\s\S]*REDO ClipB_50[^\n]*\[Duration: 6s\]/);
+  // (nor when Flow does not take that order: in the next run both are still to be made)
+  const refused = paper([walking(50)], { inFlow: [first, MIDDLE(50), last, clip], states: { 50: looked }, notSentAt: 1 });
+  await runPairScenes(refused.run);
+  assert.equal(refused.states.get(50)!.video, 'error');
+  await runPairScenes(refused.run);
+  assert.deepEqual([kinds(refused.orders), refused.joins.length, refused.states.get(50)!.video], [['rehacer videos', 'rehacer videos'], 1, 'done']);
+  // … and when only one of the two is bad, the other one is not kept either
+  const slides = [0.9, 0.1, 0.9, 0.9];
+  const bad = paper([walking(50)], { inFlow: [first, MIDDLE(50), last, clip, clipB], states: { 50: looked }, turned: () => slides.shift()! });
+  await runPairScenes(bad.run);
+  assert.deepEqual([kinds(bad.orders), bad.joins.length, slides.length, bad.states.get(50)!.review.verdict, bad.left()], [['rehacer videos'], 1, 0, 'ok', []]);
+  assert.deepEqual(bad.orders[0].match(/^REDO \w+?_/gm), ['REDO Clip_', 'REDO ClipB_']);
+  // (one asked for in two videos has them of the same length: only the one that did not come is asked for)
+  const own = paper([walking(50)], { inFlow: [first, MIDDLE(50), last, clip], states: { 50: { ...looked, inQuarters: true } } });
+  await runPairScenes(own.run);
+  assert.deepEqual([kinds(own.orders), own.orders[0].match(/^Clip \S+/gm)], [['videos'], ['Clip 50B']]);
 });
 
 test('straight in to a detail: the ending picture has to be a piece of the starting one, or it is made again', async () => {

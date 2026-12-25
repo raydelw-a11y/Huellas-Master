@@ -176,9 +176,15 @@ export function cameraTurnOf(clip: PairClipLike | null | undefined): CameraTurnK
 const STANDS_STILL_RE =
   /\bonly (?:his|her|their) (?!(?:\w+ )?(?:hands?|arms?|fingers|legs|feet)\b)[^.;]*\b(?:moves?|stirs?|sways?|flutters?|flickers?)\b|\b(?:stays?|stands?|remains?|keeps?|holds?) (?:\w+ly )?(?:standing|still|motionless)\b/i;
 const IDLE_VERBS = 'standing|staying|still|looking|watching|waiting|staring|gazing|facing|holding|gripping|wearing|carrying|leaning|resting|guarding';
+/** What clothes, hair and flames do by themselves. */
+const BY_THEMSELVES = 'moving|stirring|swaying|fluttering|flapping|flickering|blowing|streaming|billowing|hanging';
 const DOES_SOMETHING_RE = new RegExp(
   String.raw`\b(?:keeps?|goes on|continues?|carries on) (?:\w+ly )?(?!(?:${IDLE_VERBS})\b)\w+ing\b|\b(?!(?:${IDLE_VERBS})\b)\w+ing (?:his|her|the|an?)\b|\b(\w+) after \1\b|\bagain and again\b|` +
-    String.raw`\band (?:\w+ly )?(?!(?:only|his|this|its|stands|stays|looks|watches|waits|stares|gazes|faces|holds|wears)\b)\w+s (?:his|her|the|an?)\b`,
+    String.raw`\band (?:\w+ly )?(?!(?:only|his|this|its|stands|stays|looks|watches|waits|stares|gazes|faces|holds|wears)\b)\w+s (?:his|her|the|an?)\b|` +
+    // («hauling in the rope», «his right arm sweeping…», «and beats on his drum»: told without «keeps» it is an action too)
+    String.raw`\bkeeps? on (?!(?:${IDLE_VERBS})\b)\w+ing\b|\bgoes on with\b|\b(?!(?:${IDLE_VERBS}|${BY_THEMSELVES})\b)\w{3,}ing (?:(?:in|out|up|down|away|with|and \w+ing) )?(?:his|her|the|it|them|both)\b|` +
+    String.raw`\b(?:hands?|arms?|fingers) (?:\w+ly )?(?:(?!(?:${IDLE_VERBS}|${BY_THEMSELVES})\b)\w+ing|go(?:es)? (?:up|to)|sweeps?|swings?|beats?)\b|` +
+    String.raw`\band (?:\w+ly )?(?!(?:only|his|this|its|stands|stays|looks|watches|waits|stares|gazes|faces|holds|wears|leans|rests|breathes|moves|stirs|sways|flutters|\w*(?:hands|arms|eyes|boots|gloves|shoulders|sleeves))\b)\w+s \w+`,
   'i'
 );
 /**

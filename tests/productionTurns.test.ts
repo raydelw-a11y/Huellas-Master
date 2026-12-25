@@ -241,6 +241,13 @@ test('a turn that came without its ending picture is not sent with one picture a
   const acts = await statue.produce();
   assert.deepEqual(statue.orders.slice(2).map(namesIn), ['Inicial_4', 'Final_4', 'Clip_4']);
   assert.deepEqual([acts.clips['4'].video, acts.clips['4'].note], ['done', '']);
+  // what Flow already had under its names is of somebody standing still: it is not taken for the new text
+  const before4 = studio('sin-accion-hecho', [does('stays in place and only his coat moves')], asked);
+  await before4.flow.sendPromptAndWait(['Inicial_4_create_an_image', 'Final_4_create_an_image', 'Clip_4_generate_a_video'].map((n) => `fix the name to ${n}_in_16_9`).join('\n'));
+  assert.equal((await before4.produce()).clips['4'].video, 'error');
+  before4.doc.clips[0] = does('keeps waving his hat');
+  assert.equal((await before4.produce()).clips['4'].video, 'done');
+  assert.deepEqual(before4.orders.slice(1).map((o) => [namesIn(o), /^REDO /m.test(o)]), [['Inicial_4', true], ['Final_4', true], ['Clip_4', true]]);
   // written again as an ordinary scene, it is made like any other
   const plain = studio('ya-no-gira', [half], asked);
   await plain.produce();

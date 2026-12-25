@@ -100,7 +100,7 @@ export function agreeOnPeople(prompts: string[]): string[] {
  */
 const OTHER_PEOPLE_RE = new RegExp(
   String.raw`\b(?:(?!(?:o|speci|abdo|regi)men\b)[a-z]*(?:men|folk)|people|every(?:one|body) else|(?:tiny|small|distant|other|few|several) figures|crowds?|crews?|famil(?:y|ies)|children|sentries|laundresses` +
-    String.raw`|(?:boy|girl|servant|maid|slave|captive|prisoner|peasant|merchant|monk|friar|nun|priest|pilgrim|troop|native|smith|mason|stonemason|blacksmith|shipwright|neighbou?r)s` +
+    String.raw`|(?:boy|girl|servant|maid|slave|captive|prisoner|peasant|merchant|monk|friar|nun|priest|pilgrim|troop|native|smith|mason|stonemason|blacksmith|shipwright|neighbou?r|pirate|corsair|mariner|emigrant|passenger|convict|knight|noble|shepherd|artisan)s` +
     String.raw`|[a-z]*(?:work|labou?r|port|farm|carri|sail|row|soldi|rid|cart|drov|herd|reap|harvest|mow|sow|glean|weav|trad|vend|sell|settl|travell?|build|carpent|coop|caulk|dock|min|hunt|trapp|warri|arch|musket|gunn|offic|drumm|danc|bak|pott|villag|buccan|privat|plant|woodcutt|stonecutt|onlook|bystand|strang|gather)(?:ers|ors|eers))\b`,
   'i'
 );
@@ -286,22 +286,42 @@ function turnText(body: string, left: boolean, slow = false): string {
   return [`${own}.`, turnRules(left, roundAThing(body), slow, goesAlong(body)), others, sound && sound[0].toUpperCase() + sound.slice(1), TURN_ENDING].filter(Boolean).join(' ');
 }
 
-/** What comes into view behind the person («; as the camera comes round behind him, the beach…;»): only for the part that ends there. */
-const COMES_BEHIND_RE =
-  /\s*[;,]\s*(?:and\s+)?as the camera (?:comes|goes|gets) (?:a)?round (?:to )?behind (?:him|her|them|it|the\s+[\w-]+)\b(?:(?!\bsingle continuous\b|\bwith subtle\b|\bfixed subject\b|\bthe whole place\b)[^;.])*(?=[;.])/i;
+/** Where the page goes on after the last of the scene's own words, with only a comma between them («…beyond him, single continuous shot…»). */
+const PAGE_GOES_ON = String.raw`,?\s*\b(?:single continuous|with subtle|fixed subject|the whole place|cinematic documentary)\b`;
+/**
+ * What comes into view behind the person («; as the camera comes round behind him, the beach…», or «; the beach comes into view as
+ * the camera…»): only for the part that ends there.
+ */
+const COMES_BEHIND_RE = new RegExp(
+  String.raw`\s*[;,]\s*(?:and\s+)?(?:[^;.,]*\b(?:into view|appears?)\b[^;.,]*\s)?(?:as|when|once) (?:the camera (?:is|comes|goes|gets|moves|swings|sweeps|passes|travels|circles|arrives)|it (?:comes|goes|gets)) (?:a?round )?(?:(?:to|right|exactly) )*behind ` +
+    String.raw`(?:him|her|them|it|the\s+[\w-]+)\b(?:(?!${PAGE_GOES_ON})[^;.])*(?=[;.]|${PAGE_GOES_ON}|$)`,
+  'i'
+);
 
 /** The people far away, told after the sentence of the turn («; far away, small, the porters, in the same period clothes, keep to their own task»). */
-const FAR_PEOPLE_RE = /\s*;\s*(?:and\s+)?(?:far|further) away\b(?:(?!\bsingle continuous\b|\bwith subtle\b|\bfixed subject\b|\bthe whole place\b)[^;.])*(?=[;.])/i;
+const FAR_PEOPLE_RE = new RegExp(String.raw`\s*;\s*(?:and\s+)?(?:far|further) away\b(?:(?!${PAGE_GOES_ON})[^;.])*(?=[;.]|${PAGE_GOES_ON}|$)`, 'i');
 
 /** The way of a whole half turn, however it is told: «from exactly in front of him, past the man's right side, to exactly behind him». */
-const WHOLE_PATH_RE = /\bfrom\b[^,.;]{0,24}\bfront\b(?:(?!\bwhile\b)[^.;]){0,130}?\bbehind\b(?:\s+(?:him|her|them|it)\b|\s+the\s+[\w-]+(?:\s+[\w-]+)?(?=\s*,))?/i;
+const WHOLE_PATH_RE = /\b(?:from|starting|beginning)\b[^,.;]{0,24}\bfront\b(?:(?!\bwhile\b)[^.;]){0,130}?\bbehind\b(?:\s+(?:him|her|them|it)\b|\s+the\s+[\w-]+(?:\s+[\w-]+)?(?=\s*,))?/i;
+/** … or without that last word: «from the front, passing his right flank, to the back view». */
+const TO_THE_BACK_RE = /\bfrom\b[^,.;]{0,24}\bfront(?:al)?\b(?:(?!\bwhile\b)[^.;]){0,130}?\bto (?:the|his|her|its|their|an?) (?:back|rear)\b(?: view\b)?/i;
+/** Half a circle in the words that cameraTurnOf reads: «a half turn», «half of a circle», «a slow semicircular path». */
+const HALF_CIRCLE_RE =
+  /\b(?:an? )?(?:(?:slow|smooth|steady|wide|gentle),? )?(?:semi-?circle|semi-?circular (?:path|arc|orbit|turn|move(?:ment)?)|half[ -](?:of )?(?:an? |the )?(?:full )?(?:circle|turn|orbit|revolution|arc))\b(?! of [a-z])/gi;
+
+/** Changes what a text says of its camera, which comes before «while»: after it, a sailor may give the capstan a half turn to its right. */
+function ofTheCamera(text: string, change: (own: string) => string): string {
+  const at = text.search(/\bwhile\b/i);
+  return /\bcamera\b/i.test(text.slice(0, Math.max(0, at))) ? change(text.slice(0, at)) + text.slice(at) : change(text);
+}
 
 /** … and the way back of a full one («…, behind her and all the way round to the front again»). */
 const WAY_BACK_RE = /,?\s*\b(?:and|then)\s+(?:then\s+)?(?:all the way\s+)?(?:back|on|round|around)\b[^,.;]{0,60}\b(?:front|starts?|started|began|begins|first (?:frame|view|picture|image))\b(?:\s+again\b)?/i;
 /** The words of a scene for one part of its turn: only the way made in it, where the whole one was told. */
 function onlyThisWay(own: string, way: string, path: string): string {
   const once = own.replace(WAY_BACK_RE, '');
-  if (WHOLE_PATH_RE.test(once)) return once.replace(WHOLE_PATH_RE, path);
+  const told = [WHOLE_PATH_RE, TO_THE_BACK_RE].find((re) => re.test(once));
+  if (told) return once.replace(told, path);
   // («… around the woman to the camera's left, past her right side, while…»)
   return once.replace(
     /\bto the camera's (?:own )?(?:left|right)\b(?:,?\s+past (?:his|her|its|their|the(?: [\w-]+){0,2}(?:'s)?) (?:left|right) side\b)?/i,
@@ -333,11 +353,17 @@ export interface PairVideo {
  */
 const goesLeft = (kind: CameraTurnKind | '', clip: { videoPrompt: string; endImagePrompt?: string }) =>
   kind === 'FULL' || (kind === 'HALF' && !goesAlong(clip.videoPrompt)) || cameraGoesLeft(clip);
-/** The words of a turn that goes to the left, when they said the other way. */
+/** The words of a turn that goes to the left, when they said the other way (in any of the forms that cameraGoesLeft reads). */
 const leftInWords = (text: string) =>
   cameraGoesLeft({ videoPrompt: text })
     ? text
-    : text
+    : ofTheCamera(text, (own) => {
+        // (what lay on that side goes too: «…, toward the open side of the bastion and away from the watchtower»)
+        const said = own.replace(/\b(?:to|towards?|on) (?:the )?camera(?:['’]s)?(?: own)? right\b(?:,? towards?\b[^,.;]*)?/gi, "to the camera's left");
+        return (said === own ? own.replace(/\b(to|towards?) its( own)? right\b(?! (?:side|profile|flank))/gi, '$1 its$2 left') : said)
+          .replace(/(\bfront\b[^.;]{0,40}?\b(?:to|past|passing|along|around|by) (?:his|her|its|their|the|the [\w'’ -]{2,30}['’]s)) left (side|profile|flank)\b/gi, '$1 right $2')
+          .replace(/(\bbackground\b[^.;]{0,40}\bfrom) left to right\b/gi, '$1 right to left');
+      })
         .replace(/\bto the camera['’]s (?:own )?right\b/gi, "to the camera's left")
         .replace(/\bpast (his|her|its|their|the(?: [\w-]+){0,2}(?:['’]s)?) left side\b/gi, 'past $1 right side');
 
@@ -370,9 +396,9 @@ export function pairVideosOf(n: number, kind: CameraTurnKind | '', text: string,
     /** a quarter of the way: how it opens, what the scene's own words say of it, and what leaves the frame and what comes in */
     const leg = (own: string, path: string, opening: string, goesOut: string, comesIn: string) =>
       `${opening} ${goes ? `The camera goes around to the camera's ${way} while the person walks straight on along the same path, and never turns. ` : ''}${goesOut} toward the ${out} while ${comesIn}, little by little and at an even pace: every frame follows from the one before, and at every instant it is one single solid picture. ${turnText(
-        onlyThisWay(own, way, path)
+        onlyThisWay(ofTheCamera(own, (t) => t.replace(HALF_CIRCLE_RE, 'a quarter of a circle')), way, path)
           .replace(/\b(?:a )?(?:semi-?circle|half(?: a |-| )circle)\b|\bhalf a turn\b|\b(?:an? )?(?:full|complete|whole|entire)[ -](?:circle|turn|orbit|revolution)\b/gi, 'a quarter of a circle')
-          .replace(/\b(?:180|360)\s*(?:°|-?\s*degrees?\b)/gi, '90 degrees'),
+          .replace(/\b(?:180|360|one hundred and eighty)\s*(?:°|-?\s*degrees?\b)/gi, '90 degrees'),
         left,
         slow
       )}`;
@@ -594,14 +620,17 @@ const forReview = (text: string, turn: boolean) =>
 export function picturesAnswer(text: string): { cause: string; side: string } {
   const last = (re: RegExp) => Array.from(String(text || '').matchAll(re)).pop()?.[1] || '';
   const which = String.raw`primera|segunda|tercera|cuarta|las dos|las tres|las cuatro|ambas|todas|ninguna`;
-  const side = last(/(?:^|\n)[\s*_>•#-]*LADO[ \t*_]*:[ \t*_]*([^\n]{0,60})/gi)
-    .split(/[(,;.]/)[0]
-    .replace(/["“”«»*_@[\]]/g, '')
+  const side = last(/(?:^|\n)[^\p{L}\n]*LADO[ \t*_]*:[ \t*_]*([^\n]*)/giu)
+    // (its name alone, without where it is: «the sea, …», «the sea - along…», «the sea on the right side»)
+    .split(/[(,;.]|\s[-–—]+\s|\s(?:(?:runs?|running) )?(?:on|along|at|to|in|down|by) (?:the )?(?:far )?(?:right|left)\b|\sa la (?:derecha|izquierda)\b/i)[0]
+    .replace(/["“”«»*_@[\]`]/g, '')
+    .replace(/^\s*['‘]|['’]\s*$/g, '')
+    .replace(/^(.{60}[^\s]*).*$/, '$1')
     .replace(/\bd[iy]kes?\b/gi, 'raised road') // (Flow's filter takes it for an insult)
     .trim();
   return {
     // (more than one: «segunda y tercera»)
-    cause: last(new RegExp(String.raw`CAUSA[*_\s]*:[*_\s]*(?:la )?((?:${which})(?:(?:,| y| e|,? y) (?:la )?(?:${which}))*)`, 'gi')).toLowerCase(),
+    cause: last(new RegExp(String.raw`CAUSA[*_\s]*:[*_\s"“«'‘]*(?:la )?(?:imagen )?((?:${which})(?:(?: imagen)?(?:,| y| e|,? y) (?:la )?(?:imagen )?(?:${which}))*)`, 'gi')).toLowerCase(),
     side: /^(?:nada|ning[uú]n[oa]?|nothing|none|no|n\/a)\b|^[^\p{L}]*$/iu.test(side) ? '' : side,
   };
 }
@@ -1146,6 +1175,11 @@ function asOneTake(s: Scene) {
   s.ends = [last];
 }
 const maybeOneTake = (s: Scene) => s.kind === 'HALF' && !s.st.inQuarters && s.ends.length > 1 && !s.ends[1].goes;
+/**
+ * And the half turn of somebody who walks already was two videos, but of 8 seconds. Beside a new one of 4 or 6, they would go at
+ * twice their pace up to the middle and at their own from there on: neither of the two is kept without the other.
+ */
+const ofEight = (s: Scene) => s.kind === 'HALF' && !s.oneTake && !s.st.inQuarters;
 /** Is what Flow has of the scene one of those, made with its two pictures? */
 const leftInOneTake = (s: Scene, found: Set<string>) =>
   maybeOneTake(s) &&
@@ -1816,14 +1850,18 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
       seat: `${(alone || 0) > 0 ? `hacia el final${half} el asiento, o lo que hay bajo la persona, sigue girando con el suelo ya quieto` : `al principio${half} el asiento, o lo que hay bajo la persona, ya gira con el suelo todavía quieto`} (${Math.abs(alone || 0)}° por su cuenta, hacia el segundo ${Math.round(m.seatAt || 0)})`,
       frozen: `la cámara gira bien, pero la persona está casi quieta${which}, como una estatua`,
     }[fault];
-    if (s.oneTake) {
-      // not another one like it: the scene is made again in two quarters (see runGroup)
+    if (s.oneTake || ofEight(s)) {
+      // not another one like it: the scene is made again in two quarters of its own length (see runGroup)
       drop(d.filePath);
       s.takeUp = true;
       s.st.redoAsked = true;
       s.st.video = 'pending';
       x.save();
-      x.say(`🔁 Clip ${s.n} (${nameOf(s)}): ${what}. Era una sola toma: ahora se hace en dos cuartos de vuelta, con una imagen de perfil en medio (0 cr)…`);
+      x.say(
+        `🔁 Clip ${s.n} (${nameOf(s)}): ${what}. ${
+          s.oneTake ? 'Era una sola toma: ahora se hace en dos cuartos de vuelta, con una imagen de perfil en medio' : `Eran dos videos de ${PAIR_VIDEO_SECONDS} segundos: se hacen otra vez los dos, de ${v.seconds}`
+        } (0 cr)…`
+      );
       return '';
     }
     // a turn with a cross-fade is still a turn, better than a person who turns round; of each kind, the least bad one
@@ -2064,18 +2102,24 @@ async function runGroup(x: PairRun, group: any[]): Promise<'stop' | void> {
       for (const s of toMake) if (!turnedDown(s) && leftInOneTake(s, found)) asOneTake(s);
       // … or it was made when the scene did not have all its pictures yet (if they were looked at, it was only not seen now)
       const oneFrame = (s: Scene) => s.inFlow && !s.st.inQuarters && s.ends.some((e) => !found.has(e.name)) && s.st.imageCheck?.file !== pairFile(s);
-      const again = (s: Scene) => turnedDown(s) || oneFrame(s);
+      // … or it is only one of the two videos of a half turn, and not of the length of the one that is missing
+      const oneOfTwo = (s: Scene) => s.inFlow && ofEight(s) && s.videos.some((v) => !found.has(v.name));
+      const again = (s: Scene) => turnedDown(s) || oneFrame(s) || oneOfTwo(s);
       const why = (s: Scene) =>
         !turnedDown(s)
           ? s.kind === 'FULL'
             ? 'That video was half of the full turn in one take: now it is made in four parts, one video for each.'
-            : 'That video was made without the ending picture of the scene.'
+            : oneFrame(s)
+            ? 'That video was made without the ending picture of the scene.'
+            : 'The two videos of this turn have to be of the same length.'
           : maybeOneTake(s) && !found.has(s.videos[1].name)
           ? 'That video was the whole half turn in one take: now it is made in two parts, one video for each.'
           : byHand(s)
           ? 'El usuario pidió otra versión de esta escena.'
           : 'Corregir el fallo de la revisión anterior.';
       const redo = new Map(toMake.filter((s) => again(s) && s.videos.some((v) => found.has(v.name))).map((s) => [s.n, String(s.st.review?.summary || why(s))]));
+      // (if Flow does not take that order, it is still to be made again in the next run, when nothing else would say so)
+      for (const s of toMake) if (oneOfTwo(s)) s.st.redoAsked = true;
       const wanted = toMake.filter((s) => redo.has(s.n) || s.videos.some((v) => !found.has(v.name)));
       const ready = toMake.length - wanted.length;
       if (ready) x.say(`♻️ ${namesOf(toMake.filter((s) => !wanted.includes(s)))}: ${ready} escena(s) ya tienen su video en Flow (0 cr extra).`);
