@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:05:03.235Z",
+    "updatedAt": "2026-12-25T23:06:12.116Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -15943,9 +15943,72 @@
           ]
         ],
         "at": 1798239903157
+      },
+      "22_Clip_Flow_1080p_empty_colonial_British_Caribbean_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798239917170
+      },
+      "23_Clip_Flow_1080p_sunlit_expanse_emerald_turquoise_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            30.7,
+            14.7,
+            37.8,
+            29.4
+          ]
+        ],
+        "at": 1798239926195
+      },
+      "24_Clip_Flow_1080p_bustling_waterfront_bay_1718_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798239936139
+      },
+      "25_Clip_Flow_1080p_4_anonymous_colonial_family_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            71.4,
+            21.2,
+            79.1,
+            36.8
+          ],
+          [
+            18,
+            21.2,
+            28.1,
+            40.2
+          ]
+        ],
+        "at": 1798239949271
+      },
+      "26_Clip_Flow_1080p_viewed_over_shoulder_42_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            63.5,
+            0,
+            83.4,
+            29.9
+          ]
+        ],
+        "at": 1798239958814
+      },
+      "27_Clip_Flow_1080p_ink_stained_hands_42_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798239971877
       }
     },
-    "rev": 1798239417158
+    "rev": 1798239417160
   },
   {
     "id": "doc-1795222673241-r5vg",
