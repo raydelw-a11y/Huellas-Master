@@ -10,7 +10,10 @@
   "published": true,
   "publishedAt": "",
   "publishedNetworks": [
+    "facebook",
+    "instagram",
+    "tiktok",
     "rumble"
   ],
-  "publishedChangedAt": 1798166593214
+  "publishedChangedAt": 1798169165131
 }

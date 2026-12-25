@@ -1,3 +1,4 @@
+import { noteOf, readSheets, sheetsOfPicture, sheetTagsIn, type PictureSheet, type Sheet } from './characterSheets';
 import { docChannelSlogan } from './docLanguage';
 import { splitScreenGraphicsBlock } from './docGraphics';
 import {
@@ -1493,7 +1494,8 @@ const AGENT_NOUN_SUFFIX_RE = /(?:er|or|ist|ian|ier|eer|man|woman|smith|wright)$/
  */
 function isRoleTagByOwnReferenceSheet(tagTokens: string[], ref?: ReferenceAsset): boolean {
   const sheet = String(ref?.prompt || '');
-  const words = tagTokens.filter((t) => !/^\d+$/.test(t));
+  // nor the letter that tells two of one role apart («@Female_Pirate_Boarder_B_1720»)
+  const words = tagTokens.filter((t) => t.length > 1 && !/^\d+$/.test(t));
   if (!sheet || words.length === 0) return false;
   const inSheet = (w: string) => new RegExp(`\\b${escapeRegexLiteral(w.toLowerCase())}\\b`).test(sheet);
   const hits = words.filter(inSheet).length;
@@ -1534,6 +1536,17 @@ export function isAnonymousRoleReferenceTag(tag: string, ref?: ReferenceAsset): 
     }
   }
   return hasRoleWord;
+}
+
+/** The people's sheets that may go with a picture: anonymous roles only, never a real person's name. */
+export const characterSheetsOf = (references: ReferenceAsset[] | undefined): Sheet[] =>
+  readSheets((references || []).filter((r) => r?.category === 'persona' && isAnonymousRoleReferenceTag(r.tag || '', r)));
+
+/** Who is in each picture of a documentary (the starting or the ending one, or a plate), with its sheets read only once. */
+export function pictureSheetsOf(doc: any): (clip: any, side?: 'start' | 'end') => PictureSheet[] {
+  const sheets = characterSheetsOf(Array.isArray(doc?.references) ? doc.references : []);
+  const byNumber = new Map<number, any>((Array.isArray(doc?.clips) ? doc.clips : []).map((c: any) => [Number(c?.clipNumber), c]));
+  return (clip, side = 'start') => sheetsOfPicture(clip, side, sheets, byNumber.get(Number(clip?.clipNumber) - 1)?.imagePrompt);
 }
 
 const GEO_AND_CINEMA_SINGLE_WHITELIST = new Set([
@@ -1641,10 +1654,12 @@ function extractProfileFromReference(ref: ReferenceAsset): CuratedPersonProfile 
     : 'adult historical figure in authentic period attire';
 
   // Ensure any proper names from the reference tag itself are scrubbed from core
-  const rawTagTokens = atTag
-    .slice(1)
-    .split(/[_\s-]+/)
-    .filter((w) => w.length >= 3 && !ANONYMOUS_ROLE_KEYWORDS.has(w.toLowerCase()));
+  const rawTagTokens = isAnonymousRoleReferenceTag(atTag, ref)
+    ? []
+    : atTag
+        .slice(1)
+        .split(/[_\s-]+/)
+        .filter((w) => w.length >= 3 && !ANONYMOUS_ROLE_KEYWORDS.has(w.toLowerCase()));
   for (const tok of rawTagTokens) {
     core = core.replace(new RegExp(`\\b${escapeRegexLiteral(tok)}\\b`, 'gi'), '');
   }
@@ -3294,6 +3309,10 @@ export function parseClipsFromRawText(
   const closeUpAsked = new Set<number>();
   const bring = (num: number, what: 'image' | 'end' | 'video' | 'portal' | 'motion') =>
     brought.set(num, (brought.get(num) || new Set()).add(what));
+  // the people Gemini named with their @sheet in each picture, read before the cleaner takes the tags out (never a real name)
+  const roleSheets = (references || []).filter((r) => r?.category === 'persona' && isAnonymousRoleReferenceTag(r.tag || '', r));
+  const namedStart = new Map<number, string[]>();
+  const namedEnd = new Map<number, string[]>();
 
   const ensureClip = (num: number): DocumentaryClip => {
     if (!clipsMap.has(num)) {
@@ -3377,6 +3396,7 @@ export function parseClipsFromRawText(
         );
         if (side === 'A') clip.imagePrompt = cleanedPlate;
         else clip.endImagePrompt = cleanedPlate;
+        (side === 'A' ? namedStart : namedEnd).set(num, sheetTagsIn(bodyRaw, roleSheets));
       }
       continue;
     }
@@ -3397,6 +3417,7 @@ export function parseClipsFromRawText(
         const numStr = num < 10 ? String(num).padStart(2, '0') : String(num);
         const normalizedBody = /^Create an image/i.test(bodyRaw) ? bodyRaw : `Create an image of ${bodyRaw}`;
         bring(num, 'end');
+        namedEnd.set(num, sheetTagsIn(bodyRaw, roleSheets));
         const turn = rawLine.match(TURN_TAG_RE)?.[1];
         if (turn) turnAsked.set(num, turn.toUpperCase() as CameraTurnKind);
         const closeUp = !turn && (closeUpAsked.has(num) || CLOSE_UP_TAG_RE.test(rawLine));
@@ -3453,6 +3474,7 @@ export function parseClipsFromRawText(
       const clip = ensureClip(num);
       bring(num, 'image');
       if (CLOSE_UP_TAG_RE.test(rawLine)) closeUpAsked.add(num);
+      namedStart.set(num, sheetTagsIn(bodyRaw, roleSheets));
       const inlineTimeRange = extractInlineTimeRangeFromPrompt(bodyRaw) || headerRangeRaw;
       if (inlineTimeRange) clip.timeRange = inlineTimeRange;
       const normalizedBody = /^Create an image/i.test(bodyRaw)
@@ -3581,6 +3603,11 @@ export function parseClipsFromRawText(
     if (clip.imagePrompt && clip.videoPrompt) {
       clip.imagePrompt = fillImageSubjectFromVideoPrompt(clip.imagePrompt, clip.videoPrompt);
     }
+    // tied to the final text: a line without tags leaves the note of before, which holds only if the text is the same
+    const start = noteOf(namedStart.get(clip.clipNumber), clip.imagePrompt);
+    const end = noteOf(namedEnd.get(clip.clipNumber), clip.endImagePrompt);
+    if (start) clip.imageSheets = start;
+    if (end) clip.endImageSheets = end;
   }
   return Array.from(clipsMap.values()).sort((a, b) => a.clipNumber - b.clipNumber);
 }

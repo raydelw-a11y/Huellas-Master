@@ -19,7 +19,7 @@ import {
   getPortalShotQuota,
   sceneQuotasOf,
 } from '../src/utils/shotCatalogue';
-import { CAMERA_TURN_KINDS, asksForCameraTurns } from '../src/utils/cameraTurns';
+import { CAMERA_TURN_KINDS, asksForCameraTurns, cameraTurnOf } from '../src/utils/cameraTurns';
 import {
   SCENE_INTERVAL_DEFAULT_MIN,
   SCENE_INTERVAL_MINIMUM,
@@ -27,6 +27,7 @@ import {
   pendingScenes,
   planScenes,
   quotaByMinutes,
+  sceneIntervalChoices,
   sceneIntervalMin,
   scenesForBatch,
   turnsByKind,
@@ -183,6 +184,42 @@ test('a documentary without the settings keeps the quotas it had; each setting o
   assert.deepEqual(quotas(EIGHT, 51, OLD, false), [0, 0, false]);
 });
 
+test('zero minutes or fewer is the minimum, not one scene a minute', () => {
+  for (const value of ['0.0', '-3', '-0.5', '0 min']) assert.equal(sceneIntervalMin({ GIROS_INTERVALO_MIN: value }, 'GIROS_INTERVALO_MIN'), Infinity, value);
+  const quotas = sceneQuotasOf({ promptConfig: { PORTALES_INTERVALO_MIN: '-3', GIROS_INTERVALO_MIN: '0.0' } }, true, 3064);
+  assert.deepEqual([quotas.portals, quotas.turns], [1, 3]);
+});
+
+test('the selector shows each value as it works, and an older documentary can always go back to «como hasta ahora»', () => {
+  const OLD = '2026-12-20T10:00:00.000Z';
+  const NEW = '2026-12-25T10:00:00.000Z';
+  const shows = (value: string | undefined, createdAt?: string) =>
+    sceneIntervalChoices({ createdAt, promptConfig: value === undefined ? {} : { PORTALES_INTERVALO_MIN: value } }, 'PORTALES_INTERVALO_MIN');
+  for (const createdAt of [OLD, undefined, 'ayer']) {
+    for (const value of [undefined, '', '8', SCENE_INTERVAL_MINIMUM]) {
+      assert.deepEqual(shows(value, createdAt), { value: value || '', options: ['', ...SCENE_INTERVAL_OPTIONS] });
+    }
+  }
+  // going back is having no setting: the quotas and the whole order are the ones of before
+  const none = makeDoc(383, V2, { createdAt: OLD });
+  const back = makeDoc(383, { ...V2, PORTALES_INTERVALO_MIN: '', GIROS_INTERVALO_MIN: '' }, { createdAt: OLD });
+  const quotas = sceneQuotasOf(back, true, 3064);
+  assert.deepEqual([quotas.portals, quotas.turns, quotas.byMinutes], [4, 0, false]);
+  assert.equal(order(back), order(none));
+  // one that was born with the settings has nothing to go back to
+  assert.deepEqual(shows('8', NEW), { value: '8', options: SCENE_INTERVAL_OPTIONS });
+  assert.deepEqual(shows(undefined, NEW), { value: '', options: ['', ...SCENE_INTERVAL_OPTIONS] });
+  // values that only the docs command writes
+  for (const value of ['OFF', '0', '-3', ' minimo ']) assert.deepEqual(shows(value, NEW), { value: SCENE_INTERVAL_MINIMUM, options: SCENE_INTERVAL_OPTIONS }, value);
+  assert.deepEqual(shows('mucho', NEW), { value: SCENE_INTERVAL_DEFAULT_MIN, options: SCENE_INTERVAL_OPTIONS });
+  assert.deepEqual(shows('7', NEW), { value: '7', options: ['7', ...SCENE_INTERVAL_OPTIONS] });
+  assert.deepEqual(shows('7', OLD).options, ['', '7', ...SCENE_INTERVAL_OPTIONS]);
+  // and the page draws these ones
+  const page = read('src/App.tsx');
+  const selector = page.slice(page.indexOf('sceneIntervalChoices(activeDoc, setting.key)'), page.indexOf('En este documental: {setting.result}'));
+  assert.match(selector, /^sceneIntervalChoices\(activeDoc, setting\.key\);[\s\S]*<select\s+value=\{value\}[\s\S]*\{options\.map\(\(opt\) => \(\s+<option key=\{opt\} value=\{opt\}>\s+\{opt === ''\s+\? 'Como hasta ahora'/);
+});
+
 test('an older documentary has its turns looked after once the user picks how often they come', () => {
   const doc = { createdAt: '2026-12-20T10:00:00.000Z', promptConfig: { GIROS_INTERVALO_MIN: '8' } };
   assert.equal(asksForCameraTurns(doc, true), true);
@@ -202,6 +239,24 @@ test('every new documentary is born with one portal, one turn and one super clos
   assert.equal(SCENE_INTERVAL_DEFAULT_MIN, '8');
   // … and its two audits (after an answer, and the one always in view) go by the quotas
   assert.equal(page.match(/sceneQuotas: sceneQuotasOf\(/g)?.length, 2);
+});
+
+test('one made by the server has the options of one made by the page, and with them its order asks for the portals and the turns', async () => {
+  const known: Record<string, any> = Object.assign({}, ...(await Promise.all(['types', 'utils/archiveImages', 'utils/cameraTurns', 'utils/sceneQuotas'].map((m) => import(`../src/${m}`)))));
+  // the object as it is written in the source, with the constants it names
+  const constants = new Proxy({}, { has: (_, name) => /^[A-Z][A-Z0-9_]+$/.test(String(name)), get: (_, name) => known[String(name)] ?? String(name) });
+  const optionsIn = (file: string, after: string, opening: string) => {
+    const source = read(file);
+    const from = source.indexOf(opening, source.indexOf(after)) + opening.length - 1;
+    const indent = source.slice(0, from).split('\n').pop()!.match(/^ */)![0];
+    const text = source.slice(from, source.indexOf(`\n${indent}}`, from) + indent.length + 2);
+    return new Function('constants', 'body', `with (constants) { return (${text}); }`)(constants, { productionType: 'DOCUMENTAL_16X9' });
+  };
+  const byPage = optionsIn('src/App.tsx', 'const buildNewDocumentaryObject =', 'promptConfig: {');
+  const byServer = optionsIn('server.ts', "app.post('/api/documentaries', ", 'promptConfig: body.promptConfig || {');
+  assert.deepEqual(byServer, byPage);
+  const plan = planIn(order(makeDoc(383, byServer)));
+  assert.deepEqual([plan.filter((s) => s.kind === 'PORTAL').length, plan.filter((s) => s.kind in DEGREES).length], [6, 6]);
 });
 
 // ============================================================================================== where
@@ -610,6 +665,16 @@ const continuationOf = (source: string) => {
 };
 const nextOrder = continuationOf(read(EXTENSION));
 const nextOrderBefore = continuationOf(before(EXTENSION));
+/** An order of the page as the extension sends it: a long documentary is asked in parts, and the first one says so. */
+const sentOf = (source: string) => {
+  const from = source.indexOf("        const basePrompt = String(payload.prompt || '');");
+  const to = source.indexOf('        const preserveStageNewlines =', from);
+  assert.ok(from > 0 && to > from);
+  const run = new Function('payload', `${source.slice(from, to)}\nreturn rawPrompt;`);
+  return (prompt: string, clips: number): string => run({ prompt, stageNumber: 8, expectedClipCount: clips });
+};
+const sent = sentOf(read(EXTENSION));
+const sentBefore = sentOf(before(EXTENSION));
 const helpers = new Function(`${helpersOf(read(EXTENSION))}\nreturn { stage8PortalScenes, stage8PlacedScenes, stage8ScenesForBatch };`)() as {
   stage8PortalScenes: (text: string) => Array<{ num: number; line: number }>;
   stage8PlacedScenes: (text: string, withCloseUps?: boolean) => Array<{ num: number; kind: SpecialSceneKind; type: string }>;
@@ -647,8 +712,9 @@ function askedInParts(master: string, clips: number, opts: { seed: number; skips
     return written(from, to, special, rows);
   };
   const orders: any[] = [];
-  const start = opts.start || 1;
-  let next = nextOrder(answer(master, start, start + 49, 0), firstMeta(master, clips));
+  const part = sent(master, clips).match(/ write ONLY (?:the operational header and )?Image (\d+) \/ Clip \d+ through Image (\d+) /)!;
+  assert.equal(Number(part[1]), opts.start || 1);
+  let next = nextOrder(answer(master, Number(part[1]), Number(part[2]), 0), firstMeta(master, clips));
   while (next) {
     orders.push(next);
     const m = next.prompt.match(/starting EXACTLY at Image (\d+) and Clip \d+ through Image (\d+)/);
@@ -667,6 +733,7 @@ test('a documentary without Dirección V2 gets from the extension the next order
   for (const clips of [75, 150, 383]) {
     const doc = makeDoc(clips, V1);
     for (const [master, start] of [[order(doc), 1], [order({ ...doc, clips: clipsOf(raw), rawClipsText: raw }, 31), 31]] as const) {
+      assert.equal(sent(master, clips), sentBefore(master, clips));
       const rows = rowsMarked(master, /[★◆]/);
       let from: number = start;
       let meta: any = firstMeta(master, clips);
@@ -823,6 +890,44 @@ test('a Dirección V2 documentary without the settings keeps its portals and tur
   assert.ok(older.orders.every((o) => !/camera turn is written/i.test(o.prompt)));
 });
 
+test('an order from «Continuar desde Clip N» asks first for the fifty that follow, not for scenes 1 to 50 again', () => {
+  for (const settings of [V2, { ...V2, ...EIGHT }]) {
+    const added = (start?: number, clips = 383) => {
+      const text = order(makeDoc(clips, settings), start);
+      const whole = sent(text, clips);
+      assert.ok(whole.startsWith(text));
+      return whole.slice(text.length);
+    };
+    assert.match(added(101), /this documentary has 383 scenes .* In THIS answer write ONLY Image 101 \/ Clip 101 through Image 150 \/ Clip 150, .* STOP right after scene 150\. Do NOT write scene 151 or any later scene/);
+    assert.match(added(5), / write ONLY Image 05 \/ Clip 05 through Image 54 \/ Clip 54, .* scene 54\. Do NOT write scene 55 /);
+    assert.doesNotMatch(added(101) + added(5), /operational header|scene 5[01]\b/);
+    // a hundred scenes fit in one answer, be they a whole documentary or what is left of a longer one
+    assert.deepEqual([added(283) !== '', added(284), added(383), added(undefined, 101) !== '', added(undefined, 100)], [true, '', '', true, '']);
+    // the first order of a documentary is the one of before
+    assert.equal(added(), sentBefore('', 383));
+  }
+});
+
+test('the parts go on until the last clip, however long the documentary is and wherever Gemini stops', () => {
+  const reaches = (settings: any, clips: number, perPart: number, ask = nextOrder) => {
+    const master = order(makeDoc(clips, settings));
+    const rows = rowsMarked(master, /[★◆]/);
+    let [from, to, meta] = [1, 0, firstMeta(master, clips) as any];
+    while (meta) {
+      to = Math.min(clips, from + perPart - 1);
+      meta = ask(written(from, to, {}, rows), meta);
+      from = to + 1;
+    }
+    return to;
+  };
+  const settings = { ...V2, ...EIGHT };
+  assert.deepEqual([reaches(settings, 450, 46), reaches(settings, 975, 50), reaches(settings, 975, 40)], [450, 975, 975]);
+  assert.equal(reaches(settings, 450, 46, nextOrderBefore), 414);
+  // it still gives up when the answers hardly move on, and one without Dirección V2 stops where it always did
+  assert.equal(reaches(settings, 450, 20), 280);
+  assert.deepEqual([reaches(V1, 383, 40), reaches(V1, 383, 40, nextOrderBefore)], [360, 360]);
+});
+
 test('an order of the page from «Continuar desde Clip N» goes on in the extension without asking twice', () => {
   const special = { 12: 'QUARTER', 40: 'GLASS_PASS', 70: 'HALF', 100: 'EYE_PORTAL' };
   const raw = onlySpecial(special);
@@ -836,6 +941,16 @@ test('an order of the page from «Continuar desde Clip N» goes on in the extens
   // the types of before the order count too, and are not taken for support shots
   assert.match(orders[0].prompt, /used so far, in this order: GLASS_PASS, EYE_PORTAL\)/);
   assert.doesNotMatch(orders[0].prompt, /SUPPORT SHOTS STILL PENDING[^\n]*Already used before Clip 171: [^\n]*GLASS_PASS/);
+});
+
+test('the next orders of the extension say again who each character is and when to write the @tag of the sheet', () => {
+  const pilot = { id: 'p', category: 'persona', tag: '@Harbour_Pilot_1840', description: '', prompt: 'Create an image in 16:9 structured as a 6-view character reference sheet, depicting a 35-year-old white Breton-born male harbour pilot, tanned skin, against a clean neutral studio background.' };
+  const master = order(makeDoc(150, { ...V2, ...EIGHT }, { references: [pilot] }));
+  const line = master.split('\n').find((l) => l.startsWith('Mandatory visual references'))!;
+  assert.match(line, /@Harbour_Pilot_1840 = the 35-year-old white Breton-born male harbour pilot \(.* EVERY TIME one of these people is in a picture .* In a camera turn too: .* \(there, the age of that year in words\)\.$/);
+  const { orders } = askedInParts(master, 150, { seed: 4 });
+  assert.equal(orders.length, 2);
+  for (const o of orders) assert.ok(o.prompt.includes(line));
 });
 
 test('a portal scene is a written scene: the next order starts after it, and one cut by the half is asked for again', () => {
@@ -859,6 +974,83 @@ test('a portal scene is a written scene: the next order starts after it, and one
   }
   // … and the last clip of all is the end: nothing more is asked for
   assert.equal(nextOrder(written(101, 150), { ...firstMeta(master, 150), prevMaxClipNum: 100, accumulatedStage8Text: whole, continuationRound: 2 }), null);
+});
+
+test('wherever an answer is cut, the next order starts right after the last scene kept, and names no scene it asks for as written', () => {
+  const master = order(makeDoc(150, { ...V2, ...EIGHT }));
+  const answer = written(1, 32, { 20: 'HALF', 30: 'GLASS_PASS' });
+  // (Gemini does not always close the VFX line with a full stop)
+  for (const ending of ['.', '; ambient Foley: rain on glass', '. [Foley: rain on glass]', '. fix the name to VFX_30_create_a_video']) {
+    const text = answer.replace(/^(VFX 30 [^\n]*)\.$/m, (_, line) => line + ending);
+    const cuts = [text.length, text.indexOf('\n\nImage 31')];
+    for (let cut = text.indexOf('Image 30A'); cut < text.length; cut += 83) cuts.push(cut);
+    const starts = new Set<number>();
+    for (const cut of cuts) {
+      const next = nextOrder(text.slice(0, cut), firstMeta(master, 150));
+      const start = Number(next.prompt.match(/starting EXACTLY at Image (\d+)/)[1]);
+      const where = `«${ending}», cortada en «${text.slice(cut - 25, cut)}»`;
+      assert.match(next.accumulatedStage8Text.split('\n').pop(), new RegExp(`^(?:Clip|VFX) ${start - 1} `), where);
+      const already = next.prompt.match(/written in the earlier (?:batches|ones): ([^.]*)\./)[1];
+      assert.equal(already, start > 30 ? 'turn HALF (Clip 20), portal GLASS_PASS (Clip 30)' : 'turn HALF (Clip 20)', where);
+      starts.add(start);
+    }
+    assert.deepEqual([...starts].sort(), [30, 31, 32, 33], ending);
+  }
+});
+
+test('the extension takes for a camera turn what the page takes for one, however Gemini writes it', () => {
+  const asked = turnScene(20, 'HALF');
+  const [image, ending, clip] = asked.split('\n');
+  const says = (words: string, end = ending) => [image, end, clip.replace(`the camera orbits ${DEGREES.HALF} around the keeper to the camera's right`, words)].join('\n');
+  // without its tag, only the words tell
+  const only = (words: string) => says(words, ending.replace(' [Turn: HALF]', ''));
+  const lens = 'slow push-in toward the tower, the lens of the lighthouse revolves 360 degrees';
+  const cases: Array<[string, string]> = [
+    [asked, 'HALF'],
+    // the ending picture after the clip: found, but its tag comes too late
+    [[image, clip, ending].join('\n'), 'HALF'],
+    [[image, says('slow push-in').split('\n')[2], ending].join('\n'), ''],
+    [[image, clip].join('\n'), ''],
+    // the words before the tag, and the tag when they say nothing
+    [says("the camera orbits a quarter of a circle, 90 degrees, around the keeper to the camera's right"), 'QUARTER'],
+    [says('slow push-in'), 'HALF'],
+    [only('slow push-in'), ''],
+    [only('the camera orbits 180° around the keeper'), 'HALF'],
+    [only('the camera orbits one hundred and eighty degrees around the keeper'), 'HALF'],
+    [only('the camera slowly arcs ninety degrees around him'), 'QUARTER'],
+    [only('the camera sweeps 180 degrees around the keeper'), 'HALF'],
+    [only('the camera circles slowly over the pier. Then the camera orbits half a circle around him'), 'HALF'],
+    [only('the camera orbits, as if on rails, a quarter of a full circle around him'), 'QUARTER'],
+    [only('the camera makes a full turn around him'), 'FULL'],
+    [only('the camera circles all the way around him'), 'FULL'],
+    [only('a slow 180-degree arc around the keeper'), 'HALF'],
+    [only('as he hauls a rope the camera, at chest height, orbits 90º around him'), 'QUARTER'],
+    [only('the camera, at chest height, turns 90 degrees around him'), ''],
+    // what goes round is something else
+    [only(lens), ''],
+    [only(`${lens}, the camera orbits a quarter of a circle around him`), 'QUARTER'],
+    [only('the camera orbits a quarter of a circle around him, while the lens revolves 360 degrees'), 'QUARTER'],
+    [only('the camera orbits slowly around him, as the key makes a half turn'), ''],
+    [only('the camera pushes in over the circular terrace at 90 degrees'), ''],
+    [only('the camera orbits around the 180 soldiers'), ''],
+    // two shots never are one, whatever the tag says
+    [says(`the camera orbits ${DEGREES.HALF} around the keeper, then a hard cut to a second shot of the sea`), ''],
+    [says('slow push-in, then a hard cut to a second shot of the sea'), ''],
+    // the very sentences of the order
+    ...CAMERA_TURN_KINDS.map((kind): [string, string] => {
+      const sentence = order(makeDoc(383, { ...V2, ...EIGHT })).match(new RegExp(`\\b${kind} = "(the camera orbits [^"]+)"`))![1];
+      return [only(sentence), kind];
+    }),
+  ];
+  for (const [text, kind] of cases) {
+    assert.equal(cameraTurnOf(clipsOf(text)[0]), kind, `página: ${text.slice(-420)}`);
+    assert.equal(helpers.stage8PlacedScenes(text).map((s) => s.kind).join(), kind, `extensión: ${text.slice(-420)}`);
+  }
+  // the next order does not ask again for the one whose ending picture came after its clip
+  const answer = written(1, 29, { 20: 'HALF' }).replace(asked, cases[1][0]);
+  const next = nextOrder(answer, firstMeta(order(makeDoc(150, { ...V2, ...EIGHT })), 150));
+  assert.match(next.prompt, /written in the earlier (?:batches|ones): turn HALF \(Clip 20\)\./);
+  assert.ok(planIn(next.prompt).every((s) => s.kind !== 'HALF'));
 });
 
 test('the pairs of pictures that are no turn are offered until there are three', () => {

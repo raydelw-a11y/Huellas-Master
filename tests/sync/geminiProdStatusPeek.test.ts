@@ -163,6 +163,52 @@ test('gprodStatus.readsItsDocumentaryWithoutCopyingOrChangingIt', async () => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
+test('gprodStatus.saysTheSheetsOfEachClipAndReadsThemOncePerVersion', async () => {
+  // 12/24/2026: the characters' sheets that the pictures of each clip are made with
+  const { root, folder } = setUp();
+  let reads = 0;
+  /** A version of the documentary, frozen, that counts how many times the words of its first picture are read. */
+  const version = (words: string) => {
+    const first = { clipNumber: 1, videoPrompt: 'he signs the order' };
+    Object.defineProperty(first, 'imagePrompt', { enumerable: true, get: () => (reads++, words) });
+    return deepFreeze({
+      id: 'doc-prueba',
+      downloadFolderPath: folder,
+      clips: [first, { clipNumber: 2, imagePrompt: 'Image 2: an empty quay at dawn with zero people present' }],
+      references: [
+        {
+          tag: '@Colonial_Governor_1720',
+          category: 'persona',
+          prompt: 'Create an image structured as a 6-view character reference sheet, depicting a 55-year-old white English-born male colonial governor, fair skin, against a clean neutral studio background.',
+        },
+      ],
+    });
+  };
+  let lent = version('Image 1: the 55-year-old colonial governor at his desk');
+  const app = fakeApp();
+  registerGeminiProductionRoutes(app, {
+    dataDir: path.join(root, 'store-f'),
+    port: 0,
+    readDocumentaries: () => assert.fail('the whole list is not read for a status'),
+    peekDocumentary: () => lent,
+    resolveDocFolder: (d: any) => d.downloadFolderPath,
+    enqueueGeminiOrder: () => {},
+    dropGeminiOrder: () => {},
+    extensionSeenAgoMs: () => null,
+    ffmpegPath: () => 'ffmpeg',
+  } as any);
+  const sheets = async () => (await call(app.routes.get('GET /api/gemini-prod/status')!, { query: { docId: 'doc-prueba' } })).body.clips.map((c: any) => c.sheets);
+  assert.deepEqual(await sheets(), [['@Colonial_Governor_1720'], undefined]);
+  const once = reads;
+  assert.ok(once > 0);
+  assert.deepEqual(await sheets(), [['@Colonial_Governor_1720'], undefined]);
+  assert.equal(reads, once, 'asked again every 4 seconds, the prompts are not read again');
+  // the store lends another object after a change
+  lent = version('Image 1: a 42-year-old printer at his press');
+  assert.deepEqual(await sheets(), [undefined, undefined]);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
 test('gprodIdle.theProductionSaysWhenItStops', async () => {
   // the push to GitHub held back while a production runs goes out when it stops: the module must say so, whatever
   // way the job ends (here its folder is not on this Mac, so it ends at once with an error)

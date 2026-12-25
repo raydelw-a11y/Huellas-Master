@@ -55,7 +55,7 @@ import {
   PORTALS_INTERVAL_KEY,
   SCENE_INTERVAL_DEFAULT_MIN,
   SCENE_INTERVAL_MINIMUM,
-  SCENE_INTERVAL_OPTIONS,
+  sceneIntervalChoices,
   turnsInWords,
 } from './utils/sceneQuotas';
 import {
@@ -365,7 +365,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '7:50 PM - 12/24/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '9:59 PM - 12/24/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -502,6 +502,8 @@ function hydrateClipsFromRawIfNeeded(
       visualExplanation: pc.visualExplanation || ec.visualExplanation,
       isStaticBroll: mergedIsBroll,
       brollCameraMotion: pc.brollCameraMotion || ec.brollCameraMotion,
+      imageSheets: pc.imageSheets || ec.imageSheets,
+      endImageSheets: pc.endImageSheets || ec.endImageSheets,
       ...special,
       flowClipEngine: pc.flowClipEngine || ec.flowClipEngine,
     };
@@ -6380,6 +6382,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             visualExplanation: nc.visualExplanation || prev.visualExplanation,
             isStaticBroll: nc.isStaticBroll ?? prev.isStaticBroll,
             brollCameraMotion: nc.brollCameraMotion || prev.brollCameraMotion,
+            imageSheets: nc.imageSheets || prev.imageSheets,
             flowClipEngine: nc.flowClipEngine || prev.flowClipEngine,
             ...(staleAudit ? { auditStatus: 'ok' as const, auditReason: '' } : {}),
           };
@@ -26516,7 +26519,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                     : `${stage6SceneQuotas.closeUps} super acercamientos`,
                               },
                             ].map((setting) => {
-                              const value = String(activeDoc.promptConfig?.[setting.key] || '');
+                              const { value, options } = sceneIntervalChoices(activeDoc, setting.key);
                               return (
                                 <span key={setting.key} className="inline-flex items-center gap-2 flex-wrap">
                                   <span className="text-[11px] font-black text-sky-300">{setting.name}:</span>
@@ -26534,10 +26537,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                     className="bg-slate-900 border border-sky-500/40 rounded-lg px-2 py-1 text-[11px] font-bold text-sky-200 cursor-pointer"
                                     title="Cada cuántos minutos se piden en este documental. Vale para el próximo pedido de prompts: lo que ya está escrito no cambia."
                                   >
-                                    {(SCENE_INTERVAL_OPTIONS.includes(value)
-                                      ? SCENE_INTERVAL_OPTIONS
-                                      : [value, ...SCENE_INTERVAL_OPTIONS]
-                                    ).map((opt) => (
+                                    {options.map((opt) => (
                                       <option key={opt} value={opt}>
                                         {opt === ''
                                           ? 'Como hasta ahora'

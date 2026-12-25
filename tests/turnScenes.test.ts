@@ -7,9 +7,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { cameraGoesLeft, cameraTurnOf, cameraTurnOfText, getCameraTurnQuota, isFramePairClip } from '../src/utils/cameraTurns';
+import { sheetsRule } from '../src/utils/characterSheets';
 import { buildFlowDeleteAndRedoPrompt } from '../server/flowCdpDriver';
 import { fileReviewPrompt, sceneRequestOf } from '../server/reviewFile';
 import {
+  NO_SHEET_NOTE,
+  noteWithSheet,
   buildFlowFinalImagesPrompt,
   buildFlowPairVideosPrompt,
   clipReviewPrompt,
@@ -113,6 +116,35 @@ test('what Flow is asked: the ending picture from the starting one, both frames 
   const redo = (more: object) => buildFlowDeleteAndRedoPrompt([{ oldName: 'Clip_3_x', kind: 'video', fixReason: '', prompt: 'p', modelLabel: 'M', startingFrame: 'Inicial_3_x', ...more }], '16:9');
   assert.match(redo({ endingFrame: 'Final_3_x' }), /\[First Frame: @Inicial_3_x\] \[Last Frame: @Final_3_x\]/);
   assert.match(redo({}), /REDO Clip_3_x \[Model: M\] \[Starting Frame: @Inicial_3_x\] : p fix the name to Clip_3_x$/);
+});
+
+const KEEPER = [{ tag: '@Lighthouse_Keeper_1880', who: 'the 60-year-old keeper' }];
+const KEEPER_LABEL = '[Reference images: @Lighthouse_Keeper_1880 = the 60-year-old keeper] ';
+
+test('an ending picture says the sheets of its characters, and without them its order is letter by letter the one of before', () => {
+  const items = [{ n: 21, kind: 'QUARTER' as const, prompt: 'the same man' }, { n: 5, kind: '' as const, prompt: 'the ship is gone' }];
+  const plain = buildFlowFinalImagesPrompt(items, '16:9');
+  const cites = 'Reuse the exact @Reference sheets already in this project whenever a prompt cites an @Tag.\n';
+  assert.ok(
+    plain.startsWith(
+      [
+        'Act as a historian and documentary director of photography.',
+        'Use Nano Banana 3 (16:9 horizontal, 1 image per prompt, 0 credits) to generate ALL 2 of these ENDING frames.',
+        'Each one belongs to the same scene as the starting frame named in it: use that picture as the visual reference for the subject, the clothes, the place and the light.',
+        'In the ones marked [Camera turn] only the point of view changes, and the action goes on; in the others change only what its own text says.',
+        `${cites}Mandatory: rename every generated image strictly to its exact name (Final_21_create_an_image_in_16_9, Final_5_create_an_image_in_16_9).`,
+        'Do NOT generate any video clips in this turn — ONLY generate the images.',
+        '',
+        'Image 21_END [Camera turn] [Same scene as: @Inicial_21_create_an_image_in_16_9] [Image Name: Final_21_create_an_image_in_16_9]: the same man ',
+      ].join('\n')
+    )
+  );
+  assert.ok(plain.endsWith('Image 5_END [Same scene as: @Inicial_5_create_an_image_in_16_9] [Image Name: Final_5_create_an_image_in_16_9]: the ship is gone fix the name to Final_5_create_an_image_in_16_9'));
+  assert.equal(buildFlowFinalImagesPrompt(items.map((c) => ({ ...c, sheets: undefined })), '16:9'), plain);
+  assert.equal(
+    buildFlowFinalImagesPrompt([{ ...items[0], sheets: KEEPER }, items[1]], '16:9'),
+    plain.replace(cites, () => `${cites}${sheetsRule([{ sheets: KEEPER }])[0]}\n`).replace('[Image Name: Final_21', () => `${KEEPER_LABEL}[Image Name: Final_21`)
+  );
 });
 
 test('nobody is asked to keep a pose: who walks goes on walking, and who works goes on with it', () => {
@@ -775,6 +807,89 @@ test('the camera goes round to the side that its words say, and to its left when
   // what Gemini is asked about the pictures says the same side
   assert.match(picturesReviewPrompt({ kind: 'QUARTER', first: 'a', last: 'b', video: 'c', left: true }), /desde su lado derecho, mirando hacia la derecha del cuadro/);
   assert.match(picturesReviewPrompt({ kind: 'QUARTER', first: 'a', last: 'b', video: 'c' }), /desde su lado izquierdo, mirando hacia la izquierda del cuadro/);
+});
+
+test('the sheets of the characters go in every picture where their face is seen, also when it is made again, and never in a video', async () => {
+  const bad: PairLook = { verdict: 'bad', summary: 'es otro hombre', cause: 'primera' };
+  const p = paper([walking(50), clipOf(21, QUARTER), clipOf(40, FULL)], { looks: [bad] });
+  const asked: string[] = [];
+  p.run.sheetsOf = (c, side) => (asked.push(`${c.clipNumber} ${side}`), KEEPER);
+  await runPairScenes(p.run);
+  assert.deepEqual(kinds(p.orders), ['iniciales', 'finales', 'rehacer iniciales', 'rehacer finales', 'videos']);
+  /** the pictures of an order that carry the label, by their name */
+  const labelled = (order: string) => order.split('\n').filter((l) => /^(?:Image|REDO) /.test(l) && l.includes(KEEPER_LABEL)).map((l) => l.match(/fix the name to (\w+?_\d+)_/)![1]);
+  assert.deepEqual(p.orders.map(labelled), [['Inicial_50', 'Inicial_21', 'Inicial_40'], ['Perfil_50', 'Final_21'], ['Inicial_50'], ['Perfil_50'], []]);
+  // half way it is the person of the starting picture; from behind nobody asks
+  assert.ok(!asked.includes('50 end') && !asked.includes('40 end') && asked.includes('21 end'));
+  assert.doesNotMatch(p.orders[4], /Reference images|@Lighthouse/);
+  for (const o of p.orders.slice(0, 4)) assert.equal((o.match(/^\[Reference images: @Sheet = person\] means/gm) || []).length, 1);
+});
+
+test('a picture that Flow does not make with its sheets is asked for once more without them, and its scene says so', async () => {
+  const refusing = (clips: any[], item: RegExp, looks: PairLook[] = []) => {
+    const p = paper(clips, { turned: () => 0.9, looks });
+    p.run.sheetsOf = (c) => (p.run.stateOf(c).noSheet ? [] : KEEPER);
+    const send = p.run.driver.sendPromptAndWait;
+    p.run.driver.sendPromptAndWait = async (prompt, o) => {
+      const r = await send(prompt, o);
+      for (const i of prompt.split('\n\n')) if (item.test(i) && i.includes(KEEPER_LABEL)) p.flow.delete(/fix the name to (\S+)/.exec(i)![1]);
+      return r;
+    };
+    return p;
+  };
+  const names = (order: string) => [...order.matchAll(/fix the name to (\w+?_\d+)_/g)].map((m) => m[1]);
+  // the ones made from the starting picture: half way, and the end of a quarter
+  const p = refusing([walking(50), clipOf(21, QUARTER)], /^Image \d+_(?:MID|END)/);
+  await runPairScenes(p.run);
+  assert.deepEqual(p.orders.map(names).slice(0, 3), [['Inicial_50', 'Inicial_21'], ['Perfil_50', 'Final_50', 'Final_21'], ['Perfil_50', 'Final_21']]);
+  assert.doesNotMatch(p.orders[2], /Reference images/);
+  assert.deepEqual([50, 21].map((n) => [p.states.get(n)!.video, p.states.get(n)!.note]), Array(2).fill(['done', NO_SHEET_NOTE]));
+  // a starting one, new and made again: there is no third try, and without a sheet it fails as always
+  const bad: PairLook = { verdict: 'bad', summary: 'otra cara', cause: 'primera' };
+  const q = refusing([clipOf(21, QUARTER)], /^REDO Inicial/, [bad]);
+  await runPairScenes(q.run);
+  assert.deepEqual(q.orders.map(names).slice(0, 5), [['Inicial_21'], ['Final_21'], ['Inicial_21'], ['Inicial_21'], ['Final_21']]);
+  assert.match(q.orders[2], /^First, permanently delete[\s\S]*Reference images: @Lighthouse/);
+  assert.doesNotMatch(q.orders.slice(3).join('\n'), /Reference images/);
+  assert.equal(q.states.get(21)!.note, NO_SHEET_NOTE);
+  const never = paper([clipOf(21, QUARTER)], { never: /^Inicial_21/ });
+  never.run.sheetsOf = () => KEEPER;
+  await runPairScenes(never.run);
+  assert.deepEqual([never.orders.length, never.states.get(21)!.note], [2, 'Flow no hizo la imagen inicial.']);
+  // another note does not take its place, and neither is said twice
+  assert.equal(noteWithSheet({ noSheet: true }, `Mira el clip. ${NO_SHEET_NOTE}`), `Mira el clip. ${NO_SHEET_NOTE}`);
+  assert.deepEqual([noteWithSheet({}, 'Mira el clip.'), noteWithSheet({})], ['Mira el clip.', '']);
+});
+
+test('Gemini compares the pictures of a scene with the sheets of whoever is seen in them', async () => {
+  const PILOT = [{ tag: '@Harbour_Pilot_1880', who: 'the 35-year-old pilot' }];
+  const door = { clipNumber: 5, imagePrompt: IMG, endImagePrompt: 'Image 05_END: the pilot at the open door', videoPrompt: 'Clip 05: a door slowly opens' };
+  const p = paper([walking(50), clipOf(21, QUARTER), clipOf(40, FULL), door]);
+  p.run.sheetsOf = (c, side) => (c.clipNumber === 5 && side === 'end' ? PILOT : KEEPER);
+  p.run.sheetFiles = async (list) =>
+    list.map(({ tag, who }) => {
+      const file = path.join(p.dirs.clips, `ficha_${tag.slice(1)}.jpg`);
+      fs.writeFileSync(file, tag);
+      return { who, file };
+    });
+  const texts: string[] = [];
+  const look = p.run.look;
+  p.run.look = (what, n, prompt, files) => (what === 'pictures' && texts.push(prompt), look(what, n, prompt, files));
+  await runPairScenes(p.run);
+  const files = Object.fromEntries(p.asked.filter((a) => a.what === 'pictures').map((a) => [a.n, [a.files.length, ...a.files.filter((f) => f.startsWith('ficha_'))]]));
+  const keeper = 'ficha_Lighthouse_Keeper_1880.jpg';
+  assert.deepEqual(files, { 50: [4, keeper], 21: [3, keeper], 40: [3, keeper], 5: [4, keeper, 'ficha_Harbour_Pilot_1880.jpg'] });
+  assert.match(texts[0], /1 = el primer fotograma; 2 = la mitad del camino; 3 = el último; 4 = la ficha de the 60-year-old keeper\.\n/);
+  assert.match(texts[1], /1 = el primer fotograma; 2 = el último; 3 = la ficha de the 60-year-old keeper\.\n/);
+  assert.match(texts[3], /2 = el último; 3 = la ficha de the 60-year-old keeper; 4 = la ficha de the 35-year-old pilot\.\n/);
+  // from behind there is no face to compare, and what they wear is what the prompts say
+  for (const t of texts) assert.match(t, /\nCada persona que tiene ficha es ESA misma persona en todas las imágenes en las que se le ve la cara: .* Si parece otra, es un ❌\. La ropa y lo que lleva son los de los prompts/);
+  // without sheets, or when they did not come, the text is the one of before
+  const o = { kind: 'HALF' as const, first: 'a', last: 'b', video: 'c' };
+  const plain = picturesReviewPrompt(o);
+  assert.equal(picturesReviewPrompt({ ...o, sheets: [] }), plain);
+  assert.match(plain, /\nAdjuntos, en este orden: 1 = el primer fotograma; 2 = el último\.\nPrompt de la primera: «a»\n/);
+  assert.doesNotMatch(plain, /ficha/);
 });
 
 test('of three pictures, only the one that is wrong is made again', async () => {
