@@ -265,6 +265,7 @@ import {
   primaryLanguagePatch,
   usesNeutralGraphics,
 } from './utils/docLanguage';
+import { jsonInAnswer } from './utils/geminiJson';
 import { withMemberFooter } from './utils/memberFooter';
 import { ENGLISH_SENTENCE_GAP_SEC } from './utils/ttsParagraphCuts';
 import PrimaryLanguageSelector from './components/PrimaryLanguageSelector';
@@ -5710,8 +5711,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     let travel: 'sea' | 'land' = 'sea';
     if (!failed) {
       try {
-        const m = String(text || '').match(/\{[\s\S]*\}/);
-        const parsed = m ? JSON.parse(m[0]) : null;
+        const parsed = jsonInAnswer(text, (v) => Array.isArray(v.points));
         points = (Array.isArray(parsed?.points) ? parsed.points : [])
           .map((p: any) => ({ x: Number(p?.x), y: Number(p?.y) }))
           .filter((p: any) => Number.isFinite(p.x) && Number.isFinite(p.y))

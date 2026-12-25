@@ -11,6 +11,7 @@
 // when the font is much wider) and the colours. Without a design every value is exactly the classic one, so
 // documentaries without a design render byte for byte as before.
 import { DOC_GRAPHIC_COLORS, type DocGraphicFontName, type DocGraphicMeasure } from './docGraphics';
+import { jsonInAnswer } from './geminiJson';
 import {
   VIRAL_CAPTION_ANIMS,
   VIRAL_CAPTION_EDGES,
@@ -761,37 +762,35 @@ export function buildDocDesignRequest(opts: {
  */
 export function parseDocGraphicsDesignAnswer(text: string): any | null {
   const raw = String(text || '');
-  const start = raw.indexOf('{');
-  const end = raw.lastIndexOf('}');
-  if (start !== -1 && end > start) {
-    try {
-      const obj = JSON.parse(raw.slice(start, end + 1).replace(/[“”]/g, '"'));
-      const d = obj && typeof obj === 'object' ? (obj.design && typeof obj.design === 'object' ? obj.design : obj) : null;
-      if (d && (d.posterFont || d.textFont) && (d.accent || d.paper)) {
-        return {
-          posterFont: d.posterFont,
-          textFont: d.textFont,
-          accent: d.accent,
-          paper: d.paper,
-          tape: d.tape,
-          mark: d.mark,
-          highlight: d.highlight,
-          look: {
-            texture: d.texture,
-            textureAmount: d.textureAmount,
-            outline: d.outline,
-            shadow: d.shadow,
-            titleAnimation: d.titleAnimation,
-            titleShrink: d.titleShrink,
-            captionAnimation: d.captionAnimation,
-            captionEdge: d.captionEdge,
-          },
-          motion: { text: d.textMotion, marks: d.marksMotion, stamp: d.stampMotion, fade: d.fadeMotion, route: d.routeMotion },
-          reason: d.reason || '',
-          source: 'gemini',
-        };
-      }
-    } catch {}
+  const designOf = (obj: any) => (obj.design && typeof obj.design === 'object' ? obj.design : obj);
+  const found = jsonInAnswer(raw, (obj) => {
+    const d = designOf(obj);
+    return Boolean((d.posterFont || d.textFont) && (d.accent || d.paper));
+  });
+  if (found) {
+    const d = designOf(found);
+    return {
+      posterFont: d.posterFont,
+      textFont: d.textFont,
+      accent: d.accent,
+      paper: d.paper,
+      tape: d.tape,
+      mark: d.mark,
+      highlight: d.highlight,
+      look: {
+        texture: d.texture,
+        textureAmount: d.textureAmount,
+        outline: d.outline,
+        shadow: d.shadow,
+        titleAnimation: d.titleAnimation,
+        titleShrink: d.titleShrink,
+        captionAnimation: d.captionAnimation,
+        captionEdge: d.captionEdge,
+      },
+      motion: { text: d.textMotion, marks: d.marksMotion, stamp: d.stampMotion, fade: d.fadeMotion, route: d.routeMotion },
+      reason: d.reason || '',
+      source: 'gemini',
+    };
   }
   const line = raw
     .split(/\r?\n/)

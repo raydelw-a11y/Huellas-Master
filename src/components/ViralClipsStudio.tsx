@@ -40,6 +40,7 @@ import {
 } from 'lucide-react';
 import { DocumentaryProject } from '../types';
 import { isDocEnglish } from '../utils/docLanguage';
+import { jsonInAnswer } from '../utils/geminiJson';
 import {
   reportViralPublishedCount,
   reportViralTrailerPublished,
@@ -2325,9 +2326,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     let parsedGraphicsText: any = null;
     try {
       const raw = String(text || '');
-      const startIdx = raw.indexOf('{');
-      const endIdx = raw.lastIndexOf('}');
-      const parsed = startIdx >= 0 && endIdx > startIdx ? JSON.parse(raw.slice(startIdx, endIdx + 1)) : null;
+      const parsed =
+        jsonInAnswer(raw, (v) => Array.isArray(v.clips) && v.clips.every((c: any) => c && typeof c === 'object')) ||
+        jsonInAnswer(raw, (v) => [v.style, v.graphicsText].some((x) => x && typeof x === 'object'));
       parsedList = Array.isArray(parsed?.clips) ? parsed.clips : [];
       parsedGraphicsText = parsed?.graphicsText && typeof parsed.graphicsText === 'object' ? parsed.graphicsText : null;
       // The word being spoken takes the colour of the title's last line (the user's rule, 12/07/2026); it stays

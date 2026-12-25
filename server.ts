@@ -57,6 +57,7 @@ import {
 } from './src/utils/smartParsers';
 import { previewProxyHoldReasonFor, type PreviewProxyHold } from './src/utils/previewProxyQueue';
 import { CHANNEL_SLOGAN, docPrimaryLanguage, isDocEnglish } from './src/utils/docLanguage';
+import { jsonInAnswer } from './src/utils/geminiJson';
 import {
   STAGE1_PASO2_EXPAND_STAGE,
   STAGE1_PASO2_SOURCE_KEY,
@@ -29519,13 +29520,13 @@ function storeViralGeminiAnswer(docId: string, text: string): number {
       return noteHookBlockConceptError(docId, String(e?.message || 'Gemini devolvió un concepto de gancho que no se pudo leer.'));
     }
   }
+  const isClipList = jsonInAnswer(text, (v) => Array.isArray(v.clips) && v.clips.some((c: any) => c && typeof c === 'object')) !== null;
   // A gancho script ({"gancho":{...}}) is not a clip list either: it becomes the gancho's draft
   if (/"gancho"\s*:/.test(text)) {
     try {
-      const a = text.indexOf('{');
-      const b = text.lastIndexOf('}');
-      const parsed = a >= 0 && b > a ? JSON.parse(text.slice(a, b + 1)) : null;
-      if (parsed?.gancho && typeof parsed.gancho === 'object') return saveHookBlockDraft(docId, parsed.gancho, 'gemini');
+      const parsed = jsonInAnswer(text, (v) => Boolean(v.gancho && typeof v.gancho === 'object'));
+      if (parsed) return saveHookBlockDraft(docId, parsed.gancho, 'gemini');
+      if (!isClipList) throw new Error('Gemini devolvió un guion de gancho que no se pudo leer.');
     } catch (e: any) {
       return noteHookBlockDraftError(docId, String(e?.message || 'Gemini devolvió un guion de gancho que no se pudo leer.'));
     }
@@ -29533,9 +29534,8 @@ function storeViralGeminiAnswer(docId: string, text: string): number {
   // A trailer script ({"trailer":{...}}) is not a clip list: it becomes the trailer's draft
   if (/"trailer"\s*:/.test(text)) {
     try {
-      const a = text.indexOf('{');
-      const b = text.lastIndexOf('}');
-      const parsed = a >= 0 && b > a ? JSON.parse(text.slice(a, b + 1)) : null;
+      const parsed = jsonInAnswer(text, (v) => Boolean(v.trailer && typeof v.trailer === 'object'));
+      if (!parsed && !isClipList) throw new Error('Gemini devolvió un guion que no se pudo leer.');
       // Trailer 2's order asks for "slot": 2; without it, the trailer the last order was for (within the hour)
       const asked = viralTrailerAskedSlot.get(docId);
       const said = Number(parsed?.trailer?.slot);
@@ -29553,7 +29553,7 @@ function storeViralGeminiAnswer(docId: string, text: string): number {
               : recent === 1 || recent === 2
                 ? recent
                 : 1;
-      if (parsed?.trailer && typeof parsed.trailer === 'object') return saveViralTrailerDraft(viralTrailerId(docId, slot), parsed.trailer, 'gemini');
+      if (parsed) return saveViralTrailerDraft(viralTrailerId(docId, slot), parsed.trailer, 'gemini');
     } catch (e: any) {
       const asked = viralTrailerAskedSlot.get(docId);
       const slot: ViralTrailerSlot = asked && Date.now() - asked.at < 60 * 60 * 1000 ? asked.slot : 1;

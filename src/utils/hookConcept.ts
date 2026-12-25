@@ -4,6 +4,8 @@
 // previous documentaries' hook concepts so it never repeats an idea). The concept is saved in
 // data/hook-blocks/<docId>/concepto.json and shown in HookBlockPanel so the team can craft it bespoke.
 
+import { jsonInAnswer } from './geminiJson';
+
 export interface HookConceptBeat {
   timeRange: string;
   visual: string;
@@ -121,12 +123,14 @@ export function normalizeHookConcept(raw: any): HookConcept | null {
 
 /** Parses Gemini's response containing `{"conceptoGancho": {...}}`. */
 export function parseHookConceptAnswer(rawText: string): HookConcept | null {
-  const txt = String(rawText || '').trim();
-  const a = txt.indexOf('{');
-  const b = txt.lastIndexOf('}');
-  if (a < 0 || b <= a) return null;
-  const candidate = txt.slice(a, b + 1).replace(/[“”]/g, '"');
-  const parsed = JSON.parse(candidate);
+  const txt = String(rawText || '');
+  if (!/\{[\s\S]*\}/.test(txt)) return null;
+  // (a concept without its key has a title or a type of its own: one of its beats does not)
+  const parsed = jsonInAnswer(txt, (v) =>
+    [v.conceptoGancho, v.concepto_gancho, v.hookConcept].some((c) => c && typeof c === 'object') ||
+    Boolean(v.title || v.titulo || v.hookType || v.tipo)
+  );
+  if (!parsed) throw new Error('Gemini devolvió un concepto de gancho que no se pudo leer.');
   const inner =
     parsed && typeof parsed === 'object'
       ? parsed.conceptoGancho || parsed.concepto_gancho || parsed.hookConcept || parsed

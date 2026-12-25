@@ -7,6 +7,7 @@
 import type { Express, Request, Response } from 'express';
 import type { LongAskPicture, LongAsks } from './geminiLongAsks';
 import { isDocEnglish } from '../src/utils/docLanguage';
+import { jsonInAnswer } from '../src/utils/geminiJson';
 
 /** who asks: this is how these are told from the other long questions, which nobody reads from outside this Mac */
 const FROM = 'Respuestas a comentarios';
@@ -80,35 +81,25 @@ Each field goes in the language stated here, whatever the lines below say about 
     : promptText;
 }
 
-/** The replies in Gemini's answer, with ```json fences, a sentence around them or neither; null when it cannot be read. */
+/** The replies in Gemini's answer (src/utils/geminiJson.ts finds them in it); null when it cannot be read. */
 export function readCommentReplies(answer: string): CommentReply[] | null {
-  const text = String(answer || '');
   const say = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '');
-  const blocks = [...text.matchAll(/(`{3,})[^\n`]*\n([\s\S]*?)\1/g)].map((m) => m[2]);
-  for (const piece of [...blocks, text]) {
-    for (const [open, close] of ['{}', '[]']) {
-      const cut = piece.slice(Math.max(0, piece.indexOf(open)), piece.lastIndexOf(close) + 1);
-      // (the second time without the comma that is sometimes left behind the last one)
-      for (const json of [cut, cut.replace(/,(?=\s*[\]}])/g, '')]) {
-        try {
-          const said = JSON.parse(json);
-          const list = Array.isArray(said) ? said : said?.replies;
-          if (!Array.isArray(list)) continue;
-          const replies = list
-            .map((r) => ({
-              author: say(r?.author),
-              commentText: say(r?.commentText),
-              replyConcise: say(r?.replyConcise),
-              replyAlternative: say(r?.replyAlternative),
-              historicalContextNote: say(r?.historicalContextNote),
-            }))
-            .filter((r) => r.replyConcise || r.replyAlternative);
-          if (replies.length || !list.length) return replies;
-        } catch {}
-      }
-    }
-  }
-  return null;
+  const repliesOf = (said: any): CommentReply[] | null => {
+    const list = Array.isArray(said) ? said : said?.replies;
+    if (!Array.isArray(list)) return null;
+    const replies = list
+      .map((r) => ({
+        author: say(r?.author),
+        commentText: say(r?.commentText),
+        replyConcise: say(r?.replyConcise),
+        replyAlternative: say(r?.replyAlternative),
+        historicalContextNote: say(r?.historicalContextNote),
+      }))
+      .filter((r) => r.replyConcise || r.replyAlternative);
+    return replies.length || !list.length ? replies : null;
+  };
+  const said = jsonInAnswer(answer, (v) => repliesOf(v) !== null);
+  return said ? repliesOf(said) : null;
 }
 
 /** The screenshot the page sends (a data address), or null when it is not a picture Gemini takes. */
