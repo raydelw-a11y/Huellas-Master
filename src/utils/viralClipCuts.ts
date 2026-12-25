@@ -504,14 +504,56 @@ export const VIRAL_CAPTION_PAUSE_SEC = 0.35;
 
 /**
  * A word as the captions show it: no periods, commas or other punctuation. A period or a comma inside a number
- * stays (12/12/2026: "$15.40" came out as "$1540"; money and figures keep their format).
+ * stays (12/12/2026: "$15.40" came out as "$1540"; money and figures keep their format), and so does the apostrophe
+ * of a word (12/25/2026: "the Louvre's" came out as "THE LOUVRES"; "the sailors' bread", as "SAILORS").
  */
 export const cleanViralCaptionWord = (w: string): string =>
   String(w || '')
+    .replace(/(?<=\d)[—–](?=\d)/g, '-')
     .replace(/[.,](?!\d)|(?<!\d)[.,]/g, '')
-    .replace(/[;:!?¡¿"“”‘’'«»…()\[\]{}—–]/g, (ch, at: number, all: string) => (ch === ':' && /\d/.test(all[at - 1] || '') && /\d/.test(all[at + 1] || '') ? ch : ''))
+    .replace(/[;:!?¡¿"“”‘’'«»…()\[\]{}—–]/g, (ch, at: number, all: string) => {
+      const before = all[at - 1] || '';
+      const after = all[at + 1] || '';
+      if (ch === ':') return /\d/.test(before) && /\d/.test(after) ? ch : '';
+      if (!/['’]/.test(ch) || !/[\p{L}\d]/u.test(before)) return '';
+      // (the plural's, at the end of a word that no quote opens: "sailors'")
+      const plural = /s/i.test(before) && !/[\p{L}\d]/u.test(all.slice(at + 1)) && !/^[^\p{L}\d]*['‘]/u.test(all);
+      return /\p{L}/u.test(after) || plural ? "'" : '';
+    })
     .replace(/^-+|-+$/g, '')
     .trim();
+
+/**
+ * Two words written together with a dash or three dots and no space ("their diet—80%", "sweet wines—gave") are two words:
+ * without their sign they came out as one ("DIET80%", "WINESGAVE", 12/25/2026). The sign stays with the first one. A
+ * stretch of figures ("1715–1716") is one word.
+ */
+const splitJoinedCaptionWord = (w: string): string[] =>
+  String(w || '')
+    .split(/(?<=[\p{L}\p{N}][^\p{L}\p{N}\s]*(?:[—–…]|\.{3}|--))(?=[^\p{L}\p{N}\s—–….-]*[\p{L}\p{N}])(?<!\d[—–](?=\d))/u)
+    .filter(Boolean);
+
+/** The clip's words with those apart, sharing the time they had by their length. */
+export function separateJoinedCaptionWords(words: ViralCutWord[]): ViralCutWord[] {
+  return words.flatMap((w) => {
+    const parts = splitJoinedCaptionWord(w.word);
+    if (parts.length < 2) return [w];
+    const long = (p: string) => Math.max(1, p.replace(/[^\p{L}\p{N}]/gu, '').length);
+    const total = parts.reduce((n, p) => n + long(p), 0);
+    const from = Number(w.start);
+    const span = Math.max(0, Number(w.end) - from);
+    let said = 0;
+    return parts.map((word, k) => {
+      const start = from + (span * said) / total;
+      said += long(word);
+      return { ...w, word, start: Number(start.toFixed(3)), end: k === parts.length - 1 ? w.end : Number((from + (span * said) / total).toFixed(3)) };
+    });
+  });
+}
+
+/** The words of a caption's text as the captions in capitals show them: the joined ones apart, and without punctuation. */
+export const captionTextWords = (text: string): string[] =>
+  String(text || '').split(/\s+/).flatMap(splitJoinedCaptionWord).map(cleanViralCaptionWord).filter(Boolean);
 
 /** Words of money (12/12/2026, the user's rule: «el dinero tiene que ir en su formato»): a number before one stays in digits. */
 const MONEY_WORD =
@@ -741,7 +783,8 @@ export function buildViralCaptionChunks(
   rawWords: ViralCutWord[],
   opts: { wordsPerLine: number; cutTimes?: number[]; maxChars?: number; /** 'es' | 'en': numbers are shown in words; absent, as they come */ lang?: string }
 ): ViralCutWord[][] {
-  const words = opts.lang ? spellOutViralCaptionNumbers(rawWords, opts.lang) : rawWords;
+  const apart = separateJoinedCaptionWords(rawWords);
+  const words = opts.lang ? spellOutViralCaptionNumbers(apart, opts.lang) : apart;
   const maxChars = Math.max(4, Math.min(VIRAL_CAPTION_MAX_CHARS, Math.round(Number(opts.maxChars) || VIRAL_CAPTION_MAX_CHARS)));
   const perLine = Math.max(1, Math.min(VIRAL_CAPTION_MAX_WORDS, Math.round(Number(opts.wordsPerLine) || VIRAL_CAPTION_MAX_WORDS)));
   const cutTimes = opts.cutTimes || [];

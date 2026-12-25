@@ -9,7 +9,7 @@
 // la primera vez a partir del guion. El reloj del documental (voz, subtítulos, canciones, capítulos) no cuenta
 // el gancho: el gancho va delante y su duración se suma solo al video final.
 
-import { spellOutCaptionTextNumbers } from './viralClipCuts';
+import { captionTextWords, spellOutCaptionTextNumbers } from './viralClipCuts';
 
 /** Valor de `promptConfig.UBICACION_INTRO_MARCA` para la Opción C. */
 export const INTRO_PLACEMENT_HOOK = 'INTRO_POST_GANCHO';
@@ -401,19 +401,7 @@ export function hookCaptions(
     // (heardKnown: the voice's own words are known, so a figure is written the way it is spoken)
     text = spellOutCaptionTextNumbers(text, lang, { sentenceStart: true, heardKnown: true });
     if (opts.plain) {
-      text = text
-        .split(' ')
-        // An apostrophe inside a word stays (English "DIDN'T")
-        .map((w) =>
-          w
-            .replace(/(\p{L})['’](\p{L})/gu, '$1\u0001$2')
-            .replace(/[.,;:!?¡¿"“”‘’'«»…()\[\]{}—–]/g, '')
-            .replace(/^-+|-+$/g, '')
-            .replace(/\u0001/g, "'")
-        )
-        .filter(Boolean)
-        .join(' ')
-        .toLocaleUpperCase('es-ES');
+      text = captionTextWords(text).join(' ').toLocaleUpperCase('es-ES');
     } else if (opts.textCase === 'uppercase') text = text.toLocaleUpperCase('es-ES');
     else if (opts.textCase === 'lowercase') text = text.toLocaleLowerCase('es-ES');
     if (!text) continue;

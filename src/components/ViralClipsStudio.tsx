@@ -12,6 +12,8 @@ import {
   viralSegmentsDurationSec,
   timelineToMasterTime,
   buildViralCaptionChunks,
+  cleanViralCaptionWord,
+  separateJoinedCaptionWords,
   viralCaptionMaxChars,
   viralCaptionLineShrink,
   VIRAL_CLIP_SPEEDS,
@@ -243,13 +245,6 @@ export interface ViralClipSuggestion {
   /** Who picked this clip: Gemini Web or the local engine (lists saved before this field count as local). */
   origin?: 'gemini' | 'local';
 }
-
-/** Captions (preview and render) show words without periods, commas or other punctuation. */
-const stripCaptionPunctuation = (w: string) =>
-  String(w || '')
-    .replace(/[.,;:!?¡¿"“”‘’'«»…()\[\]{}—–]/g, '')
-    .replace(/^-+|-+$/g, '')
-    .trim();
 
 /** True when the page is not running on the Mac itself (iPhone / GitHub Pages through the tunnel). */
 const isRemoteViralDevice =
@@ -3497,13 +3492,13 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   const clipLocalWords = useMemo(() => {
     if (!clipCuts || !selectedClip) return [] as WordTimestamp[];
     return buildViralLocalWords(clipCuts, selectedClip.words || [])
-      .map((w) => ({ ...w, word: stripCaptionPunctuation(w.word) }))
+      .map((w) => ({ ...w, word: cleanViralCaptionWord(w.word) }))
       .filter((w) => w.word);
   }, [clipCuts, selectedClip?.words]);
   const captionBoundaries = useMemo(() => {
     const out: number[] = [8]; // the on-screen title disappears at 8 s
     // (a number is shown as its words, each with its own moment: see spellOutViralCaptionNumbers)
-    for (const w of spellOutViralCaptionNumbers(clipRawLocalWords, selectedClipLang)) {
+    for (const w of spellOutViralCaptionNumbers(separateJoinedCaptionWords(clipRawLocalWords), selectedClipLang)) {
       out.push(w.start - 0.08, w.start, w.end, w.end + 0.15);
     }
     return out.sort((a, b) => a - b);

@@ -1,5 +1,5 @@
 import { isDocEnglish, usesNeutralGraphics, usesNeutralScreenGraphics } from '../utils/docLanguage';
-import { spellOutCaptionTextNumbers } from '../utils/viralClipCuts';
+import { captionTextWords, spellOutCaptionTextNumbers } from '../utils/viralClipCuts';
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import {
   Film,
@@ -3588,19 +3588,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     }
     if (aspectRatio === '9:16') {
       // 9:16: mayúsculas y sin puntos, comas ni otros signos (un signo suelto desaparece)
-      return raw
-        .split(/\s+/)
-        // An apostrophe inside a word stays (English "DIDN'T", "NAPOLEON'S"; Spanish "O'HIGGINS")
-        .map((t) =>
-          t
-            .replace(/(\p{L})['’](\p{L})/gu, '$1\u0001$2')
-            .replace(/[.,;:!?¡¿"“”‘’'«»…()\[\]{}—–]/g, '')
-            .replace(/^-+|-+$/g, '')
-            .replace(/\u0001/g, "'")
-        )
-        .filter(Boolean)
-        .join(' ')
-        .toLocaleUpperCase('es-ES');
+      // (an apostrophe inside a word stays: English "DIDN'T", "NAPOLEON'S"; Spanish "O'HIGGINS")
+      return captionTextWords(raw).join(' ').toLocaleUpperCase('es-ES');
     }
     if (captionTextCase === 'uppercase') return raw.toLocaleUpperCase('es-ES');
     if (captionTextCase === 'lowercase') return raw.toLocaleLowerCase('es-ES');
