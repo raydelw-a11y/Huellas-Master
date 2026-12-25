@@ -13,7 +13,7 @@ import {
 } from '../src/utils/smartParsers';
 import { cleanFlowPrompt } from '../server/geminiProduction';
 import { agreeOnPeople, pairPrompt, pairVideosOf } from '../server/turnScenes';
-import { asksForCameraTurns, cameraTurnOf, cameraTurnOfText } from '../src/utils/cameraTurns';
+import { asksForCameraTurns, cameraGoesLeft, cameraTurnOf, cameraTurnOfText } from '../src/utils/cameraTurns';
 
 const base = { totalDocSec: 1200, expectedTotalClips: 120, brollSceneNumbers: [15, 30] };
 
@@ -43,20 +43,23 @@ test('the sentences Gemini has to write are the ones the page and the production
     const m = v2.match(new RegExp(`${kind} = "(the camera orbits[^"]+)"`));
     assert.ok(m, kind);
     assert.equal(cameraTurnOfText(m![1]), kind);
+    // the side that came out right around somebody who walks (12/24/2026)
+    assert.equal(cameraGoesLeft({ videoPrompt: m![1] }), true);
   }
 });
 
-test('around whom and where: a person who never stops doing something, walking only in the quarter turn, in an open place', () => {
+test('around whom and where: a person who never stops doing something, who walks with the open land on the right, in an open place', () => {
   const v2 = { ...base, cinemaV2: true, cameraTurns: true };
   const first = buildShotDirectionClause(v2);
-  assert.match(first, /QUARTER is the turn for a person who WALKS or marches: slowly, along the middle of ONE STRAIGHT flat path[^.]* TWO SIDES ARE CLEARLY DIFFERENT[^.]* RIGHT side always open and free/);
-  assert.match(first, /HALF and FULL are for a person who STAYS IN THE SAME SPOT of a wide, flat, open ground, never one who walks[^.]*HELD IN THE HANDS[^.]* repeats[^.]*\. NOTHING fixed in front of the person or around/);
+  assert.match(first, /QUARTER is the turn for a person who WALKS or marches: slowly, along the middle of ONE STRAIGHT, wide, flat path[^.]* TWO SIDES ARE CLEARLY DIFFERENT[^.]*along the RIGHT side of the frame the WIDE OPEN LAND[^.]*which ends up as the whole background[^.]*along the LEFT side something LOW/);
+  assert.match(first, /HALF and FULL are for a person who STAYS IN THE SAME SPOT of a wide, flat, open ground and does something with a thing HELD IN THE HANDS[^.]* repeats[^.]*\. NOTHING fixed in front of the person or around/);
+  assert.match(first, /A HALF may also go round a person who WALKS[^.]*WIDE OPEN LAND along the RIGHT side of the frame[^.]*one of them walks\. FULL never walks/);
   const onlyQuarter = buildShotDirectionContinuationClause({ ...v2, nextStartClip: 51, batchEndClip: 120, usedCameraTurns: ['HALF', 'FULL'] });
   assert.match(onlyQuarter, /for a person who WALKS or marches/);
   assert.doesNotMatch(onlyQuarter, /HALF and FULL are|STAYS IN THE SAME SPOT/);
   const onlyFull = buildShotDirectionContinuationClause({ ...v2, nextStartClip: 51, batchEndClip: 120, usedCameraTurns: ['HALF', 'QUARTER'] });
   assert.match(onlyFull, /FULL is for a person who STAYS IN THE SAME SPOT/);
-  assert.doesNotMatch(onlyFull, /WALKS or marches/);
+  assert.doesNotMatch(onlyFull, /WALKS/);
   for (const text of [first, onlyQuarter, onlyFull]) {
     // the user turned down the first turns: people like statues, and one who walked through a kerb
     assert.match(text, /NEVER A STILL PERSON: in every turn the person does ONE big continuous action/);
@@ -70,7 +73,7 @@ test('around whom and where: a person who never stops doing something, walking o
     assert.match(text, /BEHIND THE CAMERA: Image NN itself says[\s\S]*exactly what Image NN_END shows, never the view of Image NN flipped as in a mirror/);
     assert.match(text, /no camera operator shadow/);
     assert.match(text, /NEVER a furnished room, a street[^.]*NEVER a bare plain of snow/);
-    assert.match(text, /a low sun from the LEFT of the frame, a little behind the subject, whose long shadow falls to the RIGHT/);
+    assert.match(text, /a low sun from the RIGHT of the frame, a little behind the subject, whose long shadow falls to the LEFT/);
     assert.match(text, /a clearly DIFFERENT view WITHOUT the landmark of Image NN/);
   }
 });
@@ -230,7 +233,7 @@ test('a turn whose words were left out is told by its tag', () => {
   const bare = video.replace(/the camera orbits half a circle, 180 degrees,/, 'the camera moves slowly');
   assert.notEqual(bare, video);
   assert.equal(cameraTurnOf(clipOf(bare)), 'HALF');
-  assert.match(clipOf(bare).videoPrompt, /180 degrees, around the subject to the camera's right/);
+  assert.match(clipOf(bare).videoPrompt, /180 degrees, around the subject,/);
   assert.equal(cameraTurnOf(clipOf(bare.replace('[Turn: HALF]', ''), last.replace('[Turn: HALF]', ''))), '');
 });
 

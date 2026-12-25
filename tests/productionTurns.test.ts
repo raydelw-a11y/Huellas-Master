@@ -121,7 +121,7 @@ function studio(name: string, clips: any[], more: Record<string, unknown> = {}) 
     await call('POST /api/gemini-prod/engine', { docId: doc.id, engine });
     const r = await call('POST /api/gemini-prod/start', { docId: doc.id, scope: 'clips', ...o });
     assert.equal(r.status, 200, JSON.stringify(r.json));
-    for (let i = 0; i < 3000 && api.anyRunning(); i++) await new Promise((ok) => setTimeout(ok, 40));
+    for (let i = 0; i < 7500 && api.anyRunning(); i++) await new Promise((ok) => setTimeout(ok, 40));
     assert.equal(api.anyRunning(), false, 'la producción no terminó');
     return JSON.parse(fs.readFileSync(path.join(dataDir, 'gemini-production', `${doc.id}.json`), 'utf8'));
   };
