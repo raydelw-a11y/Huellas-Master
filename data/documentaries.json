@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:24:14.214Z",
+    "updatedAt": "2026-12-25T23:24:50.315Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -17115,9 +17115,33 @@
         "h": 720,
         "boxes": [],
         "at": 1798241054121
+      },
+      "142_Clip_Flow_1080p_along_bright_1719_Bahamian_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241063634
+      },
+      "143_Clip_Flow_1080p_overlooking_vast_cobalt_Caribbean_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241072245
+      },
+      "144_Clip_Flow_1080p_formidable_1720_Spanish_naval_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241081725
+      },
+      "145_Clip_Flow_1080p_dramatic_1720_naval_heavy_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241090217
       }
     },
-    "rev": 1798239417190
+    "rev": 1798239417191
   },
   {
     "id": "doc-1795222673241-r5vg",
