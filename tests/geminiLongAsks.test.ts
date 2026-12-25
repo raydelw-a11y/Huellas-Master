@@ -395,6 +395,32 @@ test('cancelled, lost, forgotten and old', () => {
   assert.ok(fs.existsSync(path.join(q.st.dir, 'ajustes.json')));
 });
 
+test('a picture of no question is swept when the server starts, but not a fresh one', () => {
+  const q = queue();
+  const r = q.asks.add({ prompt: '¿Qué dicen?', model: 'NEON' }, [{ ext: 'png', data: Buffer.from('una captura') }]);
+  assert.ok(r.ok);
+  const mine = `${r.ask.id}-1.png`;
+  // a server killed between the picture and its question, and one killed half way through the picture
+  const lost = 'gl-20261225-0200-abcdef-1.png';
+  const half = 'gl-20261225-0200-abcdef-2.jpg.tmp.123.456.1';
+  // one written just now: it may be of a question that the server that runs is still writing down
+  const fresh = 'gl-20261225-0201-abcdef-1.webp';
+  // a question that ended keeps no picture: this one is of a question that is known and does not list it
+  const stray = `${r.ask.id}-2.png`;
+  const notOurs = ['notas.png', 'gl-20261225-0200-abcdef.png', 'gl-20261225-0200-abcdef-1.gif'];
+  const long = new Date(Date.now() - 11 * MIN);
+  for (const name of [lost, half, fresh, stray, ...notOurs]) fs.writeFileSync(path.join(q.st.dir, name), 'x');
+  for (const name of [mine, lost, half, stray, ...notOurs]) fs.utimesSync(path.join(q.st.dir, name), long, long);
+  q.restart();
+  const left = fs.readdirSync(q.st.dir).filter((n) => !/\.(?:json|md)$/.test(n));
+  assert.deepEqual(left.sort(), [mine, fresh, ...notOurs].sort());
+  // the question still has its picture, and it goes when the question ends
+  assert.deepEqual(waiting(q.asks), [r.ask.id]);
+  assert.deepEqual(q.take(r.ask.id).files!.map((f) => fs.readFileSync(f, 'utf8')), ['una captura']);
+  q.asks.cancel(r.ask.id);
+  assert.ok(!fs.existsSync(path.join(q.st.dir, mine)));
+});
+
 // ------------------------------------------------------------------ what never goes out
 
 test('a question with a picture: every try gets it, and it goes when the question ends', () => {
@@ -424,6 +450,14 @@ test('a question with a picture: every try gets it, and it goes when the questio
   assert.deepEqual(q.asks.forExtension(true, false)!.pending, []);
   assert.match(q.get(other).step, /todavía no sabe adjuntar imágenes/);
   const plain = q.ask();
+  assert.deepEqual(q.asks.forExtension(true, false)!.pending.map((p) => p.id), [plain]);
+  // …and it keeps no place: with a single place, the plain one behind it still goes out, and is taken
+  fs.writeFileSync(path.join(q.st.dir, 'ajustes.json'), '{"textos_a_la_vez": 1}');
+  fs.utimesSync(path.join(q.st.dir, 'ajustes.json'), new Date(), new Date(Date.now() + 5000));
+  assert.deepEqual(q.asks.forExtension(true, false)!.pending.map((p) => p.id), [plain], 'a picture that cannot go keeps no place');
+  assert.doesNotMatch(q.get(plain).step, /por delante/);
+  // an extension that attaches gets the older one, the one with the picture, in that single place
+  assert.deepEqual(q.asks.forExtension(true, true)!.pending.map((p) => p.id), [other]);
   assert.deepEqual(q.asks.forExtension(true, false)!.pending.map((p) => p.id), [plain]);
   q.asks.cancel(other);
   assert.deepEqual(files(), []);
@@ -576,13 +610,15 @@ test('ordinary code is not taken for a secret', () => {
   ]) {
     assert.equal(findSecret(line), null, `tomado por secreto: ${line}`);
   }
-  // a very long line does not hang the server
-  const at = Date.now();
+  // a very long line does not hang the server (the processor's own time: with the Mac busy the clock says nothing, and this
+  // failed with the whole battery running at low priority)
+  const before = process.cpuUsage();
   findSecret(`${'a1b2c3d4'.repeat(40_000)} token=`);
   findSecret(`${'a: b '.repeat(40_000)} pass=${' '.repeat(60_000)}`);
   for (const piece of ['sk-', 'cookie: a=', 'Bearer ', 'basic ', 'curl -u ', '?key=', 'token ', 'clave de ', '--token ']) findSecret(piece.repeat(20_000));
   queue().asks.add({ prompt: `uno${' \n'.repeat(60_000)}dos`, model: 'NEON' });
-  assert.ok(Date.now() - at < 2000);
+  const spent = process.cpuUsage(before);
+  assert.ok((spent.user + spent.system) / 1000 < 2000, `${Math.round((spent.user + spent.system) / 1000)} ms de procesador`);
 });
 
 // ------------------------------------------------------------------ the routes

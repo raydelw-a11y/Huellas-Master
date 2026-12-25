@@ -11495,6 +11495,9 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
         }
       };
 
+      // A segment of a viral stretch that ran out of time is not tried again: the next attempt is the same encode without
+      // the scene's sound, and the stretch would be kept and reused with that scene mute (12/25/2026)
+      let segTimedOut: Error | null = null;
       const runSegmentEncode = (args: string[]) =>
         new Promise<void>((resolve, reject) => {
           // A cancelled export must not fall through the hardware -> software retry chain.
@@ -11502,13 +11505,20 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
             reject(new Error(RENDER_CANCELLED_MESSAGE));
             return;
           }
+          if (segTimedOut) {
+            reject(segTimedOut);
+            return;
+          }
           // (a viral stretch, at low priority and with few threads, can be slow on a busy Mac: it gets more time)
           const segArgs = isBackgroundMaster ? viralFewThreads(args, VIRAL_MASTER_FILTER_THREADS) : args;
           const segProc = execFile(ffmpegBin, segArgs, { timeout: isBackgroundMaster ? 1800000 : 600000 }, (err) => {
             lane.childProcs.delete(segProc);
             if (lane.cancelRequested) reject(new Error(RENDER_CANCELLED_MESSAGE));
-            else if (err) reject(err);
-            else resolve();
+            else if (err) {
+              // (`killed` is the time limit here: a cancel is answered on the line above)
+              if (isBackgroundMaster && err.killed) segTimedOut = new Error(`El tramo 9:16 se detuvo: ${segLabel} tardó más de 30 minutos (la Mac está muy ocupada). Vuelve a pedirlo.`);
+              reject(segTimedOut || err);
+            } else resolve();
           });
           lane.childProcs.add(segProc);
           lowerRenderLanePriority(lane, segProc);

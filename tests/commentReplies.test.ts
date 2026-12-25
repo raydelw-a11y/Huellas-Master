@@ -15,7 +15,7 @@ import { createLongAsks } from '../server/geminiLongAsks';
 
 // (the page's modules bring its pictures along)
 register('./sync/assetStubHooks.mjs', import.meta.url);
-const { commentQuestion, commentReplyItems, followCommentJob, fromMac } = await import('../src/utils/commentReplies');
+const { commentQuestion, commentReplyItems, followCommentJob, fromMac, leaveCommentQuestion } = await import('../src/utils/commentReplies');
 
 const FENCE = '```';
 const REPLIES = [
@@ -268,6 +268,31 @@ test('the page of the Mac asks the Mac; a web page instead of data is nobody', a
   assert.equal(await fromMac('/api/ai/reply-comments/x'), null);
 });
 
+test('a Mac whose server is the one of before is never asked: its route called the Gemini API', async () => {
+  const typed = { text: 'hola', focus: '', picture: '' };
+  const json = (o: any, status = 200) => new Response(JSON.stringify(o), { status });
+  // the server of before 12/25/2026 does not know the look-up: nothing is sent to it
+  let p = pageAt('http://localhost:4200/', () => json({ ok: false, error: 'Not found' }, 404));
+  assert.match((await leaveCommentQuestion(DOC as any, typed)).error, /servidor anterior a esta página/);
+  assert.deepEqual(p.calls.map((c) => [c.url, c.init?.method || 'GET']), [['/api/ai/reply-comments/-', 'GET']]);
+  // the server of now: the look-up of an id nobody has says 'failed', and only then the question goes
+  p = pageAt('http://localhost:4200/', (url, init) =>
+    init?.method === 'POST' ? json({ ok: true, jobId: 'gl-20261225-0200-abcdef', step: 'En cola' }) : json({ ok: false, status: 'failed', error: 'Ese pedido ya no está en la Mac.' }, 404)
+  );
+  assert.deepEqual(await leaveCommentQuestion(DOC as any, typed), { ok: true, jobId: 'gl-20261225-0200-abcdef', step: 'En cola' });
+  assert.deepEqual(p.calls.map((c) => [c.url, c.init?.method || 'GET']), [['/api/ai/reply-comments/-', 'GET'], ['/api/ai/reply-comments', 'POST']]);
+  assert.equal(JSON.parse(p.calls[1].init.body).commentText, 'hola');
+  // the Mac is not there, or its filter answers with its own words: said as it comes, and nothing is sent
+  p = pageAt('http://localhost:4200/', () => {
+    throw new TypeError('Failed to fetch');
+  });
+  assert.equal(await leaveCommentQuestion(DOC as any, typed), null);
+  assert.equal(p.calls.length, 1);
+  p = pageAt('http://localhost:4200/', () => json({ error: 'Falta la clave de acceso' }, 401));
+  assert.deepEqual(await leaveCommentQuestion(DOC as any, typed), { error: 'Falta la clave de acceso' });
+  assert.equal(p.calls.length, 1);
+});
+
 test('what travels is what Gemini needs, and the replies go in once however many times they are read', () => {
   const heavy: any = { ...DOC, voiceoverScript: 'a'.repeat(9000), clips: Array.from({ length: 500 }, () => ({ videoPrompt: 'x'.repeat(500) })) };
   const q = commentQuestion(heavy, { text: 'hola', focus: 'breve', picture: 'data:image/png;base64,AAAA' });
@@ -344,4 +369,32 @@ test('the page comes back for the answer: a look that fails is nothing, and what
   go(json({ ok: true, status: 'done', replies: REPLIES })());
   await settle();
   assert.equal(st.saved.length, 1);
+});
+
+// (last in the file: what the page learns of the Mac's address here stays in the module)
+test('the published page looks for the Mac again when it stops answering', async () => {
+  const JOB = { id: 'gl-20261225-0200-abcdef', text: 'hola', focus: '' };
+  const tunnel = 'https://uno-dos-tres.trycloudflare.com';
+  const p = pageAt('https://alguien.github.io/huellas/', () => {
+    throw new TypeError('Load failed');
+  });
+  p.store.set('huellas_live_media_tunnel_v1', tunnel);
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  const said: string[] = [];
+  const stop = followCommentJob(JOB, { say: (t: string) => void said.push(t), save: () => true, over: () => {} });
+  const settle = async () => {
+    for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r));
+  };
+  const lookUp = `${tunnel}/api/ai/reply-comments/${JOB.id}`;
+  await settle();
+  mock.timers.tick(4000);
+  await settle();
+  // two misses: only the look-up, twice
+  assert.deepEqual(p.calls.map((c) => c.url), [lookUp, lookUp]);
+  mock.timers.tick(4000);
+  await settle();
+  // the third: it says that it goes on, and asks whether the Mac is still at that address (its tunnel changes at every start)
+  assert.match(said.at(-1)!, /La Mac no responde/);
+  assert.ok(p.calls.some((c) => c.url.startsWith(`${tunnel}/api/flow-pc/ping`)), p.calls.map((c) => c.url).join(' '));
+  stop();
 });

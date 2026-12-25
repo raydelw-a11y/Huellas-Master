@@ -422,6 +422,17 @@ export function createLongAsks(deps: LongAskDeps) {
         log(`[Gemini largo] ${name} no se puede leer: ${String(err?.message || err)}`);
       }
     }
+    // A picture is written before its question: a server killed between the two leaves a private screenshot that nobody
+    // knows of. Swept here, but not while it is fresh: a second server that starts and leaves (the port is taken) must not
+    // remove what the one that runs has just written
+    for (const name of fs.readdirSync(deps.dir)) {
+      const m = /^(gl-[0-9]{8}-[0-9]{4}-[0-9a-f]{6})-\d+\.(?:png|jpg|webp)(?:\.tmp\..+)?$/.exec(name);
+      if (!m || asks.get(m[1])?.files?.includes(name)) continue;
+      try {
+        const p = path.join(deps.dir, name);
+        if (Date.now() - fs.statSync(p).mtimeMs > 10 * MIN) fs.rmSync(p, { force: true });
+      } catch {}
+    }
   };
   try {
     load();
@@ -511,7 +522,9 @@ export function createLongAsks(deps: LongAskDeps) {
     let researches = s.researchAtOnce - running(true);
     const out: LongAsk[] = [];
     for (const a of inOrder()) {
-      if (a.status !== 'queued' || now() < a.waitUntil) continue;
+      // (what cannot go now keeps no place: one whose wait is not over, and one with pictures while the extension that looks
+      // cannot attach, or the plain ones behind it would wait for nothing)
+      if (a.status !== 'queued' || now() < a.waitUntil || (a.files && !attaches)) continue;
       if (isResearch(a) ? researches-- > 0 : texts-- > 0) out.push(a);
     }
     return out;
@@ -531,7 +544,7 @@ export function createLongAsks(deps: LongAskDeps) {
     if (now() < a.waitUntil) return a.step;
     if (a.files && !attaches) return 'En cola: la extensión de Chrome todavía no sabe adjuntar imágenes; se pone al día sola en cuanto queda libre';
     const s = settings();
-    const ahead = inOrder().filter((x) => x.status === 'queued' && isResearch(x) === isResearch(a) && x.createdAt < a.createdAt).length;
+    const ahead = inOrder().filter((x) => x.status === 'queued' && isResearch(x) === isResearch(a) && x.createdAt < a.createdAt && (attaches || !x.files)).length;
     const busy = running(isResearch(a));
     const max = isResearch(a) ? s.researchAtOnce : s.textAtOnce;
     if (!max) return `En cola: ${isResearch(a) ? 'las investigaciones están apagadas' : 'los pedidos de texto están apagados'} en ajustes.json`;
@@ -813,9 +826,7 @@ export function createLongAsks(deps: LongAskDeps) {
     if (!knows) return undefined;
     lastLookAt = now();
     attaches = canAttach;
-    const pending = toDeliver()
-      .filter((a) => canAttach || !a.files)
-      .map((a) => ({ id: a.id, kind: isResearch(a) ? 'research' : 'text' }));
+    const pending = toDeliver().map((a) => ({ id: a.id, kind: isResearch(a) ? 'research' : 'text' }));
     const alive = [...asks.values()].filter((a) => a.status === 'running').map((a) => ({ id: a.id, attempt: a.attempt }));
     return { pending, running: alive };
   };

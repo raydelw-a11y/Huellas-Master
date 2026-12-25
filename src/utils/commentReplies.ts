@@ -4,7 +4,7 @@
 // screen or a phone that goes to sleep does not lose it.
 import { useEffect, useRef, useState } from 'react';
 import type { AudienceCommentReply, DocumentaryProject } from '../types';
-import { getMediaBridgeSnapshot, getOrderedMediaBridgeBases, isLocalMediaRuntimeOrigin } from './mediaBridge';
+import { getMediaBridgeSnapshot, getOrderedMediaBridgeBases, isLocalMediaRuntimeOrigin, verifyMediaBridgeHealthOrRefresh } from './mediaBridge';
 
 const JOBS_KEY = 'huellas_comment_reply_jobs';
 const LOOK_EVERY_MS = 4000;
@@ -23,6 +23,14 @@ function serverOrigin(): string {
   if (typeof window === 'undefined' || isLocalMediaRuntimeOrigin()) return '';
   const origin = String(getMediaBridgeSnapshot().activeOrigin || getOrderedMediaBridgeBases()[0] || '').replace(/\/+$/, '');
   return origin && origin !== window.location.origin ? origin : '';
+}
+
+// (the published page keeps the address of the Mac it found when it opened, and nothing on this screen looks for the new
+// one: it is checked, dropped if it is dead and looked for again, as the Etapa 6 loader does. Never inside fromMac: one
+// request there)
+function findMacAgain(): void {
+  if (typeof window === 'undefined' || isLocalMediaRuntimeOrigin()) return;
+  void verifyMediaBridgeHealthOrRefresh().catch(() => '');
 }
 
 /** What the Mac says, or null when it is not there. */
@@ -52,6 +60,22 @@ export function commentQuestion(doc: DocumentaryProject, typed: { text: string; 
     customInstruction: typed.focus,
     imageBase64: typed.picture,
   };
+}
+
+/** Leaves the question on the Mac: `{ jobId, step }`, `{ error }`, or null when the Mac is not there. */
+export async function leaveCommentQuestion(doc: DocumentaryProject, typed: { text: string; focus: string; picture: string }): Promise<any> {
+  // A Mac whose server was not started again after 12/25/2026 would answer the POST with its route of before, which asked
+  // the Gemini API: only a server that knows the look-up is asked. With an id nobody has, the new server says 'failed' and
+  // the one of before 'Not found'
+  const there = await fromMac('/api/ai/reply-comments/-');
+  if (there?.status !== 'failed') {
+    return there?.error === 'Not found' ? { error: 'La Mac sigue con el servidor anterior a esta página. Vuelve a pedirlo cuando se haya reiniciado.' } : there;
+  }
+  return fromMac(
+    '/api/ai/reply-comments',
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(commentQuestion(doc, typed)) },
+    90000
+  );
 }
 
 /** The replies as the documentary keeps them. Their ids come from the question: read twice, they go in once. */
@@ -105,6 +129,7 @@ export function followCommentJob(
       on.over(false);
     } else if (++missed >= 3) {
       // a phone that was asleep, a tunnel with a new address, a Mac that starts again: the answer waits, nothing is given up
+      if (missed % 15 === 3) findMacAgain(); // (at the third miss, then about once a minute)
       on.say(data?.error ? `⚠️ ${data.error}` : '⏳ La Mac no responde. La respuesta se guarda allí y se sigue buscando sola cada pocos segundos.');
     }
   };
@@ -150,16 +175,15 @@ export function useCommentReplies(opts: {
     if (sending || jobs[doc.id]) return;
     setSending(true);
     say(doc.id, '⏳ Dejando los comentarios en la Mac…');
-    const data = await fromMac(
-      '/api/ai/reply-comments',
-      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(commentQuestion(doc, typed)) },
-      90000
-    );
+    const data = await leaveCommentQuestion(doc, typed);
     setSending(false);
     if (data?.jobId) {
       setJob(doc.id, { id: String(data.jobId), text: typed.text.trim(), focus: typed.focus.trim() });
       say(doc.id, `⏳ ${data.step}.`);
-    } else say(doc.id, data?.error ? `⚠️ ${data.error}` : NEEDS_MAC);
+    } else {
+      if (!data) findMacAgain(); // (so that the next press finds the Mac at its new address)
+      say(doc.id, data?.error ? `⚠️ ${data.error}` : NEEDS_MAC);
+    }
   };
 
   useEffect(() => {
