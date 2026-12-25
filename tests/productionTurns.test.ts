@@ -43,6 +43,7 @@ before(async () => {
   slide('segunda.mp4', '960+640*t/2.96');
   run('-i', at('panorama.png'), '-frames:v', '1', '-vf', 'crop=640:360:1600:0,scale=1920:1080', '-q:v', '2', at('delante.jpg'));
   run('-i', at('panorama.png'), '-frames:v', '1', '-vf', 'crop=640:360:300:0,scale=1920:1080', '-q:v', '2', at('detras.jpg'));
+  run('-i', at('panorama.png'), '-frames:v', '1', '-vf', 'crop=640:360:960:0,scale=1920:1080', '-q:v', '2', at('perfil.jpg'));
   await new Promise<void>((r) => saver.listen(0, '127.0.0.1', r));
   port = (saver.address() as AddressInfo).port;
 });
@@ -79,7 +80,7 @@ function studio(name: string, clips: any[], more: Record<string, unknown> = {}) 
     waitForAgentIdle: async () => ({ ok: true }),
     findExistingMediaNames: async (names: string[]) => ready(names),
     waitForMediaItemsReady: async (names: string[]) => ready(names),
-    fetchMediaImageDataUrl: async (n: string) => (library.has(n) ? picture(/^Final_/.test(n) ? 'detras.jpg' : 'delante.jpg') : ''),
+    fetchMediaImageDataUrl: async (n: string) => (library.has(n) ? picture(/^Final_/.test(n) ? 'detras.jpg' : /^Perfil_/.test(n) ? 'perfil.jpg' : 'delante.jpg') : ''),
     triggerVideo1080pDownload: async (n: string, dir: string) => {
       const source = /^ClipB_/.test(n) ? 'segunda.mp4' : 'primera.mp4';
       fs.copyFileSync(at(source), path.join(dir, `${n}_ab12_1080p.mp4`));
@@ -135,8 +136,8 @@ const turn = (n: number, words: string) => ({
   endImagePrompt: `Image ${n}_END: Create an image in 16-9 of the same keeper seen from BEHIND, the open sea beyond him`,
   videoPrompt: `Clip ${n}: showing a full shot, the camera orbits ${words}, around the keeper to the camera's left`,
 });
-const HALF = turn(2, 'half a circle, 180 degrees');
-// four seconds: joining ten at full quality takes this Mac minutes, and turnJoin.test.ts already looks at how it joins
+// four seconds each: joining ten at full quality takes this Mac minutes, and turnJoin.test.ts already looks at how it joins
+const HALF = { ...turn(2, 'half a circle, 180 degrees'), timeRange: '0:10 - 0:14' };
 const FULL = { ...turn(3, 'a full circle, 360 degrees'), timeRange: '0:20 - 0:24' };
 const namesIn = (order: string) => [...new Set([...order.matchAll(/fix the name to (\S+)/g)].map((m) => m[1].replace(/_(create|generate).*/, '')))].join(' ');
 
@@ -145,21 +146,23 @@ test('an ordinary scene, a half turn and a full turn go from the button to the f
   const job = await s.produce();
   assert.equal(job.phase, 'done', job.lastError);
   // the ordinary scene first, as always, and nothing of the turns in its orders
-  assert.deepEqual(s.orders.map(namesIn), ['Inicial_1', 'Clip_1', 'Inicial_2 Inicial_3', 'Final_2 Final_3', 'Clip_2 Clip_3 ClipB_3']);
+  assert.deepEqual(s.orders.map(namesIn), ['Inicial_1', 'Clip_1', 'Inicial_2 Inicial_3', 'Perfil_2 Final_2 Final_3', 'Clip_2 ClipB_2 Clip_3 ClipB_3']);
+  // the two parts of the half turn, of four seconds; the others, as long as always
+  assert.deepEqual([...s.orders[4].matchAll(/^Clip (\w+) .*?\[Duration: (\d+)s\]/gm)].map((m) => m.slice(1)), [['2', '4'], ['2B', '4'], ['3', '8'], ['3B', '8']]);
   assert.deepEqual(['1', '2', '3'].map((n) => [job.clips[n].image, job.clips[n].video, job.clips[n].review?.verdict]), Array(3).fill(['done', 'done', 'ok']));
   assert.equal(s.saved().length, 3, s.saved().join(' '));
   assert.deepEqual(s.linked.map(([n]) => n), [1, 2, 3]);
-  // the full turn is one clip made of two halves, at 1080p; the half one is Flow's own file
-  const full = path.join(at('tres-carpeta'), '05_Clips_Video', s.linked[2][1]);
-  let said = '';
-  try {
-    execFileSync(ffmpeg, ['-hide_banner', '-i', full], { stdio: 'pipe' });
-  } catch (e: any) {
-    said = String(e.stderr);
+  // each turn is one clip made of two, at 1080p and as long as its scene
+  for (const [, name] of s.linked.slice(1)) {
+    let said = '';
+    try {
+      execFileSync(ffmpeg, ['-hide_banner', '-i', path.join(at('tres-carpeta'), '05_Clips_Video', name)], { stdio: 'pipe' });
+    } catch (e: any) {
+      said = String(e.stderr);
+    }
+    assert.match(said, /Duration: 00:00:0(3\.9|4\.0)/);
+    assert.match(said, /1920x1080/);
   }
-  assert.match(said, /Duration: 00:00:0(3\.9|4\.0)/);
-  assert.match(said, /1920x1080/);
-  assert.equal(fs.statSync(path.join(at('tres-carpeta'), '05_Clips_Video', s.linked[1][1])).size, fs.statSync(at('primera.mp4')).size);
   assert.match(job.log.map((l: any) => l.text || l).join('\n'), /📐 Clip 2[\s\S]*el fondo corre/);
   assert.deepEqual(s.credits, ['esta vez', 'esta vez', 'no', 'no', 'no']);
   // free of credits while the turns were made, and as before afterwards; no working file is left
@@ -210,7 +213,7 @@ test('a turn that came without its ending picture is not sent with one picture a
   const other = await s.produce({}, 'GEMINI');
   assert.deepEqual([other.clips['2'].video, other.clips['2'].note], ['pending', '']);
   const then = await s.produce();
-  assert.deepEqual(s.orders.slice(2).map(namesIn), ['Inicial_2', 'Final_2', 'Clip_2']);
+  assert.deepEqual(s.orders.slice(2).map(namesIn), ['Inicial_2', 'Perfil_2 Final_2', 'Clip_2 ClipB_2']);
   assert.deepEqual([then.clips['2'].video, then.clips['2'].note], ['done', '']);
   // written again as an ordinary scene, it is made like any other
   const plain = studio('ya-no-gira', [half], asked);

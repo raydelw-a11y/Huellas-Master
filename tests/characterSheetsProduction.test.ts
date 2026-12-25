@@ -175,7 +175,7 @@ const itemsOf = (order: string) =>
     const name = nameIn(item).replace(/_(?:create|generate)_.*$/, '');
     const label = /\[Reference images: ([^\]]*)\]/.exec(item)?.[1];
     return label ? `${name}[${label.split('; ').map((x) => x.replace(/^@(?:\w+_)?Colonial_(\w+?)_\d+ = .*/, '$1')).join('+')}]` : name;
-  });
+  }).filter(Boolean); // (the last words of an order make nothing)
 const people = (job: any) => (job.log || []).map((l: any) => String(l.text || l).replace(/^\d+:\d+ /, '')).filter((l: string) => /👤|ficha/.test(l) && !/^👤 Mirando si están en Flow las fichas de \d personaje\(s\)…$/.test(l));
 const refs = (job: any) => Object.fromEntries(Object.entries<any>(job.refs).map(([k, v]) => [k, v.status]));
 
@@ -297,7 +297,7 @@ test('the plates of a portal and the pictures of a turn: each side with its own 
   const s = studio('portal-y-giros', [portal(7), turn(8, 'a quarter of a circle, 90 degrees', 'his right side in clean profile'), turn(9, 'half a circle, 180 degrees', 'BEHIND')], { sheets: [GOVERNOR, PRINTER] });
   await s.produce();
   const made = s.orders.map(itemsOf);
-  assert.deepEqual(made.slice(0, 4), [['PlacaA_7[Printer]', 'PlacaB_7[Governor]'], ['Inicial_8[Governor]', 'Inicial_9[Governor]'], ['Final_8[Governor]', 'Final_9'], ['Clip_8', 'Clip_9']]);
+  assert.deepEqual(made.slice(0, 4), [['PlacaA_7[Printer]', 'PlacaB_7[Governor]'], ['Inicial_8[Governor]', 'Inicial_9[Governor]'], ['Final_8[Governor]', 'Perfil_9[Governor]', 'Final_9'], ['Clip_8', 'Clip_9', 'ClipB_9']]);
 
   const t = studio('portal-y-giros-no', [portal(7), turn(8, 'a quarter of a circle, 90 degrees', 'his right side in clean profile')], { sheets: [GOVERNOR, PRINTER], refuses: (item) => /^(?:Image 7B|Image 8 )/.test(item) && item.includes('[Reference images') });
   const job = await t.produce();

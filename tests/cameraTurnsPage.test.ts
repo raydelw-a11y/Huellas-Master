@@ -64,6 +64,18 @@ test('around whom and where: a person who never stops doing something, who walks
   assert.match(onlyFull, /FULL is for a person who STAYS IN THE SAME SPOT/);
   assert.match(onlyFull, /FULL never goes round somebody who walks/);
   assert.doesNotMatch(onlyFull, /WALKS/);
+  // the sea behind a fisherman in profile and again from behind: every take dissolved (12/24/2026)
+  const onItsSide = /EVERY LONG THING ON ITS SIDE: whatever is long in the place \(the sea, a river, a road, a wall, the edge of a wood, a row of houses\)[^.]* runs along ONE side of Image NN, better the RIGHT one[^.]*NEVER told as behind the camera too/;
+  const onlyLeft = /ran along the RIGHT side is in Image NN_END "now ONLY on the LEFT side of the frame", running away in perspective from the left edge toward the horizon, and NEVER straight across behind the subject[^.]*\. Straight ahead, beyond the subject, is what was behind the camera, which is ANOTHER thing/;
+  const across = /ran along the RIGHT side runs in Image NN_END straight across behind the subject/;
+  for (const [text, quarter, wide] of [[first, true, true], [onlyQuarter, true, false], [onlyFull, false, true]] as const) {
+    assert.match(text, onItsSide);
+    assert.equal(across.test(text), quarter);
+    assert.equal(onlyLeft.test(text), wide);
+    // what the recipe gives as an example says the same
+    assert.doesNotMatch(text, /headland|open channel|ship at anchor/);
+  }
+  assert.match(onlyFull, /FULL = the exact REVERSE ANGLE, from BEHIND, no face visible, with LEFT and RIGHT swapped: what ran along the RIGHT side of Image NN now ONLY on the LEFT side of the frame/);
   for (const text of [first, onlyQuarter, onlyFull]) {
     // the user turned down the first turns: people like statues, and one who walked through a kerb
     assert.match(text, /NEVER A STILL PERSON: in every turn the person does ONE continuous action/);
@@ -71,6 +83,9 @@ test('around whom and where: a person who never stops doing something, who walks
     // the user, 12/24/2026: everyday activities, and more people in the scene when it needs them
     assert.match(text, /something of their EVERYDAY work or life/);
     assert.match(text, /OTHER PEOPLE belong in the scene when the place would have them[^.]*small groups, never a crowd/);
+    // tiny and far away, they came out in jackets of today
+    assert.match(text, /They are dressed like the main one, and every line that names them says "in the same period clothes"/);
+    assert.match(text, /"; far away, small, the porters, in the same period clothes, keep to their own task"/);
     assert.doesNotMatch(text, /never more than 2 people|[^r] a crowd|the crowd/);
     assert.match(text, /keeps \[one continuous action\] from the first to the last instant/);
     assert.match(text, /the SAME action a moment later[^.]*NEVER "the same pose"/);
@@ -91,7 +106,10 @@ test('around whom and where: a person who never stops doing something, who walks
     // the free model also with a person, and the words that tell who walks
     assert.match(text, /also when there is a person: it is the exception to the Omni rule/);
     assert.match(text, /the word "walking" goes in that action/);
+    // Google Flow's filter takes that word for an insult and blocks the video (12/24/2026)
+    assert.doesNotMatch(text, /\bd[iy]kes?\b/i);
   }
+  assert.match(onlyQuarter, /a raised river road with a low bank along its LEFT side/);
 });
 
 test('the following batches ask only for the turns still missing', () => {
@@ -171,11 +189,15 @@ test('from Gemini’s answer to what Flow gets: the scene’s own words, a turn�
   for (const t of three) assert.doesNotMatch(t, /_create_an_image_|_generate_a_video_|\[|^Image|^Clip/);
   const [first, last, video] = agreeOnPeople(three);
   for (const t of [first, last, video]) assert.doesNotMatch(t, /no people present|zero human figures/);
-  const [v] = pairVideosOf(3, 'HALF', video, '16:9');
-  assert.match(v.prompt, /orbits half a circle, 180 degrees, around the lighthouse keeper/);
-  assert.match(v.prompt, /the background slides steadily from left to right behind the subject/);
-  assert.doesNotMatch(v.prompt, /stays solid and still|gravity-locked/);
-  assert.equal((v.prompt.match(/no spoken voice/g) || []).length, 1);
+  const parts = pairVideosOf(3, 'HALF', video, '16:9');
+  assert.equal(parts.length, 2);
+  for (const v of parts) {
+    // (half a turn is made in two parts, a quarter of a circle each)
+    assert.match(v.prompt, /across 4 seconds showing[\s\S]*orbits a quarter of a circle, 90 degrees, around the lighthouse keeper/);
+    assert.match(v.prompt, /the background slides steadily from left to right behind the subject/);
+    assert.doesNotMatch(v.prompt, /stays solid and still|gravity-locked/);
+    assert.equal((v.prompt.match(/no spoken voice/g) || []).length, 1);
+  }
   // a scene without anybody keeps saying so
   const ship = ['a ship at anchor, with no people present, 8k', 'the same ship from astern, with no people present', 'the camera orbits half a circle, 180 degrees, around the ship, with no people present and zero human figures'];
   assert.deepEqual(agreeOnPeople(ship), ship);
