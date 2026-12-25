@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T17:59:56.420Z",
+    "updatedAt": "2026-12-25T18:53:54.119Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5908,13 +5908,15 @@
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "reframe9x16Mode": "auto_focus",
+        "reframe9x16Mode": "manual",
         "reframeFocusXStart": 67,
         "reframeFocusXEnd": 67,
         "reframeFocusY": 50,
         "reframeConfidence": 0.92,
-        "reframeReason": "Persona detectada (Vision): ventana sobre ella (67%)",
-        "promptUpdatedAt": 1798219921456
+        "reframeReason": "Video nuevo: ventana fija al 67%, los dos hombres y el libro enteros (Vision 67%)",
+        "promptUpdatedAt": 1798219921456,
+        "userReframed9x16": true,
+        "reframeUpdatedAt": 1798224797709
       },
       {
         "id": "clip-105-1797829971191-105",
@@ -6944,13 +6946,15 @@
         "videoDiscardOverriddenAt": 1798218822894,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "reframe9x16Mode": "auto_focus",
+        "reframe9x16Mode": "manual",
         "reframeFocusXStart": 40,
         "reframeFocusXEnd": 40,
         "reframeFocusY": 50,
         "reframeConfidence": 0.92,
-        "reframeReason": "Persona detectada (Vision): ventana sobre ella (40%)",
-        "promptUpdatedAt": 1798219921456
+        "reframeReason": "Video nuevo: ventana fija al 40%, el hombre que escribe, centrado (Vision 40%)",
+        "promptUpdatedAt": 1798219921456,
+        "userReframed9x16": true,
+        "reframeUpdatedAt": 1798224797709
       },
       {
         "id": "clip-135-1797829971194-135",
@@ -7120,13 +7124,15 @@
         "videoSavedAt": 1798218822894,
         "videoDiscardOverriddenAt": 1798218822894,
         "videoAuditStatus": "idle",
-        "reframe9x16Mode": "auto_focus",
-        "reframeFocusXStart": 31,
-        "reframeFocusXEnd": 31,
+        "reframe9x16Mode": "manual",
+        "reframeFocusXStart": 36,
+        "reframeFocusXEnd": 36,
         "reframeFocusY": 50,
         "reframeConfidence": 0.92,
-        "reframeReason": "Persona detectada (Vision): ventana sobre ella (31%)",
-        "promptUpdatedAt": 1798219921456
+        "reframeReason": "Video nuevo: ventana fija al 36%, tres de los cuatro hombres enteros (Vision 31%)",
+        "promptUpdatedAt": 1798219921456,
+        "userReframed9x16": true,
+        "reframeUpdatedAt": 1798224797709
       },
       {
         "id": "clip-141-1797829971194-141",
@@ -8289,13 +8295,15 @@
         "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1798218822894,
         "videoAuditStatus": "idle",
-        "reframe9x16Mode": "auto_focus",
-        "reframeFocusXStart": 55,
-        "reframeFocusXEnd": 55,
+        "reframe9x16Mode": "manual",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.92,
-        "reframeReason": "Persona detectada (Vision): ventana sobre ella (55%)",
-        "promptUpdatedAt": 1798219921456
+        "reframeReason": "Video nuevo: ventana fija al 50%, los dos hombres enteros al empezar (Vision 55%)",
+        "promptUpdatedAt": 1798219921456,
+        "userReframed9x16": true,
+        "reframeUpdatedAt": 1798224797709
       },
       {
         "id": "clip-178-1797829971198-178",
@@ -10944,13 +10952,15 @@
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "reframe9x16Mode": "auto_focus",
-        "reframeFocusXStart": 29,
-        "reframeFocusXEnd": 29,
+        "reframe9x16Mode": "manual",
+        "reframeFocusXStart": 32,
+        "reframeFocusXEnd": 32,
         "reframeFocusY": 50,
         "reframeConfidence": 0.92,
-        "reframeReason": "Persona detectada (Vision): ventana sobre ella (29%)",
-        "promptUpdatedAt": 1798219921456
+        "reframeReason": "Video nuevo: ventana fija al 32%, tres de los presos (Vision 29%)",
+        "promptUpdatedAt": 1798219921456,
+        "userReframed9x16": true,
+        "reframeUpdatedAt": 1798224797709
       },
       {
         "id": "clip-261-1797829971207-261",
@@ -12704,15 +12714,17 @@
         "videoSavedFileName": "316_Clip_Flow_1080p_along_sunlit_rough_plank_4K.mp4",
         "videoSavedAt": 1798218822894,
         "videoDiscardOverriddenAt": 1798218822894,
-        "reframe9x16Mode": "auto_focus",
-        "reframeFocusXStart": 16,
-        "reframeFocusXEnd": 16,
+        "reframe9x16Mode": "manual",
+        "reframeFocusXStart": 67,
+        "reframeFocusXEnd": 67,
         "reframeFocusY": 50,
         "reframeConfidence": 0.56,
-        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (16%)",
+        "reframeReason": "Video nuevo: ventana fija al 67%, dos marineros enteros y la balandra detrás (Vision ve un grupo; elegida a la vista)",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "promptUpdatedAt": 1798219921456
+        "promptUpdatedAt": 1798219921456,
+        "userReframed9x16": true,
+        "reframeUpdatedAt": 1798224797709
       },
       {
         "id": "clip-317-1797829971213-317",
@@ -14932,7 +14944,7 @@
         "title": "Forget the Movies: The Real Women Pirates of 1720 | Full Documentary"
       }
     ],
-    "rev": 1798221275141
+    "rev": 1798221275142
   },
   {
     "id": "doc-1795222673241-r5vg",
