@@ -29,7 +29,7 @@ test('what is asked: every far thing of its time and, only of who walks, the ste
   assert.match(spot, /no existía en la época de la escena\. Di qué es/);
   assert.doesNotMatch(spot, /PIES|los pies/);
   // in the time of the motorboats none of that is wrong by itself
-  assert.match(closeLookPrompt({ farAt: [1], feet: 1, year: 1950 }), /no existía hacia el año 1950\. Di qué es[\s\S]*; 3 = los pies/);
+  assert.match(closeLookPrompt({ farAt: [1], feet: 1, year: 1950 }), /; 3 = los pies[\s\S]*no existía hacia el año 1950\. Di qué es/);
   for (const t of [walks, spot]) assert.doesNotMatch(t, /[{}]|\[PIES\]/);
   assert.match(farQuestion(1720, 'cada ampliación'), /^Escribe una sola línea que empiece por «FONDO:» con TODO lo que se ve lejos en cada ampliación/);
 });

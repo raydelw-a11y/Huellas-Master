@@ -168,7 +168,7 @@ echo "  Duration: 00:00:08.00, start: 0" >&2
 case "$*" in *FALLA*-maxrate*) exit 1;; esac
 case "$last" in *revision.mp4|*.jpg) case "$*" in *-y*) head -c 30000 /dev/zero > "$last";; esac;; esac
 # (the enlarged pieces: several files in one go, and the steps numbered by itself)
-case "$*" in *lupa*) for a in "$@"; do case "$a" in *%d.jpg) head -c 30000 /dev/zero > "\${a%\%d.jpg}1.jpg"; rm -f "$a";; *.jpg) head -c 30000 /dev/zero > "$a";; esac; done;; esac
+case "$*" in *lupa*) for a in "$@"; do case "$a" in *%d.jpg) head -c 30000 /dev/zero > "\${a%\\%d.jpg}1.jpg"; rm -f "$a";; *.jpg) head -c 30000 /dev/zero > "$a";; esac; done;; esac
 exit 0
 `,
   { mode: 0o755 }

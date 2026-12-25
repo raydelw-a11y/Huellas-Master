@@ -10,6 +10,7 @@ import {
   cameraTurnOf,
   cameraTurnOfText,
   getCameraTurnQuota,
+  turnOfSomebodyIdle,
   type CameraTurnKind,
 } from './cameraTurns';
 import { CLOSE_UPS_INTERVAL_KEY, closeUpOfText, isObjectCloseUp } from './objectCloseUps';
@@ -1249,6 +1250,7 @@ export function auditStage6Prompts(
   const startEndFlowClips: number[] = [];
   const cameraTurnClips: Record<CameraTurnKind, number[]> = { QUARTER: [], HALF: [], FULL: [] };
   const turnsWithoutEndClips: number[] = [];
+  const idleTurnClips: number[] = [];
   const closeUpQuota = opts.sceneQuotas?.byMinutes ? opts.sceneQuotas.closeUps : 0;
   const closeUpClips: number[] = [];
   const closeUpsWithoutEndClips: number[] = [];
@@ -1295,8 +1297,10 @@ export function auditStage6Prompts(
       videoClipsCount++;
       if ((c.endImagePrompt || '').trim()) startEndFlowClips.push(c.clipNumber);
       const turn = cameraTurnOf(c);
-      if (turn) cameraTurnClips[turn].push(c.clipNumber);
-      else if (opts.cinemaV2 && opts.cameraTurns && !(c.endImagePrompt || '').trim() && cameraTurnOfText(c.videoPrompt)) turnsWithoutEndClips.push(c.clipNumber);
+      if (turn) {
+        cameraTurnClips[turn].push(c.clipNumber);
+        if (turnOfSomebodyIdle(c)) idleTurnClips.push(c.clipNumber);
+      } else if (opts.cinemaV2 && opts.cameraTurns && !(c.endImagePrompt || '').trim() && cameraTurnOfText(c.videoPrompt)) turnsWithoutEndClips.push(c.clipNumber);
       if (closeUpQuota > 0) {
         if (isObjectCloseUp(c)) closeUpClips.push(c.clipNumber);
         else if (!(c.endImagePrompt || '').trim() && closeUpOfText(c.videoPrompt)) closeUpsWithoutEndClips.push(c.clipNumber);
@@ -1455,6 +1459,11 @@ export function auditStage6Prompts(
   if (turnsWithoutEndClips.length > 0) {
     warnings.push(
       `Giros de cámara sin su imagen final («Image NN_END»): clips ${turnsWithoutEndClips.join(', ')}. Con una sola imagen Flow no gira, y «Flow (automático)» no los hace hasta que la tengan.`
+    );
+  }
+  if (idleTurnClips.length > 0) {
+    warnings.push(
+      `Giros de cámara alrededor de alguien que no hace nada (se escribieron con la receta anterior): clips ${idleTurnClips.join(', ')}. Saldría como una estatua, y «Flow (automático)» no los hace: pídele a Gemini, en el chat de este documental, que los vuelva a escribir con una acción que no pare (remar, coser, caminar).`
     );
   }
   if (closeUpsWithoutEndClips.length > 0) {
