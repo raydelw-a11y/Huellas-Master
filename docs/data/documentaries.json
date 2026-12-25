@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:39:45.792Z",
+    "updatedAt": "2026-12-25T23:40:57.806Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -17949,9 +17949,59 @@
           ]
         ],
         "at": 1798241985708
+      },
+      "244_Clip_Flow_1080p_open_antique_1724_leather_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241997978
+      },
+      "245_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            57.1,
+            19.1,
+            65.8,
+            38.8
+          ]
+        ],
+        "at": 1798242010242
+      },
+      "246_Clip_Flow_1080p_dramatic_1720_nighttime_sea_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242022081
+      },
+      "247_Clip_Flow_1080p_moonlit_wet_deck_modest_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            40.2,
+            11.4,
+            48.4,
+            28.7
+          ]
+        ],
+        "at": 1798242032586
+      },
+      "248_Clip_Flow_1080p_pale_dawn_calm_leeward_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242045674
+      },
+      "249_Clip_Flow_1080p_one_anonymous_man_46_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242057720
       }
     },
-    "rev": 1798239417216
+    "rev": 1798239417218
   },
   {
     "id": "doc-1795222673241-r5vg",
