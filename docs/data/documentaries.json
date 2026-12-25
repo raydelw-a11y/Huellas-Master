@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:51:58.367Z",
+    "updatedAt": "2026-12-25T23:53:05.084Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -18484,9 +18484,77 @@
         "h": 720,
         "boxes": [],
         "at": 1798242718288
+      },
+      "311_Clip_Flow_1080p_one_anonymous_woman_30_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            48.1,
+            19.6,
+            58.5,
+            40.5
+          ]
+        ],
+        "at": 1798242727711
+      },
+      "312_Clip_Flow_1080p_sunlit_weathered_quay_planks_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242735670
+      },
+      "313_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            67,
+            26,
+            79.7,
+            44.9
+          ],
+          [
+            4,
+            0,
+            32.4,
+            35.4
+          ]
+        ],
+        "at": 1798242743254
+      },
+      "314_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242749762
+      },
+      "315_Clip_Flow_1080p_sunlit_library_oak_table_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242760122
+      },
+      "316_Clip_Flow_1080p_along_sunlit_rough_plank_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242769121
+      },
+      "317_Clip_Flow_1080p_along_empty_1720_stone_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242777550
+      },
+      "318_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242785006
       }
     },
-    "rev": 1798239417236
+    "rev": 1798239417238
   },
   {
     "id": "doc-1795222673241-r5vg",
