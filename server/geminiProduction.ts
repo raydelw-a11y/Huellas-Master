@@ -1396,10 +1396,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         }
         type AskedPicture = { clip: any; name: string; side: 'start' | 'end' };
         /**
-         * The pictures of an order that did not come, when any of them was asked for with a sheet. If others without one are
-         * missing too, it was the order and not the sheets: all of them are asked for once more as they were. The ones with a
-         * sheet that are still missing are asked for without it, and their clips say so: a sheet that Flow refuses must not
-         * leave a scene without its picture, for its video would be asked for all the same.
+         * The pictures of an order that did not come, when any of them was asked for with a sheet. If nothing of it came, or
+         * others without one are missing too, it was the order and not the sheets: they are asked for once more as they were.
+         * The ones with a sheet that are still missing are asked for without it, and their clips say so: a sheet that Flow
+         * refuses must not leave a scene without its picture, for its video would be asked for all the same.
          */
         const askAgain = async (asked: AskedPicture[], missing: string[] | undefined, order: (names: Set<string>) => string): Promise<void> => {
           const withSheet = (list: AskedPicture[]) => list.filter((x) => sheetsOf(x.clip, x.side).length);
@@ -1424,8 +1424,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           const clipsOf = (list: AskedPicture[]) => Array.from(new Set(list.map((x) => Number(x.clip.clipNumber)))).join(', ');
           if (!withSheet(asked).some((x) => missing?.includes(x.name))) return;
           let gone = await stillMissing(asked);
-          if (withSheet(gone).length && withSheet(gone).length < gone.length) {
-            say(job, `🔁 A Flow le faltaron ${gone.length} imagen(es), con ficha y sin ella: se piden otra vez igual (clips ${clipsOf(gone)}; Nano Banana 3 · 0 cr)…`);
+          if (withSheet(gone).length && (gone.length === asked.length || withSheet(gone).length < gone.length)) {
+            say(job, `🔁 Flow no hizo ${gone.length} imagen(es) de ese pedido (clips ${clipsOf(gone)}): se piden otra vez igual (Nano Banana 3 · 0 cr)…`);
             gone = await send(gone);
           }
           const left = withSheet(gone);

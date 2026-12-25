@@ -349,9 +349,9 @@ test('the plates of a portal and the pictures of a turn: each side with its own 
 
   const t = studio('portal-y-giros-no', [portal(7), turn(8, 'a quarter of a circle, 90 degrees', 'his right side in clean profile')], { sheets: [GOVERNOR, PRINTER], refuses: (item) => /^(?:Image 7B|Image 8 )/.test(item) && item.includes('[Reference images') });
   const job = await t.produce();
-  assert.deepEqual(t.orders.map(itemsOf).slice(0, 4), [['PlacaA_7[Printer]', 'PlacaB_7[Governor]'], ['PlacaB_7'], ['Inicial_8[Governor]'], ['Inicial_8']]);
+  assert.deepEqual(t.orders.map(itemsOf).slice(0, 5), [['PlacaA_7[Printer]', 'PlacaB_7[Governor]'], ['PlacaB_7'], ['Inicial_8[Governor]'], ['Inicial_8[Governor]'], ['Inicial_8']]);
   // the scene goes on without its sheet: the ending picture is made from a starting one that does not have that face
-  assert.deepEqual(itemsOf(t.orders[4]), ['Final_8']);
+  assert.deepEqual(itemsOf(t.orders[5]), ['Final_8']);
   assert.ok(t.library.has('PlacaB_7_create_an_image_in_16_9'));
   assert.match(job.clips['8'].note, /comprueba que la cara sea la misma/);
 });
@@ -367,7 +367,7 @@ test('an order of which Flow makes nothing is not blamed on the sheets: it is as
   const a = await once.produce();
   assert.deepEqual(once.orders.slice(0, 2).map(itemsOf), Array(2).fill(['Inicial_1', 'Inicial_2[Governor]', 'Inicial_3[Printer]']));
   assert.deepEqual(['1', '2', '3'].map((n) => [a.clips[n].video, a.clips[n].note, a.clips[n].noSheet]), Array(3).fill(['done', '', undefined]));
-  assert.match(people(a).join('\n'), /🔁 A Flow le faltaron 3 imagen\(es\), con ficha y sin ella: se piden otra vez igual/);
+  assert.match(JSON.stringify(a.log), /🔁 Flow no hizo 3 imagen\(es\) de ese pedido \(clips 1, 2, 3\): se piden otra vez igual/);
   // … and if one of them does not come with its sheet that time either, it is for the sheet
   const both = tired('se-cae-y-rechaza', [HARBOUR, governor(2), printer(3)], (item, nth) => nth === 1 || item.includes(`${GOVERNOR} =`));
   const b = await both.produce();
@@ -376,7 +376,8 @@ test('an order of which Flow makes nothing is not blamed on the sheets: it is as
   // Flow makes no picture at all: they are tried without the sheets too, but the next run starts with them again
   const never = tired('no-hace-nada', [governor(2), printer(3)], (item) => /^(?:Image|REDO) /.test(item));
   const c = await never.produce();
-  assert.deepEqual(never.orders.slice(0, 2).map(itemsOf), [['Inicial_2[Governor]', 'Inicial_3[Printer]'], ['Inicial_2', 'Inicial_3']]);
+  const asked = ['Inicial_2[Governor]', 'Inicial_3[Printer]'];
+  assert.deepEqual(never.orders.slice(0, 3).map(itemsOf), [asked, asked, ['Inicial_2', 'Inicial_3']]);
   assert.deepEqual([c.clips['2'].noSheet, c.clips['3'].noSheet], [undefined, undefined]);
   assert.doesNotMatch(JSON.stringify([c.clips, c.log.at(-1)]), /comprueba que la cara|para decidir/);
 });
@@ -396,13 +397,15 @@ test('… nor in the plates of a portal, nor in the pictures of a turn', async (
   const ends = ['Perfil_9[Governor]', 'Final_9'];
   assert.deepEqual(s.orders.map(itemsOf).slice(0, 5), [plates, plates, ['Inicial_9[Governor]'], ends, ends]);
   assert.deepEqual([job.clips['7'].noSheet, job.clips['9'].noSheet, job.clips['9'].image], [undefined, undefined, 'done']);
-  // where all of them have a sheet nobody can tell: they are asked for without it, and say so if they come
-  const t = tired('se-cae-la-primera', [turn(8, 'a quarter of a circle, 90 degrees', 'his right side in clean profile')], /Inicial/);
-  assert.equal((await t.produce()).clips['8'].noSheet, true);
-  assert.deepEqual(t.orders.map(itemsOf).slice(0, 3), [['Inicial_8[Governor]'], ['Inicial_8'], ['Final_8']]);
-  const never: any = studio('ni-la-primera', [turn(8, 'a quarter of a circle, 90 degrees', 'his right side in clean profile')], { sheets: [GOVERNOR], refuses: () => true });
+  // an order where every picture has a sheet, too: only one that fails twice is tried without it
+  const quarter = turn(8, 'a quarter of a circle, 90 degrees', 'his right side in clean profile');
+  const first = ['Inicial_8[Governor]'];
+  const t = tired('se-cae-la-primera', [quarter], /Inicial/);
+  assert.equal((await t.produce()).clips['8'].noSheet, undefined);
+  assert.deepEqual(t.orders.map(itemsOf).slice(0, 3), [first, first, ['Final_8[Governor]']]);
+  const never: any = studio('ni-la-primera', [quarter], { sheets: [GOVERNOR], refuses: () => true });
   const state = (await never.produce()).clips['8'];
-  assert.deepEqual([never.orders.map(itemsOf), state.noSheet, state.note], [[['Inicial_8[Governor]'], ['Inicial_8']], undefined, 'Flow no hizo la imagen inicial.']);
+  assert.deepEqual([never.orders.map(itemsOf), state.noSheet, state.note], [[first, first, ['Inicial_8']], undefined, 'Flow no hizo la imagen inicial.']);
 });
 
 // ---- Gemini web and Google Vids: the sheets are files that go with the order

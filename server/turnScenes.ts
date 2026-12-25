@@ -813,14 +813,14 @@ type Tried = '' | 'same' | 'bare';
 
 /**
  * Of the pictures of an order that did not come, the ones to ask for again, and how. An error of Flow is not for the sheets:
- * none. Missing with a sheet and without one, it was the order: all of them once more as they were. Missing only with a sheet:
- * without it from now on, and the scene says so, for a sheet that Flow refuses must not leave it without its picture in every
- * run. The scenes of the others wait for the next run.
+ * none. Nothing of it came (`whole`), or some without a sheet are missing too: it was the order, and all of them are asked for
+ * once more as they were. If not, the ones with a sheet go without it from now on, and the scene says so: a sheet that Flow
+ * refuses must not leave it without its picture in every run. The scenes of the others wait for the next run.
  */
-function askedAgain<T extends { s: Scene }>(x: PairRun, gone: T[], hasSheet: (p: T) => boolean, why: (p: T) => string, error: string, tried: Tried): { list: T[]; tried: Tried } {
+function askedAgain<T extends { s: Scene }>(x: PairRun, gone: T[], whole: boolean, hasSheet: (p: T) => boolean, why: (p: T) => string, error: string, tried: Tried): { list: T[]; tried: Tried } {
   const withSheet = error || tried === 'bare' ? [] : gone.filter(hasSheet);
-  if (!tried && withSheet.length && withSheet.length < gone.length) {
-    x.say(`🔁 Giros de cámara: a Flow le faltaron ${gone.length} imagen(es), con ficha y sin ella. Se piden otra vez igual (0 cr)…`);
+  if (!tried && withSheet.length && (whole || withSheet.length < gone.length)) {
+    x.say(`🔁 Giros de cámara: Flow no hizo ${gone.length} imagen(es) de ese pedido. Se piden otra vez igual (0 cr)…`);
     return { list: gone, tried: 'same' };
   }
   for (const p of gone) {
@@ -856,12 +856,13 @@ async function makeFirstPictures(x: PairRun, scenes: Scene[], tried: Tried = '')
   withNewPictures(x, scenes);
   const r = await ask(x, prompt, scenes.map((s) => s.first), 7);
   if (r === 'stop') return 'stop';
-  return makeMissingFirsts(x, scenes.filter((s) => r.missing.has(s.first)), 'Flow no hizo la imagen inicial.', r.error, tried);
+  return makeMissingFirsts(x, scenes, r, 'Flow no hizo la imagen inicial.', tried);
 }
 
-/** … the ones that did not come, again or not. */
-async function makeMissingFirsts(x: PairRun, gone: Scene[], why: string, error: string, tried: Tried): Promise<'stop' | void> {
-  const again = askedAgain(x, gone.map((s) => ({ s })), ({ s }) => Boolean(firstSheets(x, s)?.length), () => why, error, tried);
+/** … the ones of an order that did not come, again or not. */
+async function makeMissingFirsts(x: PairRun, asked: Scene[], r: { missing: Set<string>; error: string }, why: string, tried: Tried): Promise<'stop' | void> {
+  const gone = asked.filter((s) => r.missing.has(s.first)).map((s) => ({ s }));
+  const again = askedAgain(x, gone, gone.length === asked.length, ({ s }) => Boolean(firstSheets(x, s)?.length), () => why, r.error, tried);
   return makeFirstPictures(x, again.list.map(({ s }) => s), again.tried);
 }
 
@@ -913,9 +914,11 @@ async function makeLastPictures(x: PairRun, wanted: EndingToMake[], tried: Tried
     withNewPictures(x, scenes);
     const r = await ask(x, o.prompt, o.list.map((w) => w.end.name), 7, { redo: o.list === again });
     if (r === 'stop') return 'stop';
+    const gone = o.list.filter((w) => r.missing.has(w.end.name));
     const more = askedAgain(
       x,
-      o.list.filter((w) => r.missing.has(w.end.name)),
+      gone,
+      gone.length === o.list.length,
       (w) => Boolean(endingSheets(x, w)?.length),
       ({ s, end }) => `Flow no hizo la imagen ${end.middle ? 'de la mitad' : 'final'}${s.kind ? ' del giro' : ''}.`,
       r.error,
@@ -947,8 +950,7 @@ async function remakePictures(x: PairRun, list: Array<{ s: Scene; reason: string
       { redo: true }
     );
     if (r === 'stop') return 'stop';
-    const gone = firsts.map((f) => f.s).filter((s) => r.missing.has(s.first));
-    if ((await makeMissingFirsts(x, gone, 'Flow no rehízo la imagen inicial.', r.error, '')) === 'stop') return 'stop';
+    if ((await makeMissingFirsts(x, firsts.map((f) => f.s), r, 'Flow no rehízo la imagen inicial.', '')) === 'stop') return 'stop';
   }
   const rest = list.filter((r) => !r.s.failed);
   const endings = rest.flatMap((r) =>

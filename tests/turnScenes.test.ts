@@ -641,36 +641,38 @@ test('the sheets of the characters go in every picture where their face is seen,
 });
 
 test('a picture that Flow does not make with its sheets is asked for once more without them, and its scene says so', async () => {
-  const refusing = (clips: any[], item: RegExp, looks: PairLook[] = []) => {
+  const refusing = (clips: any[], refuses: (item: string, orders: string[]) => boolean, looks: PairLook[] = []) => {
     const p = paper(clips, { turned: () => 0.9, looks });
     p.run.sheetsOf = (c) => (p.run.stateOf(c).noSheet ? [] : KEEPER);
     const send = p.run.driver.sendPromptAndWait;
     p.run.driver.sendPromptAndWait = async (prompt, o) => {
       const r = await send(prompt, o);
-      for (const i of prompt.split('\n\n')) if (item.test(i) && i.includes(KEEPER_LABEL)) p.flow.delete(/fix the name to (\S+)/.exec(i)![1]);
+      for (const i of prompt.split('\n\n')) if (refuses(i, p.orders) && i.includes(KEEPER_LABEL)) p.flow.delete(/fix the name to (\S+)/.exec(i)![1]);
       return r;
     };
     return p;
   };
   const names = (order: string) => [...order.matchAll(/fix the name to (\w+?_\d+)_/g)].map((m) => m[1]);
   // the ones made from the starting picture: half way, and the end of a quarter
-  const p = refusing([walking(50), clipOf(21, QUARTER)], /^Image \d+_(?:MID|END)/);
+  const p = refusing([walking(50), clipOf(21, QUARTER)], (i) => /^Image \d+_(?:MID|END)/.test(i));
   await runPairScenes(p.run);
   assert.deepEqual(p.orders.map(names).slice(0, 3), [['Inicial_50', 'Inicial_21'], ['Perfil_50', 'Final_50', 'Final_21'], ['Perfil_50', 'Final_21']]);
   assert.doesNotMatch(p.orders[2], /Reference images/);
   assert.deepEqual([50, 21].map((n) => [p.states.get(n)!.video, p.states.get(n)!.note]), Array(2).fill(['done', NO_SHEET_NOTE]));
-  // a starting one, new and made again: there is no third try, and without a sheet it fails as always
+  // a starting one made again: nothing of its order came, so it is asked for as it was before going without the sheet
   const bad: PairLook = { verdict: 'bad', summary: 'otra cara', cause: 'primera' };
-  const q = refusing([clipOf(21, QUARTER)], /^REDO Inicial/, [bad]);
+  const q = refusing([clipOf(21, QUARTER)], (i, orders) => /^(?:REDO Inicial|Image 21 )/.test(i) && orders.some((o) => o.startsWith('First, permanently delete')), [bad]);
   await runPairScenes(q.run);
-  assert.deepEqual(q.orders.map(names).slice(0, 5), [['Inicial_21'], ['Final_21'], ['Inicial_21'], ['Inicial_21'], ['Final_21']]);
+  assert.deepEqual(q.orders.map(names).slice(0, 6), [['Inicial_21'], ['Final_21'], ['Inicial_21'], ['Inicial_21'], ['Inicial_21'], ['Final_21']]);
   assert.match(q.orders[2], /^First, permanently delete[\s\S]*Reference images: @Lighthouse/);
-  assert.doesNotMatch(q.orders.slice(3).join('\n'), /Reference images/);
+  assert.match(q.orders[3], /Reference images: @Lighthouse/);
+  assert.doesNotMatch(q.orders.slice(4).join('\n'), /Reference images/);
   assert.equal(q.states.get(21)!.note, NO_SHEET_NOTE);
+  // there is no fourth try, and then it fails as always
   const never = paper([clipOf(21, QUARTER)], { never: /^Inicial_21/ });
   never.run.sheetsOf = () => KEEPER;
   await runPairScenes(never.run);
-  assert.deepEqual([never.orders.length, never.states.get(21)!.note], [2, 'Flow no hizo la imagen inicial.']);
+  assert.deepEqual([never.orders.length, never.states.get(21)!.note], [3, 'Flow no hizo la imagen inicial.']);
   // another note does not take its place, and neither is said twice
   assert.equal(noteWithSheet({ noSheet: true }, `Mira el clip. ${NO_SHEET_NOTE}`), `Mira el clip. ${NO_SHEET_NOTE}`);
   assert.deepEqual([noteWithSheet({}, 'Mira el clip.'), noteWithSheet({})], ['Mira el clip.', '']);
