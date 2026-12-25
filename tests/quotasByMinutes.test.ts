@@ -626,6 +626,17 @@ test('the next orders of the extension keep Dirección V2, the portals and the t
   }
 });
 
+test('an answer cut right after a portal goes on in the next clip, with or without its last full stop', () => {
+  const master = order(makeDoc(150, { ...V2, ...EIGHT }));
+  const whole = written(1, 30, { 30: 'GLASS_PASS' }).trimEnd();
+  assert.match(whole, /\nVFX 30 [^\n]*\.$/);
+  for (const text of [whole, whole.replace(/\.$/, '')]) {
+    const next = nextOrder(`${text}\n\nImage 31: Create an image of a pier at da`, firstMeta(master, 150));
+    assert.match(next.prompt, /starting EXACTLY at Image 31 and Clip 31 /);
+    assert.equal(next.prevMaxClipNum, 30);
+  }
+});
+
 test('what Gemini forgot in one part is asked for in the next ones, and in the last one everything left', () => {
   const master = order(makeDoc(383, { ...V2, ...EIGHT }));
   const forgetful = askedInParts(master, 383, { seed: 5, skips: (label, round) => round < 3 || (label === 'PORTAL 5' && round < 7) });
