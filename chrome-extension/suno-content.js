@@ -7,8 +7,8 @@
 
 (function () {
   // A newer copy replaces the one already running in an open tab (raise it with every change, as with Gemini's)
-  if (window.__HUELLAS_SUNO_SCRIPT_VERSION__ === 5) return;
-  window.__HUELLAS_SUNO_SCRIPT_VERSION__ = 5;
+  if (window.__HUELLAS_SUNO_SCRIPT_VERSION__ === 6) return;
+  window.__HUELLAS_SUNO_SCRIPT_VERSION__ = 6;
   window.__HUELLAS_SUNO_CONTENT_LOADED__ = true;
 
   const isFlowMusicSite = () => {
@@ -1111,6 +1111,16 @@
   }
 
   // ---------------------------- FLOW MUSIC ----------------------------------
+  // Flow Music keeps one main chat and any number of side chats. /session goes to the main chat (the last song's), and
+  // the "New session" button is only there while the side chats are shown: with the tab left on a song, the next one
+  // failed with «no encontré el botón "New session"» (Ep. 07, song 2, 12/23/2026). /session?side=1 is a new side chat.
+  const FLOW_NEW_SESSION_URL = '/session?side=1';
+  const flowEmptyChatBox = () => {
+    if (!/^\/session\/?$/.test(location.pathname)) return null;
+    const ta = document.querySelector('textarea[aria-label="Chat message"]');
+    return ta && musicIsVisible(ta) && !(ta.value || '').trim() ? ta : null;
+  };
+
   async function runFlowMusicJob(msg, jobSeq) {
     const trackNum = Number(msg.trackNumber) || 1;
     const alive = () => jobSeq === activeSunoJobSeq;
@@ -1123,27 +1133,32 @@
     }
 
     // 1. New session (una conversación aparte por canción)
-    reportStatus('WORKING', `🎵 ${label}: abriendo "New session"...`, { trackNumber: trackNum });
-    const newSession =
-      document.querySelector('a[href="/session"]') ||
-      Array.from(document.querySelectorAll('button')).find((b) => (b.innerText || '').trim() === 'New session');
-    if (!newSession) {
-      return musicFail(trackNum, `⚠️ ${label}: no encontré el botón "New session". ¿Iniciaste sesión en flowmusic.app?`);
+    reportStatus('WORKING', `🎵 ${label}: abriendo una sesión nueva...`, { trackNumber: trackNum });
+    if (msg.flowNewSessionOpened) {
+      // This page was just loaded on a new side chat for this order
+      await musicWaitFor(flowEmptyChatBox, 30000, 400, alive);
+    } else {
+      const newSession =
+        document.querySelector('a[href="/session"]') ||
+        Array.from(document.querySelectorAll('button')).find((b) => (b.innerText || '').trim() === 'New session');
+      if (newSession) {
+        newSession.click();
+        await musicWaitFor(flowEmptyChatBox, 20000, 400, alive);
+      }
     }
-    newSession.click();
-    const freshInput = await musicWaitFor(
-      () => {
-        if (!/^\/session\/?$/.test(location.pathname)) return null;
-        const ta = document.querySelector('textarea[aria-label="Chat message"]');
-        return ta && musicIsVisible(ta) && !(ta.value || '').trim() ? ta : null;
-      },
-      20000,
-      400,
-      alive
-    );
-    if (!alive()) return;
-    if (!freshInput) return musicFail(trackNum, `⚠️ ${label}: la sesión nueva no cargó a tiempo.`);
+    // (/session can still jump to the main chat a moment later: what counts is the empty box that stays)
     await musicSleep(900);
+    if (!alive()) return;
+    if (!flowEmptyChatBox()) {
+      if (msg.flowNewSessionOpened) {
+        return musicFail(trackNum, `⚠️ ${label}: no se abrió una sesión nueva. ¿Iniciaste sesión en flowmusic.app?`);
+      }
+      // No button, or it opened something else: the new session's own address; the order carries on when it loads
+      await sunoStudioPendingSet({ step: 'flow-rerun', trackNum, label, msg: { ...msg, flowNewSessionOpened: true } });
+      sunoDebugLog('flowmusic:new-session-by-address', { from: location.pathname });
+      location.assign(FLOW_NEW_SESSION_URL);
+      return;
+    }
 
     // 2. Modo instrumental activado
     const instrumental = await musicWaitFor(
@@ -1194,6 +1209,10 @@
       if (!alive()) return;
       if (musicDetectCaptcha()) {
         return musicFail(trackNum, `🛑 ${label}: apareció una verificación humana. Complétala tú y reintenta.`);
+      }
+      // Its own notice (the words of the page): no song is coming, so the order does not wait the 9 minutes for it
+      if (!primaryId && /you(['’]re| are) out of credits/i.test(document.body?.innerText || '')) {
+        return musicFail(trackNum, `⚠️ ${label}: Flow Music se quedó sin créditos.`);
       }
       if (!primaryId) {
         const fresh = musicSongAnchors().filter((x) => !baseline.has(x.id));
@@ -2111,6 +2130,15 @@
       // Otra canción que ya empezó (trabajo más nuevo) sigue necesitando la pestaña despierta
       if (jobSeq === activeSunoJobSeq) musicKeepAwakeStop();
     }
+  }
+
+  // A Flow Music order that had to open its new session by address carries on here (see runFlowMusicJob)
+  if (isFlowMusicSite()) {
+    void sunoStudioPendingGet().then(async (p) => {
+      if (!p || p.step !== 'flow-rerun' || !p.msg) return;
+      await sunoStudioPendingClear();
+      void runMusicEngineJob(p.msg);
+    });
   }
 
   // A song on its way through Suno Studio carries on after the page reloads (see sunoStudioResume)

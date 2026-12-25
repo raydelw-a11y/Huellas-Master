@@ -38890,14 +38890,14 @@ app.post('/api/viral-clips/trailer/render', (req, res) => {
     }
   }
   const save = req.body?.save !== false;
-  // A page without the Chrome extension (the iPhone) cannot ask Suno for the song: the order waits here for the
+  // A page without the Chrome extension (the iPhone) cannot ask for the song itself: the order waits here for the
   // Huellas page open in the Mac's Chrome (TrailerSongRelay), and the montage starts by itself when the song arrives
   const songOrder = req.body?.songOrder;
   if (songOrder && typeof songOrder.styles === 'string' && songOrder.styles.trim()) {
     const waitJob: ViralTrailerJob = {
       docId,
       status: 'running',
-      step: 'Esperando que la Mac pida la canción a Suno',
+      step: 'Esperando que la Mac pida la canción',
       pct: 1,
       startedAt: Date.now(),
     };
@@ -38906,6 +38906,7 @@ app.post('/api/viral-clips/trailer/render', (req, res) => {
       tid,
       docId,
       slot: viralTrailerSlotParam(req.body?.slot),
+      engine: songOrder.engine === 'SUNO' ? 'SUNO' : 'FLOWMUSIC',
       styles: String(songOrder.styles).slice(0, 1500),
       songTitle: String(songOrder.songTitle || '').slice(0, 120) || `Trailer_${Date.now()}`,
       createdAt: Date.now(),
@@ -38959,14 +38960,16 @@ function startViralTrailerRender(tid: string, recipe: any, job: ViralTrailerJob,
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Trailer songs asked from a device without the Chrome extension (12/10/2026). Only the extension reaches Suno, in
-// the Mac's Chrome: the order waits here; the Huellas page open there (TrailerSongRelay) takes it, asks Suno, and
-// sends the song to /api/viral-clips/trailer/music, which starts the montage that was waiting for it.
+// Trailer songs asked from a device without the Chrome extension (12/10/2026). Only the extension reaches Flow
+// Music and Suno, in the Mac's Chrome: the order waits here; the Huellas page open there (TrailerSongRelay) takes it,
+// asks for the song and sends it to /api/viral-clips/trailer/music, which starts the montage that was waiting for it.
 // ---------------------------------------------------------------------------------------------------------------
 type ViralTrailerSongOrder = {
   tid: string;
   docId: string;
   slot: ViralTrailerSlot;
+  /** 'SUNO' when it was picked by hand; anything else is Flow Music, the default (src/utils/musicEngine.ts) */
+  engine: 'FLOWMUSIC' | 'SUNO';
   styles: string;
   songTitle: string;
   createdAt: number;
@@ -38977,8 +38980,8 @@ type ViralTrailerSongOrder = {
 const viralTrailerSongOrders = new Map<string, ViralTrailerSongOrder>();
 /** No page of the Mac took the order in this time: Huellas is not open in its Chrome (or the extension is off) */
 const VIRAL_TRAILER_SONG_CLAIM_MS = 2 * 60 * 1000;
-/** Taken, and Suno never delivered (the page waits 10 minutes, then says so itself) */
-const VIRAL_TRAILER_SONG_DELIVER_MS = 13 * 60 * 1000;
+/** Taken, and never delivered (the page waits 12 minutes, then says so itself) */
+const VIRAL_TRAILER_SONG_DELIVER_MS = 15 * 60 * 1000;
 function failViralTrailerSongOrder(tid: string, why: string) {
   viralTrailerSongOrders.delete(tid);
   const job = viralTrailerJobs.get(tid);
@@ -39001,7 +39004,7 @@ if (TEST_MODE) {
           'Ninguna Mac tomó el pedido de la canción: abre Huellas Master en Chrome de la Mac (con la extensión de Huellas) y vuelve a pulsar «Vista previa».'
         );
       } else if (o.claimedAt && now - o.claimedAt > VIRAL_TRAILER_SONG_DELIVER_MS) {
-        failViralTrailerSongOrder(o.tid, 'Suno no entregó la canción a tiempo. Vuelve a pulsar «Vista previa».');
+        failViralTrailerSongOrder(o.tid, 'La canción no llegó a tiempo. Vuelve a pulsar «Vista previa».');
       }
     }
   }, 15000);
@@ -39012,7 +39015,7 @@ app.get('/api/viral-clips/trailer/song-orders', (_req, res) => {
     orders: [...viralTrailerSongOrders.values()]
       .filter((o) => !o.claimedAt)
       .sort((a, b) => a.createdAt - b.createdAt)
-      .map((o) => ({ tid: o.tid, docId: o.docId, slot: o.slot, styles: o.styles, songTitle: o.songTitle })),
+      .map((o) => ({ tid: o.tid, docId: o.docId, slot: o.slot, engine: o.engine, styles: o.styles, songTitle: o.songTitle })),
   });
 });
 app.post('/api/viral-clips/trailer/song-orders/claim', (req, res) => {
@@ -39021,7 +39024,7 @@ app.post('/api/viral-clips/trailer/song-orders/claim', (req, res) => {
   o.claimedAt = Date.now();
   const job = viralTrailerJobs.get(o.tid);
   if (job && job.status === 'running') {
-    job.step = 'Suno está creando la canción (Chrome de la Mac)';
+    job.step = `${o.engine === 'SUNO' ? 'Suno' : 'Flow Music'} está creando la canción (Chrome de la Mac)`;
     job.pct = 3;
   }
   console.log(`[Tráiler] La página de la Mac tomó el pedido de la canción de ${o.tid}.`);
@@ -39029,7 +39032,7 @@ app.post('/api/viral-clips/trailer/song-orders/claim', (req, res) => {
 });
 app.post('/api/viral-clips/trailer/song-orders/fail', (req, res) => {
   const tid = String(req.body?.tid || '');
-  if (viralTrailerSongOrders.has(tid)) failViralTrailerSongOrder(tid, String(req.body?.error || 'Suno no pudo crear la canción.'));
+  if (viralTrailerSongOrders.has(tid)) failViralTrailerSongOrder(tid, String(req.body?.error || 'No se pudo crear la canción.'));
   res.json({ ok: true });
 });
 

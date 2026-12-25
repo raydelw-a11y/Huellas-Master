@@ -6,7 +6,10 @@ import { ViralDownloadedBadge, ViralPublishedNetworkPicker } from './ViralSocial
 import { normalizePublishedNetworks, type ViralSocialNetwork } from '../utils/viralPublishNetworks';
 import type { ViralDocStyle } from '../utils/viralStyle';
 import { isHuellasExtensionDetected } from '../utils/webStudioBridge';
-import { sendTrailerSongOrder, TRAILER_SONG_TRACK, trailerSongStyles, trailerSongTitle } from '../utils/trailerSong';
+import type { MusicEngine } from '../types';
+import { DEFAULT_MUSIC_ENGINE, musicEngineName } from '../utils/musicEngine';
+import { requestTrailerSong, trailerSongStyles, trailerSongTitle } from '../utils/trailerSong';
+import { MusicEnginePicker } from './MusicEnginePicker';
 import { parseTrailerTime, trailerTimesProblem } from '../utils/trailerTime';
 import {
   evictDeadMediaBridgeOrigin,
@@ -19,7 +22,7 @@ import {
  * The documentary's trailer, inside Viral Clips (section «Tráileres»). Nothing is spent before the script is read:
  *   1. Gemini writes the script (hook, lines with their scenes, black cards, burst, title, song order) and it
  *      is shown here to review and edit.
- *   2. «Vista previa» runs the rest in order (the song from Suno through the extension, the voice and the montage)
+ *   2. «Vista previa» runs the rest in order (the song through the extension, the voice and the montage)
  *      and the trailer plays here, NOT saved yet; language, captions and cover are chosen around it.
  *   3. «Guardar el tráiler», as «Guardar Clip» in Viral Clips: renders whatever changed since the preview (nothing,
  *      when it is up to date) and puts it in the documentary's 07_Viral_Clips (its voice in 02_Audio). (12/10/2026)
@@ -142,7 +145,6 @@ const textsOf = (raw: any): TrailerTexts => ({
 /** Gemini orders from Viral Clips travel under this stage number (never a real stage) */
 const TRAILER_GEMINI_STAGE = 970;
 const SCRIPT_WAIT_MS = 12 * 60 * 1000;
-const SONG_WAIT_MS = 10 * 60 * 1000;
 
 const numbersOf = (text: string): number[] =>
   String(text || '')
@@ -228,6 +230,8 @@ export function ViralTrailerPanel(props: {
   const [open, setOpen] = useState(false);
   const [waitingScriptSince, setWaitingScriptSince] = useState(0);
   const [phase, setPhase] = useState<'' | 'song' | 'render' | 'cover'>('');
+  /** Who makes this trailer's song: Flow Music unless Suno is picked here */
+  const [songEngine, setSongEngine] = useState<MusicEngine>(DEFAULT_MUSIC_ENGINE);
   const [savingToFolder, setSavingToFolder] = useState(false);
   const saveToFolder = async () => {
     if (savingToFolder) return;
@@ -335,7 +339,6 @@ export function ViralTrailerPanel(props: {
   const loadedDraftAtRef = useRef(0);
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
-  const songWaitRef = useRef<{ resolve: (dataUrl: string) => void; reject: (why: string) => void } | null>(null);
   // What the montage or the cover change under way was asked for: only to be seen here, or to be saved
   const lastActionRef = useRef<'preview' | 'save'>('preview');
 
@@ -553,28 +556,12 @@ export function ViralTrailerPanel(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [info]);
 
-  // The song comes back from Suno through the extension, as a message to this page
+  // Gemini could not complete an order from this screen: the script is not coming
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const msg = event.data;
       if (!msg || msg.source !== 'HUELLAS_EXTENSION') return;
-      // Gemini could not complete an order from this screen: the script is not coming
-      if (Number(msg.stageNumber) === TRAILER_GEMINI_STAGE && msg.status === 'ERROR') {
-        setWaitingScriptSince(0);
-        return;
-      }
-      const mine = Number(msg.trackNumber) === TRAILER_SONG_TRACK;
-      if (msg.type === 'SUNO_AUDIO_CAPTURED') {
-        if (!mine || msg.fromPassiveScan) return;
-        const dataUrl = String(msg.audioDataUrl || '');
-        if (/^data:audio\//i.test(dataUrl)) songWaitRef.current?.resolve(dataUrl);
-        else songWaitRef.current?.reject('Suno creó la canción, pero su audio llegó vacío.');
-      } else if (msg.type === 'BRIDGE_STATUS' && msg.service === 'SUNO') {
-        // An error with no track number, while this song is the one awaited, is about it (no Suno tab, bridge error)
-        const untagged = msg.trackNumber === undefined || msg.trackNumber === null;
-        if (msg.status === 'ERROR' && (mine || untagged)) songWaitRef.current?.reject(String(msg.message || 'Suno no pudo crear la canción.'));
-        else if (mine && msg.message && songWaitRef.current) setSongNote(String(msg.message));
-      }
+      if (Number(msg.stageNumber) === TRAILER_GEMINI_STAGE && msg.status === 'ERROR') setWaitingScriptSince(0);
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
@@ -705,45 +692,31 @@ export function ViralTrailerPanel(props: {
     }
   };
 
-  /** Asks Suno for the song and hands it to the Mac. Resolves when the song is saved. */
+  /** Asks for the song and hands it to the Mac. Resolves when the song is saved. */
   const makeSong = async (): Promise<boolean> => {
     if (!isHuellasExtensionDetected()) return false;
     // A trailer song asked from another device is being made by this page for it (TrailerSongRelay)
     if ((window as any).__HUELLAS_TRAILER_SONG_RELAY__ || (window as any).__HUELLAS_HOOK_SONG_BUSY__) {
-      notify('⚠️ Suno está creando ahora otra canción (un tráiler pedido desde otro dispositivo, o el gancho). Cuando termine, vuelve a pulsar «Vista previa».');
+      notify('⚠️ Ahora se está creando otra canción (la de un tráiler pedido desde otro dispositivo, o la del gancho). Cuando termine, vuelve a pulsar «Vista previa».');
       return false;
     }
-    // Suno makes one song at a time: a documentary song under way would be cut short by this one
+    // One song at a time: a documentary song under way would be cut short by this one
     if ((window as any).__HUELLAS_SUNO_TRACK_BUSY__) {
-      notify('⚠️ Suno está creando ahora una canción del documental (Etapa 8). Cuando termine, vuelve a pulsar «Vista previa».');
+      notify('⚠️ Ahora se está creando una canción del documental (Etapa 8). Cuando termine, vuelve a pulsar «Vista previa».');
       return false;
     }
     // Both trailers' songs come back under the same track number: one at a time
     const busyWith = Number((window as any).__HUELLAS_TRAILER_SONG_SLOT__) || 0;
     if (busyWith && busyWith !== slot) {
-      notify(`⚠️ Suno está creando ahora la canción del Tráiler ${busyWith}. Cuando termine, vuelve a pulsar «Vista previa».`);
+      notify(`⚠️ Ahora se está creando la canción del Tráiler ${busyWith}. Cuando termine, vuelve a pulsar «Vista previa».`);
       return false;
     }
     (window as any).__HUELLAS_TRAILER_SONG_SLOT__ = slot;
     // (the same order the Mac's relay sends for a device without the extension: src/utils/trailerSong.ts)
     const styles = trailerSongStyles(recipe ? { ...recipe, template: templateOf(recipe) } : null);
-    setSongNote('Pidiendo la canción a Suno…');
-    const wait = new Promise<string>((resolve, reject) => {
-      const timer = window.setTimeout(() => reject('Suno no entregó la canción en 10 minutos.'), SONG_WAIT_MS);
-      songWaitRef.current = {
-        resolve: (d) => {
-          window.clearTimeout(timer);
-          resolve(d);
-        },
-        reject: (why) => {
-          window.clearTimeout(timer);
-          reject(why);
-        },
-      };
-    });
-    sendTrailerSongOrder(styles, trailerSongTitle(props.docTitle, slot));
+    setSongNote(`Pidiendo la canción a ${musicEngineName(songEngine)}…`);
     try {
-      const dataUrl = await wait;
+      const dataUrl = await requestTrailerSong(songEngine, styles, trailerSongTitle(props.docTitle, slot), setSongNote);
       setSongNote('Canción recibida; guardándola en la Mac…');
       const resp = await fetch(api('/api/viral-clips/trailer/music'), {
         method: 'POST',
@@ -759,7 +732,6 @@ export function ViralTrailerPanel(props: {
       notify(`⚠️ ${String(why).replace(/^\s*(⚠️|🛑)\s*/u, "")}`);
       return false;
     } finally {
-      songWaitRef.current = null;
       if (Number((window as any).__HUELLAS_TRAILER_SONG_SLOT__) === slot) (window as any).__HUELLAS_TRAILER_SONG_SLOT__ = 0;
     }
   };
@@ -777,8 +749,8 @@ export function ViralTrailerPanel(props: {
         return;
       }
       // Without the extension on this device (the iPhone) the song is asked through the Mac: its Huellas page in
-      // Chrome takes the order, Suno makes it, and the montage starts by itself when it arrives (12/10/2026)
-      let songOrder: { styles: string; songTitle: string } | null = null;
+      // Chrome takes the order, the song is made there, and the montage starts by itself when it arrives (12/10/2026)
+      let songOrder: { engine: MusicEngine; styles: string; songTitle: string } | null = null;
       if (newSong || !fresh?.song) {
         if (isHuellasExtensionDetected()) {
           setPhase('song');
@@ -789,6 +761,7 @@ export function ViralTrailerPanel(props: {
           }
         } else {
           songOrder = {
+            engine: songEngine,
             styles: trailerSongStyles(recipe ? { ...recipe, template: templateOf(recipe) } : null),
             songTitle: trailerSongTitle(props.docTitle, slot),
           };
@@ -820,7 +793,7 @@ export function ViralTrailerPanel(props: {
       lastJobStatusRef.current = 'running';
       if (data.waitingSong) {
         notify(
-          '🎵 Canción pedida a la Mac: Huellas Master, abierto en Chrome de la Mac, se la pide a Suno y después el tráiler se monta solo (unos minutos).'
+          `🎵 Canción pedida a la Mac: Huellas Master, abierto en Chrome de la Mac, se la pide a ${musicEngineName(songEngine)} y después el tráiler se monta solo (unos minutos).`
         );
       }
       void load();
@@ -990,14 +963,14 @@ export function ViralTrailerPanel(props: {
     if (!trailerSaved) return void saveToFolder();
     notify(`✅ El Tráiler ${slot} ya está guardado en 07_Viral_Clips tal como se ve.`);
   };
-  const stepLabel = phase === 'song' ? songNote || 'Canción en Suno…' : job?.status === 'running' ? `${job.step} · ${job.pct}%` : '';
+  const stepLabel = phase === 'song' ? songNote || 'Creando la canción…' : job?.status === 'running' ? `${job.step} · ${job.pct}%` : '';
   const steps: Array<{ key: string; label: string; state: 'done' | 'now' | 'todo' }> = (() => {
     const voice = /voz/i.test(job?.step || '');
     // The song asked through the Mac (a device without the extension): the montage waits for it
     const songOnMac = jobRunning && /canci[oó]n/i.test(job?.step || '');
     const inRender = (phase === 'render' || jobRunning) && !songOnMac;
     return [
-      { key: 'song', label: 'Canción (Suno)', state: phase === 'song' || songOnMac ? 'now' : info?.song ? 'done' : 'todo' },
+      { key: 'song', label: 'Canción', state: phase === 'song' || songOnMac ? 'now' : info?.song ? 'done' : 'todo' },
       { key: 'voice', label: 'Voz', state: inRender ? (voice ? 'now' : 'done') : 'todo' },
       { key: 'cut', label: 'Montaje', state: inRender && !voice ? 'now' : 'todo' },
     ];
@@ -1663,7 +1636,7 @@ export function ViralTrailerPanel(props: {
             </label>
           </div>
           <label className="block space-y-1">
-            <span className="text-[11px] text-slate-400">Orden de la canción para Suno (en inglés)</span>
+            <span className="text-[11px] text-slate-400">Orden de la canción (en inglés)</span>
             <textarea className={`${field} leading-snug`} rows={3} value={recipe.musicPrompt || ''} onChange={(e) => edit((r) => void (r.musicPrompt = e.target.value))} />
           </label>
           <div className="flex items-center gap-2 flex-wrap">
@@ -1709,7 +1682,7 @@ export function ViralTrailerPanel(props: {
               <button
                 type="button"
                 onClick={() => {
-                  if (window.confirm('Se pedirá a Suno una canción nueva para este tráiler (gasta créditos y una descarga). ¿Seguir?')) void createTrailer(true, false);
+                  if (window.confirm(`Se pedirá a ${musicEngineName(songEngine)} una canción nueva para este tráiler (gasta créditos). ¿Seguir?`)) void createTrailer(true, false);
                 }}
                 disabled={busy || Boolean(waitingScriptSince)}
                 className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 disabled:opacity-50"
@@ -1721,9 +1694,10 @@ export function ViralTrailerPanel(props: {
               <span className="text-[11px] text-slate-400">Canción: {info.song}</span>
             ) : (
               <span className="text-[11px] text-slate-400">
-                La canción se pide a Suno en la primera vista previa (desde el iPhone, la pide Huellas Master abierto en Chrome de la Mac).
+                La canción se pide a {musicEngineName(songEngine)} en la primera vista previa (desde el iPhone, la pide Huellas Master abierto en Chrome de la Mac).
               </span>
             )}
+            <MusicEnginePicker value={songEngine} onChange={setSongEngine} disabled={working || busy} />
             {settings && !offline && (
               <span className="flex items-center gap-1 text-[11px]">
                 <span className="font-bold text-amber-200">🌐</span>
@@ -1864,7 +1838,7 @@ export function ViralTrailerPanel(props: {
             <p className="font-bold text-amber-200">{String(trailer.mountedTitle || trailer.recipe?.title || '')}</p>
             <p className="text-[11px] text-slate-400">
               {TEMPLATE_NAME[templateOf(trailer.recipe)]} · {Math.round(Number(trailer.durationSec) || 0)} s ·{' '}
-              {trailer.music === 'provisional' ? 'música provisional (sin canción)' : 'con canción de Suno'}
+              {trailer.music === 'provisional' ? 'música provisional (sin canción)' : 'con canción propia'}
               {Number.isFinite(Number(trailer.loudnessLufs)) ? ` · ${Number(trailer.loudnessLufs).toFixed(0)} LUFS` : ''}
             </p>
             {Number(trailer.musicFit?.impact?.trailerSec) > 0 && (

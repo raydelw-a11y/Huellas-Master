@@ -77,6 +77,8 @@ let huellasRawDebuggerDetach = null;
 })();
 
 // ---- One service at a time in front (2.9.96, 12/16/2026) ----
+// (12/24/2026: 'suno' is whoever makes the music, Flow Music too: with its window covered, a song took 4 minutes
+// instead of 1 and finished 27 s after the window was raised.)
 // Suno only works with its tab on screen (its list, Studio's export), and a Gemini order that brought its own tab
 // to the front left the Suno song halfway in Studio (Video 35, song 05). Whichever of Suno, Gemini and Google Vids
 // is in front for an order now holds the front: while it does, the extension does not show another tab in that
@@ -92,7 +94,7 @@ const huellasOrigTabsCreate = chrome.tabs.create.bind(chrome.tabs);
 const huellasOrigWindowsUpdate = chrome.windows.update.bind(chrome.windows);
 function huellasFrontServiceOf(url) {
   const u = String(url || '');
-  if (/^https:\/\/([a-z0-9-]+\.)?suno\.com(\/|$)/i.test(u)) return 'suno';
+  if (/^https:\/\/([a-z0-9-]+\.)?(suno\.com|flowmusic\.app|producer\.ai)(\/|$)/i.test(u)) return 'suno';
   if (/^https:\/\/gemini\.google\.com(\/|$)/i.test(u)) return 'gemini';
   if (/^https:\/\/docs\.google\.com\/videos(\/|$)/i.test(u) || /^https:\/\/vids\.google\.com(\/|$)/i.test(u)) return 'vids';
   return '';
@@ -3500,7 +3502,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           : targetService === 'SUNO'
           ? musicEngine === 'SUNO'
             ? 'https://suno.com/create'
-            : 'https://www.flowmusic.app/session'
+            : 'https://www.flowmusic.app/session?side=1' // a new side chat; /session goes to the last song's chat
           : 'https://gemini.google.com/app';
       const contentScriptFile =
         targetService === 'FLOW'
@@ -4146,7 +4148,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           await ensureScriptInjected(targetTab.id, 'gemini-content.js');
         }
 
-        if (targetService === 'SUNO' && musicEngine === 'SUNO') {
+        if (targetService === 'SUNO') {
           // The song holds the front from now on, unless Gemini or Vids already hold it (then Suno waits for it)
           if (action === 'SEND_PROMPT') {
             const heldBy = await huellasFrontLockLive();
@@ -4155,7 +4157,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               if (st) huellasFrontLockSet('suno', st, 'song-order');
             }
           }
-          await ensureSunoDownloadInterceptorInMainWorld(targetTab.id);
+          if (musicEngine === 'SUNO') await ensureSunoDownloadInterceptorInMainWorld(targetTab.id);
           // Drawn while it makes the song, also with the Mac's screen locked
           if (action === 'SEND_PROMPT') await huellasKeepSunoTabDrawn(targetTab.id);
         }
@@ -4194,6 +4196,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           // Video 35 (12/15/2026): the Deep Research order went to a tab that had just been closed; the page got
           // "ok" and waited forever. Tell the page that sent it, so it shows the error and the order can be repeated.
           const tabStillThere = await chrome.tabs.get(targetTab.id).catch(() => null);
+          const lostName = targetService !== 'SUNO' ? 'Gemini' : musicEngine === 'SUNO' ? 'Suno' : 'Flow Music';
           const lostMsg = {
             type: 'BRIDGE_STATUS',
             service: targetService,
@@ -4201,8 +4204,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             stageNumber: Number(finalDispatchPayload?.stageNumber) || 0,
             docId: String(finalDispatchPayload?.docId || ''),
             message: tabStillThere
-              ? `⚠️ La orden no llegó a la pestaña de ${targetService === 'SUNO' ? 'Suno' : 'Gemini'} (no respondió). Vuelve a pulsar el botón.`
-              : `⚠️ La pestaña de ${targetService === 'SUNO' ? 'Suno' : 'Gemini'} se cerró antes de recibir la orden. Vuelve a pulsar el botón.`,
+              ? `⚠️ La orden no llegó a la pestaña de ${lostName} (no respondió). Vuelve a pulsar el botón.`
+              : `⚠️ La pestaña de ${lostName} se cerró antes de recibir la orden. Vuelve a pulsar el botón.`,
           };
           if (sender?.tab?.id && isHuellasUrl(sender.tab.url, sender.tab.title)) {
             await chrome.tabs.sendMessage(sender.tab.id, lostMsg).catch(() => {});
