@@ -381,10 +381,11 @@ export async function joinFullTurn(
 export const LEAST_SLIDE = 0.6;
 /**
  * Two pictures seen at once: Flow went part of the way and dissolved into the rest (half of the takes of 12/24/2026).
- * Measured on 20 real clips looked at one by one: the eleven with a cross-fade keep at most 0.74 of their edges at their
- * worst moment, or have 0.21 of the picture mixed or more; the nine clean ones keep 0.84 or more, and 0.10 is mixed at most.
+ * Measured on the real clips of 12/24/2026, looked at one by one: the ones with a quick cross-fade keep at most 0.59 of the
+ * strength of their edges at their worst moment, and the clean ones 0.79 or more; the slow ones have 0.21 of the picture
+ * mixed or more, and the clean ones 0.11 at most.
  */
-export const FADE_KEEPS = 0.79;
+export const FADE_KEEPS = 0.69;
 export const FADE_MIXED = 0.15;
 /**
  * From these degrees on the person turned round and the camera did not: they get that far ahead of what the place has

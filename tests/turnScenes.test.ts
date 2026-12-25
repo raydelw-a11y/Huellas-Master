@@ -690,7 +690,7 @@ test('a half turn that goes the other way is as good, and a quarter or a full on
 
 test('a turn with two pictures seen at once is made again, and in the end kept with a note for Gemini and the user', async () => {
   // a quick one (it loses edges) and a slow one (a picture that is the sum of two), then a clean one
-  const seen = [{ keeps: 0.72, keepsAt: 5.3 }, { mixed: 0.4, mixedAt: 2.2 }, {}];
+  const seen = [{ keeps: 0.52, keepsAt: 5.3 }, { mixed: 0.4, mixedAt: 2.2 }, {}];
   const p = paper([clipOf(41, HALF)], { turned: () => seen.shift() ?? {} });
   await runPairScenes(p.run);
   assert.deepEqual(kinds(p.orders), ['iniciales', 'finales', 'videos', 'rehacer videos', 'rehacer videos']);
@@ -698,13 +698,13 @@ test('a turn with two pictures seen at once is made again, and in the end kept w
   assert.match(p.log.join('\n'), /hacia el segundo 5 se ven dos imágenes a la vez[\s\S]*repetición 1 de 4[\s\S]*hacia el segundo 2 se ven/);
   assert.deepEqual([p.states.get(41)!.review.verdict, p.states.get(41)!.note], ['ok', '']);
   // it insists: four more tries, and then it is a turn all the same — Gemini looks at it and the note stays
-  const q = paper([clipOf(42, HALF)], { turned: () => ({ keeps: 0.7, keepsAt: 5.3 }) });
+  const q = paper([clipOf(42, HALF)], { turned: () => ({ keeps: 0.6, keepsAt: 5.3 }) });
   await runPairScenes(q.run);
   assert.equal(kinds(q.orders).filter((k) => k === 'rehacer videos').length, 4);
   assert.deepEqual([q.states.get(42)!.video, q.states.get(42)!.review.verdict], ['done', 'ok']);
   assert.match(q.states.get(42)!.note, /se ven dos imágenes a la vez[\s\S]*Mira el clip/);
   // each half of a full turn has its own tries
-  const halves = [{ keeps: 0.7 }, { keeps: 0.7 }, { keeps: 0.7 }, {}, { mixed: 0.3 }, { mixed: 0.3 }, {}];
+  const halves = [{ keeps: 0.6 }, { keeps: 0.6 }, { keeps: 0.6 }, {}, { mixed: 0.3 }, { mixed: 0.3 }, {}];
   const f = paper([clipOf(43, FULL)], { turned: () => halves.shift() ?? {} });
   await runPairScenes(f.run);
   assert.equal(kinds(f.orders).filter((k) => k === 'rehacer videos').length, 5);
@@ -896,7 +896,7 @@ const savedText = (p: ReturnType<typeof paper>, n: number) => fs.readFileSync(pa
 
 test('of several takes that go round but dissolve, the best one is kept, not the last one', async () => {
   // the second one is the least dissolved, and the three that follow do not even go round
-  const takes: Array<Partial<TurnMeasure>> = [{ keeps: 0.5 }, { keeps: 0.75 }, { keeps: 0.6 }, { widths: 0.1 }, { widths: 0.2, mixed: 0.5 }];
+  const takes: Array<Partial<TurnMeasure>> = [{ keeps: 0.5 }, { keeps: 0.68 }, { keeps: 0.6 }, { widths: 0.1 }, { widths: 0.2, mixed: 0.5 }];
   const p = numbered(paper([clipOf(41, HALF)], { turned: () => takes.shift()! as any }));
   await runPairScenes(p.run);
   const st = p.states.get(41)!;
@@ -907,7 +907,7 @@ test('of several takes that go round but dissolve, the best one is kept, not the
   assert.deepEqual(p.left(), []);
   // Flow makes no other, does not give it, or asks for credits: what there was is used
   for (const how of ['no la hace', 'no la entrega', 'pide créditos', 'se corta al pedirla', 'se corta al bajarla', 'no se puede medir']) {
-    const q = numbered(paper([clipOf(41, HALF)], { turned: () => ({ keeps: 0.7 }), ...(how === 'pide créditos' ? { creditsAt: 4 } : {}) }));
+    const q = numbered(paper([clipOf(41, HALF)], { turned: () => ({ keeps: 0.6 }), ...(how === 'pide créditos' ? { creditsAt: 4 } : {}) }));
     const { sendPromptAndWait: send, downloadVideo1080p: download } = q.run.driver;
     if (how === 'no la hace') q.run.driver.sendPromptAndWait = async (...a) => (/REDO Clip_41/.test(a[0]) ? (q.orders.push(a[0]), q.flow.delete('Clip_41_generate_a_video_in_16_9'), { ok: true }) : send(...a));
     if (how === 'no la entrega') q.run.driver.downloadVideo1080p = async (...a) => (kinds(q.orders).includes('rehacer videos') ? { ok: false, error: 'corte' } : download(...a));
@@ -925,7 +925,7 @@ test('of several takes that go round but dissolve, the best one is kept, not the
   }
   // «Parar» with one kept apart leaves nothing behind
   let measured = 0;
-  const halt = numbered(paper([clipOf(41, HALF)], { turned: () => ({ keeps: 0.7 }) }));
+  const halt = numbered(paper([clipOf(41, HALF)], { turned: () => ({ keeps: 0.6 }) }));
   const turned = halt.run.turned!;
   halt.run.turned = async (f, d) => (++measured === 2 ? (halt.run.block('CAPTCHA'), null) : turned(f, d));
   await runPairScenes(halt.run);

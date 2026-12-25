@@ -142,9 +142,11 @@ const PARTS = [
 /**
  * Two pictures seen at once: Flow sometimes dissolves one view into the other instead of taking the camera there. Two
  * signs, from the frames alone (its first and last moments, when nothing moves, do not count):
- * - `keeps`, for a quick one: the mean of two pictures has softer edges than either. The part of its edges that the
- *   weakest moment keeps, against the best of the three quarters of a second before and after it, in at least two of the
- *   three parts of the picture (a view that passes over the open sea loses them in one).
+ * - `keeps`, for a quick one: the mean of two pictures has edges half as strong as either, and what is measured is their
+ *   strength squared, which falls to a half however few they are (their plain sum does not fall at all when the edges of
+ *   the two pictures are in different places: the walls of a terrace, 12/24/2026). The part of it that the weakest moment
+ *   keeps, against the best of the three quarters of a second before and after it, in at least two of the three parts of
+ *   the picture (a view that passes over the open sea loses them in one).
  * - `mixed`, for a slow one: how much of the picture is better explained as the sum of what was there a third of a second
  *   before and will be a third of a second later, without moving, than as either of them moved. A piece where
  *   only the brightness changes (the light on somebody who stays there) says nothing.
@@ -161,7 +163,7 @@ export function blendOf(clip, fps = 24) {
     const o = i * N;
     where.forEach((at, z) => {
       let sum = 0;
-      for (const k of at) sum += Math.abs(clip.all[o + k + 1] - clip.all[o + k - 1]) + Math.abs(clip.all[o + k + W] - clip.all[o + k - W]);
+      for (const k of at) sum += (clip.all[o + k + 1] - clip.all[o + k - 1]) ** 2 + (clip.all[o + k + W] - clip.all[o + k - W]) ** 2;
       edges[z][i] = sum / at.length;
     });
   }
@@ -180,7 +182,7 @@ export function blendOf(clip, fps = 24) {
         }
         // a part that is plain all along (a burnt sky, a black night) has no drawing to lose
         const usual = Math.min(before, after);
-        return usual < 1 ? 1 : e[i] / usual;
+        return usual < 3 ? 1 : e[i] / usual;
       })
       .sort((a, b) => a - b)[1];
     if (kept < keeps) {
