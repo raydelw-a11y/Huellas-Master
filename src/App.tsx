@@ -149,7 +149,7 @@ import {
   generateSRT,
   triggerFileDownload,
 } from './utils/exporters';
-import { INTRO_PLACEMENT_HOOK, isHookIntroPlacement } from './utils/hookBlock';
+import { INTRO_PLACEMENT_HOOK, hookDurationSec, isHookBlockShown, isHookIntroPlacement } from './utils/hookBlock';
 import { timelineNeedsRebuildFromVoice, VOICEOVER_SCRIPT_EDITED_AT_KEY } from './utils/recordedVoiceGuard';
 import {
   SHOW_INTRO_KEY,
@@ -16865,13 +16865,23 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         ? stage115ThumbAttachRef.current.items
         : [];
     stage115ThumbAttachRef.current = null;
+    // Etapa 9: the gancho lasts what its pieces add up to now (promptConfig only has what the editor last measured)
+    const stage9HookSec =
+      stageNum >= 111 || stageNum === 11
+        ? isHookBlockShown(currentDoc) && stage9HookSecRef.current?.docId === currentDoc.id
+          ? stage9HookSecRef.current.sec
+          : 0
+        : 0;
     const docForPrompt =
-      titleThumbs.length > 0
+      titleThumbs.length > 0 || stage9HookSec > 0
         ? ({
             ...docForPayload,
             promptConfig: {
               ...(docForPayload.promptConfig || {}),
-              STAGE9_TITLE_THUMBNAIL_OPTIONS: titleThumbs.map((t) => t.option).join(','),
+              ...(titleThumbs.length > 0
+                ? { STAGE9_TITLE_THUMBNAIL_OPTIONS: titleThumbs.map((t) => t.option).join(',') }
+                : {}),
+              ...(stage9HookSec > 0 ? { GANCHO_DURACION_SEG: String(stage9HookSec) } : {}),
             },
           } as DocumentaryProject)
         : docForPayload;
@@ -17466,6 +17476,37 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
   // A thumbnail that is being captured, enlarged to 8K and stamped: until it is finished (logo + badge on it)
   // it can be neither downloaded nor saved, and its slot shows a "working" panel instead of the image.
   const [thumbFinalizing, setThumbFinalizing] = useState<'horizontal' | 'vertical' | null>(null);
+  // Real length of the gancho, read from the Mac on entering Etapa 9: its chapters and length depend on it
+  const stage9HookSecRef = useRef<{ docId: string; sec: number } | null>(null);
+  const stage9HookDocId = activeStage === 11 && isHookBlockShown(activeDoc) ? String(activeDoc?.id || '') : '';
+  useEffect(() => {
+    stage9HookSecRef.current = null;
+    if (!stage9HookDocId) return;
+    let alive = true;
+    let timer = 0;
+    const read = async (triesLeft: number) => {
+      // Away from the Mac the page learns its address a few seconds after loading: it is asked for again
+      for (const base of getOrderedMediaBridgeBases()) {
+        try {
+          const resp = await fetch(`${base}/api/hook-block?docId=${encodeURIComponent(stage9HookDocId)}`, { cache: 'no-store' });
+          const data = await resp.json().catch(() => null);
+          if (!alive) return;
+          if (!resp.ok || !data?.ok) continue;
+          const sec = hookDurationSec(data.hook);
+          if (sec > 0) stage9HookSecRef.current = { docId: stage9HookDocId, sec };
+          return;
+        } catch {
+          if (!alive) return;
+        }
+      }
+      if (triesLeft > 0) timer = window.setTimeout(() => void read(triesLeft - 1), 5000);
+    };
+    void read(5);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [stage9HookDocId]);
   // Thumbnails of Etapa 3 that go attached to the next title order of Etapa 9 (light copies made by the Mac)
   const stage115ThumbAttachRef = useRef<{
     docId: string;

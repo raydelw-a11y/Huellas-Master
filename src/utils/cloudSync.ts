@@ -20,6 +20,7 @@ import { asksForCameraTurns, cameraTurnOf } from './cameraTurns';
 import { isObjectCloseUp } from './objectCloseUps';
 import { planScenes } from './sceneQuotas';
 import { isHookIntroPlacement } from './hookBlock';
+import { formatPublishedTime, publishedClockOf } from './publishedClock';
 import { isOfficialIntroShown, isOfficialOutroShown } from './brandClips';
 import {
   DocumentaryProject,
@@ -4817,7 +4818,12 @@ Output ONLY the 3 Spanish lines, one per line, without numbering or quotation ma
       confirmedSec11 > 125 ? confirmedSec11 : 0,
       doc.targetDurationSeconds || 120
     );
-    const resolvedFinalDuration11 = formatSecToMmSs11(totalDocSec11);
+    // Opción C: the length of the video as it is published, with its gancho and without an Intro that is switched off
+    const publishedClock = publishedClockOf(doc);
+    const resolvedFinalDuration11 =
+      publishedClock && confirmedSec11 > 125
+        ? formatPublishedTime(publishedClock.total(confirmedSec11))
+        : formatSecToMmSs11(totalDocSec11);
     const isLongDoc11 = totalDocSec11 > 480;
     const titleSuffixRule11 = isLongDoc11
       ? 'Because the video exceeds 8 minutes, every title MUST end verbatim with the Spanish suffix " | Documental Completo".'
@@ -4829,13 +4835,18 @@ Output ONLY the 3 Spanish lines, one per line, without numbering or quotation ma
    - HARD YOUTUBE LIMIT: every complete title (INCLUDING any " | Documental Completo" suffix) MUST be 100 characters or fewer counting spaces. Count before answering; shorten the hook if needed (aim for 70-95 characters).`;
     // Every scene with narration (not a sample): with one line every 11 scenes Gemini put a chapter on each sampled
     // line, evenly every 1:50, instead of where the story changes topic (Video 35, 12/16/2026)
+    const guideTime = (timeRange: unknown): string => {
+      const start = String(timeRange || '').split('-')[0]?.trim() || '00:00';
+      return publishedClock ? formatPublishedTime(publishedClock.at(parseMmSsToSec11(start))) : start;
+    };
     const chaptersTimelineGuideBase =
       Array.isArray(doc.clips) && doc.clips.length > 0
-        ? `${doc.clips
-            .filter((c, idx) => idx === 0 || String(c.narrationSegment || '').trim())
+        ? `${publishedClock && publishedClock.hookSec > 0 ? '00:00 -> "(opening hook trailer: a quick tour of the whole story)"\n' : ''}${doc.clips
+            // (Clip 1 of an Opción C documentary is the gancho's opening shot: it has no time of its own)
+            .filter((c, idx) => (idx === 0 ? !publishedClock : Boolean(String(c.narrationSegment || '').trim())))
             .map(
               (c) =>
-                `${String(c.timeRange || '').split('-')[0]?.trim() || '00:00'} -> "${String(c.narrationSegment || c.imagePrompt || '')
+                `${guideTime(c.timeRange)} -> "${String(c.narrationSegment || c.imagePrompt || '')
                   .replace(/\[pausa:[^\]]*\]/gi, ' ')
                   .replace(/\s+/g, ' ')
                   .trim()
@@ -4845,7 +4856,7 @@ Output ONLY the 3 Spanish lines, one per line, without numbering or quotation ma
         : '';
     // Opción C: the published video carries the hook trailer in front, so its chapters run that much later
     const chaptersTimelineGuideWithHook =
-      chaptersTimelineGuideBase && introIsHook
+      chaptersTimelineGuideBase && introIsHook && !publishedClock
         ? `${chaptersTimelineGuideBase}\nIMPORTANT — OPENING HOOK TRAILER: the published video opens with a hook trailer of ${
             hookTrailerSec > 0 ? `${hookTrailerSec} seconds` : 'about 45 seconds'
           } placed BEFORE the 00:00 of this guide. ADD ${
@@ -4856,7 +4867,7 @@ Output ONLY the 3 Spanish lines, one per line, without numbering or quotation ma
     // clock does not move), but the published video does not have them, so the chapters run 8 seconds earlier
     // from the Intro's place on.
     const chaptersTimelineGuide =
-      chaptersTimelineGuideWithHook && !isOfficialIntroShown(doc)
+      chaptersTimelineGuideWithHook && !publishedClock && !isOfficialIntroShown(doc)
         ? `${chaptersTimelineGuideWithHook}\nIMPORTANT — NO BRAND INTRO IN THE PUBLISHED VIDEO: the ${fixedIntroSec}-second Official Brand Intro counted in this guide is NOT in the published video. ${
             introIsPostSlogan
               ? `SUBTRACT ${fixedIntroSec} seconds from every timestamp above that comes AFTER the opening Slogan (where the Intro was); the timestamps before it stay as they are.`
