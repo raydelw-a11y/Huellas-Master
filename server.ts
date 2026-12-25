@@ -9,6 +9,7 @@ import { execFileSync, execSync, spawnSync, ChildProcess } from 'child_process';
 // spawn/execFile/exec lower the heavy tools (FFmpeg, Python, sips, unzip…) so the server keeps the CPU
 import { execFile, spawn, runAtFullPriority, execFileBuffer, execFileText, unhideFileLater } from './server/childPriority';
 import { createLightVideoMaker, FEW_THREADS, lightVideoName } from './server/lightVideo';
+import { VIRAL_MASTER_SEGMENTS_AT_ONCE, viralFewThreads } from './server/viralThreads';
 import { ffprobeVideoFieldArgs, toLinear16RawArgs, wavToMp3Args } from './server/noShell';
 import { makeTtsWavFallback } from './server/ttsFilePaths';
 import { makeServableMediaPathCheck } from './server/servableMediaPath';
@@ -11717,8 +11718,9 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
             reject(new Error(RENDER_CANCELLED_MESSAGE));
             return;
           }
-          // (a CPU-only viral stretch at low priority can be slow beside an 8K export: it gets more time)
-          const segProc = execFile(ffmpegBin, args, { timeout: laneCpuOnly ? 1800000 : 600000 }, (err) => {
+          // (a viral stretch, at low priority and with few threads, can be slow on a busy Mac: it gets more time)
+          const segArgs = isBackgroundMaster ? viralFewThreads(args) : args;
+          const segProc = execFile(ffmpegBin, segArgs, { timeout: isBackgroundMaster ? 1800000 : 600000 }, (err) => {
             lane.childProcs.delete(segProc);
             if (lane.cancelRequested) reject(new Error(RENDER_CANCELLED_MESSAGE));
             else if (err) reject(err);
@@ -12445,7 +12447,10 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
     };
     if (lane.cancelRequested) lane.cancelHook?.();
 
-    const workerConcurrency = Math.min(is8K ? 2 : laneCpuOnly ? 1 : 4, Math.max(1, totalSegTasks));
+    const workerConcurrency = Math.min(
+      is8K ? 2 : laneCpuOnly ? 1 : isBackgroundMaster ? VIRAL_MASTER_SEGMENTS_AT_ONCE : 4,
+      Math.max(1, totalSegTasks)
+    );
 
     const runWorker = async () => {
       while (nextTaskCursor < totalSegTasks && !workerError) {
