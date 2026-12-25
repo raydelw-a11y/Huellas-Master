@@ -55,12 +55,14 @@ test('around whom and where: a person who never stops doing something, who walks
   // the best half turn of 12/24/2026: a buccaneer seated on a log who sharpens a knife
   assert.match(first, /HALF and FULL are for a person who STAYS IN THE SAME SPOT of a wide, flat, open ground\. The best of all, SEATED[^.]*ONE low thing fixed on the ground[^.]*with both its ends showing[^.]*a seated person cannot turn round/);
   assert.match(first, /Or standing, with a thing HELD IN THE HANDS[^.]* repeats[^.]*\. NOTHING else fixed in front of the person or around/);
-  assert.match(first, /A HALF may also go round a person who WALKS[^.]*WIDE OPEN LAND along the RIGHT side of the frame[^.]*one of them walks\. FULL never walks/);
+  // (half a turn round the friar who walked came out at twice his speed: two takes of 8 seconds in a scene of 8)
+  assert.match(first, /HALF and FULL never go round somebody who walks/);
   const onlyQuarter = buildShotDirectionContinuationClause({ ...v2, nextStartClip: 51, batchEndClip: 120, usedCameraTurns: ['HALF', 'FULL'] });
   assert.match(onlyQuarter, /for a person who WALKS or marches/);
   assert.doesNotMatch(onlyQuarter, /HALF and FULL are|STAYS IN THE SAME SPOT/);
   const onlyFull = buildShotDirectionContinuationClause({ ...v2, nextStartClip: 51, batchEndClip: 120, usedCameraTurns: ['HALF', 'QUARTER'] });
   assert.match(onlyFull, /FULL is for a person who STAYS IN THE SAME SPOT/);
+  assert.match(onlyFull, /FULL never goes round somebody who walks/);
   assert.doesNotMatch(onlyFull, /WALKS/);
   for (const text of [first, onlyQuarter, onlyFull]) {
     // the user turned down the first turns: people like statues, and one who walked through a kerb

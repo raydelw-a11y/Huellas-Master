@@ -251,7 +251,13 @@ test('the ending picture of a turn: never the same instant, never a wall behind 
   assert.doesNotMatch(statue.prompt, /A person is never still/);
   assert.match(buildFlowFinalImagesPrompt(endingsOf(9, 'HALF', 'the statue from behind', around('the old bronze statue of a king')), '16:9'), /the thing itself exactly as it was/);
   // a full turn is not asked «in calm and slow movements» and «at least once every second» at the same time
-  for (const v of pairVideosOf(21, 'FULL', 'the camera orbits a full circle around the drummer while the drummer beats his drum', '16:9')) assert.doesNotMatch(v.prompt, /calm and slow/);
+  // (two takes share the length of the scene, so they are played at twice their speed and asked for slow)
+  const drums = 'the camera orbits a full circle around the drummer while the drummer beats his drum';
+  for (const v of pairVideosOf(21, 'FULL', drums, '16:9')) {
+    assert.match(v.prompt, /calm and slow, the whole gesture[^.]*about once every two seconds/);
+    assert.doesNotMatch(v.prompt, /at least once every second/);
+  }
+  assert.match(pairVideosOf(21, 'HALF', drums, '16:9')[0].prompt, /at least once every second/);
   // the length of the shot is the one of the video that is asked for
   assert.match(pairVideosOf(21, 'QUARTER', 'spatial perspective throughout the 10-second shot', '16:9')[0].prompt, /the 8-second shot/);
 });

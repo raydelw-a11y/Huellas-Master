@@ -160,19 +160,24 @@ const mirroredPlace = (firstName: string) =>
   `It is @${firstName} flipped from left to right, as in a mirror, with the subject turned round: the same walls, path, plants and far view. The reverse angle shows what is BEHIND THE CAMERA in @${firstName}: draw the stretch of the same place that goes on from there, with other stones, another part of the wall and of the ground, and another far view; nothing of the background of @${firstName} may be seen, flipped or not.`;
 
 // The words that worked in Flow with real clips (12/24/2026)
-const turnRules = (left: boolean, thing: boolean) =>
+// (`slow`: a take that shares the length of the scene with another one is played at twice its speed)
+const turnRules = (left: boolean, thing: boolean, slow: boolean) =>
   `It is the camera that goes around, to the camera's ${left ? 'left' : 'right'}, not the subject that turns. The camera sets off in the very first second and keeps exactly the same distance, the same height and the same lens, so the subject's size in the frame never changes; constant speed from the first to the last instant, no zoom, no pause; the background slides steadily from ${left ? 'right to left' : 'left to right'} behind the subject. ${
     thing
       ? 'The thing itself never moves nor turns: only what is alive around it (a flag, smoke, the grass in the wind) keeps moving from the first to the last instant.'
-      : 'A person is never still like a statue: the action goes on from the first to the last instant, the whole gesture from one end to the other again and again, at least once every second, or step after step, always facing the same way in the place and never turning toward the camera.'
+      : `A person is never still like a statue: the action goes on from the first to the last instant, ${
+          slow
+            ? 'calm and slow, the whole gesture from one end to the other again and again, about once every two seconds, or one long slow step after another, about one each second'
+            : 'the whole gesture from one end to the other again and again, at least once every second, or step after step'
+        }, always facing the same way in the place and never turning toward the camera.`
   } Nobody and nothing goes through a wall, a step or an object, and no shadow of the camera, of its operator or of anybody who is not in the picture falls on the ground. The first and the last frame are two views of ONE real place: the camera travels all the way between them; never a dissolve, a cross-fade or a morph from one picture to the other.`;
 const TURN_ENDING = 'Single continuous shot, strictly no shot changes, cinematic documentary realism, no text, no spoken voice, no human speech, no music.';
 
 /** A turn's own words with the ending of a turn: the page's one says that the background does not move. */
-function turnText(body: string, left: boolean): string {
+function turnText(body: string, left: boolean, slow = false): string {
   const sound = body.match(/\bwith\s+subtle\s+ambient\s+foley\s+of\s+[^.]{3,160}\./i)?.[0] || '';
   const own = body.replace(PAGE_ENDING, '').replace(/[,;.\s]+$/, '');
-  return [`${own}.`, turnRules(left, roundAThing(body)), sound && sound[0].toUpperCase() + sound.slice(1), TURN_ENDING].filter(Boolean).join(' ');
+  return [`${own}.`, turnRules(left, roundAThing(body), slow), sound && sound[0].toUpperCase() + sound.slice(1), TURN_ENDING].filter(Boolean).join(' ');
 }
 
 /** The way of a whole half turn, however it is told: «from exactly in front of him, past the man's right side, to exactly behind him». */
@@ -207,7 +212,8 @@ export function pairVideosOf(n: number, kind: CameraTurnKind | '', text: string,
           .replace(WHOLE_PATH_RE, path)
           .replace(/\b(?:a )?(?:semi-?circle|half(?: a |-| )circle)\b|\bhalf a turn\b/gi, 'a quarter of a circle')
           .replace(/\b180\s*(?:°|-?\s*degrees?\b)/gi, '90 degrees'),
-        left
+        left,
+        true
       )}`;
     return [
       {
@@ -236,7 +242,7 @@ export function pairVideosOf(n: number, kind: CameraTurnKind | '', text: string,
     .replace(/\b(?:an? )?(?:full|complete|whole|entire)[ -](?:circle|turn|orbit|revolution)\b/gi, 'half a circle')
     .replace(/\b360\s*(?:°|-?\s*degrees?\b)/gi, '180 degrees');
   const half = (opening: string) =>
-    `${opening} The camera goes around to the camera's ${way}. The subject stays in its place, does not turn round and goes on with the same action all along. ${turnText(halfBody, left)}`;
+    `${opening} The camera goes around to the camera's ${way}. The subject stays in its place, does not turn round and goes on with the same action all along. ${turnText(halfBody, left, true)}`;
   return [
     {
       name: flowVideoClipName(n, aspect),
@@ -467,7 +473,7 @@ export async function joinFullTurn(
 /**
  * A clip whose place slides less than this, in widths of the picture and to the right, is not a turn around the subject:
  * Flow turned the person instead, dissolved one picture into the other, or went the other way. Measured on 17 real clips
- * (12/24/2026): the good ones slide from 0.91 to 1.35 widths, the bad ones 0.44 at most.
+ * (12/24/2026): the good ones slide from 0.75 to 1.92 widths, the bad ones 0.44 at most.
  */
 export const LEAST_SLIDE = 0.6;
 /**
