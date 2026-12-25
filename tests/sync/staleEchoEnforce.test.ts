@@ -268,29 +268,29 @@ test('enforce on GitHub input: staleEchoPages drops a stale leaf of a Pages copy
   }
 });
 
-test('12/24: a tab, or a Pages copy, from before the user picked how often portals and turns come cannot take those two settings away', async () => {
+test('12/24: a tab, or a Pages copy, from before the user picked how often portals, turns and super close-ups come cannot take those settings away', async () => {
   const settings = (live: any) => {
     const pc = (live.store!.peek('doc-a') as any).promptConfig;
-    return [pc.PORTALES_INTERVALO_MIN, pc.GIROS_INTERVALO_MIN];
+    return [pc.PORTALES_INTERVALO_MIN, pc.GIROS_INTERVALO_MIN, pc.ACERCAMIENTOS_INTERVALO_MIN];
   };
   const { f, live } = await booted({ docStore: 'on', staleEcho: 'enforce', staleEchoPages: 'enforce' });
   const k = live.store!.getDoc('doc-a')!.rev;
   const s0 = JSON.parse(JSON.stringify(live.store!.peek('doc-a')));
-  agentWrite(f, live, (d) => Object.assign(d.promptConfig, { PORTALES_INTERVALO_MIN: '5', GIROS_INTERVALO_MIN: 'MINIMO' }));
+  agentWrite(f, live, (d) => Object.assign(d.promptConfig, { PORTALES_INTERVALO_MIN: '5', GIROS_INTERVALO_MIN: 'MINIMO', ACERCAMIENTOS_INTERVALO_MIN: '8' }));
   // the whole promptConfig of the old tab, which does not have them (the route adds the stored ones before this)
   tabPut(f, live, { ...s0, topic: 'Roma antigua' }, k, ['topic', 'promptConfig']);
   assert.equal((live.store!.peek('doc-a') as any).topic, 'Roma antigua');
-  assert.deepEqual(settings(live), ['5', 'MINIMO']);
+  assert.deepEqual(settings(live), ['5', 'MINIMO', '8']);
   const remote = { ...JSON.parse(JSON.stringify(s0)), rev: k, title: 'Video A (Pages)', updatedAt: new Date(Date.now() + 60_000).toISOString() };
   assert.ok(live.write([remote], { ctx: live.githubPullCtx('c-pages', [remote]) }));
   assert.equal((live.store!.peek('doc-a') as any).title, 'Video A (Pages)');
-  assert.deepEqual(settings(live), ['5', 'MINIMO']);
+  assert.deepEqual(settings(live), ['5', 'MINIMO', '8']);
   // and an old value of one of them does not come back either
   const r1 = live.store!.getDoc('doc-a')!.rev;
   const s1 = JSON.parse(JSON.stringify(live.store!.peek('doc-a')));
   agentWrite(f, live, (d) => (d.promptConfig.PORTALES_INTERVALO_MIN = '12'));
   tabPut(f, live, { ...s1, topic: 'Roma' }, r1, ['topic', 'promptConfig']);
-  assert.deepEqual(settings(live), ['12', 'MINIMO']);
+  assert.deepEqual(settings(live), ['12', 'MINIMO', '8']);
 });
 
 test('enforce: the frozen-cache copy of 12/17 (rev-less GitHub copy with blanked fields) cannot blank the stored doc', async () => {

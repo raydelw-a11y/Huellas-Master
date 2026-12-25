@@ -8,6 +8,7 @@ import path from 'node:path';
 import { ARCHIVE_REAL_INTERVAL_DEFAULT_MIN, ARCHIVE_REAL_INTERVAL_KEY, BROLL_REGULAR_KEY } from '../src/utils/archiveImages';
 import { CINEMA_DIRECTION_V2_KEY, isCinemaDirectionV2Doc } from '../src/types';
 import { CAMERA_TURNS_INTERVAL_KEY } from '../src/utils/cameraTurns';
+import { CLOSE_UPS_INTERVAL_KEY } from '../src/utils/objectCloseUps';
 import { PORTALS_INTERVAL_KEY, SCENE_INTERVAL_DEFAULT_MIN } from '../src/utils/sceneQuotas';
 
 const KEYS = {
@@ -17,6 +18,7 @@ const KEYS = {
   CINEMA_DIRECTION_V2_KEY,
   PORTALS_INTERVAL_KEY,
   CAMERA_TURNS_INTERVAL_KEY,
+  CLOSE_UPS_INTERVAL_KEY,
   SCENE_INTERVAL_DEFAULT_MIN,
 };
 
@@ -34,7 +36,11 @@ const onServer = (body?: any) => newDocOptions('server.ts', "app.post('/api/docu
 test('the server and the page give a new documentary the same options, with Dirección V2 ON', () => {
   const onPage = newDocOptions('src/App.tsx', 'const buildNewDocumentaryObject = ');
   assert.equal(isCinemaDirectionV2Doc(onPage), true);
-  assert.deepEqual([onPage[PORTALS_INTERVAL_KEY], onPage[CAMERA_TURNS_INTERVAL_KEY]], ['8', '8'], 'a portal and a camera turn every 8 minutes');
+  assert.deepEqual(
+    [onPage[PORTALS_INTERVAL_KEY], onPage[CAMERA_TURNS_INTERVAL_KEY], onPage[CLOSE_UPS_INTERVAL_KEY]],
+    ['8', '8', '8'],
+    'a portal, a camera turn and a super close-up every 8 minutes'
+  );
   assert.deepEqual(onServer(), onPage);
   // whoever brings its own options keeps them
   assert.deepEqual(onServer({ promptConfig: { TIPO_PRODUCCION: 'REELS' } }), { TIPO_PRODUCCION: 'REELS' });

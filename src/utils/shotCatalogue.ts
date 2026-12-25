@@ -12,6 +12,7 @@ import {
   getCameraTurnQuota,
   type CameraTurnKind,
 } from './cameraTurns';
+import { CLOSE_UPS_INTERVAL_KEY, closeUpOfText, isObjectCloseUp } from './objectCloseUps';
 import {
   PORTALS_INTERVAL_KEY,
   pendingScenes,
@@ -53,22 +54,25 @@ export function getPortalShotQuota(totalDocSec: number): number {
 export interface SceneQuotas {
   portals: number;
   turns: number;
+  /** super close-ups of one object: only in a documentary with their own setting */
+  closeUps: number;
   /** the documentary has its own settings: its order and its audit go by them */
   byMinutes: boolean;
 }
 
 /**
- * Portals and camera turns a documentary has to carry: one every so many minutes when it has its own settings
- * (12/24/2026), and what it always had when it has none, so an older one does not change by itself.
+ * Portals, camera turns and super close-ups a documentary has to carry: one every so many minutes when it has its own
+ * settings (12/24/2026), and what it always had when it has none, so an older one does not change by itself.
  */
 export function sceneQuotasOf(
   doc: { createdAt?: string; promptConfig?: Record<string, any> } | null | undefined,
   cinemaV2: boolean,
   totalDocSec: number
 ): SceneQuotas {
-  if (!cinemaV2) return { portals: 0, turns: 0, byMinutes: false };
+  if (!cinemaV2) return { portals: 0, turns: 0, closeUps: 0, byMinutes: false };
   const portalsEvery = sceneIntervalMin(doc?.promptConfig, PORTALS_INTERVAL_KEY);
   const turnsEvery = sceneIntervalMin(doc?.promptConfig, CAMERA_TURNS_INTERVAL_KEY);
+  const closeUpsEvery = sceneIntervalMin(doc?.promptConfig, CLOSE_UPS_INTERVAL_KEY);
   return {
     portals: portalsEvery === null ? getPortalShotQuota(totalDocSec) : quotaByMinutes(totalDocSec, portalsEvery, 1),
     turns:
@@ -77,7 +81,8 @@ export function sceneQuotasOf(
         : asksForCameraTurns(doc, cinemaV2)
         ? getCameraTurnQuota(totalDocSec)
         : 0,
-    byMinutes: portalsEvery !== null || turnsEvery !== null,
+    closeUps: closeUpsEvery === null ? 0 : quotaByMinutes(totalDocSec, closeUpsEvery, 1),
+    byMinutes: portalsEvery !== null || turnsEvery !== null || closeUpsEvery !== null,
   };
 }
 
@@ -283,9 +288,13 @@ export function getArchiveMediumForYear(year: number) {
 }
 
 const portalsIn = (scenes: PlannedScene[]) => scenes.filter((s) => s.kind === 'PORTAL').length;
+const closeUpsIn = (scenes: PlannedScene[]) => scenes.filter((s) => s.kind === 'CLOSE_UP').length;
 const turnKindsIn = (scenes: PlannedScene[]) => CAMERA_TURN_KINDS.filter((k) => scenes.some((s) => s.kind === k));
 const specialNamesIn = (scenes: PlannedScene[]) =>
-  [turnKindsIn(scenes).length > 0 ? 'CAMERA TURNS' : '', portalsIn(scenes) > 0 ? 'PORTAL SCENES' : ''].filter(Boolean).join(' AND ');
+  [turnKindsIn(scenes).length > 0 ? 'CAMERA TURNS' : '', portalsIn(scenes) > 0 ? 'PORTAL SCENES' : '', closeUpsIn(scenes) > 0 ? 'SUPER CLOSE-UPS' : '']
+    .filter(Boolean)
+    .join(', ')
+    .replace(/, (?=[^,]*$)/, ' AND ');
 /** «ONE QUARTER TURN, 2 HALF TURNS»: the turns among the scenes of a plan. */
 const turnNamesIn = (scenes: PlannedScene[]) =>
   turnKindsIn(scenes)
@@ -301,13 +310,26 @@ const PORTAL_LINES =
 const describePortals = (types: readonly PortalShotType[]) => types.map((t) => `${t} (${PORTAL_SHOT_DESCRIPTIONS[t]})`).join('; ');
 
 /**
- * The places of the portals and the turns, one line each. The extension reads these lines when it writes the next batch
- * by itself (stage8ScenesForBatch in chrome-extension/gemini-content.js): a change here goes there too.
+ * How a super close-up is written (12/24/2026), the same words in the first batch and in the following ones. The
+ * sentences in quotes are the ones of a real clip that came out clean in Flow: with the ending picture drawn from another
+ * angle, or with the parts of the thing described in the video, a pistol moved its own parts to get there.
+ */
+const CLOSE_UP_FORMAT = `For each one choose a row whose narration NAMES one object that matters in the story (a weapon, a tool, an instrument, a key, a coin, a bell, a chain), a DIFFERENT object each time. The scene shows ONLY that object, whole and by itself, on ONE simple surface that is not a table or a desk (ship's planks, a stone floor, packed earth, dry sand). NEVER people, hands or animals; NEVER a table, papers, books, documents or maps; no readable text, numbers or inscriptions; no water, smoke, flames or anything else that moves by itself. Name the object the same way in the three lines, by its material, its kind and its age ("one single old brass marine sextant from the 18th century"), never by its owner nor by its @Tag (when it has a reference, say in words the object that the reference shows). NEVER on Clip 01, a ★ row, a ◆ row, a [Support: ...] scene, an [Engine: LAB2_VFX] scene, a two-shot clip, the opening slogan desk or the final vista, nor right before or after a portal or a camera turn. Every super close-up is THREE lines, and in their sentences in quotes you only change what is in brackets:
+  Image NN: (the normal line of this stage, with its colon right after the number) the object WHOLE: "one single [object: material, kind and age] resting on [the surface], seen whole from the front, a little from above, in the exact centre of the frame with free space around it, nothing else in the frame, [the light of the place, such as the low warm light of a window] from the LEFT, 50mm lens, with zero people present".
+  Image NN_END [Frames: START_END] [CloseUp: OBJECT]: Create an image in 16-9 horizontal aspect ratio ... fix the name to Final_NN_create_an_image_in_16_9 — ONE small detail of that object, asked for LITERALLY as an enlargement of Image NN: "an exact magnified crop of the first frame centred on [the detail] of the SAME [object]: the same line of sight, the same angle and the same light, every edge running in the same direction as in the first frame, only extremely close, so that this detail fills the whole frame, [the scratches, stains and grain of its material] visible, 100mm macro lens, with zero people present". Never seen from another side, nor with a part of it in another position.
+  Clip NN: (the normal line of this stage, always one single shot, with [Model: Veo 3.1 - Lite [Lower Priority]] and no [Motion: ...] tag) right after "showing" write, LITERALLY: "a full shot, one slow and steady push-in, the camera travels straight toward [the detail] of [the object] until that detail fills the whole frame, nothing moves except the camera; every part of the object keeps exactly the position it has in the first frame, like a photograph, with zero people present". Say nothing about how its parts are placed nor about any change of light. Leave out of this clip the two general sentences about motion ("Coherent 3D spatial perspective ... natural physical motion ..." and "Environmental elements ... move naturally ..."): here nothing moves. Its Ambient Foley is only the place around it (creaking timbers, distant wind), never a sound that the object would have to move to make.`;
+
+/**
+ * The places of these scenes, one line each. The extension reads these lines when it writes the next batch by itself
+ * (stage8ScenesForBatch in chrome-extension/gemini-content.js): a change here goes there too.
  */
 function scenePlanClause(scenes: PlannedScene[], left = false): string {
   const clip = (n: number) => String(n).padStart(2, '0');
   return `- THE PLAN OF THE ${specialNamesIn(scenes)}${left ? ', WHAT IS LEFT OF IT' : ''} (MANDATORY: ONE SCENE PER LINE, NONE MISSING AND NONE ADDED): every line below is ONE scene and the range of clips where it goes. Read the narration of the whole range and choose the clip that suits that scene best, never one outside its range, so that these scenes are spread over the documentary and two of them are never in consecutive clips; never a row marked ★ or ◆, a [Support: ...] scene, the opening slogan desk or the final vista:${scenes
-    .map((s) => `\n  ${s.kind === 'PORTAL' ? `portal ${s.n} of ${s.of}:` : `turn ${s.n} of ${s.of}: ${s.kind},`} between Clip ${clip(s.from)} and Clip ${clip(s.to)}`)
+    .map(
+      (s) =>
+        `\n  ${s.kind === 'PORTAL' ? `portal ${s.n} of ${s.of}:` : s.kind === 'CLOSE_UP' ? `close-up ${s.n} of ${s.of}:` : `turn ${s.n} of ${s.of}: ${s.kind},`} between Clip ${clip(s.from)} and Clip ${clip(s.to)}`
+    )
     .join('')}`;
 }
 
@@ -319,17 +341,19 @@ export function buildShotDirectionClause(opts: {
   cinemaV2?: boolean;
   /** a V2 documentary that asks for its three camera turns (asksForCameraTurns) */
   cameraTurns?: boolean;
-  /** the portals and turns of a V2 documentary with its own settings, each with its place (planScenes) */
+  /** the special scenes of a V2 documentary with its own settings, each with its place (planScenes) */
   plan?: PlannedScene[] | null;
 }): string {
   const quota = getSupportShotQuota(opts.totalDocSec);
   const plan = opts.cinemaV2 ? opts.plan : null;
   const portalQuota = plan ? portalsIn(plan) : opts.cinemaV2 ? getPortalShotQuota(opts.totalDocSec) : 0;
+  const closeUpQuota = plan ? closeUpsIn(plan) : 0;
   const turnQuota = plan
-    ? plan.length - portalQuota
+    ? plan.length - portalQuota - closeUpQuota
     : opts.cinemaV2 && opts.cameraTurns
     ? getCameraTurnQuota(opts.totalDocSec)
     : 0;
+  const otherPairs = [turnQuota > 0 ? 'the camera turns' : '', closeUpQuota > 0 ? 'the super close-ups' : ''].filter(Boolean).join(' and ');
   const hasBroll = opts.brollSceneNumbers.length > 0;
   const eraTable = ARCHIVE_MEDIA_BY_ERA.map((m) => {
     const range =
@@ -344,7 +368,7 @@ export function buildShotDirectionClause(opts: {
   • ACTION / DANGER / CATASTROPHE scenes ([Motion: ACTION]): fast lateral tracking shot, urgent following shot from behind, aggressive push-in, dynamic handheld pursuit or storm sway, low-angle rushing dolly, descending crane dive into action, motivated swish pan (on an abrupt physical impact or sudden turn). In ACTION scenes, give the environment and subjects vivid, urgent real-world motion (crashing waves, heeling decks, swaying lamps, flying sparks/smoke, rushing crowds/crews bracing) while keeping architectural geometry and anatomy solid.
   • MYSTERY / SUSPENSE / REVELATION scenes ([Motion: MYSTERY]): tense slow push-in toward a hidden clue, parallax glide past foreground silhouettes, bars or doorframes, motivated rack focus (foreground clue snapping to background figure or vice versa), ${turnQuota > 0 ? 'a slow arc of a few degrees past a witness/map/evidence (a real turn around someone is only made as one of the CAMERA TURNS asked for below)' : 'controlled orbital shot around a witness/map/evidence'}, peeking camera through doorway/grille/keyhole, and subtle dolly-zoom / Vertigo effect (sparingly: at most 1–2 times per documentary, reserved for psychological shock or major turning points).
   Add the tag "[Motion: ACTION]" or "[Motion: MYSTERY]" right before "[Duration:" on dynamic action/mystery clips (calm clips need no Motion tag). Never use the same shot size, angle or camera movement in two consecutive scenes, and do not let any single camera movement exceed one quarter of all clips. Never use uncontrolled camera roll.
-- OPTIONAL FLOW START→END FRAME PAIRS ([Frames: START_END]): ${turnQuota > 0 ? 'Besides the camera turns asked for below, for' : 'For'} up to 3–5 demanding Google Flow camera/action moves (WITHOUT passing through mirrors, glass reflections or eyes) where you want exact start-to-end visual continuity without morphing, you may output an extra Nano Banana 3 end-frame line right after Image NN: "Image NN_END [Frames: START_END]: Create an image in 16-9 horizontal aspect ratio ... fix the name to Final_NN_create_an_image_in_16_9", followed by the normal "Clip NN:" prompt bridging from Image NN to Image NN_END.
+- OPTIONAL FLOW START→END FRAME PAIRS ([Frames: START_END]): ${otherPairs ? `Besides ${otherPairs} asked for below, for` : 'For'} up to 3–5 demanding Google Flow camera/action moves (WITHOUT passing through mirrors, glass reflections or eyes) where you want exact start-to-end visual continuity without morphing, you may output an extra Nano Banana 3 end-frame line right after Image NN: "Image NN_END [Frames: START_END]: Create an image in 16-9 horizontal aspect ratio ... fix the name to Final_NN_create_an_image_in_16_9", followed by the normal "Clip NN:" prompt bridging from Image NN to Image NN_END.
 - OPTICS IN IMAGE NN ONLY (the clip inherits them from its starting image): add exactly ONE short lens phrase, written as the phrase alone and never with its reason. Allowed phrases: "wide-angle lens" (architecture and landscapes), "35mm lens" or "50mm lens" (scenes with people), "85mm portrait lens, shallow depth of field" (one face), "telephoto lens" (crowds and distant ranks), "macro lens" (textures such as ink, cloth, eye iris or metal), "deep focus" (when the setting matters as much as the subject). The words in parentheses are guidance for you and must NOT be copied into the prompt. Never name a camera brand or model.
 - ONE OR TWO SHOTS PER CLIP (DECIDE SCENE BY SCENE FROM THE NARRATION): By default a Clip NN is ONE continuous shot. Write a TWO-SHOT clip only when that row's narration clearly holds two distinct beats — it moves to another place, another subject or another moment, or a [pausa] splits the row into two ideas — so that a single shot cannot honestly cover both. Decide it by the scene and the narration, never for variety or to reach a quota. Clip 01, every row marked ★ (Static B-Roll), every ◆ archive row, every historical support shot and every [Engine: LAB2_VFX] portal scene are ALWAYS one shot. Format of a two-shot clip: right after "showing" write "first shot, [shot size + one camera movement + subject + its one action], then a hard cut to a second shot, [a DIFFERENT shot size and camera movement + subject + its one action]", each shot filling about half of the clip. The first shot starts exactly on Image NN; the second shot has no starting image, so describe it fully in words (subject age, anonymous role, period attire, setting) and keep it in the same year and wardrobe. Add the tag "[Shots: 2]" immediately before "[Duration:", and in that clip replace the closing words "single continuous shot, strictly no shot changes" with "exactly two shots joined by one hard cut, each shot one continuous take". One-shot clips keep "single continuous shot, strictly no shot changes" and carry no tag. PACE: in the first minute after Clip 01 and in the scenes that lead into the climax, use a two-shot clip on every row whose narration offers two beats (so the cuts land every 4–5 seconds there); calm and reflective passages keep one shot per clip.
 - DESCRIBE WHAT IS THERE, NOT WHAT IS MISSING: inside the scene description prefer positive wording ("an empty stone hall", "a deserted quay at dawn") over lists of exclusions. Keep every mandatory closing phrase and safety phrase of this stage exactly as specified.`
@@ -414,9 +438,16 @@ export function buildShotDirectionClause(opts: {
           plan ? `${turnQuota} different scenes, each one inside its own range of THE PLAN below` : 'three different scenes, spread over the documentary'
         }, never two in consecutive scenes. ${cameraTurnFormat(plan ? turnKindsIn(plan) : CAMERA_TURN_KINDS)}`
       : '';
+  const closeUpClause =
+    closeUpQuota > 0
+      ? `
+- SUPER CLOSE-UPS OF ONE OBJECT (MANDATORY, EXACTLY ${closeUpQuota} SCENE${closeUpQuota === 1 ? '' : 'S'} IN THIS DOCUMENTARY): ${
+          closeUpQuota === 1 ? 'one scene, inside its' : `${closeUpQuota} different scenes, each one inside its own`
+        } range of THE PLAN below. ${CLOSE_UP_FORMAT}`
+      : '';
   const planClause = plan && plan.length > 0 ? `\n${scenePlanClause(plan)}` : '';
 
-  return `${catalogue}${turnClause}${portalClause}${planClause}${support}${archive}${selectiveColour}${sceneAccuracy}`;
+  return `${catalogue}${turnClause}${portalClause}${closeUpClause}${planClause}${support}${archive}${selectiveColour}${sceneAccuracy}`;
 }
 
 export interface ShotPlanClipLike {
@@ -524,7 +555,7 @@ export function mergeShotPlanTags(
   };
 }
 
-/** A portal or a camera turn a documentary already has. */
+/** A portal, a camera turn or a super close-up a documentary already has. */
 export interface PlacedScene {
   num: number;
   kind: SpecialSceneKind;
@@ -558,7 +589,7 @@ function plannedScenesLeft(opts: {
   if (pending.length === 0) {
     return [`- ${specialNamesIn(opts.plan)}: all the ones of this documentary were already placed in earlier clips; do NOT add more.`];
   }
-  // the clip right after a portal or a turn cannot be another one
+  // the clip right after one of these scenes cannot be another one
   const free = opts.freeClips.filter(
     (n) => n >= opts.nextStartClip && n <= opts.batchEndClip && !placed.some((s) => s.num === n - 1)
   );
@@ -568,7 +599,8 @@ function plannedScenesLeft(opts: {
     return opts.isLastBatch ? [] : [`- ${specialNamesIn(opts.plan)}: none goes in this batch, the ones left come in later clips; do NOT add any here.`];
   }
   const portals = portalsIn(now);
-  const turns = now.length - portals;
+  const closeUps = closeUpsIn(now);
+  const turns = now.length - portals - closeUps;
   const parts: string[] = [];
   if (portals > 0) {
     const used = placed.filter((s) => s.kind === 'PORTAL' && s.portalType).map((s) => String(s.portalType).toUpperCase());
@@ -583,6 +615,13 @@ function plannedScenesLeft(opts: {
       `- CAMERA TURNS AROUND ONE SUBJECT STILL PENDING (MANDATORY: ${turnNamesIn(now)}): place ${
         turns === 1 ? 'it inside its range of THE PLAN below' : `these ${turns} scenes, each one inside its own range of THE PLAN below, never two in consecutive scenes`
       }. ${cameraTurnFormat(turnKindsIn(now))}`
+    );
+  }
+  if (closeUps > 0) {
+    parts.push(
+      `- SUPER CLOSE-UPS OF ONE OBJECT STILL PENDING (MANDATORY, ${closeUpsIn(pending)} OF ${closeUpsIn(opts.plan)} LEFT): place ${
+        closeUps === 1 ? 'one in this batch, inside its' : `${closeUps} in this batch, each one inside its own`
+      } range of THE PLAN below, of an object that no earlier one shows. ${CLOSE_UP_FORMAT}`
     );
   }
   return [...parts, scenePlanClause(now, true)];
@@ -607,9 +646,9 @@ export function buildShotDirectionContinuationClause(opts: {
   cameraTurns?: boolean;
   /** kinds of camera turn already placed before `nextStartClip` */
   usedCameraTurns?: string[];
-  /** the portals and turns of a V2 documentary with its own settings, each with its place (planScenes) */
+  /** the special scenes of a V2 documentary with its own settings, each with its place (planScenes) */
   plan?: PlannedScene[] | null;
-  /** with a plan: the clips that may be one of its scenes, and the portals and turns already there */
+  /** with a plan: the clips that may be one of its scenes, and the ones already there */
   freeClips?: number[];
   placedScenes?: PlacedScene[];
 }): string {
@@ -970,6 +1009,8 @@ export interface Stage6AutoAuditReport {
   startEndFlowClips: number[];
   /** the camera turns that have both pictures, by kind */
   cameraTurnClips: Record<CameraTurnKind, number[]>;
+  /** the super close-ups that have both pictures; only in a documentary that has to carry them */
+  closeUpClips?: number[];
   totalWithoutPeopleCount: number;
   hasScaleModel: boolean;
   scaleModelClips: number[];
@@ -1147,7 +1188,7 @@ export function auditStage6Prompts(
     cinemaV2?: boolean;
     /** a V2 documentary that has to have its four compulsory scenes (asksForCameraTurns) */
     cameraTurns?: boolean;
-    /** its portals and turns (sceneQuotasOf): looked at one by one when they go by the minute */
+    /** its special scenes (sceneQuotasOf): looked at one by one when they go by the minute */
     sceneQuotas?: SceneQuotas | null;
   }
 ): Stage6AutoAuditReport {
@@ -1174,6 +1215,9 @@ export function auditStage6Prompts(
   const startEndFlowClips: number[] = [];
   const cameraTurnClips: Record<CameraTurnKind, number[]> = { QUARTER: [], HALF: [], FULL: [] };
   const turnsWithoutEndClips: number[] = [];
+  const closeUpQuota = opts.sceneQuotas?.byMinutes ? opts.sceneQuotas.closeUps : 0;
+  const closeUpClips: number[] = [];
+  const closeUpsWithoutEndClips: number[] = [];
   const prevPortalNums = new Set<number>(
     (opts.previousTags?.lab2Portals || []).map((p) => Number(p.num))
   );
@@ -1219,6 +1263,10 @@ export function auditStage6Prompts(
       const turn = cameraTurnOf(c);
       if (turn) cameraTurnClips[turn].push(c.clipNumber);
       else if (opts.cinemaV2 && opts.cameraTurns && !(c.endImagePrompt || '').trim() && cameraTurnOfText(c.videoPrompt)) turnsWithoutEndClips.push(c.clipNumber);
+      if (closeUpQuota > 0) {
+        if (isObjectCloseUp(c)) closeUpClips.push(c.clipNumber);
+        else if (!(c.endImagePrompt || '').trim() && closeUpOfText(c.videoPrompt)) closeUpsWithoutEndClips.push(c.clipNumber);
+      }
       if (checkPeople(c)) withPeopleCount++;
       else withoutPeopleVideoCount++;
     }
@@ -1297,7 +1345,12 @@ export function auditStage6Prompts(
   }
 
   // Redundant scenes check
-  const redundantPairs = detectRedundantPromptScenes(authored);
+  const redundantPairs = detectRedundantPromptScenes(
+    // (every super close-up shows its object in the same words: only the object and where it is are compared)
+    closeUpClips.length > 1
+      ? authored.map((c) => (closeUpClips.includes(c.clipNumber) ? { ...c, imagePrompt: (c.imagePrompt || '').split(/,?\s*seen whole\b/i)[0] } : c))
+      : authored
+  );
   const nearRedundantCount = redundantPairs.filter((p) => p.kind === 'near').length;
   const globalRedundantCount = redundantPairs.filter((p) => p.kind === 'global').length;
 
@@ -1370,6 +1423,11 @@ export function auditStage6Prompts(
       `Giros de cámara sin su imagen final («Image NN_END»): clips ${turnsWithoutEndClips.join(', ')}. Con una sola imagen Flow no gira, y «Flow (automático)» no los hace hasta que la tengan.`
     );
   }
+  if (closeUpsWithoutEndClips.length > 0) {
+    warnings.push(
+      `Super acercamientos sin su imagen final («Image NN_END»): clips ${closeUpsWithoutEndClips.join(', ')}. Con una sola imagen la cámara no sabe a qué detalle del objeto llegar, y no cuentan hasta que la tengan.`
+    );
+  }
   // At least one portal, one quarter turn, one half turn and one full turn in every V2 documentary (asked by the user,
   // 12/24/2026), and all the ones of its quota when it has its own settings. Looked at only when every prompt is there.
   const byMinutes = opts.sceneQuotas?.byMinutes ? opts.sceneQuotas : null;
@@ -1383,11 +1441,12 @@ export function auditStage6Prompts(
       ? [
           ...lacking(lab2VfxCount, byMinutes.portals, 'escena portal', 'escenas portal'),
           ...CAMERA_TURN_KINDS.flatMap((k) => lacking(cameraTurnClips[k].length, turnShare[k], CAMERA_TURN_LABELS[k], CAMERA_TURN_LABELS_PLURAL[k])),
+          ...lacking(closeUpClips.length, closeUpQuota, 'super acercamiento a un objeto', 'super acercamientos a objetos'),
         ]
       : [...(lab2VfxCount === 0 ? ['una escena portal'] : []), ...missingTurns.map((k) => `${k === 'QUARTER' ? 'un' : 'una'} ${CAMERA_TURN_LABELS[k]}`)];
     if (missingScenes.length > 0) {
       warnings.push(
-        `Escenas obligatorias que faltan: ${missingScenes.join(', ')}. Si aún no has producido clips, vuelve a pulsar «Generar Prompts»; si ya los hay, pídele a Gemini, en el chat de este documental, que convierta en ellas otras tantas escenas normales, mejor las que aún no tienen video. En un giro que salga de una escena que ya lo tenía, pulsa después «🖼️ Rehacer imagen y video» (en la lista de la producción, con «Ver todos los clips»).`
+        `Escenas obligatorias que faltan: ${missingScenes.join(', ')}. Si aún no has producido clips, vuelve a pulsar «Generar Prompts»; si ya los hay, pídele a Gemini, en el chat de este documental, que convierta en ellas otras tantas escenas normales, mejor las que aún no tienen video. En un giro${closeUpQuota > 0 ? ' o un super acercamiento' : ''} que salga de una escena que ya lo tenía, pulsa después «🖼️ Rehacer imagen y video» (en la lista de la producción, con «Ver todos los clips»).`
       );
     }
   }
@@ -1405,8 +1464,11 @@ export function auditStage6Prompts(
       : byMinutes
       ? ` · 🎥 giros: ${CAMERA_TURN_KINDS.map((k) => `${cameraTurnClips[k].length}/${turnShare[k]} ${CAMERA_TURN_LABELS_PLURAL[k]}`).join(', ')}`
       : ` · 🎥 giros ${CAMERA_TURN_KINDS.map((k) => `${k === 'QUARTER' ? '¼' : k === 'HALF' ? '½' : '1'}${cameraTurnClips[k].length > 0 ? '✅' : '❌'}`).join(' ')}`;
+  const closeUpsLabel = closeUpQuota > 0 ? ` · 🔎 super acercamientos: ${closeUpClips.length}/${closeUpQuota}` : '';
   const lab2Label =
-    (byMinutes ? ` · 🌀 portales: ${lab2VfxCount}/${byMinutes.portals}` : lab2VfxCount > 0 || opts.cinemaV2 ? ` · 🌀${lab2VfxCount} Lab2 VFX` : '') + turnsLabel;
+    (byMinutes ? ` · 🌀 portales: ${lab2VfxCount}/${byMinutes.portals}` : lab2VfxCount > 0 || opts.cinemaV2 ? ` · 🌀${lab2VfxCount} Lab2 VFX` : '') +
+    turnsLabel +
+    closeUpsLabel;
   const summaryLine = `${warnings.length > 0 ? '⚠️' : '✅'} Auditoría Etapa 6: ${authored.length}/${sorted.length} clips (⚡${withPeopleCount} personas · 🟢${withoutPeopleVideoCount} sin personas · 🖼️${brollCount} B-Roll${lab2Label}) · ${maquetaLabel} · ${archiveLabel} · ${redLabel}`;
 
   return {
@@ -1424,6 +1486,7 @@ export function auditStage6Prompts(
     lab2VfxClips,
     startEndFlowClips,
     cameraTurnClips,
+    ...(closeUpQuota > 0 ? { closeUpClips } : {}),
     totalWithoutPeopleCount,
     hasScaleModel,
     scaleModelClips,

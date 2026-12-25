@@ -1,5 +1,6 @@
 // Special scenes by the minute (asked by the user, 12/24/2026: «Portal y giro de cámara hay que poner por cantidad de
-// minutos», one of each every 8 minutes): how many a documentary carries, and in which stretch of it each one goes.
+// minutos», one of each every 8 minutes, and later «super acercamientos a objetos», also one every 8): how many a
+// documentary carries, and in which stretch of it each one goes.
 //
 // Every kind has its own setting in promptConfig, the minutes from one scene to the next, as the static B-Roll has. New
 // documentaries are born with it; an older one only gets it when the user picks a value, and without it its quotas, its
@@ -15,7 +16,10 @@ import {
   type CameraTurnKind,
 } from './cameraTurns';
 
-/** promptConfig key: minutes between portal scenes (the one of the camera turns is CAMERA_TURNS_INTERVAL_KEY). */
+/**
+ * promptConfig key: minutes between portal scenes (the one of the camera turns is CAMERA_TURNS_INTERVAL_KEY, and the one
+ * of the super close-ups CLOSE_UPS_INTERVAL_KEY).
+ */
 export const PORTALS_INTERVAL_KEY = 'PORTALES_INTERVALO_MIN';
 export const SCENE_INTERVAL_DEFAULT_MIN = '8';
 /** «Solo el mínimo»: none by the minute, only the ones no documentary goes without. */
@@ -68,12 +72,12 @@ export function turnsInWords(turns: number): string {
   return CAMERA_TURN_KINDS.map((k) => `${share[k]} ${share[k] === 1 ? CAMERA_TURN_LABELS[k] : CAMERA_TURN_LABELS_PLURAL[k]}`).join(', ');
 }
 
-export type SpecialSceneKind = CameraTurnKind | 'PORTAL';
+export type SpecialSceneKind = CameraTurnKind | 'PORTAL' | 'CLOSE_UP';
 
-/** One portal or one camera turn of a documentary, and the clips (both included) among which Gemini chooses its scene. */
+/** One of these scenes of a documentary, and the clips (both included) among which Gemini chooses which one it is. */
 export interface PlannedScene {
   kind: SpecialSceneKind;
-  /** «turn 2 of 6»: its number among the turns, or among the portals, of the whole documentary */
+  /** «turn 2 of 6»: its number among the turns, the portals or the super close-ups of the whole documentary */
   n: number;
   of: number;
   from: number;
@@ -102,16 +106,21 @@ function spreadScenes(scenes: Array<Pick<PlannedScene, 'kind' | 'n' | 'of'>>, fr
   }));
 }
 
-/** The plan of a whole documentary: turns and portals evenly spread, each by its own count, so that they alternate. */
-export function planScenes(quotas: { portals: number; turns: number }, freeClips: number[]): PlannedScene[] {
+/**
+ * The plan of a whole documentary: turns, portals and super close-ups evenly spread, each kind by its own count, so that
+ * they alternate.
+ */
+export function planScenes(quotas: { portals: number; turns: number; closeUps?: number }, freeClips: number[]): PlannedScene[] {
   const turns = Array.from({ length: quotas.turns }, (_, i) => ({
     kind: CAMERA_TURN_KINDS[i % CAMERA_TURN_KINDS.length] as SpecialSceneKind,
     n: i + 1,
     of: quotas.turns,
   }));
   const portals = Array.from({ length: quotas.portals }, (_, i) => ({ kind: 'PORTAL' as SpecialSceneKind, n: i + 1, of: quotas.portals }));
+  const many = quotas.closeUps || 0;
+  const closeUps = Array.from({ length: many }, (_, i) => ({ kind: 'CLOSE_UP' as SpecialSceneKind, n: i + 1, of: many }));
   const height = (s: { n: number; of: number }) => (s.n - 0.5) / s.of;
-  return spreadScenes([...turns, ...portals].sort((a, b) => height(a) - height(b)), freeClips);
+  return spreadScenes([...turns, ...portals, ...closeUps].sort((a, b) => height(a) - height(b)), freeClips);
 }
 
 /** What is left of a plan once `placed` are in: they count one by one, for a kind may be there more than once. */

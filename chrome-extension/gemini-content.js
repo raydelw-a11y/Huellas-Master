@@ -1703,9 +1703,9 @@
 
   // ---- Stage 8 asked in parts: what the next batch keeps of Dirección V2 (12/24/2026) ----
   // The order of the next batch is written here, and it only carried the classic catalogue: the camera of Dirección V2,
-  // the portals and the camera turns were lost from the second batch on. Their clauses are cut from the first order, which
-  // is whole, so their words live in one place (src/utils/shotCatalogue.ts); what is left to place is counted as in
-  // src/utils/sceneQuotas.ts.
+  // the portals and the camera turns were lost from the second batch on. Their clauses, and the one of the super close-ups,
+  // are cut from the first order, which is whole, so their words live in one place (src/utils/shotCatalogue.ts); what is
+  // left to place is counted as in src/utils/sceneQuotas.ts.
 
   /** The portal scenes written whole («Image NNA», «Image NNB» and «VFX NN»), with the line where each one ends. */
   function stage8PortalScenes(text) {
@@ -1758,10 +1758,11 @@
     return lines.slice(from, to).join('\n');
   }
 
-  /** The portals (with their type) and the camera turns already written, by their clip. */
-  function stage8PlacedScenes(text) {
+  /** The portals (with their type), the camera turns and, in a documentary that has them, the super close-ups already written. */
+  function stage8PlacedScenes(text, withCloseUps) {
     const placed = new Map();
     const endings = new Set();
+    const closer = new Set();
     const tags = new Map();
     // (the page finds the ending picture of a turn after its Clip line too)
     for (const m of String(text || '').matchAll(/^[#*\-\d.) \t]*(?:Image|Imagen) *\[?0*(\d+)\]?[-–—_ \\]+END\b\]?(?= *[:[(])/gim)) endings.add(parseInt(m[1], 10));
@@ -1772,17 +1773,31 @@
       const num = parseInt(m[2], 10);
       const tag = (l.match(/\[Turn\s*:\s*(QUARTER|HALF|FULL)\s*\]/i) || [])[1];
       if (tag) tags.set(num, tag.toUpperCase());
+      else if (withCloseUps && !tags.has(num) && /\[Close[- ]?Up\s*:/i.test(l)) tags.set(num, 'CLOSE_UP');
       if (m[3] || /^VFX$/i.test(m[1])) {
         const type = (l.match(/\[Portal\s*:\s*([A-Z_]+)\s*\]/i) || [])[1];
         placed.set(num, { num, kind: 'PORTAL', type: type ? type.toUpperCase() : (placed.get(num) || {}).type || '' });
       } else if (m[4]) {
         endings.add(num);
+        if (/\bmagnified\b|\bextremely close\b|\bextreme (?:macro|close-?up)\b/i.test(l)) closer.add(num);
       } else if (/^Clip$/i.test(m[1])) {
         // (a clip of two shots never is a turn, whatever its tag says)
         if (/\bcut to a second shot\b/i.test(l)) endings.delete(num);
         // The page reads the kind of turn in the words of the clip, and in its tag when they do not say it
+<<<<<<< HEAD
         const degrees = stage8TurnDegrees(l);
         const kind = endings.has(num) ? { 90: 'QUARTER', 180: 'HALF', 360: 'FULL' }[degrees] || tags.get(num) : '';
+=======
+        const degrees = (l.match(/\bcamera\b[^.;]{0,80}?\b(?:orbit|arc|circl|revolv|rotat)\w*[^.;]{0,80}?\b(90|180|360)\b/i) || [])[1];
+        // … and a super close-up in the same way (src/utils/objectCloseUps.ts)
+        const goesIn =
+          withCloseUps &&
+          closer.has(num) &&
+          /\bpush(?:es|ing)?[ -]?in\b|\btravels? straight (?:toward|into)\b/i.test(l) &&
+          /\bfills? the (?:(?:whole|entire|full) )?frame\b/i.test(l) &&
+          /\bnothing moves except\b|\bkeeps exactly the position it has in the first frame\b|\bonly the camera moves\b/i.test(l);
+        const kind = endings.has(num) ? { 90: 'QUARTER', 180: 'HALF', 360: 'FULL' }[degrees] || tags.get(num) || (goesIn ? 'CLOSE_UP' : '') : '';
+>>>>>>> claude/super-acercamientos
         if (kind) placed.set(num, { num, kind, type: '' });
         else placed.delete(num);
       }
@@ -1790,7 +1805,7 @@
     return [...placed.values()].sort((a, b) => a.num - b.num);
   }
 
-  /** The portals and turns that go in a batch and the clips each one may be: planScenes, pendingScenes and scenesForBatch. */
+  /** The special scenes that go in a batch and the clips each one may be: planScenes, pendingScenes and scenesForBatch. */
   function stage8ScenesForBatch(master, placed, nextStartClip, batchEndClip, expectedClips) {
     const free = [];
     for (const row of master.split('\n')) {
@@ -1812,8 +1827,8 @@
         to: apart[Math.floor(((i + 1) * apart.length) / fit.length) - 1],
       }));
     };
-    let plan = [...master.matchAll(/^ +(?:turn|portal) (\d+) of (\d+):(?: (QUARTER|HALF|FULL),)? between Clip 0*(\d+) and Clip 0*(\d+)\s*$/gm)].map(
-      (m) => ({ kind: m[3] || 'PORTAL', n: Number(m[1]), of: Number(m[2]), from: Number(m[4]), to: Number(m[5]) })
+    let plan = [...master.matchAll(/^ +(turn|portal|close-up) (\d+) of (\d+):(?: (QUARTER|HALF|FULL),)? between Clip 0*(\d+) and Clip 0*(\d+)\s*$/gm)].map(
+      (m) => ({ kind: m[4] || (m[1] === 'close-up' ? 'CLOSE_UP' : 'PORTAL'), n: Number(m[2]), of: Number(m[3]), from: Number(m[5]), to: Number(m[6]) })
     );
     if (plan.length === 0) {
       // A documentary without its own settings: its order only says how many, so they are given a place here
@@ -1843,11 +1858,12 @@
     return inside.every((s) => s.from) ? inside : spread(due, batch);
   }
 
-  /** Dirección V2 in the order of the next batch: its catalogue, and the portals and turns that go in it. */
+  /** Dirección V2 in the order of the next batch: its catalogue, and the portals, turns and super close-ups that go in it. */
   function stage8V2Clauses(master, written, nextStartClip, batchEndClip, expectedClips) {
-    const placed = stage8PlacedScenes(written);
+    const closeUpClause = stage8MasterClause(master, 'SUPER CLOSE-UPS OF ONE OBJECT');
+    const placed = stage8PlacedScenes(written, Boolean(closeUpClause));
     const scenes = stage8ScenesForBatch(master, placed, nextStartClip, batchEndClip, expectedClips);
-    // (the pairs that are no turn are «up to 3–5» in the whole documentary)
+    // (the pairs that are neither a turn nor a super close-up are «up to 3–5» in the whole documentary)
     const endings = (String(written || '').match(/^[#*\-\d.)\s]*Image\s*\[?\d+\]?[-–—_\s\\]+END\b(?=\]?\s*[:[(])/gim) || []).length;
     const pairs = endings - placed.filter((s) => s.kind !== 'PORTAL').length;
     const parts = [
@@ -1861,10 +1877,14 @@
       .filter(Boolean);
     const portalClause = stage8MasterClause(master, 'SIGNATURE PORTAL') || stage8MasterClause(master, 'LAB 2.0 + BLENDER CYCLES PORTAL SCENES STILL PENDING');
     const turnClause = stage8MasterClause(master, 'CAMERA TURNS AROUND ONE SUBJECT');
-    if (!portalClause && !turnClause) return parts;
-    const already = placed.map((s) => (s.kind === 'PORTAL' ? `portal ${s.type || ''}`.trim() : `turn ${s.kind}`) + ` (Clip ${s.num})`).join(', ') || 'none';
+    if (!portalClause && !turnClause && !closeUpClause) return parts;
+    const names = closeUpClause ? 'CAMERA TURNS, PORTAL SCENES AND SUPER CLOSE-UPS' : 'CAMERA TURNS AND PORTAL SCENES';
+    const already =
+      placed
+        .map((s) => (s.kind === 'PORTAL' ? `portal ${s.type || ''}`.trim() : s.kind === 'CLOSE_UP' ? 'super close-up' : `turn ${s.kind}`) + ` (Clip ${s.num})`)
+        .join(', ') || 'none';
     if (scenes.length === 0) {
-      return [...parts, `- CAMERA TURNS AND PORTAL SCENES: none goes in this batch (written in the earlier ones: ${already}); do NOT add any.`];
+      return [...parts, `- ${names}: none goes in this batch (written in the earlier ones: ${already}); do NOT add any.`];
     }
     // How each one is written, without the counts of the first order: they are the ones of the whole documentary
     const howTo = (clause, what) =>
@@ -1872,7 +1892,7 @@
         .replace(/^- [^\n]*?\): [^\n]*?\. /, `- HOW ${what} IS WRITTEN: `)
         .replace(/Place \d+ more (?:distinct )?portal scenes?(?: in this batch)?(?: across Clips \d+\.\.\d+)?/, 'Place each portal scene')
         .replace(/ THIS IS THE LAST BATCH: [^\n]*$/m, '');
-    if (turnClause && scenes.some((s) => s.kind !== 'PORTAL')) parts.push(howTo(turnClause, 'A CAMERA TURN'));
+    if (turnClause && scenes.some((s) => s.kind !== 'PORTAL' && s.kind !== 'CLOSE_UP')) parts.push(howTo(turnClause, 'A CAMERA TURN'));
     let types = '';
     if (portalClause && scenes.some((s) => s.kind === 'PORTAL')) {
       parts.push(howTo(portalClause, 'A PORTAL SCENE'));
@@ -1880,10 +1900,14 @@
       const used = [...before, ...placed.map((s) => s.type)].filter(Boolean);
       types = ` No portal type is repeated until the five have been used, nor twice in a row (used so far, in this order: ${used.join(', ') || 'none'}).`;
     }
+    if (closeUpClause && scenes.some((s) => s.kind === 'CLOSE_UP')) parts.push(howTo(closeUpClause, 'A SUPER CLOSE-UP'));
     const clip = (n) => String(n).padStart(2, '0');
     parts.push(
-      `- THE PLAN OF THE CAMERA TURNS AND PORTAL SCENES IN THIS BATCH (MANDATORY: ONE SCENE PER LINE, NONE MISSING AND NONE ADDED): written in the earlier batches: ${already}. Every line below is ONE scene and the range of clips where it goes: choose in it the clip whose narration suits that scene best, never two of these scenes in consecutive clips, never a row marked ★ or ◆, a [Support: ...] scene, the opening slogan desk or the final vista.${types} They are the exception to the format above: a portal scene is ONLY its three lines "Image NNA", "Image NNB" and "VFX NN" (NO "Clip NN:" line), and a camera turn has one line more, "Image NN_END". The ones that are not in this list come in later batches: do NOT add them now.${scenes
-        .map((s) => `\n  ${s.kind === 'PORTAL' ? 'portal' : 'turn'} ${s.n} of ${s.of}:${s.kind === 'PORTAL' ? '' : ` ${s.kind},`} between Clip ${clip(s.from)} and Clip ${clip(s.to)}`)
+      `- THE PLAN OF THE ${names} IN THIS BATCH (MANDATORY: ONE SCENE PER LINE, NONE MISSING AND NONE ADDED): written in the earlier batches: ${already}. Every line below is ONE scene and the range of clips where it goes: choose in it the clip whose narration suits that scene best, never two of these scenes in consecutive clips, never a row marked ★ or ◆, a [Support: ...] scene, the opening slogan desk or the final vista.${types} They are the exception to the format above: a portal scene is ONLY its three lines "Image NNA", "Image NNB" and "VFX NN" (NO "Clip NN:" line), and ${closeUpClause ? 'a camera turn and a super close-up have' : 'a camera turn has'} one line more, "Image NN_END". The ones that are not in this list come in later batches: do NOT add them now.${scenes
+        .map((s) => {
+          const what = s.kind === 'PORTAL' ? 'portal' : s.kind === 'CLOSE_UP' ? 'close-up' : 'turn';
+          return `\n  ${what} ${s.n} of ${s.of}:${what === 'turn' ? ` ${s.kind},` : ''} between Clip ${clip(s.from)} and Clip ${clip(s.to)}`;
+        })
         .join('')}`
     );
     return parts;

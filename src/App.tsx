@@ -50,6 +50,7 @@ import {
   type ShotPlanStoredTags,
 } from './utils/shotCatalogue';
 import { CAMERA_TURNS_INTERVAL_KEY, asksForCameraTurns, isFramePairClip } from './utils/cameraTurns';
+import { CLOSE_UPS_INTERVAL_KEY } from './utils/objectCloseUps';
 import {
   PORTALS_INTERVAL_KEY,
   SCENE_INTERVAL_DEFAULT_MIN,
@@ -6709,9 +6710,10 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         [ARCHIVE_REAL_INTERVAL_KEY]: String(ARCHIVE_REAL_INTERVAL_DEFAULT_MIN),
         // New documentaries (12/23/2026): expanded Nano Banana 3 refs, dynamic camera moods & Lab 2.0 M6 portals
         [CINEMA_DIRECTION_V2_KEY]: 'SI',
-        // New documentaries (12/24/2026): one portal and one camera turn every so many minutes
+        // New documentaries (12/24/2026): one portal, one camera turn and one super close-up every so many minutes
         [PORTALS_INTERVAL_KEY]: SCENE_INTERVAL_DEFAULT_MIN,
         [CAMERA_TURNS_INTERVAL_KEY]: SCENE_INTERVAL_DEFAULT_MIN,
+        [CLOSE_UPS_INTERVAL_KEY]: SCENE_INTERVAL_DEFAULT_MIN,
         VOZ_NARRATIVA_EN_CLIPS: 'INCLUIR',
         UBICACION_INTRO_MARCA: 'INTRO_INICIO_00',
       },
@@ -8010,11 +8012,12 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     activeDoc?.promptConfig?.[CINEMA_DIRECTION_V2_KEY],
     activeDoc?.promptConfig?.[PORTALS_INTERVAL_KEY],
     activeDoc?.promptConfig?.[CAMERA_TURNS_INTERVAL_KEY],
+    activeDoc?.promptConfig?.[CLOSE_UPS_INTERVAL_KEY],
     activeDoc?.clipDurationMode,
   ]);
 
-  // Portales y giros de cámara que salen para este documental (selectores de la Etapa 6). Se cuentan como en el pedido a
-  // Gemini: por las filas del Timeline, o por la duración prevista mientras no lo haya.
+  // Portales, giros de cámara y super acercamientos que salen para este documental (selectores de la Etapa 6). Se cuentan
+  // como en el pedido a Gemini: por las filas del Timeline, o por la duración prevista mientras no lo haya.
   const stage6SceneQuotas = useMemo(() => {
     if (activeStage !== 8 || !activeDoc || !isCinemaDirectionV2Doc(activeDoc.promptConfig)) return null;
     const narrCount = parseTimelineTextToSentences(activeDoc.timelineFormattedText || '').filter(
@@ -21502,6 +21505,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             ...(prevCfg[CAMERA_TURNS_INTERVAL_KEY]
                               ? { [CAMERA_TURNS_INTERVAL_KEY]: prevCfg[CAMERA_TURNS_INTERVAL_KEY] }
                               : {}),
+                            ...(prevCfg[CLOSE_UPS_INTERVAL_KEY]
+                              ? { [CLOSE_UPS_INTERVAL_KEY]: prevCfg[CLOSE_UPS_INTERVAL_KEY] }
+                              : {}),
                             UBICACION_INTRO_MARCA:
                               prevCfg.UBICACION_INTRO_MARCA || 'INTRO_INICIO_00',
                             ...(prevCfg.GEMINI_CHAT_URL ? { GEMINI_CHAT_URL: prevCfg.GEMINI_CHAT_URL } : {}),
@@ -22122,7 +22128,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           🎬 Dirección Cinematográfica V2 (Cámara Dinámica + @Objetos/Hero + Portales Lab 2.0)
                         </span>
                         <span className="block text-[11px] text-slate-400">
-                          Activa referencias Nano Banana 3 de objetos y entornos hero, movimientos dinámicos (acción/misterio), giros de cámara y planos portal (cristal, espejo, ojo, agua; uno cada tantos minutos, se elige en la Etapa 6) enrutados a Lab 2.0 + Blender Cycles (CPU en esta Mac; Metal solo en la futura Mac M6).
+                          Activa referencias Nano Banana 3 de objetos y entornos hero, movimientos dinámicos (acción/misterio), giros de cámara, super acercamientos a objetos y planos portal (cristal, espejo, ojo, agua; uno cada tantos minutos, se elige en la Etapa 6) enrutados a Lab 2.0 + Blender Cycles (CPU en esta Mac; Metal solo en la futura Mac M6).
                         </span>
                       </div>
                       <button
@@ -26483,7 +26489,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/40 text-sky-200 text-[11px] font-black">
                             🖼️ {(activeDoc.clips || []).filter((c) => isActiveStaticBroll(c)).length} B-Roll Estáticos activos
                           </span>
-                          {/* Portales y giros de cámara: uno cada tantos minutos (solo existen con la Dirección V2) */}
+                          {/* Portales, giros de cámara y super acercamientos: uno cada tantos minutos (solo existen con la Dirección V2) */}
                           {stage6SceneQuotas &&
                             [
                               {
@@ -26499,6 +26505,15 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                 result: `${stage6SceneQuotas.turns} giros${
                                   stage6SceneQuotas.turns > 0 ? ` (${turnsInWords(stage6SceneQuotas.turns)})` : ''
                                 }`,
+                              },
+                              {
+                                key: CLOSE_UPS_INTERVAL_KEY,
+                                name: '🔎 Super acercamientos a objetos',
+                                minimum: '1',
+                                result:
+                                  stage6SceneQuotas.closeUps === 1
+                                    ? '1 super acercamiento'
+                                    : `${stage6SceneQuotas.closeUps} super acercamientos`,
                               },
                             ].map((setting) => {
                               const { value, options } = sceneIntervalChoices(activeDoc, setting.key);
@@ -26537,7 +26552,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             })}
                           {!isCinemaDirectionV2Doc(activeDoc.promptConfig) && (
                             <span className="text-[11px] text-slate-400">
-                              🌀 Portales y 🎥 giros de cámara: solo con la Dirección Cinematográfica V2 (se activa en la Etapa 1)
+                              🌀 Portales, 🎥 giros de cámara y 🔎 super acercamientos a objetos: solo con la Dirección Cinematográfica V2 (se activa en la Etapa 1)
                             </span>
                           )}
                           {typeof activeDoc.promptConfig?.SHOT_PLAN_AUDIT === 'string' &&

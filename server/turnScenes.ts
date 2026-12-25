@@ -21,6 +21,7 @@
 // can be tested without Flow, Gemini or a documentary.
 import fs from 'fs';
 import path from 'path';
+import { closeUpOfText } from '../src/utils/objectCloseUps';
 import { CAMERA_TURN_LABELS, cameraGoesLeft, cameraTurnOf, isFramePairClip, type CameraTurnKind } from '../src/utils/cameraTurns';
 import { buildFlowDeleteAndRedoPrompt, buildFlowInitialImagesBatchPrompt, flowInitialImageName, flowVideoClipName } from './flowCdpDriver';
 import { runDrawing } from './portalClip';
@@ -183,6 +184,9 @@ function turnText(body: string, left: boolean, slow = false): string {
 /** The way of a whole half turn, however it is told: «from exactly in front of him, past the man's right side, to exactly behind him». */
 const WHOLE_PATH_RE = /\bfrom\b[^,.;]{0,24}\bfront\b(?:(?!\bwhile\b)[^.;]){0,130}?\bbehind\b(?:\s+(?:him|her|them|it)\b|\s+the\s+[\w-]+(?:\s+[\w-]+)?(?=\s*,))?/i;
 
+/** Part of that ending. In a scene that shows one object alone, a thing that is named may come out (12/24/2026). */
+const FURNITURE_RE = /,?\s*all\s+background\s+furniture,\s+architectural\s+fixtures,\s+and\s+tabletop\s+props\s+remain\s+100%\s+gravity-locked\s+and\s+stationary\b/i;
+
 export interface PairVideo {
   name: string;
   from: string;
@@ -241,7 +245,8 @@ export function pairVideosOf(n: number, kind: CameraTurnKind | '', text: string,
     ];
   }
   if (kind !== 'FULL') {
-    return [{ name: flowVideoClipName(n, aspect), from: first, to: last, prompt: kind ? turnText(body, left) : body, degrees, left }];
+    const own = closeUpOfText(body) ? body.replace(FURNITURE_RE, '') : body;
+    return [{ name: flowVideoClipName(n, aspect), from: first, to: last, prompt: kind ? turnText(body, left) : own, degrees, left }];
   }
   // each half says what it does before the scene's own words, where the full circle becomes the half it makes
   const halfBody = body
