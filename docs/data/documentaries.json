@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:16:01.729Z",
+    "updatedAt": "2026-12-25T23:17:10.971Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -16616,9 +16616,108 @@
         "h": 720,
         "boxes": [],
         "at": 1798240561654
+      },
+      "88_Clip_Flow_1080p_tumbled_weathered_coral_limestone_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240570234
+      },
+      "89_Clip_Flow_1080p_peering_straight_down_through_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240577852
+      },
+      "90_Clip_Flow_1080p_lantern_lit_evening_sailcloth_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            82.3,
+            44.4,
+            89.9,
+            59.5
+          ],
+          [
+            52.5,
+            43.8,
+            59.2,
+            57.9
+          ],
+          [
+            42.2,
+            42.9,
+            49.7,
+            58.6
+          ],
+          [
+            60.6,
+            38.8,
+            80.7,
+            59.4
+          ],
+          [
+            28.7,
+            42,
+            40.4,
+            60.2
+          ]
+        ],
+        "at": 1798240585949
+      },
+      "91_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240592958
+      },
+      "92_Clip_Flow_1080p_overlooking_1718_New_Providence_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240603329
+      },
+      "93_Clip_Flow_1080p_42_year_old_colonial_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            30.1,
+            5.1,
+            46.9,
+            40
+          ]
+        ],
+        "at": 1798240611752
+      },
+      "94_Clip_Flow_1080p_rough_plank_table_inside_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240622349
+      },
+      "95_Clip_Flow_1080p_two_rugged_17th_century_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            58.4,
+            24.6,
+            76.2,
+            50.9
+          ],
+          [
+            22.6,
+            24.3,
+            35.7,
+            50.1
+          ]
+        ],
+        "at": 1798240630890
       }
     },
-    "rev": 1798239417176
+    "rev": 1798239417178
   },
   {
     "id": "doc-1795222673241-r5vg",
