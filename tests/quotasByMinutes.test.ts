@@ -931,6 +931,16 @@ test('an order of the page from «Continuar desde Clip N» goes on in the extens
   assert.doesNotMatch(orders[0].prompt, /SUPPORT SHOTS STILL PENDING[^\n]*Already used before Clip 171: [^\n]*GLASS_PASS/);
 });
 
+test('the next orders of the extension say again who each character is and when to write the @tag of the sheet', () => {
+  const pilot = { id: 'p', category: 'persona', tag: '@Harbour_Pilot_1840', description: '', prompt: 'Create an image in 16:9 structured as a 6-view character reference sheet, depicting a 35-year-old white Breton-born male harbour pilot, tanned skin, against a clean neutral studio background.' };
+  const master = order(makeDoc(150, { ...V2, ...EIGHT }, { references: [pilot] }));
+  const line = master.split('\n').find((l) => l.startsWith('Mandatory visual references'))!;
+  assert.match(line, /@Harbour_Pilot_1840 = the 35-year-old white Breton-born male harbour pilot \(.* EVERY TIME one of these people is in a picture .* In a camera turn too: .* \(there, the age of that year in words\)\.$/);
+  const { orders } = askedInParts(master, 150, { seed: 4 });
+  assert.equal(orders.length, 2);
+  for (const o of orders) assert.ok(o.prompt.includes(line));
+});
+
 test('a portal scene is a written scene: the next order starts after it, and one cut by the half is asked for again', () => {
   const master = order(makeDoc(150, { ...V2, ...EIGHT }));
   const after = (answer: string) => {

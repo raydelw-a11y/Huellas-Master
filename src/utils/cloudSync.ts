@@ -76,6 +76,7 @@ import {
   countAuthoredBlocksInRawText,
   safeRebuildRawClipsText,
   isAnonymousRoleReferenceTag,
+  characterSheetsOf,
   sanitizeImagePromptForFlowSafety,
   sanitizeVideoClipPromptForFlowSafety,
 } from './smartParsers';
@@ -1997,6 +1998,9 @@ function mergeTwoDocumentaryObjects(
             // '' = the scene no longer has it (specialSceneFields): it wins too
             endImagePrompt: o.endImagePrompt ?? c.endImagePrompt,
             vfxNote: o.vfxNote ?? c.vfxNote,
+            // the characters' sheets go with the prompts they were noted from (characterSheets.ts)
+            imageSheets: o.imageSheets ?? c.imageSheets,
+            endImageSheets: o.endImageSheets ?? c.endImageSheets,
             flowClipEngine: enforcedWinnerClipEngine ?? oSafeHybridClipEngine(o),
             cameraSelection: useOtherPrompt ? o.cameraSelection || c.cameraSelection : c.cameraSelection,
             visualExplanation: useOtherPrompt
@@ -2021,6 +2025,8 @@ function mergeTwoDocumentaryObjects(
             motionEnergy: c.motionEnergy ?? o.motionEnergy,
             endImagePrompt: c.endImagePrompt ?? o.endImagePrompt,
             vfxNote: c.vfxNote ?? o.vfxNote,
+            imageSheets: c.imageSheets ?? o.imageSheets,
+            endImageSheets: c.endImageSheets ?? o.endImageSheets,
             flowClipEngine: enforcedWinnerClipEngine ?? wSafeHybridClipEngine(c),
           };
 
@@ -2313,6 +2319,8 @@ function mergeTwoDocumentaryObjects(
                     (nextIsBroll && mc.videoPrompt ? mc.videoPrompt : undefined),
                   isStaticBroll: nextIsBroll,
                   brollCameraMotion: pc.brollCameraMotion || mc.brollCameraMotion,
+                  imageSheets: pc.imageSheets || mc.imageSheets,
+                  endImageSheets: pc.endImageSheets || mc.endImageSheets,
                   ...special,
                   flowClipEngine:
                     enforcedWinnerClipEngine ?? (pc.flowClipEngine ?? wSafeHybridClipEngine(mc)),
@@ -3989,13 +3997,13 @@ Deliver exactly these 5 sections, with these exact headers:
        ? ', PLUS 1 to 4 recurring hero objects (@Prop_...) and 1 to 3 hero environments/vessels (@Hero_...) that anchor visual continuity across dynamic clips'
        : ''
    }, one per line, for the reference images of Stage 4, in exactly this format:
-     @Anonymous_Role_Handle: Create an image of a [adult age]-year-old [role], [face and physical traits], wearing [exact period attire for ${cleanTime || 'the era'}, ${cleanLoc || 'the place'}].
+     @Anonymous_Role_Handle: Create an image of a [real age in that year]-year-old [white, Black, mixed-race, Indigenous...] [country or people of birth]-born [male or female] [role], [exact skin tone] skin, [hair or wig: colour, length and style], [only for men: beard or mustache, or clean-shaven], [face and build], wearing [exact period attire for ${cleanTime || 'the era'}, ${cleanLoc || 'the place'}].
      @Location_Name: Create an image of [the place], establishing shot of the environment, no people, [period architecture and details].${
        cinemaV2
          ? `\n     @Prop_Object_Name: Create an image of a 6-view historical artifact reference sheet of [exact recurring period object/instrument/document], neutral studio background, no people, [materials, patina, era details for ${cleanTime || 'the era'}].\n     @Hero_Environment_Name: Create an image of a single-frame hero environment master plate in 16:9 horizontal aspect ratio depicting [iconic ship, facade, hall or landscape], no people, [exact lighting, weather and period architecture for ${cleanTime || 'the era'}, ${cleanLoc || 'the place'}].`
          : ''
      }
-   - The @handles are anonymous roles, NEVER real person names (e.g., @Scottish_Bacteriologist_1928, @Senior_Oxford_Professor); the descriptions after "Create an image of" are in English.`;
+   - The @handles are anonymous roles, NEVER real person names (e.g., @Scottish_Bacteriologist_1928, @Senior_Oxford_Professor); the descriptions after "Create an image of" are in English, with the real looks of each person (documented, or the most probable for that family, place and time; living in a place is not being born of its people) and ONE concrete value for each trait.`;
   } else if (stageNumber === 4) {
     const introPlacement = doc.promptConfig?.UBICACION_INTRO_MARCA || 'INTRO_INICIO_00';
     const FIXED_INTRO_SEC = 8;
@@ -4276,8 +4284,13 @@ Generate STAGE 6: REFERENCE MODEL IMAGE PROMPTS 100% IN ENGLISH for Nano Banana 
 - UNBREAKABLE ZERO PERSON PROPER NAMES RULE IN @TAGS & PROMPTS (CRITICAL FOR OMNI 1.2 FLASH COMPATIBILITY):
   • NEVER use any real or fictional person's first name, surname, full name, or nickname in ANY @Tag, [Image Name: ...], "fix the name to @...", or anywhere inside the English prompt (STRICTLY FORBIDDEN: @Alexander_Fleming, @Howard_Florey, @Thomas_Edison, @Napoleon_Bonaparte, @Pedro_Garfias).
   • Every character @Tag MUST be a pure anonymous descriptive role/profession + origin/era handle in English or Spanish ASCII with underscores (e.g., @Scottish_Bacteriologist_1928, @Young_Clinical_Physician, @Senior_Oxford_Professor, @Exiled_Spanish_Poet, @Asturian_Peasant_Emigrant).
+- TRUE APPEARANCE OF EVERY CHARACTER (UNBREAKABLE: this sheet is what keeps the same face in the whole documentary):
+  • Take it from the real history of that person: the real age in the year of the @Tag and the documented portrait or description; when none survives, the most probable appearance of someone of that family, place and time. Write ONE concrete value for each trait, never "or", "perhaps" or "unknown".
+  • Where a person lives or works is NOT where he or she comes from ("Jamaican governor", "colonial merchant" or "Havana captain" does not say whether the person is white, Black, mixed-race or Indigenous): always write the skin and the country or people of birth.
+  • The first phrase, up to its first comma, says age, skin, birth, sex and trade in 110 characters at most and without commas inside (e.g., "a 47-year-old white Scottish-born male bacteriologist"). The word right before the year of the @Tag is that trade, the same word in lower case. Two people of the same trade end in _A and _B before the year.
+  • No two characters may look alike: make them different in age, hair, beard or build.
 - For each primary CHARACTER (anonymous @Role_Handle), write a single-line prompt 100% in English with this exact format (no accents, no spaces, and ZERO person proper names in @Anonymous_Role_Tag):
-  Image @Anonymous_Role_Tag [Image Name: @Anonymous_Role_Tag]: Create an image in ${refAspect} structured as a 6-view character reference sheet (6 distinct views in a single 3x2 grid image of the exact same person with 100% identical facial, hair, and wardrobe continuity: 1. front full-body standing view, 2. three-quarter full-body view, 3. side profile full-body view, 4. back full-body view, 5. neutral front close-up portrait of head and shoulders, 6. three-quarter close-up portrait showing skin pores and facial structure), depicting [detailed adult physical traits, adult age, hair, facial structure, historical profession/role, and head-to-toe authentic historical period attire (${doc.historicalTime}, ${doc.historicalLocation}) against a clean neutral studio background with even lighting, strictly zero person proper names or surnames anywhere in the prompt, portrayed by an anonymous historical reenactment actor in authentic period costume, no real public figures or prominent people], 8k photorealistic cinematic documentary realism, uncropped 6-panel reference sheet, strictly no text, no labels, no numbers, no words, no speech, no music. fix the name to @Anonymous_Role_Tag
+  Image @Anonymous_Role_Tag [Image Name: @Anonymous_Role_Tag]: Create an image in ${refAspect} structured as a 6-view character reference sheet (6 distinct views in a single 3x2 grid image of the exact same person with 100% identical facial, hair, and wardrobe continuity: 1. front full-body standing view, 2. three-quarter full-body view, 3. side profile full-body view, 4. back full-body view, 5. neutral front close-up portrait of head and shoulders, 6. three-quarter close-up portrait showing skin pores and facial structure), depicting a [age]-year-old [white, Black, mixed-race, Indigenous...] [country or people of birth]-born [male or female] [trade], [exact skin tone] skin, [hair: colour, length and how it is worn; if it is a wig, its kind, colour, curls and ribbon], [only for men: colour and length of the beard or mustache, or clean-shaven], [eyes, build, shape of the face and of the nose, and one lasting mark if there was one], wearing [head-to-toe authentic historical period attire (${doc.historicalTime}, ${doc.historicalLocation})] against a clean neutral studio background with even lighting, strictly zero person proper names or surnames anywhere in the prompt, portrayed by an anonymous historical reenactment actor in authentic period costume, no real public figures or prominent people, 8k photorealistic cinematic documentary realism, uncropped 6-panel reference sheet, strictly no text, no labels, no numbers, no words, no speech, no music. fix the name to @Anonymous_Role_Tag
 - For each primary LOCATION (@Locations — never include a person's proper name in the location handle if avoidable), write a single-line prompt 100% in English with this exact format (with @ and underscores _ without accents or spaces in @Location_Name):
   Image @Location_Name [Image Name: @Location_Name]: Create an image in ${refAspect} structured as a 6-view historical location reference sheet (6 distinct views in a single 3x2 grid image of the exact same historical location with 100% architectural, material, and atmospheric continuity: 1. wide establishing shot, 2. reverse wide angle, 3. medium focal architectural view, 4. ground-level entrance or street perspective, 5. elevated overview angle, 6. close-up structural materials and period lighting detail), depicting [exact historical architecture, materials, period (${doc.historicalTime}, ${doc.historicalLocation}), and atmospheric lighting in English], strictly empty environment with zero people, zero animals, and zero characters anywhere in the frame, 8k photorealistic cinematic documentary realism, uncropped 6-panel reference sheet, strictly no text, no labels, no numbers, no words, no speech, no music. fix the name to @Location_Name${
     cinemaV2
@@ -4619,8 +4632,9 @@ UNBREAKABLE STAGE 7 RULES:
         ? doc.references
             .map((r) => {
               if (r.category === 'persona') {
+                const said = characterSheetsOf([r])[0]?.said;
                 return isAnonymousRoleReferenceTag(r.tag || '', r)
-                  ? `${r.tag} (Anonymous Role Sheet — use ONLY in Image NN, NEVER in Clip NN; triggers Omni 1.2 Flash)`
+                  ? `${r.tag}${said ? ` = the ${said}` : ''} (Anonymous Role Sheet — use ONLY in Image NN, NEVER in Clip NN; triggers Omni 1.2 Flash)`
                   : `Anonymous period role descriptor from reference (DO NOT output ${r.tag} or any real person name; describe by adult age, physical traits, role, and period attire — triggers Omni 1.2 Flash)`;
               }
               if (r.category === 'objeto') {
@@ -4633,13 +4647,20 @@ UNBREAKABLE STAGE 7 RULES:
             })
             .join(', ')
         : 'Use anonymous period character role descriptions (ZERO proper person names) and locations from the script';
+    // The @Tag tells the app which sheet each picture goes with, and is taken out of the saved prompt (characterSheets.ts). In
+    // the same line as the list, the only one that the messages asking for the next clips repeat (gemini-content.js)
+    const sheetsClause = characterSheetsOf(doc.references).length
+      ? ` EVERY TIME one of these people is in a picture (Image NN, NN_END, NNA or NNB), write the exact @Tag IN THE PLACE of who he or she is, followed by a comma and never by "'s", and then only the clothes, pose and objects of that scene (right: "@Scottish_Bacteriologist_1928, in a white lab coat, lifts a glass plate"; wrong: "the 47-year-old bacteriologist @Scottish_Bacteriologist_1928"): our app reads the @Tag and takes it out before Google Flow sees the prompt, so the ban on @Reference tags of the operational header does not apply to it. In Clip NN write the words after its "=" instead, never the @Tag.${
+          shotDirectionClause.includes('CAMERA TURNS AROUND ONE SUBJECT') ? ' In a camera turn too: the @Tag in Image NN and Image NN_END, and those words in Clip NN, go in the place of "one anonymous man" or "one anonymous woman".' : ''
+        } NO @Tag for another person of the same trade, in a scene without people, or in a scene more than five years away from the year of the @Tag (there, the age of that year in words).`
+      : '';
     stagePrompt = `Act as a historian, film director, and professional journalist.
 ${
   isStage8Resume
     ? `CONTINUE STAGE 8 starting EXACTLY at Image ${startClipLabel} and Clip ${startClipLabel} through Clip ${expectedTotalClips} (out of ${expectedTotalClips} total scenes — do NOT repeat the 9-line operational header or clips 01..${requestedStartClip - 1}): INITIAL IMAGE PROMPTS (Nano Banana 3) AND VIDEO CLIP PROMPTS (Hybrid Mode: Omni 1.2 Flash when people appear / Veo 3.1 - Lite [Lower Priority] for scenes without people) 100% IN PURE ENGLISH for the documentary "${cleanStage8Topic}" (${cleanStage8Time}, ${cleanStage8Loc}).`
     : `Generate STAGE 8: INITIAL IMAGE PROMPTS (Nano Banana 3) AND VIDEO CLIP PROMPTS (Hybrid Mode: Omni 1.2 Flash when people appear / Veo 3.1 - Lite [Lower Priority] for scenes without people) 100% IN PURE ENGLISH for the documentary "${cleanStage8Topic}" (${cleanStage8Time}, ${cleanStage8Loc}).`
 }
-Mandatory visual references (Locations & Anonymous Role Sheets from Stage 4): ${refsListText}.
+Mandatory visual references (Locations & Anonymous Role Sheets from Stage 4): ${refsListText}.${sheetsClause}
 Stage 1 Selected Clip Durations (MANDATORY inside EVERY video prompt):
 - Clip 01 (${c1RangeLabel}): ${c1Dur} seconds in Google Flow -> write "Create a cinematic ${c1Dur}-second video showing ..." AND place "[Duration: ${c1Dur}s]" right before "[Model: ...] fix the name".
 - Clips 02 through ${expectedTotalClips || 'N'} (starting at ${c2StartLabel}): ${standardClipSec} seconds in Google Flow -> write "Create a cinematic ${standardClipSec}-second video showing ..." AND place "[Duration: ${standardClipSec}s]" right before "[Model: ...] fix the name".${expectedClipsClause}

@@ -23,6 +23,7 @@ import fs from 'fs';
 import path from 'path';
 import { closeUpOfText } from '../src/utils/objectCloseUps';
 import { CAMERA_TURN_LABELS, cameraGoesLeft, cameraTurnOf, isFramePairClip, type CameraTurnKind } from '../src/utils/cameraTurns';
+import { sheetsLabel, sheetsRule, type PictureSheet } from '../src/utils/characterSheets';
 import { buildFlowDeleteAndRedoPrompt, buildFlowInitialImagesBatchPrompt, flowInitialImageName, flowVideoClipName } from './flowCdpDriver';
 import { runDrawing } from './portalClip';
 import { visionProgram } from './visionSubjects';
@@ -289,6 +290,8 @@ export interface EndingPicture {
   middle?: boolean;
   /** the camera goes round to its own left (cameraGoesLeft) */
   left?: boolean;
+  /** the sheets of its characters, when their face is seen in it */
+  sheets?: PictureSheet[];
 }
 
 /** The pictures of a scene besides the starting one, in the order in which the camera reaches them. */
@@ -314,13 +317,14 @@ export function buildFlowFinalImagesPrompt(items: EndingPicture[], aspect: Aspec
       : 'Each one is the same scene as the starting frame named in it: use that picture as the visual reference for the subject, the clothes, the place and the light. Only the point of view changes, and the action goes on.',
     ...(others ? [`${turns ? 'In the ones marked [Camera turn] only the point of view changes, and the action goes on; in the others' : 'It is where the shot ends:'} change only what its own text says.`] : []),
     'Reuse the exact @Reference sheets already in this project whenever a prompt cites an @Tag.',
+    ...sheetsRule(items),
     `Mandatory: rename every generated image strictly to its exact name (${names.join(', ')}).`,
     'Do NOT generate any video clips in this turn — ONLY generate the images.',
   ].join('\n');
   const body = items
     .map((c) => {
       const name = endingName(c, aspect);
-      return `Image ${c.n}_${c.middle ? 'MID' : 'END'}${c.kind && others ? ' [Camera turn]' : ''} [Same scene as: @${flowInitialImageName(c.n, aspect, false)}] [Image Name: ${name}]: ${finalImageText(c, aspect)} fix the name to ${name}`;
+      return `Image ${c.n}_${c.middle ? 'MID' : 'END'}${c.kind && others ? ' [Camera turn]' : ''} [Same scene as: @${flowInitialImageName(c.n, aspect, false)}] ${sheetsLabel(c.sheets)}[Image Name: ${name}]: ${finalImageText(c, aspect)} fix the name to ${name}`;
     })
     .join('\n\n');
   return `${header}\n\n${body}`;
@@ -381,7 +385,7 @@ const forReview = (text: string, turn: boolean) =>
   (turn ? noSameInstant(text).replace(/,?\s*\bfixed subject count from 0s to \d+s\b/i, '') : String(text || '')).replace(/@/g, '');
 
 /** What Gemini is asked about the two pictures, before any video is made. */
-export function picturesReviewPrompt(o: { kind: CameraTurnKind | ''; first: string; last: string; video: string; middle?: boolean; left?: boolean }): string {
+export function picturesReviewPrompt(o: { kind: CameraTurnKind | ''; first: string; last: string; video: string; middle?: boolean; left?: boolean; sheets?: string[] }): string {
   const side = o.left ? 'derech' : 'izquierd';
   const plain = (s: string) => forReview(s, Boolean(o.kind));
   const end = o.middle ? 'tercera' : 'segunda';
@@ -393,7 +397,10 @@ export function picturesReviewPrompt(o: { kind: CameraTurnKind | ''; first: stri
         : 'la segunda es a donde tiene que llegar el video';
   return [
     `Revisa las ${o.middle ? 'tres' : 'dos'} imágenes adjuntas ANTES de animarlas: son el primer fotograma, ${o.middle ? 'el de la mitad del camino ' : ''}y el último de un clip de un documental histórico${o.kind ? ` en el que la cámara ${TURN_IN_WORDS[o.kind]}${o.kind === 'FULL' ? ' (la segunda es la mitad del giro)' : ''}` : ''}.`,
-    `Adjuntos, en este orden: 1 = el primer fotograma; ${o.middle ? '2 = la mitad del camino; 3' : '2'} = el último.`,
+    `Adjuntos, en este orden: 1 = el primer fotograma; ${o.middle ? '2 = la mitad del camino; 3' : '2'} = el último${(o.sheets || []).map((who, i) => `; ${i + (o.middle ? 4 : 3)} = la ficha de ${who}`).join('')}.`,
+    ...(o.sheets?.length
+      ? ['Cada persona que tiene ficha es ESA misma persona en todas las imágenes en las que se le ve la cara: la misma cara, tono de piel, edad, pelo o peluca, barba y complexión. Si parece otra, es un ❌. La ropa y lo que lleva son los de los prompts, no los de la ficha, y una ficha con seis vistas es una sola persona.']
+      : []),
     `Prompt de la primera: «${plain(o.first)}»`,
     `Prompt de la ${end}: «${plain(o.last)}»`,
     `Prompt del video: «${plain(o.video)}»`,
@@ -634,6 +641,11 @@ export interface PairDriver {
   ): Promise<{ ok: boolean; filePath?: string; error?: string }>;
 }
 
+/** What the user is told of a scene whose picture Flow did not make with the sheet of its character. */
+export const NO_SHEET_NOTE = '⚠️ Flow no hizo su imagen con la ficha del personaje y se pidió sin ella: comprueba que la cara sea la misma.';
+/** A clip's note, that never loses that warning. */
+export const noteWithSheet = (st: { noSheet?: boolean }, note = '') => [note.replace(NO_SHEET_NOTE, '').trim(), st.noSheet ? NO_SHEET_NOTE : ''].filter(Boolean).join(' ');
+
 /** The part of a clip's state (in the production's own file) that this step reads and writes. */
 export interface PairState {
   image: StepState;
@@ -646,6 +658,8 @@ export interface PairState {
   imageCheck?: any;
   imageChecks?: number;
   note?: string;
+  /** Flow did not make a picture of it with the sheet of its character: it goes without it */
+  noSheet?: boolean;
   updatedAt: number;
   replaceVideo?: any;
   /** «Rehacer» by hand: what is in Flow is not good any more, whatever its review said, until Flow takes the new order */
@@ -676,6 +690,10 @@ export interface PairRun {
   stateOf(clip: any): PairState;
   secondsOf(clip: any): number;
   cleanPrompt(raw: string): string;
+  /** the sheets of the characters of a scene's starting or ending picture that are in the Flow project */
+  sheetsOf?(clip: any, side: 'start' | 'end'): PictureSheet[];
+  /** those sheets as files, for Gemini to compare the pictures with them */
+  sheetFiles?(sheets: PictureSheet[]): Promise<Array<{ who: string; file: string }>>;
   projectUrl(): string | undefined;
   keepUrls(r: { projectUrl?: string; chatUrl?: string }): void;
   stopNow(): boolean;
@@ -889,6 +907,18 @@ function withNewPictures(x: PairRun, list: Scene[]) {
   x.save();
 }
 
+/**
+ * A picture asked for with the sheets of its characters that did not come (with an error, it was not for them): the scene goes
+ * without them from now on and says so. A sheet that Flow refuses must not leave it without its picture in every run.
+ */
+function goesWithoutSheets(x: PairRun, s: Scene, error: string, sheets: PictureSheet[] | undefined): boolean {
+  if (error || s.failed || s.st.noSheet || !sheets?.length) return false;
+  s.st.noSheet = true;
+  s.st.note = NO_SHEET_NOTE;
+  x.say(`🔁 Clip ${s.n} (${nameOf(s)}): Flow no hizo su imagen con la ficha del personaje. Se pide otra vez sin ella (0 cr)…`);
+  return true;
+}
+
 /** Asks for the starting pictures that are missing. */
 async function makeFirstPictures(x: PairRun, scenes: Scene[]): Promise<'stop' | void> {
   if (!scenes.length) return;
@@ -899,15 +929,17 @@ async function makeFirstPictures(x: PairRun, scenes: Scene[]): Promise<'stop' | 
   x.working('image', scenes[0].n);
   x.say(`🎥 Giros de cámara (clips ${numbers(scenes)}): enviando ${scenes.length} imagen(es) inicial(es) a Flow (Nano Banana 3 · 0 cr)…`);
   const prompt = buildFlowInitialImagesBatchPrompt(
-    scenes.map((s) => ({ clipNumber: s.n, imagePrompt: s.firstPrompt })),
+    scenes.map((s) => ({ clipNumber: s.n, imagePrompt: s.firstPrompt, sheets: x.sheetsOf?.(s.clip, 'start') })),
     x.aspect
   );
   withNewPictures(x, scenes);
   const r = await ask(x, prompt, scenes.map((s) => s.first), 7);
   if (r === 'stop') return 'stop';
+  const again = scenes.filter((s) => r.missing.has(s.first) && goesWithoutSheets(x, s, r.error, x.sheetsOf?.(s.clip, 'start')));
   for (const s of scenes) {
-    if (r.missing.has(s.first)) fail(x, s, 'image', `Flow no hizo la imagen inicial. ${r.error}`.trim());
+    if (r.missing.has(s.first) && !again.includes(s)) fail(x, s, 'image', `Flow no hizo la imagen inicial. ${r.error}`.trim());
   }
+  return makeFirstPictures(x, again);
 }
 
 /** An ending picture to be made; with a `reason`, there is one in Flow already and it is not good any more. */
@@ -916,6 +948,13 @@ interface EndingToMake {
   end: Scene['ends'][number];
   reason?: string;
 }
+
+/**
+ * The sheets of an ending picture. Half way it is still the person of the starting one; from behind there is no face to keep,
+ * and a sheet full of faces could turn the person round: the starting picture is enough.
+ */
+const endingSheets = (x: PairRun, { s, end }: EndingToMake) =>
+  end.kind === 'HALF' || end.kind === 'FULL' ? undefined : x.sheetsOf?.(s.clip, end.middle ? 'start' : 'end');
 
 /** Asks for the ending pictures: the new ones in one order and the ones that take the place of another in a second one. */
 async function makeLastPictures(x: PairRun, wanted: EndingToMake[]): Promise<'stop' | void> {
@@ -927,7 +966,7 @@ async function makeLastPictures(x: PairRun, wanted: EndingToMake[]): Promise<'st
     s.st.imageAttempts += 1;
   }
   const orders: Array<{ list: EndingToMake[]; prompt: string }> = [];
-  if (fresh.length) orders.push({ list: fresh, prompt: buildFlowFinalImagesPrompt(fresh.map((w) => w.end), x.aspect) });
+  if (fresh.length) orders.push({ list: fresh, prompt: buildFlowFinalImagesPrompt(fresh.map((w) => ({ ...w.end, sheets: endingSheets(x, w) })), x.aspect) });
   if (again.length) {
     orders.push({
       list: again,
@@ -938,6 +977,7 @@ async function makeLastPictures(x: PairRun, wanted: EndingToMake[]): Promise<'st
           fixReason: w.reason!,
           prompt: `The same scene as @${w.s.first}, which is the visual reference for the subject, the clothes, the place and the light. ${finalImageText(w.end, x.aspect)}`,
           modelLabel: 'Nano Banana 3',
+          sheets: endingSheets(x, w),
         })),
         x.aspect
       ),
@@ -950,9 +990,13 @@ async function makeLastPictures(x: PairRun, wanted: EndingToMake[]): Promise<'st
     withNewPictures(x, scenes);
     const r = await ask(x, o.prompt, o.list.map((w) => w.end.name), 7, { redo: o.list === again });
     if (r === 'stop') return 'stop';
-    for (const { s, end } of o.list) {
-      if (!s.failed && r.missing.has(end.name)) fail(x, s, 'image', `Flow no hizo la imagen ${end.middle ? 'de la mitad' : 'final'}${s.kind ? ' del giro' : ''}. ${r.error}`.trim());
+    const refused = o.list.filter((w) => r.missing.has(w.end.name) && goesWithoutSheets(x, w.s, r.error, endingSheets(x, w)));
+    for (const w of o.list) {
+      const { s, end } = w;
+      if (!s.failed && r.missing.has(end.name) && !refused.includes(w)) fail(x, s, 'image', `Flow no hizo la imagen ${end.middle ? 'de la mitad' : 'final'}${s.kind ? ' del giro' : ''}. ${r.error}`.trim());
     }
+    const once = refused.filter((w) => !w.s.failed);
+    if (once.length && (await makeLastPictures(x, once)) === 'stop') return 'stop';
   }
 }
 
@@ -970,7 +1014,7 @@ async function remakePictures(x: PairRun, list: Array<{ s: Scene; reason: string
     const r = await ask(
       x,
       buildFlowDeleteAndRedoPrompt(
-        firsts.map((f) => ({ oldName: f.s.first, kind: 'image' as const, fixReason: f.reason, prompt: f.s.firstPrompt, modelLabel: 'Nano Banana 3' })),
+        firsts.map((f) => ({ oldName: f.s.first, kind: 'image' as const, fixReason: f.reason, prompt: f.s.firstPrompt, modelLabel: 'Nano Banana 3', sheets: x.sheetsOf?.(f.s.clip, 'start') })),
         x.aspect
       ),
       firsts.map((f) => f.s.first),
@@ -978,7 +1022,9 @@ async function remakePictures(x: PairRun, list: Array<{ s: Scene; reason: string
       { redo: true }
     );
     if (r === 'stop') return 'stop';
-    for (const f of firsts) if (r.missing.has(f.s.first)) fail(x, f.s, 'image', `Flow no rehízo la imagen inicial. ${r.error}`.trim());
+    const again = firsts.map((f) => f.s).filter((s) => r.missing.has(s.first) && goesWithoutSheets(x, s, r.error, x.sheetsOf?.(s.clip, 'start')));
+    for (const f of firsts) if (r.missing.has(f.s.first) && !again.includes(f.s)) fail(x, f.s, 'image', `Flow no rehízo la imagen inicial. ${r.error}`.trim());
+    if ((await makeFirstPictures(x, again)) === 'stop') return 'stop';
   }
   const rest = list.filter((r) => !r.s.failed);
   const endings = rest.flatMap((r) =>
@@ -1085,7 +1131,14 @@ async function checkPictures(x: PairRun, scenes: Scene[]): Promise<'stop' | void
       }
       x.working('review', s.n);
       x.say(`🔎 Clip ${s.n} (${nameOf(s)}): Gemini compara la imagen inicial y la final (${looked + 1}/${allowed})…`);
-      const seen = await x.look('pictures', s.n, picturesReviewPrompt({ kind: s.kind, first: s.firstPrompt, last: s.lastPrompt, video: s.videoPrompt, middle: s.ends.length > 1, left: s.ends[0]?.left }), s.files);
+      const people = [x.sheetsOf?.(s.clip, 'start'), ...s.ends.map((end) => endingSheets(x, { s, end }))].flatMap((l) => l || []);
+      const sheets = (await x.sheetFiles?.(people.filter((p, i) => people.findIndex((q) => q.tag === p.tag) === i))) || [];
+      const seen = await x.look(
+        'pictures',
+        s.n,
+        picturesReviewPrompt({ kind: s.kind, first: s.firstPrompt, last: s.lastPrompt, video: s.videoPrompt, middle: s.ends.length > 1, left: s.ends[0]?.left, sheets: sheets.map((f) => f.who) }),
+        [...s.files, ...sheets.map((f) => f.file)]
+      );
       if (seen === 'stop') return 'stop';
       s.st.image = 'done';
       if (!seen) continue;
@@ -1408,7 +1461,7 @@ async function bringClip(x: PairRun, s: Scene): Promise<string | 'stop'> {
     s.st.replaceVideo = undefined;
     s.st.stays = undefined;
     s.st.review = undefined;
-    s.st.note = kept || (s.st.imageCheck?.gaveUp ? s.st.note : '');
+    s.st.note = noteWithSheet(s.st, kept || (s.st.imageCheck?.gaveUp ? s.st.note : ''));
     s.st.updatedAt = Date.now();
     x.save();
     x.say(`✅ Clip ${s.n} (${nameOf(s)}): guardado en 1080p (${s.st.videoFile}).${kept ? ` ⚠️ ${kept}` : ''}`);
@@ -1492,7 +1545,7 @@ async function runGroup(x: PairRun, group: any[]): Promise<'stop' | void> {
   const scenes = group.map((c) => sceneOf(x, c));
   try {
     const toMake = scenes.filter((s) => !x.clipOnDisk(s.clip));
-    for (const s of toMake) s.st.note = s.st.imageCheck?.gaveUp ? s.st.note : '';
+    for (const s of toMake) s.st.note = noteWithSheet(s.st, s.st.imageCheck?.gaveUp ? s.st.note : '');
     if (toMake.length) {
       const all = toMake.flatMap((s) => [s.first, ...s.ends.map((e) => e.name), ...s.videos.map((v) => v.name)]);
       const { found } = await x.driver.findExistingMediaNames(all, { projectUrl: x.projectUrl() });
