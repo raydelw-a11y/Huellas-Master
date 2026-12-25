@@ -16,17 +16,20 @@ import {
   buildFlowFinalImagesPrompt,
   buildFlowPairVideosPrompt,
   clipReviewPrompt,
+  closeLookPrompt,
   dressOthers,
   endingsOf,
   endingViewOf,
   goesAlong,
   noSameInstant,
+  ofItsTime,
   pairPrompt,
   pairVideosOf,
   picturesAnswer,
   picturesReviewPrompt,
   roundAThing,
   runPairScenes,
+  yearSaidMost,
   type PairLook,
   type PairRun,
   type PairState,
@@ -75,7 +78,7 @@ test('a turn needs both pictures and a video: portals, B-Roll and one-picture sc
 
 const clean = (s: string) => s.replace(/\[[^\]]*\]/g, ' ').replace(/^\s*clip\s*0*\d+\s*:\s*/i, '').replace(/\s+/g, ' ').trim();
 
-test('one clip for a quarter turn, two halves in the same direction for a full one', () => {
+test('one clip for a quarter turn, four quarters in the same direction for a full one', () => {
   assert.equal(pairPrompt(END, clean), 'Create an image in 16-9 horizontal aspect ratio of the same instant seen from his left side.');
   const text = pairPrompt(video(QUARTER), clean);
   const one = pairVideosOf(21, 'QUARTER', text, '16:9');
@@ -88,17 +91,24 @@ test('one clip for a quarter turn, two halves in the same direction for a full o
   assert.match(one[0].prompt, /It is the camera that goes around/);
   assert.doesNotMatch(one[0].prompt, /fix the name/);
 
-  const two = pairVideosOf(21, 'FULL', pairPrompt(video(FULL), clean), '16:9');
-  assert.deepEqual(two.map((v) => v.name), ['Clip_21_generate_a_video_in_16_9', 'ClipB_21_generate_a_video_in_16_9']);
-  assert.deepEqual([two[0].from, two[0].to], [two[1].to, two[1].from]);
-  for (const v of two) {
-    assert.doesNotMatch(v.prompt, /360|full circle/i);
-    assert.match(v.prompt, /half a circle, 180 degrees,/);
+  const four = pairVideosOf(21, 'FULL', pairPrompt(video(FULL), clean), '16:9');
+  const at = (what: string) => `${what}_21_create_an_image_in_16_9`;
+  // through both profiles and the view from behind, each one from where the one before ends, and back to the start
+  assert.deepEqual(four.map((v) => [v.name, v.from, v.to, v.degrees, v.seconds]), [
+    ['Clip_21_generate_a_video_in_16_9', at('Inicial'), at('Perfil'), 90, 4],
+    ['ClipB_21_generate_a_video_in_16_9', at('Perfil'), at('Final'), 90, 4],
+    ['ClipC_21_generate_a_video_in_16_9', at('Final'), at('PerfilB'), 90, 4],
+    ['ClipD_21_generate_a_video_in_16_9', at('PerfilB'), at('Inicial'), 90, 4],
+  ]);
+  for (const v of four) {
+    assert.doesNotMatch(v.prompt, /360|180|full circle/i);
+    assert.match(v.prompt, /a quarter of a circle, 90 degrees,/);
     // (its words say «to the camera's right», and a full turn goes to the left all the same)
     assert.match(v.prompt, /from right to left/);
+    assert.match(v.prompt, /slides[^.]* toward the LEFT while[^.]* from the RIGHT/);
   }
-  assert.match(two[0].prompt, /^FIRST HALF/);
-  assert.match(two[1].prompt, /^SECOND HALF[^.]*SAME direction/);
+  assert.match(four[0].prompt, /^FIRST PART of a full turn/);
+  for (const [i, nth] of ['SECOND', 'THIRD', 'LAST'].entries()) assert.match(four[i + 1].prompt, new RegExp(`^${nth} PART of the same full turn, in the SAME direction`));
   // a pair that is not a turn gets no rules of a turn
   assert.doesNotMatch(pairVideosOf(5, '', 'a ship leaves the fog', '9:16')[0].prompt, /goes around/);
   assert.equal(pairVideosOf(5, '', 'a ship leaves the fog', '9:16')[0].name, 'Clip_5_generate_a_video_in_9_16');
@@ -110,10 +120,10 @@ test('what Flow is asked: the ending picture from the starting one, both frames 
   assert.match(images, /Image 40_END .*REVERSE ANGLE.* fix the name to Final_40_create_an_image_in_16_9/);
   assert.match(images, /Do NOT generate any video/);
   const videos = buildFlowPairVideosPrompt(pairVideosOf(40, 'FULL', 'the tower', '16:9'), '16:9');
-  assert.match(videos, /Generate ALL 2 of these 16:9 video clips using Veo 3\.1 - Lite \[Lower Priority\] \(0 credits\)\. Do NOT use any other model/);
-  assert.match(videos, /Clip 40 \[First Frame: @Inicial_40_create_an_image_in_16_9\] \[Last Frame: @Final_40_create_an_image_in_16_9\]/);
-  assert.match(videos, /Clip 40B \[First Frame: @Final_40_create_an_image_in_16_9\] \[Last Frame: @Inicial_40_create_an_image_in_16_9\]/);
-  assert.match(videos, /\[Duration: 8s\]/);
+  assert.match(videos, /Generate ALL 4 of these 16:9 video clips using Veo 3\.1 - Lite \[Lower Priority\] \(0 credits\)\. Do NOT use any other model/);
+  assert.match(videos, /Clip 40 \[First Frame: @Inicial_40_create_an_image_in_16_9\] \[Last Frame: @Perfil_40_create_an_image_in_16_9\]/);
+  assert.match(videos, /Clip 40D \[First Frame: @PerfilB_40_create_an_image_in_16_9\] \[Last Frame: @Inicial_40_create_an_image_in_16_9\]/);
+  assert.match(videos, /\[Duration: 4s\]/);
   // asked again: both frames too; without an ending one, the order of always
   const redo = (more: object) => buildFlowDeleteAndRedoPrompt([{ oldName: 'Clip_3_x', kind: 'video', fixReason: '', prompt: 'p', modelLabel: 'M', startingFrame: 'Inicial_3_x', ...more }], '16:9');
   assert.match(redo({ endingFrame: 'Final_3_x' }), /\[First Frame: @Inicial_3_x\] \[Last Frame: @Final_3_x\]/);
@@ -265,13 +275,21 @@ test('every review of a turn knows that its background changes, also the one of 
 
 test('a full turn always goes to the left of the camera, which is the way Flow goes', () => {
   const right = "the camera orbits a full circle, 360 degrees, around the major to the camera's right, past the major's left side, while the major keeps waving his hat";
-  for (const v of pairVideosOf(21, 'FULL', right, '16:9')) {
-    assert.equal(v.left, true);
-    assert.match(v.prompt, /around the major to the camera's left, past the major's right side, while/);
-    assert.match(v.prompt, /slides steadily from right to left/);
-    assert.doesNotMatch(v.prompt, /camera's right/);
+  const ways = ['exactly in front', 'the right side in clean profile', 'exactly behind', 'the left side in clean profile', 'exactly in front'];
+  // however the page tells the whole way, each part only has its own
+  const long = "the camera orbits a full circle, 360 degrees, around the major to the camera's left, from exactly in front, past the right side, to exactly behind and on past the left side to the front again, while the major keeps waving his hat";
+  for (const text of [right, long]) {
+    for (const [i, v] of pairVideosOf(21, 'FULL', text, '16:9').entries()) {
+      assert.equal(v.left, true);
+      assert.ok(v.prompt.includes(`around the major to the camera's left, from ${ways[i]} to ${ways[i + 1]}, while the major keeps`), v.prompt);
+      assert.match(v.prompt, /slides steadily from right to left/);
+      assert.doesNotMatch(v.prompt, /camera's right|front again/);
+    }
   }
-  assert.equal(endingsOf(21, 'FULL', 'from behind', right)[0].left, true);
+  // the way back goes along the other side of the subject, with the picture from behind at hand
+  assert.deepEqual(endingsOf(21, 'FULL', 'from behind', right).map((e) => [e.kind, e.left, Boolean(e.middle), Boolean(e.back)]), [['QUARTER', true, true, false], ['FULL', true, false, false], ['QUARTER', false, true, true]]);
+  const back = buildFlowFinalImagesPrompt(endingsOf(21, 'FULL', 'from behind', right), '16:9').split('\n\n').find((l) => l.startsWith('Image 21_MIDB'))!;
+  assert.match(back, /\[Same person as: @Inicial_21[^\]]*\] \[Same place as: @Final_21[^\]]*\] \[Image Name: PerfilB_21[^\]]*\]: [\s\S]*from its left side, in clean profile, facing the LEFT of the frame[\s\S]*what lies along the LEFT side of @Inicial_21[^ ,]*, the same that runs along the RIGHT side of @Final_21/);
   // the other two go where their words say
   const quarter = "the camera orbits a quarter of a circle, 90 degrees, around the major to the camera's right, while the major walks on";
   assert.equal(pairVideosOf(21, 'QUARTER', quarter, '16:9')[0].left, false);
@@ -306,13 +324,13 @@ test('the ending picture of a turn: never the same instant, never a wall behind 
   assert.doesNotMatch(statue.prompt, /A person is never still/);
   assert.match(buildFlowFinalImagesPrompt(endingsOf(9, 'HALF', 'the statue from behind', around('the old bronze statue of a king')), '16:9'), /the thing itself exactly as it was/);
   // a full turn is not asked «in calm and slow movements» and «at least once every second» at the same time
-  // (two takes share the length of the scene, so they are played at twice their speed and asked for slow)
+  // (its four parts last longer than the scene, so they are played faster and asked for slow; in a long one they fit)
   const drums = 'the camera orbits a full circle around the drummer while the drummer beats his drum';
   for (const v of pairVideosOf(21, 'FULL', drums, '16:9')) {
     assert.match(v.prompt, /calm and slow, the whole gesture[^.]*about once every two seconds/);
     assert.doesNotMatch(v.prompt, /at least once every second/);
   }
-  assert.match(pairVideosOf(21, 'HALF', drums, '16:9')[0].prompt, /at least once every second/);
+  for (const v of [...pairVideosOf(21, 'HALF', drums, '16:9'), ...pairVideosOf(21, 'FULL', drums, '16:9', true, 15)]) assert.match(v.prompt, /at least once every second/);
   // the length of the shot is the one of the video that is asked for
   assert.match(pairVideosOf(21, 'QUARTER', 'spatial perspective throughout the 10-second shot', '16:9')[0].prompt, /the 8-second shot/);
 });
@@ -330,7 +348,7 @@ test('Gemini is told that the background of a turn changes on purpose', () => {
 
 // ------------------------------------------------------------------------------------------- the step, with a paper Flow
 
-function paper(clips: any[], o: { looks?: Array<PairLook | null | 'stop'>; never?: RegExp; inFlow?: string[]; badDownload?: RegExp; joinError?: string; slowRounds?: number; notSentAt?: number; creditsAt?: number; stopWhileMeasuring?: boolean; asksCredits?: boolean; turned?: () => number | null | Partial<TurnMeasure>; sameGround?: () => number | null | { same: number; mirrored: number }; closer?: () => number | null; onDisk?: number[]; blockAt?: number; stopAt?: number; states?: Record<number, Partial<PairState>>; reviews?: boolean } = {}) {
+function paper(clips: any[], o: { looks?: Array<PairLook | null | 'stop'>; never?: RegExp; inFlow?: string[]; badDownload?: RegExp; joinError?: string; slowRounds?: number; notSentAt?: number; creditsAt?: number; stopWhileMeasuring?: boolean; asksCredits?: boolean; turned?: () => number | null | Partial<TurnMeasure>; sameGround?: () => number | null | { same: number; mirrored: number }; closer?: () => number | null; onDisk?: number[]; blockAt?: number; stopAt?: number; states?: Record<number, Partial<PairState>>; reviews?: boolean; closeUps?: (file: string) => number; year?: number } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'giros-'));
   const dirs = { down: path.join(root, 'down'), temp: path.join(root, 'temp'), clips: path.join(root, 'clips') };
   for (const d of Object.values(dirs)) fs.mkdirSync(d);
@@ -339,6 +357,8 @@ function paper(clips: any[], o: { looks?: Array<PairLook | null | 'stop'>; never
   const log: string[] = [];
   const looks = [...(o.looks || [])];
   const asked: Array<{ what: string; n: number; files: string[] }> = [];
+  const questions: string[] = [];
+  const enlarged: Array<{ file: string; seconds?: number; feet?: boolean }> = [];
   const joins: any[] = [];
   const states = new Map<number, PairState>();
   let halted = '';
@@ -406,7 +426,8 @@ function paper(clips: any[], o: { looks?: Array<PairLook | null | 'stop'>; never
       return f;
     },
     reviews: o.reviews !== false,
-    async look(what, n, _p, files) {
+    async look(what, n, question, files) {
+      questions.push(question);
       for (const f of files) assert.ok(fs.existsSync(f), `falta ${f}`);
       asked.push({ what, n, files: files.map((f) => path.basename(f)) });
       const l = looks.length ? looks.shift()! : okLook;
@@ -414,6 +435,24 @@ function paper(clips: any[], o: { looks?: Array<PairLook | null | 'stop'>; never
       return l;
     },
     frames: async () => [],
+    ...(o.closeUps
+      ? {
+          async closeUps(file: string, stem: string, how: { seconds?: number; feet?: boolean }) {
+            enlarged.push({ file: path.basename(file), ...how });
+            const piece = (name: string) => {
+              const f = path.join(dirs.temp, `${stem}_${name}.jpg`);
+              fs.writeFileSync(f, name);
+              return f;
+            };
+            return {
+              // (of a clip, the two halves of each moment)
+              far: Array.from({ length: o.closeUps!(path.basename(file)) }, (_, i) => ({ t: i >> 1, file: piece(`lejos${i}`) })),
+              feet: how.feet ? [piece('pies1'), piece('pies2')] : [],
+            };
+          },
+        }
+      : {}),
+    ...(o.year ? { yearOf: () => o.year! } : {}),
     clipOnDisk(c) {
       const n = Number(c.clipNumber);
       const st = states.get(n);
@@ -433,7 +472,7 @@ function paper(clips: any[], o: { looks?: Array<PairLook | null | 'stop'>; never
     async join(j) {
       joins.push(j);
       if (o.joinError) return { ok: false, error: o.joinError };
-      assert.equal(fs.readFileSync(j.first, 'utf8'), path.basename(j.first, '.mp4'));
+      for (const f of j.parts) assert.equal(fs.readFileSync(f, 'utf8'), path.basename(f, '.mp4'));
       fs.writeFileSync(j.out, 'unido');
       return { ok: true };
     },
@@ -467,7 +506,7 @@ function paper(clips: any[], o: { looks?: Array<PairLook | null | 'stop'>; never
     maxVideoTries: 3,
   };
   const left = () => [...fs.readdirSync(dirs.down), ...fs.readdirSync(dirs.temp)];
-  return { run, orders, log, asked, joins, states, flow, dirs, left, halted: () => halted, creditsDuring: () => creditsDuring };
+  return { run, orders, log, asked, questions, enlarged, joins, states, flow, dirs, left, halted: () => halted, creditsDuring: () => creditsDuring };
 }
 const kinds = (orders: string[]) =>
   orders.map((p) => (/REDO /.test(p) ? 'rehacer ' : '') + (/REDO Clip|video clips using/.test(p) ? 'videos' : /ENDING frames|REDO (?:Final|Perfil)/.test(p) ? 'finales' : 'iniciales'));
@@ -475,11 +514,14 @@ const kinds = (orders: string[]) =>
 test('a quarter and a full turn: pictures, their look, the videos, the join, the clip saved and reviewed', async () => {
   const p = paper([clipOf(21, QUARTER), clipOf(40, FULL)]);
   await runPairScenes(p.run);
-  assert.deepEqual(kinds(p.orders), ['iniciales', 'finales', 'videos']);
-  assert.equal((p.orders[2].match(/^Clip \d+B? \[First Frame/gm) || []).length, 3);
+  // (the profile of the way back is drawn once the picture from behind is there)
+  assert.deepEqual(kinds(p.orders), ['iniciales', 'finales', 'finales', 'videos']);
+  assert.deepEqual(p.orders.slice(1, 3).map((o) => [...o.matchAll(/fix the name to (\w+?_\d+)_/g)].map((m) => m[1])), [['Final_21', 'Perfil_40', 'Final_40'], ['PerfilB_40']]);
+  assert.equal((p.orders[3].match(/^Clip \d+[B-D]? \[First Frame/gm) || []).length, 5);
   assert.deepEqual(p.asked.map((a) => `${a.what} ${a.n}`), ['pictures 21', 'pictures 40', 'clip 21', 'clip 40']);
-  assert.equal(p.asked[0].files.length, 2);
+  assert.deepEqual(p.asked.map((a) => a.files.filter((f) => /^giro_/.test(f)).length), [2, 4, 2, 4]);
   assert.equal(p.joins.length, 1);
+  assert.deepEqual(p.joins[0].parts.map((f: string) => path.basename(f)), ['Clip_40', 'ClipB_40', 'ClipC_40', 'ClipD_40'].map((n) => `${n}_generate_a_video_in_16_9.mp4`));
   assert.equal(p.joins[0].durationSec, 10);
   assert.equal(fs.readFileSync(path.join(p.dirs.clips, '40_Clip.mp4'), 'utf8'), 'unido');
   assert.equal(fs.readFileSync(path.join(p.dirs.clips, '21_Clip.mp4'), 'utf8'), 'Clip_21_generate_a_video_in_16_9');
@@ -529,14 +571,14 @@ test('a rejected ending picture is made again from the same start; a rejected st
   assert.match(twice.states.get(21)!.note!, /mira el clip/);
 });
 
-test('a rejected clip is deleted and made again, both halves of a full turn, and never more than three times', async () => {
+test('a rejected clip is deleted and made again, the four parts of a full turn, and never more than three times', async () => {
   const ok: PairLook = { verdict: 'ok', summary: 'bien', cause: '' };
   const bad: PairLook = { verdict: 'bad', summary: 'se gira él', cause: 'video' };
   const p = paper([clipOf(40, FULL)], { looks: [ok, bad] });
   await runPairScenes(p.run);
-  assert.deepEqual(kinds(p.orders), ['iniciales', 'finales', 'videos', 'rehacer videos']);
-  assert.match(p.orders[3], /REDO Clip_40_[\s\S]*REDO ClipB_40_/);
-  assert.match(p.orders[3], /\[First Frame: @Final_40_create_an_image_in_16_9\] \[Last Frame: @Inicial_40_create_an_image_in_16_9\]/);
+  assert.deepEqual(kinds(p.orders), ['iniciales', 'finales', 'finales', 'videos', 'rehacer videos']);
+  assert.match(p.orders[4], /REDO Clip_40_[\s\S]*REDO ClipB_40_[\s\S]*REDO ClipC_40_[\s\S]*REDO ClipD_40_/);
+  assert.match(p.orders[4], /\[First Frame: @PerfilB_40_create_an_image_in_16_9\] \[Last Frame: @Inicial_40_create_an_image_in_16_9\]/);
   assert.equal(p.states.get(40)!.video, 'done');
   assert.equal(p.states.get(40)!.replaceVideo, undefined);
   assert.equal(p.states.get(40)!.reviews!.length, 2);
@@ -575,9 +617,10 @@ test('stopped and started again: pictures already looked at are not looked at tw
 });
 
 test('«Rehacer» by hand makes another one, with its pictures too when asked, instead of bringing the same', async () => {
-  const inFlow = ['Inicial_40_create_an_image_in_16_9', 'Final_40_create_an_image_in_16_9', 'Clip_40_generate_a_video_in_16_9', 'ClipB_40_generate_a_video_in_16_9'];
+  const pictures = ['Inicial', 'Perfil', 'Final', 'PerfilB'].map((x) => `${x}_40_create_an_image_in_16_9`);
+  const inFlow = [...pictures, ...['Clip', 'ClipB', 'ClipC', 'ClipD'].map((x) => `${x}_40_generate_a_video_in_16_9`)];
   const marker = { file: '40_Clip.mp4', mtimeMs: 1 };
-  const video = paper([clipOf(40, FULL)], { inFlow, states: { 40: { replaceVideo: marker, redoAsked: true, imageCheck: { verdict: 'ok', file: `${inFlow[0]} + ${inFlow[1]}` } } } });
+  const video = paper([clipOf(40, FULL)], { inFlow, states: { 40: { replaceVideo: marker, redoAsked: true, imageCheck: { verdict: 'ok', file: pictures.join(' + ') } } } });
   await runPairScenes(video.run);
   assert.deepEqual(kinds(video.orders), ['rehacer videos']);
   assert.match(video.orders[0], /otra versión/);
@@ -587,7 +630,7 @@ test('«Rehacer» by hand makes another one, with its pictures too when asked, i
   for (const more of [{ replaceVideo: marker }, {}]) {
     const both = paper([clipOf(40, FULL)], { inFlow, states: { 40: { ...more, redoAsked: true, redoPictures: true } } });
     await runPairScenes(both.run);
-    assert.deepEqual(kinds(both.orders), ['rehacer iniciales', 'rehacer finales', 'rehacer videos']);
+    assert.deepEqual(kinds(both.orders), ['rehacer iniciales', 'rehacer finales', 'rehacer finales', 'rehacer videos']);
     assert.equal(both.states.get(40)!.redoPictures, undefined);
   }
 });
@@ -626,12 +669,13 @@ test('what only takes long is waited for, and what Flow says it will not do for 
 });
 
 test('a clip in which the camera does not go round is made again on its own, and Gemini is not asked about it', async () => {
-  const widths = [-1.1, -0.2, 1.1, -0.95];
+  const widths = [-1.1, -0.2, 1.1, -0.95, -1, -1];
   const p = paper([clipOf(40, FULL)], { turned: () => widths.shift()! });
   await runPairScenes(p.run);
-  assert.deepEqual(kinds(p.orders), ['iniciales', 'finales', 'videos', 'rehacer videos', 'rehacer videos']);
-  for (const o of p.orders.slice(3)) assert.deepEqual(Array.from(o.matchAll(/REDO (\S+)/g)).map((m) => m[1]), ['ClipB_40_generate_a_video_in_16_9']);
-  assert.match(p.orders[3], /has to slide steadily from right to left/);
+  assert.deepEqual(kinds(p.orders), ['iniciales', 'finales', 'finales', 'videos', 'rehacer videos', 'rehacer videos']);
+  for (const o of p.orders.slice(4)) assert.deepEqual(Array.from(o.matchAll(/REDO (\S+)/g)).map((m) => m[1]), ['ClipB_40_generate_a_video_in_16_9']);
+  assert.match(p.orders[4], /has to slide steadily from right to left/);
+  assert.ok(p.log.some((l) => /la cámara no da la vuelta en el cuarto 2: el fondo corre 0,20/.test(l)) && p.log.some((l) => /descarga 1080p del cuarto 3 de 4…/.test(l)));
   assert.deepEqual(p.asked.map((a) => a.what), ['pictures', 'clip']);
   assert.equal(p.states.get(40)!.review.verdict, 'ok');
   assert.ok(p.log.some((l) => /corre -1,10 veces/.test(l)) && p.log.some((l) => /corre 0,95 veces/.test(l)));
@@ -685,22 +729,22 @@ test('a clip in which the person turns, and not the camera, is made again; if th
   assert.deepEqual(u.asked.map((a) => a.what), ['pictures', 'clip']);
   assert.deepEqual(u.left(), []);
   // around a statue there is nobody to look at, and just under the limit nothing is said; a quarter is stricter
-  for (const [how, lead, again] of [[FULL, undefined, false], [FULL, 69, false], [HALF, 49, false], [HALF, 51, true], [QUARTER, 49, false], [QUARTER, 51, true]] as const) {
+  for (const [how, lead, again] of [[FULL, undefined, false], [FULL, 49, false], [FULL, 51, true], [HALF, 49, false], [HALF, 51, true], [QUARTER, 49, false], [QUARTER, 51, true]] as const) {
     let first = true;
     const s = paper([clipOf(41, how)], { turned: () => ({ widths: how === FULL ? -1.1 : 1.1, lead: first ? ((first = false), lead) : 0 }) });
     await runPairScenes(s.run);
-    assert.deepEqual(kinds(s.orders), ['iniciales', 'finales', 'videos', ...(again ? ['rehacer videos'] : [])], `${how} ${lead}`);
+    assert.deepEqual(kinds(s.orders), ['iniciales', 'finales', ...(how === FULL ? ['finales'] : []), 'videos', ...(again ? ['rehacer videos'] : [])], `${how} ${lead}`);
   }
 });
 
-test('each video is measured for the degrees it has to turn: 90 in a quarter and in each part of a half turn, 180 in each half of a full one', async () => {
-  const slid = [1, 1, 1, -1, -1];
+test('each video is measured for the degrees it has to turn: 90 in a quarter and in each part of a half turn or a full one', async () => {
+  const slid = [1, 1, 1, -1, -1, -1, -1];
   const p = paper([clipOf(21, QUARTER), clipOf(30, HALF), clipOf(40, FULL)], { turned: () => slid.shift()! });
   const measured: number[] = [];
   const turned = p.run.turned!;
   p.run.turned = (f, degrees) => (measured.push(degrees), turned(f, degrees));
   await runPairScenes(p.run);
-  assert.deepEqual(measured, [90, 90, 90, 180, 180]);
+  assert.deepEqual(measured, Array(7).fill(90));
 });
 
 /** What an earlier version left in Flow of a half turn around somebody who stays in the spot: one take, and no profile. */
@@ -751,10 +795,10 @@ test('a half turn around somebody who stays in the spot is made in two parts too
       assert.doesNotMatch(v.prompt, /calm and slow|walk|180|half a circle/);
     }
   }
-  assert.deepEqual([...pairVideosOf(1, 'QUARTER', seated, '16:9', true, 10), ...pairVideosOf(1, 'FULL', seated, '16:9', true, 10), ...pairVideosOf(1, '', seated, '16:9', true, 10)].map((v) => v.seconds), [8, 8, 8, 8]);
+  assert.deepEqual([...pairVideosOf(1, 'QUARTER', seated, '16:9', true, 10), ...pairVideosOf(1, 'FULL', seated, '16:9', true, 10), ...pairVideosOf(1, '', seated, '16:9', true, 10)].map((v) => v.seconds), [8, 4, 4, 4, 4, 8]);
   const [a, b] = pairVideosOf(48, 'HALF', seated, '16:9');
-  assert.match(a.prompt, /^FIRST PART of a half turn: [^.]*, in front of the person, goes[^.]*, beside the person\. Generate a video [^.]*to the camera's left, from exactly in front to the right side in clean profile, while/);
-  assert.match(b.prompt, /^SECOND PART of the same half turn, in the SAME direction: [^.]*, beside the person, goes on[^.]*, right behind the person\. Generate a video [^.]*to the camera's left, from the right side in clean profile to exactly behind, while/);
+  assert.match(a.prompt, /^FIRST PART of a half turn: [^.]*, in front of the person, goes[^.]*, beside the person\. What is far away behind the person slides out of the frame toward the LEFT[^.]*\. Generate a video [^.]*to the camera's left, from exactly in front to the right side in clean profile, while/);
+  assert.match(b.prompt, /^SECOND PART of the same half turn, in the SAME direction: [^.]*, beside the person, goes on[^.]*, right behind the person\. What lies behind the person slides toward the LEFT[^.]*\. Generate a video [^.]*to the camera's left, from the right side in clean profile to exactly behind, while/);
   // what comes into view behind him belongs to the part that ends there
   assert.doesNotMatch(a.prompt, /comes into view/);
   assert.match(a.prompt, /from the first to the last instant; the others keep to their own tasks[\s\S]*With subtle ambient foley of small waves\./);
@@ -820,7 +864,7 @@ test('a half turn that an earlier version made in one take is not made again: on
   assert.match(faded.log.join('\n'), /hacia el segundo 5 se ven dos imágenes a la vez[^\n]*ahora se hace en dos cuartos de vuelta/);
   assert.deepEqual(faded.asked.map((a) => [a.what, a.files.length]), [['pictures', 3], ['clip', 4]]);
   const st = faded.states.get(48)!;
-  assert.deepEqual([st.video, st.review.verdict, st.note, st.redoAsked, st.inTwo, faded.joins.length, faded.left()], ['done', 'ok', '', undefined, true, 1, []]);
+  assert.deepEqual([st.video, st.review.verdict, st.note, st.redoAsked, st.inQuarters, faded.joins.length, faded.left()], ['done', 'ok', '', undefined, true, 1, []]);
   // stopped in the middle, the next run does not take that one for the first part
   for (const stopAt of [1, 2]) {
     const once: Array<Partial<TurnMeasure>> = [{ widths: 0.1 }];
@@ -857,7 +901,7 @@ test('a half turn that an earlier version made in one take is not made again: on
   await runPairScenes(ready.run);
   assert.deepEqual([kinds(ready.orders), ready.states.get(48)!.review.verdict], [['finales', 'videos'], 'ok']);
   // only the first part of a new one is seen in Flow: it was asked for in two, and it is not the whole turn
-  const part = paper([clipOf(48, HALF)], { inFlow: oneTake(48), states: { 48: { inTwo: true, imageCheck: { verdict: 'ok', file: [oneTake(48)[0], MIDDLE(48), oneTake(48)[1]].join(' + ') } } } });
+  const part = paper([clipOf(48, HALF)], { inFlow: oneTake(48), states: { 48: { inQuarters: true, imageCheck: { verdict: 'ok', file: [oneTake(48)[0], MIDDLE(48), oneTake(48)[1]].join(' + ') } } } });
   await runPairScenes(part.run);
   assert.equal(part.joins.length, 1);
 });
@@ -944,14 +988,14 @@ test('the sheets of the characters go in every picture where their face is seen,
   const asked: string[] = [];
   p.run.sheetsOf = (c, side) => (asked.push(`${c.clipNumber} ${side}`), KEEPER);
   await runPairScenes(p.run);
-  assert.deepEqual(kinds(p.orders), ['iniciales', 'finales', 'rehacer iniciales', 'rehacer finales', 'videos']);
+  assert.deepEqual(kinds(p.orders), ['iniciales', 'finales', 'finales', 'rehacer iniciales', 'rehacer finales', 'videos']);
   /** the pictures of an order that carry the label, by their name */
   const labelled = (order: string) => order.split('\n').filter((l) => /^(?:Image|REDO) /.test(l) && l.includes(KEEPER_LABEL)).map((l) => l.match(/fix the name to (\w+?_\d+)_/)![1]);
-  assert.deepEqual(p.orders.map(labelled), [['Inicial_50', 'Inicial_21', 'Inicial_40'], ['Perfil_50', 'Final_21'], ['Inicial_50'], ['Perfil_50'], []]);
+  assert.deepEqual(p.orders.map(labelled), [['Inicial_50', 'Inicial_21', 'Inicial_40'], ['Perfil_50', 'Final_21', 'Perfil_40'], ['PerfilB_40'], ['Inicial_50'], ['Perfil_50'], []]);
   // half way it is the person of the starting picture; from behind nobody asks
   assert.ok(!asked.includes('50 end') && !asked.includes('40 end') && asked.includes('21 end'));
-  assert.doesNotMatch(p.orders[4], /Reference images|@Lighthouse/);
-  for (const o of p.orders.slice(0, 4)) assert.equal((o.match(/^\[Reference images: @Sheet = person\] means/gm) || []).length, 1);
+  assert.doesNotMatch(p.orders[5], /Reference images|@Lighthouse/);
+  for (const o of p.orders.slice(0, 5)) assert.equal((o.match(/^\[Reference images: @Sheet = person\] means/gm) || []).length, 1);
 });
 
 test('a picture that Flow does not make with its sheets is asked for once more without them, and its scene says so', async () => {
@@ -1007,9 +1051,10 @@ test('Gemini compares the pictures of a scene with the sheets of whoever is seen
   await runPairScenes(p.run);
   const files = Object.fromEntries(p.asked.filter((a) => a.what === 'pictures').map((a) => [a.n, [a.files.length, ...a.files.filter((f) => f.startsWith('ficha_'))]]));
   const keeper = 'ficha_Lighthouse_Keeper_1880.jpg';
-  assert.deepEqual(files, { 50: [4, keeper], 21: [3, keeper], 40: [3, keeper], 5: [4, keeper, 'ficha_Harbour_Pilot_1880.jpg'] });
+  assert.deepEqual(files, { 50: [4, keeper], 21: [3, keeper], 40: [5, keeper], 5: [4, keeper, 'ficha_Harbour_Pilot_1880.jpg'] });
   assert.match(texts[0], /1 = el primer fotograma; 2 = la mitad del camino; 3 = el último; 4 = la ficha de the 60-year-old keeper\.\n/);
   assert.match(texts[1], /1 = el primer fotograma; 2 = el último; 3 = la ficha de the 60-year-old keeper\.\n/);
+  assert.match(texts[2], /1 = el primer fotograma, que es también el último; 2 = el primer cuarto del giro; 3 = la mitad; 4 = los tres cuartos; 5 = la ficha de the 60-year-old keeper\.\n/);
   assert.match(texts[3], /2 = el último; 3 = la ficha de the 60-year-old keeper; 4 = la ficha de the 35-year-old pilot\.\n/);
   // from behind there is no face to compare, and what they wear is what the prompts say
   for (const t of texts) assert.match(t, /\nCada persona que tiene ficha es ESA misma persona en todas las imágenes en las que se le ve la cara: .* Si parece otra, es un ❌\. La ropa y lo que lleva son los de los prompts/);
@@ -1063,6 +1108,13 @@ test('what is long in the place goes only to the other side, and never straight 
   assert.match(half, /si la tercera es la misma vista que la segunda con el sujeto vuelto de espaldas[^.]*\. Si solo falla eso, la CAUSA es tercera\./);
   assert.match(ask('HALF', { middle: true, left: false }), /del borde izquierdo de la primera[^.]*\. Tiene que estar SOLO a la derecha/);
   assert.match(ask('FULL'), /dónde está en la segunda\. Tiene que estar SOLO a la izquierda[\s\S]*la CAUSA es segunda\./);
+  // a full turn has four: the other profile shows the other side of the place
+  const round = ask('FULL', { middle: true, goes: true });
+  assert.match(round, /Revisa las cuatro imágenes[\s\S]*da una vuelta completa[^.]* y termina donde empezó/);
+  assert.match(round, /en la cuarta se ve otra vez de perfil, pero desde su lado izquierdo, andando hacia la izquierda del cuadro, y lo que había a la izquierda de la primera queda detrás/);
+  assert.match(round, /la CAUSA es tercera\. En la cuarta cruza el cuadro detrás del sujeto lo que en la primera estaba a la izquierda: [^.]*la CAUSA es cuarta\./);
+  assert.match(round, /CAUSA: primera si hay que rehacer la primera imagen, segunda, tercera o cuarta si basta con rehacer esa/);
+  assert.doesNotMatch(half, /cuarta/);
   assert.match(ask('QUARTER'), /dónde está en la segunda\. Tiene que cruzar el cuadro detrás del sujeto, de lado a lado/);
   // its name comes in a line of its own, before the three of always
   for (const q of [half, ask('FULL'), ask('QUARTER')]) assert.match(q, /empiece por «LADO:»[\s\S]*al final de todo:\nRESUMEN:[^\n]*\nVEREDICTO:[^\n]*\nCAUSA:/);
@@ -1139,25 +1191,12 @@ test('the other people of a turn are dressed like its own one, in the pictures w
   assert.deepEqual([still.orders.length, still.orders.map(says)], [3, [0, 0, 0]]);
 });
 
-test('an ending picture that is the starting one in a mirror is made again, and the one in profile is not looked at for that', async () => {
-  const seen = [{ same: 0.02, mirrored: 0.92 }, { same: 0.02, mirrored: 0.36 }];
-  const p = paper([clipOf(30, FULL)], { sameGround: () => seen.shift()!, turned: () => -1 });
-  await runPairScenes(p.run);
-  assert.deepEqual(kinds(p.orders), ['iniciales', 'finales', 'rehacer finales', 'videos']);
-  assert.match(p.orders[2], /flipped from left to right, as in a mirror[\s\S]*what is BEHIND THE CAMERA in @Inicial_30/);
-  assert.ok(p.log.some((l) => /es la inicial vista en un espejo, y no el otro lado del lugar/.test(l)));
-  assert.deepEqual([p.states.get(30)!.copiedGround, p.states.get(30)!.review.verdict], [undefined, 'ok']);
-  // it always comes out so: it goes on, and the user is told what to write
-  const always = paper([clipOf(30, FULL)], { sameGround: () => ({ same: 0.02, mirrored: 0.9 }), turned: () => 0.05, reviews: false });
-  await runPairScenes(always.run);
-  assert.equal(always.orders.filter((o) => /REDO Final_30/.test(o)).length, 3);
-  assert.match(always.log.join('\n'), /vista en un espejo\. Describe en la inicial lo que hay detrás de la cámara/);
-  // nor when there is a picture in profile between the two: a house along the path, or the boat somebody sits on, looks
-  // from behind like its own mirror
-  for (const clip of [clipOf(21, QUARTER), walking(50), clipOf(30, HALF)]) {
-    const q = paper([clip], { sameGround: () => ({ same: 0.02, mirrored: 0.99 }), turned: () => 1 });
+test('a place that looks from behind like its own mirror is right: a house along the path, or the boat somebody sits on', async () => {
+  for (const clip of [clipOf(21, QUARTER), walking(50), clipOf(30, HALF), clipOf(31, FULL)]) {
+    const q = paper([clip], { sameGround: () => ({ same: 0.02, mirrored: 0.99 }), turned: () => (clip.clipNumber === 31 ? -1 : 1) });
     await runPairScenes(q.run);
-    assert.deepEqual(kinds(q.orders), ['iniciales', 'finales', 'videos']);
+    assert.deepEqual(kinds(q.orders).filter((k) => /rehacer/.test(k)), []);
+    assert.equal(q.states.get(clip.clipNumber)!.review.verdict, 'ok');
   }
 });
 
@@ -1405,7 +1444,7 @@ test('stopped between the new pictures and the new video: the next run does not 
   // only one half was in Flow, its ending picture is made again, and it stops there
   const half = paper([clipOf(40, FULL)], { inFlow: ['Inicial_40_create_an_image_in_16_9', 'Clip_40_generate_a_video_in_16_9'], looks: ['stop'] });
   await runPairScenes(half.run);
-  assert.deepEqual([kinds(half.orders), half.states.get(40)!.redoAsked], [['finales'], true]);
+  assert.deepEqual([kinds(half.orders), half.states.get(40)!.redoAsked], [['finales', 'finales'], true]);
 });
 
 test('new pictures that no longer copy the ground leave no trace of the earlier ones', async () => {
@@ -1427,17 +1466,19 @@ test('new pictures that no longer copy the ground leave no trace of the earlier 
 
 test('an ending picture that copies the ground is made again before any video, and Gemini only sees a good one', async () => {
   const same = [0.99, 0.95, 0.3];
-  const p = paper([clipOf(30, FULL)], { sameGround: () => same.shift()!, turned: () => -1 });
+  const p = paper([clipOf(30, QUARTER)], { sameGround: () => same.shift()!, turned: () => -1 });
   await runPairScenes(p.run);
   assert.deepEqual(kinds(p.orders), ['iniciales', 'finales', 'rehacer finales', 'rehacer finales', 'videos']);
-  assert.match(p.orders[2], /copied the ground and the walls of @Inicial_30_[\s\S]*only turned the subject round[\s\S]*the long shadow on the OTHER side/);
+  assert.match(p.orders[2], /copied the ground and the walls of @Inicial_30_[\s\S]*only turned the subject round[\s\S]*the light comes from beyond the subject/);
   assert.deepEqual(p.asked.map((a) => a.what), ['pictures', 'clip']);
   assert.equal(p.states.get(30)!.review.verdict, 'ok');
   assert.deepEqual(p.left(), []);
   // it insists: a few tries, then its video is made once, and the note says what to change
   const n = paper([clipOf(30, FULL)], { sameGround: () => 0.99, turned: () => 0.05, reviews: false });
   await runPairScenes(n.run);
-  assert.deepEqual(kinds(n.orders), ['iniciales', 'finales', 'rehacer finales', 'rehacer finales', 'rehacer finales', 'videos']);
+  // (each time, the two that are made from the starting picture and then the one of the way back, made from the last one)
+  assert.deepEqual(kinds(n.orders), ['iniciales', 'finales', 'finales', ...Array(6).fill('rehacer finales'), 'videos']);
+  assert.match(n.orders[3], /REDO [\s\S]*the long shadow on the OTHER side/);
   assert.match(n.states.get(30)!.note!, /calca el suelo y los muros de la inicial/);
   assert.equal(n.states.get(30)!.review.verdict, 'bad');
   // a pair that is not a turn may keep its ground: it is not even measured
@@ -1446,18 +1487,27 @@ test('an ending picture that copies the ground is made again before any video, a
   assert.deepEqual(kinds(d.orders), ['iniciales', 'finales', 'videos']);
 });
 
-test('a half left in Flow from other pictures is not joined with a new one', async () => {
+test('a part left in Flow from other pictures is not joined with new ones', async () => {
   const p = paper([clipOf(40, FULL)], { inFlow: ['Inicial_40_create_an_image_in_16_9', 'Clip_40_generate_a_video_in_16_9'] });
   await runPairScenes(p.run);
-  assert.deepEqual(kinds(p.orders), ['finales', 'rehacer videos']);
-  assert.equal((p.orders[1].match(/REDO ClipB?_40_/g) || []).length, 2);
+  assert.deepEqual(kinds(p.orders), ['finales', 'finales', 'rehacer videos']);
+  assert.equal((p.orders[2].match(/REDO Clip[B-D]?_40_/g) || []).length, 4);
   // stopped while Flow makes that ending picture: it is remembered, and the next run does the same
   const q = paper([clipOf(40, FULL)], { inFlow: ['Inicial_40_create_an_image_in_16_9', 'Clip_40_generate_a_video_in_16_9'], stopAt: 1 });
   await runPairScenes(q.run);
   assert.deepEqual([kinds(q.orders), q.states.get(40)!.redoAsked], [['finales'], true]);
   const r = paper([clipOf(40, FULL)], { inFlow: [...q.flow], states: { 40: q.states.get(40)! } });
   await runPairScenes(r.run);
-  assert.equal((r.orders[0].match(/REDO ClipB?_40_/g) || []).length, 2);
+  assert.deepEqual(kinds(r.orders), ['finales', 'rehacer videos']);
+  assert.equal((r.orders[1].match(/REDO Clip[B-D]?_40_/g) || []).length, 4);
+  // the full turns of the night of 12/24/2026 were two halves of 8 seconds: a quarter must not be joined with one of them
+  const names = (l: string[]) => l.map((x) => `${x}_${x.startsWith('Clip') ? 'generate_a_video' : 'create_an_image'}_in_16_9`);
+  const inFlow = names(['Inicial_40', 'Final_40', 'Clip_40', 'ClipB_40']);
+  const old = paper([clipOf(40, FULL)], { inFlow, states: { 40: { imageCheck: { verdict: 'ok', file: `${inFlow[0]} + ${inFlow[1]}` } } } });
+  await runPairScenes(old.run);
+  assert.deepEqual(kinds(old.orders), ['finales', 'finales', 'rehacer videos']);
+  assert.match(old.orders[2], /was half of the full turn in one take: now it is made in four parts/);
+  assert.equal(old.joins[0].parts.length, 4);
 });
 
 test('a pair that is not a turn is not told that it is the same instant seen from elsewhere', async () => {
@@ -1638,17 +1688,17 @@ test('one scene that fails does not hold the others, and says why', async () => 
   assert.match(p.states.get(21)!.note!, /no hizo la imagen final/);
   assert.equal(p.states.get(21)!.image, 'error');
   assert.match(p.states.get(30)!.note!, /descarga no terminó/);
-  assert.match(p.states.get(40)!.note!, /1 de las 2 mitades/);
+  assert.match(p.states.get(40)!.note!, /1 de las 4 partes/);
   assert.equal(p.states.get(41)!.video, 'done');
   assert.deepEqual(p.left(), []);
 });
 
-test('the halves that cannot be joined: half a turn is never kept as the whole one, and only the join is left to do', async () => {
+test('the parts that cannot be joined: one of them is never kept as the whole turn, and only the join is left to do', async () => {
   const o: Parameters<typeof paper>[1] = { joinError: 'no se pudo leer' };
   const p = paper([clipOf(40, FULL)], o);
   await runPairScenes(p.run);
   assert.deepEqual(fs.readdirSync(p.dirs.clips), []);
-  assert.match(p.states.get(40)!.note!, /No se pudieron unir las dos medias vueltas \(no se pudo leer\)/);
+  assert.match(p.states.get(40)!.note!, /No se pudieron unir los cuatro cuartos de vuelta \(no se pudo leer\)/);
   assert.equal(p.states.get(40)!.video, 'error');
   assert.deepEqual(p.left(), []);
   o.joinError = undefined;
@@ -1656,14 +1706,14 @@ test('the halves that cannot be joined: half a turn is never kept as the whole o
   await runPairScenes(p.run);
   assert.equal(p.orders.length, before);
   assert.equal(p.states.get(40)!.review.verdict, 'ok');
-  // the two halves going opposite ways is said
+  // one of them going the opposite way is said
   const w = paper([clipOf(40, FULL)], { reviews: false });
   w.run.join = async (j) => {
     fs.writeFileSync(j.out, 'unido');
-    return { ok: true, info: { durationSec: 10, meetAt: 5, difference: 2, sameWay: false, tookMs: 1 } };
+    return { ok: true, info: { durationSec: 10, meetAt: [2.5, 5, 7.5], difference: 2, sameWay: false, tookMs: 1 } };
   };
   await runPairScenes(w.run);
-  assert.match(w.states.get(40)!.note!, /gira al revés/);
+  assert.match(w.states.get(40)!.note!, /va al revés que las otras/);
 });
 
 test('a CAPTCHA or «Parar» ends it at once, without errors and without files left', async () => {
@@ -1689,4 +1739,115 @@ test('with the reviews off nothing goes to Gemini', async () => {
   assert.equal(p.asked.length, 0);
   assert.equal(p.states.get(40)!.video, 'done');
   assert.deepEqual(p.left(), []);
+});
+
+test('what is far away in a turn is of its time, in its pictures and in its videos', async () => {
+  const far = /Everything far away, down to the horizon, is of the same years as the rest of the scene/g;
+  // a boat is told as it is made only where there is one, and the sea, empty where nobody spoke of boats
+  const [front, back, clip] = ofItsTime(['a woman on the beach, the sea on the right, the houses of the village behind her', 'the same woman from behind, the sea on the left', 'the camera goes round the woman'], 1720);
+  assert.match(front, /: the water is open and empty all the way out, and every house, wall and fence is of old timber, rough stone or thatch\.$/);
+  assert.match(back, /: the water is open and empty all the way out\.$/);
+  assert.match(clip, /; between the two views there is only more of the same place\.$/);
+  const [boats] = ofItsTime(['two sloops at anchor in the bay', 'a', 'b'], 1720);
+  assert.match(boats, /every boat and ship is of dark weathered wood, with patched brown sails\.$/);
+  assert.doesNotMatch(boats, /empty/);
+  // in the time of the steamers, or when nobody knows the year, nothing is said of how they are made; nor of what is not there
+  assert.match(ofItsTime(['two sloops at anchor in the bay', 'a', 'b'], 1940)[0], /rest of the scene\.$/);
+  assert.match(ofItsTime(['two sloops at anchor in the bay', 'a', 'b'])[0], /rest of the scene\.$/);
+  assert.match(ofItsTime(['a man in Port Royal, on a field with no houses', 'a', 'b'], 1720)[0], /rest of the scene\.$/);
+
+  const words = (t: string) => (t.match(far) || []).length;
+  const p = paper([clipOf(48, HALF)], { year: 1720 });
+  await runPairScenes(p.run);
+  assert.deepEqual(kinds(p.orders), ['iniciales', 'finales', 'videos']);
+  // the starting one, the two that follow, and the two parts of the way: once in each
+  assert.deepEqual(p.orders.map(words), [1, 2, 2]);
+  const still = paper([{ ...clipOf(48, HALF), videoPrompt: 'Clip 48 [Frames: START_END]: a slow dolly along the beach. fix the name to x' }], { year: 1720 });
+  await runPairScenes(still.run);
+  assert.deepEqual(still.orders.map(words), [0, 0, 0]);
+});
+
+test('the year of a scene is the one its texts say the most, and none when they speak of far apart times', () => {
+  assert.equal(yearSaidMost(['Port Royal, Jamaica, in 1720', 'the 1720s, one of 1718', '']), 1720);
+  assert.equal(yearSaidMost(['an eighteenth-century wharf', '18th century clothes']), 1750);
+  assert.equal(yearSaidMost(['Paris around the year 1200']), 1200);
+  // founded, conquered and dug up; a measure is not a year; and nothing said
+  assert.equal(yearSaidMost(['in 1325', 'in 1521', 'today, 2026', 'in 2026']), 0);
+  assert.equal(yearSaidMost(['a picture of 1920x1080 pixels', 'a cargo of 1500 tons', undefined, null]), 0);
+  assert.equal(yearSaidMost([]), 0);
+});
+
+test('a turn that passed its review is looked at from closer: what is far away and, of who walks, the feet', async () => {
+  const pieces = (f: string) => (/\.mp4$/.test(f) ? 8 : 1);
+  const p = paper([walking(51)], { closeUps: pieces, year: 1720 });
+  await runPairScenes(p.run);
+  assert.deepEqual(p.asked.map((a) => a.what), ['pictures', 'clip', 'clip']);
+  // the three pictures, each one enlarged; then the clip with them; then the halves of four moments and the steps: ten files at the most
+  assert.deepEqual(p.asked.map((a) => a.files.length), [6, 4, 10]);
+  assert.match(p.questions[0], /y las 3 siguientes = lo que hay lejos en cada una de las 3 primeras, AMPLIADO/);
+  assert.match(p.questions[0], /«FONDO:» con TODO lo que se ve lejos en cada ampliación[\s\S]*no existía hacia el año 1720[\s\S]*un velero o una lancha de casco blanco/);
+  assert.match(p.questions[2], /1 a 8 = lo que hay lejos[\s\S]*en los segundos 0\.0, 1\.0, 2\.0 y 3\.0, dos imágenes por momento[\s\S]*9 a 10 = los pies de quien camina en todo el clip[\s\S]*«FONDO:»[\s\S]*«PIES:»[\s\S]*No juzgues nada más/);
+  assert.deepEqual(p.enlarged[3], { file: '51_Clip.mp4', seconds: 8, feet: true });
+  assert.equal(p.states.get(51)!.review.verdict, 'ok');
+  assert.deepEqual(p.left(), []);
+
+  // who stays in the spot has no steps to look at
+  const spot = paper([clipOf(52, HALF)], { closeUps: pieces });
+  await runPairScenes(spot.run);
+  assert.deepEqual(spot.asked.map((a) => a.files.length), [6, 4, 8]);
+  assert.doesNotMatch(spot.questions[2], /PIES|los pies/);
+  assert.match(spot.questions[2], /no existía en la época de la escena\. Di qué es/);
+});
+
+test('what the closer look finds counts as the review: made again, and without an answer the first one stands', async () => {
+  const pieces = (f: string) => (/\.mp4$/.test(f) ? 8 : 1);
+  const good: PairLook = { verdict: 'ok', summary: 'bien', cause: '' };
+  const wrong: PairLook = { verdict: 'bad', summary: 'dos veleros blancos al fondo', cause: 'video' };
+  const p = paper([clipOf(53, QUARTER)], { closeUps: pieces, looks: [good, good, wrong, good, good] });
+  await runPairScenes(p.run);
+  assert.deepEqual(kinds(p.orders), ['iniciales', 'finales', 'videos', 'rehacer videos']);
+  assert.match(p.orders[3], /dos veleros blancos al fondo/);
+  assert.equal(p.states.get(53)!.review.verdict, 'ok');
+  // … once in a run: a blot enlarged so much can be taken for a boat, so the second time the user decides
+  const again = paper([clipOf(58, QUARTER)], { closeUps: pieces, looks: [good, good, wrong, good, wrong] });
+  await runPairScenes(again.run);
+  assert.deepEqual(kinds(again.orders), ['iniciales', 'finales', 'videos', 'rehacer videos']);
+  assert.deepEqual([again.states.get(58)!.review.verdict, again.states.get(58)!.review.summary], ['warn', 'En las ampliaciones se ve todavía: dos veleros blancos al fondo']);
+  // a detail for the user to decide goes with what the first look said
+  const detail = paper([clipOf(54, QUARTER)], { closeUps: pieces, looks: [good, { verdict: 'warn', summary: 'la luz cambia', cause: '' }, { verdict: 'warn', summary: 'un poste dudoso', cause: '' }] });
+  await runPairScenes(detail.run);
+  assert.deepEqual([detail.states.get(54)!.review.verdict, detail.states.get(54)!.review.summary], ['warn', 'la luz cambia un poste dudoso']);
+  // Gemini says nothing about them: the first review stands, and it is told
+  const mute = paper([clipOf(55, QUARTER)], { closeUps: pieces, looks: [good, good, null] });
+  await runPairScenes(mute.run);
+  assert.equal(mute.states.get(55)!.review.verdict, 'ok');
+  assert.match(mute.log.join('\n'), /Gemini no contestó sobre las ampliaciones/);
+  // «Parar» while it looks: not reviewed yet
+  const stop = paper([clipOf(56, QUARTER)], { closeUps: pieces, looks: [good, good, 'stop'] });
+  await runPairScenes(stop.run);
+  assert.equal(stop.states.get(56)!.review, undefined);
+  assert.deepEqual(stop.left(), []);
+  // they could not be made, or this look is switched off: nothing else is asked
+  const off = paper([clipOf(57, QUARTER)], { closeUps: () => 0 });
+  await runPairScenes(off.run);
+  assert.deepEqual(off.asked.map((a) => [a.what, a.files.length]), [['pictures', 2], ['clip', 3]]);
+  assert.doesNotMatch(off.questions[0], /AMPLIADO/);
+});
+
+test('two pictures that follow one another have something far away in common: what is ahead, and what was behind', () => {
+  const beach = `${IMG}, walking along a beach, the calm sea ONLY along the RIGHT side, behind the camera, not seen in this frame: the same beach going on toward ONE long dugout canoe pulled up on the sand, no modern objects, no text.`;
+  const goes = video('half a circle, 180 degrees,', 'keeps walking along the beach').replace("camera's right", "camera's left");
+  const lines = (kind: 'HALF' | 'FULL', first: string) =>
+    buildFlowFinalImagesPrompt(endingsOf(9, kind, 'the same man from behind', goes, first), '16:9')
+      .split('\n\n')
+      .slice(1);
+  const [profile, last] = lines('HALF', beach);
+  assert.match(profile, /At the RIGHT edge of the frame, far away and small, begins what is straight ahead of the person: the same beach going on toward ONE long dugout canoe pulled up on the sand\. /);
+  assert.doesNotMatch(last, /begins what is/);
+  // on the way back the person faces the other way, and what comes next is what was behind in the starting picture
+  const full = lines('FULL', beach);
+  assert.match(full[0], /At the RIGHT edge of the frame, far away and small, begins what is straight ahead/);
+  assert.match(full[2], /^Image 9_MIDB [\s\S]*At the RIGHT edge of the frame, far away and small, begins what is far behind the person in @Inicial_09_create_an_image_in_16_9\. /);
+  // nothing said of what is ahead: nothing is made up
+  assert.doesNotMatch(lines('HALF', `${IMG}, seen from the sea, nothing behind the camera`)[0], /begins what is/);
 });

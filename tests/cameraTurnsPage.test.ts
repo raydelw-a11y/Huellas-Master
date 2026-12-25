@@ -48,22 +48,31 @@ test('the sentences Gemini has to write are the ones the page and the production
   }
 });
 
-test('around whom and where: a person who never stops doing something, who walks with the open land on the right, in an open place', () => {
+test('around whom and where: a person who never stops doing something, who walks above all, with the open land on the right, in an open place', () => {
   const v2 = { ...base, cinemaV2: true, cameraTurns: true };
   const first = buildShotDirectionClause(v2);
-  assert.match(first, /QUARTER is the turn for a person who WALKS or marches: slowly, along the middle of ONE STRAIGHT, wide, flat path[^.]* TWO SIDES ARE CLEARLY DIFFERENT[^.]*along the RIGHT side of the frame the WIDE OPEN LAND[^.]*which ends up as the whole background[^.]*along the LEFT side something LOW/);
-  // the best half turn of 12/24/2026: a buccaneer seated on a log who sharpens a knife
-  assert.match(first, /HALF and FULL are for a person who STAYS IN THE SAME SPOT of a wide, flat, open ground\. The best of all, SEATED[^.]*ONE low thing fixed on the ground[^.]*with both its ends showing[^.]*a seated person cannot turn round/);
-  assert.match(first, /Or standing, with a thing HELD IN THE HANDS[^.]* repeats[^.]*\. NOTHING else fixed in front of the person or around/);
-  // (half a turn round the friar who walked came out at twice his speed: two takes of 8 seconds in a scene of 8)
-  assert.match(first, /HALF and FULL never go round somebody who walks/);
   const onlyQuarter = buildShotDirectionContinuationClause({ ...v2, nextStartClip: 51, batchEndClip: 120, usedCameraTurns: ['HALF', 'FULL'] });
-  assert.match(onlyQuarter, /for a person who WALKS or marches/);
-  assert.doesNotMatch(onlyQuarter, /HALF and FULL are|STAYS IN THE SAME SPOT/);
   const onlyFull = buildShotDirectionContinuationClause({ ...v2, nextStartClip: 51, batchEndClip: 120, usedCameraTurns: ['HALF', 'QUARTER'] });
-  assert.match(onlyFull, /FULL is for a person who STAYS IN THE SAME SPOT/);
-  assert.match(onlyFull, /FULL never goes round somebody who walks/);
-  assert.doesNotMatch(onlyFull, /WALKS/);
+  for (const text of [first, onlyQuarter, onlyFull]) {
+    // (the user, 12/24/2026: «Veo que todos los giros están sentados?»; now that every turn is made of quarters, who walks
+    // came out best in all three: a woman along the beach, all the way round)
+    assert.match(text, /WALKING is the best of all, in every kind of turn, and MOST of them go round somebody who WALKS or marches: slowly, along the middle of ONE STRAIGHT, wide, flat path/);
+    assert.match(text, /The TWO SIDES OF THE PATH ARE CLEARLY DIFFERENT[^.]*along the RIGHT side of the frame the WIDE OPEN LAND[^.]*along the LEFT side something LOW and well away from the person/);
+    assert.match(text, /When nobody can walk in that scene, somebody who STANDS in the same spot[^.]*, with a thing HELD IN THE HANDS[^.]* repeats[^.]*\. NOTHING else fixed in front of the person or around/);
+    assert.match(text, /ONE turn at the most in the whole documentary goes round somebody SEATED, on ONE low thing fixed on the ground[^.]*with both its ends showing/);
+    // (the user, of a major who wrote: «se transforma el papel que está escribiendo»)
+    assert.match(text, /WHAT THE HANDS HOLD never changes: ONE thing, or none, thick and of a plain shape[^.]*\. NEVER anything thin[^.]*nor paper/);
+    assert.match(text, /EVERYTHING ELSE IS FAR, SMALL AND WHOLE: nothing big or near beside the person, and nothing near cut by an edge of the frame/);
+    assert.match(text, /full body with free ground below the feet/);
+    assert.match(text, /a raised river road with a low bank along its LEFT side/);
+  }
+  // where the open land ends up, and where the path goes, in the ending picture of each kind
+  for (const [text, quarter, wide] of [[first, true, 'a HALF or a FULL'], [onlyQuarter, true, ''], [onlyFull, false, 'a FULL']] as const) {
+    assert.equal(/which ends up as the whole background/.test(text), quarter);
+    assert.equal(/in the Image NN_END of a QUARTER it crosses the whole frame, level, under the feet/.test(text), quarter);
+    assert.equal(text.includes(`; in the one of ${wide || 'a'} `), Boolean(wide));
+    assert.equal(/it passes along BOTH/.test(text), text !== onlyQuarter);
+  }
   // the sea behind a fisherman in profile and again from behind: every take dissolved (12/24/2026)
   const onItsSide = /EVERY LONG THING ON ITS SIDE: whatever is long in the place \(the sea, a river, a road, a wall, the edge of a wood, a row of houses\)[^.]* runs along ONE side of Image NN, better the RIGHT one[^.]*NEVER told as behind the camera too/;
   const onlyLeft = /ran along the RIGHT side is in Image NN_END "now ONLY on the LEFT side of the frame", running away in perspective from the left edge toward the horizon, and NEVER straight across behind the subject[^.]*\. Straight ahead, beyond the subject, is what was behind the camera, which is ANOTHER thing/;
@@ -85,13 +94,15 @@ test('around whom and where: a person who never stops doing something, who walks
     assert.match(text, /OTHER PEOPLE belong in the scene when the place would have them[^.]*small groups, never a crowd/);
     // tiny and far away, they came out in jackets of today
     assert.match(text, /They are dressed like the main one, and every line that names them says "in the same period clothes"/);
-    assert.match(text, /"; far away, small, the porters, in the same period clothes, keep to their own task"/);
+    // (each part of a wider turn sees other people: they are in the pictures, and not in what the clip is asked)
+    assert.equal(/"; far away, small, the porters, in the same period clothes, keep to their own task"/.test(text), text !== onlyFull);
+    assert.equal(/neither the people far away nor the landmark/.test(text), text !== onlyQuarter);
     assert.doesNotMatch(text, /never more than 2 people|[^r] a crowd|the crowd/);
     assert.match(text, /keeps \[one continuous action\] from the first to the last instant/);
     assert.match(text, /the SAME action a moment later[^.]*NEVER "the same pose"/);
     assert.doesNotMatch(text, /only \[hair, clothes|stays standing|SAME instant with the same subject/);
     assert.match(text, /The subject is NEVER a ship, a vehicle, a building/);
-    assert.match(text, /flat ground with a drawing of its own[^.]* far away ONE landmark behind the subject[^.]*LOW SUN from one side/);
+    assert.match(text, /flat ground with a drawing of its own[^.]* far away ONE landmark behind the subject[^.]*\. The light, one of these two: a LOW SUN from one side[^.]*or a SOFT EVEN light/);
     // the ending picture came out as the starting one in a mirror when nothing said what was behind the camera
     // (in a quarter turn the camera never sees what was behind it: there it is what lies along the open side)
     if (text === onlyQuarter) assert.doesNotMatch(text, /BEHIND THE CAMERA|flipped as in a mirror/);
@@ -109,7 +120,6 @@ test('around whom and where: a person who never stops doing something, who walks
     // Google Flow's filter takes that word for an insult and blocks the video (12/24/2026)
     assert.doesNotMatch(text, /\bd[iy]kes?\b/i);
   }
-  assert.match(onlyQuarter, /a raised river road with a low bank along its LEFT side/);
 });
 
 test('the following batches ask only for the turns still missing', () => {

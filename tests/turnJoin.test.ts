@@ -1,5 +1,5 @@
-// Joining the two halves of a full turn (12/24/2026), with small clips made here: a wide picture that goes by, slower at
-// the end of the first half and at the start of the second, as Flow does.
+// Joining the parts of a turn (12/24/2026), with small clips made here: a wide picture that goes by, slower at the end of
+// the first part and at the start of the next one, as Flow does.
 // Run: npx tsx --test tests/turnJoin.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import ffmpegStatic from 'ffmpeg-static';
-import { EXACT_CLOSER, fadeSecond, joinFullTurn, LEAST_SLIDE, measureCloser, measureGrounds, measureTurn, MIRRORED_GROUND, SAME_GROUND } from '../server/turnScenes';
+import { EXACT_CLOSER, fadeSecond, HIDDEN_CUT, joinFullTurn, LEAST_SLIDE, measureCloser, measureGrounds, measureTurn, SAME_GROUND } from '../server/turnScenes';
 // @ts-ignore: a plain program, without types
 import { layOut, leadOf, turnOf, wayOf } from '../server/turnJoin.mjs';
 
@@ -41,7 +41,7 @@ test('the camera ends up turning at one speed, with a soft start and a soft stop
   assert.deepEqual(turnOf(slide, 191, []), half);
 });
 
-test('two halves become one clip of the asked length, and nothing half made is left behind', async () => {
+test('two parts become one clip of the asked length, and nothing half made is left behind', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vuelta-'));
   try {
     const wide = path.join(dir, 'panorama.png');
@@ -58,13 +58,14 @@ test('two halves become one clip of the asked length, and nothing half made is l
     const left = () => fs.readdirSync(dir).filter((f) => f.endsWith('.tmp'));
 
     const [good, bad, stopped] = await Promise.all([
-      joinFullTurn(ffmpeg, { first, second, out, durationSec: 4, draft: true }),
-      joinFullTurn(ffmpeg, { first, second: wide, out: path.join(dir, 'mal.mp4'), durationSec: 4, draft: true }),
-      joinFullTurn(ffmpeg, { first, second, out: path.join(dir, 'parado.mp4'), durationSec: 4 }, { shouldStop: () => true }),
+      joinFullTurn(ffmpeg, { parts: [first, second], out, durationSec: 4, draft: true }),
+      joinFullTurn(ffmpeg, { parts: [first, wide], out: path.join(dir, 'mal.mp4'), durationSec: 4, draft: true }),
+      joinFullTurn(ffmpeg, { parts: [first, second], out: path.join(dir, 'parado.mp4'), durationSec: 4 }, { shouldStop: () => true }),
     ]);
     assert.equal(good.ok, true, good.error);
     assert.ok(Math.abs(good.info!.durationSec - 4) < 0.1);
-    assert.ok(good.info!.meetAt > 1.3 && good.info!.meetAt < 2.7, `se unen en ${good.info!.meetAt}`);
+    assert.equal(good.info!.meetAt.length, 1);
+    assert.ok(good.info!.meetAt[0] > 1.3 && good.info!.meetAt[0] < 2.7, `se unen en ${good.info!.meetAt}`);
     assert.ok(good.info!.difference < 14);
     const said = String(spawnSync(ffmpeg, ['-hide_banner', '-i', out], { encoding: 'utf8' }).stderr);
     assert.match(said, /Duration: 00:00:0(3\.9|4\.0)/);
@@ -72,7 +73,7 @@ test('two halves become one clip of the asked length, and nothing half made is l
     assert.match(said, /Audio: aac/);
 
     assert.equal(bad.ok, false);
-    assert.match(String(bad.error), /no se pudo leer una de las dos mitades/);
+    assert.match(String(bad.error), /no se pudo leer una de las partes/);
     assert.equal(stopped.ok, false);
     assert.equal(stopped.stopped, true);
     assert.deepEqual(fs.readdirSync(dir).filter((f) => /mal|parado/.test(f)), []);
@@ -95,11 +96,70 @@ test('the two halves that meet in the very last picture of the first one are bot
     // the first one gets to its end only in its last picture, as Flow does when it obeys its last frame
     const [first, second] = [half('a.mp4', '640*t/3'), half('b.mp4', '640+640*t/3')];
     const out = path.join(dir, '41_Clip.mp4');
-    const joined = await joinFullTurn(ffmpeg, { first, second, out, durationSec: 4, draft: true });
+    const joined = await joinFullTurn(ffmpeg, { parts: [first, second], out, durationSec: 4, draft: true });
     assert.equal(joined.ok, true, joined.error);
     const said = String(spawnSync(ffmpeg, ['-hide_banner', '-nostdin', '-i', out, '-map', '0:v', '-f', 'null', '-'], { encoding: 'utf8' }).stderr);
     const pictures = Number([...said.matchAll(/frame=\s*(\d+)/g)].pop()?.[1]);
     assert.ok(pictures >= 236 && pictures <= 242, `${pictures} imágenes de 240`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the four quarters of a full turn become one clip, each one from where the one before ends', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cuartos-'));
+  try {
+    const wide = path.join(dir, 'panorama.png');
+    execFileSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'mandelbrot=s=2560x360:start_scale=1.6', '-frames:v', '1', wide]);
+    // each one slides 480 pixels and stops a little before its end, as Flow's clips of 4 seconds do
+    const quarter = (k: number) => {
+      const f = path.join(dir, `cuarto${k}.mp4`);
+      execFileSync(ffmpeg, ['-v', 'error', '-y', '-loop', '1', '-framerate', '24', '-i', wide, '-t', '2', '-vf', `crop=640:360:'${480 * k}+480*min(1,t/1.8)':0`, '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', f]);
+      return f;
+    };
+    const parts = [0, 1, 2, 3].map(quarter);
+    const out = path.join(dir, '40_Clip.mp4');
+    const joined = await joinFullTurn(ffmpeg, { parts, out, durationSec: 7, draft: true });
+    assert.equal(joined.ok, true, joined.error);
+    const { info } = joined;
+    assert.equal(info!.sameWay, true);
+    assert.ok(Math.abs(info!.durationSec - 7) < 0.1 && info!.difference < 6, JSON.stringify(info));
+    // the camera goes at one speed, so they meet at every quarter of the clip
+    assert.equal(info!.meetAt.length, 3);
+    info!.meetAt.forEach((at, i) => assert.ok(Math.abs(at - (7 * (i + 1)) / 4) < 0.5, JSON.stringify(info)));
+    const said = String(spawnSync(ffmpeg, ['-hide_banner', '-nostdin', '-i', out, '-map', '0:v', '-f', 'null', '-'], { encoding: 'utf8' }).stderr);
+    const pictures = Number([...said.matchAll(/frame=\s*(\d+)/g)].pop()?.[1]);
+    assert.ok(pictures >= 416 && pictures <= 422, `${pictures} imágenes de 420`);
+    // and nothing jumps in it: looked at 24 times a second, as the clips of Flow are
+    const calm = path.join(dir, 'a24.mp4');
+    execFileSync(ffmpeg, ['-v', 'error', '-y', '-i', out, '-vf', 'fps=24,scale=640:-2', '-an', '-c:v', 'libx264', '-preset', 'ultrafast', calm]);
+    const m = await place(calm);
+    assert.ok(m!.jump! < HIDDEN_CUT, JSON.stringify(m));
+    // one part alone is no turn
+    assert.match(String((await joinFullTurn(ffmpeg, { parts: [parts[0]], out: path.join(dir, 'una.mp4'), durationSec: 4 })).error), /faltan partes del giro/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a camera that jumps from one frame to the next is found, and one that only goes faster is not', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'salto-'));
+  try {
+    const rough = path.join(dir, 'a.png');
+    execFileSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'nullsrc=s=2560x360,geq=lum=random(1)*255:cb=128:cr=128,gblur=sigma=9,eq=contrast=9', '-frames:v', '1', rough]);
+    const clip = (name: string, x: string) => {
+      const f = path.join(dir, name);
+      execFileSync(ffmpeg, ['-v', 'error', '-y', '-loop', '1', '-framerate', '24', '-i', rough, '-t', '4', '-vf', `crop=640:360:'${x}':0`, '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '16', '-pix_fmt', 'yuv420p', f]);
+      return f;
+    };
+    const [even, faster, cut] = await Promise.all([
+      place(clip('seguido.mp4', '1700-100*t')),
+      place(clip('acelera.mp4', '1700-40*t-30*t*t')),
+      // (the camera is suddenly a little further on, as in two takes of the night of 12/25/2026)
+      place(clip('salto.mp4', '1700-100*t-90*gte(t,2)')),
+    ]);
+    for (const m of [even, faster]) assert.ok(m!.jump! < HIDDEN_CUT, JSON.stringify(m));
+    assert.ok(cut!.jump! >= HIDDEN_CUT && Math.abs(cut!.jumpAt! - 2) < 0.1, JSON.stringify(cut));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -195,8 +255,8 @@ test('what looks like something else: lines that two places share, moments with 
     // the same picture in a mirror is neither the same ground nor another place
     run('-i', moved, '-vf', 'hflip', '-frames:v', '1', at('espejo.png'));
     const mirror = (await measureGrounds(ffmpeg, one, at('espejo.png')))!;
-    assert.ok(mirror.same < SAME_GROUND && mirror.mirrored >= MIRRORED_GROUND, JSON.stringify(mirror));
-    assert.ok(copy.mirrored < MIRRORED_GROUND && another.mirrored < MIRRORED_GROUND, JSON.stringify([copy, another]));
+    assert.ok(mirror.same < SAME_GROUND && mirror.mirrored >= 0.6, JSON.stringify(mirror));
+    assert.ok(copy.mirrored < 0.6 && another.mirrored < 0.6, JSON.stringify([copy, another]));
 
     // seen from closer: a piece of the first picture three times bigger, with more grain; the same turned some degrees; another
     run('-i', one, '-frames:v', '1', '-vf', 'crop=214:120:300:140,scale=640:360,noise=alls=12', at('cerca.png'));

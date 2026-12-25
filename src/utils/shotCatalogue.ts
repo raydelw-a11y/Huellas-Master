@@ -93,7 +93,7 @@ const CAMERA_TURN_SENTENCES: Record<CameraTurnKind, string> = {
   QUARTER:
     '"the camera orbits a quarter of a circle, 90 degrees, around [the subject] to the camera\'s left, from exactly in front to the right side in clean profile, while [the subject] keeps [one continuous action] from the first to the last instant, always facing the same way and never turning toward the camera"',
   HALF: '"the camera orbits half a circle, 180 degrees, around [the subject] to the camera\'s left, from exactly in front, past the right side, to exactly behind, while [the subject] keeps [one continuous action] from the first to the last instant, always facing the same way and never turning toward the camera"',
-  FULL: '"the camera orbits a full circle, 360 degrees, around [the subject] to the camera\'s left, while [the subject] stays in the same spot, always facing the same way, and keeps [one continuous action] from the first to the last instant"',
+  FULL: '"the camera orbits a full circle, 360 degrees, around [the subject] to the camera\'s left, from exactly in front, past the right side, to exactly behind and on past the left side to the front again, while [the subject] keeps [one continuous action] from the first to the last instant, always facing the same way and never turning toward the camera"',
 };
 const CAMERA_TURN_END_VIEWS: Record<CameraTurnKind, string> = {
   QUARTER:
@@ -103,21 +103,20 @@ const CAMERA_TURN_END_VIEWS: Record<CameraTurnKind, string> = {
 };
 
 /**
- * Around whom, where and in which light each kind of turn is asked for. Measured in Flow with real clips (12/24/2026):
- * they work with one person in the open, with a low sun from one side that changes side in the ending picture: without it
- * Google Flow gives the same ground stone by stone, takes the camera for still and turns the person. Around a ship, in a
- * forum full of buildings or in a furnished room it dissolves one picture into the other.
+ * Around whom, where and in which light each kind of turn is asked for. Measured in Flow with real clips (12/24 and
+ * 12/25/2026): they work with one person in the open. Around a ship, in a forum full of buildings or in a furnished room it
+ * dissolves one picture into the other.
  *
- * The first ones showed people as still as statues and the user turned them down: now the person always does something.
- * With what is held in the hands and nothing around, the camera went round (a man who waves his hat); with a grill fixed in
- * front, it was the man who went round the grill, or the pictures dissolved. Around somebody who walks Google Flow goes to
- * its left, toward the open side of the path: asked to end with the wall behind the person it dissolved every time (a
- * terrace, a road, an avenue), and with the open fields there it came out at the first try, also on to behind the person.
- * The best half turn of all (12/24/2026) goes round a buccaneer SEATED on a log who sharpens a knife: seated he cannot turn
- * round, and the log under him shows that it is the camera that goes. Around somebody who walks, half a turn took two
- * takes of 8 seconds that shared the 8 of the scene, and the friar of 12/24/2026 walked at twice his speed (2.8 steps each
- * second). They are of 4 seconds now (server/turnScenes.ts), but half a turn has not been tried with them around somebody
- * who walks: it is still not asked for.
+ * The first ones showed people as still as statues and the user turned them down; the next ones were all seated, and the
+ * user asked for people who walk and do their everyday things, with others around when the place has them. Half and whole
+ * turns are made of quarters now (server/turnScenes.ts), and so they go round somebody who walks better than round anybody
+ * else: a woman along a beach with a bundle on her head (all the way round), another with a yoke and two buckets, a major at
+ * the head of a file of six. Google Flow goes to its left, past the person's right side. The ones that failed:
+ * - with a grill fixed in front, it was the man who went round the grill; seated, the seat went round by itself;
+ * - thin or soft things changed in the hands: a rope came off its bucket, a needle fell, a sheet of paper rolled itself up;
+ * - a boat near and cut by the edge of the profile came out bent; a fort that looked like some rocks melted into them; what
+ *   only shows in the last picture, small and far away, comes in well;
+ * - a file that was not counted grew by itself, and people that only one of the pictures had vanished in the middle.
  *
  * Every long thing has its side. The bay of a fisherman (12/24/2026) was at the right edge of his first picture and was told
  * as «behind the camera» and «beyond him» too: from behind he had it straight across, as in profile. Between those two only
@@ -128,34 +127,52 @@ function cameraTurnSubjects(kinds: readonly CameraTurnKind[]): string {
   const quarter = kinds.includes('QUARTER');
   const wide = kinds.filter((k) => k !== 'QUARTER');
   const both = quarter && wide.length > 0;
+  const full = kinds.includes('FULL');
+  const names = wide.join(' and ');
   return [
-    'NEVER A STILL PERSON: in every turn the person does ONE continuous action that belongs to the narration and goes on, always the same, from the first to the last instant, seen from the front and from behind alike: better than any other, something of their EVERYDAY work or life (carrying water home on a yoke, sowing with a wide sweep of the arm, sharpening a long knife, mending a net). NEVER someone who only stands, looks, waits, thinks or poses, nor an action that ends or changes something (tying a ribbon, opening a chest, filling a basket, putting a load down).',
+    'NEVER A STILL PERSON: in every turn the person does ONE continuous action that belongs to the narration and goes on, always the same, from the first to the last instant, seen from the front and from behind alike: better than any other, something of their EVERYDAY work or life (carrying water home on a yoke, coming back from the market with a basket on the head, sowing with a wide sweep of the arm, leading a file of porters). NEVER someone who only stands, looks, waits, thinks or poses, nor an action that ends or changes something (tying a ribbon, opening a chest, filling a basket, putting a load down).',
     // (in a round enclosure the wall of the ending picture ended up across the legs of the one who walked: 12/24/2026)
-    quarter
-      ? `QUARTER is the turn for a person who WALKS or marches: slowly, along the middle of ONE STRAIGHT, wide, flat path (a cart road, a beach along the waterline, a towpath along a river, a raised river road with a low bank along its LEFT side) whose TWO SIDES ARE CLEARLY DIFFERENT and run parallel to it: along the RIGHT side of the frame the WIDE OPEN LAND (fields, a valley, the sea, a river), which ends up as the whole background, and along the LEFT side something LOW and well away from the person (a low wall, a hedge, a ditch), never a house front, a high wall or trees, because the camera passes along that side. Alike on both sides (an avenue of palms) or without sides (a lawn), Google Flow turns the person and not the camera. NEVER inside a ring or an enclosure, whose wall would end up across the legs. When nobody can walk in that scene, somebody who stays in the same spot and does something with a thing held in the hands.`
-      : '',
-    wide.length > 0
-      ? `${wide.join(' and ')}${wide.length > 1 ? ' are' : ' is'} for a person who STAYS IN THE SAME SPOT of a wide, flat, open ground. The best of all, SEATED with the knees apart on ONE low thing fixed on the ground (a log, a flat stone, a crate, a bollard), "lying straight across the frame under the person with both its ends showing", and doing with both hands a work that repeats stroke after stroke (sharpens a long knife on the stone held in the other hand, mends a net over the knees, sews a sail, writes on a board on the knees): a seated person cannot turn round, and what is under them shows that it is the camera that goes. Or standing, with a thing HELD IN THE HANDS, in one big gesture of the arms and the back that repeats all the way from one end to the other, about once a second: waves a hat over the head, swings a lit lantern from side to side, sweeps a cane across the land to point it out, beats the drum hung from the neck. NOTHING else fixed in front of the person or around (no grill, anvil, table, post, cart, rail or wall): Google Flow would move the person round it. A gesture that points, calls or waves goes toward what is BEHIND THE CAMERA in Image NN (the open fields, a far village, a cart on its way), which comes into view as the camera goes round. ${wide.join(' and ')} never go${wide.length > 1 ? '' : 'es'} round somebody who walks. When no person suits it, one narrow upright thing (a statue, a column, a stone cross) with something alive around it (a flag, smoke, grass in the wind).`
-      : '',
-    'NOTHING IN THE WAY: no steps, thresholds, doorways, kerbs, furniture, low walls or other people on the path of whoever walks, nor (except what is held in the hands) between the person and the camera all the way round; nobody goes through anything.',
-    `EVERY LONG THING ON ITS SIDE: whatever is long in the place (the sea, a river, a road, a wall, the edge of a wood, a row of houses)${
-      quarter ? ', except the path under whoever walks,' : ''
-    } runs along ONE side of Image NN, better the RIGHT one, and Image NN says it in so many words ("the calm sea ONLY along the RIGHT side of the frame"); it is NEVER told as behind the camera too, nor as what is far away behind the subject.${
+    `WALKING is the best of all, in every kind of turn, and MOST of them go round somebody who WALKS or marches: slowly, along the middle of ONE STRAIGHT, wide, flat path (a cart road, a beach along the waterline, a towpath along a river, a raised river road with a low bank along its LEFT side), ALWAYS in the same direction, which every picture says with the path: in Image NN it runs away straight behind the person to a far vanishing point${
+      quarter ? `; in the Image NN_END of a QUARTER it crosses the whole frame, level, under the feet` : ''
+    }${
+      wide.length > 0 ? `; in the one of ${wide.length > 1 ? 'a HALF or a FULL' : `a ${names}`} it opens straight ahead of the person, who walks away from the camera` : ''
+    }. The TWO SIDES OF THE PATH ARE CLEARLY DIFFERENT and run parallel to it: along the RIGHT side of the frame the WIDE OPEN LAND (fields, a valley, the sea, a river) or ONE long even thing (a fence with the harvested field beyond it, a wall of sugarcane)${
+      quarter ? ', which ends up as the whole background' : ''
+    }, and along the LEFT side something LOW and well away from the person (low dunes, a low wall, a hedge, a ditch, open grassland), never a house front, a high wall or trees, because the camera passes along that side${
+      full ? ' (in a FULL turn it passes along BOTH: on both, some metres of flat bare ground)' : ''
+    }. Alike on both sides (an avenue of palms) or without sides (a lawn), Google Flow turns the person and not the camera. NEVER inside a ring or an enclosure, whose wall would end up across the legs.`,
+    // (the user, 12/25/2026, of a walk with the shoes half hidden by the hem: «se le cruzan los pies al caminar»)
+    'THE FEET of whoever walks are seen WHOLE or not at all: clothes that leave BOTH legs in sight from the middle of the calf down (breeches and stockings, a skirt that ends at mid-calf, rolled-up trousers), or a gown that reaches the ground and hides both feet all the way; never the tips of the shoes under a hem, where the feet cross as the person walks.',
+    `When nobody can walk in that scene, somebody who STANDS in the same spot of a wide, flat, open ground, with a thing HELD IN THE HANDS, in one gesture of the arms and the back that repeats all the way from one end to the other, about once a second: waves a hat over the head, swings a lit lantern from side to side, sweeps a cane across the land to point it out, beats the drum hung from the neck. NOTHING else fixed in front of the person or around (no grill, anvil, table, post, cart, rail or wall): Google Flow would move the person round it. ONE turn at the most in the whole documentary goes round somebody SEATED, on ONE low thing fixed on the ground (a log, a flat stone, a crate), "lying straight across the frame under the person with both its ends showing" and with nothing loose beside it, doing with both hands a work that repeats stroke after stroke (sharpens a long knife on the stone held in the other hand).${
+      wide.length > 0
+        ? ` A gesture that points, calls or waves goes toward what is BEHIND THE CAMERA in Image NN (the open fields, a far village, a cart on its way), which comes into view as the camera goes round. When no person suits ${names}, one narrow upright thing (a statue, a column, a stone cross) with something alive around it (a flag, smoke, grass in the wind).`
+        : ''
+    }`,
+    // (what the user saw at once: «se transforma el papel que está escribiendo», 12/24/2026)
+    'WHAT THE HANDS HOLD never changes: ONE thing, or none, thick and of a plain shape (a basket, a tied bundle, a staff, a spade, a yoke with its two buckets, a musket on the shoulder), the same one, in the same hand and in the same state in the three lines. NEVER anything thin (a thread, a needle, a cord, reins, a strap), nor paper, cloths, nets or leaves that fold, nor liquids poured.',
+    'NOTHING IN THE WAY: no steps, thresholds, doorways, kerbs, furniture, low walls or other people on the path of whoever walks, nor (except what is held in the hands) between the person and the camera all the way round, where there is only bare open ground and clear air; nobody goes through anything.',
+    `EVERY LONG THING ON ITS SIDE: whatever is long in the place (the sea, a river, a road, a wall, the edge of a wood, a row of houses), except the path under whoever walks, runs along ONE side of Image NN, better the RIGHT one, and Image NN says it in so many words ("the calm sea ONLY along the RIGHT side of the frame"); it is NEVER told as behind the camera too, nor as what is far away behind the subject.${
       quarter ? `${both ? ' In a QUARTER, what' : ' What'} ran along the RIGHT side runs in Image NN_END straight across behind the subject, from edge to edge.` : ''
     }${
       wide.length > 0
-        ? `${both ? ` In ${wide.join(' and ')}, what` : ' What'} ran along the RIGHT side is in Image NN_END "now ONLY on the LEFT side of the frame", running away in perspective from the left edge toward the horizon, and NEVER straight across behind the subject: that is how it is seen from the side, half way round, and between two pictures with the same view Google Flow has nowhere to go and dissolves one into the other. Straight ahead, beyond the subject, is what was behind the camera, which is ANOTHER thing (the same flat beach going on and on, "no sea straight ahead").`
+        ? `${both ? ` In ${names}, what` : ' What'} ran along the RIGHT side is in Image NN_END "now ONLY on the LEFT side of the frame", running away in perspective from the left edge toward the horizon, and NEVER straight across behind the subject: that is how it is seen from the side, half way round, and between two pictures with the same view Google Flow has nowhere to go and dissolves one into the other. Straight ahead, beyond the subject, is what was behind the camera, which is ANOTHER thing (the same flat beach going on and on, "no sea straight ahead").`
         : ''
     }`,
+    'EVERYTHING ELSE IS FAR, SMALL AND WHOLE: nothing big or near beside the person, and nothing near cut by an edge of the frame (a boat, a cart, a house, a tree); never two things that can be taken for each other (a fort on a hill and rocks of the same colour). Say what there IS, and count it ("ONE small far barn, the only building"): a list of what there is not makes Google Flow draw it.',
+    // (two white sailing boats and a motorboat with its wake, far behind two turns that were already approved: 12/25/2026)
+    'WHAT IS FAR AWAY IS OF ITS TIME TOO, down to the horizon: Image NN and Image NN_END say of what and how the boats, the houses, the walls and the fences seen there are made ("two small fishing boats of dark weathered wood with patched brown sails"), or that the place is open and empty ("the open sea, empty all the way to the horizon"). Where nothing is said, Google Flow puts the boats and the houses of today.',
     // (asked by the user, 12/24/2026: «que haya más personas en la escena si es necesario, no tienen que estar solas siempre»)
-    `OTHER PEOPLE belong in the scene when the place would have them (a wharf, a camp, a field, a beach where a boat is unloaded): small groups, never a crowd; a lonely traveller is alone. They are FAR from the main person and small in the frame, each one keeping to their own spot with the small movements of their own task, never beside the main person, nor on the circle the camera draws, nor between that person and the camera. They are dressed like the main one, and every line that names them says "in the same period clothes": tiny and far away, Google Flow gives them jackets of today when nothing tells it. ${
-      quarter ? `${both ? 'In a QUARTER the' : 'The'} ones who end up beyond the subject are the ones far away along the RIGHT side of Image NN. ` : ''
+    `OTHER PEOPLE belong in the scene when the place would have them (a wharf, a camp, a field, a beach where a boat is unloaded): small groups, never a crowd; a lonely traveller is alone. WHO they are is what the narration says of that minute (trade, origin, clothes), never "people" nor "figures". They are FAR from the main person and small in the frame, each one keeping to their own spot with the small movements of their own task, never beside the main person, nor on the circle the camera draws, nor between that person and the camera. They are dressed like the main one, and every line that names them says "in the same period clothes": tiny and far away, Google Flow gives them jackets of today when nothing tells it. ${
+      quarter
+        ? `${both ? 'In a QUARTER the' : 'The'} ones who end up beyond the subject are the ones far away along the RIGHT side of Image NN; and others may follow the one who walks in ONE single file, COUNTED and always in the same order ("four porters and, closing the file, two soldiers; behind the last one, the empty road"). `
+        : ''
     }${wide.length > 0 ? `${both ? 'In HALF and FULL the' : 'The'} ones BEHIND THE CAMERA, who come into view as it goes round, are told with what is behind the camera in Image NN, and in Image NN_END.` : ''}`.trim(),
     wide.length > 0
       ? `BEHIND THE CAMERA${both ? ' (only HALF and FULL)' : ''}: Image NN itself says, just before its closing words, what there is behind the camera and is not seen in it ("behind the camera, not seen in this frame: the same flat beach going on toward low grassy dunes"): another part of the same place, clearly different from what is behind the subject and from what runs along its sides. That is exactly what Image NN_END shows, never the view of Image NN flipped as in a mirror.`
       : '',
     'The subject is NEVER a ship, a vehicle, a building, an animal or anything long.',
-    'THE PLACE AND THE LIGHT decide whether it works. Outdoors and open, flat ground with a drawing of its own (stone slabs, planks, packed earth with tufts of grass) and far away ONE landmark behind the subject (good places: a broad wharf, a wide flat hilltop, the top of a beach with the sea along one side, a field of stubble), in a LOW SUN from one side, at the start or the end of the day, that throws the long shadow of the subject across the ground. NEVER a furnished room, a street, a square or a forum with different buildings, where Google Flow dissolves one picture into the other; NEVER a bare plain of snow, sand or fog, a night or an overcast sky, where it turns the person instead of the camera.',
+    // (the walks of 12/25/2026 came out in a soft light; with a low sun, its side and the shadow's have to change in every picture)
+    'THE PLACE AND THE LIGHT decide whether it works. Outdoors and open, flat ground with a drawing of its own (stone slabs, planks, wet sand, packed earth with tufts of grass) and far away ONE landmark behind the subject (good places: a broad wharf, a wide flat hilltop, the top of a beach with the sea along one side, a field of stubble). The light, one of these two: a LOW SUN from one side, at the start or the end of the day, that throws the long shadow of the subject across the ground, or a SOFT EVEN light in which everything is clearly seen (a pale sky before sunrise, a bright haze), with "only a faint soft shadow right under" the subject. NEVER a furnished room, a street, a square or a forum with different buildings, where Google Flow dissolves one picture into the other; NEVER a bare plain of snow, sand or fog, nor a night, where it turns the person instead of the camera.',
   ]
     .filter(Boolean)
     .join(' ');
@@ -166,10 +183,10 @@ function cameraTurnFormat(kinds: readonly CameraTurnKind[]): string {
   const quarter = kinds.includes('QUARTER');
   const wide = kinds.filter((k) => k !== 'QUARTER').join(' and ');
   return `Choose for each one a scene whose narration rests on ONE main subject with free space around it. ${cameraTurnSubjects(kinds)} NEVER on Clip 01, a ★ row, a ◆ row, a [Support: ...] scene, an [Engine: LAB2_VFX] scene, a two-shot clip, the opening slogan desk or the final vista; never a second person near the camera, never a close-up of hands with small objects, never readable text. Name the subject the same way in the three lines, a person always as "one anonymous man" or "one anonymous woman" plus the trade and the clothes (an @Tag, if there is one, only in Image NN and Image NN_END, never in Clip NN). In these scenes the rule that Clip NN never shows what Image NN does not contain does not apply to the VIEW nor to the people far away in it: going around shows another side of the place, and Image NN_END describes it. Google Flow holds a turn only when it has BOTH its first and its last frame, so every turn scene is THREE lines:
-  Image NN: (the normal line of this stage, with its colon right after the number, and as long as it needs: the ~25-40 words do not count here) the START of the turn: the subject in the exact centre of the frame, caught in the action (one who walks, at mid-stride; one who stays in the spot, at ONE END of the gesture), seen exactly from the FRONT, full body or three-quarter length with free space on both sides, a low sun from the RIGHT of the frame, a little behind the subject, whose long shadow falls to the LEFT over the ground, no shadow of the camera, of its operator or of anybody who is not in the picture, camera at chest height, 35mm lens; whatever the subject carries goes in the RIGHT hand (on the LEFT side of the frame) or in both, never in the left one alone; every long thing of the place told on its side${wide ? `; and, just before the closing words${quarter ? ` (${wide})` : ''}, what is behind the camera` : ''}.
+  Image NN: (the normal line of this stage, with its colon right after the number, and as long as it needs: the ~25-40 words do not count here) the START of the turn: the subject in the exact centre of the frame, caught in the action (one who walks, straight toward the camera at mid-stride; one who stays in the spot, at ONE END of the gesture), seen exactly from the FRONT, full body with free ground below the feet and free space on both sides, a low sun from the RIGHT of the frame, a little behind the subject, whose long shadow falls to the LEFT over the ground (or the soft even light), no shadow of the camera, of its operator or of anybody who is not in the picture, camera at chest height, 35mm lens; whatever the subject carries goes in the RIGHT hand (on the LEFT side of the frame) or in both, never in the left one alone; every long thing of the place told on its side${wide ? `; and, just before the closing words${quarter ? ` (${wide})` : ''}, what is behind the camera` : ''}.
   Image NN_END [Frames: START_END] [Turn: ${kinds.join(' | ')}]: Create an image in 16-9 horizontal aspect ratio ... fix the name to Final_NN_create_an_image_in_16_9 — the SAME action a moment later (one who walks, at mid-stride with the other foot forward; one who stays in the spot, at the OTHER END of the gesture, the arm that was up now down or the other way round, with the thing in the hands in the same state), NEVER "the same pose", with the same subject, clothes, size in the frame, camera height and lens, seen from where the turn takes the camera: ${kinds
     .map((k) => CAMERA_TURN_END_VIEWS[k])
-    .join('; ')}. Say LITERALLY where the sun and the shadow are now, and describe what is NOW beyond the subject, naming what is no longer seen: ${[
+    .join('; ')}. Say LITERALLY where the sun and the shadow are now (in a soft light, that it is the same one), and describe what is NOW beyond the subject, naming what is no longer seen: ${[
     quarter
       ? 'QUARTER = only the open land that lay along the RIGHT side of Image NN, level from edge to edge; the landmark is out of the frame and what ran along the LEFT side is behind the camera ("beyond him the open sea, level from edge to edge, his long shadow falling toward the camera, no lighthouse, no wall")'
       : '',
@@ -181,7 +198,9 @@ function cameraTurnFormat(kinds: readonly CameraTurnKind[]): string {
     .join('; ')}.
   Clip NN: (the normal line of this stage, always one single shot, with [Model: Veo 3.1 - Lite [Lower Priority]] also when there is a person: it is the exception to the Omni rule) right after "showing" write the shot size and then, LITERALLY and with its degrees, the sentence of its kind: ${kinds
     .map((k) => `${k} = ${CAMERA_TURN_SENTENCES[k]}`)
-    .join('; ')}. For one who walks, the word "walking" goes in that action. If Clip NN names the people far away, they go after that sentence and a semicolon ("; far away, small, the porters, in the same period clothes, keep to their own task").`;
+    .join('; ')}. For one who walks, the word "walking" goes in that action. Clip NN names only the main person, what they do and the ground under them${
+    quarter ? `; in a QUARTER, the people far away may go after that sentence and a semicolon ("; far away, small, the porters, in the same period clothes, keep to their own task")` : ''
+  }${wide ? `; in ${wide}, neither the people far away nor the landmark, for each part of the turn sees other ones` : ''}.`;
 }
 
 /** Historical support shot types (a clip with camera movement only; nothing inside the frame moves). */

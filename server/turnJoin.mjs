@@ -1,6 +1,7 @@
-// Joins the two halves of a FULL turn of the camera into one clip (12/24/2026). Called by server/turnScenes.ts.
+// Joins the parts of a turn of the camera into one clip (12/24/2026): the two quarters of a HALF turn, the four of a FULL
+// one. Called by server/turnScenes.ts.
 //
-//   node server/turnJoin.mjs '{"ffmpeg":…,"first":…,"second":…,"out":…,"durationSec":10}'
+//   node server/turnJoin.mjs '{"ffmpeg":…,"parts":["1.mp4","2.mp4",…],"out":…,"durationSec":10}'
 //   node server/turnJoin.mjs '{"ffmpeg":…,"measure":"clip.mp4"}'          did the camera really go round, and without two
 //                                                                       pictures at once? (writes nothing). With "body"
 //                                                                       (scripts/body-turn.swift, built) and "degrees":
@@ -8,11 +9,11 @@
 //   node server/turnJoin.mjs '{"ffmpeg":…,"pictures":["a.jpg","b.jpg"]}'  is the ground of both a copy? (idem). With
 //                                                                       "closer": is b a piece of a, seen from closer?
 //
-// Flow makes a full turn as two clips: from the front picture to the back one, and from the back one to the front again.
-// Both show the same picture where they meet, but each one starts slowly and ends at its own speed, so put one after the
-// other the camera brakes in the middle of the turn. Here the turning speed of every frame is measured (how far the
-// background slides), the frames are laid out in time so the camera turns at ONE speed from beginning to end (with a soft
-// start and a soft stop), and the two clips meet on the frame of the first that shows the same as the second's start.
+// Flow makes a turn as several clips: from the front picture to the side one, from there to the back, and so on. Each two
+// show the same picture where they meet, but each one starts slowly and ends at its own speed, so put one after the other
+// the camera brakes at every quarter. Here the turning speed of every frame is measured (how far the background slides),
+// the frames are laid out in time so the camera turns at ONE speed from beginning to end (with a soft start and a soft
+// stop), and two clips meet on the frame of the first that shows the same as the second's start.
 // Only real frames are used: they are shown for a shorter time where the camera went slowly. Nothing is invented between
 // them, so it takes a few minutes in background priority, nearly all of them to compress.
 //
@@ -29,6 +30,14 @@ const EASE = 1.2;
 const SLOWEST = 1.12;
 /** … nor shorter than this part of it: the person is doing something all along, and faster than this it looks like an old film */
 const FASTEST = 0.3;
+/**
+ * How long two clips are seen at once where they meet: two frames when both show the same, for in a longer cross-fade the
+ * legs of who walks and the pole in somebody's hands are seen double; a little more when they do not, to soften the step.
+ */
+const CROSS = 0.034;
+const CROSS_APART = 0.12;
+/** Up to this difference they show the same (0.5 to 5.6 in the good turns of 12/25/2026, looked at one by one). */
+const SAME_PICTURE = 6;
 
 const children = new Set();
 function start(bin, args, stdio) {
@@ -51,7 +60,7 @@ export function readFrames(ffmpeg, file, least = 24) {
     p.on('close', (code) => {
       const all = Buffer.concat(parts);
       const n = Math.floor(all.length / (W * H));
-      if (code !== 0 || n < least) return reject(new Error(`no se pudo leer una de las dos mitades (${n} fotogramas) ${bad.trim().split('\n').pop() || ''}`));
+      if (code !== 0 || n < least) return reject(new Error(`no se pudo leer una de las partes (${n} fotogramas) ${bad.trim().split('\n').pop() || ''}`));
       resolve({ all, n });
     });
   });
@@ -131,6 +140,9 @@ export function slides(clip, blind = []) {
   }
   return out;
 }
+
+/** A change from one frame to the next that is not this much more than the usual one is not a jump of the camera. */
+const LEAST_JUMP = 3;
 
 /** Three parts of the picture: what is beyond the subject, the ground beside it, and the subject. */
 const PARTS = [
@@ -253,6 +265,37 @@ export function blendOf(clip, fps = 24) {
     }
   }
   return { keeps, keepsAt: keepsAt / fps, mixed, mixedAt: mixedAt / fps };
+}
+
+/**
+ * A hidden cut: from one frame to the next the place jumps some degrees, and the person with it. Seen twice in the same
+ * quarter of a turn (12/25/2026): at a few pictures a second nobody sees it, but the change from one frame to the next is
+ * there almost twice the usual one of the six before and the six after it. `jump`: how many times, at the worst moment, and
+ * its second. (The free clips have a small peak every second, of their compression; and where hardly anything moves, any
+ * hand that sets off is many times the usual: what does not stand out by itself does not count.)
+ */
+export function jumpOf(clip, fps = 24) {
+  const N = W * H;
+  const change = [];
+  for (let i = 1; i < clip.n; i++) {
+    let sum = 0;
+    for (let k = 0; k < N; k++) {
+      const d = clip.all[i * N + k] - clip.all[(i - 1) * N + k];
+      sum += d < 0 ? -d : d;
+    }
+    change.push(sum / N);
+  }
+  let jump = 1;
+  let jumpAt = 0;
+  change.forEach((c, i) => {
+    const near = [...change.slice(Math.max(0, i - 6), i), ...change.slice(i + 1, i + 7)];
+    if (near.length < 6) return;
+    const usual = middle(near);
+    if (c - usual < LEAST_JUMP || c <= jump * usual) return;
+    jump = c / Math.max(0.1, usual);
+    jumpAt = (i + 1) / fps;
+  });
+  return { jump, jumpAt };
 }
 
 /**
@@ -581,8 +624,8 @@ function meetingFrame(a, b) {
   return { at, difference: best };
 }
 
-function encode(ffmpeg, job, plan) {
-  const { first, second, out } = job;
+/** `rows`: for each clip, which of its frames are shown and when; `meets`: when each one gives way to the next, and how. */
+function encode(ffmpeg, job, { rows, meets, seconds }) {
   const chain = (k) => {
     const t0 = k[0][1];
     const pts = k.map(([, t], i) => `eq(N\\,${i})*${(t - t0).toFixed(5)}`).join('+');
@@ -591,18 +634,30 @@ function encode(ffmpeg, job, plan) {
   };
   const size = job.aspect === '9:16' ? '1080:1920' : '1920:1080';
   const fit = `scale=${size}:force_original_aspect_ratio=increase:flags=lanczos,crop=${size},setsar=1`;
-  const T = plan.seconds;
-  const half = plan.meet + 0.25;
-  // (tpad after fps: before it the stream has no frame rate and nothing is added, and when the two halves meet in the last
-  // frame of the first one the crossfade ended the clip there, without its second half: the friar of 12/24/2026)
-  const graph =
-    `[0:v]${chain(plan.a)},${fit},fps=${OUT_FPS},tpad=stop_mode=clone:stop_duration=0.5,settb=1/${OUT_FPS}[a];` +
-    `[1:v]${chain(plan.b)},${fit},fps=${OUT_FPS},tpad=stop_mode=clone:stop_duration=0.5,settb=1/${OUT_FPS}[b];` +
-    `[a]trim=0:${(plan.meet + plan.over).toFixed(3)},settb=1/${OUT_FPS}[a1];[a1][b]xfade=transition=fade:duration=${plan.over.toFixed(3)}:offset=${plan.meet.toFixed(3)},trim=0:${T.toFixed(3)},format=yuv420p[v];` +
-    (job.sound
-      ? `[0:a]atrim=0:${half.toFixed(3)},asetpts=PTS-STARTPTS[x];[1:a]areverse,atrim=0:${(T - plan.meet + 0.25).toFixed(3)},asetpts=PTS-STARTPTS,areverse[y];[x][y]acrossfade=d=0.5,apad,atrim=0:${T.toFixed(3)}[s]`
-      : `anullsrc=channel_layout=stereo:sample_rate=48000,atrim=0:${T.toFixed(3)}[s]`);
-  const args = ['-nostdin', '-v', 'error', '-y', '-threads', '2', '-i', first, '-threads', '2', '-i', second, '-filter_complex', graph, '-map', '[v]', '-map', '[s]', '-r', String(OUT_FPS), '-c:v', 'libx264', '-preset', job.draft ? 'ultrafast' : 'veryfast', '-crf', '17', '-threads', '4', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', '-f', 'mp4', out];
+  const end = seconds.toFixed(3);
+  // (tpad after fps: before it the stream has no frame rate and nothing is added, and when two clips meet in the last
+  // frame of the first one the crossfade ended the clip there, without the rest: the friar of 12/24/2026)
+  const pictures = rows.map((row, k) => `[${k}:v]${chain(row)},${fit},fps=${OUT_FPS},tpad=stop_mode=clone:stop_duration=0.5,settb=1/${OUT_FPS}[p${k}];`).join('');
+  const faded = meets
+    .map(
+      ({ at, over }, k) =>
+        `[${k ? `j${k}` : 'p0'}]trim=0:${(at + over).toFixed(3)},settb=1/${OUT_FPS}[a${k}];[a${k}][p${k + 1}]xfade=transition=fade:duration=${over.toFixed(3)}:offset=${at.toFixed(3)}` +
+        (k === meets.length - 1 ? `,trim=0:${end},format=yuv420p[v];` : `[j${k + 1}];`)
+    )
+    .join('');
+  // each one's own sound while it is seen, and half a second of the two where they meet; of the last one, its end
+  const cuts = [0, ...meets.map((m) => m.at), seconds];
+  const heard = rows
+    .map((_, k) => {
+      const last = k === rows.length - 1;
+      const own = `atrim=0:${(cuts[k + 1] - cuts[k] + (k && !last ? 0.5 : 0.25)).toFixed(3)},asetpts=PTS-STARTPTS`;
+      return `[${k}:a]${last ? `areverse,${own},areverse` : own}[s${k}];`;
+    })
+    .join('');
+  const mixed = meets.map((_, k) => `[${k ? `m${k}` : 's0'}][s${k + 1}]acrossfade=d=0.5${k === meets.length - 1 ? `,apad,atrim=0:${end}[s]` : `[m${k + 1}];`}`).join('');
+  const graph = pictures + faded + (job.sound ? heard + mixed : `anullsrc=channel_layout=stereo:sample_rate=48000,atrim=0:${end}[s]`);
+  const inputs = job.files.flatMap((f) => ['-threads', '2', '-i', f]);
+  const args = ['-nostdin', '-v', 'error', '-y', ...inputs, '-filter_complex', graph, '-map', '[v]', '-map', '[s]', '-r', String(OUT_FPS), '-c:v', 'libx264', '-preset', job.draft ? 'ultrafast' : 'veryfast', '-crf', '17', '-threads', '4', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', '-f', 'mp4', job.out];
   return new Promise((resolve, reject) => {
     const p = start(ffmpeg, args, ['ignore', 'ignore', 'pipe']);
     let bad = '';
@@ -659,7 +714,7 @@ async function main() {
     ]);
     const none = [];
     const slide = slides(clip, none);
-    const blend = blendOf(clip, fps);
+    const blend = { ...blendOf(clip, fps), ...jumpOf(clip, fps) };
     const blind = none.length / Math.max(1, clip.n - 1);
     // a stretch where nothing can be seen moving counts as the rest of the clip
     const widths = blind < 1 ? slide.reduce((a, b) => a + b, 0) / W / (1 - blind) : 0;
@@ -679,49 +734,60 @@ async function main() {
     );
     return;
   }
-  for (const k of ['ffmpeg', 'first', 'second', 'out']) if (!job[k]) throw new Error(`falta «${k}»`);
+  for (const k of ['ffmpeg', 'out']) if (!job[k]) throw new Error(`falta «${k}»`);
+  const files = (job.parts || []).filter(Boolean);
+  if (files.length < 2) throw new Error('faltan partes del giro');
   const seconds = Math.min(16, Math.max(4, Number(job.durationSec) || 10));
-  const [a, b, fpsA, fpsB, soundA, soundB] = await Promise.all([
-    readFrames(job.ffmpeg, job.first),
-    readFrames(job.ffmpeg, job.second),
-    readFps(job.ffmpeg, job.first),
-    readFps(job.ffmpeg, job.second),
-    hasSound(job.ffmpeg, job.first),
-    hasSound(job.ffmpeg, job.second),
-  ]);
-  const meet = meetingFrame(a, b);
-  const blindA = [];
-  const blindB = [];
-  const slideA = slides(a, blindA);
-  const slideB = slides(b, blindB);
-  const degA = turnOf(slideA, meet.at, blindA).slice(0, meet.at + 1);
-  const degB = turnOf(slideB, b.n - 1, blindB);
-  // both halves should slide the background the same way; said only when it is plain to see in the two of them
-  const wayA = wayOf(slideA.slice(0, meet.at + 1));
-  const wayB = wayOf(slideB);
-  const sameWay = wayA.dir === wayB.dir || Math.min(wayA.clear, wayB.clear) < 0.5;
-  // one row of frames: the first half up to the meeting frame, then the second from its next frame on
-  const degrees = [...degA, ...degB.slice(1).map((d) => 180 + d)];
-  const times = layOut(degrees, (fpsA + fpsB) / 2, seconds);
+  const each = (what) => Promise.all(files.map((f) => what(job.ffmpeg, f)));
+  const [clips, rates, sounds] = await Promise.all([each((bin, f) => readFrames(bin, f)), each(readFps), each(hasSound)]);
+  const meetings = clips.slice(1).map((next, k) => meetingFrame(clips[k], next));
+  /** the last frame that is shown of each clip */
+  const ends = clips.map((c, k) => (k < meetings.length ? meetings[k].at : c.n - 1));
+  // one row of frames: the first clip up to its meeting frame, then the next one from its second frame on, and so on
+  const degrees = [];
+  const ways = clips.map((c, k) => {
+    const blind = [];
+    const slide = slides(c, blind);
+    for (const d of turnOf(slide, ends[k], blind).slice(k ? 1 : 0, ends[k] + 1)) degrees.push(180 * k + d);
+    return wayOf(slide.slice(0, ends[k] + 1));
+  });
+  // all of them should slide the background the same way; said only when it is plain to see
+  const sameWay = ways.every((w) => w.dir === ways[0].dir || Math.min(w.clear, ways[0].clear) < 0.5);
+  const times = layOut(degrees, rates.reduce((a, b) => a + b, 0) / rates.length, seconds);
   const total = times[times.length - 1];
-  const tMeet = times[meet.at];
-  // the first half goes on a little under the crossfade, where it still shows almost the same
-  const over = 0.12;
-  const planA = [];
-  const last = Math.max(1e-3, times[meet.at] - times[meet.at - 1]);
-  for (let i = 0; i < a.n; i++) {
-    const t = i <= meet.at ? times[i] : tMeet + (i - meet.at) * last;
-    if (t > tMeet + over + 0.02) break;
-    planA.push([i, t]);
-  }
-  const planB = degB.map((_, i) => [i, times[meet.at + i]]);
-  await encode(job.ffmpeg, { ...job, sound: soundA && soundB }, { a: planA, b: planB, meet: tMeet, over, seconds: total });
+  const begins = [0];
+  for (const e of ends) begins.push(begins[begins.length - 1] + e);
+  const meets = meetings.map((m, k) => ({ at: times[begins[k + 1]], over: m.difference <= SAME_PICTURE ? CROSS : CROSS_APART }));
+  const rows = clips.map((c, k) => {
+    const row = [];
+    const tEnd = times[begins[k + 1]];
+    const step = Math.max(1e-3, tEnd - times[begins[k + 1] - 1]);
+    for (let i = 0; i < c.n; i++) {
+      // each one goes on a little under the crossfade, where it still shows almost the same
+      const t = i <= ends[k] ? times[begins[k] + i] : tEnd + (i - ends[k]) * step;
+      if (i > ends[k] && t > tEnd + meets[k].over + 0.02) break;
+      row.push([i, t]);
+    }
+    return row;
+  });
+  await encode(job.ffmpeg, { ...job, files, sound: sounds.every(Boolean) }, { rows, meets, seconds: total });
   const size = fs.statSync(job.out).size;
   if (size < 50_000) throw new Error(`el clip unido salió demasiado pequeño (${Math.round(size / 1000)} kB)`);
   const seen = await pictureSeconds(job.ffmpeg, job.out);
   if (seen < total - 0.25) throw new Error(`el clip unido salió incompleto (${seen.toFixed(1)} s de imagen de ${total.toFixed(1)})`);
   process.stdout.write(
-    `${JSON.stringify({ durationSec: Number(total.toFixed(2)), fps: OUT_FPS, meetAt: Number(tMeet.toFixed(2)), meetFrame: meet.at, framesFirst: a.n, difference: Number(meet.difference.toFixed(1)), sameWay, degreesPerSecond: Number((360 / Math.max(1, total - EASE)).toFixed(1)), tookMs: Date.now() - t0 })}\n`
+    `${JSON.stringify({
+      durationSec: Number(total.toFixed(2)),
+      fps: OUT_FPS,
+      parts: files.length,
+      meetAt: meets.map((m) => Number(m.at.toFixed(2))),
+      meetFrame: ends.slice(0, -1),
+      // (the worst of the places where two of them meet)
+      difference: Number(Math.max(...meetings.map((m) => m.difference)).toFixed(1)),
+      sameWay,
+      degreesPerSecond: Number(((90 * files.length) / Math.max(1, total - EASE)).toFixed(1)),
+      tookMs: Date.now() - t0,
+    })}\n`
   );
 }
 

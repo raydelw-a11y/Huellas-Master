@@ -38,12 +38,15 @@ before(async () => {
   run('-f', 'lavfi', '-i', 'mandelbrot=s=2560x360:start_scale=1.6', '-frames:v', '1', at('panorama.png'));
   const slide = (name: string, x: string) =>
     run('-loop', '1', '-framerate', '24', '-i', at('panorama.png'), '-f', 'lavfi', '-i', 'sine=frequency=220', '-t', '3', '-vf', `crop=640:360:'${x}':0`, '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '14', '-pix_fmt', 'yuv420p', '-c:a', 'aac', at(name));
-  // the window goes to the right: the place slides to the left, one width in each half
+  // the window goes to the right: the place slides to the left, one width in each part of the half turn, and three quarters
+  // of one in each part of the full turn
   slide('primera.mp4', '320+640*t/2.96');
   slide('segunda.mp4', '960+640*t/2.96');
+  for (const k of [0, 1, 2, 3]) slide(`cuarto${k}.mp4`, `${480 * k}+480*t/2.96`);
   run('-i', at('panorama.png'), '-frames:v', '1', '-vf', 'crop=640:360:1600:0,scale=1920:1080', '-q:v', '2', at('delante.jpg'));
   run('-i', at('panorama.png'), '-frames:v', '1', '-vf', 'crop=640:360:300:0,scale=1920:1080', '-q:v', '2', at('detras.jpg'));
   run('-i', at('panorama.png'), '-frames:v', '1', '-vf', 'crop=640:360:960:0,scale=1920:1080', '-q:v', '2', at('perfil.jpg'));
+  run('-i', at('panorama.png'), '-frames:v', '1', '-vf', 'crop=640:360:1920:0,scale=1920:1080', '-q:v', '2', at('otro-perfil.jpg'));
   await new Promise<void>((r) => saver.listen(0, '127.0.0.1', r));
   port = (saver.address() as AddressInfo).port;
 });
@@ -80,9 +83,10 @@ function studio(name: string, clips: any[], more: Record<string, unknown> = {}) 
     waitForAgentIdle: async () => ({ ok: true }),
     findExistingMediaNames: async (names: string[]) => ready(names),
     waitForMediaItemsReady: async (names: string[]) => ready(names),
-    fetchMediaImageDataUrl: async (n: string) => (library.has(n) ? picture(/^Final_/.test(n) ? 'detras.jpg' : /^Perfil_/.test(n) ? 'perfil.jpg' : 'delante.jpg') : ''),
+    fetchMediaImageDataUrl: async (n: string) => (library.has(n) ? picture(/^Final_/.test(n) ? 'detras.jpg' : /^Perfil_/.test(n) ? 'perfil.jpg' : /^PerfilB_/.test(n) ? 'otro-perfil.jpg' : 'delante.jpg') : ''),
     triggerVideo1080pDownload: async (n: string, dir: string) => {
-      const source = /^ClipB_/.test(n) ? 'segunda.mp4' : 'primera.mp4';
+      const part = 'ABCD'.indexOf(n.match(/^Clip([B-D])_/)?.[1] || 'A');
+      const source = /^Clip[B-D]?_3_/.test(n) ? `cuarto${part}.mp4` : part ? 'segunda.mp4' : 'primera.mp4';
       fs.copyFileSync(at(source), path.join(dir, `${n}_ab12_1080p.mp4`));
       return library.has(n) ? { ok: true, beforeFiles: new Map() } : { ok: false, error: `no está ${n}` };
     },
@@ -146,13 +150,13 @@ test('an ordinary scene, a half turn and a full turn go from the button to the f
   const job = await s.produce();
   assert.equal(job.phase, 'done', job.lastError);
   // the ordinary scene first, as always, and nothing of the turns in its orders
-  assert.deepEqual(s.orders.map(namesIn), ['Inicial_1', 'Clip_1', 'Inicial_2 Inicial_3', 'Perfil_2 Final_2 Final_3', 'Clip_2 ClipB_2 Clip_3 ClipB_3']);
-  // the two parts of the half turn, of four seconds; the others, as long as always
-  assert.deepEqual([...s.orders[4].matchAll(/^Clip (\w+) .*?\[Duration: (\d+)s\]/gm)].map((m) => m.slice(1)), [['2', '4'], ['2B', '4'], ['3', '8'], ['3B', '8']]);
+  assert.deepEqual(s.orders.map(namesIn), ['Inicial_1', 'Clip_1', 'Inicial_2 Inicial_3', 'Perfil_2 Final_2 Perfil_3 Final_3', 'PerfilB_3', 'Clip_2 ClipB_2 Clip_3 ClipB_3 ClipC_3 ClipD_3']);
+  // the two parts of the half turn and the four of the full one, of four seconds each
+  assert.deepEqual([...s.orders[5].matchAll(/^Clip (\w+) .*?\[Duration: (\d+)s\]/gm)].map((m) => m.slice(1)), [['2', '4'], ['2B', '4'], ['3', '4'], ['3B', '4'], ['3C', '4'], ['3D', '4']]);
   assert.deepEqual(['1', '2', '3'].map((n) => [job.clips[n].image, job.clips[n].video, job.clips[n].review?.verdict]), Array(3).fill(['done', 'done', 'ok']));
   assert.equal(s.saved().length, 3, s.saved().join(' '));
   assert.deepEqual(s.linked.map(([n]) => n), [1, 2, 3]);
-  // each turn is one clip made of two, at 1080p and as long as its scene
+  // each turn is one clip made of its parts, at 1080p and as long as its scene
   for (const [, name] of s.linked.slice(1)) {
     let said = '';
     try {
@@ -164,7 +168,7 @@ test('an ordinary scene, a half turn and a full turn go from the button to the f
     assert.match(said, /1920x1080/);
   }
   assert.match(job.log.map((l: any) => l.text || l).join('\n'), /📐 Clip 2[\s\S]*el fondo corre/);
-  assert.deepEqual(s.credits, ['esta vez', 'esta vez', 'no', 'no', 'no']);
+  assert.deepEqual(s.credits, ['esta vez', 'esta vez', 'no', 'no', 'no', 'no']);
   // free of credits while the turns were made, and as before afterwards; no working file is left
   assert.equal(s.flow.refuseCredits, false);
   for (const d of ['flow-tmp', 'flow-downloads']) assert.deepEqual(fs.readdirSync(path.join(s.dataDir, 'gemini-production', d, 'doc-tres')), []);

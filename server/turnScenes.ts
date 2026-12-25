@@ -6,10 +6,10 @@
 // (Veo 3.1 - Lite [Lower Priority], 0 credits). So each scene here is:
 //   1. `Inicial_N`, and `Final_N` made from it (Nano Banana 3): the same action seen from the other side;
 //   2. Gemini looks at the two together (same person, right point of view) and what is wrong is made again;
-//   3. `Clip_N`, from the first picture to the last. A FULL turn needs a second clip, `ClipB_N`, that goes on from the
-//      last picture back to the first, and both are joined on this Mac at one steady speed (server/turnJoin.mjs). So does
-//      a HALF turn, with a third picture, `Perfil_N`, where both meet: in one take the pictures dissolved half way, and
-//      whoever walked left the path instead of the camera going round;
+//   3. `Clip_N`, from the first picture to the last. In one take of more than a quarter of a turn the pictures dissolved
+//      half way, or whoever walked left the path instead of the camera going round. So a HALF turn is made of two videos,
+//      with a third picture, `Perfil_N`, where they meet; and a FULL one of four, with `PerfilB_N` too, the profile from the
+//      other side, on the way back to the first picture. They are joined on this Mac at one steady speed (turnJoin.mjs);
 //   4. the clip is saved in 1080p and reviewed like any other, knowing that the background changes on purpose.
 //
 // The first ones were good turns around people as still as statues, and the user turned them down the same day: the person
@@ -25,6 +25,7 @@ import { closeUpOfText } from '../src/utils/objectCloseUps';
 import { CAMERA_TURN_LABELS, cameraGoesLeft, cameraTurnOf, isFramePairClip, type CameraTurnKind } from '../src/utils/cameraTurns';
 import { sheetsLabel, sheetsRule, type PictureSheet } from '../src/utils/characterSheets';
 import { buildFlowDeleteAndRedoPrompt, buildFlowInitialImagesBatchPrompt, flowInitialImageName, flowVideoClipName } from './flowCdpDriver';
+import { MODERN_FROM, closeLookLines, farQuestion, type Pieces } from './closeLook';
 import { runDrawing } from './portalClip';
 import { visionProgram } from './visionSubjects';
 
@@ -44,20 +45,32 @@ export const PAIR_VIDEO_SECONDS = 8;
 export const HALF_PART_SECONDS = 4;
 /** … and in the scenes of more than 9 seconds, that two of 4 cannot fill. NOT TRIED in Flow yet: change it here. */
 export const LONG_HALF_PART_SECONDS = 6;
-/** Each of the two videos of a FULL turn. Of 8 they are played at twice their speed: the action is asked for slow. */
-export const FULL_PART_SECONDS = 8;
+/**
+ * Each of the four videos of a FULL turn (12/25/2026: a woman who walks along a beach, all the way round, clean). In halves,
+ * of 4 seconds or of 8, the pictures dissolved. The four together are longer than the scene: the action is asked for slow.
+ */
+export const FULL_PART_SECONDS = 4;
+/** What the four of them last, up to the picture where each one meets the next. */
+const FULL_SECONDS = 14.7;
 /** How long each video is asked for in a scene of so many seconds (above 13, two of 6 would leave it short). */
 const partSeconds = (kind: CameraTurnKind | '', scene: number): number =>
   kind === 'FULL' ? FULL_PART_SECONDS : kind !== 'HALF' || scene > 13 ? PAIR_VIDEO_SECONDS : scene > 9 ? LONG_HALF_PART_SECONDS : HALF_PART_SECONDS;
-/** scenes sent to Flow in one order (two pictures each) */
+/** files that Gemini takes in one question */
+const MAX_REVIEW_FILES = 10;
+/** scenes sent to Flow in one order … */
 const SCENES_PER_ORDER = 4;
+/** … and videos: a full turn has four */
+const VIDEOS_PER_ORDER = 8;
 
 const suffixOf = (aspect: Aspect) => (aspect === '9:16' ? '9_16' : '16_9');
 export const flowFinalImageName = (n: number, aspect: Aspect) => `Final_${n}_create_an_image_in_${suffixOf(aspect)}`;
 /** half way through a half turn: seen in profile (see `endingsOf`) */
 export const flowMiddleImageName = (n: number, aspect: Aspect) => `Perfil_${n}_create_an_image_in_${suffixOf(aspect)}`;
-/** the second half of a turn made in two; the first one carries the scene's usual name */
-export const flowSecondHalfName = (n: number, aspect: Aspect) => `ClipB_${n}_generate_a_video_in_${suffixOf(aspect)}`;
+/** three quarters of the way round a full turn: the profile from the other side */
+export const flowOtherSideImageName = (n: number, aspect: Aspect) => `PerfilB_${n}_create_an_image_in_${suffixOf(aspect)}`;
+/** The videos of a turn made in several: the first one carries the scene's usual name, and the others are B, C and D. */
+export const flowTurnPartName = (n: number, part: number, aspect: Aspect) =>
+  part ? `Clip${'BCD'[part - 1]}_${n}_generate_a_video_in_${suffixOf(aspect)}` : flowVideoClipName(n, aspect);
 
 /** A picture's or clip's prompt as Flow should get it: without its name (each order writes it) nor «Image 21_END:». */
 export function pairPrompt(raw: string, clean: (s: string) => string): string {
@@ -98,6 +111,62 @@ const SAME_CLOTHES = 'Everybody far away wears the same period clothes as the re
 export function dressOthers(prompts: string[]): string[] {
   const has = prompts.map((t) => OTHER_PEOPLE_RE.test(t.replace(NOT_THERE_RE, ' ')));
   return prompts.map((t, i) => (has[i] || (i === 2 && has.includes(true)) ? `${t.replace(/[,;.\s]+$/, '')}. ${SAME_CLOTHES}` : t));
+}
+
+/**
+ * Two white sailing boats, a motorboat with its wake and some houses of today were far behind two turns that the user had
+ * already approved (12/25/2026): nothing said how the place is down to the horizon. It is told as what there is, never as a
+ * list of what there is not, which Flow draws; and only of what each picture has: a boat that is named comes out.
+ */
+const SAME_TIME = 'Everything far away, down to the horizon, is of the same years as the rest of the scene';
+const BOAT_RE = /\b(?:(?:row|sail|long|fishing|jolly|ship's)?[- ]?boats?|(?:war|flag)?ships?|sloops?|schooners?|brigs?|brigantines?|canoes?|vessels?|rafts?|galleons?|frigates?|barges?|skiffs?|merchantm[ae]n|harbou?rs?|anchorage|roadstead)\b/i;
+/** (a harbour has its ships, named or not; «Port Royal» may be only the name of the town) */
+const PORT_RE = /\bport\b/;
+const WATER_RE = /\b(?:sea|ocean|bay|river|lake|lagoon|cove|strait|estuary)\b/i;
+const HOUSE_RE = /\b(?:houses?|villages?|towns?|city|forts?|fortress|church|barns?|buildings?|streets?|walls?|huts?|cottages?|sheds?|warehouses?|quays?|wharf|wharves|jetty|pier|farms?|mills?|plantations?|fences?)\b/i;
+/** The three prompts of a turn (its two pictures and its video), saying of what time is what is far away. `year`: 0 when it is not known. */
+export function ofItsTime(prompts: string[], year = 0): string[] {
+  const said = prompts.map((t) => t.replace(NOT_THERE_RE, ' '));
+  const ships = said.map((t) => BOAT_RE.test(t) || PORT_RE.test(t));
+  const old = Boolean(year) && year < MODERN_FROM;
+  return prompts.map((t, i) => {
+    const far =
+      i === 2
+        ? '; between the two views there is only more of the same place'
+        : [
+            WATER_RE.test(said[i]) && !ships.includes(true) ? 'the water is open and empty all the way out' : '',
+            old && ships[i] ? 'every boat and ship is of dark weathered wood, with patched brown sails' : '',
+            old && HOUSE_RE.test(said[i]) ? 'every house, wall and fence is of old timber, rough stone or thatch' : '',
+          ]
+            .filter(Boolean)
+            .map((w, k) => (k ? `, and ${w}` : `: ${w}`))
+            .join('');
+    return `${t.replace(/[,;.\s]+$/, '')}. ${SAME_TIME}${far}.`;
+  });
+}
+/** Those sentences about what is far away, wherever they are in a prompt. */
+const SAID_OF_FAR_RE = /\s*\b(?:Everybody far away wears|Everything far away, down to the horizon,)[^.]*\./g;
+const saidOfFar = (text: string) => (text.match(SAID_OF_FAR_RE) || []).map((t) => t.trim());
+
+const CENTURIES = 'first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth'.split(' ');
+/**
+ * The year that some texts say the most («1720», «1720s»; «18th-century» counts as its middle). 0 when they say none, or when
+ * they speak of times far from one another (a city founded in 1325, conquered in 1521 and dug up today).
+ */
+export function yearSaidMost(texts: Array<string | undefined | null>): number {
+  const times = new Map<number, number>();
+  const add = (y: number) => times.set(y, (times.get(y) || 0) + 1);
+  for (const t of texts.map((x) => String(x || ''))) {
+    for (const m of t.matchAll(/\b(1[0-9]{3}|20[0-2][0-9])s?\b(?!\s*(?:x|×|px|pixels|mm|feet|men|women|people|souls|tons|miles|met(?:er|re)s|workers|pounds)\b)/gi)) add(Number(m[1]));
+    for (const m of t.matchAll(/\b(?:(\d{1,2})(?:st|nd|rd|th)|([a-z]+(?:th|st|nd|rd)))[- ]centur(?:y|ies)\b/gi)) {
+      const nth = m[1] ? Number(m[1]) : CENTURIES.indexOf(m[2].toLowerCase()) + 1;
+      if (nth) add((nth - 1) * 100 + 50);
+    }
+  }
+  const most = [...times].sort((a, b) => b[1] - a[1])[0]?.[0] || 0;
+  const said = [...times].reduce((sum, [, many]) => sum + many, 0);
+  const near = [...times].reduce((sum, [y, many]) => sum + (Math.abs(y - most) <= 60 ? many : 0), 0);
+  return near >= said * 0.75 ? most : 0;
 }
 
 /** What the page adds after a scene's own words: how still everything is, the sound and the style. */
@@ -191,13 +260,9 @@ const copiedGround = (kind: CameraTurnKind | '', firstName: string, goes?: boole
       ? `${goes ? 'the path crosses the frame under the feet, ' : ''}what lay along that side runs level beyond the subject, and the light comes from beyond the subject`
       : 'left and right swapped, the sun and the long shadow on the OTHER side of the frame'
   }; no stone, joint, crack or plant may be where it is in @${firstName}.`;
-/** Told to Flow when the ending picture is the starting one seen in a mirror, with the subject turned round. */
-const mirroredPlace = (firstName: string) =>
-  `It is @${firstName} flipped from left to right, as in a mirror, with the subject turned round: the same walls, path, plants and far view. The reverse angle shows what is BEHIND THE CAMERA in @${firstName}: draw the stretch of the same place that goes on from there, with other stones, another part of the wall and of the ground, and another far view. Whatever is long and ran along one side there (the sea, a road, a wall) goes on along the OTHER one, in its next stretch; nothing else of the background of @${firstName} may be seen, flipped or not.`;
-
 // The words that worked in Flow with real clips (12/24/2026)
 // (`slow`: a take that shares the length of the scene with another one is played at twice its speed)
-const turnRules = (left: boolean, thing: boolean, slow: boolean) =>
+const turnRules = (left: boolean, thing: boolean, slow: boolean, goes: boolean) =>
   `It is the camera that goes around, to the camera's ${left ? 'left' : 'right'}, not the subject that turns. The camera sets off in the very first second and keeps exactly the same distance, the same height and the same lens, so the subject's size in the frame never changes; constant speed from the first to the last instant, no zoom, no pause; the background slides steadily from ${left ? 'right to left' : 'left to right'} behind the subject. ${
     thing
       ? 'The thing itself never moves nor turns: only what is alive around it (a flag, smoke, the grass in the wind) keeps moving from the first to the last instant.'
@@ -205,24 +270,43 @@ const turnRules = (left: boolean, thing: boolean, slow: boolean) =>
           slow
             ? 'calm and slow, the whole gesture from one end to the other again and again, about once every two seconds, or one long slow step after another, about one each second'
             : 'the whole gesture from one end to the other again and again, at least once every second, or step after step'
-        }, always facing the same way in the place and never turning toward the camera.`
+        }, always facing the same way in the place and never turning toward the camera.${
+          // (Flow took a sailor's needle out of his hand, rolled a paper up, and once let branches cross in front of a woman)
+          ' What the hands hold stays in them from the first to the last instant, always the same one and with the same shape.'
+        }${goes ? ' Left foot, right foot, each one on its own side of the path: every foot steps firmly on the ground, heel first, and stays there until the next step. Between the camera and the person there is only bare open ground and clear air.' : ''}`
   } Nobody and nothing goes through a wall, a step or an object, and no shadow of the camera, of its operator or of anybody who is not in the picture falls on the ground. The first and the last frame are two views of ONE real place: the camera travels all the way between them; never a dissolve, a cross-fade or a morph from one picture to the other.`;
 const TURN_ENDING = 'Single continuous shot, strictly no shot changes, cinematic documentary realism, no text, no spoken voice, no human speech, no music.';
 
 /** A turn's own words with the ending of a turn: the page's one says that the background does not move. */
 function turnText(body: string, left: boolean, slow = false): string {
   const sound = body.match(/\bwith\s+subtle\s+ambient\s+foley\s+of\s+[^.]{3,160}\./i)?.[0] || '';
-  const others = body.includes(SAME_CLOTHES) ? SAME_CLOTHES : '';
-  const own = body.replace(SAME_CLOTHES, '').replace(PAGE_ENDING, '').replace(/[,;.\s]+$/, '');
-  return [`${own}.`, turnRules(left, roundAThing(body), slow), others, sound && sound[0].toUpperCase() + sound.slice(1), TURN_ENDING].filter(Boolean).join(' ');
+  const others = saidOfFar(body).join(' ');
+  const own = body.replace(SAID_OF_FAR_RE, '').replace(PAGE_ENDING, '').replace(/[,;.\s]+$/, '');
+  return [`${own}.`, turnRules(left, roundAThing(body), slow, goesAlong(body)), others, sound && sound[0].toUpperCase() + sound.slice(1), TURN_ENDING].filter(Boolean).join(' ');
 }
 
 /** What comes into view behind the person («; as the camera comes round behind him, the beach…;»): only for the part that ends there. */
 const COMES_BEHIND_RE =
   /\s*[;,]\s*(?:and\s+)?as the camera (?:comes|goes|gets) (?:a)?round (?:to )?behind (?:him|her|them|it|the\s+[\w-]+)\b(?:(?!\bsingle continuous\b|\bwith subtle\b|\bfixed subject\b|\bthe whole place\b)[^;.])*(?=[;.])/i;
 
+/** The people far away, told after the sentence of the turn («; far away, small, the porters, in the same period clothes, keep to their own task»). */
+const FAR_PEOPLE_RE = /\s*;\s*(?:and\s+)?(?:far|further) away\b(?:(?!\bsingle continuous\b|\bwith subtle\b|\bfixed subject\b|\bthe whole place\b)[^;.])*(?=[;.])/i;
+
 /** The way of a whole half turn, however it is told: «from exactly in front of him, past the man's right side, to exactly behind him». */
 const WHOLE_PATH_RE = /\bfrom\b[^,.;]{0,24}\bfront\b(?:(?!\bwhile\b)[^.;]){0,130}?\bbehind\b(?:\s+(?:him|her|them|it)\b|\s+the\s+[\w-]+(?:\s+[\w-]+)?(?=\s*,))?/i;
+
+/** … and the way back of a full one («…, behind her and all the way round to the front again»). */
+const WAY_BACK_RE = /,?\s*\b(?:and|then)\s+(?:then\s+)?(?:all the way\s+)?(?:back|on|round|around)\b[^,.;]{0,60}\b(?:front|starts?|started|began|begins|first (?:frame|view|picture|image))\b(?:\s+again\b)?/i;
+/** The words of a scene for one part of its turn: only the way made in it, where the whole one was told. */
+function onlyThisWay(own: string, way: string, path: string): string {
+  const once = own.replace(WAY_BACK_RE, '');
+  if (WHOLE_PATH_RE.test(once)) return once.replace(WHOLE_PATH_RE, path);
+  // («… around the woman to the camera's left, past her right side, while…»)
+  return once.replace(
+    /\bto the camera's (?:own )?(?:left|right)\b(?:,?\s+past (?:his|her|its|their|the(?: [\w-]+){0,2}(?:'s)?) (?:left|right) side\b)?/i,
+    `to the camera's ${way}, ${path}`
+  );
+}
 
 /** Part of that ending. In a scene that shows one object alone, a thing that is named may come out (12/24/2026). */
 const FURNITURE_RE = /,?\s*all\s+background\s+furniture,\s+architectural\s+fixtures,\s+and\s+tabletop\s+props\s+remain\s+100%\s+gravity-locked\s+and\s+stationary\b/i;
@@ -253,89 +337,87 @@ const goesLeft = (kind: CameraTurnKind | '', clip: { videoPrompt: string; endIma
 export function pairVideosOf(n: number, kind: CameraTurnKind | '', text: string, aspect: Aspect, left = goesLeft(kind, { videoPrompt: text }), scene = PAIR_VIDEO_SECONDS): PairVideo[] {
   const first = flowInitialImageName(n, aspect, false);
   const last = flowFinalImageName(n, aspect);
-  const degrees = kind === 'QUARTER' ? 90 : 180;
   const seconds = partSeconds(kind, scene);
   const [way, side] = left ? ['left', 'right'] : ['right', 'left'];
   const body = text
     .replace(/\bacross \d+ seconds\b/i, `across ${seconds} seconds`)
     .replace(/\bfrom 0s to \d+s\b/i, `from 0s to ${seconds}s`)
     .replace(/\b\d+-second shot\b/i, `${seconds}-second shot`);
-  if (kind === 'HALF') {
+  if (kind === 'HALF' || kind === 'FULL') {
     const middle = flowMiddleImageName(n, aspect);
     const goes = goesAlong(text);
     const who = roundAThing(text) ? 'the subject' : 'the person';
-    const leg = (own: string, path: string, opening: string) =>
-      `${opening} ${goes ? `The camera goes around to the camera's ${way} while the person walks straight on along the same path, and never turns. ` : ''}${turnText(
-        own
-          .replace(WHOLE_PATH_RE, path)
-          .replace(/\b(?:a )?(?:semi-?circle|half(?: a |-| )circle)\b|\bhalf a turn\b/gi, 'a quarter of a circle')
-          .replace(/\b180\s*(?:°|-?\s*degrees?\b)/gi, '90 degrees'),
-        left
+    const whole = kind === 'HALF' ? 'half' : 'full';
+    // all of them at the pace of the scene, when they do not fit in it at their own
+    const slow = kind === 'FULL' && scene < FULL_SECONDS * 0.85;
+    // each part names only what its own two pictures have: told of the servants at a barn that was no longer there, Flow drew
+    // two strange figures in the field (12/25/2026)
+    const alone = body.replace(FAR_PEOPLE_RE, '');
+    // what comes into view behind the person is only for the part that ends there
+    const early = alone.replace(COMES_BEHIND_RE, '');
+    const [out, inn] = left ? ['LEFT', 'RIGHT'] : ['RIGHT', 'LEFT'];
+    /** a quarter of the way: how it opens, what the scene's own words say of it, and what leaves the frame and what comes in */
+    const leg = (own: string, path: string, opening: string, goesOut: string, comesIn: string) =>
+      `${opening} ${goes ? `The camera goes around to the camera's ${way} while the person walks straight on along the same path, and never turns. ` : ''}${goesOut} toward the ${out} while ${comesIn}, little by little and at an even pace: every frame follows from the one before, and at every instant it is one single solid picture. ${turnText(
+        onlyThisWay(own, way, path)
+          .replace(/\b(?:a )?(?:semi-?circle|half(?: a |-| )circle)\b|\bhalf a turn\b|\b(?:an? )?(?:full|complete|whole|entire)[ -](?:circle|turn|orbit|revolution)\b/gi, 'a quarter of a circle')
+          .replace(/\b(?:180|360)\s*(?:°|-?\s*degrees?\b)/gi, '90 degrees'),
+        left,
+        slow
       )}`;
-    return [
+    const starts = 'the camera starts on the exact view of the first frame';
+    const ends = 'and ends on the exact view of the last frame';
+    const across = `comes across behind ${who} from the ${inn}, until it lies LEVEL from edge to edge`;
+    const legs = [
       {
-        name: flowVideoClipName(n, aspect),
-        from: first,
         to: middle,
         prompt: leg(
-          body.replace(COMES_BEHIND_RE, ''),
+          early,
           `from exactly in front to the ${side} side in clean profile`,
-          `FIRST PART of a half turn: the camera starts on the exact view of the first frame, ${goes ? 'walking backwards ' : ''}in front of ${who}, goes a quarter of a circle around and ends on the exact view of the last frame, beside ${who}.`
+          `FIRST PART of a ${whole} turn: ${starts}, ${goes ? 'walking backwards ' : ''}in front of ${who}, goes a quarter of a circle around ${ends}, beside ${who}.`,
+          `What is far away behind ${who} slides out of the frame`,
+          `what runs along the ${inn} side of the first frame ${across}`
         ),
-        degrees: 90,
-        seconds,
-        left,
       },
       {
-        name: flowSecondHalfName(n, aspect),
-        from: middle,
         to: last,
         prompt: leg(
-          body,
+          alone,
           `from the ${side} side in clean profile to exactly behind`,
-          `SECOND PART of the same half turn, in the SAME direction: the camera starts on the exact view of the first frame, beside ${who}, goes on a quarter of a circle around and ends on the exact view of the last frame, ${goes ? 'following right behind' : `right behind ${who}`}.`
+          `SECOND PART of the same ${whole} turn, in the SAME direction: ${starts}, beside ${who}, goes on a quarter of a circle around ${ends}, ${goes ? 'following right behind' : `right behind ${who}`}.`,
+          `What lies behind ${who} slides`,
+          `what is straight ahead of ${who} comes in from the ${inn}, always far and whole`
         ),
-        degrees: 90,
-        seconds,
-        left,
       },
+      ...(kind === 'FULL'
+        ? [
+            {
+              to: flowOtherSideImageName(n, aspect),
+              prompt: leg(
+                early,
+                `from exactly behind to the ${way} side in clean profile`,
+                `THIRD PART of the same full turn, in the SAME direction: ${starts}, right behind ${who}, goes on a quarter of a circle around ${ends}, beside ${who} again, on the side not seen yet.`,
+                `What is straight ahead of ${who} slides out of the frame`,
+                `what runs along the ${inn} side of the first frame ${across}`
+              ),
+            },
+            {
+              to: first,
+              prompt: leg(
+                early,
+                `from the ${way} side in clean profile to exactly in front`,
+                `LAST PART of the same full turn, in the SAME direction: ${starts}, beside ${who}, goes on a quarter of a circle around ${ends}, ${goes ? 'walking backwards ' : ''}in front of ${who}, where the full turn began.`,
+                `What lies behind ${who} slides`,
+                `what is far away behind ${who} in the last frame comes in from the ${inn}, always far and whole`
+              ),
+            },
+          ]
+        : []),
     ];
+    return legs.map((v, i) => ({ name: flowTurnPartName(n, i, aspect), from: i ? legs[i - 1].to : first, ...v, degrees: 90 as const, seconds, left }));
   }
-  if (kind !== 'FULL') {
-    const own = closeUpOfText(body) ? body.replace(FURNITURE_RE, '') : body;
-    return [{ name: flowVideoClipName(n, aspect), from: first, to: last, prompt: kind ? turnText(body, left) : own, degrees, seconds, left }];
-  }
-  // each half says what it does before the scene's own words, where the full circle becomes the half it makes
-  const halfBody = body
-    .replace(/\bto the camera's (?:own )?right\b/gi, "to the camera's left")
-    .replace(/\bpast (his|her|its|their|the(?: [\w-]+){0,2}(?:'s)?) left side\b/gi, 'past $1 right side')
-    .replace(/\b(?:an? )?(?:full|complete|whole|entire)[ -](?:circle|turn|orbit|revolution)\b/gi, 'half a circle')
-    .replace(/\b360\s*(?:°|-?\s*degrees?\b)/gi, '180 degrees');
-  const half = (opening: string, own = halfBody) =>
-    `${opening} The camera goes around to the camera's ${way}. The subject stays in its place, does not turn round and goes on with the same action all along. ${turnText(own, left, FULL_PART_SECONDS > HALF_PART_SECONDS)}`;
-  return [
-    {
-      name: flowVideoClipName(n, aspect),
-      from: first,
-      to: last,
-      prompt: half('FIRST HALF of a full turn: the camera starts on the exact view of the first frame, goes half a circle around the subject and ends on the exact view of the last frame, on the opposite side.'),
-      degrees,
-      seconds,
-      left,
-    },
-    {
-      name: flowSecondHalfName(n, aspect),
-      from: last,
-      to: first,
-      prompt: half(
-        'SECOND HALF of the same full turn, in the SAME direction: the camera starts on the exact view of the first frame, goes on half a circle around the subject, along the side not seen yet, and ends on the exact view of the last frame, where the full turn began.',
-        halfBody.replace(COMES_BEHIND_RE, '')
-      ),
-      degrees,
-      seconds,
-      left,
-    },
-  ];
+  const own = kind || !closeUpOfText(body) ? body : body.replace(FURNITURE_RE, '');
+  return [{ name: flowVideoClipName(n, aspect), from: first, to: last, prompt: kind ? turnText(body, left) : own, degrees: kind === 'QUARTER' ? 90 : 180, seconds, left }];
 }
 
 /** A picture of a scene made from its starting one: where the turn ends or, in a half turn, half way. */
@@ -349,25 +431,36 @@ export interface EndingPicture {
   thing?: boolean;
   /** half way (`Perfil_N`), and not the end (`Final_N`) */
   middle?: boolean;
+  /** … and of the way back of a full turn (`PerfilB_N`): the profile from the other side */
+  back?: boolean;
   /** the camera goes round to its own left (cameraGoesLeft) */
   left?: boolean;
   /** the sheets of its characters, when their face is seen in it */
   sheets?: PictureSheet[];
   /** what runs along the open side of the starting picture («the sea»), named by Gemini when this one had it out of its place */
   side?: string;
+  /** of the profile: what the starting picture says there is behind its camera, which is what lies ahead of the person */
+  ahead?: string;
 }
 
+/** «behind the camera, not seen in this frame: the same path going on toward a long tobacco barn» */
+const BEHIND_CAMERA_RE = /\bbehind the camera,?(?: (?:and )?(?:not|never) seen(?: in (?:this|the) (?:frame|picture|image))?)?\s*:\s*((?:(?!,\s*(?:no|not|without|zero|with (?:no|zero)|cinematic|photo|documentary|anonymous|portrayed|sharp|8k)\b)[^.;:]){8,240})/i;
+
 /** The pictures of a scene besides the starting one, in the order in which the camera reaches them. */
-export function endingsOf(n: number, kind: CameraTurnKind | '', lastPrompt: string, videoPrompt: string): EndingPicture[] {
+export function endingsOf(n: number, kind: CameraTurnKind | '', lastPrompt: string, videoPrompt: string, firstPrompt = ''): EndingPicture[] {
   const goes = Boolean(kind) && goesAlong(videoPrompt);
   const left = Boolean(kind) && goesLeft(kind, { videoPrompt, endImagePrompt: lastPrompt });
   const thing = Boolean(kind) && roundAThing(videoPrompt);
   const last: EndingPicture = { n, kind, prompt: lastPrompt, goes, left, thing };
   // the page writes the two ends of the scene; what is half way follows from the first
-  const others = videoPrompt.includes(SAME_CLOTHES) ? SAME_CLOTHES : '';
-  return kind === 'HALF' ? [{ n, kind: 'QUARTER', prompt: others, goes, middle: true, left, thing }, last] : [last];
+  const others = [...saidOfFar(videoPrompt).filter((t) => t === SAME_CLOTHES), ...saidOfFar(lastPrompt).filter((t) => t !== SAME_CLOTHES)].join(' ');
+  const ahead = firstPrompt.match(BEHIND_CAMERA_RE)?.[1].trim();
+  const profile: EndingPicture = { n, kind: 'QUARTER', prompt: others, goes, middle: true, left, thing, ...(ahead ? { ahead } : {}) };
+  if (kind === 'FULL') return [profile, last, { ...profile, back: true, left: !left }];
+  return kind === 'HALF' ? [profile, last] : [last];
 }
-const endingName = (c: EndingPicture, aspect: Aspect) => (c.middle ? flowMiddleImageName(c.n, aspect) : flowFinalImageName(c.n, aspect));
+const endingName = (c: EndingPicture, aspect: Aspect) =>
+  c.back ? flowOtherSideImageName(c.n, aspect) : c.middle ? flowMiddleImageName(c.n, aspect) : flowFinalImageName(c.n, aspect);
 
 /** The order for the ending pictures, each one made from the starting picture of its scene. */
 export function buildFlowFinalImagesPrompt(items: EndingPicture[], aspect: Aspect): string {
@@ -389,7 +482,10 @@ export function buildFlowFinalImagesPrompt(items: EndingPicture[], aspect: Aspec
   const body = items
     .map((c) => {
       const name = endingName(c, aspect);
-      return `Image ${c.n}_${c.middle ? 'MID' : 'END'}${c.kind && others ? ' [Camera turn]' : ''} [Same scene as: @${flowInitialImageName(c.n, aspect, false)}] ${sheetsLabel(c.sheets)}[Image Name: ${name}]: ${finalImageText(c, aspect)} fix the name to ${name}`;
+      const same = c.back
+        ? `[Same person as: @${flowInitialImageName(c.n, aspect, false)}] [Same place as: @${flowFinalImageName(c.n, aspect)}]`
+        : `[Same scene as: @${flowInitialImageName(c.n, aspect, false)}]`;
+      return `Image ${c.n}_${c.back ? 'MIDB' : c.middle ? 'MID' : 'END'}${c.kind && others ? ' [Camera turn]' : ''} ${same} ${sheetsLabel(c.sheets)}[Image Name: ${name}]: ${finalImageText(c, aspect)} fix the name to ${name}`;
     })
     .join('\n\n');
   return `${header}\n\n${body}`;
@@ -411,6 +507,8 @@ const finalImageText = (c: EndingPicture, aspect: Aspect) => {
   const [open, shut] = c.left ? ['RIGHT', 'LEFT'] : ['LEFT', 'RIGHT'];
   const side = !c.kind || !c.side
     ? ''
+    : c.back
+    ? `${c.side[0].toUpperCase()}${c.side.slice(1)} is behind the camera now: no part of it is seen.`
     : `${c.side[0].toUpperCase()}${c.side.slice(1)} must ${
         c.kind === 'QUARTER'
           ? 'run straight across the whole frame behind the subject, LEVEL, from one edge to the other'
@@ -426,7 +524,17 @@ const finalImageText = (c: EndingPicture, aspect: Aspect) => {
           ? 'further along the same walk'
           : 'still in the same spot and in the same posture as there, and still doing the same work with the same things in the hands; what the person sits on there, if anything, is the same one, now seen from its end, pointing straight away from the camera'
       }`;
-  return `Create an image in ${aspect === '9:16' ? '9-16 vertical' : '16-9 horizontal'} aspect ratio of the same ${who} as in @${first}, ${now}. ${view} The background is now what lies along the ${open} side of @${first}, beyond the ${who} and straight across the whole frame from one edge to the other, LEVEL${c.goes ? ' and parallel to the path' : ''}; what was far behind the ${who} there is out of the frame, beyond its ${shut} edge, and what runs along the ${shut} side is behind the camera and not seen. ${[side, c.prompt].filter(Boolean).map((t) => `${t} `).join('')}Cinematic documentary realism, 8k resolution, sharp focus, no modern objects, no text, no other person near.`;
+  // One thing far away that is in this picture and in the next one tells Veo which way the camera goes: with it (a sloop at the
+  // right edge of the profile and at the left of the view from behind) three takes of three were good; without any, two scenes
+  // dissolved in all of theirs (12/24/2026).
+  const next = c.back
+    ? `At the ${shut} edge of the frame, far away and small, begins what is far behind the ${who} in @${first}. `
+    : c.ahead
+    ? `At the ${open} edge of the frame, far away and small, begins what is straight ahead of the ${who}: ${c.ahead}. `
+    : '';
+  // (the way back: Flow had already drawn that side of the place, away in perspective, in the picture from behind)
+  const seen = c.back ? `, the same that runs along the ${open === 'LEFT' ? 'RIGHT' : 'LEFT'} side of @${flowFinalImageName(c.n, aspect)}` : '';
+  return `Create an image in ${aspect === '9:16' ? '9-16 vertical' : '16-9 horizontal'} aspect ratio of the same ${who} as in @${first}, ${now}. ${view} The background is now what lies along the ${open} side of @${first}${seen}, beyond the ${who} and straight across the whole frame from one edge to the other, LEVEL${c.goes ? ' and parallel to the path' : ''}; what was far behind the ${who} there is out of the frame, beyond its ${shut} edge, and what runs along the ${shut} side is behind the camera and not seen. Nothing big is near the ${who} or cut by the edges of the frame${c.goes ? ', and there is free ground below the feet' : ''}. ${next}${[side, c.prompt].filter(Boolean).map((t) => `${t} `).join('')}Cinematic documentary realism, 8k resolution, sharp focus, no modern objects, no text, no other person near.`;
 };
 
 /** The last words of an order with videos that are not of 8 seconds: with them Flow kept to the length of each one (12/24/2026). */
@@ -443,7 +551,7 @@ export function buildFlowPairVideosPrompt(videos: PairVideo[], aspect: Aspect): 
   const body = videos
     .map(
       (v) =>
-        `Clip ${v.name.replace(/^Clip(B?)_(\d+)_.*$/, '$2$1')} [First Frame: @${v.from}] [Last Frame: @${v.to}] [Model: ${PAIR_VIDEO_MODEL}] [Duration: ${v.seconds}s] [Video Name: ${v.name}]: ${v.prompt} fix the name to ${v.name}`
+        `Clip ${v.name.replace(/^Clip([B-D]?)_(\d+)_.*$/, '$2$1')} [First Frame: @${v.from}] [Last Frame: @${v.to}] [Model: ${PAIR_VIDEO_MODEL}] [Duration: ${v.seconds}s] [Video Name: ${v.name}]: ${v.prompt} fix the name to ${v.name}`
     )
     .join('\n\n');
   return `${header}\n\n${body}${lengths(videos)}`;
@@ -480,32 +588,40 @@ export function picturesAnswer(text: string): { cause: string; side: string } {
     .replace(/\bd[iy]kes?\b/gi, 'raised road') // (Flow's filter takes it for an insult)
     .trim();
   return {
-    cause: last(/CAUSA[*_\s]*:[*_\s]*(primera|segunda|tercera|las dos|las tres|ambas|todas|ninguna)/gi).toLowerCase(),
+    cause: last(/CAUSA[*_\s]*:[*_\s]*(primera|segunda|tercera|cuarta|las dos|las tres|las cuatro|ambas|todas|ninguna)/gi).toLowerCase(),
     side: /^(?:nada|ning[uú]n[oa]?|nothing|none|no|n\/a)\b|^[^\p{L}]*$/iu.test(side) ? '' : side,
   };
 }
 
 /** What Gemini is asked about the two pictures, before any video is made. */
-export function picturesReviewPrompt(o: { kind: CameraTurnKind | ''; first: string; last: string; video: string; middle?: boolean; goes?: boolean; left?: boolean; sheets?: string[] }): string {
+export function picturesReviewPrompt(o: { kind: CameraTurnKind | ''; first: string; last: string; video: string; middle?: boolean; goes?: boolean; left?: boolean; sheets?: string[]; far?: number; year?: number; question?: string }): string {
   const side = o.left ? 'derech' : 'izquierd';
+  const other = o.left ? 'izquierd' : 'derech';
+  // (a full turn has the profile from the other side too, and ends where it began)
+  const round = Boolean(o.middle) && o.kind === 'FULL';
+  const all = round ? 'cuatro' : o.middle ? 'tres' : 'dos';
   const plain = (s: string) => forReview(s, Boolean(o.kind));
   const end = o.middle ? 'tercera' : 'segunda';
   const view =
     o.kind === 'QUARTER'
       ? `en la segunda se ve de perfil, desde su lado ${side}o, mirando hacia la ${side}a del cuadro`
       : o.kind
-        ? `${o.middle ? `en la segunda se ve de perfil, desde su lado ${side}o, ${o.goes ? 'andando' : 'mirando'} hacia la ${side}a del cuadro, y lo que había a la ${side}a de la primera queda detrás, de lado a lado; ` : ''}en la ${end} se ve justo desde el lado contrario (una persona, de espaldas y sin que se le vea la cara)`
+        ? `${o.middle ? `en la segunda se ve de perfil, desde su lado ${side}o, ${o.goes ? 'andando' : 'mirando'} hacia la ${side}a del cuadro, y lo que había a la ${side}a de la primera queda detrás, de lado a lado; ` : ''}en la ${end} se ve justo desde el lado contrario (una persona, de espaldas y sin que se le vea la cara)${
+            round ? `; en la cuarta se ve otra vez de perfil, pero desde su lado ${other}o, ${o.goes ? 'andando' : 'mirando'} hacia la ${other}a del cuadro, y lo que había a la ${other}a de la primera queda detrás, de lado a lado` : ''
+          }`
         : 'la segunda es a donde tiene que llegar el video';
   return [
-    `Revisa las ${o.middle ? 'tres' : 'dos'} imágenes adjuntas ANTES de animarlas: son el primer fotograma, ${o.middle ? 'el de la mitad del camino ' : ''}y el último de un clip de un documental histórico${o.kind ? ` en el que la cámara ${TURN_IN_WORDS[o.kind]}${o.kind === 'FULL' ? ' (la segunda es la mitad del giro)' : ''}` : ''}.`,
-    `Adjuntos, en este orden: 1 = el primer fotograma; ${o.middle ? '2 = la mitad del camino; 3' : '2'} = el último${(o.sheets || []).map((who, i) => `; ${i + (o.middle ? 4 : 3)} = la ficha de ${who}`).join('')}.`,
+    `Revisa las ${all} imágenes adjuntas ANTES de animarlas: son ${round ? 'los cuatro sitios por los que pasa la cámara en' : `el primer fotograma, ${o.middle ? 'el de la mitad del camino ' : ''}y el último de`} un clip de un documental histórico${o.kind ? ` en el que la cámara ${TURN_IN_WORDS[o.kind]}${round ? ' y termina donde empezó' : ''}` : ''}.`,
+    `Adjuntos, en este orden: 1 = el primer fotograma${round ? ', que es también el último' : ''}; ${round ? '2 = el primer cuarto del giro; 3 = la mitad; 4 = los tres cuartos' : `${o.middle ? '2 = la mitad del camino; 3' : '2'} = el último`}${(o.sheets || []).map((who, i) => `; ${i + (round ? 5 : o.middle ? 4 : 3)} = la ficha de ${who}`).join('')}${
+      o.far ? `; y las ${o.far} siguientes = lo que hay lejos en cada una de las ${all} primeras, AMPLIADO y en el mismo orden, con la mitad izquierda del cuadro arriba y la derecha abajo (que se vean borrosas no es un fallo)` : ''
+    }.`,
     ...(o.sheets?.length
       ? ['Cada persona que tiene ficha es ESA misma persona en todas las imágenes en las que se le ve la cara: la misma cara, tono de piel, edad, pelo o peluca, barba y complexión. Si parece otra, es un ❌. La ropa y lo que lleva son los de los prompts, no los de la ficha, y una ficha con seis vistas es una sola persona.']
       : []),
     `Prompt de la primera: «${plain(o.first)}»`,
     `Prompt de la ${end}: «${plain(o.last)}»`,
     `Prompt del video: «${plain(o.video)}»`,
-    ...(o.kind ? [`Las ${o.middle ? 'tres' : 'dos'} son la MISMA acción vista desde sitios distintos: que el paso o el gesto vayan más adelante en la segunda${o.middle ? ' y en la tercera' : ''}, y hasta en el extremo contrario (el brazo que estaba arriba, abajo), es lo correcto. Que el fondo sea distinto, y que la luz, las sombras y lo que lleva en la mano hayan cambiado de sitio en la ${end}, es lo correcto cuando la cámara gira: eso no es un fallo. ${
+    ...(o.kind ? [`Las ${all} son la MISMA acción vista desde sitios distintos: que el paso o el gesto vayan más adelante en la segunda${round ? ', en la tercera y en la cuarta' : o.middle ? ' y en la tercera' : ''}, y hasta en el extremo contrario (el brazo que estaba arriba, abajo), es lo correcto. Que el fondo sea distinto, y que la luz, las sombras y lo que lleva en la mano hayan cambiado de sitio en la ${end}, es lo correcto cuando la cámara gira: eso no es un fallo. ${
         o.kind === 'QUARTER'
           ? `Tampoco lo es que lo que había a la ${side}a de la primera quede en la segunda detrás del sujeto, de lado a lado, ni que ya no se vea lo que estaba lejos detrás de él.`
           : 'Tampoco lo es que lo que hay a los lados del camino salga al otro lado, aunque recuerde a un espejo de la primera.'
@@ -531,31 +647,43 @@ export function picturesReviewPrompt(o: { kind: CameraTurnKind | ''; first: stri
               : `Tiene que estar SOLO a la ${o.left ? 'izquierd' : 'derech'}a, alejándose en perspectiva hacia el horizonte. Es un ❌, aunque su prompt lo pida, si cruza el cuadro detrás del sujeto, de lado a lado: así se ve de perfil, a la mitad del camino${
                   o.middle ? '. También lo es si la tercera es la misma vista que la segunda con el sujeto vuelto de espaldas: entre las dos la cámara no tiene por dónde ir' : ''
                 }`
-          }. Si solo falla eso, la CAUSA es ${end}.`,
+          }. Si solo falla eso, la CAUSA es ${end}.${
+            round ? ` En la cuarta cruza el cuadro detrás del sujeto lo que en la primera estaba a la ${other}a: si se ve otra vez lo mismo que en la segunda, es un ❌ y la CAUSA es cuarta.` : ''
+          }`,
           'Escribe después una sola línea que empiece por «LADO:» con el nombre de esa cosa en inglés, en pocas palabras (por ejemplo «LADO: the sea»), o «LADO: nada» si no hay ninguna.',
+          ...(o.far ? [`${farQuestion(o.year || 0, 'cada ampliación', o.question)} La CAUSA es entonces la primera de las imágenes en las que sale.`] : []),
         ]
       : []),
     ...FINAL_LINES(
       o.middle
-        ? 'CAUSA: primera si hay que rehacer la primera imagen, segunda o tercera si basta con rehacer esa, ninguna si sirven.'
+        ? `CAUSA: primera si hay que rehacer la primera imagen, segunda${round ? ', tercera o cuarta' : ' o tercera'} si basta con rehacer esa, ninguna si sirven.`
         : 'CAUSA: primera si hay que rehacer la primera imagen, segunda si basta con rehacer la segunda, ninguna si sirven.'
     ),
   ].join('\n');
 }
 
 /** What Gemini is asked about the finished clip. */
+/** The question for the second look at a turn that passed the first one (server/closeLook.ts), with the lines the program reads. */
+export const closeLookPrompt = (o: { farAt: number[]; feet: number; year: number; question?: string }): string =>
+  [
+    closeLookLines(o),
+    ...FINAL_LINES(`CAUSA: imagen si lo que falla está en el fondo desde el primer momento, video si solo sale a mitad del clip${o.feet ? ' o son los pies' : ''}, ninguna si no hay fallo.`),
+  ].join('\n');
+
 export function clipReviewPrompt(o: { kind: CameraTurnKind | ''; video: string; seconds: number; frameTimes: number[]; middle?: boolean }): string {
   const s = Math.round(o.seconds);
   return [
     `Revisa el video adjunto (un solo clip de ${s} segundos para un documental histórico) contra el prompt con el que se creó.`,
-    `Adjuntos, en este orden: el video, la imagen de su primer fotograma, ${o.middle ? 'la de la mitad del giro, ' : ''}la imagen ${o.kind === 'FULL' ? 'de la mitad del giro' : 'de su último fotograma'}${
+    `Adjuntos, en este orden: el video, la imagen de su primer fotograma, ${
+      o.kind === 'FULL' ? (o.middle ? 'la del primer cuarto del giro, la de la mitad y la de los tres cuartos' : 'la de la mitad del giro') : `${o.middle ? 'la de la mitad del giro, ' : ''}la imagen de su último fotograma`
+    }${
       o.frameTimes.length ? ` y ${o.frameTimes.length} fotogramas sacados del video en los segundos ${o.frameTimes.map((t) => t.toFixed(1)).join(', ')}` : ''
     }.`,
     ...(o.kind ? [turnReviewNote(o.kind)] : []),
     `Prompt del video: «${forReview(o.video, Boolean(o.kind))}»`,
     `1) Describe segundo a segundo (0-1 s, 1-2 s … ${s - 1}-${s} s) lo que se ve y dónde está la cámara.`,
     '2) Escribe una sola línea que empiece por «Objetos:» con el sujeto, lo que lleva puesto y lo que lleva en las manos, y si algo de eso aparece, desaparece, cambia de forma, se deforma o se duplica.',
-    '3) Escribe una sola línea que empiece por «Personas:» con cuántas personas se ven al principio, en medio y al final, y cuántas ' + (o.kind ? 'hay en la imagen del primer fotograma y en la del último.' : 'pide el prompt.'),
+    '3) Escribe una sola línea que empiece por «Personas:» con cuántas personas se ven al principio, en medio y al final, y cuántas ' + (o.kind ? `hay en la imagen del primer fotograma y en la ${o.kind === 'FULL' ? 'de la mitad' : 'del último'}.` : 'pide el prompt.'),
     o.kind
       ? '4) Es ❌ si el sujeto cambia de cara, edad, ropa o cuerpo; si gira sobre sí mismo en vez de girar la cámara; si el prompt pide una acción y la persona se queda quieta como una estatua o la deja a medias; si alguien o algo atraviesa un muro, un escalón o un objeto; si se deforma, se duplica o pierde lo que lleva; si aparece alguien junto al sujeto, o entre él y la cámara, que no está en la imagen del primer fotograma ni en la del último, o si alguien del fondo aparece o desaparece de golpe en medio del cuadro; si hay un corte, un salto o un parón; si una vista se funde con la otra (dos imágenes a la vez, una transparente) en vez de viajar la cámara entre las dos; o si la cámara vuelve atrás o casi no gira.'
       : '4) Es ❌ si algo se deforma, aparece o desaparece sin motivo, hay un corte, o el video no llega a su último fotograma.',
@@ -565,10 +693,11 @@ export function clipReviewPrompt(o: { kind: CameraTurnKind | ''; video: string; 
 
 export interface TurnJoinInfo {
   durationSec: number;
-  meetAt: number;
-  /** how different the two halves look where they meet (0 = the same picture) */
+  /** the seconds at which each part gives way to the next one */
+  meetAt: number[];
+  /** how different two parts look where they meet, at the worst of those places (0 = the same picture) */
   difference: number;
-  /** false: the background slides one way in the first half and the other way in the second */
+  /** false: the background slides one way in one part and the other way in another */
   sameWay?: boolean;
   tookMs: number;
 }
@@ -581,10 +710,10 @@ export interface TurnJoinResult {
 
 export const turnJoinerPath = () => path.join(process.cwd(), 'server', 'turnJoin.mjs');
 
-/** The two halves of a full turn as one clip at one steady speed, in background priority. `out` is whole or is not there. */
+/** The parts of a turn (two or four) as one clip at one steady speed, in background priority. `out` is whole or is not there. */
 export async function joinFullTurn(
   ffmpegBin: string,
-  o: { first: string; second: string; out: string; durationSec: number; aspect?: Aspect; draft?: boolean },
+  o: { parts: string[]; out: string; durationSec: number; aspect?: Aspect; draft?: boolean },
   opts: { timeoutMs?: number; shouldStop?: () => boolean } = {}
 ): Promise<TurnJoinResult> {
   const tmp = path.join(path.dirname(o.out), `.${path.basename(o.out)}.tmp`);
@@ -645,6 +774,9 @@ export interface TurnMeasure {
   /** how much of the picture is the sum of two others at the worst moment, 0 to 1, and its second */
   mixed: number;
   mixedAt: number;
+  /** how many times the usual change there is from one frame to the next at the worst moment, and its second */
+  jump?: number;
+  jumpAt?: number;
   /** the part of the clip where nothing can be seen moving (a black night, a burnt sky, fog), 0 to 1 */
   blind?: number;
   /** how many degrees the person gets ahead of the camera at the worst moment, and its second; not there without a person */
@@ -655,6 +787,11 @@ export interface TurnMeasure {
   /** its feet are seen for long enough to tell whether it walks */
   feet?: boolean;
 }
+/**
+ * From here on one frame changes this many times what the ones around it do: the camera jumped (see jumpOf in turnJoin.mjs).
+ * On the 62 real takes up to 12/25/2026: 1.93 and 2.02 the two that did, looked at frame by frame; the others, 1.62 at most.
+ */
+export const HIDDEN_CUT = 1.7;
 /** The second at which two pictures are seen at once, or -1. */
 export const fadeSecond = (m: TurnMeasure) => (m.keeps <= FADE_KEEPS ? m.keepsAt : m.mixed >= FADE_MIXED ? m.mixedAt : -1);
 
@@ -687,9 +824,6 @@ export async function measureTurn(
  * copies give 0.72 to 0.97, and none of them turned; the others 0.23 at most.
  */
 export const SAME_GROUND = 0.4;
-
-/** From here on the ending picture is the starting one flipped from left to right, and not the other side of the place. */
-export const MIRRORED_GROUND = 0.6;
 
 export interface Grounds {
   /** how much two pictures have the same ground and walls, 0 to 1 */
@@ -784,8 +918,8 @@ export interface PairState {
   redoPictures?: boolean;
   /** its ending picture insists on copying the ground of the starting one (see `copied` below) */
   copiedGround?: boolean;
-  /** its half turn was asked for in two videos of a quarter each (before that, see asOneTake) */
-  inTwo?: boolean;
+  /** its half or full turn was asked for in videos of a quarter each (before that, see asOneTake) */
+  inQuarters?: boolean;
   /**
    * The clip that was in the folder when «Rehacer» was pressed, if it was not a rejected one, with its review: when none
    * of the new ones goes round, it is not lost for them.
@@ -831,15 +965,27 @@ export interface PairRun {
   /** false: nobody looks at anything (review switched off) */
   reviews: boolean;
   frames(file: string, n: number): Promise<Array<{ t: number; file: string }>>;
+  /**
+   * Pieces of a picture, or of a clip of so many `seconds`, seen from closer: what is far away (of a clip, two files for each
+   * moment) and, with `feet`, all the steps. None when they could not be made, or when this look is switched off.
+   */
+  closeUps?(file: string, stem: string, o: { seconds?: number; feet?: boolean }): Promise<Pieces>;
+  /** the question of that look, as it is written now (closeLookQuestion) */
+  closeQuestion?(): string;
+  /** the year of a scene (or the one its documentary speaks of the most); 0 when it is not known */
+  yearOf?(clip: any): number;
   /** full path of the scene's clip when it is already in the folder and only its review is missing, or '' */
   clipOnDisk(clip: any): string;
   /** saves the clip in the documentary's folder under the scene's name and gives back its full path */
   saveClip(clip: any, file: string): Promise<string>;
   /** a rejected clip: a copy is kept apart and the scene is marked as waiting for a new one */
   reject(clip: any, file: string): void;
-  join(o: { first: string; second: string; out: string; durationSec: number; aspect: Aspect }): Promise<TurnJoinResult>;
-  /** what the camera and the person do in a downloaded clip that turns so many degrees, or none (measureTurn); null: not known */
-  turned?(file: string, degrees: 0 | 90 | 180): Promise<TurnMeasure | null>;
+  join(o: { parts: string[]; out: string; durationSec: number; aspect: Aspect }): Promise<TurnJoinResult>;
+  /**
+   * What the camera and the person do in a downloaded clip that turns so many degrees, or none (measureTurn); null: not known.
+   * `person` false: it goes round a thing (a statue, a well), and whoever is seen beside it is not the one to follow.
+   */
+  turned?(file: string, degrees: 0 | 90 | 180, person: boolean): Promise<TurnMeasure | null>;
   /** how much two pictures of a turn have the same ground (measureGrounds); null: not known */
   sameGround?(first: string, last: string): Promise<Grounds | null>;
   /** how well the ending picture fits in the starting one as a detail seen from closer (measureCloser); null: not known */
@@ -879,6 +1025,8 @@ interface Scene {
   notMeasured: boolean;
   /** its ending picture insists on copying the starting one: its video is made once and not again. What the user is told, or '' */
   copied: string;
+  /** the closer look turned it down once in this run (see closeLook) */
+  closerBad?: boolean;
   /** some video of it was in Flow when the run began */
   inFlow: boolean;
   /** what there is of its half turn is a single take, made by an earlier version (see asOneTake) */
@@ -896,8 +1044,6 @@ const copiedNote = (kind: CameraTurnKind | '') =>
   `La imagen final calca el suelo y los muros de la inicial. Pide en la inicial un sol bajo desde un lado y, en la final, ${
     kind === 'QUARTER' ? 'el sol desde detrás del personaje y la sombra hacia la cámara' : 'el sol y la sombra desde el lado contrario'
   }.`;
-const MIRROR_NOTE =
-  'La imagen final es la inicial vista en un espejo. Describe en la inicial lo que hay detrás de la cámara y, en la final, ese mismo sitio.';
 const NO_ANSWER = 'El clip se guardó, pero Gemini no contestó a su revisión.';
 /** more than this without anything seen moving, and nobody can tell whether the camera goes round */
 const TOO_BLIND = 0.5;
@@ -915,7 +1061,8 @@ function sceneOf(x: PairRun, clip: any): Scene {
   const n = Number(clip.clipNumber);
   const kind = cameraTurnOf(clip);
   const prompts = agreeOnPeople([clip.imagePrompt, clip.endImagePrompt, clip.videoPrompt].map((t) => pairPrompt(t, x.cleanPrompt)));
-  const [firstPrompt, lastPrompt, videoPrompt] = kind ? dressOthers(prompts) : prompts;
+  const year = kind ? x.yearOf?.(clip) || 0 : 0;
+  const [firstPrompt, lastPrompt, videoPrompt] = kind ? ofItsTime(dressOthers(prompts), year) : prompts;
   const st = x.stateOf(clip);
   return {
     clip,
@@ -924,7 +1071,7 @@ function sceneOf(x: PairRun, clip: any): Scene {
     st,
     first: flowInitialImageName(n, x.aspect, false),
     firstPrompt,
-    ends: endingsOf(n, kind, lastPrompt, videoPrompt).map((c) => ({ ...c, name: endingName(c, x.aspect) })),
+    ends: endingsOf(n, kind, lastPrompt, videoPrompt, firstPrompt).map((c) => ({ ...c, name: endingName(c, x.aspect) })),
     lastPrompt,
     videoPrompt,
     videos: pairVideosOf(n, kind, videoPrompt, x.aspect, goesLeft(kind, { videoPrompt, endImagePrompt: lastPrompt }), x.secondsOf(clip)),
@@ -932,7 +1079,7 @@ function sceneOf(x: PairRun, clip: any): Scene {
     files: [],
     picturesRedone: false,
     newPictures: false,
-    turnRemakes: [0, 0],
+    turnRemakes: [0, 0, 0, 0],
     notATurn: '',
     itself: false,
     faded: '',
@@ -953,7 +1100,7 @@ function asOneTake(s: Scene) {
   s.videos = [{ ...s.videos[0], to: last.name, degrees: 180, seconds: PAIR_VIDEO_SECONDS }];
   s.ends = [last];
 }
-const maybeOneTake = (s: Scene) => s.kind === 'HALF' && !s.st.inTwo && s.ends.length > 1 && !s.ends[1].goes;
+const maybeOneTake = (s: Scene) => s.kind === 'HALF' && !s.st.inQuarters && s.ends.length > 1 && !s.ends[1].goes;
 /** Is what Flow has of the scene one of those, made with its two pictures? */
 const leftInOneTake = (s: Scene, found: Set<string>) =>
   maybeOneTake(s) &&
@@ -961,6 +1108,10 @@ const leftInOneTake = (s: Scene, found: Set<string>) =>
   !found.has(s.videos[1].name) &&
   !found.has(s.ends[0].name) &&
   (found.has(s.ends[1].name) || s.st.imageCheck?.file === `${s.first} + ${s.ends[1].name}`);
+
+/** A part of a turn as the user is told of it, after «de» or «en»: «la mitad 1 de 2», «el cuarto 3 de 4». */
+const partOf = (s: Scene, i: number) => (s.videos.length > 2 ? `el cuarto ${i + 1} de ${s.videos.length}` : `la mitad ${i + 1} de 2`);
+const HOW_MANY = ['', 'una', 'dos', 'tres', 'cuatro'];
 
 function fail(x: PairRun, s: Scene, step: 'image' | 'video', why: string) {
   s.failed = true;
@@ -1128,6 +1279,13 @@ const endingSheets = (x: PairRun, { s, end }: EndingToMake) =>
 
 /** Asks for the ending pictures: the new ones in one order and the ones that take the place of another in a second one. */
 async function makeLastPictures(x: PairRun, wanted: EndingToMake[], tried: Tried = ''): Promise<'stop' | void> {
+  // the profile of the way back is drawn with the picture from behind at hand: it goes once that one is there
+  const later = wanted.filter((w) => w.end.back);
+  if (later.length && later.length < wanted.length) {
+    if ((await makeLastPictures(x, wanted.filter((w) => !w.end.back), tried)) === 'stop') return 'stop';
+    const now = later.filter((w) => !w.s.failed);
+    return now.length ? makeLastPictures(x, now, tried) : undefined;
+  }
   const fresh = wanted.filter((w) => !w.reason);
   const again = wanted.filter((w) => w.reason);
   const scenesOf = (list: EndingToMake[]) => [...new Set(list.map((w) => w.s))];
@@ -1145,7 +1303,9 @@ async function makeLastPictures(x: PairRun, wanted: EndingToMake[], tried: Tried
           oldName: w.end.name,
           kind: 'image' as const,
           fixReason: w.reason!,
-          prompt: `The same scene as @${w.s.first}, which is the visual reference for the subject, the clothes, the place and the light. ${finalImageText(w.end, x.aspect)}`,
+          prompt: `The same scene as @${w.s.first}, which is the visual reference for the subject, the clothes, the place and the light${
+            w.end.back ? ` (that side of the place is also in @${flowFinalImageName(w.s.n, x.aspect)})` : ''
+          }. ${finalImageText(w.end, x.aspect)}`,
           modelLabel: 'Nano Banana 3',
           sheets: endingSheets(x, w),
         })),
@@ -1164,7 +1324,7 @@ async function makeLastPictures(x: PairRun, wanted: EndingToMake[], tried: Tried
       x,
       o.list.filter((w) => r.missing.has(w.end.name)),
       (w) => Boolean(endingSheets(x, w)?.length),
-      ({ s, end }) => `Flow no hizo la imagen ${end.middle ? 'de la mitad' : 'final'}${s.kind ? ' del giro' : ''}.`,
+      ({ s, end }) => `Flow no hizo la imagen ${end.back ? 'del otro perfil' : end.middle ? 'de la mitad' : 'final'}${s.kind ? ' del giro' : ''}.`,
       r.error,
       tried
     );
@@ -1213,7 +1373,7 @@ async function picturesToFiles(x: PairRun, s: Scene, tag: string): Promise<boole
   s.files = [];
   const names = [s.first, ...s.ends.map((e) => e.name)];
   for (const [i, name] of names.entries()) {
-    const file = await x.pictureFile(name, `giro_${s.n}_${'abc'[i]}_${tag}`);
+    const file = await x.pictureFile(name, `giro_${s.n}_${'abcd'[i]}_${tag}`);
     if (file) s.files.push(file);
   }
   return s.files.length === names.length;
@@ -1234,7 +1394,7 @@ async function checkPictures(x: PairRun, scenes: Scene[]): Promise<'stop' | void
       if (x.stopNow()) return 'stop';
       if (!(await picturesToFiles(x, s, String(pass)))) {
         if (await flowWantsUser(x)) return 'stop';
-        fail(x, s, 'image', `Flow no entregó las ${s.ends.length > 1 ? 'tres' : 'dos'} imágenes de la escena.`);
+        fail(x, s, 'image', `Flow no entregó las ${HOW_MANY[s.ends.length + 1]} imágenes de la escena.`);
         continue;
       }
       s.copied = '';
@@ -1242,44 +1402,36 @@ async function checkPictures(x: PairRun, scenes: Scene[]): Promise<'stop' | void
       const copied: Array<{ i: number; reason: string }> = [];
       for (const [i, end] of s.ends.entries()) {
         if (!s.kind || !x.sameGround) break;
-        const which = s.ends.length < 2 ? 'sus dos imágenes' : `la imagen inicial y la ${end.middle ? 'de perfil' : 'final'}`;
+        const which = s.ends.length < 2 ? 'sus dos imágenes' : `la imagen inicial y la ${end.back ? 'del otro perfil' : end.middle ? 'de perfil' : 'final'}`;
         const m = await x.sameGround(s.files[0], s.files[i + 1]);
         if (x.stopNow()) return 'stop';
         if (!m) {
           x.say(`⚠️ Clip ${s.n}: no se pudo comparar en la Mac el suelo de ${which}. Sigue sin esa comprobación.`);
           continue;
         }
-        // Seen from the side nothing can be a mirror of the starting picture: only the reverse angle is looked at for that.
-        // And with the profile between them the way round is already told: a house along the path does look from behind like
-        // its own mirror, and the terrace of the rehearsal of 12/24/2026 was right with 0.83. So does what somebody sits on,
-        // straight across the frame: a sailor on an upturned boat was right with 0.95.
-        const reverse = end.kind !== 'QUARTER' && s.ends.length < 2;
-        x.say(
-          `📐 Clip ${s.n}: el suelo y los muros de ${which} se parecen ${inSpanish(m.same)} de 1 (calcados: desde ${inSpanish(SAME_GROUND)})${
-            reverse ? ` y ${inSpanish(m.mirrored)} vistos en un espejo (desde ${inSpanish(MIRRORED_GROUND)})` : ''
-          }.`
-        );
-        const mirror = m.same < SAME_GROUND && reverse && m.mirrored >= MIRRORED_GROUND;
-        if (m.same < SAME_GROUND && !mirror) continue;
+        // (a place seen from behind may look like the starting picture in a mirror and be right: a house along the path, or
+        // the boat somebody sits on. With the profile between the two, the way round is already told)
+        x.say(`📐 Clip ${s.n}: el suelo y los muros de ${which} se parecen ${inSpanish(m.same)} de 1 (calcados: desde ${inSpanish(SAME_GROUND)}).`);
+        if (m.same < SAME_GROUND) continue;
         const times = (copies.get(end.name) || 0) + 1;
         copies.set(end.name, times);
         if (times <= MAX_COPIED_GROUNDS) {
           x.say(
-            `🔁 Clip ${s.n} (${nameOf(s)}): la imagen ${end.middle ? 'de perfil' : 'final'} ${
-              mirror ? 'es la inicial vista en un espejo, y no el otro lado del lugar' : 'calca el suelo de la inicial y solo gira al personaje'
-            }. Flow hace otra (0 cr · repetición ${times} de ${MAX_COPIED_GROUNDS} como mucho)…`
+            `🔁 Clip ${s.n} (${nameOf(s)}): la imagen ${
+              end.back ? 'del otro perfil' : end.middle ? 'de perfil' : 'final'
+            } calca el suelo de la inicial y solo gira al personaje. Flow hace otra (0 cr · repetición ${times} de ${MAX_COPIED_GROUNDS} como mucho)…`
           );
-          copied.push({ i, reason: mirror ? mirroredPlace(s.first) : copiedGround(end.kind, s.first, end.goes) });
+          copied.push({ i, reason: copiedGround(end.kind, s.first, end.goes) });
           continue;
         }
         // its video cannot go round, however many times it is made
-        s.copied = mirror ? MIRROR_NOTE : copiedNote(end.kind);
+        s.copied = copiedNote(end.kind);
         s.st.copiedGround = true;
         s.st.note = s.copied;
         x.say(`⚠️ Clip ${s.n}: ${s.st.note}`);
       }
       if (copied.length) {
-        for (const c of copied) again.push({ s, reason: c.reason, all: false, ends: [c.i] });
+        for (const c of copied) again.push({ s, reason: c.reason, all: false, ends: c.i === 1 ? [1, 2] : [c.i] });
         continue;
       }
       if (!s.kind && x.closer && goesStraightIn(s.videoPrompt, s.lastPrompt)) {
@@ -1307,12 +1459,19 @@ async function checkPictures(x: PairRun, scenes: Scene[]): Promise<'stop' | void
       x.say(`🔎 Clip ${s.n} (${nameOf(s)}): Gemini compara la imagen inicial y la final (${looked + 1}/${allowed})…`);
       const people = [x.sheetsOf?.(s.clip, 'start'), ...s.ends.map((end) => endingSheets(x, { s, end }))].flatMap((l) => l || []);
       const sheets = (await x.sheetFiles?.(people.filter((p, i) => people.findIndex((q) => q.tag === p.tag) === i))) || [];
+      // (Gemini takes ten files at the most: with several sheets there is no room for the enlarged ones)
+      const far: string[] = [];
+      if (s.kind && x.closeUps && s.files.length * 2 + sheets.length <= MAX_REVIEW_FILES) {
+        for (const [i, f] of s.files.entries()) far.push(...(await x.closeUps(f, `giro_${s.n}_lejos_${i}`, {})).far.map((e) => e.file));
+        if (far.length !== s.files.length) far.splice(0).forEach((f) => fs.rmSync(f, { force: true }));
+      }
       const seen = await x.look(
         'pictures',
         s.n,
-        picturesReviewPrompt({ kind: s.kind, first: s.firstPrompt, last: s.lastPrompt, video: s.videoPrompt, middle: s.ends.length > 1, goes: s.ends[0]?.goes, left: s.ends[0]?.left, sheets: sheets.map((f) => f.who) }),
-        [...s.files, ...sheets.map((f) => f.file)]
+        picturesReviewPrompt({ kind: s.kind, first: s.firstPrompt, last: s.lastPrompt, video: s.videoPrompt, middle: s.ends.length > 1, goes: s.ends[0]?.goes, left: s.ends[0]?.left, sheets: sheets.map((f) => f.who), far: far.length, year: x.yearOf?.(s.clip) || 0, question: x.closeQuestion?.() }),
+        [...s.files, ...sheets.map((f) => f.file), ...far]
       );
+      for (const f of far) fs.rmSync(f, { force: true });
       if (seen === 'stop') return 'stop';
       s.st.image = 'done';
       if (!seen) continue;
@@ -1323,8 +1482,9 @@ async function checkPictures(x: PairRun, scenes: Scene[]): Promise<'stop' | void
       s.st.imageCheck = { ...seen, file: pairFile(s), hash: '', at: Date.now(), ...(bad && lastLook ? { gaveUp: true } : {}) };
       x.countLook?.(seen, bad && !lastLook, bad && lastLook);
       x.say(`${iconOf(seen.verdict)} Clip ${s.n} · imágenes de la escena: ${seen.summary.slice(0, 200)}`);
-      const only = /segunda/i.test(seen.cause) ? [0] : /tercera/i.test(seen.cause) ? [1] : undefined;
-      if (bad && !lastLook) again.push({ s, reason: seen.summary, all: /primera|dos|tres|ambas|todas/i.test(seen.cause), ends: only, side: seen.side });
+      // (the other profile was drawn with the picture from behind: a new one of these asks for a new one of those)
+      const only = /segunda/i.test(seen.cause) ? [0] : /tercera/i.test(seen.cause) ? [1, 2] : /cuarta/i.test(seen.cause) ? [2] : undefined;
+      if (bad && !lastLook) again.push({ s, reason: seen.summary, all: /primera|dos|tres|cuatro|ambas|todas/i.test(seen.cause), ends: only, side: seen.side });
       else if (bad) {
         s.st.note = `Las imágenes siguen mal tras ${allowed} intentos: mira el clip antes de usarlo, y que su «Image NN_END» describa a la misma persona y el mismo lugar que su «Image NN».`;
         x.say(`⚠️ Clip ${s.n}: ${s.st.note}`);
@@ -1372,7 +1532,7 @@ async function makeVideos(x: PairRun, scenes: Scene[], has: Set<string>, redo: M
     for (const s of o.list) {
       s.st.video = 'working';
       s.st.videoAttempts += 1;
-      if (s.kind === 'HALF') s.st.inTwo = true;
+      if (s.videos.length > 1) s.st.inQuarters = true;
     }
     x.working('video', o.list[0].n);
     x.say(`🎬 ${namesOf(o.list)} (clips ${numbers(o.list)}): ${o.list === old ? 'rehaciendo' : 'generando'} ${o.videos.length} video(s) entre su imagen inicial y su final con ${PAIR_VIDEO_MODEL} (0 cr)…`);
@@ -1401,7 +1561,7 @@ async function makeVideos(x: PairRun, scenes: Scene[], has: Set<string>, redo: M
     if (r === 'stop') return 'stop';
     for (const s of o.list) {
       const gone = s.videos.filter((v) => r.missing.has(v.name)).length;
-      if (gone) fail(x, s, 'video', `Flow no hizo ${s.videos.length > 1 ? `${gone} de las 2 mitades del giro` : 'el video de la escena'}. ${r.error}`.trim());
+      if (gone) fail(x, s, 'video', `Flow no hizo ${s.videos.length > 1 ? `${gone} de las ${s.videos.length === 2 ? '2 mitades' : `${s.videos.length} partes`} del giro` : 'el video de la escena'}. ${r.error}`.trim());
     }
   }
 }
@@ -1409,8 +1569,8 @@ async function makeVideos(x: PairRun, scenes: Scene[], has: Set<string>, redo: M
 const inSpanish = (n: number) => n.toFixed(2).replace('.', ',');
 
 /** What was wrong with a video of a turn, from the worst to the least bad: the camera did not move, the person turned round
- * by themselves, two pictures were seen at once, the person stood like a statue. */
-type TurnFault = 'still' | 'itself' | 'faded' | 'frozen';
+ * by themselves, two pictures were seen at once, the camera jumped, the person stood like a statue. */
+type TurnFault = 'still' | 'itself' | 'faded' | 'cut' | 'frozen';
 /** A turn that is right but for that is made again this many times at most. */
 const MAX_FROZEN_REMAKES = 2;
 
@@ -1429,6 +1589,8 @@ async function remakeTurn(x: PairRun, s: Scene, i: number, fault: TurnFault): Pr
           ? `In that version the first frame dissolved into the last one half way: two pictures were seen at once, one of them transparent, with two outlines of the subject. It must be ONE continuous move of the camera in which every instant is a single sharp picture: no dissolve, no cross-fade, no double exposure, no flash of light.${
               s.kind ? ' The subject must not turn, and the place behind it has to slide steadily during the whole clip.' : ''
             }`
+          : fault === 'cut'
+          ? `In that version there was a hidden cut: at one moment the place jumped several degrees from one frame to the next, and the subject with it. It must be ONE continuous move of the camera at a constant speed, in which every frame follows from the one before and the action never stops.${s.kind ? ' The subject must not turn.' : ''}`
           : fault === 'frozen'
           ? 'In that version the person stood almost still, like a statue. The camera went round well: keep that. But the action has to be SEEN from the first to the last instant: the whole gesture, with the arms and the body, from one end to the other and back, again and again, at least once every second (or step after step, for one who walks).'
           : 'In that version the camera did not travel around the subject: the place behind hardly moved or moved the wrong way, the subject turned round by itself, or one picture dissolved into the other. The subject must not turn, and the place behind it has to slide steadily ' + `from ${v.left ? 'right to left' : 'left to right'} during the whole clip.`,
@@ -1454,8 +1616,8 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
   const v = s.videos[i];
   // a half turn made in one go ends behind the subject whichever way it goes: the other way is as good
   const eitherWay = s.kind === 'HALF' && s.videos.length === 1;
-  const half = s.videos.length > 1 ? ` de la mitad ${i + 1} de 2` : '';
-  const which = s.videos.length > 1 ? ` en la mitad ${i + 1}` : '';
+  const half = s.videos.length > 1 ? ` de ${partOf(s, i)}`.replace(' de el ', ' del ') : '';
+  const which = s.videos.length > 1 ? ` en ${partOf(s, i).replace(/ de \d$/, '')}` : '';
   /** how far the place slides the way it should (in a half turn made in one go, whichever way it goes) */
   const asAsked = (m: TurnMeasure) => (v.left ? -m.widths : m.widths);
   const travelled = (m: TurnMeasure) => (eitherWay ? Math.abs(m.widths) : asAsked(m));
@@ -1473,7 +1635,8 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
     const { file, fault, why } = best!;
     // Gemini's review and the user decide about a cross-fade or a person who hardly moves; one who turns round was already
     // turned down
-    if (fault === 'faded' || fault === 'frozen') s.faded = `Medido en la Mac: ${why}. Mira el clip.`;
+    // (one part of a turn does not replace what was said of another)
+    if (fault !== 'itself') s.faded = `${s.faded ? s.faded.replace(' Mira el clip.', ' Y ') : 'Medido en la Mac: '}${why}. Mira el clip.`;
     else {
       s.notATurn = `Medido en la Mac: ${why}.`;
       s.itself = true;
@@ -1497,14 +1660,14 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
       fail(x, s, 'video', d.error || 'No se pudo descargar en 1080p desde Flow.');
       return '';
     }
-    const m = x.turned ? await x.turned(d.filePath, s.kind ? v.degrees : 0) : null;
+    const m = x.turned ? await x.turned(d.filePath, s.kind ? v.degrees : 0, Boolean(s.kind) && !roundAThing(s.videoPrompt)) : null;
     // stopped while it was being measured: the video is still in Flow, and is measured when it is brought again
     if (x.stopNow()) {
       drop(d.filePath);
       return bring('stop');
     }
     if (m === null) {
-      if (best?.fault === 'faded' || best?.fault === 'frozen') {
+      if (best && best.fault !== 'itself') {
         // of this one nothing is known; the one kept apart does go round
         drop(d.filePath);
         return useBest();
@@ -1522,7 +1685,7 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
     x.say(
       `📐 Clip ${s.n}${half}: ${
         s.kind ? `el fondo corre ${inSpanish(travelled(m))} veces el ancho de la imagen (en un giro, al menos ${inSpanish(LEAST_SLIDE)}); ` : ''
-      }en su peor momento conserva ${inSpanish(m.keeps)} de los bordes y hay ${inSpanish(m.mixed)} de mezcla (es un fundido con ${inSpanish(FADE_KEEPS)} o menos, o con ${inSpanish(FADE_MIXED)} o más).${
+      }en su peor momento conserva ${inSpanish(m.keeps)} de los bordes y hay ${inSpanish(m.mixed)} de mezcla (es un fundido con ${inSpanish(FADE_KEEPS)} o menos, o con ${inSpanish(FADE_MIXED)} o más)${m.jump === undefined ? '' : `; de un fotograma al siguiente cambia hasta ${inSpanish(m.jump)} veces lo normal (es un corte escondido desde ${inSpanish(HIDDEN_CUT)})`}.${
         !s.kind || m.lead === undefined ? '' : ` La persona se adelanta a la cámara ${Math.max(0, m.lead)}° como mucho (gira ella sola desde ${PERSON_LEADS[v.degrees]}°).`
       }${
         !s.kind || m.busy === undefined ? '' : ` Sus manos o sus pies suben y bajan ${inSpanish(m.busy)} troncos por segundo${walks ? ` (quien camina: ${inSpanish(LEAST_BUSY)} o más)` : ' (el trabajo de las manos lo juzga Gemini)'}.`
@@ -1531,7 +1694,7 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
     const blind = (m.blind || 0) > TOO_BLIND;
     const goesRound = !s.kind || blind || travelled(m) >= LEAST_SLIDE;
     const fade = fadeSecond(m);
-    const fault: TurnFault | '' = !goesRound ? 'still' : s.kind && personTurned(m, v.degrees) ? 'itself' : fade >= 0 ? 'faded' : walks && (m.busy ?? 1) < LEAST_BUSY ? 'frozen' : '';
+    const fault: TurnFault | '' = !goesRound ? 'still' : s.kind && personTurned(m, v.degrees) ? 'itself' : fade >= 0 ? 'faded' : (m.jump || 1) >= HIDDEN_CUT ? 'cut' : walks && (m.busy ?? 1) < LEAST_BUSY ? 'frozen' : '';
     if (!fault) {
       // (what is seen of it is not enough on its own: it goes round only if the rest goes on the same way)
       if (s.kind && (blind || Math.abs(m.widths) * (1 - (m.blind || 0)) < LEAST_SLIDE)) {
@@ -1544,6 +1707,7 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
       still: `la cámara no da la vuelta${which}: el fondo corre ${inSpanish(travelled(m))} veces el ancho de la imagen${travelled(m) < 0 ? ' (hacia el lado contrario)' : ''}, y en un giro de verdad cerca de 1`,
       itself: `hacia el segundo ${Math.round(m.leadAt || 0)}${which} es la persona quien se gira, y no la cámara: va ${m.lead}° por delante del fondo`,
       faded: `hacia el segundo ${Math.round(fade)}${which} se ven dos imágenes a la vez (un fundido) en vez de ${s.kind ? 'una cámara que sigue girando' : 'un solo movimiento de cámara'}`,
+      cut: `hacia el segundo ${(m.jumpAt || 0).toFixed(1).replace('.', ',')}${which} la cámara da un salto (un corte escondido)`,
       frozen: `la cámara gira bien, pero la persona está casi quieta${which}, como una estatua`,
     }[fault];
     if (s.oneTake) {
@@ -1556,7 +1720,7 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
       return '';
     }
     // a turn with a cross-fade is still a turn, better than a person who turns round; of each kind, the least bad one
-    const score = fault === 'frozen' ? 2 + (m.busy || 0) : fault === 'faded' ? m.keeps - m.mixed : -(m.lead || 0);
+    const score = fault === 'frozen' ? 2 + (m.busy || 0) : fault === 'cut' ? 1 + 1 / (m.jump || 1) : fault === 'faded' ? m.keeps - m.mixed : -(m.lead || 0);
     if (fault !== 'still' && (!best || score > best.score)) {
       drop(best?.file);
       const file = path.join(x.tempDir, `giro_${s.n}_${i + 1}_mejor.mp4`);
@@ -1568,7 +1732,7 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
     }
     // with one half that does not go round, the whole clip cannot: the other half is not made again and again
     const most = best?.fault === 'frozen' ? MAX_FROZEN_REMAKES : tries;
-    if (s.copied || s.notATurn || s.turnRemakes[i] >= most) {
+    if ((s.copied && fault === 'still') || s.notATurn || s.turnRemakes[i] >= most) {
       if (best) return useBest();
       s.notATurn = `Medido en la Mac: ${what}.`;
       return d.filePath;
@@ -1587,7 +1751,30 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
   }
 }
 
-/** The scene's clip in the documentary's folder: downloaded in 1080p and, for a full turn, joined from its two halves. */
+/**
+ * A second look at a turn that passed the first one, with what is far away and the feet enlarged. What it finds counts as
+ * the review's own, once in a run: if it finds it again in the new clip, that one stays and the user decides, for a blot
+ * enlarged so much can be taken for a boat. Without an answer the first review stands.
+ */
+async function closeLook(x: PairRun, s: Scene, file: string, seconds: number): Promise<PairLook | null | 'stop'> {
+  if (!s.kind || !x.closeUps) return null;
+  const p = await x.closeUps(file, `giro_${s.n}_lupa`, { seconds, feet: goesAlong(s.videoPrompt) });
+  try {
+    if (x.stopNow()) return 'stop';
+    if (!p.far.length) return null;
+    x.say(`🔎 Clip ${s.n} (${nameOf(s)}): Gemini mira ampliado lo que hay lejos${p.feet.length ? ' y los pasos' : ''}…`);
+    const seen = await x.look('clip', s.n, closeLookPrompt({ farAt: [...new Set(p.far.map((f) => f.t))], feet: p.feet.length, year: x.yearOf?.(s.clip) || 0, question: x.closeQuestion?.() }), [...p.far.map((f) => f.file), ...p.feet]);
+    if (!seen) x.say(`⚠️ Clip ${s.n}: Gemini no contestó sobre las ampliaciones. Vale la primera revisión.`);
+    if (seen?.verdict !== 'bad') return seen;
+    if (!s.closerBad) return (s.closerBad = true), seen;
+    x.say(`⚠️ Clip ${s.n} (${nameOf(s)}): las ampliaciones siguen enseñando un fallo en el clip nuevo. Se queda este, para que lo decidas: ${seen.summary}`);
+    return { ...seen, verdict: 'warn', summary: `En las ampliaciones se ve todavía: ${seen.summary}` };
+  } finally {
+    for (const f of [...p.far.map((e) => e.file), ...p.feet]) fs.rmSync(f, { force: true });
+  }
+}
+
+/** The scene's clip in the documentary's folder: downloaded in 1080p and, for a half or a full turn, joined from its parts. */
 async function bringClip(x: PairRun, s: Scene): Promise<string | 'stop'> {
   const got: string[] = [];
   const joined = path.join(x.tempDir, `vuelta_${s.n}.mp4`);
@@ -1601,7 +1788,8 @@ async function bringClip(x: PairRun, s: Scene): Promise<string | 'stop'> {
       if (file === 'stop' || !file) return file;
       got.push(file);
     }
-    if (s.st.stays && s.st.replaceVideo && s.notATurn) {
+    // (a clip that was fine is not changed either for one in which this Mac has seen something wrong)
+    if (s.st.stays && s.st.replaceVideo && (s.notATurn || (s.faded && s.st.stays.review?.verdict === 'ok'))) {
       const seen = s.st.stays.review;
       // no tries counted, as with one made by hand: no review of it is owed
       s.st.video = 'done';
@@ -1609,7 +1797,9 @@ async function bringClip(x: PairRun, s: Scene): Promise<string | 'stop'> {
       s.st.videoFile = s.st.replaceVideo.file;
       s.st.replaceVideo = undefined;
       s.st.stays = undefined;
-      s.st.note = `Flow no logró otra versión en la que la cámara dé la vuelta (${Math.max(...s.turnRemakes) + 1} intentos): se queda el clip que había. ${s.copied}`.trim();
+      s.st.note = `${
+        s.notATurn ? 'Flow no logró otra versión en la que la cámara dé la vuelta' : `Flow no logró otra versión mejor. ${s.faded.replace(/ Mira el clip\.$/, '').replace(/\.$/, '')}`
+      } (${Math.max(...s.turnRemakes) + 1} intentos): se queda el clip que había. ${s.copied}`.trim();
       // for the user to decide, whatever its review said: it may be from before the scene was a turn
       s.st.review = { ...seen, verdict: 'warn', summary: `${s.st.note}${seen?.summary ? ` Su última revisión decía: ${seen.summary}` : ''}`, cause: seen?.cause || '', at: Date.now(), videoFile: s.st.videoFile };
       s.st.updatedAt = Date.now();
@@ -1619,10 +1809,10 @@ async function bringClip(x: PairRun, s: Scene): Promise<string | 'stop'> {
     }
     let file = got[0];
     let kept = '';
-    if (got.length === 2) {
-      const parts = s.kind === 'FULL' ? 'las dos medias vueltas' : 'los dos cuartos de vuelta';
+    if (got.length > 1) {
+      const parts = `los ${HOW_MANY[got.length]} cuartos de vuelta`;
       x.say(`🔄 Clip ${s.n}: uniendo ${parts} en esta Mac, a una sola velocidad…`);
-      const j = await x.join({ first: got[0], second: got[1], out: joined, durationSec: x.secondsOf(s.clip), aspect: x.aspect });
+      const j = await x.join({ parts: got, out: joined, durationSec: x.secondsOf(s.clip), aspect: x.aspect });
       if (j.stopped || x.stopNow()) return 'stop';
       if (!j.ok) {
         // half a turn is not kept as the whole one: the clip that was there stays, and both halves are still in Flow
@@ -1630,9 +1820,9 @@ async function bringClip(x: PairRun, s: Scene): Promise<string | 'stop'> {
         return '';
       }
       file = joined;
-      if (j.info?.sameWay === false) kept = 'La segunda mitad gira al revés que la primera: mira el clip.';
-      // the second half did not begin on the picture the first one ends with (3 is what a clean pair measures)
-      else if ((j.info?.difference || 0) > 14) kept = 'Las dos mitades no casan bien donde se unen: mira la mitad del clip.';
+      if (j.info?.sameWay === false) kept = got.length > 2 ? 'Una parte del giro va al revés que las otras: mira el clip.' : 'La segunda mitad gira al revés que la primera: mira el clip.';
+      // one of them did not begin on the picture the one before ends with (3 is what a clean pair measures)
+      else if ((j.info?.difference || 0) > 14) kept = got.length > 2 ? 'Dos partes del giro no casan bien donde se unen: mira el clip.' : 'Las dos mitades no casan bien donde se unen: mira la mitad del clip.';
     }
     if (!kept) kept = s.faded;
     if (!kept && s.notMeasured) kept = 'No se pudo medir en la Mac si la cámara da la vuelta: mira el clip.';
@@ -1686,7 +1876,7 @@ async function finishScene(x: PairRun, s: Scene): Promise<'stop' | void> {
     x.working('review', s.n);
     x.say(`🔍 Clip ${s.n} (${nameOf(s)}): Gemini revisa el video segundo a segundo…`);
     const seconds = s.videos.length > 1 ? x.secondsOf(s.clip) : PAIR_VIDEO_SECONDS;
-    const seen = await x.look('clip', s.n, clipReviewPrompt({ kind: s.kind, video: s.videoPrompt, seconds, frameTimes: frames.map((f) => f.t), middle: s.ends.length > 1 && !lacking }), [saved, ...s.files, ...frames.map((f) => f.file)]);
+    let seen = await x.look('clip', s.n, clipReviewPrompt({ kind: s.kind, video: s.videoPrompt, seconds, frameTimes: frames.map((f) => f.t), middle: s.ends.length > 1 && !lacking }), [saved, ...s.files, ...frames.map((f) => f.file)]);
     if (seen === 'stop') return 'stop';
     if (!seen) {
       s.st.note = s.st.note || NO_ANSWER;
@@ -1694,6 +1884,13 @@ async function finishScene(x: PairRun, s: Scene): Promise<'stop' | void> {
       return;
     }
     if (s.st.note === NO_ANSWER) s.st.note = '';
+    if (seen.verdict !== 'bad') {
+      const closer = await closeLook(x, s, saved, seconds);
+      if (closer === 'stop') return 'stop';
+      // the worst of the two verdicts, with its own words
+      if (closer?.verdict === 'bad' || (closer?.verdict === 'warn' && seen.verdict === 'ok')) seen = closer;
+      else if (closer?.verdict === 'warn') seen = { ...seen, summary: `${seen.summary} ${closer.summary}`.trim() };
+    }
     s.st.review = { ...seen, at: Date.now(), videoFile: path.basename(saved) };
     s.st.reviews = [...(s.st.reviews || []), s.st.review].slice(-6);
     x.say(`${iconOf(seen.verdict)} Clip ${s.n} (${nameOf(s)}): ${seen.summary.slice(0, 220)}`);
@@ -1747,11 +1944,13 @@ async function runGroup(x: PairRun, group: any[]): Promise<'stop' | void> {
       const turnedDown = (s: Scene) => (Boolean(s.st.replaceVideo) && s.st.review?.verdict === 'bad') || byHand(s);
       for (const s of toMake) if (!turnedDown(s) && leftInOneTake(s, found)) asOneTake(s);
       // … or it was made when the scene did not have all its pictures yet (if they were looked at, it was only not seen now)
-      const oneFrame = (s: Scene) => s.inFlow && !s.st.inTwo && s.ends.some((e) => !found.has(e.name)) && s.st.imageCheck?.file !== pairFile(s);
+      const oneFrame = (s: Scene) => s.inFlow && !s.st.inQuarters && s.ends.some((e) => !found.has(e.name)) && s.st.imageCheck?.file !== pairFile(s);
       const again = (s: Scene) => turnedDown(s) || oneFrame(s);
       const why = (s: Scene) =>
         !turnedDown(s)
-          ? 'That video was made without the ending picture of the scene.'
+          ? s.kind === 'FULL'
+            ? 'That video was half of the full turn in one take: now it is made in four parts, one video for each.'
+            : 'That video was made without the ending picture of the scene.'
           : maybeOneTake(s) && !found.has(s.videos[1].name)
           ? 'That video was the whole half turn in one take: now it is made in two parts, one video for each.'
           : byHand(s)
@@ -1805,10 +2004,21 @@ async function runGroup(x: PairRun, group: any[]): Promise<'stop' | void> {
 export async function runPairScenes(x: PairRun): Promise<void> {
   const before = x.driver.refuseCredits;
   x.driver.refuseCredits = true;
+  // what a server that died in the middle of a turn left there: up to 40 MB a take
+  for (const f of fs.existsSync(x.tempDir) ? fs.readdirSync(x.tempDir) : []) {
+    if (/^(?:giro|vuelta)_\d+[_.]/.test(f)) fs.rmSync(path.join(x.tempDir, f), { force: true });
+  }
   try {
-    for (let i = 0; i < x.clips.length; i += SCENES_PER_ORDER) {
+    const videosOf = (clip: any) => ({ FULL: 4, HALF: 2, QUARTER: 1, '': 1 }[cameraTurnOf(clip)]);
+    for (let i = 0; i < x.clips.length; ) {
       if (x.stopNow()) return;
-      if ((await runGroup(x, x.clips.slice(i, i + SCENES_PER_ORDER))) === 'stop') return;
+      const group = [x.clips[i++]];
+      let videos = videosOf(group[0]);
+      while (i < x.clips.length && group.length < SCENES_PER_ORDER && videos + videosOf(x.clips[i]) <= VIDEOS_PER_ORDER) {
+        videos += videosOf(x.clips[i]);
+        group.push(x.clips[i++]);
+      }
+      if ((await runGroup(x, group)) === 'stop') return;
     }
   } finally {
     x.driver.refuseCredits = before;

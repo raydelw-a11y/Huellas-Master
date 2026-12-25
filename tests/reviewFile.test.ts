@@ -167,6 +167,8 @@ case "$*" in *LENTO*) [ "$last" != "-" ] && case "$last" in *.mp4) case "$*" in 
 echo "  Duration: 00:00:08.00, start: 0" >&2
 case "$*" in *FALLA*-maxrate*) exit 1;; esac
 case "$last" in *revision.mp4|*.jpg) case "$*" in *-y*) head -c 30000 /dev/zero > "$last";; esac;; esac
+# (the enlarged pieces: several files in one go, and the steps numbered by itself)
+case "$*" in *lupa*) for a in "$@"; do case "$a" in *%d.jpg) head -c 30000 /dev/zero > "\${a%\%d.jpg}1.jpg"; rm -f "$a";; *.jpg) head -c 30000 /dev/zero > "$a";; esac; done;; esac
 exit 0
 `,
   { mode: 0o755 }
@@ -187,6 +189,12 @@ function makeRoutes(name: string, opts: { local?: boolean; noCheck?: boolean } =
       { clipNumber: 14, imagePrompt: 'A wide quiet harbour at sunrise, empty wooden piers, still water' },
       { clipNumber: 15, videoPrompt: 'The first of two scenes that carry the same number' },
       { clipNumber: 15, videoPrompt: 'The second of two scenes that carry the same number' },
+      {
+        clipNumber: 16,
+        imagePrompt: 'A sailor of 1720 walks along a beach, seen exactly from the front',
+        endImagePrompt: 'Image 16_END: the same sailor of 1720 seen from behind',
+        videoPrompt: 'Clip 16: the camera orbits half a circle, 180 degrees, around the sailor while he keeps walking along the beach',
+      },
     ],
   };
   const api = registerGeminiProductionRoutes(
@@ -389,4 +397,60 @@ test('a tool that hangs is stopped at its time limit', async () => {
     assert.equal(alive(pid), false, `${how}: el proceso sigue vivo`);
   }
   assert.equal((await runInBackground(path.join(base, 'no-hay'), [], 5000)).code !== 0, true);
+});
+
+test('the second look at a turn: by hand when it is asked, and after its review when it is switched on', async () => {
+  const r = makeRoutes('datos-lupa');
+  const say = (text: string) => r.answer(`RESUMEN: ${text}\nVEREDICTO: ${text === 'bien' ? '✅' : '❌'}\nCAUSA: video`);
+  const sent = async (n: number) => {
+    await r.until(() => r.orders.length === n);
+    return r.orders[n - 1];
+  };
+  // alone, whether it is on or not, and with what the caller says of the scene
+  const alone = r.ask({ clipNumber: 16, closer: 'only', walks: false, year: 1650 });
+  const first = await sent(1);
+  assert.equal(first.attachPaths.length, 8);
+  assert.match(first.prompt, /hacia el año 1650/);
+  assert.doesNotMatch(first.prompt, /«PIES:»/);
+  say('dos veleros blancos');
+  assert.deepEqual([(await alone).json.verdict, (await alone).json.summary, (await alone).json.pieces], ['bad', 'dos veleros blancos', 8]);
+
+  // switched off, as it comes: the review of always and nothing else
+  const off = r.ask({ clipNumber: 16 });
+  await sent(2);
+  say('bien');
+  assert.deepEqual([(await off).json.verdict, (await off).json.closer], ['ok', undefined]);
+
+  // switched on: the year and the steps are read in the scene, its question in the file, and the worst of the two stays
+  const dir = path.join(r.dataDir, 'gemini-production');
+  fs.writeFileSync(path.join(dir, 'lupa-encendida'), '');
+  fs.writeFileSync(path.join(dir, 'pregunta-lupa.txt'), 'Otra manera de preguntarlo. {ADJUNTOS}. «FONDO:» {EPOCA}{EJEMPLOS}.\n[PIES] Y los pasos.');
+  const on = r.ask({ clipNumber: 16 });
+  assert.match((await sent(3)).prompt, /Revisa el video adjunto/);
+  say('bien');
+  const second = await sent(4);
+  assert.match(second.prompt, /^Otra manera de preguntarlo\. 1 a 8 = [\s\S]*hacia el año 1720[\s\S]*Y los pasos\.\s+Termina con estas tres líneas/);
+  assert.equal(second.attachPaths.length, 9);
+  say('se le cruzan los pies');
+  const both = (await on).json;
+  assert.deepEqual([both.verdict, both.icon, both.summary, both.closer.verdict], ['bad', '❌', 'se le cruzan los pies', 'bad']);
+
+  // a clip that is already wrong, and one that is no turn, are not looked at again
+  const wrong = r.ask({ clipNumber: 16 });
+  await sent(5);
+  say('gira él');
+  assert.deepEqual([(await wrong).json.verdict, (await wrong).json.closer], ['bad', undefined]);
+  const deck = r.ask({});
+  await sent(6);
+  say('bien');
+  assert.deepEqual([(await deck).json.verdict, (await deck).json.closer], ['ok', undefined]);
+
+  // without an answer about the pieces, the review stands
+  const mute = r.ask({ clipNumber: 16 });
+  await sent(7);
+  say('bien');
+  await sent(8);
+  r.answer('No puedo ayudar con eso.');
+  assert.deepEqual([(await mute).json.verdict, (await mute).json.closer.ok], ['ok', false]);
+  assert.deepEqual(fs.existsSync(r.tmp) ? fs.readdirSync(r.tmp) : [], []);
 });

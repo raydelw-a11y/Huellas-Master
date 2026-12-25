@@ -32,7 +32,8 @@ import {
 } from './flowCdpDriver';
 import { createFlowChromeKeeper } from './flowChromeKeeper';
 import { isPortalClip, portalPlatesOf, portalPlateFileOf, portalTypeOf, renderPortalClip } from './portalClip';
-import { NO_SHEET_NOTE, isFramePairClip, joinFullTurn, measureCloser, measureGrounds, measureTurn, noteWithSheet, picturesAnswer, runPairScenes, turnReviewNote } from './turnScenes';
+import { NO_SHEET_NOTE, closeLookPrompt, goesAlong, isFramePairClip, joinFullTurn, measureCloser, measureGrounds, measureTurn, noteWithSheet, picturesAnswer, runPairScenes, turnReviewNote, yearSaidMost } from './turnScenes';
+import { CLOSE_LOOK_ON, closeLookQuestion, enlargedPieces } from './closeLook';
 import { asksForCameraTurns, cameraTurnOf, cameraTurnOfText } from '../src/utils/cameraTurns';
 import { asksForCloseUps } from '../src/utils/objectCloseUps';
 import {
@@ -112,7 +113,7 @@ interface ClipJobState {
   /** of the same scenes: the ending picture insists on copying the ground of the starting one */
   copiedGround?: boolean;
   /** … and its half turn was asked for in two videos, not in one take as before the night of 12/24/2026 */
-  inTwo?: boolean;
+  inQuarters?: boolean;
   /** … and the clip that was in the folder when «Rehacer» was pressed, not a rejected one, with its review */
   stays?: { review?: ClipReview };
   /** Flow did not make a picture of it with the sheet of its character: it goes without it until it is made again by hand */
@@ -605,6 +606,8 @@ async function reviewFrames(
 
 export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   const dir = path.join(deps.dataDir, 'gemini-production');
+  /** the second look at the camera turns (closeLook.ts) is only made while this file is there: no restart is needed */
+  const closeLookIsOn = () => fs.existsSync(path.join(dir, CLOSE_LOOK_ON));
   fs.mkdirSync(dir, { recursive: true });
   const fileFor = (docId: string) => path.join(dir, `${docId.replace(/[^a-zA-Z0-9_-]/g, '_')}.json`);
   const jobs = new Map<string, ProdJob>();
@@ -2442,6 +2445,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         // rest, and a documentary without any sends exactly the same orders as before.
         const pendingPairs = pairClips.filter((c: any) => !clipIsFinished(c, stateOf(c)));
         if (pendingPairs.length && !stopNow()) {
+          // the year of a scene that does not say its own: the one its documentary speaks of the most
+          const docYear = yearSaidMost([doc.topic, ...(doc.clips || []).map((c: any) => c.imagePrompt)]);
           await runPairScenes({
             aspect: flowAspect,
             clips: pendingPairs,
@@ -2493,6 +2498,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               if (gaveUp) stats.gaveUp += 1;
             },
             frames: (file, n) => reviewFrames(deps.ffmpegPath(), file, path.join(dir, 'fotogramas', safeDocKey, `clip_${n}`)),
+            closeUps: async (file, stem, o) => (closeLookIsOn() ? enlargedPieces(deps.ffmpegPath(), file, flowTmpDir, stem, o, run) : { far: [], feet: [] }),
+            closeQuestion: () => closeLookQuestion(dir),
+            yearOf: (c) => yearSaidMost([c.imagePrompt, c.endImagePrompt, c.videoPrompt]) || docYear,
             clipOnDisk: (c) => {
               const st = stateOf(c);
               if (st.replaceVideo || st.review || !st.videoFile) return '';
@@ -2520,7 +2528,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               if (marker) stateOf(c).replaceVideo = marker;
             },
             join: (o) => joinFullTurn(deps.ffmpegPath(), o, { shouldStop: stopNow }),
-            turned: (file, degrees) => measureTurn(deps.ffmpegPath(), file, degrees, { shouldStop: stopNow }),
+            turned: (file, degrees, person) => measureTurn(deps.ffmpegPath(), file, degrees, { shouldStop: stopNow, person }),
             sameGround: (first, last) => measureGrounds(deps.ffmpegPath(), first, last, { shouldStop: stopNow }),
             closer: (first, last) => measureCloser(deps.ffmpegPath(), first, last, { shouldStop: stopNow }),
             maxPictureLooks: MAX_IMAGE_CHECKS,
@@ -3545,35 +3553,24 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   // A finished MP4 of the documentary's folder, checked by Gemini against its scene (12/23/2026). The answer is the
   // verdict; it comes when Gemini has answered (some minutes). GET tells how it goes and the last verdict: a caller whose
   // connection was cut finds it there, and the review ends by itself all the same (every step has its time limit).
-  const reviewFile = async (fr: FileReview, file: string, clip: any, request: string): Promise<{ status: number; body: Record<string, any> }> => {
+  // `closer`: also the second look at a turn (closeLook.ts), or only that one, whether it is switched on or not. That is how
+  // its question is tried on known clips before it is trusted.
+  type Closer = { only: boolean; walks?: boolean; year?: number };
+  type Answer = { status: number; body: Record<string, any> };
+  const reviewFile = async (fr: FileReview, file: string, clip: any, request: string, closer?: Closer): Promise<Answer> => {
     const work = path.join(fileReviewDir, fr.id);
     const stopped = () => Boolean(fr.cancelled);
     const failed = (status: number, error: string, more: Record<string, any> = {}) => ({ status, body: { ok: false, error, ...more } });
     const letGo = () => failed(409, fr.cancelled, { cancelled: true });
-    const low = (bin: string, args: string[], timeoutMs = 30000) => runInBackground(bin, args, timeoutMs * 5, stopped);
-    try {
-      const ffmpeg = deps.ffmpegPath();
-      const seconds = await mp4Seconds(ffmpeg, file);
-      if (stopped()) return letGo();
-      if (!seconds) return failed(422, 'No se pudo leer el video: ¿está entero?');
-      if (seconds > REVIEW_MAX_SECONDS) return failed(413, `El video dura ${Math.round(seconds)} s: aquí se revisan escenas de hasta ${REVIEW_MAX_SECONDS} s.`);
-      fs.mkdirSync(work, { recursive: true });
-      const copy = path.join(work, `escena_${pad(fr.clipNumber)}_revision.mp4`);
-      const made = await runInBackground(ffmpeg, lightCopyArgs(file, copy, seconds), Math.min(30, Math.max(10, Math.ceil(seconds))) * 60 * 1000, stopped);
-      if (stopped()) return letGo();
-      const size = made.code === 0 && fs.existsSync(copy) ? fs.statSync(copy).size : 0;
-      if (size < 5000) return failed(500, made.code === 124 ? 'La copia ligera tardó demasiado: la Mac está muy cargada.' : 'No se pudo hacer la copia ligera del video.');
-      if (size > REVIEW_COPY_MAX_BYTES) return failed(500, 'La copia ligera pasó de 40 MB: no se mandó.');
-      const frames = await reviewFrames(ffmpeg, copy, path.join(work, 'fotogramas'), low);
-      if (stopped()) return letGo();
-      const prompt = fileReviewPrompt({ request, portal: isPortalClip(clip), turn: Boolean(cameraTurnOf(clip)), seconds, frameTimes: frames.map((f) => f.t) });
+    /** one question to Gemini, with its verdict read, or why there is none */
+    const ask = async (prompt: string, files: string[]): Promise<{ text: string; review: ReturnType<typeof parseReview> } | Answer> => {
       fr.step = 'gemini';
       let out: OrderOutcome = { ok: false, error: 'Gemini no contestó.' };
       for (let tries = 0; tries < 3; tries++) {
         const release = await takeReviewTurn();
         try {
           if (stopped()) return letGo();
-          out = await sendOrder('REVIEW', fr.docId, prompt, [copy, ...frames.map((f) => f.file)], REVIEW_TIMEOUT_MS, { fileReview: true });
+          out = await sendOrder('REVIEW', fr.docId, prompt, files, REVIEW_TIMEOUT_MS, { fileReview: true });
         } finally {
           release();
         }
@@ -3586,23 +3583,64 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       if (stopped()) return letGo();
       if (!out.ok || !out.text) return failed(isLimit(out) ? 429 : 502, String(out.error || 'Gemini no contestó.').slice(0, 300), isLimit(out) ? { limit: true } : {});
       if (!hasVerdict(out.text)) return failed(502, 'Gemini contestó sin la línea del veredicto: lee su texto o vuelve a pedirla.', { text: out.text.slice(0, 6000) });
-      const review = parseReview(out.text);
-      return {
-        status: 200,
-        body: {
-          ok: true,
-          verdict: review.verdict,
-          icon: review.verdict === 'ok' ? '✅' : review.verdict === 'warn' ? '⚠️' : '❌',
-          summary: review.summary,
-          cause: review.cause,
-          objects: review.objects,
-          people: review.people,
-          text: out.text.slice(0, 12000),
-          seconds: Math.round(seconds * 100) / 100,
-          copyMb: Math.round(size / 1e5) / 10,
-          frames: frames.length,
-        },
+      return { text: out.text, review: parseReview(out.text) };
+    };
+    const iconOf = (verdict: string) => (verdict === 'ok' ? '✅' : verdict === 'warn' ? '⚠️' : '❌');
+    const said = (r: ReturnType<typeof parseReview>) => ({ verdict: r.verdict, icon: iconOf(r.verdict), summary: r.summary, cause: r.cause });
+    const low = (bin: string, args: string[], timeoutMs = 30000) => runInBackground(bin, args, timeoutMs * 5, stopped);
+    try {
+      const ffmpeg = deps.ffmpegPath();
+      const seconds = await mp4Seconds(ffmpeg, file);
+      if (stopped()) return letGo();
+      if (!seconds) return failed(422, 'No se pudo leer el video: ¿está entero?');
+      if (seconds > REVIEW_MAX_SECONDS) return failed(413, `El video dura ${Math.round(seconds)} s: aquí se revisan escenas de hasta ${REVIEW_MAX_SECONDS} s.`);
+      const lookCloser = async (): Promise<Answer> => {
+        const walks = closer?.walks ?? goesAlong(String(clip?.videoPrompt || ''));
+        const p = await enlargedPieces(ffmpeg, file, path.join(work, 'lupa'), 'lupa', { seconds, feet: walks }, low);
+        if (stopped()) return letGo();
+        if (!p.far.length) return failed(500, 'No se pudieron sacar las ampliaciones del video.');
+        const year = closer?.year ?? yearSaidMost([clip?.imagePrompt, clip?.endImagePrompt, clip?.videoPrompt]);
+        const a = await ask(closeLookPrompt({ farAt: [...new Set(p.far.map((f) => f.t))], feet: p.feet.length, year, question: closeLookQuestion(dir) }), [
+          ...p.far.map((f) => f.file),
+          ...p.feet,
+        ]);
+        return 'status' in a ? a : { status: 200, body: { ok: true, ...said(a.review), text: a.text.slice(0, 12000), pieces: p.far.length + p.feet.length } };
       };
+      if (closer?.only) return await lookCloser();
+      fs.mkdirSync(work, { recursive: true });
+      const copy = path.join(work, `escena_${pad(fr.clipNumber)}_revision.mp4`);
+      const made = await runInBackground(ffmpeg, lightCopyArgs(file, copy, seconds), Math.min(30, Math.max(10, Math.ceil(seconds))) * 60 * 1000, stopped);
+      if (stopped()) return letGo();
+      const size = made.code === 0 && fs.existsSync(copy) ? fs.statSync(copy).size : 0;
+      if (size < 5000) return failed(500, made.code === 124 ? 'La copia ligera tardó demasiado: la Mac está muy cargada.' : 'No se pudo hacer la copia ligera del video.');
+      if (size > REVIEW_COPY_MAX_BYTES) return failed(500, 'La copia ligera pasó de 40 MB: no se mandó.');
+      const frames = await reviewFrames(ffmpeg, copy, path.join(work, 'fotogramas'), low);
+      if (stopped()) return letGo();
+      const prompt = fileReviewPrompt({ request, portal: isPortalClip(clip), turn: Boolean(cameraTurnOf(clip)), seconds, frameTimes: frames.map((f) => f.t) });
+      const a = await ask(prompt, [copy, ...frames.map((f) => f.file)]);
+      if ('status' in a) return a;
+      const { review } = a;
+      const body: Record<string, any> = {
+        ok: true,
+        ...said(review),
+        objects: review.objects,
+        people: review.people,
+        text: a.text.slice(0, 12000),
+        seconds: Math.round(seconds * 100) / 100,
+        copyMb: Math.round(size / 1e5) / 10,
+        frames: frames.length,
+      };
+      if (review.verdict !== 'bad' && cameraTurnOf(clip) && (closer || closeLookIsOn())) {
+        const near = await lookCloser();
+        if (stopped()) return letGo();
+        body.closer = near.body;
+        // the worst of the two verdicts, with its own words; without an answer the first one stands
+        if (near.body.verdict === 'bad' || (near.body.verdict === 'warn' && review.verdict === 'ok')) {
+          const { verdict, icon, summary, cause } = near.body;
+          Object.assign(body, { verdict, icon, summary, cause });
+        }
+      }
+      return { status: 200, body };
     } catch (e: any) {
       return stopped() ? letGo() : failed(500, `No se pudo revisar el archivo (${String(e?.message || e).slice(0, 160)}).`);
     } finally {
@@ -3646,6 +3684,13 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     } catch {}
     const chk = checkReviewFile(root, req.body?.file);
     if (!chk.ok) return res.status(chk.status).json({ ok: false, error: chk.why });
+    // («closer»: true or «only»; «walks» and «year» tell what the scene does not say)
+    const near = req.body?.closer;
+    const year = Number(req.body?.year);
+    const closer: Closer | undefined =
+      near === true || near === 'only'
+        ? { only: near === 'only', walks: typeof req.body?.walks === 'boolean' ? req.body.walks : undefined, year: Number.isInteger(year) && year > 0 && year < 2100 ? year : undefined }
+        : undefined;
 
     const fr: FileReview = {
       id: `${Date.now()}-${crypto.randomBytes(4).toString('hex')}`,
@@ -3661,7 +3706,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     console.log(`[GeminiProd] ${clock()} ${docId}: 🔍 revisión de un archivo del clip ${n} (${fr.fileName})`);
     let out: { status: number; body: Record<string, any> };
     try {
-      out = await reviewFile(fr, chk.file, clip, request);
+      out = await reviewFile(fr, chk.file, clip, request, closer);
     } finally {
       fr.step = 'terminada';
       fileReview = null;
