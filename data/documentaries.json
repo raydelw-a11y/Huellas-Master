@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:31:54.040Z",
+    "updatedAt": "2026-12-25T23:33:02.051Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -17578,9 +17578,59 @@
         "h": 720,
         "boxes": [],
         "at": 1798241513942
+      },
+      "198_Clip_Flow_1080p_over_powdered_wig_shoulder_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            21.5,
+            3.3,
+            40.1,
+            40.5
+          ]
+        ],
+        "at": 1798241530220
+      },
+      "199_Clip_Flow_1080p_looking_down_from_high_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241542232
+      },
+      "200_Clip_Flow_1080p_empty_colonial_Jamaican_stone_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241551211
+      },
+      "201_Clip_Flow_1080p_early_18th_century_colonial_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241563348
+      },
+      "202_Clip_Flow_1080p_thick_open_colonial_shipping_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241573377
+      },
+      "203_Clip_Flow_1080p_36_year_old_captain_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            36.8,
+            8.8,
+            64.7,
+            56.6
+          ]
+        ],
+        "at": 1798241581970
       }
     },
-    "rev": 1798239417203
+    "rev": 1798239417205
   },
   {
     "id": "doc-1795222673241-r5vg",
