@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:57:53.512Z",
+    "updatedAt": "2026-12-25T23:59:16.319Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -18737,9 +18737,52 @@
         "h": 720,
         "boxes": [],
         "at": 1798243073429
+      },
+      "343_Clip_Flow_1080p_dim_17th_century_English_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            33.4,
+            9.4,
+            53.7,
+            52.8
+          ]
+        ],
+        "at": 1798243090937
+      },
+      "344_Clip_Flow_1080p_sunlit_oak_displaying_one_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243103285
+      },
+      "345_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243115591
+      },
+      "346_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243129160
+      },
+      "347_Clip_Flow_1080p_foggy_overcast_18th_century_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243143152
+      },
+      "349_Clip_Flow_1080p_inside_damp_dim_stone_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243156199
       }
     },
-    "rev": 1798239417246
+    "rev": 1798239417248
   },
   {
     "id": "doc-1795222673241-r5vg",
