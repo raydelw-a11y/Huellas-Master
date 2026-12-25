@@ -847,9 +847,25 @@ test('the extension knows a super close-up by its words or by its tag, and only 
   assert.deepEqual(kinds([turnScene(12, 'HALF'), portalScene(16, 'EYE_PORTAL'), whole].join('\n\n'), true), ['HALF', 'PORTAL', 'CLOSE_UP']);
   assert.deepEqual(kinds(whole.split('\n').filter((l) => !/_END/.test(l)).join('\n'), true), []);
   // the same ones as the page
-  for (const text of [whole, untagged, ordinary(untagged), ordinary(whole)]) {
+  const tagFirst = ordinary(untagged).replace('no text.\n', 'no text. [CloseUp: OBJECT] fix the name\n');
+  assert.deepEqual(kinds(tagFirst, true), ['CLOSE_UP']);
+  for (const text of [whole, untagged, ordinary(untagged), ordinary(whole), tagFirst]) {
     assert.equal(kinds(text, true).length === 1, isObjectCloseUp(clipsOf(text)[0]), text.slice(0, 400));
   }
+  // … with its ending picture written after the clip
+  const [image, ending, clip] = untagged.split('\n');
+  const endingLast = [image, clip, ending].join('\n');
+  assert.deepEqual([kinds(endingLast, true), isObjectCloseUp(clipsOf(endingLast)[0])], [['CLOSE_UP'], true]);
+  // … also when the detail is round, which is not a turn
+  for (const detail of ['the graduated arc of 90 degrees', 'the rotating dial of 360 degrees']) {
+    const text = untagged.replaceAll('the rim', detail);
+    assert.deepEqual([kinds(text, true), isObjectCloseUp(clipsOf(text)[0])], [['CLOSE_UP'], true], detail);
+  }
+  // … and when the ending picture is only said to be closer: of one thing alone, and not of a castle
+  const closer = untagged.replace(/an exact magnified crop .*? frame, 100mm macro lens/, 'the rim of the SAME bell, now seen from extremely close');
+  assert.deepEqual([kinds(closer, true), isObjectCloseUp(clipsOf(closer)[0])], [['CLOSE_UP'], true]);
+  const castle = closer.replace(/one single bronze ship's bell .*? resting on a stone floor, seen whole/, 'a ruined stone castle on a hill, seen').replaceAll('bell', 'castle').replaceAll('rim', 'gate');
+  assert.deepEqual([kinds(castle, true), isObjectCloseUp(clipsOf(castle)[0])], [[], false]);
 });
 
 test('what Gemini forgot in one part is asked for in the next ones, and in the last one everything left', () => {

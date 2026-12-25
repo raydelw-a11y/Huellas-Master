@@ -50,6 +50,12 @@ test('the kind of turn is read from the words of the video prompt', () => {
   // a measure without a camera that goes round, or a camera that goes round without saying how much
   assert.equal(cameraTurnOfText('a door opens at 90 degrees while the camera stays still'), '');
   assert.equal(cameraTurnOfText('controlled orbital shot of the map'), '');
+  // what the camera goes straight in to may be round, and that is no turn; one that goes near somebody first still is
+  for (const thing of ['the full circle of the compass rose', 'the 90-degree arc around the edge of the quadrant', 'the semicircular scale']) {
+    assert.equal(cameraTurnOfText(`one slow push-in, the camera travels straight toward ${thing} until that detail fills the whole frame, nothing moves except the camera`), '', thing);
+  }
+  assert.equal(cameraTurnOfText('the camera travels straight toward him in a half circle around the mast until it is behind him'), 'HALF');
+  assert.equal(cameraTurnOfText('the camera orbits half a circle, 180 degrees, around him, straight toward the sea, until the open sea fills the whole frame'), 'HALF');
   assert.equal(cameraTurnOfText(''), '');
 });
 
@@ -1196,6 +1202,27 @@ test('straight in to a detail: the ending picture has to be a piece of the start
   const unknown = paper([pistol], { closer: () => null });
   await runPairScenes(unknown.run);
   assert.equal(unknown.orders.length, 3);
+});
+
+test('the list of the production does not call a super close-up a camera turn', async () => {
+  const bell = {
+    clipNumber: 45,
+    imagePrompt: `Image 45: one single bronze ship's bell resting on a stone floor, seen whole from the front, with zero people present`,
+    endImagePrompt: `Image 45_END: an exact magnified crop of the first frame centred on the rim of the SAME bell, only extremely close, with zero people present`,
+    videoPrompt: `Clip 45: one slow and steady push-in, the camera travels straight toward the rim of the bell until that detail fills the whole frame, nothing moves except the camera, with zero people present`,
+  };
+  const names = async (clips: any[]) => {
+    const p = paper(clips);
+    await runPairScenes(p.run);
+    return [...new Set(p.log.flatMap((l) => l.match(/^\S+ (.*?) \(clips /)?.[1] || []))];
+  };
+  assert.deepEqual(await names([bell]), ['Super acercamientos']);
+  assert.deepEqual(await names([clipOf(21, QUARTER)]), ['Giros de cámara']);
+  assert.deepEqual(await names([bell, clipOf(21, QUARTER)]), ['Escenas con imagen inicial y final']);
+  const p = paper([bell]);
+  await runPairScenes(p.run);
+  assert.ok(p.log.some((l) => l.includes('Clip 45 (super acercamiento)')), p.log.join('\n'));
+  assert.doesNotMatch(p.log.join('\n'), /giro/i);
 });
 
 test('the camera goes round somebody who should walk and stands like a statue: made again twice at most, and the liveliest one stays', async () => {

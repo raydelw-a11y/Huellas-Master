@@ -2391,10 +2391,12 @@ function finalizeCleanFlowPromptParagraph(
   // Two-shot clip & explicit V2 dynamic motion energy (detected before brackets are stripped; never triggers on V1 prompts)
   const isTwoShotClip = mode === 'video' && isTwoShotClipText(raw);
   const inlineMotionMatch = raw.match(/\[Motion\s*:\s*(CALM|MYSTERY|ACTION|PORTAL)\s*\]/i);
+  // (a super close-up made out of an action scene keeps the energy that one had saved, and nothing moves in it)
   const isDynamicActionClip =
     mode === 'video' &&
     (options.motionEnergy === 'action' ||
-      inlineMotionMatch?.[1]?.toUpperCase() === 'ACTION');
+      inlineMotionMatch?.[1]?.toUpperCase() === 'ACTION') &&
+    !closeUpOfText(raw);
 
   // Strip leading header ("Image 01:", "Image 12A:", "Image 12_END:", "Clip 01 (00:08 - 00:16):"), with any [tag] before
   // its colon: the server writes "Image 101 [B-Roll: STATIC_ZOOM_IN]:" on a row that shows a real photo, and a header
@@ -3418,7 +3420,7 @@ export function parseClipsFromRawText(
         namedEnd.set(num, sheetTagsIn(bodyRaw, roleSheets));
         const turn = rawLine.match(TURN_TAG_RE)?.[1];
         if (turn) turnAsked.set(num, turn.toUpperCase() as CameraTurnKind);
-        const closeUp = !turn && CLOSE_UP_TAG_RE.test(rawLine);
+        const closeUp = !turn && (closeUpAsked.has(num) || CLOSE_UP_TAG_RE.test(rawLine));
         if (closeUp) closeUpAsked.add(num);
         clip.endImagePrompt = sanitizeImagePromptForFlowSafety(
           `Image ${numStr}_END: ${closeUp ? sayCloserPicture(normalizedBody) : normalizedBody}`,
@@ -3471,6 +3473,7 @@ export function parseClipsFromRawText(
       currentClipNum = num;
       const clip = ensureClip(num);
       bring(num, 'image');
+      if (CLOSE_UP_TAG_RE.test(rawLine)) closeUpAsked.add(num);
       namedStart.set(num, sheetTagsIn(bodyRaw, roleSheets));
       const inlineTimeRange = extractInlineTimeRangeFromPrompt(bodyRaw) || headerRangeRaw;
       if (inlineTimeRange) clip.timeRange = inlineTimeRange;

@@ -1731,7 +1731,9 @@
     const said = line
       .replace(/\bone[ -]hundred(?:[ -]and)?[ -]eighty\b/gi, '180')
       .replace(/\bthree[ -]hundred(?:[ -]and)?[ -]sixty\b/gi, '360')
-      .replace(/\bninety\b/gi, '90');
+      .replace(/\bninety\b/gi, '90')
+      // (what it goes straight in to is a thing, also when it is an arc of 90 degrees)
+      .replace(/\bstraight (?:in |forward )?(?:towards?|into)\b[^,.;]*?\buntil\b(?=[^,.;]{0,90}?\bfills? the\b)/gi, 'straight until');
     // Only what the camera does counts, up to its «while»: a lens may revolve 360 degrees and a man walk in a full circle
     const moves =
       /\bcamera(,[^,.;]{0,70},)?\s+(?:(?:[a-z]+ly|then|now|itself|that|is|keeps|begins to|starts to)\s+){0,4}(orbit|arc|circl|revolv|rotat|sweep|swing|go|travel|mov|glid|fl[iy]|turn|mak|trac|draw|complet|describ)[a-z]*\b(?=((?:(?!\bwhile\b)[^.;]){0,90}))/gi;
@@ -1762,10 +1764,14 @@
   function stage8PlacedScenes(text, withCloseUps) {
     const placed = new Map();
     const endings = new Set();
+    const alone = new Set();
     const closer = new Set();
     const tags = new Map();
-    // (the page finds the ending picture of a turn after its Clip line too)
-    for (const m of String(text || '').matchAll(/^[#*\-\d.) \t]*(?:Image|Imagen) *\[?0*(\d+)\]?[-–—_ \\]+END\b\]?(?= *[:[(])/gim)) endings.add(parseInt(m[1], 10));
+    // (the page finds the ending picture of a turn, or of a super close-up, after its Clip line too)
+    for (const m of String(text || '').matchAll(/^[#*\-\d.) \t]*(?:Image|Imagen) *\[?0*(\d+)\]?[-–—_ \\]+END\b\]?(?= *[:[(])(.*)/gim)) {
+      endings.add(parseInt(m[1], 10));
+      if (/\bmagnified\b/i.test(m[2])) closer.add(parseInt(m[1], 10));
+    }
     for (const l of String(text || '').split('\n')) {
       // («Image 12-END», «Image 12 END»: the page reads them as the ending picture too)
       const m = l.match(/^[#*\-\d.)\s]*(Image|Imagen|Clip|VFX)\s*\[?0*(\d+)([AB](?!\w))?\]?([-–—_\s\\]+END\b\]?(?=\s*[:[(]))?/i);
@@ -1779,7 +1785,8 @@
         placed.set(num, { num, kind: 'PORTAL', type: type ? type.toUpperCase() : (placed.get(num) || {}).type || '' });
       } else if (m[4]) {
         endings.add(num);
-        if (/\bmagnified\b|\bextremely close\b|\bextreme (?:macro|close-?up)\b/i.test(l)) closer.add(num);
+        // (its words are the ones of src/utils/objectCloseUps.ts, as below)
+        if (/\bmagnified\b/i.test(l) || (alone.has(num) && /\bextremely close\b|\bextreme (?:macro|close-?up)\b/i.test(l))) closer.add(num);
       } else if (/^Clip$/i.test(m[1])) {
         // (a clip of two shots never is a turn, whatever its tag says)
         if (/\bcut to a second shot\b/i.test(l)) endings.delete(num);
@@ -1795,6 +1802,8 @@
         const kind = endings.has(num) ? { 90: 'QUARTER', 180: 'HALF', 360: 'FULL' }[degrees] || tags.get(num) || (goesIn ? 'CLOSE_UP' : '') : '';
         if (kind) placed.set(num, { num, kind, type: '' });
         else placed.delete(num);
+      } else if (/\bone single\b/i.test(l)) {
+        alone.add(num);
       }
     }
     return [...placed.values()].sort((a, b) => a.num - b.num);

@@ -193,6 +193,13 @@ test('a documentary with turns never leaves Flow without asking about credits, w
   const plain = studio('normal', [harbour]);
   await plain.produce();
   assert.deepEqual(plain.credits, ['todo el proyecto', 'todo el proyecto']);
+  // … unless its super close-ups are to come: from before the turns, and with only their setting
+  const [createdAt, V2] = ['2026-12-20T16:00:00.000Z', { CINEMA_DIRECTION_V2: 'SI' }];
+  for (const [name, promptConfig, answer] of [['con-acercamientos', { ...V2, ACERCAMIENTOS_INTERVALO_MIN: '8' }, 'esta vez'], ['sin-ellos', V2, 'todo el proyecto']] as const) {
+    const older = studio(name, [harbour], { createdAt, promptConfig });
+    await older.produce();
+    assert.deepEqual(older.credits, [answer, answer], name);
+  }
 });
 
 const asked = { createdAt: '2026-12-24T16:00:00.000Z', promptConfig: { CINEMA_DIRECTION_V2: 'SI' } };

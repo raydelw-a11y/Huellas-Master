@@ -175,6 +175,11 @@ test('the selector is beside the other two, only with Dirección V2, and startin
 test('the recipe: one object that the voice names, whole and alone, and never people, tables, papers nor text', () => {
   const recipe = ORDER.slice(ORDER.indexOf('- SUPER CLOSE-UPS OF ONE OBJECT'), ORDER.indexOf('- THE PLAN OF THE'));
   assert.match(recipe, /a row whose narration NAMES one object that matters in the story/);
+  // (in a documentary of two minutes its range may be a single clip, and the scene is compulsory)
+  assert.match(recipe, /when no row of its range names one, the row of that range where an object of that moment of the story fits best/);
+  // the stage asks every picture for «~25-40 words», and this sentence has some sixty
+  assert.match(WHOLE_ORDER, /~25-40 word English visual scene/);
+  assert.match(recipe, /Image NN: \([^)]*the ~25-40 words do not count here\) the object WHOLE: "one single /);
   assert.match(recipe, /ONLY that object, whole and by itself, on ONE simple surface that is not a table or a desk/);
   assert.match(recipe, /NEVER people, hands or animals; NEVER a table, papers, books, documents or maps; no readable text/);
   assert.match(recipe, /NEVER on Clip 01, a ★ row, a ◆ row, a \[Support: \.\.\.\] scene, an \[Engine: LAB2_VFX\] scene, a two-shot clip, the opening slogan desk or the final vista, nor right before or after a portal or a camera turn/);
@@ -288,6 +293,59 @@ test('a super close-up is told by its words, and whatever is one has its enlarge
   assert.deepEqual(others.map((c) => [c.clipNumber, isObjectCloseUp(c), closeUpOfText(c.videoPrompt)]), [2, 4, 6, 8].map((n) => [n, false, false]));
 });
 
+test('a detail in the shape of an arc or of a circle is a thing, and not a turn of the camera', () => {
+  for (const [name, detail] of [
+    ['brass navigation quadrant', 'the engraved 90-degree arc'],
+    ['brass surveying graphometer', 'the semicircular scale'],
+    ['wooden compass', 'the full circle of the painted rose'],
+    ['silver pocket watch', 'the half circle of scratches around its winding crown'],
+  ]) {
+    const [c] = clipsOf(closeUp(12, { ...THINGS[12], whole: `old ${name}`, name, detail }));
+    assert.deepEqual([isObjectCloseUp(c), cameraTurnOf(c)], [true, ''], detail);
+    // … so neither the page nor the server says that the place slides behind it, nor makes it in two halves
+    const [, last, video] = agreeOnPeople([c.imagePrompt, c.endImagePrompt || '', c.videoPrompt].map((t) => pairPrompt(t, cleanFlowPrompt)));
+    const videos = pairVideosOf(12, cameraTurnOf(c), video, '16:9');
+    assert.deepEqual([videos.length, goesStraightIn(videos[0].prompt, last)], [1, true], detail);
+    assert.doesNotMatch(`${c.videoPrompt} ${videos[0].prompt}`, /goes around|slides steadily/, detail);
+  }
+});
+
+test('coming up to a castle, a ship, a mountain or somebody is not one of these, however still they are', () => {
+  const STILL = 'until it fills the whole frame, nothing moves except the camera';
+  const [CAPTAIN, HIS_CLOTHES] = ['a weathered 50-year-old ship captain', 'portrayed by an anonymous adult actor in authentic 1715 attire'];
+  const others: Array<[string, string, string]> = [
+    ['a ruined stone castle on a hill at dawn, wide-angle lens', 'the gate of the same castle, extremely close', 'the gate of the castle'],
+    ['a three-masted galleon at anchor in a calm bay, wide-angle lens', 'the stern lantern of the same galleon, extremely close', 'the stern lantern'],
+    ['a snow-covered mountain range at dawn, telephoto lens', 'the highest peak of the same range, extremely close', 'the highest peak'],
+    [`${CAPTAIN}, 85mm portrait lens`, 'the grey eyes of the same captain, extremely close', 'the eyes of the captain'],
+    [`one single ${CAPTAIN}, ${HIS_CLOTHES}`, `an exact magnified crop of the first frame centred on the grey eyes of the SAME captain, ${HIS_CLOTHES}`, 'the eyes of the captain'],
+  ];
+  for (const [image, ending, goal] of others) {
+    const text = [
+      `Image 12: Create an image in 16-9 horizontal aspect ratio of ${image}, no text.`,
+      `Image 12_END [Frames: START_END]: Create an image in 16-9 horizontal aspect ratio of ${ending}, no text. fix the name to Final_12_create_an_image_in_16_9`,
+      `Clip 12 (${at(12)}): Create a cinematic 8-second video showing a wide shot, one slow push-in, the camera travels straight toward ${goal} ${STILL}, no text. [Duration: 8s] [Model: Veo 3.1 - Lite [Lower Priority]] fix the name`,
+    ].join('\n');
+    const [c] = clipsOf(text);
+    assert.deepEqual([isFramePairClip(c), closeUpOfText(c.videoPrompt), isObjectCloseUp(c)], [true, true, false], image);
+  }
+});
+
+test('a scene of action that becomes one of these stays still: what it had saved does not bring wind and smoke into it', () => {
+  const read = (raw: string, before: any[]) =>
+    syncAndAuditProductionClips({ rawVoiceoverWithPauses: '', timelineText: '', rawClipsText: raw, existingClips: before, clip1Duration: 6, clipDuration: 8, references: [] } as any).find((c) => c.clipNumber === 12)!;
+  const storm = read(plain(12).replace('[Duration', '[Motion: ACTION] [Duration'), []);
+  assert.match(storm.videoPrompt, /while water, wind, smoke, debris, and environmental motion move naturally/);
+  const alone = read(closeUp(12, THINGS[12]), []);
+  for (const [text, before] of [
+    [closeUp(12, THINGS[12]), [storm]],
+    [closeUp(12, THINGS[12]).replace('[Duration', '[Motion: ACTION] [Duration'), []],
+  ] as const) {
+    const c = read(text, [...before]);
+    assert.deepEqual([c.motionEnergy, c.videoPrompt, isObjectCloseUp(c)], ['action', alone.videoPrompt, true]);
+  }
+});
+
 test('the tag alone is enough: the page puts the words that are missing', () => {
   const lines = [
     `Image 12: Create an image in 16-9 horizontal aspect ratio of one single bronze ship's bell on a stone floor, seen whole, 50mm lens, no text.`,
@@ -309,11 +367,20 @@ test('the tag alone is enough: the page puts the words that are missing', () => 
   const short = clipsOf(lines.join('\n').replace(/: Create an image in 16-9 horizontal aspect ratio of the worn rim/, ': The worn rim'))[0];
   assert.match(short.endImagePrompt || '', /^Image 12_END: Create an image in 16-9 horizontal aspect ratio an exact magnified crop of the first frame[^.]*The worn rim of the same bell/);
   assert.equal(isObjectCloseUp(short), true);
+  // «extremely close» does not ask for an enlargement: that is how the pistol came from another angle and moved by itself
+  const near = clipsOf(lines.join('\n').replace('the worn rim of the same bell, macro lens', 'the worn rim of the same bell, seen from extremely close, extreme macro lens'))[0];
+  assert.match(near.endImagePrompt || '', /an exact magnified crop of the first frame[^.]*the worn rim of the same bell, seen from extremely close/);
+  assert.equal(isObjectCloseUp(near), true);
   // however Gemini writes it, or in the line of the clip
   for (const tag of ['[CloseUp: BELL]', '[Close-Up: OBJECT]', '[Close up: object]', '[CLOSEUP:OBJECT]']) {
     assert.equal(isObjectCloseUp(clipsOf(lines.join('\n').replace('[CloseUp: OBJECT]', tag))[0]), true, tag);
   }
   assert.equal(closeUpOfText(clipsOf([lines[0], lines[1].replace(' [CloseUp: OBJECT]', ''), lines[2].replace('[Duration', '[CloseUp: OBJECT] [Duration')].join('\n'))[0].videoPrompt), true);
+  // … or only in the line of its first picture, from which nothing of it goes to Flow
+  for (const image of [`${lines[0]} [CloseUp: OBJECT] fix the name`, lines[0].replace('Image 12:', 'Image 12 [CloseUp: OBJECT]:')]) {
+    const [first] = clipsOf([image, lines[1].replace(' [CloseUp: OBJECT]', ''), lines[2]].join('\n'));
+    assert.deepEqual([first.imagePrompt, first.endImagePrompt, first.videoPrompt], [c.imagePrompt, c.endImagePrompt, c.videoPrompt], image);
+  }
   // without it, it is a pair of pictures like any other
   assert.equal(isObjectCloseUp(clipsOf(lines.join('\n').replace(' [CloseUp: OBJECT]', ''))[0]), false);
   // a turn with both tags is a turn
@@ -348,6 +415,25 @@ test('correcting its picture and its clip keeps the ending picture; an ordinary 
   const [bell, , toTheBell] = closeUp(12, THINGS[200]).split('\n');
   const another = read([bell, toTheBell].join('\n'), [one]);
   assert.deepEqual([another.endImagePrompt, isObjectCloseUp(another), closeUpOfText(another.videoPrompt)], ['', false, true]);
+  // also when its words do not say it as the recipe does, or when only its tag says what it is and the page put the rest
+  const byHand = (name: string, detail: string) =>
+    closeUp(12, { ...THINGS[12], whole: `old ${name}`, name, detail }, '', '')
+      .replace(/showing .*? nothing moves/, `showing one slow continuous push-in straight forward toward ${detail} of the ${name}, the camera never changing its angle, until it fills the entire frame, nothing moves`)
+      .split('\n');
+  const onlyTag = (name: string) => [
+    `Image 12: Create an image of an old ${name} on a stone floor, 50mm lens, no text.`,
+    `Image 12_END [Frames: START_END] [CloseUp: OBJECT]: Create an image of the lock of the ${name}, no text.`,
+    `Clip 12 (${at(12)}): Create a cinematic 8-second video showing a slow approach to the ${name}, no text. [CloseUp: OBJECT] [Duration: 8s] fix the name`,
+  ];
+  for (const [mine, other] of [
+    [byHand('flintlock pistol', 'the grey flint'), byHand('iron key', 'the teeth')],
+    [onlyTag('musket'), onlyTag('iron chest')],
+  ]) {
+    const was = read(mine.join('\n'), []);
+    assert.equal(isObjectCloseUp(was), true, was.videoPrompt);
+    assert.equal(read([mine[0].replace('no text', 'cold light, no text'), mine[2]].join('\n'), [was]).endImagePrompt, was.endImagePrompt);
+    assert.equal(read([other[0], other[2]].join('\n'), [was]).endImagePrompt, '', other[2]);
+  }
   // and any other pair of pictures goes on as before: written again as a scene like this one, it needs its own
   const pair = read(PAIR(12), []);
   assert.equal(read([first, video].join('\n'), [pair]).endImagePrompt, '');

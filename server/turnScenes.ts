@@ -902,7 +902,14 @@ const NO_ANSWER = 'El clip se guardó, pero Gemini no contestó a su revisión.'
 /** more than this without anything seen moving, and nobody can tell whether the camera goes round */
 const TOO_BLIND = 0.5;
 const iconOf = (v: string) => (v === 'ok' ? '✅' : v === 'warn' ? '⚠️' : '❌');
-const nameOf = (s: Scene) => (s.kind ? CAMERA_TURN_LABELS[s.kind] : 'imagen inicial y final');
+const nameOf = (s: Scene) => (s.kind ? CAMERA_TURN_LABELS[s.kind] : closeUpOfText(s.videoPrompt) ? 'super acercamiento' : 'imagen inicial y final');
+/** … and several of them, which go in the same orders whatever they are */
+const namesOf = (scenes: Scene[]) =>
+  scenes.every((s) => s.kind)
+    ? 'Giros de cámara'
+    : scenes.every((s) => !s.kind && closeUpOfText(s.videoPrompt))
+    ? 'Super acercamientos'
+    : 'Escenas con imagen inicial y final';
 
 function sceneOf(x: PairRun, clip: any): Scene {
   const n = Number(clip.clipNumber);
@@ -1068,7 +1075,7 @@ async function makeFirstPictures(x: PairRun, scenes: Scene[]): Promise<'stop' | 
     s.st.imageAttempts += 1;
   }
   x.working('image', scenes[0].n);
-  x.say(`🎥 Giros de cámara (clips ${numbers(scenes)}): enviando ${scenes.length} imagen(es) inicial(es) a Flow (Nano Banana 3 · 0 cr)…`);
+  x.say(`🎥 ${namesOf(scenes)} (clips ${numbers(scenes)}): enviando ${scenes.length} imagen(es) inicial(es) a Flow (Nano Banana 3 · 0 cr)…`);
   const prompt = buildFlowInitialImagesBatchPrompt(
     scenes.map((s) => ({ clipNumber: s.n, imagePrompt: s.firstPrompt, sheets: x.sheetsOf?.(s.clip, 'start') })),
     x.aspect
@@ -1127,7 +1134,7 @@ async function makeLastPictures(x: PairRun, wanted: EndingToMake[]): Promise<'st
   for (const o of orders) {
     const scenes = scenesOf(o.list);
     x.working('image', scenes[0].n);
-    x.say(`🎥 Giros de cámara (clips ${numbers(scenes)}): ${o.list === again ? 'rehaciendo' : 'enviando'} ${o.list.length} imagen(es) final(es), hechas a partir de la inicial (Nano Banana 3 · 0 cr)…`);
+    x.say(`🎥 ${namesOf(scenes)} (clips ${numbers(scenes)}): ${o.list === again ? 'rehaciendo' : 'enviando'} ${o.list.length} imagen(es) final(es), hechas a partir de la inicial (Nano Banana 3 · 0 cr)…`);
     withNewPictures(x, scenes);
     const r = await ask(x, o.prompt, o.list.map((w) => w.end.name), 7, { redo: o.list === again });
     if (r === 'stop') return 'stop';
@@ -1153,7 +1160,7 @@ async function remakePictures(x: PairRun, list: Array<{ s: Scene; reason: string
     // stopped between the new starting picture and its ending one, the two in Flow would be of different subjects
     for (const f of firsts) f.s.st.redoPictures = true;
     x.save();
-    x.say(`🔁 Giros de cámara: borrando y rehaciendo ${firsts.length} imagen(es) inicial(es) con ❌ (Nano Banana 3 · 0 cr)…`);
+    x.say(`🔁 ${namesOf(firsts.map((f) => f.s))}: borrando y rehaciendo ${firsts.length} imagen(es) inicial(es) con ❌ (Nano Banana 3 · 0 cr)…`);
     const r = await ask(
       x,
       buildFlowDeleteAndRedoPrompt(
@@ -1345,7 +1352,7 @@ async function makeVideos(x: PairRun, scenes: Scene[], has: Set<string>, redo: M
       if (s.kind === 'HALF') s.st.inTwo = true;
     }
     x.working('video', o.list[0].n);
-    x.say(`🎬 Giros de cámara (clips ${numbers(o.list)}): ${o.list === old ? 'rehaciendo' : 'generando'} ${o.videos.length} video(s) entre su imagen inicial y su final con ${PAIR_VIDEO_MODEL} (0 cr)…`);
+    x.say(`🎬 ${namesOf(o.list)} (clips ${numbers(o.list)}): ${o.list === old ? 'rehaciendo' : 'generando'} ${o.videos.length} video(s) entre su imagen inicial y su final con ${PAIR_VIDEO_MODEL} (0 cr)…`);
     x.save();
     const marks = o.list.map((s) => ({ s, review: s.st.review, redoAsked: s.st.redoAsked }));
     const r = await ask(x, o.prompt, o.videos.map((v) => v.name), 12, {
@@ -1730,7 +1737,7 @@ async function runGroup(x: PairRun, group: any[]): Promise<'stop' | void> {
       const redo = new Map(toMake.filter((s) => again(s) && s.videos.some((v) => found.has(v.name))).map((s) => [s.n, String(s.st.review?.summary || why(s))]));
       const wanted = toMake.filter((s) => redo.has(s.n) || s.videos.some((v) => !found.has(v.name)));
       const ready = toMake.length - wanted.length;
-      if (ready) x.say(`♻️ Giros de cámara: ${ready} escena(s) ya tienen su video en Flow (0 cr extra).`);
+      if (ready) x.say(`♻️ ${namesOf(toMake.filter((s) => !wanted.includes(s)))}: ${ready} escena(s) ya tienen su video en Flow (0 cr extra).`);
 
       const noFirst = wanted.filter((s) => !found.has(s.first));
       if ((await makeFirstPictures(x, noFirst)) === 'stop') return 'stop';
