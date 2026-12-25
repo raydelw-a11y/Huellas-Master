@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-25T15:00:17.285Z",
+    "updatedAt": "2026-12-25T15:01:52.184Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -471,6 +471,60 @@
         "videoReady": false,
         "reviewedForEditor": false,
         "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY"
+      },
+      {
+        "id": "fondos13-813",
+        "clipNumber": 813,
+        "timeRange": "14:54 - 15:02",
+        "cameraSelection": "",
+        "visualExplanation": "",
+        "imagePrompt": "Image 813: Create an image in 16-9 horizontal aspect ratio seen from a moderate height above the open Pacific Ocean in December 1709 in warm hazy morning light, one tall three-masted Spanish galleon of 1709 with a high carved and gilded wooden stern, square canvas sails, flying from the staff at its stern one large plain white flag that bears a single ragged red diagonal cross, two rough knotted red branches crossed from corner to corner; and close on its near side two smaller three-masted square-rigged English merchant ships with one row of closed gunports, each flying from the staff at its stern one plain red flag with a small dark blue corner next to the staff; every mast top bare, with no other flags; the three ships close together and large, filling most of the frame, golden swells around them and a bare empty horizon near the top of the frame, 35mm lens, distant seascape, no people visible at this distance, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_813_create_an_image_in_16_9",
+        "videoPrompt": "Clip 813: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, high angle, static locked-off aerial view holding on one tall three-masted Spanish galleon of 1709 with a high carved and gilded wooden stern, square canvas sails, flying from the staff at its stern one large plain white flag that bears a single ragged red diagonal cross, two rough knotted red branches crossed from corner to corner; and close on its near side two smaller three-masted square-rigged English merchant ships with one row of closed gunports, each flying from the staff at its stern one plain red flag with a small dark blue corner next to the staff; every mast top bare, with no other flags; the ships rise and fall gently and move ahead together, small white bow waves at their hulls, the sea around them empty and calm up to the horizon, every flag waving softly and keeping the same design from the first to the last instant. Rigid horizon and hull lines, fixed count of 3 ships, steady hazy daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of deep ocean swell, wooden hull creak, wind in the rigging. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_813_generate_a_video_in_16_9",
+        "narrationSegment": "marooned Scot Alexander Selkirk and captured the lesser Manila galleon Nuestra Señora de la",
+        "imageReady": true,
+        "videoReady": true,
+        "reviewedForEditor": false,
+        "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY",
+        "videoSavedFileName": "113_Clip_Flow_1080p_seen_from_high_above_4K.mp4",
+        "videoSavedAt": 1798210644802,
+        "videoDiscardOverriddenAt": 1798210644802,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
+      },
+      {
+        "id": "fondos13-839",
+        "clipNumber": 839,
+        "timeRange": "18:22 - 18:30",
+        "cameraSelection": "",
+        "visualExplanation": "",
+        "imagePrompt": "Image 839: Create an image in 16-9 horizontal aspect ratio at golden dusk along the empty coral-limestone parapet of a 1718 Fort Nassau's weathered coral-limestone ramparts in the Bahamas showing exactly 8 worn black wool felt cocked hats of 1718, each with a low round crown and a wide brim turned up and pinned to the crown on three sides so that it makes a soft triangle, faded by sun and salt, resting quietly in one straight solemn row along the stone, with exactly 8 plain folded linen kerchiefs, one laid in front of each hat, the calm turquoise sea below open and bare up to the horizon, 50mm lens, empty wall, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_839_create_an_image_in_16_9",
+        "videoPrompt": "Clip 839: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a medium shot, ground-level, static locked-off tripod shot, the camera does not move at all, holding on exactly 8 worn black wool felt cocked hats of 1718, each with a low round crown and a wide brim turned up and pinned to the crown on three sides so that it makes a soft triangle, faded by sun and salt, set calmly in one straight row along weathered limestone blocks, with one plain folded linen kerchief in front of each hat, overlooking flat open dusk Bahamian water, all 8 hats in full view and keeping the same place and shape from the first to the last instant, only the sea ripples gently and the light softens. Rigid masonry geometry, gravity-locked stationary hats and cloth, steady golden twilight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of low evening ocean breeze, soft distant harbor chop, quiet stone stillness. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_839_generate_a_video_in_16_9",
+        "narrationSegment": "Eight convicted mutineers—rounded to nine in several secondary accounts—lost their lives that",
+        "imageReady": false,
+        "videoReady": false,
+        "reviewedForEditor": false,
+        "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY"
+      },
+      {
+        "id": "fondos13-836",
+        "clipNumber": 836,
+        "timeRange": "41:58 - 42:06",
+        "cameraSelection": "",
+        "visualExplanation": "",
+        "imagePrompt": "Image 836: Create an image in 16-9 horizontal aspect ratio along a sunlit rough plank wharf in the Caribbean about 1720 showing 6 diverse sailors (3 Black, 3 white) hauling one heavy hemp rope together past oak casks, all six in coarse loose collarless linen shirts with rolled sleeves and old-fashioned wide canvas breeches with a buttoned front flap, gathered into a narrow band just below the knee, with bare calves, four of them barefoot and two in low worn leather shoes with buckles, two with plain linen kerchiefs tied round their heads, two in knitted brown wool caps and two bareheaded; behind them one weathered dark wooden single-masted sloop with hemp rigging, a furled canvas sail and spars of bare dark wood right to their tips, made fast alongside with thick hemp ropes looped round plain upright wooden posts, low storehouses of weathered planks with palm-thatched roofs among coconut palms, and open turquoise water up to a bare horizon, 35mm lens, anonymous reenactment actors, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_836_create_an_image_in_16_9",
+        "videoPrompt": "Clip 836: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a full ensemble shot, ground-level, very slow lateral tracking shot alongside 6 diverse sailors (3 Black, 3 white) hauling one heavy hemp rope together past oak casks, all six in coarse loose collarless linen shirts with rolled sleeves and old-fashioned wide canvas breeches with a buttoned front flap, gathered into a narrow band just below the knee, with bare calves, four of them barefoot and two in low worn leather shoes with buckles, two with plain linen kerchiefs tied round their heads, two in knitted brown wool caps and two bareheaded, leaning back and pulling the rope hand over hand on weathered bare wharf planks, with one weathered dark wooden single-masted sloop with hemp rigging, a furled canvas sail and spars of bare dark wood right to their tips, made fast alongside with thick hemp ropes looped round plain upright wooden posts, low storehouses of weathered planks with palm-thatched roofs among coconut palms, and open turquoise water up to a bare horizon. Rigid dock perspective, fixed count of 6 men, steady daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of heavy hemp drag, bare feet on planks, lapping water. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_836_generate_a_video_in_16_9",
+        "narrationSegment": "and Peter Linebaugh treat piracy as bottom-up labor resistance whose disruption of commerce—especially",
+        "imageReady": true,
+        "videoReady": true,
+        "reviewedForEditor": false,
+        "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY",
+        "videoSavedFileName": "316_Clip_Flow_1080p_along_sunlit_rough_plank_4K.mp4",
+        "videoSavedAt": 1798210817284,
+        "videoDiscardOverriddenAt": 1798210817284,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       }
     ],
     "capcutRawSrt": "",
@@ -720,7 +774,7 @@
       }
     },
     "thumbnailPsychVariant": "F",
-    "rev": 1798168296009
+    "rev": 1798168296010
   },
   {
     "id": "doc-1797699974934-35rs",
