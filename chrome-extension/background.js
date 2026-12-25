@@ -14620,7 +14620,7 @@ async function checkExtensionAutoReloadFromLocalServer(isStartup = false) {
     const qs = `?hasAppWindow=${presence.hasAppWindow ? '1' : '0'}&hasWorkspace=${
       presence.hasWorkspace ? '1' : '0'
     }${isStartup ? '&ack=1' : ''}&swStart=${HUELLAS_SW_STARTED_AT}&fresh=${huellasSwFresh ? '1' : '0'}${
-      typeof huellasLongFromServer === 'function' ? '&long=1' : ''
+      typeof huellasLongFromServer === 'function' ? '&long=1&longFiles=1' : ''
     }`;
     const res = await fetch(`http://localhost:4200/api/extension/fingerprint${qs}`, {
       cache: 'no-store',

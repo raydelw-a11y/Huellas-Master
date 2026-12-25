@@ -496,14 +496,33 @@ async function huellasLongOpen(rec) {
   // (it goes out all the same, saying so: the owner's decision of 12/03/2026)
   rec.note = ready && ready.modelOk ? (ready.levelOk ? '' : 'No se pudo confirmar el nivel Low antes de enviar') : 'No se pudo confirmar el modelo antes de enviar';
 
+  // Its pictures go up before the text, as in the documentary's orders: a question about a picture is no use without it
+  let attached;
+  if (rec.files && rec.files.length) {
+    if (rec.attachedIn === rec.tabId) {
+      // (cut halfway, they may already be in that box: it starts over in another tab, unless it did go out)
+      look = await W.step(rec.tabId, { step: 'look' }, 10000);
+      if (look && look.turns) return undefined;
+      await W.close(rec.tabId, false);
+      return huellasLongLeave(rec, false);
+    }
+    rec.attachedIn = rec.tabId;
+    await huellasLongSave();
+    await huellasLongSay(rec, 'Adjuntando la imagen');
+    const up = await W.step(rec.tabId, { step: 'attach', files: rec.files }, 110000);
+    if (rec.gone) return undefined;
+    if (!up || !up.attached) return huellasLongSettle(rec, { unsent: true, error: 'No se pudo adjuntar la imagen en Gemini' });
+    attached = up.chips || 0;
+  }
+
   await huellasLongSay(rec, `Escribiendo el pedido (${prompt.length} caracteres)`);
   const fine = (b) => Boolean(b && (b.same || b.chip));
-  let box = await W.step(rec.tabId, { step: 'put', prompt }, 30000);
+  let box = await W.step(rec.tabId, { step: 'put', prompt, attached }, 30000);
   if (box && box.sent) return undefined;
   if (!fine(box)) {
     await W.setText(rec.tabId, prompt);
     await W.sleep(800);
-    box = await W.step(rec.tabId, { step: 'box', prompt }, 15000);
+    box = await W.step(rec.tabId, { step: 'box', prompt, attached }, 15000);
   }
   if (!fine(box)) {
     W.log('box', { id: rec.id, chars: box && box.chars, want: prompt.length, lines: box && box.lines, chip: box && box.chip });

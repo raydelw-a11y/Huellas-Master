@@ -34,8 +34,6 @@ interface WebStudioDrawerProps {
   /** Returns a handler when the notice points somewhere in the page (clip, stage, editor). */
   getNoticeAction?: (text: string) => (() => void) | null;
   bridgeStatusType: 'IDLE' | 'WORKING' | 'SUCCESS' | 'ERROR';
-  aiEngineMode: 'WEB_FREE' | 'API_KEY';
-  onChangeAiEngineMode: (mode: 'WEB_FREE' | 'API_KEY') => void;
   onSendCurrentStageToGemini: (targetTabId?: number) => void;
   onGrabLastGeminiResponse: (targetTabId?: number) => void;
   onSendCustomPromptToFlow: (prompt: string, targetTabId?: number) => void;
@@ -61,8 +59,6 @@ export const WebStudioDrawer: React.FC<WebStudioDrawerProps> = ({
   bridgeStatusMsg,
   getNoticeAction,
   bridgeStatusType,
-  aiEngineMode,
-  onChangeAiEngineMode,
   onSendCurrentStageToGemini,
   onGrabLastGeminiResponse,
   onSendCustomPromptToFlow,
@@ -149,34 +145,6 @@ export const WebStudioDrawer: React.FC<WebStudioDrawerProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5">
-          {/* Switch default engine mode */}
-          <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 text-[10px] font-bold">
-            <button
-              type="button"
-              onClick={() => onChangeAiEngineMode('WEB_FREE')}
-              className={`px-2 py-1 rounded-md cursor-pointer transition ${
-                aiEngineMode === 'WEB_FREE'
-                  ? 'bg-emerald-500 text-slate-950 font-black'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-              title="Los botones 'Generar con Gemini' usarán tu pestaña de Gemini Web gratis sin gastar API Key"
-            >
-              🌐 Cuota Web Gratis
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeAiEngineMode('API_KEY')}
-              className={`px-2 py-1 rounded-md cursor-pointer transition ${
-                aiEngineMode === 'API_KEY'
-                  ? 'bg-amber-500 text-slate-950 font-black'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-              title="Los botones 'Generar con Gemini' usarán tu Gemini API Key"
-            >
-              🔑 Usar API Key
-            </button>
-          </div>
-
           <button
             type="button"
             onClick={() => setIsExpanded((v) => !v)}

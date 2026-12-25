@@ -313,11 +313,7 @@ import {
   pushDocumentariesToGitHub,
   buildStagePromptText,
   isTemplateStructureSummary,
-  auditClipVideoClientSide,
-  auditThumbnailPsychologyClientSide,
   ThumbnailPsychologyAuditResult,
-  generateThumbnailImageClientSide,
-  replyCommentsClientSide,
   synthesizeTtsClientSide,
   saveTtsAudioBlobToVault,
   loadTtsAudioBlobUrlFromVault,
@@ -327,7 +323,6 @@ import {
   isWorkstationOnlyAudioUrl,
   isNonPortableAudioUrl,
   isUnusableAudioUrlForCurrentRuntime,
-  confirmPaidGeminiApiUsage,
   PUBLIC_GITHUB_PAGES_URL,
   REMOTE_MAC_RELAY_URL,
   REMOTE_MAC_ACK_URL,
@@ -360,6 +355,7 @@ import {
   getTunnelAccessToken,
 } from './utils/mediaBridge';
 import { useNoticeStack } from './utils/noticeStack';
+import { useCommentReplies } from './utils/commentReplies';
 import { ScriptResearchCheck, VoiceCheckPanel } from './components/VoiceCheckPanel';
 import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CORNER_CLAUSE } from './utils/hdBadge';
 
@@ -2426,10 +2422,6 @@ export default function App() {
   const [extensionInstalled, setExtensionInstalled] = useState<boolean>(() =>
     isHuellasExtensionDetected()
   );
-  const [aiEngineMode, setAiEngineMode] = useState<'WEB_FREE' | 'API_KEY'>(() => {
-    localStorage.setItem('huellas_ai_engine_mode', 'WEB_FREE');
-    return 'WEB_FREE';
-  });
   const [bridgeStatusMsg, setBridgeStatusMsg] = useState<string>('');
   // Etapa 1: an order to Gemini that ended in error stays written on its step until that step is asked again
   // or its answer arrives (the passing notice lasts 30 s and the failure can come minutes after sending).
@@ -3562,7 +3554,6 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
               body: JSON.stringify({
                 videoUrl: customVideoUrl,
                 forceRefreshChannel: forceRefresh,
-                allowPaidApi: false,
               }),
             });
             if (!res.ok || !(res.headers.get('content-type') || '').includes('application/json')) continue;
@@ -4469,16 +4460,10 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     flowAutoDownloadEnabledRef.current = flowAutoDownloadEnabled;
   }, [flowAutoDownloadEnabled]);
 
-  useEffect(() => {
-    localStorage.setItem('huellas_ai_engine_mode', aiEngineMode);
-  }, [aiEngineMode]);
-
   // Etapa 12: Respuestas a Comentarios de la Audiencia (Capturas / Texto)
   const [commentInputText, setCommentInputText] = useState<string>('');
   const [commentImageBase64, setCommentImageBase64] = useState<string>('');
-  const [commentImageMime, setCommentImageMime] = useState<string>('image/png');
   const [commentCustomFocus, setCommentCustomFocus] = useState<string>('');
-  const [commentReplying, setCommentReplying] = useState<boolean>(false);
   const [folderVoiceoverUrl, setFolderVoiceoverUrl] = useState<string>('');
   const [stage8AudioFallbackIdx, setStage8AudioFallbackIdx] = useState<number>(0);
   const [lastClearedStage8Backup, setLastClearedStage8Backup] = useState<{
@@ -6615,6 +6600,25 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       setSavingStatus('saved');
     }
   };
+
+  // Etapa 12: the replies to the viewers' comments, asked of Gemini web through the Mac (never the API)
+  const commentReplies = useCommentReplies({
+    docId: activeDoc?.id || '',
+    save: (docId, items) => {
+      const base = activeDocRef.current?.id === docId ? activeDocRef.current : latestRenderActiveDocRef.current;
+      if (base?.id !== docId) return false;
+      const have = base.commentReplies || [];
+      const fresh = items.filter((n) => !have.some((r) => r.id === n.id));
+      if (fresh.length > 0) void updateActiveDoc({ commentReplies: [...fresh, ...have] }, { docId });
+      // (put off while the list is still this browser's copy: the next look tries again)
+      return Boolean(activeDocRef.current?.commentReplies?.some((r) => r.id === items[0]?.id));
+    },
+    over: (job, ok) => {
+      const left = (now: string, typed: string) => (ok ? (now.trim() === typed ? '' : now) : now || typed);
+      setCommentInputText((now) => left(now, job.text));
+      setCommentCustomFocus((now) => left(now, job.focus));
+    },
+  });
 
   // Keep the dropdown state in step with the documentary's own choice. Read-only: opening a documentary never writes
   // to it (the chosen video's summary is copied into the prompt when Paso 1 / Paso 2 are sent).
@@ -20388,7 +20392,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             )}
             <div className="space-y-2">
               <label className="block text-[11px] text-slate-400 font-semibold">
-                Gemini API Key (para generar guiones, clips, respuestas y voz TTS):
+                Gemini API Key (solo para la voz del narrador; todo lo demás se pide a Gemini web):
               </label>
               <input
                 type="password"
@@ -32440,10 +32444,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         if (!file) continue;
                         const reader = new FileReader();
                         reader.onload = () => {
-                          if (typeof reader.result === 'string') {
-                            setCommentImageBase64(reader.result);
-                            setCommentImageMime(file.type || 'image/png');
-                          }
+                          if (typeof reader.result === 'string') setCommentImageBase64(reader.result);
                         };
                         reader.readAsDataURL(file);
                         break;
@@ -32509,10 +32510,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                   if (!f) return;
                                   const reader = new FileReader();
                                   reader.onload = () => {
-                                    if (typeof reader.result === 'string') {
-                                      setCommentImageBase64(reader.result);
-                                      setCommentImageMime(f.type || 'image/png');
-                                    }
+                                    if (typeof reader.result === 'string') setCommentImageBase64(reader.result);
                                   };
                                   reader.readAsDataURL(f);
                                 }}
@@ -32554,82 +32552,26 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                       </div>
 
                       <button
-                        disabled={commentReplying || (!commentImageBase64 && !commentInputText.trim())}
-                        onClick={async () => {
-                          if (!commentImageBase64 && !commentInputText.trim()) return;
-                          if (
-                            !confirmPaidGeminiApiUsage(
-                              'Generar respuestas a comentarios con API Directa de Gemini'
-                            )
-                          ) {
-                            return;
-                          }
-                          setCommentReplying(true);
-                          try {
-                            let data: any = null;
-                            if (!isCloudMode) {
-                              try {
-                                const res = await fetch('/api/ai/reply-comments', {
-                                  method: 'POST',
-                                  headers: { 'Content-Type': 'application/json' },
-                                  body: JSON.stringify({
-                                    documentary: activeDoc,
-                                    commentText: commentInputText,
-                                    imageBase64: commentImageBase64,
-                                    mimeType: commentImageMime,
-                                    customInstruction: commentCustomFocus,
-                                  }),
-                                });
-                                if ((res.headers.get('content-type') || '').includes('application/json')) {
-                                  data = await res.json();
-                                  if (!res.ok) {
-                                    alert(data.error || 'Error al generar respuesta para los comentarios.');
-                                    return;
-                                  }
-                                }
-                              } catch {}
-                            }
-                            if (!data) {
-                              data = await replyCommentsClientSide(
-                                activeDoc,
-                                commentInputText,
-                                commentImageBase64,
-                                commentImageMime,
-                                commentCustomFocus
-                              );
-                            }
-                            const newItems: AudienceCommentReply[] = (data.replies || []).map(
-                              (r: any, idx: number) => ({
-                                id: `reply-${Date.now()}-${idx}`,
-                                author: r.author || 'Audiencia',
-                                commentText: r.commentText || commentInputText || 'Comentario en captura',
-                                replyConcise: r.replyConcise || '',
-                                replyAlternative: r.replyAlternative || '',
-                                historicalContextNote: r.historicalContextNote || '',
-                                imagePreviewUrl: idx === 0 && commentImageBase64 ? commentImageBase64 : undefined,
-                                createdAt: new Date().toISOString(),
-                              })
-                            );
-                            if (newItems.length > 0) {
-                              updateActiveDoc({
-                                commentReplies: [...newItems, ...(activeDoc.commentReplies || [])],
-                              });
-                              setCommentInputText('');
-                              setCommentCustomFocus('');
-                            }
-                          } catch (err: any) {
-                            alert('Error al conectar con la IA: ' + err.message);
-                          } finally {
-                            setCommentReplying(false);
-                          }
-                        }}
+                        disabled={commentReplies.busy || (!commentImageBase64 && !commentInputText.trim())}
+                        onClick={() =>
+                          void commentReplies.ask(activeDoc, {
+                            text: commentInputText,
+                            focus: commentCustomFocus,
+                            picture: commentImageBase64,
+                          })
+                        }
                         className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 shadow-lg cursor-pointer"
                       >
                         <Wand2 className="w-4 h-4" />
-                        {commentReplying
-                          ? 'Analizando comentario y redactando respuesta certera...'
+                        {commentReplies.busy
+                          ? 'Gemini web está leyendo los comentarios…'
                           : '✨ Generar Respuesta Certera y Concisa con Gemini'}
                       </button>
+                      {commentReplies.notice && (
+                        <p className="text-[11px] text-slate-300" aria-live="polite">
+                          {commentReplies.notice}
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -32740,8 +32682,6 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
               STAGES_LIST.find((s) => s.num === activeStage)?.title || `Etapa ${activeStage}`
             }
             extensionInstalled={extensionInstalled}
-            aiEngineMode={aiEngineMode}
-            onChangeAiEngineMode={setAiEngineMode}
             onSendCurrentStageToGemini={(tabId) => handleSendStageToGeminiWeb(activeStage, tabId)}
             onGrabLastGeminiResponse={(tabId) => {
               sendCommandToWebBridge('GEMINI', {

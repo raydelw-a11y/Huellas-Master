@@ -50,7 +50,6 @@ import {
   normalizeFirstDayOfMonthInVoiceover,
   parseReferencesFromRawText,
   normalizeReferenceTagSlug,
-  sanitizeVideoClipPromptForFlowSafety,
   balanceCaptionsFor16x9,
   detectPromptSceneHasHumanSubjects,
   specialSceneFields,
@@ -263,6 +262,7 @@ import { createTechReview, reviewCopyPathFor } from './server/docReview';
 import { createGeminiDocReview, copyInfoFromExport, saveCopyInfo } from './server/docReviewGemini';
 import { registerDocReviewRoutes } from './server/docReviewRoutes';
 import { createLongAsks, registerLongAskRoutes } from './server/geminiLongAsks';
+import { registerCommentReplyRoutes } from './server/commentReplies';
 import type { ProductionPushState } from './server/githubPushGap';
 import { GitHubPushScheduler } from './server/githubPushScheduler';
 import { anyStaleStage3Job, staleStage3Job } from './server/remoteStageExpiry';
@@ -930,20 +930,6 @@ function pickGeminiTtsKey(): { key: string; position: number; total: number } | 
 function geminiClientForKey(key: string): GoogleGenAI | null {
   try {
     return new GoogleGenAI({ apiKey: key, httpOptions: { headers: { 'User-Agent': 'aistudio-build' } } });
-  } catch (e) {
-    console.error('Error creating GoogleGenAI client:', e);
-    return null;
-  }
-}
-
-function getGeminiClient(): GoogleGenAI | null {
-  const key = getSavedGeminiKey();
-  if (!key) return null;
-  try {
-    return new GoogleGenAI({
-      apiKey: key,
-      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-    });
   } catch (e) {
     console.error('Error creating GoogleGenAI client:', e);
     return null;
@@ -7170,91 +7156,6 @@ app.post('/api/transcribe-tts-file', async (req, res) => {
   }
 });
 
-// ============================================================================
-// DIRECT IN-APP THUMBNAIL IMAGE GENERATOR (NANO BANANA / GEMINI-2.5-FLASH-IMAGE)
-// Generates the exact thumbnail image from the Stage 5 prompt + Official Logo
-// ============================================================================
-app.post('/api/ai/generate-thumbnail-image', async (req, res) => {
-  try {
-    const { prompt, logoDataUrl } = req.body || {};
-    const ai = getGeminiClient();
-    if (!ai) {
-      res.status(400).json({
-        error: 'No hay Gemini API Key activa en el servidor.',
-      });
-      return;
-    }
-
-    const cleanPrompt = String(prompt || '')
-      .replace(/^Thumbnail\s*:\s*/i, '')
-      .trim();
-    if (!cleanPrompt) {
-      res.status(400).json({ error: 'El prompt de la miniatura está vacío.' });
-      return;
-    }
-
-    const parts: any[] = [];
-    if (logoDataUrl && typeof logoDataUrl === 'string') {
-      if (logoDataUrl.startsWith('data:')) {
-        const match = logoDataUrl.match(/^data:([^;]+);base64,(.+)$/);
-        if (match && match[1] && match[2]) {
-          parts.push({
-            inlineData: {
-              mimeType: match[1],
-              data: match[2],
-            },
-          });
-        }
-      } else if (logoDataUrl.startsWith('/assets/')) {
-        const localAssetPath = path.join(ASSETS_DIR, path.basename(logoDataUrl));
-        if (fs.existsSync(localAssetPath)) {
-          const buf = fs.readFileSync(localAssetPath);
-          const ext = path.extname(localAssetPath).toLowerCase();
-          const mime =
-            ext === '.webp' ? 'image/webp' : ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : 'image/png';
-          parts.push({
-            inlineData: {
-              mimeType: mime,
-              data: buf.toString('base64'),
-            },
-          });
-        }
-      }
-    }
-
-    parts.push({ text: cleanPrompt });
-
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash-image',
-      contents: [{ role: 'user', parts }],
-      config: {
-        responseModalities: ['TEXT', 'IMAGE'],
-      },
-    });
-
-    const candidateParts = response?.candidates?.[0]?.content?.parts || [];
-    const imgPart: any = candidateParts.find((p: any) => p?.inlineData?.data);
-    if (!imgPart || !imgPart.inlineData?.data) {
-      res.status(500).json({
-        error: 'Nano Banana (gemini-2.5-flash-image) no devolvió imagen en este intento.',
-      });
-      return;
-    }
-
-    const mimeType = imgPart.inlineData.mimeType || 'image/png';
-    const imageDataUrl = `data:${mimeType};base64,${imgPart.inlineData.data}`;
-    res.json({ ok: true, imageDataUrl });
-  } catch (err: any) {
-    console.error('[Thumbnail Image Gen Error]:', err);
-    res.status(500).json({
-      error: err?.message || 'Error generando imagen de miniatura con Nano Banana.',
-    });
-  }
-});
-
-// ============================================================================
-// AI VISUAL VIDEO AUDITOR: VERIFY GOOGLE FLOW VIDEO FRAMES vs PROMPT & VOICEOVER
-// ============================================================================
 // Faces in the clips: Apple's face detector (Vision, scripts/detect-faces.swift) looks at 8 frames of each clip file
 // and the head area of each person is saved in the documentary (doc.clipFaces, keyed by file name). The editor
 // keeps the graphics off them, on the Mac, GitHub Pages and the iPhone alike. Runs in the background, one
@@ -7448,126 +7349,6 @@ app.get('/api/editor/route-map-frame', async (req, res) => {
     try {
       fs.unlinkSync(tmpFrame);
     } catch {}
-  }
-});
-
-app.post('/api/ai/audit-clip-video', async (req, res) => {
-  try {
-    const { documentary, clip, frames, attempt } = req.body;
-    const ai = getGeminiClient();
-    if (!ai) {
-      res.status(400).json({
-        error: 'No hay Gemini API Key activa. Configúrala en el botón de llave superior.',
-      });
-      return;
-    }
-
-    const doc = documentary || {};
-    const clipObj = clip || {};
-    const frameList: string[] = Array.isArray(frames) ? frames : [];
-    if (frameList.length === 0) {
-      res.status(400).json({ error: 'No se recibieron fotogramas del video para auditar.' });
-      return;
-    }
-
-    const promptText = `Act as Film Director, Historian, and Visual Quality Control Supervisor for "Huellas de la Humanidad".
-You have just received ${frameList.length} real extracted video frames (beginning, middle, and end) from the video generated in Google Flow for Clip #${clipObj.clipNumber || 1} (Attempt #${attempt || 1}).
-
-DOCUMENTARY CONTEXT:
-- Title / Topic: ${doc.topic || doc.title || ''}
-- Historical Era: ${doc.historicalTime || ''}
-- Historical Location: ${doc.historicalLocation || ''}
-
-CLIP #${clipObj.clipNumber || 1} DATA (${clipObj.timeRange || ''}):
-- Spanish Voiceover in this clip (reference context): "${
-      Number(clipObj.clipNumber) === 1
-        ? '[Clip 1 Silent Opening Hook — Foley & On-Screen Text Only: ' +
-          (doc.clip1Line1LocationTime || '') +
-          ' / ' +
-          (doc.clip1Line2Hook || '') +
-          ']'
-        : clipObj.narrationSegment || ''
-    }"
-- Starting Image Prompt: ${clipObj.imagePrompt || ''}
-- Video Prompt sent to Google Flow: ${clipObj.videoPrompt || ''}
-
-YOUR VISUAL AUDIT TASK (REAL VIDEO FRAMES vs PROMPT vs VOICEOVER):
-Carefully inspect the attached real video frames and evaluate:
-1. VOICEOVER COHERENCE: Does what appears on screen directly support and make visual sense with what the narrator says in this segment?
-2. PROMPT & HISTORICAL FIDELITY: Does it respect the historical era (${doc.historicalTime || ''}), setting, and primary action described in the prompt?
-3. VISUAL QUALITY & ZERO AI ARTIFACTS: Is it free from severe anatomical distortions (warped faces/hands), modern anachronisms, black frames, or garbled burned-in text?
-
-VERDICT CRITERIA:
-- "approved": Video looks solid, matches both the voiceover and the prompt (score >= 75).
-- "warning": Video is usable with only a minor imperfection (score 60-74).
-- "rejected": Video FAILS to match the voiceover, ignored the prompt, or exhibits severe visual artifacts/anachronisms (score < 60). If "rejected", you MUST write in "fixedVideoPrompt" a clearer, simpler, corrected video prompt IN 100% PURE ENGLISH for Google Flow starting with "Clip ${clipObj.clipNumber || 1} (${clipObj.timeRange || '00:00 - 00:10'}): Create a video showing ..." (NEVER embed Spanish voiceover sentences inside fixedVideoPrompt, and STRICTLY NEVER include any real or fictional person proper names, surnames, or @Tags—describe people solely by anonymous historical role, adult age, and period attire) and ending with "[Model: Omni 1.2 Flash or Veo 3.1 - Lite [Lower Priority]] fix the name".
-
-Return EXCLUSIVELY a valid JSON object:
-{
-  "clipNumber": ${Number(clipObj.clipNumber) || 1},
-  "verdict": "approved" | "warning" | "rejected",
-  "score": 90,
-  "narrationMatch": true,
-  "promptMatch": true,
-  "visualQualityOk": true,
-  "auditReason": "Concise explanation in Spanish for the producer UI describing what is visible in the video and why it passes or fails",
-  "issues": ["List of detected issues in Spanish if any"],
-  "fixedVideoPrompt": "100% pure English corrected prompt with ZERO person proper names and ZERO @Tags ready to re-send to Google Flow if verdict is rejected, or empty string if approved"
-}`;
-
-    const parts: any[] = [{ text: promptText }];
-    for (const frame of frameList.slice(0, 4)) {
-      const cleanBase64 = String(frame).replace(/^data:[^;]+;base64,/, '');
-      if (cleanBase64) {
-        parts.push({
-          inlineData: {
-            data: cleanBase64,
-            mimeType: 'image/jpeg',
-          },
-        });
-      }
-    }
-
-    const models = [
-      'gemini-3.6-flash',
-      'gemini-3-flash-preview',
-      'gemini-2.5-flash',
-      'gemini-3.1-pro-preview',
-    ];
-    let responseText = '';
-    let lastErr: any = null;
-
-    for (const m of models) {
-      try {
-        const resp = await ai.models.generateContent({
-          model: m,
-          contents: [{ role: 'user', parts }],
-          config: {
-            responseMimeType: 'application/json',
-          },
-        });
-        if (resp.text) {
-          responseText = resp.text;
-          break;
-        }
-      } catch (e: any) {
-        lastErr = e;
-      }
-    }
-
-    if (!responseText) {
-      throw new Error(lastErr?.message || 'No se recibió respuesta del modelo al auditar el video.');
-    }
-
-    const parsed = JSON.parse(responseText.trim());
-    const docRefs = Array.isArray(doc.references) ? doc.references : [];
-    if (parsed && typeof parsed.fixedVideoPrompt === 'string' && parsed.fixedVideoPrompt.trim()) {
-      parsed.fixedVideoPrompt = sanitizeVideoClipPromptForFlowSafety(parsed.fixedVideoPrompt.trim(), docRefs);
-    }
-    res.json(parsed);
-  } catch (err: any) {
-    console.error('Error en /api/ai/audit-clip-video:', err);
-    res.status(500).json({ error: err.message || 'Error al auditar visualmente el video del clip.' });
   }
 });
 
@@ -24878,131 +24659,6 @@ app.get('/api/archive-images/status', (req, res) => {
 });
 
 // ============================================================================
-// ETAPA 12: POST-PRODUCTION AUDIENCE COMMENT REPLIES (SCREENSHOTS OR TEXT)
-// ============================================================================
-app.post('/api/ai/reply-comments', async (req, res) => {
-  try {
-    const { documentary, commentText, imageBase64, mimeType, customInstruction } = req.body;
-    const ai = getGeminiClient();
-    if (!ai) {
-      res.status(400).json({
-        error: 'No hay Gemini API Key activa. Configúrala en el botón de llave superior.',
-      });
-      return;
-    }
-
-    if (!commentText && !imageBase64) {
-      res.status(400).json({
-        error: 'Envía una captura de pantalla de los comentarios o escribe el texto del comentario.',
-      });
-      return;
-    }
-
-    const doc = documentary || {};
-    const promptText = `Act as Lead Historian and Editorial Director for the Spanish-language historical documentary channel "Huellas de la Humanidad".
-Published Documentary Context:
-- Title / Topic: ${doc.publishTitle || doc.topic || doc.title || 'Historical Documentary'}
-- Era & Location: ${doc.historicalTime || ''} | ${doc.historicalLocation || ''}
-- Reference Summary / Script:
-"""
-${(doc.voiceoverScript || doc.sectionsStructure || doc.publishDescription || '').slice(0, 3500)}
-"""
-
-${commentText ? `Audience comment(s) submitted as text:\n"""\n${commentText}\n"""\n` : ''}
-${customInstruction ? `Additional Director Focus / Instruction: ${customInstruction}\n` : ''}
-
-YOUR TASK & CRITICAL OUTPUT LANGUAGE REQUIREMENT (STAGE 12 POST-PRODUCTION — CONCISE, HISTORICALLY RIGOROUS REPLIES IN NEUTRAL SPANISH):
-1. If a screenshot was attached, faithfully transcribe every visible audience comment (including @username if shown). If text was provided, use it directly.
-2. For each comment (whether historical question, debate, correction, skepticism, or praise), write IN NEUTRAL SPANISH:
-   - "replyConcise": A **sharp, historically rigorous, and concise Spanish reply** (1 to 3 sentences max, straight to the point, warm scholarly authority, contributing a verified historical fact from the episode or clarifying the viewer's question with surgical precision).
-   - "replyAlternative": A second brief Spanish reply option closing with a subtle thought-provoking question to spark thread engagement.
-   - "historicalContextNote": A very short Spanish internal note for the creator confirming the exact historical fact referenced.
-3. MANDATORY BRAND FORMATTING RULES FOR ALL SPANISH REPLIES:
-   - Years always in numeric digits (e.g., 1888, 1943).
-   - Centuries and numbered monarchs/popes/emperors in Roman numerals (e.g., siglo XIX, Felipe II, Luis XIV).
-   - Thousands written as digits followed by the Spanish word "mil" (e.g., 70 mil).
-   - ZERO exclamation marks (¡!) anywhere in the replies.
-
-Return EXCLUSIVELY a valid JSON object with this structure:
-{
-  "replies": [
-    {
-      "author": "@username or Audience",
-      "commentText": "Exact transcribed audience comment",
-      "replyConcise": "Primary concise Spanish reply (1-3 sentences, zero exclamation marks)",
-      "replyAlternative": "Alternative brief Spanish reply with engagement question (zero exclamation marks)",
-      "historicalContextNote": "Supporting historical fact in Spanish"
-    }
-  ]
-}`;
-
-    // English documentaries: the viewers write and read in English, so the replies go in English (the internal
-    // note for the producer stays in Spanish)
-    const replyPromptText = isDocEnglish(doc)
-      ? promptText
-          .replace('for the Spanish-language historical documentary channel', 'for the English-language historical documentary channel')
-          .replace('REPLIES IN NEUTRAL SPANISH', 'REPLIES IN NATURAL ENGLISH')
-          .replace('write IN NEUTRAL SPANISH:', 'write IN NATURAL ENGLISH (the internal note in Spanish):')
-          .replace('concise Spanish reply**', 'concise English reply**')
-          .replace('A second brief Spanish reply option', 'A second brief English reply option')
-          .replace('FOR ALL SPANISH REPLIES', 'FOR ALL ENGLISH REPLIES')
-          .replace('(e.g., siglo XIX, Felipe II, Luis XIV)', '(e.g., Philip II, Louis XIV; centuries as "the 19th century")')
-          .replace('Thousands written as digits followed by the Spanish word "mil" (e.g., 70 mil).', 'Large numbers in digits with comma separators (e.g., 70,000).')
-          .replace('ZERO exclamation marks (¡!)', 'ZERO exclamation marks (!)')
-          .replace('"Primary concise Spanish reply', '"Primary concise English reply')
-          .replace('"Alternative brief Spanish reply', '"Alternative brief English reply')
-      : promptText;
-    const parts: any[] = [{ text: replyPromptText }];
-    if (imageBase64) {
-      const cleanBase64 = String(imageBase64).replace(/^data:[^;]+;base64,/, '');
-      parts.push({
-        inlineData: {
-          data: cleanBase64,
-          mimeType: mimeType || 'image/png',
-        },
-      });
-    }
-
-    const models = [
-      'gemini-3.1-pro-preview',
-      'gemini-3.6-flash',
-      'gemini-3-flash-preview',
-      'gemini-2.5-flash',
-    ];
-    let responseText = '';
-    let lastErr: any = null;
-
-    for (const m of models) {
-      try {
-        const resp = await ai.models.generateContent({
-          model: m,
-          contents: [{ role: 'user', parts }],
-          config: {
-            responseMimeType: 'application/json',
-          },
-        });
-        if (resp.text) {
-          responseText = resp.text;
-          break;
-        }
-      } catch (e: any) {
-        lastErr = e;
-      }
-    }
-
-    if (!responseText) {
-      throw new Error(lastErr?.message || 'No se pudo generar respuesta para los comentarios.');
-    }
-
-    const parsed = JSON.parse(responseText.trim());
-    res.json(parsed);
-  } catch (err: any) {
-    console.error('Error en /api/ai/reply-comments:', err);
-    res.status(500).json({ error: err.message || 'Error al procesar los comentarios de la audiencia.' });
-  }
-});
-
-// ============================================================================
 // ETAPA 1 & 3: YOUTUBE COMMENTS MINER (TARGET VIDEO + @huellas_de_la_humanidad)
 // Data-only Innertube JSON requests (/youtubei/v1/next) — ZERO video playback,
 // ZERO views counted, ZERO retention impact, 100% public read-only.
@@ -26570,7 +26226,7 @@ app.post('/api/youtube/video-analysis/result', (req, res) => {
 
 app.post('/api/youtube/analyze-comments-research', async (req, res) => {
   try {
-    const { videoUrl = '', forceRefreshChannel = false, allowPaidApi = false } = req.body || {};
+    const { videoUrl = '', forceRefreshChannel = false } = req.body || {};
     const targetVideoId = extractYoutubeVideoId(videoUrl);
 
     const [targetData, channelData] = await Promise.all([
@@ -26606,100 +26262,19 @@ app.post('/api/youtube/analyze-comments-research', async (req, res) => {
     const targetClassified = classifyQuestionsAndSuggestionsHeuristic(targetViewerComments);
     const channelClassified = classifyQuestionsAndSuggestionsHeuristic(channelData.comments);
 
-    let aiSynthesizedQuestions: string[] = [];
-    let aiSynthesizedSuggestions: string[] = [];
-    let aiResearchDirectives: string[] = [];
+    const finalQuestions = [
+      ...targetClassified.questions.map((q) => `(Video analizado) ${q}`),
+      ...channelClassified.questions.map((q) => `(@huellas_de_la_humanidad) ${q}`),
+    ].slice(0, 15);
 
-    // NEVER use paid Gemini API unless explicitly authorized by user (allowPaidApi === true)
-    const ai = allowPaidApi ? getGeminiClient() : null;
-    if (ai && (targetViewerComments.length > 0 || channelData.comments.length > 0)) {
-      try {
-        const sampleTarget = targetViewerComments
-          .slice(0, 45)
-          .map((c) => `- (${c.author}): ${c.text.replace(/\s+/g, ' ').slice(0, 280)}`)
-          .join('\n');
-        const sampleChannel = channelData.comments
-          .slice(0, 55)
-          .map(
-            (c) =>
-              `- [${(c.videoTitle || '').slice(0, 55)}] (${c.author}): ${c.text
-                .replace(/\s+/g, ' ')
-                .slice(0, 260)}`
-          )
-          .join('\n');
-
-        const promptText = `Act as Lead Researcher and Content Strategist for the Spanish-language historical documentary channel "Huellas de la Humanidad" (${HUELLAS_OFFICIAL_CHANNEL_URL}).
-We have extracted real audience comments from two sources:
-1) TARGET YOUTUBE VIDEO TO ANALYZE (${videoUrl || 'Unspecified'} — Title: "${targetData.title || ''}"):
-${sampleTarget || '(No public comments detected on this video)'}
-
-2) COMMENTS ACROSS OUR OFFICIAL CHANNEL VIDEOS (${HUELLAS_OFFICIAL_CHANNEL_HANDLE} — ${channelData.videoCount} videos scanned):
-${sampleChannel || '(No additional channel comments)'}
-
-YOUR TASK:
-Analyze all these audience comments looking specifically for:
-- Historical questions, doubts, information gaps, or curiosities left by viewers in the comments.
-- Topic requests, angles, historical figures, eras, or debates suggested by viewers.
-- Concrete research directives that MUST be included inside our DEEP RESEARCH MASTER PROMPT so our documentary research answers those viewer questions with historical rigor and capitalizes on those audience suggestions.
-
-Return EXCLUSIVELY a valid JSON object with this structure (write the extracted items in clear English so they integrate seamlessly into our English Deep Research prompt, while preserving Spanish proper nouns):
-{
-  "questionsDetected": [
-    "Real audience question or historical doubt detected in comments"
-  ],
-  "suggestionsDetected": [
-    "Real audience topic request, angle, or debate detected in comments"
-  ],
-  "researchPromptDirectives": [
-    "Concrete research directive to embed inside the Deep Research Master Prompt"
-  ]
-}`;
-
-        const models = ['gemini-2.5-flash', 'gemini-3-flash-preview', 'gemini-3.1-pro-preview'];
-        for (const m of models) {
-          try {
-            const resp = await ai.models.generateContent({
-              model: m,
-              contents: [{ role: 'user', parts: [{ text: promptText }] }],
-              config: { responseMimeType: 'application/json' },
-            });
-            if (resp.text) {
-              const parsed = JSON.parse(resp.text.trim());
-              if (Array.isArray(parsed.questionsDetected)) {
-                aiSynthesizedQuestions = parsed.questionsDetected.map(String).filter(Boolean);
-              }
-              if (Array.isArray(parsed.suggestionsDetected)) {
-                aiSynthesizedSuggestions = parsed.suggestionsDetected.map(String).filter(Boolean);
-              }
-              if (Array.isArray(parsed.researchPromptDirectives)) {
-                aiResearchDirectives = parsed.researchPromptDirectives.map(String).filter(Boolean);
-              }
-              break;
-            }
-          } catch {}
-        }
-      } catch {}
-    }
-
-    const finalQuestions =
-      aiSynthesizedQuestions.length > 0
-        ? aiSynthesizedQuestions
-        : [
-            ...targetClassified.questions.map((q) => `(Video analizado) ${q}`),
-            ...channelClassified.questions.map((q) => `(@huellas_de_la_humanidad) ${q}`),
-          ].slice(0, 15);
-
-    const finalSuggestions =
-      aiSynthesizedSuggestions.length > 0
-        ? aiSynthesizedSuggestions
-        : [
-            ...targetClassified.suggestions.map((s) => `(Video analizado) ${s}`),
-            ...channelClassified.suggestions.map((s) => `(@huellas_de_la_humanidad) ${s}`),
-            ...targetClassified.notableComments.slice(0, 4).map((n) => `(Reacción en video analizado) ${n}`),
-            ...channelClassified.notableComments
-              .slice(0, 4)
-              .map((n) => `(Reacción en @huellas_de_la_humanidad) ${n}`),
-          ].slice(0, 15);
+    const finalSuggestions = [
+      ...targetClassified.suggestions.map((s) => `(Video analizado) ${s}`),
+      ...channelClassified.suggestions.map((s) => `(@huellas_de_la_humanidad) ${s}`),
+      ...targetClassified.notableComments.slice(0, 4).map((n) => `(Reacción en video analizado) ${n}`),
+      ...channelClassified.notableComments
+        .slice(0, 4)
+        .map((n) => `(Reacción en @huellas_de_la_humanidad) ${n}`),
+    ].slice(0, 15);
 
     // Save or update target video in the persistent Analyzed Videos Library if a valid YouTube link was provided
     const library = loadAnalyzedVideosLibrary();
@@ -26856,13 +26431,6 @@ Return EXCLUSIVELY a valid JSON object with this structure (write the extracted 
         : [
             `   - Deepen the human, everyday, and psychological details that spark the strongest conversation across ${HUELLAS_OFFICIAL_CHANNEL_HANDLE}.`,
           ]),
-      ...(aiResearchDirectives.length > 0
-        ? [
-            ``,
-            `🎯 MANDATORY RESEARCH ANGLES TO INCLUDE INSIDE THE DEEP RESEARCH PROMPT:`,
-            ...aiResearchDirectives.map((d, i) => `   ${i + 1}. ${d}`),
-          ]
-        : []),
       ``,
       `-> UNBREAKABLE RULE ON THESE COMMENTS, TITLE, DESCRIPTION, AND TAGS:`,
       `   Mandatorily integrate the structural analysis of the Title, Description, Tags, and all viewer questions/suggestions from the reference video into our documentary Deep Research.`,
@@ -26884,7 +26452,7 @@ Return EXCLUSIVELY a valid JSON object with this structure (write the extracted 
       channelUpdatedAt: channelData.updatedAt,
       questionsDetected: finalQuestions,
       suggestionsDetected: finalSuggestions,
-      researchDirectives: aiResearchDirectives,
+      researchDirectives: [],
       researchPromptBlock,
       deduplicatedTargetComments,
       deduplicatedChannelComments,
@@ -42022,6 +41590,8 @@ registerLongAskRoutes(app, longAsks, {
     return isDirectLocalRequest(req) && (origin === '' || /^chrome-extension:\/\/[a-p]{32}$/.test(origin));
   },
 });
+// Etapa 12: the replies to the viewers' comments are one of those questions (server/commentReplies.ts, 12/25/2026)
+registerCommentReplyRoutes(app, longAsks);
 
 app.get('/api/extension/fingerprint', (req, res) => {
   const fp = computeChromeExtensionFingerprint();
@@ -42215,7 +41785,7 @@ app.get('/api/extension/fingerprint', (req, res) => {
     pendingSocialAttachTasks: unclaimedSocialAttachTasks,
     activeExternalAskIds,
     // only for the Chrome that takes the orders; another one that hears nothing lets nothing go
-    longAsks: canDeliverOrdersToCaller ? longAsks.forExtension(req.query.long === '1') : undefined,
+    longAsks: canDeliverOrdersToCaller ? longAsks.forExtension(req.query.long === '1', req.query.longFiles === '1') : undefined,
     pendingGeminiCommands: pendingCommandsList,
     // why the extension must not reload itself for new code right now ('' = it may)
     reloadHold: extensionReloadHoldReason(now),
