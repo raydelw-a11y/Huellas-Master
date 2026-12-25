@@ -280,7 +280,7 @@ const finalImageText = (c: EndingPicture, aspect: Aspect) => {
   const view = endingViewOf(c.kind, first, c.goes, c.left);
   const [open, shut] = c.left ? ['RIGHT', 'LEFT'] : ['LEFT', 'RIGHT'];
   if (!c.middle) return [c.prompt, view].filter(Boolean).join(' ');
-  return `Create an image in ${aspect === '9:16' ? '9-16 vertical' : '16-9 horizontal'} aspect ratio of the same person as in @${first}, with the same face, clothes and things, at the same hour, further along the same walk. ${view} The background is now what lies along the ${open} side of @${first}, beyond the person and straight across the whole frame from one edge to the other, LEVEL and parallel to the steps; what was far behind the person there is out of the frame, beyond its ${shut} edge, and what runs along the ${shut} side is behind the camera and not seen. Cinematic documentary realism, 8k resolution, sharp focus, no modern objects, no text, no other person.`;
+  return `Create an image in ${aspect === '9:16' ? '9-16 vertical' : '16-9 horizontal'} aspect ratio of the same person as in @${first}, with the same face, clothes and things, at the same hour, further along the same walk. ${view} The background is now what lies along the ${open} side of @${first}, beyond the person and straight across the whole frame from one edge to the other, LEVEL and parallel to the steps; what was far behind the person there is out of the frame, beyond its ${shut} edge, and what runs along the ${shut} side is behind the camera and not seen. Cinematic documentary realism, 8k resolution, sharp focus, no modern objects, no text, no other person near.`;
 };
 
 /** The order for the videos: both frames of each one named, and the free model or nothing. */
@@ -307,7 +307,7 @@ const TURN_IN_WORDS: Record<CameraTurnKind, string> = {
 };
 /** Every review of a turn has to know it, whoever asks: the reviews of a still background would turn the clip down. */
 export const turnReviewNote = (kind: CameraTurnKind) =>
-  `En esta escena la cámara ${TURN_IN_WORDS[kind]}: el fondo cambia entero, y que un edificio, un barco o un árbol entre o salga por los lados del cuadro es lo correcto y NO es un fallo, como tampoco que el sol y las sombras cambien de lado ni que el sujeto se vea de frente, de perfil o de espaldas.${kind === 'HALF' ? ' Que la vuelta sea hacia un lado o hacia el otro da igual.' : ''} Compara solo al sujeto, su ropa y lo que lleva.`;
+  `En esta escena la cámara ${TURN_IN_WORDS[kind]}: el fondo cambia entero, y que un edificio, un barco, un árbol o la gente del fondo entre o salga por los lados del cuadro es lo correcto y NO es un fallo, como tampoco que el sol y las sombras cambien de lado ni que el sujeto se vea de frente, de perfil o de espaldas.${kind === 'HALF' ? ' Que la vuelta sea hacia un lado o hacia el otro da igual.' : ''} Compara solo al sujeto, su ropa y lo que lleva.`;
 const FINAL_LINES = (cause: string) => [
   'Termina con estas tres líneas exactas, en este orden y al final de todo:',
   'RESUMEN: una frase con lo más importante (si falla, qué falla).',
@@ -338,7 +338,9 @@ export function picturesReviewPrompt(o: { kind: CameraTurnKind | ''; first: stri
       (o.kind
         ? `2) El punto de vista: ${view}, con un tamaño y una altura de cámara parecidos. 3) El mismo lugar, la misma hora y la misma época. `
         : `2) ${view[0].toUpperCase()}${view.slice(1)}: enseña lo que pide su prompt. 3) El mismo lugar y la misma época. `) +
-      '4) El número de personas que piden los prompts, y nadie más en ninguna. ' +
+      (o.kind
+        ? `4) Las personas que piden los prompts, y nadie más. La gente del fondo puede no ser la misma en todas: en la ${end} sale la que estaba detrás de la cámara. Nadie junto al sujeto ni entre él y la cámara si el prompt no lo pide. `
+        : '4) El número de personas que piden los prompts, y nadie más en ninguna. ') +
       '5) Sin texto, letras, logotipos ni marcas de agua que el prompt no pida, sin anacronismos, y con manos, caras y cuerpos sin deformar.' +
       (o.kind ? ' 6) Los pies están sobre el suelo, y nada atraviesa a la persona ni le corta el paso: ni un muro, ni un escalón, ni un bordillo, ni un objeto.' : ''),
     ...FINAL_LINES(
@@ -361,9 +363,9 @@ export function clipReviewPrompt(o: { kind: CameraTurnKind | ''; video: string; 
     `Prompt del video: «${o.video.replace(/@/g, '')}»`,
     `1) Describe segundo a segundo (0-1 s, 1-2 s … ${s - 1}-${s} s) lo que se ve y dónde está la cámara.`,
     '2) Escribe una sola línea que empiece por «Objetos:» con el sujeto, lo que lleva puesto y lo que lleva en las manos, y si algo de eso aparece, desaparece, cambia de forma, se deforma o se duplica.',
-    '3) Escribe una sola línea que empiece por «Personas:» con cuántas personas se ven al principio, en medio y al final, y cuántas pide el prompt.',
+    '3) Escribe una sola línea que empiece por «Personas:» con cuántas personas se ven al principio, en medio y al final, y cuántas ' + (o.kind ? 'hay en las imágenes adjuntas.' : 'pide el prompt.'),
     o.kind
-      ? '4) Es ❌ si el sujeto cambia de cara, edad, ropa o cuerpo; si gira sobre sí mismo en vez de girar la cámara; si el prompt pide una acción y la persona se queda quieta como una estatua o la deja a medias; si alguien o algo atraviesa un muro, un escalón o un objeto; si se deforma, se duplica o pierde lo que lleva; si aparece otra persona; si hay un corte, un salto o un parón; si una vista se funde con la otra (dos imágenes a la vez, una transparente) en vez de viajar la cámara entre las dos; o si la cámara vuelve atrás o casi no gira.'
+      ? '4) Es ❌ si el sujeto cambia de cara, edad, ropa o cuerpo; si gira sobre sí mismo en vez de girar la cámara; si el prompt pide una acción y la persona se queda quieta como una estatua o la deja a medias; si alguien o algo atraviesa un muro, un escalón o un objeto; si se deforma, se duplica o pierde lo que lleva; si aparece alguien que no está en ninguna de las imágenes adjuntas, o alguien del fondo aparece o desaparece de golpe en medio del cuadro; si hay un corte, un salto o un parón; si una vista se funde con la otra (dos imágenes a la vez, una transparente) en vez de viajar la cámara entre las dos; o si la cámara vuelve atrás o casi no gira.'
       : '4) Es ❌ si algo se deforma, aparece o desaparece sin motivo, hay un corte, o el video no llega a su último fotograma.',
     ...FINAL_LINES('CAUSA: imagen si el fallo ya está en las imágenes, video si aparece al animar, ninguna si no hay fallo.'),
   ].join('\n');

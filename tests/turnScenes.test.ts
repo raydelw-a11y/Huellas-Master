@@ -168,6 +168,16 @@ test('nobody is asked to keep a pose: who walks goes on walking, and who works g
   assert.doesNotMatch(picturesReviewPrompt({ kind: '', first: 'a', last: 'b', video: 'c' }), /corta el paso/);
 });
 
+test('the people in the background of a turn are no fault: they come and go at the sides as the camera goes round', () => {
+  const clip = clipReviewPrompt({ kind: 'HALF', video: 'v', seconds: 8, frameTimes: [] });
+  assert.match(clip, /la gente del fondo entre o salga por los lados del cuadro es lo correcto/);
+  assert.match(clip, /si aparece alguien que no está en ninguna de las imágenes adjuntas/);
+  assert.doesNotMatch(clip, /si aparece otra persona/);
+  const pictures = picturesReviewPrompt({ kind: 'HALF', first: 'a', last: 'b', video: 'c' });
+  assert.match(pictures, /en la segunda sale la que estaba detrás de la cámara/);
+  assert.match(picturesReviewPrompt({ kind: '', first: 'a', last: 'b', video: 'c' }), /El número de personas que piden los prompts, y nadie más en ninguna/);
+});
+
 test('every review of a turn knows that its background changes, also the one of a file made by hand', () => {
   const clean = (s: string) => s;
   assert.match(sceneRequestOf(clipOf(40, FULL), clean), /vuelta completa \(360°\)[\s\S]*NO es un fallo[\s\S]*Prompt de la escena/);
