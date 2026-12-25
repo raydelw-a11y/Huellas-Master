@@ -79,6 +79,16 @@ test('clips that lost their prompts are filled again from the text, second pictu
   assert.equal(clipOf(m, 11).endImagePrompt, undefined);
 });
 
+test('a text kept as it was pasted: the server fills the ending picture from the same labels the page reads', () => {
+  const empty = CLIPS.map((c) => ({ id: c.id, clipNumber: c.clipNumber, timeRange: c.timeRange, imagePrompt: '', videoPrompt: '' }));
+  for (const label of ['Image 13_END [Frames: START_END] (01:36 - 01:44)', 'Image 13-END [Frames: START_END]', 'Image 13 END [Turn: HALF]', 'Image [13]_END', 'Final 13', '- Image 13_END', '**Image 13_END**']) {
+    const pasted = STAGE8.replace('Image 13_END [Frames: START_END]', label);
+    const m = S.mergeServerDocObjects(doc({ updatedAt: at(11), rawClipsText: pasted, clips: empty }), doc({ rawClipsText: pasted, clips: [] }));
+    for (const [who, c] of [['server', clipOf(m, 13)], ['page', parseClipsFromRawText(pasted, [], 6, 8, [])[2]]] as const)
+      assert.match(c.endImagePrompt || '', /^Image 13_END\b[^*]*: Create an image[^:]* the same keeper seen from behind/, `${who}: ${label}`);
+  }
+});
+
 test('a text rebuilt from the clips keeps the portal and the ending picture, and the page reads them back', () => {
   const m = S.mergeServerDocObjects(doc({ updatedAt: at(11), rawClipsText: '' }), doc({ rawClipsText: '' }));
   assert.deepEqual(labels(m.rawClipsText), LABELS);

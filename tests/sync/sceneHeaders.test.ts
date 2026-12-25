@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { authoredSceneNumbers, clipLineSceneNumber, clipSceneLines, imageLineSceneNumber, specialSceneLine } from '../../server/sceneHeaders.ts';
+import { authoredSceneNumbers, clipLineSceneNumber, clipSceneLines, imageLineSceneNumber, sceneLine, specialSceneLine } from '../../server/sceneHeaders.ts';
 
 test('12/17: «Image N [B-Roll: …]:» is a scene header (Video 35 format seesaw)', () => {
   const text = [
@@ -49,6 +49,32 @@ test('12/24: a portal («Image 12A», «Image 12B», «VFX 12») and an ending p
     assert.equal(clipLineSceneNumber(l), 0, l);
   }
   assert.equal(imageLineSceneNumber(pair[0]), 13);
+});
+
+test('12/24: a line as it was pasted (bullet, bold, a time after the tags, another name for the ending picture) says the same', () => {
+  for (const [pasted, line] of [
+    ['Image 13_END [Frames: START_END] (01:36 - 01:44): b', 'Image 13_END [Frames: START_END] (01:36 - 01:44): b'],
+    ['Image 13-END [Frames: START_END] [Turn: HALF]: b', 'Image 13_END [Frames: START_END] [Turn: HALF]: b'],
+    ['Image 13 END [Turn: HALF]: b', 'Image 13_END [Turn: HALF]: b'],
+    ['Imagen [013]_END: b', 'Image 013_END: b'],
+    ['Image [13_END]: b', 'Image 13_END: b'],
+    ['- Image 13_END: b', 'Image 13_END: b'],
+    ['3. **Image 13_END** [Model: Veo 3.1 - Lite [Lower Priority]]: b', 'Image 13_END [Model: Veo 3.1 - Lite [Lower Priority]]: b'],
+    ['Final 13 [Frames: START_END]: b', 'Image 13_END [Frames: START_END]: b'],
+    ['Final 13: Create an image of b', 'Image 13_END: Create an image of b'],
+  ]) {
+    assert.equal(sceneLine(pasted), line, pasted);
+    assert.deepEqual(specialSceneLine(line), { num: 13, fields: { endImagePrompt: line } }, pasted);
+    assert.equal(imageLineSceneNumber(line), 0, pasted);
+  }
+  assert.deepEqual(specialSceneLine(sceneLine(`• **Image 12A** ${TAGS}: a`)), specialSceneLine(`Image 12A ${TAGS}: a`));
+  assert.equal(specialSceneLine(sceneLine('**VFX 12** [Engine: LAB2_VFX] (01:28 - 01:36): c'))!.fields.vfxNote, 'c');
+  for (const l of ['- Image 13: a', '**Image 13**: a', '**Image 13:** a', 'Image13: a', 'Image 13 - a']) assert.equal(imageLineSceneNumber(sceneLine(l)), 13, l);
+  for (const l of ['* Clip 13: a', '**Clip 13** (01:36 - 01:44): a', 'Clip 13 [Turn: HALF] [Model: Veo 3.1 - Lite [Lower Priority]]: a']) assert.equal(clipLineSceneNumber(sceneLine(l)), 13, l);
+  assert.deepEqual([...authoredSceneNumbers('**Image 13**: a\n\n• **Clip 14** (01:44 - 01:52): b\n\nImage 15 END [Frames: START_END] (01:52 - 02:00): c\n\nImage [16]_END: d')], [13, 14, 15, 16]);
+  // a normal line stays byte for byte; and what is not a picture is not one
+  for (const l of ['Image 13: Create an image of a - b', 'Clip 13 (01:36 - 01:44): b [Duration: 8s] fix the name']) assert.equal(sceneLine(`  ${l}`), l);
+  for (const l of ['Final 13: the last note', 'Final cut: Create an image', 'Image 13 ENDS here: b', '- The end of Image 13: b']) assert.equal(specialSceneLine(sceneLine(l)), null, l);
 });
 
 test('12/24: what each line of those scenes says of its clip, and the lines a clip gives back', () => {

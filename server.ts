@@ -338,7 +338,7 @@ import { writeForeignCopy } from './server/docStore/projection';
 import { registerDocRoutes } from './server/docRoutes';
 import type { ShadowComparer } from './server/docStore/shadow';
 import { setFsFaultInjector } from './server/docStore/fsx';
-import { authoredSceneNumbers, clipLineSceneNumber, clipSceneLines, imageLineSceneNumber, mergeSpecialSceneFields, specialSceneLine } from './server/sceneHeaders';
+import { authoredSceneNumbers, clipLineSceneNumber, clipSceneLines, imageLineSceneNumber, mergeSpecialSceneFields, sceneLine, specialSceneLine } from './server/sceneHeaders';
 import { clearVideoAudit, isNewVideoForClip } from './server/clipVideoAudit';
 import { guardForeignClips } from './server/foreignClipsGuard';
 import { isAutoNumberedImport } from './server/autoNumberedImport';
@@ -2867,7 +2867,7 @@ function mergeServerDocObjects(winner: any, other: any) {
       if (rawTier === 2 && authoredCount < rawBlocks && mergedClips.length > 0) {
         const parsedByNum = new Map<number, { imagePrompt?: string; videoPrompt?: string; isStaticBroll?: boolean; brollCameraMotion?: string; [special: string]: any }>();
         for (const rawLine of String(baseWinner.rawClipsText || '').split(/\r?\n/)) {
-          const line = rawLine.trim();
+          const line = sceneLine(rawLine);
           const special = specialSceneLine(line);
           if (special) {
             parsedByNum.set(special.num, { ...(parsedByNum.get(special.num) || {}), ...special.fields });
