@@ -1,5 +1,6 @@
 // The character sheets on the page (12/24/2026): the note the parser takes from Gemini's @tags before the cleaner takes them
 // out, and that nothing loses it: another reading, the audit, the merges of the page and of the server, a tab from before.
+// And what Gemini is asked for: a sheet that says who each character is, and its @tag in every picture of that person.
 // Run: npx tsx --test tests/characterSheetsPage.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,10 +9,11 @@ import path from 'node:path';
 import { register } from 'node:module';
 import { mergeSpecialSceneFields } from '../server/sceneHeaders';
 import { markOf } from '../src/utils/characterSheets';
+import { STAGE1_PASO4_STAGE } from '../src/utils/stage1Proposals';
 
 register('./sync/assetStubHooks.mjs', import.meta.url);
 const { buildRawClipsTextWithHeader, characterSheetsOf, isAnonymousRoleReferenceTag, parseClipsFromRawText, pictureSheetsOf, sanitizeImagePromptForFlowSafety, syncAndAuditProductionClips } = await import('../src/utils/smartParsers');
-const { mergeDocumentariesLists, stripHeavyMediaForStorage } = await import('../src/utils/cloudSync');
+const { buildStagePromptText, mergeDocumentariesLists, stripHeavyMediaForStorage } = await import('../src/utils/cloudSync');
 
 const ref = (tag: string, who: string, category = 'persona'): any => ({
   id: tag, tag, category, description: tag, isCreated: false,
@@ -121,4 +123,62 @@ test('the merges and the fallback readings carry the note with its prompt', () =
   assert.match(hydrate, /imageSheets: pc\.imageSheets \|\| ec\.imageSheets,\s*endImageSheets: pc\.endImageSheets \|\| ec\.endImageSheets,/);
   // the browser's light copy
   assert.deepEqual((stripHeavyMediaForStorage([docOf([noted])], true) as any)[0].clips[0].imageSheets, noted.imageSheets);
+});
+
+// ---- what Gemini is asked for
+
+const clock = (sec: number) => [Math.floor(sec / 60), sec % 60].map((n) => String(n).padStart(2, '0')).join(':');
+const film = (more: object = {}): any =>
+  docOf([], {
+    topic: 'El gobernador y el impresor', historicalTime: '1720', historicalLocation: 'Jamaica', clipDurationMode: '8_SEGUNDOS', clip1DurationSeconds: 6,
+    timelineFormattedText: Array.from({ length: 99 }, (_, i) => `${clock(8 + i * 8)} - ${clock(16 + i * 8)} El gobernador firma la orden número ${i + 1}.`).join('\n'), ...more,
+  });
+
+test('Stage 4 asks for the true looks of each character: age, skin, origin, hair or wig and beard, one value for each', () => {
+  const sheet = buildStagePromptText(6, film());
+  assert.match(sheet, /\n- TRUE APPEARANCE OF EVERY CHARACTER \(UNBREAKABLE: [^\n]*\n  • Take it from the real history of that person: /);
+  const asked = /depicting a \[age\]-year-old \[white, Black, mixed-race, Indigenous\.\.\.\] \[country or people of birth\]-born \[male or female\] \[trade\], \[exact skin tone\] skin, \[hair: [^\]]*if it is a wig[^\]]*\], \[only for men: [^\]]*beard[^\]]*\], \[eyes, build, [^\]]*\], wearing \[[^\]]*\(1720, Jamaica\)\] against a clean neutral studio background/;
+  assert.match(sheet, asked);
+  // the short ones that Stage 1 leaves ready too
+  assert.match(
+    buildStagePromptText(STAGE1_PASO4_STAGE, film()),
+    /@Anonymous_Role_Handle: Create an image of a \[real age in that year\]-year-old \[white, Black, mixed-race, Indigenous\.\.\.\] \[country or people of birth\]-born \[male or female\] \[role\], \[exact skin tone\] skin, \[hair or wig: [^\]]*\], \[only for men: beard/
+  );
+  // written like that, the first phrase says who it is
+  const bacteriologist = ref('@Scottish_Bacteriologist_1928', 'a 47-year-old white Scottish-born male bacteriologist, fair skin, short silver hair combed back, clean-shaven, blue eyes');
+  assert.deepEqual(characterSheetsOf([bacteriologist]).map((x) => x.said), ['47-year-old white Scottish-born male bacteriologist']);
+});
+
+const listIn = (doc: any) => buildStagePromptText(8, doc).match(/Mandatory visual references[^\n]+/i)![0]; // as the extension takes it for the next orders
+
+test('Stage 6 says who each sheet is and when to write its @tag, all in the line that the next orders repeat', () => {
+  const list = listIn(film());
+  assert.ok(list.includes(`${GOVERNOR} = the 55-year-old white English-born male colonial governor (Anonymous Role Sheet — use ONLY in Image NN, NEVER in Clip NN; triggers Omni 1.2 Flash), ${PRINTER} = the 42-year-old white Scottish-born male printer (`));
+  assert.match(list, /\)\. EVERY TIME one of these people is in a picture \(Image NN, NN_END, NNA or NNB\), write the exact @Tag IN THE PLACE of who he or she is, .* In Clip NN write the words after its "=" instead, never the @Tag\. NO @Tag for another person of the same trade, .* \(there, the age of that year in words\)\.$/);
+  // in a camera turn they take the place of the words it is written with, in the documentaries that have turns
+  assert.doesNotMatch(list, /camera turn/);
+  const turning = film({ createdAt: '2026-12-25T10:00:00.000Z', promptConfig: { CINEMA_DIRECTION_V2: 'SI' } });
+  assert.match(listIn(turning), / In a camera turn too: the @Tag in Image NN and Image NN_END, .* go in the place of "one anonymous man" or "one anonymous woman"\. NO @Tag/);
+  assert.match(buildStagePromptText(8, turning), /\n- CAMERA TURNS AROUND ONE SUBJECT [^\n]* a person always as "one anonymous man" or "one anonymous woman" plus the trade/);
+  // nobody with a sheet of his own, or only somebody with a real name: the line of always
+  const place = '@Nassau_Harbor_1718 (Location — use ONLY in Image NN, NEVER in Clip NN; use Veo 3.1 - Lite [Lower Priority] if zero humans appear).';
+  assert.equal(listIn(film({ references: [REFS[2]] })), `Mandatory visual references (Locations & Anonymous Role Sheets from Stage 4): ${place}`);
+  const real = ref('@Charles_Fletcher', 'a 43-year-old British reserve constable, thin face');
+  assert.match(listIn(film({ references: [real, REFS[2]] })), /: Anonymous period role descriptor from reference \(DO NOT output @Charles_Fletcher [^)]*\), @Nassau_Harbor_1718 \([^)]*\)\.$/);
+  assert.match(listIn(film({ references: [] })), /: Use anonymous period character role descriptions \(ZERO proper person names\) and locations from the script\.$/);
+});
+
+test('what Gemini writes with those rules leaves the sheet of each picture, and nobody disappears from a camera turn', () => {
+  const raw = [
+    image('06', `one full-body shot of ${GOVERNOR}, in a navy coat, who walks slowly along a stone terrace, seen exactly from the FRONT, behind the camera, not seen in this frame: the bay`),
+    `Image 06_END [Frames: START_END] [Turn: QUARTER]: Create an image in 16-9 horizontal aspect ratio of ${GOVERNOR}, in the same navy coat, at mid-stride with the other foot forward, seen from the right side in clean profile, ${TAIL} fix the name to Final_06_create_an_image_in_16_9`,
+    video('06', 'the camera orbits a quarter of a circle, 90 degrees, around the 55-year-old white English-born male colonial governor, who keeps walking slowly'),
+  ].join('\n\n');
+  const [turn] = parse(raw);
+  assert.deepEqual([turn.imageSheets.tags, turn.endImageSheets.tags], [[GOVERNOR], [GOVERNOR]]);
+  for (const t of [turn.imagePrompt, turn.endImagePrompt, turn.videoPrompt]) {
+    assert.match(t, /55-year-old/);
+    assert.doesNotMatch(t, /@|no people present|zero people/);
+  }
+  assert.deepEqual([tags([turn], 6), tags([turn], 6, 'end')], [[GOVERNOR], [GOVERNOR]]);
 });
