@@ -145,6 +145,8 @@ export interface HookBlock {
   editedByHand?: boolean;
   /** True = the spoken lines are NOT written on screen (by default they are, as the documentary's subtitles) */
   captionsOff?: boolean;
+  /** True = the channel's gold logo gets a soft dark edge while this gancho plays (pale pictures, as a paper mural) */
+  logoEdge?: boolean;
   updatedAt: number;
 }
 
@@ -367,6 +369,7 @@ export function normalizeHookBlock(raw: any): HookBlock {
     ...(raw?.scenesFrom ? { scenesFrom: String(raw.scenesFrom).slice(0, 80) } : {}),
     ...(raw?.editedByHand ? { editedByHand: true } : {}),
     ...(raw?.captionsOff ? { captionsOff: true } : {}),
+    ...(raw?.logoEdge ? { logoEdge: true } : {}),
     updatedAt: num(raw?.updatedAt, Date.now()),
   };
 }

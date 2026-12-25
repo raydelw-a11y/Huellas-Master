@@ -175,7 +175,7 @@ import {
   writeTrailerMusicStem,
   type TrailerMusicAnalysis,
 } from './server/trailerSound';
-import { buildHookFfmpeg, buildHookSoundStems, hookWordsAss, type HookShotSource } from './server/hookBlock';
+import { buildHookFfmpeg, buildHookSoundStems, hookGraphWithLogo, hookWordsAss, type HookShotSource } from './server/hookBlock';
 import { isHookOwnVideoFile, listHookOwnVideos } from './server/hookOwnVideo';
 import { musicTracksWithGapFills } from './server/musicGapFill';
 import {
@@ -39476,12 +39476,16 @@ async function renderHookBlockVideo(opts: {
     if (opts.logo && logoWin && /\[vout\]/.test(graphText)) {
       const logoInput = built.args.filter((a) => a === '-i').length;
       logoArgs.push('-i', opts.logo.filePath);
-      const fadeIn = logoWin.fadeInSec > 0.01 ? `,fade=t=in:st=${logoWin.startSec.toFixed(3)}:d=${logoWin.fadeInSec.toFixed(3)}:alpha=1` : '';
-      const fadeOut = `,fade=t=out:st=${Math.max(0, logoWin.endSec - logoWin.fadeOutSec).toFixed(3)}:d=${Math.max(0.04, logoWin.fadeOutSec).toFixed(3)}:alpha=1`;
-      graphText =
-        graphText.replace('[vout]', '[vnologo]') +
-        `;[${logoInput}:v]loop=loop=-1:size=1:start=0,fps=${opts.fps},trim=duration=${built.totalSec.toFixed(4)},setpts=PTS-STARTPTS,format=rgba${fadeIn}${fadeOut}[hooklogo]` +
-        `;[vnologo][hooklogo]overlay=${Math.round(opts.logo.xPx)}:${Math.round(opts.logo.yPx)}:format=auto,format=yuv420p[vout]`;
+      graphText = hookGraphWithLogo(graphText, {
+        input: logoInput,
+        fps: opts.fps,
+        totalSec: built.totalSec,
+        outW: opts.outW,
+        xPx: opts.logo.xPx,
+        yPx: opts.logo.yPx,
+        win: logoWin,
+        edge: hook.logoEdge,
+      });
     }
     const graphFile = path.join(workDir, 'grafo.txt');
     fs.writeFileSync(graphFile, graphText, 'utf8');

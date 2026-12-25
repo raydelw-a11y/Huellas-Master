@@ -1802,6 +1802,14 @@ export function HookBlockPanel(props: {
                       />
                       Subtítulos
                     </label>
+                    <label className="flex items-center gap-1 text-slate-300 cursor-pointer" title="Pone un borde oscuro suave al logo del canal solo durante el gancho: para fondos claros, como un mural de papel">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(hook.logoEdge)}
+                        onChange={(e) => change((d) => { if (e.target.checked) d.logoEdge = true; else delete d.logoEdge; })}
+                      />
+                      Borde del logo
+                    </label>
                     <button
                       type="button"
                       className={btnDark}

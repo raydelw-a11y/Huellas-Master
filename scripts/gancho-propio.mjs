@@ -11,7 +11,8 @@
 //   "frases": [ { "desde": 0, "hasta": 3.2, "texto": "There is a page…" } ],   segundos dentro de la voz
 //   "cancion": "musica.mp3",             sin ella suena la música provisional de la app
 //   "musica": { "fromSec": 0, "volume": 1, "fadeInSec": 1, "fadeOutSec": 4 },
-//   "subtitulosEnElVideo": true          el video ya lleva sus frases escritas: la app no las escribe encima
+//   "subtitulosEnElVideo": true,         el video ya lleva sus frases escritas: la app no las escribe encima
+//   "logoConBorde": true                 borde oscuro suave en el logo del canal durante el gancho (fondos claros)
 // }
 //
 // Corta la voz en frases (así salen en el texto de los subtítulos y en los otros idiomas), copia todo a la carpeta del
@@ -68,6 +69,7 @@ export function planOwnHook(order, durSec, voiceSec = Infinity) {
     words: [],
     editedByHand: true,
     ...(order.subtitulosEnElVideo ? { captionsOff: true } : {}),
+    ...(order.logoConBorde ? { logoEdge: true } : {}),
   });
   return { bad, total, lines, hook };
 }
