@@ -39,6 +39,7 @@ test('ships, and the buildings and goods of the trade, are not merchants', () =>
     // not in a prompt yet: other names of the same ships, and the war ships whose name has a man in it
     'three towering square-riggers at anchor in a misty harbor at dawn',
     'two merchant sailing ships and a merchant three-masted bark at anchor in a misty harbor',
+    'two merchant square-rigged ships under full white canvas',
     'a passenger liner steaming across a calm North Atlantic night, every porthole lit',
     'a Royal Navy man-of-war and two Spanish men-of-war exchanging broadsides far out at sea',
   ]) assert.equal(detectPromptSceneHasHumanSubjects(scene), false, scene);
@@ -58,6 +59,7 @@ test('real merchants are still people, also among their ships and their goods', 
     'the merchant ferries crates of silk across the strait',
     'an angry merchant barges into the counting room',
     'a merchant and his clerk exchange ledgers',
+    'a merchant counter-signs a parchment contract by candlelight',
     'a 29-year-old merchant privateer on a quarterdeck',
     'two riggers climbing the shrouds of a square-rigger',
     '3 passengers at the rail of a passenger liner',
