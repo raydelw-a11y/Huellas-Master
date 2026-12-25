@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:36:33.026Z",
+    "updatedAt": "2026-12-25T23:38:07.583Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -17813,9 +17813,52 @@
         "h": 720,
         "boxes": [],
         "at": 1798241792770
+      },
+      "227_Clip_Flow_1080p_36_year_old_captain_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241803657
+      },
+      "228_Clip_Flow_1080p_inside_empty_colonial_customs_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241816568
+      },
+      "229_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241844670
+      },
+      "230_Clip_Flow_1080p_inside_cramped_shadowed_wooden_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241865318
+      },
+      "231_Clip_Flow_1080p_adult_historical_figure_24_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            25.6,
+            11.9,
+            42.6,
+            46.5
+          ]
+        ],
+        "at": 1798241876140
+      },
+      "232_Clip_Flow_1080p_looking_sharply_upward_bare_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241887510
       }
     },
-    "rev": 1798239417211
+    "rev": 1798239417213
   },
   {
     "id": "doc-1795222673241-r5vg",
