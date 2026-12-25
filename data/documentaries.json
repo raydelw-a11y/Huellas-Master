@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:02:42.054Z",
+    "updatedAt": "2026-12-25T23:03:54.207Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -15813,9 +15813,77 @@
           ]
         ],
         "at": 1798239761898
+      },
+      "08_Clip_Flow_1080p_open_courtroom_doors_vice_admiralty_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798239774253
+      },
+      "09_Clip_Flow_1080p_historian_desk_scrolls_quills_candle_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798239783666
+      },
+      "10_Clip_Flow_1080p_dusk_coast_corridor_courtroom_guards_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798239791602
+      },
+      "11_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798239798592
+      },
+      "12_Clip_Flow_1080p_24_year_old_female_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            32.2,
+            10.8,
+            43.4,
+            33.1
+          ],
+          [
+            55.6,
+            12.1,
+            66.8,
+            34.3
+          ]
+        ],
+        "at": 1798239809536
+      },
+      "13_Clip_Flow_1080p_dark_oiled_mahogany_bench_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798239817228
+      },
+      "14_Clip_Flow_1080p_adult_historical_figure_52_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            45.2,
+            27.7,
+            54.5,
+            46.8
+          ]
+        ],
+        "at": 1798239825087
+      },
+      "15_Clip_Flow_1080p_weathered_coral_limestone_battlement_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798239834136
       }
     },
-    "rev": 1798239417154
+    "rev": 1798239417156
   },
   {
     "id": "doc-1795222673241-r5vg",
