@@ -3304,7 +3304,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       if (size > REVIEW_COPY_MAX_BYTES) return failed(500, 'La copia ligera pasó de 40 MB: no se mandó.');
       const frames = await reviewFrames(ffmpeg, copy, path.join(work, 'fotogramas'), low);
       if (stopped()) return letGo();
-      const prompt = fileReviewPrompt({ request, portal: isPortalClip(clip), seconds, frameTimes: frames.map((f) => f.t) });
+      const prompt = fileReviewPrompt({ request, portal: isPortalClip(clip), turn: Boolean(cameraTurnOf(clip)), seconds, frameTimes: frames.map((f) => f.t) });
       fr.step = 'gemini';
       let out: OrderOutcome = { ok: false, error: 'Gemini no contestó.' };
       for (let tries = 0; tries < 3; tries++) {

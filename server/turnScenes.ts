@@ -83,9 +83,21 @@ const ALONG_RE = new RegExp(
   'i'
 );
 
-/** Where the action of the person ends, and what the ones far away do begins. */
+/** Where the action of the person ends: what comes after it is about the place, or about the ones far away. */
+const ACTION_ENDS_RE = /[;.]|\bfrom the first to the last instant\b/i;
+/** A piece between commas that is about somebody else: «two porters…», «the porters carrying sacks…», «… far beyond her». */
 const OTHERS_RE =
-  /[;.]|\bfrom the first to the last instant\b|,\s*(?:(?:and|with)\s+)?(?:far|beyond|behind|around|in the (?:back|fore)ground|in the distance|two|three|four|five|six|some|several|a few|other|others|another|many|more|people|men|women)\b/i;
+  /^\s*(?:(?:and|with|while)\s+)?(?:(?:far|beyond|behind|around|two|three|four|five|six|some|several|a few|other|others|another|many|more|people|men|women)\b|(?!(?:his|her|its|their|both|always)\b)(?:the\s+)?(?:[\w-]+\s+){0,3}?[\w-]+s\s+(?:go(?:ing)?\s+on\s+|keep(?:ing)?\s+)?[\w-]+ing\b)|\b(?:far (?:away|beyond|behind|off)|in the (?:distance|(?:back|fore)ground))\b/i;
+/** The verb with which an action goes on: before it, only who does it («the water carrier, two full buckets on her yoke, keeps…»). */
+const GOES_ON_RE = /\b(?:keeps?|goes on|continues?|carries on|(?:does not|never) stops?)\b/i;
+
+/** The words about the person of the scene in what comes after «while». */
+function ownAction(action: string): string {
+  const at = Math.max(0, action.search(GOES_ON_RE));
+  const pieces = action.slice(at).split(ACTION_ENDS_RE)[0].split(',');
+  const others = pieces.findIndex((p, i) => i > 0 && OTHERS_RE.test(p));
+  return `${action.slice(0, at)} ${(others < 0 ? pieces : pieces.slice(0, others)).join(',')}`;
+}
 
 /**
  * Does the person of the scene go along (true), or work in the same spot? Read in the words of its video prompt, where
@@ -100,10 +112,16 @@ export function goesAlong(videoPrompt: string): boolean {
     .replace(NOT_WALKING_RE, ' ');
   const action = (own.match(/\bwhile\b([\s\S]*)/i)?.[1] || own).split(/\b(?:while|as)\b(?!\s+(?:he|she|they|it)\b)/i);
   // (without «while» there is no telling whose words these are: all of them count)
-  const words = /\bwhile\b/i.test(own) ? action[0].split(OTHERS_RE)[0] : own.replace(/\b(?:statue|figure|relief|carving|painting) of [^,.;]*/gi, ' ');
+  const words = /\bwhile\b/i.test(own) ? ownAction(action[0]) : own.replace(/\b(?:statue|figure|relief|carving|painting) of [^,.;]*/gi, ' ');
   if (/\b(?:in place|on the spot|(?:in|on) the same spot)\b/i.test(words)) return false;
   return WALKS_RE.test(words) || ALONG_RE.test(words);
 }
+
+/** The turn goes round a thing («around the old bronze statue to the camera's left»), and not round a person. */
+export const roundAThing = (videoPrompt: string): boolean =>
+  /\baround\s+(?:(?:the|an?|one)\s+)?(?:(?!(?:of|by|beside|near|next|with|in|at|on|under|before|who|that|and|to|man|woman|person)\b)[\w'’-]+\s+){0,5}(?:statue|column|cross|monument|obelisk|pillar|bust|sculpture)\b/i.test(
+    String(videoPrompt || '')
+  );
 
 /**
  * Where the camera is when the turn ends (for a full turn, when it is half way), said the same way every time. What makes
@@ -111,19 +129,21 @@ export function goesAlong(videoPrompt: string): boolean {
  * The person is never asked for the same pose: it was read as «stay still», and the turns came out around statues.
  * `left`: the camera goes to its own left (cameraGoesLeft), and what was on the right of the frame ends behind the subject.
  */
-export function endingViewOf(kind: CameraTurnKind | '', firstName: string, goes = false, left = true): string {
+export function endingViewOf(kind: CameraTurnKind | '', firstName: string, goes = false, left = true, thing = false): string {
   const [seen, faces, other] = left ? ['right', 'RIGHT', 'LEFT'] : ['left', 'LEFT', 'RIGHT'];
   const same = `${
-    goes
+    thing
+      ? 'the thing itself exactly as it was, and what is alive around it (a flag, smoke, the grass) a moment later'
+      : goes
       ? 'a moment later in the same walk, at mid-stride with the other foot forward, on the same straight path with nothing in the way'
       : // (at the same instant in both pictures Flow left the arm where it was: a town crier with his bell held up for 8 s)
         'a person at the OTHER END of the same gesture, in full movement and not posing (an arm that was up is now down, or the other way round), with what the hands hold in exactly the same state'
-  }, the same size and position in the frame, the same camera height, distance and lens, and no shadow of anybody else on the ground`;
+  }, the same size and position in the frame, the same camera height, distance and lens, and no shadow of the camera, of its operator or of anybody who is not in the picture`;
   if (kind === 'QUARTER') {
-    return `The camera has gone a quarter of a circle around the subject of @${firstName}, to the camera's ${left ? 'left' : 'right'}: the subject is now seen from its ${seen} side, in clean profile, facing the ${faces} of the frame, ${same}. It is another part of the same place: do not copy the ground, the walls or the background of @${firstName}. A wall, a road or a water's edge that ran away from the camera there now runs straight across the frame from its left edge to its right edge, LEVEL, parallel to the lower edge of the picture and with no vanishing point (one that still runs away in a slant is only half of the way), beyond the subject and never across the legs, and the light that came from the ${faces} there now comes from beyond the subject, a soft rim on the head and the shoulders (one that came from the ${other}, from behind the camera).`;
+    return `The camera has gone a quarter of a circle around the subject of @${firstName}, to the camera's ${left ? 'left' : 'right'}: the subject is now seen from its ${seen} side, in clean profile, facing the ${faces} of the frame, ${same}. It is another part of the same place: do not copy the ground, the walls or the background of @${firstName}. What lay along the ${faces} side of @${firstName} now runs straight across the whole frame beyond the subject, from its left edge to its right edge, LEVEL, parallel to the lower edge of the picture and with no vanishing point (what still runs away in a slant is only half of the way), and never across the legs; the path itself crosses the frame under the feet; what ran along the ${other} side is behind the camera and not seen, and what was far behind the subject is out of the frame, beyond its ${other} edge. The light that came from the ${faces} there now comes from beyond the subject, a soft rim on the head and the shoulders, with the long shadow falling toward the camera (one that came from the ${other}, from behind the camera).`;
   }
   if (kind === 'HALF' || kind === 'FULL') {
-    return `The camera has gone half a circle around the subject of @${firstName}: the exact REVERSE ANGLE. The subject is now seen from its opposite side (a person, exactly from BEHIND: the back of the head and of the clothes, no face), ${same}. LEFT and RIGHT are swapped: what ran along one side of the path (a wall, a house, the sea) is now on the OTHER side of the frame, the light that came from one side of the frame (the sun, when there is one) now comes from the OTHER side, the shadows fall to the OTHER side, and what the subject holds in the right hand is now on the RIGHT side of the frame. The ground and the wall are the ones of the other side of the place: do not copy their stones, joints and cracks from @${firstName}. What was behind the camera is now the background; everything that stood behind the subject there (buildings, trees, hills) is behind the camera and not visible.`;
+    return `The camera has gone half a circle around the subject of @${firstName}: the exact REVERSE ANGLE. The subject is now seen from its opposite side (a person, exactly from BEHIND: the back of the head and of the clothes, no face), ${same}. LEFT and RIGHT are swapped: what lay along one side of the place is now on the OTHER side of the frame, the light that came from one side of the frame (the sun, when there is one) now comes from the OTHER side, the shadows fall to the OTHER side, and what the subject holds in the right hand is now on the RIGHT side of the frame. The ground is another stretch of the same place: do not copy its stones, joints and cracks from @${firstName}. What was behind the camera is now the background; everything that stood behind the subject there (buildings, trees, hills) is behind the camera and not visible.`;
   }
   return '';
 }
@@ -132,7 +152,7 @@ export function endingViewOf(kind: CameraTurnKind | '', firstName: string, goes 
 const copiedGround = (kind: CameraTurnKind | '', firstName: string) =>
   `It copied the ground and the walls of @${firstName} stone by stone and only turned the subject round, as if the camera had not moved. Draw the place again seen from the new position: ${
     kind === 'QUARTER'
-      ? 'the paving and the wall run across the frame and the light comes from beyond the subject'
+      ? 'the path crosses the frame under the feet, what lay along that side runs level beyond the subject, and the light comes from beyond the subject'
       : 'left and right swapped, the sun and the long shadow on the OTHER side of the frame'
   }; no stone, joint, crack or plant may be where it is in @${firstName}.`;
 /** Told to Flow when the ending picture is the starting one seen in a mirror, with the subject turned round. */
@@ -140,15 +160,19 @@ const mirroredPlace = (firstName: string) =>
   `It is @${firstName} flipped from left to right, as in a mirror, with the subject turned round: the same walls, path, plants and far view. The reverse angle shows what is BEHIND THE CAMERA in @${firstName}: draw the stretch of the same place that goes on from there, with other stones, another part of the wall and of the ground, and another far view; nothing of the background of @${firstName} may be seen, flipped or not.`;
 
 // The words that worked in Flow with real clips (12/24/2026)
-const turnRules = (left: boolean) =>
-  `It is the camera that goes around, to the camera's ${left ? 'left' : 'right'}, not the subject that turns. The camera sets off in the very first second and keeps exactly the same distance, the same height and the same lens, so the subject's size in the frame never changes; constant speed from the first to the last instant, no zoom, no pause; the background slides steadily from ${left ? 'right to left' : 'left to right'} behind the subject. A person is never still like a statue: the action goes on from the first to the last instant, the whole gesture from one end to the other again and again, at least once every second, or step after step, always facing the same way in the place and never turning toward the camera. Nobody and nothing goes through a wall, a step or an object, and no shadow of a camera or of anybody else falls on the ground. The first and the last frame are two views of ONE real place: the camera travels all the way between them, passing the side of the subject; never a dissolve, a cross-fade or a morph from one picture to the other.`;
+const turnRules = (left: boolean, thing: boolean) =>
+  `It is the camera that goes around, to the camera's ${left ? 'left' : 'right'}, not the subject that turns. The camera sets off in the very first second and keeps exactly the same distance, the same height and the same lens, so the subject's size in the frame never changes; constant speed from the first to the last instant, no zoom, no pause; the background slides steadily from ${left ? 'right to left' : 'left to right'} behind the subject. ${
+    thing
+      ? 'The thing itself never moves nor turns: only what is alive around it (a flag, smoke, the grass in the wind) keeps moving from the first to the last instant.'
+      : 'A person is never still like a statue: the action goes on from the first to the last instant, the whole gesture from one end to the other again and again, at least once every second, or step after step, always facing the same way in the place and never turning toward the camera.'
+  } Nobody and nothing goes through a wall, a step or an object, and no shadow of the camera, of its operator or of anybody who is not in the picture falls on the ground. The first and the last frame are two views of ONE real place: the camera travels all the way between them; never a dissolve, a cross-fade or a morph from one picture to the other.`;
 const TURN_ENDING = 'Single continuous shot, strictly no shot changes, cinematic documentary realism, no text, no spoken voice, no human speech, no music.';
 
 /** A turn's own words with the ending of a turn: the page's one says that the background does not move. */
 function turnText(body: string, left: boolean): string {
   const sound = body.match(/\bwith\s+subtle\s+ambient\s+foley\s+of\s+[^.]{3,160}\./i)?.[0] || '';
   const own = body.replace(PAGE_ENDING, '').replace(/[,;.\s]+$/, '');
-  return [`${own}.`, turnRules(left), sound && sound[0].toUpperCase() + sound.slice(1), TURN_ENDING].filter(Boolean).join(' ');
+  return [`${own}.`, turnRules(left, roundAThing(body)), sound && sound[0].toUpperCase() + sound.slice(1), TURN_ENDING].filter(Boolean).join(' ');
 }
 
 /** The way of a whole half turn, however it is told: «from exactly in front of him, past the man's right side, to exactly behind him». */
@@ -173,7 +197,8 @@ export function pairVideosOf(n: number, kind: CameraTurnKind | '', text: string,
   const [way, side] = left ? ['left', 'right'] : ['right', 'left'];
   const body = text
     .replace(/\bacross \d+ seconds\b/i, `across ${PAIR_VIDEO_SECONDS} seconds`)
-    .replace(/\bfrom 0s to \d+s\b/i, `from 0s to ${PAIR_VIDEO_SECONDS}s`);
+    .replace(/\bfrom 0s to \d+s\b/i, `from 0s to ${PAIR_VIDEO_SECONDS}s`)
+    .replace(/\b\d+-second shot\b/i, `${PAIR_VIDEO_SECONDS}-second shot`);
   if (kind === 'HALF' && goesAlong(text)) {
     const middle = flowMiddleImageName(n, aspect);
     const leg = (path: string, opening: string) =>
@@ -211,7 +236,7 @@ export function pairVideosOf(n: number, kind: CameraTurnKind | '', text: string,
     .replace(/\b(?:an? )?(?:full|complete|whole|entire)[ -](?:circle|turn|orbit|revolution)\b/gi, 'half a circle')
     .replace(/\b360\s*(?:°|-?\s*degrees?\b)/gi, '180 degrees');
   const half = (opening: string) =>
-    `${opening} The camera goes around to the camera's ${way}. The subject stays in its place, does not turn round and goes on with the same action all along, in calm and slow movements. ${turnText(halfBody, left)}`;
+    `${opening} The camera goes around to the camera's ${way}. The subject stays in its place, does not turn round and goes on with the same action all along. ${turnText(halfBody, left)}`;
   return [
     {
       name: flowVideoClipName(n, aspect),
@@ -239,6 +264,8 @@ export interface EndingPicture {
   prompt: string;
   /** the person of the scene goes along (goesAlong) */
   goes?: boolean;
+  /** the turn goes round a thing (roundAThing) */
+  thing?: boolean;
   /** half way (`Perfil_N`), and not the end (`Final_N`) */
   middle?: boolean;
   /** the camera goes round to its own left (cameraGoesLeft) */
@@ -249,7 +276,7 @@ export interface EndingPicture {
 export function endingsOf(n: number, kind: CameraTurnKind | '', lastPrompt: string, videoPrompt: string): EndingPicture[] {
   const goes = Boolean(kind) && goesAlong(videoPrompt);
   const left = Boolean(kind) && cameraGoesLeft({ videoPrompt, endImagePrompt: lastPrompt });
-  const last: EndingPicture = { n, kind, prompt: lastPrompt, goes, left };
+  const last: EndingPicture = { n, kind, prompt: lastPrompt, goes, left, thing: Boolean(kind) && roundAThing(videoPrompt) };
   // the page writes the two ends of the scene; what is half way follows from the first
   return kind === 'HALF' && goes ? [{ n, kind: 'QUARTER', prompt: '', goes, middle: true, left }, last] : [last];
 }
@@ -280,12 +307,22 @@ export function buildFlowFinalImagesPrompt(items: EndingPicture[], aspect: Aspec
   return `${header}\n\n${body}`;
 }
 
+/**
+ * The first turns (12/24/2026) were written with «the SAME instant of the same gesture» and «the same pose», which left the
+ * arm up for eight seconds: the ending picture is a moment later in the action, and its order cannot say both things.
+ */
+export const noSameInstant = (text: string): string =>
+  String(text || '')
+    .replace(/\bthe same (?:instant|moment)(?: of the same (?:gesture|action|walk|stroke|movement))?\b/gi, 'a moment later in the same action')
+    .replace(/,?\s*\b(?:in )?the same pose\b/gi, '')
+    .replace(/,\s*(?:with )?the [\w-]+(?: [\w-]+){0,3} at the same point of (?:its|his|her|their|the) [\w-]+\b/gi, '');
+
 const finalImageText = (c: EndingPicture, aspect: Aspect) => {
   const first = flowInitialImageName(c.n, aspect, false);
-  const view = endingViewOf(c.kind, first, c.goes, c.left);
+  const view = endingViewOf(c.kind, first, c.goes, c.left, c.thing);
   const [open, shut] = c.left ? ['RIGHT', 'LEFT'] : ['LEFT', 'RIGHT'];
-  if (!c.middle) return [c.prompt, view].filter(Boolean).join(' ');
-  return `Create an image in ${aspect === '9:16' ? '9-16 vertical' : '16-9 horizontal'} aspect ratio of the same person as in @${first}, with the same face, clothes and things, at the same hour, further along the same walk. ${view} The background is now what lies along the ${open} side of @${first}, beyond the person and straight across the whole frame from one edge to the other, LEVEL and parallel to the steps; what was far behind the person there is out of the frame, beyond its ${shut} edge, and what runs along the ${shut} side is behind the camera and not seen. Cinematic documentary realism, 8k resolution, sharp focus, no modern objects, no text, no other person near.`;
+  if (!c.middle) return [c.kind ? noSameInstant(c.prompt) : c.prompt, view].filter(Boolean).join(' ');
+  return `Create an image in ${aspect === '9:16' ? '9-16 vertical' : '16-9 horizontal'} aspect ratio of the same person as in @${first}, with the same face, clothes and things, at the same hour, further along the same walk. ${view} The background is now what lies along the ${open} side of @${first}, beyond the person and straight across the whole frame from one edge to the other, LEVEL and parallel to the path; what was far behind the person there is out of the frame, beyond its ${shut} edge, and what runs along the ${shut} side is behind the camera and not seen. Cinematic documentary realism, 8k resolution, sharp focus, no modern objects, no text, no other person near.`;
 };
 
 /** The order for the videos: both frames of each one named, and the free model or nothing. */
@@ -320,10 +357,14 @@ const FINAL_LINES = (cause: string) => [
   cause,
 ];
 
+/** A prompt as it is shown to Gemini. The page's «fixed subject count» is not for a turn: people far away come and go. */
+const forReview = (text: string, turn: boolean) =>
+  (turn ? noSameInstant(text).replace(/,?\s*\bfixed subject count from 0s to \d+s\b/i, '') : String(text || '')).replace(/@/g, '');
+
 /** What Gemini is asked about the two pictures, before any video is made. */
 export function picturesReviewPrompt(o: { kind: CameraTurnKind | ''; first: string; last: string; video: string; middle?: boolean; left?: boolean }): string {
   const side = o.left ? 'derech' : 'izquierd';
-  const plain = (s: string) => s.replace(/@/g, '');
+  const plain = (s: string) => forReview(s, Boolean(o.kind));
   const end = o.middle ? 'tercera' : 'segunda';
   const view =
     o.kind === 'QUARTER'
@@ -337,14 +378,18 @@ export function picturesReviewPrompt(o: { kind: CameraTurnKind | ''; first: stri
     `Prompt de la primera: «${plain(o.first)}»`,
     `Prompt de la ${end}: «${plain(o.last)}»`,
     `Prompt del video: «${plain(o.video)}»`,
-    ...(o.kind ? [`Las ${o.middle ? 'tres' : 'dos'} son el mismo momento de la MISMA acción visto desde sitios distintos: que el paso o el gesto vayan un poco más adelante en la segunda${o.middle ? ' y en la tercera' : ''} es lo correcto. Que el fondo sea distinto, y que la luz, las sombras y lo que lleva en la mano estén en la ${end} al otro lado del cuadro, es lo correcto cuando la cámara gira: eso no es un fallo. Tampoco lo es que lo que hay a los lados del camino (una casa, un muro, el mar) salga al otro lado, aunque recuerde a un espejo de la primera.`] : []),
+    ...(o.kind ? [`Las ${o.middle ? 'tres' : 'dos'} son la MISMA acción vista desde sitios distintos: que el paso o el gesto vayan más adelante en la segunda${o.middle ? ' y en la tercera' : ''}, y hasta en el extremo contrario (el brazo que estaba arriba, abajo), es lo correcto. Que el fondo sea distinto, y que la luz, las sombras y lo que lleva en la mano hayan cambiado de sitio en la ${end}, es lo correcto cuando la cámara gira: eso no es un fallo. ${
+        o.kind === 'QUARTER'
+          ? `Tampoco lo es que lo que había a la ${side}a de la primera quede en la segunda detrás del sujeto, de lado a lado, ni que ya no se vea lo que estaba lejos detrás de él.`
+          : 'Tampoco lo es que lo que hay a los lados del camino salga al otro lado, aunque recuerde a un espejo de la primera.'
+      }`] : []),
     'Comprueba punto por punto: 1) Es la misma persona, animal, barco, edificio u objeto en todas: edad, pelo, ropa, forma, y lo que lleva en las manos' +
       (o.kind ? '. ' : ', salvo lo que el prompt de la segunda diga que ha cambiado. ') +
       (o.kind
         ? `2) El punto de vista: ${view}, con un tamaño y una altura de cámara parecidos. 3) El mismo lugar, la misma hora y la misma época. `
         : `2) ${view[0].toUpperCase()}${view.slice(1)}: enseña lo que pide su prompt. 3) El mismo lugar y la misma época. `) +
       (o.kind
-        ? `4) Las personas que piden los prompts, y nadie más. La gente del fondo puede no ser la misma en todas: en la ${end} sale la que estaba detrás de la cámara. Nadie junto al sujeto ni entre él y la cámara si el prompt no lo pide. `
+        ? `4) Las personas que piden los prompts, y nadie más. La gente del fondo puede no ser la misma en todas: en la ${end} sale la que estaba ${o.kind === 'QUARTER' ? `a la ${side}a de la primera` : 'detrás de la cámara'}. Nadie junto al sujeto ni entre él y la cámara si el prompt no lo pide. `
         : '4) El número de personas que piden los prompts, y nadie más en ninguna. ') +
       '5) Sin texto, letras, logotipos ni marcas de agua que el prompt no pida, sin anacronismos, y con manos, caras y cuerpos sin deformar.' +
       (o.kind ? ' 6) Los pies están sobre el suelo, y nada atraviesa a la persona ni le corta el paso: ni un muro, ni un escalón, ni un bordillo, ni un objeto.' : ''),
@@ -365,12 +410,12 @@ export function clipReviewPrompt(o: { kind: CameraTurnKind | ''; video: string; 
       o.frameTimes.length ? ` y ${o.frameTimes.length} fotogramas sacados del video en los segundos ${o.frameTimes.map((t) => t.toFixed(1)).join(', ')}` : ''
     }.`,
     ...(o.kind ? [turnReviewNote(o.kind)] : []),
-    `Prompt del video: «${o.video.replace(/@/g, '')}»`,
+    `Prompt del video: «${forReview(o.video, Boolean(o.kind))}»`,
     `1) Describe segundo a segundo (0-1 s, 1-2 s … ${s - 1}-${s} s) lo que se ve y dónde está la cámara.`,
     '2) Escribe una sola línea que empiece por «Objetos:» con el sujeto, lo que lleva puesto y lo que lleva en las manos, y si algo de eso aparece, desaparece, cambia de forma, se deforma o se duplica.',
-    '3) Escribe una sola línea que empiece por «Personas:» con cuántas personas se ven al principio, en medio y al final, y cuántas ' + (o.kind ? 'hay en las imágenes adjuntas.' : 'pide el prompt.'),
+    '3) Escribe una sola línea que empiece por «Personas:» con cuántas personas se ven al principio, en medio y al final, y cuántas ' + (o.kind ? 'hay en la imagen del primer fotograma y en la del último.' : 'pide el prompt.'),
     o.kind
-      ? '4) Es ❌ si el sujeto cambia de cara, edad, ropa o cuerpo; si gira sobre sí mismo en vez de girar la cámara; si el prompt pide una acción y la persona se queda quieta como una estatua o la deja a medias; si alguien o algo atraviesa un muro, un escalón o un objeto; si se deforma, se duplica o pierde lo que lleva; si aparece alguien que no está en ninguna de las imágenes adjuntas, o alguien del fondo aparece o desaparece de golpe en medio del cuadro; si hay un corte, un salto o un parón; si una vista se funde con la otra (dos imágenes a la vez, una transparente) en vez de viajar la cámara entre las dos; o si la cámara vuelve atrás o casi no gira.'
+      ? '4) Es ❌ si el sujeto cambia de cara, edad, ropa o cuerpo; si gira sobre sí mismo en vez de girar la cámara; si el prompt pide una acción y la persona se queda quieta como una estatua o la deja a medias; si alguien o algo atraviesa un muro, un escalón o un objeto; si se deforma, se duplica o pierde lo que lleva; si aparece alguien junto al sujeto, o entre él y la cámara, que no está en la imagen del primer fotograma ni en la del último, o si alguien del fondo aparece o desaparece de golpe en medio del cuadro; si hay un corte, un salto o un parón; si una vista se funde con la otra (dos imágenes a la vez, una transparente) en vez de viajar la cámara entre las dos; o si la cámara vuelve atrás o casi no gira.'
       : '4) Es ❌ si algo se deforma, aparece o desaparece sin motivo, hay un corte, o el video no llega a su último fotograma.',
     ...FINAL_LINES('CAUSA: imagen si el fallo ya está en las imágenes, video si aparece al animar, ninguna si no hay fallo.'),
   ].join('\n');
@@ -686,8 +731,10 @@ const MAX_TURN_REMAKES = 4;
 const MAX_PAIR_REMAKES = 2;
 /** … and of its ending picture, when it copies the ground of the starting one */
 const MAX_COPIED_GROUNDS = 3;
-const COPIED_NOTE =
-  'La imagen final calca el suelo y los muros de la inicial. Pide en la inicial un sol bajo desde un lado y, en la final, el sol y la sombra desde el lado contrario.';
+const copiedNote = (kind: CameraTurnKind | '') =>
+  `La imagen final calca el suelo y los muros de la inicial. Pide en la inicial un sol bajo desde un lado y, en la final, ${
+    kind === 'QUARTER' ? 'el sol desde detrás del personaje y la sombra hacia la cámara' : 'el sol y la sombra desde el lado contrario'
+  }.`;
 const MIRROR_NOTE =
   'La imagen final es la inicial vista en un espejo. Describe en la inicial lo que hay detrás de la cámara y, en la final, ese mismo sitio.';
 const NO_ANSWER = 'El clip se guardó, pero Gemini no contestó a su revisión.';
@@ -723,7 +770,7 @@ function sceneOf(x: PairRun, clip: any): Scene {
     itself: false,
     faded: '',
     notMeasured: false,
-    copied: st.copiedGround ? COPIED_NOTE : '',
+    copied: st.copiedGround ? copiedNote(kind) : '',
     inFlow: false,
   };
 }
@@ -985,7 +1032,7 @@ async function checkPictures(x: PairRun, scenes: Scene[]): Promise<'stop' | void
           continue;
         }
         // its video cannot go round, however many times it is made
-        s.copied = mirror ? MIRROR_NOTE : COPIED_NOTE;
+        s.copied = mirror ? MIRROR_NOTE : copiedNote(end.kind);
         s.st.copiedGround = true;
         s.st.note = s.copied;
         x.say(`⚠️ Clip ${s.n}: ${s.st.note}`);
@@ -1232,7 +1279,7 @@ async function bringVideo(x: PairRun, s: Scene, i: number): Promise<string | 'st
     const blind = (m.blind || 0) > TOO_BLIND;
     const goesRound = !s.kind || blind || travelled(m) >= LEAST_SLIDE;
     const fade = fadeSecond(m);
-    const fault: TurnFault | '' = !goesRound ? 'still' : s.kind && personTurned(m, v.degrees) ? 'itself' : fade >= 0 ? 'faded' : s.kind && (m.busy ?? 1) < LEAST_BUSY ? 'frozen' : '';
+    const fault: TurnFault | '' = !goesRound ? 'still' : s.kind && personTurned(m, v.degrees) ? 'itself' : fade >= 0 ? 'faded' : s.kind && !roundAThing(s.videoPrompt) && (m.busy ?? 1) < LEAST_BUSY ? 'frozen' : '';
     if (!fault) {
       // (what is seen of it is not enough on its own: it goes round only if the rest goes on the same way)
       if (s.kind && (blind || Math.abs(m.widths) * (1 - (m.blind || 0)) < LEAST_SLIDE)) {
