@@ -1478,6 +1478,14 @@ export interface TrailerGraphInput {
   mixGainDb: number;
 }
 
+/**
+ * Threads of each input of the montage. ffmpeg gives every input a decoder with as many threads as the Mac has, and each
+ * thread keeps pictures in memory: a trailer has 50 inputs or more, so that was some 480 threads and 3.7 GB, enough to
+ * leave the Mac without memory (12/25/2026). Each input gives only a few seconds: two threads are plenty, and the
+ * pictures that come out are the same.
+ */
+export const TRAILER_INPUT_THREADS = 2;
+
 /** ffmpeg inputs and filter graph for the audio alone (the loudness pass) or the whole trailer. */
 /**
  * Deeper blacks for the cinema look: the black point moves up 4%, on luma and chroma alike so
@@ -1637,7 +1645,8 @@ export function buildTrailerFfmpeg(input: TrailerGraphInput, audioOnly: boolean)
       `alimiter=limit=0.794:attack=3:release=120:level=disabled,atrim=0:${total.toFixed(4)},` +
       `afade=t=out:st=${Math.max(0, total - 0.45).toFixed(3)}:d=0.45[aout]`
   );
-  return { args, graph: parts.join(';'), maps: audioOnly ? ['[aout]'] : ['[vout]', '[aout]'] };
+  const inputs = args.flatMap((a) => (a === '-i' ? ['-threads', String(TRAILER_INPUT_THREADS), a] : [a]));
+  return { args: inputs, graph: parts.join(';'), maps: audioOnly ? ['[aout]'] : ['[vout]', '[aout]'] };
 }
 
 /**

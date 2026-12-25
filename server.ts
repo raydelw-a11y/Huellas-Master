@@ -37440,6 +37440,9 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     '-y',
     '-progress',
     'pipe:1',
+    // Few threads here too (see TRAILER_INPUT_THREADS): the montage runs beside everything else the Mac is doing
+    '-filter_complex_threads',
+    '2',
     ...built.args,
     '-filter_complex_script',
     graphFile,
@@ -37449,6 +37452,8 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     '[aout]',
     '-r',
     String(TRAILER_FPS),
+    '-threads',
+    '4',
     '-c:v',
     'libx264',
     '-preset',
@@ -37484,7 +37489,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
       try {
         proc.kill('SIGKILL');
       } catch {}
-    }, 1800000);
+    }, 3600000); // an hour: with the Mac busy, half an hour was not always enough
     proc.stdout.on('data', (chunk: Buffer) => {
       const m = String(chunk).match(/out_time_(?:us|ms)=(\d+)/g);
       if (!m) return;
