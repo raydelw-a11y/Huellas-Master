@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:18:51.704Z",
+    "updatedAt": "2026-12-25T23:20:07.210Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -16819,9 +16819,77 @@
           ]
         ],
         "at": 1798240731591
+      },
+      "108_Clip_Flow_1080p_inside_dim_1708_wooden_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            46.6,
+            16.1,
+            64.4,
+            42.1
+          ]
+        ],
+        "at": 1798240742300
+      },
+      "109_Clip_Flow_1080p_viewed_over_dark_wool_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240750160
+      },
+      "110_Clip_Flow_1080p_pitching_wet_timber_main_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240758622
+      },
+      "111_Clip_Flow_1080p_framed_through_dark_oak_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240767679
+      },
+      "112_Clip_Flow_1080p_wooden_waist_deck_1708_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240777217
+      },
+      "113_Clip_Flow_1080p_along_rocky_Pacific_shoreline_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240785242
+      },
+      "114_Clip_Flow_1080p_across_sparkling_golden_late_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240797524
+      },
+      "115_Clip_Flow_1080p_inside_cool_stone_walled_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            57.1,
+            0,
+            74.9,
+            35.8
+          ],
+          [
+            11.9,
+            0,
+            35.9,
+            37.6
+          ]
+        ],
+        "at": 1798240807115
       }
     },
-    "rev": 1798239417181
+    "rev": 1798239417183
   },
   {
     "id": "doc-1795222673241-r5vg",
