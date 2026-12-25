@@ -8,6 +8,7 @@ import crypto from 'crypto';
 import { execFileSync, execSync, spawnSync, ChildProcess } from 'child_process';
 // spawn/execFile/exec lower the heavy tools (FFmpeg, Python, sips, unzip…) so the server keeps the CPU
 import { execFile, spawn, runAtFullPriority, execFileBuffer, execFileText, unhideFileLater } from './server/childPriority';
+import { stopChild } from './server/stopChild';
 import { createLightVideoMaker, FEW_THREADS, lightVideoName } from './server/lightVideo';
 import { VIRAL_ENCODER_THREADS, VIRAL_MASTER_FILTER_THREADS, VIRAL_MASTER_SEGMENTS_AT_ONCE, viralFewThreads } from './server/viralThreads';
 import { ffprobeVideoFieldArgs, toLinear16RawArgs, wavToMp3Args } from './server/noShell';
@@ -35561,8 +35562,10 @@ const viralTrailerFixedTemplate = (slot: ViralTrailerSlot): TrailerTemplate | ''
 
 interface ViralTrailerJob {
   docId: string;
-  /** «Parar» (Tráiler 3 while its scenes are being made) */
+  /** «Parar» */
   cancelRequested?: boolean;
+  /** Ends the ffmpeg of the final export, only while it runs */
+  stopExport?: () => void;
   status: 'running' | 'done' | 'error';
   step: string;
   pct: number;
@@ -37432,6 +37435,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   graphInput.mixGainDb = Number.isFinite(integrated) ? Math.max(-8, Math.min(9, -14 - integrated)) : 0;
 
   // 8. The trailer
+  stopIfAsked();
   setStep('Exportando el tráiler', 48);
   const built = buildTrailerFfmpeg(graphInput, false);
   const tmpOut = path.join(dir, `trailer_${stamp}.encoding.mp4`);
@@ -37487,6 +37491,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   } catch {}
   await new Promise<void>((resolve, reject) => {
     const proc = spawn(ffmpegBin, exportArgs);
+    job.stopExport = () => stopChild(proc);
     let stderrTail = '';
     const killTimer = setTimeout(() => {
       try {
@@ -37507,11 +37512,19 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     });
     proc.on('error', (e) => {
       clearTimeout(killTimer);
+      job.stopExport = undefined;
       reject(e);
     });
     proc.on('close', (code, signal) => {
       clearTimeout(killTimer);
-      if (code === 0 && fs.existsSync(tmpOut)) resolve();
+      job.stopExport = undefined;
+      if (job.cancelRequested) {
+        // («Parar»: the half-made file goes, the trailer that was there stays)
+        try {
+          fs.unlinkSync(tmpOut);
+        } catch {}
+        reject(new Error('Parado.'));
+      } else if (code === 0 && fs.existsSync(tmpOut)) resolve();
       else reject(new Error(`ffmpeg no pudo exportar el tráiler (salida ${code ?? signal}): ${stderrTail.slice(-600)}`));
     });
   });
@@ -38522,6 +38535,7 @@ app.post('/api/viral-clips/trailer/stop', (req, res) => {
   if (job && job.status === 'running') {
     job.cancelRequested = true;
     job.step = 'Parando…';
+    job.stopExport?.();
     geminiProdHandlers.stopPovShots(tid);
   }
   res.json({ ok: true, job: job || null });

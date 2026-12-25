@@ -1787,7 +1787,7 @@ export function ViralTrailerPanel(props: {
                 ))}
               </div>
               {stepLabel && <p className="text-[11px] text-amber-200">{stepLabel}</p>}
-              {slot === 3 && jobRunning && (
+              {jobRunning && !coverJob && (
                 <button
                   type="button"
                   onClick={async () => {
@@ -1799,9 +1799,13 @@ export function ViralTrailerPanel(props: {
                       });
                       const data = r.ok ? await r.json() : null;
                       if (!data?.ok) throw new Error(data?.error || `HTTP ${r.status}`);
-                      notify('⏹️ Parando el Tráiler 3: las escenas ya hechas se guardan y se usan la próxima vez.');
+                      notify(
+                        slot === 3
+                          ? '⏹️ Parando el Tráiler 3: las escenas ya hechas se guardan y se usan la próxima vez.'
+                          : `⏹️ Parando el Tráiler ${slot}: el que ya tenías se queda como estaba.`
+                      );
                     } catch (e: any) {
-                      notify(`⚠️ No se pudo parar el Tráiler 3: ${e?.message || e}`);
+                      notify(`⚠️ No se pudo parar el Tráiler ${slot}: ${e?.message || e}`);
                     }
                   }}
                   className="px-2.5 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-200 text-[11px] font-bold"
@@ -1816,7 +1820,11 @@ export function ViralTrailerPanel(props: {
               )}
             </div>
           )}
-          {job?.status === 'error' && !working && <p className="text-[11px] text-rose-300">El último intento falló: {String(job.error || '').slice(0, 260)}</p>}
+          {job?.status === 'error' && !working && (
+            <p className="text-[11px] text-rose-300">
+              {job.error === 'Parado.' ? 'Lo paraste antes de terminar.' : `El último intento falló: ${String(job.error || '').slice(0, 260)}`}
+            </p>
+          )}
         </div>
       )}
 
