@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:20:07.210Z",
+    "updatedAt": "2026-12-25T23:20:46.119Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -16887,9 +16887,58 @@
           ]
         ],
         "at": 1798240807115
+      },
+      "116_Clip_Flow_1080p_inside_dim_candlelit_1718_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240819040
+      },
+      "117_Clip_Flow_1080p_hand_built_museum_grade_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240829454
+      },
+      "118_Clip_Flow_1080p_inside_wood_paneled_1718_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            57.4,
+            33.3,
+            69.1,
+            51.6
+          ],
+          [
+            15.7,
+            33.6,
+            27.1,
+            53.3
+          ],
+          [
+            37,
+            33.2,
+            46.1,
+            49.5
+          ],
+          [
+            72.8,
+            32.9,
+            84.2,
+            53.4
+          ]
+        ],
+        "at": 1798240837500
+      },
+      "119_Clip_Flow_1080p_framed_through_tall_arched_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798240846040
       }
     },
-    "rev": 1798239417183
+    "rev": 1798239417184
   },
   {
     "id": "doc-1795222673241-r5vg",
