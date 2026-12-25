@@ -818,11 +818,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   // ---------------------------------------------------------------- prompts
   // The sheets of the characters of a picture (`who`: who that person is in its text), and what its prompt names with an @Tag
   interface Attached { tag: string; file: string; who?: string }
-  const refAttachments = (prompt: string, refsDir: string, sheets: PictureSheet[] = []) => {
+  const refAttachments = (prompt: string, refsDir: string, sheets: PictureSheet[] = [], without: PictureSheet[] = []) => {
     const files = listDir(refsDir);
     const attached: Attached[] = [];
     for (const { tag, who } of [...sheets, ...tagsInPrompt(prompt).map((t): { tag: string; who?: string } => ({ tag: t }))]) {
-      if (attached.some((a) => a.tag.toLowerCase() === tag.toLowerCase())) continue;
+      if ([...attached, ...without].some((a) => a.tag.toLowerCase() === tag.toLowerCase())) continue;
       const f = referenceFileOf(files, tag);
       if (f) attached.push({ tag, file: path.join(refsDir, f), ...(who ? { who } : {}) });
     }
@@ -1234,8 +1234,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             // that its filter blocked is not ready
             const made = await driver.waitForMediaItemsReady(batch.map((r) => r.tag), { projectUrl: job.flowProjectUrl, timeoutMs: 6 * 60 * 1000, shouldStop: stopNow });
             for (const [tag, { why }] of await neverCame(made)) {
-              if (!why) continue;
-              job.refs[tag] = { tag, status: 'error', note: `Flow no hizo esta ficha. ${why}`, updatedAt: Date.now() };
+              job.refs[tag] = { tag, status: 'error', note: `Flow no hizo esta ficha. ${why}`.trim(), updatedAt: Date.now() };
               say(job, `⚠️ ${tag}: ${job.refs[tag].note}`);
             }
             const came = batch.filter((r) => job.refs[r.tag].status !== 'error');
@@ -1518,6 +1517,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         };
         // Batches whose Inicial_N images (0 cr) were already sent to Flow while the prior batch was upscaling: the ones asked for
         const preGeneratedImgBatches = new Map<number, string[]>();
+        /** … and what Flow's filter blocked of them, read before another order went out (each order starts that count again) */
+        const aheadFilter = new Map<number, string>();
 
         for (let bi = 0; bi < clipBatches.length; bi++) {
           if (stopNow()) return;
@@ -1548,9 +1549,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 say(job, `⚠️ ${job.lastError}`);
                 return;
               }
-              await startsAgain(batch, waitRes.missing);
+              // (only what was sent ahead was asked for: with the whole batch, an order that Flow dropped whole was blamed on the sheets)
+              const sent = preGeneratedImgBatches.get(bi)!;
+              await startsAgain(batch.filter((c) => sent.includes(pictureName(c))), waitRes.missing);
               if (halted) return;
-              await lostPictures(batch, waitRes);
+              await lostPictures(batch, { ...waitRes, filter: waitRes.filter || aheadFilter.get(bi) });
             } else {
               const existingImgs = await driver.findExistingMediaNames(expectedImgNames, { projectUrl: job.flowProjectUrl });
               const missingImgClips = batch.filter(
@@ -2103,8 +2106,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 if (stopNow()) return;
                 if (!rev.ok || !rev.text) {
                   if (giveUpOnLimit(rev)) return;
-                  st.note = `Revisión: ${String(rev.error || 'sin respuesta').slice(0, 180)}`;
-                  say(job, `⚠️ Clip ${n}: no se pudo revisar (${st.note}).`);
+                  const why = `Revisión: ${String(rev.error || 'sin respuesta').slice(0, 180)}`;
+                  st.note = noteWithSheet(st, why);
+                  say(job, `⚠️ Clip ${n}: no se pudo revisar (${why}).`);
                   saveJob(job);
                   continue;
                 }
@@ -2120,7 +2124,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   st.video = 'pending';
                   redoVideos.push({ clip: c, review });
                 } else if (review.verdict === 'bad') {
-                  st.note = `❌ sigue mal tras ${MAX_VIDEO_ATTEMPTS} intentos: revísalo a mano.`;
+                  st.note = noteWithSheet(st, `❌ sigue mal tras ${MAX_VIDEO_ATTEMPTS} intentos: revísalo a mano.`);
                 }
                 saveJob(job);
               }
@@ -2130,6 +2134,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               // Ensure any pre-sent next-batch image generation finished before sending redo prompts in Flow chat
               if (preGeneratedImgBatches.has(bi + 1)) {
                 await driver.waitForAgentIdle({ timeoutMs: 7 * 60 * 1000, shouldStop: stopNow });
+                // the order that goes out now starts the count of blocked results again: what the one sent ahead lost is read first
+                if (!aheadFilter.has(bi + 1) && !stopNow()) {
+                  const ahead = await driver.findExistingMediaNames(preGeneratedImgBatches.get(bi + 1)!, { projectUrl: job.flowProjectUrl, maxScrollPx: 24000 }).catch(() => null);
+                  aheadFilter.set(bi + 1, ahead?.filter || '');
+                }
               }
 
               // If any failed video was caused by the initial image, delete & redo those initial images first
@@ -2803,7 +2812,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         if (round > 0) await pause(30_000);
         if (stopNow()) return 'stop';
         if (bare) say(job, `🔁 Clip ${n}: su imagen no sale con la ficha del personaje; se pide sin ella…`);
-        const attached = refAttachments(clip.imagePrompt, refsDir, bare ? [] : peopleOf(clip)).slice(0, 8);
+        const attached = refAttachments(clip.imagePrompt, refsDir, bare ? [] : peopleOf(clip), bare ? peopleOf(clip) : []).slice(0, 8);
         st.image = 'working';
         st.imageAttempts += 1;
         say(
@@ -2883,7 +2892,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           // the cap holds whatever picture turns up (never a third check in a run)
           if ((st.imageChecks || 0) >= MAX_IMAGE_CHECKS) return 'ok';
           st.imageChecks = (st.imageChecks || 0) + 1;
-          const refs = refAttachments(clip.imagePrompt, refsDir, st.noSheet ? [] : peopleOf(clip)).slice(0, 4);
+          const refs = refAttachments(clip.imagePrompt, refsDir, st.noSheet ? [] : peopleOf(clip), st.noSheet ? peopleOf(clip) : []).slice(0, 4);
           const prompt = imageReviewPrompt({
             what: `el primer fotograma de un clip de ${clipSeconds(clip, fallbackSec)} segundos de un documental histórico`,
             imagePrompt: clip.imagePrompt || '',
@@ -3112,7 +3121,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               // … and whoever comes in with the second shot. The loose words of a text only bring places and objects: with
               // people they were wrong one time out of three (Video 36)
               const before = docClips.find((c) => Number(c?.clipNumber) === n - 1)?.imagePrompt;
-              const named = refAttachments(clip.imagePrompt, refsDir, st.noSheet ? [] : [...peopleOf(clip), ...sheetsInText(clip.videoPrompt, allSheets, { previous: before })]);
+              const named = refAttachments(clip.imagePrompt, refsDir, st.noSheet ? [] : [...peopleOf(clip), ...sheetsInText(clip.videoPrompt, allSheets, { previous: before })], st.noSheet ? peopleOf(clip) : []);
               const people = (Array.isArray(doc.references) ? doc.references : [])
                 .filter((r: any) => r?.category === 'persona')
                 .map((r: any) => ({ tag: `@${String(r.tag || '').trim().replace(/^@+/, '').replace(/[^\p{L}\p{N}_-]+/gu, '_')}` }));
@@ -3204,8 +3213,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           if (stopNow()) return;
           if (!rev.ok || !rev.text) {
             if (giveUpOnLimit(rev)) return;
-            st.note = `Revisión: ${String(rev.error || 'sin respuesta').slice(0, 200)}`;
-            say(job, `⚠️ Clip ${n}: no se pudo revisar (${st.note}). Queda para revisarlo a mano.`);
+            const why = `Revisión: ${String(rev.error || 'sin respuesta').slice(0, 200)}`;
+            st.note = noteWithSheet(st, why);
+            say(job, `⚠️ Clip ${n}: no se pudo revisar (${why}). Queda para revisarlo a mano.`);
             break;
           }
           const review: ClipReview = { ...parseReview(rev.text), at: Date.now(), videoFile };
@@ -3216,7 +3226,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           if (review.verdict !== 'bad') break;
           // ❌ with every video try used: it stays for the user (nothing is thrown away)
           if (st.videoAttempts >= MAX_VIDEO_ATTEMPTS) {
-            st.note = `❌ sigue mal tras ${st.videoAttempts} intentos: revísalo a mano.`;
+            st.note = noteWithSheet(st, `❌ sigue mal tras ${st.videoAttempts} intentos: revísalo a mano.`);
             say(job, `❌ Clip ${n}: ${st.note}`);
             break;
           }
@@ -3227,7 +3237,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             if (!st.imageCheck?.gaveUp) stats.gaveUp += 1;
             st.review = { ...review, verdict: 'warn' };
             st.reviews = [...(st.reviews || []).slice(0, -1), review];
-            st.note = `⚠️ Por la imagen inicial: «${review.summary.slice(0, 160)}». Ya se probaron ${MAX_IMAGE_CHECKS} imágenes, así que el video se queda así para que decidas (🖼️ Rehacer imagen y video).`;
+            st.note = noteWithSheet(st, `⚠️ Por la imagen inicial: «${review.summary.slice(0, 160)}». Ya se probaron ${MAX_IMAGE_CHECKS} imágenes, así que el video se queda así para que decidas (🖼️ Rehacer imagen y video).`);
             say(job, `⚠️ Clip ${n}: ${st.note}`);
             break;
           }
@@ -3235,7 +3245,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           // saved, which removes it; a copy goes to the job's «rechazados» folder for comparing (12/17/2026)
           const marker = replaceMarkerFor(clipsDir, videoFile);
           if (!marker) {
-            st.note = '❌ no se encontró el video rechazado en la carpeta: revísalo a mano.';
+            st.note = noteWithSheet(st, '❌ no se encontró el video rechazado en la carpeta: revísalo a mano.');
             say(job, `⚠️ Clip ${n}: ${st.note}`);
             break;
           }
@@ -3636,8 +3646,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               : had?.review?.verdict === 'bad'
                 ? undefined
                 : { review: had?.review };
-        const begun = { n, image: 'pending' as const, video: 'pending' as const, imageAttempts: 0, videoAttempts: 0, ...(keptCheck ? { imageCheck: keptCheck } : {}), ...asked };
-        if (keptCheck || asked) job.clips[String(n)] = { ...begun, updatedAt: Date.now() };
+        // its picture stays, and with it that it was made without the sheet of its character
+        const bare = had?.noSheet && !req.body?.redoImage && !(had.redoPictures && had.video !== 'done') ? { noSheet: true, note: NO_SHEET_NOTE } : undefined;
+        const begun = { n, image: 'pending' as const, video: 'pending' as const, imageAttempts: 0, videoAttempts: 0, ...(keptCheck ? { imageCheck: keptCheck } : {}), ...bare, ...asked };
+        if (keptCheck || asked || bare) job.clips[String(n)] = { ...begun, updatedAt: Date.now() };
         if (!clipsDir) continue;
         const leaving = req.body?.redoImage ? files.filter((f) => new RegExp(`^0*${n}_Imagen_Inicial_`, 'i').test(f)) : [];
         for (const f of leaving) {

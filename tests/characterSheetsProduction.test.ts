@@ -126,7 +126,12 @@ function studio(name: string, clips: any[], o: Paper = {}) {
     sendPromptAndWait: async (p: string) => make(p),
     sendPromptNonBlocking: async (p: string) => make(p, paper.thinksAhead),
     waitForAgentIdle: async () => (finish(), { ok: true }),
-    findExistingMediaNames: async (names: string[]) => look(names),
+    // (`also`: other names seen on the way, as the real look does: the pictures of the next batch)
+    findExistingMediaNames: async (names: string[], o?: { also?: string[] }) => {
+      const r = look(names);
+      for (const n of o?.also || []) if (library.has(n)) r.found.add(n);
+      return r;
+    },
     waitForMediaItemsReady: async (names: string[]) => (paper.slow && finish(), look(names)),
     fetchMediaImageDataUrl: async (n: string) => (brought.push(n), library.has(n) && (paper.bringsSheets || !n.startsWith('@')) ? jpg : ''),
     triggerVideo1080pDownload: async (n: string, dir: string) => {
@@ -237,6 +242,9 @@ test('a character nobody has seen yet gets the sheet first; one who is in clips 
   const c = await never.produce();
   assert.deepEqual(never.orders.slice(0, 2).map(itemsOf), [[GOVERNOR], ['Inicial_2']]);
   assert.match(people(c).at(-1)!, /0 de 1\. No están: Colonial Governor 1720 \(clips 2\)/);
+  // … nor counted as made, with the review of pictures off and nothing said by Flow's filter
+  assert.deepEqual([refs(c), c.refs[GOVERNOR].note], [{ [GOVERNOR]: 'error' }, 'Flow no hizo esta ficha.']);
+  assert.match(JSON.stringify(c.log), /de @Referencias listo en Flow \(0 hojas\)/);
 });
 
 test('a sheet made in a run of clips is waited for before the pictures that need it, and never made twice for a bad look', async () => {
@@ -307,6 +315,10 @@ test('a picture that Flow does not make with its sheet is asked for once more wi
   // its video is there, and the warning stays; the user is told that there is something to decide
   assert.deepEqual([job.clips['2'].video, job.clips['2'].note, job.clips['3'].note], ['done', NO_SHEET_NOTE, '']);
   assert.match(String(job.log.at(-1).text || job.log.at(-1)), /1 con ⚠️ para decidir/);
+  // «Rehacer video» keeps that picture, and with it the warning
+  const video = await s.produce({ onlyClips: [2], redo: true });
+  assert.deepEqual([video.clips['2'].video, video.clips['2'].noSheet, video.clips['2'].note], ['done', true, `⚠️ Es el mismo video que ya había: Flow lo tenía con ese nombre. ${NO_SHEET_NOTE}`]);
+  assert.match(String(video.log.at(-1).text || video.log.at(-1)), /1 con ⚠️ para decidir/);
   // made again by hand, it is tried with its sheet once more
   s.library.delete('Inicial_2_create_an_image_in_16_9');
   s.paper.refuses = undefined;
@@ -331,6 +343,15 @@ test('the pictures of the next batch, sent ahead while the clips are brought, ha
   const other = await slow.produce();
   assert.deepEqual(slow.orders.map(itemsOf).filter((x) => /^Inicial/.test(x[0])).slice(1), [['Inicial_11', 'Inicial_12[Governor]']]);
   assert.deepEqual([other.clips['12'].video, other.clips['12'].note], ['done', '']);
+  // only what Flow lacked went ahead (the picture of 11 was there from a run before), and Flow makes nothing of that order:
+  // it is asked for once more as it was, and not blamed on the sheet because the rest of the batch is there
+  let times = 0;
+  const part = studio('por-delante-solo-una', clips, { sheets: [GOVERNOR], refuses: (item) => /Image Name: Inicial_12_/.test(item) && times++ === 0 });
+  part.library.add('Inicial_11_create_an_image_in_16_9');
+  const third = await part.produce();
+  assert.equal(third.phase, 'done', third.lastError);
+  assert.deepEqual(part.orders.map(itemsOf).filter((x) => /^Inicial/.test(x[0])).slice(1), [['Inicial_12[Governor]'], ['Inicial_12[Governor]']]);
+  assert.deepEqual([third.clips['12'].video, third.clips['12'].note, third.clips['12'].noSheet], ['done', '', undefined]);
 });
 
 const portal = (n: number) => ({
@@ -473,6 +494,13 @@ test('a picture that Gemini does not make with the sheet is made without it, and
     assert.deepEqual(filesOf(s, 'VIDEO').at(-1), ['02']);
     assert.deepEqual([job.clips['2'].video, job.clips['2'].note], ['done', NO_SHEET_NOTE]);
     assert.match(String(job.log.at(-1).text || job.log.at(-1)), /1 con ⚠️ para decidir/);
+    // the same when its prompt names the character by its @Tag: without the sheet is without it, in the picture, the review and the video
+    const tagged = studio('gemini-rechaza-con-etiqueta', [clip(2, `the 55-year-old colonial governor ${GOVERNOR}`)], { engine: 'GEMINI', sheets: [GOVERNOR], review: true, geminiRefuses: (cmd) => cmd.prodKind === 'IMAGE' && cmd.attachPaths.length > 0 });
+    const t = await tagged.produce();
+    assert.deepEqual(filesOf(tagged, 'IMAGE'), [[`${GOVERNOR}.jpg`], [`${GOVERNOR}.jpg`], []]);
+    assert.deepEqual(textsOf(tagged, 'REVIEW').filter((x) => /ESA misma persona/.test(x)), []);
+    assert.deepEqual(filesOf(tagged, 'VIDEO').at(-1), ['02']);
+    assert.deepEqual([t.clips['2'].video, t.clips['2'].note], ['done', NO_SHEET_NOTE]);
     // not even without it: it was not for the sheet
     const never = studio('gemini-no-hace-nada', [governor(2)], { engine: 'GEMINI', sheets: [GOVERNOR], geminiRefuses: (cmd) => cmd.prodKind === 'IMAGE' });
     assert.equal((await never.produce()).clips['2'].noSheet, undefined);
