@@ -39200,7 +39200,7 @@ function hookSourceResolver(docId: string, hook: HookBlock, probes: Map<number, 
       if (!scene) return null;
       const rf = reframe.get(clip);
       const fx0 = num(rf?.focusXStart, 50);
-      return { file: scene.file, hasAudio: Boolean(probes.get(clip)?.hasAudio), focusX: (fx0 + num(rf?.focusXEnd, fx0)) / 200, focusY: num(rf?.focusY, 50) / 100 };
+      return { file: scene.file, hasAudio: Boolean(probes.get(clip)?.hasAudio), focusX: (fx0 + num(rf?.focusXEnd, fx0)) / 200, focusY: num(rf?.focusY, 50) / 100, ...(isHookOwnVideoFile(scene.file) ? { whole: true } : {}) };
     },
   };
 }

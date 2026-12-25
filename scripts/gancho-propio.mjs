@@ -16,7 +16,8 @@
 //
 // Corta la voz en frases (así salen en el texto de los subtítulos y en los otros idiomas), copia todo a la carpeta del
 // gancho y lo guarda con POST /api/hook-block/save. No toca los datos del documental. Si ya hay un gancho, se para:
-// con --reemplazar guarda antes una copia de la carpeta. --probar lo comprueba todo sin escribir nada.
+// con --reemplazar guarda antes una copia de la carpeta. --probar lo comprueba todo sin escribir nada. Si algo falla a
+// medias, deja la carpeta como estaba.
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -38,17 +39,18 @@ export function wavOf(pcm, rate = 24000) {
 /** Un trozo de la toma (24 kHz, mono, 16 bits) entre dos segundos. */
 export const cutVoice = (take, from, to) => take.subarray(Math.round(from * 1000) * 48, Math.min(take.length - (take.length % 2), Math.round(to * 1000) * 48));
 
-/** Comprueba el pedido y dice qué gancho sale de él. `durSec` es lo que dura el video. */
-export function planOwnHook(order, durSec) {
+/** Comprueba el pedido y dice qué gancho sale de él. `durSec` es lo que dura el video y `voiceSec`, la toma de voz. */
+export function planOwnHook(order, durSec, voiceSec = Infinity) {
   const bad = [];
   const n = (v, fb) => (Number.isFinite(Number(v)) ? Number(v) : fb);
   const total = Math.floor(durSec * 30) / 30;
   if (!(total > 3)) bad.push('el video dura menos de 3 segundos');
   if (total > MAX_SEC) bad.push(`el video dura ${total.toFixed(1)} s y un gancho no puede pasar de ${MAX_SEC}`);
-  const start = n(order.vozEmpiezaEn, 0);
+  const start = Math.max(0, n(order.vozEmpiezaEn, 0));
   const lines = (Array.isArray(order.frases) ? order.frases : []).map((f, i) => {
     const from = n(f.desde, NaN), to = n(f.hasta, NaN), text = String(f.texto || '').replace(/\s+/g, ' ').trim();
     if (!text || !(to > from)) bad.push(`la frase ${i + 1} no tiene texto o sus segundos están mal`);
+    if (from < 0 || to > voiceSec + 0.05) bad.push(`la frase ${i + 1} se sale de la toma de voz`);
     if (start + to > total + 0.05) bad.push(`la frase ${i + 1} acaba después del video`);
     return { from, to, text, startSec: start + from };
   });
@@ -70,40 +72,62 @@ export function planOwnHook(order, durSec) {
   return { bad, total, lines, hook };
 }
 
+/** La carpeta data del servidor: la de la copia principal del repositorio, también si esto corre en un worktree. */
+function mainDataDir() {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  try {
+    const git = execFileSync('git', ['-C', here, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+    if (path.basename(git) === '.git') return path.join(path.dirname(git), 'data');
+  } catch {}
+  return path.join(here, '..', 'data');
+}
+
+const SONG_EXTS = ['.mp3', '.m4a', '.wav'];
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
 async function main() {
   const args = process.argv.slice(2);
+  const known = ['--probar', '--reemplazar', '--datos'];
+  const strange = args.filter((a) => a.startsWith('--') && !known.includes(a));
   const flag = (f) => args.includes(f);
   const dataAt = args.indexOf('--datos');
-  const [docId, orderFile] = args.filter((a, i) => !a.startsWith('--') && (dataAt < 0 || i !== dataAt + 1));
-  if (!docId || !/^[a-zA-Z0-9_-]+$/.test(docId) || !orderFile) {
-    console.error('Uso: node scripts/gancho-propio.mjs <id del documental> <pedido.json> [--probar] [--reemplazar]');
+  const [docId, orderFile, ...extra] = args.filter((a, i) => !a.startsWith('--') && (dataAt < 0 || i !== dataAt + 1));
+  if (strange.length || extra.length || !docId || !/^[a-zA-Z0-9_-]+$/.test(docId) || !orderFile || (dataAt >= 0 && !args[dataAt + 1])) {
+    if (strange.length || extra.length) console.error(`No entiendo: ${[...strange, ...extra].join(' ')}`);
+    console.error('Uso: node scripts/gancho-propio.mjs <id del documental> <pedido.json> [--probar] [--reemplazar] [--datos <carpeta data>]');
     process.exit(3);
   }
+
+  // Todo se comprueba antes de escribir nada
   const base = path.dirname(path.resolve(orderFile));
   const order = JSON.parse(fs.readFileSync(orderFile, 'utf8'));
   const at = (f) => (f ? path.resolve(base, f) : '');
+  for (const k of ['video', 'voz']) if (!order[k]) throw new Error(`Falta «${k}» en el pedido.`);
   for (const k of ['video', 'voz', 'cancion']) if (order[k] && !fs.existsSync(at(order[k]))) throw new Error(`No está el archivo de «${k}»: ${at(order[k])}`);
-  if (!order.video) throw new Error('Falta «video» en el pedido.');
+  const songExt = order.cancion ? path.extname(order.cancion).toLowerCase() : '';
+  if (songExt && !SONG_EXTS.includes(songExt)) throw new Error('La canción tiene que ser .mp3, .m4a o .wav');
   const probe = (() => { try { execFileSync(FFMPEG, ['-hide_banner', '-i', at(order.video)], { stdio: 'pipe' }); return ''; } catch (e) { return String(e.stderr || ''); } })();
   const d = probe.match(/Duration: (\d+):(\d+):([\d.]+)/);
   const size = probe.match(/Video:.*?(\d{3,5})x(\d{3,5})/);
   const durSec = d ? Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]) : 0;
-  const plan = planOwnHook(order, durSec);
-  if (size && Math.abs(Number(size[1]) / Number(size[2]) - 16 / 9) > 0.01) plan.bad.push(`el video es de ${size[1]}x${size[2]} y tiene que ser 16:9`);
-  if (plan.bad.length) throw new Error(`El pedido no vale:\n  - ${plan.bad.join('\n  - ')}`);
-  console.log(`Video ${size ? `${size[1]}x${size[2]}` : '?'}, ${plan.total.toFixed(2)} s, ${plan.lines.length} frases, ${order.cancion ? 'canción propia' : 'música provisional'}`);
-
-  const dataDir = path.resolve(dataAt >= 0 ? args[dataAt + 1] : path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'data'));
-  const dir = path.join(dataDir, 'hook-blocks', docId);
-  const had = fs.existsSync(path.join(dir, 'gancho.json'));
-  if (had && !flag('--reemplazar') && !flag('--probar')) throw new Error(`Este documental ya tiene un gancho en ${dir}. Con --reemplazar se guarda una copia y se cambia.`);
-  const api = process.env.HUELLAS_API || 'http://localhost:4200';
-  const seen = await fetch(`${api}/api/hook-block?docId=${encodeURIComponent(docId)}`).then((r) => r.json());
-  if (!seen?.ok) throw new Error(`El servidor no conoce ese documental: ${seen?.error || 'sin respuesta'}`);
-
-  // La voz, en frases
   // (la toma entera se convierte una sola vez y se corta en milisegundos justos: frases seguidas la rehacen sin costuras)
   const take = execFileSync(FFMPEG, ['-v', 'error', '-i', at(order.voz), '-ac', '1', '-ar', '24000', '-f', 's16le', '-'], { maxBuffer: 64 * 1024 * 1024 });
+  const plan = planOwnHook(order, durSec, take.length / 48000);
+  if (!size) plan.bad.push('no se lee la imagen del video');
+  else if (Math.abs(Number(size[1]) / Number(size[2]) - 16 / 9) > 0.01) plan.bad.push(`el video es de ${size[1]}x${size[2]} y tiene que ser 16:9`);
+  if (plan.bad.length) throw new Error(`El pedido no vale:\n  - ${plan.bad.join('\n  - ')}`);
+  console.log(`Video ${size[1]}x${size[2]}, ${plan.total.toFixed(2)} s, ${plan.lines.length} frases, ${order.cancion ? 'canción propia' : 'música provisional'}`);
+
+  const api = process.env.HUELLAS_API || 'http://localhost:4200';
+  const ask = (q = '') => fetch(`${api}/api/hook-block?docId=${encodeURIComponent(docId)}${q}`).then((r) => r.json());
+  const dataDir = path.resolve(dataAt >= 0 ? args[dataAt + 1] : mainDataDir());
+  const dir = path.join(dataDir, 'hook-blocks', docId);
+  const had = fs.existsSync(path.join(dir, 'gancho.json'));
+  const seen = await ask();
+  if (!seen?.ok) throw new Error(`El servidor no conoce ese documental: ${seen?.error || 'sin respuesta'}`);
+  if (Boolean(seen.hook) !== had) throw new Error(`El servidor ${seen.hook ? 'tiene' : 'no tiene'} un gancho y en ${dir} ${had ? 'sí' : 'no'} lo hay: esa no es la carpeta que usa el servidor (--datos).`);
+  if (had && !flag('--reemplazar') && !flag('--probar')) throw new Error(`Este documental ya tiene un gancho en ${dir}. Con --reemplazar se guarda una copia y se cambia.`);
+
   const voice = plan.lines.map((l) => cutVoice(take, l.from, l.to));
   const keys = voice.map((pcm, i) => `propia_${String(i + 1).padStart(2, '0')}_${crypto.createHash('sha1').update(pcm).digest('hex').slice(0, 10)}`);
   const hook = plan.hook(keys);
@@ -112,31 +136,57 @@ async function main() {
     console.log(`Prueba: no se ha escrito nada. Iría a ${dir}${had ? ' (ya hay un gancho: haría falta --reemplazar)' : ''}`);
     return;
   }
-  if (had) {
-    const keep = `${dir}.antes-${Date.now()}`;
-    fs.cpSync(dir, keep, { recursive: true });
-    console.log(`Copia del gancho anterior: ${keep}`);
+
+  // (con «_» delante, para que nadie lo tome por el gancho de otro documental; también si solo había una canción)
+  const keep = fs.existsSync(dir) ? path.join(dataDir, 'hook-blocks', `_antes-${docId}-${Date.now()}`) : '';
+  if (keep) {
+    fs.cpSync(dir, keep, { recursive: true, preserveTimestamps: true });
+    console.log(`Copia de lo que había: ${keep}`);
   }
-  fs.mkdirSync(path.join(dir, 'voz'), { recursive: true });
-  const put = (from, name) => {
-    const tmp = path.join(dir, `${name}.copiando`);
-    fs.copyFileSync(from, tmp);
-    fs.renameSync(tmp, path.join(dir, name));
+  const written = [];
+  const put = (name, write) => {
+    const to = path.join(dir, name);
+    const tmp = `${to}.copiando`;
+    written.push(to, tmp);
+    write(tmp);
+    fs.renameSync(tmp, to);
   };
-  put(at(order.video), `propio_${OWN_CLIP}.mp4`);
-  voice.forEach((pcm, i) => fs.writeFileSync(path.join(dir, 'voz', `${keys[i]}.wav`), wavOf(pcm)));
-  if (order.cancion) {
-    const ext = path.extname(order.cancion).toLowerCase();
-    if (!['.mp3', '.m4a', '.wav'].includes(ext)) throw new Error('La canción tiene que ser .mp3, .m4a o .wav');
-    for (const e of ['.mp3', '.m4a', '.wav']) fs.rmSync(path.join(dir, `musica${e}`), { force: true });
-    put(at(order.cancion), `musica${ext}`);
+  try {
+    fs.mkdirSync(path.join(dir, 'voz'), { recursive: true });
+    put(`propio_${OWN_CLIP}.mp4`, (tmp) => fs.copyFileSync(at(order.video), tmp));
+    voice.forEach((pcm, i) => put(path.join('voz', `${keys[i]}.wav`), (tmp) => fs.writeFileSync(tmp, wavOf(pcm))));
+    // (la canción anterior se quita siempre: sin una nueva tiene que sonar la provisional, no la del gancho de antes)
+    for (const e of SONG_EXTS) fs.rmSync(path.join(dir, `musica${e}`), { force: true });
+    if (order.cancion) put(`musica${songExt}`, (tmp) => fs.copyFileSync(at(order.cancion), tmp));
+    // El servidor tiene que ver este mismo archivo antes de cambiarle el gancho
+    const st = fs.statSync(path.join(dir, `propio_${OWN_CLIP}.mp4`));
+    const scene = ((await ask('&scenes=1'))?.scenes || []).find((s) => s.clip === OWN_CLIP);
+    if (!scene || scene.v !== `${Math.round(st.mtimeMs)}-${st.size}`) throw new Error('El servidor no ve el video propio: o usa otra carpeta de datos, o su versión todavía no admite videos propios.');
+    const saved = await fetch(`${api}/api/hook-block/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ docId, hook }) }).then((r) => r.json());
+    if (!saved?.ok) throw new Error(`El servidor no guardó el gancho: ${saved?.error || 'sin respuesta'}`);
+    if (!(Math.abs(Number(saved.durationSec) - plan.total) < 0.05)) throw new Error(`El servidor le da ${saved.durationSec} s en vez de ${plan.total.toFixed(2)}.`);
+    console.log(`Guardado: ${saved.durationSec} s.`);
+  } catch (e) {
+    // Como estaba: la copia de antes, o sin lo que se acababa de poner
+    if (keep) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.cpSync(keep, dir, { recursive: true, preserveTimestamps: true });
+    } else {
+      for (const f of [...written, path.join(dir, 'gancho.json')]) fs.rmSync(f, { force: true });
+    }
+    throw new Error(`${e?.message || e}\nTodo ha quedado como estaba.`);
   }
-  const saved = await fetch(`${api}/api/hook-block/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ docId, hook }) }).then((r) => r.json());
-  if (!saved?.ok) throw new Error(`El servidor no guardó el gancho: ${saved?.error || 'sin respuesta'}`);
-  if (!(Math.abs(Number(saved.durationSec) - plan.total) < 0.05)) {
-    throw new Error(`Guardado, pero el servidor le da ${saved.durationSec} s en vez de ${plan.total.toFixed(2)}: ese servidor todavía no admite videos propios.`);
+
+  // La copia pequeña de la vista previa: la página deja de pedirla a los 2–3 minutos, así que se espera aquí
+  const until = Date.now() + Number(process.env.ESPERA_COPIA_MS || 12 * 60000);
+  let ready = false;
+  while (!ready && Date.now() < until) {
+    const p = (await ask().catch(() => null))?.proxies;
+    ready = Boolean(p && p.total > 0 && p.ready >= p.total);
+    if (!ready) await wait(Math.min(5000, Math.max(50, until - Date.now())));
   }
-  console.log(`Guardado: ${saved.durationSec} s. Copias pequeñas para la vista previa: ${saved.proxies?.ready ?? 0} de ${saved.proxies?.total ?? 0} (se hacen solas).`);
+  console.log(ready ? 'La vista previa está lista.' : 'La copia pequeña de la vista previa todavía se está haciendo.');
+  console.log('Si el editor de este documental está abierto en alguna página, recárgala antes de tocar nada: conserva el gancho anterior y podría volver a guardarlo.');
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -2,8 +2,10 @@
 // Run: npx tsx --test tests/hookOwnVideo.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFile, execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { hookCaptions, hookDurationSec, hookPieceMaxSec, isHookOwnClip, normalizeHookBlock } from '../src/utils/hookBlock';
@@ -37,7 +39,7 @@ const graphOf = (hook: any, audioOnly: boolean, file = (c: number) => `/x/clip_$
   return [g.args, g.graph];
 };
 
-test('a usual gancho is read and mounted exactly as before videos of its own existed', () => {
+test('a usual gancho is read, and its ffmpeg graph built, exactly as before videos of its own existed', () => {
   const hook = normalizeHookBlock(USUAL);
   // (fingerprints taken with the code of 3281f2dce, before this change)
   assert.equal(sha(hook), 'e79729158d24a8a7');
@@ -54,8 +56,21 @@ test('a video of its own can last the whole gancho, never more than a gancho can
   assert.equal(normalizeHookBlock({ video: [{ type: 'clip', clip: 9001, durSec: 200 }] }).video[0].durSec, 75);
   assert.equal(hookPieceMaxSec({ type: 'black', clip: 9001 }), 20);
   assert.deepEqual([9000, 9001, 99999, 100000, undefined].map(isHookOwnClip), [false, true, true, false, false]);
-  const [args] = graphOf(hook, false, (c) => `/g/propio_${c}.mp4`) as [string[], string];
-  assert.ok(args.includes('/g/propio_9001.mp4'));
+  const [args, graph] = graphOf(hook, false, (c) => `/g/propio_${c}.mp4`) as [string[], string];
+  const at = args.indexOf('/g/propio_9001.mp4');
+  // the whole video is read and drawn, not its first 20 seconds
+  assert.deepEqual(args.slice(at - 5, at + 1), ['-ss', '0.000', '-t', '49.700', '-i', '/g/propio_9001.mp4']);
+  assert.match(graph, /trim=end_frame=1482,/);
+});
+
+test('in a vertical video, a video of its own is shown whole; a scene still fills the frame', () => {
+  const hook = normalizeHookBlock({ video: [{ type: 'clip', clip: 9001, durSec: 30 }, { type: 'clip', clip: 7, durSec: 4 }], audio: [] });
+  const build = (outW: number, outH: number) =>
+    buildHookFfmpeg({ hook, sourceOf: (c: number) => ({ file: `${c}.mp4`, hasAudio: false, focusX: 0.5, focusY: 0.5, ...(c === 9001 ? { whole: true } : {}) }), voiceFile: 'v', musicFile: 'm', sfxFile: 's', musicGain: 1, sfxGain: 1, outW, outH, fps: 30, mixGainDb: 0 } as any, false).graph.split(';');
+  const [own, scene] = build(1080, 1920);
+  assert.match(own, /force_original_aspect_ratio=decrease.*pad=1080:1920/);
+  assert.match(scene, /force_original_aspect_ratio=increase.*crop=1080:1920/);
+  assert.match(build(1920, 1080)[0], /force_original_aspect_ratio=increase.*crop=1920:1080/);
 });
 
 test('only the finished files of the folder are videos of its own', () => {
@@ -85,9 +100,96 @@ test('the order of a gancho made outside: its lines, its checks and what the pag
   assert.match(planOwnHook({ ...order, frases: [{ desde: 48, hasta: 50, texto: 'x' }] }, 49.4).bad.join(), /acaba después del video/);
   assert.match(planOwnHook({ ...order, frases: [{ desde: 0, hasta: 3, texto: 'x' }, { desde: 2, hasta: 4, texto: 'y' }] }, 49.4).bad.join(), /se pisan/);
   assert.match(planOwnHook(order, 90).bad.join(), /no puede pasar de 75/);
+  assert.match(planOwnHook(order, 49.4, 4).bad.join(), /se sale de la toma de voz/);
+  assert.match(planOwnHook({ ...order, frases: [{ desde: -1, hasta: 2, texto: 'x' }] }, 49.4, 40).bad.join(), /se sale de la toma de voz/);
   // lines that follow each other put the take back together, sample by sample
   const take = Buffer.from(Array.from({ length: 48 * 1000 }, (_, i) => (i * 7) % 251));
   assert.deepEqual(Buffer.concat([cutVoice(take, 0, 0.333), cutVoice(take, 0.333, 0.7), cutVoice(take, 0.7, 5)]), take);
   const wav = wavOf(Buffer.alloc(480));
   assert.deepEqual([wav.length, wav.toString('ascii', 0, 4), wav.toString('ascii', 36, 40), wav.readUInt32LE(24)], [524, 'RIFF', 'data', 24000]);
+});
+
+const FFMPEG = '/usr/local/bin/ffmpeg';
+test('the script: tries without writing, installs, replaces with a copy, and leaves all as it was when something fails', { skip: !fs.existsSync(FFMPEG) }, async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gancho-guion-'));
+  const data = path.join(root, 'data');
+  const dir = path.join(data, 'hook-blocks', 'doc-1');
+  const hookFile = path.join(dir, 'gancho.json');
+  const mode = { sees: true, saves: true };
+  // a stand-in for the Mac's server, over the same folder
+  const server = http.createServer((req, res) => {
+    const send = (x: unknown) => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(x));
+    if (req.method === 'POST') {
+      let body = '';
+      req.on('data', (c) => (body += c));
+      req.on('end', () => {
+        const hook = normalizeHookBlock(JSON.parse(body).hook);
+        fs.writeFileSync(hookFile, JSON.stringify(hook));
+        send(mode.saves ? { ok: true, durationSec: hookDurationSec(hook) } : { ok: true, durationSec: 2 });
+      });
+      return;
+    }
+    const scenes = mode.sees ? listHookOwnVideos(dir).map((v) => ({ clip: v.clip, v: `${Math.round(fs.statSync(v.file).mtimeMs)}-${fs.statSync(v.file).size}` })) : [];
+    send({ ok: true, hook: fs.existsSync(hookFile) ? JSON.parse(fs.readFileSync(hookFile, 'utf8')) : null, proxies: { ready: 1, total: 1 }, scenes });
+  });
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+  const run = (...args: string[]) =>
+    new Promise<{ code: number; out: string }>((ok) =>
+      execFile(process.execPath, [path.resolve('scripts/gancho-propio.mjs'), 'doc-1', path.join(root, 'pedido.json'), '--datos', data, ...args], { env: { ...process.env, HUELLAS_API: `http://127.0.0.1:${(server.address() as any).port}` } }, (e, a, b) => ok({ code: e ? Number(e.code) || 1 : 0, out: `${a}${b}` }))
+    );
+  const tree = (d: string): string[] => (fs.existsSync(d) ? (fs.readdirSync(d, { recursive: true }) as string[]).filter((f) => fs.statSync(path.join(d, f)).isFile()).sort().map((f) => `${f} ${crypto.createHash('sha1').update(fs.readFileSync(path.join(d, f))).digest('hex').slice(0, 8)}`) : []);
+  const write = (extra: object) => fs.writeFileSync(path.join(root, 'pedido.json'), JSON.stringify({ video: 'v.mp4', voz: 'z.wav', vozEmpiezaEn: 0.5, frases: [{ desde: 0, hasta: 1, texto: 'One.' }, { desde: 1, hasta: 2, texto: 'Two.' }], ...extra }));
+  try {
+    execFileSync(FFMPEG, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=s=640x360:r=30:d=4', '-c:v', 'libx264', '-preset', 'ultrafast', path.join(root, 'v.mp4')]);
+    execFileSync(FFMPEG, ['-v', 'error', '-f', 'lavfi', '-i', 'sine=f=300:d=3', path.join(root, 'z.wav')]);
+    fs.writeFileSync(path.join(root, 'c.mp3'), 'song');
+    write({ cancion: 'c.mp3' });
+
+    assert.equal((await run('--probar')).code, 0);
+    assert.equal((await run('--prueba')).code, 3);
+    write({ cancion: 'z.ogg' });
+    fs.writeFileSync(path.join(root, 'z.ogg'), 'x');
+    assert.match((await run('--probar')).out, /mp3, .m4a o .wav/);
+    write({ cancion: 'c.mp3' });
+    assert.deepEqual(tree(data), []);
+
+    // a server that does not see the video: nothing stays
+    mode.sees = false;
+    const blind = await run();
+    assert.match(blind.out, /no ve el video propio[\s\S]*como estaba/);
+    assert.deepEqual(tree(data), []);
+    mode.sees = true;
+
+    const ok = await run();
+    assert.equal(ok.code, 0, ok.out);
+    const first = tree(dir);
+    assert.equal(first.length, 5); // video, two lines, song, gancho
+    assert.equal(JSON.parse(fs.readFileSync(hookFile, 'utf8')).video[0].durSec, 4);
+
+    // it never writes over a gancho by itself, nor in a folder that is not the server's
+    assert.match((await run()).out, /ya tiene un gancho/);
+    fs.renameSync(dir, `${dir}-x`);
+    fs.mkdirSync(dir);
+    fs.writeFileSync(hookFile, 'null');
+    assert.match((await run('--reemplazar')).out, /no es la carpeta que usa el servidor/);
+    fs.rmSync(dir, { recursive: true });
+    fs.renameSync(`${dir}-x`, dir);
+
+    // a replacement that fails halfway puts the old one back, song included
+    write({ frases: [{ desde: 0, hasta: 2, texto: 'Other.' }] });
+    mode.saves = false;
+    assert.match((await run('--reemplazar')).out, /como estaba/);
+    assert.deepEqual(tree(dir), first);
+    mode.saves = true;
+
+    // and one that works keeps a copy, and does not leave the old song playing
+    assert.equal((await run('--reemplazar')).code, 0);
+    assert.ok(!fs.existsSync(path.join(dir, 'musica.mp3')));
+    const copies = fs.readdirSync(path.join(data, 'hook-blocks')).filter((n) => n !== 'doc-1');
+    assert.ok(copies.length >= 1 && copies.every((n) => n.startsWith('_antes-doc-1-')));
+    assert.deepEqual(tree(path.join(data, 'hook-blocks', copies.sort().pop() as string)), first);
+  } finally {
+    server.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

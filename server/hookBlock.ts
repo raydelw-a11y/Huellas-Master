@@ -269,6 +269,8 @@ export interface HookShotSource {
   /** Where a vertical frame looks, 0–1 across and down the scene (0.5 = centre) */
   focusX: number;
   focusY: number;
+  /** Shown whole in a vertical frame, with black above and below (a video of the gancho's own has text all over it) */
+  whole?: boolean;
 }
 
 export interface HookGraphInput {
@@ -338,10 +340,13 @@ export function buildHookFfmpeg(input: HookGraphInput, audioOnly: boolean): { ar
       if (!audioOnly) {
         const fx = Math.max(0, Math.min(1, src.focusX)).toFixed(4);
         const fy = Math.max(0, Math.min(1, src.focusY)).toFixed(4);
+        const framed =
+          src.whole && outH > outW
+            ? `scale=${outW}:${outH}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${outW}:${outH}:(ow-iw)/2:(oh-ih)/2,`
+            : `scale=${outW}:${outH}:force_original_aspect_ratio=increase:flags=lanczos,crop=${outW}:${outH}:'(iw-ow)*${fx}':'(ih-oh)*${fy}',`;
         const shot =
           `[${idx}:v]setpts=${Math.abs(speed - 1) > 0.011 ? `${(1 / speed).toFixed(4)}*` : ''}(PTS-STARTPTS),fps=${fps},` +
-          `scale=${outW}:${outH}:force_original_aspect_ratio=increase:flags=lanczos,` +
-          `crop=${outW}:${outH}:'(iw-ow)*${fx}':'(ih-oh)*${fy}',tpad=stop_mode=clone:stop_duration=1,` +
+          `${framed}tpad=stop_mode=clone:stop_duration=1,` +
           `trim=end_frame=${frames},setpts=PTS-STARTPTS,format=yuv420p`;
         const fades =
           `${fi > 0.02 && !(mix > 0) ? `,fade=t=in:st=0:d=${fi.toFixed(3)}` : ''}` +
