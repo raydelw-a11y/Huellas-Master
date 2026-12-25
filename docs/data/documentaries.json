@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-25T14:55:59.655Z",
+    "updatedAt": "2026-12-25T15:00:17.285Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -313,8 +313,11 @@
         "reviewedForEditor": false,
         "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY",
         "videoSavedFileName": "113_Clip_Flow_1080p_seen_from_high_above_4K.mp4",
-        "videoSavedAt": 1798210148103,
-        "videoDiscardOverriddenAt": 1798210148103
+        "videoSavedAt": 1798210644802,
+        "videoDiscardOverriddenAt": 1798210644802,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "fondos13-134",
@@ -386,8 +389,11 @@
         "reviewedForEditor": false,
         "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY",
         "videoSavedFileName": "212_Clip_Flow_1080p_calm_1720_Caribbean_coastal_4K.mp4",
-        "videoSavedAt": 1798210293776,
-        "videoDiscardOverriddenAt": 1798210293776
+        "videoSavedAt": 1798210736859,
+        "videoDiscardOverriddenAt": 1798210736859,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "fondos13-260",
@@ -431,8 +437,11 @@
         "reviewedForEditor": false,
         "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY",
         "videoSavedFileName": "316_Clip_Flow_1080p_along_sunlit_rough_plank_4K.mp4",
-        "videoSavedAt": 1798210375548,
-        "videoDiscardOverriddenAt": 1798210375548
+        "videoSavedAt": 1798210817284,
+        "videoDiscardOverriddenAt": 1798210817284,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "fondos13-816",
@@ -711,7 +720,7 @@
       }
     },
     "thumbnailPsychVariant": "F",
-    "rev": 1798168296006
+    "rev": 1798168296009
   },
   {
     "id": "doc-1797699974934-35rs",
