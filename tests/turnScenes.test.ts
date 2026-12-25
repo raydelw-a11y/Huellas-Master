@@ -1296,6 +1296,12 @@ test('taken up again: the pictures already looked at are three, and a clip made 
   await runPairScenes(half.run);
   assert.deepEqual([kinds(half.orders), half.joins.length], [['rehacer videos'], 1]);
   assert.match(half.orders[0], /REDO Clip_50[^\n]*\[Duration: 6s\][^\n]*have to be of the same length[\s\S]*REDO ClipB_50[^\n]*\[Duration: 6s\]/);
+  // (nor when Flow does not take that order: in the next run both are still to be made)
+  const refused = paper([walking(50)], { inFlow: [first, MIDDLE(50), last, clip], states: { 50: looked }, notSentAt: 1 });
+  await runPairScenes(refused.run);
+  assert.equal(refused.states.get(50)!.video, 'error');
+  await runPairScenes(refused.run);
+  assert.deepEqual([kinds(refused.orders), refused.joins.length, refused.states.get(50)!.video], [['rehacer videos', 'rehacer videos'], 1, 'done']);
   // … and when only one of the two is bad, the other one is not kept either
   const slides = [0.9, 0.1, 0.9, 0.9];
   const bad = paper([walking(50)], { inFlow: [first, MIDDLE(50), last, clip, clipB], states: { 50: looked }, turned: () => slides.shift()! });

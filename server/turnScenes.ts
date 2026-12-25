@@ -1814,6 +1814,8 @@ async function runGroup(x: PairRun, group: any[]): Promise<'stop' | void> {
           ? 'El usuario pidió otra versión de esta escena.'
           : 'Corregir el fallo de la revisión anterior.';
       const redo = new Map(toMake.filter((s) => again(s) && s.videos.some((v) => found.has(v.name))).map((s) => [s.n, String(s.st.review?.summary || why(s))]));
+      // (if Flow does not take that order, it is still to be made again in the next run, when nothing else would say so)
+      for (const s of toMake) if (oneOfTwo(s)) s.st.redoAsked = true;
       const wanted = toMake.filter((s) => redo.has(s.n) || s.videos.some((v) => !found.has(v.name)));
       const ready = toMake.length - wanted.length;
       if (ready) x.say(`♻️ Giros de cámara: ${ready} escena(s) ya tienen su video en Flow (0 cr extra).`);
