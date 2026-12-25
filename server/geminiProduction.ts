@@ -940,6 +940,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     for (const c of Array.isArray(doc.clips) ? doc.clips : []) {
       const st = job.clips[String(Number(c?.clipNumber))];
       if ((st?.note !== NO_ENDING && st?.note !== IDLE_TURN) || turnWaits(doc, c)) continue;
+      // written again: what an earlier version of the app left in Flow under its names was made with the other text
+      if (st.note === IDLE_TURN) Object.assign(st, { redoAsked: true, redoPictures: true });
       st.note = '';
       if (st.video === 'error') st.video = 'pending';
     }
