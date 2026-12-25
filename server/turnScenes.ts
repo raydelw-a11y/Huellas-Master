@@ -217,9 +217,17 @@ function turnText(body: string, left: boolean, slow = false): string {
   return [`${own}.`, turnRules(left, roundAThing(body), slow), others, sound && sound[0].toUpperCase() + sound.slice(1), TURN_ENDING].filter(Boolean).join(' ');
 }
 
-/** What comes into view behind the person («; as the camera comes round behind him, the beach…;»): only for the part that ends there. */
-const COMES_BEHIND_RE =
-  /\s*[;,]\s*(?:and\s+)?as the camera (?:comes|goes|gets) (?:a)?round (?:to )?behind (?:him|her|them|it|the\s+[\w-]+)\b(?:(?!\bsingle continuous\b|\bwith subtle\b|\bfixed subject\b|\bthe whole place\b)[^;.])*(?=[;.])/i;
+/** Where the page goes on after the last of the scene's own words, with only a comma between them («…beyond him, single continuous shot…»). */
+const PAGE_GOES_ON = String.raw`,?\s*\b(?:single continuous|with subtle|fixed subject|the whole place)\b`;
+/**
+ * What comes into view behind the person («; as the camera comes round behind him, the beach…», or «; the beach comes into view as
+ * the camera…»): only for the part that ends there.
+ */
+const COMES_BEHIND_RE = new RegExp(
+  String.raw`\s*[;,]\s*(?:and\s+)?(?:[^;.,]*\b(?:into view|appears?)\b[^;.,]*\s)?(?:as|when|once) (?:the camera (?:is|comes|goes|gets|moves|swings|sweeps|passes|travels|circles|arrives)|it (?:comes|goes|gets)) (?:a?round )?(?:(?:to|right|exactly) )*behind ` +
+    String.raw`(?:him|her|them|it|the\s+[\w-]+)\b(?:(?!${PAGE_GOES_ON})[^;.])*(?=[;.]|${PAGE_GOES_ON}|$)`,
+  'i'
+);
 
 /** The way of a whole half turn, however it is told: «from exactly in front of him, past the man's right side, to exactly behind him». */
 const WHOLE_PATH_RE = /\bfrom\b[^,.;]{0,24}\bfront\b(?:(?!\bwhile\b)[^.;]){0,130}?\bbehind\b(?:\s+(?:him|her|them|it)\b|\s+the\s+[\w-]+(?:\s+[\w-]+)?(?=\s*,))?/i;

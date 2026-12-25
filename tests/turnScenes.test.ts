@@ -754,6 +754,17 @@ test('a half turn around somebody who stays in the spot is made in two parts too
   assert.doesNotMatch(a.prompt, /comes into view/);
   assert.match(a.prompt, /from the first to the last instant; the others keep to their own tasks[\s\S]*With subtle ambient foley of small waves\./);
   assert.match(b.prompt, /as the camera comes round behind him, the long beach comes into view beyond him;/);
+  // … also when it is the last thing said, with only a comma before what the page adds, and told in other words
+  for (const said of [
+    '; as the camera comes round behind him, the long beach comes into view beyond him',
+    '; the long beach comes into view beyond him as the camera swings round behind him',
+    '; once the camera is right behind the fisherman, the long beach appears far beyond him',
+  ]) {
+    const [early, late] = pairVideosOf(48, 'HALF', seated.replace(/; as the camera comes[^.]*tasks/, said), '16:9');
+    assert.match(early.prompt, /keeps mending the net from the first to the last instant[.,]/, said);
+    assert.doesNotMatch(early.prompt, /beach|(?:comes round|swings round|is right) behind/, said);
+    assert.ok(late.prompt.includes(said), said);
+  }
   // Flow is told that each one has its own length, and a scene with only videos of 8 seconds has the order of before
   assert.match(buildFlowPairVideosPrompt([a, b], '16:9'), /\[Duration: 4s\][\s\S]*\[Duration: 4s\][\s\S]*\n\nEvery clip has exactly the length written in its own \[Duration\]\.$/);
   assert.match(buildFlowPairVideosPrompt(pairVideosOf(21, 'QUARTER', seated, '16:9'), '16:9'), / fix the name to Clip_21_generate_a_video_in_16_9$/);
