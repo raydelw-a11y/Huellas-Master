@@ -444,6 +444,22 @@ function readBody(program, file) {
 const middle = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
 
 /**
+ * Without the looks in which the detector took the left for the right, or somebody else for the person: shoulders and hips
+ * change side at once, wide as they are, and come back in half a second (two looks). Nobody turns round that fast.
+ */
+function steadyLooks(body) {
+  const wide = [1, 2].map((k) => Math.max(0, ...body.map((r) => Math.abs(r?.[k]) || 0)) / 2);
+  const faces = body.map((r) => (r?.[1] > wide[0] && r?.[2] > wide[1] ? 1 : r?.[1] < -wide[0] && r?.[2] < -wide[1] ? -1 : 0));
+  const out = new Set();
+  for (let i = 0, j; i < faces.length; i = j) {
+    for (j = i + 1; j < faces.length && faces[j] === faces[i]; ) j++;
+    const against = (k) => faces[k] === undefined || faces[k] === -faces[i];
+    if (faces[i] && j - i <= 2 && against(i - 1) && against(j)) for (let k = i; k < j; k++) out.add(k);
+  }
+  return body.filter((_, i) => !out.has(i));
+}
+
+/**
  * How far the person gets ahead of the camera, in degrees, at the worst moment, and its second. When the camera goes round
  * somebody who minds their own business, they are seen to turn exactly as much as the camera has travelled; when they turn
  * by themselves, they are already in profile, or from behind, while the place has hardly begun to slide.
@@ -454,6 +470,7 @@ const middle = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length 
  */
 export function leadOf(body, turned, fps, whole) {
   if (!Array.isArray(body) || !turned.length) return null;
+  body = steadyLooks(body);
   const angles = new Map();
   for (const k of [1, 2]) {
     const seen = body.filter((r) => Number.isFinite(r?.[k]));

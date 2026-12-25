@@ -33,7 +33,7 @@ import {
 import { createFlowChromeKeeper } from './flowChromeKeeper';
 import { isPortalClip, portalPlatesOf, portalPlateFileOf, portalTypeOf, renderPortalClip } from './portalClip';
 import { NO_SHEET_NOTE, isFramePairClip, joinFullTurn, measureCloser, measureGrounds, measureTurn, noteWithSheet, picturesAnswer, runPairScenes, turnReviewNote } from './turnScenes';
-import { asksForCameraTurns, cameraTurnOf, cameraTurnOfText } from '../src/utils/cameraTurns';
+import { asksForCameraTurns, cameraTurnOf, cameraTurnOfText, turnOfSomebodyIdle } from '../src/utils/cameraTurns';
 import {
   REVIEW_COPY_MAX_BYTES,
   REVIEW_MAX_SECONDS,
@@ -109,7 +109,7 @@ interface ClipJobState {
   redoAsked?: boolean;
   redoPictures?: boolean;
   /** of the same scenes: the ending picture insists on copying the ground of the starting one */
-  copiedGround?: boolean;
+  copiedGround?: boolean | string;
   /** … and its half turn was asked for in two videos, not in one take as before the night of 12/24/2026 */
   inTwo?: boolean;
   /** … and the clip that was in the folder when «Rehacer» was pressed, not a rejected one, with its review */
@@ -232,6 +232,9 @@ const IMAGE_REVIEW_TIMEOUT_MS = 5 * 60 * 1000;
 const turnWithoutEnding = (doc: any, c: any): boolean =>
   asksForCameraTurns(doc, isCinemaDirectionV2Doc(doc?.promptConfig)) && !c.isStaticBroll && !isPortalClip(c) && !isFramePairClip(c) && Boolean(cameraTurnOfText(c.videoPrompt));
 const NO_ENDING = 'pide un giro de cámara y no trae su imagen final («Image NN_END»): no se hace hasta tenerla.';
+const IDLE_TURN = 'es un giro alrededor de alguien que no hace nada, y saldría como una estatua: no se hace hasta que Gemini vuelva a escribir la escena con una acción que no pare.';
+/** Why a camera turn waits for its text, or '' when it can be made. */
+const turnWaits = (doc: any, c: any): string => (turnWithoutEnding(doc, c) ? NO_ENDING : turnOfSomebodyIdle(c) ? IDLE_TURN : '');
 // What the user learned on the Video 35 test (12/15/2026): objects change, vanish or multiply, above all the ones a
 // person handles. Every video order carries this.
 const VIDEO_STABILITY_RULES =
@@ -933,10 +936,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   async function runJob(job: ProdJob, opts: { scope: 'all' | 'refs' | 'clips'; fromClip?: number; onlyClips?: number[]; review: boolean }) {
     const doc = findDoc(job.docId);
     if (!doc) throw new Error('No se encontró el documental.');
-    // a turn that has its ending picture by now, or is no longer one, does not go on saying that it lacks it
+    // a turn that has its ending picture (or its action) by now, or is no longer one, does not go on saying that it lacks it
     for (const c of Array.isArray(doc.clips) ? doc.clips : []) {
       const st = job.clips[String(Number(c?.clipNumber))];
-      if (st?.note !== NO_ENDING || turnWithoutEnding(doc, c)) continue;
+      if ((st?.note !== NO_ENDING && st?.note !== IDLE_TURN) || turnWaits(doc, c)) continue;
       st.note = '';
       if (st.video === 'error') st.video = 'pending';
     }
@@ -1310,8 +1313,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         // in the last step below. A file named «giros-apagados» in this folder leaves them in the batches, made from
         // their starting picture alone, without a restart.
         const pairsOn = !fs.existsSync(path.join(dir, 'giros-apagados'));
-        const pairClips: any[] = pairsOn ? eligibleAll.filter((c: any) => isFramePairClip(c)) : [];
-        const eligible: any[] = eligibleAll.filter((c: any) => !isPortalClip(c) && !pairClips.includes(c));
+        const allPairs: any[] = pairsOn ? eligibleAll.filter((c: any) => isFramePairClip(c)) : [];
+        const pairClips = allPairs.filter((c) => !turnOfSomebodyIdle(c));
+        const eligible: any[] = eligibleAll.filter((c: any) => !isPortalClip(c) && !allPairs.includes(c));
 
         const stateOf = (clip: any): ClipJobState => {
           const n = Number(clip.clipNumber);
@@ -1342,12 +1346,14 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         // not the camera, and with somebody in it that is the model that spends credits
         const unfinished = eligible.filter((c) => !clipIsFinished(c, stateOf(c)));
         const noEnding = unfinished.filter((c) => turnWithoutEnding(doc, c));
+        // (nor the ones around somebody who does nothing: the scene has to be written again)
+        noEnding.push(...allPairs.filter((c) => !pairClips.includes(c) && !clipIsFinished(c, stateOf(c))));
         for (const c of noEnding) {
           const st = stateOf(c);
           st.video = 'error';
-          st.note = NO_ENDING;
+          st.note = turnWaits(doc, c);
           st.updatedAt = Date.now();
-          say(job, `⚠️ Clip ${Number(c.clipNumber)}: ${NO_ENDING}`);
+          say(job, `⚠️ Clip ${Number(c.clipNumber)}: ${st.note}`);
         }
         if (noEnding.length) saveJob(job);
         const pendingClips = unfinished.filter((c) => !noEnding.includes(c));
@@ -2490,7 +2496,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               if (marker) stateOf(c).replaceVideo = marker;
             },
             join: (o) => joinFullTurn(deps.ffmpegPath(), o, { shouldStop: stopNow }),
-            turned: (file, degrees) => measureTurn(deps.ffmpegPath(), file, degrees, { shouldStop: stopNow }),
+            turned: (file, degrees, person) => measureTurn(deps.ffmpegPath(), file, degrees, { shouldStop: stopNow, person }),
             sameGround: (first, last) => measureGrounds(deps.ffmpegPath(), first, last, { shouldStop: stopNow }),
             closer: (first, last) => measureCloser(deps.ffmpegPath(), first, last, { shouldStop: stopNow }),
             maxPictureLooks: MAX_IMAGE_CHECKS,
@@ -3434,7 +3440,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           return res.status(409).json({ ok: false, error: `El clip ${n} es una escena portal (dos placas, sin video): todavía no se rehace con este botón.` });
         }
         // nothing would be made, and what is known of the clip in the folder would be forgotten
-        if (clip && turnWithoutEnding(doc, clip)) return res.status(409).json({ ok: false, error: `El clip ${n} ${NO_ENDING}` });
+        const waits = clip && turnWaits(doc, clip);
+        if (waits) return res.status(409).json({ ok: false, error: `El clip ${n} ${waits}` });
         if (clip && job.engine !== 'FLOW_AUTO' && cameraTurnOf(clip)) {
           return res.status(409).json({ ok: false, error: `El clip ${n} es un giro de cámara: solo lo rehace el motor «Flow (automático)».` });
         }
@@ -3454,7 +3461,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         // a scene with two pictures is made by its own step, which looks for what is already in Flow: it has to know that
         // another one was asked for, also when no clip was ever saved
         const asked = isFramePairClip(docClips.find((c: any) => Number(c?.clipNumber) === n))
-          ? { redoAsked: true, ...(req.body?.redoImage || (had?.redoPictures && had.video !== 'done') ? { redoPictures: true } : had?.copiedGround ? { copiedGround: true } : {}) }
+          ? { redoAsked: true, ...(req.body?.redoImage || (had?.redoPictures && had.video !== 'done') ? { redoPictures: true } : had?.copiedGround ? { copiedGround: had.copiedGround } : {}) }
           : undefined;
         const files = clipsDir ? listDir(clipsDir) : [];
         const current = clipVideoOf(files, n);

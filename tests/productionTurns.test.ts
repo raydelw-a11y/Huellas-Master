@@ -97,6 +97,8 @@ function studio(name: string, clips: any[], more: Record<string, unknown> = {}) 
   const routes = new Map<string, any>();
   const add = (m: string) => (url: string, fn: any) => void routes.set(`${m} ${url}`, fn);
   const asked: any[] = [];
+  /** what Gemini answers, one after another; then, that everything is fine */
+  const answers: string[] = [];
   const linked: Array<[number, string]> = [];
   const api = registerGeminiProductionRoutes(
     { get: add('GET'), post: add('POST') },
@@ -106,7 +108,7 @@ function studio(name: string, clips: any[], more: Record<string, unknown> = {}) 
       linkClipVideo: (_d: string, _r: string, n: number, f: string) => void linked.push([n, f]),
       enqueueGeminiOrder: (cmd: any) => {
         asked.push(cmd);
-        const text = 'Objetos: estables\nRESUMEN: Todo estable.\nVEREDICTO: ✅\nCAUSA: ninguna';
+        const text = answers.shift() || 'Objetos: estables\nRESUMEN: Todo estable.\nVEREDICTO: ✅\nCAUSA: ninguna';
         setTimeout(() => api.handleRemoteResult({ stageNumber: GEMINI_PROD_REVIEW_STAGE, remoteCommandId: cmd.commandId, text }), 20);
       },
     } as any
@@ -126,7 +128,7 @@ function studio(name: string, clips: any[], more: Record<string, unknown> = {}) 
     assert.equal(api.anyRunning(), false, 'la producción no terminó');
     return JSON.parse(fs.readFileSync(path.join(dataDir, 'gemini-production', `${doc.id}.json`), 'utf8'));
   };
-  return { doc, produce, orders, credits, asked, linked, flow, dataDir, saved: () => fs.readdirSync(path.join(folder, '05_Clips_Video')).sort() };
+  return { doc, produce, orders, credits, asked, answers, linked, flow, dataDir, saved: () => fs.readdirSync(path.join(folder, '05_Clips_Video')).sort() };
 }
 
 const harbour = { clipNumber: 1, imagePrompt: 'Image 01: Create an image in 16-9 of a wide quiet harbour at sunrise, empty wooden piers, still water', videoPrompt: 'Clip 01: a slow dolly along the empty pier, calm water' };
@@ -215,6 +217,18 @@ test('a turn that came without its ending picture is not sent with one picture a
   const then = await s.produce();
   assert.deepEqual(s.orders.slice(2).map(namesIn), ['Inicial_2', 'Perfil_2 Final_2', 'Clip_2 ClipB_2']);
   assert.deepEqual([then.clips['2'].video, then.clips['2'].note], ['done', '']);
+  // nor is one around somebody who does nothing, until it is written again
+  const quarter = { ...turn(4, 'a quarter of a circle, 90 degrees,'), timeRange: '0:30 - 0:38' };
+  const does = (what: string) => ({ ...quarter, videoPrompt: `${quarter.videoPrompt}, while he ${what}` });
+  const statue = studio('sin-accion', [harbour, does('stays in place and only his coat moves')], asked);
+  const waits = await statue.produce();
+  assert.deepEqual([statue.orders.map(namesIn), waits.clips['4'].video], [['Inicial_1', 'Clip_1'], 'error']);
+  assert.match(waits.clips['4'].note, /alguien que no hace nada/);
+  await assert.rejects(statue.produce({ onlyClips: [4], redo: true }), /El clip 4 es un giro alrededor de alguien que no hace nada/);
+  statue.doc.clips[1] = does('keeps waving his hat');
+  const acts = await statue.produce();
+  assert.deepEqual(statue.orders.slice(2).map(namesIn), ['Inicial_4', 'Final_4', 'Clip_4']);
+  assert.deepEqual([acts.clips['4'].video, acts.clips['4'].note], ['done', '']);
   // written again as an ordinary scene, it is made like any other
   const plain = studio('ya-no-gira', [half], asked);
   await plain.produce();
@@ -227,6 +241,15 @@ test('a turn that came without its ending picture is not sent with one picture a
   await older.produce();
   assert.deepEqual(older.orders.map(namesIn), ['Inicial_1 Inicial_2', 'Clip_1', 'Clip_2']);
   assert.match(older.orders[2], /Omni 1\.2 Flash/); // with somebody in it, the model that spends credits
+});
+
+test('what Gemini says of the pictures of a turn goes into the order that makes them again', async () => {
+  const s = studio('lado', [HALF], asked);
+  s.answers.push('7) El mar sigue recto detrás de él.\nLADO: the calm sea\nRESUMEN: el mar no ha pasado a la izquierda.\nVEREDICTO: ❌\nCAUSA: segunda y tercera');
+  const job = await s.produce();
+  assert.deepEqual(s.orders.map(namesIn), ['Inicial_2', 'Perfil_2 Final_2', 'Perfil_2 Final_2', 'Clip_2 ClipB_2']);
+  assert.match(s.orders[2], /el mar no ha pasado a la izquierda[\s\S]*The calm sea must run straight across[\s\S]*The calm sea must be ONLY on the LEFT side of the frame/);
+  assert.deepEqual([job.clips['2'].video, job.clips['2'].review.verdict], ['done', 'ok']);
 });
 
 test('the other engines, that only take the starting picture, leave the turns alone and say so', async () => {

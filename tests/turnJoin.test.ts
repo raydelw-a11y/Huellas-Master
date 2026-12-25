@@ -258,6 +258,17 @@ test('who turned, the camera or the person: they are seen to turn as much as the
   assert.ok(leadOf(looks((t) => (t < 6 ? 0 : 90 * (t - 6))), steady, 24, 180)!.behind < -100);
 });
 
+test('a moment in which the left is taken for the right is not somebody who turned', () => {
+  const steady = way((p) => p);
+  const good = looks((t) => 22.5 * t);
+  // two looks running (half a second), at the very start or a little later, and two times in one clip
+  const swapped = (...at: number[]) => good.map((r, i) => (at.includes(i) ? [r[0], -r[1], -r[2]] : r));
+  for (const at of [[0], [0, 1], [2, 3], [3], [4, 5], [1, 2, 6, 7]]) assert.ok(leadOf(swapped(...at), steady, 24, 180)!.lead < 20, at.join());
+  // who does turn their back stays so
+  assert.ok(leadOf(looks((t) => (t < 1 ? 0 : 180)), steady, 24, 180)!.lead > 120);
+  assert.ok(leadOf(looks((t) => (t < 1 || t > 2 ? 22.5 * t : 180)), steady, 24, 180)!.lead > 120);
+});
+
 test('nobody to look at is not somebody who turned: a statue, a hood, a person seen for a moment', () => {
   const steady = way((p) => p);
   assert.equal(leadOf(null, steady, 24, 180), null);

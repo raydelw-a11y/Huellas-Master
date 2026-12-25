@@ -13,7 +13,7 @@ import {
 } from '../src/utils/smartParsers';
 import { cleanFlowPrompt } from '../server/geminiProduction';
 import { agreeOnPeople, pairPrompt, pairVideosOf } from '../server/turnScenes';
-import { asksForCameraTurns, cameraGoesLeft, cameraTurnOf, cameraTurnOfText } from '../src/utils/cameraTurns';
+import { asksForCameraTurns, cameraGoesLeft, cameraTurnOf, cameraTurnOfText, turnOfSomebodyIdle } from '../src/utils/cameraTurns';
 
 const base = { totalDocSec: 1200, expectedTotalClips: 120, brollSceneNumbers: [15, 30] };
 
@@ -228,6 +228,39 @@ test('a turn written without its ending picture is pointed out', () => {
   const r = audit([lines[0], lines[2]].join('\n'));
   assert.ok(r.warnings.some((w) => /sin su imagen final[^:]*: clips 3\./.test(w)));
   assert.deepEqual(r.cameraTurnClips.HALF, []);
+});
+
+test('a turn around somebody who does nothing is pointed out: it has to be written again', () => {
+  // (the first recipe asked for them, and the user turned them down: people like statues)
+  const said = (raw: string) => audit(raw).warnings.find((w) => /alguien que no hace nada/.test(w)) || '';
+  assert.match(said(TURNS.join('\n')), /clips 2, 3, 4\. Saldría como una estatua[\s\S]*pídele a Gemini/);
+  assert.equal(said(TURNS.join('\n').replace(/he stays in place and only his coat moves/g, 'he stays in the same spot and keeps swinging the lantern from side to side')), '');
+  const idle = (does: string, who = 'the stonemason') =>
+    turnOfSomebodyIdle({
+      imagePrompt: 'a stonemason on a wide flat hilltop at dawn',
+      endImagePrompt: 'the same stonemason seen from behind at dawn',
+      videoPrompt: `Clip 07: a full shot, the camera orbits a full circle, 360 degrees, around ${who} to the camera's left, while ${who} ${does}, fixed subject count from 0s to 8s, single continuous shot, the whole place stays solid and still.`,
+    });
+  for (const does of [
+    'stays in place and only his coat and the lantern flame moves',
+    'stays standing with the hammer in his hand',
+    'stands perfectly still at his post',
+    'remains motionless, her shawl in the wind',
+    'stays standing, always facing the same way, holding her lantern, and looks at the sea',
+    'stands still and holds his banner high, watching the valley',
+  ])
+    assert.equal(idle(does), true, does);
+  for (const does of [
+    'stays in the same spot, always facing the same way, and keeps beating the drum hung from his neck',
+    'stays standing at his post and waves his hat',
+    'stays seated and only his hands move, sewing the sail',
+    'stays still on his feet and swings the lantern again and again',
+    'stands still on the wall, beating the drum hung from his neck',
+    'walks slowly along the rampart walk, her basket on her hip',
+  ])
+    assert.equal(idle(does), false, does);
+  assert.equal(idle('stands still and only the smoke of the brazier moves', 'the old bronze statue'), false);
+  assert.equal(turnOfSomebodyIdle({ videoPrompt: 'the camera does not move, while he stands still' }), false);
 });
 
 test('only what the camera does is a turn, and its own measure counts', () => {

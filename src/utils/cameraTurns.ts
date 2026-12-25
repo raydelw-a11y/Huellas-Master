@@ -169,3 +169,22 @@ export function isFramePairClip(clip: PairClipLike | null | undefined): boolean 
 export function cameraTurnOf(clip: PairClipLike | null | undefined): CameraTurnKind | '' {
   return isFramePairClip(clip) ? cameraTurnOfText(clip?.videoPrompt) : '';
 }
+
+const STANDS_STILL_RE =
+  /\bonly (?:his|her|their) (?!(?:\w+ )?(?:hands?|arms?|fingers|legs|feet)\b)[^.;]*\b(?:moves?|stirs?|sways?|flutters?|flickers?)\b|\b(?:stays?|stands?|remains?|keeps?|holds?) (?:\w+ly )?(?:standing|still|motionless)\b/i;
+const IDLE_VERBS = 'standing|staying|still|looking|watching|waiting|staring|gazing|facing|holding|gripping|wearing|carrying|leaning|resting|guarding';
+const DOES_SOMETHING_RE = new RegExp(
+  String.raw`\b(?:keeps?|goes on|continues?|carries on) (?:\w+ly )?(?!(?:${IDLE_VERBS})\b)\w+ing\b|\b(?!(?:${IDLE_VERBS})\b)\w+ing (?:his|her|the|an?)\b|\b(\w+) after \1\b|\bagain and again\b|` +
+    String.raw`\band (?:\w+ly )?(?!(?:only|his|this|its|stands|stays|looks|watches|waits|stares|gazes|faces|holds|wears)\b)\w+s (?:his|her|the|an?)\b`,
+  'i'
+);
+/**
+ * A turn around somebody who does nothing. The first recipe (the morning of 12/24/2026) asked for «stays in place and only
+ * his coat moves», and the user turned those down, people like statues: there is no action to go on with, and the scene has
+ * to be written again. (Only of a person: a statue or a cross does stand still.)
+ */
+export function turnOfSomebodyIdle(clip: PairClipLike | null | undefined): boolean {
+  if (!cameraTurnOf(clip)) return false;
+  const action = String(clip?.videoPrompt || '').match(/\bwhile\b([^.;]*)/i)?.[1].split(/,\s*(?:fixed subject count|single continuous shot|with subtle ambient)\b/i)[0] || '';
+  return /\b(?:he|she|his|her|their)\b/i.test(action) && STANDS_STILL_RE.test(action) && !DOES_SOMETHING_RE.test(action);
+}
