@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-25T14:45:56.794Z",
+    "updatedAt": "2026-12-25T14:50:24.543Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -308,10 +308,13 @@
         "imagePrompt": "Image 113: Create an image in 16-9 horizontal aspect ratio seen from high above the open Pacific Ocean in December 1709 in warm hazy morning light: one tall three-masted Spanish galleon of 1709 with a high carved and gilded wooden stern, square canvas sails, flying from the staff at its stern one large plain white flag that bears a single ragged red diagonal cross, two rough knotted red branches crossed from corner to corner; and close on its near side two smaller three-masted square-rigged English merchant ships with one row of closed gunports, each flying from the staff at its stern one plain red flag with a small dark blue corner next to the staff; every mast top bare, with no other flags; two thin clouds of white warning gunsmoke drifting over the water, golden swells all the way to a bare horizon, wide-angle lens, distant seascape, no people visible at this distance, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_113_create_an_image_in_16_9",
         "videoPrompt": "Clip 113: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide establishing shot, high angle, very slow tilt sweeping up across golden Pacific swells to one tall three-masted Spanish galleon of 1709 with a high carved and gilded wooden stern, square canvas sails, flying from the staff at its stern one large plain white flag that bears a single ragged red diagonal cross, two rough knotted red branches crossed from corner to corner; and close on its near side two smaller three-masted square-rigged English merchant ships with one row of closed gunports, each flying from the staff at its stern one plain red flag with a small dark blue corner next to the staff; every mast top bare, with no other flags; the white gunsmoke drifts slowly away, the ships move gently ahead together, every flag keeping the same design from the first to the last instant. Rigid horizon and hull lines, fixed count of 3 ships, steady hazy daylight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of deep ocean swell, wooden hull creak, muffled distant cannon boom. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_113_generate_a_video_in_16_9",
         "narrationSegment": "marooned Scot Alexander Selkirk and captured the lesser Manila galleon Nuestra Señora de la",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
-        "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY"
+        "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY",
+        "videoSavedFileName": "113_Clip_Flow_1080p_seen_from_high_above_4K.mp4",
+        "videoSavedAt": 1798210148103,
+        "videoDiscardOverriddenAt": 1798210148103
       },
       {
         "id": "fondos13-134",
@@ -319,8 +322,8 @@
         "timeRange": "17:42 - 17:50",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 134: Create an image in 16-9 horizontal aspect ratio beneath a shaded timber veranda beside a 1718 Fort Nassau's weathered coral-limestone ramparts in the Bahamas where a 28-year-old freckled Irish-born sailor with auburn red hair tied back and a short red beard, in a frayed linen shirt and a plain brown wool coat, leans calmly forward signing an unlettered cream parchment pardon with a goose quill before one seated 40-year-old colonial clerk in a short plain brown wig, a white linen cravat and a dark wool waistcoat; on the bare plank table between them only the parchment, a low round pewter inkwell with two goose quills standing in it, and a small turned wooden sand pot, 50mm lens, anonymous reenactment actors, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_134_create_an_image_in_16_9",
-        "videoPrompt": "Clip 134: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, over-the-shoulder, slow dolly-in closing gently past the clerk's linen sleeve toward a 28-year-old freckled Irish-born sailor with auburn red hair tied back and a short red beard, in a plain brown wool coat, touching a goose-quill pen steadily onto an unlettered parchment pardon on a wooden porch desk, on the bare plank table between them only the parchment, a low round pewter inkwell with two goose quills standing in it, and a small turned wooden sand pot. Rigid veranda posts, fixed count of 2 men, steady shaded daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft quill scratch on parchment, faint linen shift, quiet harbor breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_134_generate_a_video_in_16_9",
+        "imagePrompt": "Image 134: Create an image in 16-9 horizontal aspect ratio beneath a shaded timber veranda beside a 1718 Fort Nassau's weathered coral-limestone ramparts in the Bahamas, seen over the shoulder of one seated colonial clerk whose back fills the right edge of the frame, soft and out of focus, the back of his short plain brown wig and of his dark wool coat, no face visible; facing the camera across the table, in sharp focus, a 28-year-old freckled Irish-born sailor with auburn red hair tied back and a short red beard, in a frayed linen shirt and a plain dark brown wool coat, leans calmly forward signing an unlettered cream parchment pardon with a goose quill; on the bare plank table between them only the parchment, a low round pewter inkwell with two goose quills standing in it, and a small turned wooden sand pot; exactly two men in the whole scene, 50mm lens, anonymous reenactment actors, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_134_create_an_image_in_16_9",
+        "videoPrompt": "Clip 134: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a cowboy shot, over-the-shoulder, very slow dolly-in past the still shoulder of the one seated clerk, seen from behind at the right edge of the frame from the first to the last instant, toward a 28-year-old freckled Irish-born sailor with auburn red hair tied back and a short red beard, in a plain dark brown wool coat, moving a goose-quill pen steadily over an unlettered parchment pardon on a wooden porch desk, on the bare plank table between them only the parchment, a low round pewter inkwell with two goose quills standing in it, and a small turned wooden sand pot. Rigid veranda posts, fixed count of 2 men, steady shaded daylight, anonymous reenactment actors, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of soft quill scratch on parchment, faint linen shift, quiet harbor breeze. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_134_generate_a_video_in_16_9",
         "narrationSegment": "Dennis McCarthy epitomizes that brutal edge. Pardoned on August 1, 1718, McCarthy even joined",
         "imageReady": false,
         "videoReady": false,
@@ -702,7 +705,7 @@
       }
     },
     "thumbnailPsychVariant": "F",
-    "rev": 1798168295998
+    "rev": 1798168296002
   },
   {
     "id": "doc-1797699974934-35rs",
