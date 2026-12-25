@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T20:05:39.867Z",
+    "updatedAt": "2026-12-25T20:11:36.008Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1798229045071",
+      "PROMPTS_RESTORED_AT": "1798229322091",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false",
@@ -15021,7 +15021,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro - Playful theatrical strings with a crooked fiddle, legend put on stage]\n[Warm Documentary Underscore Below Voice]\n[00:38 The playfulness falls apart into sparse plucked notes]\n[01:27 Thoughtful warm cello and soft guitar, an honest question]\n[02:16 Wide calm strings, an ocean seen from above]\n[03:03 Strings thin out and settle, unresolved]\n[03:17 Gentle 3s Fade-Out Outro]\n[End - 3:20]",
         "stylePrompt": "100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, no choir, no humming, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, featuring lightly theatrical baroque strings, crooked low fiddle, sparse baroque guitar, warm solo cello and wide calm sustained strings, 78 BPM, ironic at first and then reflective.",
         "explanation": "Hollywood y las leyendas que se caen una a una. Después, 55 s sin música: la petición «they were both quick with Child» se oye entera sin nada debajo.",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_12_Painted_Legends.mp3",
+        "musicEngine": "FLOWMUSIC"
       },
       {
         "id": "suno-1798227734528-13",
@@ -15032,7 +15036,11 @@
         "lyricsPrompt": "[00:00 Soft 2.5s Fade-In Intro - Return of the opening cello theme, slower and closer]\n[Warm Documentary Underscore Below Voice]\n[00:08 Intimate viola da gamba and soft lute, an old law]\n[00:54 Quiet suspended strings, rules that keep shifting]\n[01:24 Low heartbeat-like drum beneath held strings, twelve women decide]\n[02:07 Drum stops, the cello alone softens]\n[02:21 Gentle 3s Fade-Out Outro]\n[End - 2:24]",
         "stylePrompt": "100% instrumental documentary film score, strictly no vocals, no singing, no spoken words, no choir, no humming, smooth 2.5-second fade-in intro, gentle 3-second fade-out outro, mixed as warm low-mid frequency underscore designed to sit softly below a male documentary narrator voice without competing in the 1kHz-4kHz vocal clarity range, featuring intimate solo baroque cello, viola da gamba, soft lute, suspended muted strings and very soft heartbeat-like drum, 62 BPM, intimate, tense and compassionate.",
         "explanation": "Vuelve el tema del inicio justo después de la petición por embarazo. Después, 56 s sin música: la cárcel húmeda y «Mary Read, pirate» se oyen solas.",
-        "isGenerated": false
+        "isGenerated": true,
+        "audioUrl": "",
+        "ready": true,
+        "audioFileName": "Canción_13_Quick_with_Child.mp3",
+        "musicEngine": "FLOWMUSIC"
       },
       {
         "id": "suno-1798227734529-14",
@@ -15832,7 +15840,7 @@
       "datesSig": "v3|36310:1eg1gbw",
       "openingDateCard": true
     },
-    "rev": 1798225732582
+    "rev": 1798225732585
   },
   {
     "id": "doc-1795222673241-r5vg",
@@ -15841,7 +15849,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-25T20:03:09.841Z",
+    "updatedAt": "2026-12-25T20:10:20.411Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -16259,13 +16267,16 @@
         "cameraSelection": "",
         "visualExplanation": "",
         "narrationSegment": "William survives solely in Rogers's proclamation—and was certainly never the Revenge,",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "flowClipEngine": "VEO_3_1_LITE_LOWER_PRIORITY",
         "imagePrompt": "Image 165: Create an image in 16-9 horizontal aspect ratio one single folded cream paper proclamation of 1720 closed with one round crimson wax seal, lying perfectly flat and rigid on dark weathered oak boards that run straight from the LEFT to the RIGHT of the frame, the folded sheet lying square to them, seen from close by, the whole folded sheet filling the frame from edge to edge with the wax seal in the centre, nothing else in the frame, only the plain blank outer fold of the paper visible with no writing, the seal pressed with a simple heraldic crest and no letters, one low hard side light from the LEFT, deep shadow behind, 50mm lens, shallow depth of field, with no people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_165_create_an_image_in_16_9",
         "endImagePrompt": "Image 165_END: Create an image in 16-9 horizontal aspect ratio the SAME folded proclamation in the SAME light at the same instant, an exact magnified crop of the first frame centred on the wax seal: the same line of sight and the same camera angle, the oak boards running in exactly the same direction from the LEFT to the RIGHT of the frame, the folded sheet and its seal in exactly the same position and orientation, nothing redrawn from another angle, now seen from extremely close along the same line of sight, the camera almost touching it, about one centimetre away: only the centre of the crimson wax seal fills the whole frame from edge to edge, the raised edges of the simple heraldic crest pressed into the wax with no letters, fine cracks running through the hardened wax and tiny trapped air bubbles, nothing else of the seal or the sheet is visible and their shape can no longer be recognised, extreme macro lens, razor-thin depth of field, with no people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Final_165_create_an_image_in_16_9",
-        "videoPrompt": "Clip 165: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up, eye-level, one slow continuous push-in straight forward along the camera's own line of sight toward the centre of the crimson wax seal, from the whole folded proclamation until the crest pressed into the wax fills the entire frame, the camera never changing its angle, while the folded proclamation stays nailed in place and does not move, slide or rotate at all, every part of it keeps exactly the position it has in the first frame, like a photograph; nothing opens, closes, tilts, snaps or moves, and nothing moves except fine dust drifting in the still air, the folded paper lying perfectly flat and rigid against the oak boards like a thin board of wood; the light stays exactly as in the first frame, one steady low side light from the left across the whole frame. Rigid paper, hardened wax and oak boards, steady low side light from the left, with zero people present and zero human figures, the object stays solid and still while only the camera moves closer, still air and one steady light, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, no dissolve, with subtle ambient foley of a quiet stone office and faint harbour gulls beyond a shuttered window. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_165_generate_a_video_in_16_9"
+        "videoPrompt": "Clip 165: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up, eye-level, one slow continuous push-in straight forward along the camera's own line of sight toward the centre of the crimson wax seal, from the whole folded proclamation until the crest pressed into the wax fills the entire frame, the camera never changing its angle, while the folded proclamation stays nailed in place and does not move, slide or rotate at all, every part of it keeps exactly the position it has in the first frame, like a photograph; nothing opens, closes, tilts, snaps or moves, and nothing moves except fine dust drifting in the still air, the folded paper lying perfectly flat and rigid against the oak boards like a thin board of wood; the light stays exactly as in the first frame, one steady low side light from the left across the whole frame. Rigid paper, hardened wax and oak boards, steady low side light from the left, with zero people present and zero human figures, the object stays solid and still while only the camera moves closer, still air and one steady light, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, no dissolve, with subtle ambient foley of a quiet stone office and faint harbour gulls beyond a shuttered window. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_165_generate_a_video_in_16_9",
+        "videoSavedFileName": "165_Clip_Flow_1080p_one_single_folded_cream_4K.mp4",
+        "videoSavedAt": 1798229420410,
+        "videoDiscardOverriddenAt": 1798229420410
       },
       {
         "id": "v33-236",
@@ -16922,7 +16933,7 @@
       }
     },
     "thumbnailPsychVariant": "F",
-    "rev": 1798225732580
+    "rev": 1798225732584
   },
   {
     "id": "doc-1797317860301-2lxy",
