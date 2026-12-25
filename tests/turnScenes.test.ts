@@ -121,6 +121,11 @@ test('nobody is asked to keep a pose: who walks goes on walking, and who works g
     'while the fisherman stays in the same spot and keeps hauling up the net hand over hand',
     'while the fisherman keeps hauling up the heavy net over the side',
     'along the wall that runs beside the road, while the friar keeps pointing at the sea with his staff',
+    'while he keeps waving his hat over his head, with no other people walking on the wharf',
+    'while the man stays in the same spot instead of walking on, and keeps swinging a lit lantern',
+    'while the drummer stays in the same spot and keeps beating the drum; as the camera comes round, a column of soldiers marching away along the road',
+    'at a calm walking pace, around one smith, while the smith keeps sharpening a long knife',
+    'around one tall stone statue of a striding warrior, a red flag stirring in the wind beside it',
   ])
     assert.equal(goesAlong(t), false, t);
   // the same walk in the other words Gemini uses
@@ -134,6 +139,10 @@ test('nobody is asked to keep a pose: who walks goes on walking, and who works g
     'keeps patrolling the rampart',
     'keeps advancing down the wide dirt road',
     'keeps swinging the lantern as he walks along the quay',
+    'keeps stepping forward along the avenue',
+    'keeps making his way along the straight road with his staff',
+    'keeps shuffling along the jetty',
+    'keeps running along the straight road',
   ])
     assert.equal(goesAlong(`the camera orbits half a circle, 180 degrees, around the man, while the man ${t} from the first to the last instant`), true, t);
   for (const kind of ['QUARTER', 'HALF', 'FULL'] as const) {
@@ -589,6 +598,19 @@ test('the camera goes round to the side that its words say, and to its left when
   assert.equal(said('the camera orbits half a circle, 180 degrees, around the friar', 'facing and walking toward the LEFT of the frame'), false);
   assert.equal(said('the camera orbits half a circle, 180 degrees, around the friar to its right, while he walks'), false);
   assert.equal(said('the camera orbits half a circle, 180 degrees, around the friar, while his horse turns to its right'), true);
+  // the same side in the other words Gemini uses
+  const around = (rest: string) => `the camera orbits a quarter of a circle, 90 degrees, around the friar${rest}, while the friar keeps walking`;
+  for (const [rest, left] of [
+    [" to the camera's own right", false],
+    [' to camera right', false],
+    [", keeping the low wall to the camera's right, to the camera's left", true],
+    [', from exactly in front of him to his left side in clean profile', false],
+    [', from the front, passing his left profile', false],
+    [', the background sliding from left to right', false],
+  ] as const)
+    assert.equal(said(around(rest)), left, rest);
+  assert.equal(said(around(''), 'the friar now seen from his left side, in clean profile'), false);
+  assert.equal(said("While the friar walks, the camera orbits a quarter of a circle, 90 degrees, around him to the camera's right"), false);
   // a shadow that falls to one side is not the person
   assert.equal(said('the camera orbits a full circle, 360 degrees, around the friar', 'the low sun from the right, his long shadow falling toward the left of the frame'), true);
   assert.equal(said('the camera orbits half a circle, 180 degrees, around the friar'), true);

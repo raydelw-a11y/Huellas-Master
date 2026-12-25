@@ -109,14 +109,26 @@ export function cameraTurnOfText(videoPrompt: string | undefined | null): Camera
  * walk failed three times to the right and came out at the first try to the left (12/24/2026).
  */
 export function cameraGoesLeft(clip: PairClipLike | null | undefined): boolean {
-  const video = String(clip?.videoPrompt || '').replace(/\u2019/g, "'");
-  // (before «while»: after it, a horse may turn to its right)
-  const said = (video.match(/\bto the camera's (left|right)\b/i) || video.split(/\bwhile\b/i)[0].match(/\b(?:to|towards?|on) (?:the camera's|its(?: own)?) (left|right)\b(?! side)/i))?.[1];
-  if (said) return said.toLowerCase() === 'left';
-  const side = video.match(/\bin front,?\s+(?:to|past|along) (?:the|its|his|her|their) (left|right) side\b/i)?.[1];
+  const plain = (t: unknown) => String(t || '').replace(/\u2019/g, "'");
+  // what the camera does comes before «while»: after it, a horse may turn to its right
+  const video = plain(clip?.videoPrompt);
+  const before = video.split(/\bwhile\b/i)[0];
+  const camera = /\bcamera\b/i.test(before) ? before : video;
+  const last = (t: string, re: RegExp) => [...t.matchAll(re)].pop()?.[1].toLowerCase();
+  // («keeping the low wall to the camera's right, to the camera's left»: the way it goes is said last)
+  const way =
+    last(camera, /\b(?:to|towards?|on) (?:the )?camera(?:'s)?(?: own)? (left|right)\b/gi) ||
+    last(camera, /\b(?:to|towards?) its(?: own)? (left|right)\b(?! (?:side|profile|flank))/gi);
+  if (way) return way === 'left';
+  const side = camera.match(/\bfront\b[^.;]{0,40}?\b(?:to|past|passing|along|around|by) (?:the|its|his|her|their|the [\w' -]{2,30}'s) (left|right) (?:side|profile|flank)\b/i)?.[1];
   if (side) return side.toLowerCase() === 'right';
+  const slides = camera.match(/\bbackground\b[^.;]{0,40}\bfrom (?:left|right) to (left|right)\b/i)?.[1];
+  if (slides) return slides.toLowerCase() === 'left';
+  const ending = plain(clip?.endImagePrompt);
+  const seen = ending.match(/\bseen from (?:the|its|his|her|their) (left|right) side\b/i)?.[1];
+  if (seen) return seen.toLowerCase() === 'right';
   // (the one who faces that way is the person: a shadow «falling toward the left of the frame» says nothing of the camera)
-  const faces = String(clip?.endImagePrompt || '').match(/\b(?:facing|walking|marching|looking|heading)(?: and [a-z]+ing)?(?: to| towards?)? the (left|right)(?: side)? of the frame\b/i)?.[1];
+  const faces = ending.match(/\b(?:facing|walking|marching|looking|heading)(?: and [a-z]+ing)?(?: to| towards?)?(?: the)? (left|right)\b/i)?.[1];
   return faces?.toLowerCase() !== 'left';
 }
 

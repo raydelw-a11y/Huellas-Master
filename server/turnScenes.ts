@@ -70,9 +70,9 @@ export function agreeOnPeople(prompts: string[]): string[] {
 const PAGE_ENDING =
   /,?\s*(?:with\s+(?:no|zero)\s+people\s+present\s+and\s+zero\s+human\s+figures,\s*)?(?:all\s+background\s+furniture,\s+architectural\s+fixtures|solid\s+non-deforming\s+architectural\s+walls|the\s+whole\s+place\s+stays\s+solid\s+and\s+still)\b[\s\S]*$/i;
 
-const ON_FOOT = 'walk|march|strid|stroll|trudg|plod|wad|pac|patrol|hik|tramp|limp|hobbl';
-const WALKS_RE = new RegExp(String.raw`\b(?:${ON_FOOT})l?(?:e?s|ing)\b|\bstep (?:after|by) step\b|\bat a (?:slow |steady |calm )?walk\b`, 'i');
-const NOT_WALKING_RE = new RegExp(String.raw`\b(?:never|not|without|nobody|no one)\s+(?:\w+\s+)?(?:${ON_FOOT})\w*`, 'gi');
+const ON_FOOT = 'walk|march|strid|stroll|trudg|plod|wad|pac|patrol|hik|tramp|limp|hobbl|shuffl';
+const WALKS_RE = new RegExp(String.raw`\b(?:${ON_FOOT})l?(?:e?s|ing)\b|\bstep (?:after|by) step\b|\bstep(?:s|ping) (?:forward|onward|along)\b|\bmak(?:es|ing) (?:his|her|their|its) way\b|\bat a (?:slow |steady |calm )?walk\b`, 'i');
+const NOT_WALKING_RE = new RegExp(String.raw`\b(?:(?:never|not|without|nobody|no one|instead of)\s+(?:\w+\s+)?|no\s+(?:\w+\s+){0,3})(?:${ON_FOOT})\w*`, 'gi');
 /** What goes along only when it says along what: «pushes a handcart along the road», and not «hauls up the net». */
 const ALONG_RE = new RegExp(
   String.raw`\b(?:push|pull|drag|haul|tow|roll|wheel|carr(?:y|i)|bear|lead|guid|follow|driv|herd|rid|runn?|advanc|go|com|mov|head|proceed|travel|pass|progress)(?:e?s|ing)\b[^.;]{0,70}\b(?:along|down|up)\s+(?:the|an?|one|his|her|their|its)\s+(?:[\w-]+\s+){0,3}` +
@@ -92,7 +92,7 @@ export function goesAlong(videoPrompt: string): boolean {
     .replace(NOT_WALKING_RE, ' ');
   const action = (own.match(/\bwhile\b([\s\S]*)/i)?.[1] || own).split(/\b(?:while|as)\b(?!\s+(?:he|she|they|it)\b)/i);
   // (without «while» there is no telling whose words these are: all of them count)
-  const words = /\bwhile\b/i.test(own) ? action[0] : own;
+  const words = /\bwhile\b/i.test(own) ? action[0] : own.replace(/\b(?:statue|figure|relief|carving|painting) of [^,.;]*/gi, ' ');
   if (/\b(?:in place|on the spot|(?:in|on) the same spot)\b/i.test(words)) return false;
   return WALKS_RE.test(words) || ALONG_RE.test(words);
 }
