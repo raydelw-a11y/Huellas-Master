@@ -221,6 +221,7 @@ import { nextClipNumber, newClipId } from './sync/core/clipNumbers';
 import { clientBuild, setMinTag, srcFor, stampDoc, stampForSave, tagUntagged } from './sync/provenance';
 import { nextDocTagVer, noteDocReplaced, noteRawServerDoc, rawServerDoc, setShadowCanPost, shadowActive, shadowObserve } from './sync/shadow';
 import { putWithRetry } from './sync/putRetry';
+import { isUploadNotice, macNotSavedNotice, shouldSendAgain, uploadFailureNotice } from './sync/saveNotices';
 import { RefusalBudget, cheapHash, clipListDiffSignature } from './sync/refusalBudget';
 import {
   STAGE1_PASO2_EXPAND_STAGE,
@@ -293,6 +294,7 @@ import {
   checkUrlHashSetup,
   getBrowserGeminiKey,
   getBrowserGitHubToken,
+  isBrowserGitHubTokenRejected,
   saveBrowserCredentials,
   addBrowserTtsExtraKeys,
   setBrowserTtsExtraKeys,
@@ -4693,22 +4695,36 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
   const serverCodeVersionRef = React.useRef<number>(0);
   const serverDocsVersionRef = React.useRef<number>(0);
 
-  // (how the notices of a save that was not uploaded start: the next save that works recognises them and removes them)
-  const CLOUD_NOT_SAVED_PREFIX = 'No se subió a GitHub: ';
-  const MAC_NOT_SAVED_PREFIX = 'La Mac no guardó el cambio y tampoco se subió a GitHub: ';
-  const isUploadNotice = (t: string) => t.startsWith(CLOUD_NOT_SAVED_PREFIX) || t.startsWith(MAC_NOT_SAVED_PREFIX);
+  // The last upload failed for something that can pass (no network, GitHub down), or waits for a credential GitHub
+  // takes: the 60 s timer below sends the list again (GitHub Pages only).
+  const uploadWaitingRef = React.useRef(false);
   /** A save went through (to GitHub, or to the Mac): the «Sin subir» mark and its notice leave; any other notice stays. */
   const clearUploadNotice = () => {
+    uploadWaitingRef.current = false;
     setCloudUnsaved(false);
     setNotSavedNotice((prev) => (isUploadNotice(prev) ? '' : prev));
   };
-  const triggerDebouncedCloudPush = (nextDocs: DocumentaryProject[]) => {
+  /**
+   * The Mac answered 200 but did not store the change (`_notSaved`): the page says so instead of «Guardado». Nothing is
+   * sent again from here and nothing on screen changes. False when the Mac did store it.
+   */
+  const tellMacDidNotSave = (answer: unknown, next?: 'next-save' | 'by-hand'): boolean => {
+    const msg = macNotSavedNotice(answer, next);
+    if (!msg) return false;
+    setSavingStatus('idle');
+    setCloudUnsaved(true);
+    setNotSavedNotice((prev) => (prev && !isUploadNotice(prev) ? prev : msg));
+    return true;
+  };
+  // (`again`: the timer sends a list whose failure was already told. This browser's copy is not written again: it was
+  // when the change was made, and one write a minute would cover what another tab saved meanwhile)
+  const triggerDebouncedCloudPush = (nextDocs: DocumentaryProject[], again = false) => {
     if (!docsReconciledRef.current) {
       console.warn('[Boot] No se sube la lista: aún no se ha fusionado con la del Mac o la de GitHub');
       return;
     }
     lastLocalEditAtRef.current = Date.now();
-    saveLocalCachedDocumentaries(nextDocs);
+    if (!again) saveLocalCachedDocumentaries(nextDocs);
     if (cloudPushTimerRef.current) clearTimeout(cloudPushTimerRef.current);
     cloudPushTimerRef.current = setTimeout(async () => {
       cloudPushTimerRef.current = null;
@@ -4723,10 +4739,13 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         // Outside cloud mode this push is the fallback of a save the Mac did not take: the notice says so.
         setSavingStatus('idle');
         setCloudUnsaved(true);
-        const why = String(res.error || 'GitHub no contestó').replace(/[.\s]+$/, '');
-        const msg = isCloudMode
-          ? `${CLOUD_NOT_SAVED_PREFIX}${why}. El cambio sigue en este navegador. Si se repite, revisa la credencial de GitHub en «🔑 Claves».`
-          : `${MAC_NOT_SAVED_PREFIX}${why}. El cambio sigue en este navegador.`;
+        uploadWaitingRef.current = Boolean(res.transient || res.credentialRejected);
+        const msg = uploadFailureNotice(res, isCloudMode);
+        if (again && res.transient) {
+          // (still down on a later try: a notice the user closed does not come back every minute)
+          setNotSavedNotice((prev) => (isUploadNotice(prev) ? msg : prev));
+          return;
+        }
         // (a notice about something else — a change lost while the documentary loaded — is never covered by this one)
         setNotSavedNotice((prev) => (prev && !isUploadNotice(prev) ? prev : msg));
       }
@@ -4765,16 +4784,30 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
   // right after the delete) is sent again with a push of the current list, so the Mac and the other devices get it
   // without waiting for the next edit made here. Only through GitHub: its file keeps a later undelete from the Mac
   // winning (a direct DELETE to the Mac could delete again a documentary the Mac brought back on purpose).
+  // The same timer sends again an upload that failed for something that can pass (uploadWaitingRef), and never one
+  // whose credential GitHub refused: that one waits here until there is a credential GitHub takes.
   useEffect(() => {
     if (!isAuthenticated || !isCloudMode) return;
-    const flushPendingDeletes = () => {
-      if (!hasPendingRemoteTombstones() || cloudPushTimerRef.current) return;
+    const flushPendingUploads = () => {
+      const again = uploadWaitingRef.current;
+      if (
+        !shouldSendAgain({
+          pendingDeletes: hasPendingRemoteTombstones(),
+          uploadWaiting: again,
+          uploadScheduled: Boolean(cloudPushTimerRef.current),
+          credentialRejected: isBrowserGitHubTokenRejected(),
+          editorPlaying: Boolean((window as any).__huellasEditorIsPlaying),
+        })
+      ) {
+        return;
+      }
       const docs = latestRenderDocumentariesRef.current;
       if (!Array.isArray(docs) || docs.length === 0) return;
-      triggerDebouncedCloudPush(docs);
+      uploadWaitingRef.current = false;
+      triggerDebouncedCloudPush(docs, again);
     };
-    const firstTimer = window.setTimeout(flushPendingDeletes, 15000);
-    const timer = window.setInterval(flushPendingDeletes, 60000);
+    const firstTimer = window.setTimeout(flushPendingUploads, 15000);
+    const timer = window.setInterval(flushPendingUploads, 60000);
     return () => {
       window.clearTimeout(firstTimer);
       window.clearInterval(timer);
@@ -6032,6 +6065,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         }),
       });
       if (!res.ok) triggerDebouncedCloudPush(nextList);
+      else tellMacDidNotSave(await res.json().catch(() => null), 'by-hand');
     } catch {
       triggerDebouncedCloudPush(nextList);
     }
@@ -6584,9 +6618,14 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             });
           }
         }
-        setSavingStatus('saved');
-        // (the Mac took this save: the notice of an earlier one that reached nowhere leaves; its keys went with this one)
-        clearUploadNotice();
+        if (tellMacDidNotSave(rawSavedDoc)) {
+          // (not stored: this doc's next save still owes these keys, as after a PUT that failed; a deleted one owes none)
+          if (rawSavedDoc.id) for (const k of sendPatchKeys) if (!owedKeys.has(k)) owedKeys.set(k, mutationSeq);
+        } else {
+          setSavingStatus('saved');
+          // (the Mac took this save: the notice of an earlier one that reached nowhere leaves; its keys went with this one)
+          clearUploadNotice();
+        }
       } else {
         if (computedNextList.length > 0) {
           triggerDebouncedCloudPush(computedNextList);
@@ -6837,6 +6876,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           setActiveDocId(created.id);
           setActiveStage(1);
           setMainView('studio');
+          tellMacDidNotSave(created);
           return;
         }
       } catch {}
@@ -6861,6 +6901,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           const next = [copy, ...documentaries];
           setDocumentaries(next);
           saveLocalCachedDocumentaries(next);
+          tellMacDidNotSave(copy);
           return;
         }
       } catch {}
