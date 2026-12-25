@@ -43982,10 +43982,22 @@ const langVersionHandlers = registerLangVersionRoutes(app, {
 // The whole documentary checked before it is exported (server/docReview*.ts, 12/24/2026): the Mac's own check of the
 // montage and its files, then Gemini on a light copy of the montage (made by render-ffmpeg with reviewCopy), piece by
 // piece. A list for the user; nothing in the documentary is changed.
+// Its ffmpeg runs at utility priority (about five times faster than in the background) only while the Mac has nothing
+// else heavy: no export, no production and a load under 16 (CLAUDE.md's heavy-work rule); asked before each clip or piece.
+const docReviewMacFree = (): boolean => {
+  if (userRenderLane.state.running || viralRenderLane.state.running) return false;
+  try {
+    if (isProductionRunning()) return false;
+  } catch {
+    return false;
+  }
+  return os.loadavg()[0] < 16;
+};
 const docReviewTech = createTechReview({
   storeDir: HUELLAS_STORE_ROOT,
   montagesDir: EDITOR_MONTAGES_DIR,
   ffmpegPath: () => getFfmpegPath(),
+  utilityOk: docReviewMacFree,
   peekDoc: (docId: string) => liveDocs.getDoc(docId)?.doc ?? null,
   resolveDocFolder: (doc: any) => resolveLocalDocumentaryFolder(doc?.downloadFolderPath || '', doc?.downloadFolderName || '', doc?.title || ''),
   pickVoiceFileIn: (dir: string) => pickDocVoiceFileIn(dir),
@@ -44007,6 +44019,7 @@ const docReviewTech = createTechReview({
 const docReviewGemini = createGeminiDocReview({
   storeDir: HUELLAS_STORE_ROOT,
   ffmpegPath: () => getFfmpegPath(),
+  utilityOk: docReviewMacFree,
   enqueueOrder: (cmd) => {
     pendingGeminiCommands.set(String(cmd.commandId), cmd as PendingGeminiCommandItem);
   },

@@ -13,6 +13,11 @@ import {
   parseSrt,
   graphicScreenText,
   wholeTextPrompt,
+  findingCopySec,
+  pieceCopyArgs,
+  pieceChipArgs,
+  copiedPieceFits,
+  KEY_FRAME_SLACK_SEC,
   CHUNK_MAX_SEC,
   type CopySegment,
 } from '../server/docReviewGemini';
@@ -176,4 +181,55 @@ test('revisión Gemini: la pasada por el documental entero lleva lo visto por tr
   assert.match(q, /Trozo 2:\n5:20 — El capitán sin barba/);
   assert.match(q, /5:01 En 1715/);
   assert.match(q, /HALLAZGO \| ninguno/);
+});
+
+test('revisión Gemini: un segundo entero justo antes de un corte es el clip que empieza ahí (Video 33, 12/24)', () => {
+  // the Video 33 test: the gancho, then 8-second clips that start at x.4 s of the copy
+  const segs: CopySegment[] = [{ copyStart: 0, copyEnd: 53.433, docStart: null, clipNumber: null, kind: 'gancho' }];
+  for (let n = 2; n <= 31; n++) segs.push(seg(n, 53.433 + (n - 2) * 7.99, 53.433 + (n - 1) * 7.99, 8 + (n - 2) * 7.99));
+  const at = (t: number) => locateOnCopy(segs, findingCopySec(segs, 0, t, 293.143)).clipNumber;
+  // «4:05 maqueta (Clip 26)», «2:37 las manos (Clip 15)», «3:25 los mineros (Clip 21)»: Gemini names the clip after the cut
+  assert.equal(at(245), 26);
+  assert.equal(at(157), 15);
+  assert.equal(at(205), 21);
+  // a moment well inside a clip, or given with its tenths, stays where it is
+  assert.equal(at(190), 19);
+  assert.equal(at(244.6), 25);
+  assert.equal(locateOnCopy(segs, findingCopySec(segs, 0, 52, 293.143)).gancho, true);
+  // the picture is taken just after the cut, inside the piece, never past its end
+  assert.ok(Math.abs(findingCopySec(segs, 0, 245, 293.143) - (53.433 + 24 * 7.99 + 0.3)) < 1e-6);
+  assert.equal(findingCopySec(segs, 0, 293, 293.143), 293);
+  assert.ok(findingCopySec(segs, 0, 400, 293.143) < 293.143);
+  // in a later piece the time is the piece's own; a whole second that falls on the cut itself is the new clip too
+  assert.equal(locateOnCopy(segs, findingCopySec(segs, 197.233, 48, 293.143)).clipNumber, 26);
+  assert.equal(locateOnCopy(segs, findingCopySec(segs, 197.253, 8, 293.143)).clipNumber, 21);
+  // the pass over the whole documentary has no piece end
+  assert.equal(locateOnCopy(segs, findingCopySec(segs, 0, 277, Infinity)).clipNumber, 30);
+});
+
+test('revisión Gemini: la pregunta avisa de que los bordes del trozo son solo su corte', () => {
+  const ctx = (index: number, count: number) => chunkPrompt({ index, count, title: 'La Flota', copyStart: 0, copyEnd: 200, voice: [], clips: [], screenTexts: [] });
+  assert.doesNotMatch(ctx(0, 1), /solo el corte del trozo/);
+  assert.match(ctx(0, 3), /sigue después de este trozo.*justo al final del trozo es solo el corte del trozo/);
+  assert.match(ctx(1, 3), /empieza y termina a mitad del documental/);
+  assert.match(ctx(2, 3), /llega hasta su final.*justo al principio del trozo es solo el corte del trozo/);
+});
+
+test('revisión Gemini: los trozos se cortan sin recodificar y solo valen si empiezan donde se pidió', () => {
+  const a = pieceCopyArgs('/copia.mp4', '/t.mp4', 197.253, 200);
+  // a bit after the clip's start, so ffmpeg lands on that clip's own key frame and not the one before it
+  assert.equal(a[a.indexOf('-ss') + 1], (197.253 + KEY_FRAME_SLACK_SEC).toFixed(3));
+  assert.equal(a[a.indexOf('-t') + 1], '200.000');
+  assert.equal(a[a.indexOf('-c') + 1], 'copy');
+  assert.ok(!a.includes('libx264') && !a.includes('h264_videotoolbox'));
+  // on the clip's key frame it lasts what was asked (plus the slack and the last frame); a key frame further back
+  // (0.4 s in the exporter's video) makes it longer by that much, and then it is re-encoded
+  assert.equal(copiedPieceFits(200, 200.04), true);
+  assert.equal(copiedPieceFits(200, 199.97), true);
+  assert.equal(copiedPieceFits(200, 200.39), false);
+  assert.equal(copiedPieceFits(200, 199.5), false);
+  assert.equal(copiedPieceFits(200, 0), false);
+  const c = pieceChipArgs('/copia.mp4', '/t.mp4', 197.253, 200);
+  assert.equal(c[c.indexOf('-c:v') + 1], 'h264_videotoolbox');
+  assert.equal(c[c.indexOf('-ss') + 1], '197.253');
 });

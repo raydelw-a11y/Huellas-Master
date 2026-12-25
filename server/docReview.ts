@@ -477,13 +477,19 @@ export function captionsOn16x9(doc: any): boolean {
   return c.PRODUCTION_LOCKED === 'YES';
 }
 
-/** A program at the Mac's background priority (taskpolicy -b), stopped when asked. Never throws. */
-export function runLow(bin: string, args: string[], timeoutMs: number, shouldStop?: () => boolean): Promise<{ code: number; stderr: string }> {
+/** How low a program of the review runs: in the Mac's background (taskpolicy -b, the default) or at utility priority
+ * (taskpolicy -c utility), about five times faster (12/24/2026: 1.9 s against 9.8 s a clip's scan), only while the
+ * Mac has nothing else heavy (no export, no production, a low load). */
+export type RunPriority = 'background' | 'utility';
+
+/** A program at the Mac's background priority (taskpolicy -b, or -c utility when asked), stopped when asked. Never throws. */
+export function runLow(bin: string, args: string[], timeoutMs: number, shouldStop?: () => boolean, priority: RunPriority = 'background'): Promise<{ code: number; stderr: string }> {
   return new Promise((resolve) => {
     const low = process.platform === 'darwin' && fs.existsSync(TASKPOLICY);
     let proc: ReturnType<typeof spawn>;
     try {
-      proc = low ? spawn(TASKPOLICY, ['-b', bin, ...args], { stdio: ['ignore', 'ignore', 'pipe'] }) : spawn(bin, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+      const policy = priority === 'utility' ? ['-c', 'utility'] : ['-b'];
+      proc = low ? spawn(TASKPOLICY, [...policy, bin, ...args], { stdio: ['ignore', 'ignore', 'pipe'] }) : spawn(bin, args, { stdio: ['ignore', 'ignore', 'pipe'] });
     } catch {
       resolve({ code: 127, stderr: '' });
       return;
@@ -540,6 +546,9 @@ export interface TechDeps {
   filesAreNumbered?: (root: string) => boolean;
   /** a 720p preview copy of that file that is already made ('' = none): scanned instead of the 4K original */
   previewCopyOf?: (file: string) => string;
+  /** true while the Mac has nothing else heavy (no export, no production, a low load): that clip's scan then runs at
+   * utility priority instead of the background (asked again before every clip) */
+  utilityOk?: () => boolean;
   /** (tests) the documentary's switches; by default the same rules as the editor's */
   captionsOn?: (doc: any) => boolean;
   introShown?: (doc: any) => boolean;
@@ -713,7 +722,8 @@ export function createTechReview(deps: TechDeps) {
             if (scanTo - usedFrom > 0.2) {
               // the preview copy says the same about motion and costs a fraction of the 4K file
               const copy = deps.previewCopyOf?.(exportFile) || '';
-              const r = await runLow(ffmpeg, pictureScanArgs(copy || exportFile, usedFrom, scanTo - usedFrom), 180_000, stop);
+              const priority: RunPriority = deps.utilityOk?.() ? 'utility' : 'background';
+              const r = await runLow(ffmpeg, pictureScanArgs(copy || exportFile, usedFrom, scanTo - usedFrom), 180_000, stop, priority);
               if (stop()) throw new Error('Cancelada.');
               if (r.code === 0) {
                 scan = parsePictureScan(r.stderr, scanTo - usedFrom);
