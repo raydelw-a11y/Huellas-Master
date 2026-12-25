@@ -118,8 +118,8 @@ test('nobody is asked to keep a pose: who walks goes on walking, and who works g
     assert.equal(goesAlong(t), false, t);
   for (const kind of ['QUARTER', 'HALF', 'FULL'] as const) {
     assert.match(endingViewOf(kind, 'Inicial_1', true), /a moment later in the same walk, at mid-stride with the other foot forward/);
-    assert.match(endingViewOf(kind, 'Inicial_1'), /at the same instant of the same gesture, still doing it and not posing/);
-    for (const goes of [true, false]) assert.doesNotMatch(endingViewOf(kind, 'Inicial_1', goes), goes ? /same pose|same instant/ : /same pose/);
+    assert.match(endingViewOf(kind, 'Inicial_1'), /at the OTHER END of the same gesture, in full movement and not posing/);
+    for (const goes of [true, false]) assert.doesNotMatch(endingViewOf(kind, 'Inicial_1', goes), /same pose|same instant/);
   }
   assert.deepEqual([goesAlong(video(QUARTER, 'keeps walking straight on')), goesAlong(video(QUARTER))], [true, false]);
   assert.match(buildFlowFinalImagesPrompt([{ n: 33, kind: 'QUARTER', prompt: 'x', goes: true }], '16:9'), /with the other foot forward/);
