@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:30:40.607Z",
+    "updatedAt": "2026-12-25T23:31:54.040Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -17491,9 +17491,96 @@
           ]
         ],
         "at": 1798241440538
+      },
+      "188_Clip_Flow_1080p_viewing_past_shoulder_55_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            26.5,
+            15.4,
+            38.4,
+            40
+          ]
+        ],
+        "at": 1798241448847
+      },
+      "189_Clip_Flow_1080p_towering_slate_black_1722_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241455196
+      },
+      "190_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241461662
+      },
+      "191_Clip_Flow_1080p_quiet_pale_stone_colonial_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241468967
+      },
+      "192_Clip_Flow_1080p_sunlit_terraced_red_earth_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241479073
+      },
+      "193_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241486278
+      },
+      "194_Clip_Flow_1080p_overlooking_vast_steep_green_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241492649
+      },
+      "195_Clip_Flow_1080p_sunlit_columned_stone_veranda_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            19.5,
+            23.1,
+            37,
+            42.9
+          ],
+          [
+            57.8,
+            23.5,
+            77.2,
+            43.3
+          ]
+        ],
+        "at": 1798241499988
+      },
+      "196_Clip_Flow_1080p_40_year_old_Central_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            42.7,
+            4.5,
+            71.4,
+            38.1
+          ]
+        ],
+        "at": 1798241506969
+      },
+      "197_Clip_Flow_1080p_along_steep_misty_green_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241513942
       }
     },
-    "rev": 1798239417201
+    "rev": 1798239417203
   },
   {
     "id": "doc-1795222673241-r5vg",
