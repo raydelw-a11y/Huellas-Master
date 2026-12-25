@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:42:11.994Z",
+    "updatedAt": "2026-12-25T23:42:48.759Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -18087,9 +18087,59 @@
           ]
         ],
         "at": 1798242131845
+      },
+      "255_Clip_Flow_1080p_behind_elevated_oak_bench_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            78.8,
+            36.1,
+            91.3,
+            55
+          ],
+          [
+            36.9,
+            35.7,
+            50.1,
+            51.5
+          ],
+          [
+            57.8,
+            38.3,
+            69.9,
+            55.3
+          ]
+        ],
+        "at": 1798242147769
+      },
+      "256_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798242158037
+      },
+      "257_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            24.8,
+            16.5,
+            40,
+            40.5
+          ],
+          [
+            52.9,
+            11.2,
+            68,
+            40.8
+          ]
+        ],
+        "at": 1798242168645
       }
     },
-    "rev": 1798239417220
+    "rev": 1798239417221
   },
   {
     "id": "doc-1795222673241-r5vg",
