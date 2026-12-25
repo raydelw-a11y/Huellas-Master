@@ -218,7 +218,7 @@ function turnText(body: string, left: boolean, slow = false): string {
 }
 
 /** Where the page goes on after the last of the scene's own words, with only a comma between them («…beyond him, single continuous shot…»). */
-const PAGE_GOES_ON = String.raw`,?\s*\b(?:single continuous|with subtle|fixed subject|the whole place)\b`;
+const PAGE_GOES_ON = String.raw`,?\s*\b(?:single continuous|with subtle|fixed subject|the whole place|cinematic documentary)\b`;
 /**
  * What comes into view behind the person («; as the camera comes round behind him, the beach…», or «; the beach comes into view as
  * the camera…»): only for the part that ends there.
