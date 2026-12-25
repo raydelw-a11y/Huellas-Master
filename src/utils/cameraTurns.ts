@@ -110,11 +110,13 @@ export function cameraTurnOfText(videoPrompt: string | undefined | null): Camera
  */
 export function cameraGoesLeft(clip: PairClipLike | null | undefined): boolean {
   const video = String(clip?.videoPrompt || '').replace(/\u2019/g, "'");
-  const said = video.match(/\bto the camera's (left|right)\b/i)?.[1];
+  // (before «while»: after it, a horse may turn to its right)
+  const said = (video.match(/\bto the camera's (left|right)\b/i) || video.split(/\bwhile\b/i)[0].match(/\b(?:to|towards?|on) (?:the camera's|its(?: own)?) (left|right)\b(?! side)/i))?.[1];
   if (said) return said.toLowerCase() === 'left';
   const side = video.match(/\bin front,?\s+(?:to|past|along) (?:the|its|his|her|their) (left|right) side\b/i)?.[1];
   if (side) return side.toLowerCase() === 'right';
-  const faces = String(clip?.endImagePrompt || '').match(/\b(?:facing|toward) (?:and walking toward )?the (left|right) of the frame\b/i)?.[1];
+  // (the one who faces that way is the person: a shadow «falling toward the left of the frame» says nothing of the camera)
+  const faces = String(clip?.endImagePrompt || '').match(/\b(?:facing|walking|marching|looking|heading)(?: and [a-z]+ing)?(?: to| towards?)? the (left|right)(?: side)? of the frame\b/i)?.[1];
   return faces?.toLowerCase() !== 'left';
 }
 

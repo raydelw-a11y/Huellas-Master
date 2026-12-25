@@ -70,13 +70,31 @@ export function agreeOnPeople(prompts: string[]): string[] {
 const PAGE_ENDING =
   /,?\s*(?:with\s+(?:no|zero)\s+people\s+present\s+and\s+zero\s+human\s+figures,\s*)?(?:all\s+background\s+furniture,\s+architectural\s+fixtures|solid\s+non-deforming\s+architectural\s+walls|the\s+whole\s+place\s+stays\s+solid\s+and\s+still)\b[\s\S]*$/i;
 
-/** Does the person of the scene go along (true), or work in the same spot? Read in the words of its video prompt. */
+const ON_FOOT = 'walk|march|strid|stroll|trudg|plod|wad|pac|patrol|hik|tramp|limp|hobbl';
+const WALKS_RE = new RegExp(String.raw`\b(?:${ON_FOOT})l?(?:e?s|ing)\b|\bstep (?:after|by) step\b|\bat a (?:slow |steady |calm )?walk\b`, 'i');
+const NOT_WALKING_RE = new RegExp(String.raw`\b(?:never|not|without|nobody|no one)\s+(?:\w+\s+)?(?:${ON_FOOT})\w*`, 'gi');
+/** What goes along only when it says along what: «pushes a handcart along the road», and not «hauls up the net». */
+const ALONG_RE = new RegExp(
+  String.raw`\b(?:push|pull|drag|haul|tow|roll|wheel|carr(?:y|i)|bear|lead|guid|follow|driv|herd|rid|runn?|advanc|go|com|mov|head|proceed|travel|pass|progress)(?:e?s|ing)\b[^.;]{0,70}\b(?:along|down|up)\s+(?:the|an?|one|his|her|their|its)\s+(?:[\w-]+\s+){0,3}` +
+    String.raw`(?:road|path|way|track|trail|lane|street|avenue|bridge|causeway|beach|shore|shoreline|waterline|bank|riverbank|jetty|pier|quay|wharf|deck|rampart|terrace|walk|wall|ridge|embankment|dike|dyke|furrow|field|slope|hill)s?\b`,
+  'i'
+);
+
+/**
+ * Does the person of the scene go along (true), or work in the same spot? Read in the words of its video prompt, where
+ * its action comes after «while»; what comes after another «while» or «as» is somebody else's («…waves his hat while two
+ * women walk along the shore»), except when it goes on with «he» or «she».
+ */
 export function goesAlong(videoPrompt: string): boolean {
   const own = String(videoPrompt || '')
     .replace(/\bwith\s+subtle\s+ambient\s+foley\s+of\s+[^.]*\./gi, ' ')
     .replace(/\bwalking[ -](?:cane|stick|staff|boots?|shoes?)\b/gi, ' ')
-    .replace(/\b(?:never|not|without|nobody|no one)\s+(?:\w+\s+)?(?:walk|march|strid|stroll|trudg|plod|wad)\w*/gi, ' ');
-  return /\b(?:walk|march|strid|stroll|trudg|plod|wad)(?:e?s|ing)\b/i.test(own);
+    .replace(NOT_WALKING_RE, ' ');
+  const action = (own.match(/\bwhile\b([\s\S]*)/i)?.[1] || own).split(/\b(?:while|as)\b(?!\s+(?:he|she|they|it)\b)/i);
+  // (without «while» there is no telling whose words these are: all of them count)
+  const words = /\bwhile\b/i.test(own) ? action[0] : own;
+  if (/\b(?:in place|on the spot|(?:in|on) the same spot)\b/i.test(words)) return false;
+  return WALKS_RE.test(words) || ALONG_RE.test(words);
 }
 
 /**
@@ -125,6 +143,9 @@ function turnText(body: string, left: boolean): string {
   return [`${own}.`, turnRules(left), sound && sound[0].toUpperCase() + sound.slice(1), TURN_ENDING].filter(Boolean).join(' ');
 }
 
+/** The way of a whole half turn, however it is told: «from exactly in front of him, past the man's right side, to exactly behind him». */
+const WHOLE_PATH_RE = /\bfrom\b[^,.;]{0,24}\bfront\b(?:(?!\bwhile\b)[^.;]){0,130}?\bbehind\b(?:\s+(?:him|her|them|it)\b|\s+the\s+[\w-]+(?:\s+[\w-]+)?(?=\s*,))?/i;
+
 export interface PairVideo {
   name: string;
   from: string;
@@ -150,7 +171,7 @@ export function pairVideosOf(n: number, kind: CameraTurnKind | '', text: string,
     const leg = (path: string, opening: string) =>
       `${opening} The camera goes around to the camera's ${way} while the person walks straight on along the same path, in calm and slow steps, and never turns. ${turnText(
         body
-          .replace(/\bfrom exactly in front,?\s+past (?:the|his|her|its|their) (?:left|right) side,?\s+to exactly behind\b/i, path)
+          .replace(WHOLE_PATH_RE, path)
           .replace(/\b(?:a )?(?:semi-?circle|half(?: a |-| )circle)\b|\bhalf a turn\b/gi, 'a quarter of a circle')
           .replace(/\b180\s*(?:°|-?\s*degrees?\b)/gi, '90 degrees'),
         left

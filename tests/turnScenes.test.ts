@@ -114,8 +114,28 @@ test('nobody is asked to keep a pose: who walks goes on walking, and who works g
     'he hoists the flag with subtle ambient foley of somebody walking on gravel. Sharp focus',
     'a rampart walk under a low sun',
     '',
+    // what somebody else does, or a gesture in the same spot
+    'while the man keeps waving his hat over his head while two women walk far away along the shore',
+    'while the drummer keeps beating the drum hung from his neck, in step with a march',
+    'while the watchman keeps swinging the lantern as he walks in place',
+    'while the fisherman stays in the same spot and keeps hauling up the net hand over hand',
+    'while the fisherman keeps hauling up the heavy net over the side',
+    'along the wall that runs beside the road, while the friar keeps pointing at the sea with his staff',
   ])
     assert.equal(goesAlong(t), false, t);
+  // the same walk in the other words Gemini uses
+  for (const t of [
+    'keeps pacing slowly along the terrace',
+    'keeps pushing a handcart along the straight road, step after step',
+    'keeps hauling a loaded sledge along the beach',
+    'keeps leading the way along the path',
+    'keeps following the plough along the straight furrow',
+    'keeps going along the path at a slow walk',
+    'keeps patrolling the rampart',
+    'keeps advancing down the wide dirt road',
+    'keeps swinging the lantern as he walks along the quay',
+  ])
+    assert.equal(goesAlong(`the camera orbits half a circle, 180 degrees, around the man, while the man ${t} from the first to the last instant`), true, t);
   for (const kind of ['QUARTER', 'HALF', 'FULL'] as const) {
     assert.match(endingViewOf(kind, 'Inicial_1', true), /a moment later in the same walk, at mid-stride with the other foot forward/);
     assert.match(endingViewOf(kind, 'Inicial_1'), /at the OTHER END of the same gesture, in full movement and not posing/);
@@ -566,6 +586,11 @@ test('the camera goes round to the side that its words say, and to its left when
   assert.equal(said('the camera orbits from exactly in front to the right side in clean profile'), true);
   assert.equal(said('the camera orbits half a circle, 180 degrees, around the friar', 'in clean profile, facing the LEFT of the frame'), false);
   assert.equal(said('the camera orbits half a circle, 180 degrees, around the friar', 'walking toward the RIGHT of the frame'), true);
+  assert.equal(said('the camera orbits half a circle, 180 degrees, around the friar', 'facing and walking toward the LEFT of the frame'), false);
+  assert.equal(said('the camera orbits half a circle, 180 degrees, around the friar to its right, while he walks'), false);
+  assert.equal(said('the camera orbits half a circle, 180 degrees, around the friar, while his horse turns to its right'), true);
+  // a shadow that falls to one side is not the person
+  assert.equal(said('the camera orbits a full circle, 360 degrees, around the friar', 'the low sun from the right, his long shadow falling toward the left of the frame'), true);
   assert.equal(said('the camera orbits half a circle, 180 degrees, around the friar'), true);
 
   // somebody who walks, with the open land on the right of the starting picture: the two parts go to the left
@@ -577,6 +602,18 @@ test('the camera goes round to the side that its words say, and to its left when
   assert.match(p.orders[2], /FIRST PART of a half turn[^\n]*to the camera's left while[^\n]*from exactly in front to the right side in clean profile,[^\n]*slides steadily from right to left/);
   assert.match(p.orders[2], /SECOND PART of the same half turn[^\n]*from the right side in clean profile to exactly behind,[^\n]*slides steadily from right to left/);
   assert.doesNotMatch(p.orders.slice(1).join('\n'), /camera's right|from left to right/);
+  // however the whole way is told, neither part keeps it: each one ends on its own last frame
+  for (const way of [
+    'from exactly in front of him, past his right side, to exactly behind him',
+    "from exactly in front, past the man's right side, to exactly behind",
+    'from exactly in front, past the right side in clean profile, to exactly behind',
+    'from exactly in front, passing his right side, to exactly behind the friar',
+    'from the front, around his right side, to directly behind him',
+  ]) {
+    const [a, b] = pairVideosOf(7, 'HALF', `the camera orbits half a circle, 180 degrees, around the friar to the camera's left, ${way}, while the friar keeps walking along the road, always facing the same way`, '16:9');
+    assert.match(a.prompt, /around the friar to the camera's left, from exactly in front to the right side in clean profile, while the friar/, way);
+    assert.match(b.prompt, /around the friar to the camera's left, from the right side in clean profile to exactly behind, while the friar/, way);
+  }
   assert.deepEqual([p.states.get(50)!.video, p.states.get(50)!.review.verdict, p.states.get(50)!.note], ['done', 'ok', '']);
   // the other way is a mistake there, and Flow is told which one it is
   const takes = [0.9, -0.9, -0.9];
