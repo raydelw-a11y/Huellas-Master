@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:29:03.234Z",
+    "updatedAt": "2026-12-25T23:30:07.970Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -17398,9 +17398,64 @@
         "h": 720,
         "boxes": [],
         "at": 1798241343160
+      },
+      "176_Clip_Flow_1080p_over_wool_shoulder_adult_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241352450
+      },
+      "177_Clip_Flow_1080p_outside_whitewashed_colonial_stone_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            12.5,
+            14.7,
+            22.6,
+            35.7
+          ]
+        ],
+        "at": 1798241360088
+      },
+      "178_Clip_Flow_1080p_looking_down_night_from_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241368090
+      },
+      "179_Clip_Flow_1080p_oak_colonial_clerk_s_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241376017
+      },
+      "180_Clip_Flow_1080p_towering_lush_green_mountain_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241384132
+      },
+      "181_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241390326
+      },
+      "182_Clip_Flow_1080p_dark_churning_1692_storm_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241399114
+      },
+      "183_Clip_Flow_1080p_across_sunlit_1720_cobblestone_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798241407879
       }
     },
-    "rev": 1798239417198
+    "rev": 1798239417200
   },
   {
     "id": "doc-1795222673241-r5vg",
