@@ -1,5 +1,5 @@
 // The big things this browser keeps: each documentary's editor state (clips, captions, settings), its clip sounds, the
-// official logo and this device's copy of the documentaries. They used to live in localStorage, which holds about 5 M
+// official logo and the copy of the two newest documentaries. They used to live in localStorage, which holds about 5 M
 // characters per address: a one hour documentary does not fit, and then a muted clip or a trim was seen on screen but
 // not saved. They live in IndexedDB now.
 //
@@ -13,15 +13,17 @@
 // What was already in localStorage is taken over in this order, so nothing is lost if the page closes half way:
 //  1. it is copied to IndexedDB, together with the exact text that was taken (`taken`);
 //  2. it is read back from IndexedDB in another transaction and compared;
-//  3. only then the old copy goes. The copies of the documentaries (they are also on the Mac and on GitHub) go right
+//  3. only then the old copy goes. The copy of the documentaries (they are also on the Mac and on GitHub) goes right
 //     there. The editor's and the logo stay OLD_COPY_KEEP_MS more, unused: a tab that still runs the previous version
 //     keeps finding its data, and going back to that version loses nothing. They go in a later visit, if they are
 //     still the text that was taken.
 // Anything found there that is not the text already taken was written by a page without IndexedDB (the previous
 // version, usually), and it is merged at the next start: field by field, the newest wins, and what was there before
 // the merge is kept aside (`kept`).
+//
+// The copy of the whole list of documentaries is not here: it is only a cache, it stays in localStorage and it is the
+// first thing to go when something else needs the room.
 
-export const DOCS_CACHE_KEY = 'huellas_master_docs_cache_v2';
 export const RECENT_DOCS_BACKUP_KEY = 'huellas_master_recent_docs_backup_v2';
 const LOGO_KEY = 'huellas_permanent_official_logo_v1';
 const OVERLAYS_PREFIX = 'huellas_editor_doc_overlays_';
@@ -35,7 +37,7 @@ const kindOf = (key: string): Kind | null =>
       ? 'audio'
       : key === LOGO_KEY
         ? 'logo'
-        : key === DOCS_CACHE_KEY || key === RECENT_DOCS_BACKUP_KEY
+        : key === RECENT_DOCS_BACKUP_KEY
           ? 'docs'
           : null;
 
@@ -403,11 +405,7 @@ export function createBigStore(env: BigStoreEnv) {
     schedule(kindOf(key) === 'docs' ? docsDelayMs : lastSaveAt + gapMs - now());
   };
 
-  /**
-   * Stores one key. If another tab stored it since this one last looked, both are merged: never written over blindly.
-   * (Only the copy of the whole list is, as always: each tab's list is already merged with the Mac's or GitHub's, and
-   * merging texts that big would freeze the page. The two newest documentaries have their own copy, which is merged.)
-   */
+  /** Stores one key. If another tab stored it since this one last looked, both are merged: never written over blindly. */
   const save = async (key: string, stop?: () => boolean): Promise<{ value: Text; rev: number }> => {
     const e = entryOf(key);
     const { value: mine, stored: base, rev: baseRev, old } = e;
@@ -415,7 +413,7 @@ export function createBigStore(env: BigStoreEnv) {
     const saved = await transact(old ? [VALUES, INFO, TAKEN, KEPT] : [VALUES, INFO], 'readwrite', async (store) => {
       const info: Info | undefined = await ask(store(INFO).get(key));
       let value = mine;
-      if ((info?.rev || 0) !== baseRev && key !== DOCS_CACHE_KEY) {
+      if ((info?.rev || 0) !== baseRev) {
         const theirs: Text = (await ask(store(VALUES).get(key))) ?? null;
         // Two tabs that start at the same time find the same old text. If the other one took it already, what it did
         // since is newer: this one only adds what its own page changed.
@@ -459,7 +457,7 @@ export function createBigStore(env: BigStoreEnv) {
    */
   const rescue = (key: string): boolean => {
     const e = entryOf(key);
-    if (key === DOCS_CACHE_KEY || e.value === null) return false;
+    if (e.value === null) return false;
     try {
       env.localStorage.setItem(`${RESCUE_PREFIX}${tab}:${key}`, `${e.rev}|${now()}|${e.value}`);
       rescued.add(key);
@@ -482,7 +480,7 @@ export function createBigStore(env: BigStoreEnv) {
     }
     if (!rescue(key)) for (const tell of failureListeners) tell(key);
   };
-  /** What is not stored yet. The documentaries' copies go last: they are big, and only a copy. */
+  /** What is not stored yet. The documentaries go last: they are only a copy. */
   const pending = () =>
     Array.from(dirty).sort((a, b) => Number(kindOf(a) === 'docs') - Number(kindOf(b) === 'docs'));
   /** Stores everything pending. True: nothing is left. */
@@ -656,7 +654,7 @@ export function createBigStore(env: BigStoreEnv) {
       if (channel) {
         channel.onmessage = ({ data }) => {
           const key = String(data?.key || '');
-          if (kindOf(key) && key !== DOCS_CACHE_KEY) void refresh(key, Number(data.rev) || 0);
+          if (kindOf(key)) void refresh(key, Number(data.rev) || 0);
         };
       }
       env.onHide?.(hide);

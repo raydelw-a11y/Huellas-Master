@@ -5,11 +5,8 @@ import test, { afterEach, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { register } from 'node:module';
 import { Disk, Page, quotaError } from './fakeIndexedDb';
 import { createBigStore, OLD_COPY_KEEP_MS } from '../src/utils/bigStore';
-
-register('./sync/assetStubHooks.mjs', import.meta.url);
 
 const OVERLAYS = 'huellas_editor_doc_overlays_doc-1';
 const AUDIO = 'huellas_clip_audio_edits_doc-1';
@@ -88,13 +85,13 @@ const LEFT_BY_OLD_VERSION: Record<string, string> = {
   }),
   [AUDIO]: JSON.stringify({ num_1: { audioMuted: true }, num_2: { audioMuted: false } }),
   [LOGO]: png('LOGO'),
-  [LIST]: JSON.stringify([doc('doc-1', '2026-12-24T10:00:00Z')]),
   [RECENT]: JSON.stringify([doc('doc-1', '2026-12-24T11:00:00Z')]),
 };
 const oldBrowser = () => {
   const disk = new Disk();
   for (const [k, v] of Object.entries(LEFT_BY_OLD_VERSION)) disk.local.set(k, v);
   disk.local.set('huellas_editor_playhead_doc-1', '12.5');
+  disk.local.set(LIST, '[{"id":"doc-1"}]');
   return disk;
 };
 beforeEach(() => {
@@ -113,9 +110,11 @@ test('what the older version left is moved: read at once, stored whole, and the 
     assert.equal(page.store.getItem(key), text);
     assert.equal(disk.value(key), text, `${key} is in IndexedDB`);
   }
-  assert.ok(!disk.local.has(LIST) && !disk.local.has(RECENT), 'the copies of the documentaries free their room at once');
+  assert.ok(!disk.local.has(RECENT), 'the copy of the documentaries frees its room at once');
   for (const key of [OVERLAYS, AUDIO, LOGO]) assert.equal(disk.local.get(key), LEFT_BY_OLD_VERSION[key]);
   assert.equal(disk.local.get('huellas_editor_playhead_doc-1'), '12.5', 'the small things stay where they were');
+  assert.equal(disk.local.get(LIST), '[{"id":"doc-1"}]', 'and so does the whole list, which is only a cache');
+  assert.equal(disk.value(LIST), undefined);
   assert.deepEqual(page.store.keys('huellas_editor_doc_overlays_'), [OVERLAYS]);
 
   // A change goes to IndexedDB only, and the next visit does not take the old copy for something new
@@ -429,8 +428,8 @@ test('without IndexedDB the page works on localStorage as before', async () => {
     assert.equal(disk.local.get(AUDIO), '{}');
     disk.localLimit = 0;
     assert.throws(() => store.setItem(AUDIO, '{"num_1":{}}'), { name: 'QuotaExceededError' });
-    store.removeItem(LIST);
-    assert.ok(!disk.local.has(LIST));
+    store.removeItem(RECENT);
+    assert.ok(!disk.local.has(RECENT));
   }
 });
 
@@ -558,14 +557,14 @@ test('a one hour documentary (450 clips) and the rest are saved although localSt
   const muted = Object.fromEntries(Array.from({ length: 450 }, (_, i) => [`num_${i + 1}`, { audioMuted: i % 2 === 0 }]));
   page.save('huellas_editor_doc_overlays_doc-hour', hour);
   page.save('huellas_clip_audio_edits_doc-hour', muted);
-  page.save(LIST, [{ ...doc('doc-hour', '2026-12-25T10:00:00Z'), text: 'w'.repeat(6_000_000) }]);
+  page.save(RECENT, [{ ...doc('doc-hour', '2026-12-25T10:00:00Z'), text: 'w'.repeat(6_000_000) }]);
   await page.store.flush();
   await page.store.flush();
   assert.deepEqual(told, []);
   const next = await started(disk);
   assert.deepEqual(next.json('huellas_editor_doc_overlays_doc-hour'), hour);
   assert.deepEqual(next.json('huellas_clip_audio_edits_doc-hour'), muted);
-  assert.equal(next.json(LIST)[0].text.length, 6_000_000);
+  assert.equal(next.json(RECENT)[0].text.length, 6_000_000);
   assert.equal(next.json('huellas_editor_doc_overlays_doc-old').captions.length, 4_900_000);
 });
 
@@ -575,7 +574,7 @@ test('nothing in the page reads or writes these keys in localStorage directly', 
   const src = path.join(process.cwd(), 'src');
   const files = (fs.readdirSync(src, { recursive: true }) as string[]).filter((f) => /\.(tsx?|jsx?)$/.test(f));
   assert.ok(files.includes('App.tsx') && files.length > 50);
-  const moved = /doc_overlays|clip_audio_edits|docs_cache_v2|recent_docs_backup_v2|official_logo|OVERLAYS|DOCS_CACHE_KEY|RECENT_DOCS|LOGO_STORAGE|\bdocKey\b/;
+  const moved = /doc_overlays|clip_audio_edits|recent_docs_backup_v2|official_logo|OVERLAYS|RECENT_DOCS|LOGO_STORAGE|\bdocKey\b/;
   for (const file of files) {
     if (file === path.join('utils', 'bigStore.ts')) continue;
     const text = fs.readFileSync(path.join(src, file), 'utf8');
@@ -586,31 +585,4 @@ test('nothing in the page reads or writes these keys in localStorage directly', 
   }
   const editor = fs.readFileSync(path.join(src, 'components', 'CapCutEditor.tsx'), 'utf8');
   assert.match(editor, new RegExp(`PERMANENT_LOGO_STORAGE_KEY = '${LOGO}'`));
-});
-
-test('the copies of the documentaries: the two newest are saved at once, the whole list a moment later', async (t) => {
-  const disk = new Disk();
-  const page = new Page(disk);
-  Object.assign(globalThis, {
-    window: globalThis,
-    localStorage: page.localStorage,
-    indexedDB: page.indexedDB,
-    BroadcastChannel: undefined,
-    document: { addEventListener: () => {}, visibilityState: 'visible' },
-    addEventListener: () => {},
-    location: { hostname: 'x.github.io', origin: 'https://x.github.io', protocol: 'https:', host: 'x.github.io', href: 'https://x.github.io/', pathname: '/', search: '', hash: '' },
-  });
-  const { startBigStore, bigGetItem } = await import('../src/utils/bigStore');
-  const sync = await import('../src/utils/cloudSync');
-  assert.equal(await startBigStore(), 'indexeddb');
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const list = ['1', '2', '3'].map((n) => ({ ...doc(`doc-${n}`, `2026-12-2${n}T10:00:00Z`), references: [], title: n })) as any;
-  sync.saveLocalCachedDocumentaries(list);
-  assert.equal(JSON.parse(bigGetItem(RECENT)!).length, 2);
-  assert.equal(bigGetItem(LIST), null);
-  sync.saveLocalCachedDocumentaries(list);
-  t.mock.timers.tick(10_000);
-  assert.equal(JSON.parse(bigGetItem(LIST)!).length, 3);
-  assert.deepEqual(sync.loadLocalCachedDocumentaries().map((d) => d.id), ['doc-3', 'doc-2', 'doc-1']);
-  assert.ok(!disk.local.has(LIST) && !disk.local.has(RECENT));
 });
