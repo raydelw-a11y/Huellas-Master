@@ -351,6 +351,7 @@ import { authoredSceneNumbers, clipLineSceneNumber, clipSceneLines, imageLineSce
 import { clearVideoAudit, isNewVideoForClip } from './server/clipVideoAudit';
 import { guardForeignClips } from './server/foreignClipsGuard';
 import { isAutoNumberedImport } from './server/autoNumberedImport';
+import { hookProxyKey, oldHookProxyKey } from './server/hookProxyKey';
 import { bringFromIcloud, exportClipFiles, ffmpegInputs, icloudMissingText, isOnlyInIcloud } from './server/icloudWait';
 // Test mode (sync plan P1.3 §18) and the launcher env (J34)
 import {
@@ -10274,22 +10275,32 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
 
     // A file that lives only in iCloud cannot be read by the server: everything the export uses is brought down before it
     // is opened, and the export stops with the reason when it does not come (it used to fail halfway, 12/26/2026).
+    let waitsNow = 0; // (several segments can wait at the same time: it is one wait, from the first one to the last)
+    let waitingSince = 0;
+    let labelBeforeWait = '';
     const bringForExport = async (files: string[]) => {
-      const askedAt = Date.now();
       let waited = false;
-      const came = await bringFromIcloud(files, {
-        progress: (left, total) => {
-          waited = true;
-          lane.state = { ...lane.state, stageLabel: `Bajando de iCloud: ${total - left} de ${total} archivos…` };
-        },
-        cancelled: () => lane.cancelRequested,
-      });
-      if (came.cancelled) throw new Error(RENDER_CANCELLED_MESSAGE);
-      if (came.missing.length > 0) throw new Error(icloudMissingText(came, 'No se ha exportado nada'));
-      if (!waited) return;
-      // (the page works out the time left from `startedAt` and the segments made: the download is none of them)
-      const startedAt = lane.state.startedAt > 0 ? Math.min(Date.now(), lane.state.startedAt + (Date.now() - askedAt)) : lane.state.startedAt;
-      lane.state = { ...lane.state, startedAt, stageLabel: langStemOnly ? 'Solo audio: preparando...' : 'Preparando exportación...' };
+      try {
+        const came = await bringFromIcloud(files, {
+          progress: (left, total) => {
+            if (!waited && waitsNow++ === 0) {
+              waitingSince = Date.now();
+              labelBeforeWait = String(lane.state.stageLabel || '');
+            }
+            waited = true;
+            lane.state = { ...lane.state, stageLabel: `Bajando de iCloud: ${total - left} de ${total} archivos…` };
+          },
+          cancelled: () => lane.cancelRequested,
+        });
+        if (came.cancelled) throw new Error(RENDER_CANCELLED_MESSAGE);
+        if (came.missing.length > 0) throw new Error(icloudMissingText(came, 'No se ha exportado nada'));
+      } finally {
+        if (waited && --waitsNow === 0 && !lane.cancelRequested) {
+          // (the page works out the time left from `startedAt` and the segments made: the download is none of them)
+          const startedAt = lane.state.startedAt > 0 ? lane.state.startedAt + (Date.now() - waitingSince) : lane.state.startedAt;
+          lane.state = { ...lane.state, startedAt, stageLabel: labelBeforeWait };
+        }
+      }
     };
     const savedClipOf = (c: any) =>
       isClientStateForThisDoc && Array.isArray(savedClientState?.timelineClips)
@@ -33949,17 +33960,19 @@ let viralSongDursKept: Record<string, number> | null = null;
 function viralKeptSongDur(key: string): number | undefined {
   if (!viralSongDursKept) {
     try {
-      viralSongDursKept = JSON.parse(fs.readFileSync(VIRAL_SONG_DURS_FILE, 'utf8')) || {};
+      // (the name of a file with accents can come in either Unicode form, by the Mac and by whether it is only in iCloud)
+      const kept: Record<string, number> = JSON.parse(fs.readFileSync(VIRAL_SONG_DURS_FILE, 'utf8')) || {};
+      viralSongDursKept = Object.fromEntries(Object.entries(kept).map(([k, v]) => [k.normalize('NFC'), v]));
     } catch {
       viralSongDursKept = {};
     }
   }
-  const v = Number(viralSongDursKept![key]);
+  const v = Number(viralSongDursKept![key.normalize('NFC')]);
   return v > 0 ? v : undefined;
 }
 function viralKeepSongDur(key: string, dur: number) {
   if (!(dur > 1) || viralKeptSongDur(key) === dur) return;
-  viralSongDursKept![key] = dur;
+  viralSongDursKept![key.normalize('NFC')] = dur;
   try {
     writeFileAtomicUtf8(VIRAL_SONG_DURS_FILE, JSON.stringify(viralSongDursKept));
   } catch {}
@@ -34227,6 +34240,19 @@ function findViralTramo(
  * its scenes and the documentary's voice and songs. The exporter cannot read those; they are asked for first.
  */
 const viralIcloudAskedAt = new Map<string, number>();
+/** A song that only has to be measured is waited for five minutes; after that the clip is made as it was before, with its gap. */
+const VIRAL_SONG_LENGTH_WAIT_MS = 5 * 60_000;
+const viralSongLengthSince = new Map<string, number>();
+function viralWaitsForSongLength(file: string): boolean {
+  if (!isOnlyInIcloud(file)) return false; // (already here: it is measured when the recipe is read)
+  const since = viralSongLengthSince.get(file) ?? Date.now();
+  viralSongLengthSince.set(file, since);
+  if (since < 0) return false;
+  if (Date.now() - since < VIRAL_SONG_LENGTH_WAIT_MS) return true;
+  viralSongLengthSince.set(file, -1);
+  console.warn(`[ViralTramo] «${path.basename(file)}» no baja de iCloud y no se sabe cuánto dura: los clips siguen sin ella (pueden quedar huecos sin música).`);
+  return false;
+}
 function viralTramoFilesOnlyInIcloud(info: ViralRecipeInfo, parts: RenderTimeRange[], padSec: number, lang: ViralLang = 'es'): string[] {
   if (!info.rootFolder) return [];
   const windows = normalizeRenderWindows(parts.map((p) => ({ start: Math.max(0, p.start - padSec), end: p.end + padSec })));
@@ -34301,9 +34327,10 @@ function viralTramoFilesOnlyInIcloud(info: ViralRecipeInfo, parts: RenderTimeRan
         if (seen.has(n)) continue;
         seen.add(n);
         const file = path.join(dir, name);
-        // (and, once, a song never measured on this Mac: until its length is known its documentary's gaps stay silent)
-        const unmeasured = songLengthMatters(n, tracks, publishedMix) && !viralKeptSongDur(`${file}|${fs.statSync(file).size}`);
-        if (played.has(n) || unmeasured) candidates.push(file);
+        // (and, once, a song never measured on this Mac: until its length is known its documentary's gaps stay silent.
+        // The published mix is not the sound of the other language)
+        const unmeasured = songLengthMatters(n, tracks, publishedMix && !otherLang) && !viralKeptSongDur(`${file}|${fs.statSync(file).size}`);
+        if (played.has(n) || (unmeasured && viralWaitsForSongLength(file))) candidates.push(file);
       }
     } catch {}
   }
@@ -38939,17 +38966,34 @@ async function probeHookScene(file: string): Promise<{ dur: number; hasAudio: bo
 
 const HOOK_PROXY_DIR = path.join(HOOK_BLOCKS_DIR, '_proxy');
 const hookProxyJobs = new Map<string, Promise<string>>();
+let hookProxiesMadeBefore: Set<string> | null = null;
+const hookProxyOldKeys = new Map<string, string | null>();
 /** A small, quick-to-seek copy of a scene for the page's preview (the export always reads the real file). */
 /** Where a scene's small copy is kept and whether it is already there. */
 function hookSceneProxyInfo(file: string): { key: string; out: string; ready: boolean } {
   const st = fs.statSync(file);
-  const key = sha1Of(`${file}|${Math.round(st.mtimeMs)}|${st.size}`).slice(0, 20);
+  const key = hookProxyKey(file, st.mtimeMs, st.size);
+  const isMade = (copy: string) => {
+    try {
+      return fs.statSync(copy).size > 1000;
+    } catch {
+      return false;
+    }
+  };
   const out = path.join(HOOK_PROXY_DIR, `${key}.mp4`);
-  let ready = false;
-  try {
-    ready = fs.statSync(out).size > 1000;
-  } catch {}
-  return { key, out, ready };
+  if (isMade(out)) return { key, out, ready: true };
+  // One made before with the old kind of name serves the same
+  if (!hookProxiesMadeBefore) {
+    try {
+      hookProxiesMadeBefore = new Set(fs.readdirSync(HOOK_PROXY_DIR).filter((n) => /^[0-9a-f]{20}\.mp4$/.test(n)).map((n) => n.slice(0, 20)));
+    } catch {
+      hookProxiesMadeBefore = new Set();
+    }
+  }
+  if (!hookProxyOldKeys.has(key)) hookProxyOldKeys.set(key, oldHookProxyKey(file, st.mtimeMs, st.size, hookProxiesMadeBefore));
+  const old = hookProxyOldKeys.get(key);
+  const oldOut = old ? path.join(HOOK_PROXY_DIR, `${old}.mp4`) : '';
+  return oldOut && isMade(oldOut) ? { key, out: oldOut, ready: true } : { key, out, ready: false };
 }
 // Two small copies are made at a time: a dozen at once (a player asking for every scene of a fast run)
 // left the Mac without breath and the page without free connections
