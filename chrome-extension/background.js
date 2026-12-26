@@ -8866,6 +8866,43 @@ async function storeParallelVideoAnalysisIfAny(message, sender) {
   return true;
 }
 
+// The reviews of finished videos (stage 975 without a videoAnalysisId) reserve their tab the same way, but nothing ended
+// that reservation: the tab counted as busy for its whole 40 minutes and stayed open 43 after every review (12/26/2026,
+// the user: «por qué se han quedado tantas pestañas de gemini abiertas?»). It ends now when the page says that very
+// order is over — its final answer or an error — and work-tabs.js closes the tab after its usual margin.
+// Not an end: a partial answer, a retry or a reload of the chat (the page reports those as WORKING / GENERATING), the
+// Etapa 11 texts a page finds by itself when it loads, or the message of an order of another stage. From here on the
+// page itself says whether Gemini is still writing (isGeminiTabCurrentlyBusy), so no other order takes the tab before.
+// Etapa 1's analyses are not touched: storeParallelVideoAnalysisIfAny saves them and closes their tab.
+function huellasParallelOrderEndReason(message) {
+  if (!message) return '';
+  if (message.type === 'GEMINI_RESPONSE_READY') {
+    if (message.isPartialContinuation) return '';
+    return /^(?:AUTO_RECOVER|MANUAL_GRAB)/.test(String(message.taskType || '')) ? '' : 'answer';
+  }
+  if (message.type === 'BRIDGE_STATUS' && message.service === 'GEMINI' && message.status === 'ERROR') return 'error';
+  // the order broke before it was sent: the page only lets its tab go, without a status
+  if (message.type === 'GEMINI_RELEASE_AWAKE' && message.why === 'order-exception') return 'exception';
+  return '';
+}
+async function huellasEndParallelReservation(message, sender) {
+  const tabId = sender && sender.tab && sender.tab.id;
+  const why = huellasParallelOrderEndReason(message);
+  if (!tabId || !why) return false;
+  const key = `huellasParallelAnalysis_${tabId}`;
+  const st = await chrome.storage.local.get(key).catch(() => null);
+  const rec = st && st[key];
+  if (!rec || rec.videoAnalysisId) return false;
+  if (why !== 'exception' && rec.stageNumber && Number(message.stageNumber) !== Number(rec.stageNumber)) return false;
+  await chrome.storage.local.remove(key).catch(() => {});
+  huellasDebugLog('bg:review-tab-free', { tabId, why, heldMin: Math.round((Date.now() - Number(rec.startedAt || 0)) / 6000) / 10 });
+  return true;
+}
+chrome.runtime.onMessage.addListener((message, sender) => {
+  void huellasEndParallelReservation(message, sender).catch(() => {});
+  return false;
+});
+
 // A closed tab never keeps a parallel-analysis reservation (tab ids can repeat after Chrome restarts)
 chrome.tabs.onRemoved.addListener((closedTabId) => {
   chrome.storage.local.remove(`huellasParallelAnalysis_${closedTabId}`).catch(() => {});
@@ -15443,7 +15480,9 @@ async function acquireGeminiTargetTabWithWindowPolicyInner(payload, senderWindow
   }
 
   // CASE 0: several YouTube videos analyzed at the same time (Etapa 1) -> every order gets its OWN new Gemini tab
-  // in a clean chat, reserved for it until the answer arrives (then the background stores it and closes the tab)
+  // in a clean chat, reserved for it until the answer arrives (then the background stores it and closes the tab).
+  // The reviews of finished videos (server/shortReview.ts, server/docReviewGemini.ts) use it too, without a
+  // videoAnalysisId: their reservation ends with their order (huellasEndParallelReservation)
   if (payload && payload.parallelNewTab) {
     const freshUrl = `https://gemini.google.com${acctPrefix}/app`;
     // (in the work window, never the Huellas Master one: work-tabs.js, 12/17/2026)
@@ -15453,6 +15492,7 @@ async function acquireGeminiTargetTabWithWindowPolicyInner(payload, senderWindow
         .set({
           [`huellasParallelAnalysis_${newTab.id}`]: {
             videoAnalysisId: String(payload.videoAnalysisId || ''),
+            stageNumber: Number(payload.stageNumber) || 0,
             startedAt: Date.now(),
           },
         })
