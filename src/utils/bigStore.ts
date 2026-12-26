@@ -75,6 +75,8 @@ interface Entry extends Info {
    * was merged into (for `kept`)
    */
   old?: { raw: string; value: string; kept?: string };
+  /** Saves left by closed pages that are already in `value`: a rescue made by this page replaces them */
+  rescues?: [item: string, text: string][];
 }
 
 interface Channel {
@@ -134,20 +136,23 @@ const mergeFields = (
   return out;
 };
 
-// Fields of the editor state that only make sense together (the clips and their date), so they come from one side. The
-// first one is the group's content: a side without it never wins over one that has it. When both sides changed the
-// group, the higher `rank` wins: what the user edited by hand over what the editor made on its own, then the newest.
-const OVERLAY_GROUPS: { fields: string[]; rank: (o: Record<string, any>) => number }[] = [
+// Fields of the editor state that only make sense together (the clips and their date), so they come from one side.
+// `content` is what the user would miss, the rest are notes about it: the side that changed the content wins over one
+// that only changed a note (a reframed clip, over «this montage was sent to the Mac»). A side without the content never
+// wins over one that has it. Only when both changed it the higher `rank` wins: what the user edited by hand over what
+// the editor made on its own, then the newest.
+const OVERLAY_GROUPS: { content: string[]; notes: string[]; rank: (o: Record<string, any>) => number }[] = [
   {
-    fields: ['customTimelineClips', 'parkedTimelineClipsByNumber', 'userEditedClips', 'montageAt', 'montagePushedAt'],
+    content: ['customTimelineClips', 'parkedTimelineClipsByNumber'],
+    notes: ['userEditedClips', 'montageAt', 'montagePushedAt'],
     rank: (o) =>
       o.userEditedClips && Array.isArray(o.customTimelineClips) && o.customTimelineClips.length > 0
         ? 1 + Math.max(0, Number(o.montageAt) || 0)
         : 0,
   },
   {
-    fields: [
-      'captions',
+    content: ['captions'],
+    notes: [
       'userEditedCaptions',
       'captionsAlignVersion',
       'captionsSourceSignature',
@@ -164,7 +169,7 @@ const mergeOverlays = (
   mine: Record<string, any>,
   preferMine: boolean
 ): Record<string, any> => {
-  const grouped = new Set(OVERLAY_GROUPS.flatMap((g) => g.fields));
+  const grouped = new Set(OVERLAY_GROUPS.flatMap((g) => [...g.content, ...g.notes]));
   const plain = Object.keys({ ...theirs, ...mine }).filter((f) => !grouped.has(f));
   const out = mergeFields(base, theirs, mine, preferMine, plain);
   // Changed one by one (each song its own), like the editor does
@@ -176,14 +181,18 @@ const mergeOverlays = (
       preferMine
     );
   }
-  for (const { fields, rank } of OVERLAY_GROUPS) {
-    const changed = (side: Record<string, any>) => !base || fields.some((f) => !same(side[f], base[f]));
-    const content = fields[0];
+  for (const { content, notes, rank } of OVERLAY_GROUPS) {
+    const fields = [...content, ...notes];
+    const has = (side: Record<string, any>) => content[0] in side;
+    const changed = (side: Record<string, any>) => !base || content.some((f) => !same(side[f], base[f]));
     let takeMine: boolean;
-    if ((content in mine) !== (content in theirs)) takeMine = content in mine;
-    else if (!changed(theirs)) takeMine = true;
-    else if (!changed(mine)) takeMine = false;
-    else takeMine = rank(mine) === rank(theirs) ? preferMine : rank(mine) > rank(theirs);
+    if (has(mine) !== has(theirs)) takeMine = has(mine);
+    else if (changed(mine) !== changed(theirs)) takeMine = changed(mine);
+    else if (changed(mine)) takeMine = rank(mine) === rank(theirs) ? preferMine : rank(mine) > rank(theirs);
+    else {
+      Object.assign(out, mergeFields(base, theirs, mine, preferMine, fields));
+      continue;
+    }
     const from = takeMine ? mine : theirs;
     for (const f of fields) if (f in from) out[f] = from[f];
   }
@@ -286,6 +295,10 @@ export function createBigStore(env: BigStoreEnv) {
       if (wanted(key)) out.push(key);
     }
     return out;
+  };
+  /** Removes something only if it is still the text that was stored or taken: another page may have written it since */
+  const dropLocal = (item: string, text: string) => {
+    if (env.localStorage.getItem(item) === text) env.localStorage.removeItem(item);
   };
   const wasMoved = () => {
     try {
@@ -460,11 +473,13 @@ export function createBigStore(env: BigStoreEnv) {
     if (e.value === null) return false;
     try {
       env.localStorage.setItem(`${RESCUE_PREFIX}${tab}:${key}`, `${e.rev}|${now()}|${e.value}`);
-      rescued.add(key);
-      return true;
     } catch {
       return false;
     }
+    rescued.add(key);
+    // Otherwise the next start would find both, and could not tell that this one came after the other
+    for (const [item, text] of e.rescues || []) dropLocal(item, text);
+    return true;
   };
 
   const saveFailed = async (key: string, err: unknown) => {
@@ -546,17 +561,27 @@ export function createBigStore(env: BigStoreEnv) {
       if (!found.has(key)) found.set(key, { rescues: [] });
       return found.get(key)!;
     };
-    for (const item of localKeys((key) => key.startsWith(RESCUE_PREFIX))) {
-      const text = env.localStorage.getItem(item) || '';
-      const [, rev, at, value] = text.match(/^(\d+)\|(\d+)\|([\s\S]*)$/) || [];
-      const key = item.slice(RESCUE_PREFIX.length).replace(/^[^:]*:/, '');
-      if (value === undefined || !kindOf(key)) continue;
+    // In the order they were made (localStorage gives its keys in any order)
+    const rescues = localKeys((key) => key.startsWith(RESCUE_PREFIX))
+      .map((item) => {
+        const text = env.localStorage.getItem(item) || '';
+        const [, rev, at, value] = text.match(/^(\d+)\|(\d+)\|([\s\S]*)$/) || [];
+        const key = item.slice(RESCUE_PREFIX.length).replace(/^[^:]*:/, '');
+        return { item, text, key, rev: Number(rev), at: Number(at), value };
+      })
+      .filter(({ key, value }) => value !== undefined && kindOf(key))
+      .sort((a, b) => a.at - b.at);
+    for (const { item, text, key, rev, at, value } of rescues) {
       const e = entryOf(key);
-      // Nothing else was stored since: it is simply the next save
-      if (e.rev === Number(rev) && !dirty.has(key)) e.value = value;
-      else e.value = mergeBigValues(key, null, e.value, value, Number(at) > e.at);
+      // Something else was stored since
+      if (rev !== e.rev) e.value = mergeBigValues(key, null, e.value, value, at > e.at);
+      // It is simply the next save...
+      else if (e.value === e.stored) e.value = value;
+      // ...or the next save of another tab that was open at the same time: both come from what is stored
+      else e.value = mergeBigValues(key, e.stored, e.value, value, true);
       if (e.value !== e.stored) dirty.add(key);
       foundOf(key).rescues.push([item, text]);
+      e.rescues = foundOf(key).rescues;
     }
     const localWriteAt = Number(env.localStorage.getItem(LOCAL_WRITE_AT_KEY)) || 0;
     for (const key of old) {
@@ -629,10 +654,7 @@ export function createBigStore(env: BigStoreEnv) {
       letGo.push([key, raw]);
     }
     if (stop()) return;
-    for (const [item, text] of letGo) {
-      // Only if it is still the text that was stored and compared: a page with the previous version may have written it
-      if (env.localStorage.getItem(item) === text) env.localStorage.removeItem(item);
-    }
+    for (const [item, text] of letGo) dropLocal(item, text);
   };
 
   const start = async (): Promise<'indexeddb' | 'local'> => {

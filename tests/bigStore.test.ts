@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Disk, Page, quotaError } from './fakeIndexedDb';
-import { createBigStore, OLD_COPY_KEEP_MS } from '../src/utils/bigStore';
+import { createBigStore, mergeBigValues, OLD_COPY_KEEP_MS } from '../src/utils/bigStore';
 
 const OVERLAYS = 'huellas_editor_doc_overlays_doc-1';
 const AUDIO = 'huellas_clip_audio_edits_doc-1';
@@ -283,6 +283,40 @@ test('the older version opened when its copy was already gone: its defaults do n
   assert.deepEqual([now.customTimelineClips, now.montageAt, now.voiceVolume], [clips('z'), 900, 80]);
 });
 
+test('one side changes the content of a group and the other only a note about it: the content is never lost', () => {
+  const start = {
+    captions: ['a', 'b'],
+    userEditedCaptions: true,
+    voiceStartOffsetSec: 0,
+    customTimelineClips: [{ id: 'a', frame: 1 }],
+    userEditedClips: true,
+    montageAt: 100,
+    montagePushedAt: 50,
+    updatedAt: 1,
+  };
+  const merge = (theirs: object, mine: object, preferMine: boolean) =>
+    JSON.parse(mergeBigValues(OVERLAYS, JSON.stringify(start), JSON.stringify(theirs), JSON.stringify(mine), preferMine)!);
+  const corrected = { ...start, captions: ['a', 'corrected'], updatedAt: 2 };
+  const moved = { ...start, voiceStartOffsetSec: 1.5, updatedAt: 3 };
+  // A clip reframed without a new date, against a tab that only wrote down that the montage was sent to the Mac
+  const reframed = { ...start, customTimelineClips: [{ id: 'a', frame: 2 }], updatedAt: 2 };
+  const sent = { ...start, montagePushedAt: 100, updatedAt: 3 };
+  const signed = { ...start, captionsSourceSignature: 'x', updatedAt: 4 };
+  for (const preferMine of [true, false]) {
+    for (const [one, other] of [[corrected, moved], [moved, corrected]]) {
+      assert.deepEqual(merge(one, other, preferMine).captions, ['a', 'corrected']);
+    }
+    for (const [one, other] of [[reframed, sent], [sent, reframed]]) {
+      const { customTimelineClips, montageAt, montagePushedAt } = merge(one, other, preferMine);
+      assert.equal(customTimelineClips[0].frame, 2);
+      assert.notEqual(montagePushedAt, montageAt, 'what the Mac has is not this montage');
+    }
+    // Only notes, on both sides: both stay
+    const notes = merge(moved, signed, preferMine);
+    assert.deepEqual([notes.voiceStartOffsetSec, notes.captionsSourceSignature], [1.5, 'x']);
+  }
+});
+
 test('two tabs: each one sees what the other saves', async () => {
   const disk = oldBrowser();
   const a = await started(disk);
@@ -397,6 +431,62 @@ test('the page closes with a save on its way: the next start has it', async () =
   next.hide();
   await next.store.flush();
   assert.ok(!Array.from(disk.local.keys()).some((k) => k.includes('rescue')));
+});
+
+/** The browser gives the keys of localStorage in any order */
+const reversed = (disk: Disk) => {
+  const all = Array.from(disk.local).reverse();
+  disk.local.clear();
+  for (const [k, v] of all) disk.local.set(k, v);
+};
+const closeNow = (page: Page) => {
+  page.hide();
+  page.dead = true;
+};
+const rescuesIn = (disk: Disk) => Array.from(disk.local.keys()).filter((k) => k.includes('rescue')).length;
+
+test('two pages in a row close with a save on its way: the last one wins, also if it undid the first', async () => {
+  for (const last of [{ audioMuted: true, foleyVolume: 2 }, { audioMuted: true }]) {
+    for (const turned of [false, true]) {
+      const disk = oldBrowser();
+      const first = await started(disk, { limitMs: 3000 });
+      clock += 1000;
+      first.save(AUDIO, { num_1: { audioMuted: false } }); // (stored: muted)
+      closeNow(first);
+      // The second one opens, changes it again and closes before the first save has been stored
+      const second = openPage(disk, { limitMs: 3000 });
+      await second.store.start();
+      assert.equal(second.json(AUDIO).num_1.audioMuted, false);
+      clock += 1000;
+      second.save(AUDIO, { num_1: last });
+      closeNow(second);
+      if (turned) reversed(disk);
+      clock += 1000;
+      assert.deepEqual((await started(disk)).json(AUDIO).num_1, last);
+      assert.equal(rescuesIn(disk), 0);
+    }
+  }
+});
+
+test('two tabs close at the same time: both changes stay, and for the same thing the last one', async () => {
+  for (const turned of [false, true]) {
+    const disk = oldBrowser();
+    const a = await started(disk, { limitMs: 3000 });
+    const b = await started(disk, { limitMs: 3000 });
+    clock += 1000;
+    a.save(OVERLAYS, { ...a.json(OVERLAYS), captions: [{ text: 'corregido' }], updatedAt: clock });
+    a.save(AUDIO, { num_1: { foleyVolume: 1 }, num_2: { foleyVolume: 1 } });
+    closeNow(a);
+    clock += 1000;
+    b.save(OVERLAYS, { ...b.json(OVERLAYS), voiceVolume: 55, updatedAt: clock });
+    b.save(AUDIO, { num_1: { foleyVolume: 2 }, num_2: b.json(AUDIO).num_2 });
+    closeNow(b);
+    assert.equal(rescuesIn(disk), 4);
+    if (turned) reversed(disk);
+    const now = await started(disk);
+    assert.deepEqual([now.json(OVERLAYS).captions[0].text, now.json(OVERLAYS).voiceVolume], ['corregido', 55]);
+    assert.deepEqual([now.json(AUDIO).num_1.foleyVolume, now.json(AUDIO).num_2.foleyVolume], [2, 1]);
+  }
 });
 
 test('a rescued save does not cover what another tab stored later', async () => {
