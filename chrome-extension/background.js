@@ -3298,20 +3298,22 @@ function huellasStartGeminiTicks(tabId) {
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message) return false;
   if (
-    message.type === 'GEMINI_RESPONSE_READY' &&
     sender?.tab?.id &&
-    !/^(?:AUTO_RECOVER|MANUAL_GRAB)/.test(String(message.taskType || ''))
+    ((message.type === 'GEMINI_RESPONSE_READY' && !/^(?:AUTO_RECOVER|MANUAL_GRAB)/.test(String(message.taskType || ''))) ||
+      (message.type === 'BRIDGE_STATUS' && message.service === 'GEMINI' && message.status === 'ERROR') ||
+      message.type === 'GEMINI_RATE_LIMITED')
   ) {
     huellasGeminiTickTabs.delete(sender.tab.id);
   }
   // The order of this tab ended: show again the tab that was in view before it was brought to the front
   if (sender?.tab?.id) {
+    const taskTypeStr = String(message.taskType || '');
     const orderEnded =
       (message.type === 'GEMINI_RESPONSE_READY' &&
         // A batch of a long Etapa 6 (50 clips each) is not the end of the order: going back after batch 1 left
         // Gemini hidden for the rest (Video 34, 182 clips, 12/10/2026). Only the last batch ends it.
         !message.isPartialContinuation &&
-        !/THUMBNAIL|IMAGE/i.test(String(message.taskType || ''))) ||
+        (!/THUMBNAIL|IMAGE/i.test(taskTypeStr) || /REVIEW/i.test(taskTypeStr))) ||
       message.type === 'GEMINI_THUMBNAIL_CAPTURED' ||
       (message.type === 'SUNO_AUDIO_CAPTURED' && !message.fromPassiveScan) ||
       (message.type === 'BRIDGE_STATUS' && message.status === 'ERROR');
@@ -8118,7 +8120,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         !info.commandId ||
         info.commandId !== firstId ||
         stageNumber !== Number(message.stageNumber) ||
-        (stageNumber !== 980 && stageNumber !== 970 && stageNumber !== 975)
+        (stageNumber !== 980 && stageNumber !== 970 && stageNumber !== 975 && stageNumber !== 992)
       ) {
         return { ok: false, skipped: true };
       }
@@ -8621,13 +8623,28 @@ async function huellasAbandonSupersededOrder(oldCommandIds) {
     await chrome.storage.local.remove(key).catch(() => {});
     if (!tabId) continue;
     // A reload of that order still pending (gemini-content.js, reloadChatWithoutResending) is dropped too, so the
-    // reloaded page does not pick the old order up again
+    // reloaded page does not pick the old order up again (supports both legacy and per-token keys)
     try {
-      const w = await chrome.storage.local.get('huellasGeminiUnpaintedWatch');
-      const rec = w && w.huellasGeminiUnpaintedWatch;
-      const recMeta = (rec && rec.meta) || {};
-      if (rec && Number(recMeta.stageNumber) === Number(info.stageNumber) && String(recMeta.docId || '') === String(info.docId || '')) {
-        await chrome.storage.local.remove('huellasGeminiUnpaintedWatch');
+      const allKeys = chrome.storage.local.getKeys
+        ? await chrome.storage.local.getKeys()
+        : Object.keys((await chrome.storage.local.get(null)) || {});
+      const watchKeys = allKeys.filter((k) => k === 'huellasGeminiUnpaintedWatch' || String(k).startsWith('huellasGeminiUnpaintedWatch_'));
+      if (watchKeys.length) {
+        const watches = (await chrome.storage.local.get(watchKeys).catch(() => null)) || {};
+        const toDrop = [];
+        for (const wk of watchKeys) {
+          const rec = watches[wk];
+          const recMeta = (rec && rec.meta) || {};
+          if (
+            rec &&
+            Number(recMeta.stageNumber) === Number(info.stageNumber) &&
+            String(recMeta.docId || '') === String(info.docId || '') &&
+            (!recMeta.remoteCommandId || String(recMeta.remoteCommandId) === String(info.commandId))
+          ) {
+            toDrop.push(wk);
+          }
+        }
+        if (toDrop.length) await chrome.storage.local.remove(toDrop).catch(() => {});
       }
     } catch {}
     const r = await chrome.tabs.sendMessage(tabId, { target: 'GEMINI', action: 'ABANDON_ORDER' }).catch(() => null);
@@ -8652,7 +8669,7 @@ async function huellasFailRemoteOrderOfClosedTab(closedTabId) {
   const info = st && st[key];
   await chrome.storage.local.remove(key).catch(() => {});
   const stageNumber = Number((info && info.stageNumber) || 0);
-  if (!info || !info.commandId || (stageNumber !== 980 && stageNumber !== 970 && stageNumber !== 975)) return;
+  if (!info || !info.commandId || (stageNumber !== 980 && stageNumber !== 970 && stageNumber !== 975 && stageNumber !== 992)) return;
   if (Date.now() - Number(info.startedAt || 0) > 2 * 60 * 60 * 1000) return;
   await fetch('http://localhost:4200/api/gemini-web/remote-stage-result', {
     method: 'POST',
@@ -8694,7 +8711,7 @@ async function huellasCheckSilentOrderTabs() {
   for (const key of keys) {
     const info = marks[key];
     const stageNumber = Number((info && info.stageNumber) || 0);
-    if (!info || !info.commandId || (stageNumber !== 980 && stageNumber !== 970 && stageNumber !== 975)) continue;
+    if (!info || !info.commandId || (stageNumber !== 980 && stageNumber !== 970 && stageNumber !== 975 && stageNumber !== 992)) continue;
     const tabId = Number(key.slice('huellasRemoteStage_'.length));
     // (a background just restarted has heard nothing yet: it counts from its own start)
     const last = Math.max(Number(info.startedAt) || 0, huellasTabLastMsgAt.get(tabId) || 0, huellasBgStartedAt);
@@ -8710,6 +8727,16 @@ async function huellasCheckSilentOrderTabs() {
       },
       { tab: { id: tabId, url: (tab && tab.url) || '' } }
     ).catch(() => null);
+    // Free non-Etapa-1 parallel reservation and stop ticks so a frozen 975/992 review tab closes after its margin
+    try {
+      const paKey = `huellasParallelAnalysis_${tabId}`;
+      const pa = await chrome.storage.local.get(paKey).catch(() => null);
+      if (pa && pa[paKey] && !pa[paKey].videoAnalysisId) {
+        await chrome.storage.local.remove(paKey).catch(() => {});
+      }
+      if (typeof huellasGeminiTickTabs !== 'undefined') huellasGeminiTickTabs.delete(tabId);
+      if (typeof huellasMarkWorkTabEnded === 'function') huellasMarkWorkTabEnded(tabId, true);
+    } catch {}
     huellasDebugLog('bg:order-tab-silent', { tabId, commandId: info.commandId, stage: stageNumber, silentS, active: tab ? Boolean(tab.active) : null, saved: Boolean(outcome && outcome.saved) });
   }
 }
@@ -8755,6 +8782,43 @@ async function runPendingGeminiCommandOrder(cmd) {
   }
 
   if (!targetTab || !targetTab.id) {
+    // A parallel review tab (975 / 992) must NEVER fall back to reusing an arbitrary existing/user Gemini tab
+    // (which would stay open forever in a 1-tab window): retry opening a dedicated work tab once or fail cleanly.
+    if (cmd.parallelNewTab) {
+      targetTab = await huellasOpenWorkTab('https://gemini.google.com/app').catch(() => null);
+      if (targetTab && targetTab.id) {
+        await chrome.storage.local
+          .set({
+            [`huellasParallelAnalysis_${targetTab.id}`]: {
+              videoAnalysisId: String(cmd.videoAnalysisId || ''),
+              stageNumber: Number(cmd.stageNumber) || 0,
+              startedAt: Date.now(),
+            },
+          })
+          .catch(() => {});
+        await chrome.tabs.update(targetTab.id, { autoDiscardable: false }).catch(() => {});
+        await waitForGeminiTabLoadComplete(targetTab.id, 16000);
+        await sleep(2200);
+        targetTab = (await chrome.tabs.get(targetTab.id).catch(() => null)) || targetTab;
+      } else if (cmd.remoteStage && (cmd.remoteCommandId || cmd.commandId)) {
+        await fetch('http://localhost:4200/api/gemini-web/remote-stage-result', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            remoteCommandId: cmd.remoteCommandId || cmd.commandId,
+            docId: cmd.docId || '',
+            stageNumber: Number(cmd.stageNumber) || 0,
+            text: '',
+            failed: true,
+            error: 'No se pudo abrir una pestaña de trabajo dedicada de Gemini para la revisión.',
+          }),
+        }).catch(() => {});
+        return;
+      }
+    }
+  }
+
+  if (!targetTab || !targetTab.id) {
     const rawGeminiTabs = await chrome.tabs.query({ url: 'https://gemini.google.com/*' });
     // (never a Gemini tab of the Huellas Master window: work-tabs.js)
     const geminiTabs = await huellasTabsOutsideAppWindows(await filterOutExternalAskTabs(rawGeminiTabs));
@@ -8784,6 +8848,7 @@ async function runPendingGeminiCommandOrder(cmd) {
   if (!targetTab || !targetTab.id) return;
   const tabId = targetTab.id;
   huellasGeminiTabAssignedAt.set(tabId, Date.now());
+  if (typeof huellasWorkTabUsed === 'function') huellasWorkTabUsed(tabId);
   // An older order's mark never stays on the tab: its answer could be taken for this one's (12/07/2026)
   if (!finalCmd.remoteStage) await chrome.storage.local.remove(`huellasRemoteStage_${tabId}`).catch(() => {});
   if (finalCmd.remoteStage) {
@@ -15302,6 +15367,7 @@ async function resumeGeminiOrderIfPending(tabId, tabUrl) {
           : { geminiChatUrl: '' }),
       }
     : pending.order;
+  if (resumedOrder.parallelNewTab) huellasStartGeminiTicks(tabId);
   chrome.tabs.sendMessage(tabId, { ...resumedOrder, target: 'GEMINI' }).catch(() => {});
 }
 

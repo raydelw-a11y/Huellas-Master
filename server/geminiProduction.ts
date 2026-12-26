@@ -52,6 +52,13 @@ import {
 import { characterSheetsOf, pictureSheetsOf, resolveClipFlowVideoEngine } from '../src/utils/smartParsers';
 import { sheetsInText, type PictureSheet } from '../src/utils/characterSheets';
 import { isCinemaDirectionV2Doc } from '../src/types';
+import {
+  buildContactSheet,
+  createReviewSemaphore,
+  inspectClipLocally,
+  redoReasonFrom,
+  runBackgroundProcess,
+} from './clipReviewTools';
 
 export type GeminiProdEngine = 'FLOW' | 'FLOW_AUTO' | 'GEMINI' | 'VIDS';
 type StepState = 'pending' | 'working' | 'done' | 'error' | 'skipped';
@@ -63,6 +70,8 @@ interface ClipReview {
   objects: string;
   people?: string;
   summary: string;
+  /** actionable fix from ARREGLO: or local pre-filter, fed into Flow delete+redo prompts */
+  fix?: string;
   at: number;
   videoFile: string;
 }
@@ -75,6 +84,8 @@ interface ClipReview {
 interface ImageCheck {
   verdict: Verdict;
   summary: string;
+  /** actionable fix from ARREGLO:, fed into Flow delete+redo prompts */
+  fix?: string;
   /** «Debe verse:» / «No debe verse:», the short list Gemini takes out of the prompts */
   mustSee?: string;
   mustNot?: string;
@@ -480,6 +491,7 @@ export function parseReview(text: string): {
   objects: string;
   people: string;
   summary: string;
+  fix: string;
 } {
   const t = String(text || '');
   const last = (re: RegExp) => {
@@ -492,6 +504,9 @@ export function parseReview(text: string): {
   const cause = c ? (c[1].toLowerCase() === 'imagen' ? 'imagen' : c[1].toLowerCase() === 'video' ? 'video' : '') : '';
   const o = last(/Objetos[\s*_]*:[\s*_]*([^\n]{0,900})/gi);
   const pe = last(/Personas[\s*_]*:[\s*_]*([^\n]{0,500})/gi);
+  const fixLine = last(/ARREGLO[\s*_]*:[\s*_]*([^\n]{0,500})/gi);
+  const rawFix = fixLine ? fixLine[1].replace(/[*_]+$/g, '').trim() : '';
+  const fix = rawFix && !/^(?:ningun[oa]?|nada|none|n\/a|sin cambios|—|-|\.+)\.?$/i.test(rawFix) ? rawFix : '';
   const summaryLine = last(/RESUMEN[\s*_]*:[\s*_]*([^\n]{0,500})/gi);
   return {
     verdict,
@@ -499,6 +514,7 @@ export function parseReview(text: string): {
     objects: o ? o[1].trim() : '',
     people: pe ? pe[1].trim() : '',
     summary: summaryLine ? summaryLine[1].trim() : t.replace(/\s+/g, ' ').trim().slice(0, 400),
+    fix,
   };
 }
 
@@ -540,7 +556,7 @@ export function negativePhrases(...texts: string[]): string[] {
   return out;
 }
 
-export function parseImageReview(text: string): { verdict: Verdict; summary: string; mustSee: string; mustNot: string } {
+export function parseImageReview(text: string): { verdict: Verdict; summary: string; fix: string; mustSee: string; mustNot: string } {
   const r = parseReview(text);
   const t = String(text || '');
   const last = (re: RegExp) => {
@@ -557,10 +573,10 @@ export function parseImageReview(text: string): { verdict: Verdict; summary: str
     if (own) return own;
     const next = String(m[2] || '');
     // the next line is the other list (or the verdict), not this one's text
-    if (/^[\s*_>•#-]*(?:\d+[.)]\s*)?[*_]*(?:No debe verse|Debe verse|RESUMEN|VEREDICTO|CAUSA)\b/i.test(next)) return '';
+    if (/^[\s*_>•#-]*(?:\d+[.)]\s*)?[*_]*(?:No debe verse|Debe verse|ARREGLO|RESUMEN|VEREDICTO|CAUSA)\b/i.test(next)) return '';
     return next.replace(/^[\s*_>•-]+|[*_]+$/g, '').trim();
   };
-  return { verdict: r.verdict, summary: r.summary, mustSee: value(ms), mustNot: value(mn) };
+  return { verdict: r.verdict, summary: r.summary, fix: r.fix, mustSee: value(ms), mustNot: value(mn) };
 }
 
 /**
@@ -595,6 +611,8 @@ export function imageReviewPrompt(o: {
         ]
       : []),
     'Manos con cinco dedos, cuerpos y caras sin deformar, nada duplicado ni fundido.',
+    'Si hay varias personas en escena, no hay gemelos ni clones: dos personajes distintos no repiten exactamente la misma cara, barba, peinado o ropa casi idéntica (salvo uniforme idéntico pedido expresamente).',
+    'Coherencia de iluminación, hora del día y realismo histórico: la luz y el cielo coinciden con el prompt (p. ej. nada de luz de día entrando por una ventana en una escena nocturna a la luz de velas) y sin explosiones ni bolas de fuego modernas irreales.',
     ...(o.extraChecks || []),
   ];
   return [
@@ -613,10 +631,43 @@ export function imageReviewPrompt(o: {
       ? 'No debe verse: lo que los prompts prohíben y lo que el video pide que todavía no esté ni haya pasado.'
       : 'No debe verse: lo que el prompt prohíbe.',
     `Después comprueba la imagen punto por punto: ${checks.map((c, i) => `${i + 1}) ${c}`).join(' ')}`,
-    'Termina con estas tres líneas exactas, en este orden y al final de todo:',
+    'Termina con estas cuatro líneas exactas, en este orden y al final de todo:',
+    'ARREGLO: si hay que rehacerla (❌ o ⚠️), una instrucción concreta y breve de qué corregir al regenerar (clones, luz, objeto, pose); si es ✅, escribe «ninguno».',
     'RESUMEN: una frase con lo más importante (si falla, qué falla).',
     'VEREDICTO: ✅ si la imagen sirve, ⚠️ si hay un detalle menor que no estropea el clip, ❌ si hay que rehacerla.',
     'CAUSA: imagen si hay que rehacerla, ninguna si sirve.',
+  ].join('\n');
+}
+
+export function reviewPromptFor(
+  clip: any,
+  frameTimes: number[],
+  opts: { durationSec?: number; contactSheet?: boolean; localNotes?: string[] } = {}
+): string {
+  const secs = Math.max(1, Math.round(Number(opts.durationSec) || clipSeconds(clip, 10)));
+  const useSheet = Boolean(opts.contactSheet || frameTimes.length >= 9);
+  const attachDesc = frameTimes.length
+    ? useSheet
+      ? ` y 1 hoja de contacto 4×4 (${frameTimes.length} fotogramas de izquierda a derecha y de arriba abajo en los segundos ${frameTimes.map((t) => t.toFixed(1)).join(', ')})`
+      : ` y ${frameTimes.length} fotogramas sacados del video en los segundos ${frameTimes.map((t) => t.toFixed(1)).join(', ')}`
+    : '';
+  return [
+    `Revisa el video adjunto (un solo clip de ${secs} segundos para un documental histórico) contra el prompt con el que se creó.`,
+    `Adjuntos, en este orden: el video, su imagen inicial${attachDesc}.`,
+    'Primero, para cada toma (un corte de cámara empieza una toma nueva), revisa objetos y personas desde el PRIMER fotograma hasta el ÚLTIMO aplicando física irreversible y persistencia de daño: si el prompt pide que algo se rompa, caiga, arda o dispare, ese cambio ES deseado pero DEBE seguir roto, caído o quemado hasta el último fotograma (si se regenera intacto es ❌). En cambio, cualquier objeto que aparezca o desaparezca sin causa física ni orden del prompt (p. ej. un botafuegos o herramienta que desaparece de la mano), cambie de forma o se duplique es ❌.',
+    'Después escribe una línea que empiece por «Personas:» con, para cada toma, cuántas personas se ven en el primer fotograma, cuántas en el último y cuántas pide el prompt. Cuéntalas de una en una en la hoja de contacto / fotogramas adjuntos. Es ❌ si en algún momento hay menos o más personas de las que pide el prompt, si alguien desaparece/sale del cuadro/aparece de la nada, si hay personas congeladas o rígidas como maniquíes cuando el prompt pide acción viva, o si hay gemelos/clones con la misma cara, barba o ropa repetida entre personajes distintos (salvo uniforme idéntico pedido expresamente).',
+    ...((turn) => (turn ? [turnReviewNote(turn)] : []))(cameraTurnOf(clip)),
+    ...(opts.localNotes && opts.localNotes.length ? [`Avisos automáticos del pre-filtro local: ${opts.localNotes.join(' ')}`] : []),
+    // (as it was asked for: without fixed-mount wording, nothing extraneous looks requested)
+    `Prompt del video: «${cameraWithoutTripod(cleanFlowPrompt(clip.videoPrompt || clip.imagePrompt)).replace(/@/g, '')}»`,
+    `1) Describe segundo a segundo (0-1 s, 1-2 s … ${Math.max(1, secs - 1)}-${secs} s) lo que se ve usando el video y la hoja 4×4.`,
+    '2) Escribe una sola línea que empiece por «Objetos:» con cada objeto y persona importante y si en algún momento aparece, desaparece, se regenera tras romperse, cambia de forma, se deforma o se duplica. Fíjate sobre todo en los objetos que los personajes manipulan y en las manos.',
+    '3) Comprueba que la acción, el movimiento vivo de los personajes (no congelados), el encuadre, la coherencia de luz y hora del día (p. ej. sin luz de día entrando por una ventana en escena nocturna de velas), el realismo físico e histórico (sin bolas de fuego ni explosiones modernas irreales en madera de época, y sin cielo u horizonte moviéndose pegado al barco o personaje) y la época coinciden con el prompt.',
+    'Termina con estas cuatro líneas exactas, en este orden y al final de todo:',
+    'ARREGLO: si el veredicto es ❌ o ⚠️, una instrucción breve y concreta de qué corregir al regenerar (qué objeto mantener, qué daño no regenerar, qué personas animar o diferenciar, qué luz corregir); si es ✅, escribe «ninguno».',
+    'RESUMEN: una frase con lo más importante.',
+    'VEREDICTO: ✅ si está bien, ⚠️ si hay un detalle menor que el usuario debe decidir, ❌ si hay que regenerarlo.',
+    'CAUSA: imagen si el fallo ya está en la imagen inicial, video si aparece al animar, ninguna si no hay fallo.',
   ].join('\n');
 }
 
@@ -627,34 +678,20 @@ const run = (bin: string, args: string[], timeoutMs = 30000) =>
     );
   });
 
-/** A few frames of a clip for its review: the first and last of each shot (around a cut), saved as JPEG files. */
-async function reviewFrames(
+/**
+ * Single lightweight 4×4 contact sheet (16 timestamped frames covering start, middle and end) for clip reviews.
+ * Returned as a 1-element array so every caller attaches just 1 compact JPEG (~200–350 KB) alongside the video.
+ */
+export async function reviewFrames(
   ffmpeg: string,
   video: string,
   outDir: string,
-  runFile: (bin: string, args: string[], timeoutMs?: number) => Promise<{ code: number; stderr: string }> = run
-): Promise<Array<{ t: number; file: string }>> {
-  try {
-    fs.rmSync(outDir, { recursive: true, force: true });
-    fs.mkdirSync(outDir, { recursive: true });
-    const probe = await runFile(ffmpeg, ['-hide_banner', '-nostdin', '-i', video, '-vf', "select='gt(scene,0.30)',showinfo", '-an', '-f', 'null', '-'], 60000);
-    const dm = probe.stderr.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
-    const dur = dm ? Number(dm[1]) * 3600 + Number(dm[2]) * 60 + Number(dm[3]) : 10;
-    const cuts = Array.from(probe.stderr.matchAll(/pts_time:(\d+(?:\.\d+)?)/g))
-      .map((m) => Number(m[1]))
-      .filter((t) => t > 0.8 && t < dur - 0.8);
-    const cut = cuts.length ? cuts[0] : 0;
-    const times = cut ? [0.15, cut - 0.2, cut + 0.2, dur - 0.15] : [0.15, dur / 3, (2 * dur) / 3, dur - 0.15];
-    const out: Array<{ t: number; file: string }> = [];
-    for (const t of times) {
-      const file = path.join(outDir, `fotograma_${t.toFixed(1).replace('.', '_')}s.jpg`);
-      const r = await runFile(ffmpeg, ['-hide_banner', '-nostdin', '-y', '-ss', t.toFixed(2), '-i', video, '-frames:v', '1', '-q:v', '3', file]);
-      if (r.code === 0 && fs.existsSync(file) && fs.statSync(file).size > 2000) out.push({ t, file });
-    }
-    return out;
-  } catch {
-    return [];
-  }
+  runFile: (bin: string, args: string[], timeoutMs?: number) => Promise<{ code: number; stderr: string }> = runBackgroundProcess,
+  opts: { durationSec?: number } = {}
+): Promise<Array<{ t: number; file: string; times?: number[]; durationSec?: number; contactSheet?: boolean }>> {
+  const sheet = await buildContactSheet(ffmpeg, video, outDir, runFile, { durationSec: opts.durationSec });
+  if (!sheet) return [];
+  return [{ t: sheet.times[0] ?? 0, file: sheet.file, times: sheet.times, durationSec: sheet.durationSec, contactSheet: true }];
 }
 
 export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
@@ -796,6 +833,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         createdAt: now,
         // the review's text answer comes back through remote-stage-result; images and videos through order-result
         remoteStage: kind === 'REVIEW',
+        // dedicated work tab per review so 2–3 concurrent reviews run in parallel without racing on a shared tab
+        parallelNewTab: kind === 'REVIEW',
         noReclaim: true,
         // a Google Vids clip: the extension sends it to its Vids driver, never to a Gemini tab
         ...(kind === 'VIDS' ? { vidsOrder: true, enableCreateVideo: false } : {}),
@@ -804,16 +843,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     });
   };
 
-  // Gemini's text reviews one at a time (12/18/2026): the checks of the pictures run beside the reviews of the videos,
-  // and two review orders never share the extension's work at once. Each holder lets go when its order settles.
-  let reviewQueue: Promise<void> = Promise.resolve();
-  const takeReviewTurn = (): Promise<() => void> => {
-    let release: () => void = () => {};
-    const turn = new Promise<void>((r) => (release = r));
-    const before = reviewQueue;
-    reviewQueue = before.then(() => turn);
-    return before.then(() => release);
-  };
+  // Controlled concurrency for Gemini web reviews (default 3 parallel tabs, 0 API; drops to 1 + shared cooldown on
+  // any rate limit so parallel tabs never stampede Gemini after a 1155).
+  const reviewConcurrency = Math.max(1, Math.min(3, Number(process.env.HUELLAS_REVIEW_CONCURRENCY) || 3));
+  const reviewSemaphore = createReviewSemaphore(reviewConcurrency);
+  const takeReviewTurn = async (shouldStop?: () => boolean): Promise<(() => void) | null> => reviewSemaphore.acquire(shouldStop);
 
   const settle = (commandId: string, outcome: OrderOutcome): boolean => {
     const waiting = pendingOrders.get(commandId);
@@ -965,25 +999,6 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           /6-view|3x2/i.test(prompt) ? 'the six views in one single picture, always the same face' : 'standing, full figure'
         }, on a plain smooth neutral grey studio background: no furniture, no chairs, no windows, no vehicles, no props and no other people. Even light, landscape 16:9, photorealistic, no text.`
       : `${prompt.replace(/@/g, '')} Reference image of this place: a clear wide establishing view, no people, even daylight, landscape 16:9, photorealistic, no text.`;
-  const reviewPromptFor = (clip: any, frameTimes: number[]) =>
-    [
-      'Revisa el video adjunto (un solo clip de 10 segundos para un documental histórico) contra el prompt con el que se creó.',
-      `Adjuntos, en este orden: el video, su imagen inicial${
-        frameTimes.length ? ` y ${frameTimes.length} fotogramas sacados del video en los segundos ${frameTimes.map((t) => t.toFixed(1)).join(', ')}` : ''
-      }.`,
-      'Primero, para cada toma (un corte de cámara empieza una toma nueva), escribe la lista de objetos y personas del PRIMER fotograma y la del ÚLTIMO, y compáralas: cualquier objeto que aparezca, desaparezca, cambie de forma o de estado (velas que se despliegan, tazas que aparecen, cofres que se abren) es un fallo ❌ aunque el prompt lo pida.',
-      'Después escribe una línea que empiece por «Personas:» con, para cada toma, cuántas personas se ven en el primer fotograma, cuántas en el último y cuántas pide el prompt. Cuéntalas de una en una en los fotogramas adjuntos. Si en algún momento hay menos o más personas de las que pide el prompt, si alguien desaparece, sale del cuadro o queda oculto, o si aparece alguien nuevo, el VEREDICTO es ❌.',
-      ...((turn) => (turn ? [turnReviewNote(turn)] : []))(cameraTurnOf(clip)),
-      // (as it was asked for: with the word, a tripod in the scene would look like something the prompt wants)
-      `Prompt del video: «${cameraWithoutTripod(cleanFlowPrompt(clip.videoPrompt || clip.imagePrompt)).replace(/@/g, '')}»`,
-      '1) Describe segundo a segundo (0-1 s, 1-2 s … 9-10 s) lo que se ve.',
-      '2) Escribe una sola línea que empiece por «Objetos:» con cada objeto y persona importante y si en algún momento aparece, desaparece, cambia de forma, se deforma o se duplica. Fíjate sobre todo en los objetos que los personajes manipulan, en las manos y en el número de personas.',
-      '3) Comprueba que la acción, el encuadre y la época coinciden con el prompt.',
-      'Termina con estas tres líneas exactas, en este orden y al final de todo:',
-      'RESUMEN: una frase con lo más importante.',
-      'VEREDICTO: ✅ si está bien, ⚠️ si hay un detalle menor que el usuario debe decidir, ❌ si hay que regenerarlo.',
-      'CAUSA: imagen si el fallo ya está en la imagen inicial, video si aparece al animar, ninguna si no hay fallo.',
-    ].join('\n');
 
   // ---------------------------------------------------------------- one job
   const isLimit = (o: OrderOutcome) => Boolean(o.limit || LIMIT_RE.test(String(o.error || '')));
@@ -1053,12 +1068,17 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       let restartWaits = 0;
       for (;;) {
         if (stopNow()) return { ok: false, error: 'Parado.' };
-        const release = kind === 'REVIEW' ? await takeReviewTurn() : null;
+        const release = kind === 'REVIEW' ? await takeReviewTurn(stopNow) : null;
+        if (kind === 'REVIEW' && !release) return { ok: false, error: 'Parado.' };
         try {
           if (stopNow()) return { ok: false, error: 'Parado.' };
           out = await sendOrder(kind, job.docId, prompt, attachPaths, timeoutMs, extra);
         } finally {
           if (release) release();
+        }
+        if (kind === 'REVIEW') {
+          if (out.ok) reviewSemaphore.noteSuccess();
+          else if (isLimit(out)) reviewSemaphore.noteRateLimit();
         }
         if (out.ok || stopNow()) return out;
         // The extension restarted with the order in its hands (a reload for new code: clip 32 at 4:49 PM and clip 41
@@ -1321,7 +1341,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                       const icon = parsed.verdict === 'ok' ? '✅' : parsed.verdict === 'warn' ? '⚠️' : '❌';
                       say(job, `${icon} ${r.tag}: ${parsed.summary.slice(0, 180)}`);
                       if (parsed.verdict === 'bad') {
-                        failedRedo.push({ ref: r, reason: parsed.summary });
+                        failedRedo.push({ ref: r, reason: redoReasonFrom(parsed) });
                       } else {
                         job.refs[r.tag] = { tag: r.tag, status: 'done', note: parsed.summary.slice(0, 200), updatedAt: Date.now() };
                       }
@@ -1787,6 +1807,15 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             for (let round = 0; round < MAX_IMAGE_CHECKS && needImgAudit.length > 0; round++) {
               if (stopNow()) return;
               const redoList: Array<{ clip: any; reason: string }> = [];
+              // Fetch Flow images & sheets sequentially (single Flow tab), then run Gemini web audits in parallel (2–3 tabs).
+              const preparedAudits: Array<{
+                c: any;
+                n: number;
+                st: ClipJobState;
+                imgName: string;
+                tmpPath: string;
+                seenWith: Array<{ who: string; file: string }>;
+              }> = [];
               for (const c of needImgAudit) {
                 if (stopNow()) return;
                 const n = Number(c.clipNumber);
@@ -1808,48 +1837,57 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   st.image = 'done';
                   continue;
                 }
-                st.imageChecks = (st.imageChecks || 0) + 1;
-                job.current = { kind: 'review', clip: n, since: Date.now() };
-                say(job, `🔎 Clip ${n}: Gemini revisa imagen inicial de Flow (${st.imageChecks}/${MAX_IMAGE_CHECKS})…`);
                 const seenWith = await sheetsToReview(sheetsOf(c));
-                const t0 = Date.now();
-                const revPrompt = imageReviewPrompt({
-                  what: `el primer fotograma de un clip de ${clipSeconds(c, fallbackSec)} segundos de un documental histórico`,
-                  imagePrompt: c.imagePrompt || '',
-                  videoPrompt: c.isStaticBroll ? '' : c.videoPrompt || '',
-                  refNames: seenWith.map((x) => x.who),
-                  people: true,
-                });
-                const rev = await orderWithPatience('REVIEW', revPrompt, [tmpPath, ...seenWith.map((x) => x.file)], IMAGE_REVIEW_TIMEOUT_MS);
-                const ms = Date.now() - t0;
-                if (stopNow()) return;
-                if (rev.ok && rev.text) {
-                  const hash = fileHash(tmpPath);
-                  const check: ImageCheck = { ...parseImageReview(rev.text), file: imgName, hash, at: Date.now(), ms };
-                  st.imageCheck = check;
-                  stats.checked += 1;
-                  stats.ms += ms;
-                  const icon = check.verdict === 'ok' ? '✅' : check.verdict === 'warn' ? '⚠️' : '❌';
-                  say(job, `${icon} Clip ${n} · imagen Flow: ${check.summary.slice(0, 200)} (${Math.round(ms / 1000)} s)`);
-                  if (check.verdict === 'bad') {
-                    stats.rejected += 1;
-                    if (round < MAX_IMAGE_CHECKS - 1) {
-                      redoList.push({ clip: c, reason: check.summary });
-                    } else {
+                preparedAudits.push({ c, n, st, imgName, tmpPath, seenWith });
+              }
+              const auditOutcomes = await Promise.all(
+                preparedAudits.map(async ({ c, n, st, imgName, tmpPath, seenWith }) => {
+                  if (stopNow()) return null;
+                  st.imageChecks = (st.imageChecks || 0) + 1;
+                  job.current = { kind: 'review', clip: n, since: Date.now() };
+                  say(job, `🔎 Clip ${n}: Gemini revisa imagen inicial de Flow (${st.imageChecks}/${MAX_IMAGE_CHECKS})…`);
+                  const t0 = Date.now();
+                  const revPrompt = imageReviewPrompt({
+                    what: `el primer fotograma de un clip de ${clipSeconds(c, fallbackSec)} segundos de un documental histórico`,
+                    imagePrompt: c.imagePrompt || '',
+                    videoPrompt: c.isStaticBroll ? '' : c.videoPrompt || '',
+                    refNames: seenWith.map((x) => x.who),
+                    people: true,
+                  });
+                  const rev = await orderWithPatience('REVIEW', revPrompt, [tmpPath, ...seenWith.map((x) => x.file)], IMAGE_REVIEW_TIMEOUT_MS);
+                  const ms = Date.now() - t0;
+                  if (stopNow()) return null;
+                  if (rev.ok && rev.text) {
+                    const hash = fileHash(tmpPath);
+                    const check: ImageCheck = { ...parseImageReview(rev.text), file: imgName, hash, at: Date.now(), ms };
+                    st.imageCheck = check;
+                    stats.checked += 1;
+                    stats.ms += ms;
+                    const icon = check.verdict === 'ok' ? '✅' : check.verdict === 'warn' ? '⚠️' : '❌';
+                    say(job, `${icon} Clip ${n} · imagen Flow: ${check.summary.slice(0, 200)} (${Math.round(ms / 1000)} s)`);
+                    if (check.verdict === 'bad') {
+                      stats.rejected += 1;
+                      if (round < MAX_IMAGE_CHECKS - 1) {
+                        saveJob(job);
+                        return { clip: c, reason: redoReasonFrom(check) };
+                      }
                       check.gaveUp = true;
                       stats.gaveUp += 1;
                       st.image = 'done';
                       say(job, `⚠️ Clip ${n}: sigue mal tras ${MAX_IMAGE_CHECKS} imágenes; se continúa marcado para revisión.`);
+                    } else {
+                      st.image = 'done';
                     }
                   } else {
+                    if (giveUpOnLimit(rev)) return null;
                     st.image = 'done';
                   }
-                } else {
-                  if (giveUpOnLimit(rev)) return;
-                  st.image = 'done';
-                }
-                saveJob(job);
-              }
+                  saveJob(job);
+                  return null;
+                })
+              );
+              if (stopNow()) return;
+              for (const item of auditOutcomes) if (item) redoList.push(item);
               if (redoList.length === 0) break;
               stats.remade += redoList.length;
               say(job, `🔁 Lote ${bi + 1}: pidiendo a Flow borrar y rehacer ${redoList.length} imagen(es) inicial(es) con ❌ (Nano Banana 3 · 0 cr)…`);
@@ -1973,7 +2011,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                     staleImgCause.map((c) => ({
                       oldName: flowInitialImageName(Number(c.clipNumber), flowAspect, false),
                       kind: 'image' as const,
-                      fixReason: stateOf(c).review?.summary || 'Corregir fallo detectado en revisión previa.',
+                      fixReason: redoReasonFrom(stateOf(c).review, 'Corregir fallo detectado en revisión previa.'),
                       prompt: cleanFlowPrompt(c.imagePrompt),
                       modelLabel: 'Nano Banana 3',
                       sheets: sheetsOf(c),
@@ -2021,7 +2059,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                     kind: 'video' as const,
                     fixReason: stateOf(c).redoAsked
                       ? askedAgain(stateOf(c))
-                      : stateOf(c).review?.summary || 'Corregir fallo detectado en revisión previa.',
+                      : redoReasonFrom(stateOf(c).review, 'Corregir fallo detectado en revisión previa.'),
                     prompt: cleanFlowPrompt(c.videoPrompt || c.imagePrompt),
                     modelLabel: eng === 'OMNI_1_1_FLASH' ? 'Omni 1.2 Flash' : 'Veo 3.1 - Lite [Lower Priority]',
                     startingFrame: flowInitialImageName(n, flowAspect, false),
@@ -2143,6 +2181,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             for (let vRound = 0; vRound < MAX_VIDEO_ATTEMPTS && clipsToVerify.length > 0; vRound++) {
               if (stopNow()) return;
               const redoVideos: Array<{ clip: any; review: ClipReview }> = [];
+              const pendingVideoReviews: Array<Promise<{ clip: any; review: ClipReview } | null>> = [];
               let pendingUpscale: { clipNum: number; vidName: string; beforeFiles: Map<string, number> } | null = null;
               batchDownloadFailures = 0;
 
@@ -2293,42 +2332,99 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   continue;
                 }
 
-                // Gemini video review (runs in parallel while clipsToVerify[idx+1] upscales to 1080p in Flow!)
-                job.current = { kind: 'review', clip: n, since: Date.now() };
-                say(job, `🔍 Clip ${n}: Gemini revisa el video 1080p segundo a segundo…`);
+                // Fast local ffmpeg pre-filter (<2 s, 0 credits) + 4×4 contact sheet + Gemini web review (bounded 2–3 concurrent tabs).
                 const savedFull = path.join(clipsDir, savedFile);
-                const frames = await reviewFrames(
-                  deps.ffmpegPath(),
-                  savedFull,
-                  path.join(dir, 'fotogramas', safeDocKey, `clip_${n}`)
-                );
-                const initTmp = tempImgFiles.get(n);
-                const reviewFiles = [savedFull, ...(initTmp && fs.existsSync(initTmp) ? [initTmp] : []), ...frames.map((f) => f.file)];
-                const rev = await orderWithPatience('REVIEW', reviewPromptFor(c, frames.map((f) => f.t)), reviewFiles, REVIEW_TIMEOUT_MS);
-                if (stopNow()) return;
-                if (!rev.ok || !rev.text) {
-                  if (giveUpOnLimit(rev)) return;
-                  const why = `Revisión: ${String(rev.error || 'sin respuesta').slice(0, 180)}`;
-                  st.note = noteWithSheet(st, why);
-                  say(job, `⚠️ Clip ${n}: no se pudo revisar (${why}).`);
+                const framesDir = path.join(dir, 'fotogramas', safeDocKey, `clip_${n}`);
+                const prefilter = await inspectClipLocally(deps.ffmpegPath(), savedFull, c, runBackgroundProcess, {
+                  skipCutCheck: Boolean(cameraTurnOf(c)),
+                });
+                if (prefilter.reject) {
+                  const review: ClipReview = {
+                    verdict: 'bad',
+                    cause: 'video',
+                    objects: '',
+                    people: '',
+                    summary: prefilter.reason,
+                    fix: prefilter.fix,
+                    at: Date.now(),
+                    videoFile: savedFile,
+                  };
+                  st.review = review;
+                  st.reviews = [...(st.reviews || []), review].slice(-6);
+                  say(job, `⚡ Clip ${n} (pre-filtro local): ❌ ${review.summary.slice(0, 220)}`);
+                  if (vRound < MAX_VIDEO_ATTEMPTS - 1 && (st.videoAttempts || 0) < MAX_VIDEO_ATTEMPTS) {
+                    const marker = replaceMarkerFor(clipsDir, savedFile);
+                    keepCopyOut(savedFull, rejectDir);
+                    if (marker) st.replaceVideo = marker;
+                    st.video = 'pending';
+                    redoVideos.push({ clip: c, review });
+                  } else {
+                    st.note = noteWithSheet(st, `❌ sigue mal tras ${MAX_VIDEO_ATTEMPTS} intentos: revísalo a mano.`);
+                  }
                   saveJob(job);
                   continue;
                 }
-                const review: ClipReview = { ...parseReview(rev.text), at: Date.now(), videoFile: savedFile };
-                st.review = review;
-                st.reviews = [...(st.reviews || []), review].slice(-6);
-                const icon = review.verdict === 'ok' ? '✅' : review.verdict === 'warn' ? '⚠️' : '❌';
-                say(job, `${icon} Clip ${n}: ${review.summary.slice(0, 220)}`);
-                if (review.verdict === 'bad' && vRound < MAX_VIDEO_ATTEMPTS - 1 && (st.videoAttempts || 0) < MAX_VIDEO_ATTEMPTS) {
-                  const marker = replaceMarkerFor(clipsDir, savedFile);
-                  keepCopyOut(savedFull, rejectDir);
-                  if (marker) st.replaceVideo = marker;
-                  st.video = 'pending';
-                  redoVideos.push({ clip: c, review });
-                } else if (review.verdict === 'bad') {
-                  st.note = noteWithSheet(st, `❌ sigue mal tras ${MAX_VIDEO_ATTEMPTS} intentos: revísalo a mano.`);
-                }
-                saveJob(job);
+
+                job.current = { kind: 'review', clip: n, since: Date.now() };
+                say(job, `🔍 Clip ${n}: Gemini revisa el video 1080p con hoja 4×4…`);
+                const clipDur = prefilter.durationSec || clipSeconds(c, fallbackSec);
+                const frames = await reviewFrames(deps.ffmpegPath(), savedFull, framesDir, runBackgroundProcess, {
+                  durationSec: clipDur,
+                });
+                const frameTimes = frames.flatMap((f) => f.times || [f.t]);
+                const initTmp = tempImgFiles.get(n);
+                const reviewFiles = [savedFull, ...(initTmp && fs.existsSync(initTmp) ? [initTmp] : []), ...frames.map((f) => f.file)];
+                const revPrompt = reviewPromptFor(c, frameTimes, {
+                  durationSec: clipDur,
+                  contactSheet: frames.some((f) => f.contactSheet),
+                  localNotes: prefilter.notes,
+                });
+                const clipVideoFile = savedFile;
+                pendingVideoReviews.push(
+                  (async () => {
+                    let rev: OrderOutcome;
+                    try {
+                      rev = await orderWithPatience('REVIEW', revPrompt, reviewFiles, REVIEW_TIMEOUT_MS);
+                    } finally {
+                      try {
+                        fs.rmSync(framesDir, { recursive: true, force: true });
+                      } catch {}
+                    }
+                    if (stopNow()) return null;
+                    if (!rev.ok || !rev.text) {
+                      if (giveUpOnLimit(rev)) return null;
+                      const why = `Revisión: ${String(rev.error || 'sin respuesta').slice(0, 180)}`;
+                      st.note = noteWithSheet(st, why);
+                      say(job, `⚠️ Clip ${n}: no se pudo revisar (${why}).`);
+                      saveJob(job);
+                      return null;
+                    }
+                    const review: ClipReview = { ...parseReview(rev.text), at: Date.now(), videoFile: clipVideoFile };
+                    st.review = review;
+                    st.reviews = [...(st.reviews || []), review].slice(-6);
+                    const icon = review.verdict === 'ok' ? '✅' : review.verdict === 'warn' ? '⚠️' : '❌';
+                    say(job, `${icon} Clip ${n}: ${review.summary.slice(0, 220)}`);
+                    if (review.verdict === 'bad' && vRound < MAX_VIDEO_ATTEMPTS - 1 && (st.videoAttempts || 0) < MAX_VIDEO_ATTEMPTS) {
+                      const marker = replaceMarkerFor(clipsDir, clipVideoFile);
+                      keepCopyOut(savedFull, rejectDir);
+                      if (marker) st.replaceVideo = marker;
+                      st.video = 'pending';
+                      saveJob(job);
+                      return { clip: c, review };
+                    }
+                    if (review.verdict === 'bad') {
+                      st.note = noteWithSheet(st, `❌ sigue mal tras ${MAX_VIDEO_ATTEMPTS} intentos: revísalo a mano.`);
+                    }
+                    saveJob(job);
+                    return null;
+                  })()
+                );
+              }
+
+              if (pendingVideoReviews.length > 0) {
+                const parallelResults = await Promise.all(pendingVideoReviews);
+                if (stopNow()) return;
+                for (const item of parallelResults) if (item) redoVideos.push(item);
               }
 
               if (redoVideos.length === 0) break;
@@ -2351,7 +2447,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   imgCauseItems.map((x) => ({
                     oldName: flowInitialImageName(Number(x.clip.clipNumber), flowAspect, false),
                     kind: 'image' as const,
-                    fixReason: x.review.summary,
+                    fixReason: redoReasonFrom(x.review),
                     prompt: cleanFlowPrompt(x.clip.imagePrompt),
                     modelLabel: 'Nano Banana 3',
                     sheets: sheetsOf(x.clip),
@@ -2382,7 +2478,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   return {
                     oldName: flowVideoClipName(n, flowAspect),
                     kind: 'video' as const,
-                    fixReason: x.review.summary,
+                    fixReason: redoReasonFrom(x.review),
                     prompt: cleanFlowPrompt(x.clip.videoPrompt || x.clip.imagePrompt),
                     modelLabel: eng === 'OMNI_1_1_FLASH' ? 'Omni 1.2 Flash' : 'Veo 3.1 - Lite [Lower Priority]',
                     startingFrame: flowInitialImageName(n, flowAspect, false),
@@ -2603,7 +2699,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                     if (check.verdict === 'bad') {
                       stats.rejected += 1;
                       if (round < MAX_IMAGE_CHECKS - 1) {
-                        redoPlates.push({ plate: p, reason: check.summary });
+                        redoPlates.push({ plate: p, reason: redoReasonFrom(check) });
                       } else {
                         check.gaveUp = true;
                         stats.gaveUp += 1;
@@ -3402,36 +3498,70 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           }
           if (!opts.review) break;
           // ---- review ----
-          job.current = { kind: 'review', clip: n, since: Date.now() };
-          say(job, `🔍 Clip ${n}: Gemini revisa el clip segundo a segundo (con fotogramas del principio y del final de cada toma)…`);
-          const frames = await reviewFrames(
-            deps.ffmpegPath(),
-            path.join(clipsDir, videoFile),
-            path.join(dir, 'fotogramas', job.docId.replace(/[^a-zA-Z0-9_-]/g, '_'), `clip_${n}`)
-          );
-          const reviewFiles = [
-            path.join(clipsDir, videoFile),
-            ...(imageFile ? [path.join(clipsDir, imageFile)] : []),
-            ...frames.map((f) => f.file),
-          ];
-          let rev = await orderWithPatience('REVIEW', reviewPromptFor(clip, frames.map((f) => f.t)), reviewFiles, REVIEW_TIMEOUT_MS);
-          if (!rev.ok && !stopNow() && !isLimit(rev)) {
-            await pause(60_000);
-            if (!stopNow()) rev = await orderWithPatience('REVIEW', reviewPromptFor(clip, frames.map((f) => f.t)), reviewFiles, REVIEW_TIMEOUT_MS);
+          const clipVideoFull = path.join(clipsDir, videoFile);
+          const clipFramesDir = path.join(dir, 'fotogramas', job.docId.replace(/[^a-zA-Z0-9_-]/g, '_'), `clip_${n}`);
+          const prefilter = await inspectClipLocally(deps.ffmpegPath(), clipVideoFull, clip, runBackgroundProcess, {
+            skipCutCheck: Boolean(cameraTurnOf(clip)),
+          });
+          let review: ClipReview;
+          if (prefilter.reject) {
+            review = {
+              verdict: 'bad',
+              cause: 'video',
+              objects: '',
+              people: '',
+              summary: prefilter.reason,
+              fix: prefilter.fix,
+              at: Date.now(),
+              videoFile,
+            };
+            st.review = review;
+            st.reviews = [...(st.reviews || []), review].slice(-6);
+            say(job, `⚡ Clip ${n} (pre-filtro local): ❌ ${review.summary.slice(0, 220)}`);
+          } else {
+            job.current = { kind: 'review', clip: n, since: Date.now() };
+            say(job, `🔍 Clip ${n}: Gemini revisa el clip con hoja 4×4…`);
+            const clipDur = prefilter.durationSec || clipSeconds(clip, fallbackSec);
+            const frames = await reviewFrames(deps.ffmpegPath(), clipVideoFull, clipFramesDir, runBackgroundProcess, {
+              durationSec: clipDur,
+            });
+            const frameTimes = frames.flatMap((f) => f.times || [f.t]);
+            const reviewFiles = [
+              clipVideoFull,
+              ...(imageFile ? [path.join(clipsDir, imageFile)] : []),
+              ...frames.map((f) => f.file),
+            ];
+            const revPrompt = reviewPromptFor(clip, frameTimes, {
+              durationSec: clipDur,
+              contactSheet: frames.some((f) => f.contactSheet),
+              localNotes: prefilter.notes,
+            });
+            let rev: OrderOutcome;
+            try {
+              rev = await orderWithPatience('REVIEW', revPrompt, reviewFiles, REVIEW_TIMEOUT_MS);
+              if (!rev.ok && !stopNow() && !isLimit(rev)) {
+                await pause(60_000);
+                if (!stopNow()) rev = await orderWithPatience('REVIEW', revPrompt, reviewFiles, REVIEW_TIMEOUT_MS);
+              }
+            } finally {
+              try {
+                fs.rmSync(clipFramesDir, { recursive: true, force: true });
+              } catch {}
+            }
+            if (stopNow()) return;
+            if (!rev.ok || !rev.text) {
+              if (giveUpOnLimit(rev)) return;
+              const why = `Revisión: ${String(rev.error || 'sin respuesta').slice(0, 200)}`;
+              st.note = noteWithSheet(st, why);
+              say(job, `⚠️ Clip ${n}: no se pudo revisar (${why}). Queda para revisarlo a mano.`);
+              break;
+            }
+            review = { ...parseReview(rev.text), at: Date.now(), videoFile };
+            st.review = review;
+            st.reviews = [...(st.reviews || []), review].slice(-6);
+            const icon = review.verdict === 'ok' ? '✅' : review.verdict === 'warn' ? '⚠️' : '❌';
+            say(job, `${icon} Clip ${n}: ${review.summary.slice(0, 220)}`);
           }
-          if (stopNow()) return;
-          if (!rev.ok || !rev.text) {
-            if (giveUpOnLimit(rev)) return;
-            const why = `Revisión: ${String(rev.error || 'sin respuesta').slice(0, 200)}`;
-            st.note = noteWithSheet(st, why);
-            say(job, `⚠️ Clip ${n}: no se pudo revisar (${why}). Queda para revisarlo a mano.`);
-            break;
-          }
-          const review: ClipReview = { ...parseReview(rev.text), at: Date.now(), videoFile };
-          st.review = review;
-          st.reviews = [...(st.reviews || []), review].slice(-6);
-          const icon = review.verdict === 'ok' ? '✅' : review.verdict === 'warn' ? '⚠️' : '❌';
-          say(job, `${icon} Clip ${n}: ${review.summary.slice(0, 220)}`);
           if (review.verdict !== 'bad') break;
           // ❌ with every video try used: it stays for the user (nothing is thrown away)
           if (st.videoAttempts >= MAX_VIDEO_ATTEMPTS) {
@@ -3928,14 +4058,16 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       fr.step = 'gemini';
       let out: OrderOutcome = { ok: false, error: 'Gemini no contestó.' };
       for (let tries = 0; tries < 3; tries++) {
-        const release = await takeReviewTurn();
+        const release = await takeReviewTurn(stopped);
+        if (!release) return letGo();
         try {
           if (stopped()) return letGo();
           out = await sendOrder('REVIEW', fr.docId, prompt, files, REVIEW_TIMEOUT_MS, { fileReview: true });
         } finally {
           release();
         }
-        // only a restart of the extension is asked again; a limit or a failure is told at once
+        if (out.ok) reviewSemaphore.noteSuccess();
+        // only a restart of the extension is asked again; a limit or a failure is told at once (never locks manual retries)
         if (out.ok || stopped() || !out.restarted) break;
         for (let i = 0; i < 30 && !stopped(); i++) await new Promise((r) => setTimeout(r, 500));
         // (a production that started meanwhile: never back in the queue behind its reviews)
@@ -3975,21 +4107,30 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       const size = made.code === 0 && fs.existsSync(copy) ? fs.statSync(copy).size : 0;
       if (size < 5000) return failed(500, made.code === 124 ? 'La copia ligera tardó demasiado: la Mac está muy cargada.' : 'No se pudo hacer la copia ligera del video.');
       if (size > REVIEW_COPY_MAX_BYTES) return failed(500, 'La copia ligera pasó de 40 MB: no se mandó.');
-      const frames = await reviewFrames(ffmpeg, copy, path.join(work, 'fotogramas'), low);
+      const frames = await reviewFrames(ffmpeg, copy, path.join(work, 'fotogramas'), low, { durationSec: seconds });
       if (stopped()) return letGo();
-      const prompt = fileReviewPrompt({ request, portal: isPortalClip(clip), turn: Boolean(cameraTurnOf(clip)), seconds, frameTimes: frames.map((f) => f.t) });
+      const frameTimes = frames.flatMap((f) => f.times || [f.t]);
+      const prompt = fileReviewPrompt({
+        request,
+        portal: isPortalClip(clip),
+        turn: Boolean(cameraTurnOf(clip)),
+        seconds,
+        frameTimes,
+        contactSheet: frames.some((f) => f.contactSheet),
+      });
       const a = await ask(prompt, [copy, ...frames.map((f) => f.file)]);
       if ('status' in a) return a;
       const { review } = a;
       const body: Record<string, any> = {
         ok: true,
         ...said(review),
+        ...(review.fix ? { fix: review.fix } : {}),
         objects: review.objects,
         people: review.people,
         text: a.text.slice(0, 12000),
         seconds: Math.round(seconds * 100) / 100,
         copyMb: Math.round(size / 1e5) / 10,
-        frames: frames.length,
+        frames: frameTimes.length,
       };
       if (review.verdict !== 'bad' && cameraTurnOf(clip) && (closer || closeLookIsOn())) {
         const near = await lookCloser();
@@ -4197,13 +4338,18 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       let restarted = 0;
       for (;;) {
         if (spec.cancelled()) return { ok: false, error: 'Parado.' };
-        const release = kind === 'REVIEW' ? await takeReviewTurn() : null;
+        const release = kind === 'REVIEW' ? await takeReviewTurn(spec.cancelled) : null;
+        if (kind === 'REVIEW' && !release) return { ok: false, error: 'Parado.' };
         let out: OrderOutcome;
         try {
           if (spec.cancelled()) return { ok: false, error: 'Parado.' };
           out = await sendOrder(kind, spec.docId, prompt, attach, timeoutMs, extra);
         } finally {
           if (release) release();
+        }
+        if (kind === 'REVIEW') {
+          if (out.ok) reviewSemaphore.noteSuccess();
+          else if (isLimit(out)) reviewSemaphore.noteRateLimit();
         }
         if (out.ok || spec.cancelled()) return out;
         if (out.restarted && restarted < 5) {
@@ -4421,8 +4567,17 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           // ---- review with frames ----
           spec.progress(`Tráiler 3 · escena ${i + 1} de ${total}: Gemini revisa el video (manos, objetos, mirada)…`, pctBase + 2);
           const dur = await videoSeconds(fresh);
-          const frames = await reviewFrames(deps.ffmpegPath(), fresh, path.join(dir, 'fotogramas', spec.tid.replace(/[^a-zA-Z0-9_-]/g, '_'), `pov_${shot.n}`));
-          const rev = await ask('REVIEW', povReviewPrompt(shot, spec.person, frames.map((f) => f.t), Math.round(dur || secs)), [fresh, imageFile, refFile, ...frames.map((f) => f.file)], REVIEW_TIMEOUT_MS);
+          const povFramesDir = path.join(dir, 'fotogramas', spec.tid.replace(/[^a-zA-Z0-9_-]/g, '_'), `pov_${shot.n}`);
+          const frames = await reviewFrames(deps.ffmpegPath(), fresh, povFramesDir, runBackgroundProcess, { durationSec: dur || secs });
+          const povTimes = frames.flatMap((f) => f.times || [f.t]);
+          let rev: OrderOutcome;
+          try {
+            rev = await ask('REVIEW', povReviewPrompt(shot, spec.person, povTimes, Math.round(dur || secs)), [fresh, imageFile, refFile, ...frames.map((f) => f.file)], REVIEW_TIMEOUT_MS);
+          } finally {
+            try {
+              fs.rmSync(povFramesDir, { recursive: true, force: true });
+            } catch {}
+          }
           if (spec.cancelled()) return { ok: false, error: 'Parado.' };
           const review = rev.ok && rev.text ? { ...parseReview(rev.text), at: Date.now() } : { verdict: 'warn' as Verdict, cause: '' as const, objects: '', people: '', summary: `sin revisión (${String(rev.error || 'sin respuesta').slice(0, 120)})`, at: Date.now() };
           s2.reviews = [...(s2.reviews || []), review].slice(-6);
@@ -4513,11 +4668,13 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     /** remote-stage-result for the review questions: true when the answer belonged to this module. */
     handleRemoteResult(body: any): boolean {
       if (Number(body?.stageNumber) !== GEMINI_PROD_REVIEW_STAGE) return false;
+      if (body?.isPartialContinuation) return true;
       const commandId = String(body?.remoteCommandId || '').trim();
       const text = String(body?.text || '');
       const t = text.trim();
       const looksLikeReview = /VEREDICTO/i.test(t) || /Objetos\s*:/i.test(t);
       if (body?.rateLimited === true) settle(commandId, { ok: false, limit: true, error: 'Gemini cortó por su límite de uso.' });
+      else if (body?.failed === true) settle(commandId, { ok: false, error: String(body?.error || 'Error en Gemini Web.').slice(0, 300) });
       else if (!looksLikeReview && LIMIT_RE.test(t)) settle(commandId, { ok: false, limit: true, error: t.slice(0, 300) });
       else if (!looksLikeReview && (GEMINI_ERROR_RE.test(t) || t.length < 200)) settle(commandId, { ok: false, error: t.slice(0, 300) || 'Gemini respondió vacío.' });
       else settle(commandId, { ok: true, text });

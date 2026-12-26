@@ -202,26 +202,40 @@ export function sceneRequestOf(clip: any, clean: (raw: string) => string): strin
 }
 
 /** The same check as the production's clips, for a file of any length and without its initial image. */
-export function fileReviewPrompt(o: { request: string; portal: boolean; turn?: boolean; seconds: number; frameTimes: number[] }): string {
+export function fileReviewPrompt(o: {
+  request: string;
+  portal: boolean;
+  turn?: boolean;
+  seconds: number;
+  frameTimes: number[];
+  contactSheet?: boolean;
+  localNotes?: string[];
+}): string {
   const secs = Math.max(1, Math.round(o.seconds));
+  const useSheet = Boolean(o.contactSheet || o.frameTimes.length >= 9);
+  const attachDesc = o.frameTimes.length
+    ? useSheet
+      ? ` y 1 hoja de contacto 4×4 (${o.frameTimes.length} fotogramas de izquierda a derecha y de arriba abajo en los segundos ${o.frameTimes.map((t) => t.toFixed(1)).join(', ')})`
+      : ` y ${o.frameTimes.length} fotogramas sacados del video en los segundos ${o.frameTimes.map((t) => t.toFixed(1)).join(', ')}`
+    : '';
   return [
     `Revisa el video adjunto (una sola escena de ${secs} segundos, ya montada, para un documental histórico) contra lo que pide su escena.`,
-    `Adjuntos, en este orden: el video${
-      o.frameTimes.length ? ` y ${o.frameTimes.length} fotogramas sacados del video en los segundos ${o.frameTimes.map((t) => t.toFixed(1)).join(', ')}` : ''
-    }. Es una copia ligera en 1080p sin sonido: no juzgues la nitidez ni la falta de audio.`,
+    `Adjuntos, en este orden: el video${attachDesc}. Es una copia ligera en 1080p sin sonido: no juzgues la nitidez ni la falta de audio.`,
     o.portal
       ? 'La escena es una transición «portal»: la cámara atraviesa un cristal, un espejo, un ojo, el agua o una cerradura y sale en otro lugar. El cambio de un lugar al otro en ese momento es lo que se busca, no un fallo. Juzga que el paso sea limpio (sin salto, sin cortes en negro, sin bordes ni costuras a la vista) y que cada lugar sea estable antes y después: dentro de un mismo lugar, cualquier objeto o persona que aparezca, desaparezca, cambie de forma o se duplique es un fallo ❌.'
       : o.turn
-      ? 'Primero compara el PRIMER fotograma con el ÚLTIMO solo en el sujeto, su ropa y lo que lleva: si algo de eso aparece, desaparece, cambia de forma o de estado, o se duplica, es un fallo ❌. El fondo y su gente cambian porque la cámara gira alrededor del sujeto: eso es lo que se busca.'
-      : 'Primero, para cada toma (un corte de cámara empieza una toma nueva), escribe la lista de objetos y personas del PRIMER fotograma y la del ÚLTIMO, y compáralas: cualquier objeto que aparezca, desaparezca, cambie de forma o de estado, o se duplique dentro de la misma toma es un fallo ❌.',
+      ? 'Primero compara el PRIMER fotograma con el ÚLTIMO solo en el sujeto, su ropa y lo que lleva: si algo de eso aparece, desaparece, cambia de forma o se duplica, es un fallo ❌ (salvo el cambio físico que la escena pida expresamente, el cual debe mantenerse hasta el final sin deshacerse). El fondo y su gente cambian porque la cámara gira alrededor del sujeto: eso es lo que se busca.'
+      : 'Primero, para cada toma (un corte de cámara empieza una toma nueva), escribe la lista de objetos y personas del PRIMER fotograma y la del ÚLTIMO, aplicando física irreversible y persistencia de daño: si la escena pide que algo se rompa, caiga, arda o dispare, ese cambio ES deseado pero DEBE permanecer roto/caído hasta el último fotograma (regenerarse intacto es ❌); cualquier objeto que aparezca o desaparezca sin causa física (p. ej. un objeto en la mano que se esfuma), se deforme o se duplique es ❌.',
     `Después escribe una línea que empiece por «Personas:» con cuántas personas se ven al principio, cuántas al final y cuántas pide la escena. Cuéntalas de una en una en los fotogramas: ${
       o.turn ? 'si alguien aparece junto al sujeto sin que la escena lo pida, o alguien aparece o desaparece de golpe en medio del cuadro' : 'si alguien desaparece o aparece sin que la escena lo pida'
-    }, el VEREDICTO es ❌.`,
+    }, si hay personajes congelados como maniquíes cuando la escena pide acción viva, o si hay gemelos/clones con la misma cara, barba o ropa repetida entre personajes distintos, el VEREDICTO es ❌.`,
+    ...(o.localNotes && o.localNotes.length ? [`Avisos automáticos locales: ${o.localNotes.join(' ')}`] : []),
     o.request,
     `1) Describe segundo a segundo, del 0 al ${secs}, lo que se ve.`,
-    '2) Escribe una sola línea que empiece por «Objetos:» con cada objeto y persona importante y si en algún momento aparece, desaparece, cambia de forma, se deforma o se duplica. Fíjate sobre todo en las manos y en los objetos que alguien maneja.',
-    '3) Comprueba que la acción, el encuadre y la época coinciden con lo que pide la escena.',
-    'Termina con estas tres líneas exactas, en este orden y al final de todo:',
+    '2) Escribe una sola línea que empiece por «Objetos:» con cada objeto y persona importante y si en algún momento aparece, desaparece, cambia de forma, se regenera tras romperse, se deforma o se duplica. Fíjate sobre todo en las manos y en los objetos que alguien maneja.',
+    '3) Comprueba que la acción, el movimiento vivo de las personas, el encuadre, la coherencia de luz/hora del día (sin luz de día entrando por ventana en escena nocturna de velas), el realismo físico e histórico (sin bolas de fuego/explosiones modernas irreales ni cielo/horizonte pegado al barco o sujeto) y la época coinciden con lo que pide la escena.',
+    'Termina con estas cuatro líneas exactas, en este orden y al final de todo:',
+    'ARREGLO: si el veredicto es ❌ o ⚠️, una instrucción concreta y breve de qué corregir al rehacer; si es ✅, escribe «ninguno».',
     'RESUMEN: una frase con lo más importante.',
     'VEREDICTO: ✅ si está bien, ⚠️ si hay un detalle menor que el usuario debe decidir, ❌ si hay que rehacerlo.',
     'CAUSA: imagen si el fallo ya se ve en el primer fotograma, video si aparece con el movimiento, ninguna si no hay fallo.',
