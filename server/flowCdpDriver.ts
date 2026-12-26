@@ -115,12 +115,15 @@ export interface FlowChromeSignals {
   downloads: number;
 }
 
-/** The process of the app in front, or 0. */
+/** The process of the app in front, or 0. (`lsappinfo` stopped telling it in macOS 27: it answers with everything NULL.) */
 async function frontAppPid(): Promise<number> {
-  const asn = (await outputOf('/usr/bin/lsappinfo', ['front'])).trim();
-  if (!asn) return 0;
-  const info = await outputOf('/usr/bin/lsappinfo', ['info', '-only', 'pid', asn]);
-  return Number(info.match(/"pid"\s*=\s*(\d+)/)?.[1]) || 0;
+  const out = await outputOf('/usr/bin/osascript', [
+    '-l',
+    'JavaScript',
+    '-e',
+    `ObjC.import('AppKit'); var a = $.NSWorkspace.sharedWorkspace.frontmostApplication; a.isNil() ? 0 : a.processIdentifier`,
+  ]);
+  return Number(out.trim()) || 0;
 }
 
 /** Throws when it could not be seen whether somebody uses it: whoever asks takes that as being used. */
