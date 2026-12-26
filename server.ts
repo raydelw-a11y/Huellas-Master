@@ -9153,7 +9153,7 @@ app.post('/api/editor/update-clip-reframe-9x16', (req, res) => {
   }
 });
 
-let intelHevc8KHardwareOk: boolean | null = null;
+let hevc8KHardwareOk = false;
 
 /** Target loudness of every export (YouTube plays everything at about -14 LUFS). */
 const EXPORT_TARGET_LUFS = -14;
@@ -9825,17 +9825,17 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
       : reviewCopy
       ? { w169: 1280, h169: 720, label: 'revision_720p', defaultBitrateMbps: 3 }
       : resMap[resolution] || resMap.HD_1080P;
-    const isIntelMac = (os.cpus()[0]?.model || '').includes('Intel');
     const rawOutW = aspectRatio === '9:16' ? preset.h169 : preset.w169;
     const rawOutH = aspectRatio === '9:16' ? preset.w169 : preset.h169;
     // On Intel QuickSync GPUs, hardware silicon maxes out at 3840x2160 (4K UHD); keep full ultra bitrate (up to 200 Mbps) on hardware GPU
-    // Intel Macs cannot encode H.264 above 3840x2160 in hardware, but recent Intel GPUs do encode
-    // 8K HEVC. Probe once: if hevc_videotoolbox accepts a 7680x4320 frame, export true 8K (HEVC);
-    // otherwise fall back to 4K and label the file with the real resolution.
+    // 8K is only exported through the Mac's own HEVC encoder, so it is asked first, on every Mac: an Intel GPU may not
+    // have it, and an Intel ffmpeg on an Apple chip never gets it (Rosetta answers -12908, M6, 12/26/2026). Without it
+    // the export stops here, with the reason, before anything is prepared. Only a yes is remembered: asking takes a
+    // tenth of a second, and ffmpeg can be replaced while the server runs.
     const wants8K = rawOutW > 3840 || rawOutH > 3840;
     let capTo4K = false;
-    if (isIntelMac && wants8K) {
-      if (intelHevc8KHardwareOk === null) {
+    if (wants8K) {
+      if (!hevc8KHardwareOk) {
         try {
           await execFileBuffer(
             getFfmpegPath(),
@@ -9843,13 +9843,13 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
              '-c:v', 'hevc_videotoolbox', '-b:v', '50M', '-pix_fmt', 'yuv420p', '-f', 'null', '-'],
             { timeout: 60000 }
           );
-          intelHevc8KHardwareOk = true;
+          hevc8KHardwareOk = true;
         } catch {
-          intelHevc8KHardwareOk = false;
+          hevc8KHardwareOk = false;
         }
-        console.log(`[Render] Intel 8K HEVC hardware probe: ${intelHevc8KHardwareOk ? 'OK' : 'not supported'}`);
+        console.log(`[Render] 8K HEVC hardware probe: ${hevc8KHardwareOk ? 'OK' : 'not supported'}`);
       }
-      if (!intelHevc8KHardwareOk) {
+      if (!hevc8KHardwareOk) {
         throw new Error(
           'Exportación 8K detenida: esta Mac no puede codificar 8K (HEVC) por hardware. Elige 4K para exportar.'
         );
@@ -11843,12 +11843,8 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
     // Write to local /tmp workDir while FFmpeg is muxing so iCloud Drive (bird) never attempts to upload an incomplete growing file
     const tempMuxOutputPath = path.join(workDir, `mux_master_${Date.now()}.mp4`);
 
-    // Remove any existing file at finalOutputPath before starting so disk space is immediately freed
-    if (fs.existsSync(finalOutputPath)) {
-      try {
-        fs.unlinkSync(finalOutputPath);
-      } catch {}
-    }
+    // An earlier export with this name stays until the new one is finished (it is replaced below, after the last mux):
+    // it used to be deleted here, and an export that failed or was cancelled left neither (12/26/2026).
 
     if (srtContent && !isBackgroundMaster && !langStemOnly && !reviewCopy) {
       const srtFileName = aspectRatio === '9:16' ? 'Subtitulos_9x16.srt' : 'Subtitulos.srt';
