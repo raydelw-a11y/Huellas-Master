@@ -2473,7 +2473,7 @@ export default function App() {
   const [flowCurrentClipNum, setFlowCurrentClipNum] = useState<number | null>(null);
   const [flowStatusLog, setFlowStatusLog] = useState<string>('');
   const [flowDownloadResolution, setFlowDownloadResolution] =
-    useState<ExportResolutionPreset>('8K_4320P');
+    useState<ExportResolutionPreset>('4K_2160P');
   const [flowAspectRatio, setFlowAspectRatio] = useState<EditorAspectRatio>('16:9');
   const [showAllPromptsBox, setShowAllPromptsBox] = useState<boolean>(false);
   const [capturedClipVideosMap, setCapturedClipVideosMap] = useState<Record<number, string>>({});
