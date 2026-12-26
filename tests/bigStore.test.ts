@@ -26,7 +26,7 @@ const openPage = (
   {
     closesAt = Infinity,
     talks = true,
-    persists = true as boolean | (() => boolean),
+    persists = true as boolean | (() => boolean | Promise<boolean>),
     limitMs = 5000,
     txLimitMs = limitMs / 2,
     lateMs = 2000,
@@ -1308,6 +1308,214 @@ test('a one hour documentary (450 clips) and the rest are saved although localSt
   assert.deepEqual(next.json('huellas_clip_audio_edits_doc-hour'), muted);
   assert.equal(next.json(RECENT)[0].text.length, 6_000_000);
   assert.equal(next.json('huellas_editor_doc_overlays_doc-old').captions.length, 4_900_000);
+});
+
+test('a previous visit rescue is cleared once stored, even if settle failed transiently or on another key', async () => {
+  const BIG = 'huellas_editor_doc_overlays_doc-hour';
+  // Case 1: transient IndexedDB failure on visit 2 while settling visit 1's rescue
+  const d1 = oldBrowser();
+  await started(d1);
+  const a1 = await started(d1, { limitMs: 3000 });
+  clock += 1000;
+  editing(a1).audio({ num_1: { audioMuted: false } });
+  closeNow(a1);
+  assert.equal(rescuesIn(d1), 1);
+  let fails = 3;
+  d1.refuse = () => (fails-- > 0 ? new Error('transient') : null);
+  clock += 60_000;
+  const b1 = await started(d1);
+  await sleep(90);
+  await b1.store.flush();
+  assert.equal(JSON.parse(d1.value(AUDIO)).num_1.audioMuted, false);
+  clock += 60_000;
+  editing(b1).audio({ num_1: { audioMuted: true } });
+  await b1.store.flush();
+  assert.equal(rescuesIn(d1), 0);
+  clock += 24 * 3600_000;
+  assert.equal((await started(d1)).json(AUDIO).num_1.audioMuted, true);
+
+  // Case 2: another key hits quota during settle, so settle aborts before cleaning up
+  const d2 = oldBrowser();
+  await started(d2);
+  const a2 = await started(d2, { limitMs: 3000 });
+  clock += 1000;
+  editing(a2).overlays({ voiceVolume: 55 });
+  a2.save(BIG, { captions: ['z'.repeat(5000)], updatedAt: clock });
+  closeNow(a2);
+  d2.refuse = (w) => (w.get('values')?.has(BIG) && w.get('values')?.get(BIG) ? quotaError() : null);
+  clock += 60_000;
+  const b2 = await started(d2);
+  await sleep(90);
+  await b2.store.flush();
+  assert.equal(JSON.parse(d2.value(OVERLAYS)).voiceVolume, 55);
+  clock += 60_000;
+  editing(b2).overlays({ voiceVolume: 80 });
+  await b2.store.flush();
+  b2.dead = true;
+  clock += 24 * 3600_000;
+  assert.equal((await started(d2)).json(OVERLAYS).voiceVolume, 80);
+});
+
+test('when localStorage is full, a newer rescue replaces an older visit rescue of the same key (or rolls back if it still does not fit)', async () => {
+  const disk = new Disk();
+  disk.localLimit = 50_000;
+  disk.local.set('other-fixed-data', 'k'.repeat(24_000));
+  await started(disk);
+  const p0 = await started(disk);
+  p0.save(OVERLAYS, { captions: [{ text: 'a' }], pad: 'z'.repeat(15_000), voiceVolume: 0, updatedAt: clock });
+  await p0.store.flush();
+  disk.refuse = () => quotaError();
+  clock += 24 * 3600_000;
+  const a = await started(disk);
+  editing(a).overlays({ voiceVolume: 1 });
+  await a.store.flush();
+  closeNow(a);
+  assert.equal(rescuesIn(disk), 1);
+  // Visit 2: there is room for one 15k rescue, not two at once
+  clock += 24 * 3600_000;
+  const b = await started(disk);
+  const failed: string[] = [];
+  b.store.onSaveFailed((k) => failed.push(k));
+  editing(b).overlays({ voiceVolume: 2 });
+  await b.store.flush();
+  closeNow(b);
+  assert.deepEqual(failed, []);
+  // Visit 3: a rescue that is too big even after clearing visit 2's rescue rolls back and keeps visit 2 intact
+  clock += 24 * 3600_000;
+  const bBig = await started(disk);
+  bBig.save(OVERLAYS, { ...bBig.json(OVERLAYS), pad: 'z'.repeat(30_000), voiceVolume: 3, updatedAt: clock });
+  closeNow(bBig);
+  disk.refuse = () => null;
+  clock += 24 * 3600_000;
+  const c = await started(disk);
+  assert.equal(c.json(OVERLAYS).voiceVolume, 2);
+  assert.deepEqual(toldOnOpening(c), [[OVERLAYS, true]]);
+});
+
+test('a rescue made after absorbing an older-version write beats that same old copy on reopen, but a newer older-version write still merges', async () => {
+  for (const diskFull of [false, true]) {
+    const disk = oldBrowser();
+    await started(disk);
+    clock += 24 * 3600_000;
+    olderVersion(disk).audio({ num_1: { audioMuted: false } });
+    disk.local.set(LOGO, png('FROM_OLDER'));
+    if (diskFull) disk.refuse = () => quotaError();
+    clock += 24 * 3600_000;
+    const p = openPage(disk, { limitMs: 3000 });
+    await p.store.start();
+    assert.equal(p.json(AUDIO).num_1.audioMuted, false);
+    clock += 500;
+    editing(p).audio({ num_1: { audioMuted: true } });
+    p.save(LOGO, png('LATEST'));
+    if (diskFull) await p.store.flush();
+    closeNow(p);
+    disk.refuse = () => null;
+    clock += 60_000;
+    const next = await started(disk);
+    assert.equal(next.json(AUDIO).num_1.audioMuted, true, `diskFull=${diskFull}`);
+    assert.equal(next.store.getItem(LOGO), png('LATEST'), `diskFull=${diskFull}`);
+  }
+  // If the older version writes a brand new value AFTER visit 2 closed, that newer write still wins
+  const d = oldBrowser();
+  await started(d);
+  clock += 24 * 3600_000;
+  olderVersion(d).audio({ num_1: { foleyVolume: 1 } });
+  const p = openPage(d, { limitMs: 3000 });
+  await p.store.start();
+  editing(p).audio({ num_1: { foleyVolume: 2 } });
+  closeNow(p);
+  clock += 60_000;
+  olderVersion(d).audio({ num_1: { foleyVolume: 3 } });
+  assert.equal((await started(d)).json(AUDIO).num_1.foleyVolume, 3);
+});
+
+test('hanging persist(), timed-out transactions, and delayed tab saves do not stall or overwrite newer edits', async () => {
+  // 1. Hanging persist() does not block subsequent saves
+  const dPersist = oldBrowser();
+  await started(dPersist);
+  clock += OLD_COPY_KEEP_MS + 1000;
+  const pHang = await started(dPersist, { txLimitMs: 120, persists: () => new Promise<boolean>(() => {}) });
+  editing(pHang).overlays({ voiceVolume: 12 });
+  assert.equal(await pHang.store.flush(), true);
+  assert.equal(JSON.parse(dPersist.value(OVERLAYS)).voiceVolume, 12);
+  assert.ok(dPersist.local.has(OVERLAYS), 'old copy stays without an explicit promise');
+
+  // 2. A timed-out transaction is aborted so it cannot later undo a revert
+  const dTimeout = oldBrowser();
+  const pTo = await started(dTimeout, { txLimitMs: 40, limitMs: 3000 });
+  let release = () => {};
+  pTo.paused = new Promise<void>((r) => (release = r));
+  const before = pTo.json(AUDIO);
+  pTo.save(AUDIO, { ...before, num_1: { audioMuted: false } });
+  while (rescuesIn(dTimeout) === 0) await sleep(2);
+  pTo.save(AUDIO, before);
+  pTo.paused = null;
+  release();
+  await sleep(60);
+  await pTo.store.flush();
+  assert.equal((await started(dTimeout)).json(AUDIO).num_1.audioMuted, true);
+
+  // 3. A frozen tab waking up after another tab saved newer data does not overwrite it
+  const dLate = oldBrowser();
+  const a = await started(dLate);
+  let wake = () => {};
+  a.paused = new Promise<void>((r) => (wake = r));
+  a.save(AUDIO, { num_1: { foleyVolume: 1 } });
+  a.hide();
+  clock += 60_000;
+  const b = await started(dLate);
+  assert.equal(b.json(AUDIO).num_1.foleyVolume, 1);
+  b.save(AUDIO, { num_1: { foleyVolume: 99 } });
+  await b.store.flush();
+  clock += 60_000;
+  a.paused = null;
+  wake();
+  await a.store.flush();
+  assert.equal((await started(dLate)).json(AUDIO).num_1.foleyVolume, 99);
+});
+
+test('version round-trip preserves individually manual captions, ignores timing-only reprojection, and keeps user hook timings', async () => {
+  // 1. Doc created after move: 40 manual captions in new version + 1 manual caption in older version => keep all 40 + the 1
+  const caps = (fixed: number[]) =>
+    Array.from({ length: 200 }, (_, i) => ({
+      id: `c${i}`,
+      text: fixed.includes(i) ? `BIEN ${i}` : `auto ${i}`,
+      alignSource: fixed.includes(i) ? 'manual' : 'vosk-v2',
+    }));
+  const d1 = new Disk();
+  await started(d1);
+  clock += 1000;
+  const n1 = await started(d1);
+  const mine = Array.from({ length: 40 }, (_, i) => i * 3);
+  editing(n1).overlays({ captions: caps(mine), userEditedCaptions: true, clip1Line1: 'frase', hookLine1StartSec: 0, userEditedHook: true });
+  await n1.store.flush();
+  clock += 2 * 24 * 3600_000;
+  olderVersion(d1).overlays({ captions: caps([7]), userEditedCaptions: true, hookLine1StartSec: 4, userEditedHook: true });
+  clock += 24 * 3600_000;
+  const c1 = await started(d1);
+  const mergedCaps = c1.json(OVERLAYS).captions;
+  assert.equal(mine.filter((i) => mergedCaps[i].text === `BIEN ${i}`).length, 40);
+  assert.equal(mergedCaps[7].text, 'BIEN 7');
+  assert.equal(c1.json(OVERLAYS).hookLine1StartSec, 4);
+
+  // 2. Older version merely opens doc and shifts caption timestamps: manually edited text in new version survives
+  const d2 = oldBrowser();
+  d2.local.set(
+    OVERLAYS,
+    JSON.stringify({
+      ...JSON.parse(LEFT_BY_OLD_VERSION[OVERLAYS]),
+      captions: [{ id: 'c1', text: 'original', start: 8, end: 9 }],
+      voiceStartOffsetSec: 8,
+    })
+  );
+  const n2 = await started(d2);
+  clock += 24 * 3600_000;
+  editing(n2).overlays({ captions: [{ id: 'c1', text: 'CORREGIDO', start: 8, end: 9 }] });
+  await n2.store.flush();
+  clock += 24 * 3600_000;
+  olderVersion(d2).overlays({ captions: [{ id: 'c1', text: 'original', start: 8.5, end: 9.5 }], voiceStartOffsetSec: 8.5 });
+  clock += 24 * 3600_000;
+  assert.equal((await started(d2)).json(OVERLAYS).captions[0].text, 'CORREGIDO');
 });
 
 // ---- the page's own code ---------------------------------------------------------------------------------------------

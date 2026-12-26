@@ -2230,24 +2230,23 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     );
   };
   // In IndexedDB a save is made a moment later: if it fails, the notice is the same. One that was lost when the page
-  // was closed is told now, and so is that the browser deleted what it had.
-  useEffect(
-    () =>
-      onBigStoreSaveFailed((_key, lastTime, deleted) => {
-        if (!lastTime) return warnEditorChangeNotSaved();
-        setStatusMessage(
-          deleted
-            ? '⚠️ El navegador borró o dañó lo que tenía guardado del editor: lo que ves puede ser antiguo. Revisa los subtítulos, los silencios y el logo antes de seguir.'
-            : '⚠️ La última vez que se cerró esta página, el navegador no tenía espacio y el último cambio del editor NO quedó guardado. Revísalo.'
-        );
-      }),
-    []
-  );
+  // was closed is told now, and so is that the browser deleted what it had (only once the editor is actually visible).
+  useEffect(() => {
+    if (!isEditorActive) return;
+    return onBigStoreSaveFailed((_key, lastTime, deleted) => {
+      if (!lastTime) return warnEditorChangeNotSaved();
+      setStatusMessage(
+        deleted
+          ? '⚠️ El navegador borró o dañó lo que tenía guardado del editor: lo que ves puede ser antiguo. Revisa los subtítulos, los silencios y el logo antes de seguir.'
+          : '⚠️ La última vez que se cerró esta página, el navegador no tenía espacio y el último cambio del editor NO quedó guardado. Revísalo.'
+      );
+    });
+  }, [isEditorActive]);
   // What this browser has saved did not open in time: the editor shows an old copy, or none
   useEffect(() => {
-    if (!isBigStoreBlind()) return;
+    if (!isEditorActive || !isBigStoreBlind()) return;
     setStatusMessage('⚠️ No se pudo abrir lo guardado del editor en este navegador. Recarga la página antes de editar.');
-  }, []);
+  }, [isEditorActive]);
   const [defaultTransition, setDefaultTransition] = useState<ClipTransitionType>(
     () =>
       initialDocStateForInit?.defaultTransition ||

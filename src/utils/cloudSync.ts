@@ -126,6 +126,7 @@ import {
   bigGetItem,
   bigRemoveItem,
   bigSetItem,
+  isBigStoreOn,
 } from './bigStore';
 
 // Fictional/composite characters are a production rule, not something the narrator says:
@@ -1015,15 +1016,19 @@ export function saveLocalCachedDocumentaries(list: DocumentaryProject[]) {
         return tB - tA;
       })
       .slice(0, 2);
-    // Without the texts that are already held elsewhere in the same documentary (the prompts block once its clips
-    // hold them, the raw SRT once it is corrected): the copy of Video 33 alone took ~1.3 M characters, and this
-    // backup filled the room the editor needs to save. A merge takes them back from any other copy (an empty
-    // rawClipsText never wins over a full one).
-    const compactRecent = stripHeavyMediaForStorage(sortedRecent, true).map((d) => ({
-      ...d,
-      rawClipsText: countRealAuthoredClips(d.clips) > 0 ? '' : d.rawClipsText,
-      capcutRawSrt: d.correctedSrt ? '' : d.capcutRawSrt,
-    }));
+    // When falling back to localStorage, strip texts already held elsewhere in the same doc (prompts once clips hold
+    // them, raw SRT once corrected) so this backup does not crowd out editor saves. With IndexedDB on, keep them whole
+    // so an un-uploaded prompt edit is never refilled with older remote text on reopen.
+    const keepFullTexts = isBigStoreOn();
+    const compactRecent = stripHeavyMediaForStorage(sortedRecent, true).map((d) =>
+      keepFullTexts
+        ? d
+        : {
+            ...d,
+            rawClipsText: countRealAuthoredClips(d.clips) > 0 ? '' : d.rawClipsText,
+            capcutRawSrt: d.correctedSrt ? '' : d.capcutRawSrt,
+          }
+    );
     bigSetItem(LOCAL_RECENT_DOCS_BACKUP_KEY, JSON.stringify(compactRecent));
   } catch {
     // A backup that no longer fits is removed, never left behind: an old one would come back as this device's copy
