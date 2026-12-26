@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-26T00:06:03.777Z",
+    "updatedAt": "2026-12-26T00:07:06.845Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -19000,9 +19000,39 @@
         "h": 720,
         "boxes": [],
         "at": 1798243563670
+      },
+      "381_Clip_Flow_1080p_along_empty_colonial_Jamaican_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243583992
+      },
+      "383_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243591911
+      },
+      "384_Clip_Flow_1080p_quiet_sunlit_oak_historian_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243601133
+      },
+      "385_Clip_Flow_1080p_warm_lamp_lit_oak_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243612608
+      },
+      "386_Clip_Flow_1080p_sunlit_deserted_cobblestone_town_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243626771
       }
     },
-    "rev": 1798239417258
+    "rev": 1798239417260
   },
   {
     "id": "doc-1795222673241-r5vg",
