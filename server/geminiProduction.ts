@@ -109,7 +109,12 @@ interface ClipJobState {
    * between leaves the clip with a video that exists. Pending while that file is there with the same mtime.
    */
   replaceVideo?: { file: string; mtimeMs: number };
-  /** «Rehacer» asked by hand for a scene with two pictures (server/turnScenes.ts), and whether its pictures go too */
+  /**
+   * «Rehacer» asked by hand in «Flow (automático)», and whether its picture goes too: what is in Flow from before is
+   * deleted and made again instead of being downloaded again. In an ordinary scene `redoAsked` goes into `redoSent` when
+   * the order of the clip goes out, and `redoPictures` is forgotten when the new picture is in Flow (a scene with two
+   * pictures has its own way: server/turnScenes.ts).
+   */
   redoAsked?: boolean;
   redoPictures?: boolean;
   /** of the same scenes: the ending picture insists on copying the ground of the starting one */
@@ -118,6 +123,16 @@ interface ClipJobState {
   inQuarters?: boolean;
   /** … and the clip that was in the folder when «Rehacer» was pressed, not a rejected one, with its review */
   stays?: { review?: ClipReview };
+  /** what its last review said, when it said ❌ */
+  redoReason?: string;
+  /**
+   * An ordinary scene: the order to make its clip again has gone to Flow (written just before it goes, for a run can be
+   * cut while Flow answers), and the new one is not in the folder yet: what asked for it (the ❌ of its review, «Rehacer»
+   * by hand) waits here. A run that stops there only brings what Flow has, and does not delete it and pay for another;
+   * if that turns out to be the take of before, all of it is put back and the next run asks again. Forgotten when the
+   * new clip is saved.
+   */
+  redoSent?: { review?: ClipReview; redoAsked?: boolean };
   /** its picture did not come with the sheet of its character and was made without it (in Flow, until it is made again by hand) */
   noSheet?: boolean;
 }
@@ -1418,6 +1433,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           st.video = 'done';
           st.videoFile = v;
           st.image = 'done';
+          // in the folder for good (made by another engine, or put there by hand): nothing is asked of Flow for it any more
+          // (a scene with two pictures keeps its own marks, see server/turnScenes.ts)
+          if (!isFramePairClip(clip)) st.redoAsked = st.redoPictures = st.redoReason = st.redoSent = undefined;
           return true;
         };
 
@@ -1575,6 +1593,71 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             // reusing any images ALREADY present in All media (zero duplicate work on resume) and waiting until
             // Flow actually finishes rendering all expected tiles before Gemini reviews them.
             const expectedImgNames = batch.map((c) => flowInitialImageName(Number(c.clipNumber), flowAspect, Boolean(c.isStaticBroll)));
+            const askedAgain = (st: ClipJobState) => st.redoReason || 'El usuario pidió otra versión de este clip.';
+            /** A clip of which what Flow has is to be deleted and made again: for the ❌ of its review, or «Rehacer» by hand. */
+            const asksAgain = (st: ClipJobState) => (Boolean(st.replaceVideo) && st.review?.verdict === 'bad') || Boolean(st.redoAsked);
+            // Once the order that makes it again is out, what Flow has is the new one, or it is making it. A run that stops
+            // before that one is saved only has to bring it, not to delete it and pay for another: what asked for it waits
+            // in `redoSent` …
+            const madeAgain = (st: ClipJobState) => {
+              st.redoSent = { ...st.redoSent, ...(st.review ? { review: st.review } : {}), ...(st.redoAsked ? { redoAsked: true } : {}) };
+              st.redoAsked = undefined;
+              st.review = undefined;
+            };
+            // … and is put back as it was when the order did not go out, or when Flow did not make the new one: the next run asks
+            const notMadeAgain = (st: ClipJobState) => {
+              const sent = st.redoSent;
+              if (!sent) return;
+              st.redoSent = undefined;
+              if (sent.review) st.review = sent.review;
+              if (sent.redoAsked) st.redoAsked = true;
+            };
+            /**
+             * An order that makes clips again. What asked for them is put aside and written BEFORE it goes: the run can be cut
+             * (a restart, an error half way) while Flow answers, and then nobody knows whether Flow has it. It is taken as
+             * sent: the next run brings what Flow has, the bytes tell whether it is another take, and nothing is paid twice.
+             * Flow has it from the moment it goes out, whatever comes after («Parar», a check to pass, a late answer: `sent`).
+             */
+            const sendAgain = async <R extends { ok: boolean; sent?: boolean }>(clips: any[], send: () => Promise<R>): Promise<R> => {
+              for (const c of clips) madeAgain(stateOf(c));
+              saveJob(job);
+              const r = await send();
+              if (!r.ok && !r.sent) for (const c of clips) notMadeAgain(stateOf(c));
+              return r;
+            };
+            /** clips left out of this batch: the new picture that «Rehacer imagen y video» asked for is not in Flow (see below) */
+            const held = new Set<number>();
+            /**
+             * «Rehacer imagen y video»: of the pictures just asked for, the ones that are in Flow are not asked to be deleted
+             * again. The clips of the others are left out of this batch with all that was asked: no video is made from the
+             * picture that was to go, nor from none; the clip of the folder stays; and the next run asks again.
+             */
+            const newPictures = async (clips: any[], wait: { missing?: string[] } | undefined, lost: Set<number>): Promise<void> => {
+              const asked = clips.filter((c) => stateOf(c).redoPictures);
+              // (stopped half way, nobody knows: a picture costs nothing, and the next run asks for it again)
+              if (!asked.length || stopNow()) return;
+              // what that wait did not see and nobody says never came: asked for once more without its sheet, late, or not looked at
+              const unsure = asked.filter((c) => wait?.missing?.includes(pictureName(c)) && !lost.has(Number(c.clipNumber)));
+              const seen = unsure.length ? await driver.findExistingMediaNames(unsure.map(pictureName), { projectUrl: job.flowProjectUrl }).catch(() => null) : null;
+              for (const c of asked) {
+                const n = Number(c.clipNumber);
+                const st = stateOf(c);
+                const unseen = unsure.includes(c) && !seen?.found.has(pictureName(c));
+                if (!lost.has(n) && !unseen) {
+                  st.redoPictures = undefined;
+                  continue;
+                }
+                held.add(n);
+                st.image = 'error';
+                // (the clip of the folder, known as the one there is: after «Rehacer» nothing was known of it, and the list
+                // would show nothing of this)
+                if (st.replaceVideo && !st.videoFile) st.videoFile = st.replaceVideo.file;
+                if (pictureNotes.has(n)) continue;
+                st.note = noteWithSheet(st, unseen ? 'No se pudo ver en Flow la imagen nueva.' : 'Flow no hizo su imagen.');
+                say(job, `⚠️ Clip ${n}: ${st.note}`);
+              }
+              saveJob(job);
+            };
             if (preGeneratedImgBatches.has(bi)) {
               job.current = { kind: 'image', clip: batchNums[0], since: Date.now() };
               say(job, `🖼️ Lote ${bi + 1}/${clipBatches.length} (${rangeLabel}): imágenes iniciales ya pre-enviadas durante el upscaling anterior; esperando a que terminen…`);
@@ -1602,8 +1685,48 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               const missingImgClips = batch.filter(
                 (c) => !existingImgs.found.has(flowInitialImageName(Number(c.clipNumber), flowAspect, Boolean(c.isStaticBroll)))
               );
+              // «Rehacer imagen y video»: the picture of before is still in Flow, and it is not the one the user wants
+              const askedImgClips = batch.filter((c) => Boolean(stateOf(c).redoPictures) && !missingImgClips.includes(c));
+              if (askedImgClips.length > 0) {
+                if (stopNow()) return;
+                job.current = { kind: 'image', clip: Number(askedImgClips[0].clipNumber), since: Date.now() };
+                say(job, `🔁 Lote ${bi + 1}/${clipBatches.length}: borrando y rehaciendo ${askedImgClips.length} imagen(es) inicial(es) por «Rehacer» (Nano Banana 3 · 0 cr)…`);
+                const names = askedImgClips.map(pictureName);
+                // (`again`: what Flow has under those names is the picture of before, and must never pass for the new one)
+                const askedRes = await driver.sendPromptAndWait(
+                  buildFlowDeleteAndRedoPrompt(
+                    askedImgClips.map((c, i) => ({
+                      oldName: names[i],
+                      kind: 'image' as const,
+                      fixReason: askedAgain(stateOf(c)),
+                      prompt: cleanFlowPrompt(c.imagePrompt),
+                      modelLabel: 'Nano Banana 3',
+                      sheets: sheetsOf(c),
+                    })),
+                    flowAspect
+                  ),
+                  { timeoutMs: 6 * 60 * 1000, shouldStop: stopNow, again: names, projectUrl: job.flowProjectUrl }
+                );
+                if (askedRes.blocked) {
+                  halted = true;
+                  job.phase = 'error';
+                  job.lastError = askedRes.blockedReason || 'Google Flow pidió verificación en Chrome.';
+                  say(job, `⚠️ ${job.lastError}`);
+                  return;
+                }
+                const askedWait = await driver.waitForMediaItemsReady(names, { projectUrl: job.flowProjectUrl, timeoutMs: 6 * 60 * 1000, shouldStop: stopNow });
+                // as with a picture made again after a ❌: once more without the sheet of its character, and the user is told
+                // of the one that Flow did not make
+                await startsAgain(askedImgClips, askedWait?.missing);
+                if (halted) return;
+                await newPictures(askedImgClips, askedWait, await lostPictures(askedImgClips, askedWait, true));
+                if (stopNow()) return;
+                saveJob(job);
+              }
               if (missingImgClips.length === 0) {
-                say(job, `♻️ Lote ${bi + 1}/${clipBatches.length} (${rangeLabel}): las ${batch.length} imagen(es) inicial(es) ya existen en Flow; pasando directo a revisión.`);
+                if (askedImgClips.length < batch.length) {
+                  say(job, `♻️ Lote ${bi + 1}/${clipBatches.length} (${rangeLabel}): las ${batch.length} imagen(es) inicial(es) ya existen en Flow; pasando directo a revisión.`);
+                }
               } else {
                 for (const c of missingImgClips) {
                   const st = stateOf(c);
@@ -1650,7 +1773,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 });
                 await startsAgain(missingImgClips, madeImgs?.missing);
                 if (halted) return;
-                await lostPictures(missingImgClips, madeImgs);
+                await newPictures(missingImgClips, madeImgs, await lostPictures(missingImgClips, madeImgs));
               }
             }
 
@@ -1658,7 +1781,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             // Skip clips whose initial image was already reviewed & approved earlier (e.g. on resume after a stop).
             let needImgAudit = batch.filter((c) => {
               const st = stateOf(c);
-              return !(st.imageCheck && st.imageCheck.verdict !== 'bad');
+              return !held.has(Number(c.clipNumber)) && !(st.imageCheck && st.imageCheck.verdict !== 'bad');
             });
             const latestDataUrls = new Map<number, string>();
             for (let round = 0; round < MAX_IMAGE_CHECKS && needImgAudit.length > 0; round++) {
@@ -1796,18 +1919,35 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             // deleting & regenerating immediately any clip already rejected (❌ + replaceVideo) whose old copy is still in Flow,
             // skipping any valid Clip_N that ALREADY exists rendered in Flow (0 extra credits on resume!) and waiting until
             // ALL video tiles finish rendering (0% -> 100% -> thumbnail) before starting 1080p downloads.
-            const videoBatch = batch.filter((c) => !c.isStaticBroll);
+            const videoBatch = batch.filter((c) => !c.isStaticBroll && !held.has(Number(c.clipNumber)));
             const expectedVideoNames = videoBatch.map((c) => flowVideoClipName(Number(c.clipNumber), flowAspect));
             // (and, seen on the way, the pictures of the next batch, which is sent ahead below)
-            const existingVideos = await driver.findExistingMediaNames(expectedVideoNames, { projectUrl: job.flowProjectUrl, also: (clipBatches[bi + 1] || []).map(pictureName) });
+            const videosThere = () => driver.findExistingMediaNames(expectedVideoNames, { projectUrl: job.flowProjectUrl, also: (clipBatches[bi + 1] || []).map(pictureName) });
+            let existingVideos = await videosThere();
+            // A run that stopped with the order of a clip out, and Flow is still making something: it may be that clip. It
+            // is waited for before it is taken for one that Flow does not have, which would be asked for, and paid, twice
+            const onTheirWay = videoBatch.filter((c) => stateOf(c).redoSent).map((c) => flowVideoClipName(Number(c.clipNumber), flowAspect)).filter((name) => !existingVideos.found.has(name));
+            if (onTheirWay.length && existingVideos.activePercentCount > 0) {
+              say(job, `⏳ Lote ${bi + 1}/${clipBatches.length}: Flow todavía está generando; se espera a que termine antes de pedir ningún clip otra vez…`);
+              const still = await driver.waitForMediaItemsReady(onTheirWay, { projectUrl: job.flowProjectUrl, timeoutMs: 12 * 60 * 1000, shouldStop: stopNow });
+              if (still.blocked) {
+                halted = true;
+                job.phase = 'error';
+                job.lastError = still.blockedReason || 'Google Flow pidió verificación en Chrome.';
+                say(job, `⚠️ ${job.lastError}`);
+                return;
+              }
+              if (stopNow()) return;
+              existingVideos = await videosThere();
+            }
             /** clips whose video was asked for again in this run: what Flow had under their name is not what is wanted */
             const remade = new Set<number>();
             /** the names a wait did not see, with what to tell the user */
             const whyNot = new Map<string, string>();
             const staleBadVideos = videoBatch.filter((c) => {
-              const st = stateOf(c);
               const vn = flowVideoClipName(Number(c.clipNumber), flowAspect);
-              return Boolean(st.replaceVideo) && st.review?.verdict === 'bad' && existingVideos.found.has(vn);
+              // «Rehacer» by hand: the clip of before is still in Flow, and downloading it again would change nothing
+              return asksAgain(stateOf(c)) && existingVideos.found.has(vn);
             });
             const staleBadSet = new Set(staleBadVideos.map((c) => Number(c.clipNumber)));
             const missingVideos = videoBatch.filter(
@@ -1867,26 +2007,36 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               job.current = { kind: 'video', clip: Number(staleBadVideos[0].clipNumber), since: Date.now() };
               say(
                 job,
-                `🔁 Lote ${bi + 1}/${clipBatches.length}: borrando ${staleBadVideos.length} clip(s) marcados previamente con ❌ en Flow y regenerando antes de descargar…`
+                `🔁 Lote ${bi + 1}/${clipBatches.length}: borrando ${staleBadVideos.length} clip(s) ${
+                  staleBadVideos.some((c) => stateOf(c).redoAsked) ? 'que pediste rehacer' : 'marcados previamente con ❌'
+                } en Flow y regenerando antes de descargar…`
               );
-              const staleRes = await driver.sendPromptAndWait(
-                buildFlowDeleteAndRedoPrompt(
-                  staleBadVideos.map((c) => {
-                    const n = Number(c.clipNumber);
-                    const eng = resolveClipFlowVideoEngine(c, doc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER', doc.references);
-                    return {
-                      oldName: flowVideoClipName(n, flowAspect),
-                      kind: 'video' as const,
-                      fixReason: stateOf(c).review?.summary || 'Corregir fallo detectado en revisión previa.',
-                      prompt: cleanFlowPrompt(c.videoPrompt || c.imagePrompt),
-                      modelLabel: eng === 'OMNI_1_1_FLASH' ? 'Omni 1.2 Flash' : 'Veo 3.1 - Lite [Lower Priority]',
-                      startingFrame: flowInitialImageName(n, flowAspect, false),
-                      durationSec: clipSeconds(c, fallbackSec),
-                    };
-                  }),
-                  flowAspect
-                ),
-                { timeoutMs: 12 * 60 * 1000, shouldStop: stopNow, again: staleBadVideos.map((c) => flowVideoClipName(Number(c.clipNumber), flowAspect)), projectUrl: job.flowProjectUrl }
+              // (the order is written with what asked for each clip, before that is put aside)
+              const stalePrompt = buildFlowDeleteAndRedoPrompt(
+                staleBadVideos.map((c) => {
+                  const n = Number(c.clipNumber);
+                  const eng = resolveClipFlowVideoEngine(c, doc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER', doc.references);
+                  return {
+                    oldName: flowVideoClipName(n, flowAspect),
+                    kind: 'video' as const,
+                    fixReason: stateOf(c).redoAsked
+                      ? askedAgain(stateOf(c))
+                      : stateOf(c).review?.summary || 'Corregir fallo detectado en revisión previa.',
+                    prompt: cleanFlowPrompt(c.videoPrompt || c.imagePrompt),
+                    modelLabel: eng === 'OMNI_1_1_FLASH' ? 'Omni 1.2 Flash' : 'Veo 3.1 - Lite [Lower Priority]',
+                    startingFrame: flowInitialImageName(n, flowAspect, false),
+                    durationSec: clipSeconds(c, fallbackSec),
+                  };
+                }),
+                flowAspect
+              );
+              const staleRes = await sendAgain(staleBadVideos, () =>
+                driver.sendPromptAndWait(stalePrompt, {
+                  timeoutMs: 12 * 60 * 1000,
+                  shouldStop: stopNow,
+                  again: staleBadVideos.map((c) => flowVideoClipName(Number(c.clipNumber), flowAspect)),
+                  projectUrl: job.flowProjectUrl,
+                })
               );
               if (staleRes.blocked) {
                 halted = true;
@@ -1895,9 +2045,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 say(job, `⚠️ ${job.lastError}`);
                 return;
               }
-              if (!staleRes.ok) {
-                say(job, `⚠️ Lote ${bi + 1} (redo previos): ${staleRes.error}`);
-              }
+              if (!staleRes.ok) say(job, `⚠️ Lote ${bi + 1} (redo previos): ${staleRes.error}`);
               saveJob(job);
             }
 
@@ -1921,17 +2069,21 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               }
               job.current = { kind: 'video', clip: Number(group.list[0].clipNumber), since: Date.now() };
               say(job, `🎬 Lote ${bi + 1}/${clipBatches.length}: generando ${group.list.length} video(s) con ${group.label}…`);
-              const vidRes = await driver.sendPromptAndWait(
-                buildFlowVideosBatchPrompt(
-                  group.list.map((c) => ({
-                    clipNumber: Number(c.clipNumber),
-                    videoPrompt: cleanFlowPrompt(c.videoPrompt || c.imagePrompt),
-                    durationSec: clipSeconds(c, fallbackSec),
-                  })),
-                  group.model,
-                  flowAspect
-                ),
-                { timeoutMs: 12 * 60 * 1000, shouldStop: stopNow }
+              // (the ones asked for again of which Flow has nothing any more: what comes now is the new one, and a run that
+              // stops before saving it only brings it)
+              const vidRes = await sendAgain(group.list.filter((c) => asksAgain(stateOf(c))), () =>
+                driver.sendPromptAndWait(
+                  buildFlowVideosBatchPrompt(
+                    group.list.map((c) => ({
+                      clipNumber: Number(c.clipNumber),
+                      videoPrompt: cleanFlowPrompt(c.videoPrompt || c.imagePrompt),
+                      durationSec: clipSeconds(c, fallbackSec),
+                    })),
+                    group.model,
+                    flowAspect
+                  ),
+                  { timeoutMs: 12 * 60 * 1000, shouldStop: stopNow }
+                )
               );
               if (vidRes.blocked) {
                 halted = true;
@@ -1980,6 +2132,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               // one that never came is not one more try
               st.videoAttempts = Math.max(0, (st.videoAttempts || 0) - 1);
               st.video = 'error';
+              // … and what asked for it is all there again for the next run, with the clip of the folder known as the one
+              // there is (after «Rehacer» nothing was known of it, and the list would show nothing of this)
+              notMadeAgain(st);
+              if (st.replaceVideo && !st.videoFile) st.videoFile = st.replaceVideo.file;
               st.note = noteWithSheet(st, `Flow no hizo otro video: se queda el que había. ${whyNot.get(flowVideoClipName(n, flowAspect)) || ''}`);
               say(job, `⚠️ Clip ${n}: ${st.note}`);
               saveJob(job);
@@ -2048,7 +2204,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   // (what the project already has is not asked for: there would be two pictures with one name, and the old one
                   // would be taken for the new one)
                   const nextBatch = (clipBatches[bi + 1] || []).filter((x) => !existingVideos.found.has(pictureName(x)));
-                  if (vRound === 0 && nextBatch.length && !preGeneratedImgBatches.has(bi + 1)) {
+                  if (vRound === 0 && nextBatch.length && !preGeneratedImgBatches.has(bi + 1) && !(clipBatches[bi + 1] || []).some((x) => stateOf(x).redoPictures)) {
                     const nextNums = nextBatch.map((x) => Number(x.clipNumber));
                     say(
                       job,
@@ -2096,10 +2252,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                     continue;
                   }
                   // Whatever the page of Flow showed, the same bytes as the clip to be replaced are that same take: it is not saved
-                  // nor looked at as another one. If nobody asked for another in this run, it is what there is, and it is said.
+                  // nor looked at as another one. Flow was asked for another, in this run or in one that stopped with the order
+                  // out (`redoSent`): it did not make it. If nobody ever asked Flow for another, it is what there is, and it is said.
                   const had = st.replaceVideo ? fileHash(path.join(clipsDir, st.replaceVideo.file)) : '';
                   const sameTake = Boolean(had) && had === fileHash(dl.filePath);
-                  if (sameTake && remade.has(n)) {
+                  if (sameTake && (remade.has(n) || Boolean(st.redoSent) || asksAgain(st))) {
                     fs.rmSync(dl.filePath, { force: true });
                     notRemade(c);
                     continue;
@@ -2114,6 +2271,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   st.video = 'done';
                   st.videoFile = savedFile;
                   st.replaceVideo = undefined;
+                  // (the new one is in the folder: nothing is left asked, nor waiting for Flow)
+                  st.redoAsked = st.redoPictures = st.redoReason = st.redoSent = undefined;
                   st.note = noteWithSheet(st, sameTake ? '⚠️ Es el mismo video que ya había: Flow lo tenía con ese nombre.' : pictureNotes.get(n));
                   st.updatedAt = Date.now();
                   deps.linkClipVideo?.(job.docId, root, n, savedFile);
@@ -2237,7 +2396,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 remade.add(Number(x.clip.clipNumber));
               }
               const againVids = redoVideos.map((x) => flowVideoClipName(Number(x.clip.clipNumber), flowAspect));
-              const rVid = await driver.sendPromptAndWait(vidRedoPrompt, { timeoutMs: 12 * 60 * 1000, shouldStop: stopNow, again: againVids, projectUrl: job.flowProjectUrl });
+              const rVid = await sendAgain(redoVideos.map((x) => x.clip), () =>
+                driver.sendPromptAndWait(vidRedoPrompt, { timeoutMs: 12 * 60 * 1000, shouldStop: stopNow, again: againVids, projectUrl: job.flowProjectUrl })
+              );
               if (rVid.blocked) {
                 halted = true;
                 job.phase = 'error';
@@ -2245,8 +2406,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 say(job, `⚠️ ${job.lastError}`);
                 return;
               }
-              // it never got to Flow (no box, no button): there is nothing to wait for
-              const unsent = !rVid.ok && !/no terminó en/i.test(rVid.error || '') ? rVid.error || 'Flow no recibió el pedido.' : '';
+              saveJob(job);
+              // it never got to Flow (no box, no button): there is nothing to wait for (the driver says whether it went out)
+              const unsent = !rVid.ok && !rVid.sent ? rVid.error || 'Flow no recibió el pedido.' : '';
               const redoneVids = unsent ? undefined : await driver.waitForMediaItemsReady(againVids, { projectUrl: job.flowProjectUrl, timeoutMs: 12 * 60 * 1000, shouldStop: stopNow });
               for (const name of againVids) whyNot.set(name, unsent || (redoneVids?.missing?.includes(name) && redoneVids.filter) || '');
               clipsToVerify = redoVideos.map((x) => x.clip);
@@ -3225,6 +3387,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             st.video = 'done';
             st.videoFile = videoFile;
             st.replaceVideo = undefined;
+            // made again here: what a «Rehacer» pressed in «Flow (automático)» had left asked of Flow is not owed any more
+            if (!isFramePairClip(clip)) st.redoAsked = st.redoPictures = st.redoReason = st.redoSent = undefined;
             // the documentary points at the new video now, not when a tab with Etapa 6 visible links it (12/17/2026)
             try {
               if (videoFile) deps.linkClipVideo?.(job.docId, root, n, videoFile);
@@ -3673,16 +3837,29 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         const had = job.clips[String(n)];
         const keptCheck = req.body?.redoImage ? undefined : had?.imageCheck;
         delete job.clips[String(n)];
-        // a scene with two pictures is made by its own step, which looks for what is already in Flow: it has to know that
-        // another one was asked for, also when no clip was ever saved
-        const asked = isFramePairClip(docClips.find((c: any) => Number(c?.clipNumber) === n))
-          ? { redoAsked: true, ...(req.body?.redoImage || (had?.redoPictures && had.video !== 'done') ? { redoPictures: true } : had?.copiedGround ? { copiedGround: had.copiedGround } : {}) }
-          : undefined;
+        // Flow keeps what it made and the production uses it again to save time: it has to know that another one was
+        // asked for, also when no clip was ever saved. The other engines make everything again as it is.
+        const pair = isFramePairClip(docClips.find((c: any) => Number(c?.clipNumber) === n));
+        // (what its last review said: while Flow had the order to make it again, that waited in `redoSent`; and what an
+        // earlier «Rehacer» that did not get its clip had kept. A scene with two pictures has its own way: `stays`)
+        const turnedDown = had?.review || had?.redoSent?.review;
+        const why = turnedDown?.verdict === 'bad' && turnedDown.summary ? turnedDown.summary : had?.video !== 'done' ? had?.redoReason : undefined;
+        // «Rehacer video» once more while Flow has the order of another clip that was never brought (the run stopped, or its
+        // download failed): that one is the other version, and it is brought instead of deleted and paid for again
+        const onItsWay = job.engine === 'FLOW_AUTO' && !pair && !req.body?.redoImage && had?.video !== 'done' ? had?.redoSent : undefined;
+        const asked =
+          job.engine === 'FLOW_AUTO' || pair
+            ? {
+                ...(onItsWay ? { redoSent: onItsWay } : { redoAsked: true }),
+                ...(req.body?.redoImage || (had?.redoPictures && had.video !== 'done') ? { redoPictures: true } : pair && had?.copiedGround ? { copiedGround: had.copiedGround } : {}),
+                ...(why && !pair ? { redoReason: why } : {}),
+              }
+            : undefined;
         const files = clipsDir ? listDir(clipsDir) : [];
         const current = clipVideoOf(files, n);
-        // … and whether the clip in the folder is a good one: what was known of it, if it was already waiting for another
-        // to take its place; nothing bad, if it was put there by hand
-        const stays = !asked
+        // … and, for a scene with two pictures, whether the clip in the folder is a good one: what was known of it, if it
+        // was already waiting for another to take its place; nothing bad, if it was put there by hand
+        const stays = !pair
           ? undefined
           : isPendingReplace(had?.replaceVideo, clipsDir, current)
             ? had?.stays

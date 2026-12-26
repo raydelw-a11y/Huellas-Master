@@ -96,10 +96,13 @@ function studio(name: string, clips: any[], o: Paper = {}) {
   const brought: string[] = [];
   /**
    * `thinksAhead`: the order sent ahead is still at work when its pictures are looked for. `slow`: Flow answers before its
-   * pictures are finished. `misses`: so many looks for the sheets that do not see them.
+   * pictures are finished. `misses`: so many looks for the sheets that do not see them. `sameTake`: asked to make a clip
+   * again, Flow answers with the take it had.
    */
-  const paper = { ...o, lookFails: false, bringsSheets: true, thinksAhead: false, slow: false, misses: 0 };
+  const paper = { ...o, lookFails: false, bringsSheets: true, thinksAhead: false, slow: false, misses: 0, sameTake: false };
   const drawing = new Set<string>();
+  /** how many takes of each thing there have been: another take of a clip is another file, as in the real Flow */
+  const takes = new Map<string, number>();
   const finish = () => {
     for (const n of drawing) library.add(n);
     drawing.clear();
@@ -109,7 +112,9 @@ function studio(name: string, clips: any[], o: Paper = {}) {
     if (/^First, permanently delete/.test(prompt)) for (const m of prompt.matchAll(/^REDO (\S+)/gm)) library.delete(m[1]);
     for (const item of prompt.split('\n\n').slice(1)) {
       const made = nameIn(item);
-      if (made && !paper.refuses?.(item)) (later ? drawing : library).add(made);
+      if (!made || paper.refuses?.(item)) continue;
+      (later ? drawing : library).add(made);
+      if (!(paper.sameTake && takes.has(made))) takes.set(made, (takes.get(made) || 0) + 1);
     }
     return { ok: true, projectUrl: 'https://flow.google.com/project/papel', chatUrl: '' };
   };
@@ -136,7 +141,9 @@ function studio(name: string, clips: any[], o: Paper = {}) {
     fetchMediaImageDataUrl: async (n: string) => (brought.push(n), library.has(n) && (paper.bringsSheets || !n.startsWith('@')) ? jpg : ''),
     triggerVideo1080pDownload: async (n: string, dir: string) => {
       if (!library.has(n)) return { ok: false, error: `no está ${n}` };
-      fs.writeFileSync(path.join(dir, `${n}_ab12_1080p.mp4`), mp4);
+      // (the same pictures with other bytes: a box that nothing plays, at the end of the file)
+      const take = takes.get(n) || 1;
+      fs.writeFileSync(path.join(dir, `${n}_ab12_1080p.mp4`), take > 1 ? Buffer.concat([mp4, Buffer.from([0, 0, 0, 16]), Buffer.from('free'), Buffer.alloc(8, take)]) : mp4);
       return { ok: true, beforeFiles: new Map() };
     },
     waitForDownloadedFile: async (n: string, dir: string) => ({ ok: true, filePath: path.join(dir, `${n}_ab12_1080p.mp4`) }),
@@ -317,16 +324,22 @@ test('a picture that Flow does not make with its sheet is asked for once more wi
   assert.match(String(job.log.at(-1).text || job.log.at(-1)), /1 con ⚠️ para decidir/);
   // «Rehacer video» keeps that picture, and with it the warning
   const video = await s.produce({ onlyClips: [2], redo: true });
-  assert.deepEqual([video.clips['2'].video, video.clips['2'].noSheet, video.clips['2'].note], ['done', true, `⚠️ Es el mismo video que ya había: Flow lo tenía con ese nombre. ${NO_SHEET_NOTE}`]);
+  assert.deepEqual([video.clips['2'].video, video.clips['2'].noSheet, video.clips['2'].note], ['done', true, NO_SHEET_NOTE]);
   assert.match(String(video.log.at(-1).text || video.log.at(-1)), /1 con ⚠️ para decidir/);
+  // … also when Flow answers the order with the take it had: that one stays, it is said, and the warning is not lost
+  s.paper.sameTake = true;
+  const same = await s.produce({ onlyClips: [2], redo: true });
+  s.paper.sameTake = false;
+  assert.deepEqual([same.clips['2'].video, same.clips['2'].noSheet, same.clips['2'].note], ['error', true, `Flow no hizo otro video: se queda el que había. ${NO_SHEET_NOTE}`]);
+  assert.match(String(same.log.at(-1).text || same.log.at(-1)), /Quedan 1 clip\(s\) con ❌ o error, 0 con ⚠️ para decidir/);
   // made again by hand, it is tried with its sheet once more
   s.library.delete('Inicial_2_create_an_image_in_16_9');
   s.paper.refuses = undefined;
   const count = s.orders.length;
   const again = await s.produce({ onlyClips: [2], redo: true, redoImage: true });
   assert.deepEqual(itemsOf(s.orders[count]), ['Inicial_2[Governor]']);
-  // (its clip is still the one that was in Flow, and that is all it says)
-  assert.equal(again.clips['2'].note, '⚠️ Es el mismo video que ya había: Flow lo tenía con ese nombre.');
+  // (and its clip is another one, made from that picture: nothing is left to say)
+  assert.deepEqual([again.clips['2'].video, again.clips['2'].noSheet, again.clips['2'].note], ['done', undefined, '']);
 });
 
 test('the pictures of the next batch, sent ahead while the clips are brought, have the same second chance', async () => {
@@ -476,6 +489,28 @@ test('a clip left without its sheet in Flow is no longer so when Gemini makes it
   assert.deepEqual(filesOf(s, 'IMAGE'), [[`${GOVERNOR}.jpg`]]);
   assert.deepEqual([job.clips['2'].video, job.clips['2'].noSheet, job.clips['2'].note], ['done', undefined, '']);
   assert.match(String(job.log.at(-1).text || job.log.at(-1)), /no queda nada por hacer/);
+});
+
+test('what «Rehacer» in Flow left asked of a clip is not owed any more when Gemini makes it, or when it is in the folder', async () => {
+  const marks = { redoAsked: true, redoPictures: true, redoReason: 'El muelle se dobla.', redoSent: { redoAsked: true } };
+  const left = (s: ReturnType<typeof studio>) => {
+    const state = path.join(s.dataDir, 'gemini-production', `${s.doc.id}.json`);
+    fs.mkdirSync(path.dirname(state), { recursive: true });
+    const clip = { n: 2, image: 'pending', video: 'pending', imageAttempts: 0, videoAttempts: 0, updatedAt: 1, ...marks };
+    fs.writeFileSync(state, JSON.stringify({ docId: s.doc.id, engine: 'FLOW_AUTO', running: false, phase: 'idle', step: '', clips: { 2: clip }, log: [], refs: {} }));
+  };
+  const still = (job: any) => Object.keys(marks).filter((k) => job.clips['2'][k] !== undefined);
+  // made by Gemini
+  const g = studio('marcas-gemini', [governor(2)], { engine: 'GEMINI', sheets: [GOVERNOR] });
+  left(g);
+  const made = await g.produce();
+  assert.deepEqual([made.clips['2'].video, still(made)], ['done', []]);
+  // put in the folder by hand: Flow is asked for nothing, and no run after this one deletes anything
+  const f = studio('marcas-carpeta', [governor(2)], { sheets: [GOVERNOR] });
+  left(f);
+  f.putVideo(2);
+  const there = await f.produce();
+  assert.deepEqual([there.clips['2'].video, still(there), f.orders], ['done', [], []]);
 });
 
 test('a picture that Gemini does not make with the sheet is made without it, and its clip says so', async () => {

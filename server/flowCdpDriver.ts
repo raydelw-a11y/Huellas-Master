@@ -355,6 +355,11 @@ export interface FlowSendResult {
   chatUrl?: string;
   projectUrl?: string;
   error?: string;
+  /**
+   * Without `ok`: the order had already gone out to Flow's agent when this came («Parar», a check to pass, an answer that
+   * took too long). Flow has it, and may be making what it asks for; without this either, nothing was sent.
+   */
+  sent?: boolean;
 }
 
 export interface FlowMediaItem {
@@ -1321,9 +1326,10 @@ export class FlowCdpDriver {
     let sawWorking = false;
     let quietLooks = 0;
     while (Date.now() - startMs < timeoutMs) {
-      if (shouldStop()) return { ok: false, error: 'Parado.' };
+      // (from here on the order is in Flow's hands: who asked for it is told so, see FlowSendResult.sent)
+      if (shouldStop()) return { ok: false, error: 'Parado.', sent: true };
       const gate = await this.checkGateOrLogin();
-      if (gate.blocked) return { ok: false, blocked: true, blockedReason: gate.reason };
+      if (gate.blocked) return { ok: false, blocked: true, blockedReason: gate.reason, sent: true };
 
       // Automatically confirm credit prompts ("Always approve in project") when generating Omni 1.2 Flash videos
       if (await this.tryApproveCreditsPrompt()) {
@@ -1331,7 +1337,7 @@ export class FlowCdpDriver {
         quietLooks = 0;
         continue;
       }
-      if (this.creditsQuestionOpen) return { ok: false, blocked: true, blockedReason: CREDITS_QUESTION_OPEN };
+      if (this.creditsQuestionOpen) return { ok: false, blocked: true, blockedReason: CREDITS_QUESTION_OPEN, sent: true };
 
       const state = await this.evalJson<{
         isWorking: boolean;
@@ -1381,7 +1387,7 @@ export class FlowCdpDriver {
       await this.sleep(2500);
     }
 
-    return { ok: false, error: `Google Flow no terminó en ${Math.round(timeoutMs / 60000)} minutos.` };
+    return { ok: false, error: `Google Flow no terminó en ${Math.round(timeoutMs / 60000)} minutos.`, sent: true };
   }
 
   /** Closes any open Angular Material menus/overlays cleanly via Escape so overlays never stack up. */

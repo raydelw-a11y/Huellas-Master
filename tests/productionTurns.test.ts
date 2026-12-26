@@ -66,10 +66,12 @@ function studio(name: string, clips: any[], more: Record<string, unknown> = {}) 
   /** in each order, how a question about credits would be answered: for the whole project, for that time only, or no */
   const credits: string[] = [];
   const library = new Set<string>();
+  /** how many times each thing was made: another take of a video is another file, as in the real Flow */
+  const takes = new Map<string, number>();
   const make = (prompt: string) => {
     orders.push(prompt);
     credits.push(flow.refuseCredits ? 'no' : flow.approveOnce ? 'esta vez' : 'todo el proyecto');
-    for (const m of prompt.matchAll(/fix the name to (\S+)/g)) library.add(m[1]);
+    for (const m of prompt.matchAll(/fix the name to (\S+)/g)) library.add(m[1]), takes.set(m[1], (takes.get(m[1]) || 0) + 1);
     return { ok: true, projectUrl: 'https://flow.google.com/project/papel', chatUrl: '' };
   };
   const ready = (names: string[]) => ({ ok: true, found: new Set(names.filter((n) => library.has(n))), missing: names.filter((n) => !library.has(n)), activePercentCount: 0 });
@@ -88,6 +90,9 @@ function studio(name: string, clips: any[], more: Record<string, unknown> = {}) 
       const part = 'ABCD'.indexOf(n.match(/^Clip([B-D])_/)?.[1] || 'A');
       const source = /^Clip[B-D]?_3_/.test(n) ? `cuarto${part}.mp4` : part ? 'segunda.mp4' : 'primera.mp4';
       fs.copyFileSync(at(source), path.join(dir, `${n}_ab12_1080p.mp4`));
+      // (the same pictures with other bytes: a box that nothing plays, at the end of the file)
+      const take = takes.get(n) || 1;
+      if (take > 1) fs.appendFileSync(path.join(dir, `${n}_ab12_1080p.mp4`), Buffer.concat([Buffer.from([0, 0, 0, 16]), Buffer.from('free'), Buffer.alloc(8, take)]));
       return library.has(n) ? { ok: true, beforeFiles: new Map() } : { ok: false, error: `no está ${n}` };
     },
     waitForDownloadedFile: async (n: string, dir: string) => ({ ok: true, filePath: path.join(dir, `${n}_ab12_1080p.mp4`) }),
@@ -279,4 +284,53 @@ test('the other engines, that only take the starting picture, leave the turns al
     assert.deepEqual([job.phase, s.orders.length, s.asked.length, s.saved().length], ['done', 0, 0, 0], engine);
     assert.match(said(job), /🎥 3 giro\(s\) de cámara \(clips 2, 3, 4\) no se producen con este motor/);
   }
+});
+
+const MARKS = ['redoAsked', 'redoPictures', 'redoReason', 'redoSent', 'replaceVideo', 'stays'];
+const marksOf = (st: any) => MARKS.filter((k) => st[k] !== undefined);
+
+test('«Rehacer» makes another clip of an ordinary scene: what Flow still has from before is deleted, not downloaded again', async () => {
+  const s = studio('rehacer', [harbour, { ...harbour, clipNumber: 4, videoPrompt: 'Clip 04: a slow pan over the calm water' }]);
+  await s.produce();
+  assert.deepEqual(s.orders.map(namesIn), ['Inicial_1 Inicial_4', 'Clip_1 Clip_4']);
+  const first = fs.readFileSync(path.join(at('rehacer-carpeta'), '05_Clips_Video', s.saved()[1]));
+  // only its video: one order, that deletes and makes again that clip and nothing else, with the picture it has
+  const video = await s.produce({ onlyClips: [4], redo: true });
+  assert.deepEqual(s.orders.slice(2).map(namesIn), ['Clip_4']);
+  assert.match(s.orders[2], /permanently delete[^\n]*: Clip_4_[^\n,]*\.\n[\s\S]*REDO Clip_4_[^\n]*\[Starting Frame: @Inicial_4_[^\n]*El usuario pidió otra versión/);
+  assert.deepEqual([video.clips['4'].video, video.clips['4'].redoAsked, video.clips['4'].replaceVideo], ['done', undefined, undefined]);
+  // … and the clip of the folder is the other one: nothing is left marked
+  assert.ok(!fs.readFileSync(path.join(at('rehacer-carpeta'), '05_Clips_Video', s.saved()[1])).equals(first));
+  assert.deepEqual([marksOf(video.clips['4']), video.clips['4'].note, video.clips['4'].review.verdict], [[], '', 'ok']);
+  // its picture too: first the picture, then the clip
+  const both = await s.produce({ onlyClips: [4], redo: true, redoImage: true });
+  assert.deepEqual(s.orders.slice(3).map(namesIn), ['Inicial_4', 'Clip_4']);
+  assert.match(s.orders[3], /permanently delete[^\n]*Inicial_4_/);
+  assert.deepEqual([both.clips['4'].redoAsked, both.clips['4'].redoPictures, both.clips['4'].review.verdict], [undefined, undefined, 'ok']);
+  assert.deepEqual([marksOf(both.clips['4']), both.clips['4'].video, both.clips['4'].image], [[], 'done', 'done']);
+  // what comes after «Rehacer» is an ordinary production again: nothing is left to make
+  await s.produce({ onlyClips: [4] });
+  assert.deepEqual(s.orders.slice(5), []);
+  assert.equal(s.saved().length, 2, s.saved().join(' '));
+});
+
+test('a clip made again, and paid for, is not deleted and paid for once more if the run stops before saving it', async () => {
+  const s = studio('pagado', [harbour]);
+  const fine = 'RESUMEN: Todo bien.\nVEREDICTO: ✅\nCAUSA: ninguna';
+  s.answers.push(fine, 'Objetos: el muelle se dobla\nRESUMEN: El muelle se dobla.\nVEREDICTO: ❌\nCAUSA: video');
+  const download = s.flow.triggerVideo1080pDownload;
+  // the new one is in Flow, and its download fails: the production pauses
+  s.flow.triggerVideo1080pDownload = async (n: string, dir: string) => (s.orders.length > 2 ? { ok: false, error: 'corte' } : download(n, dir));
+  const paused = await s.produce();
+  assert.deepEqual(s.orders.map(namesIn), ['Inicial_1', 'Clip_1', 'Clip_1']);
+  assert.match(s.orders[2], /permanently delete[^\n]*: Clip_1_/);
+  assert.deepEqual([paused.phase, paused.clips['1'].review, paused.clips['1'].reviews.length, Boolean(paused.clips['1'].replaceVideo)], ['error', undefined, 1, true]);
+  // (what its review said waits with the order, and is not lost)
+  assert.deepEqual([paused.clips['1'].redoSent.review.verdict, paused.clips['1'].redoSent.review.summary], ['bad', 'El muelle se dobla.']);
+  // «Retomar»: it is only brought
+  s.flow.triggerVideo1080pDownload = download;
+  const then = await s.produce();
+  assert.deepEqual(s.orders.slice(3), []);
+  assert.deepEqual([then.phase, then.clips['1'].video, then.clips['1'].review.verdict, then.clips['1'].replaceVideo, s.saved().length], ['done', 'done', 'ok', undefined, 1]);
+  assert.deepEqual([marksOf(then.clips['1']), then.clips['1'].note], [[], '']);
 });
