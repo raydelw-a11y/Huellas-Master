@@ -289,10 +289,6 @@ export function createBigStore(env: BigStoreEnv) {
       return false;
     }
   };
-  /** Removes something from localStorage only if it is still the text that is known to be in IndexedDB */
-  const dropLocal = (item: string, text: string) => {
-    if (env.localStorage.getItem(item) === text) env.localStorage.removeItem(item);
-  };
 
   // -- connection and transactions
   let connection: Promise<IDBDatabase> | null = null;
@@ -369,9 +365,12 @@ export function createBigStore(env: BigStoreEnv) {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let timerAt = 0;
   let soon = false;
+  let saving = false;
   let closed = false;
   const schedule = (delay: number) => {
     if (closed) return;
+    // (what changes while the disk is busy goes together in the next save)
+    if (saving) delay = Math.max(delay, gapMs);
     if (delay <= 0) {
       // (no timer: the browser delays the timers of a hidden tab)
       if (soon) return;
@@ -481,12 +480,11 @@ export function createBigStore(env: BigStoreEnv) {
   /** Stores everything pending. True: nothing is left. */
   const flush = (): Promise<boolean> =>
     enqueue(async () => {
-      for (const key of pending()) {
-        try {
-          await save(key);
-        } catch (err) {
-          await saveFailed(key, err);
-        }
+      saving = true;
+      try {
+        for (const key of pending()) await save(key).catch((err) => saveFailed(key, err));
+      } finally {
+        saving = false;
       }
       if (dirty.size > 0) schedule(failedRetryMs);
       return dirty.size === 0;
@@ -523,21 +521,19 @@ export function createBigStore(env: BigStoreEnv) {
   /** Brings IndexedDB into memory and merges into it whatever localStorage has. Nothing is written. */
   const read = async (): Promise<Map<string, Found>> => {
     const old = localKeys((key) => kindOf(key) !== null);
-    const taken = new Map<string, Taken>();
-    await transact([VALUES, INFO, TAKEN], 'readonly', async (store) => {
-      const [infoKeys, infos, keys, values] = await Promise.all([
+    // (nothing is touched until it has all been read: a try that was given up can still answer later)
+    const [infoKeys, infos, keys, values, takens] = await transact([VALUES, INFO, TAKEN], 'readonly', (store) =>
+      Promise.all([
         ask(store(INFO).getAllKeys()),
         ask<Info[]>(store(INFO).getAll()),
         ask(store(VALUES).getAllKeys()),
         ask<string[]>(store(VALUES).getAll()),
-      ]);
-      infoKeys.forEach((key, i) => Object.assign(entryOf(String(key)), infos[i]));
-      keys.forEach((key, i) => Object.assign(entryOf(String(key)), { value: values[i], stored: values[i] }));
-      for (const key of old) {
-        const t: Taken | undefined = await ask(store(TAKEN).get(key));
-        if (t) taken.set(key, t);
-      }
-    });
+        Promise.all(old.map((key) => ask<Taken | undefined>(store(TAKEN).get(key)))),
+      ])
+    );
+    infoKeys.forEach((key, i) => Object.assign(entryOf(String(key)), infos[i]));
+    keys.forEach((key, i) => Object.assign(entryOf(String(key)), { value: values[i], stored: values[i] }));
+    const taken = new Map(old.map((key, i): [string, Taken | undefined] => [key, takens[i]]));
 
     const found = new Map<string, Found>();
     const foundOf = (key: string): Found => {
@@ -585,37 +581,48 @@ export function createBigStore(env: BigStoreEnv) {
   };
   /** Stores what `read` found in localStorage, reads it back, compares it, and only then lets the old copy go. */
   const settle = async (found: Map<string, Found>, stop: () => boolean): Promise<void> => {
-    const letGo: (() => void)[] = [];
-    for (const [key, { raw, due, rescues }] of found) {
+    const saved = new Map<string, { value: Text; rev: number }>();
+    for (const key of found.keys()) {
       if (stop()) return;
-      if (dirty.has(key)) {
-        const saved = await save(key);
-        const [info, text, taken] = await transact([VALUES, INFO, TAKEN], 'readonly', (store) =>
+      if (dirty.has(key)) saved.set(key, await save(key));
+    }
+    const back = await transact([VALUES, INFO, TAKEN], 'readonly', (store) =>
+      Promise.all(
+        Array.from(saved.keys(), (key) =>
           Promise.all([
-            ask<Info | undefined>(store(INFO).get(key)),
+            key,
             ask<string | undefined>(store(VALUES).get(key)),
+            ask<Info | undefined>(store(INFO).get(key)),
             ask<Taken | undefined>(store(TAKEN).get(key)),
           ])
-        );
-        // (a higher rev: another tab stored it again on top of this one)
-        const there = info && (info.rev > saved.rev || (text ?? null) === saved.value);
-        const isDocs = kindOf(key) === 'docs';
-        if (!there || (raw !== undefined && !due && !isDocs && taken?.raw !== raw)) {
-          throw new Error(`${key} did not come back from IndexedDB as it was stored`);
-        }
-        if (isDocs && raw !== undefined) letGo.push(() => dropLocal(key, raw));
+        )
+      )
+    );
+    const letGo: [item: string, text: string][] = [];
+    for (const [key, text, info, taken] of back) {
+      const { value, rev } = saved.get(key)!;
+      const { raw, due } = found.get(key)!;
+      const isDocs = kindOf(key) === 'docs';
+      // (a higher rev: another tab stored it again on top of this one)
+      const isThere = info && (info.rev > rev || (text ?? null) === value);
+      if (!isThere || (raw !== undefined && !due && !isDocs && taken?.raw !== raw)) {
+        throw new Error(`${key} did not come back from IndexedDB as it was stored`);
       }
-      if (due) {
-        // On GitHub Pages the logo is nowhere else: its old copy only goes if the browser promises to keep IndexedDB
-        if (kindOf(key) !== 'logo' || (await env.persist?.())) {
-          await transact([TAKEN], 'readwrite', (store) => ask(store(TAKEN).put({ ...due, released: true }, key)));
-          letGo.push(() => dropLocal(key, raw!));
-        }
-      }
-      for (const [item, text] of rescues) letGo.push(() => dropLocal(item, text));
+      if (isDocs && raw !== undefined) letGo.push([key, raw]);
+    }
+    for (const [key, { raw, due, rescues }] of found) {
+      if (stop()) return;
+      letGo.push(...rescues);
+      // On GitHub Pages the logo is nowhere else: its old copy only goes if the browser promises to keep IndexedDB
+      if (!due || raw === undefined || (kindOf(key) === 'logo' && !(await env.persist?.()))) continue;
+      await transact([TAKEN], 'readwrite', (store) => ask(store(TAKEN).put({ ...due, released: true }, key)));
+      letGo.push([key, raw]);
     }
     if (stop()) return;
-    for (const go of letGo) go();
+    for (const [item, text] of letGo) {
+      // Only if it is still the text that was stored and compared: a page with the previous version may have written it
+      if (env.localStorage.getItem(item) === text) env.localStorage.removeItem(item);
+    }
   };
 
   const start = async (): Promise<'indexeddb' | 'local'> => {

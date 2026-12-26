@@ -12,6 +12,8 @@ export class Disk {
   /** Characters localStorage takes (keys and values) */
   localLimit = Infinity;
   opens: 'yes' | 'fails' | 'never answers' = 'yes';
+  /** How long the next opens take, in order */
+  openTakesMs: number[] = [];
   /** Called before a transaction is stored: an error here makes it fail */
   refuse: (writes: Map<string, Map<string, any>>) => Error | null = () => null;
   /** What a read gives back (a broken disk) */
@@ -73,7 +75,8 @@ export class Page {
       const req: any = {};
       const { disk } = this;
       void (async () => {
-        await tick();
+        const takes = disk.openTakesMs.shift();
+        await (takes ? new Promise((resolve) => setTimeout(resolve, takes)) : tick());
         if (disk.opens === 'never answers' || !this.step()) return;
         if (disk.opens === 'fails') {
           req.error = new Error('the database does not open');

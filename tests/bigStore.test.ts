@@ -462,6 +462,18 @@ test('IndexedDB answers after the page gave up waiting: the page goes on with lo
   assert.equal((await started(disk)).json(AUDIO).num_4.audioMuted, true);
 });
 
+test('a first try to read that answers late does not bring old values back', async () => {
+  const disk = oldBrowser();
+  await started(disk);
+  disk.openTakesMs = [350];
+  const page = await started(disk, { limitMs: 500 }); // (each try: 250 ms)
+  page.save(OVERLAYS, { ...page.json(OVERLAYS), voiceVolume: 5 });
+  await page.store.flush();
+  await sleep(200);
+  assert.equal(page.json(OVERLAYS).voiceVolume, 5);
+  assert.equal(JSON.parse(disk.value(OVERLAYS)).voiceVolume, 5);
+});
+
 test('IndexedDB closes on its own (Safari): the next save opens it again', async () => {
   const disk = oldBrowser();
   const page = await started(disk);
