@@ -184,6 +184,39 @@ export interface PovRunSpec {
   progress: (step: string, pct: number) => void;
   cancelled: () => boolean;
 }
+// (its length is not part of it: a shot already made is kept while it is long enough for the montage)
+const povKey = (shot: PovShotOrder, engine: string) => `${engine}|${cleanFlowPrompt(shot.imagePrompt)}|${cleanFlowPrompt(shot.videoPrompt)}`;
+const povRefKey = (refPrompt: string) => `v2|${refPrompt}`;
+/** A shot already made is kept while it is long enough (a new voice moves the cuts a little); a shorter one is made again
+ *  with its new length. (Gemini makes its own length: there a shot already made always stays) */
+const isPovShotKept = (st: any, shot: PovShotOrder, engine: string, videoFile: string): boolean =>
+  Boolean(st?.key === povKey(shot, engine) && st.done && fs.existsSync(videoFile) && (engine !== 'VIDS' || (Number(st.seconds) || 0) >= Math.min(shot.seconds, 15) - 1.4));
+
+/**
+ * What a run of these shots reads of the files its folder already has: the video of each shot that is kept and, when
+ * one is still to be made, the reference and the opening frame it already had. Whatever else is left there (another
+ * script's shots, a half-made «.nuevo.mp4») is not of this run.
+ */
+export function povFilesInUse(spec: Pick<PovRunSpec, 'engine' | 'outDir' | 'stateFile' | 'refPrompt' | 'shots'>): string[] {
+  let state: any = {};
+  try {
+    state = JSON.parse(fs.readFileSync(spec.stateFile, 'utf8')) || {};
+  } catch {}
+  const refFile = path.join(spec.outDir, 'POV_Referencia.jpg');
+  // (another person: everything is made again)
+  if (state.refPrompt !== povRefKey(spec.refPrompt) || !fs.existsSync(refFile)) return [];
+  const files = new Set<string>();
+  for (const shot of spec.shots) {
+    const st = state.shots?.[String(shot.n)];
+    const base = path.join(spec.outDir, `POV_${pad(shot.n)}`);
+    if (isPovShotKept(st, shot, spec.engine, `${base}.mp4`)) files.add(`${base}.mp4`);
+    else {
+      files.add(refFile);
+      if (st?.imagePrompt === cleanFlowPrompt(shot.imagePrompt)) files.add(`${base}_Imagen.jpg`);
+    }
+  }
+  return [...files];
+}
 export type PovRunResult = { ok: true; files: Record<number, string>; warnings?: string[] } | { ok: false; error: string };
 
 export interface GeminiProdDeps {
@@ -3957,8 +3990,6 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     const dm = r.stderr.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
     return dm ? Number(dm[1]) * 3600 + Number(dm[2]) * 60 + Number(dm[3]) : 0;
   };
-  // (its length is not part of it: a shot already made is kept while it is long enough for the montage)
-  const povKey = (shot: PovShotOrder, engine: string) => `${engine}|${cleanFlowPrompt(shot.imagePrompt)}|${cleanFlowPrompt(shot.videoPrompt)}`;
 
   async function runPovShots(spec: PovRunSpec): Promise<PovRunResult> {
     if (povActiveTid) return { ok: false, error: 'Gemini ya está haciendo las escenas de un Tráiler 3: espera a que termine.' };
@@ -4099,7 +4130,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       // looking down at the lap made every shot copy that pose (12/18/2026), so it shows only the hands and sleeves.
       // (the "v2|" in its key makes a reference from before that change be drawn again, and its shots with it)
       const refFile = path.join(outDir, 'POV_Referencia.jpg');
-      const refKey = `v2|${spec.refPrompt}`;
+      const refKey = povRefKey(spec.refPrompt);
       if (!fs.existsSync(refFile) || state.refPrompt !== refKey) {
         spec.progress('Tráiler 3: Gemini dibuja las manos y la ropa de la persona (referencia)…', 1);
         const out = await ask(
@@ -4124,10 +4155,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         const st: any = state.shots[String(shot.n)] || {};
         const videoFile = path.join(outDir, `${base}.mp4`);
         const imageFile = path.join(outDir, `${base}_Imagen.jpg`);
-        // A shot already made is kept while it is long enough (a new voice moves the cuts a little); a shorter one is
-        // made again with its new length
-        // (Gemini makes its own length: there a shot already made always stays)
-        if (st.key === key && st.done && fs.existsSync(videoFile) && (spec.engine !== 'VIDS' || (Number(st.seconds) || 0) >= Math.min(shot.seconds, 15) - 1.4)) {
+        if (isPovShotKept(st, shot, spec.engine, videoFile)) {
           files[shot.n] = videoFile;
           // a shot kept from an earlier run keeps its notice (12/18/2026)
           if (st.imageCheck?.gaveUp) warningOf.set(shot.n, `Escena ${i + 1}: su primer fotograma quedó marcado («${String(st.imageCheck.summary || '').slice(0, 160)}»); se usa así.`);

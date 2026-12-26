@@ -5,6 +5,7 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { exportSourceFor, isBrandReviewClip, opticalFlowFileOf, realDirLister, type DirLister, type ReviewClipIn } from './docReview';
 
 type FileSize = { size: number; blocks: number };
 
@@ -111,6 +112,24 @@ export function icloudMissingText(r: IcloudWaitResult, what: string): string {
   return r.noRoom
     ? `${files} y no hay sitio para bajarlos en esta Mac: ${names}${more}. ${what}; libera espacio y vuelve a intentarlo.`
     : `${files} y no terminan de bajar a esta Mac: ${names}${more}. ${what}; comprueba la conexión y vuelve a intentarlo.`;
+}
+
+/**
+ * The files an export reads for its clips, each found as render-ffmpeg finds it: its slow motion already made instead of
+ * its own file (16:9), else the first folder that has it, by its name or by its number. Not the Intro nor the Outro (the
+ * app's own ones are used), nor the clips that are never opened (`unread`).
+ */
+export function exportClipFiles(
+  clips: ReviewClipIn[],
+  root: string,
+  opts: { horizontal: boolean; filesAreNumbered: boolean; unread?: (clip: ReviewClipIn) => boolean; fsl?: DirLister }
+): string[] {
+  const fsl = opts.fsl || realDirLister;
+  return clips.flatMap((c, i) => {
+    if (isBrandReviewClip(c) || opts.unread?.(c)) return [];
+    const file = (opts.horizontal && opticalFlowFileOf(c, fsl.exists)) || exportSourceFor(c, i, root, fsl, opts.filesAreNumbered);
+    return file ? [file] : [];
+  });
 }
 
 /** The files an ffmpeg order reads (what follows each `-i`). */

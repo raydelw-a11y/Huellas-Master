@@ -291,6 +291,8 @@ export function langDir(root: string, code: string): string {
 const THUMB_ID_MARK = '__lang_';
 
 export interface LangVersionDeps {
+  /** The Mac is exporting that documentary now (its music and effects without the voice are an export too) */
+  exportBusy?: (docId: string) => boolean;
   dataDir: string;
   readDocumentaries: () => any[];
   resolveDocFolder: (doc: any) => string;
@@ -3523,8 +3525,12 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         // Its translation first (the subtitles of the same language ask Gemini for it), then the music and effects
         const srt = b.steps.find((s) => s.lang === step.lang && s.kind === 'srt');
         while (!b.cancel && !stopped.gemini && srt && (srt.status === 'pending' || srt.status === 'running')) await batchSleep(1500);
-        const stemDeadline = Date.now() + 40 * 60 * 1000;
-        while (!b.cancel && b.stem === 'waiting' && Date.now() < stemDeadline) await batchSleep(1500);
+        // (forty minutes without the Mac working on it: with the scenes only in iCloud it can take longer than that)
+        let lastBusy = Date.now();
+        while (!b.cancel && b.stem === 'waiting' && Date.now() - lastBusy < 40 * 60 * 1000) {
+          if (deps.exportBusy?.(b.docId)) lastBusy = Date.now();
+          await batchSleep(1500);
+        }
         if (b.stem === 'waiting') {
           b.stem = 'failed';
           b.stemMessage = 'La página no avisó en 40 minutos de la música y los efectos sin voz.';
