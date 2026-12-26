@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-26T00:02:04.664Z",
+    "updatedAt": "2026-12-26T00:03:21.837Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -18866,9 +18866,51 @@
           ]
         ],
         "at": 1798243324573
+      },
+      "362_Clip_Flow_1080p_inside_early_18th_century_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243339780
+      },
+      "363_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243351677
+      },
+      "364_Clip_Flow_1080p_sunlit_overgrown_coral_limestone_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243363408
+      },
+      "365_Clip_Flow_1080p_along_quiet_sunlit_1733_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243374443
+      },
+      "366_Clip_Flow_1080p_sunlit_red_brick_colonial_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243385383
+      },
+      "367_Clip_Flow_1080p_inside_warm_lantern_lit_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243393948
+      },
+      "368_Clip_Flow_1080p_peering_through_open_whitewashed_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243401764
       }
     },
-    "rev": 1798239417252
+    "rev": 1798239417254
   },
   {
     "id": "doc-1795222673241-r5vg",
