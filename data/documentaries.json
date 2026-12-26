@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-26T00:07:06.845Z",
+    "updatedAt": "2026-12-26T00:07:38.634Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -15279,14 +15279,13 @@
       },
       {
         "id": "name_tag_my3d8xfo_jb6vv",
-        "startSec": 338.41,
+        "startSec": 338.4,
         "durationSec": 3.5,
-        "editedAt": 1798238691867,
+        "editedAt": 1798243656790,
         "kind": "name_tag",
         "name": "Dorothy Thomas",
         "role": "Canoe trader, Jamaica",
-        "target": null,
-        "anchorSpoken": "Jamaican canoe trader Dorothy Thomas"
+        "target": null
       },
       {
         "id": "quote_card_my3d8x5q_o2ukx",
@@ -15316,8 +15315,8 @@
       {
         "id": "name_tag_my3d8xgu_30h40",
         "startSec": 511.9,
-        "durationSec": 5.9,
-        "editedAt": 1798238691867,
+        "durationSec": 4.9,
+        "editedAt": 1798243656790,
         "kind": "name_tag",
         "name": "John Rackham",
         "role": "Pirate captain, New Providence",
@@ -15370,14 +15369,13 @@
       },
       {
         "id": "name_tag_my3d8xj5_2nd3w",
-        "startSec": 817.76,
-        "durationSec": 7,
-        "editedAt": 1798238691867,
+        "startSec": 817.9,
+        "durationSec": 3.9,
+        "editedAt": 1798243656790,
         "kind": "name_tag",
         "name": "Woodes Rogers",
         "role": "Former privateer captain, Bristol",
-        "target": null,
-        "anchorSpoken": "Bristol former privateer captain Woodes Rogers"
+        "target": null
       },
       {
         "id": "quote_card_my3d8xa9_h6vc8",
@@ -15407,14 +15405,13 @@
       },
       {
         "id": "name_tag_my3d8xjp_p1bi0",
-        "startSec": 1046.3,
-        "durationSec": 7,
-        "editedAt": 1798225860157,
+        "startSec": 1046.6,
+        "durationSec": 3.9,
+        "editedAt": 1798243656790,
         "kind": "name_tag",
         "name": "Benjamin Hornigold",
         "role": "Pirate hunter, New Providence",
-        "target": null,
-        "anchorSpoken": "pardoned ex-pirate Benjamin Hornigold captured ten"
+        "target": null
       },
       {
         "id": "name_tag_my3d8xk8_3vutz",
@@ -15535,8 +15532,8 @@
       {
         "id": "name_tag_my3d8xpy_iu6qn",
         "startSec": 1951.8,
-        "durationSec": 5.9,
-        "editedAt": 1798238691867,
+        "durationSec": 5.5,
+        "editedAt": 1798243656790,
         "kind": "name_tag",
         "name": "James Spatchears",
         "role": "Mariner, Port Royal",
@@ -15583,11 +15580,11 @@
         "id": "date_card_my3d8x35_9xy7s",
         "startSec": 2135.01,
         "durationSec": 6,
-        "editedAt": 1798225860157,
+        "editedAt": 1798243656790,
         "kind": "date_card",
         "line1": "February 17, 1721",
         "line2": "",
-        "position": "center",
+        "position": "lower_left",
         "anchorSpoken": "February 17, 1721"
       },
       {
@@ -19032,7 +19029,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798239417260
+    "rev": 1798239417261
   },
   {
     "id": "doc-1795222673241-r5vg",
