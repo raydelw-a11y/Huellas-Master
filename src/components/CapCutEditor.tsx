@@ -2230,13 +2230,15 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     );
   };
   // In IndexedDB a save is made a moment later: if it fails, the notice is the same. One that was lost when the page
-  // was closed is told now.
+  // was closed is told now, and so is that the browser deleted what it had.
   useEffect(
     () =>
-      onBigStoreSaveFailed((_key, lastTime) => {
+      onBigStoreSaveFailed((_key, lastTime, deleted) => {
         if (!lastTime) return warnEditorChangeNotSaved();
         setStatusMessage(
-          '⚠️ La última vez que se cerró esta página, el navegador no tenía espacio y el último cambio del editor NO quedó guardado. Revísalo.'
+          deleted
+            ? '⚠️ El navegador borró o dañó lo que tenía guardado del editor: lo que ves puede ser antiguo. Revisa los subtítulos, los silencios y el logo antes de seguir.'
+            : '⚠️ La última vez que se cerró esta página, el navegador no tenía espacio y el último cambio del editor NO quedó guardado. Revísalo.'
         );
       }),
     []

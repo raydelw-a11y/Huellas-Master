@@ -20,6 +20,8 @@ export class Disk {
   refuse: (writes: Map<string, Map<string, any>>) => Error | null = () => null;
   /** What a read gives back (a broken disk) */
   onRead: (store: string, key: string, value: any) => any = (_s, _k, value) => value;
+  /** `store/key` of what cannot be read any more (Chrome lost its file). It is fine again once it is written. */
+  damaged = new Set<string>();
   /** Transactions run one after another */
   turn: Promise<void> = Promise.resolve();
 
@@ -145,7 +147,12 @@ export class Page {
         if (!writes.has(name)) writes.set(name, new Map());
         writes.get(name)!.set(key, value);
       };
-      const read = (key: string, value: any) => structuredClone(disk.onRead(name, key, value));
+      const read = (key: string, value: any) => {
+        if (value !== undefined && disk.damaged.has(`${name}/${key}`)) {
+          throw Object.assign(new Error('Data lost due to missing file'), { name: 'NotReadableError' });
+        }
+        return structuredClone(disk.onRead(name, key, value));
+      };
       return {
         get: (key: string) => ask(() => read(key, now().get(key))),
         getAll: () => ask(() => Array.from(now()).map(([k, v]) => read(k, v))),
@@ -161,7 +168,16 @@ export class Page {
         const next = asked.shift();
         if (!next) break;
         if (!this.step()) return;
-        next.req.result = next.run();
+        try {
+          next.req.result = next.run();
+        } catch (err: any) {
+          // A request that fails takes its transaction with it, unless the page says no
+          let goesOn = false;
+          next.req.error = err;
+          next.req.onerror?.({ preventDefault: () => (goesOn = true) });
+          if (!goesOn) return abort(err);
+          continue;
+        }
         next.req.onsuccess?.();
       }
       if (over || !this.step()) return;
@@ -169,7 +185,10 @@ export class Page {
       if (refused) return abort(refused);
       over = true;
       for (const [name, changes] of writes) {
-        for (const [k, v] of changes) v === undefined ? disk.stores!.get(name)!.delete(k) : disk.stores!.get(name)!.set(k, v);
+        for (const [k, v] of changes) {
+          disk.damaged.delete(`${name}/${k}`);
+          v === undefined ? disk.stores!.get(name)!.delete(k) : disk.stores!.get(name)!.set(k, v);
+        }
       }
       tx.oncomplete?.();
     };
