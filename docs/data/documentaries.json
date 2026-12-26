@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-26T00:05:23.424Z",
+    "updatedAt": "2026-12-26T00:06:03.777Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -18975,9 +18975,34 @@
         "h": 720,
         "boxes": [],
         "at": 1798243523340
+      },
+      "379_Clip_Flow_1080p_sunlit_open_timber_deck_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            33.5,
+            11.9,
+            45.5,
+            36.6
+          ],
+          [
+            55.9,
+            14.9,
+            68.1,
+            39.8
+          ]
+        ],
+        "at": 1798243543209
+      },
+      "380_Clip_Flow_1080p_looking_across_sparkling_cobalt_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243563670
       }
     },
-    "rev": 1798239417257
+    "rev": 1798239417258
   },
   {
     "id": "doc-1795222673241-r5vg",
