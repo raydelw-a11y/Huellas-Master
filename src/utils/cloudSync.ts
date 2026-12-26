@@ -120,6 +120,14 @@ import {
   resolveStage1Paso1Mode,
   splitProposalTimeAndPlace,
 } from './stage1Proposals';
+import {
+  DOCS_CACHE_KEY as LOCAL_DOCS_CACHE_KEY,
+  RECENT_DOCS_BACKUP_KEY as LOCAL_RECENT_DOCS_BACKUP_KEY,
+  bigGetItem,
+  bigRemoveItem,
+  bigSetItem,
+  isBigStoreOn,
+} from './bigStore';
 
 // Fictional/composite characters are a production rule, not something the narrator says:
 // "our fictional shopkeeper" sounds forced on air (Video 34, 12/11/2026).
@@ -133,7 +141,7 @@ export const PUBLIC_GITHUB_PAGES_URL = `https://${GITHUB_OWNER}.github.io/${GITH
 
 // v2 (2026-11-19): the v1 caches could hold one documentary's clips saved under another documentary
 // (slow editor task finishing after a documentary switch). Every browser starts from the server copy again.
-const LOCAL_DOCS_CACHE_KEY = 'huellas_master_docs_cache_v2';
+// (The copies of the documentaries, LOCAL_DOCS_CACHE_KEY and LOCAL_RECENT_DOCS_BACKUP_KEY, are kept by ./bigStore.)
 const LOCAL_DELETED_IDS_KEY = 'huellas_master_deleted_ids_v1';
 const LOCAL_CLIP_REVIEW_STATE_KEY = 'huellas_master_clip_review_state_v2';
 try {
@@ -795,12 +803,10 @@ export function buildMobileSetupLink(geminiKey: string, ghToken: string): string
   return `${PUBLIC_GITHUB_PAGES_URL}#setup=${payload}`;
 }
 
-const LOCAL_RECENT_DOCS_BACKUP_KEY = 'huellas_master_recent_docs_backup_v2';
-
 export function loadLocalCachedDocumentaries(): DocumentaryProject[] {
   let mainList: DocumentaryProject[] = [];
   try {
-    const raw = localStorage.getItem(LOCAL_DOCS_CACHE_KEY);
+    const raw = bigGetItem(LOCAL_DOCS_CACHE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) mainList = parsed;
@@ -809,7 +815,7 @@ export function loadLocalCachedDocumentaries(): DocumentaryProject[] {
 
   let recentBackupList: DocumentaryProject[] = [];
   try {
-    const rawBackup = localStorage.getItem(LOCAL_RECENT_DOCS_BACKUP_KEY);
+    const rawBackup = bigGetItem(LOCAL_RECENT_DOCS_BACKUP_KEY);
     if (rawBackup) {
       const parsedBackup = JSON.parse(rawBackup);
       if (Array.isArray(parsedBackup)) recentBackupList = parsedBackup;
@@ -973,9 +979,9 @@ export function localStorageHasRoomFor(chars: number): boolean {
 /** Drops the cached copy of the documentaries list (only a cache: the list is on the Mac and in the cloud). */
 export function dropLocalDocumentariesCache(): number {
   try {
-    const raw = localStorage.getItem(LOCAL_DOCS_CACHE_KEY);
+    const raw = bigGetItem(LOCAL_DOCS_CACHE_KEY);
     if (!raw) return 0;
-    localStorage.removeItem(LOCAL_DOCS_CACHE_KEY);
+    bigRemoveItem(LOCAL_DOCS_CACHE_KEY);
     // Not written again during the next minute at any level
     const retryAt = Date.now() + LOCAL_DOCS_CACHE_LEVEL_RETRY_MS;
     localDocsCacheLevelRetryAtMs[0] = retryAt;
@@ -990,6 +996,32 @@ export function dropLocalDocumentariesCache(): number {
 // Hasta cuándo no se reintenta cada nivel de copia de la lista (0 completa, 1 sin medios pesados, 2 mínima) tras no caber
 const LOCAL_DOCS_CACHE_LEVEL_RETRY_MS = 60_000;
 const localDocsCacheLevelRetryAtMs: [number, number, number] = [0, 0, 0];
+
+// With IndexedDB (./bigStore) the copy of the whole list always fits, but preparing it is still serializing every
+// documentary, and this is called on each edit: it is written once every few seconds, never while the editor plays.
+// The two newest documentaries do not wait: their own copy is written each time.
+const DOCS_CACHE_EVERY_MS = 4000;
+// Longest copy kept (characters): it is also held in the page's memory, and the phone has little
+const DOCS_CACHE_MAX_CHARS = 10_000_000;
+let docsCachePending: DocumentaryProject[] | null = null;
+let docsCacheTimer: ReturnType<typeof setTimeout> | null = null;
+function scheduleDocsCacheWrite(list: DocumentaryProject[]) {
+  docsCachePending = list;
+  if (docsCacheTimer !== null) return;
+  docsCacheTimer = setTimeout(() => {
+    docsCacheTimer = null;
+    const pending = docsCachePending;
+    if (!pending) return;
+    if ((globalThis as any).__huellasEditorIsPlaying) return scheduleDocsCacheWrite(pending);
+    docsCachePending = null;
+    for (const stripReferenceImages of [false, true]) {
+      const text = JSON.stringify(stripHeavyMediaForStorage(pending, stripReferenceImages));
+      if (text.length <= DOCS_CACHE_MAX_CHARS) return bigSetItem(LOCAL_DOCS_CACHE_KEY, text);
+    }
+    // Never an old one left behind
+    bigRemoveItem(LOCAL_DOCS_CACHE_KEY);
+  }, DOCS_CACHE_EVERY_MS);
+}
 
 export function saveLocalCachedDocumentaries(list: DocumentaryProject[]) {
   if (!Array.isArray(list)) return;
@@ -1020,13 +1052,18 @@ export function saveLocalCachedDocumentaries(list: DocumentaryProject[]) {
       rawClipsText: countRealAuthoredClips(d.clips) > 0 ? '' : d.rawClipsText,
       capcutRawSrt: d.correctedSrt ? '' : d.capcutRawSrt,
     }));
-    localStorage.setItem(LOCAL_RECENT_DOCS_BACKUP_KEY, JSON.stringify(compactRecent));
+    bigSetItem(LOCAL_RECENT_DOCS_BACKUP_KEY, JSON.stringify(compactRecent));
   } catch {
     // A backup that no longer fits is removed, never left behind: an old one would come back as this device's copy
     // the next time the page opens (Video 35's frozen copy of its Stage 1, 12/16 and 12/17).
     try {
-      localStorage.removeItem(LOCAL_RECENT_DOCS_BACKUP_KEY);
+      bigRemoveItem(LOCAL_RECENT_DOCS_BACKUP_KEY);
     } catch {}
+  }
+
+  if (isBigStoreOn()) {
+    scheduleDocsCacheWrite(list);
+    return;
   }
 
   // La lista completa suele no caber en localStorage (~5 MB por sitio). Una copia que acaba de no caber no se vuelve a
@@ -1036,12 +1073,12 @@ export function saveLocalCachedDocumentaries(list: DocumentaryProject[]) {
   const tryCacheLevel = (level: 0 | 1 | 2, build: () => DocumentaryProject[]): boolean => {
     if (nowMs < localDocsCacheLevelRetryAtMs[level]) return false;
     try {
-      localStorage.setItem(LOCAL_DOCS_CACHE_KEY, JSON.stringify(build()));
+      bigSetItem(LOCAL_DOCS_CACHE_KEY, JSON.stringify(build()));
       // This copy is only a cache (the list is on the Mac and in the cloud). It used to take every byte left, so
       // the editor's own saves (a muted clip, a trim) failed without a word. It is kept only if room is still
       // left for them afterwards.
       if (!localStorageHasRoomFor(LOCAL_DOCS_CACHE_FREE_RESERVE_CHARS)) {
-        localStorage.removeItem(LOCAL_DOCS_CACHE_KEY);
+        bigRemoveItem(LOCAL_DOCS_CACHE_KEY);
         const roomErr = new Error('Documentaries cache left no room for the editor');
         roomErr.name = 'QuotaExceededError';
         throw roomErr;
@@ -1059,7 +1096,7 @@ export function saveLocalCachedDocumentaries(list: DocumentaryProject[]) {
   try {
     // Remove old entry first so iOS Safari/WebKit doesn't double-count the previous 3.9MB string during replacement
     // (and so a copy older than the current list never stays behind when no level fits)
-    localStorage.removeItem(LOCAL_DOCS_CACHE_KEY);
+    bigRemoveItem(LOCAL_DOCS_CACHE_KEY);
   } catch {}
   if (tryCacheLevel(1, () => stripHeavyMediaForStorage(list, true))) return;
   // Fallback 3: Also strip redundant rawClipsText ONLY on completed docs whose clips[] actually hold real authored prompts

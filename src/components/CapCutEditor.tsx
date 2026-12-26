@@ -111,6 +111,13 @@ import DocGraphicsPanel from './DocGraphicsPanel';
 import DocReviewPanel, { docReviewExportNote } from './DocReviewPanel';
 import { dropLocalDocumentariesCache } from '../utils/cloudSync';
 import {
+  bigGetItem,
+  bigSetItem,
+  bigStoreKeys,
+  isBigStoreBlind,
+  onBigStoreSaveFailed,
+} from '../utils/bigStore';
+import {
   DOC_GRAPHIC_DEFAULT_DURATION,
   DOC_GRAPHIC_KIND_LABEL,
   DEFAULT_GRAPHICS_SFX_VOLUME_PCT,
@@ -1889,6 +1896,8 @@ interface CapCutEditorProps {
 export const PERMANENT_LOGO_STORAGE_KEY = 'huellas_permanent_official_logo_v1';
 
 // ---------------------------------------------------------------------------
+// The editor's state, the clip sounds and the logo are kept by utils/bigStore, in IndexedDB. Only when the browser
+// cannot open it are they in localStorage, and then what follows applies.
 // The browser keeps about 10 MB per address. When it is full, saving fails without a word: a clip muted in the
 // editor looked muted and came back with sound after reloading (Video 33, 12/05/2026). Saving goes through
 // here: when the space is full, room is made first by dropping the cached copy of the documentaries list (only a
@@ -1907,12 +1916,10 @@ const isStorageQuotaError = (err: unknown): boolean => {
 const freeEditorStorageFromMacKeptMontages = (keepDocIds: (string | undefined)[] = []): number => {
   const candidates: { key: string; size: number }[] = [];
   try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i) || '';
-      if (!key.startsWith(EDITOR_DOC_OVERLAYS_PREFIX)) continue;
+    for (const key of bigStoreKeys(EDITOR_DOC_OVERLAYS_PREFIX)) {
       const docId = key.slice(EDITOR_DOC_OVERLAYS_PREFIX.length);
       if (!docId || docId === 'default' || keepDocIds.includes(docId)) continue;
-      const raw = localStorage.getItem(key) || '';
+      const raw = bigGetItem(key) || '';
       if (!raw.includes('"customTimelineClips"')) continue;
       candidates.push({ key, size: raw.length });
     }
@@ -1923,7 +1930,7 @@ const freeEditorStorageFromMacKeptMontages = (keepDocIds: (string | undefined)[]
   let freed = 0;
   for (const { key } of candidates) {
     try {
-      const raw = localStorage.getItem(key) || '';
+      const raw = bigGetItem(key) || '';
       const saved = JSON.parse(raw);
       const at = Number(saved?.montageAt) || 0;
       if (!(at > 0) || Number(saved?.montagePushedAt) !== at) continue;
@@ -1933,7 +1940,7 @@ const freeEditorStorageFromMacKeptMontages = (keepDocIds: (string | undefined)[]
       delete saved.montageAt;
       delete saved.montagePushedAt;
       const next = JSON.stringify(saved);
-      localStorage.setItem(key, next);
+      bigSetItem(key, next);
       freed += raw.length - next.length;
       console.warn(`[Storage] Freed ${raw.length - next.length} chars: ${key} (its timeline is kept on the Mac)`);
       // One at a time: only as much as needed
@@ -1949,12 +1956,10 @@ const freeEditorStorageFromMacKeptMontages = (keepDocIds: (string | undefined)[]
 const freeEditorStorageFromCaptionCaches = (keepDocIds: (string | undefined)[] = []): number => {
   const candidates: { key: string; size: number }[] = [];
   try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i) || '';
-      if (!key.startsWith(EDITOR_DOC_OVERLAYS_PREFIX)) continue;
+    for (const key of bigStoreKeys(EDITOR_DOC_OVERLAYS_PREFIX)) {
       const docId = key.slice(EDITOR_DOC_OVERLAYS_PREFIX.length);
       if (!docId || docId === 'default' || keepDocIds.includes(docId)) continue;
-      const raw = localStorage.getItem(key) || '';
+      const raw = bigGetItem(key) || '';
       if (raw.length < 4000 || !raw.includes('"captions"')) continue;
       candidates.push({ key, size: raw.length });
     }
@@ -1964,7 +1969,7 @@ const freeEditorStorageFromCaptionCaches = (keepDocIds: (string | undefined)[] =
   candidates.sort((a, b) => b.size - a.size);
   for (const { key } of candidates) {
     try {
-      const raw = localStorage.getItem(key) || '';
+      const raw = bigGetItem(key) || '';
       const saved = JSON.parse(raw);
       if (!saved || saved.userEditedCaptions || !Array.isArray(saved.captions) || saved.captions.length === 0) continue;
       delete saved.captions;
@@ -1972,7 +1977,7 @@ const freeEditorStorageFromCaptionCaches = (keepDocIds: (string | undefined)[] =
       delete saved.captionsSourceSignature;
       delete saved.captionsSyncV3;
       const next = JSON.stringify(saved);
-      localStorage.setItem(key, next);
+      bigSetItem(key, next);
       console.warn(`[Storage] Freed ${raw.length - next.length} chars: ${key} (its subtitles are made again when it is opened)`);
       return raw.length - next.length;
     } catch {}
@@ -1983,7 +1988,7 @@ const freeEditorStorageFromCaptionCaches = (keepDocIds: (string | undefined)[] =
 const saveEditorStorage = (key: string, value: string, keepDocIds: (string | undefined)[] = []): boolean => {
   for (let attempt = 0; attempt < 12; attempt++) {
     try {
-      localStorage.setItem(key, value);
+      bigSetItem(key, value);
       return true;
     } catch (err) {
       if (!isStorageQuotaError(err)) return false;
@@ -2039,7 +2044,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   const initialDocStateForInit = useMemo(() => {
     try {
       const targetId = activeDoc?.id || initialSessionState?.lastDocId || 'default';
-      const raw = localStorage.getItem(`huellas_editor_doc_overlays_${targetId}`);
+      const raw = bigGetItem(`huellas_editor_doc_overlays_${targetId}`);
       return raw ? JSON.parse(raw) : null;
     } catch {
       return null;
@@ -2224,6 +2229,13 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       '⚠️ El navegador no tiene espacio: este cambio se ve en pantalla pero NO quedó guardado y se perderá al recargar.'
     );
   };
+  // In IndexedDB a save is made a moment later: if it fails, the notice is the same
+  useEffect(() => onBigStoreSaveFailed(() => warnEditorChangeNotSaved()), []);
+  // What this browser has saved did not open in time: the editor shows an old copy, or none
+  useEffect(() => {
+    if (!isBigStoreBlind()) return;
+    setStatusMessage('⚠️ No se pudo abrir lo guardado del editor en este navegador. Recarga la página antes de editar.');
+  }, []);
   const [defaultTransition, setDefaultTransition] = useState<ClipTransitionType>(
     () =>
       initialDocStateForInit?.defaultTransition ||
@@ -2395,7 +2407,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
 
   // 2. Permanent Official Logo (Uploaded ONCE, stored forever across all documentaries)
   const [officialLogoUrl, setOfficialLogoUrl] = useState<string>(() => {
-    return propOfficialLogoUrl || localStorage.getItem(PERMANENT_LOGO_STORAGE_KEY) || '';
+    return propOfficialLogoUrl || bigGetItem(PERMANENT_LOGO_STORAGE_KEY) || '';
   });
 
   useEffect(() => {
@@ -2415,7 +2427,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
 
   const readSavedDocOverlays = (docId: string | undefined) => {
     try {
-      const raw = localStorage.getItem(`huellas_editor_doc_overlays_${docId || 'default'}`);
+      const raw = bigGetItem(`huellas_editor_doc_overlays_${docId || 'default'}`);
       return raw ? JSON.parse(raw) : null;
     } catch {
       return null;
@@ -3681,7 +3693,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   const readSavedClipAudioEdits = (targetDocId?: string): Record<string, SavedClipAudioEdit> => {
     const docId = targetDocId || activeDoc?.id || 'default';
     try {
-      const raw = localStorage.getItem(`huellas_clip_audio_edits_${docId}`);
+      const raw = bigGetItem(`huellas_clip_audio_edits_${docId}`);
       const parsed = raw ? JSON.parse(raw) : {};
       if (parsed && typeof parsed === 'object') {
         clipAudioEditsRef.current = { ...parsed, ...clipAudioEditsRef.current };
@@ -3773,7 +3785,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   const persistDocOverlaysPatch = (patch: Record<string, any>, targetDocId?: string) => {
     const docKey = `huellas_editor_doc_overlays_${targetDocId || activeDoc?.id || 'default'}`;
     try {
-      const existingRaw = localStorage.getItem(docKey);
+      const existingRaw = bigGetItem(docKey);
       const existing = existingRaw ? JSON.parse(existingRaw) : {};
       const nextPayload: Record<string, any> = {
         ...existing,
@@ -5635,7 +5647,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       );
       try {
         const docKey = `huellas_editor_doc_overlays_${docId}`;
-        const existingRaw = localStorage.getItem(docKey);
+        const existingRaw = bigGetItem(docKey);
         const existing = existingRaw ? JSON.parse(existingRaw) : {};
         const prevEdits =
           existing && typeof existing.musicTrackEdits === 'object'
@@ -6216,7 +6228,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     const sfx = aspectRatio === '9:16' ? '9X16' : '16X9';
     let local: any = null;
     try {
-      local = JSON.parse(localStorage.getItem(`huellas_editor_doc_overlays_${activeDoc.id}`) || 'null');
+      local = JSON.parse(bigGetItem(`huellas_editor_doc_overlays_${activeDoc.id}`) || 'null');
     } catch {}
     // Values this browser saved for this documentary before export choices were stored in it
     const legacy = local && local.aspectRatio === aspectRatio ? local : null;
@@ -7161,7 +7173,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       if (cancelled || !data?.logoDataUrl) return;
       setOfficialLogoUrl(data.logoDataUrl);
       try {
-        localStorage.setItem(PERMANENT_LOGO_STORAGE_KEY, data.logoDataUrl);
+        bigSetItem(PERMANENT_LOGO_STORAGE_KEY, data.logoDataUrl);
       } catch {}
       if (onOfficialLogoChange) onOfficialLogoChange(data.logoDataUrl);
     });
@@ -7203,7 +7215,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       const dataUrl = typeof reader.result === 'string' ? reader.result : '';
       if (!dataUrl) return;
       setOfficialLogoUrl(dataUrl);
-      localStorage.setItem(PERMANENT_LOGO_STORAGE_KEY, dataUrl);
+      bigSetItem(PERMANENT_LOGO_STORAGE_KEY, dataUrl);
       if (onOfficialLogoChange) onOfficialLogoChange(dataUrl);
       try {
         await fetchOfficialAssetsJson('/api/assets/official-logo', {
@@ -16094,7 +16106,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       };
       const readLocalAudioEdits = (): Record<string, any> => {
         try {
-          const parsed = JSON.parse(localStorage.getItem(`huellas_clip_audio_edits_${docId}`) || '{}');
+          const parsed = JSON.parse(bigGetItem(`huellas_clip_audio_edits_${docId}`) || '{}');
           return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
         } catch {
           return {};
@@ -16235,9 +16247,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     const prefix = 'huellas_editor_doc_overlays_';
     const pending: string[] = [];
     try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i) || '';
-        if (!key.startsWith(prefix)) continue;
+      for (const key of bigStoreKeys(prefix)) {
         const docId = key.slice(prefix.length);
         if (!docId || docId === 'default' || docId === (activeDoc?.id || '')) continue;
         const saved = readSavedDocOverlays(docId);

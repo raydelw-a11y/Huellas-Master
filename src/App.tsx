@@ -359,6 +359,7 @@ import {
   getTunnelAccessToken,
 } from './utils/mediaBridge';
 import { useNoticeStack } from './utils/noticeStack';
+import { bigGetItem, bigSetItem } from './utils/bigStore';
 import { useCommentReplies } from './utils/commentReplies';
 import { ScriptResearchCheck, VoiceCheckPanel } from './components/VoiceCheckPanel';
 import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CORNER_CLAUSE } from './utils/hdBadge';
@@ -4388,7 +4389,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
   >(null);
   // Global Official Logo shared across ALL documentaries (uploaded once)
   const [officialLogoUrl, setOfficialLogoUrl] = useState<string>(() => {
-    const cached = localStorage.getItem(PERMANENT_LOGO_STORAGE_KEY) || '';
+    const cached = bigGetItem(PERMANENT_LOGO_STORAGE_KEY) || '';
     return cached.startsWith('data:image/') ? cached : '';
   });
 
@@ -4400,7 +4401,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           if (data?.logoDataUrl && String(data.logoDataUrl).startsWith('data:image/')) {
             if (!officialLogoUrl || !officialLogoUrl.startsWith('data:image/')) {
               setOfficialLogoUrl(data.logoDataUrl);
-              localStorage.setItem(PERMANENT_LOGO_STORAGE_KEY, data.logoDataUrl);
+              bigSetItem(PERMANENT_LOGO_STORAGE_KEY, data.logoDataUrl);
             }
           } else if (officialLogoUrl && officialLogoUrl.startsWith('data:image/')) {
             fetch('/api/assets/official-logo', {
@@ -4420,7 +4421,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       const dataUrl = typeof reader.result === 'string' ? reader.result : '';
       if (!dataUrl) return;
       setOfficialLogoUrl(dataUrl);
-      localStorage.setItem(PERMANENT_LOGO_STORAGE_KEY, dataUrl);
+      bigSetItem(PERMANENT_LOGO_STORAGE_KEY, dataUrl);
       if (!isCloudMode) {
         try {
           await fetch('/api/assets/official-logo', {
@@ -14974,7 +14975,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           if (logoJson?.logoDataUrl && String(logoJson.logoDataUrl).startsWith('data:image/')) {
             resolvedLogoDataUrl = String(logoJson.logoDataUrl);
             setOfficialLogoUrl(resolvedLogoDataUrl);
-            localStorage.setItem(PERMANENT_LOGO_STORAGE_KEY, resolvedLogoDataUrl);
+            bigSetItem(PERMANENT_LOGO_STORAGE_KEY, resolvedLogoDataUrl);
           }
         }
       } catch {}
@@ -16267,7 +16268,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             const retryOrientation = getDefaultThumbnailOrientation(currentDoc);
             const retryLogo =
               (officialLogoUrl && officialLogoUrl.startsWith('data:image/') ? officialLogoUrl : '') ||
-              localStorage.getItem(PERMANENT_LOGO_STORAGE_KEY) ||
+              bigGetItem(PERMANENT_LOGO_STORAGE_KEY) ||
               '';
             setTimeout(() => {
               sendCommandToWebBridge('GEMINI', {

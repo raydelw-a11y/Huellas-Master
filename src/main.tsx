@@ -4,6 +4,7 @@ import App from './App.tsx';
 import './index.css';
 import { installTunnelAccessFetch } from './utils/mediaBridge';
 import { installIcloudMediaRetry } from './utils/icloudMediaRetry';
+import { startBigStore } from './utils/bigStore';
 
 // Acceso remoto (túnel / red local): añade la clave de Acceso Privado a las llamadas a la Mac
 installTunnelAccessFetch();
@@ -55,10 +56,20 @@ class RootErrorBoundary extends React.Component<
   }
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <RootErrorBoundary>
-      <App />
-    </RootErrorBoundary>
-  </StrictMode>
-);
+// The editor reads what this browser keeps while it is being painted, so that is read first (IndexedDB only answers
+// later). It is a moment; if IndexedDB does not answer, the page starts anyway (see utils/bigStore).
+const root = document.getElementById('root')!;
+const slowStartNote = window.setTimeout(() => {
+  root.textContent = 'Abriendo lo guardado en este navegador…';
+}, 1500);
+void startBigStore().then(() => {
+  window.clearTimeout(slowStartNote);
+  root.textContent = '';
+  createRoot(root).render(
+    <StrictMode>
+      <RootErrorBoundary>
+        <App />
+      </RootErrorBoundary>
+    </StrictMode>
+  );
+});
