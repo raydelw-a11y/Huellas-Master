@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-26T00:25:45.055Z",
+    "updatedAt": "2026-12-26T00:27:23.496Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -15425,11 +15425,11 @@
         "id": "date_card_my3d8x35_tp765",
         "startSec": 1266.22,
         "durationSec": 6,
-        "editedAt": 1798225860157,
+        "editedAt": 1798244840233,
         "kind": "date_card",
         "line1": "August 22, 1720",
         "line2": "",
-        "position": "center",
+        "position": "lower_left",
         "anchorSpoken": "August 22, 1720"
       },
       {
@@ -19015,7 +19015,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798239417263
+    "rev": 1798239417264
   },
   {
     "id": "doc-1795222673241-r5vg",
