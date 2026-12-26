@@ -39351,6 +39351,7 @@ function hookSceneFilesOf(scenesDoc: any, clips: number[]): string[] {
 /** Brings down the scenes a gancho uses that are only in iCloud. It throws when one does not come: they used to be left out without a word. */
 async function bringHookScenes(scenesDoc: any, clips: number[], undone: string, wait: Parameters<typeof bringFromIcloud>[1] = {}) {
   const came = await bringFromIcloud(hookSceneFilesOf(scenesDoc, clips), wait);
+  if (came.cancelled) throw new Error(RENDER_CANCELLED_MESSAGE);
   if (came.missing.length > 0) throw new Error(icloudMissingText(came, undone));
 }
 
@@ -39459,9 +39460,15 @@ function hookSourceResolver(docId: string, hook: HookBlock, probes: Map<number, 
 
 /** The stems and the loudness of a gancho's sound (shared by the page's preview mix, the preview video and the export).
  *  `asItIs`: with the scenes that are on this Mac now, without waiting for the ones only in iCloud (the preview mix). */
-async function prepareHookSound(docId: string, hook: HookBlock, workDir: string, asItIs = false) {
+async function prepareHookSound(
+  docId: string,
+  hook: HookBlock,
+  workDir: string,
+  asItIs = false,
+  wait: Parameters<typeof bringFromIcloud>[1] = {}
+) {
   const ffmpegBin = getFfmpegPath();
-  if (!asItIs) await bringHookScenes(hookScenesDoc(docId, hook.scenesFrom), hookClipsOf(hook), 'El gancho no se ha montado');
+  if (!asItIs) await bringHookScenes(hookScenesDoc(docId, hook.scenesFrom), hookClipsOf(hook), 'El gancho no se ha montado', wait);
   const song = findHookSong(docId);
   const stems = await buildHookSoundStems({
     hook,
@@ -39627,6 +39634,8 @@ async function renderHookBlockVideo(opts: {
   outFile: string;
   onProgress?: (fraction: number) => void;
   onChild?: (proc: any) => void;
+  /** Progress/cancellation callbacks while waiting for scenes that are only in iCloud */
+  icloudWait?: Parameters<typeof bringFromIcloud>[1];
   /** The documentary's subtitle style (as the editor sends it to an export); absent = the lines are not written */
   captionStyle?: any;
   captionOpts?: { textCase?: string; plain?: boolean; maxChars?: number };
@@ -39638,7 +39647,7 @@ async function renderHookBlockVideo(opts: {
   const workDir = path.join(dir, `trabajo_video_${Date.now()}`);
   fs.mkdirSync(workDir, { recursive: true });
   try {
-    const prep = await prepareHookSound(docId, hook, workDir);
+    const prep = await prepareHookSound(docId, hook, workDir, false, opts.icloudWait);
     if (prep.missingScenes.length > 0) {
       throw new Error(`El gancho usa escenas que no están en esta Mac: ${prep.missingScenes.slice(0, 8).join(', ')}.`);
     }
@@ -39905,6 +39914,11 @@ async function prependHookBlockToExport(opts: {
       formatArgs: ['-muxpreload', '0', '-muxdelay', '0', '-f', 'mpegts'],
       outFile: hookTs,
       onChild: opts.onChild,
+      icloudWait: {
+        progress: (left, total) =>
+          opts.onStage(`Bajando de iCloud para el gancho: faltan ${left} de ${total} ${total === 1 ? 'escena' : 'escenas'}…`),
+        cancelled: opts.isCancelled,
+      },
       ...(opts.logo ? { logo: opts.logo } : {}),
       ...(opts.captionStyle
         ? { captionStyle: opts.captionStyle, captionOpts: { textCase: keptCaptions?.textCase, maxChars: opts.outH > opts.outW ? 18 : keptCaptions?.maxChars, plain: opts.outH > opts.outW } }
@@ -40233,7 +40247,13 @@ app.post('/api/hook-block/render', (req, res) => {
     audioArgs: ['-c:a', 'aac', '-b:a', '192k'],
     formatArgs: ['-movflags', '+faststart'],
     outFile: tmp,
+    icloudWait: {
+      progress: (left, total) => {
+        job.step = `Bajando de iCloud: faltan ${left} de ${total} ${total === 1 ? 'escena' : 'escenas'}…`;
+      },
+    },
     onProgress: (f) => {
+      job.step = 'Montando el gancho';
       job.pct = Math.max(job.pct, Math.round(5 + f * 93));
     },
     // No subtitles in the montage: the editor's viewer draws the gancho's lines over it, following its captions
