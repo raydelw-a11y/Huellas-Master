@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-26T00:27:23.496Z",
+    "updatedAt": "2026-12-26T00:28:33.032Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1798244733763",
+      "PROMPTS_RESTORED_AT": "1798244911911",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false",
@@ -3318,8 +3318,8 @@
         "frameKeys9x16": [],
         "frameTransformAt": 1798244325427,
         "endImagePrompt": "Image 23_END: Create an image in 16-9 horizontal aspect ratio the same pamphlet in exactly the same place, at the same size and the same angle, just printed in 1721, clean crisp cream rag paper with slightly uneven hand-cut edges, three plain new linen thread stitches along its left side, the same four printed lines in the same places and at the same size, exactly these four short centred lines and nothing else, \"THE TRYALS\", \"OF\", \"Captain JOHN RACKAM\", \"AND OTHER PIRATES\", in fresh black ink still a little glossy. It lies on the bare worn pine table of a printing workshop, warm window daylight from the left, soft shadow to the right, the rest of the workshop falling into darkness, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no CGI look, no spoken voice, no human speech, no music, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Final_23_create_an_image_in_16_9",
-        "userReframed9x16": true,
         "promptUpdatedAt": 1798244325427,
+        "userReframed9x16": true,
         "reframeUpdatedAt": 1798244325427
       },
       {
@@ -7720,9 +7720,9 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Encuadre a mano, video nuevo (94%): el hotel de hoy y, en su mismo sitio, el fuerte de 1720 con su balandra",
         "endImagePrompt": "Image 159_END: Create an image in 16-9 horizontal aspect ratio the same harbour from exactly the same point, with the same lens, the same straight shoreline and the same low green ridge, in August 1720, on the left third of the far shore, about twenty small plain houses of weathered boards with palm-thatched roofs close to a narrow pale beach; on the right third, at the edge of the water, one small square fort of low weathered limestone walls with a squat bastion at each corner; in the middle, only low green trees and bare sand. Two small single-masted wooden sloops with furled sails lie at anchor in front of the houses, and one more in front of the fort. The whole centre and the lower half of the frame is open calm water, with clear pale sky above. The same soft early morning light from the left, no modern objects, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no CGI look, no spoken voice, no human speech, no music, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Final_159_create_an_image_in_16_9",
-        "userReframed9x16": true,
         "promptUpdatedAt": 1798244325427,
         "videoDiscardOverriddenAt": 1798244325427,
+        "userReframed9x16": true,
         "reframeUpdatedAt": 1798244325427
       },
       {
@@ -19015,7 +19015,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798239417264
+    "rev": 1798239417265
   },
   {
     "id": "doc-1795222673241-r5vg",
