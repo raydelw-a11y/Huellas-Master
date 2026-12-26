@@ -149,6 +149,7 @@ import {
   type DocGraphicsDesign,
 } from '../utils/docGraphicsDesign';
 import { archiveOnScreenCredit, usedArchiveImages } from '../utils/archiveImages';
+import { isAnotherClipVideo } from '../utils/clipVideoChange';
 import {
   VOLUME_DB_FLOOR,
   VOLUME_DB_CEIL,
@@ -8857,6 +8858,15 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
             freshTs > prevBaseTs + 1000 &&
             !freshVideoUrl.includes('.foley_only_cache') &&
             !freshVideoUrl.includes('.optical_flow_cache');
+          // Its cuts go only with the video they were made on: a file that just changed its date keeps them
+          const isAnotherVideo =
+            isNewerDiskVideo &&
+            isAnotherClipVideo({
+              prevFile: extractEditorMediaUrlMeta(prevBaseVideoUrl).fileName,
+              freshFile: extractEditorMediaUrlMeta(freshVideoUrl).fileName,
+              freshTs,
+              savedAt: docClipMatch?.videoSavedAt,
+            });
 
           const opticalFlowTs = getUrlTimestampMs(rewrittenOpticalFlowUrl);
           const opticalFlowStillValid =
@@ -9051,7 +9061,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           return {
             ...tc,
             duration: repairedDur,
-            sourceDuration: isNewerDiskVideo ? srcDur : repairedSrcDur || srcDur,
+            sourceDuration: isAnotherVideo ? srcDur : repairedSrcDur || srcDur,
             originalSlotDuration: repairedSlotDur || (isClip1Restored ? clip1VisualDur : standardDur),
             transition: normalizeEditorClipTransition(tc.transition),
             isStaticBroll: isRestoredBroll || undefined,
@@ -9077,8 +9087,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
             cleanNoMusicVideoUrl: undefined,
             originalVideoUrlBeforeSeparation: effectiveVideoUrl,
             originalOpticalFlowUrlBeforeSeparation: effectiveOpticalFlowUrl,
-            trimStart: isNewerDiskVideo ? 0 : tc.trimStart,
-            trimEnd: isNewerDiskVideo ? srcDur : repairedTrimEnd ?? tc.trimEnd,
+            trimStart: isAnotherVideo ? 0 : tc.trimStart,
+            trimEnd: isAnotherVideo ? srcDur : repairedTrimEnd ?? tc.trimEnd,
             posterUrl: freshPosterUrl,
             smoothSlowMo:
               tc.smoothSlowMo !== undefined ? tc.smoothSlowMo : Boolean(tc.speed && tc.speed < 1),
