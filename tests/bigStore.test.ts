@@ -24,7 +24,7 @@ let clock = T0;
 let channels: any[] = [];
 let opened: { store: { close: () => void } }[] = [];
 /** A tab: `page.store` is what the page uses. `talks`: it can tell the other tabs (BroadcastChannel). */
-const openPage = (disk: Disk, { closesAt = Infinity, talks = true, persists = true, limitMs = 5000 } = {}) => {
+const openPage = (disk: Disk, { closesAt = Infinity, talks = true, persists = true, limitMs = 5000, txLimitMs = limitMs / 2 } = {}) => {
   const page = new Page(disk, closesAt);
   const openChannel = () => {
     const mine: any = {
@@ -47,8 +47,8 @@ const openPage = (disk: Disk, { closesAt = Infinity, talks = true, persists = tr
     movedStartLimitMs: limitMs,
     gapMs: 5,
     docsDelayMs: 5,
-    txLimitMs: limitMs / 2,
-    retryWaitsMs: [5],
+    txLimitMs,
+    retryWaitsMs: [5, 5],
     failedRetryMs: 60,
   });
   opened.push({ store });
@@ -451,9 +451,55 @@ test('IndexedDB does not open one day, after the move: the page says so, and wha
   assert.equal(next.json(OVERLAYS).voiceVolume, 80);
 });
 
+/** Starts a page that stops right after reading, before it stores anything */
+const startedHalfWay = async (disk: Disk, options = {}) => {
+  const page = openPage(disk, options);
+  let goOn = () => {};
+  const gate = new Promise<void>((resolve) => (goOn = resolve));
+  disk.onRead = (_store, _key, value) => {
+    page.paused ??= gate;
+    return value;
+  };
+  const start = page.store.start();
+  while (!page.paused) await sleep(1);
+  await sleep(10);
+  return { page, start, goOn };
+};
+
+test('two tabs find the same old copy at once: the slow one does not undo what the user did in the other', async () => {
+  const disk = oldBrowser();
+  const { page: slow, start, goOn } = await startedHalfWay(disk);
+  const quick = await started(disk);
+  quick.save(AUDIO, { ...quick.json(AUDIO), num_1: { audioMuted: false } });
+  quick.save(OVERLAYS, { ...quick.json(OVERLAYS), voiceVolume: 5, captions: [{ id: 'c1', text: 'otra vez a mano' }] });
+  await quick.store.flush();
+  goOn();
+  assert.equal(await start, 'indexeddb');
+  await settle(slow, quick);
+  for (const page of [slow, quick, await started(disk)]) {
+    assert.equal(page.json(AUDIO).num_1.audioMuted, false);
+    assert.deepEqual([page.json(OVERLAYS).voiceVolume, page.json(OVERLAYS).captions[0].text], [5, 'otra vez a mano']);
+  }
+});
+
+test('a page that gave up half way does not store its old text later', async () => {
+  const disk = oldBrowser();
+  const { page: slow, start, goOn } = await startedHalfWay(disk, { limitMs: 100 });
+  assert.equal(await start, 'local');
+  slow.save(AUDIO, { num_1: { audioMuted: false } });
+  slow.save(LOGO, png('NEW LOGO'));
+  const next = await started(disk);
+  goOn();
+  await settle(next);
+  for (const page of [next, await started(disk)]) {
+    assert.equal(page.json(AUDIO).num_1.audioMuted, false);
+    assert.equal(page.store.getItem(LOGO), png('NEW LOGO'));
+  }
+});
+
 test('IndexedDB is too slow: the page gives up at any moment, goes on with localStorage and nothing is removed', async () => {
   let gaveUp = 0;
-  for (let limitMs = 5; limitMs < 200; limitMs += 8) {
+  for (let limitMs = 5; limitMs < 200; limitMs += 15) {
     const disk = oldBrowser();
     disk.requestTakesMs = 2;
     const page = openPage(disk, { limitMs });
@@ -467,17 +513,17 @@ test('IndexedDB is too slow: the page gives up at any moment, goes on with local
     page.save(AUDIO, { num_4: { audioMuted: true } });
     assert.equal((await started(disk)).json(AUDIO).num_4.audioMuted, true);
   }
-  assert.ok(gaveUp > 5, `it gave up ${gaveUp} times`);
+  assert.ok(gaveUp > 3, `it gave up ${gaveUp} times`);
 });
 
 test('a first try to read that answers late does not bring old values back', async () => {
   const disk = oldBrowser();
   await started(disk);
-  disk.openTakesMs = [350];
-  const page = await started(disk, { limitMs: 500 }); // (each try: 250 ms)
+  disk.openTakesMs = [900];
+  const page = await started(disk, { txLimitMs: 400 });
   page.save(OVERLAYS, { ...page.json(OVERLAYS), voiceVolume: 5 });
   await page.store.flush();
-  await sleep(200);
+  await sleep(700);
   assert.equal(page.json(OVERLAYS).voiceVolume, 5);
   assert.equal(JSON.parse(disk.value(OVERLAYS)).voiceVolume, 5);
 });

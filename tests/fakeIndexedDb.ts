@@ -30,6 +30,8 @@ export class Disk {
 export class Page {
   steps = 0;
   dead = false;
+  /** While it is not over, the transactions this page begins wait before they get in line */
+  paused: Promise<void> | null = null;
   private hideRuns: (() => void)[] = [];
   private connections: any[] = [];
   constructor(
@@ -152,8 +154,7 @@ export class Page {
         delete: (key: string) => ask(() => write(key, undefined)),
       };
     };
-    const before = disk.turn;
-    disk.turn = (async () => {
+    const run = async (before: Promise<void>) => {
       await before;
       while (!over) {
         await (disk.requestTakesMs ? new Promise((resolve) => setTimeout(resolve, disk.requestTakesMs)) : tick());
@@ -171,7 +172,10 @@ export class Page {
         for (const [k, v] of changes) v === undefined ? disk.stores!.get(name)!.delete(k) : disk.stores!.get(name)!.set(k, v);
       }
       tx.oncomplete?.();
-    })();
+    };
+    const getInLine = () => void (disk.turn = run(disk.turn));
+    if (this.paused) void this.paused.then(getInLine);
+    else getInLine();
     return tx;
   }
 }

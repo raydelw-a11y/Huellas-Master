@@ -68,8 +68,11 @@ interface Entry extends Info {
   value: Text;
   /** What IndexedDB held the last time this tab looked (`rev`): the common ground when two tabs save the same key */
   stored: Text;
-  /** Text taken from localStorage that goes into `taken` (and what it was merged into, into `kept`) with the next save */
-  old?: { raw: string; kept?: string };
+  /**
+   * Text taken from localStorage that goes into `taken` with the next save, the value that came out of it, and what it
+   * was merged into (for `kept`)
+   */
+  old?: { raw: string; value: string; kept?: string };
 }
 
 interface Channel {
@@ -405,7 +408,7 @@ export function createBigStore(env: BigStoreEnv) {
    * (Only the copy of the whole list is, as always: each tab's list is already merged with the Mac's or GitHub's, and
    * merging texts that big would freeze the page. The two newest documentaries have their own copy, which is merged.)
    */
-  const save = async (key: string): Promise<{ value: Text; rev: number }> => {
+  const save = async (key: string, stop?: () => boolean): Promise<{ value: Text; rev: number }> => {
     const e = entryOf(key);
     const { value: mine, stored: base, rev: baseRev, old } = e;
     const at = now();
@@ -413,8 +416,13 @@ export function createBigStore(env: BigStoreEnv) {
       const info: Info | undefined = await ask(store(INFO).get(key));
       let value = mine;
       if ((info?.rev || 0) !== baseRev && key !== DOCS_CACHE_KEY) {
-        value = mergeBigValues(key, base, (await ask(store(VALUES).get(key))) ?? null, mine, true);
+        const theirs: Text = (await ask(store(VALUES).get(key))) ?? null;
+        // Two tabs that start at the same time find the same old text. If the other one took it already, what it did
+        // since is newer: this one only adds what its own page changed.
+        const taken: Taken | undefined = old && (await ask(store(TAKEN).get(key)));
+        value = mergeBigValues(key, old && taken?.raw === old.raw ? old.value : base, theirs, mine, true);
       }
+      if (stop?.()) throw new Error('the page gave up waiting');
       const rev = (info?.rev || 0) + 1;
       if (value === null) store(VALUES).delete(key);
       else store(VALUES).put(value, key);
@@ -573,7 +581,9 @@ export function createBigStore(env: BigStoreEnv) {
             : localWriteAt > e.at;
         e.value = mergeBigValues(key, fromNothing ? null : t.raw, e.value, raw, newer);
       } else e.value = raw;
-      if (kindOf(key) !== 'docs') e.old = { raw, ...(before !== null && before !== raw ? { kept: before } : {}) };
+      if (kindOf(key) !== 'docs') {
+        e.old = { raw, value: e.value, ...(before !== null && before !== raw ? { kept: before } : {}) };
+      }
       dirty.add(key);
       foundOf(key).raw = raw;
     }
@@ -584,7 +594,7 @@ export function createBigStore(env: BigStoreEnv) {
     const saved = new Map<string, { value: Text; rev: number }>();
     for (const key of found.keys()) {
       if (stop()) return;
-      if (dirty.has(key)) saved.set(key, await save(key));
+      if (dirty.has(key)) saved.set(key, await save(key, stop));
     }
     const readBack = () =>
       transact([VALUES, INFO, TAKEN], 'readonly', (store) =>
