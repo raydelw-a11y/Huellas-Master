@@ -1,0 +1,523 @@
+// The browser's big saves in IndexedDB (src/utils/bigStore.ts): moving what an older version left in localStorage, a
+// page closed half way, the older version still writing, two tabs, saves that fail and a browser without IndexedDB.
+// The browser is a fake one (./fakeIndexedDb.ts); `disk` is what stays in it when the pages close.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { register } from 'node:module';
+import { Disk, Page, quotaError } from './fakeIndexedDb';
+import { createBigStore, OLD_COPY_KEEP_MS } from '../src/utils/bigStore';
+
+register('./sync/assetStubHooks.mjs', import.meta.url);
+
+const OVERLAYS = 'huellas_editor_doc_overlays_doc-1';
+const AUDIO = 'huellas_clip_audio_edits_doc-1';
+const LOGO = 'huellas_permanent_official_logo_v1';
+const LIST = 'huellas_master_docs_cache_v2';
+const RECENT = 'huellas_master_recent_docs_backup_v2';
+const T0 = Date.parse('2026-12-25T21:00:00.000Z');
+const png = (what: string) => `data:image/png;base64,${what}`;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+let clock = T0;
+let channels: any[] = [];
+let opened: { store: { close: () => void } }[] = [];
+/** A tab: `page.store` is what the page uses. `talks`: it can tell the other tabs (BroadcastChannel). */
+const openPage = (disk: Disk, { closesAt = Infinity, talks = true, persists = true, limitMs = 250 } = {}) => {
+  const page = new Page(disk, closesAt);
+  const openChannel = () => {
+    const mine: any = {
+      onmessage: null,
+      close: () => void (channels = channels.filter((c) => c !== mine)),
+      postMessage: (data: any) =>
+        channels.filter((c) => c !== mine).forEach((c) => setImmediate(() => c.onmessage?.({ data: structuredClone(data) }))),
+    };
+    channels.push(mine);
+    return mine;
+  };
+  const store = createBigStore({
+    indexedDB: page.indexedDB,
+    localStorage: page.localStorage,
+    openChannel: talks ? openChannel : undefined,
+    onHide: page.onHide,
+    persist: async () => persists,
+    now: () => clock,
+    startLimitMs: limitMs,
+    movedStartLimitMs: limitMs,
+    gapMs: 5,
+    docsDelayMs: 5,
+    txLimitMs: limitMs / 2,
+    retryWaitsMs: [5],
+    failedRetryMs: 60,
+  });
+  opened.push({ store });
+  return Object.assign(page, {
+    store,
+    json: (key: string) => JSON.parse(store.getItem(key) || 'null'),
+    save: (key: string, value: unknown) => store.setItem(key, typeof value === 'string' ? value : JSON.stringify(value)),
+  });
+};
+const started = async (disk: Disk, options = {}) => {
+  const page = openPage(disk, options);
+  assert.equal(await page.store.start(), 'indexeddb');
+  await page.store.flush();
+  return page;
+};
+/** Waits until what the tabs tell each other has arrived */
+const settle = async (...pages: { store: { flush: () => Promise<unknown> } }[]) => {
+  for (let i = 0; i < 3; i++) {
+    await sleep(8);
+    for (const p of pages) await p.store.flush();
+  }
+};
+
+const clips = (...names: string[]) => names.map((n, i) => ({ id: n, clipNumber: i + 1 }));
+const doc = (id: string, updatedAt: string, topic = id) => ({ id, updatedAt, topic, clips: [] });
+const LEFT_BY_OLD_VERSION: Record<string, string> = {
+  [OVERLAYS]: JSON.stringify({
+    customTimelineClips: clips('a', 'b'),
+    userEditedClips: true,
+    montageAt: 100,
+    montagePushedAt: 100,
+    captions: [{ id: 'c1', text: 'corregido a mano' }],
+    userEditedCaptions: true,
+    voiceVolume: 80,
+    burnInCaptions: false,
+    updatedAt: 1000,
+  }),
+  [AUDIO]: JSON.stringify({ num_1: { audioMuted: true }, num_2: { audioMuted: false } }),
+  [LOGO]: png('LOGO'),
+  [LIST]: JSON.stringify([doc('doc-1', '2026-12-24T10:00:00Z')]),
+  [RECENT]: JSON.stringify([doc('doc-1', '2026-12-24T11:00:00Z')]),
+};
+const oldBrowser = () => {
+  const disk = new Disk();
+  for (const [k, v] of Object.entries(LEFT_BY_OLD_VERSION)) disk.local.set(k, v);
+  disk.local.set('huellas_editor_playhead_doc-1', '12.5');
+  return disk;
+};
+test.beforeEach(() => {
+  clock = T0;
+  channels = [];
+  test.mock.method(console, 'warn', () => {});
+});
+test.afterEach(() => {
+  for (const { store } of opened.splice(0)) store.close();
+});
+
+test('what the older version left is moved: read at once, stored whole, and the old copy goes only later', async () => {
+  const disk = oldBrowser();
+  const page = await started(disk);
+  for (const [key, text] of Object.entries(LEFT_BY_OLD_VERSION)) {
+    assert.equal(page.store.getItem(key), text);
+    assert.equal(disk.value(key), text, `${key} is in IndexedDB`);
+  }
+  assert.ok(!disk.local.has(LIST) && !disk.local.has(RECENT), 'the copies of the documentaries free their room at once');
+  for (const key of [OVERLAYS, AUDIO, LOGO]) assert.equal(disk.local.get(key), LEFT_BY_OLD_VERSION[key]);
+  assert.equal(disk.local.get('huellas_editor_playhead_doc-1'), '12.5', 'the small things stay where they were');
+  assert.deepEqual(page.store.keys('huellas_editor_doc_overlays_'), [OVERLAYS]);
+
+  // A change goes to IndexedDB only, and the next visit does not take the old copy for something new
+  page.save(OVERLAYS, { ...page.json(OVERLAYS), voiceVolume: 55 });
+  await page.store.flush();
+  clock += OLD_COPY_KEEP_MS - 1;
+  const nextDay = await started(disk);
+  assert.equal(nextDay.json(OVERLAYS).voiceVolume, 55);
+  assert.ok(disk.local.has(OVERLAYS));
+
+  clock += 1;
+  const later = await started(disk);
+  for (const key of [OVERLAYS, AUDIO, LOGO]) assert.ok(!disk.local.has(key), `${key} left localStorage`);
+  assert.equal(later.json(OVERLAYS).voiceVolume, 55);
+  const after = await started(disk);
+  assert.equal(after.json(OVERLAYS).voiceVolume, 55);
+  assert.equal(after.store.getItem(AUDIO), LEFT_BY_OLD_VERSION[AUDIO]);
+  assert.equal(after.store.getItem(LOGO), LEFT_BY_OLD_VERSION[LOGO]);
+});
+
+test('the logo keeps its old copy while the browser does not promise to keep IndexedDB', async () => {
+  const disk = oldBrowser();
+  await started(disk, { persists: false });
+  clock += OLD_COPY_KEEP_MS;
+  await started(disk, { persists: false });
+  assert.ok(!disk.local.has(OVERLAYS) && disk.local.has(LOGO));
+  await started(disk);
+  assert.ok(!disk.local.has(LOGO));
+});
+
+test('a page closed at any step of the move loses nothing', async () => {
+  const everythingIsThere = async (disk: Disk, when: string) => {
+    for (const [key, text] of Object.entries(LEFT_BY_OLD_VERSION)) {
+      assert.ok(disk.local.get(key) === text || disk.value(key) === text, `${when}: ${key} is nowhere`);
+    }
+    const next = await started(disk);
+    for (const [key, text] of Object.entries(LEFT_BY_OLD_VERSION)) {
+      assert.equal(next.store.getItem(key), text, `${when}: ${key} after opening again`);
+    }
+  };
+  // The first move, and the visit in which the old copies go
+  for (const visit of ['move', 'goodbye']) {
+    let step = 0;
+    for (let closed = true; closed; step++) {
+      const disk = oldBrowser();
+      if (visit === 'goodbye') {
+        await started(disk);
+        clock += OLD_COPY_KEEP_MS;
+      }
+      const page = openPage(disk, { closesAt: step });
+      let done = false;
+      void page.store.start().then(() => page.store.flush()).then(() => (done = true));
+      while (!done && !page.dead) await sleep(1);
+      closed = page.dead;
+      page.dead = true;
+      await everythingIsThere(disk, `${visit}, closed at step ${step}`);
+    }
+    assert.ok(step > 10, `${visit}: ${step} steps were tried`);
+  }
+});
+
+test('IndexedDB gives back something else, or cannot store it: localStorage keeps everything and is what the page uses', async () => {
+  const broken = oldBrowser();
+  broken.onRead = (store, key, value) => (store === 'values' && key === OVERLAYS && value ? value.slice(0, 40) : value);
+  const full = oldBrowser();
+  full.refuse = () => quotaError();
+  for (const disk of [broken, full]) {
+    const page = openPage(disk);
+    assert.equal(await page.store.start(), 'local');
+    assert.equal(page.store.isBlind(), false);
+    for (const [key, text] of Object.entries(LEFT_BY_OLD_VERSION)) {
+      assert.equal(disk.local.get(key), text);
+      assert.equal(page.store.getItem(key), text);
+    }
+  }
+});
+
+test('a tab with the older version writes after the move: its changes get in and nothing else is lost', async () => {
+  const disk = oldBrowser();
+  const page = await started(disk);
+  page.save(OVERLAYS, { ...page.json(OVERLAYS), voiceVolume: 55, updatedAt: 2000 });
+  page.save(AUDIO, { ...page.json(AUDIO), num_2: { audioMuted: true } });
+  await page.store.flush();
+  const stored = disk.value(OVERLAYS);
+
+  // The older version only knows localStorage: it trims a clip, mutes another one and saves its copy of the list
+  const old = JSON.parse(disk.local.get(OVERLAYS)!);
+  disk.local.set(OVERLAYS, JSON.stringify({ ...old, customTimelineClips: clips('a'), montageAt: 300, updatedAt: 3000 }));
+  disk.local.set(AUDIO, JSON.stringify({ ...JSON.parse(disk.local.get(AUDIO)!), num_3: { audioMuted: true } }));
+  disk.local.set(LOGO, png('NEW LOGO'));
+  disk.local.set(RECENT, JSON.stringify([doc('doc-1', '2026-12-23T00:00:00Z', 'old'), doc('doc-2', '2026-12-25T00:00:00Z')]));
+
+  const next = await started(disk);
+  const merged = next.json(OVERLAYS);
+  assert.deepEqual(merged.customTimelineClips, clips('a'), 'the trim of the older version, the newest');
+  assert.equal(merged.montageAt, 300);
+  assert.equal(merged.voiceVolume, 55, 'changed only in the new version');
+  assert.equal(merged.captions[0].text, 'corregido a mano');
+  assert.deepEqual(next.json(AUDIO), { num_1: { audioMuted: true }, num_2: { audioMuted: true }, num_3: { audioMuted: true } });
+  assert.equal(next.store.getItem(LOGO), png('NEW LOGO'));
+  assert.deepEqual(next.json(RECENT).map((d: any) => [d.id, d.topic]), [['doc-1', 'doc-1'], ['doc-2', 'doc-2']]);
+  assert.ok(disk.kept().some(([k, v]) => k.startsWith(OVERLAYS) && v === stored), 'what was there before is kept aside');
+  assert.equal(disk.value(OVERLAYS), next.store.getItem(OVERLAYS));
+
+  // Taken once: opening again changes nothing, and neither does it bring the older version's values back later
+  next.save(AUDIO, { ...next.json(AUDIO), num_3: { audioMuted: false } });
+  await next.store.flush();
+  assert.equal((await started(disk)).json(AUDIO).num_3.audioMuted, false);
+});
+
+test('both versions change the same thing: the newest montage wins, and the other one is kept aside', async () => {
+  const disk = oldBrowser();
+  const page = await started(disk);
+  page.save(OVERLAYS, { ...page.json(OVERLAYS), customTimelineClips: clips('new'), montageAt: 500, updatedAt: 5000 });
+  await page.store.flush();
+  const old = JSON.parse(disk.local.get(OVERLAYS)!);
+  // Its clips are older, although it saved something else (the volume) after
+  disk.local.set(OVERLAYS, JSON.stringify({ ...old, customTimelineClips: clips('old'), montageAt: 400, voiceVolume: 30, updatedAt: 9000 }));
+  const merged = (await started(disk)).json(OVERLAYS);
+  assert.deepEqual([merged.customTimelineClips, merged.montageAt, merged.voiceVolume], [clips('new'), 500, 30]);
+  assert.match(disk.stores!.get('taken')!.get(OVERLAYS).raw, /"old"/, 'the older clips are still there to look at');
+});
+
+test('the older version opened when its copy was already gone: its defaults do not cover what is saved', async () => {
+  const disk = oldBrowser();
+  await started(disk);
+  clock += OLD_COPY_KEEP_MS;
+  await started(disk);
+  assert.ok(!disk.local.has(OVERLAYS));
+  const fromNothing = { voiceVolume: 100, burnInCaptions: true, captions: [{ id: 'x', text: 'automático' }], updatedAt: 9000 };
+  disk.local.set(OVERLAYS, JSON.stringify(fromNothing));
+  let now = (await started(disk)).json(OVERLAYS);
+  assert.deepEqual([now.voiceVolume, now.burnInCaptions, now.captions[0].text], [80, false, 'corregido a mano']);
+  assert.deepEqual(now.customTimelineClips, clips('a', 'b'));
+  // ...but a montage the user edited there does get in
+  clock += OLD_COPY_KEEP_MS;
+  await started(disk);
+  assert.ok(!disk.local.has(OVERLAYS));
+  disk.local.set(OVERLAYS, JSON.stringify({ ...fromNothing, customTimelineClips: clips('z'), userEditedClips: true, montageAt: 900 }));
+  now = (await started(disk)).json(OVERLAYS);
+  assert.deepEqual([now.customTimelineClips, now.montageAt, now.voiceVolume], [clips('z'), 900, 80]);
+});
+
+test('two tabs: each one sees what the other saves', async () => {
+  const disk = oldBrowser();
+  const a = await started(disk);
+  const b = await started(disk);
+  a.save(AUDIO, { ...a.json(AUDIO), num_9: { audioMuted: true } });
+  await settle(a, b);
+  assert.equal(b.json(AUDIO).num_9.audioMuted, true);
+  // The editor reads, changes one thing and saves everything: the other tab's change is in what it read
+  b.save(OVERLAYS, { ...b.json(OVERLAYS), voiceVolume: 10 });
+  await settle(a, b);
+  a.save(OVERLAYS, { ...a.json(OVERLAYS), burnInCaptions: true });
+  await settle(a, b);
+  for (const page of [a, b, await started(disk)]) {
+    assert.deepEqual([page.json(OVERLAYS).voiceVolume, page.json(OVERLAYS).burnInCaptions], [10, true]);
+  }
+});
+
+test('two tabs that save at the same time, or that cannot talk to each other, do not cover each other', async () => {
+  for (const talks of [true, false]) {
+    const disk = oldBrowser();
+    const a = await started(disk, { talks });
+    const b = await started(disk, { talks });
+    a.save(AUDIO, { ...a.json(AUDIO), num_5: { audioMuted: true } });
+    b.save(AUDIO, { ...b.json(AUDIO), num_6: { audioMuted: true } });
+    a.save(OVERLAYS, { ...a.json(OVERLAYS), customTimelineClips: clips('A'), montageAt: 700, updatedAt: 7000 });
+    b.save(OVERLAYS, { ...b.json(OVERLAYS), voiceVolume: 10, updatedAt: 7001 });
+    a.save(RECENT, [doc('doc-1', '2026-12-25T10:00:00Z', 'edited in a')]);
+    b.save(RECENT, [doc('doc-1', '2026-12-24T11:00:00Z'), doc('doc-3', '2026-12-25T09:00:00Z')]);
+    await Promise.all([a.store.flush(), b.store.flush()]);
+    await settle(a, b);
+    const now = await started(disk);
+    assert.deepEqual(Object.keys(now.json(AUDIO)).sort(), ['num_1', 'num_2', 'num_5', 'num_6']);
+    const { customTimelineClips, montageAt, voiceVolume } = now.json(OVERLAYS);
+    assert.deepEqual([customTimelineClips, montageAt, voiceVolume], [clips('A'), 700, 10]);
+    assert.deepEqual(now.json(RECENT).map((d: any) => d.topic).sort(), ['doc-3', 'edited in a']);
+    if (talks) for (const page of [a, b]) assert.equal(page.store.getItem(AUDIO), disk.value(AUDIO));
+  }
+});
+
+test('a change made while the previous one is being stored is stored too', async () => {
+  const disk = new Disk();
+  const page = await started(disk);
+  for (let i = 1; i <= 20; i++) {
+    page.save(AUDIO, { num_1: { foleyVolume: i } });
+    if (i % 3 === 0) await sleep(1);
+  }
+  await page.store.flush();
+  assert.equal(JSON.parse(disk.value(AUDIO)).num_1.foleyVolume, 20);
+});
+
+test('a save that fails is told, stays on screen, and is stored when it can be', async () => {
+  const disk = oldBrowser();
+  const page = await started(disk);
+  const told: string[] = [];
+  page.store.onSaveFailed((key) => told.push(key));
+  disk.refuse = () => quotaError();
+  // With room in localStorage the change waits there, so there is nothing to tell
+  page.save(AUDIO, { num_1: { audioMuted: false } });
+  await page.store.flush();
+  assert.deepEqual(told, []);
+  assert.equal((await reopenedCopy(disk)).json(AUDIO).num_1.audioMuted, false, 'and it is there after reloading');
+  // With localStorage full too, it is told
+  disk.localLimit = 0;
+  page.save(OVERLAYS, { ...page.json(OVERLAYS), voiceVolume: 1 });
+  await page.store.flush();
+  assert.deepEqual(told.includes(OVERLAYS), true);
+  assert.equal(page.json(OVERLAYS).voiceVolume, 1);
+  // It is tried again on its own
+  disk.refuse = () => null;
+  for (let i = 0; i < 40 && JSON.parse(disk.value(OVERLAYS)).voiceVolume !== 1; i++) await sleep(20);
+  assert.equal(JSON.parse(disk.value(OVERLAYS)).voiceVolume, 1);
+  await page.store.flush();
+  assert.ok(!Array.from(disk.local.keys()).some((k) => k.includes('rescue')), 'the waiting copy goes once it is stored');
+});
+/** The same browser opened again (a copy of the disk, so the test goes on with the first page) */
+const reopenedCopy = async (disk: Disk) => {
+  const copy = new Disk();
+  copy.local = new Map(disk.local);
+  copy.stores = structuredClone(disk.stores);
+  return started(copy, { talks: false });
+};
+
+test('a copy of the documentaries that does not fit is removed, never left behind as an old one', async () => {
+  const disk = oldBrowser();
+  const page = await started(disk);
+  disk.refuse = (writes) => (writes.get('values')?.get(RECENT) ? quotaError() : null);
+  page.save(RECENT, [doc('doc-1', '2026-12-25T10:00:00Z')]);
+  await page.store.flush();
+  assert.equal(disk.value(RECENT), undefined);
+  assert.equal(page.store.getItem(RECENT), null);
+});
+
+test('the page closes with a save on its way: the next start has it', async () => {
+  const disk = oldBrowser();
+  const page = await started(disk);
+  page.save(AUDIO, { num_1: { audioMuted: false } });
+  page.hide();
+  page.dead = true; // nothing else reaches IndexedDB
+  await sleep(20);
+  assert.equal(JSON.parse(disk.value(AUDIO)).num_1.audioMuted, true, 'IndexedDB never got it');
+  const next = await started(disk);
+  assert.equal(next.json(AUDIO).num_1.audioMuted, false);
+  assert.equal(disk.value(AUDIO), next.store.getItem(AUDIO));
+  assert.ok(!Array.from(disk.local.keys()).some((k) => k.includes('rescue')));
+  // Going to another app and coming back leaves nothing behind
+  next.save(AUDIO, { num_1: { audioMuted: true } });
+  next.hide();
+  await next.store.flush();
+  assert.ok(!Array.from(disk.local.keys()).some((k) => k.includes('rescue')));
+});
+
+test('a rescued save does not cover what another tab stored later', async () => {
+  const disk = oldBrowser();
+  const a = await started(disk, { talks: false });
+  const b = await started(disk, { talks: false });
+  a.save(AUDIO, { ...a.json(AUDIO), num_1: { foleyVolume: 1 }, num_7: { foleyVolume: 7 } });
+  a.hide();
+  a.dead = true;
+  clock += 1000;
+  b.save(AUDIO, { ...b.json(AUDIO), num_1: { foleyVolume: 99 } });
+  await b.store.flush();
+  const now = (await started(disk)).json(AUDIO);
+  assert.deepEqual([now.num_1.foleyVolume, now.num_7.foleyVolume], [99, 7]);
+});
+
+test('without IndexedDB the page works on localStorage as before', async () => {
+  for (const opens of ['fails', 'never answers', 'missing'] as const) {
+    const disk = oldBrowser();
+    if (opens !== 'missing') disk.opens = opens;
+    const page = openPage(disk);
+    if (opens === 'missing') page.indexedDB = undefined;
+    const store = opens === 'missing' ? createBigStore({ indexedDB: undefined, localStorage: page.localStorage }) : page.store;
+    assert.equal(await store.start(), 'local');
+    assert.equal(store.isBlind(), false, 'everything is still in localStorage');
+    assert.equal(store.getItem(OVERLAYS), LEFT_BY_OLD_VERSION[OVERLAYS]);
+    assert.deepEqual(store.keys('huellas_editor_doc_overlays_'), [OVERLAYS]);
+    store.setItem(AUDIO, '{}');
+    assert.equal(disk.local.get(AUDIO), '{}');
+    disk.localLimit = 0;
+    assert.throws(() => store.setItem(AUDIO, '{"num_1":{}}'), { name: 'QuotaExceededError' });
+    store.removeItem(LIST);
+    assert.ok(!disk.local.has(LIST));
+  }
+});
+
+test('IndexedDB does not open one day, after the move: the page says so, and what is saved that day gets in later', async () => {
+  const disk = oldBrowser();
+  const page = await started(disk);
+  page.save(AUDIO, { num_1: { audioMuted: true, foleyVolume: 5 } });
+  await page.store.flush();
+  clock += OLD_COPY_KEEP_MS;
+  await started(disk);
+  disk.opens = 'never answers';
+  clock += 1000;
+  const badDay = openPage(disk);
+  assert.equal(await badDay.store.start(), 'local');
+  assert.equal(badDay.store.isBlind(), true);
+  badDay.save(AUDIO, { num_1: { audioMuted: false } });
+  disk.opens = 'yes';
+  const next = await started(disk);
+  assert.deepEqual(next.json(AUDIO).num_1, { audioMuted: false }, 'the last thing the user did');
+  assert.equal(next.json(OVERLAYS).voiceVolume, 80);
+});
+
+test('IndexedDB answers after the page gave up waiting: the page goes on with localStorage and nothing is removed', async () => {
+  const disk = oldBrowser();
+  const page = new Page(disk);
+  let release = () => {};
+  disk.turn = new Promise((resolve) => (release = resolve as () => void));
+  const store = createBigStore({ indexedDB: page.indexedDB, localStorage: page.localStorage, startLimitMs: 20 });
+  opened.push({ store });
+  assert.equal(await store.start(), 'local');
+  release();
+  await sleep(60);
+  assert.equal(store.isOn(), false);
+  for (const [key, text] of Object.entries(LEFT_BY_OLD_VERSION)) assert.equal(disk.local.get(key), text);
+  store.setItem(AUDIO, '{"num_4":{"audioMuted":true}}');
+  assert.equal((await started(disk)).json(AUDIO).num_4.audioMuted, true);
+});
+
+test('IndexedDB closes on its own (Safari): the next save opens it again', async () => {
+  const disk = oldBrowser();
+  const page = await started(disk);
+  for (const tell of [true, false]) {
+    page.loseConnections(tell);
+    page.save(AUDIO, { num_1: { foleyVolume: tell ? 1 : 2 } });
+    assert.equal(await page.store.flush(), true);
+    assert.equal(JSON.parse(disk.value(AUDIO)).num_1.foleyVolume, tell ? 1 : 2);
+  }
+});
+
+test('a one hour documentary (450 clips) and the rest are saved although localStorage is full', async () => {
+  const disk = oldBrowser();
+  disk.localLimit = 5_000_000;
+  disk.local.set('huellas_editor_doc_overlays_doc-old', JSON.stringify({ captions: 'x'.repeat(4_900_000), updatedAt: 1 }));
+  const page = await started(disk, { limitMs: 20000 });
+  const told: string[] = [];
+  page.store.onSaveFailed((key) => told.push(key));
+  const hour = {
+    customTimelineClips: Array.from({ length: 450 }, (_, i) => ({ id: `clip-${i}`, clipNumber: i + 1, text: 'y'.repeat(4000) })),
+    captions: 'z'.repeat(1_000_000),
+    updatedAt: 1,
+  };
+  const muted = Object.fromEntries(Array.from({ length: 450 }, (_, i) => [`num_${i + 1}`, { audioMuted: i % 2 === 0 }]));
+  page.save('huellas_editor_doc_overlays_doc-hour', hour);
+  page.save('huellas_clip_audio_edits_doc-hour', muted);
+  page.save(LIST, [{ ...doc('doc-hour', '2026-12-25T10:00:00Z'), text: 'w'.repeat(6_000_000) }]);
+  await page.store.flush();
+  await page.store.flush();
+  assert.deepEqual(told, []);
+  const next = await started(disk, { limitMs: 20000 });
+  assert.deepEqual(next.json('huellas_editor_doc_overlays_doc-hour'), hour);
+  assert.deepEqual(next.json('huellas_clip_audio_edits_doc-hour'), muted);
+  assert.equal(next.json(LIST)[0].text.length, 6_000_000);
+  assert.equal(next.json('huellas_editor_doc_overlays_doc-old').captions.length, 4_900_000);
+});
+
+// ---- the page's own code ---------------------------------------------------------------------------------------------
+
+test('nothing in the page reads or writes these keys in localStorage directly', () => {
+  const src = path.join(import.meta.dirname, '..', 'src');
+  const files = (fs.readdirSync(src, { recursive: true }) as string[]).filter((f) => /\.(tsx?|jsx?)$/.test(f));
+  assert.ok(files.includes('App.tsx') && files.length > 50);
+  const moved = /doc_overlays|clip_audio_edits|docs_cache_v2|recent_docs_backup_v2|official_logo|OVERLAYS|DOCS_CACHE_KEY|RECENT_DOCS|LOGO_STORAGE|\bdocKey\b/;
+  for (const file of files) {
+    if (file === path.join('utils', 'bigStore.ts')) continue;
+    const text = fs.readFileSync(path.join(src, file), 'utf8');
+    for (const [call] of text.matchAll(/localStorage\s*\.(?:get|set|remove)Item\([^,;\n]*/g)) {
+      assert.doesNotMatch(call, moved, `${file}: ${call}`);
+    }
+    assert.doesNotMatch(text, /localStorage\.(length|key\()/, `${file} looks through localStorage: use bigStoreKeys`);
+  }
+  const editor = fs.readFileSync(path.join(src, 'components', 'CapCutEditor.tsx'), 'utf8');
+  assert.match(editor, new RegExp(`PERMANENT_LOGO_STORAGE_KEY = '${LOGO}'`));
+});
+
+test('the copies of the documentaries: the two newest are saved at once, the whole list a moment later', async (t) => {
+  const disk = new Disk();
+  const page = new Page(disk);
+  Object.assign(globalThis, {
+    window: globalThis,
+    localStorage: page.localStorage,
+    indexedDB: page.indexedDB,
+    BroadcastChannel: undefined,
+    document: { addEventListener: () => {}, visibilityState: 'visible' },
+    addEventListener: () => {},
+    location: { hostname: 'x.github.io', origin: 'https://x.github.io', protocol: 'https:', host: 'x.github.io', href: 'https://x.github.io/', pathname: '/', search: '', hash: '' },
+  });
+  const { startBigStore, bigGetItem } = await import('../src/utils/bigStore');
+  const sync = await import('../src/utils/cloudSync');
+  assert.equal(await startBigStore(), 'indexeddb');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const list = ['1', '2', '3'].map((n) => ({ ...doc(`doc-${n}`, `2026-12-2${n}T10:00:00Z`), references: [], title: n })) as any;
+  sync.saveLocalCachedDocumentaries(list);
+  assert.equal(JSON.parse(bigGetItem(RECENT)!).length, 2);
+  assert.equal(bigGetItem(LIST), null);
+  sync.saveLocalCachedDocumentaries(list);
+  t.mock.timers.tick(4000);
+  assert.equal(JSON.parse(bigGetItem(LIST)!).length, 3);
+  assert.deepEqual(sync.loadLocalCachedDocumentaries().map((d) => d.id), ['doc-3', 'doc-2', 'doc-1']);
+  assert.ok(!disk.local.has(LIST) && !disk.local.has(RECENT));
+});
