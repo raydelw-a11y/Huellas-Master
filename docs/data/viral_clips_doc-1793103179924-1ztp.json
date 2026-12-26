@@ -1,6 +1,6 @@
 {
   "docId": "doc-1793103179924-1ztp",
-  "savedAt": 1798289745069,
+  "savedAt": 1798325660872,
   "selectedClipId": "vc-1796265450473-3",
   "selectedClipAt": 1796678524553,
   "youtubeUrl": "https://youtu.be/7oexZOHGQ8k",
@@ -101,8 +101,7 @@
       "origin": "gemini",
       "coverSec": 38.21,
       "published": true,
-      "publishedAt": "2026-12-07T20:29:54.874Z",
-      "publishedChangedAt": 1797921315450,
+      "publishedChangedAt": 1798325660871,
       "textsByLang": {
         "es": {
           "title": "Amiens, 1193: la noche de bodas que desató una crisis en Francia",
@@ -122,7 +121,8 @@
       "publishedNetworks": [
         "facebook",
         "instagram",
-        "tiktok"
+        "tiktok",
+        "rumble"
       ],
       "downloaded": true
     },
