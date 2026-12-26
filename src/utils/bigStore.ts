@@ -14,17 +14,26 @@
 //  1. it is copied to IndexedDB, together with the exact text that was taken (`taken`);
 //  2. it is read back from IndexedDB in another transaction and compared;
 //  3. only then the old copy goes. The copy of the documentaries (they are also on the Mac and on GitHub) goes right
-//     there. The editor's and the logo stay OLD_COPY_KEEP_MS more, unused: a tab that still runs the previous version
-//     keeps finding its data, and going back to that version loses nothing. They go in a later visit, if they are
-//     still the text that was taken.
+//     there. The editor's stay OLD_COPY_KEEP_MS more, unused: a tab that still runs the previous version keeps finding
+//     its data, and going back to that version loses nothing. They go in a later visit, if they are still the text
+//     that was taken and the browser promises not to delete IndexedDB on its own (persist); without that promise they
+//     stay. The logo's never goes: on GitHub Pages the logo is nowhere else.
 // Anything found there that is not the text already taken was written by a page without IndexedDB (the previous
 // version, usually), and it is merged at the next start: field by field, the newest wins, and what was there before
 // the merge is kept aside (`kept`).
 //
-// The copy of the whole list of documentaries is not here: it is only a cache, it stays in localStorage and it is the
-// first thing to go when something else needs the room.
+// What a closing page has not stored yet is left in localStorage (`rescue`), and the old copies can have it full. Then
+// the room comes, in this order, from:
+//  1. the copy of the whole list of documentaries. It is not kept here, it stays in localStorage, and nearly all of it
+//     can be downloaded again. What was made or changed in this browser and may not have gone up yet stays in it;
+//  2. the old copy of that same key, if it is in IndexedDB too: the change is written over it, as the previous version
+//     did.
+// If it does not fit even so, a small note is left, and the editor says next time that the change was not saved.
 
+// v2 (2026-11-19): the v1 copies could hold one documentary's clips saved under another documentary (slow editor task
+// finishing after a documentary switch). Every browser starts from the server copy again.
 export const RECENT_DOCS_BACKUP_KEY = 'huellas_master_recent_docs_backup_v2';
+export const DOCS_LIST_CACHE_KEY = 'huellas_master_docs_cache_v2';
 const LOGO_KEY = 'huellas_permanent_official_logo_v1';
 const OVERLAYS_PREFIX = 'huellas_editor_doc_overlays_';
 const AUDIO_PREFIX = 'huellas_clip_audio_edits_';
@@ -43,7 +52,7 @@ const kindOf = (key: string): Kind | null =>
 
 const DB_NAME = 'huellas_big_store_v1';
 const VALUES = 'values'; // key -> text
-const INFO = 'info'; // key -> { rev, at }: rev goes up by one with each save, whichever tab makes it
+const INFO = 'info'; // key -> { rev, at, oldChanged }: rev goes up by one with each save, whichever tab makes it
 const TAKEN = 'taken'; // key -> { raw, at, released }: the text last taken from localStorage
 const KEPT = 'kept'; // `${key}|${time}` -> the text that was in IndexedDB before an old copy was merged into it
 const KEPT_PER_KEY = 5;
@@ -52,13 +61,17 @@ const KEPT_PER_KEY = 5;
 const MOVED_FLAG_KEY = 'huellas_big_store_moved_v1'; // '1' once this browser's data is in IndexedDB
 const LOCAL_WRITE_AT_KEY = 'huellas_big_store_local_write_at_v1'; // last save made without IndexedDB after that
 const RESCUE_PREFIX = 'huellas_big_store_rescue_v1:'; // saves a closing page could not finish: `rev|time|text`
+const IN_PLACE = '@'; // ...the text of a rescue that was written over the old copy of its key
+const LOST_PREFIX = 'huellas_big_store_lost_v1:'; // ...and the ones that did not fit: the last `rev` without the change
 
-export const OLD_COPY_KEEP_MS = 3 * 24 * 60 * 60 * 1000;
+export const OLD_COPY_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 
 type Text = string | null;
 interface Info {
   rev: number;
   at: number;
+  /** The previous version had already written its copy again when this was saved: this is newer */
+  oldChanged?: boolean;
 }
 interface Taken {
   raw: string;
@@ -77,6 +90,10 @@ interface Entry extends Info {
   old?: { raw: string; value: string; kept?: string };
   /** Saves left by closed pages that are already in `value`: a rescue made by this page replaces them */
   rescues?: [item: string, text: string][];
+  /** What the old place in localStorage has, if a rescue may be written over it: it is in `taken`, or it is `placed` */
+  place?: string;
+  /** The old place has a rescue that is not stored yet, not something of the previous version */
+  placed?: boolean;
 }
 
 interface Channel {
@@ -247,6 +264,14 @@ export function mergeBigValues(key: string, base: Text, theirs: Text, mine: Text
   return JSON.stringify(merge(isMap(b) ? b : null, t, m, preferMine));
 }
 
+/**
+ * A documentary that may be nowhere but in this browser: it was made here, or changed here and it has not come back from
+ * the Mac since (what comes from the Mac has a `rev`, and none of the marks beginning with `_` that a page adds).
+ */
+const mayBeOnlyHere = (d: any): boolean =>
+  Boolean(d?.id) &&
+  (!(Number(d.rev) > 0) || d.createdAt === d.updatedAt || Object.keys(d).some((k) => k.startsWith('_')));
+
 // ---- the store -------------------------------------------------------------------------------------------------------
 
 const ask = <T>(req: IDBRequest<T>): Promise<T> =>
@@ -278,7 +303,11 @@ export function createBigStore(env: BigStoreEnv) {
   /** Keys whose value is not known to be in IndexedDB yet */
   const dirty = new Set<string>();
   const rescued = new Set<string>();
-  const failureListeners = new Set<(key: string) => void>();
+  const failureListeners = new Set<(key: string, lastTime?: boolean) => void>();
+  /** Changes that a page could not leave anywhere when it closed, still to be told */
+  const lost: [item: string, key: string][] = [];
+  /** What is on its way to IndexedDB right now */
+  let storing: { key: string; value: Text } | null = null;
   let mode: 'local' | 'indexeddb' = 'local';
   let blind = false;
   let channel: Channel | null = null;
@@ -299,6 +328,27 @@ export function createBigStore(env: BigStoreEnv) {
   /** Removes something only if it is still the text that was stored or taken: another page may have written it since */
   const dropLocal = (item: string, text: string) => {
     if (env.localStorage.getItem(item) === text) env.localStorage.removeItem(item);
+  };
+  /** False: it does not fit */
+  const putLocal = (item: string, text: string): boolean => {
+    try {
+      env.localStorage.setItem(item, text);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const keyIn = (item: string, prefix: string) => item.slice(prefix.length).replace(/^[^:]*:/, '');
+  /** Makes room: the copy of the whole list keeps only what may not have gone up yet. False: there is nothing to take. */
+  const trimDocsList = (): boolean => {
+    const text = env.localStorage.getItem(DOCS_LIST_CACHE_KEY);
+    if (!text) return false;
+    const list = parse(text);
+    const onlyHere = Array.isArray(list) ? list.filter(mayBeOnlyHere) : [];
+    if (onlyHere.length === list?.length) return false;
+    env.localStorage.removeItem(DOCS_LIST_CACHE_KEY);
+    if (onlyHere.length > 0) putLocal(DOCS_LIST_CACHE_KEY, JSON.stringify(onlyHere));
+    return true;
   };
   const wasMoved = () => {
     try {
@@ -423,6 +473,9 @@ export function createBigStore(env: BigStoreEnv) {
     const e = entryOf(key);
     const { value: mine, stored: base, rev: baseRev, old } = e;
     const at = now();
+    storing = { key, value: mine };
+    const oldCopy = env.localStorage.getItem(key);
+    const oldChanged = oldCopy !== null && oldCopy !== (old ? old.raw : e.place);
     const saved = await transact(old ? [VALUES, INFO, TAKEN, KEPT] : [VALUES, INFO], 'readwrite', async (store) => {
       const info: Info | undefined = await ask(store(INFO).get(key));
       let value = mine;
@@ -437,7 +490,7 @@ export function createBigStore(env: BigStoreEnv) {
       const rev = (info?.rev || 0) + 1;
       if (value === null) store(VALUES).delete(key);
       else store(VALUES).put(value, key);
-      store(INFO).put({ rev, at } satisfies Info, key);
+      store(INFO).put({ rev, at, oldChanged } satisfies Info, key);
       if (old) {
         store(TAKEN).put({ raw: old.raw, at } satisfies Taken, key);
         if (old.kept !== undefined) {
@@ -447,36 +500,62 @@ export function createBigStore(env: BigStoreEnv) {
         }
       }
       return { value, rev };
-    });
+    }).finally(() => (storing = null));
     // The page may have written it again meanwhile
     if (e.value === mine) e.value = saved.value;
     else if (saved.value !== mine) e.value = mergeBigValues(key, mine, saved.value, e.value, true);
     e.stored = saved.value;
     e.rev = saved.rev;
     e.at = at;
-    if (e.old === old) e.old = undefined;
+    if (old && e.old === old) Object.assign(e, { old: undefined, place: old.raw, placed: false });
     lastSaveAt = now();
-    if (e.value === e.stored) {
+    // (`old`: a rescue took the old place meanwhile, and `taken` has to know)
+    if (e.value === e.stored && !e.old) {
       dirty.delete(key);
-      if (rescued.delete(key)) env.localStorage.removeItem(`${RESCUE_PREFIX}${tab}:${key}`);
+      if (rescued.delete(key)) {
+        for (const prefix of [RESCUE_PREFIX, LOST_PREFIX]) env.localStorage.removeItem(`${prefix}${tab}:${key}`);
+      }
     } else schedule(gapMs);
     channel?.postMessage({ key, rev: saved.rev });
     return saved;
   };
 
+  /** A rescue for which there is no more room: it is written over the old copy of its key, if nothing is lost with it. */
+  const rescueInPlace = (key: string, item: string): boolean => {
+    const e = entryOf(key);
+    const value = e.value!;
+    const before = env.localStorage.getItem(key);
+    if (before === null || before !== e.place) return false;
+    // (Safari counts the old text too while it is replaced)
+    env.localStorage.removeItem(key);
+    if (!putLocal(key, value) || !putLocal(item, `${e.rev}|${now()}|${IN_PLACE}`)) {
+      env.localStorage.removeItem(key);
+      putLocal(key, before);
+      return false;
+    }
+    Object.assign(e, { place: value, placed: true, old: { ...e.old, raw: value, value } });
+    return true;
+  };
   /**
    * Leaves in localStorage what is still on its way to IndexedDB (that write is immediate, so it survives the page
-   * closing). The next start puts it in its place.
+   * closing). The next start puts it in its place. False: there is no room for it.
    */
   const rescue = (key: string): boolean => {
     const e = entryOf(key);
     if (e.value === null) return false;
-    try {
-      env.localStorage.setItem(`${RESCUE_PREFIX}${tab}:${key}`, `${e.rev}|${now()}|${e.value}`);
-    } catch {
+    const item = `${RESCUE_PREFIX}${tab}:${key}`;
+    const leave = () => (e.placed && rescueInPlace(key, item)) || putLocal(item, `${e.rev}|${now()}|${e.value}`);
+    // (the documentaries are only a copy: nothing makes room for them)
+    const isDocs = kindOf(key) === 'docs';
+    const left = leave() || (!isDocs && ((trimDocsList() && leave()) || (!e.placed && rescueInPlace(key, item))));
+    rescued.add(key);
+    if (!left) {
+      // (the save that is under way may be of an older value: that one does not count)
+      const underWay = storing?.key === key && storing.value !== e.value;
+      if (!isDocs) putLocal(`${LOST_PREFIX}${tab}:${key}`, String(e.rev + (underWay ? 1 : 0)));
       return false;
     }
-    rescued.add(key);
+    env.localStorage.removeItem(`${LOST_PREFIX}${tab}:${key}`);
     // Otherwise the next start would find both, and could not tell that this one came after the other
     for (const [item, text] of e.rescues || []) dropLocal(item, text);
     return true;
@@ -520,10 +599,15 @@ export function createBigStore(env: BigStoreEnv) {
     enqueue(async () => {
       const e = entryOf(key);
       if (rev <= e.rev) return;
-      const [info, text] = await transact([VALUES, INFO], 'readonly', (store) =>
-        Promise.all([ask<Info | undefined>(store(INFO).get(key)), ask<string | undefined>(store(VALUES).get(key))])
+      const [info, text, taken] = await transact([VALUES, INFO, TAKEN], 'readonly', (store) =>
+        Promise.all([
+          ask<Info | undefined>(store(INFO).get(key)),
+          ask<string | undefined>(store(VALUES).get(key)),
+          ask<Taken | undefined>(store(TAKEN).get(key)),
+        ])
       );
       if (!info || info.rev <= e.rev) return;
+      if (!e.placed) e.place = taken?.raw;
       const theirs = text ?? null;
       e.value = dirty.has(key) ? mergeBigValues(key, e.stored, theirs, e.value, true) : theirs;
       e.stored = theirs;
@@ -565,14 +649,17 @@ export function createBigStore(env: BigStoreEnv) {
     const rescues = localKeys((key) => key.startsWith(RESCUE_PREFIX))
       .map((item) => {
         const text = env.localStorage.getItem(item) || '';
-        const [, rev, at, value] = text.match(/^(\d+)\|(\d+)\|([\s\S]*)$/) || [];
-        const key = item.slice(RESCUE_PREFIX.length).replace(/^[^:]*:/, '');
-        return { item, text, key, rev: Number(rev), at: Number(at), value };
+        const [, rev, at, left] = text.match(/^(\d+)\|(\d+)\|([\s\S]*)$/) || [];
+        const key = keyIn(item, RESCUE_PREFIX);
+        const placed = left === IN_PLACE;
+        const value = (placed ? env.localStorage.getItem(key) : left) ?? null;
+        return { item, text, key, rev: Number(rev), at: Number(at), placed, value };
       })
-      .filter(({ key, value }) => value !== undefined && kindOf(key))
+      .filter(({ key, value }) => value !== null && kindOf(key))
       .sort((a, b) => a.at - b.at);
-    for (const { item, text, key, rev, at, value } of rescues) {
+    for (const { item, text, key, rev, at, placed, value } of rescues) {
       const e = entryOf(key);
+      if (placed) e.placed = true;
       // Something else was stored since
       if (rev !== e.rev) e.value = mergeBigValues(key, null, e.value, value, at > e.at);
       // It is simply the next save...
@@ -590,22 +677,25 @@ export function createBigStore(env: BigStoreEnv) {
       const e = entryOf(key);
       const t = taken.get(key);
       if (t && t.raw === raw && e.value !== null) {
-        if (t.released || now() - t.at >= OLD_COPY_KEEP_MS) Object.assign(foundOf(key), { raw, due: t });
+        Object.assign(e, { place: raw, placed: false });
+        const isDue = kindOf(key) !== 'logo' && (t.released || now() - t.at >= OLD_COPY_KEEP_MS);
+        if (isDue) Object.assign(foundOf(key), { raw, due: t });
         continue;
       }
       const before = e.stored;
-      if (e.value !== null && e.value !== raw) {
+      if (e.placed) e.place = raw; // (a rescue, already in `value`)
+      else if (e.value !== null && e.value !== raw) {
         // Written without IndexedDB after the last time. If the old copy was gone by then, that page started from
         // nothing: what it did not get from the user are defaults, and they do not win over what is stored.
         const fromNothing = !t || Boolean(t.released);
         const newer =
           kindOf(key) === 'overlays'
             ? !fromNothing && (Number(parse(raw)?.updatedAt) || 0) >= (Number(parse(e.value)?.updatedAt) || 0)
-            : localWriteAt > e.at;
+            : localWriteAt > e.at || (!fromNothing && !e.oldChanged); // (no date in it: it was still as taken at `at`)
         e.value = mergeBigValues(key, fromNothing ? null : t.raw, e.value, raw, newer);
       } else e.value = raw;
       if (kindOf(key) !== 'docs') {
-        e.old = { raw, value: e.value, ...(before !== null && before !== raw ? { kept: before } : {}) };
+        e.old = { raw, value: e.value!, ...(before !== null && before !== raw ? { kept: before } : {}) };
       }
       dirty.add(key);
       foundOf(key).raw = raw;
@@ -645,11 +735,12 @@ export function createBigStore(env: BigStoreEnv) {
       }
       if (isDocs && raw !== undefined) letGo.push([key, raw]);
     }
+    // The old copies only go if the browser promises to keep IndexedDB: with the disk low it could delete it
+    const promised = Array.from(found.values()).some((f) => f.due) && Boolean(await env.persist?.());
     for (const [key, { raw, due, rescues }] of found) {
       if (stop()) return;
       letGo.push(...rescues);
-      // On GitHub Pages the logo is nowhere else: its old copy only goes if the browser promises to keep IndexedDB
-      if (!due || raw === undefined || (kindOf(key) === 'logo' && !(await env.persist?.()))) continue;
+      if (!due || raw === undefined || !promised) continue;
       await transact([TAKEN], 'readwrite', (store) => ask(store(TAKEN).put({ ...due, released: true }, key)));
       letGo.push([key, raw]);
     }
@@ -664,13 +755,18 @@ export function createBigStore(env: BigStoreEnv) {
     const work = async () => {
       if (!env.indexedDB) throw new Error('this browser has no IndexedDB');
       const found = await read();
+      for (const item of localKeys((k) => k.startsWith(LOST_PREFIX))) {
+        const key = keyIn(item, LOST_PREFIX);
+        if (Number(env.localStorage.getItem(item)) >= entryOf(key).rev) {
+          lost.push([item, key]);
+          putLocal(item, 'Infinity'); // (until it is told, whatever is stored meanwhile)
+        } else env.localStorage.removeItem(item); // that page had time to store it after all
+      }
       // The first time the page waits until everything is in IndexedDB and has been read back: if anything fails,
       // localStorage still has it all and the page goes on with it
       if (!moved) await settle(found, () => gaveUp);
       if (gaveUp) return;
-      try {
-        env.localStorage.setItem(MOVED_FLAG_KEY, '1');
-      } catch {}
+      if (!putLocal(MOVED_FLAG_KEY, '1') && trimDocsList()) putLocal(MOVED_FLAG_KEY, '1');
       mode = 'indexeddb';
       channel = env.openChannel?.() || null;
       if (channel) {
@@ -708,8 +804,13 @@ export function createBigStore(env: BigStoreEnv) {
     isOn: () => mode === 'indexeddb',
     /** The data is in IndexedDB and this page could not open it: what it shows is old, or empty */
     isBlind: () => blind,
-    onSaveFailed: (tell: (key: string) => void) => {
+    /** `lastTime`: the change was lost when a page closed, before this one */
+    onSaveFailed: (tell: (key: string, lastTime?: boolean) => void) => {
       failureListeners.add(tell);
+      for (const [item, key] of lost.splice(0)) {
+        env.localStorage.removeItem(item);
+        tell(key, true);
+      }
       return () => void failureListeners.delete(tell);
     },
     getItem: (key: string): Text =>

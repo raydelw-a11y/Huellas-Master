@@ -103,7 +103,8 @@ afterEach(() => {
   for (const { store } of opened.splice(0)) store.close();
 });
 
-test('what the older version left is moved: read at once, stored whole, and the old copy goes only later', async () => {
+test('what the older version left is moved: read at once, stored whole, and the old copy goes only a month later', async () => {
+  assert.ok(OLD_COPY_KEEP_MS >= 30 * 24 * 3600 * 1000);
   const disk = oldBrowser();
   const page = await started(disk);
   for (const [key, text] of Object.entries(LEFT_BY_OLD_VERSION)) {
@@ -129,7 +130,8 @@ test('what the older version left is moved: read at once, stored whole, and the 
 
   clock += 1;
   const later = await started(disk);
-  for (const key of [OVERLAYS, AUDIO, LOGO]) assert.ok(!disk.local.has(key), `${key} left localStorage`);
+  for (const key of [OVERLAYS, AUDIO]) assert.ok(!disk.local.has(key), `${key} left localStorage`);
+  assert.equal(disk.local.get(LOGO), LEFT_BY_OLD_VERSION[LOGO], 'the logo never does: on GitHub Pages it is nowhere else');
   assert.equal(later.json(OVERLAYS).voiceVolume, 55);
   const after = await started(disk);
   assert.equal(after.json(OVERLAYS).voiceVolume, 55);
@@ -137,14 +139,47 @@ test('what the older version left is moved: read at once, stored whole, and the 
   assert.equal(after.store.getItem(LOGO), LEFT_BY_OLD_VERSION[LOGO]);
 });
 
-test('the logo keeps its old copy while the browser does not promise to keep IndexedDB', async () => {
+test('the old copies stay while the browser does not promise to keep IndexedDB', async () => {
   const disk = oldBrowser();
   await started(disk, { persists: false });
   clock += OLD_COPY_KEEP_MS;
   await started(disk, { persists: false });
-  assert.ok(!disk.local.has(OVERLAYS) && disk.local.has(LOGO));
+  for (const key of [OVERLAYS, AUDIO, LOGO]) assert.equal(disk.local.get(key), LEFT_BY_OLD_VERSION[key]);
   await started(disk);
-  assert.ok(!disk.local.has(LOGO));
+  assert.deepEqual([OVERLAYS, AUDIO, LOGO].filter((key) => disk.local.has(key)), [LOGO]);
+});
+
+test('back to the older version for a while: for the same thing the last change wins, whichever version made it', async () => {
+  for (const last of ['older', 'newer']) {
+    const disk = oldBrowser();
+    const page = await started(disk);
+    const change = {
+      newer: async () => {
+        page.save(AUDIO, { ...page.json(AUDIO), num_1: { foleyVolume: 1 }, num_7: { foleyVolume: 7 } });
+        page.save(LOGO, png('newer'));
+        page.save(OVERLAYS, { ...page.json(OVERLAYS), captions: [{ text: 'newer' }], voiceVolume: 55, updatedAt: clock });
+        await page.store.flush();
+      },
+      // (it reads and writes its own copy, as it was the day of the move)
+      older: async () => {
+        disk.local.set(AUDIO, JSON.stringify({ ...JSON.parse(disk.local.get(AUDIO)!), num_1: { foleyVolume: 2 } }));
+        disk.local.set(LOGO, png('older'));
+        const old = JSON.parse(disk.local.get(OVERLAYS)!);
+        disk.local.set(OVERLAYS, JSON.stringify({ ...old, captions: [{ text: 'older' }], updatedAt: clock }));
+      },
+    };
+    clock += 1000;
+    await (last === 'older' ? change.newer() : change.older());
+    clock += 1000;
+    await (last === 'older' ? change.older() : change.newer());
+    clock += OLD_COPY_KEEP_MS - 5000;
+    const back = await started(disk);
+    assert.equal(back.json(AUDIO).num_1.foleyVolume, last === 'older' ? 2 : 1, `${last}: the sound`);
+    assert.equal(back.store.getItem(LOGO), png(last), `${last}: the logo`);
+    assert.equal(back.json(OVERLAYS).captions[0].text, last, `${last}: the captions`);
+    // What only one of them changed is there in any case
+    assert.deepEqual([back.json(AUDIO).num_7.foleyVolume, back.json(OVERLAYS).voiceVolume], [7, 55]);
+  }
 });
 
 test('a page closed at any step of the move loses nothing', async () => {
@@ -444,6 +479,215 @@ const closeNow = (page: Page) => {
   page.dead = true;
 };
 const rescuesIn = (disk: Disk) => Array.from(disk.local.keys()).filter((k) => k.includes('rescue')).length;
+
+// ---- localStorage is full (the old copies are still there) and a page closes with a save on its way
+
+/** From here on localStorage takes `spare` characters more than it has now */
+const fillUp = (disk: Disk, spare = 150) => {
+  disk.localLimit = spare;
+  for (const [k, v] of disk.local) disk.localLimit += k.length + v.length;
+};
+const OTHER = 'huellas_editor_doc_overlays_doc-2';
+/** A browser moved some time ago, with a bigger editor state in it */
+const movedBrowser = async (list?: any[]) => {
+  const disk = oldBrowser();
+  disk.local.set(OVERLAYS, JSON.stringify({ ...JSON.parse(LEFT_BY_OLD_VERSION[OVERLAYS]), notes: 'y'.repeat(2000) }));
+  disk.local.set(OTHER, JSON.stringify({ captions: ['x'.repeat(9000)], updatedAt: 1 }));
+  await started(disk);
+  disk.local.delete(LIST);
+  if (list) disk.local.set(LIST, JSON.stringify(list));
+  return disk;
+};
+
+test('no room for a rescue: first goes the list of documentaries, but not what may not have gone up yet', async () => {
+  const fromMac = (id: string) => ({ ...doc(id, '2026-12-24T11:00:00Z'), createdAt: '2026-12-01T00:00:00Z', rev: 5, text: 'w'.repeat(3000) });
+  const now = '2026-12-25T20:59:00Z';
+  const onlyHere = [
+    { ...fromMac('changed here'), updatedAt: now, _k: { lin: 'a.1', seq: 1, at: now } },
+    { ...fromMac('not stored by the Mac'), _notSaved: true },
+    { ...doc('made here', now), createdAt: now },
+    { ...fromMac('duplicated here'), createdAt: now, updatedAt: now },
+  ];
+  const disk = await movedBrowser([fromMac('doc-1'), ...onlyHere, fromMac('doc-2')]);
+  const oldCopies = [OVERLAYS, AUDIO, LOGO, OTHER].map((key) => disk.local.get(key));
+  const page = await started(disk, { limitMs: 3000 });
+  fillUp(disk);
+  page.save(OVERLAYS, { ...page.json(OVERLAYS), voiceVolume: 55, updatedAt: clock });
+  closeNow(page);
+  assert.deepEqual(JSON.parse(disk.local.get(LIST)!), onlyHere);
+  assert.deepEqual([OVERLAYS, AUDIO, LOGO, OTHER].map((key) => disk.local.get(key)), oldCopies, 'the old copies did not have to go');
+  assert.equal((await started(disk)).json(OVERLAYS).voiceVolume, 55);
+  // With nothing of its own in it, it goes whole
+  const other = await movedBrowser([fromMac('doc-1')]);
+  const last = await started(other, { limitMs: 3000 });
+  fillUp(other);
+  last.save(OVERLAYS, { ...last.json(OVERLAYS), voiceVolume: 55, updatedAt: clock });
+  closeNow(last);
+  assert.ok(!other.local.has(LIST));
+  assert.equal((await started(other)).json(OVERLAYS).voiceVolume, 55);
+});
+
+test('no room for a rescue and no list: it takes the place of the old copy of the same key', async () => {
+  for (const persists of [true, false]) {
+    const disk = await movedBrowser();
+    const page = await started(disk, { limitMs: 3000, persists });
+    // Stored: another volume than the one in the old copy, which the last change puts back
+    page.save(OVERLAYS, { ...page.json(OVERLAYS), voiceVolume: 55, burnInCaptions: true, updatedAt: (clock += 1000) });
+    await page.store.flush();
+    fillUp(disk);
+    page.save(OVERLAYS, { ...page.json(OVERLAYS), voiceVolume: 80, captions: [{ text: 'last' }], updatedAt: (clock += 1000) });
+    page.hide();
+    // (it was only hidden for a moment: another change, and now it does close)
+    page.save(OVERLAYS, { ...page.json(OVERLAYS), aspectRatio: '9:16', updatedAt: (clock += 1000) });
+    closeNow(page);
+    const wanted = page.json(OVERLAYS);
+    assert.equal(JSON.parse(disk.value(OVERLAYS)).voiceVolume, 55, 'IndexedDB never got it');
+    assert.deepEqual(JSON.parse(disk.local.get(OVERLAYS)!), wanted, 'the older version would find it too');
+    assert.equal(disk.local.get(OTHER)!.length > 9000, true, 'nothing of the other documentaries is touched');
+    clock += 1000;
+    const next = await started(disk, { persists });
+    assert.deepEqual(next.json(OVERLAYS), wanted);
+    assert.equal(disk.stores!.get('taken')!.get(OVERLAYS).raw, disk.local.get(OVERLAYS), 'and it is the old copy from now on');
+    assert.equal(rescuesIn(disk), 0);
+    // So it is not taken again for something new
+    next.save(OVERLAYS, { ...next.json(OVERLAYS), voiceVolume: 10 });
+    await next.store.flush();
+    assert.equal((await started(disk)).json(OVERLAYS).voiceVolume, 10);
+  }
+});
+
+test('a rescue in the old place: the older version goes on from it, and the page that made it may go on too', async () => {
+  const disk = await movedBrowser();
+  const page = await started(disk, { limitMs: 3000 });
+  fillUp(disk, 400);
+  page.save(AUDIO, { num_1: { audioMuted: false }, num_2: { audioMuted: true } });
+  page.save(OVERLAYS, { ...page.json(OVERLAYS), voiceVolume: 55, updatedAt: (clock += 1000) });
+  closeNow(page);
+  const old = JSON.parse(disk.local.get(OVERLAYS)!);
+  assert.equal(old.voiceVolume, 55);
+  disk.local.set(OVERLAYS, JSON.stringify({ ...old, captions: [{ text: 'older version' }], updatedAt: (clock += 1000) }));
+  const next = await started(disk, { limitMs: 3000 });
+  assert.deepEqual([next.json(OVERLAYS).voiceVolume, next.json(OVERLAYS).captions[0].text], [55, 'older version']);
+  assert.deepEqual(next.json(AUDIO), { num_1: { audioMuted: false }, num_2: { audioMuted: true } });
+
+  // The user only looked at another app: the change gets to IndexedDB, and what follows is not undone by the old place
+  fillUp(disk);
+  const { voiceVolume, ...rest } = next.json(OVERLAYS);
+  next.save(OVERLAYS, { ...rest, voiceVolume: 20, updatedAt: (clock += 1000) });
+  next.hide();
+  assert.equal(JSON.parse(disk.local.get(OVERLAYS)!).voiceVolume, 20);
+  await settle(next);
+  assert.equal(rescuesIn(disk), 0);
+  next.save(OVERLAYS, { ...rest, voiceVolume, updatedAt: (clock += 1000) });
+  await next.store.flush();
+  assert.equal((await started(disk)).json(OVERLAYS).voiceVolume, voiceVolume);
+});
+
+test('a rescue in the old place while the same change is being stored: IndexedDB gets to know what that place has', async () => {
+  const disk = await movedBrowser();
+  const page = await started(disk, { limitMs: 3000 });
+  fillUp(disk);
+  disk.refuse = () => {
+    disk.refuse = () => null;
+    page.hide();
+    return null;
+  };
+  page.save(OVERLAYS, { ...page.json(OVERLAYS), voiceVolume: 55, updatedAt: (clock += 1000) });
+  await settle(page);
+  assert.equal(JSON.parse(disk.local.get(OVERLAYS)!).voiceVolume, 55);
+  assert.equal(disk.stores!.get('taken')!.get(OVERLAYS).raw, disk.local.get(OVERLAYS));
+  assert.equal(rescuesIn(disk), 0);
+});
+
+test('a rescue in the old place does not undo what another tab stored after it', async () => {
+  const disk = await movedBrowser(); // (volume 80 in the old copy)
+  const a = await started(disk, { talks: false, limitMs: 3000 });
+  a.save(OVERLAYS, { ...a.json(OVERLAYS), voiceVolume: 55, updatedAt: (clock += 1000) });
+  await a.store.flush();
+  const b = await started(disk, { talks: false });
+  fillUp(disk);
+  a.save(OVERLAYS, { ...a.json(OVERLAYS), voiceVolume: 30, aspectRatio: '9:16', updatedAt: (clock += 1000) });
+  closeNow(a);
+  assert.equal(JSON.parse(disk.local.get(OVERLAYS)!).voiceVolume, 30);
+  b.save(OVERLAYS, { ...b.json(OVERLAYS), voiceVolume: 80, updatedAt: (clock += 1000) });
+  await b.store.flush();
+  const { voiceVolume, aspectRatio } = (await started(disk)).json(OVERLAYS);
+  assert.deepEqual([voiceVolume, aspectRatio], [80, '9:16']);
+});
+
+test('two tabs, no room for a rescue: the second one can use the old place after the first', async () => {
+  const disk = await movedBrowser();
+  const a = await started(disk, { limitMs: 3000 });
+  const b = await started(disk, { limitMs: 3000 });
+  fillUp(disk);
+  a.save(OVERLAYS, { ...a.json(OVERLAYS), voiceVolume: 55, updatedAt: (clock += 1000) });
+  a.hide();
+  await settle(a, b);
+  b.save(OVERLAYS, { ...b.json(OVERLAYS), burnInCaptions: true, updatedAt: (clock += 1000) });
+  closeNow(b);
+  const { voiceVolume, burnInCaptions } = (await started(disk)).json(OVERLAYS);
+  assert.deepEqual([voiceVolume, burnInCaptions], [55, true]);
+});
+
+test('localStorage is full to the last letter when the move ends: the list makes room for the note that says so', async () => {
+  const disk = oldBrowser();
+  disk.local.delete(RECENT); // (its room is free after the move)
+  disk.local.set(LIST, JSON.stringify([{ ...doc('doc-1', '2026-12-24T11:00:00Z'), rev: 5 }]));
+  fillUp(disk, 0);
+  await started(disk);
+  assert.equal(disk.local.get('huellas_big_store_moved_v1'), '1');
+});
+
+/** What the editor is told when it opens */
+const toldOnOpening = (page: { store: ReturnType<typeof createBigStore> }) => {
+  const told: [string, boolean | undefined][] = [];
+  page.store.onSaveFailed((key, lastTime) => told.push([key, lastTime]));
+  return told;
+};
+
+test('a rescue that does not fit in any way is told the next time, and never covers what the older version wrote', async () => {
+  const disk = await movedBrowser();
+  const page = await started(disk, { limitMs: 3000 });
+  // The older version wrote its copy after this page read it: that text is nowhere else yet
+  const late = JSON.stringify({ ...JSON.parse(disk.local.get(OVERLAYS)!), captions: [{ text: 'older version' }], updatedAt: 1500 });
+  disk.local.set(OVERLAYS, late);
+  fillUp(disk);
+  page.save(OVERLAYS, { ...page.json(OVERLAYS), voiceVolume: 55, updatedAt: clock });
+  page.save('huellas_editor_doc_overlays_doc-new', { captions: ['z'.repeat(5000)], updatedAt: clock });
+  closeNow(page);
+  assert.equal(disk.local.get(OVERLAYS), late);
+  const next = await started(disk);
+  assert.equal(next.json(OVERLAYS).captions[0].text, 'older version');
+  // (that visit stored something else and never opened the editor)
+  const later = await started(disk);
+  const told = toldOnOpening(later);
+  assert.deepEqual(told.sort(), [[OVERLAYS, true], ['huellas_editor_doc_overlays_doc-new', true]].sort());
+  assert.deepEqual(toldOnOpening(later), [], 'once');
+  assert.deepEqual(toldOnOpening(await started(disk)), []);
+});
+
+test('nothing is told if the closing page had time to store it, unless what it stored was the change before', async () => {
+  for (const lost of [false, true]) {
+    const disk = await movedBrowser();
+    const page = await started(disk, { limitMs: 3000 });
+    const key = 'huellas_clip_audio_edits_doc-new';
+    fillUp(disk);
+    const edit = (foleyVolume: number) => page.save(key, { num_1: { foleyVolume, notes: 'z'.repeat(5000) } });
+    // The page closes while its save is being stored: it never knows how it ended
+    disk.refuse = () => {
+      if (lost) edit(2);
+      closeNow(page);
+      return null;
+    };
+    edit(1);
+    if (!lost) page.hide();
+    for (let i = 0; i < 100 && !disk.value(key); i++) await sleep(2);
+    disk.refuse = () => null;
+    const next = await started(disk);
+    assert.equal(next.json(key).num_1.foleyVolume, 1);
+    assert.deepEqual(toldOnOpening(next), lost ? [[key, true]] : []);
+  }
+});
 
 test('two pages in a row close with a save on its way: the last one wins, also if it undid the first', async () => {
   for (const last of [{ audioMuted: true, foleyVolume: 2 }, { audioMuted: true }]) {

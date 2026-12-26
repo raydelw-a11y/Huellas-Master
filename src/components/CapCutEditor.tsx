@@ -2229,8 +2229,18 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       '⚠️ El navegador no tiene espacio: este cambio se ve en pantalla pero NO quedó guardado y se perderá al recargar.'
     );
   };
-  // In IndexedDB a save is made a moment later: if it fails, the notice is the same
-  useEffect(() => onBigStoreSaveFailed(() => warnEditorChangeNotSaved()), []);
+  // In IndexedDB a save is made a moment later: if it fails, the notice is the same. One that was lost when the page
+  // was closed is told now.
+  useEffect(
+    () =>
+      onBigStoreSaveFailed((_key, lastTime) => {
+        if (!lastTime) return warnEditorChangeNotSaved();
+        setStatusMessage(
+          '⚠️ La última vez que se cerró esta página, el navegador no tenía espacio y el último cambio del editor NO quedó guardado. Revísalo.'
+        );
+      }),
+    []
+  );
   // What this browser has saved did not open in time: the editor shows an old copy, or none
   useEffect(() => {
     if (!isBigStoreBlind()) return;

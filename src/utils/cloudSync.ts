@@ -120,7 +120,13 @@ import {
   resolveStage1Paso1Mode,
   splitProposalTimeAndPlace,
 } from './stage1Proposals';
-import { RECENT_DOCS_BACKUP_KEY as LOCAL_RECENT_DOCS_BACKUP_KEY, bigGetItem, bigRemoveItem, bigSetItem } from './bigStore';
+import {
+  DOCS_LIST_CACHE_KEY as LOCAL_DOCS_CACHE_KEY,
+  RECENT_DOCS_BACKUP_KEY as LOCAL_RECENT_DOCS_BACKUP_KEY,
+  bigGetItem,
+  bigRemoveItem,
+  bigSetItem,
+} from './bigStore';
 
 // Fictional/composite characters are a production rule, not something the narrator says:
 // "our fictional shopkeeper" sounds forced on air (Video 34, 12/11/2026).
@@ -132,9 +138,6 @@ export const GITHUB_REPO = 'Huellas-Master';
 export const GITHUB_BRANCH = 'main';
 export const PUBLIC_GITHUB_PAGES_URL = `https://${GITHUB_OWNER}.github.io/${GITHUB_REPO}/`;
 
-// v2 (2026-11-19): the v1 caches could hold one documentary's clips saved under another documentary
-// (slow editor task finishing after a documentary switch). Every browser starts from the server copy again.
-const LOCAL_DOCS_CACHE_KEY = 'huellas_master_docs_cache_v2';
 const LOCAL_DELETED_IDS_KEY = 'huellas_master_deleted_ids_v1';
 const LOCAL_CLIP_REVIEW_STATE_KEY = 'huellas_master_clip_review_state_v2';
 try {
