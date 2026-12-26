@@ -99,7 +99,7 @@ export function viralQuestionFields(deps: ShortFieldsDeps, piece: { id: string; 
   const docTitle = clean(deps.docTitleOf?.(piece.docId) || master?.docTitle, 160);
   if (docTitle) fields.DOC_TITLE = docTitle;
   const fileName = path.basename(piece.file);
-  const n = fileName.match(/_Viral_Clip_0*(\d+)_/i);
+  const n = fileName.match(/(?:^|_)Viral_Clip_0*(\d+)_/i);
   if (n) fields.CLIP_NUMBER = n[1];
   if (!clip) return { question: 'viral', fields, title: '' };
 

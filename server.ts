@@ -18,6 +18,7 @@ import {
 } from './server/opticalFlowGuard';
 import { createLightVideoMaker, FEW_THREADS, lightVideoName } from './server/lightVideo';
 import { VIRAL_ENCODER_THREADS, VIRAL_MASTER_FILTER_THREADS, VIRAL_MASTER_SEGMENTS_AT_ONCE, viralFewThreads } from './server/viralThreads';
+import { buildViralClipExportFileName } from './server/viralClipFileName';
 import { ffprobeVideoFieldArgs, toLinear16RawArgs, wavToMp3Args } from './server/noShell';
 import { makeTtsWavFallback } from './server/ttsFilePaths';
 import { makeServableMediaPathCheck } from './server/servableMediaPath';
@@ -32443,30 +32444,18 @@ async function renderViralClipMp4Internal(params: {
     console.warn('[ViralClips] Logo no disponible para el clip:', e);
   }
 
-  // File name: Video_##_Viral_Clip_##_<on-screen title> (the yellow title shown at the start of the clip),
-  // e.g. Video_30_Viral_Clip_01_EL_LUJO_MORTAL_DE_LA_NOBLEZA_MEDIEVAL.mp4. Rendering the same clip again
-  // replaces its file. Without a documentary number it keeps the old style.
-  const safeTitle = String(String(hookBannerText || '').trim() || clipTitle || 'Viral_Clip')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-zA-Z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '');
-  const shortTitle = (() => {
-    if (safeTitle.length <= 90) return safeTitle;
-    const cut = safeTitle.slice(0, 90);
-    const lastSep = cut.lastIndexOf('_');
-    return lastSep > 40 ? cut.slice(0, lastSep) : cut;
-  })();
+  // Deterministic file name: <Video_##|Reel_##|Ep_##>_Viral_Clip_##_<on-screen title>.mp4
+  // (or Viral_Clip_##_<on-screen title>.mp4 without a numbered prefix). Never appends _${stamp},
+  // so re-rendering the same clip overwrites both exports/ and 07_Viral_Clips/ cleanly.
   const docForName = docId ? readDocumentaries().find((d: any) => d && d.id === docId) : null;
-  const videoNumMatch =
-    String(docForName?.title || '').match(/\bvideo[_\-\s]*0*(\d+)/i) ||
-    String(docForName?.downloadFolderName || '').match(/\bvideo[_\-\s]*0*(\d+)/i) ||
-    String(docRootFolder || '').match(/\bvideo[_\-\s]*0*(\d+)/i);
-  const clipNum = Math.max(0, Math.round(Number(clipNumber) || 0));
-  const fileName =
-    videoNumMatch && clipNum > 0
-      ? `Video_${String(videoNumMatch[1]).padStart(2, '0')}_Viral_Clip_${String(clipNum).padStart(2, '0')}_${shortTitle}.mp4`
-      : `${shortTitle.slice(0, 48)}_Reel_9x16_${stamp}.mp4`;
+  const fileName = buildViralClipExportFileName({
+    hookBannerText,
+    clipTitle,
+    docTitle: docForName?.title,
+    downloadFolderName: docForName?.downloadFolderName,
+    docRootFolder,
+    clipNumber,
+  });
   const outputFilePath = path.join(VIRAL_EXPORTS_DIR, fileName);
   // Encoded under another name and renamed when whole: a cancelled or failed export never spoils the clip
   // saved before under the same name
