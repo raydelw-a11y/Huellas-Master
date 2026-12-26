@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-26T00:03:21.837Z",
+    "updatedAt": "2026-12-26T00:04:01.655Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -18908,9 +18908,40 @@
         "h": 720,
         "boxes": [],
         "at": 1798243401764
+      },
+      "369_Clip_Flow_1080p_sunlit_mahogany_colonial_archive_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243411527
+      },
+      "370_Clip_Flow_1080p_inside_sunlit_modest_1728_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            54.2,
+            9.9,
+            71.1,
+            43.9
+          ]
+        ],
+        "at": 1798243421905
+      },
+      "371_Clip_Flow_1080p_inside_quiet_sunlit_1728_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243431137
+      },
+      "372_Clip_Flow_1080p_sunlit_dark_oak_desk_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243441575
       }
     },
-    "rev": 1798239417254
+    "rev": 1798239417255
   },
   {
     "id": "doc-1795222673241-r5vg",
