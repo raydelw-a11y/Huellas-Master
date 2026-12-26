@@ -397,7 +397,16 @@ async function huellasRaiseWorkWindow(reason, minGapMs = 0) {
 
 // A new work tab (Gemini, Suno, Vids, a chat of the external questions): in the work window, opened if there is none.
 // The tab is never shown in the Huellas window and the work window never takes the focus.
-async function huellasOpenWorkTab(url, opts = {}) {
+// Serialized with a promise chain so 2–3 concurrent parallelNewTab review orders open tabs inside ONE work window
+// instead of racing to create 2–3 separate 1-tab windows.
+let huellasWorkTabOpenChain = Promise.resolve();
+function huellasOpenWorkTab(url, opts = {}) {
+  const run = () => huellasOpenWorkTabInner(url, opts);
+  const next = huellasWorkTabOpenChain.then(run, run);
+  huellasWorkTabOpenChain = next.then(() => undefined, () => undefined);
+  return next;
+}
+async function huellasOpenWorkTabInner(url, opts = {}) {
   if (huellasWorkWindowOpening) await huellasWorkWindowOpening.catch(() => {});
   let w = await huellasWorkWindowAlive();
   if (!w) {
@@ -514,6 +523,17 @@ async function huellasRememberWorkWindow() {
 const huellasTabOrderEndedAt = new Map(); // tabId -> time
 chrome.tabs.onRemoved.addListener((tabId) => huellasTabOrderEndedAt.delete(tabId));
 
+function huellasMarkWorkTabEnded(tabId, failed = false) {
+  if (typeof tabId !== 'number') return;
+  const now = Date.now();
+  huellasTabOrderEndedAt.set(tabId, now);
+  const rec = huellasWorkTabs.get(tabId);
+  if (!rec) return;
+  rec.endedAt = now;
+  rec.endedWithError = Boolean(failed);
+  huellasWorkTabsSave();
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   try {
     if (message && message.type === 'HUELLAS_RELOAD_HOLD') {
@@ -532,6 +552,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (action === 'SEND_PROMPT' && huellasIsAppTabUrl(tab.url)) huellasAppOrderAt.set(tab.id, Date.now());
       return;
     }
+    const taskTypeStr = String(message.taskType || '');
     const failed =
       (type === 'BRIDGE_STATUS' && message.status === 'ERROR') ||
       type === 'FLOW_GENERATION_FAILED' ||
@@ -541,21 +562,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       failed ||
       (type === 'GEMINI_RESPONSE_READY' &&
         !message.isPartialContinuation &&
-        !/THUMBNAIL|IMAGE/i.test(String(message.taskType || ''))) ||
+        (!/THUMBNAIL|IMAGE/i.test(taskTypeStr) || /REVIEW/i.test(taskTypeStr))) ||
       type === 'GEMINI_THUMBNAIL_CAPTURED' ||
       type === 'FLOW_THUMBNAIL_CAPTURED' ||
       type === 'GEMINI_PROD_RESULT' ||
       (type === 'SUNO_AUDIO_CAPTURED' && !message.fromPassiveScan) ||
       /^EXTERNAL_[A-Z]+_ASK_RESULT$/.test(type);
-    if (ended) huellasTabOrderEndedAt.set(tab.id, Date.now());
-    const rec = huellasWorkTabs.get(tab.id);
-    if (!rec) return;
     if (ended) {
-      rec.endedAt = Date.now();
-      rec.endedWithError = failed;
-      huellasWorkTabsSave();
+      huellasMarkWorkTabEnded(tab.id, failed);
     } else if (type === 'BRIDGE_STATUS' && message.status === 'WORKING') {
-      rec.touchedAt = Date.now();
+      const rec = huellasWorkTabs.get(tab.id);
+      if (rec) {
+        rec.touchedAt = Date.now();
+        huellasWorkTabsSave();
+      }
     }
   } catch {}
 });
@@ -663,8 +683,14 @@ async function huellasCloseFinishedWorkTabs(now, focusedWin) {
     }
     const url = t.pendingUrl || t.url || '';
     if (!url) continue;
-    // The tab went to another site (a Google sign-in, or the user took it): it is not a work tab any more
+    // The tab went to another site (a Google sign-in, or the user took it): it is not a work tab any more.
+    // Never untag a brand-new 1-tab work window while Chrome is still loading about:blank or passing through brief SSO.
     if (huellasWorkSvcOf(url) !== rec.svc) {
+      const transientLoad =
+        t.status === 'loading' ||
+        /^(?:about:blank|chrome:\/\/newtab)/i.test(url) ||
+        (rec.svc === 'gemini' && /^https:\/\/accounts\.google\.com\//i.test(url) && now - (Number(rec.openedAt) || 0) < 30000);
+      if (transientLoad) continue;
       huellasWorkTabs.delete(id);
       huellasWorkTabsSave();
       huellasDebugLog('bg:work-tab-released', { tabId: id, svc: rec.svc, url: url.slice(0, 80) });
@@ -687,7 +713,10 @@ async function huellasCloseFinishedWorkTabs(now, focusedWin) {
     );
     const grace = rec.endedWithError && rec.endedAt >= quietSince ? HUELLAS_WORK_TAB_ERROR_GRACE_MS : HUELLAS_WORK_TAB_GRACE_MS;
     if (now - quietSince < grace) continue;
-    const inView = Boolean(t.active && focusedWin && focusedWin.focused && focusedWin.id === t.windowId);
+    // In the extension's own work window (especially a 1-tab window where the sole tab is always active:true),
+    // passive focus must not stretch a completed review tab from 3 min to 10 min.
+    const isDedicatedWorkWin = typeof huellasWorkWindow.id === 'number' && t.windowId === huellasWorkWindow.id;
+    const inView = Boolean(!isDedicatedWorkWin && t.active && focusedWin && focusedWin.focused && focusedWin.id === t.windowId);
     if (inView && now - quietSince < HUELLAS_WORK_TAB_IN_VIEW_MAX_MS) continue;
     // a tab that would not close is tried again every 2 minutes (it stays on the list meanwhile)
     if (now - (Number(rec.closeFailedAt) || 0) < 2 * 60 * 1000) continue;

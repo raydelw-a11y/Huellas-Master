@@ -110,6 +110,7 @@
     if (
       status === 'ERROR' &&
       currentProdOrder &&
+      !(currentProdOrder.prodKind === 'REVIEW' && currentProdOrder.remoteStage && currentProdOrder.parallelNewTab) &&
       (!(extra && extra.stageNumber) || Number(extra.stageNumber) === Number(currentProdOrder.stageNumber))
     ) {
       reportProdOutcome(currentProdOrder, { ok: false, error: String(message || 'Error en Gemini Web.').slice(0, 400) });
@@ -2122,8 +2123,9 @@
         try {
           if (!metaToKeep) throw new Error('los datos de la orden no se pudieron guardar');
           sessionStorage.setItem('huellasUnpaintedWatchToken', token);
+          const watchStorageKey = `huellasGeminiUnpaintedWatch_${token}`;
           await chrome.storage.local.set({
-            huellasGeminiUnpaintedWatch: {
+            [watchStorageKey]: {
               token,
               chatPath: window.location.pathname,
               until: Date.now() + 180000,
@@ -2149,7 +2151,7 @@
           sessionStorage.removeItem('huellasUnpaintedWatchToken');
         } catch {}
         try {
-          chrome.storage.local.remove(['huellasGeminiUnpaintedWatch', 'huellasActiveGeminiStageOrder']).catch(() => {});
+          chrome.storage.local.remove([`huellasGeminiUnpaintedWatch_${token}`, 'huellasGeminiUnpaintedWatch', 'huellasActiveGeminiStageOrder']).catch(() => {});
         } catch {}
         try {
           chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:unpainted-reload-failed', data: { stage: meta && meta.stageNumber, trigger, error } }).catch(() => {});
@@ -2181,8 +2183,8 @@
         }
       }
 
-      // Hidden page while an order runs: ask to be put in front (granted only if nobody is at the Mac)
-      if (document.hidden && Date.now() - lastUnattendedFocusAskAt > 30000) {
+      // Hidden page while an order runs: ask to be put in front (granted only if nobody is at the Mac; never for 992 reviews)
+      if (document.hidden && stageNumInit !== 992 && Date.now() - lastUnattendedFocusAskAt > 30000) {
         lastUnattendedFocusAskAt = Date.now();
         try {
           chrome.runtime.sendMessage({ type: 'GEMINI_FOCUS_TAB_IF_UNATTENDED' }).catch(() => {});
@@ -6319,6 +6321,7 @@
 
         // 1C. A Gemini tab that is hidden does not draw the page (no conversation, no model picker, and a Send
         // that sends nothing): the background keeps it awake, or shows it for a moment as a last resort.
+        const isReview992 = Number(payload.stageNumber) === 992;
         let awakeInfo = null;
         try {
           awakeInfo = await chrome.runtime.sendMessage({
@@ -6326,6 +6329,7 @@
             stage: payload.stageNumber,
             reason: 'before-model',
             requirePicker: !payload.skipModelSwitch,
+            allowFront: !isReview992,
             maxWaitMs: 8000,
           });
         } catch {}
@@ -6384,7 +6388,8 @@
                 stage: payload.stageNumber,
                 reason: 'model-unconfirmed',
                 requirePicker: true,
-                forceFront: true,
+                allowFront: !isReview992,
+                forceFront: !isReview992,
                 maxWaitMs: 6000,
               });
             } catch {}
@@ -6613,7 +6618,9 @@
             const errAttach = `⛔ No se pudieron adjuntar los archivos en Gemini Web (${
               (attachRes && attachRes.error) || (uploaded && !uploaded.done ? 'la subida no terminó' : 'sin respuesta')
             }).`;
-            reportProdOutcome(payload, { ok: false, error: errAttach });
+            if (!(payload.prodKind === 'REVIEW' && payload.remoteStage && payload.parallelNewTab)) {
+              reportProdOutcome(payload, { ok: false, error: errAttach });
+            }
             // The review of a video in a tab of its own ends here: said as the error it is, so its tab is let go
             reportStatus(payload.parallelNewTab ? 'ERROR' : 'WORKING', errAttach, { stageNumber: payload.stageNumber });
             processNextQueuedPrompt();
@@ -6821,7 +6828,8 @@
                 stage: payload.stageNumber,
                 reason: 'send-unconfirmed',
                 requirePicker: false,
-                forceFront: true,
+                allowFront: !isReview992,
+                forceFront: !isReview992,
                 maxWaitMs: 8000,
               });
             } catch {}
@@ -6909,7 +6917,8 @@
                     : '')
                 : stripDeepResearchSuffix(payload.videoName || ''));
 
-          if (payload.prodOrder) startProdKeepDrawn(payload);
+          // Review orders (prodKind === 'REVIEW') run in dedicated background tabs with HUELLAS_TICK (no keep-drawn hold needed).
+          if (payload.prodOrder && String(payload.prodKind || '') !== 'REVIEW') startProdKeepDrawn(payload);
           watchForNewResponse(initialCount, initialLastText, {
             stageNumber: payload.stageNumber,
             taskType: payload.taskType || 'STAGE_GENERATION',
@@ -8242,13 +8251,14 @@
       } catch {}
     };
     let rec = null;
+    const watchStorageKey = `huellasGeminiUnpaintedWatch_${token}`;
     try {
-      const st = await chrome.storage.local.get('huellasGeminiUnpaintedWatch');
-      rec = st && st.huellasGeminiUnpaintedWatch;
+      const st = await chrome.storage.local.get([watchStorageKey, 'huellasGeminiUnpaintedWatch']);
+      rec = (st && st[watchStorageKey]) || (st && st.huellasGeminiUnpaintedWatch) || null;
     } catch {}
     if (!rec || rec.token !== token) return;
     try {
-      await chrome.storage.local.remove('huellasGeminiUnpaintedWatch');
+      await chrome.storage.local.remove([watchStorageKey, 'huellasGeminiUnpaintedWatch']);
     } catch {}
     const meta = rec.meta || {};
     const startedAt = Date.now();
