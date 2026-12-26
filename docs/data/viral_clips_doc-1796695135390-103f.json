@@ -1,6 +1,6 @@
 {
   "docId": "doc-1796695135390-103f",
-  "savedAt": 1797921317767,
+  "savedAt": 1798326158403,
   "selectedClipId": "vc-1796699977902-1",
   "selectedClipAt": 1796815382710,
   "youtubeUrl": "https://youtu.be/O-ewFhxFahk",
@@ -51,8 +51,7 @@
       "origin": "gemini",
       "coverSec": 75.48,
       "published": true,
-      "publishedAt": "2026-12-09T04:38:50.696Z",
-      "publishedChangedAt": 1797921315450,
+      "publishedChangedAt": 1798326158401,
       "textsByLang": {
         "es": {
           "title": "Qué comían cada día las familias de Nazaret en el año 7 a. C.",
@@ -72,7 +71,8 @@
       "publishedNetworks": [
         "facebook",
         "instagram",
-        "tiktok"
+        "tiktok",
+        "rumble"
       ],
       "downloaded": true
     },
