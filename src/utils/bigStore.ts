@@ -175,7 +175,7 @@ const mergeOverlays = (
     const changed = (side: Record<string, any>) => !base || fields.some((f) => !same(side[f], base[f]));
     const content = fields[0];
     let takeMine: boolean;
-    if (content in mine !== content in theirs) takeMine = content in mine;
+    if ((content in mine) !== (content in theirs)) takeMine = content in mine;
     else if (!changed(theirs)) takeMine = true;
     else if (!changed(mine)) takeMine = false;
     else takeMine = rank(mine) === rank(theirs) ? preferMine : rank(mine) > rank(theirs);
@@ -586,18 +586,20 @@ export function createBigStore(env: BigStoreEnv) {
       if (stop()) return;
       if (dirty.has(key)) saved.set(key, await save(key));
     }
-    const back = await transact([VALUES, INFO, TAKEN], 'readonly', (store) =>
-      Promise.all(
-        Array.from(saved.keys(), (key) =>
-          Promise.all([
-            key,
-            ask<string | undefined>(store(VALUES).get(key)),
-            ask<Info | undefined>(store(INFO).get(key)),
-            ask<Taken | undefined>(store(TAKEN).get(key)),
-          ])
+    const readBack = () =>
+      transact([VALUES, INFO, TAKEN], 'readonly', (store) =>
+        Promise.all(
+          Array.from(saved.keys(), (key) =>
+            Promise.all([
+              key,
+              ask<string | undefined>(store(VALUES).get(key)),
+              ask<Info | undefined>(store(INFO).get(key)),
+              ask<Taken | undefined>(store(TAKEN).get(key)),
+            ])
+          )
         )
-      )
-    );
+      );
+    const back = saved.size > 0 ? await readBack() : [];
     const letGo: [item: string, text: string][] = [];
     for (const [key, text, info, taken] of back) {
       const { value, rev } = saved.get(key)!;
