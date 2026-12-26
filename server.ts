@@ -9,6 +9,13 @@ import { execFileSync, execSync, spawnSync, ChildProcess } from 'child_process';
 // spawn/execFile/exec lower the heavy tools (FFmpeg, Python, sips, unzip…) so the server keeps the CPU
 import { execFile, spawn, runAtFullPriority, execFileBuffer, execFileText, unhideFileLater } from './server/childPriority';
 import { stopChild } from './server/stopChild';
+import {
+  buildOpticalFlowSpawnSpec,
+  cancelOpticalFlowJobs,
+  computeOpticalFlowPartCount,
+  isOpticalFlowAbortSignal,
+  validateOpticalFlowLimits,
+} from './server/opticalFlowGuard';
 import { createLightVideoMaker, FEW_THREADS, lightVideoName } from './server/lightVideo';
 import { VIRAL_ENCODER_THREADS, VIRAL_MASTER_FILTER_THREADS, VIRAL_MASTER_SEGMENTS_AT_ONCE, viralFewThreads } from './server/viralThreads';
 import { ffprobeVideoFieldArgs, toLinear16RawArgs, wavToMp3Args } from './server/noShell';
@@ -26621,27 +26628,20 @@ type OpticalFlowBakeJob = {
   promise: Promise<void>;
   /** The timeline clip the file is for: a newer request for the same clip replaces this one. */
   clipKey: string;
+  clipId: string;
+  clipNumber: number;
   ctl: OpticalFlowBakeCtl;
 };
-const OPTICAL_FLOW_CANCELLED_MESSAGE = 'Cálculo sustituido por uno más nuevo del mismo clip.';
+const OPTICAL_FLOW_CANCELLED_MESSAGE = 'Cálculo de Smooth Slow Motion cancelado.';
 const opticalFlowBakeJobs = new Map<string, OpticalFlowBakeJob>();
 let opticalFlowBakeQueue: Promise<void> = Promise.resolve();
 const OPTICAL_FLOW_WAIT_PER_REQUEST_MS = 70_000;
 const OPTICAL_FLOW_MAX_W = 3840;
 const OPTICAL_FLOW_MAX_H = 2160;
-// The motion search (minterpolate) runs on ONE core however many the Mac has, so a clip is cut into pieces that
-// are computed side by side, one per performance core, and joined. Each piece reads a little more of the clip
-// than it keeps (OPTICAL_FLOW_PART_MARGIN_SRC_SEC on each side) so that its frames come out exactly as in a
-// single pass: checked frame by frame, they are identical.
-const OPTICAL_FLOW_PART_MIN_FRAMES = 40;
+// The motion search (minterpolate) runs on ONE core however many the Mac has, so <=1080p clips are cut into pieces
+// computed side by side, one per performance core, and joined. 4K clips are strictly capped to 1 process at a time
+// (computeOpticalFlowPartCount in server/opticalFlowGuard.ts) so two 4K minterpolate workers never stack 6-7 GB RSS.
 const OPTICAL_FLOW_PART_MARGIN_SRC_SEC = 0.25;
-// The motion search keeps about 300 bytes for every pixel of the frame (2.5 GB at 4K, 0.6 GB at 1080p), in
-// each piece: the pieces together never take more than this share of the Mac's memory, or it starts swapping
-// and everything, the bake included, gets slower instead of faster.
-// A quarter of the memory, not 40 %: on the 16 GB Mac the editor runs on, two 4K pieces (5.4 GB) next to Chrome
-// pushed it deep into swap (9.7 GB on 12/01/2026). 1080p still gets its four pieces; 4K is made in one pass.
-const OPTICAL_FLOW_BYTES_PER_PIXEL = 300;
-const OPTICAL_FLOW_MEMORY_SHARE = 0.25;
 /** Below everything else the Mac is doing (the editor, Chrome, an export): the bake takes what is left over. */
 const OPTICAL_FLOW_NICE = 10;
 function lowerOpticalFlowPriority(proc: ChildProcess) {
@@ -26952,6 +26952,33 @@ app.post('/api/video/optical-flow', async (req, res) => {
     const safeTrimEnd = realTrimEnd;
     const useOpticalFlow = Boolean(smoothSlowMo) && (safeSpeed < 0.99 || reqSpeed < 0.99);
 
+    // Reject extreme stretch factors (> 6x) or absurd target durations (> 120 s / 3600 frames) before spawning ffmpeg
+    const limitCheck = validateOpticalFlowLimits({
+      realSpanSec: realSpan,
+      targetDurationSec: effectiveTargetDur,
+      useOpticalFlow,
+    });
+    if ('reason' in limitCheck) {
+      console.warn(
+        `[SmoothSlowMo] Rechazado Clip ${String(clipNumber || '').padStart(2, '0')} (${limitCheck.reason}): ${limitCheck.error}`
+      );
+      res.status(400).json({
+        ok: false,
+        clipId,
+        clipNumber,
+        rejectedReason: limitCheck.rejectedReason,
+        limitKind: limitCheck.reason,
+        stretchFactor: limitCheck.stretchFactor,
+        maxStretchFactor: limitCheck.maxStretchFactor,
+        targetDuration: limitCheck.targetDurationSec,
+        maxDurationSec: limitCheck.maxDurationSec,
+        totalFrames: limitCheck.totalFrames,
+        maxFrames: limitCheck.maxFrames,
+        error: limitCheck.error,
+      });
+      return;
+    }
+
     const cacheDir = path.join(path.dirname(sourceMp4), '.optical_flow_cache');
     if (!fs.existsSync(cacheDir)) {
       fs.mkdirSync(cacheDir, { recursive: true });
@@ -27098,7 +27125,8 @@ app.post('/api/video/optical-flow', async (req, res) => {
           '2',
           tmpOutPath,
         ];
-        const proc = spawn(ffmpegBin, args, { stdio: 'ignore' });
+        const spec = buildOpticalFlowSpawnSpec(ffmpegBin, args);
+        const proc = spawn(spec.command, spec.args, { stdio: 'ignore' });
         opticalFlowChildren.add(proc);
         bakeCtl.children.add(proc);
         lowerOpticalFlowPriority(proc);
@@ -27107,10 +27135,11 @@ app.post('/api/video/optical-flow', async (req, res) => {
           bakeCtl.children.delete(proc);
           reject(e);
         });
-        proc.on('close', (code) => {
+        proc.on('close', (code, signal) => {
           opticalFlowChildren.delete(proc);
           bakeCtl.children.delete(proc);
-          if (bakeCtl.cancelled) {
+          if (bakeCtl.cancelled || isOpticalFlowAbortSignal(signal)) {
+            bakeCtl.cancelled = true;
             reject(new Error(OPTICAL_FLOW_CANCELLED_MESSAGE));
             return;
           }
@@ -27125,20 +27154,23 @@ app.post('/api/video/optical-flow', async (req, res) => {
     // The same file, its motion computed in several pieces at once (see OPTICAL_FLOW_PART_MIN_FRAMES). Each piece
     // reads the clip from the same start as the single pass (same timestamps), keeps only its own stretch a
     // little widened before the motion search, and after it exactly its own frames. The sound is made once, apart.
+    // 4K clips are strictly capped to 1 simultaneous process via computeOpticalFlowPartCount.
     const runParallelMci = async () => {
       const totalFrames = Math.ceil(effectiveTargetDur * 30 - 1e-6);
-      const memoryPerPart = outW * outH * OPTICAL_FLOW_BYTES_PER_PIXEL + 200 * 1024 * 1024;
-      const partCount = Math.min(
-        opticalFlowWorkerCount(),
-        Math.floor(totalFrames / OPTICAL_FLOW_PART_MIN_FRAMES),
-        Math.floor((os.totalmem() * OPTICAL_FLOW_MEMORY_SHARE) / memoryPerPart)
-      );
+      const partCount = computeOpticalFlowPartCount({
+        outW,
+        outH,
+        totalFrames,
+        workerCount: opticalFlowWorkerCount(),
+        totalMemBytes: os.totalmem(),
+      });
       if (partCount < 2) throw new Error('not worth pieces');
       const partsDir = fs.mkdtempSync(path.join(os.tmpdir(), OPTICAL_FLOW_PARTS_PREFIX));
       const mine: ChildProcess[] = [];
       const run = (args: string[], wantFrames: boolean) =>
         new Promise<number>((resolve, reject) => {
-          const proc = spawn(ffmpegBin, args, { stdio: ['ignore', wantFrames ? 'pipe' : 'ignore', 'ignore'] });
+          const spec = buildOpticalFlowSpawnSpec(ffmpegBin, args);
+          const proc = spawn(spec.command, spec.args, { stdio: ['ignore', wantFrames ? 'pipe' : 'ignore', 'ignore'] });
           opticalFlowChildren.add(proc);
           bakeCtl.children.add(proc);
           lowerOpticalFlowPriority(proc);
@@ -27155,11 +27187,13 @@ app.post('/api/video/optical-flow', async (req, res) => {
             bakeCtl.children.delete(proc);
             reject(e);
           });
-          proc.on('close', (code) => {
+          proc.on('close', (code, signal) => {
             opticalFlowChildren.delete(proc);
             bakeCtl.children.delete(proc);
-            if (bakeCtl.cancelled) reject(new Error(OPTICAL_FLOW_CANCELLED_MESSAGE));
-            else if (code === 0) resolve(frames);
+            if (bakeCtl.cancelled || isOpticalFlowAbortSignal(signal)) {
+              bakeCtl.cancelled = true;
+              reject(new Error(OPTICAL_FLOW_CANCELLED_MESSAGE));
+            } else if (code === 0) resolve(frames);
             else reject(new Error(`ffmpeg exited with code ${code}`));
           });
         });
@@ -27351,15 +27385,7 @@ app.post('/api/video/optical-flow', async (req, res) => {
       // one is no longer wanted. It used to run to the end, minutes each, one after another (six files of the same
       // clip in one afternoon on 12/01/2026).
       const clipKey = `${cacheDir}|${String(clipId || clipNumber || baseKey)}`;
-      for (const [otherPath, other] of opticalFlowBakeJobs) {
-        if (other.settled || other.clipKey !== clipKey || otherPath === outFullPath) continue;
-        other.ctl.cancelled = true;
-        for (const child of other.ctl.children) {
-          try {
-            child.kill('SIGKILL');
-          } catch {}
-        }
-      }
+      cancelOpticalFlowJobs(opticalFlowBakeJobs, undefined, { clipKey, excludePath: outFullPath });
       const queued = opticalFlowBakeQueue.then(runBake);
       opticalFlowBakeQueue = queued.catch(() => {});
       const newJob: OpticalFlowBakeJob = {
@@ -27367,6 +27393,8 @@ app.post('/api/video/optical-flow', async (req, res) => {
         settled: false,
         error: '',
         clipKey,
+        clipId: String(clipId || '').trim(),
+        clipNumber: Number(clipNumber) || 0,
         ctl: bakeCtl,
         promise: queued.then(
           () => {
@@ -27434,6 +27462,33 @@ app.post('/api/video/optical-flow', async (req, res) => {
     res.status(500).json({
       ok: false,
       error: err?.message || 'Error procesando Smooth Slow Motion (Optical Flow).',
+    });
+  }
+});
+
+// Cleanly cancel running/queued Smooth Slow Motion (optical-flow) bakes without triggering runBake fallbacks.
+// Pass `{ clipId }` or `{ clipNumber }` to cancel one clip, or `{}` to cancel all active optical-flow bakes.
+app.post('/api/video/optical-flow/cancel', (req, res) => {
+  try {
+    const { clipId = '', clipNumber = 0 } = req.body || {};
+    const result = cancelOpticalFlowJobs(opticalFlowBakeJobs, opticalFlowChildren, {
+      clipId: String(clipId || '').trim() || undefined,
+      clipNumber: Number(clipNumber) > 0 ? Number(clipNumber) : undefined,
+    });
+    if (result.cancelledCount > 0 || result.killedChildren > 0) {
+      console.log(
+        `[SmoothSlowMo] Cancelación explícita: ${result.cancelledCount} trabajo(s), ${result.killedChildren} proceso(s) ffmpeg detenidos.`
+      );
+    }
+    res.json({
+      ok: true,
+      ...result,
+    });
+  } catch (err: any) {
+    console.error('Error en /api/video/optical-flow/cancel:', err);
+    res.status(500).json({
+      ok: false,
+      error: err?.message || 'No se pudo cancelar Smooth Slow Motion.',
     });
   }
 });
