@@ -136,6 +136,16 @@ export function planMusicGapFills(
 }
 
 /**
+ * Whether a song's length has to be known before a clip's music is settled: without the length of every song the
+ * documentary uses its gaps are left silent, and a recipe without any song block cannot place the folder's songs.
+ * (A CapCut import kept with its published sound already has its music.)
+ */
+export function songLengthMatters(songNumber: number, tracks: any[], publishedMix: boolean): boolean {
+  const used = (Array.isArray(tracks) ? tracks : []).map((t) => Number(t?.trackNumber || 0));
+  return songNumber > 0 && (used.length > 0 ? used.includes(songNumber) : !publishedMix);
+}
+
+/**
  * A recipe's music blocks plus the ones that fill its gaps (the exporter's musicTracks form). The blocks the
  * documentary had are left exactly as they were; a filler reaches three seconds into the music before and after
  * it and fades in and out over them. A recipe without any music block is returned as it is.

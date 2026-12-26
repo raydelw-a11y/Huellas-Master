@@ -106,6 +106,7 @@ import {
 } from '../utils/mediaBridge';
 import { callLocalApiViaExtension, isHuellasExtensionDetected } from '../utils/webStudioBridge';
 import { useNoticeStack } from '../utils/noticeStack';
+import { DEFAULT_EXPORT_RESOLUTION, recommendedExportBitrates, resolveDocExportQuality } from '../utils/exportQuality';
 import DocGraphicsLayer, { browserGraphicMeasure } from './DocGraphicsLayer';
 import DocGraphicsPanel from './DocGraphicsPanel';
 import DocReviewPanel, { docReviewExportNote } from './DocReviewPanel';
@@ -156,6 +157,7 @@ import {
   type DocGraphicsDesign,
 } from '../utils/docGraphicsDesign';
 import { archiveOnScreenCredit, usedArchiveImages } from '../utils/archiveImages';
+import { isAnotherClipVideo } from '../utils/clipVideoChange';
 import {
   VOLUME_DB_FLOOR,
   VOLUME_DB_CEIL,
@@ -2095,7 +2097,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         }
       }
     } catch {}
-    return initRatio === '9:16' ? '2K_1440P' : '8K_4320P';
+    return DEFAULT_EXPORT_RESOLUTION[initRatio];
   });
   const [previewQuality, setPreviewQuality] = useState<'low' | 'medium' | 'high'>(() => {
     try {
@@ -2158,7 +2160,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       activeDoc?.productionType === 'REEL_9X16'
         ? '9:16'
         : '16:9';
-    let initRes: ExportResolutionPreset = initRatio === '9:16' ? '2K_1440P' : '8K_4320P';
+    let initRes: ExportResolutionPreset = DEFAULT_EXPORT_RESOLUTION[initRatio];
     try {
       const raw = localStorage.getItem('huellas_editor_format_profiles_v1');
       if (raw) {
@@ -2254,19 +2256,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       'direct'
   );
 
-  const getRecommendedBitratesForRes = (res: ExportResolutionPreset) => {
-    switch (res) {
-      case 'HD_1080P':
-        return { standard: 12, recommended: 18, ultra: 28 };
-      case '2K_1440P':
-        return { standard: 24, recommended: 35, ultra: 50 };
-      case '4K_2160P':
-        return { standard: 45, recommended: 65, ultra: 95 };
-      case '8K_4320P':
-      default:
-        return { standard: 100, recommended: 140, ultra: 200 };
-    }
-  };
+  const getRecommendedBitratesForRes = recommendedExportBitrates;
 
   const handleSelectExportResolution = (resKey: ExportResolutionPreset) => {
     setExportResolution(resKey);
@@ -4015,7 +4005,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
 
   const formatProfilesRef = useRef<Record<'16:9' | '9:16', FormatOverlayProfile>>((() => {
     const default16x9: FormatOverlayProfile = {
-      exportResolution: '8K_4320P',
+      exportResolution: DEFAULT_EXPORT_RESOLUTION['16:9'],
       logoScalePct: 5,
       logoOpacity: 95,
       logoPosX: 3,
@@ -4058,7 +4048,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           saved9x16.logoPosX = 10;
         }
         if (!parsed._v3_res_by_ratio) {
-          saved16x9.exportResolution = '8K_4320P';
+          saved16x9.exportResolution = DEFAULT_EXPORT_RESOLUTION['16:9'];
           saved9x16.exportResolution = '2K_1440P';
         }
         if (!parsed._v4_16x9_logoDefault5) {
@@ -4952,7 +4942,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     setAspectRatio(nextRatio);
     setExportFps(30);
     const nextRes: ExportResolutionPreset =
-      targetProfile?.exportResolution || (nextRatio === '9:16' ? '2K_1440P' : '8K_4320P');
+      targetProfile?.exportResolution || DEFAULT_EXPORT_RESOLUTION[nextRatio];
     handleSelectExportResolution(nextRes);
     applyFormatOverlayProfile(nextRatio, activeDoc);
     if (nextRatio === '9:16') {
@@ -6095,7 +6085,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           savedDoc?.exportResolution === '8K_4320P'
             ? savedDoc.exportResolution
             : formatProfilesRef.current?.[nextRatio]?.exportResolution ||
-              (nextRatio === '9:16' ? '2K_1440P' : '8K_4320P');
+              DEFAULT_EXPORT_RESOLUTION[nextRatio];
         setExportResolution(nextRes);
 
         const nextFps =
@@ -6233,55 +6223,23 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   // 1b) Export quality (resolution, FPS, bitrate) belongs to each documentary and format. Whenever the
   // documentary or the format changes, apply what that documentary has stored for that format; a
   // documentary with nothing stored gets the standard defaults, never another documentary's choice.
+  const storedExportResolution =
+    activeDoc?.promptConfig?.[aspectRatio === '9:16' ? 'EXPORT_RESOLUTION_9X16' : 'EXPORT_RESOLUTION_16X9'];
   useEffect(() => {
     if (!activeDoc?.id) return;
-    const cfg: Record<string, any> = activeDoc.promptConfig || {};
-    const sfx = aspectRatio === '9:16' ? '9X16' : '16X9';
     let local: any = null;
     try {
       local = JSON.parse(bigGetItem(`huellas_editor_doc_overlays_${activeDoc.id}`) || 'null');
     } catch {}
     // Values this browser saved for this documentary before export choices were stored in it
     const legacy = local && local.aspectRatio === aspectRatio ? local : null;
-    const isRes = (v: any): v is ExportResolutionPreset =>
-      v === 'HD_1080P' || v === '2K_1440P' || v === '4K_2160P' || v === '8K_4320P';
-    const isFps = (v: any): v is 24 | 30 | 60 => v === 24 || v === 30 || v === 60;
-    const isTier = (v: any): v is 'standard' | 'recommended' | 'ultra' | 'custom' =>
-      v === 'standard' || v === 'recommended' || v === 'ultra' || v === 'custom';
-    const res: ExportResolutionPreset = isRes(cfg[`EXPORT_RESOLUTION_${sfx}`])
-      ? cfg[`EXPORT_RESOLUTION_${sfx}`]
-      : isRes(legacy?.exportResolution)
-      ? legacy.exportResolution
-      : aspectRatio === '9:16'
-      ? '2K_1440P'
-      : '8K_4320P';
-    const storedFps = Number(cfg[`EXPORT_FPS_${sfx}`]);
-    const fps: 24 | 30 | 60 = isFps(storedFps)
-      ? storedFps
-      : aspectRatio === '16:9' && isFps(legacy?.exportFps)
-      ? legacy.exportFps
-      : 30;
-    const hasStoredTier = isTier(cfg[`EXPORT_BITRATE_TIER_${sfx}`]);
-    const tier = hasStoredTier
-      ? cfg[`EXPORT_BITRATE_TIER_${sfx}`]
-      : isTier(legacy?.exportBitrateTier)
-      ? legacy.exportBitrateTier
-      : 'recommended';
-    const tiers = getRecommendedBitratesForRes(res);
-    const customMbps = Number(hasStoredTier ? cfg[`EXPORT_BITRATE_MBPS_${sfx}`] : legacy?.exportBitrateMbps);
-    const mbps =
-      tier === 'custom' && Number.isFinite(customMbps) && customMbps >= 4 && customMbps <= 400
-        ? customMbps
-        : tier === 'standard'
-        ? tiers.standard
-        : tier === 'ultra'
-        ? tiers.ultra
-        : tiers.recommended;
-    setExportResolution(res);
-    setExportFps(fps);
-    setExportBitrateTier(tier === 'custom' && mbps !== customMbps ? 'recommended' : tier);
-    setExportBitrateMbps(mbps);
-  }, [activeDoc?.id, aspectRatio]);
+    const quality = resolveDocExportQuality(activeDoc.promptConfig, legacy, aspectRatio === '9:16' ? '9:16' : '16:9');
+    setExportResolution(quality.res);
+    setExportFps(quality.fps);
+    setExportBitrateTier(quality.tier);
+    setExportBitrateMbps(quality.mbps);
+    // (the stored resolution too: a documentary whose data arrives after it is opened keeps its hand-picked 8K)
+  }, [activeDoc?.id, aspectRatio, storedExportResolution]);
 
   // 2) Persist playhead position & full editor state per documentary in real time
   useEffect(() => {
@@ -8880,6 +8838,15 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
             freshTs > prevBaseTs + 1000 &&
             !freshVideoUrl.includes('.foley_only_cache') &&
             !freshVideoUrl.includes('.optical_flow_cache');
+          // Its cuts go only with the video they were made on: a file that just changed its date keeps them
+          const isAnotherVideo =
+            isNewerDiskVideo &&
+            isAnotherClipVideo({
+              prevFile: extractEditorMediaUrlMeta(prevBaseVideoUrl).fileName,
+              freshFile: extractEditorMediaUrlMeta(freshVideoUrl).fileName,
+              freshTs,
+              savedAt: docClipMatch?.videoSavedAt,
+            });
 
           const opticalFlowTs = getUrlTimestampMs(rewrittenOpticalFlowUrl);
           const opticalFlowStillValid =
@@ -9074,7 +9041,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           return {
             ...tc,
             duration: repairedDur,
-            sourceDuration: isNewerDiskVideo ? srcDur : repairedSrcDur || srcDur,
+            sourceDuration: isAnotherVideo ? srcDur : repairedSrcDur || srcDur,
             originalSlotDuration: repairedSlotDur || (isClip1Restored ? clip1VisualDur : standardDur),
             transition: normalizeEditorClipTransition(tc.transition),
             isStaticBroll: isRestoredBroll || undefined,
@@ -9100,8 +9067,8 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
             cleanNoMusicVideoUrl: undefined,
             originalVideoUrlBeforeSeparation: effectiveVideoUrl,
             originalOpticalFlowUrlBeforeSeparation: effectiveOpticalFlowUrl,
-            trimStart: isNewerDiskVideo ? 0 : tc.trimStart,
-            trimEnd: isNewerDiskVideo ? srcDur : repairedTrimEnd ?? tc.trimEnd,
+            trimStart: isAnotherVideo ? 0 : tc.trimStart,
+            trimEnd: isAnotherVideo ? srcDur : repairedTrimEnd ?? tc.trimEnd,
             posterUrl: freshPosterUrl,
             smoothSlowMo:
               tc.smoothSlowMo !== undefined ? tc.smoothSlowMo : Boolean(tc.speed && tc.speed < 1),
@@ -22814,7 +22781,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               <div
                 onClick={(e) => e.stopPropagation()}
                 className="flex items-center gap-1 bg-slate-900 border border-slate-700/80 rounded px-1.5 py-0.5 text-[10px] font-mono shrink-0 @max-[400px]:hidden"
-                title="Calidad de reproducción en el editor (solo afecta la vista previa para evitar lentitud; la exportación final siempre usa la máxima calidad 4K/8K original)"
+                title="Calidad de reproducción en el editor (solo afecta la vista previa para evitar lentitud; la exportación final usa los clips originales y la calidad elegida en Exportar)"
               >
                 <span className="text-amber-400">⚡</span>
                 <select

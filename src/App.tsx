@@ -367,7 +367,7 @@ import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CO
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
 const LAST_UPDATED_TEXT =
-  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '8:06 PM - 12/25/2026';
+  typeof __BUILD_TIMESTAMP__ !== 'undefined' ? __BUILD_TIMESTAMP__ : '1:57 PM - 12/26/2026';
 
 // PRODUCTION LOCK: while promptConfig.PRODUCTION_LOCKED === 'YES' these fields never change (the server
 // enforces the same list in protectLockedDocs). Metadata, thumbnails, review marks and reframes stay editable.
@@ -2474,7 +2474,7 @@ export default function App() {
   const [flowCurrentClipNum, setFlowCurrentClipNum] = useState<number | null>(null);
   const [flowStatusLog, setFlowStatusLog] = useState<string>('');
   const [flowDownloadResolution, setFlowDownloadResolution] =
-    useState<ExportResolutionPreset>('8K_4320P');
+    useState<ExportResolutionPreset>('4K_2160P');
   const [flowAspectRatio, setFlowAspectRatio] = useState<EditorAspectRatio>('16:9');
   const [showAllPromptsBox, setShowAllPromptsBox] = useState<boolean>(false);
   const [capturedClipVideosMap, setCapturedClipVideosMap] = useState<Record<number, string>>({});

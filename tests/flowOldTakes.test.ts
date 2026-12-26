@@ -61,18 +61,23 @@ const ENDINGS = {
 };
 type Ending = (typeof ENDINGS)[keyof typeof ENDINGS];
 
-/** `versions`: a picture that has them is called «NAME, 3 versions» in its label and «V3⏎NAME» in its text */
-type Tile = { name: string; take: string; failed?: string; versions?: number };
+/**
+ * `versions`: a picture that has them is called «NAME, 3 versions» in its label and «V3⏎NAME» in its text.
+ * `until`: Flow is still making it until that moment (of the clock that the driver's sleeps move): a percentage, and no name.
+ */
+type Tile = { name: string; take: string; failed?: string; versions?: number; until?: number };
 /**
  * A project of Flow, with its All media: a list that only has what is on the screen, the newest first. `unsent`: the orders
- * for which its button is not there.
+ * for which its button is not there. `onOrder`: told of each order the moment it goes out. `mute`: the agent makes what it
+ * is asked, and answers nothing.
  */
-function project(o: { ending?: Ending; blocks?: (item: string) => boolean; unsent?: RegExp; refused?: boolean; stuckPointer?: boolean; bare?: boolean; behind?: boolean } = {}) {
+type Paper = { ending?: Ending; blocks?: (item: string) => boolean; unsent?: RegExp; refused?: boolean; stuckPointer?: boolean; bare?: boolean; behind?: boolean; onOrder?: (order: string) => void; mute?: boolean };
+function project(o: Paper = {}) {
   const tiles: Tile[] = [];
   const orders: string[] = [];
   const downloads: string[] = [];
   const made = new Map<string, number>();
-  const paper = { ending: ENDINGS['la vieja se fue y la nueva está'], ...o };
+  const paper: Paper & { ending: Ending } = { ending: ENDINGS['la vieja se fue y la nueva está'], ...o };
   const pointer = { x: 0, y: 0 };
   let menu: { tile: Tile; open: boolean } | null = null;
   let downloadDir = '';
@@ -107,6 +112,7 @@ function project(o: { ending?: Ending; blocks?: (item: string) => boolean; unsen
     (paper.behind ? [] : tiles).flatMap((t, i) => {
       const top = 100 + i * 300 - list.top;
       if (top < -300 || top > 900) return [];
+      if (t.until !== undefined && skipped < t.until) return [el('37%', rect(0, top, 300, 300), { parentElement: grid, buttons: [] })];
       // (above 100 there is Flow's own bar; and only a video plays under the pointer)
       const hovered = /^clip/i.test(t.name) && pointer.x < 300 && pointer.y >= Math.max(100, top) && pointer.y < top + 300;
       const card = el(t.failed ? `${t.failed}\nrefresh\nundo\ndelete_forever` : t.name, rect(0, top, 300, 300), { parentElement: grid });
@@ -155,7 +161,8 @@ function project(o: { ending?: Ending; blocks?: (item: string) => boolean; unsen
   /** Flow's agent: makes what an order asks for, under the names it says */
   const agent = (text: string) => {
     orders.push(text);
-    answers += `\nSummary · ${orders.length} results`;
+    paper.onOrder?.(text);
+    if (!paper.mute) answers += `\nSummary · ${orders.length} results`;
     const leave = /^First, permanently delete .*?: (.+)\.$/m.exec(text)?.[1].split(', ') || [];
     for (const item of text.split('\n\n').slice(1)) {
       const name = (/fix the name to (\S+)\s*$/.exec(item) || /\[Image Name: ([^\]]+)\]/.exec(item))?.[1];
@@ -301,6 +308,22 @@ test('made again twice, neither of the two old ones passes for the third', async
     assert.equal(r.ok, ending.makes);
   }
   assert.equal(p.tiles.filter((t) => t.name).length, 2);
+});
+
+test('«Parar» before an order goes out, and once it is out: who asked for it is told which', async () => {
+  const p = project();
+  p.add(clipName(1));
+  const d = p.open();
+  // before: nothing is sent, and nothing else is said
+  assert.deepEqual(await d.sendPromptAndWait(redoOrder([clipName(1)]), { again: [clipName(1)], shouldStop: () => true }), { ok: false, error: 'Parado.' });
+  assert.equal(p.orders.length, 0);
+  // while Flow's agent answers: the order is in its hands, and it does what it was asked
+  const stopped = await d.sendPromptAndWait(redoOrder([clipName(1)]), { again: [clipName(1)], shouldStop: () => p.orders.length > 0 });
+  assert.deepEqual([stopped, p.orders.length, p.tiles.map((t) => t.take)], [{ ok: false, error: 'Parado.', sent: true }, 1, [`${clipName(1)} toma 2`]]);
+  // … and so when its answer does not come in time
+  p.paper.mute = true;
+  const late = await d.sendPromptAndWait(redoOrder([clipName(1)]), { again: [clipName(1)], timeoutMs: 60_000 });
+  assert.deepEqual([late, p.orders.length], [{ ok: false, error: 'Google Flow no terminó en 1 minutos.', sent: true }, 2]);
 });
 
 test('when the thumbnails cannot be read everything goes on as always, and so in another run, that asked for nothing', async () => {
@@ -508,12 +531,27 @@ function studio(name: string, clips: any[], p: ReturnType<typeof project>, verdi
   };
   const saved = () => fs.readdirSync(path.join(folder, '05_Clips_Video')).sort();
   const savedTake = (n: number) => saved().filter((f) => f.startsWith(String(n).padStart(2, '0')) && f.endsWith('.mp4')).map((f) => takeOf(path.join(folder, '05_Clips_Video', f)));
-  return { doc, asked, produce, saved, savedTake };
+  const stop = () => call('POST /api/gemini-prod/stop', { docId: doc.id });
+  /** what the list of the page shows of a clip */
+  const row = async (n: number) => (await call('GET /api/gemini-prod/status', { docId: doc.id })).json.clips.find((c: any) => c.n === n);
+  /** «Rehacer» pressed with Gemini as the engine, and stopped at once: the clip waits for another, and nothing is said about what Flow has */
+  const redoElsewhere = async (n: number) => {
+    await call('POST /api/gemini-prod/engine', { docId: doc.id, engine: 'GEMINI' });
+    const r = await call('POST /api/gemini-prod/start', { docId: doc.id, scope: 'clips', onlyClips: [n], redo: true });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    await stop();
+    for (let i = 0; i < 6000 && api.anyRunning(); i++) await new Promise((ok) => setTimeout(ok, 10));
+    assert.equal(api.anyRunning(), false, 'la producción no paró');
+  };
+  return { doc, asked, produce, saved, savedTake, stop, row, redoElsewhere };
 }
 const OK = 'RESUMEN: Bien.\nVEREDICTO: ✅\nCAUSA: ninguna';
 const BAD = (cause: string) => `RESUMEN: Hay un barco de otra época.\nVEREDICTO: ❌\nCAUSA: ${cause}`;
 const redoes = (p: ReturnType<typeof project>, name: string) => p.orders.filter((o) => o.includes(`REDO ${name}`)).length;
 const lines = (job: any): string => (job.log || []).map((l: any) => String(l.text || l)).join('\n');
+const lastLine = (job: any): string => String(job.log.at(-1).text || job.log.at(-1));
+/** what a clip still has marked to be made again */
+const marksOf = (st: any) => ['redoAsked', 'redoPictures', 'redoReason', 'redoSent', 'replaceVideo', 'stays'].filter((k) => st[k] !== undefined);
 
 test('a clip made again: the four ways it can end', async () => {
   for (const [how, ending] of Object.entries(ENDINGS)) {
@@ -625,12 +663,207 @@ test('the same bytes are the same take, whatever the page of Flow says', async (
   assert.match(job.clips['1'].note, /^Flow no hizo otro video: se queda el que había\./);
   assert.equal(s.saved().length, 1);
   // «Rehacer» by hand of a good clip, when nothing is asked of Flow: it is what there is, and it is said
+  // (pressed in «Flow (automático)» it asks Flow for another one, see below: this one was pressed with Gemini as the engine,
+  // which leaves nothing said about what Flow has, and the production went on in «Flow (automático)»)
   const q = project();
   const t = studio('a-mano', [scene(1)], q);
   await t.produce();
-  const hand = await t.produce({ onlyClips: [1], redo: true });
+  await t.redoElsewhere(1);
+  const hand = await t.produce();
   assert.equal(hand.clips['1'].video, 'done');
   assert.match(hand.clips['1'].note, /Es el mismo video que ya había/);
+  assert.deepEqual([q.orders.length, q.downloads, marksOf(hand.clips['1'])], [2, [`${clipName(1)} toma 1`, `${clipName(1)} toma 1`], []]);
+});
+
+// ------------------------------------------------------------------------ «Rehacer» by hand in «Flow (automático)»
+
+test('«Rehacer video» by hand: the four ways it can end', async () => {
+  for (const [how, ending] of Object.entries(ENDINGS)) {
+    const p = project();
+    fill(p, 40, 8);
+    const s = studio(`rehacer-${Object.keys(ENDINGS).indexOf(how)}`, [scene(1), scene(2)], p);
+    await s.produce();
+    p.paper.ending = ending;
+    const job = await s.produce({ onlyClips: [1], redo: true });
+    const st = job.clips['1'];
+    assert.equal(job.phase, 'done', `${how}: ${job.lastError}`);
+    // one order, that deletes what Flow had and makes it again
+    assert.deepEqual([p.orders.length, redoes(p, clipName(1))], [3, 1], how);
+    assert.match(p.orders[2], /El usuario pidió otra versión de este clip/, how);
+    if (ending.makes) {
+      assert.deepEqual([s.savedTake(1), st.video, st.review.verdict, st.note, marksOf(st)], [[`${clipName(1)} toma 2`], 'done', 'ok', '', []], how);
+      continue;
+    }
+    // Flow took the order and the new one never came: the clip of the folder stays, it is not one more try, it is said (in
+    // the list of the page too), and all that was asked is still asked
+    assert.deepEqual([s.savedTake(1), st.video, st.videoAttempts, marksOf(st), st.redoAsked], [[`${clipName(1)} toma 1`], 'error', 0, ['redoAsked', 'replaceVideo'], true], how);
+    assert.match(st.note, /^Flow no hizo otro video: se queda el que había\. /, how);
+    assert.match(st.note, FILTER, how);
+    const shown = await s.row(1);
+    assert.deepEqual([shown.video, shown.note, shown.hasVideo], ['error', st.note, true], how);
+    assert.match(lastLine(job), /Quedan 1 clip\(s\) con ❌ o error/, how);
+    assert.deepEqual([s.savedTake(2), p.downloads.length], [[`${clipName(2)} toma 1`], 2], how);
+    // the next run asks again by itself, with what is still in Flow deleted or not
+    p.paper.ending = ENDINGS['la vieja se fue y la nueva está'];
+    const next = await s.produce();
+    assert.deepEqual([s.savedTake(1), next.clips['1'].video, next.clips['1'].review.verdict, next.clips['1'].note, marksOf(next.clips['1'])], [[`${clipName(1)} toma 2`], 'done', 'ok', '', []], how);
+    assert.deepEqual([p.orders.length, redoes(p, clipName(1))], ending.deletes ? [4, 1] : [4, 2], how);
+  }
+});
+
+test('«Rehacer imagen y video» by hand: the four ways its picture can end', async () => {
+  const looks = (s: ReturnType<typeof studio>) => s.asked.filter((x) => /Revisa la imagen adjunta/.test(x)).length;
+  for (const [how, ending] of Object.entries(ENDINGS)) {
+    const p = project();
+    const s = studio(`rehacer-imagen-${Object.keys(ENDINGS).indexOf(how)}`, [scene(1)], p);
+    await s.produce();
+    p.paper.ending = ending;
+    const job = await s.produce({ onlyClips: [1], redo: true, redoImage: true });
+    const st = job.clips['1'];
+    assert.equal(job.phase, 'done', `${how}: ${job.lastError}`);
+    assert.equal(redoes(p, imageName(1)), 1, how);
+    if (ending.makes) {
+      // the new picture is looked at, and the clip is made again from it
+      assert.deepEqual([redoes(p, clipName(1)), looks(s), s.savedTake(1), st.video, st.note, marksOf(st)], [1, 2, [`${clipName(1)} toma 2`], 'done', '', []], how);
+      continue;
+    }
+    // Flow did not make the new picture: no video is made from the one that was to go, nobody looks at that one as if it
+    // were another, the clip of the folder stays, it is said, and all that was asked is still asked
+    assert.deepEqual([redoes(p, clipName(1)), looks(s), s.savedTake(1), st.image, marksOf(st)], [0, 1, [`${clipName(1)} toma 1`], 'error', ['redoAsked', 'redoPictures', 'replaceVideo']], how);
+    assert.match(st.note, ending.deletes ? /^Flow no hizo otra imagen inicial\. / : /^Flow no hizo otra imagen inicial y se queda la que había\. /, how);
+    assert.match(st.note, FILTER, how);
+    const shown = await s.row(1);
+    assert.deepEqual([shown.image, shown.note, shown.hasVideo], ['error', st.note, true], how);
+    assert.match(lastLine(job), /Quedan 1 clip\(s\) con ❌ o error/, how);
+    // the next run asks again: the picture first, deleted or not, and then its clip
+    p.paper.ending = ENDINGS['la vieja se fue y la nueva está'];
+    const next = await s.produce();
+    assert.deepEqual([redoes(p, imageName(1)), redoes(p, clipName(1))], ending.deletes ? [1, 1] : [2, 1], how);
+    assert.deepEqual([looks(s), s.savedTake(1), next.clips['1'].image, next.clips['1'].video, next.clips['1'].note, marksOf(next.clips['1'])], [2, [`${clipName(1)} toma 2`], 'done', 'done', '', []], how);
+  }
+});
+
+test('«Parar» with the order of the new clip already out: the next run only brings it, and nothing is paid for twice', async () => {
+  for (const byHand of [true, false]) {
+    for (const makes of [true, false]) {
+      const how = `${byHand ? '«Rehacer»' : 'un ❌ de la revisión'}, y Flow ${makes ? 'lo hace' : 'no lo hace'}`;
+      const p = project();
+      const s = studio(`parado-${byHand ? 'mano' : 'revision'}-${makes ? 'hecho' : 'sin-hacer'}`, [scene(1)], p, byHand ? [] : [OK, BAD('video')]);
+      if (byHand) await s.produce();
+      p.paper.ending = makes ? ENDINGS['la vieja se fue y la nueva está'] : ENDINGS['la vieja sigue y la nueva se bloqueó'];
+      // «Parar» is pressed while Flow's agent answers the order that deletes the clip and makes it again
+      p.paper.onOrder = (order) => void (/^REDO Clip_1_/m.test(order) && s.stop());
+      const stopped = await s.produce(byHand ? { onlyClips: [1], redo: true } : {});
+      p.paper.onOrder = undefined;
+      const st = stopped.clips['1'];
+      assert.deepEqual([stopped.phase, redoes(p, clipName(1)), s.savedTake(1)], ['stopped', 1, [`${clipName(1)} toma 1`]], how);
+      // what asked for it waits with the order: nothing says any more that what Flow has is to be deleted
+      assert.deepEqual([marksOf(st), st.review, byHand ? st.redoSent.redoAsked : st.redoSent.review.verdict], [['redoSent', 'replaceVideo'], undefined, byHand ? true : 'bad'], how);
+      // «Retomar»: nothing is asked of Flow, and what it has is brought
+      const [orders, downloads] = [p.orders.length, p.downloads.length];
+      const then = await s.produce();
+      assert.deepEqual([p.orders.length - orders, p.downloads.length - downloads], [0, 1], how);
+      if (makes) {
+        assert.deepEqual([s.savedTake(1), then.clips['1'].video, then.clips['1'].review.verdict, then.clips['1'].note, marksOf(then.clips['1'])], [[`${clipName(1)} toma 2`], 'done', 'ok', '', []], how);
+        continue;
+      }
+      // … and it is the take of before: Flow did not make another. It is not saved nor looked at again, it is said, what
+      // its review had said is there again, and the run after this one asks
+      assert.deepEqual([s.savedTake(1), then.clips['1'].video, then.clips['1'].note, s.saved().length], [[`${clipName(1)} toma 1`], 'error', 'Flow no hizo otro video: se queda el que había.', 1], how);
+      assert.deepEqual([marksOf(then.clips['1']), byHand ? then.clips['1'].redoAsked : then.clips['1'].review.verdict], [byHand ? ['redoAsked', 'replaceVideo'] : ['replaceVideo'], byHand ? true : 'bad'], how);
+      assert.equal(s.asked.length, 2, how);
+      assert.match(lastLine(then), /Quedan 1 clip\(s\) con ❌ o error/, how);
+      p.paper.ending = ENDINGS['la vieja se fue y la nueva está'];
+      const last = await s.produce();
+      assert.deepEqual([redoes(p, clipName(1)), s.savedTake(1), last.clips['1'].video, last.clips['1'].review.verdict, marksOf(last.clips['1'])], [2, [`${clipName(1)} toma 2`], 'done', 'ok', []], how);
+    }
+  }
+});
+
+test('the server dies while Flow answers the order of the new clip: what it had written is enough to only bring it', async () => {
+  for (const byHand of [true, false]) {
+    const how = byHand ? '«Rehacer»' : 'un ❌ de la revisión';
+    const name = `reinicio-${byHand ? 'mano' : 'revision'}`;
+    const p = project();
+    const s = studio(name, [scene(1)], p, byHand ? [] : [OK, BAD('video')]);
+    if (byHand) await s.produce();
+    // the file of the production as it was when the order went out: all that a server that dies there leaves behind
+    const file = path.join(base, `${name}-datos`, 'gemini-production', `doc-${name}.json`);
+    let written = '';
+    p.paper.onOrder = (order) => void (/^REDO Clip_1_/m.test(order) && ((written = fs.readFileSync(file, 'utf8')), s.stop()));
+    await s.produce(byHand ? { onlyClips: [1], redo: true } : {});
+    p.paper.onOrder = undefined;
+    assert.deepEqual([JSON.parse(written).running, marksOf(JSON.parse(written).clips['1'])], [true, ['redoSent', 'replaceVideo']], how);
+    fs.writeFileSync(file, written);
+    const orders = p.orders.length;
+    // another server, that knows nothing but that file
+    const t = studio(name, [scene(1)], p);
+    const then = await t.produce();
+    assert.deepEqual([p.orders.length - orders, t.savedTake(1), then.clips['1'].video, then.clips['1'].review.verdict, then.clips['1'].note, marksOf(then.clips['1'])], [0, [`${clipName(1)} toma 2`], 'done', 'ok', '', []], how);
+  }
+});
+
+test('«Retomar» while Flow is still making the clip asked for again: it is waited for, not asked for and paid twice', async () => {
+  const p = project();
+  const s = studio('generando', [scene(1)], p);
+  await s.produce();
+  // «Parar» while Flow's agent answers: the clip of before is gone from Flow, and the new one is still being made
+  p.paper.onOrder = (order) => void (/^REDO Clip_1_/m.test(order) && s.stop());
+  const stopped = await s.produce({ onlyClips: [1], redo: true });
+  p.paper.onOrder = undefined;
+  assert.deepEqual([stopped.phase, p.tiles[0].take, marksOf(stopped.clips['1'])], ['stopped', `${clipName(1)} toma 2`, ['redoSent', 'replaceVideo']]);
+  p.tiles[0].until = skipped + 120_000;
+  const orders = p.orders.length;
+  const then = await s.produce();
+  assert.match(lines(then), /Flow todavía está generando; se espera a que termine antes de pedir ningún clip otra vez/);
+  assert.deepEqual([p.orders.length - orders, s.savedTake(1), then.clips['1'].video, then.clips['1'].note, marksOf(then.clips['1'])], [0, [`${clipName(1)} toma 2`], 'done', '', []]);
+});
+
+test('«Rehacer video» pressed once more while Flow has the order: the clip it made is brought, not deleted and paid for again', async () => {
+  const p = project();
+  const s = studio('otra-vez', [scene(1)], p);
+  await s.produce();
+  const open = p.open;
+  const cut = () => void (p.open = () => Object.assign(open(), { triggerVideo1080pDownload: async () => ({ ok: false, error: 'corte' }) }));
+  // the new clip is made, and its download fails: the production pauses, with the clip of before in the list
+  cut();
+  const paused = await s.produce({ onlyClips: [1], redo: true });
+  p.open = open;
+  assert.deepEqual([paused.phase, redoes(p, clipName(1)), s.savedTake(1), marksOf(paused.clips['1'])], ['error', 1, [`${clipName(1)} toma 1`], ['redoSent', 'replaceVideo']]);
+  // the button is pressed again: the one that Flow made is the other version
+  const again = await s.produce({ onlyClips: [1], redo: true });
+  assert.deepEqual([redoes(p, clipName(1)), s.savedTake(1), again.clips['1'].video, again.clips['1'].note, marksOf(again.clips['1'])], [1, [`${clipName(1)} toma 2`], 'done', '', []]);
+  // … but «Rehacer imagen y video» wants another picture, and so another clip than the one Flow made from the old one
+  cut();
+  await s.produce({ onlyClips: [1], redo: true });
+  p.open = open;
+  const both = await s.produce({ onlyClips: [1], redo: true, redoImage: true });
+  assert.deepEqual([redoes(p, imageName(1)), redoes(p, clipName(1)), s.savedTake(1), both.clips['1'].video, marksOf(both.clips['1'])], [1, 3, [`${clipName(1)} toma 4`], 'done', []]);
+});
+
+test('a clip asked for again of which Flow has nothing left is asked for as a new one, and brought, not made twice', async () => {
+  for (const byHand of [true, false]) {
+    const how = byHand ? '«Rehacer»' : 'un ❌ de la revisión';
+    const p = project();
+    const s = studio(`sin-nada-${byHand ? 'mano' : 'revision'}`, [scene(1)], p, byHand ? [] : [OK, BAD('video')]);
+    // by hand: the user deleted the clip in Flow. The other: Flow deleted it, and its filter blocked the new one
+    if (!byHand) p.paper.ending = ENDINGS['la vieja se fue y la nueva se bloqueó'];
+    const first = await s.produce();
+    if (byHand) p.tiles.splice(p.tiles.findIndex((t) => t.name === clipName(1)), 1);
+    else assert.deepEqual([first.clips['1'].video, first.clips['1'].review.verdict], ['error', 'bad'], how);
+    p.paper.ending = ENDINGS['la vieja se fue y la nueva está'];
+    // the new one is made, and its download fails: the production pauses
+    const open = p.open;
+    p.open = () => Object.assign(open(), { triggerVideo1080pDownload: async () => ({ ok: false, error: 'corte' }) });
+    const paused = await s.produce(byHand ? { onlyClips: [1], redo: true } : {});
+    p.open = open;
+    const orders = p.orders.length;
+    assert.deepEqual([paused.phase, redoes(p, clipName(1)), p.orders.filter((o) => /^Clip 1 /m.test(o)).length, s.savedTake(1)], ['error', byHand ? 0 : 1, 2, [`${clipName(1)} toma 1`]], how);
+    assert.deepEqual([marksOf(paused.clips['1']), paused.clips['1'].review], [['redoSent', 'replaceVideo'], undefined], how);
+    // «Retomar»: it is only brought
+    const then = await s.produce();
+    assert.deepEqual([p.orders.length - orders, s.savedTake(1), then.clips['1'].video, then.clips['1'].review.verdict, then.clips['1'].note, marksOf(then.clips['1'])], [0, [`${clipName(1)} toma 2`], 'done', 'ok', '', []], how);
+  }
 });
 
 test('a stopped run takes for good what is in Flow, and asks for nothing', async () => {

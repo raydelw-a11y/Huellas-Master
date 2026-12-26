@@ -713,10 +713,10 @@ export function spellOutViralCaptionNumbers(
       return void out.push(w);
     }
     // Thousands and millions (user, 12/18/2026: «5 thousand», «12 million»): a figure already followed by its
-    // word stays as it is ("6 million", "11 mil"), and a round amount in digits becomes figure + word
+    // word stays as it is ("6 million", "11 mil", "10 thousand-gallon"), and a round amount in digits becomes figure + word
     // ("11,000" → "11 thousand", "5.000.000" → "5 millones"); other amounts go in words ("2,500" → "two
     // thousand five hundred")
-    if (CAPTION_SCALE_WORD.test(next.replace(/[^\p{L}]/gu, ''))) return void out.push(w);
+    if (CAPTION_SCALE_WORD.test(next.split('-')[0].replace(/[^\p{L}]/gu, ''))) return void out.push(w);
     // A figure that goes in words is written as the voice said it, when that is known ("twenty-five hundred");
     // one the rules keep in digits (a year, a date) stays so however it was read
     const round = captionRoundScale(raw, spanish);
@@ -824,37 +824,65 @@ export function buildViralCaptionChunks(
   const maxChars = Math.max(4, Math.min(VIRAL_CAPTION_MAX_CHARS, Math.round(Number(opts.maxChars) || VIRAL_CAPTION_MAX_CHARS)));
   const perLine = Math.max(1, Math.min(VIRAL_CAPTION_MAX_WORDS, Math.round(Number(opts.wordsPerLine) || VIRAL_CAPTION_MAX_WORDS)));
   const cutTimes = opts.cutTimes || [];
-  const chunks: ViralCutWord[][] = [];
-  let cur: ViralCutWord[] = [];
-  let curLen = 0;
-  // The previous word closed its sentence (or a sign on its own did)
-  let sentenceEnded = false;
+  // Normalize first so we can peek one word ahead and never split a figure from its scale word ("10 / thousand-gallon")
+  type Cleaned = { raw: ViralCutWord; word: string; wl: number; endsSentence: boolean; afterSentenceEnd: boolean };
+  const items: Cleaned[] = [];
+  let pendingSentenceEnd = false;
   for (const raw of words) {
     const rawText = String(raw.word || '');
     const endsSentence = /[.!?…]["”’»)\]]*[—–]*$/.test(rawText.trim());
     const word = cleanViralCaptionWord(rawText, opts.lang);
     if (!word) {
-      // A lone sign takes no place on screen, but it still closes the sentence
-      if (endsSentence) sentenceEnded = true;
+      if (endsSentence) pendingSentenceEnd = true;
       continue;
     }
-    const prev = cur.length > 0 ? cur[cur.length - 1] : null;
-    const wl = word.replace(/[{}]/g, '').length;
+    items.push({ raw, word, wl: word.replace(/[{}]/g, '').length, endsSentence, afterSentenceEnd: pendingSentenceEnd });
+    pendingSentenceEnd = endsSentence;
+  }
+  const isBareFigure = (w: string) => /^\$?\d[\d.,]*$/.test(w);
+  const isScaleWord = (w: string) => CAPTION_SCALE_WORD.test(w.split('-')[0].replace(/[^\p{L}]/gu, ''));
+  const gluedToNext = (a: Cleaned, b: Cleaned | undefined): boolean =>
+    Boolean(
+      b &&
+        !a.endsSentence &&
+        !b.afterSentenceEnd &&
+        isBareFigure(a.word) &&
+        isScaleWord(b.word) &&
+        b.raw.start - a.raw.end <= VIRAL_CAPTION_PAUSE_SEC &&
+        !cutTimes.some((cut) => a.raw.start < cut && b.raw.start >= cut)
+    );
+
+  const chunks: ViralCutWord[][] = [];
+  let cur: ViralCutWord[] = [];
+  let curItems: Cleaned[] = [];
+  let curLen = 0;
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    const prevItem = curItems.length > 0 ? curItems[curItems.length - 1] : null;
+    const nextItem = items[i + 1];
+    const gluedPair = prevItem !== null && cur.length === 1 && perLine >= 2 && gluedToNext(prevItem, item);
+    const nextPairWouldSplit =
+      prevItem !== null &&
+      gluedToNext(item, nextItem) &&
+      (cur.length + 2 > perLine || curLen + 1 + item.wl + 1 + nextItem!.wl > maxChars);
     const mustBreak =
-      prev !== null &&
-      (sentenceEnded ||
+      prevItem !== null &&
+      !gluedPair &&
+      (item.afterSentenceEnd ||
         cur.length >= perLine ||
-        curLen + 1 + wl > maxChars ||
-        raw.start - prev.end > VIRAL_CAPTION_PAUSE_SEC ||
-        cutTimes.some((b) => prev.start < b && raw.start >= b));
+        curLen + 1 + item.wl > maxChars ||
+        nextPairWouldSplit ||
+        item.raw.start - prevItem.raw.end > VIRAL_CAPTION_PAUSE_SEC ||
+        cutTimes.some((b) => prevItem.raw.start < b && item.raw.start >= b));
     if (mustBreak) {
       chunks.push(cur);
       cur = [];
+      curItems = [];
       curLen = 0;
     }
-    cur.push({ ...raw, word });
-    curLen += (cur.length > 1 ? 1 : 0) + wl;
-    sentenceEnded = endsSentence;
+    cur.push({ ...item.raw, word: item.word });
+    curItems.push(item);
+    curLen += (cur.length > 1 ? 1 : 0) + item.wl;
   }
   if (cur.length > 0) chunks.push(cur);
   return chunks;

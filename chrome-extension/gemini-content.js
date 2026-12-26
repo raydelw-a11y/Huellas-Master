@@ -6543,7 +6543,9 @@
           isBusyWithOrder = false;
           reportStatus(
             'ERROR',
-            'No se encontró la caja de texto en Gemini Web. Asegúrate de haber iniciado sesión en gemini.google.com.'
+            'No se encontró la caja de texto en Gemini Web. Asegúrate de haber iniciado sesión en gemini.google.com.',
+            // (a tab of its own is let go when its order ends: the background has to know which one ended)
+            payload.parallelNewTab ? { stageNumber: payload.stageNumber } : undefined
           );
           processNextQueuedPrompt();
           return;
@@ -6612,7 +6614,8 @@
               (attachRes && attachRes.error) || (uploaded && !uploaded.done ? 'la subida no terminó' : 'sin respuesta')
             }).`;
             reportProdOutcome(payload, { ok: false, error: errAttach });
-            reportStatus('WORKING', errAttach, { stageNumber: payload.stageNumber });
+            // The review of a video in a tab of its own ends here: said as the error it is, so its tab is let go
+            reportStatus(payload.parallelNewTab ? 'ERROR' : 'WORKING', errAttach, { stageNumber: payload.stageNumber });
             processNextQueuedPrompt();
             return;
           }

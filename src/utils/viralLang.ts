@@ -110,6 +110,21 @@ export interface ViralLangSentence {
 
 /** One piece of a clip moved onto the sentences of the other language's track. */
 function adaptRange(a: number, b: number, sentences: ViralLangSentence[]): { start: number; end: number } {
+  // If `a` lands inside the first half of a sentence (e.g. a hand-picked start mid-sentence in English, or a
+  // translation that begins slightly earlier) and at least 1 s of that sentence lies inside the piece, keep `a`
+  // instead of skipping the whole sentence. Only a trailing tail of the previous sentence is skipped.
+  const covering =
+    a < b - 0.3
+      ? sentences.find((s) => s.start < a - 0.3 && s.end > a + 0.3 && s.end - a >= 1 && s.end - a >= a - s.start)
+      : undefined;
+  if (covering) {
+    let last: ViralLangSentence = covering;
+    for (const s of sentences) {
+      if (s.start >= covering.start - 0.001 && s.start < b - 0.3) last = s;
+    }
+    const end = Math.min(b + 8, Math.max(a + 1, last.end + 0.15));
+    return { start: Number(a.toFixed(3)), end: Number(end.toFixed(3)) };
+  }
   // The sentence that matches the piece's first one starts where it does or a little later (a translated sentence
   // is never placed earlier); one that started before and runs into the piece belongs to the clip before
   const first = sentences.find((s) => s.start >= a - 0.3 && s.start < b - 0.3);

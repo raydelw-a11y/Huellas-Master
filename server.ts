@@ -178,7 +178,7 @@ import {
 } from './server/trailerSound';
 import { buildHookFfmpeg, buildHookSoundStems, hookGraphWithLogo, hookWordsAss, type HookShotSource } from './server/hookBlock';
 import { isHookOwnVideoFile, listHookOwnVideos } from './server/hookOwnVideo';
-import { musicTracksWithGapFills } from './server/musicGapFill';
+import { musicTracksWithGapFills, songLengthMatters } from './server/musicGapFill';
 import {
   HOOK_FPS,
   hookCaptions,
@@ -263,7 +263,7 @@ import {
   saveLangBaseTiming,
   langMontageKey,
 } from './server/langVersions';
-import { registerGeminiProductionRoutes } from './server/geminiProduction';
+import { povFilesInUse, registerGeminiProductionRoutes, type PovRunSpec } from './server/geminiProduction';
 import { createTechReview, reviewCopyPathFor } from './server/docReview';
 import { createGeminiDocReview, copyInfoFromExport, saveCopyInfo } from './server/docReviewGemini';
 import { registerDocReviewRoutes } from './server/docReviewRoutes';
@@ -351,6 +351,8 @@ import { authoredSceneNumbers, clipLineSceneNumber, clipSceneLines, imageLineSce
 import { clearVideoAudit, isNewVideoForClip } from './server/clipVideoAudit';
 import { guardForeignClips } from './server/foreignClipsGuard';
 import { isAutoNumberedImport } from './server/autoNumberedImport';
+import { hookProxyKey, oldHookProxyKey } from './server/hookProxyKey';
+import { bringFromIcloud, exportClipFiles, ffmpegInputs, icloudMissingText, isOnlyInIcloud } from './server/icloudWait';
 // Test mode (sync plan P1.3 §18) and the launcher env (J34)
 import {
   captureBootEnv,
@@ -9153,7 +9155,7 @@ app.post('/api/editor/update-clip-reframe-9x16', (req, res) => {
   }
 });
 
-let intelHevc8KHardwareOk: boolean | null = null;
+let hevc8KHardwareOk = false;
 
 /** Target loudness of every export (YouTube plays everything at about -14 LUFS). */
 const EXPORT_TARGET_LUFS = -14;
@@ -9825,17 +9827,17 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
       : reviewCopy
       ? { w169: 1280, h169: 720, label: 'revision_720p', defaultBitrateMbps: 3 }
       : resMap[resolution] || resMap.HD_1080P;
-    const isIntelMac = (os.cpus()[0]?.model || '').includes('Intel');
     const rawOutW = aspectRatio === '9:16' ? preset.h169 : preset.w169;
     const rawOutH = aspectRatio === '9:16' ? preset.w169 : preset.h169;
     // On Intel QuickSync GPUs, hardware silicon maxes out at 3840x2160 (4K UHD); keep full ultra bitrate (up to 200 Mbps) on hardware GPU
-    // Intel Macs cannot encode H.264 above 3840x2160 in hardware, but recent Intel GPUs do encode
-    // 8K HEVC. Probe once: if hevc_videotoolbox accepts a 7680x4320 frame, export true 8K (HEVC);
-    // otherwise fall back to 4K and label the file with the real resolution.
+    // 8K is only exported through the Mac's own HEVC encoder, so it is asked first, on every Mac: an Intel GPU may not
+    // have it, and an Intel ffmpeg on an Apple chip never gets it (Rosetta answers -12908, M6, 12/26/2026). Without it
+    // the export stops here, with the reason, before anything is prepared. Only a yes is remembered: asking takes a
+    // tenth of a second, and ffmpeg can be replaced while the server runs.
     const wants8K = rawOutW > 3840 || rawOutH > 3840;
     let capTo4K = false;
-    if (isIntelMac && wants8K) {
-      if (intelHevc8KHardwareOk === null) {
+    if (wants8K) {
+      if (!hevc8KHardwareOk) {
         try {
           await execFileBuffer(
             getFfmpegPath(),
@@ -9843,13 +9845,13 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
              '-c:v', 'hevc_videotoolbox', '-b:v', '50M', '-pix_fmt', 'yuv420p', '-f', 'null', '-'],
             { timeout: 60000 }
           );
-          intelHevc8KHardwareOk = true;
+          hevc8KHardwareOk = true;
         } catch {
-          intelHevc8KHardwareOk = false;
+          hevc8KHardwareOk = false;
         }
-        console.log(`[Render] Intel 8K HEVC hardware probe: ${intelHevc8KHardwareOk ? 'OK' : 'not supported'}`);
+        console.log(`[Render] 8K HEVC hardware probe: ${hevc8KHardwareOk ? 'OK' : 'not supported'}`);
       }
-      if (!intelHevc8KHardwareOk) {
+      if (!hevc8KHardwareOk) {
         throw new Error(
           'Exportación 8K detenida: esta Mac no puede codificar 8K (HEVC) por hardware. Elige 4K para exportar.'
         );
@@ -10271,6 +10273,73 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
         String(savedClientState.docId).trim() === String(docId).trim()
     );
 
+    // A file that lives only in iCloud cannot be read by the server: everything the export uses is brought down before it
+    // is opened, and the export stops with the reason when it does not come (it used to fail halfway, 12/26/2026).
+    let waitsNow = 0; // (several segments can wait at the same time: it is one wait, from the first one to the last)
+    let waitingSince = 0;
+    let labelBeforeWait = '';
+    const bringForExport = async (files: string[]) => {
+      let waited = false;
+      try {
+        const came = await bringFromIcloud(files, {
+          progress: (left, total) => {
+            if (!waited && waitsNow++ === 0) {
+              waitingSince = Date.now();
+              labelBeforeWait = String(lane.state.stageLabel || '');
+            }
+            waited = true;
+            lane.state = { ...lane.state, stageLabel: `Bajando de iCloud: ${total - left} de ${total} archivos…` };
+          },
+          cancelled: () => lane.cancelRequested,
+        });
+        if (came.cancelled) throw new Error(RENDER_CANCELLED_MESSAGE);
+        if (came.missing.length > 0) throw new Error(icloudMissingText(came, 'No se ha exportado nada'));
+      } finally {
+        if (waited && --waitsNow === 0 && !lane.cancelRequested) {
+          // (the page works out the time left from `startedAt` and the segments made: the download is none of them)
+          const startedAt = lane.state.startedAt > 0 ? lane.state.startedAt + (Date.now() - waitingSince) : lane.state.startedAt;
+          lane.state = { ...lane.state, startedAt, stageLabel: labelBeforeWait };
+        }
+      }
+    };
+    const savedClipOf = (c: any) =>
+      isClientStateForThisDoc && Array.isArray(savedClientState?.timelineClips)
+        ? savedClientState.timelineClips.find(
+            (sc: any) => Number(sc?.clipNumber) === Number(c.clipNumber)
+          )
+        : undefined;
+    const isMutedInExport = (c: any): boolean => {
+      const savedAudioEditMatch = isClientStateForThisDoc
+        ? savedClientState?.clipAudioEdits?.[`num:${Number(c.clipNumber)}:`] ||
+          savedClientState?.clipAudioEdits?.[String(c.clipNumber)]
+        : undefined;
+      return (
+        Boolean(c.audioMuted) ||
+        Boolean(savedClipOf(c)?.audioMuted) ||
+        Boolean(savedAudioEditMatch?.audioMuted) ||
+        (typeof c.foleyVolume === 'number' && c.foleyVolume <= 0.0001)
+      );
+    };
+    // (solo audio: a silent clip whose length is known is never opened, its picture is not used either)
+    const isNeverOpened = (c: any): boolean => langStemOnly && isMutedInExport(c) && exportClipSlot(c, 0).dur > 0;
+    // The scenes, the voice and the gancho's scenes, all asked for at once; whatever else turns up is waited for where it is
+    // used. (A stretch of Viral Clips comes with the whole timeline and uses a few scenes: only those)
+    if (!renderWindowMode) {
+      const hookAhead =
+        docId && req.body?.includeHookBlock === true && isHookBlockShown((readDocumentaries() || []).find((d: any) => d && d.id === docId))
+          ? readHookBlock(docId)
+          : null;
+      await bringForExport([
+        path.join(targetRoot, '02_Audio', 'Voz_Narrativa.mp3'),
+        ...exportClipFiles(clips, targetRoot, {
+          horizontal: aspectRatio !== '9:16' && outW >= outH,
+          filesAreNumbered: !clipFilesAreNotNumbered(targetRoot),
+          unread: isNeverOpened,
+        }).filter((f) => !docFolderWrites.why(path.dirname(path.resolve(f)))),
+        ...(hookAhead ? hookSceneFilesOf(hookScenesDoc(docId, hookAhead.scenesFrom), hookClipsOf(hookAhead)) : []),
+      ]);
+    }
+
     for (let i = 0; i < clips.length; i++) {
       const c = clips[i];
       const fileName = exportClipFileName(c, i);
@@ -10437,6 +10506,8 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
         continue;
       }
 
+      if (!isNeverOpened(c)) await bringForExport([sourceMp4]);
+
       const segOut = path.join(workDir, `seg_${String(i + 1).padStart(3, '0')}.ts`);
       const usingPrebakedOpticalFlow =
         Boolean(c.opticalFlowUrl) && sourceMp4.includes('.optical_flow_cache');
@@ -10541,21 +10612,8 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
         (i === clips.length - 1 ||
           Number(nextClipInList?.clipNumber) === 999 ||
           /outro_huellas/i.test(String(nextClipInList?.fileName || '')));
-      const savedClipMatch =
-        isClientStateForThisDoc && Array.isArray(savedClientState?.timelineClips)
-          ? savedClientState.timelineClips.find(
-              (sc: any) => Number(sc?.clipNumber) === Number(c.clipNumber)
-            )
-          : undefined;
-      const savedAudioEditMatch = isClientStateForThisDoc
-        ? savedClientState?.clipAudioEdits?.[`num:${Number(c.clipNumber)}:`] ||
-          savedClientState?.clipAudioEdits?.[String(c.clipNumber)]
-        : undefined;
-      const isClipMuted =
-        Boolean(c.audioMuted) ||
-        Boolean(savedClipMatch?.audioMuted) ||
-        Boolean(savedAudioEditMatch?.audioMuted) ||
-        (typeof c.foleyVolume === 'number' && c.foleyVolume <= 0.0001);
+      const savedClipMatch = savedClipOf(c);
+      const isClipMuted = isMutedInExport(c);
       const foleyVol = isClipMuted
         ? 0
         : typeof c.foleyVolume === 'number' && Number.isFinite(c.foleyVolume)
@@ -11554,8 +11612,10 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
       // A segment of a viral stretch that ran out of time is not tried again: the next attempt is the same encode without
       // the scene's sound, and the stretch would be kept and reused with that scene mute (12/25/2026)
       let segTimedOut: Error | null = null;
-      const runSegmentEncode = (args: string[]) =>
-        new Promise<void>((resolve, reject) => {
+      const runSegmentEncode = async (args: string[]) => {
+        // (a scene's own sound that does not come down from iCloud: not tried again without it either)
+        if (!segTimedOut) await bringForExport(ffmpegInputs(args)).catch((err) => void (segTimedOut = err));
+        return new Promise<void>((resolve, reject) => {
           // A cancelled export must not fall through the hardware -> software retry chain.
           if (lane.cancelRequested) {
             reject(new Error(RENDER_CANCELLED_MESSAGE));
@@ -11579,6 +11639,7 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
           lane.childProcs.add(segProc);
           lowerRenderLanePriority(lane, segProc);
         });
+      };
 
       const segLabel = isIntroClip ? 'Intro' : isOutroClip ? 'Outro' : `Clip ${c.clipNumber || i}`;
       if (cutMixToRenderedRanges) {
@@ -11802,6 +11863,8 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
       }
     }
 
+    await bringForExport([voPath, ...resolvedMusicInputs.map((m) => m.filePath)]);
+
     const rawTitleSource = String(
       docTitle || folderName || path.basename(targetRoot) || 'Huellas_Documental'
     ).trim();
@@ -11843,12 +11906,8 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
     // Write to local /tmp workDir while FFmpeg is muxing so iCloud Drive (bird) never attempts to upload an incomplete growing file
     const tempMuxOutputPath = path.join(workDir, `mux_master_${Date.now()}.mp4`);
 
-    // Remove any existing file at finalOutputPath before starting so disk space is immediately freed
-    if (fs.existsSync(finalOutputPath)) {
-      try {
-        fs.unlinkSync(finalOutputPath);
-      } catch {}
-    }
+    // An earlier export with this name stays until the new one is finished (it is replaced below, after the last mux):
+    // it used to be deleted here, and an export that failed or was cancelled left neither (12/26/2026).
 
     if (srtContent && !isBackgroundMaster && !langStemOnly && !reviewCopy) {
       const srtFileName = aspectRatio === '9:16' ? 'Subtitulos_9x16.srt' : 'Subtitulos.srt';
@@ -33901,17 +33960,19 @@ let viralSongDursKept: Record<string, number> | null = null;
 function viralKeptSongDur(key: string): number | undefined {
   if (!viralSongDursKept) {
     try {
-      viralSongDursKept = JSON.parse(fs.readFileSync(VIRAL_SONG_DURS_FILE, 'utf8')) || {};
+      // (the name of a file with accents can come in either Unicode form, by the Mac and by whether it is only in iCloud)
+      const kept: Record<string, number> = JSON.parse(fs.readFileSync(VIRAL_SONG_DURS_FILE, 'utf8')) || {};
+      viralSongDursKept = Object.fromEntries(Object.entries(kept).map(([k, v]) => [k.normalize('NFC'), v]));
     } catch {
       viralSongDursKept = {};
     }
   }
-  const v = Number(viralSongDursKept![key]);
+  const v = Number(viralSongDursKept![key.normalize('NFC')]);
   return v > 0 ? v : undefined;
 }
 function viralKeepSongDur(key: string, dur: number) {
   if (!(dur > 1) || viralKeptSongDur(key) === dur) return;
-  viralSongDursKept![key] = dur;
+  viralSongDursKept![key.normalize('NFC')] = dur;
   try {
     writeFileAtomicUtf8(VIRAL_SONG_DURS_FILE, JSON.stringify(viralSongDursKept));
   } catch {}
@@ -34179,6 +34240,19 @@ function findViralTramo(
  * its scenes and the documentary's voice and songs. The exporter cannot read those; they are asked for first.
  */
 const viralIcloudAskedAt = new Map<string, number>();
+/** A song that only has to be measured is waited for five minutes; after that the clip is made as it was before, with its gap. */
+const VIRAL_SONG_LENGTH_WAIT_MS = 5 * 60_000;
+const viralSongLengthSince = new Map<string, number>();
+function viralWaitsForSongLength(file: string): boolean {
+  if (!isOnlyInIcloud(file)) return false; // (already here: it is measured when the recipe is read)
+  const since = viralSongLengthSince.get(file) ?? Date.now();
+  viralSongLengthSince.set(file, since);
+  if (since < 0) return false;
+  if (Date.now() - since < VIRAL_SONG_LENGTH_WAIT_MS) return true;
+  viralSongLengthSince.set(file, -1);
+  console.warn(`[ViralTramo] «${path.basename(file)}» no baja de iCloud y no se sabe cuánto dura: los clips siguen sin ella (pueden quedar huecos sin música).`);
+  return false;
+}
 function viralTramoFilesOnlyInIcloud(info: ViralRecipeInfo, parts: RenderTimeRange[], padSec: number, lang: ViralLang = 'es'): string[] {
   if (!info.rootFolder) return [];
   const windows = normalizeRenderWindows(parts.map((p) => ({ start: Math.max(0, p.start - padSec), end: p.end + padSec })));
@@ -34235,6 +34309,7 @@ function viralTramoFilesOnlyInIcloud(info: ViralRecipeInfo, parts: RenderTimeRan
       : Array.isArray(body.musicTracks)
         ? body.musicTracks
         : [];
+  const publishedMix = /_mezcla_original\.m4a$/i.test(voice);
   const played = new Set<number>();
   for (const t of tracks) {
     const a = Number(t?.startSec ?? t?.start ?? 0);
@@ -34249,9 +34324,13 @@ function viralTramoFilesOnlyInIcloud(info: ViralRecipeInfo, parts: RenderTimeRan
       for (const name of songFilesFirst(fs.readdirSync(dir))) {
         const n = songNumberOfFile(name);
         // the exporter takes the first file of each number
-        if (!played.has(n) || seen.has(n)) continue;
+        if (seen.has(n)) continue;
         seen.add(n);
-        candidates.push(path.join(dir, name));
+        const file = path.join(dir, name);
+        // (and, once, a song never measured on this Mac: until its length is known its documentary's gaps stay silent.
+        // The published mix is not the sound of the other language)
+        const unmeasured = songLengthMatters(n, tracks, publishedMix && !otherLang) && !viralKeptSongDur(`${file}|${fs.statSync(file).size}`);
+        if (played.has(n) || (unmeasured && viralWaitsForSongLength(file))) candidates.push(file);
       }
     } catch {}
   }
@@ -35870,7 +35949,8 @@ function findViralTrailerSong(doc: any, dir: string, slot: ViralTrailerSlot = 1)
     try {
       if (where && fs.existsSync(where)) {
         const hit = fs.readdirSync(where).find((n) => re.test(n.normalize('NFC')));
-        if (hit && viralTrailerFileHere(path.join(where, hit))) return path.join(where, hit);
+        // (also one that is only in iCloud: taken for absent, the page asked for another one, which replaced it)
+        if (hit && (viralTrailerFileHere(path.join(where, hit)) || isOnlyInIcloud(path.join(where, hit)))) return path.join(where, hit);
       }
     } catch {}
   }
@@ -36899,9 +36979,19 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
       musicFile = storeViralTrailerSong(doc, dir, musicFile, path.extname(musicFile).slice(1).toLowerCase(), slot);
     } catch {}
   }
+  // Its song and the shots of «Tú estás ahí» are kept, and iCloud may have taken them off this Mac
+  const bringForTrailer = async (files: string[]) => {
+    const came = await bringFromIcloud(files, {
+      progress: (left, total) => setStep(`Bajando de iCloud: ${total - left} de ${total} archivos del tráiler…`, job.pct),
+      cancelled: () => Boolean(job.cancelRequested),
+    });
+    stopIfAsked();
+    if (came.missing.length > 0) throw new Error(icloudMissingText(came, 'El tráiler no se ha montado'));
+  };
   let music: { analysis: TrailerMusicAnalysis; gridBpm: number; tempo: number; sync: boolean } | null = null;
   let songMono: Float32Array | null = null;
   if (musicFile) {
+    await bringForTrailer([musicFile]);
     const mono = await decodeViralTrailerAudio(ffmpegBin, ['-i', musicFile, '-ac', '1', '-ar', '11025']);
     songMono = mono;
     if (mono.length > 11025 * 20) {
@@ -36980,12 +37070,11 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     const needed = povShotSecondsNeeded(timeline);
     const root = viralTrailerDocRoot(doc);
     if (!root || !fs.existsSync(root)) throw new Error('No se encontró la carpeta del documental en esta Mac.');
-    const outDir = path.join(root, '07_Viral_Clips', 'Trailer3_POV');
-    const result = await geminiProdHandlers.runPovShots({
+    const povRun: PovRunSpec = {
       tid,
       docId,
       engine: povEngine,
-      outDir,
+      outDir: path.join(root, '07_Viral_Clips', 'Trailer3_POV'),
       stateFile: path.join(dir, 'escenas_pov.json'),
       refPrompt: `${pov.refPrompt} ${pov.sheet}`.trim(),
       person: `${pov.personEn || pov.person}: ${pov.sheet}`.slice(0, 600),
@@ -36999,7 +37088,9 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
         }),
       progress: (step, pct) => setStep(step, pct >= 0 ? 30 + Math.round(pct * 0.02) : job.pct),
       cancelled: () => Boolean(job.cancelRequested),
-    });
+    };
+    await bringForTrailer(povFilesInUse(povRun));
+    const result = await geminiProdHandlers.runPovShots(povRun);
     if ('error' in result) throw new Error(result.error);
     stopIfAsked();
     fileOf = new Map(Object.entries(result.files).map(([k, v]) => [Number(k), v]));
@@ -38792,7 +38883,7 @@ function hookSceneFilesMemo(docId: string): Map<number, string> {
   const hit = hookSceneFileMemo.get(docId);
   if (hit && Date.now() - hit.at < 60000) return hit.files;
   const scenesFrom = String(readHookBlock(docId)?.scenesFrom || readJsonSafe(hookBlockDraftFile(docId))?.scenesFrom || '');
-  const files = new Map<number, string>([...hookSceneCatalog(hookScenesDoc(docId, scenesFrom)), ...hookOwnScenes(docId)].map((s) => [s.clip, s.file]));
+  const files = new Map<number, string>([...hookScenesToSee(hookScenesDoc(docId, scenesFrom)), ...hookOwnScenes(docId)].map((s) => [s.clip, s.file]));
   hookSceneFileMemo.set(docId, { at: Date.now(), files });
   return files;
 }
@@ -38813,7 +38904,7 @@ interface HookScene {
   image: string;
 }
 /** A documentary's scenes whose video is on this Mac, with what each shows and what is said over it. */
-function hookSceneCatalog(doc: any): HookScene[] {
+function hookSceneCatalog(doc: any, withIcloud = false): HookScene[] {
   const root = String(doc?.downloadFolderPath || '');
   // (Reels imported from CapCut keep their scenes loose in the folder itself)
   const sceneDirs = ['05_Clips_Video', '', 'Clips_Aprobados'].map((sub) => (sub ? path.join(root, sub) : root));
@@ -38823,7 +38914,8 @@ function hookSceneCatalog(doc: any): HookScene[] {
     const n = Number(c?.clipNumber);
     const name = String(c?.videoSavedFileName || '');
     if (!(n > 0) || !name || !root) continue;
-    const file = sceneDirs.map((dir) => path.join(dir, name)).find((f) => viralTrailerFileHere(f));
+    const places = sceneDirs.map((dir) => path.join(dir, name));
+    const file = places.find((f) => viralTrailerFileHere(f)) || (withIcloud ? places.find((f) => isOnlyInIcloud(f)) : '');
     if (!file) continue;
     out.push({
       clip: n,
@@ -38841,6 +38933,12 @@ function hookSceneCatalog(doc: any): HookScene[] {
     });
   }
   return out;
+}
+
+/** The scenes the page can play: the ones on this Mac and, of those only in iCloud, the ones whose small copy is already made.
+ *  (One without it is left out: the page would wait for it before playing anything.) */
+function hookScenesToSee(scenesDoc: any): HookScene[] {
+  return hookSceneCatalog(scenesDoc, true).filter((s) => !isOnlyInIcloud(s.file) || hookSceneProxyInfo(s.file).ready);
 }
 
 /** The gancho's own videos (made outside the app), as scenes with a number no documentary has: server/hookOwnVideo.ts */
@@ -38868,17 +38966,34 @@ async function probeHookScene(file: string): Promise<{ dur: number; hasAudio: bo
 
 const HOOK_PROXY_DIR = path.join(HOOK_BLOCKS_DIR, '_proxy');
 const hookProxyJobs = new Map<string, Promise<string>>();
+let hookProxiesMadeBefore: Set<string> | null = null;
+const hookProxyOldKeys = new Map<string, string | null>();
 /** A small, quick-to-seek copy of a scene for the page's preview (the export always reads the real file). */
 /** Where a scene's small copy is kept and whether it is already there. */
 function hookSceneProxyInfo(file: string): { key: string; out: string; ready: boolean } {
   const st = fs.statSync(file);
-  const key = sha1Of(`${file}|${Math.round(st.mtimeMs)}|${st.size}`).slice(0, 20);
+  const key = hookProxyKey(file, st.mtimeMs, st.size);
+  const isMade = (copy: string) => {
+    try {
+      return fs.statSync(copy).size > 1000;
+    } catch {
+      return false;
+    }
+  };
   const out = path.join(HOOK_PROXY_DIR, `${key}.mp4`);
-  let ready = false;
-  try {
-    ready = fs.statSync(out).size > 1000;
-  } catch {}
-  return { key, out, ready };
+  if (isMade(out)) return { key, out, ready: true };
+  // One made before with the old kind of name serves the same
+  if (!hookProxiesMadeBefore) {
+    try {
+      hookProxiesMadeBefore = new Set(fs.readdirSync(HOOK_PROXY_DIR).filter((n) => /^[0-9a-f]{20}\.mp4$/.test(n)).map((n) => n.slice(0, 20)));
+    } catch {
+      hookProxiesMadeBefore = new Set();
+    }
+  }
+  if (!hookProxyOldKeys.has(key)) hookProxyOldKeys.set(key, oldHookProxyKey(file, st.mtimeMs, st.size, hookProxiesMadeBefore));
+  const old = hookProxyOldKeys.get(key);
+  const oldOut = old ? path.join(HOOK_PROXY_DIR, `${old}.mp4`) : '';
+  return oldOut && isMade(oldOut) ? { key, out: oldOut, ready: true } : { key, out, ready: false };
 }
 // Two small copies are made at a time: a dozen at once (a player asking for every scene of a fast run)
 // left the Mac without breath and the page without free connections
@@ -39017,7 +39132,7 @@ const hookVoiceFileOf = (docId: string) => (key: string) => path.join(hookBlockD
  */
 function buildHookBlockOrder(doc: any, scenesDoc: any): string {
   const clean = (t: any) => String(t || '').replace(/\s+/g, ' ').replace(/\|/g, '/').trim();
-  const scenes = hookSceneCatalog(scenesDoc).map((s) => `#${s.clip}${s.still ? ' [STILL]' : ''} IMAGE: ${s.image} // VOICE: ${s.voice || '(none)'}`);
+  const scenes = hookSceneCatalog(scenesDoc, true).map((s) => `#${s.clip}${s.still ? ' [STILL]' : ''} IMAGE: ${s.image} // VOICE: ${s.voice || '(none)'}`);
   if (scenes.length < 20) throw new Error('Las escenas de este documental no están en esta Mac: no hay con qué montar el gancho.');
   const title = clean(scenesDoc.publishTitle || scenesDoc.title || doc.title).replace(/^video\s*\d+\s*[—–:-]?\s*/i, '');
   // The documentary's two Viral Clips trailers have their own scripts: the gancho must not repeat them
@@ -39068,7 +39183,7 @@ function saveHookBlockDraft(docId: string, raw: any, source: 'gemini' | 'manual'
   const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
   if (!doc) throw new Error('No se encontró el documental.');
   const scenesFrom = String(readJsonSafe(hookBlockDraftFile(docId))?.scenesFrom || readHookBlock(docId)?.scenesFrom || '');
-  const scenes = new Set(hookSceneCatalog(hookScenesDoc(docId, scenesFrom)).map((s) => s.clip));
+  const scenes = new Set(hookSceneCatalog(hookScenesDoc(docId, scenesFrom), true).map((s) => s.clip));
   const recipe = normalizeHookRecipe(raw, (n) => scenes.has(n), sanitizeBrandSafeEditorialText);
   if (recipe.lines.length < 2 || (recipe.opening.length === 0 && recipe.lines[0].clips.length === 0)) throw new Error('El guion del gancho llegó incompleto.');
   const at = Date.now();
@@ -39140,7 +39255,7 @@ function collectPriorHookSummaries(excludeDocId: string): PriorHookSummary[] {
 /** Builds the bespoke creative-director prompt for a documentary's unique cold-open concept (works before or after clips exist). */
 function buildHookBlockConceptOrder(doc: any, scenesDoc: any): { prompt: string; hasScenes: boolean; sceneCount: number; priorCount: number } {
   const clean = (t: any) => String(t || '').replace(/\s+/g, ' ').replace(/\|/g, '/').trim();
-  const catalog = hookSceneCatalog(scenesDoc);
+  const catalog = hookSceneCatalog(scenesDoc, true);
   const title = clean(scenesDoc.publishTitle || scenesDoc.title || doc.title);
   const storyExcerpt =
     clean(scenesDoc.voiceoverScript || doc.voiceoverScript) ||
@@ -39224,12 +39339,36 @@ async function placeHookSong(docId: string, hook: HookBlock): Promise<HookBlock>
   return hook;
 }
 
+/** The documentary's scenes a gancho is cut from, by number. */
+const hookClipsOf = (hook: HookBlock): number[] => hook.video.flatMap((p) => (p.type === 'clip' && p.clip ? [p.clip] : []));
+/** Their files, also the ones that are only in iCloud. */
+function hookSceneFilesOf(scenesDoc: any, clips: number[]): string[] {
+  const used = new Set(clips);
+  return hookSceneCatalog(scenesDoc, true)
+    .filter((s) => used.has(s.clip))
+    .map((s) => s.file);
+}
+/** Brings down the scenes a gancho uses that are only in iCloud. It throws when one does not come: they used to be left out without a word. */
+async function bringHookScenes(scenesDoc: any, clips: number[], undone: string, wait: Parameters<typeof bringFromIcloud>[1] = {}) {
+  const came = await bringFromIcloud(hookSceneFilesOf(scenesDoc, clips), wait);
+  if (came.cancelled) throw new Error(RENDER_CANCELLED_MESSAGE);
+  if (came.missing.length > 0) throw new Error(icloudMissingText(came, undone));
+}
+
 /** Builds a documentary's gancho from its script: the voice, where each shot is cut, and the pieces. */
 async function buildHookBlockFromRecipe(docId: string, rawRecipe: any, scenesFromIn: string, job: HookBlockJob): Promise<HookBlock> {
   const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
   if (!doc) throw new Error('No se encontró el documental.');
   const scenesFrom = scenesFromIn && scenesFromIn !== docId ? scenesFromIn : '';
   const scenesDoc = hookScenesDoc(docId, scenesFrom);
+  const every = new Set(hookSceneCatalog(scenesDoc, true).map((s) => s.clip));
+  const asked = normalizeHookRecipe(rawRecipe, (n) => every.has(n), sanitizeBrandSafeEditorialText);
+  await bringHookScenes(
+    scenesDoc,
+    [...asked.opening, ...asked.burst, ...asked.progress.map((s) => s.clip), ...asked.lines.flatMap((l) => l.clips)],
+    'El gancho no se ha montado',
+    { progress: (left, total) => (job.step = `Bajando de iCloud: ${total - left} de ${total} escenas…`) }
+  );
   const catalog = new Map(hookSceneCatalog(scenesDoc).map((s) => [s.clip, s]));
   if (catalog.size === 0) throw new Error('Las escenas del documental no están en esta Mac.');
   const moving = (list: number[]) => [...list.filter((n) => !catalog.get(n)?.still), ...list.filter((n) => catalog.get(n)?.still)];
@@ -39319,9 +39458,17 @@ function hookSourceResolver(docId: string, hook: HookBlock, probes: Map<number, 
   };
 }
 
-/** The stems and the loudness of a gancho's sound (shared by the page's preview mix, the preview video and the export). */
-async function prepareHookSound(docId: string, hook: HookBlock, workDir: string) {
+/** The stems and the loudness of a gancho's sound (shared by the page's preview mix, the preview video and the export).
+ *  `asItIs`: with the scenes that are on this Mac now, without waiting for the ones only in iCloud (the preview mix). */
+async function prepareHookSound(
+  docId: string,
+  hook: HookBlock,
+  workDir: string,
+  asItIs = false,
+  wait: Parameters<typeof bringFromIcloud>[1] = {}
+) {
   const ffmpegBin = getFfmpegPath();
+  if (!asItIs) await bringHookScenes(hookScenesDoc(docId, hook.scenesFrom), hookClipsOf(hook), 'El gancho no se ha montado', wait);
   const song = findHookSong(docId);
   const stems = await buildHookSoundStems({
     hook,
@@ -39377,7 +39524,7 @@ function buildHookSoundMix(docId: string): Promise<HookSoundResult> {
     try {
       if (song) songStamp = `${path.basename(song)}|${Math.round(fs.statSync(song).mtimeMs)}`;
     } catch {}
-    const hash = sha1Of(
+    const hashWithout = (left: string[]) => sha1Of(
       JSON.stringify([
         hook.video.map((p) => [p.type, p.clip, p.fromSec, p.durSec, p.speed, p.volume, p.fadeInSec, p.fadeOutSec, p.act, p.mixInSec || 0]),
         hook.audio.map((p) => [p.kind, p.startSec, p.volume, p.voiceKey, p.sfx, p.sfxDurSec, p.pan, p.metal, p.durSec, p.fromSec, p.fadeInSec, p.fadeOutSec]),
@@ -39387,15 +39534,23 @@ function buildHookSoundMix(docId: string): Promise<HookSoundResult> {
         ...listHookOwnVideos(dir)
           .filter((v) => hook.video.some((p) => p.type === 'clip' && p.clip === v.clip))
           .map((v) => `${v.clip}|${Math.round(fs.statSync(v.file).mtimeMs)}`),
+        ...(left.length > 0 ? [left] : []),
       ])
     ).slice(0, 14);
+    // The scenes that are only in iCloud are asked for and not waited for (the page is waiting for this answer). A mix made
+    // without their sound has a key of its own: the whole one is made when they are here
+    const away = hookSceneFilesOf(hookScenesDoc(docId, hook.scenesFrom), hookClipsOf(hook)).filter((f) => isOnlyInIcloud(f));
+    const wholeMade = Number(readJsonSafe(path.join(dir, `mezcla_${hashWithout([])}.json`))?.totalSec) > 0 && fs.existsSync(path.join(dir, `mezcla_${hashWithout([])}.m4a`));
+    // (with the whole mix already made, only the picture of the ones without their small copy is missed)
+    void bringFromIcloud(wholeMade ? away.filter((f) => !hookSceneProxyInfo(f).ready) : away, { quietMs: 0, pollMs: 0 });
+    const hash = hashWithout(wholeMade ? [] : away);
     const name = `mezcla_${hash}.m4a`;
     const file = path.join(dir, name);
     const metaFile = path.join(dir, `mezcla_${hash}.json`);
     const cached = fs.existsSync(file) ? readJsonSafe(metaFile) : null;
     if (cached && Number(cached.totalSec) > 0) return { ...cached, url: hookBlockFileUrl(docId, name), file };
     const workDir = path.join(dir, 'trabajo');
-    const prep = await prepareHookSound(docId, hook, workDir);
+    const prep = await prepareHookSound(docId, hook, workDir, true);
     const built = buildHookFfmpeg({ ...prep.graphBase, outW: 1280, outH: 720, fps: HOOK_FPS, mixGainDb: prep.mixGainDb }, true);
     const tmp = path.join(dir, `mezcla_${hash}.haciendo.m4a`);
     await new Promise<void>((resolve, reject) => {
@@ -39479,6 +39634,8 @@ async function renderHookBlockVideo(opts: {
   outFile: string;
   onProgress?: (fraction: number) => void;
   onChild?: (proc: any) => void;
+  /** Progress/cancellation callbacks while waiting for scenes that are only in iCloud */
+  icloudWait?: Parameters<typeof bringFromIcloud>[1];
   /** The documentary's subtitle style (as the editor sends it to an export); absent = the lines are not written */
   captionStyle?: any;
   captionOpts?: { textCase?: string; plain?: boolean; maxChars?: number };
@@ -39490,7 +39647,7 @@ async function renderHookBlockVideo(opts: {
   const workDir = path.join(dir, `trabajo_video_${Date.now()}`);
   fs.mkdirSync(workDir, { recursive: true });
   try {
-    const prep = await prepareHookSound(docId, hook, workDir);
+    const prep = await prepareHookSound(docId, hook, workDir, false, opts.icloudWait);
     if (prep.missingScenes.length > 0) {
       throw new Error(`El gancho usa escenas que no están en esta Mac: ${prep.missingScenes.slice(0, 8).join(', ')}.`);
     }
@@ -39757,6 +39914,11 @@ async function prependHookBlockToExport(opts: {
       formatArgs: ['-muxpreload', '0', '-muxdelay', '0', '-f', 'mpegts'],
       outFile: hookTs,
       onChild: opts.onChild,
+      icloudWait: {
+        progress: (left, total) =>
+          opts.onStage(`Bajando de iCloud para el gancho: faltan ${left} de ${total} ${total === 1 ? 'escena' : 'escenas'}…`),
+        cancelled: opts.isCancelled,
+      },
       ...(opts.logo ? { logo: opts.logo } : {}),
       ...(opts.captionStyle
         ? { captionStyle: opts.captionStyle, captionOpts: { textCase: keptCaptions?.textCase, maxChars: opts.outH > opts.outW ? 18 : keptCaptions?.maxChars, plain: opts.outH > opts.outW } }
@@ -39846,7 +40008,7 @@ app.get('/api/hook-block', (req, res) => {
     if (proxies.ready < proxies.total) void prepareHookBlockProxies(docId, hook).catch(() => {});
     const scenes =
       String(req.query.scenes || '') === '1'
-        ? [...hookSceneCatalog(hookScenesDoc(docId, scenesFrom)), ...hookOwnScenes(docId)].map((s) => {
+        ? [...hookScenesToSee(hookScenesDoc(docId, scenesFrom)), ...hookOwnScenes(docId)].map((s) => {
             // The scene file's version: the page keeps each scene in the browser and takes it again only when the
             // clip changes (a regenerated clip has another date or size)
             let v = '';
@@ -40085,7 +40247,13 @@ app.post('/api/hook-block/render', (req, res) => {
     audioArgs: ['-c:a', 'aac', '-b:a', '192k'],
     formatArgs: ['-movflags', '+faststart'],
     outFile: tmp,
+    icloudWait: {
+      progress: (left, total) => {
+        job.step = `Bajando de iCloud: faltan ${left} de ${total} ${total === 1 ? 'escena' : 'escenas'}…`;
+      },
+    },
     onProgress: (f) => {
+      job.step = 'Montando el gancho';
       job.pct = Math.max(job.pct, Math.round(5 + f * 93));
     },
     // No subtitles in the montage: the editor's viewer draws the gancho's lines over it, following its captions
@@ -43568,6 +43736,7 @@ app.post('/api/gemini-web/doc-chat-probe', async (req, res) => {
 // Extra files made by hand and saved in the documentary's 08_Idiomas folder; never part of the editor or the export.
 const langVersionHandlers = registerLangVersionRoutes(app, {
   dataDir: DATA_DIR,
+  exportBusy: (docId: string) => Boolean(userRenderLane.state.running) && userRenderLane.docId === docId,
   readDocumentaries: () => readDocumentaries(),
   resolveDocFolder: (doc: any) =>
     resolveLocalDocumentaryFolder(
