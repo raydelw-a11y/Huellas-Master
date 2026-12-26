@@ -65,9 +65,9 @@ node scripts/gemini-largo.mjs investigar "<encargo>" --from "<sesión>" --title 
 node scripts/gemini-largo.mjs helium "<encargo>" @guion.txt --from "<sesión>"
 node scripts/gemini-largo.mjs lista      ·      ver <id>
 ```
-- **Las investigaciones, siempre con Helium y el nivel High.** Con Neon en Low se quedaban en «Starting research…». Los textos que se piden con `helium` salen en Low, y así se hizo la crítica del espectador. Una tarda unos 45 minutos y puede pasar 10 en «Starting research…».
-- **Aviso del 12/25/2026:** la orden `investigar` todavía las lanza con Neon en Low. El arreglo está en la rama `claude/deep-research-varios-1225` y toca la extensión de Chrome. Hasta que se publique y se recargue la extensión, las investigaciones se lanzan **a mano** en gemini.google.com: Helium, «Thinking level» High, «+» → Deep research, pegar el encargo, enviar y pulsar «Start research». Se hizo así con cuatro a la vez y terminaron las cuatro. Quien publique la rama, que borre este aviso.
-- Cuántas a la vez: `investigaciones_a_la_vez` en `~/Library/Application Support/HuellasMaster/gemini-long/ajustes.json`. Se lee solo, sin reiniciar. Está en 1 y se sube a 5 cuando el arreglo esté en marcha, probando antes con 2.
+- **Las investigaciones, siempre con Helium y el nivel High.** Con Neon en Low se quedaban en «Starting research…». Los textos que se piden con `helium` salen en Low, y así se hizo la crítica del espectador. Una tarda entre 15 y 45 minutos y puede pasar 10 en «Starting research…».
+- **Probado el 12/25/2026** (extensión 2.9.118): dos investigaciones distintas a la vez con la orden `investigar`; terminaron las dos a la primera, en 16 y 30 minutos, con unos 100.000 caracteres cada una. Si alguna vez fallara, se pueden lanzar a mano en gemini.google.com: Helium, «Thinking level» High, «+» → Deep research, pegar el encargo, enviar y pulsar «Start research».
+- Cuántas a la vez: `investigaciones_a_la_vez` en `~/Library/Application Support/HuellasMaster/gemini-long/ajustes.json`. Se lee solo, sin reiniciar. Está en 5 desde el 12/25/2026. Por la app solo se han probado dos a la vez, y a mano, cuatro: si con cinco falla alguna, bajarlo.
 - Antes de lanzarlas, comprobar que no hay producción de Flow en marcha y preguntar al Despachador.
 - Nunca claves, contraseñas ni datos privados.
 
