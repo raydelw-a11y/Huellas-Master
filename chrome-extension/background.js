@@ -8074,12 +8074,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // Each batch of a long Etapa 6 brings its Gemini tab to the front if the user moved away (2.9.62); the tab the
   // user was on comes back when the last batch ends
   // Gemini stopped on its usage limit («Demasiadas solicitudes… (1155)»): a question asked by the server in the
-  // documentary's chat (stage 980) is answered at once as rate-limited, so the server waits 1 minute and resends
-  // it in Neon instead of waiting out its 5 minutes. Other remote orders keep their current handling (12/13/2026)
+  // documentary's chat (stage 980), a clip review (992) or a video/documentary review (975) is answered at once as
+  // rate-limited, so the server waits or stops instead of waiting out its full timeout. Other remote orders keep
+  // their current handling (12/13/2026; stage 975 added 12/26/2026)
   // An order of this tab ended in an error (gemini-content.js, reportStatus): a server order — Etapa 11's questions
-  // in the documentary's chat (stage 980) or a Viral Clips order (970) — is answered at once as failed, so the server
-  // moves on (to Helium) instead of waiting out its 5 minutes (12/19/2026: 22 orders, 43 minutes lost). The rate-limit
-  // report below goes first: this one waits a moment and acts only while the order's mark is still on the tab.
+  // in the documentary's chat (stage 980), a Viral Clips order (970) or a video/documentary review (975) — is
+  // answered at once as failed, so the server moves on instead of waiting out its timeout (12/19/2026: 22 orders,
+  // 43 minutes lost; 12/26/2026: stage 975 reviews hung 20–24 min). The rate-limit report below goes first: this one
+  // waits a moment and acts only while the order's mark is still on the tab.
   // The extension moved an order of this tab on to Helium (its last try): a server question (980) gets more time
   // for it and the server does not try Helium again afterwards (12/19/2026)
   if (message.type === 'GEMINI_ORDER_RETRYING' && sender?.tab?.id) {
@@ -8116,7 +8118,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         !info.commandId ||
         info.commandId !== firstId ||
         stageNumber !== Number(message.stageNumber) ||
-        (stageNumber !== 980 && stageNumber !== 970)
+        (stageNumber !== 980 && stageNumber !== 970 && stageNumber !== 975)
       ) {
         return { ok: false, skipped: true };
       }
@@ -8137,7 +8139,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const st = await chrome.storage.local.get(key).catch(() => null);
       const info = st && st[key];
       const stageNumber = Number((info && info.stageNumber) || message.stageNumber || 0);
-      if (!info || !info.commandId || (stageNumber !== 980 && stageNumber !== 992)) return { ok: false, skipped: true, stageNumber };
+      if (!info || !info.commandId || (stageNumber !== 980 && stageNumber !== 992 && stageNumber !== 975)) return { ok: false, skipped: true, stageNumber };
       const outcome = await forwardRemoteStageResultIfAny({ stageNumber, text: '', rateLimited: true }, sender).catch(() => null);
       huellasDebugLog('bg:rate-limited-reported', { tabId: sender.tab.id, commandId: info.commandId, saved: Boolean(outcome && outcome.saved) });
       return { ok: Boolean(outcome && outcome.saved) };
@@ -8642,15 +8644,15 @@ async function huellasAbandonSupersededOrder(oldCommandIds) {
   }
 }
 
-// A Gemini tab closed in the middle of a server order (Etapa 11's questions, Viral Clips): the server learns it now
-// instead of waiting out its time (12/19/2026)
+// A Gemini tab closed in the middle of a server order (Etapa 11's questions, Viral Clips, video/documentary reviews):
+// the server learns it now instead of waiting out its time (12/19/2026; stage 975 added 12/26/2026)
 async function huellasFailRemoteOrderOfClosedTab(closedTabId) {
   const key = `huellasRemoteStage_${closedTabId}`;
   const st = await chrome.storage.local.get(key).catch(() => null);
   const info = st && st[key];
   await chrome.storage.local.remove(key).catch(() => {});
   const stageNumber = Number((info && info.stageNumber) || 0);
-  if (!info || !info.commandId || (stageNumber !== 980 && stageNumber !== 970)) return;
+  if (!info || !info.commandId || (stageNumber !== 980 && stageNumber !== 970 && stageNumber !== 975)) return;
   if (Date.now() - Number(info.startedAt || 0) > 2 * 60 * 60 * 1000) return;
   await fetch('http://localhost:4200/api/gemini-web/remote-stage-result', {
     method: 'POST',
@@ -8692,7 +8694,7 @@ async function huellasCheckSilentOrderTabs() {
   for (const key of keys) {
     const info = marks[key];
     const stageNumber = Number((info && info.stageNumber) || 0);
-    if (!info || !info.commandId || (stageNumber !== 980 && stageNumber !== 970)) continue;
+    if (!info || !info.commandId || (stageNumber !== 980 && stageNumber !== 970 && stageNumber !== 975)) continue;
     const tabId = Number(key.slice('huellasRemoteStage_'.length));
     // (a background just restarted has heard nothing yet: it counts from its own start)
     const last = Math.max(Number(info.startedAt) || 0, huellasTabLastMsgAt.get(tabId) || 0, huellasBgStartedAt);
@@ -8865,6 +8867,43 @@ async function storeParallelVideoAnalysisIfAny(message, sender) {
   }, 1500);
   return true;
 }
+
+// The reviews of finished videos (stage 975 without a videoAnalysisId) reserve their tab the same way, but nothing ended
+// that reservation: the tab counted as busy for its whole 40 minutes and stayed open 43 after every review (12/26/2026,
+// the user: «por qué se han quedado tantas pestañas de gemini abiertas?»). It ends now when the page says that very
+// order is over — its final answer or an error — and work-tabs.js closes the tab after its usual margin.
+// Not an end: a partial answer, a retry or a reload of the chat (the page reports those as WORKING / GENERATING), the
+// Etapa 11 texts a page finds by itself when it loads, or the message of an order of another stage. From here on the
+// page itself says whether Gemini is still writing (isGeminiTabCurrentlyBusy), so no other order takes the tab before.
+// Etapa 1's analyses are not touched: storeParallelVideoAnalysisIfAny saves them and closes their tab.
+function huellasParallelOrderEndReason(message) {
+  if (!message) return '';
+  if (message.type === 'GEMINI_RESPONSE_READY') {
+    if (message.isPartialContinuation) return '';
+    return /^(?:AUTO_RECOVER|MANUAL_GRAB)/.test(String(message.taskType || '')) ? '' : 'answer';
+  }
+  if (message.type === 'BRIDGE_STATUS' && message.service === 'GEMINI' && message.status === 'ERROR') return 'error';
+  // the order broke before it was sent: the page only lets its tab go, without a status
+  if (message.type === 'GEMINI_RELEASE_AWAKE' && message.why === 'order-exception') return 'exception';
+  return '';
+}
+async function huellasEndParallelReservation(message, sender) {
+  const tabId = sender && sender.tab && sender.tab.id;
+  const why = huellasParallelOrderEndReason(message);
+  if (!tabId || !why) return false;
+  const key = `huellasParallelAnalysis_${tabId}`;
+  const st = await chrome.storage.local.get(key).catch(() => null);
+  const rec = st && st[key];
+  if (!rec || rec.videoAnalysisId) return false;
+  if (why !== 'exception' && rec.stageNumber && Number(message.stageNumber) !== Number(rec.stageNumber)) return false;
+  await chrome.storage.local.remove(key).catch(() => {});
+  huellasDebugLog('bg:review-tab-free', { tabId, why, heldMin: Math.round((Date.now() - Number(rec.startedAt || 0)) / 6000) / 10 });
+  return true;
+}
+chrome.runtime.onMessage.addListener((message, sender) => {
+  void huellasEndParallelReservation(message, sender).catch(() => {});
+  return false;
+});
 
 // A closed tab never keeps a parallel-analysis reservation (tab ids can repeat after Chrome restarts)
 chrome.tabs.onRemoved.addListener((closedTabId) => {
@@ -15443,7 +15482,9 @@ async function acquireGeminiTargetTabWithWindowPolicyInner(payload, senderWindow
   }
 
   // CASE 0: several YouTube videos analyzed at the same time (Etapa 1) -> every order gets its OWN new Gemini tab
-  // in a clean chat, reserved for it until the answer arrives (then the background stores it and closes the tab)
+  // in a clean chat, reserved for it until the answer arrives (then the background stores it and closes the tab).
+  // The reviews of finished videos (server/shortReview.ts, server/docReviewGemini.ts) use it too, without a
+  // videoAnalysisId: their reservation ends with their order (huellasEndParallelReservation)
   if (payload && payload.parallelNewTab) {
     const freshUrl = `https://gemini.google.com${acctPrefix}/app`;
     // (in the work window, never the Huellas Master one: work-tabs.js, 12/17/2026)
@@ -15453,6 +15494,7 @@ async function acquireGeminiTargetTabWithWindowPolicyInner(payload, senderWindow
         .set({
           [`huellasParallelAnalysis_${newTab.id}`]: {
             videoAnalysisId: String(payload.videoAnalysisId || ''),
+            stageNumber: Number(payload.stageNumber) || 0,
             startedAt: Date.now(),
           },
         })
