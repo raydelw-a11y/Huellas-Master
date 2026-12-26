@@ -257,15 +257,19 @@ test('the montage on disk: whole under its name or nothing, and it obeys «Parar
     assert.deepEqual(left(), []);
 
     // whoever asked for it is killed (the server restarts): it does not go on by itself
-    const job = { ...o, durationSec: 30, out: tmp, ffmpeg: realFfmpeg, draft: true };
+    // (with one hand: it looks at who asked every two seconds, and with four an M6 finishes the draft before that)
+    const job = { ...o, durationSec: 30, out: tmp, ffmpeg: realFfmpeg, draft: true, workers: 1 };
     const asker = spawn(
       process.execPath,
       ['-e', `require('node:child_process').spawn(process.execPath, ${JSON.stringify([portalRendererPath(), JSON.stringify(job)])}, { stdio: 'ignore' }); setInterval(() => {}, 1000)`],
       { stdio: 'ignore' }
     );
-    for (let i = 0; i < 300 && !writing(); i++) await new Promise((r) => setTimeout(r, 100));
-    assert.ok(writing());
-    asker.kill('SIGKILL');
+    try {
+      for (let i = 0; i < 1200 && !writing(); i++) await new Promise((r) => setTimeout(r, 100));
+      assert.ok(writing());
+    } finally {
+      asker.kill('SIGKILL'); // left alive, it would keep the whole run waiting for ever
+    }
     // (both looked at together: on a very busy Mac `ps` may miss, for an instant, a process that is still leaving)
     for (let i = 0; i < 120 && (alive() || left().length); i++) await new Promise((r) => setTimeout(r, 100));
     assert.equal(alive(), 0);
