@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-25T23:59:53.219Z",
+    "updatedAt": "2026-12-26T00:01:19.407Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -18798,9 +18798,52 @@
         "h": 720,
         "boxes": [],
         "at": 1798243193138
+      },
+      "353_Clip_Flow_1080p_atop_1721_Anglican_parish_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243210025
+      },
+      "354_Clip_Flow_1080p_atop_1721_Anglican_parish_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243223281
+      },
+      "355_Clip_Flow_1080p_inside_dim_stone_cell_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243235369
+      },
+      "356_Clip_Flow_1080p_inside_early_18th_century_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [
+          [
+            28.3,
+            25.2,
+            43.7,
+            50.6
+          ]
+        ],
+        "at": 1798243251150
+      },
+      "357_Clip_Flow_1080p_inside_early_18th_century_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243265590
+      },
+      "358_Clip_Flow_1080p_over_dark_wool_shoulder_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243279143
       }
     },
-    "rev": 1798239417249
+    "rev": 1798239417251
   },
   {
     "id": "doc-1795222673241-r5vg",
