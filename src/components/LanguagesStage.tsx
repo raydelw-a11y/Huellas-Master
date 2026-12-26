@@ -93,6 +93,8 @@ interface LangRow {
   /** The audio to upload to YouTube: the translated voice over the video's music and effects */
   mix?: LangFileInfo | null;
   mixMissing?: string;
+  /** What is made does not carry the channel's official slogan ('' = it does; older servers do not send it) */
+  sloganWarning?: string;
   voiceCallsLeft: number;
   thumbText: string;
   thumbnail: { horizontal: LangFileInfo | null; vertical: LangFileInfo | null };
@@ -957,6 +959,11 @@ export default function LanguagesStage({
                     ))}
                 </span>
               </button>
+              {lang.sloganWarning && (
+                <div className="mx-3 mb-2.5 px-3 py-2 rounded-xl text-[11px] leading-snug font-semibold border bg-amber-950/70 border-amber-500/60 text-amber-200">
+                  ⚠️ {lang.sloganWarning}
+                </div>
+              )}
 
               {isOpen && (
                 <div className="px-3 pb-3 space-y-2">

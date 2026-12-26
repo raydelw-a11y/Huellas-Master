@@ -10,8 +10,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { channelReviewRule, hasSlogan, officialSloganOnCard, type SloganLang } from '../src/utils/officialSlogan';
 import type { ReviewFinding, ReviewSeverity, ReviewClipIn, RunPriority } from './docReview';
 import { runLow, mediaSeconds, isBrandReviewClip, reviewTimeline } from './docReview';
+import { guessLang } from './shortReviewFields';
 
 /** Gemini web takes videos of 5 minutes at most on an account without a subscription: never longer. */
 export const CHUNK_MAX_SEC = 300;
@@ -133,7 +135,13 @@ export interface ChunkContext {
   clips: Array<{ t0: number; t1: number; label: string; asks: string }>;
   /** texts that must be read on screen, in seconds of the PIECE */
   screenTexts: Array<{ t0: number; t1: number; text: string }>;
+  /** the language of the video's voice (absent or '' = not known), for the channel's slogan */
+  lang?: SloganLang | '';
 }
+
+/** The language a video is in, by what its voice says ('' = not clear): the Titanic is a Spanish documentary whose
+ * English version was reviewed, so the documentary's own language is not enough. */
+export const voiceLang = (voice: Array<{ text: string }>): SloganLang | '' => guessLang(voice.flatMap((v) => String(v.text || '').split(/\s+/)));
 
 /** Where the piece is cut out of the documentary: the voice, the music or a text cut off at a piece's own start or
  * end is only that cut (Video 33's test of 12/24/2026: «it ends abruptly mid-sentence» at the end of its piece). */
@@ -153,6 +161,7 @@ export function chunkPrompt(c: ChunkContext): string {
     'Los tiempos de abajo y los de tu respuesta son del TROZO: empiezan en 0:00.',
     ...pieceEdgeLine(c),
     'Busca: que la imagen cuente lo que dice la voz; personajes que cambian de cara, de ropa o de edad entre un clip y otro; ropa, objetos, edificios o barcos fuera de época; manos, caras o cuerpos deformes; textos en pantalla mal escritos o que no coinciden con lo que dice la voz; cortes bruscos, imagen en negro o congelada; música que tapa la voz, silencios raros o cortes de sonido; fechas, cifras o nombres que no cuadran entre la voz y la pantalla.',
+    channelReviewRule(c.lang || ''),
     'No digas que algo está bien sin describirlo: describe lo que ves y lo que oyes con su minuto.',
     'Responde exactamente en este formato:',
     'DESCRIPCIÓN',
@@ -258,6 +267,7 @@ export function wholeTextPrompt(o: { title: string; pieces: Array<{ copyStart: n
   const lines: string[] = [
     `Revisa la continuidad de un documental histórico ya montado${o.title ? ` («${oneLine(o.title, 90)}»)` : ''}. No tienes el video: tienes lo que se ve minuto a minuto (descrito al ver cada trozo de 5 minutos) y todo lo que dice la voz.`,
     'Busca solo lo que se ve al juntar los trozos: personajes que cambian de cara, ropa o edad de un trozo a otro; fechas, cifras, nombres o lugares que se contradicen; escenas o frases repetidas; saltos en el orden de los hechos; cosas que la voz anuncia y nunca se ven.',
+    channelReviewRule(voiceLang(o.voice)),
     'Los tiempos son del video entero (m:ss desde el principio).',
     'Responde con una línea por problema, con este formato exacto: «HALLAZGO | m:ss | tipo | gravedad | lo que pasa | lo que debería ser». tipo: personaje, dato, repetición, orden, imagen-voz u otro. gravedad: grave, aviso o nota.',
     'Si no hay ningún problema, escribe una sola línea: «HALLAZGO | ninguno». Termina con la línea: FIN DEL INFORME',
@@ -426,6 +436,8 @@ export function chunkFingerprint(ctx: ChunkContext, segments: CopySegment[]): st
       c: ctx.clips.map((x) => [Math.round((x.t1 - x.t0) * 10), x.label, x.asks]),
       s: ctx.screenTexts.map((x) => [Math.round(x.t0 * 10), x.text]),
       f: segments.map((x) => x.sig || ''),
+      // (a piece with the channel's slogan is asked again: until 12/25/2026 the question did not give the official one)
+      ...([...ctx.voice, ...ctx.screenTexts].some((x) => hasSlogan(x.text)) || hasSlogan(ctx.voice.map((x) => x.text).join(' ')) ? { e: 1 } : {}),
     })
   );
   return h.digest('hex').slice(0, 16);
@@ -445,6 +457,7 @@ export function chunkContext(input: GeminiReviewInput, chunk: ReviewChunk, count
     copyEnd: b,
     voice: inside(input.voice),
     screenTexts: inside(input.screenTexts),
+    lang: voiceLang(input.voice),
     clips: chunk.segments.map((s) => ({
       t0: s.copyStart - a,
       t1: s.copyEnd - a,
@@ -900,7 +913,8 @@ export function graphicScreenText(g: any): string {
   const parts: string[] = [];
   for (const k of ['line1', 'line2', 'quote', 'source', 'label', 'startLabel', 'name', 'role', 'oldText', 'newText', 'text']) {
     const v = g?.[k];
-    if (typeof v === 'string' && v.trim()) parts.push(v.trim());
+    // (as it is painted: a slogan always with its official words)
+    if (typeof v === 'string' && v.trim()) parts.push(officialSloganOnCard(v.trim()));
   }
   if (Array.isArray(g?.places)) for (const p of g.places) if (typeof p === 'string' && p.trim()) parts.push(p.trim());
   return parts.join(' · ').replace(/\s+/g, ' ').slice(0, 300);

@@ -1,4 +1,5 @@
-import { isDocEnglish, usesNeutralGraphics, usesNeutralScreenGraphics } from '../utils/docLanguage';
+import { CHANNEL_SLOGAN, docPrimaryLanguage, isDocEnglish, usesNeutralGraphics, usesNeutralScreenGraphics } from '../utils/docLanguage';
+import { hasSlogan, isCustomSlogan, sloganWarning } from '../utils/officialSlogan';
 import { captionTextWords, shownCaptionWordStarts, spellOutCaptionTextNumbers } from '../utils/viralClipCuts';
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import {
@@ -7734,7 +7735,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           speed: 1,
           partLabel: 'Slogan (Mesa)',
           narrationSegment:
-            'suscríbete. Cada historia deja una huella. Aquí seguimos sus rastros.',
+            `suscríbete. ${CHANNEL_SLOGAN.es}`,
         };
         const partB: TimelineClipItem = {
           ...sloganClip,
@@ -17736,6 +17737,41 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     return missing;
   };
 
+  // What the user should know before exporting, but never holds the export back
+  const getExportWarnings = (): string[] => {
+    const warnings: string[] = [];
+    // Clips with no video: the timeline names their file from the clip's own text, so the name alone says nothing.
+    // Never a block: the Mac also finds a file by its clip number, and it is the one that knows (it stops the export at
+    // the end without it)
+    const noVideo = clipsWithTimelineBounds.filter(
+      (c) =>
+        c.id !== 'fixed-doc-intro' &&
+        c.id !== 'fixed-doc-outro' &&
+        c.clipNumber > 0 &&
+        c.clipNumber < 999 &&
+        !String(c.videoUrl || '').trim() &&
+        !String(c.opticalFlowUrl || '').trim()
+    );
+    if (noVideo.length > 0) {
+      const nums = Array.from(new Set(noVideo.map((c) => c.clipNumber))).sort((x, y) => x - y);
+      warnings.push(
+        `🎬 ${nums.length === 1 ? 'Clip sin video en el editor' : `${nums.length} clips sin video en el editor`}: ${nums.slice(0, 25).join(', ')}${
+          nums.length > 25 ? ` y ${nums.length - 25} más` : ''
+        }. Si tampoco está su archivo en la carpeta del documental, la Mac parará la exportación al final: complétalo en la Etapa 6.`
+      );
+    }
+    // The channel's slogan in the montage's own subtitles (one the producer wrote by hand is kept)
+    if (activeDoc && !isCustomSlogan(activeDoc.slogan)) {
+      const sloganNote = sloganWarning({
+        lang: docPrimaryLanguage(activeDoc),
+        subtitles: captions.map((c) => String(c.text || '')).join(' '),
+        expected: hasSlogan(String(activeDoc.voiceoverScript || '')),
+      });
+      if (sloganNote) warnings.push(`💬 ${sloganNote}`);
+    }
+    return warnings;
+  };
+
   // `mode === 'solo-audio'` (other languages): the same export, run small and fast by the Mac and kept only for
   // its sound — the music and effects without the Spanish voice of a documentary whose video already exists.
   // (as a button's onClick it receives the click event, which is not that word: a normal export)
@@ -20529,6 +20565,22 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                     </div>
                     <ul className="space-y-0.5">
                       {missingItems.map((item) => (
+                        <li key={item}>• {item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })()}
+            {/* Warnings: they do not hold the export back */}
+            {!isRenderingVideo &&
+              (() => {
+                const warnings = getExportWarnings();
+                if (warnings.length === 0) return null;
+                return (
+                  <div className="mx-4 mb-3 px-3 py-2 rounded-xl bg-amber-950/60 border border-amber-500/50 text-amber-100 text-[11px] leading-snug max-h-40 overflow-y-auto">
+                    <div className="font-black text-amber-300 mb-1">⚠️ Antes de exportar (se puede exportar igual)</div>
+                    <ul className="space-y-0.5">
+                      {warnings.map((item) => (
                         <li key={item}>• {item}</li>
                       ))}
                     </ul>

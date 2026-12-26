@@ -6,6 +6,7 @@
 // worked out by the page when it mounts and saved nowhere.
 import fs from 'node:fs';
 import path from 'node:path';
+import { CHANNEL_NAME as CHANNEL_NAMES } from '../src/utils/docLanguage';
 import type { QuestionFields } from './shortReviewPrompts';
 
 /** Antigravity's four questions, and «trailer»: the epic one adapted to a template with no question of its own (mystery). */
@@ -13,7 +14,7 @@ export type ShortQuestion = 'viral' | 'epic' | 'pov' | 'timeline' | 'trailer';
 type Lang = 'es' | 'en';
 
 /** The channel's name on screen: the same in every language (server/langVersions.ts never translates it). */
-export const CHANNEL_NAME = 'Huellas de la Humanidad';
+export const CHANNEL_NAME = CHANNEL_NAMES.es;
 const LANG_NAME: Record<Lang, string> = { es: 'Spanish', en: 'English' };
 
 export interface QuestionFor {
