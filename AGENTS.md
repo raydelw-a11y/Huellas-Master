@@ -1,6 +1,6 @@
 # Huellas Master — reglas del proyecto, las mismas para cualquier IA
 
-Es el único archivo de reglas del proyecto (Raydel, 12/26/2026: «que no hayan diferencias entre una inteligencia artificial y otra»). `CLAUDE.md` y `GEMINI.md` solo traen aquí. Las reglas comunes a todos los proyectos y las de cada Mac se escriben en `~/claude/reglas/` y cada aplicación ya las carga.
+Es el único archivo de reglas del proyecto (Raydel, 12/26/2026: «que no hayan diferencias entre una inteligencia artificial y otra»). `CLAUDE.md` y `GEMINI.md` solo traen aquí. Las reglas comunes a todos los proyectos y las de cada Mac se escriben en `~/claude/reglas/` y cada aplicación ya las carga. No guardes aquí una copia: dentro del proyecto mandaría sobre las buenas.
 
 ## 1. Varias sesiones sobre la misma carpeta
 1. **Lee antes de editar** las líneas exactas del archivo, sobre todo en `src/App.tsx`, `src/components/CapCutEditor.tsx`, `src/components/CapCutTimelineEditor.tsx`, `server.ts` y `src/utils/cloudSync.ts`.
