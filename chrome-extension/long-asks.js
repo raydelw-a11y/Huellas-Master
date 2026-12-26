@@ -342,6 +342,9 @@ function huellasLongNext(rec, look, now) {
   if (whole && !working && ago(rec.researchAt) > 60 * SEC && still >= enough * SEC) return act('finish');
   // (it goes on being loaded, less often: the report of the «Titanic» may have come after the fourth and last time, and a
   // page that had stopped listening to Google showed nothing new for the 90 minutes left, 12/24/2026)
+  // …but not while it starts: «Starting research…» may stand still for 10 or 15 minutes, and the four that ended on
+  // 12/25/2026 were never loaded again. Until then it is only woken
+  if (ago(rec.researchAt) < 20 * MIN) return stuck(Infinity, 0);
   return stuck((s.reloads || 0) < 4 ? 8 * MIN : 15 * MIN, Infinity);
 }
 
@@ -483,18 +486,23 @@ async function huellasLongOpen(rec) {
     // (given up for lost meanwhile: this is a new try, maybe with the other model)
     rec.attempt = r.ask.attempt;
     rec.model = r.ask.model;
+    rec.level = r.ask.level;
   }
 
   await huellasLongSay(rec, `Eligiendo ${huellasLongName(rec)}${research ? ' con Deep Research' : ''}`);
+  // (a Mac that has not been updated yet says no level)
+  const level = rec.level || (research ? 'HIGH' : 'LOW');
   let ready = null;
   for (let i = 0; i < 2 && !(ready && ready.modelOk && ready.levelOk && ready.researchOk) && !rec.gone; i++) {
     if (i) await W.awake(rec.tabId, 'model', 8000);
-    ready = await W.step(rec.tabId, { step: 'prepare', model: rec.model, research }, 90000);
+    ready = await W.step(rec.tabId, { step: 'prepare', model: rec.model, level, research }, 90000);
   }
   if (rec.gone) return undefined;
   if (research && !(ready && ready.researchOk)) return huellasLongSettle(rec, { unsent: true, error: 'No se pudo activar Deep Research en la página de Gemini' });
+  // (what the button of the models says at the end, with Deep Research already on: whether High is still there)
+  if (research) W.log('prepared', { id: rec.id, model: rec.model, level, label: ready.label });
   // (it goes out all the same, saying so: the owner's decision of 12/03/2026)
-  rec.note = ready && ready.modelOk ? (ready.levelOk ? '' : 'No se pudo confirmar el nivel Low antes de enviar') : 'No se pudo confirmar el modelo antes de enviar';
+  rec.note = ready && ready.modelOk ? (ready.levelOk ? '' : `No se pudo confirmar el nivel ${level === 'HIGH' ? 'High' : 'Low'} antes de enviar`) : 'No se pudo confirmar el modelo antes de enviar';
 
   // Its pictures go up before the text, as in the documentary's orders: a question about a picture is no use without it
   let attached;

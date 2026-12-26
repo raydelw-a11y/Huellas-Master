@@ -26,7 +26,7 @@ export interface LongAsk {
   /** who asked: the name of a session */
   from: string;
   model: LongAskModel;
-  /** the model that answers now: Neon, or Helium when Neon does not get there */
+  /** the model that answers now: Neon, or Helium when Neon does not get there; an investigation, always Helium */
   useModel: 'NEON' | 'HELIUM';
   status: LongAskStatus;
   /** what it is doing, for people */
@@ -92,6 +92,9 @@ const STOP_WAIT = 30 * MIN;
 const lastLines = (id: string) =>
   `Contesta en el idioma del pedido, entero en este chat y sin usar Canvas; si hay código, completo y en bloques con su lenguaje. Al terminar del todo, y fuera de los bloques de código, escribe como última línea: ${endMark(id)}`;
 const endMark = (id: string) => `FIN ${id}`;
+/** Who is asked first. An investigation goes to Helium, with its level on High: with Neon on Low the two of 12/24/2026
+ *  never got past «Starting research…», and the four of 12/25/2026 with Helium on High ended (the owner, that day) */
+const firstModel = (m: LongAskModel): 'NEON' | 'HELIUM' => (m === 'NEON' ? 'NEON' : 'HELIUM');
 const DEFAULT_TEXTS = 6;
 const DEFAULT_RESEARCHES = 1;
 const ID_RE = /^gl-[0-9]{8}-[0-9]{4}-[0-9a-f]{6}$/;
@@ -297,6 +300,8 @@ export interface LongAskOrder {
   attempt: number;
   kind: 'text' | 'research';
   model: 'NEON' | 'HELIUM';
+  /** the «Thinking level» it is asked with */
+  level: 'LOW' | 'HIGH';
   chatUrl: string;
   ms: number;
   prompt: string;
@@ -597,7 +602,7 @@ export function createLongAsks(deps: LongAskDeps) {
       title: line(input.title, 120) || line(prompt.split('\n')[0], 80),
       from: line(input.from, 80),
       model,
-      useModel: model === 'HELIUM' ? 'HELIUM' : 'NEON',
+      useModel: firstModel(model),
       status: 'queued',
       step: 'En cola: la extensión lo toma enseguida',
       createdAt: at,
@@ -662,6 +667,7 @@ export function createLongAsks(deps: LongAskDeps) {
       attempt: a.attempt,
       kind: isResearch(a) ? 'research' : 'text',
       model: a.useModel,
+      level: isResearch(a) ? 'HIGH' : 'LOW',
       chatUrl: a.chatUrl,
       ms: isResearch(a) ? LONG_RESEARCH_MS : LONG_TEXT_MS,
       prompt: prompt(),
@@ -748,7 +754,7 @@ export function createLongAsks(deps: LongAskDeps) {
           const cut = read.whole ? '' : 'No trae la línea final que se le pide: puede estar cortada, compruébalo';
           a.note = [String(body.note || ''), cut].filter(Boolean).join('. ').slice(0, 400);
           a.error = '';
-          const fallback = a.model !== 'HELIUM' && by === 'Helium' ? ' (Neon falló)' : '';
+          const fallback = a.model === 'NEON' && by === 'Helium' ? ' (Neon falló)' : '';
           end(a, 'done', `Contestado por ${by}${fallback}: ${text.length} caracteres`);
           return { ok: true };
         }
@@ -788,7 +794,7 @@ export function createLongAsks(deps: LongAskDeps) {
         a.status = 'waiting';
         a.waitUntil = now() + wait;
         a.chatUrl = '';
-        a.useModel = a.model === 'HELIUM' ? 'HELIUM' : 'NEON';
+        a.useModel = firstModel(a.model);
         a.step = `Límite de uso de Gemini: se vuelve a intentar solo en ${Math.round(wait / MIN)} min`;
         if (body.limit === 'requests') pause(a.waitUntil, 'Gemini pidió menos solicitudes');
         save(a);
@@ -796,7 +802,7 @@ export function createLongAsks(deps: LongAskDeps) {
         return { ok: true };
       }
       // Neon is asked again twice and the last try is Helium's, as with the documentary's orders (the owner, 12/18/2026)
-      const tries = a.useModel !== a.model && a.model !== 'DEEP_RESEARCH' ? 1 : isResearch(a) ? 2 : 3;
+      const tries = a.useModel !== a.model && a.model !== 'DEEP_RESEARCH' ? 1 : 3;
       a.fails += 1;
       if (!body.late && !body.researching && body.limit !== 'quota' && a.fails < tries) {
         again(a, `${by} falló (${error}); se vuelve a pedir a ${by} (${a.fails + 1} de ${tries})`, false);

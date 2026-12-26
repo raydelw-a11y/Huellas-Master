@@ -65,7 +65,7 @@ node scripts/gemini-largo.mjs investigar "<encargo>" --from "<sesión>" --title 
 node scripts/gemini-largo.mjs helium "<encargo>" @guion.txt --from "<sesión>"
 node scripts/gemini-largo.mjs lista      ·      ver <id>
 ```
-- **Siempre Helium con el nivel High.** Con Neon en Low las investigaciones se quedaban en «Starting research…». Una tarda unos 45 minutos y puede pasar 10 en «Starting research…».
+- **Las investigaciones, siempre con Helium y el nivel High.** Con Neon en Low se quedaban en «Starting research…». Los textos que se piden con `helium` salen en Low, y así se hizo la crítica del espectador. Una tarda unos 45 minutos y puede pasar 10 en «Starting research…».
 - **Aviso del 12/25/2026:** la orden `investigar` todavía las lanza con Neon en Low. El arreglo está en la rama `claude/deep-research-varios-1225` y toca la extensión de Chrome. Hasta que se publique y se recargue la extensión, las investigaciones se lanzan **a mano** en gemini.google.com: Helium, «Thinking level» High, «+» → Deep research, pegar el encargo, enviar y pulsar «Start research». Se hizo así con cuatro a la vez y terminaron las cuatro. Quien publique la rama, que borre este aviso.
 - Cuántas a la vez: `investigaciones_a_la_vez` en `~/Library/Application Support/HuellasMaster/gemini-long/ajustes.json`. Se lee solo, sin reiniciar. Está en 1 y se sube a 5 cuando el arreglo esté en marcha, probando antes con 2.
 - Antes de lanzarlas, comprobar que no hay producción de Flow en marcha y preguntar al Despachador.
