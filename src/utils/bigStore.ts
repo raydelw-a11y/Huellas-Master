@@ -195,7 +195,8 @@ const mergeEntries = (
 const docTime = (d: any) => Date.parse(d?.updatedAt || d?.createdAt || '') || 0;
 /** Lists of documentaries: the newest copy of each one; one that a side took out of its list since `base` stays out. */
 const mergeDocLists = (base: any[] | null, theirs: any[], mine: any[]): any[] => {
-  const byId = (list: any[] | null) => new Map((list || []).filter((d) => d?.id).map((d) => [d.id, d]));
+  const byId = (list: any[] | null) =>
+    new Map<string, any>((list || []).filter((d) => d?.id).map((d): [string, any] => [d.id, d]));
   const [b, t, m] = [byId(base), byId(theirs), byId(mine)];
   const out: any[] = [];
   for (const id of new Set([...m.keys(), ...t.keys()])) {
@@ -474,12 +475,13 @@ export function createBigStore(env: BigStoreEnv) {
     }
     if (!rescue(key)) for (const tell of failureListeners) tell(key);
   };
+  /** What is not stored yet. The documentaries' copies go last: they are big, and only a copy. */
+  const pending = () =>
+    Array.from(dirty).sort((a, b) => Number(kindOf(a) === 'docs') - Number(kindOf(b) === 'docs'));
   /** Stores everything pending. True: nothing is left. */
   const flush = (): Promise<boolean> =>
     enqueue(async () => {
-      // The documentaries' copies last: they are big, and only a copy
-      const pending = Array.from(dirty).sort((a, b) => Number(kindOf(a) === 'docs') - Number(kindOf(b) === 'docs'));
-      for (const key of pending) {
+      for (const key of pending()) {
         try {
           await save(key);
         } catch (err) {
@@ -490,7 +492,7 @@ export function createBigStore(env: BigStoreEnv) {
       return dirty.size === 0;
     });
   const hide = () => {
-    for (const key of dirty) rescue(key);
+    for (const key of pending()) rescue(key);
     if (dirty.size > 0) void flush();
   };
 

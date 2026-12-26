@@ -62,7 +62,7 @@ const root = document.getElementById('root')!;
 const slowStartNote = window.setTimeout(() => {
   root.textContent = 'Abriendo lo guardado en este navegador…';
 }, 1500);
-void startBigStore().then(() => {
+const paint = () => {
   window.clearTimeout(slowStartNote);
   root.textContent = '';
   createRoot(root).render(
@@ -72,4 +72,5 @@ void startBigStore().then(() => {
       </RootErrorBoundary>
     </StrictMode>
   );
-});
+};
+startBigStore().then(paint, paint);

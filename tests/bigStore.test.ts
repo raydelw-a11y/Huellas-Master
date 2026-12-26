@@ -1,7 +1,7 @@
 // The browser's big saves in IndexedDB (src/utils/bigStore.ts): moving what an older version left in localStorage, a
 // page closed half way, the older version still writing, two tabs, saves that fail and a browser without IndexedDB.
 // The browser is a fake one (./fakeIndexedDb.ts); `disk` is what stays in it when the pages close.
-import test from 'node:test';
+import test, { afterEach, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,7 +24,7 @@ let clock = T0;
 let channels: any[] = [];
 let opened: { store: { close: () => void } }[] = [];
 /** A tab: `page.store` is what the page uses. `talks`: it can tell the other tabs (BroadcastChannel). */
-const openPage = (disk: Disk, { closesAt = Infinity, talks = true, persists = true, limitMs = 250 } = {}) => {
+const openPage = (disk: Disk, { closesAt = Infinity, talks = true, persists = true, limitMs = 5000 } = {}) => {
   const page = new Page(disk, closesAt);
   const openChannel = () => {
     const mine: any = {
@@ -97,12 +97,12 @@ const oldBrowser = () => {
   disk.local.set('huellas_editor_playhead_doc-1', '12.5');
   return disk;
 };
-test.beforeEach(() => {
+beforeEach(() => {
   clock = T0;
   channels = [];
-  test.mock.method(console, 'warn', () => {});
+  mock.method(console, 'warn', () => {});
 });
-test.afterEach(() => {
+afterEach(() => {
   for (const { store } of opened.splice(0)) store.close();
 });
 
@@ -165,7 +165,7 @@ test('a page closed at any step of the move loses nothing', async () => {
         await started(disk);
         clock += OLD_COPY_KEEP_MS;
       }
-      const page = openPage(disk, { closesAt: step });
+      const page = openPage(disk, { closesAt: step, limitMs: 600 });
       let done = false;
       void page.store.start().then(() => page.store.flush()).then(() => (done = true));
       while (!done && !page.dead) await sleep(1);
@@ -191,6 +191,29 @@ test('IndexedDB gives back something else, or cannot store it: localStorage keep
       assert.equal(page.store.getItem(key), text);
     }
   }
+});
+
+test('the older version writes while its copy is being let go: what it wrote stays and gets in next time', async () => {
+  const disk = oldBrowser();
+  const lateList = JSON.stringify([doc('doc-7', '2026-12-25T12:00:00Z')]);
+  disk.refuse = () => {
+    disk.local.set(RECENT, lateList);
+    return null;
+  };
+  await started(disk);
+  assert.equal(disk.local.get(RECENT), lateList);
+  clock += OLD_COPY_KEEP_MS;
+  const late = JSON.stringify({ ...JSON.parse(LEFT_BY_OLD_VERSION[OVERLAYS]), voiceVolume: 33, updatedAt: 8000 });
+  disk.refuse = (writes) => {
+    if (writes.has('taken')) disk.local.set(OVERLAYS, late);
+    return null;
+  };
+  await started(disk);
+  assert.equal(disk.local.get(OVERLAYS), late);
+  disk.refuse = () => null;
+  const next = await started(disk);
+  assert.equal(next.json(RECENT).length, 2);
+  assert.ok(!disk.local.has(RECENT));
 });
 
 test('a tab with the older version writes after the move: its changes get in and nothing else is lost', async () => {
@@ -353,7 +376,7 @@ test('a copy of the documentaries that does not fit is removed, never left behin
 
 test('the page closes with a save on its way: the next start has it', async () => {
   const disk = oldBrowser();
-  const page = await started(disk);
+  const page = await started(disk, { limitMs: 600 });
   page.save(AUDIO, { num_1: { audioMuted: false } });
   page.hide();
   page.dead = true; // nothing else reaches IndexedDB
@@ -372,7 +395,7 @@ test('the page closes with a save on its way: the next start has it', async () =
 
 test('a rescued save does not cover what another tab stored later', async () => {
   const disk = oldBrowser();
-  const a = await started(disk, { talks: false });
+  const a = await started(disk, { talks: false, limitMs: 600 });
   const b = await started(disk, { talks: false });
   a.save(AUDIO, { ...a.json(AUDIO), num_1: { foleyVolume: 1 }, num_7: { foleyVolume: 7 } });
   a.hide();
@@ -388,7 +411,7 @@ test('without IndexedDB the page works on localStorage as before', async () => {
   for (const opens of ['fails', 'never answers', 'missing'] as const) {
     const disk = oldBrowser();
     if (opens !== 'missing') disk.opens = opens;
-    const page = openPage(disk);
+    const page = openPage(disk, { limitMs: 100 });
     if (opens === 'missing') page.indexedDB = undefined;
     const store = opens === 'missing' ? createBigStore({ indexedDB: undefined, localStorage: page.localStorage }) : page.store;
     assert.equal(await store.start(), 'local');
@@ -413,7 +436,7 @@ test('IndexedDB does not open one day, after the move: the page says so, and wha
   await started(disk);
   disk.opens = 'never answers';
   clock += 1000;
-  const badDay = openPage(disk);
+  const badDay = openPage(disk, { limitMs: 100 });
   assert.equal(await badDay.store.start(), 'local');
   assert.equal(badDay.store.isBlind(), true);
   badDay.save(AUDIO, { num_1: { audioMuted: false } });
@@ -454,7 +477,7 @@ test('a one hour documentary (450 clips) and the rest are saved although localSt
   const disk = oldBrowser();
   disk.localLimit = 5_000_000;
   disk.local.set('huellas_editor_doc_overlays_doc-old', JSON.stringify({ captions: 'x'.repeat(4_900_000), updatedAt: 1 }));
-  const page = await started(disk, { limitMs: 20000 });
+  const page = await started(disk);
   const told: string[] = [];
   page.store.onSaveFailed((key) => told.push(key));
   const hour = {
@@ -469,7 +492,7 @@ test('a one hour documentary (450 clips) and the rest are saved although localSt
   await page.store.flush();
   await page.store.flush();
   assert.deepEqual(told, []);
-  const next = await started(disk, { limitMs: 20000 });
+  const next = await started(disk);
   assert.deepEqual(next.json('huellas_editor_doc_overlays_doc-hour'), hour);
   assert.deepEqual(next.json('huellas_clip_audio_edits_doc-hour'), muted);
   assert.equal(next.json(LIST)[0].text.length, 6_000_000);
@@ -479,7 +502,7 @@ test('a one hour documentary (450 clips) and the rest are saved although localSt
 // ---- the page's own code ---------------------------------------------------------------------------------------------
 
 test('nothing in the page reads or writes these keys in localStorage directly', () => {
-  const src = path.join(import.meta.dirname, '..', 'src');
+  const src = path.join(process.cwd(), 'src');
   const files = (fs.readdirSync(src, { recursive: true }) as string[]).filter((f) => /\.(tsx?|jsx?)$/.test(f));
   assert.ok(files.includes('App.tsx') && files.length > 50);
   const moved = /doc_overlays|clip_audio_edits|docs_cache_v2|recent_docs_backup_v2|official_logo|OVERLAYS|DOCS_CACHE_KEY|RECENT_DOCS|LOGO_STORAGE|\bdocKey\b/;
