@@ -628,6 +628,7 @@ export function createBigStore(env: BigStoreEnv) {
   };
 
   const start = async (): Promise<'indexeddb' | 'local'> => {
+    if (mode === 'indexeddb') return mode;
     const moved = wasMoved();
     let gaveUp = false;
     const work = async () => {

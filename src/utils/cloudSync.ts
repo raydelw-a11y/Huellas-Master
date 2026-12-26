@@ -998,9 +998,9 @@ const LOCAL_DOCS_CACHE_LEVEL_RETRY_MS = 60_000;
 const localDocsCacheLevelRetryAtMs: [number, number, number] = [0, 0, 0];
 
 // With IndexedDB (./bigStore) the copy of the whole list always fits, but preparing it is still serializing every
-// documentary, and this is called on each edit: it is written once every few seconds, never while the editor plays.
+// documentary, and this is called on each edit: it is written once every ten seconds, never while the editor plays.
 // The two newest documentaries do not wait: their own copy is written each time.
-const DOCS_CACHE_EVERY_MS = 4000;
+const DOCS_CACHE_EVERY_MS = 10_000;
 // Longest copy kept (characters): it is also held in the page's memory, and the phone has little
 const DOCS_CACHE_MAX_CHARS = 10_000_000;
 let docsCachePending: DocumentaryProject[] | null = null;

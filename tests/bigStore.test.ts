@@ -324,12 +324,16 @@ test('two tabs that save at the same time, or that cannot talk to each other, do
 test('a change made while the previous one is being stored is stored too', async () => {
   const disk = new Disk();
   const page = await started(disk);
-  for (let i = 1; i <= 20; i++) {
-    page.save(AUDIO, { num_1: { foleyVolume: i } });
-    if (i % 3 === 0) await sleep(1);
-  }
+  disk.requestTakesMs = 5;
+  page.save(AUDIO, { num_1: { foleyVolume: 1 } });
+  const first = page.store.flush();
+  await sleep(8);
+  page.save(AUDIO, { num_1: { foleyVolume: 2 } });
+  await first;
+  assert.equal(JSON.parse(disk.value(AUDIO)).num_1.foleyVolume, 1);
+  assert.equal(page.json(AUDIO).num_1.foleyVolume, 2);
   await page.store.flush();
-  assert.equal(JSON.parse(disk.value(AUDIO)).num_1.foleyVolume, 20);
+  assert.equal(JSON.parse(disk.value(AUDIO)).num_1.foleyVolume, 2);
 });
 
 test('a save that fails is told, stays on screen, and is stored when it can be', async () => {
@@ -347,7 +351,8 @@ test('a save that fails is told, stays on screen, and is stored when it can be',
   disk.localLimit = 0;
   page.save(OVERLAYS, { ...page.json(OVERLAYS), voiceVolume: 1 });
   await page.store.flush();
-  assert.deepEqual(told.includes(OVERLAYS), true);
+  assert.ok(told.includes(OVERLAYS));
+  await sleep(30); // (whatever was already on its way fails too)
   assert.equal(page.json(OVERLAYS).voiceVolume, 1);
   // It is tried again on its own
   disk.refuse = () => null;
@@ -446,20 +451,23 @@ test('IndexedDB does not open one day, after the move: the page says so, and wha
   assert.equal(next.json(OVERLAYS).voiceVolume, 80);
 });
 
-test('IndexedDB answers after the page gave up waiting: the page goes on with localStorage and nothing is removed', async () => {
-  const disk = oldBrowser();
-  const page = new Page(disk);
-  let release = () => {};
-  disk.turn = new Promise((resolve) => (release = resolve as () => void));
-  const store = createBigStore({ indexedDB: page.indexedDB, localStorage: page.localStorage, startLimitMs: 20 });
-  opened.push({ store });
-  assert.equal(await store.start(), 'local');
-  release();
-  await sleep(60);
-  assert.equal(store.isOn(), false);
-  for (const [key, text] of Object.entries(LEFT_BY_OLD_VERSION)) assert.equal(disk.local.get(key), text);
-  store.setItem(AUDIO, '{"num_4":{"audioMuted":true}}');
-  assert.equal((await started(disk)).json(AUDIO).num_4.audioMuted, true);
+test('IndexedDB is too slow: the page gives up at any moment, goes on with localStorage and nothing is removed', async () => {
+  let gaveUp = 0;
+  for (let limitMs = 5; limitMs < 200; limitMs += 8) {
+    const disk = oldBrowser();
+    disk.requestTakesMs = 2;
+    const page = openPage(disk, { limitMs });
+    if ((await page.store.start()) === 'indexeddb') continue;
+    gaveUp++;
+    // The answers keep coming after that
+    disk.requestTakesMs = 0;
+    await sleep(30);
+    assert.equal(page.store.isOn(), false);
+    for (const [key, text] of Object.entries(LEFT_BY_OLD_VERSION)) assert.equal(disk.local.get(key), text, `${limitMs} ms`);
+    page.save(AUDIO, { num_4: { audioMuted: true } });
+    assert.equal((await started(disk)).json(AUDIO).num_4.audioMuted, true);
+  }
+  assert.ok(gaveUp > 5, `it gave up ${gaveUp} times`);
 });
 
 test('a first try to read that answers late does not bring old values back', async () => {
@@ -551,7 +559,7 @@ test('the copies of the documentaries: the two newest are saved at once, the who
   assert.equal(JSON.parse(bigGetItem(RECENT)!).length, 2);
   assert.equal(bigGetItem(LIST), null);
   sync.saveLocalCachedDocumentaries(list);
-  t.mock.timers.tick(4000);
+  t.mock.timers.tick(10_000);
   assert.equal(JSON.parse(bigGetItem(LIST)!).length, 3);
   assert.deepEqual(sync.loadLocalCachedDocumentaries().map((d) => d.id), ['doc-3', 'doc-2', 'doc-1']);
   assert.ok(!disk.local.has(LIST) && !disk.local.has(RECENT));

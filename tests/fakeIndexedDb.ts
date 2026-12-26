@@ -14,6 +14,8 @@ export class Disk {
   opens: 'yes' | 'fails' | 'never answers' = 'yes';
   /** How long the next opens take, in order */
   openTakesMs: number[] = [];
+  /** How long each request of a transaction takes */
+  requestTakesMs = 0;
   /** Called before a transaction is stored: an error here makes it fail */
   refuse: (writes: Map<string, Map<string, any>>) => Error | null = () => null;
   /** What a read gives back (a broken disk) */
@@ -154,7 +156,7 @@ export class Page {
     disk.turn = (async () => {
       await before;
       while (!over) {
-        await tick();
+        await (disk.requestTakesMs ? new Promise((resolve) => setTimeout(resolve, disk.requestTakesMs)) : tick());
         const next = asked.shift();
         if (!next) break;
         if (!this.step()) return;
