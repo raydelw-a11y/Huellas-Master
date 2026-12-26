@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-26T00:04:01.655Z",
+    "updatedAt": "2026-12-26T00:05:23.424Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -18939,9 +18939,45 @@
         "h": 720,
         "boxes": [],
         "at": 1798243441575
+      },
+      "373_Clip_Flow_1080p_atop_magistrate_oak_desk_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243452759
+      },
+      "374_Clip_Flow_1080p_candlelit_dark_oak_table_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243461165
+      },
+      "375_Portal_Local_wide_open_rectangular_casement_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243470262
+      },
+      "376_Create_an_image_in_16_Broll_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243485081
+      },
+      "377_Clip_Flow_1080p_shadowed_oak_study_desk_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243507023
+      },
+      "378_Clip_Flow_1080p_sunlit_mahogany_table_showing_4K.mp4": {
+        "w": 1280,
+        "h": 720,
+        "boxes": [],
+        "at": 1798243523340
       }
     },
-    "rev": 1798239417255
+    "rev": 1798239417257
   },
   {
     "id": "doc-1795222673241-r5vg",
