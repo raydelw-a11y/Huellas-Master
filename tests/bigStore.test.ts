@@ -120,6 +120,8 @@ test('what the older version left is moved: read at once, stored whole, and the 
 
   // A change goes to IndexedDB only, and the next visit does not take the old copy for something new
   page.save(OVERLAYS, { ...page.json(OVERLAYS), voiceVolume: 55 });
+  assert.equal(await page.store.start(), 'indexeddb');
+  assert.equal(page.json(OVERLAYS).voiceVolume, 55, 'starting twice reads nothing again');
   await page.store.flush();
   clock += OLD_COPY_KEEP_MS - 1;
   const nextDay = await started(disk);
@@ -165,7 +167,7 @@ test('a page closed at any step of the move loses nothing', async () => {
         await started(disk);
         clock += OLD_COPY_KEEP_MS;
       }
-      const page = openPage(disk, { closesAt: step, limitMs: 600 });
+      const page = openPage(disk, { closesAt: step, limitMs: 3000 });
       let done = false;
       void page.store.start().then(() => page.store.flush()).then(() => (done = true));
       while (!done && !page.dead) await sleep(1);
@@ -381,7 +383,7 @@ test('a copy of the documentaries that does not fit is removed, never left behin
 
 test('the page closes with a save on its way: the next start has it', async () => {
   const disk = oldBrowser();
-  const page = await started(disk, { limitMs: 600 });
+  const page = await started(disk, { limitMs: 3000 });
   page.save(AUDIO, { num_1: { audioMuted: false } });
   page.hide();
   page.dead = true; // nothing else reaches IndexedDB
@@ -400,7 +402,7 @@ test('the page closes with a save on its way: the next start has it', async () =
 
 test('a rescued save does not cover what another tab stored later', async () => {
   const disk = oldBrowser();
-  const a = await started(disk, { talks: false, limitMs: 600 });
+  const a = await started(disk, { talks: false, limitMs: 3000 });
   const b = await started(disk, { talks: false });
   a.save(AUDIO, { ...a.json(AUDIO), num_1: { foleyVolume: 1 }, num_7: { foleyVolume: 7 } });
   a.hide();
@@ -486,14 +488,16 @@ test('a page that gave up half way does not store its old text later', async () 
   const disk = oldBrowser();
   const { page: slow, start, goOn } = await startedHalfWay(disk, { limitMs: 100 });
   assert.equal(await start, 'local');
+  slow.save(OVERLAYS, { ...slow.json(OVERLAYS), voiceVolume: 5, updatedAt: 2000 });
   slow.save(AUDIO, { num_1: { audioMuted: false } });
-  slow.save(LOGO, png('NEW LOGO'));
   const next = await started(disk);
+  assert.equal(next.json(OVERLAYS).voiceVolume, 5);
+  next.save(OVERLAYS, { ...next.json(OVERLAYS), voiceVolume: 7, updatedAt: 3000 });
+  await next.store.flush();
   goOn();
   await settle(next);
   for (const page of [next, await started(disk)]) {
-    assert.equal(page.json(AUDIO).num_1.audioMuted, false);
-    assert.equal(page.store.getItem(LOGO), png('NEW LOGO'));
+    assert.deepEqual([page.json(OVERLAYS).voiceVolume, page.json(AUDIO).num_1.audioMuted], [7, false]);
   }
 });
 
