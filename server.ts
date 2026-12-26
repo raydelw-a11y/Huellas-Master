@@ -178,7 +178,7 @@ import {
 } from './server/trailerSound';
 import { buildHookFfmpeg, buildHookSoundStems, hookGraphWithLogo, hookWordsAss, type HookShotSource } from './server/hookBlock';
 import { isHookOwnVideoFile, listHookOwnVideos } from './server/hookOwnVideo';
-import { musicTracksWithGapFills } from './server/musicGapFill';
+import { musicTracksWithGapFills, songLengthMatters } from './server/musicGapFill';
 import {
   HOOK_FPS,
   hookCaptions,
@@ -34267,6 +34267,7 @@ function viralTramoFilesOnlyInIcloud(info: ViralRecipeInfo, parts: RenderTimeRan
       : Array.isArray(body.musicTracks)
         ? body.musicTracks
         : [];
+  const publishedMix = /_mezcla_original\.m4a$/i.test(voice);
   const played = new Set<number>();
   for (const t of tracks) {
     const a = Number(t?.startSec ?? t?.start ?? 0);
@@ -34281,9 +34282,12 @@ function viralTramoFilesOnlyInIcloud(info: ViralRecipeInfo, parts: RenderTimeRan
       for (const name of songFilesFirst(fs.readdirSync(dir))) {
         const n = songNumberOfFile(name);
         // the exporter takes the first file of each number
-        if (!played.has(n) || seen.has(n)) continue;
+        if (seen.has(n)) continue;
         seen.add(n);
-        candidates.push(path.join(dir, name));
+        const file = path.join(dir, name);
+        // (and, once, a song never measured on this Mac: until its length is known its documentary's gaps stay silent)
+        const unmeasured = songLengthMatters(n, tracks, publishedMix) && !viralKeptSongDur(`${file}|${fs.statSync(file).size}`);
+        if (played.has(n) || unmeasured) candidates.push(file);
       }
     } catch {}
   }
