@@ -67,3 +67,19 @@ test('the hook and the 9:16 editor write them the same way', () => {
   const hook: any = { audio: [{ kind: 'voice', volume: 1, startSec: 0, durSec: 4, text: "The Louvre's diet—80% wild game." }] };
   assert.equal(hookCaptions(hook, { plain: true, maxChars: 60, lang: 'en' }).map((c) => c.text).join(' '), "THE LOUVRE'S DIET 80% WILD GAME");
 });
+
+test('#11/24 regression: a figure and its scale word never split across two caption lines ("10 / thousand-gallon")', () => {
+  const showWith = (text: string, opts: { wordsPerLine?: number; maxChars?: number; lang?: string } = {}) =>
+    buildViralCaptionChunks(spoken(text), { wordsPerLine: opts.wordsPerLine ?? 3, maxChars: opts.maxChars, lang: opts.lang ?? 'en' })
+      .map((l) => l.map((w) => w.word).join(' ').toUpperCase())
+      .join(' / ');
+
+  assert.equal(showWith('building 10,000-gallon tanks'), 'BUILDING / 10 THOUSAND-GALLON / TANKS');
+  assert.equal(showWith('building 10,000-gallon tanks', { maxChars: 15 }), 'BUILDING / 10 THOUSAND-GALLON / TANKS');
+  assert.equal(showWith('building 10 thousand-gallon tanks'), 'BUILDING / 10 THOUSAND-GALLON / TANKS');
+  assert.equal(showWith('nearly 11,000 sailors', { maxChars: 15 }), 'NEARLY / 11 THOUSAND / SAILORS');
+  assert.equal(showWith('over 5 million dollars', { wordsPerLine: 2 }), 'OVER / 5 MILLION / DOLLARS');
+  assert.equal(showWith('aproximadamente 11 mil marineros', { lang: 'es' }), 'APROXIMADAMENTE / 11 MIL MARINEROS');
+  // A sentence break after a year still breaks before "Thousands"
+  assert.equal(showWith('in 1924. Thousands died'), 'IN 1924 / THOUSANDS DIED');
+});
