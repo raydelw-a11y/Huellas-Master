@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-27T21:31:35.859Z",
+    "updatedAt": "2026-12-27T21:32:52.446Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6866,8 +6866,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "125_Clip_Flow_1080p_night_overlooking_mouth_1718_4K.mp4",
-        "videoSavedAt": 1797968424951,
-        "videoDiscardOverriddenAt": 1797968424951,
+        "videoSavedAt": 1798407172446,
+        "videoDiscardOverriddenAt": 1798407172446,
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoAuditStatus": "idle",
@@ -19269,7 +19269,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798405398194
+    "rev": 1798405398195
   },
   {
     "id": "doc-1795222673241-r5vg",
