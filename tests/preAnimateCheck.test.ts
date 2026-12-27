@@ -1067,3 +1067,73 @@ test('source check: pre-animate never reads full video/image bytes (uses statSyn
   assert.ok(summaryStart > 0);
   assert.ok(!src.slice(summaryStart, summaryStart + 600).includes('st.preAnimateCheck.imageHash'), 'summary must never self-validate Flow warning against saved imageHash');
 });
+
+test('real loop (m): if peekDocumentary throws, warning is discarded and production finishes cleanly', async () => {
+  const dataDir = path.join(baseTmp, 'peek-throw-data');
+  const folder = path.join(baseTmp, 'peek-throw-doc');
+  const clipsDir = path.join(folder, '05_Clips_Video');
+  fs.mkdirSync(clipsDir, { recursive: true });
+  const doc = { id: 'doc-peek-throw', title: 'peek-throw', clips: [clipFixture(1)], references: [] };
+  seedInitImage(clipsDir, 1, jpgA);
+  let throwPeek = false;
+  const routes = new Map<string, any>();
+  const add = (m: string) => (url: string, fn: any) => void routes.set(`${m} ${url}`, fn);
+  const api: any = registerGeminiProductionRoutes(
+    { get: add('GET'), post: add('POST') },
+    {
+      dataDir,
+      port: saverPort,
+      readDocumentaries: () => [doc],
+      peekDocumentary: () => {
+        if (throwPeek) throw new Error('store temporarily unavailable');
+        return doc;
+      },
+      resolveDocFolder: () => folder,
+      dropGeminiOrder: () => {},
+      extensionSeenAgoMs: () => 0,
+      ffmpegPath: () => '/usr/bin/true',
+      orderClaimedAt: () => Date.now(),
+      isLocalCaller: () => true,
+      linkClipVideo: () => {},
+      enqueueGeminiOrder: (cmd: any) => {
+        if (cmd.preAnimate) {
+          throwPeek = true;
+          setTimeout(() => api.handleRemoteResult({ stageNumber: GEMINI_PROD_REVIEW_STAGE, remoteCommandId: cmd.commandId, text: 'RESUMEN: Malo.\nVEREDICTO: ❌' }), 5);
+        } else if (cmd.prodKind === 'REVIEW') {
+          setTimeout(() => api.handleRemoteResult({ stageNumber: GEMINI_PROD_REVIEW_STAGE, remoteCommandId: cmd.commandId, text: 'RESUMEN: Bien.\nVEREDICTO: ✅\nCAUSA: ninguna' }), 5);
+        } else if (cmd.prodKind === 'VIDEO') {
+          setTimeout(() => {
+            const res: any = { status: () => res, json: () => res };
+            void routes.get('POST /api/gemini-prod/order-result')({ body: { commandId: cmd.commandId, ok: true, dataUrl: `data:video/mp4;base64,${mp4Bytes.toString('base64')}` } }, res);
+          }, 30);
+        }
+      },
+    } as any
+  );
+  const call = async (key: string, body: any) => {
+    const res: any = { status: () => res, json: () => res };
+    await routes.get(key)({ body, query: body, headers: {} }, res);
+  };
+  await call('POST /api/gemini-prod/engine', { docId: doc.id, engine: 'GEMINI' });
+  await call('POST /api/gemini-prod/start', { docId: doc.id, scope: 'clips', review: true });
+  for (let i = 0; i < 600 && api.anyRunning(); i++) await new Promise((r) => setTimeout(r, 10));
+  const saved = JSON.parse(fs.readFileSync(path.join(dataDir, 'gemini-production', `${doc.id}.json`), 'utf8'));
+  assert.equal(saved.phase, 'done');
+  assert.equal(saved.clips['1'].video, 'done');
+  assert.equal(saved.clips['1'].preAnimateCheck, undefined);
+});
+
+test('source check (part B): Gemini busy during frame extract re-queues without marking attempted, and cooldown timer is cleared on finish', () => {
+  const src = fs.readFileSync(path.resolve('server/geminiProduction.ts'), 'utf8');
+  const start = src.indexOf('const clearPreAnimateCooldownTimer =');
+  assert.ok(start > 0);
+  const end = src.indexOf("// ---- «Flow (automático)»", start);
+  assert.ok(end > start);
+  const block = src.slice(start, end);
+  assert.ok(block.includes('preAnimateQueue.unshift(item)'), 'must re-queue item if Gemini turns busy during frame extract');
+  assert.ok(block.includes('clearPreAnimateCooldownTimer()'), 'must cancel cooldown wake timer when queue closes');
+  assert.ok(block.includes('schedulePreAnimateCooldownWake()'), 'must wake queue when cooldown expires');
+  const addIdx = block.indexOf('preAnimateAttempted.add(');
+  const sendIdx = block.indexOf("sendOrder('REVIEW'");
+  assert.ok(addIdx > 0 && sendIdx > addIdx && sendIdx - addIdx < 300, 'must mark attempted right before sendOrder');
+});
