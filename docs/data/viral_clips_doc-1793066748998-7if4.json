@@ -1,6 +1,6 @@
 {
   "docId": "doc-1793066748998-7if4",
-  "savedAt": 1798336054480,
+  "savedAt": 1798387160553,
   "selectedClipId": "vc-1795362366209-0",
   "selectedClipAt": 1796453574044,
   "youtubeUrl": "https://youtu.be/ZJVaGxrCmlU",
@@ -437,8 +437,7 @@
       "wordsSource": "real",
       "coverSec": 8.26,
       "published": true,
-      "publishedAt": "2026-11-29T21:35:53.394Z",
-      "publishedChangedAt": 1797921315450,
+      "publishedChangedAt": 1798386930521,
       "textsByLang": {
         "es": {
           "title": "Louvre, año 1200: el palacio medieval sin frío ni humedad",
@@ -458,7 +457,8 @@
       "publishedNetworks": [
         "facebook",
         "instagram",
-        "tiktok"
+        "tiktok",
+        "rumble"
       ],
       "downloaded": true
     },
@@ -499,8 +499,7 @@
       "wordsSource": "real",
       "coverSec": 15.24,
       "published": true,
-      "publishedAt": "2026-11-30T20:42:08.565Z",
-      "publishedChangedAt": 1797921315450,
+      "publishedChangedAt": 1798387160549,
       "textsByLang": {
         "es": {
           "title": "La Gran Torre del Louvre en 1200: tesoro real y medicina de oro",
@@ -520,7 +519,8 @@
       "publishedNetworks": [
         "facebook",
         "instagram",
-        "tiktok"
+        "tiktok",
+        "rumble"
       ],
       "downloaded": true
     }
