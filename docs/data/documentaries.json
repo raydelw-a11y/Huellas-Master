@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-27T03:58:54.323Z",
+    "updatedAt": "2026-12-27T04:17:21.208Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -2968,7 +2968,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
+        "auditReason": "🗂️ Imagen real de archivo aprobada por Raydel (St. Jago de la Vega, 1774 · McGill University Library / Internet Archive · Dominio público).",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
         "archiveSearchTerms": [
@@ -2976,8 +2976,8 @@
           "St Jago de la Vega colonial map 1720",
           "Old King's House Jamaica engraving"
         ],
-        "archiveStatus": "none",
-        "archiveUpdatedAt": 1797860805442,
+        "archiveStatus": "found",
+        "archiveUpdatedAt": 1798344900000,
         "archiveCandidates": [],
         "videoSavedFileName": "11_Create_an_image_in_16_Broll_4K.mp4",
         "videoSavedAt": 1797871889614,
@@ -2990,7 +2990,22 @@
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
-        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
+        "brollOrigin": "archive",
+        "archiveImage": {
+          "provider": "wikimedia_commons",
+          "title": "A View of the King's House and Public Offices at St. Jago de la Vega (Edward Long, The History of Jamaica, Vol. II)",
+          "author": "T. Bonnor (grabador)",
+          "institution": "McGill University Library vía Internet Archive",
+          "year": "1774",
+          "license": "Public domain",
+          "licenseUrl": "http://creativecommons.org/publicdomain/mark/1.0/",
+          "sourceUrl": "https://archive.org/details/McGillLibrary-rbsc_history-jamaica_QUARTO-6222-v2-3-25282/page/n18/mode/1up",
+          "imageUrl": "https://archive.org/details/McGillLibrary-rbsc_history-jamaica_QUARTO-6222-v2-3-25282/page/n18/mode/1up",
+          "width": 3840,
+          "height": 2160,
+          "searchTerm": "Spanish Town Jamaica courthouse engraving 18th century"
+        }
       },
       {
         "id": "clip-12-1797829971183-12",
@@ -3834,7 +3849,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "🖼️ Escena B-Roll Solo Imagen (Tilt Abajo) lista — movimiento 4K 60fps local en Editor.",
+        "auditReason": "🗂️ Imagen real de archivo aprobada por Raydel (The Tryals of Captain John Rackam, 1721 · National Library of Jamaica · Dominio público).",
         "isStaticBroll": true,
         "brollCameraMotion": "tilt_down",
         "archiveSearchTerms": [
@@ -3842,8 +3857,8 @@
           "18th century Jamaican trial pamphlet cover",
           "piracy trial indictment parchment 1720"
         ],
-        "archiveStatus": "error",
-        "archiveUpdatedAt": 1797863140978,
+        "archiveStatus": "found",
+        "archiveUpdatedAt": 1798344900000,
         "videoSavedFileName": "39_Create_an_image_in_16_Broll_4K.mp4",
         "videoSavedAt": 1797880856630,
         "videoDiscardOverriddenAt": 1797880856630,
@@ -3855,7 +3870,22 @@
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
-        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
+        "brollOrigin": "archive",
+        "archiveImage": {
+          "provider": "wikimedia_commons",
+          "title": "The Tryals of Captain John Rackam, and other Pirates (St. Jago de la Vega: Robert Baldwin, 1721)",
+          "author": "Robert Baldwin (impresor)",
+          "institution": "National Library of Jamaica vía Internet Archive / Wikimedia Commons",
+          "year": "1721",
+          "license": "Public domain",
+          "licenseUrl": "http://creativecommons.org/publicdomain/mark/1.0/",
+          "sourceUrl": "https://archive.org/details/the-tryals-of-captain-john-rackham",
+          "imageUrl": "https://commons.wikimedia.org/wiki/File:The_Tryals_Of_Captain_John_Rackham_and_Other_Pirates.pdf",
+          "width": 2560,
+          "height": 3754,
+          "searchTerm": "18th century Jamaican trial pamphlet cover"
+        }
       },
       {
         "id": "clip-40-1797829971185-40",
@@ -19045,7 +19075,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798342846824
+    "rev": 1798342846825
   },
   {
     "id": "doc-1795222673241-r5vg",
