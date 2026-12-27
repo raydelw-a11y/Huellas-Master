@@ -1579,3 +1579,58 @@ test('Skeptic R3 #3: legacy clip record WITHOUT clipKey is NOT trusted and route
   assert.equal(r.vidsOrders.length, 1, 'unverified legacy record must route FREE to Vids');
   assert.equal(job.clips['1'].flowPaidFailed, true);
 });
+
+test('Skeptic R4 #1 (R5): clip B moving into clip A slot with A video still on disk does NOT count A file as B failed attempt (stays FREE in Vids after 1 real fail)', async () => {
+  let vidsRev = 0;
+  const r = makeRig({
+    name: 'r5-slot-hijack',
+    clips: [peopleClip(1, 'clip-B-new-occupant', ' — scene B')],
+    references: [GOVERNOR_REF],
+    library: new Set([GOVERNOR_REF.tag, 'Inicial_1_create_an_image_in_16_9']),
+    seedJob: (dataDir, docId, clipsDir) => {
+      // Clip A's old video file is STILL sitting in 05_Clips_Video at clip number 1
+      fs.writeFileSync(path.join(clipsDir, '01_Clip_Vids_1080p_old_clip_A.mp4'), mp4Bytes(33));
+      const dir = path.join(dataDir, 'gemini-production');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, `${docId}.json`),
+        JSON.stringify({
+          docId,
+          engine: 'FLOW_AUTO',
+          running: false,
+          phase: 'idle',
+          step: '',
+          refs: {},
+          log: [],
+          clips: {
+            1: {
+              n: 1,
+              clipKey: 'id:clip-A-previous-occupant',
+              image: 'done',
+              video: 'done',
+              videoFile: '01_Clip_Vids_1080p_old_clip_A.mp4',
+              imageAttempts: 1,
+              videoAttempts: 1,
+              peopleFailedAttempts: 1,
+              updatedAt: Date.now(),
+            },
+          },
+        })
+      );
+    },
+    reviewReply: (prompt) => {
+      if (/^Revisa el video/.test(prompt)) {
+        vidsRev += 1;
+        // 1st real Vids attempt for B fails; 2nd real Vids attempt for B passes
+        if (vidsRev === 1) return 'RESUMEN: B intento 1 mal.\nVEREDICTO: ❌\nCAUSA: video';
+      }
+      return 'RESUMEN: Bien.\nVEREDICTO: ✅\nCAUSA: ninguna';
+    },
+  });
+  // Manual redo on slot 1 now occupied by B (with A's file still on disk)
+  const job = await r.produce({ onlyClips: [1], redo: true });
+  assert.equal(job.phase, 'done', job.lastError);
+  assert.equal(r.flowVideoOrders.length, 0, 'B must NOT escalate to paid Omni after only 1 real failure');
+  assert.equal(r.vidsOrders.length, 2, 'B must take BOTH free Vids attempts (1st fails, 2nd passes)');
+  assert.equal(job.clips['1'].lastVideoEngine, 'VIDS');
+});

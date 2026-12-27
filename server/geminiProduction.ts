@@ -5526,7 +5526,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           prevFailedRaw === 0 && paidHad?.review?.verdict === 'bad'
             ? Math.max(1, (paidHad.reviews || []).filter((r: any) => r?.verdict === 'bad').length)
             : prevFailedRaw;
-        const wasUnreviewedExistingVideo = Boolean(current) && paidHad?.review?.verdict !== 'bad' && (paidHad?.video === 'done' || (!paidHad && !histForClip));
+        const wasUnreviewedExistingVideo = Boolean(current) && paidHad?.review?.verdict !== 'bad' && (paidHad?.video === 'done' || (!rawHad && !histForClip));
         const nextPeopleFailed = isPeople ? prevFailed + (wasUnreviewedExistingVideo ? 1 : 0) : 0;
         const prevEngine = histForClip?.lastVideoEngine || paidHad?.lastVideoEngine;
         const prevResv = histForClip?.paidAttemptReservation || paidHad?.paidAttemptReservation;
