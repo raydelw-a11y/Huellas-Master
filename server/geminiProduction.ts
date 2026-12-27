@@ -58,8 +58,11 @@ import { sheetsInText, type PictureSheet } from '../src/utils/characterSheets';
 import { isCinemaDirectionV2Doc } from '../src/types';
 import {
   buildContactSheet,
+  buildPreAnimateImagePrompt,
   createReviewSemaphore,
+  extractPrevClipLastFrame,
   inspectClipLocally,
+  parsePreAnimateImageReview,
   redoReasonFrom,
   runBackgroundProcess,
 } from './clipReviewTools';
@@ -102,6 +105,38 @@ interface ImageCheck {
   gaveUp?: boolean;
 }
 
+export interface PreAnimateCheck {
+  verdict: Verdict;
+  summary: string;
+  /** Strictly warning-only until validated on new clips (never blocks, deletes, or remakes). */
+  mode: 'warn-only';
+  blocked: false;
+  hasPrevFrame: boolean;
+  file: string;
+  hash: string;
+  at: number;
+  ms: number;
+}
+
+/** Pure builder guaranteeing pre-animate checks remain strictly non-blocking (`mode: 'warn-only', blocked: false`). */
+export function buildNonBlockingPreAnimateResult(
+  rawText: string,
+  meta: { hasPrevFrame: boolean; file: string; hash: string; at?: number; ms: number }
+): PreAnimateCheck {
+  const parsed = parsePreAnimateImageReview(rawText);
+  return {
+    verdict: parsed.verdict,
+    summary: parsed.summary,
+    mode: 'warn-only',
+    blocked: false,
+    hasPrevFrame: meta.hasPrevFrame,
+    file: meta.file,
+    hash: meta.hash,
+    at: meta.at ?? Date.now(),
+    ms: meta.ms,
+  };
+}
+
 interface ClipJobState {
   n: number;
   image: StepState;
@@ -116,6 +151,8 @@ interface ClipJobState {
   imageCheck?: ImageCheck;
   /** pictures checked in this run (at most MAX_IMAGE_CHECKS) */
   imageChecks?: number;
+  /** warning-only 7-point pre-animation check (paso1-antes, 12/27/2026): never blocks or remakes */
+  preAnimateCheck?: PreAnimateCheck;
   note?: string;
   updatedAt: number;
   /**
@@ -3501,6 +3538,44 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             if ((await checkImage(clip, st, true)) === 'stop') return;
             imageFile = initialImageOf(listDir(clipsDir), n);
             if (!imageFile) break;
+            if (imageCheckOn && !imageChecksOff()) {
+              const preImgPath = path.join(clipsDir, imageFile);
+              const preHash = fileHash(preImgPath);
+              if (preHash && st.preAnimateCheck?.hash !== preHash && !stopNow()) {
+                const prevFile = n > 1 ? clipVideoOf(listDir(clipsDir), n - 1) : '';
+                const prevPath = prevFile ? path.join(clipsDir, prevFile) : '';
+                const preTmp = fs.mkdtempSync(path.join(os.tmpdir(), `hm-p1-${n}-`));
+                try {
+                  const nbFile = prevPath ? await extractPrevClipLastFrame(prevPath, path.join(preTmp, 'clip_anterior.jpg'), deps.ffmpegPath()) : null;
+                  const attach = nbFile ? [preImgPath, nbFile] : [preImgPath];
+                  const p1Prompt = buildPreAnimateImagePrompt({
+                    videoPrompt: clip.isStaticBroll ? '' : clip.videoPrompt || '',
+                    imagePrompt: clip.imagePrompt || '',
+                    narration: String(clip.narration || clip.scriptText || ''),
+                    hasPrevFrame: Boolean(nbFile),
+                  });
+                  const t0 = Date.now();
+                  const p1Res = await orderWithPatience('REVIEW', p1Prompt, attach, IMAGE_REVIEW_TIMEOUT_MS);
+                  const ms = Date.now() - t0;
+                  if (p1Res.ok && p1Res.text && !stopNow()) {
+                    const check = buildNonBlockingPreAnimateResult(p1Res.text, {
+                      hasPrevFrame: Boolean(nbFile),
+                      file: imageFile,
+                      hash: preHash,
+                      ms,
+                    });
+                    st.preAnimateCheck = check;
+                    if (check.verdict !== 'ok') {
+                      say(job, `⚠️ Clip ${n} · aviso previo a animar (no bloqueante): ${check.summary.slice(0, 220)} (${Math.round(ms / 1000)} s)`);
+                    }
+                    saveJob(job);
+                  }
+                } catch {}
+                finally {
+                  fs.rmSync(preTmp, { recursive: true, force: true });
+                }
+              }
+            }
             if (st.videoAttempts >= MAX_VIDEO_ATTEMPTS) {
               st.note = `Sin video bueno tras ${st.videoAttempts} intentos: revísalo a mano o pulsa «Rehacer».`;
               say(job, `⚠️ Clip ${n}: ${st.note}`);
@@ -3928,6 +4003,16 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           review: st?.review || null,
           imageCheck: st?.imageCheck
             ? { verdict: st.imageCheck.verdict, summary: st.imageCheck.summary, mustSee: st.imageCheck.mustSee || '', mustNot: st.imageCheck.mustNot || '', gaveUp: Boolean(st.imageCheck.gaveUp), at: st.imageCheck.at }
+            : null,
+          preAnimateCheck: st?.preAnimateCheck
+            ? {
+                verdict: st.preAnimateCheck.verdict,
+                summary: st.preAnimateCheck.summary,
+                mode: 'warn-only',
+                blocked: false,
+                hasPrevFrame: Boolean(st.preAnimateCheck.hasPrevFrame),
+                at: st.preAnimateCheck.at,
+              }
             : null,
           note: st?.note || '',
           ...(sheets?.length ? { sheets } : {}),
@@ -4470,6 +4555,108 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       attachedCount: attachCheck.paths.length,
       tookMs,
     });
+  });
+
+  // Pre-animation 7-point check (paso1-antes, 12/27/2026): strictly direct-local and warning-only (`blocked: false`).
+  app.post('/api/gemini-prod/pre-animate-check', async (req: any, res: any) => {
+    if (deps.isDirectLocalRequest?.(req) !== true) {
+      return res.status(403).json({ ok: false, error: 'Solo peticiones locales directas desde la Mac.' });
+    }
+    const imagePath = String(req.body?.imagePath || '').trim();
+    if (!imagePath) {
+      return res.status(400).json({ ok: false, error: 'Falta imagePath.' });
+    }
+    const prevClipPath = String(req.body?.prevClipPath || '').trim();
+    const roots = deps.auditAttachRoots && deps.auditAttachRoots.length ? deps.auditAttachRoots : defaultAuditAttachRoots();
+    const pathCheck = validateAuditAttachPaths(prevClipPath ? [imagePath, prevClipPath] : [imagePath], roots);
+    if (!pathCheck.ok || !pathCheck.paths) {
+      return res.status(400).json({ ok: false, error: pathCheck.error || 'Ruta de imagen o clip inválida.' });
+    }
+    if (activeDocId || povActiveTid) {
+      return res.status(409).json({ ok: false, busy: true, error: 'Hay una producción automática usando Gemini: vuelve a intentarlo cuando termine.' });
+    }
+    const externalBusy = deps.externalGeminiBusyReason?.() || '';
+    if (externalBusy) {
+      return res.status(409).json({ ok: false, busy: true, error: `Gemini web está ocupado (${externalBusy}): vuelve a intentarlo cuando quede libre.` });
+    }
+
+    const startedAt = Date.now();
+    const auditReqId = `preanim-${startedAt}-${crypto.randomBytes(4).toString('hex')}`;
+    let clientAborted = false;
+    const stopped = () => clientAborted || Boolean(activeDocId || povActiveTid);
+    res.on?.('close', () => {
+      if (res.writableEnded) return;
+      clientAborted = true;
+      for (const [id, w] of Array.from(pendingOrders.entries())) {
+        if (w.auditReqId === auditReqId) settle(id, { ok: false, error: 'Cliente desconectado.' });
+      }
+    });
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-preanim-'));
+    try {
+      const checkedImage = pathCheck.paths[0];
+      const checkedPrev = pathCheck.paths[1] || '';
+      const nbFile = checkedPrev
+        ? await extractPrevClipLastFrame(checkedPrev, path.join(tmpDir, 'clip_anterior.jpg'), deps.ffmpegPath())
+        : null;
+      const attach = nbFile ? [checkedImage, nbFile] : [checkedImage];
+      const prompt = buildPreAnimateImagePrompt({
+        videoPrompt: String(req.body?.videoPrompt || ''),
+        imagePrompt: String(req.body?.imagePrompt || ''),
+        narration: String(req.body?.narration || ''),
+        hasPrevFrame: Boolean(nbFile),
+      });
+
+      let out: OrderOutcome = { ok: false, error: 'Gemini no contestó.' };
+      const release = await takeReviewTurn(stopped);
+      if (!release) {
+        if (clientAborted) return;
+        return res.status(409).json({ ok: false, busy: true, error: 'Se inició una producción automática antes de enviar el aviso.', ms: Date.now() - startedAt });
+      }
+      try {
+        if (stopped()) {
+          if (clientAborted) return;
+          return res.status(409).json({ ok: false, busy: true, error: 'Se inició una producción automática antes de enviar el aviso.', ms: Date.now() - startedAt });
+        }
+        out = await sendOrder('REVIEW', '', prompt, attach, REVIEW_TIMEOUT_MS, {
+          preferredModel: 'HELIUM',
+          thinkingLevel: 'MEDIUM',
+          enableHighModel: false,
+          enableArgonLow: false,
+          enableCarbonLow: false,
+          parallelNewTab: true,
+          focusTab: false,
+          closeTabAfterAnswer: true,
+          auditPrompt: true,
+          auditReqId,
+        });
+      } finally {
+        release();
+      }
+      if (out.ok) reviewSemaphore.noteSuccess();
+      else if (isLimit(out)) reviewSemaphore.noteRateLimit();
+      if (clientAborted) return;
+      const ms = Date.now() - startedAt;
+      if (!out.ok || !out.text) {
+        return res.status(isLimit(out) ? 429 : 502).json({
+          ok: false,
+          mode: 'warn-only',
+          blocked: false,
+          ...(isLimit(out) ? { limit: true } : {}),
+          error: String(out.error || 'Gemini no contestó.').slice(0, 300),
+          ms,
+        });
+      }
+      const result = buildNonBlockingPreAnimateResult(out.text, {
+        hasPrevFrame: Boolean(nbFile),
+        file: path.basename(checkedImage),
+        hash: fileHash(checkedImage),
+        ms,
+      });
+      return res.status(200).json({ ok: true, ...result });
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 
   // The extension hands over an image or a video made by Gemini (or says why there is none)

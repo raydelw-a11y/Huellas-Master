@@ -28,6 +28,14 @@ interface ImageCheckInfo {
   gaveUp: boolean;
   at: number;
 }
+interface PreAnimateCheckInfo {
+  verdict: 'ok' | 'warn' | 'bad';
+  summary: string;
+  mode: 'warn-only';
+  blocked: false;
+  hasPrevFrame: boolean;
+  at: number;
+}
 interface ClipRow {
   n: number;
   broll: boolean;
@@ -40,6 +48,7 @@ interface ClipRow {
   videoAttempts: number;
   review: ReviewInfo | null;
   imageCheck?: ImageCheckInfo | null;
+  preAnimateCheck?: PreAnimateCheckInfo | null;
   note: string;
   /** the sheets of the characters its pictures are made with */
   sheets?: string[];
@@ -185,7 +194,14 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
   };
   const refsDone = status.refs.filter((r) => r.hasFile).length;
   const shownClips = clips.filter(
-    (c) => showAll || c.review || c.note || (c.imageCheck && c.imageCheck.verdict !== 'ok') || c.image === 'working' || c.video === 'working'
+    (c) =>
+      showAll ||
+      c.review ||
+      c.note ||
+      (c.imageCheck && c.imageCheck.verdict !== 'ok') ||
+      (c.preAnimateCheck && c.preAnimateCheck.verdict !== 'ok') ||
+      c.image === 'working' ||
+      c.video === 'working'
   );
 
   return (
@@ -461,6 +477,15 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
                           {c.imageCheck.gaveUp
                             ? ` — sigue mal tras 2 imágenes; ${c.hasVideo ? 'el video se hizo igual' : 'se sigue con el video igual'}: decide tú (🖼️ Rehacer imagen y video).`
                             : ''}
+                        </div>
+                      )}
+                      {c.preAnimateCheck && (c.preAnimateCheck.verdict === 'bad' || c.preAnimateCheck.verdict === 'warn') && (
+                        <div
+                          className="text-amber-300/90 text-[11px]"
+                          title={c.preAnimateCheck.summary || 'Aviso previo a animar (no bloqueante)'}
+                        >
+                          ⚠️ Aviso previo a animar (no bloqueante)
+                          {c.preAnimateCheck.summary ? `: ${c.preAnimateCheck.summary}` : ''}
                         </div>
                       )}
                       {c.review?.summary && <div>{c.review.summary}</div>}

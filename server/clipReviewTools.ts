@@ -735,3 +735,128 @@ export function createReviewSemaphore(
     },
   };
 }
+
+export interface PreAnimateImagePromptOptions {
+  videoPrompt?: string;
+  imagePrompt?: string;
+  narration?: string;
+  hasPrevFrame?: boolean;
+}
+
+export interface PreAnimateReviewParsed {
+  verdict: 'ok' | 'warn' | 'bad';
+  summary: string;
+}
+
+/**
+ * Builds the 7-point pre-animation initial-image review prompt (0 video credits, HELIUM MEDIUM),
+ * adapted verbatim from Video Auditor's validated `paso1-antes.mjs`.
+ */
+export function buildPreAnimateImagePrompt(opts: PreAnimateImagePromptOptions): string {
+  const desc = ['1 = imagen inicial (antes de animar)'];
+  if (opts.hasPrevFrame) desc.push('2 = fotograma final del clip anterior en la misma escena');
+  const narration = String(opts.narration || '').trim();
+  const promptText = String(opts.videoPrompt || opts.imagePrompt || '')
+    .replace(/@/g, '')
+    .slice(0, 1200);
+  return [
+    'PASO 1 (ANTES de generar el video, 0 créditos): revisa si esta imagen inicial sirve para animar el prompt de video de abajo sin desperdiciar créditos.',
+    `Adjuntos: ${desc.join('; ')}.`,
+    ...(narration ? [`Voz del narrador: «${narration}»`] : []),
+    `Prompt del video (lo que deberá pasar después): «${promptText}»`,
+    'Comprueba estos 7 puntos exactos (solo sobre lo visible en la imagen inicial + lo que pide el prompt):',
+    '1) TAMAÑO/ESCALA: si hay barcos, cubiertas, barriles, anclas o edificios, estima la MANGA de borda a borda en personas hombro con hombro (~3,6–4 m = 5–6 personas en balandra de 35 pies; si 1–2 personas casi tocan ambas bordas o las barandas cierran en V tras el mástil como bote de 1,8–2,5 m, es ❌), la ESLORA, y barcos/objetos frente a palmeras (~10 m) o chozas.',
+    '2) TIPO DE OBJETO VS VOZ: si la voz pide un tipo concreto (p. ej. goleta de 2 mástiles), ¿lo es en la imagen?',
+    '3) CLONES Y DETALLES VACÍOS: ¿hay personas/jueces/barcos casi idénticos clonados? ¿Hay libros, cartas, edictos o expedientes oficiales completamente en blanco sin escritura visible? ¿Hay cera ya sellada antes de bajar el cuño?',
+    '4) CONTINUIDAD Y ROPA: si hay clip anterior adjunto, ¿son las mismas personas con la misma ropa/color de chaqueta? (si cambia claramente, es ❌).',
+    '5) ESTADO INICIAL Y POSE: si la voz narra que algo se rompe, cae o abre, ¿empieza intacto/sin hacer en esta foto? (si ya empieza roto, es ❌). ¿Alguien posa mirando fijo a la cámara sin motivo?',
+    '6) VIABILIDAD FÍSICA DE LA ACCIÓN: ¿lo que pide hacer cada persona en el video (señalar, apoyar un brazo, sacar papel de una prensa, levantar un único objeto dejando la mesa vacía) se puede hacer físicamente desde esta foto sin atravesar personas ni muros?',
+    '7) LUZ: ¿entra luz de día fuerte por ventana en una escena nocturna con vela encendida?',
+    'Termina exactamente con estas líneas (prohibido ✅ si encontraste fallo en 1–7):',
+    'RESUMEN: una frase clara con el fallo principal o por qué sirve para animar.',
+    'VEREDICTO: ❌ si hay que arreglar la imagen inicial antes de animar, ⚠️ si hay duda menor, ✅ si está lista para generar video.',
+  ].join('\n');
+}
+
+/** Parses `RESUMEN:` and `VEREDICTO:` from `buildPreAnimateImagePrompt`, safely defaulting to `warn`. */
+export function parsePreAnimateImageReview(rawText: string): PreAnimateReviewParsed {
+  const text = String(rawText || '');
+  const vM = [...text.matchAll(/VEREDICTO[*_\s]*:[*_\s]*(✅|⚠️|⚠|❌)/gi)].pop();
+  const sM = [...text.matchAll(/RESUMEN[*_\s]*:[*_\s]*([^\n]{0,500})/gi)].pop();
+  const verdict: 'ok' | 'warn' | 'bad' = vM
+    ? vM[1] === '✅'
+      ? 'ok'
+      : vM[1] === '❌'
+        ? 'bad'
+        : 'warn'
+    : 'warn';
+  const summary = sM ? sM[1].trim() : text.replace(/\s+/g, ' ').trim().slice(0, 220);
+  return { verdict, summary };
+}
+
+function defaultArm64FfmpegBin(): string {
+  const local = path.resolve(process.cwd(), 'node_modules', 'ffmpeg-static', 'ffmpeg');
+  for (const c of [local, '/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg']) {
+    try {
+      if (fs.statSync(c).isFile()) {
+        fs.accessSync(c, fs.constants.X_OK);
+        return c;
+      }
+    } catch {}
+  }
+  return 'ffmpeg';
+}
+
+/**
+ * Extracts one frame near the end (`-sseof -1.2`, scaled to 960 px wide) of the previous clip
+ * at background priority (`taskpolicy -b` on macOS). Returns `null` safely if missing or extraction fails.
+ */
+export function extractPrevClipLastFrame(
+  prevClipPath: string,
+  outJpgPath: string,
+  ffmpegBin?: string
+): Promise<string | null> {
+  if (!prevClipPath || !outJpgPath || !fs.existsSync(prevClipPath)) return Promise.resolve(null);
+  const bin = ffmpegBin || defaultArm64FfmpegBin();
+  const args = [
+    '-hide_banner',
+    '-nostdin',
+    '-v',
+    'error',
+    '-y',
+    '-threads',
+    '1',
+    '-sseof',
+    '-1.2',
+    '-i',
+    prevClipPath,
+    '-frames:v',
+    '1',
+    '-q:v',
+    '3',
+    '-vf',
+    'scale=960:-2',
+    outJpgPath,
+  ];
+  const useTp = process.platform === 'darwin' && fs.existsSync('/usr/sbin/taskpolicy');
+  return new Promise((resolve) => {
+    try {
+      execFile(
+        useTp ? '/usr/sbin/taskpolicy' : bin,
+        useTp ? ['-b', bin, ...args] : args,
+        { timeout: 30_000 },
+        (err) => {
+          if (err) return resolve(null);
+          try {
+            const st = fs.statSync(outJpgPath);
+            resolve(st.isFile() && st.size > 0 ? outJpgPath : null);
+          } catch {
+            resolve(null);
+          }
+        }
+      );
+    } catch {
+      resolve(null);
+    }
+  });
+}
