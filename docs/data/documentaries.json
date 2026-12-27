@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-27T23:23:13.702Z",
+    "updatedAt": "2026-12-27T23:24:31.676Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3996,8 +3996,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "40_Clip_Flow_1080p_24_year_old_female_4K.mp4",
-        "videoSavedAt": 1798233972059,
-        "videoDiscardOverriddenAt": 1798233972059,
+        "videoSavedAt": 1798413871676,
+        "videoDiscardOverriddenAt": 1798413871676,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -19273,7 +19273,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798410689825
+    "rev": 1798410689826
   },
   {
     "id": "doc-1795222673241-r5vg",
