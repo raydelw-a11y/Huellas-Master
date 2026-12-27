@@ -43101,6 +43101,9 @@ app.post('/api/extension/debug-log', (req, res) => {
     const line = JSON.stringify({ at: new Date().toISOString(), ...(req.body || {}) }).slice(0, 4000);
     fs.appendFileSync(path.join(os.tmpdir(), 'huellas-extension-debug.log'), line + '\n');
   } catch {}
+  try {
+    shortReview.noteExtensionEvent(req.body);
+  } catch {}
   res.json({ ok: true });
 });
 

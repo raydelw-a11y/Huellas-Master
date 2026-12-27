@@ -17,6 +17,7 @@ import {
   SHORT_REVIEW_COMMAND_PREFIX,
   SHORT_REVIEW_MAX_PARALLEL,
   SHORT_RATE_LIMIT_RECOVERY_OKS,
+  SHORT_DISPATCH_CAP_MS,
   readMacMemoryPressure,
   type ShortPiece,
 } from '../server/shortReview';
@@ -417,7 +418,7 @@ function harness(
     maxParallel?: number;
     memoryPressure?: () => number;
     rateLimitCooldownMs?: number;
-    orderStaggerMs?: number;
+    dispatchCapMs?: number;
     pollMs?: number;
   } = {}
 ) {
@@ -439,7 +440,7 @@ function harness(
     ...(o.maxParallel !== undefined ? { maxParallel: o.maxParallel } : {}),
     ...(o.memoryPressure ? { memoryPressure: o.memoryPressure } : {}),
     ...(o.rateLimitCooldownMs !== undefined ? { rateLimitCooldownMs: o.rateLimitCooldownMs } : {}),
-    ...(o.orderStaggerMs !== undefined ? { orderStaggerMs: o.orderStaggerMs } : {}),
+    ...(o.dispatchCapMs !== undefined ? { dispatchCapMs: o.dispatchCapMs } : {}),
     pollMs: o.pollMs ?? 20,
     orderTimeoutMs: 5000,
     log: () => {},
@@ -955,6 +956,72 @@ test('revisión corta paralelo: con pressure >= 2 no se abre otra pieza, siguen 
   h.review.handleRemoteResult({ remoteCommandId: h.orders[2].commandId, text: GOOD });
   await waitFor(() => fs.existsSync(p3.resultFile));
   assert.equal(readShortResult(p3.resultFile)?.status, 'done');
+});
+
+test('revisión corta paralelo: la segunda pestaña espera a que la primera adjunte y envíe (con tope de 40 s por si falta señal)', async () => {
+  assert.equal(SHORT_DISPATCH_CAP_MS, 40_000);
+  const h = harness({ dispatchCapMs: 5000, pollMs: 20 });
+  const [p1, p2, p3] = makePieces(3).map((p, idx) => {
+    const renamed = path.join(path.dirname(p.file), `pieza_${idx + 1}.mp4`);
+    fs.renameSync(p.file, renamed);
+    return { ...p, file: renamed };
+  });
+  for (const p of [p1, p2, p3]) h.review.add(p);
+
+  // Solo sale la primera mientras adjunta y envía su video
+  await waitFor(() => h.orders.length === 1);
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(h.orders.length, 1);
+  const firstFile = path.basename(h.orders[0].attachPaths[0]);
+
+  // Un send-check ajeno sin haber visto attach de esta pieza NO suelta la compuerta
+  assert.equal(h.review.noteExtensionEvent({ event: 'gemini:send-check', data: { stage: DOC_REVIEW_GEMINI_STAGE, confirmed: true } }), false);
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(h.orders.length, 1);
+
+  // Llega la secuencia real de la extensión: bg:attach-paths → gemini:attach-paths (done: true) → gemini:send-check
+  h.review.noteExtensionEvent({ event: 'bg:attach-paths', data: { names: [firstFile] } });
+  h.review.noteExtensionEvent({ event: 'gemini:attach-paths', data: { stage: DOC_REVIEW_GEMINI_STAGE, ok: true, uploaded: { done: true } } });
+  assert.equal(h.review.noteExtensionEvent({ event: 'gemini:send-check', data: { stage: DOC_REVIEW_GEMINI_STAGE, confirmed: true } }), true);
+
+  // La segunda orden sale enseguida (sin esperar los 5 s del tope)
+  await waitFor(() => h.orders.length === 2);
+  // El evento gemini:after-submit-loop que llega milisegundos después de la primera NO debe soltar a la tercera antes de tiempo
+  assert.equal(h.review.noteExtensionEvent({ event: 'gemini:after-submit-loop', data: { stage: DOC_REVIEW_GEMINI_STAGE } }), false);
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(h.orders.length, 2);
+
+  // Al subir y enviar la segunda, sale la tercera
+  const secondFile = path.basename(h.orders[1].attachPaths[0]);
+  h.review.noteExtensionEvent({ event: 'bg:attach-paths', data: { names: [secondFile] } });
+  h.review.noteExtensionEvent({ event: 'gemini:attach-paths', data: { stage: DOC_REVIEW_GEMINI_STAGE, ok: true, uploaded: { done: true } } });
+  assert.equal(h.review.noteExtensionEvent({ event: 'gemini:send-check', data: { stage: DOC_REVIEW_GEMINI_STAGE, confirmed: true } }), true);
+  await waitFor(() => h.orders.length === 3);
+
+  for (const o of h.orders) h.review.handleRemoteResult({ remoteCommandId: o.commandId, text: GOOD });
+  await waitFor(() => [p1, p2, p3].every((p) => fs.existsSync(p.resultFile)));
+});
+
+test('revisión corta paralelo: si no llega señal de la extensión, la compuerta se abre al tope (dispatchCapMs) y al cancelar libera al instante', async () => {
+  const h = harness({ dispatchCapMs: 140, pollMs: 20 });
+  const [p1, p2, p3] = makePieces(3);
+  h.review.add(p1);
+  h.review.add(p2);
+  await waitFor(() => h.orders.length === 1);
+  const t0 = Date.now();
+  await waitFor(() => h.orders.length === 2);
+  assert.ok(Date.now() - t0 >= 100, 'debe esperar el tope si no llega señal');
+
+  // Cancelar p2 mientras retiene la compuerta suelta a p3 de inmediato
+  const id2 = [p1, p2].find((p) => p.file === h.orders[1].attachPaths[0])!.id;
+  h.review.add(p3);
+  const tCancel = Date.now();
+  assert.equal(h.review.cancel('viral', id2), true);
+  await waitFor(() => h.orders.length === 3);
+  assert.ok(Date.now() - tCancel < 100, 'cancelar debe liberar la compuerta al instante');
+
+  for (const o of h.orders) h.review.handleRemoteResult({ remoteCommandId: o.commandId, text: GOOD });
+  await waitFor(() => fs.existsSync(p3.resultFile));
 });
 
 // ---- los campos de la pregunta, con lo que se guarda de la pieza

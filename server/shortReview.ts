@@ -53,8 +53,8 @@ export const SHORT_REVIEW_MAX_PARALLEL = 3;
 export const SHORT_RATE_LIMIT_COOLDOWN_MS = 60_000;
 /** Consecutive clean sequential reviews before restoring parallel concurrency after a rate limit. */
 export const SHORT_RATE_LIMIT_RECOVERY_OKS = 3;
-/** Small spacing between concurrent Gemini tab launches so background tabs open and attach cleanly. */
-export const SHORT_ORDER_STAGGER_MS = 5_000;
+/** Max wait for the previous Gemini tab to attach its video and send the prompt before launching the next tab. */
+export const SHORT_DISPATCH_CAP_MS = 40_000;
 
 const PRESSURE_CACHE_MS = 5_000;
 let macPressureCache: { at: number; level: number } | null = null;
@@ -442,8 +442,8 @@ export interface ShortReviewDeps {
   maxParallel?: number;
   /** cooldown after Gemini «demasiadas solicitudes» before retrying sequentially (tests make it short) */
   rateLimitCooldownMs?: number;
-  /** spacing between concurrent Gemini tab launches (tests default to 0 when pollMs < 1000) */
-  orderStaggerMs?: number;
+  /** max wait for the previous tab's attach+submit signal before launching the next tab (0 in fast tests unless set) */
+  dispatchCapMs?: number;
   log?: (line: string) => void;
   now?: () => number;
   /** the wait between two looks at whether Gemini is free (tests make it short) */
@@ -462,7 +462,7 @@ export function createShortReview(deps: ShortReviewDeps) {
   const maxParallel = Math.max(1, Math.floor(deps.maxParallel ?? SHORT_REVIEW_MAX_PARALLEL));
   const memoryPressure = deps.memoryPressure || (() => 1);
   const rateLimitCooldownMs = deps.rateLimitCooldownMs ?? (pollMs < 1000 ? 120 : SHORT_RATE_LIMIT_COOLDOWN_MS);
-  const orderStaggerMs = deps.orderStaggerMs ?? (pollMs < 1000 ? 0 : SHORT_ORDER_STAGGER_MS);
+  const dispatchCapMs = deps.dispatchCapMs ?? (pollMs < 1000 ? 0 : SHORT_DISPATCH_CAP_MS);
 
   interface QueuedPiece {
     piece: ShortPiece;
@@ -485,7 +485,48 @@ export function createShortReview(deps: ShortReviewDeps) {
   let rateLimitUntil = 0;
   let cleanAfterLimit = 0;
   let pumpTimer: NodeJS.Timeout | null = null;
-  let nextDispatchAt = 0;
+
+  // Event-driven front-tab gate: only one Gemini tab opens/attaches/submits at a time. The next piece launches as soon
+  // as the extension reports attach+send via /api/extension/debug-log (or after dispatchCapMs = 40 s at most).
+  interface ActiveDispatch {
+    commandId: string;
+    fileBase: string;
+    since: number;
+    seenAttach: boolean;
+    uploadDone: boolean;
+    timer: NodeJS.Timeout;
+  }
+  let activeDispatch: ActiveDispatch | null = null;
+  const dispatchWaiters: Array<{ job: ActiveJob; wake: () => void }> = [];
+
+  const wakeNextDispatcher = () => {
+    while (dispatchWaiters.length > 0 && !activeDispatch) {
+      const next = dispatchWaiters.shift()!;
+      if (!next.job.cancelled) {
+        next.wake();
+        return;
+      }
+    }
+  };
+
+  const releaseDispatch = (commandId?: string) => {
+    if (!activeDispatch) return;
+    if (commandId && activeDispatch.commandId !== commandId) return;
+    const cur = activeDispatch;
+    activeDispatch = null;
+    clearTimeout(cur.timer);
+    wakeNextDispatcher();
+  };
+
+  const acquireDispatchTurn = async (job: ActiveJob): Promise<boolean> => {
+    if (dispatchCapMs <= 0) return !job.cancelled;
+    while (!job.cancelled && activeDispatch) {
+      await new Promise<void>((resolve) => {
+        dispatchWaiters.push({ job, wake: resolve });
+      });
+    }
+    return !job.cancelled;
+  };
 
   // One ffmpeg light-copy encode at a time, and never delete another active piece's light copy.
   const activeLightFiles = new Set<string>();
@@ -509,25 +550,29 @@ export function createShortReview(deps: ShortReviewDeps) {
   const key = (p: { kind: ShortKind; id: string }) => `${p.kind}:${p.id}`;
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-  const waitDispatchSlot = async (stopped: () => boolean): Promise<boolean> => {
-    if (orderStaggerMs <= 0) return !stopped();
-    const target = Math.max(now(), nextDispatchAt);
-    nextDispatchAt = target + orderStaggerMs;
-    while (!stopped()) {
-      const left = target - now();
-      if (left <= 0) return true;
-      await sleep(Math.min(left, 250));
-    }
-    return false;
-  };
-
   const ask = (job: ActiveJob, prompt: string, file: string): Promise<AskOutcome> => {
     const commandId = `${SHORT_REVIEW_COMMAND_PREFIX}${now()}-${crypto.randomBytes(3).toString('hex')}`;
     job.commandId = commandId;
+    if (dispatchCapMs > 0) {
+      if (activeDispatch) releaseDispatch();
+      const capTimer = setTimeout(() => {
+        releaseDispatch(commandId);
+      }, dispatchCapMs);
+      capTimer.unref?.();
+      activeDispatch = {
+        commandId,
+        fileBase: path.basename(file),
+        since: now(),
+        seenAttach: false,
+        uploadDone: false,
+        timer: capTimer,
+      };
+    }
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         waiting.delete(commandId);
         if (job.commandId === commandId) job.commandId = '';
+        releaseDispatch(commandId);
         try {
           deps.dropOrder(commandId);
         } catch {}
@@ -568,6 +613,53 @@ export function createShortReview(deps: ShortReviewDeps) {
     });
   };
 
+  /**
+   * Extension debug events (/api/extension/debug-log): releases the front-tab dispatch gate as soon as the current
+   * piece finishes attaching its video and sending its prompt (no changes to chrome-extension/ required).
+   */
+  const noteExtensionEvent = (body: any): boolean => {
+    if (!activeDispatch || !body || typeof body !== 'object') return false;
+    const ev = String(body.event || '');
+    const data = body.data && typeof body.data === 'object' ? body.data : {};
+    const stage = Number(data.stage ?? data.stageNumber ?? 0);
+    const elapsedMs = now() - activeDispatch.since;
+
+    if (ev === 'bg:attach-paths' && Array.isArray(data.names)) {
+      if (data.names.some((n: any) => String(n || '') === activeDispatch?.fileBase)) {
+        activeDispatch.seenAttach = true;
+      }
+      return false;
+    }
+    if (ev === 'gemini:attach-paths' && stage === DOC_REVIEW_GEMINI_STAGE) {
+      if (!activeDispatch.seenAttach && elapsedMs < 1000) return false;
+      activeDispatch.seenAttach = true;
+      if (!data.ok || !data.uploaded?.done) {
+        releaseDispatch(activeDispatch.commandId);
+        return true;
+      }
+      activeDispatch.uploadDone = true;
+      return false;
+    }
+    if ((ev === 'gemini:send-check' || ev === 'gemini:after-submit-loop') && stage === DOC_REVIEW_GEMINI_STAGE) {
+      if (!activeDispatch.uploadDone && !activeDispatch.seenAttach) return false;
+      releaseDispatch(activeDispatch.commandId);
+      return true;
+    }
+    if (ev === 'gemini:status' && stage === DOC_REVIEW_GEMINI_STAGE) {
+      const st = String(data.status || '');
+      const tt = String(data.taskType || '');
+      if (st === 'ERROR' && (!tt || tt === 'SHORT_REVIEW') && (activeDispatch.seenAttach || elapsedMs >= 1000)) {
+        releaseDispatch(activeDispatch.commandId);
+        return true;
+      }
+      if (st === 'STREAMING' && tt === 'SHORT_REVIEW' && activeDispatch.uploadDone) {
+        releaseDispatch(activeDispatch.commandId);
+        return true;
+      }
+    }
+    return false;
+  };
+
   /** remote-stage-result: true when the answer was one of these pieces (nothing else is done with it). */
   const handleRemoteResult = (body: any): boolean => {
     const id = String(body?.remoteCommandId || '');
@@ -577,6 +669,7 @@ export function createShortReview(deps: ShortReviewDeps) {
     if (body?.isPartialContinuation) return true;
     waiting.delete(id);
     clearTimeout(w.timer);
+    releaseDispatch(id);
     for (const j of active) {
       if (j.commandId === id) j.commandId = '';
     }
@@ -731,13 +824,21 @@ export function createShortReview(deps: ShortReviewDeps) {
       sent = 'copia ligera';
     }
     try {
-      // Re-check before entering «preguntando» so a documentary review or production that started during probe/light-copy
-      // never gets jumped by this piece (no deadlock because busy() is false while step !== 'preguntando').
-      if ((await waitWhileBusy(waitUntil)) !== 'ok') return;
-      if (!(await waitDispatchSlot(stopped))) return;
-      if ((await waitWhileBusy(waitUntil)) !== 'ok') return;
-      // If a peer tab already hit Gemini's rate limit while this piece was preparing, step aside cleanly without bursting.
-      if (now() < rateLimitUntil && active.filter((j) => !j.cancelled).length > 1) {
+      const waitDispatchReady = async (): Promise<'ok' | 'requeue' | 'stop'> => {
+        while (true) {
+          // Re-check before entering «preguntando» so a documentary review or production that started during probe/light-copy
+          // never gets jumped by this piece (no deadlock because busy() is false while step !== 'preguntando').
+          if ((await waitWhileBusy(waitUntil)) !== 'ok') return 'stop';
+          if (!(await acquireDispatchTurn(job))) return 'stop';
+          if (deps.busyReason()) continue;
+          // If a peer tab already hit Gemini's rate limit while this piece was preparing, step aside cleanly without bursting.
+          if (now() < rateLimitUntil && active.filter((j) => !j.cancelled).length > 1) return 'requeue';
+          return 'ok';
+        }
+      };
+      const gate1 = await waitDispatchReady();
+      if (gate1 === 'stop') return;
+      if (gate1 === 'requeue') {
         requeuePieceFront(job, asked, job.requeuedAfterLimit);
         log(`[Revisión corta] ${key(piece)}: otra pestaña tocó el límite de Gemini; vuelve a la cola sin insistir.`);
         return;
@@ -756,16 +857,15 @@ export function createShortReview(deps: ShortReviewDeps) {
       // one more time when the program's lines are missing or it failed by itself (never after a limit or a silence:
       // the extension does not tell the limit of this kind of order, so a silence may be it)
       if (!stopped() && !out.limit && !out.silent && (!out.ok || !readable(out.text))) {
-        if (deps.busyReason()) {
-          if ((await waitWhileBusy(waitUntil)) !== 'ok') return;
-          job.step = 'preguntando';
-        }
-        if (now() < rateLimitUntil) {
+        const gate2 = await waitDispatchReady();
+        if (gate2 === 'stop') return;
+        if (gate2 === 'requeue' || now() < rateLimitUntil) {
           if (!out.ok) {
             requeuePieceFront(job, asked, job.requeuedAfterLimit);
             return;
           }
         } else {
+          job.step = 'preguntando';
           const again = await ask(job, prompt, send);
           // (the second answer only when it reads better, or when the first was none)
           if (again.limit ? !out.ok : again.ok && (readable(again.text) || !out.ok)) out = again;
@@ -914,6 +1014,7 @@ export function createShortReview(deps: ShortReviewDeps) {
 
   return {
     handleRemoteResult,
+    noteExtensionEvent,
     /** Puts a piece in the queue (asked twice, it is there once). */
     add(piece: ShortPiece): { ok: true; position: number; already: boolean } | { ok: false; status: number; error: string } {
       const k = key(piece);
@@ -963,7 +1064,14 @@ export function createShortReview(deps: ShortReviewDeps) {
       const job = active.find((j) => !j.cancelled && key(j.piece) === k);
       if (job) {
         job.cancelled = true;
+        for (let i = dispatchWaiters.length - 1; i >= 0; i--) {
+          if (dispatchWaiters[i].job === job) {
+            const [dw] = dispatchWaiters.splice(i, 1);
+            dw.wake();
+          }
+        }
         const cmdId = job.commandId;
+        if (cmdId) releaseDispatch(cmdId);
         const w = cmdId ? waiting.get(cmdId) : null;
         if (w) {
           clearTimeout(w.timer);
