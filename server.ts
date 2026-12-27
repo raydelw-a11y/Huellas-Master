@@ -44044,6 +44044,15 @@ const geminiProdHandlers = registerGeminiProductionRoutes(app, {
       : docReviewGemini.runningDoc()
         ? 'revisión de un documental'
         : '',
+  externalVidsBusyReason: () => {
+    const now = Date.now();
+    for (const cmd of pendingGeminiCommands.values()) {
+      if ((cmd.vidsOrder || cmd.prodKind === 'VIDS') && now - Number(cmd.createdAt || 0) < 15 * 60 * 1000) {
+        return 'hay otro pedido activo en Google Vids';
+      }
+    }
+    return '';
+  },
   // the Chrome dedicated to Flow closes by itself when nobody uses it (server/flowChromeKeeper.ts)
   closeIdleFlowChrome: process.platform === 'darwin' && IS_MAIN_CHECKOUT && !TEST_MODE,
   resolveDocFolder: (doc: any) =>

@@ -1,4 +1,5 @@
 import { resolveClipFlowVideoEngine, type FlowProjectEngineMode } from '../src/utils/smartParsers';
+import { isFramePairClip } from '../src/utils/cameraTurns';
 import type { ReferenceAsset } from '../src/types';
 import { FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO } from './flowCdpDriver';
 
@@ -39,6 +40,14 @@ export interface PeopleClipRouteResult {
 export function decideClipVideoRoute(input: PeopleClipRouteInput): PeopleClipRouteResult {
   const failed = Math.max(0, Math.floor(Number(input.peopleFailedAttempts) || 0));
   const attemptNumber = failed + 1;
+  if (input.clip?.isStaticBroll || isFramePairClip(input.clip)) {
+    return {
+      route: 'FLOW_LOWER',
+      isPeopleClip: false,
+      attemptNumber,
+      maxCreditsPerVideo: 0,
+    };
+  }
   const resolved = resolveClipFlowVideoEngine(
     input.clip || {},
     input.docFlowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER',

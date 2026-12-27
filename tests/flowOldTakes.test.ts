@@ -511,12 +511,12 @@ function studio(name: string, clips: any[], p: ReturnType<typeof project>, verdi
           setTimeout(() => api.handleRemoteResult({ stageNumber: GEMINI_PROD_REVIEW_STAGE, remoteCommandId: cmd.commandId, text: 'RESUMEN: Bien.\nVEREDICTO: ✅' }), 5);
           return;
         }
-        asked.push(cmd.prompt);
         if (cmd.prodKind === 'VIDS') {
           const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(200_000, 9)]);
           setTimeout(() => void call('POST /api/gemini-prod/order-result', { commandId: cmd.commandId, ok: true, dataUrl: `data:video/mp4;base64,${mp4.toString('base64')}` }), 5);
           return;
         }
+        asked.push(cmd.prompt);
         const text = verdicts.shift() || 'RESUMEN: Bien.\nVEREDICTO: ✅\nCAUSA: ninguna';
         setTimeout(() => api.handleRemoteResult({ stageNumber: GEMINI_PROD_REVIEW_STAGE, remoteCommandId: cmd.commandId, text }), 5);
       },

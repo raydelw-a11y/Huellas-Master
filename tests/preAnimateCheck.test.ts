@@ -313,7 +313,7 @@ function createHarness(opts: HarnessOpts): HarnessCtx {
         }
         if (cmd.prodKind === 'IMAGE') {
           setTimeout(() => void ctx.replyMedia(cmd.commandId, jpgADataUrl), 5);
-        } else if (cmd.prodKind === 'VIDEO') {
+        } else if (cmd.prodKind === 'VIDEO' || cmd.prodKind === 'VIDS') {
           setTimeout(() => void ctx.replyMedia(cmd.commandId, `data:video/mp4;base64,${mp4Bytes.toString('base64')}`), 25);
         } else if (cmd.prodKind === 'REVIEW') {
           setTimeout(() => ctx.replyReview(cmd.commandId, 'RESUMEN: Bien.\nVEREDICTO: ✅\nCAUSA: ninguna'), 5);
@@ -891,6 +891,8 @@ test('real loop (i): FLOW_AUTO never waits for pre-animate (neither paid Omni no
         preCalls += 1;
         preStartedAt = Date.now();
         // Hung forever: neither clip may wait for it
+      } else if (cmd.prodKind === 'VIDS') {
+        setTimeout(() => void ctx.replyMedia(cmd.commandId, `data:video/mp4;base64,${mp4Bytes.toString('base64')}`), 5);
       } else if (cmd.prodKind === 'REVIEW') {
         setTimeout(() => ctx.replyReview(cmd.commandId, 'RESUMEN: Bien.\nVEREDICTO: ✅\nCAUSA: ninguna'), 5);
       }
@@ -926,6 +928,8 @@ test('real loop (i): FLOW_AUTO never waits for pre-animate (neither paid Omni no
             });
           }, 5);
         }, 2);
+      } else if (cmd.prodKind === 'VIDS') {
+        setTimeout(() => void ctx.replyMedia(cmd.commandId, `data:video/mp4;base64,${mp4Bytes.toString('base64')}`), 5);
       } else if (cmd.prodKind === 'REVIEW') {
         setTimeout(() => ctx.replyReview(cmd.commandId, 'RESUMEN: Bien.\nVEREDICTO: ✅\nCAUSA: ninguna'), 45);
       }

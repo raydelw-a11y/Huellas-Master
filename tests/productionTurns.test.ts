@@ -121,6 +121,11 @@ function studio(name: string, clips: any[], more: Record<string, unknown> = {}) 
           return;
         }
         asked.push(cmd);
+        if (cmd.prodKind === 'VIDS') {
+          const mp4 = fs.readFileSync(at('primera.mp4'));
+          setTimeout(() => void call('POST /api/gemini-prod/order-result', { commandId: cmd.commandId, ok: true, dataUrl: `data:video/mp4;base64,${mp4.toString('base64')}` }), 20);
+          return;
+        }
         const text = answers.shift() || 'Objetos: estables\nRESUMEN: Todo estable.\nVEREDICTO: ✅\nCAUSA: ninguna';
         setTimeout(() => api.handleRemoteResult({ stageNumber: GEMINI_PROD_REVIEW_STAGE, remoteCommandId: cmd.commandId, text }), 20);
       },
@@ -264,11 +269,13 @@ test('a turn that came without its ending picture is not sent with one picture a
   plain.doc.clips[0] = { ...harbour, clipNumber: 2 };
   const last = await plain.produce();
   assert.deepEqual([plain.orders.map(namesIn), last.clips['2'].video, last.clips['2'].note || ''], [['Inicial_2', 'Clip_2'], 'done', '']);
-  // a documentary from before the rule goes on as always
+  // a documentary from before the rule follows the current rule: people clip attempt 1 goes free to Vids, never Flow Omni
   const older = studio('de-antes', [harbour, half], { ...asked, createdAt: '2026-12-20T16:00:00.000Z' });
-  await older.produce();
-  assert.deepEqual(older.orders.map(namesIn), ['Inicial_1 Inicial_2', 'Clip_1', 'Clip_2']);
-  assert.match(older.orders[2], /Omni 1\.2 Flash/); // with somebody in it, the model that spends credits
+  const olderJob = await older.produce();
+  assert.deepEqual(older.orders.map(namesIn), ['Inicial_1 Inicial_2', 'Clip_1']);
+  assert.equal(older.asked.filter((c) => c.prodKind === 'VIDS').length, 1);
+  assert.equal(older.orders.filter((o) => /Omni 1\.2 Flash/.test(o)).length, 0);
+  assert.deepEqual([olderJob.clips['1'].video, olderJob.clips['2'].video], ['done', 'done']);
 });
 
 test('what Gemini says of the pictures of a turn goes into the order that makes them again', async () => {
