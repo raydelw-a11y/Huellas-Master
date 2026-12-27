@@ -6,9 +6,11 @@ import vm from 'node:vm';
 import {
   normalizeSessionWindowOwner,
   isAllowedSessionWindowUrl,
+  isExtensionCallbackRequest,
   createSessionWorkWindowQueue,
   registerSessionWorkWindowRoutes,
 } from '../server/sessionWorkWindow';
+import { isOwnPageOrLocalTool } from '../server/ownPageOnly';
 
 function loadExtensionManager(opts: { appUrls?: string[]; geminiWorkWindowId?: number | null } = {}) {
   const src = fs.readFileSync(path.join(process.cwd(), 'chrome-extension/session-work-window.js'), 'utf8');
@@ -255,13 +257,15 @@ test('sessionWorkWindow rutas HTTP: exige solo Mac local (403 fuera), despacha o
   let isLocalFlag = true;
   registerSessionWorkWindowRoutes(fakeApp, {
     queue,
-    isLocal: () => isLocalFlag,
+    isLocal: (req) => isOwnPageOrLocalTool(req, isLocalFlag),
+    isDirectLocal: () => isLocalFlag,
     allowWorkspaceFallback: () => false,
   });
 
   const call = (key: string, req: any) =>
     new Promise<{ status: number; body: any }>((resolve) => {
       let status = 200;
+      const reqWithHeaders = { headers: { host: 'localhost:4200' }, ...req };
       const res: any = {
         writableEnded: false,
         status(code: number) {
@@ -274,20 +278,59 @@ test('sessionWorkWindow rutas HTTP: exige solo Mac local (403 fuera), despacha o
         },
         on() {},
       };
-      void handlers[key](req, res);
+      void handlers[key](reqWithHeaders, res);
     });
 
-  // Remoto/túnel bloqueado con 403
+  // Validación estricta de task-claim / task-result (patrón /api/extension/raise-window):
+  // - Permite chrome-extension://<32 chars a-p> local y Origin vacío local
+  // - Rechaza cualquier página web, la página publicada y cualquier petición externa por túnel
+  const VALID_EXT_ORIGIN = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop';
+  assert.equal(isExtensionCallbackRequest({ headers: { origin: VALID_EXT_ORIGIN } }, true), true);
+  assert.equal(isExtensionCallbackRequest({ headers: {} }, true), true);
+  assert.equal(isExtensionCallbackRequest({ headers: { origin: 'https://evil.example' } }, true), false);
+  assert.equal(isExtensionCallbackRequest({ headers: { origin: 'https://raydelw-a11y.github.io' } }, true), false);
+  assert.equal(isExtensionCallbackRequest({ headers: { origin: 'chrome-extension://invalid-id-123' } }, true), false);
+  assert.equal(isExtensionCallbackRequest({ headers: { origin: VALID_EXT_ORIGIN } }, false), false);
+  assert.equal(isExtensionCallbackRequest({ headers: {} }, false), false);
+
+  // Remoto/túnel bloqueado con 403 en open, task-claim y task-result
   isLocalFlag = false;
   const denied = await call('POST /api/extension/work-window/open', { body: { owner: 'smm', url: 'https://rumble.com/' } });
   assert.equal(denied.status, 403);
+  assert.equal(
+    (await call('POST /api/extension/work-window/task-claim', { headers: { host: 'localhost:4200', origin: VALID_EXT_ORIGIN }, body: { id: 'x' } })).status,
+    403
+  );
+  assert.equal(
+    (await call('POST /api/extension/work-window/task-result', { headers: { host: 'localhost:4200', origin: VALID_EXT_ORIGIN }, body: { requestId: 'x', ok: true } })).status,
+    403
+  );
   isLocalFlag = true;
+
+  // Páginas web (cualquier sitio o la página publicada) rechazadas con 403 en task-claim y task-result
+  for (const badOrigin of ['https://evil.example', 'https://raydelw-a11y.github.io', 'chrome-extension://zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz']) {
+    assert.equal(
+      (await call('POST /api/extension/work-window/task-claim', { headers: { host: 'localhost:4200', origin: badOrigin }, body: { id: 'x' } })).status,
+      403,
+      `task-claim debe rechazar ${badOrigin}`
+    );
+    assert.equal(
+      (await call('POST /api/extension/work-window/task-result', { headers: { host: 'localhost:4200', origin: badOrigin }, body: { requestId: 'x', ok: true } })).status,
+      403,
+      `task-result debe rechazar ${badOrigin}`
+    );
+  }
+  // open/close/status siguen bloqueando orígenes chrome-extension:// o páginas ajenas vía isOwnPageOrLocalTool
+  assert.equal(
+    (await call('POST /api/extension/work-window/open', { headers: { host: 'localhost:4200', origin: VALID_EXT_ORIGIN }, body: { owner: 'smm', url: 'https://rumble.com/' } })).status,
+    403
+  );
 
   // URL de Flow rechazada con 400
   const badFlow = await call('POST /api/extension/work-window/open', { body: { owner: 'smm', url: 'https://flow.google.com/' } });
   assert.equal(badFlow.status, 400);
 
-  // Flujo completo open -> unclaimed -> claim -> result
+  // Flujo completo open -> unclaimed -> claim (con Origin chrome-extension://<32 a-p>) -> result (con Origin chrome-extension://<32 a-p>)
   const openPromise = call('POST /api/extension/work-window/open', {
     body: { owner: 'smm', url: 'https://rumble.com/upload.php', timeoutMs: 3000 },
   });
@@ -299,6 +342,7 @@ test('sessionWorkWindow rutas HTTP: exige solo Mac local (403 fuera), despacha o
   assert.equal(pending[0].owner, 'smm');
 
   const claimRes = await call('POST /api/extension/work-window/task-claim', {
+    headers: { host: 'localhost:4200', origin: VALID_EXT_ORIGIN },
     body: { id: pending[0].id, hasAppWindow: true, hasWorkspace: true },
   });
   assert.equal(claimRes.status, 200);
@@ -306,11 +350,13 @@ test('sessionWorkWindow rutas HTTP: exige solo Mac local (403 fuera), despacha o
 
   // Segundo claim del mismo id devuelve 409
   const dupClaim = await call('POST /api/extension/work-window/task-claim', {
+    headers: { host: 'localhost:4200', origin: VALID_EXT_ORIGIN },
     body: { id: pending[0].id, hasAppWindow: true, hasWorkspace: true },
   });
   assert.equal(dupClaim.status, 409);
 
-  await call('POST /api/extension/work-window/task-result', {
+  const resultAck = await call('POST /api/extension/work-window/task-result', {
+    headers: { host: 'localhost:4200', origin: VALID_EXT_ORIGIN },
     body: {
       requestId: pending[0].id,
       ok: true,
@@ -322,6 +368,7 @@ test('sessionWorkWindow rutas HTTP: exige solo Mac local (403 fuera), despacha o
       tabs: [{ tabId: 770, url: 'https://rumble.com/upload.php', title: 'Rumble', active: true }],
     },
   });
+  assert.equal(resultAck.status, 200);
 
   const openRes = await openPromise;
   assert.equal(openRes.status, 200);

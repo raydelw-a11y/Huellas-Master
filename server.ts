@@ -44933,6 +44933,7 @@ app.post('/api/social/attach-files', async (req, res) => {
 registerSessionWorkWindowRoutes(app, {
   queue: sessionWorkWindows,
   isLocal: (req) => isOwnPageOrLocalTool(req, isDirectLocalRequest(req)),
+  isDirectLocal: (req) => isDirectLocalRequest(req),
   allowWorkspaceFallback: () => Date.now() - lastHuellasAppWindowPollAt > 15000,
 });
 

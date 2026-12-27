@@ -278,7 +278,18 @@ export type SessionWorkWindowQueue = ReturnType<typeof createSessionWorkWindowQu
 export interface SessionWorkWindowRouteDeps {
   queue: SessionWorkWindowQueue;
   isLocal: (req: any) => boolean;
+  /** Strictly direct local Mac socket (never tunnel); used with chrome-extension://<32 a-p> origin check for callbacks. */
+  isDirectLocal?: (req: any) => boolean;
   allowWorkspaceFallback: () => boolean;
+}
+
+const CHROME_EXTENSION_ORIGIN_RE = /^chrome-extension:\/\/[a-p]{32}$/;
+
+/** Matches /api/extension/raise-window: direct local Mac socket AND empty Origin or chrome-extension://<32 a-p>. */
+export function isExtensionCallbackRequest(req: any, isDirectLocal: boolean): boolean {
+  if (!isDirectLocal) return false;
+  const origin = String(req?.headers?.origin || '');
+  return origin === '' || CHROME_EXTENSION_ORIGIN_RE.test(origin);
 }
 
 export function registerSessionWorkWindowRoutes(app: any, deps: SessionWorkWindowRouteDeps) {
@@ -287,9 +298,15 @@ export function registerSessionWorkWindowRoutes(app: any, deps: SessionWorkWindo
     res.status(403).json({ ok: false, error: 'Solo desde la Mac.' });
     return false;
   };
+  const extensionOnly = (req: any, res: any): boolean => {
+    const direct = deps.isDirectLocal ? deps.isDirectLocal(req) : deps.isLocal(req);
+    if (isExtensionCallbackRequest(req, direct)) return true;
+    res.status(403).json({ ok: false, error: 'Solo la extensión de esta Mac.' });
+    return false;
+  };
 
   app.post('/api/extension/work-window/task-claim', (req: any, res: any) => {
-    if (!localOnly(req, res)) return;
+    if (!extensionOnly(req, res)) return;
     const id = String(req.body?.id || '').trim();
     const out = deps.queue.claim(id, {
       hasAppWindow: Boolean(req.body?.hasAppWindow),
@@ -300,7 +317,7 @@ export function registerSessionWorkWindowRoutes(app: any, deps: SessionWorkWindo
   });
 
   app.post('/api/extension/work-window/task-result', (req: any, res: any) => {
-    if (!localOnly(req, res)) return;
+    if (!extensionOnly(req, res)) return;
     const id = String(req.body?.requestId || req.body?.id || '').trim();
     const matched = deps.queue.complete(id, req.body || {});
     res.json(matched ? { ok: true } : { ok: false, error: 'already_resolved_or_not_found' });
