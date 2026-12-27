@@ -903,8 +903,9 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
       for (let k = 0; k < per; k++) ticks.push(Number(((b + k / per) * beat).toFixed(4)));
     }
     for (const at of ticks) tick(r6(rushStart + at), 0.62 + 0.34 * (at / rushDur));
-    // The counter runs some twenty years up to the key year: from the last date when that is far enough back,
-    // otherwise from earlier (never from before the first date), so it always looks like time running
+    // The counter runs up to the key year without ever rewinding before the last date already shown;
+    // when there is no intermediate room (diff <= 1), steps are omitted and the last date stays in the corner until freeze
+    const yearsBeforeRush = years.length;
     const pLast = classicYears ? null : trailerTimePoint(lines[nDates - 1].year);
     const p1 = classicYears ? null : trailerTimePoint(lines[climax].year);
     if (pLast && p1) {
@@ -915,15 +916,8 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
       const back = TRAILER_COUNTER_BACK[unit];
       const a = trailerTimeIndex(pLast, unit);
       const b = trailerTimeIndex(p1, unit);
-      const firstIdx = Math.min(
-        ...lines
-          .slice(0, nDates)
-          .map((l) => trailerTimePoint(l.year))
-          .filter((p): p is NonNullable<typeof p> => !!p)
-          .map((p) => trailerTimeIndex(p, unit))
-      );
-      const c0 = b - a >= 2 ? (b - a <= back * 3 ? a : b - back) : Math.max(firstIdx, b - back);
-      if (b - c0 >= 2 && ticks.length >= 2) {
+      const c0 = b - a >= 2 ? (b - a <= back * 3 ? a : b - back) : null;
+      if (c0 !== null && b - c0 >= 2 && ticks.length >= 2) {
         const K = Math.min(b - c0 - 1, 28, ticks.length);
         for (let k = 0; k < K; k++) {
           const from = ticks[Math.floor((k * ticks.length) / K)];
@@ -941,11 +935,11 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
     }
     const yLast = classicYears ? trailerYearNumber(lines[nDates - 1].year) : null;
     const y1 = classicYears ? trailerYearNumber(lines[climax].year) : null;
-    const dateYears = lines
-      .slice(0, nDates)
-      .map((l) => trailerYearNumber(l.year))
-      .filter((y): y is number => y !== null);
-    const y0 = yLast !== null && y1 !== null ? (y1 - yLast >= 20 ? yLast : Math.max(Math.min(...dateYears), y1 - 20)) : null;
+    // Never rewind before the last year already shown on screen:
+    // - diff >= 20: same as before (starts at yLast)
+    // - 2 <= diff < 20 (e.g. 1920 -> 1931): counts upward from yLast (1921, 1922, ...)
+    // - diff <= 1 (1 or 0): omit counter steps (avoids rewinding or weird blank/repeat frames)
+    const y0 = yLast !== null && y1 !== null && y1 - yLast >= 2 ? yLast : null;
     if (y0 !== null && y1 !== null && y1 - y0 >= 2 && ticks.length >= 2) {
       // The counter changes on the clock's ticks, so it speeds up with them
       const K = Math.min(y1 - y0 - 1, 28, ticks.length);
@@ -959,6 +953,9 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
           kind: 'step',
         });
       }
+    }
+    if (years.length === yearsBeforeRush && years.length > 0) {
+      years[years.length - 1].endSec = t;
     }
 
     // 4. The counter stops on the key year: black and total silence
@@ -1603,7 +1600,7 @@ export function buildTrailerFfmpeg(input: TrailerGraphInput, audioOnly: boolean)
       args.push(...wf.inputArgs);
       parts.push(wf.chain.replace(/^;/, ''));
       v = wf.outLabel;
-      idx += tw.art.words.length;
+      idx += wf.inputCount;
     }
     input.endArt.forEach((art, k) => {
       args.push('-loop', '1', '-framerate', String(TRAILER_FPS), '-t', (total + 0.2).toFixed(3), '-i', art.file);

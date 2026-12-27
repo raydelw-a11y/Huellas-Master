@@ -534,10 +534,14 @@ def _append_chunk_tokens(chunk: str, tokens: List[dict]) -> None:
 
 
 def resolve_ffmpeg_bin() -> str:
+    app_ffmpeg = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'node_modules', 'ffmpeg-static', 'ffmpeg')
+    cwd_ffmpeg = os.path.join(os.getcwd(), 'node_modules', 'ffmpeg-static', 'ffmpeg')
     for cand in (
+        app_ffmpeg,
+        cwd_ffmpeg,
+        '/opt/homebrew/bin/ffmpeg',
         shutil.which('ffmpeg'),
         '/usr/local/bin/ffmpeg',
-        '/opt/homebrew/bin/ffmpeg',
         '/usr/bin/ffmpeg',
     ):
         if cand and os.path.exists(cand):

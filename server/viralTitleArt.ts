@@ -735,15 +735,23 @@ export function buildViralTitleWordFilters(opts: {
   startAtSec?: number;
   /** The words leave at this second (a trailer's cover frame has its own title); absent, they stay to the end */
   untilSec?: number;
-}): { inputArgs: string[]; chain: string; outLabel: string } {
+}): { inputArgs: string[]; inputCount: number; chain: string; outLabel: string } {
   const { art, firstInputIdx, titleTopY, totalDurSec, morph } = opts;
   const anim: ViralTitleAnim = opts.anim || 'fade';
   const spec = viralTitleShrinkSpec(opts.shrink);
   const frameW = opts.frameW || 1440;
   const inputArgs: string[] = [];
+  let inputCursor = firstInputIdx;
+  let inputCount = 0;
   let chain = '';
   let last = opts.inLabel;
   const f = (n: number) => n.toFixed(3);
+  const addWordInput = (file: string, durSec: number): string => {
+    const idx = inputCursor++;
+    inputCount++;
+    inputArgs.push('-loop', '1', '-framerate', '30', '-t', f(Math.max(0.1, durSec)), '-i', file);
+    return `${idx}:v`;
+  };
   const count = art.words.length;
   // A transparent strip beside the word and a window that slides over both: the word is shown (or hidden)
   // from its left edge as `progress` goes 0 → 1
@@ -752,7 +760,6 @@ export function buildViralTitleWordFilters(opts: {
   const wipeOut = (w: number, h: number, progress: string) =>
     `,pad=w=${w * 2}:h=${h}:x=0:y=0:color=black@0.0,crop=w=${w}:h=${h}:x='${w}*${progress}':y=0:exact=1`;
   art.words.forEach((w, k) => {
-    inputArgs.push('-loop', '1', '-framerate', '30', '-t', f(totalDurSec + 0.5), '-i', w.path);
     const x0 = w.bigX;
     const y0 = (opts.bigTopY ?? titleTopY) + w.bigY;
     const entrance = viralTitleEntrance(anim, k, count);
@@ -823,7 +830,9 @@ export function buildViralTitleWordFilters(opts: {
     let xExpr = f(x0);
     let yExpr = f(y0);
     let trimMain = '';
+    let mainDurSec = opts.untilSec !== undefined ? opts.untilSec + 0.05 : totalDurSec + 0.5;
     let smallChain = '';
+    let smallDurSec = 0;
     let smallOverlay: { x: string; y: string } | null = null;
     if (morph && !swap) {
       const p = `clip((t-${f(t0)})/${f(morph.durSec)},0,1)`;
@@ -865,6 +874,7 @@ export function buildViralTitleWordFilters(opts: {
         xAdd += `+${f(w.width)}*${po}`;
       }
       trimMain = `,trim=duration=${f(t0 + outDur)}`;
+      mainDurSec = t0 + outDur + 0.05;
       // ...and the same word, already small, arrives at its place in the line that stays
       const sw = Math.max(2, Math.round(w.width * art.scale));
       const sh = Math.max(2, Math.round(w.height * art.scale));
@@ -891,6 +901,8 @@ export function buildViralTitleWordFilters(opts: {
         sx += `-${f(sw)}*(1-${pi})`;
       }
       smallChain = sPre;
+      const smallEndAt = opts.untilSec !== undefined ? Math.min(totalDurSec + 0.5, opts.untilSec + 0.05) : totalDurSec + 0.5;
+      smallDurSec = Math.max(0.1, smallEndAt - inStart);
       smallOverlay = { x: sx, y: sy };
     }
 
@@ -910,29 +922,26 @@ export function buildViralTitleWordFilters(opts: {
     xExpr += xAdd;
     yExpr += yAdd;
 
-    // The streams this word needs: itself, a blurred copy for the "blur" entrance, a small copy for a swap
-    const src = `${firstInputIdx + k}:v`;
-    const copies = 1 + (wantsBlurCopy ? 1 : 0) + (smallChain ? 1 : 0);
-    let mainIn = `[${src}]`;
-    if (copies > 1) {
-      const labels = [`twa${k}`, ...(wantsBlurCopy ? [`twb${k}`] : []), ...(smallChain ? [`tws${k}`] : [])];
-      chain += `;[${src}]split=${copies}${labels.map((l) => `[${l}]`).join('')}`;
-      mainIn = `[twa${k}]`;
-    }
+    // Separate bounded `-loop 1 -t <phaseDur>` inputs instead of `split=2`/`split=3`:
+    // libavfilter's `split` buffers uncompressed RGBA clones for the whole clip when one branch trims early (9 GB leak).
     if (wantsBlurCopy) {
+      const blurSrc = addWordInput(w.path, inAt + inDur + 0.15);
       const sigma = Math.max(2, art.unit * VIRAL_TITLE_BLUR_UNITS);
       const fadeOutAt = inAt + inDur * 0.45;
-      chain += `;[twb${k}]format=rgba,trim=duration=${f(inAt + inDur + 0.1)},gblur=sigma=${f(sigma)},fade=t=in:st=${f(inAt)}:d=0.2:alpha=1,fade=t=out:st=${f(fadeOutAt)}:d=${f(inDur * 0.55)}:alpha=1[twblur${k}]`;
+      chain += `;[${blurSrc}]format=rgba,trim=duration=${f(inAt + inDur + 0.1)},gblur=sigma=${f(sigma)},fade=t=in:st=${f(inAt)}:d=0.2:alpha=1,fade=t=out:st=${f(fadeOutAt)}:d=${f(inDur * 0.55)}:alpha=1[twblur${k}]`;
       chain += `;[${last}][twblur${k}]overlay=x='${f(x0)}':y='${f(y0)}':eof_action=pass:format=auto[vtwb${k}]`;
       last = `vtwb${k}`;
     }
+    const mainSrc = addWordInput(w.path, mainDurSec);
     const untilTrim = !trimMain && opts.untilSec !== undefined ? `,trim=duration=${f(opts.untilSec)}` : '';
-    chain += `;${mainIn}${pre}${trimMain}${untilTrim}${scaleFilter}[tword${k}];[${last}][tword${k}]overlay=x='${xExpr}':y='${yExpr}':eof_action=pass:format=auto[vtw${k}]`;
+    chain += `;[${mainSrc}]${pre}${trimMain}${untilTrim}${scaleFilter}[tword${k}];[${last}][tword${k}]overlay=x='${xExpr}':y='${yExpr}':eof_action=pass:format=auto[vtw${k}]`;
     last = `vtw${k}`;
     if (smallChain && smallOverlay) {
-      chain += `;[tws${k}]${smallChain}[tsmall${k}];[${last}][tsmall${k}]overlay=x='${smallOverlay.x}':y='${smallOverlay.y}':eof_action=pass:format=auto[vts${k}]`;
+      const smallSrc = addWordInput(w.path, smallDurSec);
+      const smallUntilTrim = opts.untilSec !== undefined ? `,trim=end=${f(opts.untilSec)}` : '';
+      chain += `;[${smallSrc}]${smallChain}${smallUntilTrim}[tsmall${k}];[${last}][tsmall${k}]overlay=x='${smallOverlay.x}':y='${smallOverlay.y}':eof_action=pass:format=auto[vts${k}]`;
       last = `vts${k}`;
     }
   });
-  return { inputArgs, chain, outLabel: last };
+  return { inputArgs, inputCount, chain, outLabel: last };
 }

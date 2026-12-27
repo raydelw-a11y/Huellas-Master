@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { hookCaptions, hookDurationSec, hookPieceMaxSec, isHookOwnClip, normalizeHookBlock } from '../src/utils/hookBlock';
 import { buildHookFfmpeg, hookGraphWithLogo } from '../server/hookBlock';
 import { isHookOwnVideoFile, listHookOwnVideos } from '../server/hookOwnVideo';
@@ -135,8 +136,10 @@ test('the order of a gancho made outside: its lines, its checks and what the pag
   assert.deepEqual([wav.length, wav.toString('ascii', 0, 4), wav.toString('ascii', 36, 40), wav.readUInt32LE(24)], [524, 'RIFF', 'data', 24000]);
 });
 
-const FFMPEG = '/usr/local/bin/ffmpeg';
-test('the script: tries without writing, installs, replaces with a copy, and leaves all as it was when something fails', { skip: !fs.existsSync(FFMPEG) }, async () => {
+const APP_FFMPEG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'node_modules', 'ffmpeg-static', 'ffmpeg');
+const CWD_FFMPEG = path.resolve(process.cwd(), 'node_modules', 'ffmpeg-static', 'ffmpeg');
+const FFMPEG = process.env.FFMPEG || [APP_FFMPEG, CWD_FFMPEG, '/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg'].find((c) => fs.existsSync(c)) || '';
+test('the script: tries without writing, installs, replaces with a copy, and leaves all as it was when something fails', { skip: !FFMPEG }, async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gancho-guion-'));
   const data = path.join(root, 'data');
   const dir = path.join(data, 'hook-blocks', 'doc-1');

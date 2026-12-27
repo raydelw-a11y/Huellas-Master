@@ -25,7 +25,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const FFMPEG = process.env.FFMPEG || '/usr/local/bin/ffmpeg';
+const SCRIPT_FFMPEG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'node_modules', 'ffmpeg-static', 'ffmpeg');
+const CWD_FFMPEG = path.resolve(process.cwd(), 'node_modules', 'ffmpeg-static', 'ffmpeg');
+const FFMPEG = process.env.FFMPEG || [SCRIPT_FFMPEG, CWD_FFMPEG, '/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg'].find((c) => fs.existsSync(c)) || 'ffmpeg';
 const OWN_CLIP = 9001;
 const MAX_SEC = 75;
 

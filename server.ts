@@ -32652,7 +32652,7 @@ async function renderViralClipMp4Internal(params: {
       inputArgs.push(...wordFilters.inputArgs);
       titleChain += wordFilters.chain;
       lastVideoLabel = wordFilters.outLabel;
-      nextTitleInputIdx += titleWordsArt.words.length;
+      nextTitleInputIdx += wordFilters.inputCount;
     }
     titleOverlays.forEach((ov, k) => {
       const inputIdx = nextTitleInputIdx + k;
