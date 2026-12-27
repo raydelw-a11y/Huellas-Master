@@ -34,7 +34,12 @@ function isExecutableFile(p) {
   }
 }
 
-export function resolveFfmpegBin(candidates) {
+export function resolveFfmpegBin(candidates, envOverride = '', warn = (m) => console.warn(m)) {
+  const override = String(envOverride || '').trim();
+  if (override) {
+    if (isExecutableFile(override)) return override;
+    warn(`[gancho-propio] FFMPEG="${override}" no existe o no es ejecutable; buscando otra copia válida.`);
+  }
   for (const c of candidates) {
     if (isExecutableFile(c)) return c;
   }
@@ -43,7 +48,7 @@ export function resolveFfmpegBin(candidates) {
 
 const SCRIPT_FFMPEG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'node_modules', 'ffmpeg-static', 'ffmpeg');
 const CWD_FFMPEG = path.resolve(process.cwd(), 'node_modules', 'ffmpeg-static', 'ffmpeg');
-const FFMPEG = process.env.FFMPEG || resolveFfmpegBin([SCRIPT_FFMPEG, CWD_FFMPEG, '/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg']) || 'ffmpeg';
+const FFMPEG = resolveFfmpegBin([SCRIPT_FFMPEG, CWD_FFMPEG, '/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg'], process.env.FFMPEG) || 'ffmpeg';
 const OWN_CLIP = 9001;
 const MAX_SEC = 75;
 

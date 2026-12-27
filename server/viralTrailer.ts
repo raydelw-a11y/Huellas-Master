@@ -16,9 +16,11 @@ import {
   TRAILER_COUNTER_BACK,
   trailerTimeFromIndex,
   trailerTimeIndex,
+  trailerTimeKey,
   trailerTimeLabels,
   trailerTimePoint,
   trailerTimesAreYears,
+  type TrailerTimePoint,
 } from '../src/utils/trailerTime';
 
 // Trailer of a documentary for Viral Clips: its own narration over fast cuts of the documentary's best scenes,
@@ -728,10 +730,21 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
   const question = lines.length - 2;
   const climax = lines.length - 3;
   const nDates = climax;
+  let prevPoint: TrailerTimePoint | null = null;
+  let prevYearIdx = -1;
   for (let i = 0; i <= climax; i++) {
     if (!String(lines[i].year || '').trim()) throw new Error(`A la línea ${i + 1} del tráiler le falta su año.`);
     const parsed = parseTrailerTime(lines[i].year);
     if (parsed && 'error' in parsed) throw new Error(`Fecha ${i + 1} del tráiler: ${parsed.error}`);
+    if (parsed && 'point' in parsed) {
+      if (prevPoint && trailerTimeKey(parsed.point) < trailerTimeKey(prevPoint)) {
+        throw new Error(
+          `Fecha ${i + 1} del tráiler («${String(lines[i].year).trim()}») es anterior a la fecha ${prevYearIdx + 1} («${String(lines[prevYearIdx].year).trim()}»).`
+        );
+      }
+      prevPoint = parsed.point;
+      prevYearIdx = i;
+    }
   }
   // Dates with months, days or times (12/23/2026): their labels, in Spanish and English. A trailer whose dates are
   // all plain years (every one made until then) is laid out exactly as it always was
@@ -952,7 +965,10 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
         for (let k = 0; k < K; k++) {
           const from = ticks[Math.floor((k * ticks.length) / K)];
           const to = k + 1 < K ? ticks[Math.floor(((k + 1) * ticks.length) / K)] : rushDur;
-          const idx = Math.min(stepYears.length - 1, Math.round((k * (stepYears.length - 1)) / Math.max(1, K - 1)));
+          const idx = Math.max(
+            0,
+            Math.min(stepYears.length - 1, Math.round(((k + 1) * (stepYears.length + 1)) / (K + 1)) - 1)
+          );
           years.push({
             text: trailerYearText(stepYears[idx]),
             startSec: r6(rushStart + from),

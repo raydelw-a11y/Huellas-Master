@@ -143,7 +143,7 @@ const FFMPEG =
   resolveFfmpegBin([APP_FFMPEG, CWD_FFMPEG, '/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg']) ||
   (spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0 ? 'ffmpeg' : '');
 
-test('resolveFfmpegBin skips non-executable files and returns empty when none is usable', () => {
+test('resolveFfmpegBin skips non-executable files, warns on bad override, and returns empty when none is usable', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-resolve-'));
   try {
     const bad = path.join(dir, 'non-exec');
@@ -152,6 +152,12 @@ test('resolveFfmpegBin skips non-executable files and returns empty when none is
     fs.writeFileSync(good, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
     assert.equal(resolveFfmpegBin([path.join(dir, 'missing'), bad, good]), good);
     assert.equal(resolveFfmpegBin([path.join(dir, 'missing'), bad, dir]), '');
+    const warnings: string[] = [];
+    assert.equal(resolveFfmpegBin([good], bad, (m: string) => warnings.push(m)), good);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /no existe o no es ejecutable/);
+    assert.equal(resolveFfmpegBin([good], good, (m: string) => warnings.push(m)), good);
+    assert.equal(warnings.length, 1);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

@@ -292,7 +292,7 @@ test('planTimelineTrailer counts strictly upward for diff < 20 (1920->1931 and 1
   }
 });
 
-test('planTimelineTrailer keeps diff >= 20 behavior (1545->1708 and 1900->1920)', () => {
+test('planTimelineTrailer keeps diff >= 20 even spacing (1545->1708 starts 1551 ends 1702, and 1900->1920)', () => {
   for (const [prev, climax] of [
     ['1545', '1708'],
     ['1900', '1920'],
@@ -302,6 +302,11 @@ test('planTimelineTrailer keeps diff >= 20 behavior (1545->1708 and 1900->1920)'
     const { steps, lastDateMark, freeze } = getRushMarks(['1492', '1520', prev, climax, 'HOY', undefined]);
     assert.ok(steps.length >= 2);
     const nums = steps.map((s) => Number(s.text));
+    if (prev === '1545' && climax === '1708') {
+      assert.equal(nums.length, 28);
+      assert.equal(nums[0], 1551);
+      assert.equal(nums[nums.length - 1], 1702);
+    }
     for (let i = 0; i < nums.length; i++) {
       assert.ok(nums[i] > startYear && nums[i] < endYear, `step ${nums[i]} out of (${startYear}, ${endYear})`);
       if (i > 0) assert.ok(nums[i] > nums[i - 1], `steps must strictly increase: ${nums[i - 1]} -> ${nums[i]}`);
@@ -344,7 +349,7 @@ test('planTimelineTrailer non-classic dates never rewind and hold last mark when
   assert.equal(lastDateMark.endSec, freeze.startSec, 'last non-classic mark must hold until freeze');
 });
 
-test('planTimelineTrailer skips year 0 across BC to AD and emits no counter steps on unordered dates', () => {
+test('planTimelineTrailer skips year 0 across BC to AD and rejects unordered dates clearly', () => {
   // 1 a. C. -> 1 d. C.: zero historical years between them (no year 0)
   const bc1 = getRushMarks(['50 a. C.', '20 a. C.', '1 a. C.', '1 d. C.', 'HOY', undefined]);
   assert.equal(bc1.steps.length, 0, '1 a. C. -> 1 d. C. must not emit year 0');
@@ -357,9 +362,9 @@ test('planTimelineTrailer skips year 0 across BC to AD and emits no counter step
     ['4 A. C.', '3 A. C.', '2 A. C.', '1 A. C.', '1', '2', '3', '4']
   );
 
-  // Unordered dates (1931 -> 1920): note planTimelineTrailer does not reject ordering (UI checks trailerTimesProblem),
-  // and the counter emits 0 steps instead of rewinding
-  const unord = getRushMarks(['1900', '1910', '1931', '1920', 'HOY', undefined]);
-  assert.equal(unord.steps.length, 0);
-  assert.equal(unord.lastDateMark.endSec, unord.freeze.startSec);
+  // Unordered dates (1931 -> 1920) are rejected with a clear Spanish error on the server too
+  assert.throws(
+    () => planTimelineTrailer(recipeOf(['1900', '1910', '1931', '1920', 'HOY', undefined]), voiceOf(6), { minTotalSec: 62 }),
+    /es anterior a la fecha/
+  );
 });
