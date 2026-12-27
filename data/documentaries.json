@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-27T05:22:07.207Z",
+    "updatedAt": "2026-12-27T11:37:19.031Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -7817,7 +7817,7 @@
         "reviewedForEditor": false,
         "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "✅ Clip regenerado y cargado.",
+        "auditReason": "🗂️ Imagen real de archivo aprobada por Raydel (William Hogarth, Woodes Rogers and his Family, 1729 · Royal Museums Greenwich / Wikimedia Commons · Dominio público).",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
         "archiveSearchTerms": [
@@ -7825,8 +7825,8 @@
           "Fort Nassau Bahamas engraving",
           "New Providence colonial fort plan"
         ],
-        "archiveStatus": "rejected",
-        "archiveUpdatedAt": 1797863594401,
+        "archiveStatus": "found",
+        "archiveUpdatedAt": 1798370400000,
         "archiveCandidates": [
           {
             "provider": "wikimedia_commons",
@@ -7849,20 +7849,20 @@
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "brollOrigin": "ai",
+        "brollOrigin": "archive",
         "archiveImage": {
           "provider": "wikimedia_commons",
-          "title": "Nassau harbor 1720-08-22 scene PON",
-          "author": "BrokenSphere",
-          "year": "2006",
-          "license": "CC BY-SA 3.0",
-          "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
-          "sourceUrl": "https://commons.wikimedia.org/wiki/File:Nassau_harbor_1720-08-22_scene_PON.JPG",
-          "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/9/9b/Nassau_harbor_1720-08-22_scene_PON.JPG",
-          "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9b/Nassau_harbor_1720-08-22_scene_PON.JPG/960px-Nassau_harbor_1720-08-22_scene_PON.JPG",
-          "width": 2272,
-          "height": 1704,
-          "searchTerm": "Nassau Bahamas harbor"
+          "title": "Woodes Rogers and his Family",
+          "author": "William Hogarth",
+          "institution": "Royal Museums Greenwich vía Wikimedia Commons",
+          "year": "1729",
+          "license": "Public domain",
+          "licenseUrl": "http://creativecommons.org/publicdomain/mark/1.0/",
+          "sourceUrl": "https://commons.wikimedia.org/wiki/File:Rogers,Woodes.jpg",
+          "imageUrl": "https://commons.wikimedia.org/wiki/File:Rogers,Woodes.jpg",
+          "width": 2500,
+          "height": 1827,
+          "searchTerm": "Woodes Rogers Bahamas governor portrait"
         },
         "videoFrames": [],
         "videoSavedFileName": "160_Create_an_image_in_16_Broll_4K.mp4",
@@ -10649,16 +10649,16 @@
         "reviewedForEditor": false,
         "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "✅ Clip regenerado y cargado.",
+        "auditReason": "🗂️ Imagen real de archivo aprobada por Raydel (The Tryals of Captain John Rackam, pág. 3, 1721 · National Library of Jamaica · Dominio público).",
         "isStaticBroll": true,
-        "brollCameraMotion": "zoom_in",
+        "brollCameraMotion": "tilt_down",
         "archiveSearchTerms": [
           "Spanish Town courthouse engraving 1720",
           "St Jago de la Vega map 1720",
           "Jamaica assembly hall drawing"
         ],
-        "archiveStatus": "rejected",
-        "archiveUpdatedAt": 1797863628756,
+        "archiveStatus": "found",
+        "archiveUpdatedAt": 1798370400000,
         "archiveCandidates": [
           {
             "provider": "wikimedia_commons",
@@ -10694,19 +10694,20 @@
         "videoAuditIssues": [],
         "reviewedUpdatedAt": 1797863628756,
         "videoDiscardOverriddenAt": 1798001767748,
-        "brollOrigin": "ai",
+        "brollOrigin": "archive",
         "archiveImage": {
           "provider": "wikimedia_commons",
-          "title": "Le fort de Conradbourg sur la montagne de St. Jago",
-          "institution": "Bibliothèque nationale de France",
-          "year": "1700",
+          "title": "The Tryals of Captain John Rackam, and other Pirates, pág. 3 (Court of Admiralty, Nov. 16, 1720)",
+          "author": "Robert Baldwin (impresor)",
+          "institution": "National Library of Jamaica vía Internet Archive",
+          "year": "1721",
           "license": "Public domain",
-          "sourceUrl": "https://commons.wikimedia.org/wiki/File:Le_fort_de_Conradbourg_sur_la_montagne_de_St._Jago_-_btv1b8595568n.jpg",
-          "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/b/b6/Le_fort_de_Conradbourg_sur_la_montagne_de_St._Jago_-_btv1b8595568n.jpg",
-          "thumbUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b6/Le_fort_de_Conradbourg_sur_la_montagne_de_St._Jago_-_btv1b8595568n.jpg/960px-Le_fort_de_Conradbourg_sur_la_montagne_de_St._Jago_-_btv1b8595568n.jpg",
-          "width": 2603,
-          "height": 3073,
-          "searchTerm": "St Jago de"
+          "licenseUrl": "http://creativecommons.org/publicdomain/mark/1.0/",
+          "sourceUrl": "https://archive.org/details/the-tryals-of-captain-john-rackham/page/n2/mode/1up",
+          "imageUrl": "https://commons.wikimedia.org/wiki/File:The_Tryals_Of_Captain_John_Rackham_and_Other_Pirates.pdf",
+          "width": 2560,
+          "height": 3750,
+          "searchTerm": "Spanish Town courthouse Admiralty 1720"
         },
         "videoFrames": [],
         "videoSavedFileName": "251_Create_an_image_in_16_Broll_4K.mp4",
@@ -19092,7 +19093,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798342846845
+    "rev": 1798342846846
   },
   {
     "id": "doc-1795222673241-r5vg",
