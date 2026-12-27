@@ -12,6 +12,7 @@ import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { execFile } from 'child_process';
+import { parseBase64DataUrl } from './dataUrl';
 import {
   FlowCdpDriver,
   checkFlowCdpAvailability,
@@ -539,14 +540,14 @@ export function isPendingReplace(marker: { file: string; mtimeMs: number } | und
 }
 /** A data URL that really holds an MP4 (or a picture) of a sensible size. */
 function checkMedia(dataUrl: string, kind: 'video' | 'image'): string {
-  const m = String(dataUrl || '').match(/^data:([^,]*?);base64,(.+)$/s);
-  if (!m) return 'el archivo llegó vacío';
-  const head = Buffer.from(m[2].slice(0, 64), 'base64');
+  const parsed = parseBase64DataUrl(dataUrl);
+  if (!parsed) return 'el archivo llegó vacío';
+  const head = Buffer.from(parsed.base64.slice(0, 64), 'base64');
   if (kind === 'video') {
-    if (m[2].length < 200_000) return 'el video llegó demasiado pequeño';
+    if (parsed.base64.length < 200_000) return 'el video llegó demasiado pequeño';
     if (head.slice(4, 8).toString('latin1') !== 'ftyp') return 'lo que llegó no es un MP4';
   } else {
-    if (m[2].length < 20_000) return 'la imagen llegó demasiado pequeña';
+    if (parsed.base64.length < 20_000) return 'la imagen llegó demasiado pequeña';
     const isJpeg = head[0] === 0xff && head[1] === 0xd8;
     const isPng = head.slice(1, 4).toString('latin1') === 'PNG';
     const isWebp = head.slice(8, 12).toString('latin1') === 'WEBP';
@@ -1204,16 +1205,16 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     };
     // Checked (a real MP4 / picture) and saved with the extension of what it is
     const saveChecked = async (subFolder: string, baseName: string, dataUrl: string, kind: 'video' | 'image') => {
-      const m = String(dataUrl || '').match(/^data:([^,]*?);base64,(.+)$/s);
-      let mime = m ? m[1].split(';')[0].trim().toLowerCase() : '';
-      let clean = m ? `data:${mime || (kind === 'video' ? 'video/mp4' : 'image/png')};base64,${m[2]}` : '';
+      const parsed = parseBase64DataUrl(dataUrl);
+      let mime = parsed ? parsed.mime : '';
+      let clean = parsed ? `data:${mime || (kind === 'video' ? 'video/mp4' : 'image/png')};base64,${parsed.base64}` : '';
       // Gemini's pictures may come as WebP: kept as JPG like every other picture of the folder (Vids, the editor)
-      if (kind === 'image' && mime === 'image/webp' && m) {
+      if (kind === 'image' && mime === 'image/webp' && parsed) {
         try {
           const tmpDir = path.join(dir, 'webp-tmp');
           fs.mkdirSync(tmpDir, { recursive: true });
           const stem = path.join(tmpDir, `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
-          fs.writeFileSync(`${stem}.webp`, Buffer.from(m[2], 'base64'));
+          fs.writeFileSync(`${stem}.webp`, Buffer.from(parsed.base64, 'base64'));
           const r = await run(deps.ffmpegPath(), ['-hide_banner', '-nostdin', '-y', '-i', `${stem}.webp`, '-q:v', '2', `${stem}.jpg`]);
           if (r.code === 0 && fs.existsSync(`${stem}.jpg`) && fs.statSync(`${stem}.jpg`).size > 20000) {
             mime = 'image/jpeg';
@@ -1271,12 +1272,12 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       const stats = (job.imageCheckStats = job.imageCheckStats || { checked: 0, rejected: 0, remade: 0, gaveUp: 0, ms: 0, waitMs: 0 });
 
       const writeTempImageFromDataUrl = async (dataUrl: string, stem: string): Promise<string> => {
-        const m = String(dataUrl || '').match(/^data:([^,]*?);base64,(.+)$/s);
-        if (!m) return '';
-        const mime = m[1].split(';')[0].trim().toLowerCase();
+        const parsed = parseBase64DataUrl(dataUrl);
+        if (!parsed) return '';
+        const mime = parsed.mime;
         const ext = mime === 'image/png' ? '.png' : mime === 'image/webp' ? '.webp' : '.jpg';
         const rawPath = path.join(flowTmpDir, `${stem}${ext}`);
-        fs.writeFileSync(rawPath, Buffer.from(m[2], 'base64'));
+        fs.writeFileSync(rawPath, Buffer.from(parsed.base64, 'base64'));
         if (ext === '.webp') {
           const jpgPath = path.join(flowTmpDir, `${stem}.jpg`);
           const r = await run(deps.ffmpegPath(), ['-hide_banner', '-nostdin', '-y', '-i', rawPath, '-q:v', '2', jpgPath]);
@@ -3544,6 +3545,14 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             try {
               savedVideo = (await saveChecked('05_Clips_Video', videoBase, out.dataUrl, 'video')).fileName;
             } catch (e: any) {
+              console.error('[GeminiProd] saveChecked video failed:', {
+                docId: job.docId,
+                clip: n,
+                videoBase,
+                dataUrlLen: typeof out.dataUrl === 'string' ? out.dataUrl.length : 0,
+                dataUrlHead: typeof out.dataUrl === 'string' ? out.dataUrl.slice(0, 80) : '',
+                stack: e?.stack || String(e),
+              });
               st.video = 'error';
               st.note = `No se pudo guardar el video: ${String(e?.message || e).slice(0, 200)}`;
               say(job, `⚠️ Clip ${n}: ${st.note}`);
@@ -4469,11 +4478,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       'CAUSA: imagen si el fallo ya está en la imagen inicial, video si aparece al animar, ninguna si no hay fallo.',
     ].join('\n');
   const writeMedia = async (outDir: string, baseName: string, dataUrl: string, kind: 'video' | 'image'): Promise<string> => {
-    const m = String(dataUrl || '').match(/^data:([^,]*?);base64,(.+)$/s);
+    const parsed = parseBase64DataUrl(dataUrl);
     const bad = checkMedia(dataUrl, kind);
-    if (bad || !m) throw new Error(bad || 'el archivo llegó vacío');
-    const mime = m[1].split(';')[0].trim().toLowerCase();
-    const buf = Buffer.from(m[2], 'base64');
+    if (bad || !parsed) throw new Error(bad || 'el archivo llegó vacío');
+    const mime = parsed.mime;
+    const buf = Buffer.from(parsed.base64, 'base64');
     fs.mkdirSync(outDir, { recursive: true });
     if (kind === 'video') {
       const f = path.join(outDir, `${baseName}.mp4`);

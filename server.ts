@@ -29,6 +29,7 @@ import { describeFolderOutside, makeFolderConfiner } from './server/docFolderCon
 import { makeOriginWatch } from './server/originWatch';
 import { isOwnPageOrLocalTool } from './server/ownPageOnly';
 import { makeUserContentHeaders } from './server/userContentHeaders';
+import { parseBase64DataUrl } from './server/dataUrl';
 import multer from 'multer';
 import dotenv from 'dotenv';
 import cors from 'cors';
@@ -8201,17 +8202,17 @@ app.post('/api/flow/save-video-to-folder', async (req, res) => {
 // Conversión pura en archivos temporales; el guardado en 02_Audio lo hace el flujo normal de la app.
 app.post('/api/music/convert-to-mp3', async (req, res) => {
   const { dataUrl } = req.body || {};
-  const m = String(dataUrl || '').match(/^data:([^;,]*);base64,(.+)$/s);
-  if (!m) {
+  const parsed = parseBase64DataUrl(dataUrl);
+  if (!parsed) {
     res.status(400).json({ ok: false, error: 'dataUrl de audio inválido.' });
     return;
   }
-  const mime = (m[1] || '').toLowerCase();
+  const mime = parsed.mime;
   if (mime === 'audio/mpeg' || mime === 'audio/mp3') {
     res.json({ ok: true, mp3DataUrl: String(dataUrl), converted: false });
     return;
   }
-  const inBuf = Buffer.from(m[2], 'base64');
+  const inBuf = Buffer.from(parsed.base64, 'base64');
   if (inBuf.length < 2048) {
     res.status(400).json({ ok: false, error: 'Audio demasiado pequeño.' });
     return;
@@ -8307,7 +8308,8 @@ app.post('/api/flow/save-asset-to-folder', async (req, res) => {
     if (isClipVideo && !/[_\-]4k\.(mp4|mov|webm)$/i.test(safeName)) {
       safeName = safeName.replace(/\.(mp4|mov|webm)$/i, '_4K.mp4');
     }
-    const cleanBase64 = String(dataUrl).replace(/^data:[^;]+;base64,/, '');
+    const parsedDataUrl = parseBase64DataUrl(dataUrl);
+    const cleanBase64 = parsedDataUrl ? parsedDataUrl.base64 : String(dataUrl).replace(/^data:[^;]+;base64,/, '');
     const rawBuffer = Buffer.from(cleanBase64, 'base64');
     const clipNumForLock = isClipVideo ? matchVideoEntryClipNumber(safeName) : 0;
 
@@ -8346,7 +8348,13 @@ app.post('/api/flow/save-asset-to-folder', async (req, res) => {
       frameUrl,
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Error guardando activo en carpeta.' });
+    console.error('[save-asset-to-folder] failed:', {
+      fileName: req.body?.fileName,
+      subFolder: req.body?.subFolder,
+      dataUrlLen: typeof req.body?.dataUrl === 'string' ? req.body.dataUrl.length : 0,
+      stack: err?.stack || String(err),
+    });
+    res.status(500).json({ error: err?.message || 'Error guardando activo en carpeta.' });
   }
 });
 
@@ -38085,12 +38093,12 @@ app.post('/api/viral-clips/trailer/recipe', (req, res) => {
 app.post('/api/viral-clips/trailer/music', (req, res) => {
   try {
     const docId = String(req.body?.docId || '');
-    const m = String(req.body?.audioDataUrl || '').match(/^data:([^;,]+)[^,]*;base64,(.+)$/s);
+    const parsedAudio = parseBase64DataUrl(req.body?.audioDataUrl);
     const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
-    if (!doc || !m) return res.status(400).json({ ok: false, error: 'Faltan datos de la canción.' });
-    const mime = m[1].toLowerCase();
+    if (!doc || !parsedAudio || !parsedAudio.mime) return res.status(400).json({ ok: false, error: 'Faltan datos de la canción.' });
+    const mime = parsedAudio.mime;
     const ext = /mpeg|mp3/.test(mime) ? 'mp3' : /wav/.test(mime) ? 'wav' : /mp4|m4a|aac/.test(mime) ? 'm4a' : '';
-    const data = Buffer.from(m[2], 'base64');
+    const data = Buffer.from(parsedAudio.base64, 'base64');
     if (!ext || data.length < 50000) return res.status(400).json({ ok: false, error: 'La canción llegó vacía o en un formato que no se puede usar.' });
     const slot = viralTrailerSlotParam(req.body?.slot);
     const tid = viralTrailerId(docId, slot);
@@ -40255,11 +40263,11 @@ app.post('/api/hook-block/music', async (req, res) => {
       for (const n of HOOK_SONG_NAMES) if (fs.existsSync(path.join(dir, n))) fs.unlinkSync(path.join(dir, n));
       return res.json({ ok: true, song: '' });
     }
-    const m = String(req.body?.audioDataUrl || '').match(/^data:([^;,]+)[^,]*;base64,(.+)$/s);
-    if (!m) return res.status(400).json({ ok: false, error: 'Faltan datos de la canción.' });
-    const mime = m[1].toLowerCase();
+    const parsedAudio = parseBase64DataUrl(req.body?.audioDataUrl);
+    if (!parsedAudio || !parsedAudio.mime) return res.status(400).json({ ok: false, error: 'Faltan datos de la canción.' });
+    const mime = parsedAudio.mime;
     const ext = /mpeg|mp3/.test(mime) ? 'mp3' : /wav/.test(mime) ? 'wav' : /mp4|m4a|aac/.test(mime) ? 'm4a' : '';
-    const data = Buffer.from(m[2], 'base64');
+    const data = Buffer.from(parsedAudio.base64, 'base64');
     if (!ext || data.length < 50000) return res.status(400).json({ ok: false, error: 'La canción llegó vacía o en un formato que no se puede usar.' });
     const tmp = path.join(dir, `musica.nueva.${ext}`);
     fs.writeFileSync(tmp, data);
