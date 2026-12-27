@@ -925,18 +925,31 @@ export function buildViralTitleWordFilters(opts: {
     // Separate bounded `-loop 1 -t <phaseDur>` inputs instead of `split=2`/`split=3`:
     // libavfilter's `split` buffers uncompressed RGBA clones for the whole clip when one branch trims early (9 GB leak).
     if (wantsBlurCopy) {
-      const blurSrc = addWordInput(w.path, inAt + inDur + 0.15);
-      const sigma = Math.max(2, art.unit * VIRAL_TITLE_BLUR_UNITS);
-      const fadeOutAt = inAt + inDur * 0.45;
-      chain += `;[${blurSrc}]format=rgba,trim=duration=${f(inAt + inDur + 0.1)},gblur=sigma=${f(sigma)},fade=t=in:st=${f(inAt)}:d=0.2:alpha=1,fade=t=out:st=${f(fadeOutAt)}:d=${f(inDur * 0.55)}:alpha=1[twblur${k}]`;
-      chain += `;[${last}][twblur${k}]overlay=x='${f(x0)}':y='${f(y0)}':eof_action=pass:format=auto[vtwb${k}]`;
-      last = `vtwb${k}`;
+      const rawBlurEnd = inAt + inDur + 0.1;
+      const blurEndSec = opts.untilSec !== undefined ? Math.min(rawBlurEnd, opts.untilSec) : rawBlurEnd;
+      if (blurEndSec > 0.001) {
+        const blurSrc = addWordInput(w.path, blurEndSec + 0.05);
+        const sigma = Math.max(2, art.unit * VIRAL_TITLE_BLUR_UNITS);
+        const fadeOutAt = inAt + inDur * 0.45;
+        chain += `;[${blurSrc}]format=rgba,trim=duration=${f(blurEndSec)},gblur=sigma=${f(sigma)},fade=t=in:st=${f(inAt)}:d=0.2:alpha=1,fade=t=out:st=${f(fadeOutAt)}:d=${f(inDur * 0.55)}:alpha=1[twblur${k}]`;
+        chain += `;[${last}][twblur${k}]overlay=x='${f(x0)}':y='${f(y0)}':eof_action=pass:format=auto[vtwb${k}]`;
+        last = `vtwb${k}`;
+      }
     }
-    const mainSrc = addWordInput(w.path, mainDurSec);
-    const untilTrim = !trimMain && opts.untilSec !== undefined ? `,trim=duration=${f(opts.untilSec)}` : '';
-    chain += `;[${mainSrc}]${pre}${trimMain}${untilTrim}${scaleFilter}[tword${k}];[${last}][tword${k}]overlay=x='${xExpr}':y='${yExpr}':eof_action=pass:format=auto[vtw${k}]`;
-    last = `vtw${k}`;
-    if (smallChain && smallOverlay) {
+    const cappedMainEnd =
+      trimMain && opts.untilSec !== undefined
+        ? Math.min(mainDurSec - 0.05, opts.untilSec)
+        : trimMain
+          ? mainDurSec - 0.05
+          : opts.untilSec;
+    if (cappedMainEnd === undefined || cappedMainEnd > 0.001) {
+      const effectiveMainInputDur = cappedMainEnd !== undefined ? Math.max(0.1, cappedMainEnd + 0.05) : mainDurSec;
+      const effectiveMainTrim = cappedMainEnd !== undefined ? `,trim=duration=${f(cappedMainEnd)}` : '';
+      const mainSrc = addWordInput(w.path, effectiveMainInputDur);
+      chain += `;[${mainSrc}]${pre}${effectiveMainTrim}${scaleFilter}[tword${k}];[${last}][tword${k}]overlay=x='${xExpr}':y='${yExpr}':eof_action=pass:format=auto[vtw${k}]`;
+      last = `vtw${k}`;
+    }
+    if (smallChain && smallOverlay && (opts.untilSec === undefined || opts.untilSec > 0.001)) {
       const smallSrc = addWordInput(w.path, smallDurSec);
       const smallUntilTrim = opts.untilSec !== undefined ? `,trim=end=${f(opts.untilSec)}` : '';
       chain += `;[${smallSrc}]${smallChain}${smallUntilTrim}[tsmall${k}];[${last}][tsmall${k}]overlay=x='${smallOverlay.x}':y='${smallOverlay.y}':eof_action=pass:format=auto[vts${k}]`;

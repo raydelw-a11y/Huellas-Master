@@ -186,6 +186,56 @@ test('buildViralTitleWordFilters applies trim=end when untilSec is passed with s
   }
 });
 
+test('buildViralTitleWordFilters enforces untilSec before morph on blur, swap, and blur+swap and handles empty/1-word titles', () => {
+  const morph = { startSec: 2.5, durSec: 0.6, staggerSec: 0.08 };
+
+  // Empty title produces zero inputs and empty chain (no broken ;; in caller)
+  const emptyRes = buildViralTitleWordFilters({
+    art: makeArt(0),
+    firstInputIdx: 4,
+    inLabel: 'vbase',
+    titleTopY: 220,
+    totalDurSec: 60,
+    morph,
+    anim: 'blur',
+    shrink: 'drop',
+    frameW: 1080,
+    untilSec: 1.0,
+  });
+  assert.equal(emptyRes.inputCount, 0);
+  assert.equal(emptyRes.inputArgs.length, 0);
+  assert.equal(emptyRes.chain, '');
+  assert.equal(emptyRes.outLabel, 'vbase');
+
+  // One-word title with untilSec=1.0 < morph.startSec=2.5: blur, main (swap), and small all respect 1.0s
+  for (const [anim, shrink] of [
+    ['blur', 'glide'],
+    ['fade', 'drop'],
+    ['blur', 'drop'],
+  ] as const) {
+    const r = buildViralTitleWordFilters({
+      art: makeArt(1),
+      firstInputIdx: 2,
+      inLabel: 'vbase',
+      titleTopY: 220,
+      totalDurSec: 60,
+      morph,
+      anim,
+      shrink,
+      frameW: 1080,
+      untilSec: 1.0,
+    });
+    for (const dur of inputDurations(r.inputArgs)) {
+      assert.ok(dur <= 1.1, `${anim}+${shrink} input exceeded untilSec=1.0s: ${dur}`);
+    }
+    assert.ok(
+      r.chain.includes('trim=duration=1.000') || r.chain.includes('trim=end=1.000'),
+      `${anim}+${shrink} must trim at untilSec=1.000`
+    );
+    assert.ok(!r.chain.includes('trim=duration=2.'), `${anim}+${shrink} must not overrun untilSec=1.000`);
+  }
+});
+
 const voiceOf = (n: number): TrailerVoiceLine[] =>
   Array.from({ length: n }, () => ({ file: '', durSec: 3.2, words: [] }) as any);
 
@@ -292,4 +342,24 @@ test('planTimelineTrailer non-classic dates never rewind and hold last mark when
   ]);
   assert.equal(steps.length, 0, 'expected no counter steps when minute diff is 1');
   assert.equal(lastDateMark.endSec, freeze.startSec, 'last non-classic mark must hold until freeze');
+});
+
+test('planTimelineTrailer skips year 0 across BC to AD and emits no counter steps on unordered dates', () => {
+  // 1 a. C. -> 1 d. C.: zero historical years between them (no year 0)
+  const bc1 = getRushMarks(['50 a. C.', '20 a. C.', '1 a. C.', '1 d. C.', 'HOY', undefined]);
+  assert.equal(bc1.steps.length, 0, '1 a. C. -> 1 d. C. must not emit year 0');
+  assert.equal(bc1.lastDateMark.endSec, bc1.freeze.startSec);
+
+  // 5 a. C. -> 5 d. C.: strictly rising across eras without year 0
+  const bc5 = getRushMarks(['50 a. C.', '20 a. C.', '5 a. C.', '5 d. C.', 'HOY', undefined]);
+  assert.deepEqual(
+    bc5.steps.map((s) => s.text),
+    ['4 A. C.', '3 A. C.', '2 A. C.', '1 A. C.', '1', '2', '3', '4']
+  );
+
+  // Unordered dates (1931 -> 1920): note planTimelineTrailer does not reject ordering (UI checks trailerTimesProblem),
+  // and the counter emits 0 steps instead of rewinding
+  const unord = getRushMarks(['1900', '1910', '1931', '1920', 'HOY', undefined]);
+  assert.equal(unord.steps.length, 0);
+  assert.equal(unord.lastDateMark.endSec, unord.freeze.startSec);
 });

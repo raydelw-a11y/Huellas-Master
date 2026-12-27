@@ -544,9 +544,9 @@ def resolve_ffmpeg_bin() -> str:
         '/usr/local/bin/ffmpeg',
         '/usr/bin/ffmpeg',
     ):
-        if cand and os.path.exists(cand):
+        if cand and os.path.isfile(cand) and os.access(cand, os.X_OK):
             return cand
-    raise RuntimeError('ffmpeg binary not found in PATH or standard macOS locations.')
+    raise RuntimeError('ffmpeg binary not found or not executable in app node_modules, PATH, or standard macOS locations.')
 
 
 def decode_audio_pcm16(audio_path: str) -> bytes:

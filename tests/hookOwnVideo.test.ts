@@ -2,7 +2,7 @@
 // Run: npx tsx --test tests/hookOwnVideo.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -13,7 +13,7 @@ import { hookCaptions, hookDurationSec, hookPieceMaxSec, isHookOwnClip, normaliz
 import { buildHookFfmpeg, hookGraphWithLogo } from '../server/hookBlock';
 import { isHookOwnVideoFile, listHookOwnVideos } from '../server/hookOwnVideo';
 // @ts-ignore (a plain script)
-import { cutVoice, mainDataDir, planOwnHook, wavOf } from '../scripts/gancho-propio.mjs';
+import { cutVoice, mainDataDir, planOwnHook, resolveFfmpegBin, wavOf } from '../scripts/gancho-propio.mjs';
 
 const USUAL = {
   updatedAt: 1,
@@ -138,7 +138,25 @@ test('the order of a gancho made outside: its lines, its checks and what the pag
 
 const APP_FFMPEG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'node_modules', 'ffmpeg-static', 'ffmpeg');
 const CWD_FFMPEG = path.resolve(process.cwd(), 'node_modules', 'ffmpeg-static', 'ffmpeg');
-const FFMPEG = process.env.FFMPEG || [APP_FFMPEG, CWD_FFMPEG, '/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg'].find((c) => fs.existsSync(c)) || '';
+const FFMPEG =
+  process.env.FFMPEG ||
+  resolveFfmpegBin([APP_FFMPEG, CWD_FFMPEG, '/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg']) ||
+  (spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0 ? 'ffmpeg' : '');
+
+test('resolveFfmpegBin skips non-executable files and returns empty when none is usable', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-resolve-'));
+  try {
+    const bad = path.join(dir, 'non-exec');
+    const good = path.join(dir, 'exec-ok');
+    fs.writeFileSync(bad, '#!/bin/sh\nexit 0\n', { mode: 0o644 });
+    fs.writeFileSync(good, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    assert.equal(resolveFfmpegBin([path.join(dir, 'missing'), bad, good]), good);
+    assert.equal(resolveFfmpegBin([path.join(dir, 'missing'), bad, dir]), '');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('the script: tries without writing, installs, replaces with a copy, and leaves all as it was when something fails', { skip: !FFMPEG }, async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gancho-guion-'));
   const data = path.join(root, 'data');

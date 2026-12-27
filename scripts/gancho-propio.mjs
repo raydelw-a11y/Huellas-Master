@@ -25,9 +25,25 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+function isExecutableFile(p) {
+  if (!p) return false;
+  try {
+    return fs.statSync(p).isFile() && (fs.accessSync(p, fs.constants.X_OK), true);
+  } catch {
+    return false;
+  }
+}
+
+export function resolveFfmpegBin(candidates) {
+  for (const c of candidates) {
+    if (isExecutableFile(c)) return c;
+  }
+  return '';
+}
+
 const SCRIPT_FFMPEG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'node_modules', 'ffmpeg-static', 'ffmpeg');
 const CWD_FFMPEG = path.resolve(process.cwd(), 'node_modules', 'ffmpeg-static', 'ffmpeg');
-const FFMPEG = process.env.FFMPEG || [SCRIPT_FFMPEG, CWD_FFMPEG, '/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg'].find((c) => fs.existsSync(c)) || 'ffmpeg';
+const FFMPEG = process.env.FFMPEG || resolveFfmpegBin([SCRIPT_FFMPEG, CWD_FFMPEG, '/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg']) || 'ffmpeg';
 const OWN_CLIP = 9001;
 const MAX_SEC = 75;
 

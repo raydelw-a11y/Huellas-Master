@@ -941,17 +941,25 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
     // - diff <= 1 (1 or 0): omit counter steps (avoids rewinding or weird blank/repeat frames)
     const y0 = yLast !== null && y1 !== null && y1 - yLast >= 2 ? yLast : null;
     if (y0 !== null && y1 !== null && y1 - y0 >= 2 && ticks.length >= 2) {
-      // The counter changes on the clock's ticks, so it speeds up with them
-      const K = Math.min(y1 - y0 - 1, 28, ticks.length);
-      for (let k = 0; k < K; k++) {
-        const from = ticks[Math.floor((k * ticks.length) / K)];
-        const to = k + 1 < K ? ticks[Math.floor(((k + 1) * ticks.length) / K)] : rushDur;
-        years.push({
-          text: trailerYearText(y0 + Math.round(((k + 1) * (y1 - y0)) / (K + 1))),
-          startSec: r6(rushStart + from),
-          endSec: r6(rushStart + to),
-          kind: 'step',
-        });
+      // Historical calendar has no year 0: skip 0 when stepping from BC (< 0) to AD (> 0)
+      const stepYears: number[] = [];
+      for (let yr = y0 + 1; yr < y1; yr++) {
+        if (yr !== 0) stepYears.push(yr);
+      }
+      if (stepYears.length >= 1) {
+        // The counter changes on the clock's ticks, so it speeds up with them
+        const K = Math.min(stepYears.length, 28, ticks.length);
+        for (let k = 0; k < K; k++) {
+          const from = ticks[Math.floor((k * ticks.length) / K)];
+          const to = k + 1 < K ? ticks[Math.floor(((k + 1) * ticks.length) / K)] : rushDur;
+          const idx = Math.min(stepYears.length - 1, Math.round((k * (stepYears.length - 1)) / Math.max(1, K - 1)));
+          years.push({
+            text: trailerYearText(stepYears[idx]),
+            startSec: r6(rushStart + from),
+            endSec: r6(rushStart + to),
+            kind: 'step',
+          });
+        }
       }
     }
     if (years.length === yearsBeforeRush && years.length > 0) {
@@ -1598,7 +1606,7 @@ export function buildTrailerFfmpeg(input: TrailerGraphInput, audioOnly: boolean)
         untilSec: input.cover ? total - 0.002 : undefined,
       });
       args.push(...wf.inputArgs);
-      parts.push(wf.chain.replace(/^;/, ''));
+      if (wf.chain) parts.push(wf.chain.replace(/^;/, ''));
       v = wf.outLabel;
       idx += wf.inputCount;
     }
