@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-27T21:25:17.582Z",
+    "updatedAt": "2026-12-27T21:26:43.978Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1798405894871",
+      "PROMPTS_RESTORED_AT": "1798406722955",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false",
@@ -6446,7 +6446,7 @@
         "cameraSelection": "",
         "visualExplanation": "",
         "imagePrompt": "Image 113: Create an image in 16-9 horizontal aspect ratio along rocky Pacific shoreline surf where a 33-year-old bearded Scottish castaway wearing rough stitched goatskin tunic and cap steps carefully beside a wooden ship's longboat steadied by 3 sailors in loose linen shirts and rolled trousers under bright morning light, 35mm lens, anonymous reenactment actors, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_113_create_an_image_in_16_9",
-        "videoPrompt": "Clip 113: Generate a video in 16-9 horizontal aspect ratio across 8 seconds starting from @Inicial_113_create_an_image_in_16_9, SINGLE CONTINUOUS BRIGHT-MORNING SHOT along rocky volcanic Pacific island surf with green cliffs and distant campfire wisp (NO cuts!). EXACTLY FOUR (4) distinct well-separated men stay completely separate and visible from 0s to 8s: - Left: the rugged bearded Scottish castaway in brown goatskin tunic carrying his small tied wood bundle walks steadily forward through ankle-deep foaming surf toward the boat stern, places his free left hand firmly onto the wooden stern timber, and pauses smiling with relief looking at the sailors. - Boat side: the 3 distinct English sailors (older bearded blue-cap man, young blonde man in cream shirt, dark-haired man in rust headscarf) brace gently holding the oak gunwale steady as waves lap around their legs; the oars stay neatly stowed lengthwise inside the boat bottom throughout. Gentle camera push-in toward the boat. Crisp rushing coastal surf, wooden hull creak, seabirds, ocean breeze — strictly no music, no voices, no whistle, no sighs. fix the name to Clip_113_generate_a_video_in_16_9",
+        "videoPrompt": "Clip 113: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing starting from the adult historical figure in authentic period attire, SINGLE CONTINUOUS BRIGHT-MORNING SHOT along rocky volcanic Pacific island surf with green cliffs and distant campfire wisp (NO cuts!). EXACTLY FOUR (4) distinct well-separated men stay completely separate and visible from 0s to 8s, - Left, the rugged bearded Scottish castaway in brown goatskin tunic carrying his small tied wood bundle walks steadily forward through ankle-deep foaming surf toward the boat stern, places his free left hand firmly onto the wooden stern timber, and pauses smiling with relief looking at the sailors. - Boat side, the 3 distinct English sailors (older bearded blue-cap man, young blonde man in cream shirt, dark-haired man in rust headscarf) brace gently holding the oak gunwale steady as waves lap around their legs; the oars stay neatly stowed lengthwise inside the boat bottom throughout. Gentle camera push-in toward the boat. Crisp rushing coastal surf, wooden hull creak, seabirds, ocean breeze — strictly, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_113_generate_a_video_in_16_9",
         "narrationSegment": "marooned Scot Alexander Selkirk and captured the lesser Manila galleon Nuestra Señora de la",
         "pauseNotes": "",
         "imageReady": true,
@@ -6456,8 +6456,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "113_Clip_Flow_1080p_along_rocky_Pacific_shoreline_4K.mp4",
-        "videoSavedAt": 1798218822894,
-        "videoDiscardOverriddenAt": 1798218822894,
+        "videoSavedAt": 1798406803978,
+        "videoDiscardOverriddenAt": 1798406803978,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -19267,7 +19267,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798405398189
+    "rev": 1798405398191
   },
   {
     "id": "doc-1795222673241-r5vg",
