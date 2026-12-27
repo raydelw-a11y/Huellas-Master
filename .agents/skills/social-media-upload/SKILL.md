@@ -17,7 +17,7 @@ Este runbook rige **toda publicación** en **Rumble, Facebook, Instagram y TikTo
 
 ---
 
-## 0. Tres Reglas Inquebrantables (Compuertas Bloqueantes)
+## 0. Cuatro Reglas Inquebrantables (Compuertas Bloqueantes)
 
 1. **REGLA PERMANENTE DEL DUEÑO (`2:10 AM`) — APROBACIÓN PREVIA POR VIDEO Y POR VERSIÓN (`STOP & WAIT`)**:
    - **Ningún video se sube ni se publica sin que el dueño lo vea antes y dé su OK explícito — uno por video y por cada versión nueva.**
@@ -30,6 +30,9 @@ Este runbook rige **toda publicación** en **Rumble, Facebook, Instagram y TikTo
    - **PROHIBIDO** usar Meta Business Suite `reels_composer` para publicar Reels (no muestra la etiqueta de IA antes de publicar).
    - En **Facebook** (compositor nativo), **Instagram** (compositor nativo) y **TikTok** (switch exacto en la misma fila Y que `Contenido generado por IA`), activar la etiqueta de IA y **tomar captura visual confirmando el interruptor ENCENDIDO ANTES de pulsar `Publish` / `Compartir` / `Publicar`**.
    - En los **4/4 grupos de Facebook**, confirmar **`AI label on`** antes de enviar cada publicación.
+4. **CERO MATERIAL REPETIDO DEL DOCUMENTAL EN FORMATOS CORTOS (`~/claude/reglas/comunes.md` §3)**:
+   - Aplica a **todas las redes** (Rumble, Facebook, Instagram, TikTok) y a **todos los formatos cortos** (Viral Clips, Tráilers y *Did You Know*): **NO** se publican piezas que reutilicen clips, texto textual de la voz narrativa ni música del documental; cada video corto debe crearse desde cero con clips, guion/voz y música propios.
+   - Mantener actualizada la lista de referencia histórica `~/claude/despachador/copias/tiktok-documentales-completos.md` y verificar antes de cualquier publicación en TikTok que no exista riesgo de aviso por originalidad.
 
 ---
 
