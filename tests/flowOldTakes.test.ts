@@ -315,7 +315,7 @@ test('«Parar» before an order goes out, and once it is out: who asked for it i
   p.add(clipName(1));
   const d = p.open();
   // before: nothing is sent, and nothing else is said
-  assert.deepEqual(await d.sendPromptAndWait(redoOrder([clipName(1)]), { again: [clipName(1)], shouldStop: () => true }), { ok: false, error: 'Parado.' });
+  assert.deepEqual(await d.sendPromptAndWait(redoOrder([clipName(1)]), { again: [clipName(1)], shouldStop: () => true }), { ok: false, error: 'Parado.', sent: false });
   assert.equal(p.orders.length, 0);
   // while Flow's agent answers: the order is in its hands, and it does what it was asked
   const stopped = await d.sendPromptAndWait(redoOrder([clipName(1)]), { again: [clipName(1)], shouldStop: () => p.orders.length > 0 });

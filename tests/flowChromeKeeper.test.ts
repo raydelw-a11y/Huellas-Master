@@ -326,10 +326,15 @@ test('open but too busy to answer: it is waited for, not opened twice', { skip: 
 test('«Parar» pressed while the box was on its way: nothing is sent', { skip: !canRun }, async () => {
   plan({ box: true });
   const d = await driver.FlowCdpDriver.open(dir);
-  await d.attachToFlowTab();
-  assert.deepEqual(await d.sendPromptAndWait('una orden', { shouldStop: () => true }), { ok: false, error: 'Parado.' });
-  assert.ok(!orders().includes('PEGA'));
-  assert.deepEqual(await driver.closeDedicatedFlowChrome(() => true), { closed: true });
+  let closed: any;
+  try {
+    await d.attachToFlowTab();
+    assert.deepEqual(await d.sendPromptAndWait('una orden', { shouldStop: () => true }), { ok: false, error: 'Parado.', sent: false });
+    assert.ok(!orders().includes('PEGA'));
+  } finally {
+    closed = await driver.closeDedicatedFlowChrome(() => true);
+  }
+  assert.deepEqual(closed, { closed: true });
 });
 
 test('a production Flow stopped with a check for the owner: it is not «finished», and its window waits for them', { skip: !canRun }, async () => {
