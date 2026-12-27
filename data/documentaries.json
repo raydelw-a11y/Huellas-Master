@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-27T18:38:59.833Z",
+    "updatedAt": "2026-12-27T18:40:09.355Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -4311,23 +4311,23 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": true,
-        "recreated": false,
+        "reviewedForEditor": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "49_Clip_Flow_1080p_adult_historical_figure_24_4K.mp4",
-        "videoSavedAt": 1797908101816,
+        "videoSavedAt": 1798396809355,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoDiscardOverriddenAt": 1797908095684,
+        "videoDiscardOverriddenAt": 1798396809355,
         "reframe9x16Mode": "auto_pan",
         "reframeFocusXStart": 29,
         "reframeFocusXEnd": 16,
         "reframeFocusY": 50,
         "reframeConfidence": 0.63,
         "reframeReason": "Paneo dinámico IA (29% → 16%) siguiendo acción/sujeto",
-        "reviewedUpdatedAt": 1798386410243,
+        "reviewedUpdatedAt": 1798396809355,
         "promptUpdatedAt": 1798396735898
       },
       {
@@ -19194,7 +19194,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798393980511
+    "rev": 1798393980512
   },
   {
     "id": "doc-1795222673241-r5vg",
