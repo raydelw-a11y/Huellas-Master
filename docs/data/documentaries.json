@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-27T23:51:56.228Z",
+    "updatedAt": "2026-12-27T23:53:01.009Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3424,8 +3424,8 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoSavedFileName": "23_Clip_Flow_1080p_one_thin_stitched_pamphlet_4K.mp4",
-        "videoSavedAt": 1798415513267,
-        "videoDiscardOverriddenAt": 1798415513267,
+        "videoSavedAt": 1798415581009,
+        "videoDiscardOverriddenAt": 1798415581009,
         "reframe9x16Mode": "manual",
         "reframeFocusXStart": 49,
         "reframeFocusXEnd": 49,
@@ -19280,7 +19280,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798410689864
+    "rev": 1798410689865
   },
   {
     "id": "doc-1795222673241-r5vg",
