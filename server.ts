@@ -30,6 +30,7 @@ import { makeOriginWatch } from './server/originWatch';
 import { isOwnPageOrLocalTool } from './server/ownPageOnly';
 import { makeUserContentHeaders } from './server/userContentHeaders';
 import { parseBase64DataUrl } from './server/dataUrl';
+import { currentRssMB, formatVideoSaveErrorLog, removeVideoRescueCopy, saveVideoRescueCopy } from './server/videoRescue';
 import multer from 'multer';
 import dotenv from 'dotenv';
 import cors from 'cors';
@@ -8272,6 +8273,9 @@ app.post('/api/flow/keep-thumbnail-version', async (req, res) => {
 });
 
 app.post('/api/flow/save-asset-to-folder', async (req, res) => {
+  let lastStep = 'validate';
+  let rawBytes = 0;
+  let rescuePath = '';
   try {
     const { folderPath = '', folderName = '', docTitle = '', fileName, dataUrl, subFolder } = req.body || {};
     const askedRoot =
@@ -8308,9 +8312,16 @@ app.post('/api/flow/save-asset-to-folder', async (req, res) => {
     if (isClipVideo && !/[_\-]4k\.(mp4|mov|webm)$/i.test(safeName)) {
       safeName = safeName.replace(/\.(mp4|mov|webm)$/i, '_4K.mp4');
     }
+    lastStep = 'decode';
     const parsedDataUrl = parseBase64DataUrl(dataUrl);
     const cleanBase64 = parsedDataUrl ? parsedDataUrl.base64 : String(dataUrl).replace(/^data:[^;]+;base64,/, '');
     const rawBuffer = Buffer.from(cleanBase64, 'base64');
+    rawBytes = rawBuffer.length;
+    if (isClipVideo && rawBytes > 0) {
+      lastStep = 'write-temp';
+      const rescue = saveVideoRescueCopy(path.join(HUELLAS_STORE_ROOT, 'gemini-production', 'vids-tmp'), safeName, rawBuffer);
+      rescuePath = rescue.rescuePath;
+    }
     const clipNumForLock = isClipVideo ? matchVideoEntryClipNumber(safeName) : 0;
 
     // The official thumbnail files hold the full-resolution capture (8K); the small cloud-sync preview
@@ -8321,14 +8332,21 @@ app.post('/api/flow/save-asset-to-folder', async (req, res) => {
     }
 
     const runSave = async () => {
+      lastStep = isClipVideo ? 'upscale' : 'write-target';
       const finalBuffer = isClipVideo ? await upscaleMp4BufferTo4K(rawBuffer) : rawBuffer;
+      lastStep = 'write-target';
       const fullTarget = writeBufferAtomicallyToDir(finalBuffer, targetDir, safeName);
-      if (resolvedSub === '03_Miniaturas') await keepThumbnailVersion(targetDir, safeName);
+      if (resolvedSub === '03_Miniaturas') {
+        lastStep = 'keep-thumb';
+        await keepThumbnailVersion(targetDir, safeName);
+      }
       let frameUrl = '';
       if (isClipVideo) {
+        lastStep = 'finalize';
         const finalized = await finalizeSavedClipVideoInFolder(targetDir, safeName);
         frameUrl = finalized.frameUrl;
       }
+      lastStep = 'stat';
       const savedSt = fs.statSync(fullTarget);
       return { fullTarget, finalBuffer, savedSt, frameUrl };
     };
@@ -8337,6 +8355,9 @@ app.post('/api/flow/save-asset-to-folder', async (req, res) => {
       clipNumForLock > 0
         ? await withClipLifecycleLock(resolvedRoot, clipNumForLock, runSave)
         : await runSave();
+
+    lastStep = 'cleanup-temp';
+    removeVideoRescueCopy(rescuePath);
 
     res.json({
       ok: true,
@@ -8348,12 +8369,24 @@ app.post('/api/flow/save-asset-to-folder', async (req, res) => {
       frameUrl,
     });
   } catch (err: any) {
-    console.error('[save-asset-to-folder] failed:', {
-      fileName: req.body?.fileName,
-      subFolder: req.body?.subFolder,
-      dataUrlLen: typeof req.body?.dataUrl === 'string' ? req.body.dataUrl.length : 0,
-      stack: err?.stack || String(err),
-    });
+    console.error(
+      '[save-asset-to-folder] failed:',
+      formatVideoSaveErrorLog(
+        {
+          context: 'save-asset-to-folder',
+          fileName: String(req.body?.fileName || ''),
+          bytes: rawBytes,
+          rssMB: currentRssMB(),
+          lastStep,
+          rescuePath,
+          extra: {
+            subFolder: req.body?.subFolder,
+            dataUrlLen: typeof req.body?.dataUrl === 'string' ? req.body.dataUrl.length : 0,
+          },
+        },
+        err
+      )
+    );
     res.status(500).json({ error: err?.message || 'Error guardando activo en carpeta.' });
   }
 });

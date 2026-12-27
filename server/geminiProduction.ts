@@ -13,10 +13,12 @@ import path from 'path';
 import crypto from 'crypto';
 import { execFile } from 'child_process';
 import { parseBase64DataUrl } from './dataUrl';
+import { currentRssMB, formatVideoSaveErrorLog, removeVideoRescueCopy, saveVideoRescueCopy } from './videoRescue';
 import {
   FlowCdpDriver,
   checkFlowCdpAvailability,
   closeDedicatedFlowChrome,
+  flowChromeActiveOps,
   flowChromeLastUsedAt,
   flowChromeLog,
   launchDedicatedFlowChrome,
@@ -1203,31 +1205,58 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         return out;
       }
     };
-    // Checked (a real MP4 / picture) and saved with the extension of what it is
+    // Checked (a real MP4 / picture) and saved with the extension of what it is.
+    // For videos (e.g. Google Vids / Flow), keep a temporary rescue copy on disk BEFORE validating/saving so a failure never loses a generated clip.
     const saveChecked = async (subFolder: string, baseName: string, dataUrl: string, kind: 'video' | 'image') => {
-      const parsed = parseBase64DataUrl(dataUrl);
-      let mime = parsed ? parsed.mime : '';
-      let clean = parsed ? `data:${mime || (kind === 'video' ? 'video/mp4' : 'image/png')};base64,${parsed.base64}` : '';
-      // Gemini's pictures may come as WebP: kept as JPG like every other picture of the folder (Vids, the editor)
-      if (kind === 'image' && mime === 'image/webp' && parsed) {
-        try {
-          const tmpDir = path.join(dir, 'webp-tmp');
-          fs.mkdirSync(tmpDir, { recursive: true });
-          const stem = path.join(tmpDir, `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
-          fs.writeFileSync(`${stem}.webp`, Buffer.from(parsed.base64, 'base64'));
-          const r = await run(deps.ffmpegPath(), ['-hide_banner', '-nostdin', '-y', '-i', `${stem}.webp`, '-q:v', '2', `${stem}.jpg`]);
-          if (r.code === 0 && fs.existsSync(`${stem}.jpg`) && fs.statSync(`${stem}.jpg`).size > 20000) {
-            mime = 'image/jpeg';
-            clean = `data:image/jpeg;base64,${fs.readFileSync(`${stem}.jpg`).toString('base64')}`;
-          }
-          for (const f of [`${stem}.webp`, `${stem}.jpg`]) fs.rmSync(f, { force: true });
-        } catch {}
+      let lastStep = 'parse';
+      let bytes = 0;
+      let rescuePath = '';
+      try {
+        const parsed = parseBase64DataUrl(dataUrl);
+        let mime = parsed ? parsed.mime : '';
+        let clean =
+          parsed
+            ? mime && parsed.header === mime
+              ? dataUrl
+              : `data:${mime || (kind === 'video' ? 'video/mp4' : 'image/png')};base64,${parsed.base64}`
+            : '';
+        if (kind === 'video' && parsed) {
+          lastStep = 'write-temp';
+          const rescue = saveVideoRescueCopy(path.join(dir, 'vids-tmp'), baseName, Buffer.from(parsed.base64, 'base64'));
+          rescuePath = rescue.rescuePath;
+          bytes = rescue.bytes;
+        }
+        // Gemini's pictures may come as WebP: kept as JPG like every other picture of the folder (Vids, the editor)
+        if (kind === 'image' && mime === 'image/webp' && parsed) {
+          lastStep = 'webp-to-jpg';
+          try {
+            const tmpDir = path.join(dir, 'webp-tmp');
+            fs.mkdirSync(tmpDir, { recursive: true });
+            const stem = path.join(tmpDir, `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
+            fs.writeFileSync(`${stem}.webp`, Buffer.from(parsed.base64, 'base64'));
+            const r = await run(deps.ffmpegPath(), ['-hide_banner', '-nostdin', '-y', '-i', `${stem}.webp`, '-q:v', '2', `${stem}.jpg`]);
+            if (r.code === 0 && fs.existsSync(`${stem}.jpg`) && fs.statSync(`${stem}.jpg`).size > 20000) {
+              mime = 'image/jpeg';
+              clean = `data:image/jpeg;base64,${fs.readFileSync(`${stem}.jpg`).toString('base64')}`;
+            }
+            for (const f of [`${stem}.webp`, `${stem}.jpg`]) fs.rmSync(f, { force: true });
+          } catch {}
+        }
+        lastStep = 'check-media';
+        const bad = checkMedia(clean, kind);
+        if (bad) throw new Error(bad);
+        const ext = kind === 'video' ? '.mp4' : mime === 'image/png' ? '.png' : mime === 'image/webp' ? '.webp' : '.jpg';
+        lastStep = 'save-asset';
+        const saved = await saveAsset(root, subFolder, `${baseName}${ext}`, clean);
+        lastStep = 'cleanup-temp';
+        removeVideoRescueCopy(rescuePath);
+        return { ...saved, fileName: path.basename(saved.savedPath || saved.fileName || `${baseName}${ext}`) };
+      } catch (err: any) {
+        if (err && typeof err === 'object') {
+          err.__videoSaveDiag = { bytes, rssMB: currentRssMB(), lastStep, rescuePath };
+        }
+        throw err;
       }
-      const bad = checkMedia(clean, kind);
-      if (bad) throw new Error(bad);
-      const ext = kind === 'video' ? '.mp4' : mime === 'image/png' ? '.png' : mime === 'image/webp' ? '.webp' : '.jpg';
-      const saved = await saveAsset(root, subFolder, `${baseName}${ext}`, clean);
-      return { ...saved, fileName: path.basename(saved.savedPath || saved.fileName || `${baseName}${ext}`) };
     };
 
     // Every picture goes with the sheets of the characters in it (src/utils/characterSheets.ts), whoever makes it
@@ -3545,14 +3574,27 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             try {
               savedVideo = (await saveChecked('05_Clips_Video', videoBase, out.dataUrl, 'video')).fileName;
             } catch (e: any) {
-              console.error('[GeminiProd] saveChecked video failed:', {
-                docId: job.docId,
-                clip: n,
-                videoBase,
-                dataUrlLen: typeof out.dataUrl === 'string' ? out.dataUrl.length : 0,
-                dataUrlHead: typeof out.dataUrl === 'string' ? out.dataUrl.slice(0, 80) : '',
-                stack: e?.stack || String(e),
-              });
+              const diag = e?.__videoSaveDiag || {};
+              console.error(
+                '[GeminiProd] saveChecked video failed:',
+                formatVideoSaveErrorLog(
+                  {
+                    context: 'saveChecked',
+                    fileName: videoBase,
+                    bytes: Number(diag.bytes) || 0,
+                    rssMB: Number(diag.rssMB) || currentRssMB(),
+                    lastStep: String(diag.lastStep || 'unknown'),
+                    rescuePath: String(diag.rescuePath || ''),
+                    extra: {
+                      docId: job.docId,
+                      clip: n,
+                      dataUrlLen: typeof out.dataUrl === 'string' ? out.dataUrl.length : 0,
+                      dataUrlHead: typeof out.dataUrl === 'string' ? out.dataUrl.slice(0, 80) : '',
+                    },
+                  },
+                  e
+                )
+              );
               st.video = 'error';
               st.note = `No se pudo guardar el video: ${String(e?.message || e).slice(0, 200)}`;
               say(job, `⚠️ Clip ${n}: ${st.note}`);
@@ -3957,7 +3999,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     });
   });
 
-  // ---- the Chrome dedicated to Flow closes by itself after half an hour unused (server/flowChromeKeeper.ts) ----
+  // ---- the Chrome dedicated to Flow closes by itself after 8 minutes unused (server/flowChromeKeeper.ts) ----
   // The switch is a file, read on every look: turning it off or on needs no restart. Off, everything is as before: the
   // window opens in front and stays there.
   const flowStaysOpenFile = path.join(dir, 'cierre-chrome-flow-apagado');
@@ -3972,6 +4014,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       busy: () =>
         anyRunning()
           ? 'hay una producción en marcha'
+          : flowChromeActiveOps() > 0
+          ? 'hay una orden o espera activa en Flow'
           : povActiveTid
           ? 'se están haciendo las tomas de un Tráiler 3'
           : fileReview

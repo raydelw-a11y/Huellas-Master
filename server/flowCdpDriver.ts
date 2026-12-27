@@ -59,6 +59,17 @@ let flowChromeStarting: Promise<FlowChromeLaunch> | null = null;
 let flowChromeClosing: Promise<{ closed: boolean; why?: string }> | null = null;
 let flowChromeLastUse = 0;
 let flowChromeOpenedAt = 0;
+let activeFlowDriverOps = 0;
+
+/** Marks the dedicated Flow Chrome as actively used right now (refreshes the 8-minute idle auto-close timer). */
+export function touchFlowChromeActivity(): void {
+  flowChromeLastUse = Date.now();
+}
+
+/** Count of active long-running Flow generation/wait/download operations in progress. */
+export function flowChromeActiveOps(): number {
+  return activeFlowDriverOps;
+}
 
 /** When the server last opened the dedicated Chrome or worked in it (0 = not since it started). */
 export function flowChromeLastUsedAt(): number {
@@ -271,11 +282,12 @@ export function launchDedicatedFlowChrome(
   openUrl = 'https://flow.google.com/',
   opts: FlowChromeLaunchOptions = {}
 ): Promise<FlowChromeLaunch> {
+  touchFlowChromeActivity();
   // two orders at once never open it twice
   if (!flowChromeStarting) {
     flowChromeStarting = startDedicatedFlowChrome(openUrl, opts).finally(() => {
       flowChromeStarting = null;
-      flowChromeLastUse = Date.now();
+      touchFlowChromeActivity();
     });
   }
   return flowChromeStarting;
@@ -890,6 +902,7 @@ export class CdpConnection {
       }, timeoutMs);
       this.pending.set(id, { resolve, reject, timer });
       try {
+        if (sharedFlowCdp?.conn === this) touchFlowChromeActivity();
         this.ws.send(JSON.stringify(payload));
       } catch (e: any) {
         clearTimeout(timer);
@@ -1238,8 +1251,21 @@ export class FlowCdpDriver {
     }
   }
 
+  private async runActiveOp<T>(fn: () => Promise<T>): Promise<T> {
+    activeFlowDriverOps++;
+    touchFlowChromeActivity();
+    try {
+      return await fn();
+    } finally {
+      activeFlowDriverOps = Math.max(0, activeFlowDriverOps - 1);
+      touchFlowChromeActivity();
+    }
+  }
+
   private async sleep(ms: number) {
+    touchFlowChromeActivity();
     await new Promise((r) => setTimeout(r, ms));
+    touchFlowChromeActivity();
   }
 
   /** Attaches to an existing Flow tab for this project (if open) or opens a background tab without stealing focus. */
@@ -1736,6 +1762,13 @@ export class FlowCdpDriver {
     /** `again`: the names in this order that Flow may already have something under, which is not what is wanted any more */
     opts: { timeoutMs?: number; shouldStop?: () => boolean; again?: string[]; projectUrl?: string; maxTotalCredits?: number; maxCreditsPerItem?: number } = {}
   ): Promise<FlowSendResult> {
+    return this.runActiveOp(() => this.sendPromptAndWaitInner(promptText, opts));
+  }
+
+  private async sendPromptAndWaitInner(
+    promptText: string,
+    opts: { timeoutMs?: number; shouldStop?: () => boolean; again?: string[]; projectUrl?: string; maxTotalCredits?: number; maxCreditsPerItem?: number } = {}
+  ): Promise<FlowSendResult> {
     promptText = flowSafeWords(promptText);
     const timeoutMs = opts.timeoutMs || 6 * 60 * 1000;
     const shouldStop = opts.shouldStop || (() => false);
@@ -2101,12 +2134,14 @@ export class FlowCdpDriver {
     expectedNames: string[],
     opts: { projectUrl?: string; timeoutMs?: number; shouldStop?: () => boolean } = {}
   ): Promise<{ ok: boolean; found: Set<string>; missing: string[]; blocked?: boolean; blockedReason?: string; error?: string; filter?: string }> {
-    try {
-      return await this.waitForNamedMedia(expectedNames, opts);
-    } finally {
-      // a question that comes after this is about what was asked before: the next order says no to it, and never pays it
-      this.oldQuestionAnswered = false;
-    }
+    return this.runActiveOp(async () => {
+      try {
+        return await this.waitForNamedMedia(expectedNames, opts);
+      } finally {
+        // a question that comes after this is about what was asked before: the next order says no to it, and never pays it
+        this.oldQuestionAnswered = false;
+      }
+    });
   }
 
   private async waitForNamedMedia(
@@ -2518,22 +2553,24 @@ export class FlowCdpDriver {
 
   /** Waits until any currently-running Flow Agent generation finishes (e.g. a batch pre-sent during 1080p upscaling). */
   async waitForAgentIdle(opts: { timeoutMs?: number; shouldStop?: () => boolean } = {}): Promise<{ ok: boolean; blocked?: boolean; blockedReason?: string; error?: string }> {
-    const timeoutMs = opts.timeoutMs || 7 * 60 * 1000;
-    const shouldStop = opts.shouldStop || (() => false);
-    const startMs = Date.now();
-    while (Date.now() - startMs < timeoutMs) {
-      if (shouldStop()) return { ok: false, error: 'Parado.' };
-      const gate = await this.checkGateOrLogin();
-      if (gate.blocked) return { ok: false, blocked: true, blockedReason: gate.reason };
-      const busy = await this.evalJson<boolean>(`(() => {
+    return this.runActiveOp(async () => {
+      const timeoutMs = opts.timeoutMs || 7 * 60 * 1000;
+      const shouldStop = opts.shouldStop || (() => false);
+      const startMs = Date.now();
+      while (Date.now() - startMs < timeoutMs) {
+        if (shouldStop()) return { ok: false, error: 'Parado.' };
+        const gate = await this.checkGateOrLogin();
+        if (gate.blocked) return { ok: false, blocked: true, blockedReason: gate.reason };
+        const busy = await this.evalJson<boolean>(`(() => {
         const stopBtn = Array.from(document.querySelectorAll('button')).find(b => /^stop$/i.test((b.innerText || b.getAttribute('aria-label') || '').trim()));
         const pct = /\\b\\d{1,2}%\\b/.test(document.body?.innerText || '');
         return Boolean(stopBtn || pct);
       })()`);
-      if (!busy) return { ok: true };
-      await this.sleep(2500);
-    }
-    return { ok: false, error: 'Google Flow tardó demasiado en terminar la generación pre-enviada.' };
+        if (!busy) return { ok: true };
+        await this.sleep(2500);
+      }
+      return { ok: false, error: 'Google Flow tardó demasiado en terminar la generación pre-enviada.' };
+    });
   }
 
   /**
@@ -2542,6 +2579,14 @@ export class FlowCdpDriver {
    * while Flow upscales this one clip in the background.
    */
   async triggerVideo1080pDownload(
+    exactClipName: string,
+    downloadDir: string,
+    opts: { projectUrl?: string } = {}
+  ): Promise<{ ok: boolean; beforeFiles?: Map<string, number>; error?: string; missing?: boolean }> {
+    return this.runActiveOp(() => this.triggerVideo1080pDownloadInner(exactClipName, downloadDir, opts));
+  }
+
+  private async triggerVideo1080pDownloadInner(
     exactClipName: string,
     downloadDir: string,
     opts: { projectUrl?: string } = {}
@@ -2861,44 +2906,46 @@ export class FlowCdpDriver {
     beforeFiles: Map<string, number> | Set<string>,
     opts: { timeoutMs?: number; shouldStop?: () => boolean } = {}
   ): Promise<{ ok: boolean; filePath?: string; error?: string }> {
-    const timeoutMs = opts.timeoutMs || 5 * 60 * 1000;
-    const shouldStop = opts.shouldStop || (() => false);
-    const startMs = Date.now();
-    const own = flowClipKeyOf(exactClipName);
-    const isFreshDownload = (f: string): boolean => {
-      if (/\.(crdownload|tmp|part)$/i.test(f) || !/\.(mp4|mov|webm)$/i.test(f)) return false;
-      // a slow download of another scene, asked for earlier, may land now: it carries that scene's name (12/24/2026)
-      const whose = flowClipKeyOf(f);
-      if (own && whose && whose !== own) return false;
-      if (beforeFiles instanceof Map) {
-        if (!beforeFiles.has(f)) return true;
-        try {
-          const curMtime = fs.statSync(path.join(downloadDir, f)).mtimeMs;
-          return curMtime > (beforeFiles.get(f) || 0) + 500;
-        } catch {
-          return false;
-        }
-      }
-      return !beforeFiles.has(f);
-    };
-    while (Date.now() - startMs < timeoutMs) {
-      if (shouldStop()) return { ok: false, error: 'Parado.' };
-      const nowFiles = fs.readdirSync(downloadDir);
-      const completed = nowFiles.find(isFreshDownload);
-      if (completed) {
-        const full = path.join(downloadDir, completed);
-        try {
-          const st1 = fs.statSync(full);
-          await this.sleep(600);
-          const st2 = fs.statSync(full);
-          if (st2.size > 50_000 && st2.size === st1.size) {
-            return { ok: true, filePath: full };
+    return this.runActiveOp(async () => {
+      const timeoutMs = opts.timeoutMs || 5 * 60 * 1000;
+      const shouldStop = opts.shouldStop || (() => false);
+      const startMs = Date.now();
+      const own = flowClipKeyOf(exactClipName);
+      const isFreshDownload = (f: string): boolean => {
+        if (/\.(crdownload|tmp|part)$/i.test(f) || !/\.(mp4|mov|webm)$/i.test(f)) return false;
+        // a slow download of another scene, asked for earlier, may land now: it carries that scene's name (12/24/2026)
+        const whose = flowClipKeyOf(f);
+        if (own && whose && whose !== own) return false;
+        if (beforeFiles instanceof Map) {
+          if (!beforeFiles.has(f)) return true;
+          try {
+            const curMtime = fs.statSync(path.join(downloadDir, f)).mtimeMs;
+            return curMtime > (beforeFiles.get(f) || 0) + 500;
+          } catch {
+            return false;
           }
-        } catch {}
+        }
+        return !beforeFiles.has(f);
+      };
+      while (Date.now() - startMs < timeoutMs) {
+        if (shouldStop()) return { ok: false, error: 'Parado.' };
+        const nowFiles = fs.readdirSync(downloadDir);
+        const completed = nowFiles.find(isFreshDownload);
+        if (completed) {
+          const full = path.join(downloadDir, completed);
+          try {
+            const st1 = fs.statSync(full);
+            await this.sleep(600);
+            const st2 = fs.statSync(full);
+            if (st2.size > 50_000 && st2.size === st1.size) {
+              return { ok: true, filePath: full };
+            }
+          } catch {}
+        }
+        await this.sleep(1500);
       }
-      await this.sleep(1500);
-    }
-    return { ok: false, error: `La descarga 1080p de ${exactClipName} no terminó en ${Math.round(timeoutMs / 60000)} minutos.` };
+      return { ok: false, error: `La descarga 1080p de ${exactClipName} no terminó en ${Math.round(timeoutMs / 60000)} minutos.` };
+    });
   }
 
   /**
@@ -2910,13 +2957,15 @@ export class FlowCdpDriver {
     downloadDir: string,
     opts: { projectUrl?: string; timeoutMs?: number; shouldStop?: () => boolean } = {}
   ): Promise<{ ok: boolean; filePath?: string; error?: string }> {
-    const trig = await this.triggerVideo1080pDownload(exactClipName, downloadDir, { projectUrl: opts.projectUrl });
-    if (!trig.ok || !trig.beforeFiles) {
-      return { ok: false, error: trig.error || 'No se pudo iniciar la descarga 1080p en Flow.' };
-    }
-    return this.waitForDownloadedFile(exactClipName, downloadDir, trig.beforeFiles, {
-      timeoutMs: opts.timeoutMs,
-      shouldStop: opts.shouldStop,
+    return this.runActiveOp(async () => {
+      const trig = await this.triggerVideo1080pDownload(exactClipName, downloadDir, { projectUrl: opts.projectUrl });
+      if (!trig.ok || !trig.beforeFiles) {
+        return { ok: false, error: trig.error || 'No se pudo iniciar la descarga 1080p en Flow.' };
+      }
+      return this.waitForDownloadedFile(exactClipName, downloadDir, trig.beforeFiles, {
+        timeoutMs: opts.timeoutMs,
+        shouldStop: opts.shouldStop,
+      });
     });
   }
 }

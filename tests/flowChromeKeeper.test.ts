@@ -61,19 +61,19 @@ function clockwork(over: Partial<{ enabled: boolean; busy: string; lastUsed: num
   return { st, minute, keeper };
 }
 
-test('it closes after half an hour unused, and only once', async () => {
+test('it closes after 8 minutes unused, and only once', async () => {
   const { st, minute } = clockwork();
-  await minute(30);
+  await minute(8);
   assert.equal(st.closed, 0);
   await minute(1);
   assert.equal(st.closed, 1);
-  assert.match(st.log[0], /cerrado: 30 min/);
+  assert.match(st.log[0], /cerrado: 8 min/);
   await minute(60);
   assert.equal(st.closed, 1); // it is not open any more: nothing to close, nothing to say
   assert.equal(st.log.length, 1);
 });
 
-test('half an hour in a row: any use starts the count again', async () => {
+test('8 minutes in a row: any use starts the count again', async () => {
   const uses: Array<(st: any) => () => void> = [
     (st) => ((st.busy = 'hay una producción en marcha'), () => (st.busy = '')),
     (st) => ((st.seen.frontPid = 500), () => (st.seen.frontPid = 77)),
@@ -86,11 +86,11 @@ test('half an hour in a row: any use starts the count again', async () => {
   ];
   for (const use of uses) {
     const { st, minute } = clockwork();
-    await minute(29);
+    await minute(7);
     const over = use(st);
     await minute(1);
     over();
-    await minute(30);
+    await minute(8);
     assert.equal(st.closed, 0);
     await minute(1);
     assert.equal(st.closed, 1);
@@ -100,7 +100,7 @@ test('half an hour in a row: any use starts the count again', async () => {
 test('a forgotten tab that keeps it open is said, once', async () => {
   const { st, minute } = clockwork();
   st.seen.tabs = [...quiet.tabs, 'https://studio.youtube.com/'];
-  await minute(30);
+  await minute(8);
   assert.deepEqual(st.log, []);
   await minute(200);
   assert.deepEqual(st.log, ['El Chrome de Flow no se cierra: tiene abierta una pestaña que no es de Flow.']);
@@ -109,9 +109,9 @@ test('a forgotten tab that keeps it open is said, once', async () => {
 
 test('the server working in it counts too, and the switch works without a restart', async () => {
   const a = clockwork();
-  await a.minute(20);
+  await a.minute(6);
   a.st.lastUsed = a.st.at; // a production opened and ended between two looks
-  await a.minute(29);
+  await a.minute(7);
   assert.equal(a.st.closed, 0);
   await a.minute(1);
   assert.equal(a.st.closed, 1);
@@ -120,49 +120,49 @@ test('the server working in it counts too, and the switch works without a restar
   await b.minute(200);
   assert.equal(b.st.closed, 0);
   b.st.enabled = true;
-  await b.minute(31);
+  await b.minute(9);
   assert.equal(b.st.closed, 1);
 });
 
 test('left in front by a production asked for from the iPhone, it still closes; one touch starts the count again', async () => {
   const { st, minute } = clockwork();
   st.seen.frontPid = 500;
-  for (let m = 1; m <= 25; m++) {
+  for (let m = 1; m <= 6; m++) {
     st.seen.untouchedMs = m * FLOW_CHROME_LOOK_MS;
     await minute(1);
   }
   st.seen.untouchedMs = 20_000; // somebody moved the mouse
   await minute(1);
-  for (let m = 1; m <= 31; m++) {
+  for (let m = 1; m <= 9; m++) {
     st.seen.untouchedMs = 20_000 + m * FLOW_CHROME_LOOK_MS;
     await minute(1);
   }
   assert.equal(st.closed, 0);
-  st.seen.untouchedMs = 20_000 + 32 * FLOW_CHROME_LOOK_MS;
+  st.seen.untouchedMs = 20_000 + 10 * FLOW_CHROME_LOOK_MS;
   await minute(1);
   assert.equal(st.closed, 1);
 });
 
 test('minutes nobody looked at do not count: the Mac was asleep', async () => {
   const { st, minute } = clockwork();
-  await minute(10);
+  await minute(4);
   st.at += 8 * 60 * 60 * 1000;
-  await minute(30);
+  await minute(8);
   assert.equal(st.closed, 0);
   await minute(1);
   assert.equal(st.closed, 1);
 });
 
-test('if it does not close, it is said and tried again half an hour later', async () => {
+test('if it does not close, it is said and tried again 8 minutes later', async () => {
   const { st, minute } = clockwork({ closes: false });
-  await minute(31);
+  await minute(9);
   assert.equal(st.log.length, 1);
   assert.match(st.log[0], /sigue abierto \(no contesta\)/);
-  await minute(30);
+  await minute(8);
   assert.equal(st.log.length, 1);
   await minute(1);
   assert.equal(st.log.length, 2);
-  assert.equal(FLOW_CHROME_QUIET_MS, 30 * FLOW_CHROME_LOOK_MS);
+  assert.equal(FLOW_CHROME_QUIET_MS, 8 * FLOW_CHROME_LOOK_MS);
 });
 
 // ---- with a make-believe Chrome ----
@@ -436,4 +436,78 @@ test('another Chrome on that port, with another profile, is never closed', { ski
   } finally {
     p.kill();
   }
+});
+
+test('8-min auto-close NEVER closes Flow Chrome during active generation, download, long polling, or external CDP client', async () => {
+  // 1. Active generation (busy / flowChromeActiveOps > 0) for 25 min, then closes 8 min after finishing
+  const gen = clockwork({ busy: 'hay una orden o espera activa en Flow' });
+  await gen.minute(25);
+  assert.equal(gen.st.closed, 0, 'never close while generation/op is active');
+  gen.st.busy = '';
+  await gen.minute(8);
+  assert.equal(gen.st.closed, 0);
+  await gen.minute(1);
+  assert.equal(gen.st.closed, 1);
+
+  // 2. Active download (downloads > 0) for 25 min, then closes 8 min after download completes
+  const dl = clockwork();
+  dl.st.seen = { ...quiet, downloads: 1 };
+  await dl.minute(25);
+  assert.equal(dl.st.closed, 0, 'never close while a download is in progress');
+  dl.st.seen = { ...quiet, downloads: 0 };
+  await dl.minute(8);
+  assert.equal(dl.st.closed, 0);
+  await dl.minute(1);
+  assert.equal(dl.st.closed, 1);
+
+  // 3. Long polling wait refreshing lastUsedAt every 4 min for 25 min, then closes 8 min after polling stops
+  const poll = clockwork();
+  for (let m = 1; m <= 25; m++) {
+    await poll.minute(1);
+    if (m % 4 === 0) poll.st.lastUsed = poll.st.at;
+  }
+  assert.equal(poll.st.closed, 0, 'never close while long polling refreshes lastUsedAt');
+  // Last refresh occurred at t(24); at m=25 it has been 1 min idle -> +6 min = 7 min (still open), +1 min = 8 min (closes)
+  await poll.minute(6);
+  assert.equal(poll.st.closed, 0);
+  await poll.minute(1);
+  assert.equal(poll.st.closed, 1);
+
+  // 4. External CDP client connected (e.g. Video 36 / MCP) for 25 min, then closes 8 min after disconnect
+  const ext = clockwork();
+  ext.st.seen = { ...quiet, clients: [900, 12345] };
+  await ext.minute(25);
+  assert.equal(ext.st.closed, 0, 'never close while another CDP client is connected');
+  ext.st.seen = { ...quiet, clients: [900] };
+  await ext.minute(8);
+  assert.equal(ext.st.closed, 0);
+  await ext.minute(1);
+  assert.equal(ext.st.closed, 1);
+});
+
+test('flowCdpDriver refreshes flowChromeLastUsedAt during CDP/sendPromptAndWait and resets flowChromeActiveOps to 0', { skip: !canRun }, async () => {
+  plan({ box: true });
+  const d = await driver.FlowCdpDriver.open(dir);
+  await d.attachToFlowTab();
+  const before = driver.flowChromeLastUsedAt();
+  assert.equal(driver.flowChromeActiveOps(), 0);
+  await new Promise((r) => setTimeout(r, 20));
+  const res = await d.sendPromptAndWait('una orden', { shouldStop: () => true });
+  assert.equal(res.ok, false);
+  assert.equal(driver.flowChromeActiveOps(), 0, 'active op counter must reset even when stopped');
+  assert.ok(driver.flowChromeLastUsedAt() > before, 'sendPromptAndWait/CDP activity must refresh flowChromeLastUsedAt');
+
+  const beforeTouch = driver.flowChromeLastUsedAt();
+  await new Promise((r) => setTimeout(r, 10));
+  driver.touchFlowChromeActivity();
+  assert.ok(driver.flowChromeLastUsedAt() > beforeTouch);
+
+  // Wait helper must also track active ops cleanly and exit 0 on stop
+  assert.equal((await d.waitForDownloadedFile('Clip_1', dir, new Set(), { shouldStop: () => true })).ok, false);
+  assert.equal(driver.flowChromeActiveOps(), 0);
+
+  // geminiProduction.ts keeper checks flowChromeActiveOps()
+  const prodSrc = fs.readFileSync(path.join(root, 'server/geminiProduction.ts'), 'utf8');
+  assert.ok(prodSrc.includes('flowChromeActiveOps() > 0'));
+  assert.deepEqual(await driver.closeDedicatedFlowChrome(() => true), { closed: true });
 });

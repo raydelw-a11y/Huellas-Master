@@ -1,7 +1,282 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { execFile } from 'node:child_process';
 import { isPortalClip } from './portalClip';
+
+export const GRAY_FRAME_WIDTH = 320;
+export const GRAY_FRAME_HEIGHT = 180;
+export const GRAY_FRAME_FPS = 6;
+export const CLOSEUP_SELF_MOTION_THRESHOLD_PX = 1.8;
+export const SKY_LOCK_CORR_THRESHOLD = 0.72;
+export const SKY_LOCK_TEXTURE_MIN = 0.6;
+
+export interface GrayFrames {
+  buf: Buffer;
+  n: number;
+  fps: number;
+}
+
+export type ReadGrayFramesFn = (ffmpeg: string, file: string, fps?: number) => Promise<GrayFrames>;
+
+export interface SkyLockMetrics {
+  skyTexturedRatio: number;
+  skyRollRangePx: number;
+  objRollRangePx: number;
+  skyDyRangePx: number;
+  objDyRangePx: number;
+  rollCorr: number;
+  dyCorr: number;
+}
+
+export interface CloseupSelfMotionMetrics {
+  maxLocalResidualPx: number;
+  maxResidualAtSec: number;
+  p90ResidualPx: number;
+}
+
+const OBJECT_CLOSEUP_RE =
+  /\b(?:extreme\s+close[- ]?up|super\s+close[- ]?up|macro\s+(?:shot|view|close[- ]?up)|close[- ]?up\s+(?:shot|view|insert|of)|insert\s+shot\s+of)\b/i;
+const NEGATED_PEOPLE_RE =
+  /\b(?:with\s+)?(?:zero|no)\s+(?:live\s+|visible\s+(?:close-up\s+)?)?(?:people|persons|human\s+figures?|humans?|actors?|crew)\b(?:\s+present)?/gi;
+const PEOPLE_IN_CLOSEUP_RE =
+  /\b(?:person|people|man|men|woman|women|captain|sailor|pirate|soldier|crowd|face|faces|portrait|(?:eye(?!-level\b)|eyes)|hands?|fingers?|actor|crew|speaking|walking|holding|pouring|writing|smiling|looking)\b/i;
+const SEA_HORIZON_RE =
+  /\b(?:ship|ships|sloop|schooner|frigate|galleon|vessel|vessels|boat|boats|brig|barque|caravel|hull|mast|sail|sails|ocean|sea|seas|waves?|horizon|offshore|open water|open deck|naval|barco|buque|velero|balandra|gale[oó]n|mar|oc[eé]ano|olas?|horizonte)\b/i;
+const INDOOR_ONLY_RE =
+  /\b(?:boardroom|office|study|library|bedroom|kitchen|tavern|cellar|dungeon|corridor|hallway|courtroom|classroom)\b/i;
+const OPEN_DECK_RE = /\b(?:open deck|upper deck|main deck|at sea|open water|offshore|aerial)\b/i;
+
+/** True only for object close-ups/macros without people or hand action (scope validated by Video Auditor for F02). */
+export function isObjectCloseupWithoutPeople(clip: any, opts: { skipCutCheck?: boolean } = {}): boolean {
+  if (!clip || clip.isStaticBroll || isPortalClip(clip) || opts.skipCutCheck) return false;
+  if (clip.hasPeople === true || clip.noPeople === false) return false;
+  const text = `${String(clip.imagePrompt || '')} ${String(clip.videoPrompt || '')}`;
+  const cleaned = text.replace(NEGATED_PEOPLE_RE, ' ');
+  if (clip.isObjectCloseUp === true) return !PEOPLE_IN_CLOSEUP_RE.test(cleaned);
+  return OBJECT_CLOSEUP_RE.test(text) && !PEOPLE_IN_CLOSEUP_RE.test(cleaned);
+}
+
+/** True only for exterior sea/ship/horizon scenes (scope validated by Video Auditor for F20, excluding indoor rooms). */
+export function isSeaHorizonClip(clip: any): boolean {
+  if (!clip || clip.isStaticBroll || isPortalClip(clip)) return false;
+  const text = `${String(clip.imagePrompt || '')} ${String(clip.videoPrompt || '')}`;
+  if (!SEA_HORIZON_RE.test(text)) return false;
+  if (INDOOR_ONLY_RE.test(text) && !OPEN_DECK_RE.test(text)) return false;
+  return true;
+}
+
+/** Reads lightweight 320x180 grayscale frames at 6 fps under background priority (`taskpolicy -b` on macOS). */
+export function readGrayFrames(ffmpeg: string, file: string, fps = GRAY_FRAME_FPS): Promise<GrayFrames> {
+  return new Promise((resolve, reject) => {
+    const args = [
+      '-hide_banner', '-nostdin', '-v', 'error', '-threads', '2',
+      '-i', file, '-an',
+      '-vf', `fps=${fps},scale=${GRAY_FRAME_WIDTH}:${GRAY_FRAME_HEIGHT}:flags=area,format=gray`,
+      '-f', 'rawvideo', '-',
+    ];
+    const useTp = process.platform === 'darwin' && fs.existsSync('/usr/sbin/taskpolicy');
+    const proc = spawn(useTp ? '/usr/sbin/taskpolicy' : ffmpeg, useTp ? ['-b', ffmpeg, ...args] : args, {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const chunks: Buffer[] = [];
+    let err = '';
+    proc.stdout.on('data', (c: Buffer) => chunks.push(c));
+    proc.stderr.on('data', (c: Buffer) => (err = (err + String(c)).slice(-300)));
+    proc.on('error', reject);
+    proc.on('close', (code) => {
+      const buf = Buffer.concat(chunks);
+      const n = Math.floor(buf.length / (GRAY_FRAME_WIDTH * GRAY_FRAME_HEIGHT));
+      if (code !== 0 || n < 6) return reject(new Error(`readGrayFrames falló (${n} frames): ${err}`));
+      resolve({ buf, n, fps });
+    });
+  });
+}
+
+function bandShift(
+  buf: Buffer,
+  iA: number,
+  iB: number,
+  x0: number,
+  x1: number,
+  y0: number,
+  y1: number,
+  reachX = 8,
+  reachY = 6
+) {
+  const W = GRAY_FRAME_WIDTH;
+  const H = GRAY_FRAME_HEIGHT;
+  const oA = iA * W * H;
+  const oB = iB * W * H;
+  let best = Infinity;
+  let worst = 0;
+  let bestDx = 0;
+  let bestDy = 0;
+  for (let dy = -reachY; dy <= reachY; dy++) {
+    for (let dx = -reachX; dx <= reachX; dx++) {
+      let sum = 0;
+      let cnt = 0;
+      for (let y = y0; y < y1; y += 3) {
+        const y2 = y + dy;
+        if (y2 < 1 || y2 >= H - 1) continue;
+        for (let x = x0; x < x1; x += 3) {
+          const x2 = x + dx;
+          if (x2 < 1 || x2 >= W - 1) continue;
+          const gxA = buf[oA + y * W + x + 1] - buf[oA + y * W + x - 1];
+          const gyA = buf[oA + (y + 1) * W + x] - buf[oA + (y - 1) * W + x];
+          const gxB = buf[oB + y2 * W + x2 + 1] - buf[oB + y2 * W + x2 - 1];
+          const gyB = buf[oB + (y2 + 1) * W + x2] - buf[oB + (y2 - 1) * W + x2];
+          sum += Math.min(50, Math.abs(gxA - gxB)) + Math.min(50, Math.abs(gyA - gyB));
+          cnt++;
+        }
+      }
+      const c = cnt > 0 ? sum / cnt : 999;
+      if (c > worst) worst = c;
+      if (c < best) {
+        best = c;
+        bestDx = dx;
+        bestDy = dy;
+      }
+    }
+  }
+  const textured = worst > 2 && best < 0.85 * worst;
+  return { dx: bestDx, dy: bestDy, textured, contrast: worst > 0 ? 1 - best / worst : 0 };
+}
+
+/**
+ * Medida local F20 — Cielo/horizonte pegado al barco o sujeto (validada por Video Auditor: 1/1 malo 0.80/0.80, 0/30 buenos).
+ * Umbral: rollCorr >= 0.72 && dyCorr >= 0.72 && skyTexturedRatio >= 0.6 (solo en escenas exteriores de barco/mar/horizonte).
+ */
+export function measureSkyLock(frames: GrayFrames): SkyLockMetrics {
+  const { buf, n } = frames;
+  const skyRoll: number[] = [];
+  const objRoll: number[] = [];
+  const skyDy: number[] = [];
+  const objDy: number[] = [];
+  let skyTexturedCount = 0;
+
+  for (let i = 1; i < n; i++) {
+    const sL = bandShift(buf, i - 1, i, 12, 148, 8, 56, 6, 6);
+    const sR = bandShift(buf, i - 1, i, 172, 308, 8, 56, 6, 6);
+    const oL = bandShift(buf, i - 1, i, 20, 150, 75, 155, 8, 6);
+    const oR = bandShift(buf, i - 1, i, 170, 300, 75, 155, 8, 6);
+
+    if (sL.textured || sR.textured) skyTexturedCount++;
+    skyRoll.push(sR.dy - sL.dy);
+    objRoll.push(oR.dy - oL.dy);
+    skyDy.push((sL.dy + sR.dy) / 2);
+    objDy.push((oL.dy + oR.dy) / 2);
+  }
+
+  const mean = (a: number[]) => a.reduce((s, x) => s + x, 0) / (a.length || 1);
+  const corr = (a: number[], b: number[]) => {
+    const ma = mean(a);
+    const mb = mean(b);
+    let num = 0;
+    let da = 0;
+    let db = 0;
+    for (let i = 0; i < a.length; i++) {
+      const xa = a[i] - ma;
+      const xb = b[i] - mb;
+      num += xa * xb;
+      da += xa * xa;
+      db += xb * xb;
+    }
+    return da > 1e-6 && db > 1e-6 ? num / Math.sqrt(da * db) : 0;
+  };
+  const cumAbsRange = (arr: number[]) => {
+    let cur = 0;
+    let mn = 0;
+    let mx = 0;
+    for (const v of arr) {
+      cur += v;
+      if (cur < mn) mn = cur;
+      if (cur > mx) mx = cur;
+    }
+    return mx - mn;
+  };
+
+  return {
+    skyTexturedRatio: Number((skyTexturedCount / Math.max(1, n - 1)).toFixed(2)),
+    skyRollRangePx: Number(cumAbsRange(skyRoll).toFixed(2)),
+    objRollRangePx: Number(cumAbsRange(objRoll).toFixed(2)),
+    skyDyRangePx: Number(cumAbsRange(skyDy).toFixed(2)),
+    objDyRangePx: Number(cumAbsRange(objDy).toFixed(2)),
+    rollCorr: Number(corr(skyRoll, objRoll).toFixed(2)),
+    dyCorr: Number(corr(skyDy, objDy).toFixed(2)),
+  };
+}
+
+/**
+ * Medida local F02 — Movimiento local anómalo en acercamiento a objeto inmóvil sin personas
+ * (validada por Video Auditor: malos 6.59/2.48 px vs buenos 0.83/0.98 px; umbral maxLocalResidualPx >= 1.8).
+ */
+export function measureCloseupSelfMotion(frames: GrayFrames): CloseupSelfMotionMetrics {
+  const { buf, n } = frames;
+  const W = GRAY_FRAME_WIDTH;
+  const H = GRAY_FRAME_HEIGHT;
+  const cols = 4;
+  const rows = 3;
+  const bw = Math.floor((W - 24) / cols);
+  const bh = Math.floor((H - 24) / rows);
+  let maxResidual = 0;
+  let maxResidualAt = 0;
+  const stepResiduals: number[] = [];
+
+  for (let i = 1; i < n; i++) {
+    const pts: Array<{ cx: number; cy: number; dx: number; dy: number }> = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const x0 = 12 + c * bw;
+        const y0 = 12 + r * bh;
+        const sh = bandShift(buf, i - 1, i, x0, x0 + bw, y0, y0 + bh, 8, 8);
+        if (sh.textured) {
+          pts.push({ cx: x0 + bw / 2 - W / 2, cy: y0 + bh / 2 - H / 2, dx: sh.dx, dy: sh.dy });
+        }
+      }
+    }
+    if (pts.length < 5) continue;
+    const mx = pts.reduce((s, p) => s + p.cx, 0) / pts.length;
+    const my = pts.reduce((s, p) => s + p.cy, 0) / pts.length;
+    const mdx = pts.reduce((s, p) => s + p.dx, 0) / pts.length;
+    const mdy = pts.reduce((s, p) => s + p.dy, 0) / pts.length;
+    let num = 0;
+    let den = 0;
+    for (const p of pts) {
+      const rx = p.cx - mx;
+      const ry = p.cy - my;
+      num += rx * (p.dx - mdx) + ry * (p.dy - mdy);
+      den += rx * rx + ry * ry;
+    }
+    const scale = den > 1 ? num / den : 0;
+    const tx = mdx - scale * mx;
+    const ty = mdy - scale * my;
+
+    const res = pts.map((p) => {
+      const ex = p.dx - (tx + scale * p.cx);
+      const ey = p.dy - (ty + scale * p.cy);
+      return Math.hypot(ex, ey);
+    });
+    res.sort((a, b) => a - b);
+    const median = res[Math.floor(res.length / 2)] || 0;
+    const peak = res[res.length - 1] || 0;
+    const excess = Math.max(0, peak - median);
+    stepResiduals.push(excess);
+    if (excess > maxResidual) {
+      maxResidual = excess;
+      maxResidualAt = i / frames.fps;
+    }
+  }
+
+  const p90 = stepResiduals.length
+    ? [...stepResiduals].sort((a, b) => a - b)[Math.floor(stepResiduals.length * 0.9)]
+    : 0;
+  return {
+    maxLocalResidualPx: Number(maxResidual.toFixed(2)),
+    maxResidualAtSec: Number(maxResidualAt.toFixed(2)),
+    p90ResidualPx: Number(p90.toFixed(2)),
+  };
+}
 
 export type RunFileFn = (
   bin: string,
@@ -197,7 +472,7 @@ export async function inspectClipLocally(
   video: string,
   clip: any,
   runFile: RunFileFn = runBackgroundProcess,
-  opts: { skipCutCheck?: boolean; minBytes?: number } = {}
+  opts: { skipCutCheck?: boolean; minBytes?: number; readGray?: ReadGrayFramesFn } = {}
 ): Promise<LocalPrefilterDecision> {
   const minBytes = opts.minBytes ?? 4096;
   try {
@@ -233,7 +508,50 @@ export async function inspectClipLocally(
       return { reject: false, reason: '', fix: '', notes: [], durationSec: 0, cuts: [], frozenSec: 0, blackSec: 0 };
     }
     const scan = parseLocalScanStderr(r.stderr);
-    return evaluateLocalPrefilter(scan, clip, opts);
+    const decision = evaluateLocalPrefilter(scan, clip, opts);
+    if (decision.reject) return decision;
+
+    // Scoped validated Mac-only local checks (0 credits): F02 object close-up self-motion & F20 sky/horizon lock.
+    const checkCloseup = isObjectCloseupWithoutPeople(clip, opts);
+    const checkSky = isSeaHorizonClip(clip);
+    if (checkCloseup || checkSky) {
+      const readGray = opts.readGray ?? (runFile === runBackgroundProcess ? readGrayFrames : null);
+      if (readGray) {
+        try {
+          const frames = await readGray(ffmpeg, video, GRAY_FRAME_FPS);
+          if (checkCloseup) {
+            const close = measureCloseupSelfMotion(frames);
+            if (close.maxLocalResidualPx >= CLOSEUP_SELF_MOTION_THRESHOLD_PX) {
+              return {
+                ...decision,
+                reject: true,
+                reason: `Pre-filtro local: en este acercamiento una pieza del objeto se mueve sola (desvío local ${close.maxLocalResidualPx.toFixed(2)} px en ${close.maxResidualAtSec.toFixed(1)} s).`,
+                fix: 'Keep the object completely rigid and motionless throughout the shot; allow only smooth camera motion with zero moving triggers, hammers, lids, or floating parts.',
+              };
+            }
+          }
+          if (checkSky) {
+            const sky = measureSkyLock(frames);
+            if (
+              sky.rollCorr >= SKY_LOCK_CORR_THRESHOLD &&
+              sky.dyCorr >= SKY_LOCK_CORR_THRESHOLD &&
+              sky.skyTexturedRatio >= SKY_LOCK_TEXTURE_MIN
+            ) {
+              return {
+                ...decision,
+                reject: true,
+                reason: `Pre-filtro local: el cielo/horizonte se inclina pegado al barco o sujeto (correlación giro ${sky.rollCorr.toFixed(2)}, vertical ${sky.dyCorr.toFixed(2)}).`,
+                fix: 'Keep the sky and horizon level and physically independent of the ship rolling motion; only the hull and sea surface pitch and roll while the distant horizon stays steady.',
+              };
+            }
+          }
+        } catch {
+          // Fail open cleanly if grayscale frame extraction cannot decode this file.
+        }
+      }
+    }
+
+    return decision;
   } catch {
     return { reject: false, reason: '', fix: '', notes: [], durationSec: 0, cuts: [], frozenSec: 0, blackSec: 0 };
   }

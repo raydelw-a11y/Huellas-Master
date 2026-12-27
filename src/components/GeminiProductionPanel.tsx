@@ -311,7 +311,7 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
                   }
                 }}
               />
-              <span>Cerrar el Chrome de Flow cuando lleve 30 minutos sin usarse. Se vuelve a abrir solo al empezar, sin quedarse delante.</span>
+              <span>Cerrar el Chrome de Flow cuando lleve 8 minutos sin usarse. Se vuelve a abrir solo al empezar, sin quedarse delante.</span>
             </label>
           )}
           {isVids && mode === 'clips' && status.vidsDocUrl && (

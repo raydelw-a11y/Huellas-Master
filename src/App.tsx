@@ -282,6 +282,7 @@ import Stage1ProposalsPanel from './components/Stage1ProposalsPanel';
 import LanguagesStage from './components/LanguagesStage';
 import { channelHashtagFirst } from './utils/hashtags';
 import GeminiProductionPanel from './components/GeminiProductionPanel';
+import Stage6ClipJumpBox from './components/Stage6ClipJumpBox';
 import DesignStage from './components/DesignStage';
 import {
   Stage1CheckPanel,
@@ -2400,12 +2401,14 @@ export default function App() {
     localStorage.setItem('huellas_master_clip_status_filter', clipStatusFilter);
   }, [clipStatusFilter]);
 
-  // Stage 6 Visual Timeline - Jump to specific clip number
-  const [stage6ClipJumpInput, setStage6ClipJumpInput] = useState<string>('');
+  // Stage 6 Visual Timeline & per-clip cards - Jump to specific clip number (isolated local input state per Stage6ClipJumpBox)
   const [highlightedStage6ClipNum, setHighlightedStage6ClipNum] = useState<number | null>(null);
   const stage6HighlightTimerRef = useRef<number | null>(null);
-  const skipNextStage6JumpBlurRef = useRef<boolean>(false);
   const stage6TimelineStripRef = useRef<HTMLDivElement | null>(null);
+  const stage6JumpHandlerRef = useRef<(rawVal: string) => void>(() => {});
+  const handleStage6ClipJump = useCallback((rawVal: string) => {
+    stage6JumpHandlerRef.current(rawVal);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -27604,7 +27607,6 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                       const cleanStr = String(rawVal || '').trim();
                       if (!cleanStr) return;
                       const num = parseInt(cleanStr, 10);
-                      setStage6ClipJumpInput('');
                       if (!Number.isFinite(num) || num <= 0) return;
 
                       const target =
@@ -27658,6 +27660,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         }
                       }, 60);
                     };
+                    stage6JumpHandlerRef.current = handleJumpToClipNumber;
 
                     return (
                       <div className="bg-[#14120f] border border-slate-800 rounded-2xl p-4 space-y-3">
@@ -27674,43 +27677,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
 
                           <div className="flex items-center gap-3 flex-wrap">
                             {/* Caja de texto para saltar a un clip específico por número al pulsar Enter o hacer click fuera */}
-                            <div className="flex items-center gap-1.5 bg-slate-950/90 border border-amber-500/50 focus-within:border-amber-400 focus-within:ring-2 focus-within:ring-amber-400/30 rounded-xl px-2.5 py-1 shadow-sm transition">
-                              <Search className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                              <label htmlFor="stage6-clip-jump-input" className="text-[11px] font-bold text-amber-300 select-none whitespace-nowrap">
-                                Ir a Clip #:
-                              </label>
-                              <input
-                                id="stage6-clip-jump-input"
-                                type="text"
-                                inputMode="numeric"
-                                pattern="[0-9]*"
-                                maxLength={4}
-                                placeholder="Ej: 14"
-                                value={stage6ClipJumpInput}
-                                onChange={(e) => setStage6ClipJumpInput(e.target.value.replace(/\D+/g, ''))}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    skipNextStage6JumpBlurRef.current = true;
-                                    handleJumpToClipNumber(stage6ClipJumpInput);
-                                    e.currentTarget.blur();
-                                  } else if (e.key === 'Escape') {
-                                    skipNextStage6JumpBlurRef.current = true;
-                                    setStage6ClipJumpInput('');
-                                    e.currentTarget.blur();
-                                  }
-                                }}
-                                onBlur={() => {
-                                  if (skipNextStage6JumpBlurRef.current) {
-                                    skipNextStage6JumpBlurRef.current = false;
-                                    return;
-                                  }
-                                  handleJumpToClipNumber(stage6ClipJumpInput);
-                                }}
-                                className="w-16 bg-transparent text-slate-100 text-xs font-mono font-bold focus:outline-none placeholder:text-slate-500 text-center"
-                              />
-                            </div>
+                            <Stage6ClipJumpBox inputId="stage6-clip-jump-input" onJump={handleStage6ClipJump} />
 
                             <div className="flex items-center gap-3 text-[11px] text-slate-400 flex-wrap">
                               <span className="flex items-center gap-1">
@@ -28614,6 +28581,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                       ? `⏳ Preparando Clip ${paddedNum}…`
                                       : `☑️ Marcar Revisado Clip ${paddedNum}`}
                                   </button>
+
+                                  <Stage6ClipJumpBox inputId={`stage6-clip-jump-input-${clip.clipNumber}`} onJump={handleStage6ClipJump} compact />
 
                                   {/* Botón Sobreescribir Descarte: Acepta el clip guardado sin regenerar y lo mueve de _Descartados_Auditoria a 05_Clips_Video */}
                                   {(canOverrideClipDiscard(clip) ||

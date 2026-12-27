@@ -38,14 +38,17 @@ test('parseBase64DataUrl handles >18 MB MP4 payloads without regex backtracking 
   assert.equal(head.slice(4, 8).toString('latin1'), 'ftyp');
 });
 
-test('server/geminiProduction.ts and server.ts use parseBase64DataUrl and log err.stack on save failures', () => {
+test('server/geminiProduction.ts and server.ts use parseBase64DataUrl and log err.stack via formatVideoSaveErrorLog on save failures', () => {
   const prodSrc = fs.readFileSync(path.join(process.cwd(), 'server/geminiProduction.ts'), 'utf8');
   assert.ok(!/\.match\(\/\^data:\[\^,\]\*\?;base64,\(\.\+\)\$\/s\)/.test(prodSrc), 'legacy base64 regex removed from geminiProduction.ts');
   assert.ok(prodSrc.includes('[GeminiProd] saveChecked video failed:'));
-  assert.ok(prodSrc.includes('stack: e?.stack'));
+  assert.ok(prodSrc.includes('formatVideoSaveErrorLog('));
 
   const serverSrc = fs.readFileSync(path.join(process.cwd(), 'server.ts'), 'utf8');
   assert.ok(!/\.match\(\/\^data:\[\^;,\]\*;base64,\(\.\+\)\$\/s\)/.test(serverSrc), 'legacy base64 regex removed from /api/music/convert-to-mp3');
   assert.ok(serverSrc.includes('[save-asset-to-folder] failed:'));
-  assert.ok(serverSrc.includes('stack: err?.stack'));
+  assert.ok(serverSrc.includes('formatVideoSaveErrorLog('));
+
+  const rescueSrc = fs.readFileSync(path.join(process.cwd(), 'server/videoRescue.ts'), 'utf8');
+  assert.ok(rescueSrc.includes('stack: e?.stack || String(err)'));
 });

@@ -2,11 +2,11 @@
 // cerrarse solos si no se están usando y abrirse cuando se van a usar»). It takes from 0.5 to 1 GB of memory all day for
 // a few hours of work. Opening it again needs nothing new: FlowCdpDriver.open() does it when an order needs it.
 //
-// It is looked at once a minute, from outside. It closes only after 30 minutes in a row in which every look found it
-// unused, and any doubt counts as being used.
+// It is looked at once a minute, from outside. It closes only after 8 minutes in a row in which every look found it
+// unused (reduces Dock collision with Raydel's main Chrome), and any doubt counts as being used.
 import type { FlowChromeSignals } from './flowCdpDriver';
 
-export const FLOW_CHROME_QUIET_MS = 30 * 60 * 1000;
+export const FLOW_CHROME_QUIET_MS = 8 * 60 * 1000;
 export const FLOW_CHROME_LOOK_MS = 60 * 1000;
 
 /** A tab this server may close: Flow itself, or an empty one. Any other (a sign-in half done, somebody's page) stays. */
@@ -94,7 +94,7 @@ export function createFlowChromeKeeper(deps: FlowChromeKeeperDeps): FlowChromeKe
       deps.log(
         done.closed
           ? `🌙 Chrome de Flow cerrado: ${Math.round((at - from) / 60000)} min sin usarse. Se abre solo cuando haga falta.`
-          : `⚠️ El Chrome de Flow sigue abierto (${done.why || 'no se pudo cerrar'}). Se vuelve a mirar en media hora.`
+          : `⚠️ El Chrome de Flow sigue abierto (${done.why || 'no se pudo cerrar'}). Se vuelve a mirar en 8 min.`
       );
     } catch {
       quietSince = 0; // it could not be looked at: as good as being used
