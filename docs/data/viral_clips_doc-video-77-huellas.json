@@ -1,6 +1,6 @@
 {
   "docId": "doc-video-77-huellas",
-  "savedAt": 1798295944497,
+  "savedAt": 1798339287488,
   "selectedClipId": "vc-1795969356554-5",
   "selectedClipAt": 1796594613862,
   "youtubeUrl": "https://youtu.be/3uxAt5KeXQY",
@@ -153,8 +153,7 @@
       "wordsSource": "real",
       "coverSec": 3.08,
       "published": true,
-      "publishedAt": "2026-12-01T21:25:53.264Z",
-      "publishedChangedAt": 1797921315450,
+      "publishedChangedAt": 1798339287482,
       "textsByLang": {
         "es": {
           "title": "Oxford, 1941: La verdad sobre el primer paciente de la penicilina",
@@ -174,7 +173,8 @@
       "publishedNetworks": [
         "facebook",
         "instagram",
-        "tiktok"
+        "tiktok",
+        "rumble"
       ],
       "downloaded": true
     },
