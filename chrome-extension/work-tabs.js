@@ -416,6 +416,7 @@ async function huellasOpenWorkTabInner(url, opts = {}) {
       (x) =>
         !x.incognito &&
         x.state !== 'minimized' &&
+        !(typeof huellasIsSessionWorkWindowId === 'function' && huellasIsSessionWorkWindowId(x.id)) &&
         (x.tabs || []).length > 0 &&
         (x.tabs || []).every((t) => huellasWorkTabs.has(t.id) && !huellasTabInGroup(t))
     );
@@ -697,6 +698,7 @@ async function huellasCloseFinishedWorkTabs(now, focusedWin) {
       continue;
     }
     if (t.pinned || huellasTabInGroup(t)) continue;
+    if (typeof huellasIsSessionWorkWindowId === 'function' && huellasIsSessionWorkWindowId(t.windowId)) continue;
     const busy = await huellasWorkTabBusyReason(t, rec, now).catch(() => 'check-failed');
     if (busy) {
       rec.busyAt = now;
@@ -748,7 +750,9 @@ async function huellasWindowForAppTab(focusedWin) {
     (w) => w && !w.incognito
   );
   const onlyWork = (w) =>
-    w.id === huellasWorkWindow.id || ((w.tabs || []).length > 0 && (w.tabs || []).every((t) => huellasWorkTabs.has(t.id)));
+    w.id === huellasWorkWindow.id ||
+    (typeof huellasIsSessionWorkWindowId === 'function' && huellasIsSessionWorkWindowId(w.id)) ||
+    ((w.tabs || []).length > 0 && (w.tabs || []).every((t) => huellasWorkTabs.has(t.id)));
   const lastId = focusedWin && focusedWin.id;
   return (
     wins.find((w) => w.id === lastId && !onlyWork(w)) ||

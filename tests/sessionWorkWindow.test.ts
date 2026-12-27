@@ -1,0 +1,333 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import {
+  normalizeSessionWindowOwner,
+  isAllowedSessionWindowUrl,
+  createSessionWorkWindowQueue,
+  registerSessionWorkWindowRoutes,
+} from '../server/sessionWorkWindow';
+
+function loadExtensionManager(opts: { appUrls?: string[]; geminiWorkWindowId?: number | null } = {}) {
+  const src = fs.readFileSync(path.join(process.cwd(), 'chrome-extension/session-work-window.js'), 'utf8');
+  const ctx: Record<string, any> = { URL, console, setTimeout, clearTimeout, Promise, Map, Set, Date, Array, Object, Number, String, Boolean };
+  vm.createContext(ctx);
+  vm.runInContext(src, ctx);
+
+  let nextWinId = 100;
+  let nextTabId = 1000;
+  const storage = new Map<string, any>();
+  const windows = new Map<number, any>();
+  const createWindowCalls: any[] = [];
+  const createTabCalls: any[] = [];
+  const focusRestores: number[] = [];
+  const removedTabs: number[] = [];
+  const removedWindows: number[] = [];
+  const logs: Array<{ ev: string; data: any }> = [];
+
+  // Raydel's own browser window (must never be touched or focused away)
+  windows.set(1, {
+    id: 1,
+    type: 'normal',
+    incognito: false,
+    focused: true,
+    left: 0,
+    top: 0,
+    width: 1440,
+    height: 900,
+    tabs: [{ id: 10, windowId: 1, url: 'https://raydelw-a11y.github.io/Huellas-Master/', title: 'Huellas Master', active: true, pinned: false }],
+  });
+
+  const mgr = ctx.huellasCreateSessionWorkWindowManager({
+    now: () => Date.now(),
+    log: (ev: string, data: any) => logs.push({ ev, data }),
+    loadStorage: async (k: string) => storage.get(k) ?? null,
+    saveStorage: async (k: string, v: any) => {
+      storage.set(k, JSON.parse(JSON.stringify(v)));
+    },
+    removeStorage: async (k: string) => {
+      storage.delete(k);
+    },
+    getWindow: async (id: number) => {
+      const w = windows.get(id);
+      if (!w) throw new Error('No window with id');
+      return { ...w, tabs: w.tabs.map((t: any) => ({ ...t })) };
+    },
+    getLastFocusedWindow: async () => windows.get(1) || null,
+    createWindow: async (props: any) => {
+      createWindowCalls.push(props);
+      // Small async yield to exercise concurrent Promise.all serialization
+      await new Promise((r) => setTimeout(r, 15));
+      const id = ++nextWinId;
+      const tabId = ++nextTabId;
+      const win = {
+        id,
+        type: props.type || 'normal',
+        incognito: false,
+        focused: Boolean(props.focused),
+        left: 20,
+        top: 20,
+        width: 1200,
+        height: 800,
+        tabs: [{ id: tabId, windowId: id, url: props.url, title: '', active: true, pinned: false }],
+      };
+      windows.set(id, win);
+      return { ...win, tabs: win.tabs.map((t: any) => ({ ...t })) };
+    },
+    createTab: async (props: any) => {
+      createTabCalls.push(props);
+      const w = windows.get(props.windowId);
+      if (!w) throw new Error('No window');
+      const tab = {
+        id: ++nextTabId,
+        windowId: w.id,
+        url: props.url,
+        title: '',
+        active: Boolean(props.active),
+        pinned: false,
+      };
+      w.tabs.push(tab);
+      return { ...tab };
+    },
+    removeTab: async (tabId: number) => {
+      removedTabs.push(tabId);
+      for (const [wid, w] of windows.entries()) {
+        const idx = w.tabs.findIndex((t: any) => t.id === tabId);
+        if (idx >= 0) {
+          w.tabs.splice(idx, 1);
+          if (w.tabs.length === 0) windows.delete(wid);
+          return;
+        }
+      }
+    },
+    removeWindow: async (windowId: number) => {
+      removedWindows.push(windowId);
+      windows.delete(windowId);
+    },
+    restoreWindowFocus: async (windowId: number) => {
+      focusRestores.push(windowId);
+    },
+    isAppTabUrl: (url: string) => {
+      const u = String(url || '');
+      if (opts.appUrls?.some((x) => u.startsWith(x))) return true;
+      return /raydelw-a11y\.github\.io\/Huellas-Master/i.test(u);
+    },
+    geminiWorkWindowId: () => opts.geminiWorkWindowId ?? null,
+  });
+
+  return { mgr, windows, storage, createWindowCalls, createTabCalls, focusRestores, removedTabs, removedWindows, logs };
+}
+
+test('sessionWorkWindow: validación de owner y URL (permite https/localhost y bloquea Flow y esquemas peligrosos)', () => {
+  assert.equal(normalizeSessionWindowOwner(''), 'smm');
+  assert.equal(normalizeSessionWindowOwner('SMM'), 'smm');
+  assert.equal(normalizeSessionWindowOwner('video-auditor'), 'video-auditor');
+  assert.equal(normalizeSessionWindowOwner('../bad owner'), '');
+
+  assert.equal(isAllowedSessionWindowUrl('https://rumble.com/upload.php').ok, true);
+  assert.equal(isAllowedSessionWindowUrl('https://www.facebook.com/').ok, true);
+  assert.equal(isAllowedSessionWindowUrl('http://localhost:4200/').ok, true);
+  assert.equal(isAllowedSessionWindowUrl('about:blank').ok, true);
+
+  // Google Flow jamás se opera desde la extensión
+  assert.equal(isAllowedSessionWindowUrl('https://flow.google.com/').ok, false);
+  assert.equal(isAllowedSessionWindowUrl('https://labs.google/fx/tools/flow').ok, false);
+  // Esquemas peligrosos o HTTP remoto rechazados
+  assert.equal(isAllowedSessionWindowUrl('javascript:alert(1)').ok, false);
+  assert.equal(isAllowedSessionWindowUrl('file:///etc/passwd').ok, false);
+  assert.equal(isAllowedSessionWindowUrl('chrome://extensions').ok, false);
+  assert.equal(isAllowedSessionWindowUrl('http://example.com/').ok, false);
+});
+
+test('session-work-window.js: crea UNA sola ventana normal en segundo plano y abre todas las pestañas de SMM dentro de esa misma ventana', async () => {
+  const env = loadExtensionManager();
+
+  // 4 aperturas concurrentes (Rumble, Facebook, Instagram, TikTok): serializadas -> 1 sola ventana normal focused:false
+  const results = await Promise.all([
+    env.mgr.openTab({ owner: 'smm', url: 'https://rumble.com/upload.php' }),
+    env.mgr.openTab({ owner: 'smm', url: 'https://business.facebook.com/' }),
+    env.mgr.openTab({ owner: 'smm', url: 'https://www.instagram.com/' }),
+    env.mgr.openTab({ owner: 'smm', url: 'https://www.tiktok.com/tiktokstudio/upload' }),
+  ]);
+
+  assert.equal(env.createWindowCalls.length, 1, 'solo debe crear UNA ventana para todas las pestañas de SMM');
+  assert.deepEqual({ ...env.createWindowCalls[0] }, {
+    url: 'https://rumble.com/upload.php',
+    type: 'normal',
+    focused: false,
+  });
+  assert.equal(env.createTabCalls.length, 3, 'las otras 3 pestañas deben abrirse en esa misma ventana');
+  const winId = results[0].windowId;
+  assert.equal(results[0].createdWindow, true);
+  for (const r of results.slice(1)) {
+    assert.equal(r.ok, true);
+    assert.equal(r.createdWindow, false);
+    assert.equal(r.windowId, winId);
+  }
+  for (const c of env.createTabCalls) {
+    assert.equal(c.windowId, winId);
+    assert.equal(c.active, false);
+  }
+  assert.equal(env.mgr.isSessionWindowId(winId), true);
+  // Restaura foco a la ventana de Raydel si el nuevo recuadro solapaba
+  assert.deepEqual(env.focusRestores, [1]);
+
+  // reuseUrl: true reutiliza la pestaña existente dentro de la misma ventana
+  const reused = await env.mgr.openTab({ owner: 'smm', url: 'https://www.instagram.com/', reuseUrl: true });
+  assert.equal(reused.ok, true);
+  assert.equal(reused.reusedTab, true);
+  assert.equal(reused.windowId, winId);
+  assert.equal(env.createTabCalls.length, 3);
+
+  // status devuelve la ventana abierta con sus 4 pestañas
+  const st = await env.mgr.statusOf({ owner: 'smm' });
+  assert.equal(st.open, true);
+  assert.equal(st.windowId, winId);
+  assert.equal(st.tabs.length, 4);
+
+  // Nunca cierra una pestaña ajena (de la ventana de Raydel)
+  const foreignClose = await env.mgr.closeWindowOrTab({ owner: 'smm', tabId: 10 });
+  assert.equal(foreignClose.ok, false);
+  assert.equal(env.removedTabs.length, 0);
+
+  // Cerrar 1 pestaña suya solo cierra esa pestaña
+  const closeOne = await env.mgr.closeWindowOrTab({ owner: 'smm', tabId: results[1].tabId });
+  assert.equal(closeOne.ok, true);
+  assert.equal(closeOne.remainingTabs, 3);
+
+  // Cerrar la sesión completa cierra esa única ventana y limpia el registro
+  const closeAll = await env.mgr.closeWindowOrTab({ owner: 'smm' });
+  assert.equal(closeAll.ok, true);
+  assert.equal(closeAll.closed, true);
+  assert.deepEqual(env.removedWindows, [winId]);
+  assert.equal(env.mgr.isSessionWindowId(winId), false);
+  // La ventana de Raydel (id 1) sigue intacta
+  assert.equal(env.windows.has(1), true);
+
+  // Cerrar de nuevo responde limpio (alreadyClosed)
+  const again = await env.mgr.closeWindowOrTab({ owner: 'smm' });
+  assert.equal(again.ok, true);
+  assert.equal(again.alreadyClosed, true);
+});
+
+test('session-work-window.js: dueños separados no se mezclan, rechaza Flow y protege ventanas si el usuario metió Huellas Master', async () => {
+  const env = loadExtensionManager();
+
+  const smm = await env.mgr.openTab({ owner: 'smm', url: 'https://rumble.com/' });
+  const aud = await env.mgr.openTab({ owner: 'video-auditor', url: 'http://localhost:4200/' });
+  assert.notEqual(smm.windowId, aud.windowId);
+
+  // Google Flow bloqueado también dentro de la extensión
+  const flowRes = await env.mgr.openTab({ owner: 'smm', url: 'https://flow.google.com/project/abc' });
+  assert.equal(flowRes.ok, false);
+  assert.match(flowRes.error, /Google Flow/);
+
+  // Cerrar video-auditor no toca la ventana de smm
+  await env.mgr.closeWindowOrTab({ owner: 'video-auditor' });
+  assert.equal(env.windows.has(smm.windowId), true);
+  assert.equal(env.windows.has(aud.windowId), false);
+
+  // Si el usuario arrastra Huellas Master dentro de la ventana de smm, nunca se cierra ni se reutiliza esa ventana
+  env.windows.get(smm.windowId).tabs.push({
+    id: 9999,
+    windowId: smm.windowId,
+    url: 'https://raydelw-a11y.github.io/Huellas-Master/',
+    title: 'Huellas Master',
+    active: false,
+    pinned: false,
+  });
+  const nextSmm = await env.mgr.openTab({ owner: 'smm', url: 'https://www.tiktok.com/' });
+  assert.equal(nextSmm.ok, true);
+  assert.equal(nextSmm.createdWindow, true);
+  assert.notEqual(nextSmm.windowId, smm.windowId);
+});
+
+test('sessionWorkWindow rutas HTTP: exige solo Mac local (403 fuera), despacha open/close/status y resuelve al recibir ack', async () => {
+  let wakes = 0;
+  const queue = createSessionWorkWindowQueue({ wakeExtension: () => void (wakes += 1) });
+  const handlers: Record<string, (req: any, res: any) => any> = {};
+  const fakeApp = {
+    get: (p: string, fn: any) => (handlers[`GET ${p}`] = fn),
+    post: (p: string, fn: any) => (handlers[`POST ${p}`] = fn),
+  };
+  let isLocalFlag = true;
+  registerSessionWorkWindowRoutes(fakeApp, {
+    queue,
+    isLocal: () => isLocalFlag,
+    allowWorkspaceFallback: () => false,
+  });
+
+  const call = (key: string, req: any) =>
+    new Promise<{ status: number; body: any }>((resolve) => {
+      let status = 200;
+      const res: any = {
+        writableEnded: false,
+        status(code: number) {
+          status = code;
+          return this;
+        },
+        json(body: any) {
+          this.writableEnded = true;
+          resolve({ status, body });
+        },
+        on() {},
+      };
+      void handlers[key](req, res);
+    });
+
+  // Remoto/túnel bloqueado con 403
+  isLocalFlag = false;
+  const denied = await call('POST /api/extension/work-window/open', { body: { owner: 'smm', url: 'https://rumble.com/' } });
+  assert.equal(denied.status, 403);
+  isLocalFlag = true;
+
+  // URL de Flow rechazada con 400
+  const badFlow = await call('POST /api/extension/work-window/open', { body: { owner: 'smm', url: 'https://flow.google.com/' } });
+  assert.equal(badFlow.status, 400);
+
+  // Flujo completo open -> unclaimed -> claim -> result
+  const openPromise = call('POST /api/extension/work-window/open', {
+    body: { owner: 'smm', url: 'https://rumble.com/upload.php', timeoutMs: 3000 },
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.ok(wakes >= 1);
+  const pending = queue.unclaimedForExtension();
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0].action, 'OPEN');
+  assert.equal(pending[0].owner, 'smm');
+
+  const claimRes = await call('POST /api/extension/work-window/task-claim', {
+    body: { id: pending[0].id, hasAppWindow: true, hasWorkspace: true },
+  });
+  assert.equal(claimRes.status, 200);
+  assert.equal(queue.hasClaimedInFlight(), true);
+
+  // Segundo claim del mismo id devuelve 409
+  const dupClaim = await call('POST /api/extension/work-window/task-claim', {
+    body: { id: pending[0].id, hasAppWindow: true, hasWorkspace: true },
+  });
+  assert.equal(dupClaim.status, 409);
+
+  await call('POST /api/extension/work-window/task-result', {
+    body: {
+      requestId: pending[0].id,
+      ok: true,
+      owner: 'smm',
+      windowId: 77,
+      tabId: 770,
+      url: 'https://rumble.com/upload.php',
+      createdWindow: true,
+      tabs: [{ tabId: 770, url: 'https://rumble.com/upload.php', title: 'Rumble', active: true }],
+    },
+  });
+
+  const openRes = await openPromise;
+  assert.equal(openRes.status, 200);
+  assert.equal(openRes.body.ok, true);
+  assert.equal(openRes.body.windowId, 77);
+  assert.equal(openRes.body.tabId, 770);
+  assert.equal(openRes.body.createdWindow, true);
+  assert.equal(queue.hasClaimedInFlight(), false);
+});

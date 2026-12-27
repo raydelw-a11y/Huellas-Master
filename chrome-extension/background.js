@@ -91,6 +91,7 @@ const HUELLAS_FRONT_LOCK_MAX_MS = { suno: 12 * 60 * 1000, gemini: 15 * 60 * 1000
 let huellasFrontLock = null; // { owner: 'suno' | 'gemini' | 'vids', tabId, windowId, at }
 const huellasOrigTabsUpdate = chrome.tabs.update.bind(chrome.tabs);
 const huellasOrigTabsCreate = chrome.tabs.create.bind(chrome.tabs);
+const huellasOrigWindowsCreate = chrome.windows.create.bind(chrome.windows);
 const huellasOrigWindowsUpdate = chrome.windows.update.bind(chrome.windows);
 function huellasFrontServiceOf(url) {
   const u = String(url || '');
@@ -217,6 +218,12 @@ try {
   importScripts('long-asks.js');
 } catch (e) {
   console.warn('[Huellas Bridge] long-asks.js no cargó:', e);
+}
+// Dedicated reusable background window per session (SMM, Video Auditor… — 12/27/2026): zero raw CDP :9222 sockets
+try {
+  importScripts('session-work-window.js');
+} catch (e) {
+  console.warn('[Huellas Bridge] session-work-window.js no cargó:', e);
 }
 
 // ============================================================================
@@ -15020,6 +15027,10 @@ async function checkExtensionAutoReloadFromLocalServer(isStartup = false) {
         } else {
           claimedSocialAttachTaskIds.delete(saTask.id);
         }
+      }
+
+      if (typeof huellasHandleSessionWorkWindowTasks === 'function') {
+        huellasHandleSessionWorkWindowTasks(data?.pendingWorkWindowTasks, presence);
       }
     }
 

@@ -280,6 +280,7 @@ import { registerDocReviewRoutes } from './server/docReviewRoutes';
 import { createShortReview, readMacMemoryPressure } from './server/shortReview';
 import { registerShortReviewRoutes } from './server/shortReviewRoutes';
 import { questionFieldsFor } from './server/shortReviewFields';
+import { createSessionWorkWindowQueue, registerSessionWorkWindowRoutes } from './server/sessionWorkWindow';
 import { createLongAsks, registerLongAskRoutes } from './server/geminiLongAsks';
 import { registerCommentReplyRoutes } from './server/commentReplies';
 import type { ProductionPushState } from './server/githubPushGap';
@@ -41327,6 +41328,9 @@ function extensionReloadHoldReason(now = Date.now()): string {
   for (const sa of pendingSocialAttachTasks.values()) {
     if (sa.claimed) return 'una subida de archivos en redes';
   }
+  if (sessionWorkWindows.hasClaimedInFlight()) {
+    return 'una ventana de trabajo de sesión';
+  }
   return '';
 }
 
@@ -41433,6 +41437,10 @@ interface PendingSocialAttachTask {
 }
 
 const pendingSocialAttachTasks = new Map<string, PendingSocialAttachTask>();
+const sessionWorkWindows = createSessionWorkWindowQueue({
+  wakeExtension: () => wakeExtensionInHuellasAppBrowser(),
+  shouldRetryWake: () => Date.now() - lastHuellasAppWindowPollAt > 5000,
+});
 
 const SOCIAL_ATTACH_ALLOWED_HOST_RE =
   /^(?:(?:[a-z0-9-]+\.)*rumble\.com|(?:www\.|m\.|business\.)?facebook\.com|(?:www\.)?tiktok\.com|(?:www\.)?instagram\.com)$/i;
@@ -42152,6 +42160,7 @@ app.get('/api/extension/fingerprint', (req, res) => {
     pendingExternalCopilotAsks: unclaimedCopilotAsks,
     pendingFacebookTasks: unclaimedFacebookTasks,
     pendingSocialAttachTasks: unclaimedSocialAttachTasks,
+    pendingWorkWindowTasks: canDeliverOrdersToCaller ? sessionWorkWindows.unclaimedForExtension(now) : [],
     activeExternalAskIds,
     // only for the Chrome that takes the orders; another one that hears nothing lets nothing go
     longAsks: canDeliverOrdersToCaller ? longAsks.forExtension(req.query.long === '1', req.query.longFiles === '1') : undefined,
@@ -44902,6 +44911,12 @@ app.post('/api/social/attach-files', async (req, res) => {
 
   const outcome = await resultPromise;
   res.status(outcome.ok ? 200 : 504).json(outcome);
+});
+
+registerSessionWorkWindowRoutes(app, {
+  queue: sessionWorkWindows,
+  isLocal: (req) => isOwnPageOrLocalTool(req, isDirectLocalRequest(req)),
+  allowWorkspaceFallback: () => Date.now() - lastHuellasAppWindowPollAt > 15000,
 });
 
 app.post('/api/extension/reload', (req, res) => {
