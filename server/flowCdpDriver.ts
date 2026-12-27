@@ -960,8 +960,8 @@ export function parseFlowCreditsPrompt(text: string): ParsedFlowCreditsPrompt | 
   const s = String(text || '').replace(/\s+/g, ' ').trim();
   if (!s) return null;
   const crMatch =
-    s.match(/(?:cost(?:ing)?|spend(?:ing)?|use|for|:)\s*(\d+(?:[.,]\d+)?)\s*(?:credits?|cr)\b/i) ||
-    s.match(/\b(\d+(?:[.,]\d+)?)\s*(?:credits?|cr)\b/i);
+    s.match(/(?:cost(?:ing|s|ar|ar[aá])?|gast(?:a|ar|ar[aá]|ando)?|spend(?:ing)?|use|for|:)\s*(\d+(?:[.,]\d+)?)\s*(?:cr[eé]ditos?|credits?|cr)\b/i) ||
+    s.match(/\b(\d+(?:[.,]\d+)?)\s*(?:cr[eé]ditos?|credits?|cr)\b/i);
   if (!crMatch) return null;
   const credits = Number(crMatch[1].replace(',', '.'));
   if (!Number.isFinite(credits) || credits < 0) return null;
@@ -1027,15 +1027,12 @@ export function checkFlowCreditsBudget(
     };
   }
   if (!parsed) {
-    if (
-      (budget.expectedFree || budget.maxTotalCredits !== undefined || budget.maxCreditsPerItem !== undefined) &&
-      /\bcr[eé]ditos?\b|\bcredits?\b|\bcr\b|\bcost(?:ing|s|ar|ar[aá])?\b/i.test(cardText)
-    ) {
+    if (budget.expectedFree || budget.maxTotalCredits !== undefined || budget.maxCreditsPerItem !== undefined) {
       return {
         allowed: false,
         credits: null,
         count: null,
-        reason: 'Flow mostró una tarjeta de créditos que no se pudo leer con seguridad. Confirmar con el dueño antes de gastar.',
+        reason: 'Flow mostró una confirmación sin un precio en créditos legible. Confirmar con el dueño antes de aprobar.',
       };
     }
     return { allowed: true, credits: null, count: null };
@@ -2297,16 +2294,22 @@ export class FlowCdpDriver {
       const r = approve.getBoundingClientRect();
       if (r.width < 10 || r.height < 10) return null;
       let cardText = '';
+      let mentionText = '';
+      let fallbackText = '';
       let box = approve.parentElement;
-      for (let i = 0; i < 6 && box; i++) {
+      for (let i = 0; i < 10 && box && box !== document.body && box !== document.documentElement; i++) {
         const t = String(box.innerText || box.textContent || '').trim();
-        if (t && /cr[eé]ditos?|credits?|cr\\b/i.test(t) && t.length <= 600) {
-          cardText = t;
-          break;
+        if (t) {
+          if (/\d+(?:[.,]\d+)?\s*(?:cr[eé]ditos?|credits?|cr)\b/i.test(t)) {
+            cardText = t;
+            break;
+          }
+          if (!mentionText && /cr[eé]ditos?|credits?|cr\b/i.test(t)) mentionText = t;
+          fallbackText = t;
         }
-        if (t && !cardText && t.length <= 600) cardText = t;
         box = box.parentElement;
       }
+      cardText = cardText || mentionText || fallbackText;
       return { x: r.left + r.width / 2, y: r.top + r.height / 2, cardText };
     })()`).catch(() => null);
     if (!found) return false;

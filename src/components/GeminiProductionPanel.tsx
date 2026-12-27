@@ -41,6 +41,12 @@ interface WaitingForVidsInfo {
   at: number;
   rateLimited?: boolean;
 }
+interface PendingCandidateInfo {
+  file: string;
+  verdict: 'warn' | 'unreviewed';
+  reason: string;
+  at: number;
+}
 interface ClipRow {
   n: number;
   broll: boolean;
@@ -55,6 +61,7 @@ interface ClipRow {
   imageCheck?: ImageCheckInfo | null;
   preAnimateCheck?: PreAnimateCheckInfo | null;
   waitingForVids?: WaitingForVidsInfo | null;
+  pendingCandidate?: PendingCandidateInfo | null;
   note: string;
   /** the sheets of the characters its pictures are made with */
   sheets?: string[];
@@ -209,6 +216,7 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
       (c.imageCheck && c.imageCheck.verdict !== 'ok') ||
       (c.preAnimateCheck && c.preAnimateCheck.verdict !== 'ok') ||
       Boolean(c.waitingForVids) ||
+      Boolean(c.pendingCandidate) ||
       c.image === 'working' ||
       c.video === 'working'
   );

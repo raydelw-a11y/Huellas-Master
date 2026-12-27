@@ -61,6 +61,7 @@ const GOVERNOR_REF: any = {
 };
 
 const peopleClip = (n: number) => ({
+  id: `clip-pvf-${n}`,
   clipNumber: n,
   imagePrompt: `Image ${n}: Create an image in 16-9 of the 55-year-old colonial governor beside a wooden table in 1720`,
   videoPrompt: `Clip ${n}: The 55-year-old colonial governor turns slowly toward the window.`,
@@ -368,6 +369,15 @@ test('decideClipVideoRoute sends people clips to Vids on attempts 1, 2, 4+, Flow
       { route: 'VIDS', isPeopleClip: true, attemptNumber: failed + 1, maxCreditsPerVideo: 0 }
     );
   }
+  // Without a permanent clip.id -> NEVER pays Flow Omni automatically (Skeptic R2 #3)
+  assert.deepEqual(
+    decideClipVideoRoute({
+      clip: { imagePrompt: g.imagePrompt, videoPrompt: g.videoPrompt },
+      references: refs,
+      peopleFailedAttempts: 2,
+    }),
+    { route: 'VIDS', isPeopleClip: true, attemptNumber: 3, maxCreditsPerVideo: 0 }
+  );
   // Confirm zero Titanic exception in routing module
   const routingSrc = fs.readFileSync(path.resolve('server/peopleClipRouting.ts'), 'utf8');
   assert.ok(!/titanic/i.test(routingSrc), 'Titanic pilot must not be special-cased in code');
@@ -724,8 +734,11 @@ test('audit #3: redoFlowFreshOmni persists redoSent on download failure (no doub
   blockWait = false;
   const afterRetry = await sFilter.produce();
   assert.equal(afterRetry.phase, 'done', afterRetry.lastError);
-  assert.equal(sFilter.flowVideoOrders.length, 1, 'Retomar after filtered Omni must stay in free Vids');
-  assert.equal(sFilter.vidsOrders.length, 3);
+  assert.equal(sFilter.flowVideoOrders.length, 1, 'Retomar after filtered Omni MUST NEVER pay Flow a second time');
+  // In R3, the unresolved reservation stays on disk: when the paid clip appears in Flow on resume,
+  // it is recovered directly at 0 extra credits (so Vids stays at 2 calls instead of needing a 3rd).
+  assert.equal(sFilter.vidsOrders.length, 2, 'recovered paid Flow clip avoids needing an extra Vids call');
+  assert.match(String(afterRetry.clips['1'].videoFile || ''), /^01_Clip_Flow_1080p_/);
 });
 
 test('audit #4: refused >24 cr Omni prompt reverts lastVideoEngine, does not set flowPaidFailed, and trips flowAwaitsOwner', async () => {
@@ -905,14 +918,21 @@ test('audit #9: driver.approveOnce is true for docs with people clips and false 
   assert.equal(sEmpty.driver.approveOnce, false);
 });
 
-test('audit #10: server.ts wires externalVidsBusyReason inspecting pendingGeminiCommands', () => {
+test('audit #10: server.ts wires externalVidsBusyReason and acquireVidsLane via createVidsLaneController', () => {
   const src = fs.readFileSync(path.resolve('server.ts'), 'utf8');
+  const laneIdx = src.indexOf('createVidsLaneController(');
+  assert.ok(laneIdx > 0, 'server.ts must instantiate createVidsLaneController');
+  const laneBlock = src.slice(laneIdx, laneIdx + 400);
+  assert.match(laneBlock, /pendingCommands:\s*pendingGeminiCommands/);
+  assert.match(laneBlock, /isProdOrderAlive:/);
   const idx = src.indexOf('registerGeminiProductionRoutes(app,');
   assert.ok(idx > 0);
   const block = src.slice(idx, idx + 2200);
-  assert.match(block, /externalVidsBusyReason:\s*\(\)\s*=>/);
-  assert.match(block, /pendingGeminiCommands\.values\(\)/);
-  assert.match(block, /vidsOrder[\s\S]*VIDS/);
+  assert.match(block, /externalVidsBusyReason:\s*\(\)\s*=>\s*vidsLane\.busyReason\(\)/);
+  assert.match(block, /acquireVidsLane:[\s\S]*vidsLane\.acquire\(/);
+  const lockSrc = fs.readFileSync(path.resolve('server/vidsLaneLock.ts'), 'utf8');
+  assert.match(lockSrc, /pendingCommands\.values\(\)/);
+  assert.match(lockSrc, /vidsOrder[\s\S]*VIDS/);
 });
 
 test('audit #11: corrupt Vids MP4 causing saveChecked error leaves clip pending and never jumps to Flow paid', async () => {

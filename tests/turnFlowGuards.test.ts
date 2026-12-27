@@ -24,7 +24,7 @@ function page(card: Button[], o: { onClick?: (label: string, card: Button[]) => 
     parentElement: parent,
   });
   const root: any = { parentElement: null };
-  const box: any = { parentElement: root };
+  const box: any = { parentElement: root, innerText: 'Generate 1 video, costing 24 credits?' };
   const notice: any = { parentElement: root };
   const inCard = () => (folded ? [] : card.map((b, i) => make(b, i, 0, box)));
   const inNotice = () => [make({ text: 'Dismiss' }, 0, 5, notice)];
