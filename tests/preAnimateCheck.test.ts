@@ -129,6 +129,7 @@ interface HarnessOpts {
   seedJob?: (dataDir: string, docId: string, folder: string) => void;
   onOrder?: (cmd: any, ctx: HarnessCtx) => void;
   onFlowVideoSend?: (prompt: string, ctx: HarnessCtx) => void;
+  flowVideoRenderMs?: number;
 }
 
 interface HarnessCtx {
@@ -245,12 +246,17 @@ function createHarness(opts: HarnessOpts): HarnessCtx {
           missing: names.filter((n) => !library.has(n)),
           activePercentCount: 0,
         }),
-        waitForMediaItemsReady: async (names: string[]) => ({
-          ok: true,
-          found: new Set(names.filter((n) => library.has(n))),
-          missing: names.filter((n) => !library.has(n)),
-          activePercentCount: 0,
-        }),
+        waitForMediaItemsReady: async (names: string[]) => {
+          if (opts.flowVideoRenderMs && names.some((n) => n.startsWith('Clip_'))) {
+            await new Promise((r) => setTimeout(r, opts.flowVideoRenderMs));
+          }
+          return {
+            ok: true,
+            found: new Set(names.filter((n) => library.has(n))),
+            missing: names.filter((n) => !library.has(n)),
+            activePercentCount: 0,
+          };
+        },
         fetchMediaImageDataUrl: async (n: string) => (library.has(n) ? jpgADataUrl : ''),
         triggerVideo1080pDownload: async (n: string, dir: string) => {
           if (!library.has(n)) return { ok: false, error: `missing ${n}` };
@@ -901,7 +907,10 @@ test('real loop (i): FLOW_AUTO never waits for pre-animate (neither paid Omni no
   assert.ok(firstFlowVideoAt - preStartedAt < 200, `Flow waited ${firstFlowVideoAt - preStartedAt} ms`);
   assert.equal(job1.clips['1'].preAnimateCheck, undefined);
 
-  // i2: when pre-animate answers quickly (before batch closes), status exposes it and invalidates on prompt change
+  // i2: when pre-animate answers quickly in FLOW_AUTO:
+  // - WHILE the batch's live temp image exists, status exposes the warning;
+  // - ONCE the batch closes and deletes the temp image, status discards it (never validates against its own saved hash!).
+  let statusDuringBatch: any = null;
   const h2 = createHarness({
     name: 'flow-fast-status',
     engine: 'FLOW_AUTO',
@@ -909,9 +918,16 @@ test('real loop (i): FLOW_AUTO never waits for pre-animate (neither paid Omni no
     references: [governorRef],
     onOrder: (cmd, ctx) => {
       if (cmd.preAnimate) {
-        setTimeout(() => ctx.replyReview(cmd.commandId, 'RESUMEN: Revisar escala.\nVEREDICTO: ⚠️'), 2);
+        setTimeout(() => {
+          ctx.replyReview(cmd.commandId, 'RESUMEN: Revisar escala.\nVEREDICTO: ⚠️');
+          setTimeout(() => {
+            void ctx.call('GET /api/gemini-prod/status', { docId: ctx.doc.id }).then((r) => {
+              statusDuringBatch = r.json.clips[0]?.preAnimateCheck ?? null;
+            });
+          }, 5);
+        }, 2);
       } else if (cmd.prodKind === 'REVIEW') {
-        setTimeout(() => ctx.replyReview(cmd.commandId, 'RESUMEN: Bien.\nVEREDICTO: ✅\nCAUSA: ninguna'), 20);
+        setTimeout(() => ctx.replyReview(cmd.commandId, 'RESUMEN: Bien.\nVEREDICTO: ✅\nCAUSA: ninguna'), 45);
       }
     },
   });
@@ -920,12 +936,112 @@ test('real loop (i): FLOW_AUTO never waits for pre-animate (neither paid Omni no
   assert.equal(job2.clips['1'].video, 'done');
   assert.equal(job2.clips['1'].preAnimateCheck?.verdict, 'warn');
   assert.ok(job2.clips['1'].preAnimateCheck?.imageHash?.includes(':'), 'expected size:mtimeMs signature');
-  const st2 = await h2.call('GET /api/gemini-prod/status', { docId: h2.doc.id });
-  assert.equal(st2.json.clips[0].preAnimateCheck?.verdict, 'warn');
-  const origPaidVp = h2.doc.clips[0].videoPrompt;
-  h2.doc.clips[0].videoPrompt = `${origPaidVp} modificado`;
+  assert.equal(statusDuringBatch?.verdict, 'warn', 'warning must show while live temp image exists');
+  // After batch finishes and removes Flow temp image, status MUST discard it (never self-validate).
   assert.equal((await h2.call('GET /api/gemini-prod/status', { docId: h2.doc.id })).json.clips[0].preAnimateCheck, null);
-  h2.doc.clips[0].videoPrompt = origPaidVp;
+});
+
+test('real loop (j): if statSync fails on initial image before saving video, keptPicture is still restored byte-for-byte', async () => {
+  const origStatSync = fs.statSync;
+  let injectedFail = false;
+  let sawVideoSave = false;
+  const h = createHarness({
+    name: 'stat-fail-kept',
+    clips: [clipFixture(1)],
+    onOrder: (cmd, ctx) => {
+      if (cmd.prodKind === 'VIDEO') {
+        sawVideoSave = true;
+        setTimeout(() => void ctx.replyMedia(cmd.commandId, `data:video/mp4;base64,${mp4Bytes.toString('base64')}`), 20);
+      } else if (cmd.prodKind === 'REVIEW') {
+        setTimeout(() => ctx.replyReview(cmd.commandId, 'RESUMEN: Bien.\nVEREDICTO: ✅\nCAUSA: ninguna'), 5);
+      }
+    },
+  });
+  const imgFile = seedInitImage(h.clipsDir, 1, jpgA);
+  const imgPath = path.join(h.clipsDir, imgFile);
+  (fs as any).statSync = function (p: any, ...rest: any[]) {
+    if (sawVideoSave && !injectedFail && String(p) === imgPath) {
+      injectedFail = true;
+      throw new Error('EIO simulated statSync failure');
+    }
+    return (origStatSync as any).call(fs, p, ...rest);
+  };
+  try {
+    const job = await h.startAndWait();
+    assert.equal(job.phase, 'done', job.lastError);
+    assert.equal(job.clips['1'].video, 'done');
+    assert.equal(injectedFail, true, 'must have hit statSync failure right before saveChecked');
+    assert.equal(fs.readFileSync(imgPath).equals(jpgA), true, 'keptPicture must stay byte-for-byte identical');
+  } finally {
+    (fs as any).statSync = origStatSync;
+  }
+});
+
+test('real loop (k): 10-clip batch drains FIFO queue strictly 1-at-a-time and checks all 10 without dropping any', async () => {
+  const clips10 = Array.from({ length: 10 }, (_, idx) =>
+    clipFixture(idx + 1, {
+      imagePrompt: `Image ${idx + 1}: Create an image in 16-9 of an empty harbour pier ${idx + 1} with zero people present`,
+      videoPrompt: `Clip ${idx + 1}: Slow dolly along empty pier ${idx + 1}.`,
+      hasPeople: false,
+    })
+  );
+  let active = 0;
+  let maxConcurrent = 0;
+  const seenClips: number[] = [];
+  const h = createHarness({
+    name: 'ten-clip-fifo',
+    engine: 'FLOW_AUTO',
+    clips: clips10,
+    flowVideoRenderMs: 180,
+    onOrder: (cmd, ctx) => {
+      if (cmd.preAnimate) {
+        const m = /empty pier (\d+)/.exec(cmd.prompt);
+        if (m) seenClips.push(Number(m[1]));
+        active += 1;
+        maxConcurrent = Math.max(maxConcurrent, active);
+        setTimeout(() => {
+          active -= 1;
+          ctx.replyReview(cmd.commandId, 'RESUMEN: Bien.\nVEREDICTO: ✅');
+        }, 4);
+      } else if (cmd.prodKind === 'REVIEW') {
+        // Keep the batch alive long enough (~120 ms total across video reviews) for all 10 queued warnings to drain 1-by-1
+        const delay = /^Revisa el video/.test(cmd.prompt) ? 20 : 5;
+        setTimeout(() => ctx.replyReview(cmd.commandId, 'RESUMEN: Bien.\nVEREDICTO: ✅\nCAUSA: ninguna'), delay);
+      }
+    },
+  });
+  const job = await h.startAndWait();
+  assert.equal(job.phase, 'done', job.lastError);
+  assert.equal(maxConcurrent, 1, `expected max concurrency 1, got ${maxConcurrent}`);
+  assert.deepEqual(seenClips, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  for (let n = 1; n <= 10; n++) {
+    assert.equal(job.clips[String(n)].video, 'done');
+    assert.equal(job.clips[String(n)].preAnimateCheck?.verdict, 'ok');
+  }
+});
+
+test('real loop (l): deleted clip discards its warning and never shows in status', async () => {
+  const h = createHarness({
+    name: 'deleted-clip',
+    clips: [clipFixture(1)],
+    onOrder: (cmd, ctx) => {
+      if (cmd.preAnimate) {
+        // Remove clip 1 from the document while pre-animate is in flight
+        h.doc.clips = [];
+        setTimeout(() => ctx.replyReview(cmd.commandId, 'RESUMEN: No debería guardarse.\nVEREDICTO: ❌'), 5);
+      } else if (cmd.prodKind === 'REVIEW') {
+        setTimeout(() => ctx.replyReview(cmd.commandId, 'RESUMEN: Bien.\nVEREDICTO: ✅\nCAUSA: ninguna'), 5);
+      } else if (cmd.prodKind === 'VIDEO') {
+        setTimeout(() => void ctx.replyMedia(cmd.commandId, `data:video/mp4;base64,${mp4Bytes.toString('base64')}`), 40);
+      }
+    },
+  });
+  seedInitImage(h.clipsDir, 1, jpgA);
+  const job = await h.startAndWait();
+  assert.equal(job.phase, 'done', job.lastError);
+  assert.equal(job.clips['1'].preAnimateCheck, undefined);
+  const st = await h.call('GET /api/gemini-prod/status', { docId: h.doc.id });
+  assert.deepEqual(st.json.clips, []);
 });
 
 test('source check: pre-animate never reads full video/image bytes (uses statSync size:mtimeMs) and checks busy before stat', () => {
@@ -933,15 +1049,21 @@ test('source check: pre-animate never reads full video/image bytes (uses statSyn
   assert.ok(!src.includes('awaitPaidFlowPreAnimateBatch'));
   assert.ok(!src.includes('preAnimatePaidWaitMs'));
   assert.ok(!src.includes('FLOW_PAID_PRE_ANIMATE_WAIT_MS'));
-  const start = src.indexOf('const launchPreAnimateCheck =');
+  const start = src.indexOf('const startPreAnimateItem =');
   assert.ok(start > 0);
   const end = src.indexOf("// ---- «Flow (automático)»", start);
   assert.ok(end > start);
   const block = src.slice(start, end);
-  const busyIdx = block.indexOf('isPreAnimateQueueBusy()');
-  const readIdx = block.indexOf('initial = readLive()');
+  const drainStart = block.indexOf('function drainPreAnimateQueue()');
+  assert.ok(drainStart > 0);
+  const drainBlock = block.slice(drainStart);
+  const busyIdx = drainBlock.indexOf('isPreAnimateQueueBusy()');
+  const readIdx = drainBlock.indexOf('readLivePreAnimate(');
   assert.ok(busyIdx > 0 && readIdx > busyIdx, 'must check Gemini availability before reading file stats');
   assert.ok(!block.includes('fileHash('), 'pre-animate must use size:mtimeMs stat signature, not fileHash');
   assert.ok(block.includes('parallelNewTab: true'));
   assert.ok(block.includes('closeTabAfterAnswer: true'));
+  const summaryStart = src.indexOf('const liveFlowTmp = activeFlowTempImages');
+  assert.ok(summaryStart > 0);
+  assert.ok(!src.slice(summaryStart, summaryStart + 600).includes('st.preAnimateCheck.imageHash'), 'summary must never self-validate Flow warning against saved imageHash');
 });
