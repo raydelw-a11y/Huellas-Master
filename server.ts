@@ -19,6 +19,8 @@ import {
 import { createLightVideoMaker, FEW_THREADS, lightVideoName } from './server/lightVideo';
 import { VIRAL_ENCODER_THREADS, VIRAL_MASTER_FILTER_THREADS, VIRAL_MASTER_SEGMENTS_AT_ONCE, viralFewThreads } from './server/viralThreads';
 import { buildViralClipExportFileName } from './server/viralClipFileName';
+import { resolveAlignedWordTimes } from './server/viralAlignSpoken';
+import { computeHookBannerTopPct, computeViralSmallTitleTopY } from './server/viralTitleLogoGuard';
 import { ffprobeVideoFieldArgs, toLinear16RawArgs, wavToMp3Args } from './server/noShell';
 import { makeTtsWavFallback } from './server/ttsFilePaths';
 import { makeServableMediaPathCheck } from './server/servableMediaPath';
@@ -29665,9 +29667,9 @@ function getViral916Look(docId?: string) {
     }
   } catch {}
   const logoBottomPct = logoYPct + logoWPct * (9 / 16) * logoAspectHW;
-  // Top of the title TEXT (its yellow box adds ~1.5% of padding above it): 1% gap under the logo, never above
-  // 13.5%. (2.5% was tried on 2026-11-28 and left the title too far from the logo in the exported clip.)
-  const hookBannerTopPct = Math.max(13.5, logoBottomPct + 1 + 1.5);
+  // Top of the title TEXT: guaranteed clear breathing room below the gold logo (accounts for outline/shadow halo
+  // and 2-line small titles so the logo never crowds or touches the upper title letters).
+  const hookBannerTopPct = computeHookBannerTopPct(logoBottomPct);
   return {
     logoWPct,
     logoXPct: logoPosX + (4 / stageW) * 100,
@@ -30044,28 +30046,16 @@ function makeSrtCueWordAligner(alignWords: AlignWordTuple[]) {
  * the way the words are split does not matter and a cue that is not found does not affect the next ones.
  * `fromVoice` says which words came from the recogniser (the sentence's own start and end follow them).
  */
-function makeTrackCueWordAligner(alignWords: AlignWordTuple[]) {
+function makeTrackCueWordAligner(alignWords: AlignWordTuple[], lang: ViralLang = 'en') {
   const norm = (w: string) =>
     String(w || '')
       .toLowerCase()
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9ñ]/g, '');
-  // A stretched word: one the recogniser did not hear takes the whole pause beside it. After a pause (the word
-  // before it closes a phrase) it was said at the end of that stretch; otherwise at its beginning.
-  const nominalSec = (letters: number) => Math.max(0.15, Math.min(0.9, 0.1 + 0.065 * letters));
-  const times: Array<[number, number]> = alignWords.map((w, i) => {
-    let s = Number(w[1]);
-    let e = Number(w[2]);
-    const letters = norm(String(w[0])).length;
-    if (e - s > Math.max(1, 0.25 + 0.11 * letters)) {
-      const afterPause = i === 0 || Number(alignWords[i - 1][3]) > 0;
-      const beforePause = Number(w[3]) > 0;
-      if (afterPause && !beforePause) s = e - nominalSec(letters);
-      else e = s + nominalSec(letters);
-    }
-    return [s, e];
-  });
+  // A stretched word: one the recogniser did not hear takes the whole pause beside it. Uses spoken letter length
+  // (server/viralAlignSpoken.ts) so 4-digit years ("1897", "1921", "1941", "1929") and numbers are never truncated.
+  const times: Array<[number, number]> = resolveAlignedWordTimes(alignWords, lang);
   // Every letter of the recogniser's words, and the word each one belongs to
   let stream = '';
   const wordOfChar: number[] = [];
@@ -30576,7 +30566,7 @@ async function viralLangTranscript(
     .join('\n');
   const key = sha1Of(`${track.stamp}|${sha1Of(scriptText)}`).slice(0, 20);
   const words = viralSpanishAlignWords(String(doc.id), track.voiceFile, scriptText, key, lang);
-  const cueAligner = words ? makeTrackCueWordAligner(words) : null;
+  const cueAligner = words ? makeTrackCueWordAligner(words, lang) : null;
   const onFinal = buildSentenceSegmentsFromSrt(srtText, cueAligner ? cueAligner.aligner : undefined);
   const segments: TranscriptSegmentItem[] = [];
   for (const seg of onFinal) {
@@ -32059,7 +32049,9 @@ async function renderViralClipMp4Internal(params: {
   const titleOverlays: Array<{ art: ViralTitleArt; y: number; startSec: number; durSec: number; fadeOut: boolean }> = [];
   let titleWordsArt: ViralTitleWordsArt | null = null;
   let titleWordsMorph: { startSec: number; durSec: number; staggerSec: number } | null = null;
-  const titleTopY = Math.round((outH * (look916.hookBannerTopPct ?? 13.5)) / 100);
+  const titleTopY = Math.round((outH * (look916.hookBannerTopPct ?? 15.0)) / 100);
+  // Where the SMALL title sits after shrinking: clears the gold logo + its own outline/shadow halo (especially 2+ lines)
+  let smallTitleTopY = titleTopY;
   // Where the BIG title starts: its usual place, or just below a face it would otherwise cover
   let titleBigTopY = titleTopY;
   const titleFaces: ViralFaceBox[] =
@@ -32135,8 +32127,16 @@ async function renderViralClipMp4Internal(params: {
           titleWordsArt = wordsArt;
           titleWordsMorph = timeline.morph;
           titleBigTopY = bigTitleTopFor(wordsArt.bigTextHeight);
+          const smallTopPadPx = Math.max(0, ...wordsArt.words.map((w) => -w.smallY));
+          smallTitleTopY = computeViralSmallTitleTopY({
+            baseTitleTopY: titleTopY,
+            outH,
+            logoBottomPct: look916.logoBottomPct,
+            smallLineCount: smallLines.length,
+            smallTopPadPx,
+          });
           for (const w of wordsArt.words) titleArtFiles.push(w.path);
-          if (timeline.morph) smallTextBottomY = titleTopY + wordsArt.smallTextBottom;
+          if (timeline.morph) smallTextBottomY = smallTitleTopY + wordsArt.smallTextBottom;
         } else {
           // Words could not be drawn one by one: whole-title stills, big and then small, without the animation
           const big = await draw('big', titleLines, bigTextW, bigFont);
@@ -32152,14 +32152,21 @@ async function renderViralClipMp4Internal(params: {
             if (timeline.small) {
               const small = await draw('small', smallLines, outW * L.smallTextWFrac, bigFont * L.smallFontScale);
               if (small) {
+                smallTitleTopY = computeViralSmallTitleTopY({
+                  baseTitleTopY: titleTopY,
+                  outH,
+                  logoBottomPct: look916.logoBottomPct,
+                  smallLineCount: smallLines.length,
+                  smallTopPadPx: small.padTop,
+                });
                 titleOverlays.push({
                   art: small,
-                  y: titleTopY - small.padTop,
+                  y: smallTitleTopY - small.padTop,
                   startSec: timeline.small.startSec,
                   durSec: timeline.small.endSec - timeline.small.startSec + 0.5,
                   fadeOut: false,
                 });
-                smallTextBottomY = titleTopY + (small.height - 2 * small.padTop);
+                smallTextBottomY = smallTitleTopY + (small.height - 2 * small.padTop);
               }
             }
           }
@@ -32239,7 +32246,7 @@ async function renderViralClipMp4Internal(params: {
       if (titleWordsArt) {
         topSpans.push({ startSec: 0, endSec: bigEndSec + 0.45, bottomFrac: (titleBigTopY + titleWordsArt.bigTextHeight) / outH });
         if (titleWordsMorph) {
-          topSpans.push({ startSec: bigEndSec, endSec: totalClipDurSec, bottomFrac: (titleTopY + titleWordsArt.smallTextBottom) / outH });
+          topSpans.push({ startSec: bigEndSec, endSec: totalClipDurSec, bottomFrac: (smallTitleTopY + titleWordsArt.smallTextBottom) / outH });
         }
       } else if (showHookBanner && String(hookBannerText || '').trim() && !posterTitleDrawn) {
         // Yellow banner: first 8 seconds, a line for every ~18 letters
@@ -32592,7 +32599,7 @@ async function renderViralClipMp4Internal(params: {
         art: titleWordsArt,
         firstInputIdx: nextTitleInputIdx,
         inLabel: lastVideoLabel,
-        titleTopY,
+        titleTopY: smallTitleTopY,
         bigTopY: titleBigTopY,
         totalDurSec: totalClipDurSec,
         morph: titleWordsMorph,
