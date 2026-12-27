@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-27T20:16:38.533Z",
+    "updatedAt": "2026-12-27T20:17:35.090Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -4653,11 +4653,11 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "60_Clip_Flow_1080p_24_year_old_30_4K.mp4",
-        "videoSavedAt": 1797911284517,
+        "videoSavedAt": 1798402655089,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoDiscardOverriddenAt": 1797911284517,
+        "videoDiscardOverriddenAt": 1798402655089,
         "reframe9x16Mode": "auto_focus",
         "reframeFocusXStart": 49,
         "reframeFocusXEnd": 49,
@@ -19208,7 +19208,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798397741997
+    "rev": 1798397741998
   },
   {
     "id": "doc-1795222673241-r5vg",
