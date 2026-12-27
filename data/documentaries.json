@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-27T20:46:56.687Z",
+    "updatedAt": "2026-12-27T21:03:29.733Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1798403815031",
+      "PROMPTS_RESTORED_AT": "1798405409733",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false",
@@ -4052,12 +4052,12 @@
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "reframe9x16Mode": "auto_focus",
-        "reframeFocusXStart": 44,
-        "reframeFocusXEnd": 44,
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 28,
         "reframeFocusY": 50,
         "reframeConfidence": 0.92,
-        "reframeReason": "Persona detectada (Vision): ventana sobre ella (44%)",
+        "reframeReason": "Persona detectada (Vision): la ventana la sigue (50% → 28%)",
         "promptUpdatedAt": 1798399610068
       },
       {
@@ -4083,36 +4083,36 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reframe9x16Mode": "auto_focus",
-        "reframeFocusXStart": 50,
-        "reframeFocusXEnd": 50,
+        "reframeFocusXStart": 16,
+        "reframeFocusXEnd": 16,
         "reframeFocusY": 50,
-        "reframeConfidence": 0.8,
-        "reframeReason": "Clip con corte en 4.08 s: plano 1 al 50% y plano 2 al 64% (ventana fija en cada plano, cambia en el corte)",
+        "reframeConfidence": 0.92,
+        "reframeReason": "Clip con corte en 4.00 s: plano 1 al 16% y plano 2 al 37% (ventana fija en cada plano, cambia en el corte)",
         "frameKeys9x16": [
           {
             "t": 0,
             "z": 100,
             "x": 0,
             "y": 0,
-            "f": 50
+            "f": 16
           },
           {
-            "t": 4.043,
+            "t": 3.96,
             "z": 100,
             "x": 0,
             "y": 0,
-            "f": 50
+            "f": 16
           },
           {
-            "t": 4.083,
+            "t": 4,
             "z": 100,
             "x": 0,
             "y": 0,
-            "f": 64,
-            "src": 4.083
+            "f": 37,
+            "src": 4
           }
         ],
-        "frameTransformAt": 1797904668243,
+        "frameTransformAt": 1798405409647,
         "promptUpdatedAt": 1798402375275
       },
       {
@@ -4138,11 +4138,11 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reframe9x16Mode": "auto_focus",
-        "reframeFocusXStart": 16,
-        "reframeFocusXEnd": 16,
+        "reframeFocusXStart": 31,
+        "reframeFocusXEnd": 31,
         "reframeFocusY": 50,
-        "reframeConfidence": 0.69,
-        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (16%)",
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (31%)",
         "promptUpdatedAt": 1798399689810
       },
       {
@@ -4416,12 +4416,12 @@
         "videoSavedFileName": "52_Clip_Flow_1080p_adult_historical_figure_35_4K.mp4",
         "videoSavedAt": 1798401784941,
         "videoDiscardOverriddenAt": 1798401784941,
-        "reframe9x16Mode": "auto_pan",
-        "reframeFocusXStart": 65,
-        "reframeFocusXEnd": 55,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
-        "reframeConfidence": 0.92,
-        "reframeReason": "Persona detectada (Vision): la ventana la sigue (65% → 55%)",
+        "reframeConfidence": 0.55,
+        "reframeReason": "Encuadre central simétrico IA (50%)",
         "promptUpdatedAt": 1798401719828
       },
       {
@@ -4446,13 +4446,38 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1798402589575,
-        "reframe9x16Mode": "auto_center",
-        "reframeFocusXStart": 50,
-        "reframeFocusXEnd": 50,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 84,
+        "reframeFocusXEnd": 84,
         "reframeFocusY": 50,
-        "reframeConfidence": 0.8,
-        "reframeReason": "Clip con corte en 4.00 s: plano 1 al 50% y plano 2 al 49% (ventana fija en cada plano, cambia en el corte)",
-        "promptUpdatedAt": 1798402532410
+        "reframeConfidence": 0.83,
+        "reframeReason": "Clip con corte en 4.00 s: plano 1 al 84% y plano 2 al 54% (ventana fija en cada plano, cambia en el corte)",
+        "promptUpdatedAt": 1798402532410,
+        "frameKeys9x16": [
+          {
+            "t": 0,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 84
+          },
+          {
+            "t": 3.96,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 84
+          },
+          {
+            "t": 4,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 54,
+            "src": 4
+          }
+        ],
+        "frameTransformAt": 1798405409647
       },
       {
         "id": "clip-54-1797829971187-54",
@@ -4507,11 +4532,11 @@
         "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1798398973735,
         "reframe9x16Mode": "auto_pan",
-        "reframeFocusXStart": 52,
-        "reframeFocusXEnd": 35,
+        "reframeFocusXStart": 34,
+        "reframeFocusXEnd": 66,
         "reframeFocusY": 50,
-        "reframeConfidence": 0.92,
-        "reframeReason": "Persona detectada (Vision): la ventana la sigue (52% → 35%)",
+        "reframeConfidence": 0.78,
+        "reframeReason": "Paneo dinámico IA (34% → 66%) entre dos sujetos (Izq → Der)",
         "reviewedUpdatedAt": 1798398029612,
         "promptUpdatedAt": 1798398899923
       },
@@ -4569,12 +4594,12 @@
         "videoSavedFileName": "57_Clip_Flow_1080p_adult_historical_subject_33_4K.mp4",
         "videoSavedAt": 1798401870371,
         "videoDiscardOverriddenAt": 1798401870371,
-        "reframe9x16Mode": "auto_pan",
-        "reframeFocusXStart": 26,
-        "reframeFocusXEnd": 45,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 20,
+        "reframeFocusXEnd": 20,
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
-        "reframeReason": "Paneo dinámico IA (26% → 45%) siguiendo acción/sujeto",
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (20%)",
         "promptUpdatedAt": 1798401790769
       },
       {
@@ -4600,11 +4625,11 @@
         "videoSavedAt": 1797913510399,
         "videoDiscardOverriddenAt": 1797913510399,
         "reframe9x16Mode": "auto_focus",
-        "reframeFocusXStart": 68,
-        "reframeFocusXEnd": 68,
+        "reframeFocusXStart": 43,
+        "reframeFocusXEnd": 43,
         "reframeFocusY": 50,
         "reframeConfidence": 0.92,
-        "reframeReason": "Persona detectada (Vision): ventana sobre ella (68%)"
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (43%)"
       },
       {
         "id": "clip-59-1797829971187-59",
@@ -4659,12 +4684,37 @@
         "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1798402655089,
         "reframe9x16Mode": "auto_focus",
-        "reframeFocusXStart": 49,
-        "reframeFocusXEnd": 49,
+        "reframeFocusXStart": 59,
+        "reframeFocusXEnd": 59,
         "reframeFocusY": 50,
-        "reframeConfidence": 0.8,
-        "reframeReason": "Clip con corte en 4.00 s: plano 1 al 49% y plano 2 al 50% (ventana fija en cada plano, cambia en el corte)",
-        "promptUpdatedAt": 1798402598527
+        "reframeConfidence": 0.92,
+        "reframeReason": "Clip con corte en 4.00 s: plano 1 al 59% y plano 2 al 68% (ventana fija en cada plano, cambia en el corte)",
+        "promptUpdatedAt": 1798402598527,
+        "frameKeys9x16": [
+          {
+            "t": 0,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 59
+          },
+          {
+            "t": 3.96,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 59
+          },
+          {
+            "t": 4,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 68,
+            "src": 4
+          }
+        ],
+        "frameTransformAt": 1798405409647
       },
       {
         "id": "clip-61-1797829971187-61",
@@ -4720,12 +4770,12 @@
         "videoSavedFileName": "62_Clip_Flow_1080p_adult_historical_figure_24_4K.mp4",
         "videoSavedAt": 1798401937810,
         "videoDiscardOverriddenAt": 1798401937810,
-        "reframe9x16Mode": "auto_pan",
-        "reframeFocusXStart": 70,
-        "reframeFocusXEnd": 91,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 87,
+        "reframeFocusXEnd": 87,
         "reframeFocusY": 50,
         "reframeConfidence": 0.92,
-        "reframeReason": "Persona detectada (Vision): la ventana la sigue (70% → 91%)",
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (87%)",
         "promptUpdatedAt": 1798401877690
       },
       {
@@ -4947,12 +4997,12 @@
         "videoSavedFileName": "68_Clip_Flow_1080p_7_unemployed_18th_century_4K.mp4",
         "videoSavedAt": 1798402006506,
         "videoDiscardOverriddenAt": 1798402006506,
-        "reframe9x16Mode": "auto_focus",
-        "reframeFocusXStart": 83,
-        "reframeFocusXEnd": 83,
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 16,
+        "reframeFocusXEnd": 37,
         "reframeFocusY": 50,
-        "reframeConfidence": 0.56,
-        "reframeReason": "Enfoque inteligente IA en tercio derecho (83%)",
+        "reframeConfidence": 0.55,
+        "reframeReason": "Paneo dinámico IA (16% → 37%) siguiendo acción/sujeto",
         "promptUpdatedAt": 1798401945732
       },
       {
@@ -4978,11 +5028,11 @@
         "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1798402324655,
         "reframe9x16Mode": "auto_focus",
-        "reframeFocusXStart": 84,
-        "reframeFocusXEnd": 84,
+        "reframeFocusXStart": 16,
+        "reframeFocusXEnd": 16,
         "reframeFocusY": 50,
-        "reframeConfidence": 0.59,
-        "reframeReason": "Enfoque inteligente IA en tercio derecho (84%)",
+        "reframeConfidence": 0.99,
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (16%)",
         "promptUpdatedAt": 1798402253078
       },
       {
@@ -5007,12 +5057,12 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1798402778063,
-        "reframe9x16Mode": "auto_center",
-        "reframeFocusXStart": 50,
-        "reframeFocusXEnd": 50,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 16,
+        "reframeFocusXEnd": 16,
         "reframeFocusY": 50,
-        "reframeConfidence": 0.9,
-        "reframeReason": "El clip ya trae paneo de cámara hacia la derecha (30% del ancho): encuadre central fijo, sin paneo añadido",
+        "reframeConfidence": 0.59,
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (16%)",
         "promptUpdatedAt": 1798402711577
       },
       {
@@ -5037,12 +5087,12 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1798402844302,
-        "reframe9x16Mode": "auto_pan",
-        "reframeFocusXStart": 24,
-        "reframeFocusXEnd": 76,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 34,
+        "reframeFocusXEnd": 34,
         "reframeFocusY": 50,
-        "reframeConfidence": 0.84,
-        "reframeReason": "Paneo dinámico IA (24% → 76%) desde escena izquierda hacia sujeto derecho (Izq → Der)",
+        "reframeConfidence": 0.59,
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (34%)",
         "promptUpdatedAt": 1798402789654
       },
       {
@@ -5125,12 +5175,12 @@
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "reframe9x16Mode": "auto_pan",
-        "reframeFocusXStart": 50,
-        "reframeFocusXEnd": 37,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 22,
+        "reframeFocusXEnd": 22,
         "reframeFocusY": 50,
-        "reframeConfidence": 0.92,
-        "reframeReason": "Persona detectada (Vision): la ventana la sigue (50% → 37%)",
+        "reframeConfidence": 0.6,
+        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (22%)",
         "promptUpdatedAt": 1798402852465
       },
       {
@@ -5155,12 +5205,12 @@
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "reframe9x16Mode": "auto_pan",
-        "reframeFocusXStart": 50,
-        "reframeFocusXEnd": 16,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 34,
+        "reframeFocusXEnd": 34,
         "reframeFocusY": 50,
-        "reframeConfidence": 0.55,
-        "reframeReason": "Paneo dinámico IA (50% → 16%) siguiendo acción/sujeto",
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (34%)",
         "promptUpdatedAt": 1798402928456
       },
       {
@@ -5272,12 +5322,12 @@
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "reframe9x16Mode": "auto_center",
-        "reframeFocusXStart": 50,
-        "reframeFocusXEnd": 50,
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 82,
+        "reframeFocusXEnd": 24,
         "reframeFocusY": 50,
-        "reframeConfidence": 0.8,
-        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
+        "reframeConfidence": 0.94,
+        "reframeReason": "Paneo dinámico IA (82% → 24%) desde sujeto derecho hacia escena izquierda (Der → Izq)",
         "promptUpdatedAt": 1798401629107
       },
       {
@@ -5331,12 +5381,12 @@
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "reframe9x16Mode": "auto_pan",
-        "reframeFocusXStart": 22,
-        "reframeFocusXEnd": 78,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 84,
+        "reframeFocusXEnd": 84,
         "reframeFocusY": 50,
-        "reframeConfidence": 0.78,
-        "reframeReason": "Paneo dinámico IA (22% → 78%) entre dos sujetos (Izq → Der)",
+        "reframeConfidence": 0.7,
+        "reframeReason": "Enfoque inteligente IA en tercio derecho (84%)",
         "promptUpdatedAt": 1798403005948
       },
       {
@@ -5633,12 +5683,12 @@
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "reframe9x16Mode": "auto_center",
-        "reframeFocusXStart": 50,
-        "reframeFocusXEnd": 50,
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 32,
+        "reframeFocusXEnd": 52,
         "reframeFocusY": 50,
-        "reframeConfidence": 0.9,
-        "reframeReason": "El clip ya trae paneo de cámara hacia la derecha (22% del ancho): encuadre central fijo, sin paneo añadido",
+        "reframeConfidence": 0.55,
+        "reframeReason": "Paneo dinámico IA (32% → 52%) siguiendo acción/sujeto",
         "promptUpdatedAt": 1798403812489
       },
       {
@@ -5770,7 +5820,7 @@
         "cameraSelection": "",
         "visualExplanation": "",
         "imagePrompt": "Image 95: Create an image in 16-9 horizontal aspect ratio two rugged 17th-century buccaneer mariners, 35 and 25 years old in loose linen shirts and leather waistcoats, seated calmly across an oak table on a dusk coastal timber veranda beside folded parchment, 35mm lens, anonymous reenactment actors, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_95_create_an_image_in_16_9",
-        "videoPrompt": "Clip 95: Generate a video in 16-9 horizontal aspect ratio across 8 seconds starting from @Inicial_95_create_an_image_in_16_9, steady dignified medium shot with a very subtle slow push-in past the thick dark-oak veranda support column on the left. CRUCIAL GEOMETRY: the thick vertical veranda support column on the left stays 100 PERCENT SOLID, VISIBLE, AND UNMOVING from 0s to 8s (strictly NEVER vanishing mid-shot!), and the densely handwritten sepia parchment sheet stays COMPLETELY FLAT AND RIGID under the brass compass (never bending, warping, or curling unnaturally!). The 2 distinct mariners lean slightly closer across the table, exchange a calm determined nod, and keep their hands resting calmly flat on the oak table edge. Quiet dusk sea breeze and faint harbor lapping foley, zero music, zero speech. fix the name to Clip_95_generate_a_video_in_16_9",
+        "videoPrompt": "Clip 95: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing starting from the adult historical figure in authentic period attire, steady dignified medium shot with a very subtle slow push-in past the thick dark-oak veranda support column on the left. CRUCIAL GEOMETRY, the thick vertical veranda support column on the left stays 100 PERCENT SOLID, VISIBLE, AND UNMOVING from 0s to 8s (strictly NEVER vanishing mid-shot!), and the densely handwritten sepia parchment sheet stays COMPLETELY FLAT AND RIGID under the brass compass (never bending, warping, or curling unnaturally!). The 2 distinct mariners lean slightly closer across the table, exchange a calm determined nod, and keep their hands resting calmly flat on the oak table edge. Quiet dusk sea breeze and faint harbor lapping foley, zero music, zero speech, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_95_generate_a_video_in_16_9",
         "narrationSegment": "Yes—during the 17th-century buccaneer era, especially around Tortuga and Hispaniola, two",
         "pauseNotes": "",
         "imageReady": true,
@@ -5785,12 +5835,12 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1798403953238,
-        "reframe9x16Mode": "auto_pan",
-        "reframeFocusXStart": 18,
-        "reframeFocusXEnd": 78,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 90,
+        "reframeFocusXEnd": 90,
         "reframeFocusY": 50,
-        "reframeConfidence": 0.87,
-        "reframeReason": "Paneo dinámico IA (18% → 78%) entre dos sujetos (Izq → Der)",
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (90%)",
         "promptUpdatedAt": 1798403891466
       },
       {
@@ -5800,7 +5850,7 @@
         "cameraSelection": "",
         "visualExplanation": "",
         "imagePrompt": "Image 96: Create an image in 16-9 horizontal aspect ratio two pairs of weathered sailor hands placing a tarnished brass compass, tied leather coin pouch, and iron sea-chest key neatly atop blank yellowed parchment on aged oak, macro lens, anonymous hands, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_96_create_an_image_in_16_9",
-        "videoPrompt": "Clip 96: Generate a video in 16-9 horizontal aspect ratio across 8 seconds starting from @Inicial_96_create_an_image_in_16_9, slow subtle overhead tilt centered on the densely handwritten sepia parchment contract resting flat on aged oak. CRITICAL EXACT 3-OBJECT COUNT (ALL 3 MUST STAY 100 PERCENT VISIBLE, SOLID, AND DISTINCT FROM 0s TO 8s — NEVER VANISH, NEVER HIDE UNDER A HAND!): 1) the tarnished round BRASS COMPASS (placed on upper-left of contract), 2) the small tied dark-brown LEATHER COIN POUCH (placed clearly in lower-center of contract — MUST STAY COMPLETELY VISIBLE!), 3) the forged IRON KEY (placed on right side of contract). ONE-WAY ACTION: from 0.0s to 3.5s, the hands gently push and settle all 3 separate objects flat onto the open inked parchment side by side (compass left, coin pouch lower-center, iron key right — clear space between all 3!). From 3.5s to 8.0s, both pairs of hands calmly slide straight BACK outward off the paper leaving ALL 3 objects (compass + leather coin pouch + iron key) sitting cleanly side-by-side completely visible and motionless on top of the handwritten contract! Quiet foley of brass, soft leather pouch, and iron key settling onto oak/parchment, zero music, zero speech. fix the name to Clip_96_generate_a_video_in_16_9",
+        "videoPrompt": "Clip 96: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing starting from the adult historical figure in authentic period attire, slow subtle overhead tilt centered on the densely handwritten sepia parchment contract resting flat on aged oak. CRITICAL EXACT 3-OBJECT COUNT (ALL 3 MUST STAY 100 PERCENT VISIBLE, SOLID, AND DISTINCT FROM 0s TO 8s — NEVER VANISH, NEVER HIDE UNDER A HAND!), 1) the tarnished round BRASS COMPASS (placed on upper-left of contract), 2) the small tied dark-brown LEATHER COIN POUCH (placed clearly in lower-center of contract — MUST STAY COMPLETELY VISIBLE!), 3) the forged IRON KEY (placed on right side of contract). ONE-WAY ACTION, from 0.0s to 3.5s, the hands gently push and settle all 3 separate objects flat onto the open inked parchment side by side (compass left, coin pouch lower-center, iron key right — clear space between all 3!). From 3.5s to 8.0s, both pairs of hands calmly slide straight BACK outward off the paper leaving ALL 3 objects (compass + leather coin pouch + iron key) sitting cleanly side-by-side completely visible and motionless on top of the handwritten contract! Quiet foley of brass, soft leather pouch, and iron key settling onto oak/parchment, zero music, zero speech, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_96_generate_a_video_in_16_9",
         "narrationSegment": "men sometimes formed an economic partnership sharing possessions, mutual care, and",
         "pauseNotes": "",
         "imageReady": true,
@@ -5815,12 +5865,12 @@
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "reframe9x16Mode": "auto_focus",
-        "reframeFocusXStart": 19,
-        "reframeFocusXEnd": 19,
+        "reframe9x16Mode": "auto_pan",
+        "reframeFocusXStart": 22,
+        "reframeFocusXEnd": 78,
         "reframeFocusY": 50,
-        "reframeConfidence": 0.67,
-        "reframeReason": "Enfoque inteligente IA en tercio izquierdo (19%)",
+        "reframeConfidence": 0.79,
+        "reframeReason": "Paneo dinámico IA (22% → 78%) entre dos sujetos (Izq → Der)",
         "promptUpdatedAt": 1798404266658
       },
       {
@@ -5859,7 +5909,7 @@
         "cameraSelection": "",
         "visualExplanation": "",
         "imagePrompt": "Image 98: Create an image in 16-9 horizontal aspect ratio careful aged archivist hands beneath a steady brass lamp lifting the fragile folded cream corner of a 1699 parchment sheet resting on dark felt showing only blurred illegible sepia smudges, macro lens, anonymous hands, with no people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_98_create_an_image_in_16_9",
-        "videoPrompt": "Clip 98: Generate a video in 16-9 horizontal aspect ratio across 8 seconds starting from @Inicial_98_create_an_image_in_16_9, calm steady overhead extreme close-up beneath the warm brass archival lamp. PURPOSEFUL ARCHIVAL ACTION: keeping the densely handwritten 1699 sepia parchment folio 100 percent flat, crisp, and still on the dark felt (zero meaningless corner folding!), the gloved archivist's right hand glides the vintage brass-rimmed magnifying glass smoothly and deliberately from left to right along ONE central line of handwritten script across the page, magnifying the delicate antique ink strokes clearly as it pauses steadily over a signature line through second 8. Quiet barely audible museum archival room tone only, strictly zero music, zero speech. fix the name to Clip_98_generate_a_video_in_16_9 Frame slightly closer on the lower center folio lines magnified by the glass.",
+        "videoPrompt": "Clip 98: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing starting from the adult historical figure in authentic period attire, calm steady overhead extreme close-up beneath the warm brass archival lamp. PURPOSEFUL ARCHIVAL ACTION, keeping the densely handwritten 1699 sepia parchment folio 100 percent flat, crisp, and still on the dark felt (zero meaningless corner folding!), the gloved archivist's right hand glides the vintage brass-rimmed magnifying glass smoothly and deliberately from left to right along ONE central line of handwritten script across the page, magnifying the delicate antique ink strokes clearly as it pauses steadily over a signature line through second 8. Quiet barely audible museum archival room tone only, strictly zero music, zero speech. fix the name to Clip_98_generate_a_video_in_16_9 Frame slightly closer on the lower center folio lines magnified by the glass, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_98_generate_a_video_in_16_9",
         "narrationSegment": "under HCA 1/98, folio 193. Historians still debate how often matelotage involved",
         "pauseNotes": "",
         "imageReady": true,
@@ -5874,12 +5924,12 @@
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "reframe9x16Mode": "auto_focus",
-        "reframeFocusXStart": 58,
-        "reframeFocusXEnd": 58,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
-        "reframeConfidence": 0.88,
-        "reframeReason": "Enfoque inteligente IA en objeto principal (58%)",
+        "reframeConfidence": 0.9,
+        "reframeReason": "El clip ya trae paneo de cámara hacia la derecha (13% del ancho): encuadre central fijo, sin paneo añadido",
         "promptUpdatedAt": 1798404354250
       },
       {
@@ -9917,12 +9967,12 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1797996446241,
-        "reframe9x16Mode": "auto_pan",
-        "reframeFocusXStart": 28,
-        "reframeFocusXEnd": 38,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 29,
+        "reframeFocusXEnd": 29,
         "reframeFocusY": 50,
         "reframeConfidence": 0.92,
-        "reframeReason": "Persona detectada (Vision): la ventana la sigue (28% → 38%)"
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (29%)"
       },
       {
         "id": "clip-225-1797829971203-225",
@@ -19217,7 +19267,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798403355359
+    "rev": 1798405398182
   },
   {
     "id": "doc-1795222673241-r5vg",
