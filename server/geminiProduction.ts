@@ -324,8 +324,6 @@ export interface GeminiProdDeps {
   externalGeminiBusyReason?: () => string;
   /** Close the Chrome dedicated to Flow when nobody uses it: only the owner's Mac says so, never a test server. */
   closeIdleFlowChrome?: boolean;
-  /** Optional override for max wait (ms) on paid Flow Omni 1.2 Flash clips (default 60_000 ms). */
-  preAnimatePaidWaitMs?: number;
 }
 
 export const AUDIT_PROMPT_MAX_ATTACHMENTS = 4;
@@ -885,20 +883,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   const imageChecksOff = () => fs.existsSync(path.join(dir, 'revision-imagen-apagada'));
   const clipNarrationText = (clip: any): string =>
     String(clip?.narrationSegment || clip?.narration || clip?.scriptText || '').trim();
-  const largeFileHashCache = new Map<string, { size: number; mtimeMs: number; hash: string }>();
-  const fastContentHash = (file: string): string => {
+  // Size + mtime signature only: never reads full video/image files (avoids triggering iCloud downloads).
+  const fileStatSig = (file: string): string => {
     try {
       const st = fs.statSync(file);
-      if (!st.isFile()) return '';
-      if (st.size <= 2_000_000) return fileHash(file);
-      const hit = largeFileHashCache.get(file);
-      if (hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs) return hit.hash;
-      const hash = fileHash(file);
-      if (hash) {
-        if (largeFileHashCache.size > 500) largeFileHashCache.clear();
-        largeFileHashCache.set(file, { size: st.size, mtimeMs: st.mtimeMs, hash });
-      }
-      return hash;
+      return st.isFile() && st.size > 0 ? `${st.size}:${Math.trunc(st.mtimeMs)}` : '';
     } catch {
       return '';
     }
@@ -906,8 +895,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   const clipPreAnimateFingerprint = (
     clipsDir: string,
     files: string[],
-    clip: any,
-    opts: { fresh?: boolean } = {}
+    clip: any
   ): {
     fp: string;
     imageHash: string;
@@ -923,9 +911,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     const imgPath = imgFile ? path.join(clipsDir, imgFile) : '';
     const prevFile = n > 1 ? clipVideoOf(files, n - 1) : '';
     const prevPath = prevFile ? path.join(clipsDir, prevFile) : '';
-    const hashFn = opts.fresh ? fileHash : fastContentHash;
-    const imageHash = imgPath ? hashFn(imgPath) : '';
-    const prevClipHash = prevPath ? hashFn(prevPath) : '';
+    const imageHash = imgPath ? fileStatSig(imgPath) : '';
+    const prevClipHash = prevPath ? fileStatSig(prevPath) : '';
     const videoPrompt = clip?.isStaticBroll ? '' : String(clip?.videoPrompt || '');
     const imagePrompt = String(clip?.imagePrompt || '');
     const narration = clipNarrationText(clip);
@@ -1384,22 +1371,20 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       );
     };
 
-    // Unified pre-animation warning-only check (paso1-antes, 12/27/2026) shared by FLOW_AUTO, GEMINI and VIDS.
-    // Single-attempt sendOrder (never orderWithPatience/giveUpOnLimit), skips cleanly when Gemini's review queue
-    // is busy, clears stale warnings immediately, and only waits (up to 60 s) on paid Flow Omni 1.2 Flash clips.
-    const FLOW_PAID_PRE_ANIMATE_WAIT_MS = Math.max(50, Number(deps.preAnimatePaidWaitMs) || 60_000);
+    // Single non-waiting warning-only pre-animation queue (paso1-antes, 12/27/2026) shared by FLOW_AUTO, GEMINI, VIDS.
+    // Strictly 1 consultation at a time, checks Gemini availability BEFORE stat-ing files (size+mtime only, never
+    // reads iCloud videos), single sendOrder attempt in its own parallelNewTab, never blocks free or paid clips.
     let runFinished = false;
     let activePreAnimateCount = 0;
     const preAnimateSeq = new Map<number, number>();
-    const preAnimateInFlight = new Map<number, { fp: string; seq: number }>();
     const preAnimateAttempted = new Set<string>();
     const cancelPendingPreAnimate = (reason = 'Producción terminada.') => {
       for (const [id, w] of Array.from(pendingOrders.entries())) {
         if (w.preAnimateDocId === job.docId) settle(id, { ok: false, error: reason });
       }
     };
-    const isPreAnimateQueueBusy = (qOpts?: { allowActivePreAnimate?: boolean }): boolean => {
-      if (!qOpts?.allowActivePreAnimate && activePreAnimateCount >= 1) return true;
+    const isPreAnimateQueueBusy = (ignoreSelf = false): boolean => {
+      if (!ignoreSelf && activePreAnimateCount >= 1) return true;
       const snap = reviewSemaphore.snapshot();
       if (snap.cooldownUntil > Date.now()) return true;
       if (snap.inFlight >= snap.effectiveLimit || snap.queued > 0) return true;
@@ -1409,16 +1394,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       }
       return false;
     };
-    const runPreAnimateCheck = async (
+    const launchPreAnimateCheck = (
       clip: any,
       st: ClipJobState,
-      pOpts: {
-        imagePathOverride?: string;
-        imageFileNameOverride?: string;
-        waitMs?: number;
-        isClosed?: () => boolean;
-      } = {}
-    ): Promise<void> => {
+      pOpts: { imagePathOverride?: string; imageFileNameOverride?: string; isClosed?: () => boolean } = {}
+    ): void => {
       const n = Number(clip?.clipNumber);
       const readLive = () => {
         let latestClip = clip;
@@ -1433,23 +1413,23 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         if (pOpts.imagePathOverride) {
           const imgPath = pOpts.imagePathOverride;
           const imgFile = pOpts.imageFileNameOverride || path.basename(imgPath);
-          const imageHash = fileHash(imgPath);
+          const imageHash = fileStatSig(imgPath);
           const prevFile = n > 1 ? clipVideoOf(files, n - 1) : '';
           const prevPath = prevFile ? path.join(clipsDir, prevFile) : '';
-          const prevClipHash = prevPath ? fileHash(prevPath) : '';
+          const prevClipHash = prevPath ? fileStatSig(prevPath) : '';
           const videoPrompt = latestClip?.isStaticBroll ? '' : String(latestClip?.videoPrompt || '');
           const imagePrompt = String(latestClip?.imagePrompt || '');
           const narration = clipNarrationText(latestClip);
           const fp = computePreAnimateFingerprint({ imageHash, videoPrompt, imagePrompt, narration, prevClipHash });
           return { fp, imageHash, imgFile, imgPath, prevPath, videoPrompt, imagePrompt, narration };
         }
-        return clipPreAnimateFingerprint(clipsDir, files, latestClip, { fresh: true });
+        return clipPreAnimateFingerprint(clipsDir, files, latestClip);
       };
       let initial: ReturnType<typeof readLive>;
       let seq = 0;
-      const isPaidWait = Number(pOpts.waitMs) > 0;
       try {
-        if (stopNow() || runFinished || pOpts.isClosed?.()) return;
+        // Check Gemini availability FIRST before touching any file metadata.
+        if (stopNow() || runFinished || pOpts.isClosed?.() || isPreAnimateQueueBusy()) return;
         initial = readLive();
         if (!initial.fp) {
           if (st.preAnimateCheck) {
@@ -1465,91 +1445,84 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         if (st.preAnimateCheck?.hash === initial.fp) return;
         const attemptKey = `${n}|${initial.fp}`;
         if (preAnimateAttempted.has(attemptKey)) return;
-        if (preAnimateInFlight.get(n)?.fp === initial.fp) return;
-        if (isPreAnimateQueueBusy({ allowActivePreAnimate: isPaidWait })) return;
         activePreAnimateCount += 1;
         preAnimateAttempted.add(attemptKey);
         seq = (preAnimateSeq.get(n) || 0) + 1;
         preAnimateSeq.set(n, seq);
-        preAnimateInFlight.set(n, { fp: initial.fp, seq });
       } catch {
         return;
       }
-      let preTmp = '';
-      try {
-        let nbFile: string | null = null;
-        if (initial.prevPath) {
-          try {
-            preTmp = fs.mkdtempSync(path.join(os.tmpdir(), `hm-p1-${n}-`));
-            nbFile = await extractPrevClipLastFrame(
-              initial.prevPath,
-              path.join(preTmp, 'clip_anterior.jpg'),
-              deps.ffmpegPath()
-            );
-          } catch {
-            nbFile = null;
+      void (async () => {
+        let preTmp = '';
+        try {
+          let nbFile: string | null = null;
+          if (initial.prevPath) {
+            try {
+              preTmp = fs.mkdtempSync(path.join(os.tmpdir(), `hm-p1-${n}-`));
+              nbFile = await extractPrevClipLastFrame(
+                initial.prevPath,
+                path.join(preTmp, 'clip_anterior.jpg'),
+                deps.ffmpegPath()
+              );
+            } catch {
+              nbFile = null;
+            }
+          }
+          if (stopNow() || runFinished || pOpts.isClosed?.() || preAnimateSeq.get(n) !== seq || job.clips[String(n)] !== st) return;
+          if (isPreAnimateQueueBusy(true) || readLive().fp !== initial.fp) return;
+          const attach = nbFile && fs.existsSync(nbFile) ? [initial.imgPath, nbFile] : [initial.imgPath];
+          const p1Prompt = buildPreAnimateImagePrompt({
+            videoPrompt: initial.videoPrompt,
+            imagePrompt: initial.imagePrompt,
+            narration: initial.narration,
+            hasPrevFrame: attach.length > 1,
+          });
+          const t0 = Date.now();
+          const p1Res = await sendOrder('REVIEW', job.docId, p1Prompt, attach, IMAGE_REVIEW_TIMEOUT_MS, {
+            preferredModel: 'HELIUM',
+            thinkingLevel: 'MEDIUM',
+            enableHighModel: false,
+            enableArgonLow: false,
+            enableCarbonLow: false,
+            parallelNewTab: true,
+            focusTab: false,
+            closeTabAfterAnswer: true,
+            preAnimate: true,
+            preAnimateDocId: job.docId,
+          });
+          const ms = Date.now() - t0;
+          if (stopNow() || runFinished || pOpts.isClosed?.() || preAnimateSeq.get(n) !== seq || job.clips[String(n)] !== st) return;
+          const after = readLive();
+          if (!p1Res.ok || !p1Res.text || after.fp !== initial.fp) {
+            if (st.preAnimateCheck && st.preAnimateCheck.hash !== after.fp) {
+              st.preAnimateCheck = undefined;
+              saveJob(job);
+            }
+            return;
+          }
+          const check = buildNonBlockingPreAnimateResult(p1Res.text, {
+            hasPrevFrame: attach.length > 1,
+            file: after.imgFile || initial.imgFile,
+            hash: initial.fp,
+            imageHash: initial.imageHash,
+            ms,
+          });
+          st.preAnimateCheck = check;
+          if (check.verdict !== 'ok') {
+            say(job, `⚠️ Clip ${n} · aviso previo a animar (no bloqueante): ${check.summary.slice(0, 220)} (${Math.round(ms / 1000)} s)`);
+          }
+          saveJob(job);
+        } catch {
+          // Warning-only: never break production.
+        } finally {
+          activePreAnimateCount = Math.max(0, activePreAnimateCount - 1);
+          if (preTmp) {
+            try {
+              fs.rmSync(preTmp, { recursive: true, force: true });
+            } catch {}
           }
         }
-        if (stopNow() || runFinished || pOpts.isClosed?.() || preAnimateSeq.get(n) !== seq || job.clips[String(n)] !== st) return;
-        if (!initial.imgPath || !fs.existsSync(initial.imgPath)) return;
-        if (readLive().fp !== initial.fp) return;
-        if (isPreAnimateQueueBusy({ allowActivePreAnimate: true })) return;
-        const attach = nbFile && fs.existsSync(nbFile) ? [initial.imgPath, nbFile] : [initial.imgPath];
-        const p1Prompt = buildPreAnimateImagePrompt({
-          videoPrompt: initial.videoPrompt,
-          imagePrompt: initial.imagePrompt,
-          narration: initial.narration,
-          hasPrevFrame: attach.length > 1,
-        });
-        const timeoutMs = isPaidWait
-          ? Math.max(50, Math.min(IMAGE_REVIEW_TIMEOUT_MS, Number(pOpts.waitMs)))
-          : IMAGE_REVIEW_TIMEOUT_MS;
-        const t0 = Date.now();
-        const p1Res = await sendOrder('REVIEW', job.docId, p1Prompt, attach, timeoutMs, {
-          preferredModel: 'HELIUM',
-          thinkingLevel: 'MEDIUM',
-          enableHighModel: false,
-          enableArgonLow: false,
-          enableCarbonLow: false,
-          parallelNewTab: true,
-          focusTab: false,
-          closeTabAfterAnswer: true,
-          preAnimate: true,
-          preAnimateDocId: job.docId,
-        });
-        const ms = Date.now() - t0;
-        if (stopNow() || runFinished || pOpts.isClosed?.() || preAnimateSeq.get(n) !== seq || job.clips[String(n)] !== st) return;
-        const after = readLive();
-        if (!p1Res.ok || !p1Res.text || after.fp !== initial.fp) {
-          if (st.preAnimateCheck && st.preAnimateCheck.hash !== after.fp) {
-            st.preAnimateCheck = undefined;
-            saveJob(job);
-          }
-          return;
-        }
-        const check = buildNonBlockingPreAnimateResult(p1Res.text, {
-          hasPrevFrame: attach.length > 1,
-          file: after.imgFile || initial.imgFile,
-          hash: initial.fp,
-          imageHash: initial.imageHash,
-          ms,
-        });
-        st.preAnimateCheck = check;
-        if (check.verdict !== 'ok') {
-          say(job, `⚠️ Clip ${n} · aviso previo a animar (no bloqueante): ${check.summary.slice(0, 220)} (${Math.round(ms / 1000)} s)`);
-        }
-        saveJob(job);
-      } catch {
-        // Warning-only: never break production.
-      } finally {
-        activePreAnimateCount = Math.max(0, activePreAnimateCount - 1);
-        if (preAnimateInFlight.get(n)?.seq === seq) preAnimateInFlight.delete(n);
-        if (preTmp) {
-          try {
-            fs.rmSync(preTmp, { recursive: true, force: true });
-          } catch {}
-        }
-      }
+      })();
     };
 
     // ---- «Flow (automático)» via Chrome DevTools Protocol (CDP), ZERO Chrome extension on flow.google.com ----
@@ -1994,39 +1967,6 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           const rangeLabel = `Clips ${batchNums[0]}–${batchNums[batchNums.length - 1]}`;
           const tempImgFiles = new Map<number, string>();
           let batchClosed = false;
-          const awaitPaidFlowPreAnimateBatch = async (
-            clipsList: any[],
-            skipSet?: Set<number>
-          ): Promise<void> => {
-            if (!imageCheckOn || imageChecksOff() || stopNow() || isPreAnimateQueueBusy()) return;
-            const eligiblePaid = clipsList.filter((c) => {
-              const n = Number(c.clipNumber);
-              if (c.isStaticBroll || skipSet?.has(n)) return false;
-              if ((stateOf(c).videoAttempts || 0) >= MAX_VIDEO_ATTEMPTS) return false;
-              const tmp = tempImgFiles.get(n);
-              return Boolean(tmp && fs.existsSync(tmp));
-            });
-            if (!eligiblePaid.length) return;
-            const capTimer = setTimeout(
-              () => cancelPendingPreAnimate('Tiempo máximo de aviso previo alcanzado.'),
-              FLOW_PAID_PRE_ANIMATE_WAIT_MS
-            );
-            try {
-              await Promise.allSettled(
-                eligiblePaid.map((c) => {
-                  const n = Number(c.clipNumber);
-                  return runPreAnimateCheck(c, stateOf(c), {
-                    imagePathOverride: tempImgFiles.get(n),
-                    imageFileNameOverride: flowInitialImageName(n, flowAspect, false),
-                    waitMs: FLOW_PAID_PRE_ANIMATE_WAIT_MS,
-                    isClosed: () => batchClosed,
-                  });
-                })
-              );
-            } finally {
-              clearTimeout(capTimer);
-            }
-          };
 
           try {
             // STEP A: Generate up to 10 initial / B-roll images in Flow (Nano Banana 3, 0 cr),
@@ -2348,6 +2288,22 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               needImgAudit = needImgAudit.filter((c) => !lost.has(Number(c.clipNumber)));
             }
 
+            // Kick off non-waiting pre-animate check once initial images are ready (nobody waits, free or paid).
+            if (imageCheckOn && !imageChecksOff()) {
+              for (const c of batch) {
+                const cn = Number(c.clipNumber);
+                const cst = stateOf(c);
+                if (c.isStaticBroll || held.has(cn) || (cst.videoAttempts || 0) >= MAX_VIDEO_ATTEMPTS) continue;
+                const tmp = tempImgFiles.get(cn);
+                if (!tmp) continue;
+                launchPreAnimateCheck(c, cst, {
+                  imagePathOverride: tmp,
+                  imageFileNameOverride: flowInitialImageName(cn, flowAspect, false),
+                  isClosed: () => batchClosed,
+                });
+              }
+            }
+
             // Save static B-Roll images of this batch directly into 05_Clips_Video (they don't generate videos)
             for (const c of batch) {
               if (!c.isStaticBroll) continue;
@@ -2421,7 +2377,6 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               const staleImgCause = staleBadVideos.filter(
                 (c) => stateOf(c).review?.cause === 'imagen' && (stateOf(c).imageChecks || 0) < MAX_IMAGE_CHECKS
               );
-              const remadeStaleImgSet = new Set(staleImgCause.map((c) => Number(c.clipNumber)));
               if (staleImgCause.length > 0) {
                 say(
                   job,
@@ -2455,16 +2410,6 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 await startsAgain(staleImgCause, redone?.missing);
                 if (halted) return;
                 await lostPictures(staleImgCause, redone, true);
-              }
-
-              const paidStale = staleBadVideos.filter(
-                (c) =>
-                  resolveClipFlowVideoEngine(c, doc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER', doc.references) ===
-                  'OMNI_1_1_FLASH'
-              );
-              if (paidStale.length > 0 && imageCheckOn && !imageChecksOff()) {
-                await awaitPaidFlowPreAnimateBatch(paidStale, remadeStaleImgSet);
-                if (stopNow()) return;
               }
 
               for (const c of staleBadVideos) {
@@ -2531,26 +2476,6 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             ]) {
               if (group.list.length === 0) continue;
               if (stopNow()) return;
-              if (imageCheckOn && !imageChecksOff()) {
-                if (group.model === 'OMNI_1_1_FLASH') {
-                  await awaitPaidFlowPreAnimateBatch(group.list);
-                  if (stopNow()) return;
-                } else {
-                  for (const c of group.list) {
-                    const cn = Number(c.clipNumber);
-                    const cst = stateOf(c);
-                    if (c.isStaticBroll || (cst.videoAttempts || 0) >= MAX_VIDEO_ATTEMPTS) continue;
-                    const tmp = tempImgFiles.get(cn);
-                    if (!tmp || !fs.existsSync(tmp)) continue;
-                    void runPreAnimateCheck(c, cst, {
-                      imagePathOverride: tmp,
-                      imageFileNameOverride: flowInitialImageName(cn, flowAspect, false),
-                      waitMs: 0,
-                      isClosed: () => batchClosed,
-                    });
-                  }
-                }
-              }
               for (const c of group.list) {
                 const st = stateOf(c);
                 st.video = 'working';
@@ -3762,7 +3687,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 n > 1 &&
                 eligible.slice(0, i).some((prevC) => Number(prevC?.clipNumber) === n - 1 && !clipVideoOf(listDir(clipsDir), n - 1));
               if (!prevPendingEarlier) {
-                void runPreAnimateCheck(clip, st);
+                launchPreAnimateCheck(clip, st);
               }
             }
             saveJob(job);
@@ -3852,7 +3777,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               say(job, `⚠️ Clip ${n}: ${st.note}`);
               break;
             }
-            if (imageCheckOn && !imageChecksOff()) void runPreAnimateCheck(clip, st);
+            if (imageCheckOn && !imageChecksOff()) launchPreAnimateCheck(clip, st);
             const imagePath = path.join(clipsDir, imageFile);
             const useVids = job.engine === 'VIDS' && !vidsOff;
             let out: OrderOutcome;
@@ -3912,7 +3837,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             // Saving the video writes its first frame as NN_Imagen_Inicial_<texto>.jpg: the full-size picture is put
             // back, and a frame written under another name leaves
             let keptPicture: Buffer | null = null;
+            let keptStat: { atime: Date; mtime: Date } | null = null;
             try {
+              const stImg = fs.statSync(imagePath);
+              keptStat = { atime: stImg.atime, mtime: stImg.mtime };
               keptPicture = fs.readFileSync(imagePath);
             } catch {}
             const picturesBefore = new Set(picturesOf(n));
@@ -3956,6 +3884,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 const tmp = `${imagePath}.${process.pid}.keep`;
                 fs.writeFileSync(tmp, keptPicture);
                 fs.renameSync(tmp, imagePath);
+                if (keptStat) {
+                  try {
+                    fs.utimesSync(imagePath, keptStat.atime, keptStat.mtime);
+                  } catch {}
+                }
               } catch {}
             }
             for (const f of picturesOf(n)) {
@@ -4271,10 +4204,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           } else if (
             job.engine === 'FLOW_AUTO' &&
             st.preAnimateCheck.imageHash &&
-            (!st.imageCheck?.hash || st.imageCheck.hash === st.preAnimateCheck.imageHash)
+            (!st.imageCheck || (st.imageCheck.file === st.preAnimateCheck.file && st.imageCheck.at <= st.preAnimateCheck.at))
           ) {
             const prevFile = n > 1 ? clipVideoOf(clipFiles, n - 1) : '';
-            const prevClipHash = prevFile ? fastContentHash(path.join(clipsDirForSummary, prevFile)) : '';
+            const prevClipHash = prevFile ? fileStatSig(path.join(clipsDirForSummary, prevFile)) : '';
             livePreFp = computePreAnimateFingerprint({
               imageHash: st.preAnimateCheck.imageHash,
               videoPrompt: c.isStaticBroll ? '' : String(c.videoPrompt || ''),
@@ -4960,12 +4893,13 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         hasPrevFrame: Boolean(nbFile),
         file: path.basename(checkedImage),
         hash: computePreAnimateFingerprint({
-          imageHash: fileHash(checkedImage),
+          imageHash: fileStatSig(checkedImage),
           videoPrompt,
           imagePrompt,
           narration,
-          prevClipHash: checkedPrev ? fileHash(checkedPrev) : '',
+          prevClipHash: checkedPrev ? fileStatSig(checkedPrev) : '',
         }),
+        imageHash: fileStatSig(checkedImage),
         ms,
       });
       return res.status(200).json({ ok: true, ...result });

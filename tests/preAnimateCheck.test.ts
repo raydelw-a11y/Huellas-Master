@@ -16,7 +16,6 @@ import { FlowCdpDriver } from '../server/flowCdpDriver';
 import {
   GEMINI_PROD_REVIEW_STAGE,
   buildNonBlockingPreAnimateResult,
-  fileHash,
   registerGeminiProductionRoutes,
 } from '../server/geminiProduction';
 
@@ -26,7 +25,7 @@ const openForReal = FlowCdpDriver.open;
 const warnForReal = console.warn;
 const baseTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-p1-suite-'));
 const jpgA = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(30_000, 7)]);
-const jpgB = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(30_000, 42)]);
+const jpgB = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(30_017, 42)]);
 const jpgADataUrl = `data:image/jpeg;base64,${jpgA.toString('base64')}`;
 const mp4Bytes = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(200_000, 9)]);
 
@@ -127,7 +126,6 @@ interface HarnessOpts {
   references?: any[];
   ffmpegPath?: () => string;
   externalGeminiBusyReason?: () => string;
-  preAnimatePaidWaitMs?: number;
   seedJob?: (dataDir: string, docId: string, folder: string) => void;
   onOrder?: (cmd: any, ctx: HarnessCtx) => void;
   onFlowVideoSend?: (prompt: string, ctx: HarnessCtx) => void;
@@ -301,7 +299,6 @@ function createHarness(opts: HarnessOpts): HarnessCtx {
       isLocalCaller: () => true,
       linkClipVideo: () => {},
       ...(opts.externalGeminiBusyReason ? { externalGeminiBusyReason: opts.externalGeminiBusyReason } : {}),
-      ...(opts.preAnimatePaidWaitMs !== undefined ? { preAnimatePaidWaitMs: opts.preAnimatePaidWaitMs } : {}),
       enqueueGeminiOrder: (cmd: any) => {
         orders.push(cmd);
         if (opts.onOrder) {
@@ -850,11 +847,11 @@ test('real loop (h): busy Gemini queue skips pre-animate cleanly, clears stale w
   assert.equal(job.phase, 'done', job.lastError);
   assert.equal(job.clips['1'].video, 'done');
   assert.equal(preAnimateCalls, 0);
-  assert.equal(job.clips['1'].preAnimateCheck, undefined);
+  // Busy queue skips BEFORE stat-ing files; status immediately discards stale warnings
   assert.equal((await h.call('GET /api/gemini-prod/status', { docId: h.doc.id })).json.clips[0].preAnimateCheck, null);
 });
 
-test('real loop (i): FLOW_AUTO waits up to cap only on paid Omni 1.2 Flash clips, never on free Lower Priority', async () => {
+test('real loop (i): FLOW_AUTO never waits for pre-animate (neither paid Omni nor free Lower Priority) and keeps single queue', async () => {
   const governorRef = {
     id: '@Governor',
     tag: '@Governor',
@@ -867,96 +864,84 @@ test('real loop (i): FLOW_AUTO waits up to cap only on paid Omni 1.2 Flash clips
     videoPrompt: 'Clip 1: The 55-year-old colonial governor turns his head toward the window.',
     hasPeople: true,
   });
-  const freeClip = clipFixture(1, {
-    imagePrompt: 'Image 1: Create an image in 16-9 of a wide empty harbour at sunrise with zero people present',
-    videoPrompt: 'Clip 1: Slow dolly along the empty pier.',
+  const freeClip = clipFixture(2, {
+    imagePrompt: 'Image 2: Create an image in 16-9 of a wide empty harbour at sunrise with zero people present',
+    videoPrompt: 'Clip 2: Slow dolly along the empty pier.',
     hasPeople: false,
   });
 
-  // i1: paid Omni clip with fast warning reply arrives BEFORE Omni video order and exposes in status
-  const events: string[] = [];
+  // i1: mixed batch (paid Omni + free Lower Priority) with hung pre-animate:
+  // at most 1 pre-animate runs at a time, and NEITHER paid nor free clip waits to send its video prompt.
+  let preCalls = 0;
+  let preStartedAt = 0;
+  let firstFlowVideoAt = 0;
   const h1 = createHarness({
-    name: 'flow-paid-fast',
+    name: 'flow-mixed-nowait',
     engine: 'FLOW_AUTO',
-    clips: [paidClip],
+    clips: [paidClip, freeClip],
     references: [governorRef],
-    preAnimatePaidWaitMs: 300,
     onOrder: (cmd, ctx) => {
       if (cmd.preAnimate) {
-        events.push('pre-start');
-        setTimeout(() => {
-          events.push('pre-done');
-          ctx.replyReview(cmd.commandId, 'RESUMEN: Revisar escala.\nVEREDICTO: ⚠️');
-        }, 25);
-      } else if (cmd.prodKind === 'REVIEW') {
-        setTimeout(() => ctx.replyReview(cmd.commandId, 'RESUMEN: Bien.\nVEREDICTO: ✅\nCAUSA: ninguna'), 5);
-      }
-    },
-    onFlowVideoSend: () => events.push('flow-omni-send'),
-  });
-  const job1 = await h1.startAndWait();
-  assert.equal(job1.phase, 'done', job1.lastError);
-  assert.equal(job1.clips['1'].video, 'done');
-  assert.deepEqual(events, ['pre-start', 'pre-done', 'flow-omni-send']);
-  assert.equal(job1.clips['1'].preAnimateCheck?.verdict, 'warn');
-  assert.ok(job1.clips['1'].preAnimateCheck?.imageHash);
-  const st1 = await h1.call('GET /api/gemini-prod/status', { docId: h1.doc.id });
-  assert.equal(st1.json.clips[0].preAnimateCheck?.verdict, 'warn');
-  const origPaidVp = h1.doc.clips[0].videoPrompt;
-  h1.doc.clips[0].videoPrompt = `${origPaidVp} modificado`;
-  assert.equal((await h1.call('GET /api/gemini-prod/status', { docId: h1.doc.id })).json.clips[0].preAnimateCheck, null);
-  h1.doc.clips[0].videoPrompt = origPaidVp;
-
-  // i2: paid Omni clip with hung pre-animate respects cap (120 ms) and still sends Omni video order
-  let preStartedAt2 = 0;
-  let flowSentAt2 = 0;
-  const h2 = createHarness({
-    name: 'flow-paid-cap',
-    engine: 'FLOW_AUTO',
-    clips: [paidClip],
-    references: [governorRef],
-    preAnimatePaidWaitMs: 120,
-    onOrder: (cmd, ctx) => {
-      if (cmd.preAnimate) {
-        preStartedAt2 = Date.now();
-        // Hung forever: cap must cancel at ~120 ms
+        preCalls += 1;
+        preStartedAt = Date.now();
+        // Hung forever: neither clip may wait for it
       } else if (cmd.prodKind === 'REVIEW') {
         setTimeout(() => ctx.replyReview(cmd.commandId, 'RESUMEN: Bien.\nVEREDICTO: ✅\nCAUSA: ninguna'), 5);
       }
     },
     onFlowVideoSend: () => {
-      flowSentAt2 = Date.now();
+      if (!firstFlowVideoAt) firstFlowVideoAt = Date.now();
+    },
+  });
+  const job1 = await h1.startAndWait();
+  assert.equal(job1.phase, 'done', job1.lastError);
+  assert.equal(job1.clips['1'].video, 'done');
+  assert.equal(job1.clips['2'].video, 'done');
+  assert.equal(preCalls, 1, 'single queue must keep at most 1 in-flight pre-animate');
+  assert.ok(firstFlowVideoAt - preStartedAt < 200, `Flow waited ${firstFlowVideoAt - preStartedAt} ms`);
+  assert.equal(job1.clips['1'].preAnimateCheck, undefined);
+
+  // i2: when pre-animate answers quickly (before batch closes), status exposes it and invalidates on prompt change
+  const h2 = createHarness({
+    name: 'flow-fast-status',
+    engine: 'FLOW_AUTO',
+    clips: [paidClip],
+    references: [governorRef],
+    onOrder: (cmd, ctx) => {
+      if (cmd.preAnimate) {
+        setTimeout(() => ctx.replyReview(cmd.commandId, 'RESUMEN: Revisar escala.\nVEREDICTO: ⚠️'), 2);
+      } else if (cmd.prodKind === 'REVIEW') {
+        setTimeout(() => ctx.replyReview(cmd.commandId, 'RESUMEN: Bien.\nVEREDICTO: ✅\nCAUSA: ninguna'), 20);
+      }
     },
   });
   const job2 = await h2.startAndWait();
   assert.equal(job2.phase, 'done', job2.lastError);
   assert.equal(job2.clips['1'].video, 'done');
-  const waited2 = flowSentAt2 - preStartedAt2;
-  assert.ok(waited2 >= 90 && waited2 < 500, `expected paid wait around 120 ms, got ${waited2} ms`);
+  assert.equal(job2.clips['1'].preAnimateCheck?.verdict, 'warn');
+  assert.ok(job2.clips['1'].preAnimateCheck?.imageHash?.includes(':'), 'expected size:mtimeMs signature');
+  const st2 = await h2.call('GET /api/gemini-prod/status', { docId: h2.doc.id });
+  assert.equal(st2.json.clips[0].preAnimateCheck?.verdict, 'warn');
+  const origPaidVp = h2.doc.clips[0].videoPrompt;
+  h2.doc.clips[0].videoPrompt = `${origPaidVp} modificado`;
+  assert.equal((await h2.call('GET /api/gemini-prod/status', { docId: h2.doc.id })).json.clips[0].preAnimateCheck, null);
+  h2.doc.clips[0].videoPrompt = origPaidVp;
+});
 
-  // i3: free Lower Priority clip with hung pre-animate does NOT wait for cap (500 ms)
-  let preStartedAt3 = 0;
-  let flowSentAt3 = 0;
-  const h3 = createHarness({
-    name: 'flow-free-nowait',
-    engine: 'FLOW_AUTO',
-    clips: [freeClip],
-    preAnimatePaidWaitMs: 500,
-    onOrder: (cmd, ctx) => {
-      if (cmd.preAnimate) {
-        preStartedAt3 = Date.now();
-      } else if (cmd.prodKind === 'REVIEW') {
-        setTimeout(() => ctx.replyReview(cmd.commandId, 'RESUMEN: Bien.\nVEREDICTO: ✅\nCAUSA: ninguna'), 5);
-      }
-    },
-    onFlowVideoSend: () => {
-      flowSentAt3 = Date.now();
-    },
-  });
-  const job3 = await h3.startAndWait();
-  assert.equal(job3.phase, 'done', job3.lastError);
-  assert.equal(job3.clips['1'].video, 'done');
-  assert.ok(preStartedAt3 > 0);
-  const waited3 = flowSentAt3 - preStartedAt3;
-  assert.ok(waited3 < 150, `free Lower Priority clip should not wait, waited ${waited3} ms`);
+test('source check: pre-animate never reads full video/image bytes (uses statSync size:mtimeMs) and checks busy before stat', () => {
+  const src = fs.readFileSync(path.resolve('server/geminiProduction.ts'), 'utf8');
+  assert.ok(!src.includes('awaitPaidFlowPreAnimateBatch'));
+  assert.ok(!src.includes('preAnimatePaidWaitMs'));
+  assert.ok(!src.includes('FLOW_PAID_PRE_ANIMATE_WAIT_MS'));
+  const start = src.indexOf('const launchPreAnimateCheck =');
+  assert.ok(start > 0);
+  const end = src.indexOf("// ---- «Flow (automático)»", start);
+  assert.ok(end > start);
+  const block = src.slice(start, end);
+  const busyIdx = block.indexOf('isPreAnimateQueueBusy()');
+  const readIdx = block.indexOf('initial = readLive()');
+  assert.ok(busyIdx > 0 && readIdx > busyIdx, 'must check Gemini availability before reading file stats');
+  assert.ok(!block.includes('fileHash('), 'pre-animate must use size:mtimeMs stat signature, not fileHash');
+  assert.ok(block.includes('parallelNewTab: true'));
+  assert.ok(block.includes('closeTabAfterAnswer: true'));
 });
