@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-27T23:18:37.317Z",
+    "updatedAt": "2026-12-27T23:23:13.702Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3986,7 +3986,7 @@
         "cameraSelection": "",
         "visualExplanation": "",
         "imagePrompt": "Image 40: Create an image in 16-9 horizontal aspect ratio a 24-year-old female coastal pirate crew member, a white woman with fair, lightly freckled skin, a soft round face, a small straight nose and light brown hair tied back under a white linen kerchief, standing calmly beside a 30-year-old female coastal pirate crew member, a white woman who looks about thirty-eight, with light olive weathered skin, an oval face, fine lines around her dark brown eyes, dark eyebrows and very dark brown hair tucked beneath a white knotted linen kerchief, both wearing plain modest undyed colonial linen shifts and skirts, behind the dark carved wooden dock rail inside a 1720 Georgian brick-and-timber colonial courtroom in Spanish Town, their folded hands resting on the rail, dignified steady expressions facing forward, both faces clearly visible under warm slanted daylight, behind them only a bare brick wall and one closed louvered timber shutter, 35mm lens, clean uncluttered composition with rigid interior framing and clear spacing, anonymous historical reenactment actors in period costume, cinematic light, historical accuracy, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_40_create_an_image_in_16_9",
-        "videoPrompt": "Clip 40: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing starting directly from the adult historical figure in authentic period attire, single continuous warm sunlit 1720 Georgian brick courtroom shot with a very gentle, slow continuous dolly-in (NOT a frozen tripod!). Behind the dark carved wooden prisoner rail stand the exact same two anonymous historical women in coarse undyed linen smocks and white head kerchiefs, wrists lightly bound with soft hemp cord resting on the rail, angled in 3/4 view facing off-screen LEFT toward an unseen judge (zero eye contact with camera!). SUBTLE MEANINGFUL ASYNCHRONOUS ACTIONS (different timing for each woman, natural FAST light human blinks — strictly NOT slow mechanical blinks, NOT frozen statues!), - 0.0s to 3.0s, Both listen attentively with gentle chest breathing; the younger woman on the LEFT swallows visibly and makes a small subtle nervous side glance down and briefly toward the older woman (natural quick blink). - 2.5s to 5.5s, The older woman on the RIGHT calmly tightens her fingers around her lightly bound wrists resting steadily on the wooden rail and lifts her chin slightly with quiet defiance listening to the unseen judge, her eyes flickering naturally with quick realistic blinks. - 5.5s to 8.0s, The younger woman meets the older woman's calm brief glance around 5.8s, then both turn their eyes steadily back off-screen LEFT toward the unseen judge as warm afternoon window light subtly shifts across the brick wall and linen fabric. Strictly quiet courtroom room tone and barely audible soft linen rustle — strictly zero wooden floor creaks, zero rhythmic thuds, zero sighs, zero spoken words, zero whispers, zero music, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_40_generate_a_video_in_16_9",
+        "videoPrompt": "Clip 40: Generate a video in 16-9 horizontal aspect ratio across 8 seconds starting directly from @Inicial_40_create_an_image_in_16_9, single continuous warm sunlit 1720 Georgian brick courtroom shot with a **very gentle, slow continuous dolly-in** (NOT a frozen tripod!). Behind the dark carved wooden prisoner rail stand the exact same two anonymous historical women in coarse undyed linen smocks and white head kerchiefs, wrists lightly bound with soft hemp cord resting on the rail, angled in 3/4 view facing off-screen LEFT toward an unseen judge (zero eye contact with camera!). SUBTLE MEANINGFUL ASYNCHRONOUS ACTIONS (different timing for each woman, natural FAST light human blinks — strictly NOT slow mechanical blinks, NOT frozen statues!): - 0.0s to 3.0s: Both listen attentively with gentle chest breathing; the younger woman on the LEFT swallows visibly and makes a small subtle nervous side glance down and briefly toward the older woman (natural quick blink). - 2.5s to 5.5s: The older woman on the RIGHT calmly tightens her fingers around her lightly bound wrists resting steadily on the wooden rail and lifts her chin slightly with quiet defiance listening to the unseen judge, her eyes flickering naturally with quick realistic blinks. - 5.5s to 8.0s: The younger woman meets the older woman's calm brief glance around 5.8s, then both turn their eyes steadily back off-screen LEFT toward the unseen judge as warm afternoon window light subtly shifts across the brick wall and linen fabric. Strictly quiet courtroom room tone and barely audible soft linen rustle — strictly zero wooden floor creaks, zero rhythmic thuds, zero sighs, zero spoken words, zero whispers, zero music. fix the name to Clip_40_generate_a_video_in_16_9",
         "narrationSegment": "hardened admirals or secretly disguised fugitives, but as \"spinsters\" of New Providence in the Bahamas.",
         "pauseNotes": "",
         "imageReady": true,
@@ -4008,7 +4008,7 @@
         "reframeConfidence": 0.92,
         "reframeReason": "Encuadre a mano, video nuevo (50%): las dos mujeres tras la baranda",
         "userReframed9x16": true,
-        "promptUpdatedAt": 1798412942784,
+        "promptUpdatedAt": 1798413793698,
         "reframeUpdatedAt": 1798233972059
       },
       {
@@ -19273,7 +19273,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798410689824
+    "rev": 1798410689825
   },
   {
     "id": "doc-1795222673241-r5vg",
