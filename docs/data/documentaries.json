@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-27T20:45:54.254Z",
+    "updatedAt": "2026-12-27T20:46:56.687Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5869,8 +5869,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "98_Clip_Flow_1080p_careful_aged_archivist_hands_4K.mp4",
-        "videoSavedAt": 1797959817219,
-        "videoDiscardOverriddenAt": 1797959817219,
+        "videoSavedAt": 1798404416686,
+        "videoDiscardOverriddenAt": 1798404416686,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -19217,7 +19217,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798403355358
+    "rev": 1798403355359
   },
   {
     "id": "doc-1795222673241-r5vg",
