@@ -3925,7 +3925,12 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     const docId = String(req.body?.docId || '').trim();
     const job = docId ? loadJob(docId) : null;
     const targetUrl = String(req.body?.url || job?.flowProjectUrl || 'https://flow.google.com/').trim();
-    const launched = await launchDedicatedFlowChrome(targetUrl);
+    const interactive = req.body?.interactive === true;
+    const keepBehind = !interactive;
+    const launched = await launchDedicatedFlowChrome(targetUrl, { keepBehind });
+    if (launched.ok && interactive) {
+      await showDedicatedFlowChrome().catch(() => {});
+    }
     await refreshFlowCdpCache(true);
     if (!launched.ok) {
       return res.status(500).json({ ok: false, error: launched.error || 'No se pudo abrir Chrome dedicado.', ...launched });
@@ -3933,6 +3938,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     return res.json({
       ok: true,
       alreadyRunning: Boolean(launched.alreadyRunning),
+      keepBehind,
       httpBase: launched.httpBase,
       profileDir: launched.profileDir,
       flowCdpSource: flowCdpCache.source,

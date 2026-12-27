@@ -261,7 +261,7 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
                     const r = await fetch(`${serverOrigin()}/api/gemini-prod/flow-chrome/launch`, {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({ docId }),
+                      body: JSON.stringify({ docId, interactive: true }),
                     });
                     const d = await r.json().catch(() => ({}));
                     if (!r.ok || !d?.ok) setNotice(`⚠️ ${d?.error || `Error ${r.status}`}`);

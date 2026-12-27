@@ -179,6 +179,7 @@ export async function closeDedicatedFlowChrome(stillQuiet: () => boolean): Promi
       // about a second; minutes on a very busy Mac, and an order that came meanwhile must not meet one on its way out
       for (let i = 0; i < 360 && isAlive(pid); i++) await new Promise((r) => setTimeout(r, 500));
       if (isAlive(pid)) return { closed: false, why: 'no se cerró en 3 min' };
+      frontTurn++;
       sharedFlowCdp = null;
       return { closed: true };
     } finally {
@@ -193,16 +194,86 @@ export async function closeDedicatedFlowChrome(stillQuiet: () => boolean): Promi
   }
 }
 
+export interface FlowChromeLaunchOptions {
+  /** When true on macOS, hides ONLY Flow Chrome's process by PID as soon as CDP opens and restores the frontmost app. */
+  keepBehind?: boolean;
+}
+
+export interface FlowChromeMacUiHooks {
+  platform?: () => string;
+  frontAppPid?: () => Promise<number>;
+  hidePid?: (pid: number) => Promise<void>;
+  showPid?: (pid: number) => Promise<void>;
+  bringToFront?: (pid: number) => Promise<void>;
+  isHiddenPid?: (pid: number) => Promise<boolean | null>;
+  tickMs?: number;
+}
+
+let macUiHooksForTest: FlowChromeMacUiHooks | null = null;
+
+/** Test-only hook to observe/mock macOS AppKit visibility/focus calls without touching real windows. */
+export function __setFlowChromeMacUiHooksForTest(hooks: FlowChromeMacUiHooks | null): void {
+  macUiHooksForTest = hooks;
+}
+
+function sanitizePid(pid: number): number {
+  const safe = Math.trunc(Number(pid));
+  return Number.isFinite(safe) && safe > 0 ? safe : 0;
+}
+
+/** JXA script that puts a process in front by PID, never by name: there are two «Google Chrome». */
+export function buildBringToFrontJxa(pid: number): string {
+  const safePid = sanitizePid(pid);
+  if (!safePid) return '';
+  return `ObjC.import('AppKit'); var a = $.NSRunningApplication.runningApplicationWithProcessIdentifier(${safePid}); if (!a.isNil()) a.activateWithOptions(3); ''`;
+}
+
+/**
+ * JXA script that hides ONLY a process by PID via AppKit `performSelector` (live-verified on macOS:
+ * direct `a.hide()` fails in JXA with `TypeError: a.hide is not a function`).
+ */
+export function buildHideAppByPidJxa(pid: number): string {
+  const safePid = sanitizePid(pid);
+  if (!safePid) return '';
+  return `ObjC.import('AppKit'); ObjC.import('Foundation'); var a = $.NSRunningApplication.runningApplicationWithProcessIdentifier(${safePid}); if (!a.isNil()) a.performSelector($.NSSelectorFromString('hide')); ''`;
+}
+
+/** JXA script that unhides and activates a process by PID when the owner needs it (login, CAPTCHA, or manual launch button). */
+export function buildShowAppByPidJxa(pid: number): string {
+  const safePid = sanitizePid(pid);
+  if (!safePid) return '';
+  return `ObjC.import('AppKit'); ObjC.import('Foundation'); var a = $.NSRunningApplication.runningApplicationWithProcessIdentifier(${safePid}); if (!a.isNil()) { a.performSelector($.NSSelectorFromString('unhide')); a.activateWithOptions(3); } ''`;
+}
+
+/** JXA script that reports whether a process PID is currently hidden (`'1'` / `'0'`, or `''` if not a GUI app). */
+export function buildIsAppHiddenByPidJxa(pid: number): string {
+  const safePid = sanitizePid(pid);
+  if (!safePid) return '';
+  return `ObjC.import('AppKit'); var a = $.NSRunningApplication.runningApplicationWithProcessIdentifier(${safePid}); a.isNil() ? '' : (a.hidden ? '1' : '0')`;
+}
+
+function currentPlatform(): string {
+  return macUiHooksForTest?.platform ? macUiHooksForTest.platform() : process.platform;
+}
+
+async function currentFrontAppPid(): Promise<number> {
+  if (macUiHooksForTest?.frontAppPid) return macUiHooksForTest.frontAppPid();
+  return frontAppPid();
+}
+
 /**
  * Launches Chrome with a dedicated user-data-dir and `--remote-debugging-port=9223`.
  * Because this uses Chrome's official dedicated debugging profile flag, Chrome NEVER pops up
  * the interactive "Allow remote debugging?" dialog — enabling 100% unattended runs from iPhone
  * once the user signs into Google Flow a single time in that profile.
  */
-export function launchDedicatedFlowChrome(openUrl = 'https://flow.google.com/'): Promise<FlowChromeLaunch> {
+export function launchDedicatedFlowChrome(
+  openUrl = 'https://flow.google.com/',
+  opts: FlowChromeLaunchOptions = {}
+): Promise<FlowChromeLaunch> {
   // two orders at once never open it twice
   if (!flowChromeStarting) {
-    flowChromeStarting = startDedicatedFlowChrome(openUrl).finally(() => {
+    flowChromeStarting = startDedicatedFlowChrome(openUrl, opts).finally(() => {
       flowChromeStarting = null;
       flowChromeLastUse = Date.now();
     });
@@ -211,42 +282,100 @@ export function launchDedicatedFlowChrome(openUrl = 'https://flow.google.com/'):
 }
 
 /** Puts an app in front by its process, never by its name: there are two «Google Chrome». */
-function bringToFront(pid: number): Promise<string> {
-  return outputOf('/usr/bin/osascript', [
-    '-l',
-    'JavaScript',
-    '-e',
-    `ObjC.import('AppKit'); var a = $.NSRunningApplication.runningApplicationWithProcessIdentifier(${pid}); if (!a.isNil()) a.activateWithOptions(3); ''`,
-  ]);
+async function bringToFront(pid: number): Promise<void> {
+  const safePid = sanitizePid(pid);
+  if (!safePid) return;
+  if (macUiHooksForTest?.bringToFront) {
+    await macUiHooksForTest.bringToFront(safePid);
+    return;
+  }
+  await outputOf('/usr/bin/osascript', ['-l', 'JavaScript', '-e', buildBringToFrontJxa(safePid)]);
+}
+
+/** Hides ONLY Flow Chrome's process by PID so it stays off the user's screen (including multi-monitor setups). */
+async function hideAppByPid(pid: number): Promise<void> {
+  const safePid = sanitizePid(pid);
+  if (!safePid) return;
+  if (macUiHooksForTest?.hidePid) {
+    await macUiHooksForTest.hidePid(safePid);
+    return;
+  }
+  await outputOf('/usr/bin/osascript', ['-l', 'JavaScript', '-e', buildHideAppByPidJxa(safePid)]);
+}
+
+/** Unhides and brings Flow Chrome's process to front by PID when the owner needs it. */
+async function showAppByPid(pid: number): Promise<void> {
+  const safePid = sanitizePid(pid);
+  if (!safePid) return;
+  if (macUiHooksForTest?.showPid) {
+    await macUiHooksForTest.showPid(safePid);
+    return;
+  }
+  await outputOf('/usr/bin/osascript', ['-l', 'JavaScript', '-e', buildShowAppByPidJxa(safePid)]);
+}
+
+async function isAppHiddenByPid(pid: number): Promise<boolean | null> {
+  const safePid = sanitizePid(pid);
+  if (!safePid) return null;
+  if (macUiHooksForTest?.isHiddenPid) {
+    return macUiHooksForTest.isHiddenPid(safePid);
+  }
+  const out = (await outputOf('/usr/bin/osascript', ['-l', 'JavaScript', '-e', buildIsAppHiddenByPidJxa(safePid)])).trim();
+  if (out === '1') return true;
+  if (out === '0') return false;
+  return null;
 }
 
 let frontTurn = 0;
 
 /**
- * Chrome puts its window in front when it opens. For an order nobody asked for in that window (a production, often
- * from the iPhone) the app that was in front gets its place back, and only while Flow's Chrome is the one in front.
- * Whoever put something else there keeps it.
+ * Chrome puts its window in front when it opens (and on multi-monitor Macs can stay visible on the main screen even
+ * when another app regains focus). For an unattended launch (`keepBehind: true`), hides ONLY Flow's Chrome process by
+ * PID and returns focus to the app that was in front, stopping immediately if `showDedicatedFlowChrome()` is called.
  */
-async function giveFrontBack(before: number): Promise<void> {
-  if (process.platform !== 'darwin' || !before) return;
-  const turn = ++frontTurn;
+async function giveFrontBack(before: number, opts: { hidePid?: number; turn?: number } = {}): Promise<void> {
+  if (currentPlatform() !== 'darwin') return;
+  const targetPid = sanitizePid(opts.hidePid || 0);
+  if (!before && !targetPid) return;
+  const turn = opts.turn ?? ++frontTurn;
+  const tickMs = Math.max(10, macUiHooksForTest?.tickMs ?? 500);
   for (let i = 0, given = 0; i < 16 && given < 2; i++) {
-    await new Promise((r) => setTimeout(r, 500));
-    const now = await frontAppPid();
+    await new Promise<void>((r) => {
+      const t = setTimeout(r, tickMs);
+      t.unref?.();
+    });
     if (turn !== frontTurn) return; // Flow needs the owner now: its window stays in front
-    if (!now || now === before) continue;
-    if (now !== (await dedicatedFlowChromePid()) || turn !== frontTurn) return;
-    given++;
-    await bringToFront(before);
+    const flowPid = targetPid || (await dedicatedFlowChromePid());
+    if (!flowPid || turn !== frontTurn || !isAlive(flowPid)) return;
+    const now = await currentFrontAppPid();
+    if (turn !== frontTurn) return;
+    if (now === flowPid) {
+      given++;
+      await hideAppByPid(flowPid);
+      if (before && before !== flowPid && turn === frontTurn) await bringToFront(before);
+      continue;
+    }
+    // On multi-monitor Macs, Chrome can finish mapping its first NSWindow slightly after :9223 answers without
+    // becoming frontmost: re-hide it during the first ~3 s if AppKit reports it visible.
+    if (i < 6 && targetPid) {
+      const hidden = await isAppHiddenByPid(flowPid);
+      if (turn !== frontTurn) return;
+      if (hidden === false) {
+        await hideAppByPid(flowPid);
+        if (before && before !== flowPid && (await currentFrontAppPid()) === flowPid && turn === frontTurn) {
+          await bringToFront(before);
+        }
+      }
+    }
   }
 }
 
-/** Flow asks for something only the owner can do (sign in, a CAPTCHA): its window goes in front, where they have to go. */
+/** Flow asks for something only the owner can do (sign in, a CAPTCHA, or manual launch button): unhide and go in front. */
 export async function showDedicatedFlowChrome(): Promise<void> {
   frontTurn++;
-  if (process.platform !== 'darwin') return;
+  if (currentPlatform() !== 'darwin') return;
   const pid = await dedicatedFlowChromePid();
-  if (pid) await bringToFront(pid);
+  if (pid) await showAppByPid(pid);
 }
 
 const ARCH_BIN = '/usr/bin/arch';
@@ -342,7 +471,7 @@ export function buildDedicatedFlowChromeSpawnSpec(opts: {
   };
 }
 
-async function startDedicatedFlowChrome(openUrl: string): Promise<FlowChromeLaunch> {
+async function startDedicatedFlowChrome(openUrl: string, opts: FlowChromeLaunchOptions = {}): Promise<FlowChromeLaunch> {
   if (flowChromeClosing) await flowChromeClosing;
   const httpBase = `http://127.0.0.1:${FLOW_DEDICATED_CDP_PORT}`;
   const profileDir = getFlowDedicatedProfileDir();
@@ -367,6 +496,8 @@ async function startDedicatedFlowChrome(openUrl: string): Promise<FlowChromeLaun
     return { ok: false, httpBase, profileDir, error: 'No se encontró Google Chrome instalado en la Mac.' };
   }
   fs.mkdirSync(profileDir, { recursive: true });
+  const keepBehind = Boolean(opts.keepBehind);
+  const front = keepBehind && currentPlatform() === 'darwin' ? await currentFrontAppPid().catch(() => 0) : 0;
   const launchSpec = buildDedicatedFlowChromeSpawnSpec({
     chromeBin: bin,
     cdpPort: FLOW_DEDICATED_CDP_PORT,
@@ -387,11 +518,25 @@ async function startDedicatedFlowChrome(openUrl: string): Promise<FlowChromeLaun
       if (ver?.webSocketDebuggerUrl) {
         flowChromeOpenedAt = Date.now();
         flowChromeLog(
-          `🌐 Chrome de Flow abierto${launchSpec.arm64Wrapped ? ' (arm64 nativo)' : ''} (tardó ${Math.max(
+          `🌐 Chrome de Flow abierto${launchSpec.arm64Wrapped ? ' (arm64 nativo)' : ''}${keepBehind ? ' (oculto en segundo plano)' : ''} (tardó ${Math.max(
             1,
             Math.round((Date.now() - t0) / 1000)
           )} s).`
         );
+        if (keepBehind && currentPlatform() === 'darwin') {
+          const turn = ++frontTurn;
+          const pid = await dedicatedFlowChromePid();
+          if (pid && turn === frontTurn) {
+            await hideAppByPid(pid).catch(() => {});
+            if (front && front !== pid && turn === frontTurn) {
+              const now = await currentFrontAppPid().catch(() => 0);
+              if (now === pid && turn === frontTurn) {
+                await bringToFront(front).catch(() => {});
+              }
+            }
+          }
+          void giveFrontBack(front, { hidePid: pid, turn }).catch(() => {});
+        }
         return { ok: true, alreadyRunning: false, httpBase, profileDir };
       }
     }
@@ -1063,10 +1208,8 @@ export class FlowCdpDriver {
     // If the dedicated Flow Chrome profile was already initialized by the user (signed in once)
     // and is not currently running on port 9223, auto-launch it so iPhone runs stay 100% unattended!
     if (ep.source !== 'dedicated-flow-profile' && ep.source !== 'env' && ep.source !== 'config' && isFlowDedicatedProfileInitialized()) {
-      const front = opts.keepBehind ? await frontAppPid() : 0;
-      const launched = await launchDedicatedFlowChrome('https://flow.google.com/');
+      const launched = await launchDedicatedFlowChrome('https://flow.google.com/', { keepBehind: opts.keepBehind });
       if (!launched.ok) throw new Error(launched.error || DEFAULT_CDP_HINT);
-      if (!launched.alreadyRunning) void giveFrontBack(front).catch(() => {});
       ep = await resolveFlowCdpEndpoint(dataDir);
     }
     // opened a moment ago, by this order or by the button on the page: its tab may still be on its way
