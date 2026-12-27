@@ -13,7 +13,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { execFile, spawn } from 'child_process';
+import { execFile, execFileSync, spawn } from 'child_process';
 import { sheetsLabel, sheetsRule, type PictureSheet } from '../src/utils/characterSheets';
 
 export const FLOW_DEDICATED_CDP_PORT = Math.max(
@@ -249,6 +249,99 @@ export async function showDedicatedFlowChrome(): Promise<void> {
   if (pid) await bringToFront(pid);
 }
 
+const ARCH_BIN = '/usr/bin/arch';
+const SYSCTL_BIN = '/usr/sbin/sysctl';
+let cachedAppleSilicon: boolean | null = null;
+
+/**
+ * Detects Apple Silicon immune to Rosetta 2 (`process.arch` reports `'x64'` when Node runs under Rosetta 2).
+ * Uses `/usr/sbin/sysctl -n hw.optional.arm64 === '1'` on macOS.
+ */
+export function isAppleSiliconMac(opts?: {
+  platform?: string;
+  readSysctl?: () => string;
+}): boolean {
+  const platform = opts?.platform ?? process.platform;
+  if (platform !== 'darwin') return false;
+  if (opts?.readSysctl) {
+    try {
+      return String(opts.readSysctl() || '').trim() === '1';
+    } catch {
+      return false;
+    }
+  }
+  if (cachedAppleSilicon !== null) return cachedAppleSilicon;
+  try {
+    const out = execFileSync(SYSCTL_BIN, ['-n', 'hw.optional.arm64'], {
+      encoding: 'utf8',
+      timeout: 3000,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    cachedAppleSilicon = String(out || '').trim() === '1';
+  } catch {
+    cachedAppleSilicon = false;
+  }
+  return cachedAppleSilicon;
+}
+
+export interface FlowChromeSpawnSpec {
+  command: string;
+  args: string[];
+  arm64Wrapped: boolean;
+  appleSilicon: boolean;
+}
+
+/**
+ * Builds the spawn command and flags for the dedicated Flow Chrome (port 9223).
+ * - On Apple Silicon: wraps Chrome with `/usr/bin/arch -arm64` so it runs native arm64 instead of inheriting
+ *   Rosetta 2 (`x86_64`) from `:4200`'s Node process, and omits Intel-only `--disable-accelerated-video-*` flags.
+ * - On Intel Macs (and non-darwin): spawns Chrome directly and keeps the Intel video-decode/encode disable flags.
+ */
+export function buildDedicatedFlowChromeSpawnSpec(opts: {
+  chromeBin: string;
+  cdpPort: number;
+  profileDir: string;
+  openUrl: string;
+  platform?: string;
+  appleSilicon?: boolean;
+  hasArchBin?: boolean;
+}): FlowChromeSpawnSpec {
+  const platform = opts.platform ?? process.platform;
+  const appleSilicon = opts.appleSilicon !== undefined ? opts.appleSilicon : isAppleSiliconMac({ platform });
+  const hasArchBin = opts.hasArchBin !== undefined ? opts.hasArchBin : platform === 'darwin' && fs.existsSync(ARCH_BIN);
+
+  const chromeArgs = [
+    `--remote-debugging-port=${opts.cdpPort}`,
+    `--user-data-dir=${opts.profileDir}`,
+    '--window-size=1440,1000',
+    '--mute-audio',
+    ...(!appleSilicon ? ['--disable-accelerated-video-decode', '--disable-accelerated-video-encode'] : []),
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--disable-background-timer-throttling',
+    '--disable-backgrounding-occluded-windows',
+    '--disable-renderer-backgrounding',
+    '--disable-features=MacWebContentsOcclusionChecker',
+    opts.openUrl,
+  ];
+
+  if (platform === 'darwin' && appleSilicon && hasArchBin) {
+    return {
+      command: ARCH_BIN,
+      args: ['-arm64', opts.chromeBin, ...chromeArgs],
+      arm64Wrapped: true,
+      appleSilicon: true,
+    };
+  }
+
+  return {
+    command: opts.chromeBin,
+    args: chromeArgs,
+    arm64Wrapped: false,
+    appleSilicon,
+  };
+}
+
 async function startDedicatedFlowChrome(openUrl: string): Promise<FlowChromeLaunch> {
   if (flowChromeClosing) await flowChromeClosing;
   const httpBase = `http://127.0.0.1:${FLOW_DEDICATED_CDP_PORT}`;
@@ -274,28 +367,16 @@ async function startDedicatedFlowChrome(openUrl: string): Promise<FlowChromeLaun
     return { ok: false, httpBase, profileDir, error: 'No se encontró Google Chrome instalado en la Mac.' };
   }
   fs.mkdirSync(profileDir, { recursive: true });
+  const launchSpec = buildDedicatedFlowChromeSpawnSpec({
+    chromeBin: bin,
+    cdpPort: FLOW_DEDICATED_CDP_PORT,
+    profileDir,
+    openUrl,
+  });
   let gone = '';
   for (let tries = 0; tries < 2; tries++) {
     gone = '';
-    const child = spawn(
-      bin,
-      [
-        `--remote-debugging-port=${FLOW_DEDICATED_CDP_PORT}`,
-        `--user-data-dir=${profileDir}`,
-        '--window-size=1440,1000',
-        '--mute-audio',
-        '--disable-accelerated-video-decode',
-        '--disable-accelerated-video-encode',
-        '--no-first-run',
-        '--no-default-browser-check',
-        '--disable-background-timer-throttling',
-        '--disable-backgrounding-occluded-windows',
-        '--disable-renderer-backgrounding',
-        '--disable-features=MacWebContentsOcclusionChecker',
-        openUrl,
-      ],
-      { detached: true, stdio: 'ignore' }
-    );
+    const child = spawn(launchSpec.command, launchSpec.args, { detached: true, stdio: 'ignore' });
     child.on('error', (e) => (gone = String(e?.message || e)));
     child.on('exit', (code) => (gone = gone || `se cerró al abrirse (código ${code})`));
     child.unref();
@@ -305,7 +386,12 @@ async function startDedicatedFlowChrome(openUrl: string): Promise<FlowChromeLaun
       const ver = await fetchJsonVersion(httpBase, 1500);
       if (ver?.webSocketDebuggerUrl) {
         flowChromeOpenedAt = Date.now();
-        flowChromeLog(`🌐 Chrome de Flow abierto (tardó ${Math.max(1, Math.round((Date.now() - t0) / 1000))} s).`);
+        flowChromeLog(
+          `🌐 Chrome de Flow abierto${launchSpec.arm64Wrapped ? ' (arm64 nativo)' : ''} (tardó ${Math.max(
+            1,
+            Math.round((Date.now() - t0) / 1000)
+          )} s).`
+        );
         return { ok: true, alreadyRunning: false, httpBase, profileDir };
       }
     }
