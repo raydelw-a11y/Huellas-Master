@@ -43986,6 +43986,23 @@ const geminiProdHandlers = registerGeminiProductionRoutes(app, {
   onProductionIdle: () => githubPushScheduler.replanHeld(),
   // review-file (a finished MP4 checked by Gemini): asked for on the Mac only, never by a page of another site
   isLocalCaller: (req) => isOwnPageOrLocalTool(req, isDirectLocalRequest(req)),
+  // audit-prompt (Video Auditor): strictly direct local Mac requests, never tunnel/proxy
+  isDirectLocalRequest: (req) => isDirectLocalRequest(req),
+  auditAttachRoots: [
+    path.join(process.cwd(), 'Videos'),
+    path.join(os.homedir(), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', '0YouTube'),
+    ...parseExtraDocFolderRoots(ENV_DOC_FOLDER_ROOTS),
+    path.join(os.homedir(), 'claude', 'fallos-clips'),
+    path.join(os.homedir(), '.gemini', 'antigravity', 'brain'),
+    os.tmpdir(),
+    '/tmp',
+  ],
+  externalGeminiBusyReason: () =>
+    shortReview.busy()
+      ? 'revisión de un viral o tráiler'
+      : docReviewGemini.runningDoc()
+        ? 'revisión de un documental'
+        : '',
   // the Chrome dedicated to Flow closes by itself when nobody uses it (server/flowChromeKeeper.ts)
   closeIdleFlowChrome: process.platform === 'darwin' && IS_MAIN_CHECKOUT && !TEST_MODE,
   resolveDocFolder: (doc: any) =>

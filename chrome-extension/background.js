@@ -8970,6 +8970,16 @@ async function huellasEndParallelReservation(message, sender) {
   if (why !== 'exception' && rec.stageNumber && Number(message.stageNumber) !== Number(rec.stageNumber)) return false;
   await chrome.storage.local.remove(key).catch(() => {});
   huellasDebugLog('bg:review-tab-free', { tabId, why, heldMin: Math.round((Date.now() - Number(rec.startedAt || 0)) / 6000) / 10 });
+  if (rec.closeAfterAnswer && typeof huellasWorkTabs !== 'undefined' && huellasWorkTabs.has(tabId)) {
+    huellasGeminiTickTabs.delete(tabId);
+    setTimeout(() => {
+      if (typeof huellasCloseWorkTab === 'function') {
+        void huellasCloseWorkTab(tabId).catch(() => {});
+      } else {
+        void chrome.tabs.remove(tabId).catch(() => {});
+      }
+    }, 1500);
+  }
   return true;
 }
 chrome.runtime.onMessage.addListener((message, sender) => {
@@ -15572,6 +15582,7 @@ async function acquireGeminiTargetTabWithWindowPolicyInner(payload, senderWindow
           [`huellasParallelAnalysis_${newTab.id}`]: {
             videoAnalysisId: String(payload.videoAnalysisId || ''),
             stageNumber: Number(payload.stageNumber) || 0,
+            ...(payload.closeTabAfterAnswer ? { closeAfterAnswer: true } : {}),
             startedAt: Date.now(),
           },
         })

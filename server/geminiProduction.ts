@@ -8,6 +8,7 @@
 // iPhone). La elección y el estado viven aquí (data/gemini-production/<docId>.json), fuera del documento, para no
 // tocar el guardado de los documentales.
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { execFile } from 'child_process';
@@ -272,8 +273,85 @@ export interface GeminiProdDeps {
   onProductionIdle?: () => void;
   /** Was this request made on the Mac itself, by its own page or a local tool? (review-file answers nobody else) */
   isLocalCaller?: (req: any) => boolean;
+  /** Strictly direct localhost socket (never tunnel or proxy): required by POST /api/gemini-prod/audit-prompt. */
+  isDirectLocalRequest?: (req: any) => boolean;
+  /** Safe local directory roots allowed for attachPaths in POST /api/gemini-prod/audit-prompt. */
+  auditAttachRoots?: string[];
+  /** External Gemini web busy reason (e.g. Viral Clips shortReview or whole-documentary review). */
+  externalGeminiBusyReason?: () => string;
   /** Close the Chrome dedicated to Flow when nobody uses it: only the owner's Mac says so, never a test server. */
   closeIdleFlowChrome?: boolean;
+}
+
+export const AUDIT_PROMPT_MAX_ATTACHMENTS = 4;
+export const AUDIT_PROMPT_ALLOWED_EXT_RE = /\.(?:mp4|jpe?g|png|webp)$/i;
+
+/** Default safe local roots where POST /api/gemini-prod/audit-prompt may read attached clips or frames. */
+export function defaultAuditAttachRoots(extraRoots: string[] = []): string[] {
+  const home = os.homedir();
+  return [
+    path.join(process.cwd(), 'Videos'),
+    path.join(home, 'Library', 'Mobile Documents', 'com~apple~CloudDocs', '0YouTube'),
+    path.join(home, 'claude', 'fallos-clips'),
+    path.join(home, '.gemini', 'antigravity', 'brain'),
+    os.tmpdir(),
+    '/tmp',
+    ...extraRoots,
+  ].filter(Boolean);
+}
+
+/** Validates attachPaths for POST /api/gemini-prod/audit-prompt using fs.realpathSync against safe local roots. */
+export function validateAuditAttachPaths(
+  rawPaths: unknown,
+  allowedRoots: string[] = defaultAuditAttachRoots()
+): { ok: boolean; paths?: string[]; error?: string } {
+  if (rawPaths === undefined || rawPaths === null) return { ok: true, paths: [] };
+  if (!Array.isArray(rawPaths)) return { ok: false, error: 'attachPaths debe ser un arreglo de rutas locales.' };
+  if (rawPaths.length > AUDIT_PROMPT_MAX_ATTACHMENTS) {
+    return { ok: false, error: `Máximo ${AUDIT_PROMPT_MAX_ATTACHMENTS} archivos adjuntos por pedido.` };
+  }
+  const realRoots: string[] = [];
+  for (const r of allowedRoots) {
+    try {
+      const rr = fs.realpathSync(String(r || ''));
+      if (rr && !realRoots.includes(rr)) realRoots.push(rr);
+    } catch {}
+  }
+  const resolved: string[] = [];
+  for (const item of rawPaths) {
+    const raw = String(item || '').trim();
+    if (!raw || !path.isAbsolute(raw)) {
+      return { ok: false, error: 'Cada ruta en attachPaths debe ser absoluta.' };
+    }
+    if (!AUDIT_PROMPT_ALLOWED_EXT_RE.test(raw)) {
+      return { ok: false, error: `Extensión no permitida en attachPaths: ${path.basename(raw)} (solo .mp4, .jpg, .jpeg, .png, .webp).` };
+    }
+    let realFile: string;
+    try {
+      realFile = fs.realpathSync(raw);
+    } catch {
+      return { ok: false, error: `No se encontró el archivo adjunto: ${path.basename(raw)}.` };
+    }
+    if (!AUDIT_PROMPT_ALLOWED_EXT_RE.test(realFile)) {
+      return { ok: false, error: `Extensión real no permitida en attachPaths: ${path.basename(realFile)}.` };
+    }
+    try {
+      if (!fs.statSync(realFile).isFile()) {
+        return { ok: false, error: `La ruta adjunta no es un archivo regular: ${path.basename(realFile)}.` };
+      }
+    } catch {
+      return { ok: false, error: `No se pudo leer el archivo adjunto: ${path.basename(realFile)}.` };
+    }
+    const insideAllowed = realRoots.some((root) => {
+      const rel = path.relative(root, realFile);
+      return Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel);
+    });
+    if (!insideAllowed) {
+      return { ok: false, error: `Ruta fuera de las carpetas locales permitidas: ${path.basename(realFile)}.` };
+    }
+    resolved.push(realFile);
+  }
+  return { ok: true, paths: resolved };
 }
 
 /** Stage number of the review questions (text answers come back through /api/gemini-web/remote-stage-result). */
@@ -773,7 +851,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     restarted?: boolean;
   };
   type OrderKind = 'IMAGE' | 'VIDEO' | 'REVIEW' | 'VIDS';
-  const pendingOrders = new Map<string, { resolve: (o: OrderOutcome) => void; timer: NodeJS.Timeout; kind: string; fileReview?: boolean }>();
+  const pendingOrders = new Map<
+    string,
+    { resolve: (o: OrderOutcome) => void; timer: NodeJS.Timeout; kind: string; fileReview?: boolean; auditPrompt?: boolean; auditReqId?: string }
+  >();
 
   const sendOrder = (
     kind: OrderKind,
@@ -791,7 +872,14 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         deps.dropGeminiOrder(commandId);
         resolve({ ok: false, error: `${kind === 'VIDS' ? 'Vids' : 'Gemini'} no terminó en ${Math.round(timeoutMs / 60000)} minutos.` });
       }, timeoutMs);
-      pendingOrders.set(commandId, { resolve, timer, kind, ...(extra.fileReview ? { fileReview: true } : {}) });
+      pendingOrders.set(commandId, {
+        resolve,
+        timer,
+        kind,
+        ...(extra.fileReview ? { fileReview: true } : {}),
+        ...(extra.auditPrompt ? { auditPrompt: true } : {}),
+        ...(extra.auditReqId ? { auditReqId: String(extra.auditReqId) } : {}),
+      });
       deps.enqueueGeminiOrder({
         commandId,
         remoteCommandId: commandId,
@@ -4229,6 +4317,102 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     });
   });
 
+  // Video Auditor direct-local route (12/27/2026): runs audit prompts through :4200 + Chrome extension in a background
+  // tab (zero raw CDP WebSockets to :9222, zero permission prompts), sharing takeReviewTurn & busyReason.
+  app.post('/api/gemini-prod/audit-prompt', async (req: any, res: any) => {
+    if (deps.isDirectLocalRequest?.(req) !== true) {
+      return res.status(403).json({ ok: false, error: 'Solo peticiones locales directas desde la Mac.' });
+    }
+    const prompt = String(req.body?.prompt || '').trim();
+    if (!prompt || prompt.length > 100_000) {
+      return res.status(400).json({ ok: false, error: 'Falta prompt válido (1–100000 caracteres).' });
+    }
+    const rawLevel = req.body?.thinkingLevel === undefined || req.body?.thinkingLevel === '' ? 'MEDIUM' : String(req.body.thinkingLevel).trim().toUpperCase();
+    if (rawLevel !== 'LOW' && rawLevel !== 'MEDIUM' && rawLevel !== 'HIGH') {
+      return res.status(400).json({ ok: false, error: 'thinkingLevel debe ser LOW, MEDIUM o HIGH.' });
+    }
+    const thinkingLevel = rawLevel as 'LOW' | 'MEDIUM' | 'HIGH';
+    const attachCheck = validateAuditAttachPaths(
+      req.body?.attachPaths,
+      deps.auditAttachRoots && deps.auditAttachRoots.length ? deps.auditAttachRoots : defaultAuditAttachRoots()
+    );
+    if (!attachCheck.ok || !attachCheck.paths) {
+      return res.status(400).json({ ok: false, error: attachCheck.error || 'attachPaths inválido.' });
+    }
+    if (activeDocId || povActiveTid) {
+      return res.status(409).json({ ok: false, busy: true, error: 'Hay una producción automática usando Gemini: vuelve a intentarlo cuando termine.' });
+    }
+    const externalBusy = deps.externalGeminiBusyReason?.() || '';
+    if (externalBusy) {
+      return res.status(409).json({ ok: false, busy: true, error: `Gemini web está ocupado (${externalBusy}): vuelve a intentarlo cuando quede libre.` });
+    }
+
+    const startedAt = Date.now();
+    const auditReqId = `audit-${startedAt}-${crypto.randomBytes(4).toString('hex')}`;
+    let clientAborted = false;
+    const stopped = () => clientAborted || Boolean(activeDocId || povActiveTid);
+    res.on?.('close', () => {
+      if (res.writableEnded) return;
+      clientAborted = true;
+      for (const [id, w] of Array.from(pendingOrders.entries())) {
+        if (w.auditReqId === auditReqId) settle(id, { ok: false, error: 'Cliente desconectado.' });
+      }
+    });
+
+    let out: OrderOutcome = { ok: false, error: 'Gemini no contestó.' };
+    for (let tries = 0; tries < 2; tries++) {
+      const release = await takeReviewTurn(stopped);
+      if (!release) {
+        if (clientAborted) return;
+        return res.status(409).json({ ok: false, busy: true, error: 'Se inició una producción automática antes de enviar la auditoría.', tookMs: Date.now() - startedAt });
+      }
+      try {
+        if (stopped()) {
+          if (clientAborted) return;
+          return res.status(409).json({ ok: false, busy: true, error: 'Se inició una producción automática antes de enviar la auditoría.', tookMs: Date.now() - startedAt });
+        }
+        out = await sendOrder('REVIEW', '', prompt, attachCheck.paths, REVIEW_TIMEOUT_MS, {
+          preferredModel: 'HELIUM',
+          thinkingLevel,
+          enableHighModel: thinkingLevel === 'HIGH',
+          enableArgonLow: false,
+          enableCarbonLow: false,
+          parallelNewTab: true,
+          focusTab: false,
+          closeTabAfterAnswer: true,
+          auditPrompt: true,
+          auditReqId,
+        });
+      } finally {
+        release();
+      }
+      if (out.ok) reviewSemaphore.noteSuccess();
+      else if (isLimit(out)) reviewSemaphore.noteRateLimit();
+      if (out.ok || stopped() || !out.restarted) break;
+      for (let i = 0; i < 20 && !stopped(); i++) await new Promise((r) => setTimeout(r, 500));
+    }
+
+    if (clientAborted) return;
+    const tookMs = Date.now() - startedAt;
+    if (!out.ok || !out.text) {
+      const status = isLimit(out) ? 429 : 502;
+      return res.status(status).json({
+        ok: false,
+        ...(isLimit(out) ? { limit: true } : {}),
+        error: String(out.error || 'Gemini no contestó.').slice(0, 300),
+        tookMs,
+      });
+    }
+    return res.status(200).json({
+      ok: true,
+      text: out.text,
+      model: 'HELIUM',
+      thinkingLevel,
+      attachedCount: attachCheck.paths.length,
+      tookMs,
+    });
+  });
+
   // The extension hands over an image or a video made by Gemini (or says why there is none)
   app.post('/api/gemini-prod/order-result', (req: any, res: any) => {
     const commandId = String(req.body?.commandId || '').trim();
@@ -4672,12 +4856,14 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       const commandId = String(body?.remoteCommandId || '').trim();
       const text = String(body?.text || '');
       const t = text.trim();
+      const isAudit = Boolean(pendingOrders.get(commandId)?.auditPrompt);
       const looksLikeReview = /VEREDICTO/i.test(t) || /Objetos\s*:/i.test(t);
       if (body?.rateLimited === true) settle(commandId, { ok: false, limit: true, error: 'Gemini cortó por su límite de uso.' });
       else if (body?.failed === true) settle(commandId, { ok: false, error: String(body?.error || 'Error en Gemini Web.').slice(0, 300) });
       else if (!looksLikeReview && LIMIT_RE.test(t)) settle(commandId, { ok: false, limit: true, error: t.slice(0, 300) });
-      else if (!looksLikeReview && (GEMINI_ERROR_RE.test(t) || t.length < 200)) settle(commandId, { ok: false, error: t.slice(0, 300) || 'Gemini respondió vacío.' });
-      else settle(commandId, { ok: true, text });
+      else if (isAudit ? (GEMINI_ERROR_RE.test(t) || t.length === 0) : (!looksLikeReview && (GEMINI_ERROR_RE.test(t) || t.length < 200))) {
+        settle(commandId, { ok: false, error: t.slice(0, 300) || 'Gemini respondió vacío.' });
+      } else settle(commandId, { ok: true, text });
       return true;
     },
   };

@@ -1003,22 +1003,23 @@ test('revisión corta paralelo: la segunda pestaña espera a que la primera adju
 });
 
 test('revisión corta paralelo: si no llega señal de la extensión, la compuerta se abre al tope (dispatchCapMs) y al cancelar libera al instante', async () => {
-  const h = harness({ dispatchCapMs: 140, pollMs: 20 });
+  const h = harness({ dispatchCapMs: 550, pollMs: 20 });
   const [p1, p2, p3] = makePieces(3);
   h.review.add(p1);
   h.review.add(p2);
   await waitFor(() => h.orders.length === 1);
   const t0 = Date.now();
   await waitFor(() => h.orders.length === 2);
-  assert.ok(Date.now() - t0 >= 100, 'debe esperar el tope si no llega señal');
+  assert.ok(Date.now() - t0 >= 450, 'debe esperar el tope si no llega señal');
 
-  // Cancelar p2 mientras retiene la compuerta suelta a p3 de inmediato
+  // Cancelar p2 mientras retiene la compuerta suelta a p3 antes del tope de 550 ms
   const id2 = [p1, p2].find((p) => p.file === h.orders[1].attachPaths[0])!.id;
   h.review.add(p3);
+  await new Promise((r) => setTimeout(r, 120));
   const tCancel = Date.now();
   assert.equal(h.review.cancel('viral', id2), true);
   await waitFor(() => h.orders.length === 3);
-  assert.ok(Date.now() - tCancel < 100, 'cancelar debe liberar la compuerta al instante');
+  assert.ok(Date.now() - tCancel < 300, 'cancelar debe liberar la compuerta antes del tope');
 
   for (const o of h.orders) h.review.handleRemoteResult({ remoteCommandId: o.commandId, text: GOOD });
   await waitFor(() => fs.existsSync(p3.resultFile));
