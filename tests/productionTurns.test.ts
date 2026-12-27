@@ -116,6 +116,10 @@ function studio(name: string, clips: any[], more: Record<string, unknown> = {}) 
       ffmpegPath: () => ffmpeg, orderClaimedAt: () => Date.now(), isLocalCaller: () => true,
       linkClipVideo: (_d: string, _r: string, n: number, f: string) => void linked.push([n, f]),
       enqueueGeminiOrder: (cmd: any) => {
+        if (cmd.preAnimate) {
+          setTimeout(() => api.handleRemoteResult({ stageNumber: GEMINI_PROD_REVIEW_STAGE, remoteCommandId: cmd.commandId, text: 'RESUMEN: Todo estable.\nVEREDICTO: ✅' }), 20);
+          return;
+        }
         asked.push(cmd);
         const text = answers.shift() || 'Objetos: estables\nRESUMEN: Todo estable.\nVEREDICTO: ✅\nCAUSA: ninguna';
         setTimeout(() => api.handleRemoteResult({ stageNumber: GEMINI_PROD_REVIEW_STAGE, remoteCommandId: cmd.commandId, text }), 20);

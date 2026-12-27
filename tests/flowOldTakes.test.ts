@@ -507,6 +507,10 @@ function studio(name: string, clips: any[], p: ReturnType<typeof project>, verdi
       dataDir, port, readDocumentaries: () => [doc], resolveDocFolder: () => folder, dropGeminiOrder: () => {}, extensionSeenAgoMs: () => 0,
       ffmpegPath: () => '/usr/bin/true', orderClaimedAt: () => Date.now(), isLocalCaller: () => true, linkClipVideo: () => {},
       enqueueGeminiOrder: (cmd: any) => {
+        if (cmd.preAnimate) {
+          setTimeout(() => api.handleRemoteResult({ stageNumber: GEMINI_PROD_REVIEW_STAGE, remoteCommandId: cmd.commandId, text: 'RESUMEN: Bien.\nVEREDICTO: ✅' }), 5);
+          return;
+        }
         asked.push(cmd.prompt);
         if (cmd.prodKind === 'VIDS') {
           const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(200_000, 9)]);
