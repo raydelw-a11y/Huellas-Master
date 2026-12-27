@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-27T23:49:41.141Z",
+    "updatedAt": "2026-12-27T23:50:46.798Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1798415310320",
+      "PROMPTS_RESTORED_AT": "1798415386623",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false",
@@ -3411,7 +3411,7 @@
         "cameraSelection": "",
         "visualExplanation": "",
         "imagePrompt": "Image 23: Create an image in 16-9 horizontal aspect ratio one thin stitched pamphlet of 1721 as it is today, three hundred years old, lying closed, flat and alone in the exact centre of a smooth pale grey board in the reading room of an archive, filling half the width of the frame, seen from above at a steep three-quarter angle, deep yellow-brown brittle paper with rusty foxing spots, a darker water stain along its right edge, worn and slightly torn edges, a bent lower right corner, three grey frayed thread stitches along its left side. The front page carries, in large early eighteenth-century printed letters faded to dark brown, exactly these four short centred lines and nothing else, \"THE TRYALS\", \"OF\", \"Captain JOHN RACKAM\", \"AND OTHER PIRATES\". Cool even white light from the left, the room behind falling into darkness, locked-off close shot, 85 mm lens, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no CGI look, no spoken voice, no human speech, no music, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_23_create_an_image_in_16_9",
-        "videoPrompt": "Clip 23: Generate a video in 16-9 horizontal aspect ratio across 8 seconds starting directly from @Inicial_23_create_an_image_in_16_9, STRICTLY LOCKED-OFF STATIC overhead top-down tripod shot looking straight down at the centered printed booklet \"THE TRYALS OF Captain JOHN RACKAM AND OTHER PIRATES — Jamaica: Printed by Robert Baldwin, in the Year 1721.\" on the warm mid-century 1950s walnut desk (bright natural window daylight, ZERO candles!). The center pamphlet stays 100% EXACTLY STILL, centered, unmoved, and untouched from 0s to 8s! ONLY the surrounding edge props move: a pair of 1950s archival curator hands (white cotton cuff / tweed sleeve edge) quickly adjusts the wooden-handled magnifier, maroon cloth folder, and fountain pen slightly inward/outward with crisp purposeful motion, passing briskly toward the edges so the desk feels actively transformed back in time. Crisp soft paper rustle, wood tap, quiet sunlit archive room tone — strictly zero spoken voice, zero sighs, zero music, zero whistle. fix the name to Clip_23_generate_a_video_in_16_9",
+        "videoPrompt": "Clip 23: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing starting directly from the adult historical figure in authentic period attire, STRICTLY LOCKED-OFF STATIC overhead top-down tripod shot looking straight down at the centered printed booklet \"THE TRYALS OF Captain JOHN RACKAM AND OTHER PIRATES — Jamaica, Printed by Robert Baldwin, in the Year 1721.\" on the warm mid-century 1950s walnut desk (bright natural window daylight, ZERO candles!). The center pamphlet stays 100% EXACTLY STILL, centered, unmoved, and untouched from 0s to 8s! ONLY the surrounding edge props move, a pair of 1950s archival curator hands (white cotton cuff / tweed sleeve edge) quickly adjusts the wooden-handled magnifier, maroon cloth folder, and fountain pen slightly inward/outward with crisp purposeful motion, passing briskly toward the edges so the desk feels actively transformed back in time. Crisp soft paper rustle, wood tap, quiet sunlit archive room tone — strictly zero spoken voice, zero sighs, zero music, zero whistle, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_23_generate_a_video_in_16_9",
         "narrationSegment": "sea lanes. [pausa: 1.5s] We can read those courtroom voices today because of an immigrant",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
         "imageReady": true,
@@ -3424,8 +3424,8 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoSavedFileName": "23_Clip_Flow_1080p_one_thin_stitched_pamphlet_4K.mp4",
-        "videoSavedAt": 1798415377911,
-        "videoDiscardOverriddenAt": 1798415377911,
+        "videoSavedAt": 1798415446798,
+        "videoDiscardOverriddenAt": 1798415446798,
         "reframe9x16Mode": "manual",
         "reframeFocusXStart": 49,
         "reframeFocusXEnd": 49,
@@ -19280,7 +19280,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798410689858
+    "rev": 1798410689860
   },
   {
     "id": "doc-1795222673241-r5vg",
