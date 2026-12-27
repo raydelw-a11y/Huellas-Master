@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-27T18:59:05.748Z",
+    "updatedAt": "2026-12-27T19:00:29.612Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1798396809355",
+      "PROMPTS_RESTORED_AT": "1798397950915",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false",
@@ -4485,28 +4485,28 @@
         "cameraSelection": "",
         "visualExplanation": "",
         "imagePrompt": "Image 55: Create an image in 16-9 horizontal aspect ratio the adult historical figure (24-year-old female coastal crew member) and a 30-year-old female pirate crew member with weathered face, dark hair under a knotted linen kerchief, short wool jacket, and long trousers standing visibly on the sunlit bow of a modest 1720 12-ton single-masted Caribbean coastal sloop about 35 feet long, telephoto lens, anonymous reenactment actors, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_55_create_an_image_in_16_9",
-        "videoPrompt": "Clip 55: Generate a video in 16-9 horizontal aspect ratio across 8 seconds starting from @Inicial_55_create_an_image_in_16_9, documentary handheld sea-swell medium-wide shot tracking slightly across the broad sunlit oak deck of the full-scale 38-foot 1720 Caribbean sloop surging over turquoise ocean waves. Both women in their exact canonical brown wool jacket + grey-taupe kerchief and dark charcoal wool jacket + cream-beige kerchief maintain continuous purposeful physical action from 0s to 8s handling ONLY the 4 twine-tied cured tobacco bundles already visible in frame 0 (strictly zero ropes touched or deformed, zero staring into the camera, strictly keeping the same 4 bundles total!):\n- Beginning (0.0s to 2.8s): The red-haired woman on the left carries her thick twine-tied bundle of cured tobacco steadily forward in both arms walking two natural unhurried steps across the wide sunlit oak planks toward the camera/rail side; beside the cargo hatch, the dark-haired woman on the right lifts and slides her grabbed twine-tied tobacco bundle neatly aside onto the corner of the hatch.\n- Middle (2.8s to 5.5s): The woman on the left bends her knees smoothly slightly bracing the heavy tobacco bundle tighter against her chest while glancing briskly right toward her companion; the woman on the right sets her tobacco bundle solidly down squarely on the hatch beside the other 2 stacked bundles, straightens up slightly, and reaches down with both hands to grip the next tobacco bundle on the hatch.\n- End (5.5s to 8.0s): The woman on the left takes another steady forward step cradling her bundle along the rolling deck while the woman on the right lifts and shifts the next tobacco bundle clearly off the hatch planks as bright trade wind whips both open wool jackets, linen sleeves, and kerchief ties continuously through second 8.\nFixed count of 2 women, solid non-deforming twine-tied tobacco bundles (exact count stays 4 bundles total: 1 carried + 3 on hatch), rigid wide-deck planks, mast, and hatch geometry, subtle ambient foley of rolling sea spray, snapping sail canvas, heavy dry tobacco rustle, footsteps on wet oak planks, zero music, zero spoken voice, zero sighs. fix the name to Clip_55_generate_a_video_in_16_9",
+        "videoPrompt": "Clip 55: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing starting from the adult historical figure in authentic period attire, documentary handheld sea-swell medium-wide shot tracking slightly across the broad sunlit oak deck of the full-scale 38-foot 1720 Caribbean sloop surging over turquoise ocean waves. Both women in their exact canonical brown wool jacket + grey-taupe kerchief and dark charcoal wool jacket + cream-beige kerchief maintain continuous purposeful physical action from 0s to 8s handling ONLY the 4 twine-tied cured tobacco bundles already visible in frame 0 (strictly zero ropes touched or deformed, zero staring into the camera, strictly keeping the same 4 bundles total!), - Beginning (0.0s to 2.8s), The red-haired woman on the left carries her thick twine-tied bundle of cured tobacco steadily forward in both arms walking two natural unhurried steps across the wide sunlit oak planks toward the camera/rail side; beside the cargo hatch, the dark-haired woman on the right lifts and slides her grabbed twine-tied tobacco bundle neatly aside onto the corner of the hatch. - Middle (2.8s to 5.5s), The woman on the left bends her knees smoothly slightly bracing the heavy tobacco bundle tighter against her chest while glancing briskly right toward her companion; the woman on the right sets her tobacco bundle solidly down squarely on the hatch beside the other 2 stacked bundles, straightens up slightly, and reaches down with both hands to grip the next tobacco bundle on the hatch. - End (5.5s to 8.0s), The woman on the left takes another steady forward step cradling her bundle along the rolling deck while the woman on the right lifts and shifts the next tobacco bundle clearly off the hatch planks as bright trade wind whips both open wool jackets, linen sleeves, and kerchief ties continuously through second 8. Fixed count of 2 women, solid non-deforming twine-tied tobacco bundles (exact count stays 4 bundles total, 1 carried + 3 on hatch), rigid wide-deck planks, mast, and hatch geometry, subtle ambient foley of rolling sea spray, snapping sail canvas, heavy dry tobacco rustle, footsteps on wet oak planks, zero music, zero spoken voice, zero sighs, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_55_generate_a_video_in_16_9",
         "narrationSegment": "Jamaican schooner master Thomas Spenlow placed both women aboard the attacking sloop after losing 50",
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": true,
-        "recreated": false,
+        "reviewedForEditor": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "55_Clip_Flow_1080p_adult_historical_figure_24_4K.mp4",
-        "videoSavedAt": 1797908573926,
+        "videoSavedAt": 1798398029612,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoDiscardOverriddenAt": 1797908572118,
+        "videoDiscardOverriddenAt": 1798398029612,
         "reframe9x16Mode": "auto_pan",
         "reframeFocusXStart": 52,
         "reframeFocusXEnd": 35,
         "reframeFocusY": 50,
         "reframeConfidence": 0.92,
         "reframeReason": "Persona detectada (Vision): la ventana la sigue (52% → 35%)",
-        "reviewedUpdatedAt": 1798386572226,
+        "reviewedUpdatedAt": 1798398029612,
         "promptUpdatedAt": 1798397945734
       },
       {
@@ -19195,7 +19195,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798397741948
+    "rev": 1798397741950
   },
   {
     "id": "doc-1795222673241-r5vg",
