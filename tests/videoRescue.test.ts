@@ -6,8 +6,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  VIDEO_RESCUE_MAX_AGE_MS,
   currentRssMB,
   formatVideoSaveErrorLog,
+  pruneVideoRescueDir,
   removeVideoRescueCopy,
   saveVideoRescueCopy,
 } from '../server/videoRescue';
@@ -75,4 +77,42 @@ test('saveChecked and /api/flow/save-asset-to-folder keep rescue copy on failure
   const rmServerIdx = routeSlice.indexOf('removeVideoRescueCopy(rescuePath);');
   assert.ok(lockIdx > 0 && rmServerIdx > lockIdx, 'save-asset-to-folder must remove rescue copy only after runSave succeeds');
   assert.ok(routeSlice.includes('formatVideoSaveErrorLog('), 'save-asset-to-folder must log bytes/rssMB/lastStep/rescuePath/stack');
+});
+
+test('pruneVideoRescueDir automatically deletes stale (>48h), excess count, and over-quota rescue copies while keeping keepPath', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'huellas-rescue-prune-'));
+  try {
+    const now = Date.now();
+    const makeFile = (name: string, size: number, ageMs: number) => {
+      const full = path.join(tmp, name);
+      fs.writeFileSync(full, Buffer.alloc(size, 0x11));
+      const t = new Date(now - ageMs);
+      fs.utimesSync(full, t, t);
+      return full;
+    };
+
+    const oldFile = makeFile('resguardo_old_1.mp4', 1000, VIDEO_RESCUE_MAX_AGE_MS + 60_000);
+    const keep1 = makeFile('resguardo_keep_1.mp4', 1000, 30 * 60_000);
+    const keep2 = makeFile('resguardo_keep_2.mp4', 1000, 20 * 60_000);
+    const newest = makeFile('resguardo_keep_3.mp4', 1000, 10 * 60_000);
+    const unrelated = makeFile('unrelated.mp4', 5000, VIDEO_RESCUE_MAX_AGE_MS + 60_000);
+
+    // 1. Prunes >48h file and caps count to 2 (keeps keep2 and newest; never touches unrelated.mp4)
+    const removed = pruneVideoRescueDir(tmp, { nowMs: now, maxFiles: 2, maxTotalBytes: 100_000, keepPath: newest });
+    assert.ok(removed.includes(oldFile));
+    assert.ok(removed.includes(keep1));
+    assert.equal(fs.existsSync(oldFile), false);
+    assert.equal(fs.existsSync(keep1), false);
+    assert.equal(fs.existsSync(keep2), true);
+    assert.equal(fs.existsSync(newest), true);
+    assert.equal(fs.existsSync(unrelated), true, 'must never delete non-rescue files');
+
+    // 2. Total byte cap removes oldest non-kept rescue file while preserving keepPath
+    const removedQuota = pruneVideoRescueDir(tmp, { nowMs: now, maxFiles: 10, maxTotalBytes: 1500, keepPath: newest });
+    assert.ok(removedQuota.includes(keep2));
+    assert.equal(fs.existsSync(keep2), false);
+    assert.equal(fs.existsSync(newest), true);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
