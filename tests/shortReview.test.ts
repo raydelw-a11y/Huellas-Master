@@ -15,6 +15,9 @@ import {
   isInside,
   SHORT_LIGHT_OVER_BYTES,
   SHORT_REVIEW_COMMAND_PREFIX,
+  SHORT_REVIEW_MAX_PARALLEL,
+  SHORT_RATE_LIMIT_RECOVERY_OKS,
+  readMacMemoryPressure,
   type ShortPiece,
 } from '../server/shortReview';
 import { DOC_REVIEW_GEMINI_STAGE } from '../server/docReviewGemini';
@@ -406,11 +409,22 @@ function fakeFfmpeg(dir: string, seconds = 70): string {
   return f;
 }
 
-function harness(o: { busy?: () => string; ffmpegSeconds?: number } = {}) {
+function harness(
+  o: {
+    busy?: () => string;
+    ffmpegSeconds?: number;
+    ffmpegPath?: string;
+    maxParallel?: number;
+    memoryPressure?: () => number;
+    rateLimitCooldownMs?: number;
+    orderStaggerMs?: number;
+    pollMs?: number;
+  } = {}
+) {
   const dir = tmp();
   const orders: any[] = [];
   const dropped: string[] = [];
-  const ff = fakeFfmpeg(dir, o.ffmpegSeconds);
+  const ff = o.ffmpegPath || fakeFfmpeg(dir, o.ffmpegSeconds);
   const review = createShortReview({
     workDir: path.join(dir, 'trabajo'),
     ffmpegPath: () => ff,
@@ -422,7 +436,11 @@ function harness(o: { busy?: () => string; ffmpegSeconds?: number } = {}) {
       fields: { LANG_NAME: p.lang === 'en' ? 'English' : 'Spanish', HOOK_BANNER_TITLE: p.title, TRAILER_TITLE: p.title },
       title: p.lang === 'es' ? 'Título en español' : '',
     }),
-    pollMs: 20,
+    ...(o.maxParallel !== undefined ? { maxParallel: o.maxParallel } : {}),
+    ...(o.memoryPressure ? { memoryPressure: o.memoryPressure } : {}),
+    ...(o.rateLimitCooldownMs !== undefined ? { rateLimitCooldownMs: o.rateLimitCooldownMs } : {}),
+    ...(o.orderStaggerMs !== undefined ? { orderStaggerMs: o.orderStaggerMs } : {}),
+    pollMs: o.pollMs ?? 20,
     orderTimeoutMs: 5000,
     log: () => {},
   });
@@ -500,8 +518,8 @@ test('revisión corta: espera a que Gemini quede libre (producción o revisión 
   await waitFor(() => fs.existsSync(piece.resultFile));
 });
 
-test('revisión corta: de una en una, y la segunda sale cuando acaba la primera', async () => {
-  const h = harness();
+test('revisión corta: con maxParallel=1 van de una en una, y la segunda sale cuando acaba la primera', async () => {
+  const h = harness({ maxParallel: 1 });
   const a = pieceIn(h.dir);
   const bDir = tmp();
   const b = pieceIn(bDir, 2000, { id: 'vc-2', resultFile: path.join(bDir, 'r.json') });
@@ -519,8 +537,8 @@ test('revisión corta: de una en una, y la segunda sale cuando acaba la primera'
   await waitFor(() => fs.existsSync(b.resultFile));
 });
 
-test('revisión corta: con el límite de Gemini se guarda «limit» y no se insiste', async () => {
-  const h = harness();
+test('revisión corta: en modo secuencial (1 a la vez), con el límite de Gemini se guarda «limit» y no se insiste', async () => {
+  const h = harness({ maxParallel: 1 });
   const piece = pieceIn(h.dir);
   h.review.add(piece);
   await waitFor(() => h.orders.length === 1);
@@ -616,7 +634,7 @@ test('revisión corta: cancelada mientras esperaba y pedida otra vez enseguida, 
 });
 
 test('revisión corta: cancelar quita de la cola o para la que se está preguntando', async () => {
-  const h = harness();
+  const h = harness({ maxParallel: 1 });
   const a = pieceIn(h.dir);
   const bDir = tmp();
   const b = pieceIn(bDir, 2000, { id: 'vc-2', resultFile: path.join(bDir, 'r.json') });
@@ -631,6 +649,312 @@ test('revisión corta: cancelar quita de la cola o para la que se está pregunta
   assert.equal(h.review.cancel('viral', 'vc-1'), false);
   // (cancelada, no deja resultado: la anterior, si había, sigue siendo la buena)
   assert.equal(fs.existsSync(a.resultFile), false);
+});
+
+// ---- paralelo de tres en tres (12/26/2026)
+
+function makePieces(count: number, size = 2000): ShortPiece[] {
+  return Array.from({ length: count }, (_, idx) => {
+    const d = tmp();
+    const n = idx + 1;
+    return pieceIn(d, size, {
+      id: `vc-p${n}`,
+      title: `Pieza ${n}`,
+      resultFile: path.join(d, `r-${n}.json`),
+    });
+  });
+}
+
+test('revisión corta paralelo: corren 3 a la vez, la cuarta espera y sale al acabar una; list() conserva current y expone active', async () => {
+  assert.equal(SHORT_REVIEW_MAX_PARALLEL, 3);
+  const h = harness();
+  const [p1, p2, p3, p4] = makePieces(4);
+  assert.equal(h.review.add(p1).ok, true);
+  assert.equal(h.review.add(p2).ok, true);
+  assert.equal(h.review.add(p3).ok, true);
+  const fourth = h.review.add(p4);
+  assert.deepEqual(fourth, { ok: true, position: 1, already: false });
+  // La misma pieza pedida otra vez mientras está activa o en cola nunca se duplica
+  assert.deepEqual(h.review.add(p2), { ok: true, position: 0, already: true });
+  assert.deepEqual(h.review.add(p4), { ok: true, position: 1, already: true });
+
+  await waitFor(() => h.orders.length === 3);
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(h.orders.length, 3);
+  const snap = h.review.list();
+  assert.equal(snap.maxParallel, 3);
+  assert.equal(snap.effectiveLimit, 3);
+  assert.equal(snap.active.length, 3);
+  assert.equal(snap.current?.id, snap.active[0].id);
+  assert.deepEqual(
+    snap.queued.map((x) => x.id),
+    ['vc-p4']
+  );
+  assert.equal(h.review.busy(), true);
+
+  // Acaba la segunda: sale la cuarta enseguida mientras las otras dos siguen activas
+  const ord2 = h.orders.find((o) => o.attachPaths[0] === p2.file)!;
+  h.review.handleRemoteResult({ remoteCommandId: ord2.commandId, text: GOOD });
+  await waitFor(() => fs.existsSync(p2.resultFile) && h.orders.length === 4);
+  assert.equal(h.orders[3].attachPaths[0], p4.file);
+
+  // Acaban las tres restantes
+  for (const o of h.orders.filter((x) => x.commandId !== ord2.commandId)) {
+    h.review.handleRemoteResult({ remoteCommandId: o.commandId, text: GOOD });
+  }
+  await waitFor(() => [p1, p2, p3, p4].every((p) => fs.existsSync(p.resultFile)));
+  await waitFor(() => h.review.list().active.length === 0 && h.review.list().current === null);
+  assert.equal(h.review.busy(), false);
+  for (const p of [p1, p2, p3, p4]) assert.equal(readShortResult(p.resultFile)?.status, 'done');
+});
+
+test('revisión corta paralelo: cancelar una pieza activa no toca las otras dos ni pierde la cuarta en cola', async () => {
+  const h = harness();
+  const [p1, p2, p3, p4] = makePieces(4);
+  for (const p of [p1, p2, p3, p4]) h.review.add(p);
+  await waitFor(() => h.orders.length === 3);
+
+  const ord2 = h.orders.find((o) => o.attachPaths[0] === p2.file)!;
+  assert.equal(h.review.cancel('viral', p2.id), true);
+  assert.ok(h.dropped.includes(ord2.commandId));
+  // Al liberarse ese hueco entra la cuarta
+  await waitFor(() => h.orders.length === 4);
+  assert.equal(h.orders[3].attachPaths[0], p4.file);
+
+  // Las otras dos originales + la cuarta terminan limpiamente; p2 no escribe resultado
+  for (const p of [p1, p3, p4]) {
+    const ord = h.orders.find((o) => o.attachPaths[0] === p.file)!;
+    h.review.handleRemoteResult({ remoteCommandId: ord.commandId, text: GOOD });
+  }
+  await waitFor(() => [p1, p3, p4].every((p) => fs.existsSync(p.resultFile)));
+  await waitFor(() => h.review.list().active.length === 0);
+  assert.equal(fs.existsSync(p2.resultFile), false);
+  for (const p of [p1, p3, p4]) assert.equal(readShortResult(p.resultFile)?.status, 'done');
+});
+
+test('revisión corta paralelo: con límite de Gemini baja a 1 a la vez, espera enfriamiento y devuelve la pieza a la cola sin perderla', async () => {
+  const cooldownMs = 220;
+  const h = harness({ rateLimitCooldownMs: cooldownMs, pollMs: 20 });
+  const [p1, p2, p3, p4] = makePieces(4);
+  for (const p of [p1, p2, p3, p4]) h.review.add(p);
+  await waitFor(() => h.orders.length === 3);
+
+  const ord1 = h.orders.find((o) => o.attachPaths[0] === p1.file)!;
+  const ord2 = h.orders.find((o) => o.attachPaths[0] === p2.file)!;
+  const ord3 = h.orders.find((o) => o.attachPaths[0] === p3.file)!;
+
+  const limitAt = Date.now();
+  h.review.handleRemoteResult({
+    remoteCommandId: ord1.commandId,
+    text: 'Has alcanzado el límite. Demasiadas solicitudes (1155).',
+  });
+  await waitFor(() => h.review.list().effectiveLimit === 1);
+  // No se escribe «limit» todavía ni se reintenta en ráfaga: p1 vuelve al frente de la cola
+  assert.equal(fs.existsSync(p1.resultFile), false);
+  assert.equal(h.orders.length, 3);
+  assert.deepEqual(
+    h.review.list().queued.map((x) => x.id),
+    [p1.id, p4.id]
+  );
+
+  // Acaban p2 y p3 que ya estaban en marcha; durante el enfriamiento NO sale ninguna orden nueva
+  h.review.handleRemoteResult({ remoteCommandId: ord2.commandId, text: GOOD });
+  h.review.handleRemoteResult({ remoteCommandId: ord3.commandId, text: GOOD });
+  await waitFor(() => fs.existsSync(p2.resultFile) && fs.existsSync(p3.resultFile));
+  assert.equal(h.orders.length, 3);
+
+  // Pasado el enfriamiento, p1 sale SOLA (de una en una) y nunca en paralelo con p4
+  await waitFor(() => h.orders.length === 4);
+  assert.ok(Date.now() - limitAt >= cooldownMs - 30, 'debe respetar el enfriamiento antes de reintentar');
+  assert.equal(h.orders[3].attachPaths[0], p1.file);
+  assert.equal(h.review.list().active.length, 1);
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(h.orders.length, 4, 'en modo 1 a la vez no debe abrir p4 mientras p1 corre');
+
+  h.review.handleRemoteResult({ remoteCommandId: h.orders[3].commandId, text: GOOD });
+  await waitFor(() => fs.existsSync(p1.resultFile) && h.orders.length === 5);
+  assert.equal(readShortResult(p1.resultFile)?.status, 'done');
+  assert.equal(h.orders[4].attachPaths[0], p4.file);
+
+  // Si en modo 1 a la vez vuelve a dar límite, ya guarda «limit» y no insiste más
+  h.review.handleRemoteResult({
+    remoteCommandId: h.orders[4].commandId,
+    text: 'Demasiadas solicitudes',
+  });
+  await waitFor(() => fs.existsSync(p4.resultFile));
+  assert.equal(readShortResult(p4.resultFile)?.status, 'limit');
+  await new Promise((r) => setTimeout(r, cooldownMs + 60));
+  assert.equal(h.orders.length, 5);
+});
+
+test('revisión corta paralelo: tras 3 respuestas limpias en secuencial vuelve a 3 a la vez', async () => {
+  assert.equal(SHORT_RATE_LIMIT_RECOVERY_OKS, 3);
+  const h = harness({ rateLimitCooldownMs: 60, pollMs: 15 });
+  const pieces = makePieces(6);
+  // Disparar límite en paralelo con p1 y p2
+  h.review.add(pieces[0]);
+  h.review.add(pieces[1]);
+  await waitFor(() => h.orders.length === 2);
+  const ord0 = h.orders.find((o) => o.attachPaths[0] === pieces[0].file)!;
+  const ord1 = h.orders.find((o) => o.attachPaths[0] === pieces[1].file)!;
+  h.review.handleRemoteResult({ remoteCommandId: ord0.commandId, rateLimited: true, text: '' });
+  h.review.handleRemoteResult({ remoteCommandId: ord1.commandId, text: GOOD });
+  await waitFor(() => fs.existsSync(pieces[1].resultFile));
+  assert.equal(h.review.list().effectiveLimit, 1);
+
+  // 3 respuestas limpias secuenciales (pieces[0] reencolada + pieces[2] + pieces[3])
+  await waitFor(() => h.orders.length === 3);
+  h.review.handleRemoteResult({ remoteCommandId: h.orders[2].commandId, text: GOOD });
+  await waitFor(() => fs.existsSync(pieces[0].resultFile));
+  assert.equal(h.review.list().effectiveLimit, 1);
+
+  h.review.add(pieces[2]);
+  await waitFor(() => h.orders.length === 4);
+  h.review.handleRemoteResult({ remoteCommandId: h.orders[3].commandId, text: GOOD });
+  await waitFor(() => fs.existsSync(pieces[2].resultFile));
+  assert.equal(h.review.list().effectiveLimit, 1);
+
+  h.review.add(pieces[3]);
+  await waitFor(() => h.orders.length === 5);
+  h.review.handleRemoteResult({ remoteCommandId: h.orders[4].commandId, text: GOOD });
+  await waitFor(() => fs.existsSync(pieces[3].resultFile));
+  assert.equal(h.review.list().effectiveLimit, 3);
+});
+
+test('revisión corta paralelo: documental o producción esperando — busy() sigue true hasta que acaben las 3 y no se cuela la cuarta', async () => {
+  let busyText = '';
+  const h = harness({ busy: () => busyText, pollMs: 20 });
+  const [p1, p2, p3, p4] = makePieces(4);
+  for (const p of [p1, p2, p3, p4]) h.review.add(p);
+  await waitFor(() => h.orders.length === 3);
+  assert.equal(h.review.busy(), true);
+
+  // Entra una revisión de documental (o producción) a esperar: busyReason() ya devuelve motivo
+  busyText = 'revisión de un documental';
+
+  // Acaba p1 y luego p2: busy() sigue true porque aún quedan activas preguntando, y p4 NO se cuela
+  h.review.handleRemoteResult({ remoteCommandId: h.orders[0].commandId, text: GOOD });
+  await waitFor(() => h.review.list().active.length === 2);
+  assert.equal(h.review.busy(), true);
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(h.orders.length, 3, 'p4 no puede colarse delante del documental');
+
+  h.review.handleRemoteResult({ remoteCommandId: h.orders[1].commandId, text: GOOD });
+  await waitFor(() => h.review.list().active.length === 1);
+  assert.equal(h.review.busy(), true);
+  assert.equal(h.orders.length, 3);
+
+  // Acaba p3: ahora busy() pasa a false para que corra el documental; p4 espera sin abrir orden
+  h.review.handleRemoteResult({ remoteCommandId: h.orders[2].commandId, text: GOOD });
+  await waitFor(() => !h.review.busy());
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(h.orders.length, 3, 'p4 debe esperar hasta que acabe el documental');
+  assert.equal(h.review.busy(), false);
+
+  // Termina el documental → p4 ya corre
+  busyText = '';
+  await waitFor(() => h.orders.length === 4);
+  assert.equal(h.orders[3].attachPaths[0], p4.file);
+  h.review.handleRemoteResult({ remoteCommandId: h.orders[3].commandId, text: GOOD });
+  await waitFor(() => fs.existsSync(p4.resultFile));
+  assert.equal(readShortResult(p4.resultFile)?.status, 'done');
+});
+
+test('revisión corta paralelo: copias ligeras (>70 MB) corren 1 ffmpeg a la vez y nunca borran la copia de otra pieza en marcha', async () => {
+  const dir = tmp();
+  const lockFile = path.join(dir, 'ffmpeg-active.lock');
+  const overlapFile = path.join(dir, 'ffmpeg-overlap.flag');
+  const ff = path.join(dir, 'ffmpeg-serial-check.sh');
+  fs.writeFileSync(
+    ff,
+    [
+      '#!/bin/bash',
+      'last="${@: -1}"',
+      'if [[ "$last" == *.mp4 && "$*" == *" -map "* ]]; then',
+      `  if ! mkdir "${lockFile}" 2>/dev/null; then echo overlap >> "${overlapFile}"; fi`,
+      '  sleep 0.12',
+      '  head -c 40000 /dev/zero > "$last"',
+      `  rmdir "${lockFile}" 2>/dev/null || true`,
+      '  exit 0',
+      'fi',
+      'echo "  Duration: 00:01:10.00, start: 0.000000" >&2',
+      'exit 1',
+    ].join('\n')
+  );
+  fs.chmodSync(ff, 0o755);
+
+  const h = harness({ ffmpegPath: ff, pollMs: 20 });
+  const workDir = path.join(h.dir, 'trabajo');
+  fs.mkdirSync(workDir, { recursive: true });
+  const orphan = path.join(workDir, 'viral-old-crash-1.mp4');
+  fs.writeFileSync(orphan, 'x');
+
+  const [p1, p2, p3] = makePieces(3, SHORT_LIGHT_OVER_BYTES + 10);
+  for (const p of [p1, p2, p3]) h.review.add(p);
+
+  await waitFor(() => h.orders.length === 3, 12_000);
+  // 1) Nunca corrieron dos ffmpeg de copia ligera a la vez
+  assert.equal(fs.existsSync(overlapFile), false, 'solo debe correr un ffmpeg de copia ligera a la vez');
+  // 2) La copia huérfana de un servidor caído sí se limpió
+  assert.equal(fs.existsSync(orphan), false);
+  // 3) Las 3 copias ligeras activas siguen TODAS en disco a la vez (ninguna borró la de otra)
+  const lightPaths = h.orders.map((o) => o.attachPaths[0]);
+  assert.equal(new Set(lightPaths).size, 3);
+  for (const lp of lightPaths) assert.equal(fs.existsSync(lp), true, `falta copia ligera activa: ${lp}`);
+
+  // Responder a las 3 y verificar limpieza al acabar
+  for (const o of h.orders) h.review.handleRemoteResult({ remoteCommandId: o.commandId, text: GOOD });
+  await waitFor(() => [p1, p2, p3].every((p) => fs.existsSync(p.resultFile)));
+  await waitFor(() => lightPaths.every((lp) => !fs.existsSync(lp)));
+});
+
+test('revisión corta paralelo: con pressure >= 2 no se abre otra pieza, siguen las activas y al volver a 1 sale la cola', async () => {
+  assert.equal(readMacMemoryPressure({ platform: 'darwin', readSysctl: () => '1\n' }), 1);
+  assert.equal(readMacMemoryPressure({ platform: 'darwin', readSysctl: () => '2\n' }), 2);
+  assert.equal(readMacMemoryPressure({ platform: 'darwin', readSysctl: () => '4\n' }), 4);
+  assert.equal(
+    readMacMemoryPressure({
+      platform: 'darwin',
+      readSysctl: () => {
+        throw new Error('fail');
+      },
+    }),
+    1
+  );
+  assert.equal(readMacMemoryPressure({ platform: 'linux', readSysctl: () => '4\n' }), 1);
+
+  let pressure = 1;
+  const h = harness({ memoryPressure: () => pressure, pollMs: 20 });
+  const [p1, p2, p3] = makePieces(3);
+  h.review.add(p1);
+  h.review.add(p2);
+  await waitFor(() => h.orders.length === 2);
+
+  // Sube pressure a 2: p3 no se abre mientras tanto, p1 y p2 siguen normales
+  pressure = 2;
+  const third = h.review.add(p3);
+  assert.deepEqual(third, { ok: true, position: 1, already: false });
+  await new Promise((r) => setTimeout(r, 90));
+  assert.equal(h.orders.length, 2);
+  assert.deepEqual(
+    h.review.list().queued.map((x) => x.id),
+    [p3.id]
+  );
+
+  // p1 y p2 terminan sin problema bajo pressure 2; p3 sigue sin abrirse
+  h.review.handleRemoteResult({ remoteCommandId: h.orders[0].commandId, text: GOOD });
+  h.review.handleRemoteResult({ remoteCommandId: h.orders[1].commandId, text: GOOD });
+  await waitFor(() => fs.existsSync(p1.resultFile) && fs.existsSync(p2.resultFile));
+  await new Promise((r) => setTimeout(r, 70));
+  assert.equal(h.orders.length, 2);
+
+  // Baja pressure a 1: p3 se abre enseguida y termina
+  pressure = 1;
+  await waitFor(() => h.orders.length === 3);
+  assert.equal(h.orders[2].attachPaths[0], p3.file);
+  h.review.handleRemoteResult({ remoteCommandId: h.orders[2].commandId, text: GOOD });
+  await waitFor(() => fs.existsSync(p3.resultFile));
+  assert.equal(readShortResult(p3.resultFile)?.status, 'done');
 });
 
 // ---- los campos de la pregunta, con lo que se guarda de la pieza

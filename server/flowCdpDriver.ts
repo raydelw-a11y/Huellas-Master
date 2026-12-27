@@ -772,6 +772,131 @@ let sharedFlowCdp: { wsUrl: string; conn: CdpConnection } | null = null;
 export const CREDITS_QUESTION_OPEN =
   'Flow pregunta si puede gastar créditos y no encontré su botón para decir que no. Dile que no en la ventana de Flow y pulsa «Retomar».';
 
+/** Baseline credit cost per video on Omni 1.2 Flash (verified 12/26/2026 with Deep Thinking ON). */
+export const FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO = 24;
+
+export interface FlowDeepThinkingCheck {
+  status: 'already_on' | 'enabled' | 'not_found' | 'failed';
+  note?: string;
+}
+
+/** Classifies Flow's composer mode trigger text (`Deep thinkingsettings_2`, `Standardsettings_2`, or unknown). */
+export function classifyFlowDeepThinkingTrigger(text: string): 'on' | 'off' | 'unknown' {
+  const s = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!s) return 'unknown';
+  const hasDeep = /deep\s+thinking/i.test(s);
+  const hasStd = /(?:^|[^a-z]|checked)standard(?=$|\s|settings_|[^a-z])/i.test(s);
+  if (hasDeep && !hasStd) return 'on';
+  if (hasStd && !hasDeep) return 'off';
+  return 'unknown';
+}
+
+export interface ParsedFlowCreditsPrompt {
+  credits: number;
+  count: number | null;
+  perItem: number | null;
+}
+
+/** Parses Flow's credit confirmation message (e.g. «Generate 2 videos, costing 48 credits?»). */
+export function parseFlowCreditsPrompt(text: string): ParsedFlowCreditsPrompt | null {
+  const s = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!s) return null;
+  const crMatch =
+    s.match(/(?:cost(?:ing)?|spend(?:ing)?|use|for|:)\s*(\d+(?:[.,]\d+)?)\s*(?:credits?|cr)\b/i) ||
+    s.match(/\b(\d+(?:[.,]\d+)?)\s*(?:credits?|cr)\b/i);
+  if (!crMatch) return null;
+  const credits = Number(crMatch[1].replace(',', '.'));
+  if (!Number.isFinite(credits) || credits < 0) return null;
+  const countMatch =
+    s.match(/\b(?:generate|create|make|render|produce|upscale)\s+(\d+)\s+(?:videos?|clips?|images?|frames?|items?|outputs?|results?)\b/i) ||
+    s.match(/\b(\d+)\s+(?:videos?|clips?|images?|frames?|outputs?)\b/i);
+  const count = countMatch ? Number(countMatch[1]) : null;
+  const validCount = count && Number.isFinite(count) && count > 0 ? count : null;
+  return {
+    credits,
+    count: validCount,
+    perItem: validCount ? credits / validCount : null,
+  };
+}
+
+export interface FlowOrderCreditBudget {
+  expectedFree: boolean;
+  expectedCount: number | null;
+  maxCreditsPerItem: number;
+  maxTotalCredits?: number;
+}
+
+/** Infers the expected credit budget from a Flow Agent prompt (0 cr for Nano Banana 3 / Lower Priority, <= 24 cr/video for Omni). */
+export function parseFlowExpectedOrderBudget(
+  promptText: string,
+  maxOmniCreditsPerVideo = FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO
+): FlowOrderCreditBudget {
+  const s = String(promptText || '');
+  const usesOmni = /\bomni\s+1\.\d+\s+flash\b/i.test(s);
+  const saysFree = /\b0\s+credits?\b/i.test(s) || /\blimited\s+free\b/i.test(s) || /\blite\s*\[?lower\s+priority\]?/i.test(s);
+  const allMatch = s.match(/\bgenerate\s+ALL\s+(\d+)\b/i) || s.match(/\bregenerate\s+ALL\s+(\d+)\b/i);
+  const explicitCount = allMatch ? Number(allMatch[1]) : null;
+  const expectedCount = explicitCount && Number.isFinite(explicitCount) && explicitCount > 0 ? explicitCount : null;
+  if (saysFree && !usesOmni) {
+    return {
+      expectedFree: true,
+      expectedCount,
+      maxCreditsPerItem: 0,
+      maxTotalCredits: 0,
+    };
+  }
+  const perItem = Math.max(0, Number(maxOmniCreditsPerVideo) || 0);
+  return {
+    expectedFree: false,
+    expectedCount,
+    maxCreditsPerItem: perItem,
+    ...(expectedCount ? { maxTotalCredits: expectedCount * perItem } : {}),
+  };
+}
+
+/** Checks whether Flow's credit prompt stays within the expected credit budget before approving. */
+export function checkFlowCreditsBudget(
+  cardText: string,
+  budget: { refuseCredits?: boolean; expectedFree?: boolean; maxTotalCredits?: number; maxCreditsPerItem?: number }
+): { allowed: boolean; credits: number | null; count: number | null; reason?: string } {
+  const parsed = parseFlowCreditsPrompt(cardText);
+  if (budget.refuseCredits) {
+    return {
+      allowed: false,
+      credits: parsed?.credits ?? null,
+      count: parsed?.count ?? null,
+      reason: 'Este paso no debe gastar créditos.',
+    };
+  }
+  if (!parsed) return { allowed: true, credits: null, count: null };
+  if (budget.expectedFree && parsed.credits > 0) {
+    return {
+      allowed: false,
+      credits: parsed.credits,
+      count: parsed.count,
+      reason: `Flow pide ${parsed.credits} créditos en un paso que debería costar 0 créditos. Confirmar con el dueño antes de gastar.`,
+    };
+  }
+  if (budget.maxTotalCredits !== undefined && parsed.credits > budget.maxTotalCredits) {
+    return {
+      allowed: false,
+      credits: parsed.credits,
+      count: parsed.count,
+      reason: `Flow pide ${parsed.credits} créditos (el máximo esperado para este pedido es ${budget.maxTotalCredits} cr). Confirmar con el dueño antes de gastar.`,
+    };
+  }
+  if (budget.maxCreditsPerItem !== undefined && parsed.count && parsed.credits > parsed.count * budget.maxCreditsPerItem) {
+    const each = Math.round((parsed.credits / parsed.count) * 10) / 10;
+    return {
+      allowed: false,
+      credits: parsed.credits,
+      count: parsed.count,
+      reason: `Flow pide ${parsed.credits} créditos por ${parsed.count} pieza(s) (${each} cr c/u; el máximo esperado es ${budget.maxCreditsPerItem} cr c/u). Confirmar con el dueño antes de gastar.`,
+    };
+  }
+  return { allowed: true, credits: parsed.credits, count: parsed.count };
+}
+
 /** «Clip_41_…», «ClipB_41_…» (or C, D: the quarters of a full turn) → which scene, and which part of it, a name or a downloaded file belongs to, or ''. */
 export function flowClipKeyOf(name: string): string {
   const m = String(name || '').trim().match(/^(clip[bcd]?)_0*(\d+)_/i);
@@ -903,6 +1028,16 @@ export class FlowCdpDriver {
    * without asking again, and a later step of the same production must be able to say no (12/24/2026)
    */
   approveOnce = false;
+  /** Maximum expected credits per video on Omni 1.2 Flash before halting to ask the owner. */
+  maxCreditsPerItem = FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO;
+  /** Non-empty when Flow asked for more credits than expected and the prompt was declined to ask the owner. */
+  creditsExceededReason = '';
+  /** Credit budget inferred for the order currently being sent/waited on. */
+  private activeOrderBudget?: FlowOrderCreditBudget;
+  /** Avoid spamming logs if Flow changes its UI and the Deep Thinking control is absent. */
+  private deepThinkingMissingLogged = false;
+  /** Optional logger override (defaults to flowChromeLog, useful in unit tests). */
+  logLine: (line: string) => void = flowChromeLog;
   /** the question an earlier run may have left open has been looked for */
   private oldQuestionAnswered = false;
   /**
@@ -1210,6 +1345,7 @@ export class FlowCdpDriver {
       if (gate1.blocked) return { projectUrl: '', chatUrl: '', blocked: gate1 };
       await this.dismissWelcomePopups();
       const info = await this.ensureChatOpen();
+      await this.ensureDeepThinkingOn();
       return { projectUrl: info.projectUrl, chatUrl: info.chatUrl };
     }
 
@@ -1224,6 +1360,7 @@ export class FlowCdpDriver {
     if (curTitleMatch?.matched) {
       await this.dismissWelcomePopups();
       const info = await this.ensureChatOpen();
+      await this.ensureDeepThinkingOn();
       return { projectUrl: info.projectUrl, chatUrl: info.chatUrl };
     }
 
@@ -1256,6 +1393,7 @@ export class FlowCdpDriver {
       await this.sleep(2500);
       await this.dismissWelcomePopups();
       const info = await this.ensureChatOpen();
+      await this.ensureDeepThinkingOn();
       return { projectUrl: info.projectUrl, chatUrl: info.chatUrl };
     }
 
@@ -1299,6 +1437,7 @@ export class FlowCdpDriver {
       }
     })()`);
     await this.sleep(400);
+    await this.ensureDeepThinkingOn();
 
     const urlNow = await this.evalJson<string>(`(() => location.href)()`);
     const projMatch = urlNow.match(/^(https:\/\/flow\.google\.com\/project\/[a-z0-9-]+)/i);
@@ -1327,15 +1466,145 @@ export class FlowCdpDriver {
     return { projectUrl: projMatch ? projMatch[1] : urlNow, chatUrl: urlNow };
   }
 
+  /**
+   * Permanent rule (12/26/2026): keep «Deep Thinking» ON in Google Flow for all images and videos.
+   * Defensive by design: if Flow changes its UI and the control is missing or unreadable, logs once and continues
+   * without ever stopping production.
+   */
+  async ensureDeepThinkingOn(): Promise<FlowDeepThinkingCheck> {
+    const noteMissing = (note: string): FlowDeepThinkingCheck => {
+      if (!this.deepThinkingMissingLogged) {
+        this.deepThinkingMissingLogged = true;
+        (this.logLine || flowChromeLog)(`ℹ️ ${note}`);
+      }
+      return { status: 'not_found', note };
+    };
+    const findTrigger = () =>
+      this.evalJson<{ found: boolean; text: string; x?: number; y?: number }>(`(() => {
+        try {
+          const btns = Array.from(document.querySelectorAll('button') || []);
+          const visible = (b) => {
+            if (!b || typeof b.getBoundingClientRect !== 'function') return false;
+            const r = b.getBoundingClientRect();
+            return r && r.width > 10 && r.height > 10;
+          };
+          const textOf = (b) => String((b && (b.innerText || b.textContent || b.getAttribute?.('aria-label'))) || '').replace(/\\s+/g, ' ').trim();
+          const hit =
+            btns.find((b) => visible(b) && /(?:deep\\s+thinking|standard)/i.test(textOf(b))) ||
+            btns.find((b) => visible(b) && (/settings_2/i.test(textOf(b)) || /^settings trigger$/i.test(String(b.getAttribute?.('aria-label') || '').trim())));
+          if (!hit) return { found: false, text: '' };
+          const r = hit.getBoundingClientRect();
+          return { found: true, text: textOf(hit), x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        } catch {
+          return { found: false, text: '' };
+        }
+      })()`).catch(() => ({ found: false, text: '' }) as { found: boolean; text: string; x?: number; y?: number });
+
+    try {
+      const trigger = await findTrigger();
+      if (!trigger?.found) {
+        return noteMissing('No se encontró el control de Deep Thinking en Google Flow; se continúa la producción normalmente.');
+      }
+      this.deepThinkingMissingLogged = false;
+      const state0 = classifyFlowDeepThinkingTrigger(trigger.text);
+      if (state0 === 'on') return { status: 'already_on' };
+      if (trigger.x === undefined || trigger.y === undefined) {
+        return noteMissing('El control de Deep Thinking no tenía coordenadas visibles; se continúa la producción.');
+      }
+
+      // Open the mode/settings overlay menu (e.g. «Standard / settings_2») and select «Deep thinking»
+      await this.nativeClickPoint(trigger.x, trigger.y);
+      await this.sleep(450);
+
+      const menuState = await this.evalJson<{
+        found: boolean;
+        alreadyChecked?: boolean;
+        disabled?: boolean;
+        x?: number;
+        y?: number;
+      }>(`(() => {
+        try {
+          const roots = Array.from(document.querySelectorAll('.cdk-overlay-pane, [role="menu"], [role="listbox"], [role="dialog"]') || []);
+          const textOf = (el) => String((el && (el.innerText || el.textContent)) || '').replace(/\\s+/g, ' ').trim();
+          for (const root of roots) {
+            const rootTxt = textOf(root);
+            if (!/deep\\s+thinking/i.test(rootTxt)) continue;
+            const candidates = Array.from(
+              root.querySelectorAll('button, [role="menuitemradio"], [role="menuitem"], [role="radio"], [role="option"], mat-radio-button, label, div') || []
+            ).filter((el) => {
+              if (!el || typeof el.getBoundingClientRect !== 'function') return false;
+              const r = el.getBoundingClientRect();
+              if (!r || r.width < 10 || r.height < 10) return false;
+              const t = textOf(el);
+              return /deep\\s+thinking/i.test(t) && !/standard/i.test(t);
+            });
+            // Prefer the innermost option element matching Deep thinking
+            const leaf = candidates.sort((a, b) => textOf(a).length - textOf(b).length)[0];
+            if (!leaf) continue;
+            const leafTxt = textOf(leaf);
+            const checked =
+              /radio_button_checked/i.test(leafTxt) ||
+              leaf.getAttribute?.('aria-checked') === 'true' ||
+              /radio_button_checked\\s*deep\\s+thinking/i.test(rootTxt);
+            const disabled =
+              Boolean(leaf.disabled) ||
+              leaf.getAttribute?.('aria-disabled') === 'true' ||
+              /0%\\s*remaining/i.test(leafTxt);
+            const r = leaf.getBoundingClientRect();
+            return { found: true, alreadyChecked: checked, disabled, x: r.left + r.width / 2, y: r.top + r.height / 2 };
+          }
+          return { found: false };
+        } catch {
+          return { found: false };
+        }
+      })()`).catch(() => ({ found: false }) as { found: boolean; alreadyChecked?: boolean; disabled?: boolean; x?: number; y?: number });
+
+      if (!menuState?.found) {
+        await this.closeOverlays();
+        return noteMissing('Se abrió el menú de ajustes de Flow pero no apareció la opción Deep Thinking; se continúa la producción.');
+      }
+      if (menuState.alreadyChecked) {
+        await this.closeOverlays();
+        return { status: 'already_on' };
+      }
+      if (menuState.disabled) {
+        await this.closeOverlays();
+        return noteMissing('La opción Deep Thinking de Flow aparece deshabilitada temporalmente (sin cuota); se continúa la producción.');
+      }
+      if (menuState.x !== undefined && menuState.y !== undefined) {
+        await this.nativeClickPoint(menuState.x, menuState.y);
+        await this.sleep(350);
+      }
+      await this.closeOverlays();
+      await this.sleep(200);
+      (this.logLine || flowChromeLog)('🧠 Deep Thinking activado en Google Flow.');
+      return { status: 'enabled' };
+    } catch (e: any) {
+      await this.closeOverlays().catch(() => {});
+      const note = `No se pudo comprobar Deep Thinking en Flow (${String(e?.message || e).slice(0, 100)}); se continúa la producción.`;
+      (this.logLine || flowChromeLog)(`ℹ️ ${note}`);
+      return { status: 'failed', note };
+    }
+  }
+
   /** Sends a prompt to the Flow Agent using ClipboardEvent('paste') + trusted CDP click on Start generation, then waits for completion. */
   async sendPromptAndWait(
     promptText: string,
     /** `again`: the names in this order that Flow may already have something under, which is not what is wanted any more */
-    opts: { timeoutMs?: number; shouldStop?: () => boolean; again?: string[]; projectUrl?: string } = {}
+    opts: { timeoutMs?: number; shouldStop?: () => boolean; again?: string[]; projectUrl?: string; maxTotalCredits?: number; maxCreditsPerItem?: number } = {}
   ): Promise<FlowSendResult> {
     promptText = flowSafeWords(promptText);
     const timeoutMs = opts.timeoutMs || 6 * 60 * 1000;
     const shouldStop = opts.shouldStop || (() => false);
+    this.creditsExceededReason = '';
+    const inferredBudget = parseFlowExpectedOrderBudget(
+      promptText,
+      opts.maxCreditsPerItem ?? this.maxCreditsPerItem ?? FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO
+    );
+    this.activeOrderBudget = {
+      ...inferredBudget,
+      ...(opts.maxTotalCredits !== undefined ? { maxTotalCredits: opts.maxTotalCredits } : {}),
+    };
 
     const gate0 = await this.checkGateOrLogin();
     if (gate0.blocked) return { ok: false, blocked: true, blockedReason: gate0.reason };
@@ -1348,6 +1617,8 @@ export class FlowCdpDriver {
     if (shouldStop()) return { ok: false, error: 'Parado.' };
     await this.answerOldCreditsQuestion(shouldStop);
     if (this.creditsQuestionOpen) return { ok: false, blocked: true, blockedReason: CREDITS_QUESTION_OPEN };
+    if (shouldStop()) return { ok: false, error: 'Parado.' };
+    await this.ensureDeepThinkingOn();
     if (shouldStop()) return { ok: false, error: 'Parado.' };
 
     // Capture baseline summary count so we detect the NEW Flow Agent response reliably
@@ -1417,12 +1688,14 @@ export class FlowCdpDriver {
       const gate = await this.checkGateOrLogin();
       if (gate.blocked) return { ok: false, blocked: true, blockedReason: gate.reason, sent: true };
 
-      // Automatically confirm credit prompts ("Always approve in project") when generating Omni 1.2 Flash videos
+      // Automatically confirm credit prompts ("Always approve in project") when generating Omni 1.2 Flash videos,
+      // halting to ask the owner if Flow shows a higher credit cost than expected.
       if (await this.tryApproveCreditsPrompt()) {
         sawWorking = true;
         quietLooks = 0;
         continue;
       }
+      if (this.creditsExceededReason) return { ok: false, blocked: true, blockedReason: this.creditsExceededReason, sent: true };
       if (this.creditsQuestionOpen) return { ok: false, blocked: true, blockedReason: CREDITS_QUESTION_OPEN, sent: true };
 
       const state = await this.evalJson<{
@@ -1730,6 +2003,9 @@ export class FlowCdpDriver {
 
       // Also auto-click "Always approve in project" if Flow is waiting for credit confirmation on a new project
       if ((await this.tryApproveCreditsPrompt()) && answersOneByOne) approvedNow();
+      if (this.creditsExceededReason) {
+        return { ok: false, found: new Set(), missing: cleanExpected, blocked: true, blockedReason: this.creditsExceededReason };
+      }
       if (this.creditsQuestionOpen) {
         return { ok: false, found: new Set(), missing: cleanExpected, blocked: true, blockedReason: CREDITS_QUESTION_OPEN };
       }
@@ -1775,6 +2051,9 @@ export class FlowCdpDriver {
         const agent = missing.length ? { ok: true } : await this.waitForAgentIdle({ timeoutMs: 25_000, shouldStop });
         if (shouldStop()) return { ok: false, found: new Set(), missing: cleanExpected, error: 'Parado.' };
         const approved = await this.tryApproveCreditsPrompt();
+        if (this.creditsExceededReason) {
+          return { ok: false, found: new Set(), missing: cleanExpected, blocked: true, blockedReason: this.creditsExceededReason };
+        }
         if (this.creditsQuestionOpen) {
           return { ok: false, found: new Set(), missing: cleanExpected, blocked: true, blockedReason: CREDITS_QUESTION_OPEN };
         }
@@ -1803,13 +2082,17 @@ export class FlowCdpDriver {
     return { ok: false, found: new Set(), missing: cleanExpected, error: 'Tiempo agotado esperando el renderizado en Google Flow.', ...(filter ? { filter } : {}) };
   }
 
-  /** If Flow Agent displays a credit confirmation bar ("Generate N videos, costing X credits?"), clicks "Always approve in project". */
+  /**
+   * If Flow Agent displays a credit confirmation bar ("Generate N videos, costing X credits?"), verifies that the
+   * credit cost does not exceed the expected budget before approving. If credits rise above expected (e.g. a mode
+   * suddenly costs more), turns down the prompt and sets `creditsExceededReason` so the production stops to ask the owner.
+   */
   async tryApproveCreditsPrompt(): Promise<boolean> {
     if (this.refuseCredits) {
       await this.turnDownCreditsPrompt();
       return false;
     }
-    const pt = await this.evalJson<{ x: number; y: number } | null>(`(() => {
+    const found = await this.evalJson<{ x: number; y: number; cardText: string } | null>(`(() => {
       // answered one at a time, a question may stay in the chat with its buttons turned off
       const off = (b) => ${this.approveOnce} && (b.disabled || b.getAttribute('aria-disabled') === 'true');
       const btns = Array.from(document.querySelectorAll('button')).filter(b => !off(b));
@@ -1822,10 +2105,39 @@ export class FlowCdpDriver {
       if (!approve) return null;
       const r = approve.getBoundingClientRect();
       if (r.width < 10 || r.height < 10) return null;
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      let cardText = '';
+      let box = approve.parentElement;
+      for (let i = 0; i < 6 && box; i++) {
+        const t = String(box.innerText || box.textContent || '').trim();
+        if (t && /credits?|cr\\b/i.test(t) && t.length <= 600) {
+          cardText = t;
+          break;
+        }
+        if (t && !cardText && t.length <= 600) cardText = t;
+        box = box.parentElement;
+      }
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2, cardText };
     })()`).catch(() => null);
-    if (!pt) return false;
-    await this.nativeClickPoint(pt.x, pt.y);
+    if (!found) return false;
+    const budget: FlowOrderCreditBudget = this.activeOrderBudget || {
+      expectedFree: false,
+      expectedCount: null,
+      maxCreditsPerItem: this.maxCreditsPerItem ?? FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO,
+    };
+    const check = checkFlowCreditsBudget(found.cardText, {
+      refuseCredits: false,
+      expectedFree: budget.expectedFree,
+      maxTotalCredits: budget.maxTotalCredits,
+      maxCreditsPerItem: budget.maxCreditsPerItem,
+    });
+    if (!check.allowed) {
+      this.creditsExceededReason =
+        check.reason || 'Flow pidió más créditos de lo esperado. Confirmar con el dueño antes de gastar.';
+      (this.logLine || flowChromeLog)(`⚠️ ${this.creditsExceededReason}`);
+      await this.turnDownCreditsPrompt();
+      return false;
+    }
+    await this.nativeClickPoint(found.x, found.y);
     await this.sleep(1500);
     return true;
   }
@@ -1988,8 +2300,14 @@ export class FlowCdpDriver {
     if (gate0.blocked) return { ok: false, blocked: true, blockedReason: gate0.reason };
 
     this.blockedBefore = this.blockedSeen;
+    this.creditsExceededReason = '';
+    this.activeOrderBudget = parseFlowExpectedOrderBudget(
+      promptText,
+      this.maxCreditsPerItem ?? FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO
+    );
     await this.ensureMuted();
     await this.ensureChatOpen();
+    await this.ensureDeepThinkingOn();
 
     const pasted = await this.evalJson<{ ok: boolean; insertedLen: number; rect?: { x: number; y: number }; error?: string }>(`(async () => {
       const promptText = ${JSON.stringify(promptText)};

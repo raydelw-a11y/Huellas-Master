@@ -277,7 +277,7 @@ import { povFilesInUse, registerGeminiProductionRoutes, type PovRunSpec } from '
 import { createTechReview, reviewCopyPathFor } from './server/docReview';
 import { createGeminiDocReview, copyInfoFromExport, saveCopyInfo } from './server/docReviewGemini';
 import { registerDocReviewRoutes } from './server/docReviewRoutes';
-import { createShortReview } from './server/shortReview';
+import { createShortReview, readMacMemoryPressure } from './server/shortReview';
 import { registerShortReviewRoutes } from './server/shortReviewRoutes';
 import { questionFieldsFor } from './server/shortReviewFields';
 import { createLongAsks, registerLongAskRoutes } from './server/geminiLongAsks';
@@ -43915,13 +43915,14 @@ registerDocReviewRoutes(app, {
   exportBusy: (docId: string) => Boolean(userRenderLane.state.running) && userRenderLane.docId === docId,
 });
 
-// Viral clips and trailers checked by Gemini web (server/shortReview.ts, 12/25/2026: every review in Gemini web, the API
-// only for the voice): one piece at a time in a clean tab with Helium on High, after any production or documentary
-// review; the result is saved next to the piece. Asked only from the Mac itself (the sessions, Antigravity).
+// Viral clips and trailers checked by Gemini web (server/shortReview.ts, 12/25/2026; up to 3 at a time since
+// 12/26/2026): each in a clean tab with Helium on High, after any production or documentary review; the result is
+// saved next to the piece. Asked only from the Mac itself (the sessions, Antigravity).
 const shortReview = createShortReview({
   workDir: path.join(HUELLAS_STORE_ROOT, 'short-review'),
   ffmpegPath: () => getFfmpegPath(),
   utilityOk: docReviewMacFree,
+  memoryPressure: readMacMemoryPressure,
   // (Antigravity's own questions, filled with what is kept of the piece as it was mounted)
   questionFor: (piece) =>
     questionFieldsFor(

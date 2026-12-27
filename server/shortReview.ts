@@ -1,17 +1,22 @@
-// Viral clips and trailers checked by Gemini web (12/25/2026). The user's order that day (1:23 AM): Gemini through the
-// API is only for the voice, every review goes through Gemini web. Antigravity reviewed these pieces through the API,
-// stopped, and has no way to attach a video; the app has one: the extension attaches files from the Mac's disk, as in
-// the whole-documentary review (server/docReviewGemini.ts), whose kind of order this reuses.
+// Viral clips and trailers checked by Gemini web (12/25/2026; up to 3 at a time since 12/26/2026). The user's order
+// on 12/25 (1:23 AM): Gemini through the API is only for the voice, every review goes through Gemini web. Antigravity
+// reviewed these pieces through the API, stopped, and has no way to attach a video; the app has one: the extension
+// attaches files from the Mac's disk, as in the whole-documentary review (server/docReviewGemini.ts), whose kind of
+// order this reuses.
 //
-// One piece at a time, in a clean tab of its own with Helium on High, the whole video in one go (a viral clip or a
-// trailer lasts a minute or two and Gemini web takes five at most). Over ~70 MB it goes as a light copy, 720 px on its
-// short side. A piece waits while a production or a documentary review is using Gemini. The questions are the ones
-// Antigravity scored these pieces with (server/shortReviewPrompts.ts), so the score means the same as before. The answer
-// (a score out of 10, a verdict and every failure with its second) is saved next to the piece with its date and «Gemini
-// web». Nothing in the piece is changed, and only files inside data/viral-clips/ or the documentary's own folder are read.
+// Up to SHORT_REVIEW_MAX_PARALLEL (3) pieces at a time, each in a clean tab of its own with Helium on High, the whole
+// video in one go (a viral clip or a trailer lasts a minute or two and Gemini web takes five at most). Over ~70 MB it
+// goes as a light copy, 720 px on its short side (one ffmpeg at a time). Pieces wait while a production or a
+// documentary review is using Gemini, and no new piece starts under memory pressure >= 2. If Gemini reports too many
+// requests, concurrency drops to 1 at a time with a cooldown and the piece returns to the queue without being lost. The
+// questions are the ones Antigravity scored these pieces with (server/shortReviewPrompts.ts), so the score means the
+// same as before. The answer (a score out of 10, a verdict and every failure with its second) is saved next to the
+// piece with its date and «Gemini web». Nothing in the piece is changed, and only files inside data/viral-clips/ or the
+// documentary's own folder are read.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { channelReviewRule, sloganLangOf } from '../src/utils/officialSlogan';
 import type { ReviewSeverity, RunPriority } from './docReview';
 import { runLow } from './docReview';
@@ -42,6 +47,53 @@ export const SHORT_ORDER_TIMEOUT_MS = 20 * 60 * 1000;
 export const SHORT_WAIT_MAX_MS = 3 * 60 * 60 * 1000;
 /** Pieces waiting at once (each one is a whole order to Gemini). */
 export const SHORT_QUEUE_MAX = 40;
+/** Pieces reviewed at the same time in Gemini web, each in its own clean tab. */
+export const SHORT_REVIEW_MAX_PARALLEL = 3;
+/** Cooldown after Gemini reports «demasiadas solicitudes» before retrying sequentially (1 at a time). */
+export const SHORT_RATE_LIMIT_COOLDOWN_MS = 60_000;
+/** Consecutive clean sequential reviews before restoring parallel concurrency after a rate limit. */
+export const SHORT_RATE_LIMIT_RECOVERY_OKS = 3;
+/** Small spacing between concurrent Gemini tab launches so background tabs open and attach cleanly. */
+export const SHORT_ORDER_STAGGER_MS = 5_000;
+
+const PRESSURE_CACHE_MS = 5_000;
+let macPressureCache: { at: number; level: number } | null = null;
+
+/** macOS VM memory pressure level (1 = normal, 2 = warn, 4 = critical); cached briefly, 1 elsewhere or on error. */
+export function readMacMemoryPressure(opts?: {
+  platform?: string;
+  now?: () => number;
+  readSysctl?: () => string;
+}): number {
+  const platform = opts?.platform ?? process.platform;
+  if (platform !== 'darwin') return 1;
+  const parse = (raw: string): number => {
+    const n = Number(String(raw || '').trim());
+    return Number.isFinite(n) && n >= 1 ? Math.floor(n) : 1;
+  };
+  if (opts?.readSysctl) {
+    try {
+      return parse(opts.readSysctl());
+    } catch {
+      return 1;
+    }
+  }
+  const t = (opts?.now || Date.now)();
+  if (macPressureCache && t - macPressureCache.at < PRESSURE_CACHE_MS) return macPressureCache.level;
+  let level = 1;
+  try {
+    const out = execFileSync('/usr/sbin/sysctl', ['-n', 'kern.memorystatus_vm_pressure_level'], {
+      encoding: 'utf8',
+      timeout: 2000,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    level = parse(out);
+  } catch {
+    level = 1;
+  }
+  macPressureCache = { at: t, level };
+  return level;
+}
 
 export type ShortKind = 'viral' | 'trailer';
 export type ShortLang = 'es' | 'en';
@@ -384,6 +436,14 @@ export interface ShortReviewDeps {
   questionFor: (piece: ShortPiece) => QuestionFor;
   /** true while the Mac has nothing else heavy: the light copy is then made at utility priority */
   utilityOk?: () => boolean;
+  /** macOS memory pressure level (1 = normal, >= 2 = do not open another piece until it drops back to 1) */
+  memoryPressure?: () => number;
+  /** max pieces reviewed at once (defaults to SHORT_REVIEW_MAX_PARALLEL = 3) */
+  maxParallel?: number;
+  /** cooldown after Gemini «demasiadas solicitudes» before retrying sequentially (tests make it short) */
+  rateLimitCooldownMs?: number;
+  /** spacing between concurrent Gemini tab launches (tests default to 0 when pollMs < 1000) */
+  orderStaggerMs?: number;
   log?: (line: string) => void;
   now?: () => number;
   /** the wait between two looks at whether Gemini is free (tests make it short) */
@@ -399,20 +459,75 @@ export function createShortReview(deps: ShortReviewDeps) {
   const log = deps.log || ((l: string) => console.log(l));
   const pollMs = deps.pollMs ?? 30_000;
   const orderTimeoutMs = deps.orderTimeoutMs ?? SHORT_ORDER_TIMEOUT_MS;
-  const queue: ShortPiece[] = [];
-  let current: { piece: ShortPiece; step: ShortStep; since: number; waitingFor: string; cancelled: boolean; commandId: string } | null = null;
-  let pumping = false;
+  const maxParallel = Math.max(1, Math.floor(deps.maxParallel ?? SHORT_REVIEW_MAX_PARALLEL));
+  const memoryPressure = deps.memoryPressure || (() => 1);
+  const rateLimitCooldownMs = deps.rateLimitCooldownMs ?? (pollMs < 1000 ? 120 : SHORT_RATE_LIMIT_COOLDOWN_MS);
+  const orderStaggerMs = deps.orderStaggerMs ?? (pollMs < 1000 ? 0 : SHORT_ORDER_STAGGER_MS);
+
+  interface QueuedPiece {
+    piece: ShortPiece;
+    requeuedAfterLimit: boolean;
+  }
+  interface ActiveJob {
+    piece: ShortPiece;
+    step: ShortStep;
+    since: number;
+    waitingFor: string;
+    cancelled: boolean;
+    commandId: string;
+    requeuedAfterLimit: boolean;
+    sawParallel: boolean;
+  }
+
+  const queue: QueuedPiece[] = [];
+  const active: ActiveJob[] = [];
+  let effectiveLimit = maxParallel;
+  let rateLimitUntil = 0;
+  let cleanAfterLimit = 0;
+  let pumpTimer: NodeJS.Timeout | null = null;
+  let nextDispatchAt = 0;
+
+  // One ffmpeg light-copy encode at a time, and never delete another active piece's light copy.
+  const activeLightFiles = new Set<string>();
+  let lightCopyChain: Promise<void> = Promise.resolve();
+  const withLightCopyLock = async <T>(fn: () => Promise<T>): Promise<T> => {
+    const prev = lightCopyChain;
+    let release!: () => void;
+    lightCopyChain = new Promise<void>((r) => {
+      release = r;
+    });
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
+  };
+
   type AskOutcome = { ok: boolean; text?: string; error?: string; limit?: boolean; silent?: boolean };
   const waiting = new Map<string, { resolve: (r: AskOutcome) => void; timer: NodeJS.Timeout }>();
   const key = (p: { kind: ShortKind; id: string }) => `${p.kind}:${p.id}`;
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-  const ask = (prompt: string, file: string): Promise<AskOutcome> => {
+  const waitDispatchSlot = async (stopped: () => boolean): Promise<boolean> => {
+    if (orderStaggerMs <= 0) return !stopped();
+    const target = Math.max(now(), nextDispatchAt);
+    nextDispatchAt = target + orderStaggerMs;
+    while (!stopped()) {
+      const left = target - now();
+      if (left <= 0) return true;
+      await sleep(Math.min(left, 250));
+    }
+    return false;
+  };
+
+  const ask = (job: ActiveJob, prompt: string, file: string): Promise<AskOutcome> => {
     const commandId = `${SHORT_REVIEW_COMMAND_PREFIX}${now()}-${crypto.randomBytes(3).toString('hex')}`;
-    if (current) current.commandId = commandId;
+    job.commandId = commandId;
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         waiting.delete(commandId);
+        if (job.commandId === commandId) job.commandId = '';
         try {
           deps.dropOrder(commandId);
         } catch {}
@@ -462,6 +577,9 @@ export function createShortReview(deps: ShortReviewDeps) {
     if (body?.isPartialContinuation) return true;
     waiting.delete(id);
     clearTimeout(w.timer);
+    for (const j of active) {
+      if (j.commandId === id) j.commandId = '';
+    }
     try {
       deps.dropOrder(id);
     } catch {}
@@ -487,11 +605,29 @@ export function createShortReview(deps: ShortReviewDeps) {
     tookMs: now() - t0,
   });
 
-  const reviewOne = async (asked: ShortPiece) => {
+  const requeuePieceFront = (job: ActiveJob, piece: ShortPiece, requeuedAfterLimit: boolean) => {
+    const k = key(piece);
+    if (queue.some((q) => key(q.piece) === k)) return;
+    if (active.some((j) => j !== job && !j.cancelled && key(j.piece) === k)) return;
+    queue.unshift({ piece, requeuedAfterLimit });
+  };
+
+  const schedulePump = (delayMs: number) => {
+    if (queue.length === 0) return;
+    const ms = Math.max(10, Math.min(delayMs, pollMs));
+    if (pumpTimer) return;
+    pumpTimer = setTimeout(() => {
+      pumpTimer = null;
+      pump();
+    }, ms);
+    pumpTimer.unref?.();
+  };
+
+  const reviewOne = async (job: ActiveJob) => {
+    const asked = job.piece;
     let piece = asked;
     const t0 = now();
-    const cur = current!;
-    const stopped = () => cur.cancelled;
+    const stopped = () => job.cancelled;
     let asking: { question?: ShortQuestion; fieldsLeftOut?: string[] } = {};
     const fail = (status: 'failed' | 'limit', error: string, sent: ShortReviewResult['sent'] = 'original') => {
       writeShortResult(piece.resultFile, {
@@ -509,16 +645,29 @@ export function createShortReview(deps: ShortReviewDeps) {
       });
       log(`[Revisión corta] ${key(piece)}: ✗ ${error}`);
     };
+    const waitWhileBusy = async (waitUntil: number): Promise<'ok' | 'stopped' | 'timeout'> => {
+      let waited = false;
+      for (let why = deps.busyReason(); why && !stopped(); why = deps.busyReason()) {
+        waited = true;
+        job.step = 'esperando';
+        job.waitingFor = why;
+        if (now() >= waitUntil) {
+          fail('failed', `Gemini siguió ocupado (${why}) más de ${Math.round(SHORT_WAIT_MAX_MS / 3600000)} horas: pide la revisión otra vez.`);
+          return 'timeout';
+        }
+        await sleep(pollMs);
+      }
+      job.waitingFor = '';
+      if (stopped()) return 'stopped';
+      // Once a documentary review or production finishes, let other queued pieces start in parallel too.
+      if (waited) pump();
+      return 'ok';
+    };
+
     // (a production or a documentary review that uses Gemini goes first)
-    cur.step = 'esperando';
+    job.step = 'esperando';
     const waitUntil = now() + SHORT_WAIT_MAX_MS;
-    for (let why = deps.busyReason(); why && !stopped(); why = deps.busyReason()) {
-      cur.waitingFor = why;
-      if (now() >= waitUntil) return fail('failed', `Gemini siguió ocupado (${why}) más de ${Math.round(SHORT_WAIT_MAX_MS / 3600000)} horas: pide la revisión otra vez.`);
-      await sleep(pollMs);
-    }
-    cur.waitingFor = '';
-    if (stopped()) return;
+    if ((await waitWhileBusy(waitUntil)) !== 'ok') return;
     if (!fs.existsSync(piece.file)) return fail('failed', 'El video de la pieza ya no está.');
     const ffmpeg = deps.ffmpegPath();
     const probe = await probeShort(ffmpeg, piece.file, stopped);
@@ -537,29 +686,63 @@ export function createShortReview(deps: ShortReviewDeps) {
       const own = piece.lightFile && fs.existsSync(piece.lightFile) && fs.statSync(piece.lightFile).mtimeMs >= fs.statSync(piece.file).mtimeMs ? piece.lightFile : '';
       if (own) send = own;
       else {
-        cur.step = 'copia-ligera';
-        fs.mkdirSync(deps.workDir, { recursive: true });
-        // (one piece at a time: a copy still here was left by a server that stopped in the middle of a review)
-        try {
-          for (const n of fs.readdirSync(deps.workDir)) if (/\.mp4$/i.test(n)) fs.rmSync(path.join(deps.workDir, n), { force: true });
-        } catch {}
-        made = path.join(deps.workDir, `${piece.kind}-${piece.id}-${now()}.mp4`);
-        const priority: RunPriority = deps.utilityOk?.() ? 'utility' : 'background';
-        const r = await runLow(ffmpeg, shortLightArgs(piece.file, made), 30 * 60 * 1000, stopped, priority);
-        if (stopped()) {
-          fs.rmSync(made, { force: true });
-          return;
-        }
-        if (r.code !== 0 || !fs.existsSync(made) || fs.statSync(made).size < 20_000) {
-          fs.rmSync(made, { force: true });
+        job.step = 'copia-ligera';
+        const copyRes = await withLightCopyLock(async (): Promise<{ ok: boolean; file?: string; stopped?: boolean }> => {
+          if (stopped()) return { ok: false, stopped: true };
+          fs.mkdirSync(deps.workDir, { recursive: true });
+          // Remove orphaned copies left by a previous crashed server, never touching copies held by active reviews.
+          try {
+            for (const n of fs.readdirSync(deps.workDir)) {
+              if (!/\.mp4$/i.test(n)) continue;
+              const full = path.join(deps.workDir, n);
+              if (activeLightFiles.has(full)) continue;
+              fs.rmSync(full, { force: true });
+            }
+          } catch {}
+          const outFile = path.join(deps.workDir, `${piece.kind}-${piece.id}-${now()}-${crypto.randomBytes(3).toString('hex')}.mp4`);
+          activeLightFiles.add(outFile);
+          made = outFile;
+          const priority: RunPriority = deps.utilityOk?.() ? 'utility' : 'background';
+          const r = await runLow(ffmpeg, shortLightArgs(piece.file, outFile), 30 * 60 * 1000, stopped, priority);
+          if (stopped()) {
+            try {
+              fs.rmSync(outFile, { force: true });
+            } catch {}
+            activeLightFiles.delete(outFile);
+            made = '';
+            return { ok: false, stopped: true };
+          }
+          if (r.code !== 0 || !fs.existsSync(outFile) || fs.statSync(outFile).size < 20_000) {
+            try {
+              fs.rmSync(outFile, { force: true });
+            } catch {}
+            activeLightFiles.delete(outFile);
+            made = '';
+            return { ok: false };
+          }
+          return { ok: true, file: outFile };
+        });
+        if (!copyRes.ok || !copyRes.file) {
+          if (copyRes.stopped) return;
           return fail('failed', 'No se pudo hacer la copia ligera de la pieza.');
         }
-        send = made;
+        send = copyRes.file;
       }
       sent = 'copia ligera';
     }
     try {
-      cur.step = 'preguntando';
+      // Re-check before entering «preguntando» so a documentary review or production that started during probe/light-copy
+      // never gets jumped by this piece (no deadlock because busy() is false while step !== 'preguntando').
+      if ((await waitWhileBusy(waitUntil)) !== 'ok') return;
+      if (!(await waitDispatchSlot(stopped))) return;
+      if ((await waitWhileBusy(waitUntil)) !== 'ok') return;
+      // If a peer tab already hit Gemini's rate limit while this piece was preparing, step aside cleanly without bursting.
+      if (now() < rateLimitUntil && active.filter((j) => !j.cancelled).length > 1) {
+        requeuePieceFront(job, asked, job.requeuedAfterLimit);
+        log(`[Revisión corta] ${key(piece)}: otra pestaña tocó el límite de Gemini; vuelve a la cola sin insistir.`);
+        return;
+      }
+      job.step = 'preguntando';
       const q = deps.questionFor(piece);
       if (q.title && piece.lang !== asked.lang) piece = { ...piece, title: q.title };
       const fields: QuestionFields = { ...q.fields, DURATION_SEC: seconds > 0 ? String(Math.round(seconds)) : '' };
@@ -569,16 +752,50 @@ export function createShortReview(deps: ShortReviewDeps) {
         const r = parseShortAnswer(t || '');
         return r.complete && r.score !== null;
       };
-      let out = await ask(prompt, send);
+      let out = await ask(job, prompt, send);
       // one more time when the program's lines are missing or it failed by itself (never after a limit or a silence:
       // the extension does not tell the limit of this kind of order, so a silence may be it)
       if (!stopped() && !out.limit && !out.silent && (!out.ok || !readable(out.text))) {
-        const again = await ask(prompt, send);
-        // (the second answer only when it reads better, or when the first was none)
-        if (again.limit ? !out.ok : again.ok && (readable(again.text) || !out.ok)) out = again;
+        if (deps.busyReason()) {
+          if ((await waitWhileBusy(waitUntil)) !== 'ok') return;
+          job.step = 'preguntando';
+        }
+        if (now() < rateLimitUntil) {
+          if (!out.ok) {
+            requeuePieceFront(job, asked, job.requeuedAfterLimit);
+            return;
+          }
+        } else {
+          const again = await ask(job, prompt, send);
+          // (the second answer only when it reads better, or when the first was none)
+          if (again.limit ? !out.ok : again.ok && (readable(again.text) || !out.ok)) out = again;
+        }
       }
       if (stopped()) return;
-      if (out.limit || out.silent) return fail('limit', out.limit ? 'Gemini dice que hay demasiadas solicitudes: pide la revisión más tarde.' : String(out.error || 'Gemini no contestó.'), sent);
+      if (out.limit) {
+        const wasParallelMode = effectiveLimit > 1 || job.sawParallel;
+        effectiveLimit = 1;
+        cleanAfterLimit = 0;
+        rateLimitUntil = Math.max(rateLimitUntil, now() + rateLimitCooldownMs);
+        if (wasParallelMode && !job.requeuedAfterLimit) {
+          requeuePieceFront(job, asked, true);
+          log(
+            `[Revisión corta] ${key(piece)}: límite de Gemini en paralelo → bajando a 1 a la vez, esperando ${Math.max(
+              1,
+              Math.round(rateLimitCooldownMs / 1000)
+            )} s y devolviendo la pieza a la cola.`
+          );
+          return;
+        }
+        return fail('limit', 'Gemini dice que hay demasiadas solicitudes: pide la revisión más tarde.', sent);
+      }
+      if (out.silent) {
+        if (effectiveLimit > 1) {
+          effectiveLimit = 1;
+          cleanAfterLimit = 0;
+        }
+        return fail('limit', String(out.error || 'Gemini no contestó.'), sent);
+      }
       if (!out.ok) return fail('failed', String(out.error || 'Gemini no contestó.'), sent);
       const parsed = parseShortAnswer(out.text || '');
       writeShortResult(piece.resultFile, {
@@ -594,43 +811,106 @@ export function createShortReview(deps: ShortReviewDeps) {
         complete: parsed.complete,
         answer: String(out.text || '').slice(0, 30_000),
       });
+      // Recover concurrency only after clean sequential reviews (never from peers that started before the rate limit).
+      if (effectiveLimit < maxParallel && !job.sawParallel) {
+        cleanAfterLimit += 1;
+        if (cleanAfterLimit >= SHORT_RATE_LIMIT_RECOVERY_OKS) {
+          effectiveLimit = maxParallel;
+          cleanAfterLimit = 0;
+          log(`[Revisión corta] ${SHORT_RATE_LIMIT_RECOVERY_OKS} respuestas limpias seguidas → volviendo a ${effectiveLimit} a la vez.`);
+        }
+      }
       log(`[Revisión corta] ${key(piece)}: ${parsed.score ?? '?'}/10, ${parsed.verdict || 'sin veredicto'}, ${parsed.failures.length} fallos (${Math.round((now() - t0) / 1000)} s)`);
     } finally {
-      if (made) fs.rmSync(made, { force: true });
+      if (made) {
+        try {
+          fs.rmSync(made, { force: true });
+        } catch {}
+        activeLightFiles.delete(made);
+      }
     }
   };
 
-  const pump = async () => {
-    if (pumping) return;
-    pumping = true;
+  const runJob = async (job: ActiveJob) => {
     try {
-      while (queue.length) {
-        const piece = queue.shift()!;
-        current = { piece, step: 'en-cola', since: now(), waitingFor: '', cancelled: false, commandId: '' };
-        try {
-          await reviewOne(piece);
-        } catch (e: any) {
-          try {
-            writeShortResult(piece.resultFile, {
-              ...base(piece, current.since),
-              sent: 'original',
-              status: 'failed',
-              error: String(e?.message || e).slice(0, 300),
-              score: null,
-              verdict: '',
-              summary: '',
-              failures: [],
-              complete: false,
-              answer: '',
-            });
-          } catch {}
-        }
-        current = null;
-      }
+      await reviewOne(job);
+    } catch (e: any) {
+      try {
+        writeShortResult(job.piece.resultFile, {
+          ...base(job.piece, job.since),
+          sent: 'original',
+          status: 'failed',
+          error: String(e?.message || e).slice(0, 300),
+          score: null,
+          verdict: '',
+          summary: '',
+          failures: [],
+          complete: false,
+          answer: '',
+        });
+      } catch {}
     } finally {
-      pumping = false;
+      const at = active.indexOf(job);
+      if (at >= 0) active.splice(at, 1);
+      pump();
     }
   };
+
+  const pump = () => {
+    if (pumpTimer) {
+      clearTimeout(pumpTimer);
+      pumpTimer = null;
+    }
+    while (queue.length > 0 && active.length < effectiveLimit) {
+      const waitLimitMs = rateLimitUntil - now();
+      if (waitLimitMs > 0) {
+        schedulePump(waitLimitMs);
+        break;
+      }
+      if (memoryPressure() >= 2) {
+        schedulePump(pollMs);
+        break;
+      }
+      const busyWhy = deps.busyReason();
+      if (busyWhy && active.length > 0) {
+        schedulePump(pollMs);
+        break;
+      }
+      // Never start the same piece while a cancelled run of it is still winding down.
+      const idx = queue.findIndex((q) => !active.some((j) => key(j.piece) === key(q.piece)));
+      if (idx < 0) {
+        schedulePump(pollMs);
+        break;
+      }
+      const item = queue.splice(idx, 1)[0];
+      const job: ActiveJob = {
+        piece: item.piece,
+        step: 'en-cola',
+        since: now(),
+        waitingFor: '',
+        cancelled: false,
+        commandId: '',
+        requeuedAfterLimit: item.requeuedAfterLimit,
+        sawParallel: false,
+      };
+      active.push(job);
+      const live = active.filter((j) => !j.cancelled);
+      if (live.length > 1) {
+        for (const j of live) j.sawParallel = true;
+      }
+      void runJob(job);
+      if (busyWhy) break;
+    }
+  };
+
+  const toPublicJob = (j: ActiveJob) => ({
+    kind: j.piece.kind,
+    id: j.piece.id,
+    title: j.piece.title,
+    step: j.step,
+    waitingFor: j.waitingFor,
+    since: j.since,
+  });
 
   return {
     handleRemoteResult,
@@ -638,47 +918,59 @@ export function createShortReview(deps: ShortReviewDeps) {
     add(piece: ShortPiece): { ok: true; position: number; already: boolean } | { ok: false; status: number; error: string } {
       const k = key(piece);
       // (one that was cancelled is on its way out, which can take one wait: asked again, it goes in the queue)
-      if (current && !current.cancelled && key(current.piece) === k) return { ok: true, position: 0, already: true };
-      const at = queue.findIndex((p) => key(p) === k);
-      if (at >= 0) return { ok: true, position: at + 1, already: true };
+      if (active.some((j) => !j.cancelled && key(j.piece) === k)) return { ok: true, position: 0, already: true };
+      const existingAt = queue.findIndex((q) => key(q.piece) === k);
+      if (existingAt >= 0) return { ok: true, position: existingAt + 1, already: true };
       if (queue.length >= SHORT_QUEUE_MAX) return { ok: false, status: 429, error: `Ya hay ${SHORT_QUEUE_MAX} piezas esperando: pide más cuando avancen.` };
-      queue.push(piece);
+      queue.push({ piece, requeuedAfterLimit: false });
       log(`[Revisión corta] ${k}: en cola (${queue.length})`);
-      void pump();
-      return { ok: true, position: current ? queue.length : 0, already: false };
+      pump();
+      const queuedAt = queue.findIndex((q) => key(q.piece) === k);
+      return { ok: true, position: queuedAt >= 0 ? queuedAt + 1 : 0, already: false };
     },
     /** Where a piece is: running (and on what), waiting in the queue, or neither. */
     where(kind: ShortKind, id: string): { running: boolean; step: ShortStep; waitingFor: string; position: number } {
       const k = `${kind}:${id}`;
-      if (current && key(current.piece) === k) return { running: true, step: current.step, waitingFor: current.waitingFor, position: 0 };
-      const at = queue.findIndex((p) => key(p) === k);
-      return { running: false, step: at >= 0 ? 'en-cola' : '', waitingFor: '', position: at >= 0 ? at + 1 : 0 };
+      const liveJob = active.find((j) => !j.cancelled && key(j.piece) === k);
+      if (liveJob) return { running: true, step: liveJob.step, waitingFor: liveJob.waitingFor, position: 0 };
+      const at = queue.findIndex((q) => key(q.piece) === k);
+      if (at >= 0) return { running: false, step: 'en-cola', waitingFor: '', position: at + 1 };
+      const closingJob = active.find((j) => key(j.piece) === k);
+      if (closingJob) return { running: true, step: closingJob.step, waitingFor: closingJob.waitingFor, position: 0 };
+      return { running: false, step: '', waitingFor: '', position: 0 };
     },
-    /** The queue for the routes: the piece being reviewed and the ones waiting. */
+    /** The queue for the routes: active pieces (plus `current` for backwards compatibility) and the ones waiting. */
     list() {
+      const activeList = active.map(toPublicJob);
       return {
-        current: current ? { kind: current.piece.kind, id: current.piece.id, title: current.piece.title, step: current.step, waitingFor: current.waitingFor, since: current.since } : null,
-        queued: queue.map((p) => ({ kind: p.kind, id: p.id, title: p.title })),
+        current: activeList[0] || null,
+        active: activeList,
+        queued: queue.map((q) => ({ kind: q.piece.kind, id: q.piece.id, title: q.piece.title })),
+        maxParallel,
+        effectiveLimit,
       };
     },
-    /** True while a piece is being reviewed (a documentary review waits for it, as it waits for a production). */
-    busy: () => Boolean(current && current.step === 'preguntando'),
-    /** Takes a piece out of the queue, or stops the one being reviewed (its order is dropped). */
+    /** True while any piece is being asked in Gemini (a documentary review waits for all active pieces to finish). */
+    busy: () => active.some((j) => j.step === 'preguntando'),
+    /** Takes a piece out of the queue, or stops only that active piece (leaving sibling active pieces untouched). */
     cancel(kind: ShortKind, id: string): boolean {
       const k = `${kind}:${id}`;
-      const at = queue.findIndex((p) => key(p) === k);
+      const at = queue.findIndex((q) => key(q.piece) === k);
       if (at >= 0) {
         queue.splice(at, 1);
         return true;
       }
-      if (current && key(current.piece) === k) {
-        current.cancelled = true;
-        const w = current.commandId ? waiting.get(current.commandId) : null;
+      const job = active.find((j) => !j.cancelled && key(j.piece) === k);
+      if (job) {
+        job.cancelled = true;
+        const cmdId = job.commandId;
+        const w = cmdId ? waiting.get(cmdId) : null;
         if (w) {
           clearTimeout(w.timer);
-          waiting.delete(current.commandId);
+          waiting.delete(cmdId);
+          job.commandId = '';
           try {
-            deps.dropOrder(current.commandId);
+            deps.dropOrder(cmdId);
           } catch {}
           w.resolve({ ok: false, error: 'Cancelada.' });
         }
