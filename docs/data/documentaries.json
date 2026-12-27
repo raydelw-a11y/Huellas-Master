@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-27T23:38:49.813Z",
+    "updatedAt": "2026-12-27T23:40:00.852Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3089,8 +3089,8 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoSavedFileName": "12_Clip_Flow_1080p_24_year_old_female_4K.mp4",
-        "videoSavedAt": 1798411047589,
-        "videoDiscardOverriddenAt": 1798411047589,
+        "videoSavedAt": 1798414800852,
+        "videoDiscardOverriddenAt": 1798414800852,
         "reframe9x16Mode": "manual",
         "reframeFocusXStart": 51,
         "reframeFocusXEnd": 51,
@@ -19276,7 +19276,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798410689838
+    "rev": 1798410689839
   },
   {
     "id": "doc-1795222673241-r5vg",
