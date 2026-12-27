@@ -572,7 +572,7 @@ test('in Gemini the sheet of a character nobody has seen yet is made first, as a
 /** The reviews of pictures: the files of each one, and its text */
 const reviewsOf = (s: any) =>
   s.asked
-    .filter((c: any) => c.prodKind === 'REVIEW' && !/^Revisa el video/.test(c.prompt))
+    .filter((c: any) => c.prodKind === 'REVIEW' && !c.preAnimate && !/^Revisa el video/.test(c.prompt))
     .map((c: any) => ({ files: c.attachPaths.map((f: string) => path.basename(f, '.jpg').replace(/^(\d+)_Imagen_Inicial_.*/, '$1')), text: c.prompt }));
 
 test('Gemini reviews each picture of Flow next to the sheets it was made with, brought once and deleted at the end', async () => {

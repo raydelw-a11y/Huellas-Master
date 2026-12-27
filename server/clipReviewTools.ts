@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -748,17 +749,43 @@ export interface PreAnimateReviewParsed {
   summary: string;
 }
 
+export interface PreAnimateFingerprintInput {
+  imageHash: string;
+  videoPrompt?: string;
+  imagePrompt?: string;
+  narration?: string;
+  prevClipHash?: string;
+}
+
+/** Composite fingerprint invalidating warnings whenever image, prompts, narration, or previous clip change. */
+export function computePreAnimateFingerprint(input: PreAnimateFingerprintInput): string {
+  const imageHash = String(input.imageHash || '').trim();
+  if (!imageHash) return '';
+  return crypto
+    .createHash('sha1')
+    .update(
+      JSON.stringify([
+        imageHash,
+        String(input.videoPrompt || ''),
+        String(input.imagePrompt || ''),
+        String(input.narration || '').trim(),
+        String(input.prevClipHash || ''),
+      ])
+    )
+    .digest('hex');
+}
+
 /**
  * Builds the 7-point pre-animation initial-image review prompt (0 video credits, HELIUM MEDIUM),
- * adapted verbatim from Video Auditor's validated `paso1-antes.mjs`.
+ * adapted from Video Auditor's validated `paso1-antes.mjs`, without truncating multi-shot prompts.
  */
 export function buildPreAnimateImagePrompt(opts: PreAnimateImagePromptOptions): string {
   const desc = ['1 = imagen inicial (antes de animar)'];
-  if (opts.hasPrevFrame) desc.push('2 = fotograma final del clip anterior en la misma escena');
+  if (opts.hasPrevFrame) desc.push('2 = último fotograma del clip anterior (puede ser otra escena o lugar distinto)');
   const narration = String(opts.narration || '').trim();
   const promptText = String(opts.videoPrompt || opts.imagePrompt || '')
     .replace(/@/g, '')
-    .slice(0, 1200);
+    .trim();
   return [
     'PASO 1 (ANTES de generar el video, 0 créditos): revisa si esta imagen inicial sirve para animar el prompt de video de abajo sin desperdiciar créditos.',
     `Adjuntos: ${desc.join('; ')}.`,
@@ -768,7 +795,7 @@ export function buildPreAnimateImagePrompt(opts: PreAnimateImagePromptOptions): 
     '1) TAMAÑO/ESCALA: si hay barcos, cubiertas, barriles, anclas o edificios, estima la MANGA de borda a borda en personas hombro con hombro (~3,6–4 m = 5–6 personas en balandra de 35 pies; si 1–2 personas casi tocan ambas bordas o las barandas cierran en V tras el mástil como bote de 1,8–2,5 m, es ❌), la ESLORA, y barcos/objetos frente a palmeras (~10 m) o chozas.',
     '2) TIPO DE OBJETO VS VOZ: si la voz pide un tipo concreto (p. ej. goleta de 2 mástiles), ¿lo es en la imagen?',
     '3) CLONES Y DETALLES VACÍOS: ¿hay personas/jueces/barcos casi idénticos clonados? ¿Hay libros, cartas, edictos o expedientes oficiales completamente en blanco sin escritura visible? ¿Hay cera ya sellada antes de bajar el cuño?',
-    '4) CONTINUIDAD Y ROPA: si hay clip anterior adjunto, ¿son las mismas personas con la misma ropa/color de chaqueta? (si cambia claramente, es ❌).',
+    '4) CONTINUIDAD Y ROPA: si hay clip anterior adjunto, comprueba primero si corresponde a la misma escena/continuación directa; puede ser otra escena, época, lugar o personaje distinto, y en ese caso NO compares ni marques fallo aquí. Solo si claramente continúa la misma escena, ¿son las mismas personas con la misma ropa/color de chaqueta? (si cambia claramente dentro de la misma escena, es ❌).',
     '5) ESTADO INICIAL Y POSE: si la voz narra que algo se rompe, cae o abre, ¿empieza intacto/sin hacer en esta foto? (si ya empieza roto, es ❌). ¿Alguien posa mirando fijo a la cámara sin motivo?',
     '6) VIABILIDAD FÍSICA DE LA ACCIÓN: ¿lo que pide hacer cada persona en el video (señalar, apoyar un brazo, sacar papel de una prensa, levantar un único objeto dejando la mesa vacía) se puede hacer físicamente desde esta foto sin atravesar personas ni muros?',
     '7) LUZ: ¿entra luz de día fuerte por ventana en una escena nocturna con vela encendida?',
@@ -808,55 +835,60 @@ function defaultArm64FfmpegBin(): string {
 }
 
 /**
- * Extracts one frame near the end (`-sseof -1.2`, scaled to 960 px wide) of the previous clip
- * at background priority (`taskpolicy -b` on macOS). Returns `null` safely if missing or extraction fails.
+ * Extracts the actual last frame of the previous clip (scaled to 960 px wide) using `-update 1`
+ * at background priority (`taskpolicy -b` on macOS). Tries `-sseof -1.5` first, then falls back
+ * to decoding without `-sseof` for short/unusual containers. Returns `null` safely on any failure.
  */
-export function extractPrevClipLastFrame(
+export async function extractPrevClipLastFrame(
   prevClipPath: string,
   outJpgPath: string,
   ffmpegBin?: string
 ): Promise<string | null> {
-  if (!prevClipPath || !outJpgPath || !fs.existsSync(prevClipPath)) return Promise.resolve(null);
-  const bin = ffmpegBin || defaultArm64FfmpegBin();
-  const args = [
-    '-hide_banner',
-    '-nostdin',
-    '-v',
-    'error',
-    '-y',
-    '-threads',
-    '1',
-    '-sseof',
-    '-1.2',
-    '-i',
-    prevClipPath,
-    '-frames:v',
-    '1',
-    '-q:v',
-    '3',
-    '-vf',
-    'scale=960:-2',
-    outJpgPath,
-  ];
-  const useTp = process.platform === 'darwin' && fs.existsSync('/usr/sbin/taskpolicy');
-  return new Promise((resolve) => {
-    try {
-      execFile(
-        useTp ? '/usr/sbin/taskpolicy' : bin,
-        useTp ? ['-b', bin, ...args] : args,
-        { timeout: 30_000 },
-        (err) => {
-          if (err) return resolve(null);
-          try {
-            const st = fs.statSync(outJpgPath);
-            resolve(st.isFile() && st.size > 0 ? outJpgPath : null);
-          } catch {
-            resolve(null);
-          }
+  try {
+    if (!prevClipPath || !outJpgPath || !fs.existsSync(prevClipPath)) return null;
+    const bin = ffmpegBin || defaultArm64FfmpegBin();
+    const useTp = process.platform === 'darwin' && fs.existsSync('/usr/sbin/taskpolicy');
+    const tailArgs = [
+      '-i',
+      prevClipPath,
+      '-an',
+      '-sn',
+      '-dn',
+      '-vf',
+      'scale=960:-2',
+      '-q:v',
+      '3',
+      '-update',
+      '1',
+      outJpgPath,
+    ];
+    const runPass = (seekArgs: string[]): Promise<boolean> => {
+      const args = ['-hide_banner', '-nostdin', '-v', 'error', '-y', '-threads', '1', ...seekArgs, ...tailArgs];
+      return new Promise((resolve) => {
+        try {
+          execFile(
+            useTp ? '/usr/sbin/taskpolicy' : bin,
+            useTp ? ['-b', bin, ...args] : args,
+            { timeout: 30_000 },
+            (err) => {
+              if (err) return resolve(false);
+              try {
+                const st = fs.statSync(outJpgPath);
+                resolve(st.isFile() && st.size > 0);
+              } catch {
+                resolve(false);
+              }
+            }
+          );
+        } catch {
+          resolve(false);
         }
-      );
-    } catch {
-      resolve(null);
-    }
-  });
+      });
+    };
+    if (await runPass(['-sseof', '-1.5'])) return outJpgPath;
+    if (await runPass([])) return outJpgPath;
+    return null;
+  } catch {
+    return null;
+  }
 }
