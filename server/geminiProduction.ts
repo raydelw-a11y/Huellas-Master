@@ -2587,7 +2587,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               opts: { resetVideoPending?: boolean; deleteRemadeOnBlocked?: boolean }
             ) => {
               if (res.ok) return;
-              const provenUnsent = res.sent !== true;
+              // Skeptic R3 #2: ONLY explicit `sent === false` proves the order never left; missing `sent` is treated as PAID.
+              const provenUnsent = res.sent === false;
               for (const c of clipsList) {
                 const cn = Number(c.clipNumber);
                 const prev = prevStates.get(cn)!;
@@ -5490,9 +5491,13 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         const clipObj = docClips.find((c: any) => Number(c?.clipNumber) === n);
         const clipKey = clipObj ? clipIdentityKey(clipObj) : '';
         const histForClip = clipKey ? job.clipHistory?.[clipKey] : undefined;
-        // Permanent identity check: if clip N was renumbered, do NOT inherit the old clip's paid/failure state!
-        const sameClip = Boolean(rawHad && (!rawHad.clipKey || !clipKey || rawHad.clipKey === clipKey));
-        const had = sameClip ? rawHad : undefined;
+        // Permanent identity check (Skeptic R3 #3): an old record WITHOUT clipKey is NOT trusted for paid/attempt
+        // identity; without verifiable identity, people clips never auto-pay Omni (route free to Vids).
+        // Non-paid turn/UI metadata (`stays`, `copiedGround`, `redoPictures`, `noSheet`) stays compatible with legacy jobs.
+        const samePaidIdentity = Boolean(rawHad && rawHad.clipKey && clipKey && rawHad.clipKey === clipKey);
+        const unverifiedIdentity = Boolean(rawHad && !rawHad.clipKey);
+        const had = rawHad && (!rawHad.clipKey || !clipKey || rawHad.clipKey === clipKey) ? rawHad : undefined;
+        const paidHad = samePaidIdentity ? rawHad : undefined;
         const keptCheck = req.body?.redoImage ? undefined : had?.imageCheck;
         delete job.clips[String(n)];
         const pair = isFramePairClip(clipObj);
@@ -5516,20 +5521,20 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             : undefined;
         const files = clipsDir ? listDir(clipsDir) : [];
         const current = clipVideoOf(files, n);
-        const prevFailedRaw = Math.max(0, Number(histForClip?.peopleFailedAttempts) || 0, Number(had?.peopleFailedAttempts) || 0);
+        const prevFailedRaw = Math.max(0, Number(histForClip?.peopleFailedAttempts) || 0, Number(paidHad?.peopleFailedAttempts) || 0);
         const prevFailed =
-          prevFailedRaw === 0 && had?.review?.verdict === 'bad'
-            ? Math.max(1, (had.reviews || []).filter((r: any) => r?.verdict === 'bad').length)
+          prevFailedRaw === 0 && paidHad?.review?.verdict === 'bad'
+            ? Math.max(1, (paidHad.reviews || []).filter((r: any) => r?.verdict === 'bad').length)
             : prevFailedRaw;
-        const wasUnreviewedExistingVideo = Boolean(current) && had?.review?.verdict !== 'bad' && (had?.video === 'done' || (!had && !histForClip));
+        const wasUnreviewedExistingVideo = Boolean(current) && paidHad?.review?.verdict !== 'bad' && (paidHad?.video === 'done' || (!paidHad && !histForClip));
         const nextPeopleFailed = isPeople ? prevFailed + (wasUnreviewedExistingVideo ? 1 : 0) : 0;
-        const prevEngine = histForClip?.lastVideoEngine || had?.lastVideoEngine;
-        const prevResv = histForClip?.paidAttemptReservation || had?.paidAttemptReservation;
+        const prevEngine = histForClip?.lastVideoEngine || paidHad?.lastVideoEngine;
+        const prevResv = histForClip?.paidAttemptReservation || paidHad?.paidAttemptReservation;
         const wasFlowOmni =
           isPeople &&
-          ((prevEngine === 'FLOW_OMNI' && (had?.video === 'done' || histForClip?.flowPaidFailed || had?.flowPaidFailed || Boolean(had?.redoSent) || Boolean(prevResv))) ||
-            ((!rawHad || sameClip) && prevEngine !== 'FLOW_LOWER' && Boolean(current) && /_Clip_Flow_1080p_/i.test(current)));
-        const nextFlowPaidFailed = Boolean(histForClip?.flowPaidFailed || had?.flowPaidFailed || wasFlowOmni);
+          ((prevEngine === 'FLOW_OMNI' && (paidHad?.video === 'done' || histForClip?.flowPaidFailed || paidHad?.flowPaidFailed || Boolean(paidHad?.redoSent) || Boolean(prevResv))) ||
+            ((!rawHad || samePaidIdentity) && prevEngine !== 'FLOW_LOWER' && Boolean(current) && /_Clip_Flow_1080p_/i.test(current)));
+        const nextFlowPaidFailed = Boolean((isPeople && unverifiedIdentity) || histForClip?.flowPaidFailed || paidHad?.flowPaidFailed || wasFlowOmni);
         const stays = !pair
           ? undefined
           : isPendingReplace(had?.replaceVideo, clipsDir, current)

@@ -357,6 +357,7 @@ test('Skeptic #2: crash between sending Omni attempt 3 and saving writes reserva
           clips: {
             1: {
               n: 1,
+              clipKey: 'id:clip-s2',
               image: 'done',
               video: 'pending',
               imageAttempts: 1,
@@ -630,6 +631,7 @@ test('Skeptic #7: Vids replacement keeps good video until review passes, and cre
           clips: {
             1: {
               n: 1,
+              clipKey: 'id:clip-people-1',
               image: 'done',
               video: 'done',
               videoFile: '01_Clip_Good_Original.mp4',
@@ -1127,7 +1129,7 @@ test('Skeptic R2 #2: applyPaidReservationPolicy clears ONLY on proven_unsent or 
         onFlowSend: async (prompt) => {
           if (!/\bOmni\s+1\.2\s+Flash\b/i.test(prompt) || firedOnce) return null;
           firedOnce = true;
-          if (mode === 'blocked_unsent') return { ok: false, blocked: true, blockedReason: 'Pre-send gate' };
+          if (mode === 'blocked_unsent') return { ok: false, blocked: true, blockedReason: 'Pre-send gate', sent: false };
           if (mode === 'blocked_sent') return { ok: false, blocked: true, blockedReason: 'Post-send gate', sent: true } as any;
           if (mode === 'fail_sent') return { ok: false, error: 'Timeout post-send', sent: true } as any;
           if (mode === 'throw_mid_send') throw new Error('BOOM_MID_SEND');
@@ -1460,4 +1462,120 @@ test('Skeptic R2 #6: createVidsLaneController keeps live orders regardless of ag
   assert.equal(acq3.ok, true);
   assert.equal(pending.has('ord-http-orphan'), false);
   acq3.release?.();
+});
+
+test('Skeptic R3 #1: parseFlowCreditsPrompt picks the MAXIMUM credit amount when multiple prices appear', () => {
+  assert.equal(
+    checkFlowCreditsBudget('Precio anterior: 24 créditos. Total: 48 créditos', {
+      expectedFree: false,
+      maxCreditsPerItem: 24,
+      maxTotalCredits: 24,
+    }).allowed,
+    false
+  );
+  assert.equal(
+    checkFlowCreditsBudget('Previous estimate: 24 credits. Updated total: 48 credits?', {
+      expectedFree: false,
+      maxCreditsPerItem: 24,
+      maxTotalCredits: 24,
+    }).credits,
+    48
+  );
+  assert.equal(
+    checkFlowCreditsBudget('Generate 2 videos (24 cr each). Total: 48 cr', {
+      expectedFree: false,
+      maxCreditsPerItem: 24,
+      maxTotalCredits: 48,
+    }).allowed,
+    true
+  );
+});
+
+test('Skeptic R3 #2: missing `sent` field on failed Omni send is treated as PAID (reservation kept)', async () => {
+  const r = makeRig({
+    name: 'r3-missing-sent',
+    clips: [peopleClip(1, 'clip-r3-missing-sent')],
+    references: [GOVERNOR_REF],
+    library: new Set([GOVERNOR_REF.tag, 'Inicial_1_create_an_image_in_16_9']),
+    seedJob: (dataDir, docId) => {
+      const dir = path.join(dataDir, 'gemini-production');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, `${docId}.json`),
+        JSON.stringify({
+          docId,
+          engine: 'FLOW_AUTO',
+          running: false,
+          phase: 'idle',
+          step: '',
+          refs: {},
+          log: [],
+          clips: {
+            1: {
+              n: 1,
+              clipKey: 'id:clip-r3-missing-sent',
+              image: 'done',
+              video: 'pending',
+              imageAttempts: 1,
+              videoAttempts: 0,
+              peopleFailedAttempts: 2,
+              updatedAt: Date.now(),
+            },
+          },
+        })
+      );
+    },
+    onFlowSend: async (prompt) => {
+      if (/\bOmni\s+1\.2\s+Flash\b/i.test(prompt)) {
+        // Deliberately omit `sent` field to prove runtime treats undefined as PAID/uncertain
+        return { ok: false, blocked: true, blockedReason: 'Ambiguous no-sent-flag block' } as any;
+      }
+      return null;
+    },
+  });
+  const job = await r.produce();
+  assert.ok(job.clips['1'].paidAttemptReservation, 'omitted `sent` MUST keep reservation');
+  assert.equal(job.clips['1'].flowPaidFailed, true, 'omitted `sent` MUST mark flowPaidFailed');
+});
+
+test('Skeptic R3 #3: legacy clip record WITHOUT clipKey is NOT trusted and routes FREE to Vids (never auto-pays Omni)', async () => {
+  const r = makeRig({
+    name: 'r3-no-clipkey',
+    clips: [peopleClip(1, 'clip-r3-new-id')],
+    references: [GOVERNOR_REF],
+    library: new Set([GOVERNOR_REF.tag, 'Inicial_1_create_an_image_in_16_9']),
+    seedJob: (dataDir, docId) => {
+      const dir = path.join(dataDir, 'gemini-production');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, `${docId}.json`),
+        JSON.stringify({
+          docId,
+          engine: 'FLOW_AUTO',
+          running: false,
+          phase: 'idle',
+          step: '',
+          refs: {},
+          log: [],
+          clips: {
+            1: {
+              n: 1,
+              // No clipKey! Legacy record without verifiable identity
+              image: 'done',
+              video: 'pending',
+              imageAttempts: 1,
+              videoAttempts: 0,
+              peopleFailedAttempts: 2,
+              updatedAt: Date.now(),
+            },
+          },
+        })
+      );
+    },
+  });
+  const job = await r.produce({ onlyClips: [1], redo: true });
+  assert.equal(job.phase, 'done', job.lastError);
+  assert.equal(r.flowVideoOrders.length, 0, 'unverified legacy record without clipKey MUST NEVER auto-pay Omni');
+  assert.equal(r.vidsOrders.length, 1, 'unverified legacy record must route FREE to Vids');
+  assert.equal(job.clips['1'].flowPaidFailed, true);
 });

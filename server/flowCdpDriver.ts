@@ -599,10 +599,10 @@ export interface FlowSendResult {
   projectUrl?: string;
   error?: string;
   /**
-   * Without `ok`: the order had already gone out to Flow's agent when this came («Parar», a check to pass, an answer that
-   * took too long). Flow has it, and may be making what it asks for; without this either, nothing was sent.
+   * Required on every return path so TypeScript catches omissions (Skeptic R3 #2):
+   * `false` = proven NOT sent (before clicking Start generation); `true` = sent or uncertain post-click.
    */
-  sent?: boolean;
+  sent: boolean;
 }
 
 export interface FlowMediaItem {
@@ -959,12 +959,15 @@ export interface ParsedFlowCreditsPrompt {
 export function parseFlowCreditsPrompt(text: string): ParsedFlowCreditsPrompt | null {
   const s = String(text || '').replace(/\s+/g, ' ').trim();
   if (!s) return null;
-  const crMatch =
-    s.match(/(?:cost(?:ing|s|ar|ar[aá])?|gast(?:a|ar|ar[aá]|ando)?|spend(?:ing)?|use|for|:)\s*(\d+(?:[.,]\d+)?)\s*(?:cr[eé]ditos?|credits?|cr)\b/i) ||
-    s.match(/\b(\d+(?:[.,]\d+)?)\s*(?:cr[eé]ditos?|credits?|cr)\b/i);
-  if (!crMatch) return null;
-  const credits = Number(crMatch[1].replace(',', '.'));
-  if (!Number.isFinite(credits) || credits < 0) return null;
+  // Collect ALL credit amounts mentioned in the card and use the MAXIMUM (Skeptic R3 #1:
+  // e.g. «Precio anterior: 24 créditos. Total: 48 créditos» must read 48, never 24).
+  const amounts: number[] = [];
+  for (const m of s.matchAll(/\b(\d+(?:[.,]\d+)?)\s*(?:cr[eé]ditos?|credits?|cr)\b/gi)) {
+    const val = Number(m[1].replace(',', '.'));
+    if (Number.isFinite(val) && val >= 0) amounts.push(val);
+  }
+  if (amounts.length === 0) return null;
+  const credits = Math.max(...amounts);
   const countMatch =
     s.match(/\b(?:generate|create|make|render|produce|upscale)\s+(\d+)\s+(?:videos?|clips?|images?|frames?|items?|outputs?|results?)\b/i) ||
     s.match(/\b(\d+)\s+(?:videos?|clips?|images?|frames?|outputs?)\b/i);
@@ -1793,19 +1796,19 @@ export class FlowCdpDriver {
     };
 
     const gate0 = await this.checkGateOrLogin();
-    if (gate0.blocked) return { ok: false, blocked: true, blockedReason: gate0.reason };
+    if (gate0.blocked) return { ok: false, blocked: true, blockedReason: gate0.reason, sent: false };
 
     // (if it cannot be looked at, the order goes out all the same)
     if (opts.again?.length) await this.findExistingMediaNames(opts.again, { projectUrl: opts.projectUrl, asOld: true }).catch(() => null);
     this.blockedBefore = this.blockedSeen;
     await this.ensureChatOpen();
     // it may have waited for the box: «Parar» pressed meanwhile means nothing is sent
-    if (shouldStop()) return { ok: false, error: 'Parado.' };
+    if (shouldStop()) return { ok: false, error: 'Parado.', sent: false };
     await this.answerOldCreditsQuestion(shouldStop);
-    if (this.creditsQuestionOpen) return { ok: false, blocked: true, blockedReason: CREDITS_QUESTION_OPEN };
-    if (shouldStop()) return { ok: false, error: 'Parado.' };
+    if (this.creditsQuestionOpen) return { ok: false, blocked: true, blockedReason: CREDITS_QUESTION_OPEN, sent: false };
+    if (shouldStop()) return { ok: false, error: 'Parado.', sent: false };
     await this.ensureDeepThinkingOn();
-    if (shouldStop()) return { ok: false, error: 'Parado.' };
+    if (shouldStop()) return { ok: false, error: 'Parado.', sent: false };
 
     // Capture baseline summary count so we detect the NEW Flow Agent response reliably
     const beforeSummaries = await this.evalJson<number>(
@@ -1844,7 +1847,7 @@ export class FlowCdpDriver {
     })()`);
 
     if (!pasted?.ok || !pasted.rect) {
-      return { ok: false, error: pasted?.error || 'No se pudo pegar el prompt en Google Flow.' };
+      return { ok: false, error: pasted?.error || 'No se pudo pegar el prompt en Google Flow.', sent: false };
     }
 
     // Native trusted CDP pointer click (required by Angular Material button in Flow), retrying once if layout shifted
@@ -1927,6 +1930,7 @@ export class FlowCdpDriver {
           responseTail: state.tail,
           chatUrl: state.url,
           projectUrl: projMatch ? projMatch[1] : state.url,
+          sent: true,
         };
       }
       await this.sleep(2500);
@@ -2488,10 +2492,10 @@ export class FlowCdpDriver {
    * Pastes and submits a prompt to Flow Agent WITHOUT waiting for completion — allows sending next-batch images
    * or video generations while a single `1080p Upscaled` job is running on Flow's backend.
    */
-  async sendPromptNonBlocking(promptText: string): Promise<{ ok: boolean; blocked?: boolean; blockedReason?: string; error?: string }> {
+  async sendPromptNonBlocking(promptText: string): Promise<{ ok: boolean; blocked?: boolean; blockedReason?: string; error?: string; sent: boolean }> {
     promptText = flowSafeWords(promptText);
     const gate0 = await this.checkGateOrLogin();
-    if (gate0.blocked) return { ok: false, blocked: true, blockedReason: gate0.reason };
+    if (gate0.blocked) return { ok: false, blocked: true, blockedReason: gate0.reason, sent: false };
 
     this.blockedBefore = this.blockedSeen;
     this.creditsExceededReason = '';
@@ -2535,7 +2539,7 @@ export class FlowCdpDriver {
 
     if (!pasted?.ok || !pasted.rect) {
       await this.collapseChatCard();
-      return { ok: false, error: pasted?.error || 'No se pudo pegar el prompt en Google Flow.' };
+      return { ok: false, error: pasted?.error || 'No se pudo pegar el prompt en Google Flow.', sent: false };
     }
     await this.nativeClickPoint(pasted.rect.x, pasted.rect.y);
     await this.sleep(1400);
@@ -2554,7 +2558,7 @@ export class FlowCdpDriver {
       })()`).catch(() => ({ remaining: 0, rect: undefined }));
       if (!stillPending || stillPending.remaining < 40) {
         await this.collapseChatCard();
-        return { ok: true };
+        return { ok: true, sent: true };
       }
       if (retry === 0 && stillPending.rect) {
         await this.nativeClickPoint(stillPending.rect.x, stillPending.rect.y);
@@ -2564,28 +2568,28 @@ export class FlowCdpDriver {
 
     // Never leave an unsent 500px-tall draft blocking All media clicks
     await this.collapseChatCard();
-    return { ok: false, error: 'Google Flow no envió el prompt pre-enviado (se limpió el borrador para no tapar All media).' };
+    return { ok: false, error: 'Google Flow no envió el prompt pre-enviado (se limpió el borrador para no tapar All media).', sent: true };
   }
 
   /** Waits until any currently-running Flow Agent generation finishes (e.g. a batch pre-sent during 1080p upscaling). */
-  async waitForAgentIdle(opts: { timeoutMs?: number; shouldStop?: () => boolean } = {}): Promise<{ ok: boolean; blocked?: boolean; blockedReason?: string; error?: string }> {
+  async waitForAgentIdle(opts: { timeoutMs?: number; shouldStop?: () => boolean } = {}): Promise<{ ok: boolean; blocked?: boolean; blockedReason?: string; error?: string; sent: boolean }> {
     return this.runActiveOp(async () => {
       const timeoutMs = opts.timeoutMs || 7 * 60 * 1000;
       const shouldStop = opts.shouldStop || (() => false);
       const startMs = Date.now();
       while (Date.now() - startMs < timeoutMs) {
-        if (shouldStop()) return { ok: false, error: 'Parado.' };
+        if (shouldStop()) return { ok: false, error: 'Parado.', sent: true };
         const gate = await this.checkGateOrLogin();
-        if (gate.blocked) return { ok: false, blocked: true, blockedReason: gate.reason };
+        if (gate.blocked) return { ok: false, blocked: true, blockedReason: gate.reason, sent: true };
         const busy = await this.evalJson<boolean>(`(() => {
         const stopBtn = Array.from(document.querySelectorAll('button')).find(b => /^stop$/i.test((b.innerText || b.getAttribute('aria-label') || '').trim()));
         const pct = /\\b\\d{1,2}%\\b/.test(document.body?.innerText || '');
         return Boolean(stopBtn || pct);
       })()`);
-        if (!busy) return { ok: true };
+        if (!busy) return { ok: true, sent: true };
         await this.sleep(2500);
       }
-      return { ok: false, error: 'Google Flow tardó demasiado en terminar la generación pre-enviada.' };
+      return { ok: false, error: 'Google Flow tardó demasiado en terminar la generación pre-enviada.', sent: true };
     });
   }
 

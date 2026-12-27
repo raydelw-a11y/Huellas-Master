@@ -232,7 +232,7 @@ function makeFlowAutoStudio(opts: StudioOpts) {
             maxTotalCredits: o.maxTotalCredits,
           });
           if (!chk.allowed) {
-            return { ok: false, blocked: true, blockedReason: chk.reason || 'Excede 24 cr' };
+            return { ok: false, blocked: true, blockedReason: chk.reason || 'Excede 24 cr', sent: false };
           }
         }
       }
