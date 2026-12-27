@@ -314,3 +314,54 @@ test('POST /api/gemini-prod/flow-chrome/launch defaults to keepBehind: true and 
     await driver.closeDedicatedFlowChrome(() => true);
   }
 });
+
+test('escenarios reales: (a) Antigravity al frente (10:06 AM) y (b) Chrome principal de Raydel al frente (09:45 AM)', { skip: !canRun }, async () => {
+  const scenarios = [
+    { name: 'Antigravity al frente (10:06 AM)', ownerFrontPid: 71800 },
+    { name: 'Chrome principal de Raydel al frente (09:45 AM)', ownerFrontPid: 7956 },
+  ];
+
+  for (const sc of scenarios) {
+    const events: string[] = [];
+    let hidden = false;
+    let frontPid = sc.ownerFrontPid;
+    let flowPid = 0;
+
+    driver.__setFlowChromeMacUiHooksForTest({
+      platform: () => 'darwin',
+      frontAppPid: async () => frontPid,
+      hidePid: async (pid) => {
+        flowPid = pid;
+        events.push(`hide:${pid}`);
+        hidden = true;
+      },
+      showPid: async (pid) => {
+        events.push(`show:${pid}`);
+        hidden = false;
+      },
+      bringToFront: async (pid) => {
+        events.push(`front:${pid}`);
+        frontPid = pid;
+      },
+      isHiddenPid: async () => hidden,
+      tickMs: 60,
+    });
+
+    try {
+      const r = await driver.launchDedicatedFlowChrome('https://flow.google.com/', { keepBehind: true });
+      assert.equal(r.ok, true, sc.name);
+      assert.ok(flowPid > 0 && flowPid !== sc.ownerFrontPid, sc.name);
+      assert.ok(events.includes(`hide:${flowPid}`), `${sc.name}: debe ocultar solo el PID de Flow Chrome`);
+      assert.ok(!events.includes(`hide:${sc.ownerFrontPid}`), `${sc.name}: jamás debe ocultar la app de Raydel`);
+
+      // Si Flow Chrome llegó a tomar el foco, devuelve el foco exactamente a la app que tenía Raydel al frente.
+      frontPid = flowPid;
+      await new Promise((r2) => setTimeout(r2, 150));
+      assert.equal(frontPid, sc.ownerFrontPid, `${sc.name}: debe devolver foco a ${sc.ownerFrontPid}`);
+      assert.ok(events.includes(`front:${sc.ownerFrontPid}`), `${sc.name}: bringToFront(${sc.ownerFrontPid})`);
+    } finally {
+      driver.__setFlowChromeMacUiHooksForTest(null);
+      await driver.closeDedicatedFlowChrome(() => true);
+    }
+  }
+});

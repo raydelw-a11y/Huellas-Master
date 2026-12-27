@@ -480,12 +480,15 @@ async function huellasTabsOutsideAppWindows(list) {
   return arr.filter((t) => t && !appWindows.has(typeof t.windowId === 'number' ? t.windowId : winOf.get(t.id)));
 }
 
-// The work window is never raised over the user's window while someone is at the Mac (it would take the keyboard
-// from Huellas Master); with the Mac left alone it may be, as before (a covered window is not drawn)
+// The work window (Gemini/Suno/Vids) and per-session work windows (SMM, Video Auditor, etc.) are never raised over
+// the user's window while someone is at the Mac; with the Mac left alone they may be, as before.
 const huellasPrevWindowsUpdate = chrome.windows.update.bind(chrome.windows);
 chrome.windows.update = async (windowId, props, ...rest) => {
   try {
-    if (props && (props.focused === true || props.drawAttention === true) && windowId === huellasWorkWindow.id && !huellasMacUnattended) {
+    const isProtectedWorkWin =
+      windowId === huellasWorkWindow.id ||
+      (typeof huellasIsSessionWorkWindowId === 'function' && huellasIsSessionWorkWindowId(windowId));
+    if (props && (props.focused === true || props.drawAttention === true) && isProtectedWorkWin && !huellasMacUnattended) {
       huellasDebugLog('bg:work-window-focus-held', { windowId });
       const { focused, drawAttention, ...others } = props;
       if (Object.keys(others).length) return huellasPrevWindowsUpdate(windowId, others, ...rest);

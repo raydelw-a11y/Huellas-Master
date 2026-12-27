@@ -12,9 +12,32 @@ import {
 } from '../server/sessionWorkWindow';
 import { isOwnPageOrLocalTool } from '../server/ownPageOnly';
 
-function loadExtensionManager(opts: { appUrls?: string[]; geminiWorkWindowId?: number | null } = {}) {
+function loadExtensionManager(
+  opts: {
+    appUrls?: string[];
+    geminiWorkWindowId?: number | null;
+    beforeFocused?: boolean;
+    getWorkBounds?: (ctx?: any) => any;
+    rejectFocusedWithMinimized?: boolean;
+  } = {}
+) {
   const src = fs.readFileSync(path.join(process.cwd(), 'chrome-extension/session-work-window.js'), 'utf8');
-  const ctx: Record<string, any> = { URL, console, setTimeout, clearTimeout, Promise, Map, Set, Date, Array, Object, Number, String, Boolean };
+  const ctx: Record<string, any> = {
+    URL,
+    console,
+    setTimeout,
+    clearTimeout,
+    Promise,
+    Map,
+    Set,
+    Date,
+    Array,
+    Object,
+    Number,
+    String,
+    Boolean,
+    Math,
+  };
   vm.createContext(ctx);
   vm.runInContext(src, ctx);
 
@@ -34,7 +57,7 @@ function loadExtensionManager(opts: { appUrls?: string[]; geminiWorkWindowId?: n
     id: 1,
     type: 'normal',
     incognito: false,
-    focused: true,
+    focused: opts.beforeFocused !== undefined ? opts.beforeFocused : true,
     left: 0,
     top: 0,
     width: 1440,
@@ -58,8 +81,12 @@ function loadExtensionManager(opts: { appUrls?: string[]; geminiWorkWindowId?: n
       return { ...w, tabs: w.tabs.map((t: any) => ({ ...t })) };
     },
     getLastFocusedWindow: async () => windows.get(1) || null,
+    ...(opts.getWorkBounds ? { getWorkBounds: opts.getWorkBounds } : {}),
     createWindow: async (props: any) => {
       createWindowCalls.push(props);
+      if (opts.rejectFocusedWithMinimized && props.state === 'minimized' && 'focused' in props) {
+        throw new Error("The 'focused' property cannot be set when 'state' is 'minimized'");
+      }
       // Small async yield to exercise concurrent Promise.all serialization
       await new Promise((r) => setTimeout(r, 15));
       const id = ++nextWinId;
@@ -67,12 +94,13 @@ function loadExtensionManager(opts: { appUrls?: string[]; geminiWorkWindowId?: n
       const win = {
         id,
         type: props.type || 'normal',
+        state: props.state || 'normal',
         incognito: false,
         focused: Boolean(props.focused),
-        left: 20,
-        top: 20,
-        width: 1200,
-        height: 800,
+        left: typeof props.left === 'number' ? props.left : 20,
+        top: typeof props.top === 'number' ? props.top : 20,
+        width: typeof props.width === 'number' ? props.width : 1200,
+        height: typeof props.height === 'number' ? props.height : 800,
         tabs: [{ id: tabId, windowId: id, url: props.url, title: '', active: true, pinned: false }],
       };
       windows.set(id, win);
@@ -119,7 +147,7 @@ function loadExtensionManager(opts: { appUrls?: string[]; geminiWorkWindowId?: n
     geminiWorkWindowId: () => opts.geminiWorkWindowId ?? null,
   });
 
-  return { mgr, windows, storage, createWindowCalls, createTabCalls, focusRestores, removedTabs, removedWindows, logs };
+  return { ctx, mgr, windows, storage, createWindowCalls, createTabCalls, focusRestores, removedTabs, removedWindows, logs };
 }
 
 test('sessionWorkWindow: validación de owner y URL (permite https/localhost y bloquea Flow y esquemas peligrosos)', () => {
@@ -377,4 +405,185 @@ test('sessionWorkWindow rutas HTTP: exige solo Mac local (403 fuera), despacha o
   assert.equal(openRes.body.tabId, 770);
   assert.equal(openRes.body.createdWindow, true);
   assert.equal(queue.hasClaimedInFlight(), false);
+});
+
+test('huellasComputeSessionWorkBounds: elige mitad izquierda de S2-L, pantalla sin Huellas o fallback minimizado en 1 pantalla', () => {
+  const { ctx } = loadExtensionManager();
+
+  // 1. Setup de 3 pantallas de Raydel: S2-L (-1920), S2-R (0, principal con Antigravity/Chrome), interna (1920)
+  const threeScreens = [
+    { name: 'S2-L', isInternal: false, isPrimary: false, workArea: { left: -1920, top: 25, width: 1920, height: 1055 } },
+    { name: 'S2-R', isInternal: false, isPrimary: true, workArea: { left: 0, top: 25, width: 1920, height: 1055 } },
+    { name: 'Built-in', isInternal: true, isPrimary: false, workArea: { left: 1920, top: 25, width: 1512, height: 940 } },
+  ];
+  const s2lLeft = ctx.huellasComputeSessionWorkBounds(threeScreens, { left: 40, top: 40, width: 1440, height: 900 });
+  assert.deepEqual({ ...s2lLeft }, {
+    left: -1920,
+    top: 25,
+    width: 960,
+    height: 1055,
+    place: 's2l-left-half',
+  });
+
+  // 2. Dos pantallas sin S2-L: elige la pantalla donde NO está Huellas Master
+  const twoScreens = [
+    { name: 'Built-in', isInternal: true, isPrimary: true, workArea: { left: 0, top: 25, width: 1512, height: 940 } },
+    { name: 'External-2', isInternal: false, isPrimary: false, workArea: { left: 1512, top: 25, width: 1920, height: 1055 } },
+  ];
+  const other = ctx.huellasComputeSessionWorkBounds(twoScreens, { left: 50, top: 50, width: 1200, height: 800 });
+  assert.deepEqual({ ...other }, {
+    left: 1512,
+    top: 25,
+    width: 960,
+    height: 1055,
+    place: 'other-screen',
+  });
+
+  // 2b. Dos pantallas sin S2-L y sin appRect: evita la pantalla primaria
+  const otherNoApp = ctx.huellasComputeSessionWorkBounds(twoScreens, null);
+  assert.equal(otherNoApp.place, 'other-screen');
+  assert.equal(otherNoApp.left, 1512);
+
+  // 3. Equipo de 1 sola pantalla: devuelve state: 'minimized' para jamás cubrir la pantalla de Raydel
+  const oneScreen = [{ name: 'Built-in', isInternal: true, isPrimary: true, workArea: { left: 0, top: 25, width: 1512, height: 940 } }];
+  const single = ctx.huellasComputeSessionWorkBounds(oneScreen, { left: 20, top: 20, width: 1400, height: 850 });
+  assert.deepEqual({ ...single }, { state: 'minimized', place: 'single-screen-minimized' });
+
+  // 4. Sin lista de pantallas: también fallback seguro minimizado
+  const none = ctx.huellasComputeSessionWorkBounds([], null);
+  assert.deepEqual({ ...none }, { state: 'minimized', place: 'single-screen-minimized' });
+});
+
+test('session-work-window.js escenarios reales: (a) Antigravity al frente (10:06 AM) y (b) Chrome al frente (09:45 AM), multipantalla y 1 pantalla', async () => {
+  const s2lBounds = { left: -1920, top: 25, width: 960, height: 1055, place: 's2l-left-half' };
+
+  // (a1) Antigravity al frente (before.focused === false) + multipantalla S2-L izquierda:
+  //      nace en S2-L izquierda, focused: false, y jamás llama restoreWindowFocus (no roba foco a Antigravity).
+  const antigravityMulti = loadExtensionManager({
+    beforeFocused: false,
+    getWorkBounds: () => s2lBounds,
+  });
+  const rA1 = await antigravityMulti.mgr.openTab({ owner: 'smm', url: 'https://rumble.com/upload.php' });
+  assert.equal(rA1.ok, true);
+  assert.deepEqual({ ...antigravityMulti.createWindowCalls[0] }, {
+    url: 'https://rumble.com/upload.php',
+    type: 'normal',
+    focused: false,
+    left: -1920,
+    top: 25,
+    width: 960,
+    height: 1055,
+  });
+  assert.deepEqual(antigravityMulti.focusRestores, [], 'con Antigravity al frente nunca debe restaurar foco a Chrome');
+
+  // (a2) Antigravity al frente (before.focused === false) + 1 sola pantalla (fallback minimizado, incluso si Chrome rechaza focused+minimized):
+  const antigravitySingle = loadExtensionManager({
+    beforeFocused: false,
+    getWorkBounds: () => ({ state: 'minimized', place: 'single-screen-minimized' }),
+    rejectFocusedWithMinimized: true,
+  });
+  const rA2 = await antigravitySingle.mgr.openTab({ owner: 'smm', url: 'https://business.facebook.com/' });
+  assert.equal(rA2.ok, true);
+  assert.equal(antigravitySingle.createWindowCalls.length, 2, 'reintenta sin focused si Chrome rechaza focused+minimized');
+  assert.deepEqual({ ...antigravitySingle.createWindowCalls[1] }, {
+    url: 'https://business.facebook.com/',
+    type: 'normal',
+    state: 'minimized',
+  });
+  assert.deepEqual(antigravitySingle.focusRestores, [], 'en 1 pantalla minimizada con Antigravity al frente nunca roba foco');
+
+  // (a3) Antigravity al frente (before.focused === false) + solapamiento sin minimizar: tampoco roba foco a Antigravity
+  const antigravityOverlap = loadExtensionManager({
+    beforeFocused: false,
+  });
+  await antigravityOverlap.mgr.openTab({ owner: 'smm', url: 'https://www.instagram.com/' });
+  assert.deepEqual(antigravityOverlap.focusRestores, [], 'nunca debe levantar Chrome sobre Antigravity cuando before.focused es false');
+
+  // (b1) Chrome al frente (before.focused === true, caso 09:45 AM) + multipantalla S2-L izquierda:
+  //      nace en S2-L izquierda sin solapar la ventana de Raydel (left: 0), sin necesidad de mover foco.
+  const chromeMulti = loadExtensionManager({
+    beforeFocused: true,
+    getWorkBounds: () => s2lBounds,
+  });
+  const rB1 = await chromeMulti.mgr.openTab({ owner: 'smm', url: 'https://www.tiktok.com/tiktokstudio/upload' });
+  assert.equal(rB1.ok, true);
+  assert.equal(chromeMulti.createWindowCalls[0].left, -1920);
+  assert.equal(chromeMulti.createWindowCalls[0].focused, false);
+  assert.deepEqual(chromeMulti.focusRestores, [], 'en S2-L izquierda no solapa con la ventana principal de Raydel');
+
+  // (b2) Chrome al frente (before.focused === true) + 1 sola pantalla (minimizada): reutiliza misma ventana minimizada y cierra limpia
+  const chromeSingle = loadExtensionManager({
+    beforeFocused: true,
+    getWorkBounds: () => ({ state: 'minimized', place: 'single-screen-minimized' }),
+  });
+  const rB2a = await chromeSingle.mgr.openTab({ owner: 'smm', url: 'https://rumble.com/' });
+  const rB2b = await chromeSingle.mgr.openTab({ owner: 'smm', url: 'https://www.instagram.com/' });
+  assert.equal(rB2a.ok, true);
+  assert.equal(rB2b.ok, true);
+  assert.equal(rB2a.windowId, rB2b.windowId, 'las pestañas siguientes reutilizan la misma ventana minimizada');
+  assert.equal(chromeSingle.windows.get(rB2a.windowId).state, 'minimized');
+  assert.deepEqual(chromeSingle.focusRestores, [], 'ventana minimizada no cubre a Chrome');
+  const closedB2 = await chromeSingle.mgr.closeWindowOrTab({ owner: 'smm' });
+  assert.equal(closedB2.closed, true);
+});
+
+test('work-tabs.js bloquea focused: true y drawAttention: true en ventanas de sesión (huellasIsSessionWorkWindowId) y manifest es 2.9.122', async () => {
+  const workTabsSrc = fs.readFileSync(path.join(process.cwd(), 'chrome-extension/work-tabs.js'), 'utf8');
+  const manifest = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'chrome-extension/manifest.json'), 'utf8'));
+  assert.equal(manifest.version, '2.9.122');
+
+  // Extraer el bloque real de chrome.windows.update de work-tabs.js y probarlo en VM con huellasIsSessionWorkWindowId
+  const startMarker = 'const huellasPrevWindowsUpdate = chrome.windows.update.bind(chrome.windows);';
+  const endMarker = '// Kept each sweep:';
+  const startIdx = workTabsSrc.indexOf(startMarker);
+  const endIdx = workTabsSrc.indexOf(endMarker, startIdx);
+  assert.ok(startIdx > 0 && endIdx > startIdx, 'bloque de chrome.windows.update encontrado en work-tabs.js');
+  const snippet = workTabsSrc.slice(startIdx, endIdx);
+
+  const rawUpdates: Array<{ id: number; props: any }> = [];
+  const debugLogs: Array<{ ev: string; data: any }> = [];
+  const ctx: Record<string, any> = {
+    huellasWorkWindow: { id: 50 },
+    huellasMacUnattended: false,
+    huellasIsSessionWorkWindowId: (id: number) => id === 200,
+    huellasDebugLog: (ev: string, data: any) => debugLogs.push({ ev, data }),
+    chrome: {
+      windows: {
+        update: async (id: number, props: any) => {
+          rawUpdates.push({ id, props: { ...props } });
+          return { id, ...props };
+        },
+        get: async (id: number) => ({ id, state: 'normal', focused: false }),
+      },
+    },
+    Object,
+    Promise,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(snippet, ctx);
+
+  // 1. Ventana de sesión (200) con usuario presente: bloquea focused: true y drawAttention: true por completo
+  await ctx.chrome.windows.update(200, { focused: true, drawAttention: true });
+  assert.equal(rawUpdates.length, 0, 'nunca debe enfocar ni llamar atención sobre ventana de sesión mientras Raydel usa la Mac');
+  assert.equal(debugLogs.length, 1);
+
+  // 2. Ventana de sesión (200) con propiedades mixtas: elimina focused/drawAttention y deja pasar width
+  await ctx.chrome.windows.update(200, { focused: true, drawAttention: true, width: 960 });
+  assert.equal(rawUpdates.length, 1);
+  assert.deepEqual(rawUpdates[0], { id: 200, props: { width: 960 } });
+
+  // 3. Ventana de trabajo Gemini (50) sigue igual de bloqueada
+  await ctx.chrome.windows.update(50, { focused: true });
+  assert.equal(rawUpdates.length, 1);
+
+  // 4. Ventana de Raydel (1) pasa sin bloqueo
+  await ctx.chrome.windows.update(1, { focused: true });
+  assert.equal(rawUpdates.length, 2);
+  assert.deepEqual(rawUpdates[1], { id: 1, props: { focused: true } });
+
+  // 5. Con Mac desatendida (huellasMacUnattended = true), sí permite pasar
+  ctx.huellasMacUnattended = true;
+  await ctx.chrome.windows.update(200, { focused: true });
+  assert.equal(rawUpdates.length, 3);
+  assert.deepEqual(rawUpdates[2], { id: 200, props: { focused: true } });
 });

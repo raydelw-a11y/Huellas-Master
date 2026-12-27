@@ -11,6 +11,66 @@
 const HUELLAS_SESSION_WINDOWS_KEY = 'huellasSessionWorkWindowsV1';
 const HUELLAS_SESSION_FLOW_RE = /^https:\/\/(?:[a-z0-9-]+\.)?flow\.google\.com(?:\/|$)|^https:\/\/labs\.google(?:\/|$)/i;
 
+/**
+ * Picks where a new session work window (SMM, Video Auditor, etc.) should open so it NEVER covers Raydel's screen:
+ * 1. Left half of `S2-L` when present (Gemini/Suno/Vids occupy the right half of `S2-L`; `S2-R` holds Antigravity/Claude).
+ * 2. Any secondary display that does not contain Raydel's window (preferring external displays left-to-right).
+ * 3. Single-screen fallback: `state: 'minimized'` so it opens minimized behind and never steals focus or covers the screen.
+ */
+function huellasComputeSessionWorkBounds(displays, avoidRect) {
+  const list = (Array.isArray(displays) ? displays : []).filter(
+    (d) => d && d.workArea && Number(d.workArea.width) > 600 && Number(d.workArea.height) > 400
+  );
+  if (!list.length) return { state: 'minimized', place: 'single-screen-minimized' };
+
+  const rectCenterIn = (r, area) => {
+    if (!r || !area) return false;
+    const cx = Number(r.left) + Number(r.width) / 2;
+    const cy = Number(r.top) + Number(r.height) / 2;
+    return cx >= area.left && cx < area.left + area.width && cy >= area.top && cy < area.top + area.height;
+  };
+
+  // 1. Prefer the left half of S2-L (leaving the right half free for Gemini/Suno/Vids and keeping off S2-R/main).
+  const s2l = list.find((d) => String(d.name || '').trim().toUpperCase() === 'S2-L');
+  if (s2l) {
+    const a = s2l.workArea;
+    const halfW = Math.floor(a.width / 2);
+    return {
+      left: Math.round(a.left),
+      top: Math.round(a.top),
+      width: Math.round(halfW),
+      height: Math.round(a.height),
+      place: 's2l-left-half',
+    };
+  }
+
+  // 2. Any display without Raydel's Huellas Master / focused Chrome window (prefer external left-to-right).
+  const avoidDisplay =
+    (avoidRect && list.find((d) => rectCenterIn(avoidRect, d.workArea))) ||
+    list.find((d) => Boolean(d.isPrimary)) ||
+    null;
+  const others = list.filter((d) => d !== avoidDisplay);
+  if (others.length) {
+    others.sort((a, b) => {
+      const extDiff = Number(Boolean(a.isInternal)) - Number(Boolean(b.isInternal));
+      if (extDiff !== 0) return extDiff;
+      return a.workArea.left - b.workArea.left;
+    });
+    const a = others[0].workArea;
+    const width = a.width >= 1600 ? Math.floor(a.width / 2) : a.width;
+    return {
+      left: Math.round(a.left),
+      top: Math.round(a.top),
+      width: Math.round(width),
+      height: Math.round(a.height),
+      place: 'other-screen',
+    };
+  }
+
+  // 3. Single-screen fallback: create minimized so it never pops up over Raydel's window or steals focus.
+  return { state: 'minimized', place: 'single-screen-minimized' };
+}
+
 function huellasCreateSessionWorkWindowManager(world) {
   const storageKey = HUELLAS_SESSION_WINDOWS_KEY;
   const windowsByOwner = new Map(); // owner -> { windowId, updatedAt }
@@ -142,6 +202,20 @@ function huellasCreateSessionWorkWindowManager(world) {
     a.top < b.top + b.height &&
     b.top < a.top + a.height;
 
+  const extractWindowRect = (b) => {
+    if (!b || typeof b !== 'object') return {};
+    const out = {};
+    if (b.left !== undefined && b.left !== null && Number.isFinite(Number(b.left))) out.left = Math.round(Number(b.left));
+    if (b.top !== undefined && b.top !== null && Number.isFinite(Number(b.top))) out.top = Math.round(Number(b.top));
+    if (b.width !== undefined && b.width !== null && Number.isFinite(Number(b.width)) && Number(b.width) > 0) {
+      out.width = Math.round(Number(b.width));
+    }
+    if (b.height !== undefined && b.height !== null && Number.isFinite(Number(b.height)) && Number(b.height) > 0) {
+      out.height = Math.round(Number(b.height));
+    }
+    return out;
+  };
+
   const openTab = (task) => {
     const owner = normalizeOwner(task && task.owner);
     return serializeOwner(owner, async () => {
@@ -199,19 +273,47 @@ function huellasCreateSessionWorkWindowManager(world) {
         };
       }
 
-      // First tab for this owner: create ONE single normal Chrome window in the background (never steals focus).
+      // First tab for this owner: create ONE single normal Chrome window off Raydel's screen (or minimized on 1-screen Macs).
       const before = await world.getLastFocusedWindow().catch(() => null);
-      const created = await world.createWindow({
-        url,
-        type: 'normal',
-        focused: false,
-      });
+      const bounds =
+        typeof world.getWorkBounds === 'function'
+          ? await Promise.resolve(world.getWorkBounds({ owner, before })).catch(() => null)
+          : null;
+      const rect = extractWindowRect(bounds);
+      const place = bounds && typeof bounds.place === 'string' ? bounds.place : 'default';
+      const attempts = [];
+      if (bounds && bounds.state === 'minimized') {
+        attempts.push({ url, type: 'normal', focused: false, state: 'minimized' });
+        attempts.push({ url, type: 'normal', state: 'minimized' });
+        attempts.push({ url, type: 'normal', focused: false });
+      } else if (Object.keys(rect).length > 0) {
+        attempts.push({ url, type: 'normal', focused: false, ...rect });
+        attempts.push({ url, type: 'normal', focused: false, state: 'minimized' });
+        attempts.push({ url, type: 'normal', state: 'minimized' });
+        attempts.push({ url, type: 'normal', focused: false });
+      } else {
+        attempts.push({ url, type: 'normal', focused: false });
+      }
+
+      let created = null;
+      for (const props of attempts) {
+        created = await world.createWindow(props).catch(() => null);
+        if (created && typeof created.id === 'number') break;
+      }
       if (!created || typeof created.id !== 'number') {
         return { ok: false, owner, error: 'No se pudo abrir la ventana de trabajo en segundo plano.' };
       }
       windowsByOwner.set(owner, { windowId: created.id, updatedAt: world.now() });
       await save();
-      if (before && before.focused && before.id !== created.id && rectsOverlap(created, before)) {
+      // Only restore Chrome's own focused window if a non-minimized window overlapped it while Chrome already had focus;
+      // when another app (e.g. Antigravity) has focus (`before.focused === false`), never pull Chrome to the front.
+      if (
+        created.state !== 'minimized' &&
+        before &&
+        before.focused &&
+        before.id !== created.id &&
+        rectsOverlap(created, before)
+      ) {
         await world.restoreWindowFocus(before.id).catch(() => {});
       }
       const tabs = Array.isArray(created.tabs) ? created.tabs : [];
@@ -220,6 +322,9 @@ function huellasCreateSessionWorkWindowManager(world) {
         owner,
         windowId: created.id,
         tabId: firstTab ? firstTab.id : null,
+        place,
+        asked: bounds && bounds.state === 'minimized' ? { state: 'minimized' } : rect,
+        state: created.state || 'normal',
         url: url.slice(0, 80),
       });
       return {
@@ -353,6 +458,42 @@ function huellasCreateSessionWorkWindowManager(world) {
 const huellasClaimedWorkWindowTaskIds = new Set();
 let huellasSessionWorkWindowMgr = null;
 
+async function huellasSessionWorkWindowBounds(ctx) {
+  try {
+    const displays =
+      typeof huellasGetDisplaysInfo === 'function'
+        ? await huellasGetDisplaysInfo()
+        : await new Promise((resolve) => {
+            try {
+              chrome.system.display.getInfo((d) => {
+                void chrome.runtime.lastError;
+                resolve(Array.isArray(d) ? d : []);
+              });
+            } catch {
+              resolve([]);
+            }
+          });
+    const tabs = await chrome.tabs.query({}).catch(() => []);
+    const isApp = (u) => (typeof huellasIsAppTabUrl === 'function' ? huellasIsAppTabUrl(u) : false);
+    const inGroup = (t) => (typeof huellasTabInGroup === 'function' ? huellasTabInGroup(t) : false);
+    const appTab = tabs.find((t) => !t.incognito && isApp(t.pendingUrl || t.url) && !inGroup(t)) || null;
+    const appWin = appTab ? await chrome.windows.get(appTab.windowId).catch(() => null) : null;
+    const before = ctx && ctx.before;
+    const avoidWin =
+      appWin && appWin.state !== 'minimized'
+        ? appWin
+        : before && before.state !== 'minimized'
+          ? before
+          : null;
+    const avoidRect = avoidWin
+      ? { left: avoidWin.left, top: avoidWin.top, width: avoidWin.width, height: avoidWin.height }
+      : null;
+    return huellasComputeSessionWorkBounds(displays, avoidRect);
+  } catch {
+    return { state: 'minimized', place: 'single-screen-minimized' };
+  }
+}
+
 if (typeof chrome !== 'undefined' && chrome.windows && chrome.tabs && chrome.storage) {
   const rawCreateTab =
     typeof huellasOrigTabsCreate === 'function' ? huellasOrigTabsCreate : chrome.tabs.create.bind(chrome.tabs);
@@ -380,6 +521,7 @@ if (typeof chrome !== 'undefined' && chrome.windows && chrome.tabs && chrome.sto
     removeStorage: (k) => chrome.storage.local.remove(k),
     getWindow: (id) => chrome.windows.get(id, { populate: true }),
     getLastFocusedWindow: () => chrome.windows.getLastFocused({ windowTypes: ['normal'] }),
+    getWorkBounds: (ctx) => huellasSessionWorkWindowBounds(ctx),
     createWindow: (props) => rawCreateWindow(props),
     createTab: (props) => rawCreateTab(props),
     removeTab: (tabId) => chrome.tabs.remove(tabId),
