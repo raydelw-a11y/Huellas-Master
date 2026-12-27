@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-27T16:51:28.690Z",
+    "updatedAt": "2026-12-27T17:15:09.064Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1798390218572",
+      "PROMPTS_RESTORED_AT": "1798390288690",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false",
@@ -2687,19 +2687,44 @@
         "videoSavedFileName": "03_Gemini_wet_moonlit_oak_deck_4K.mp4",
         "videoSavedAt": 1798387236551,
         "videoDiscardOverriddenAt": 1798387236551,
-        "reframe9x16Mode": "auto_pan",
-        "reframeFocusXStart": 67,
-        "reframeFocusXEnd": 86,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 69,
+        "reframeFocusXEnd": 69,
         "reframeFocusY": 50,
         "reframeConfidence": 0.92,
-        "reframeReason": "Persona detectada (Vision): la ventana la sigue (67% → 86%)",
+        "reframeReason": "Clip con corte en 4.50 s: plano 1 al 69% y plano 2 al 75% (ventana fija en cada plano, cambia en el corte)",
         "promptUpdatedAt": 1798388418381,
         "imageSheets": {
           "tags": [
             "@Jamaican_Merchant_Captain_1720"
           ],
           "of": "eadd7aa13778"
-        }
+        },
+        "frameKeys9x16": [
+          {
+            "t": 0,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 69
+          },
+          {
+            "t": 4.46,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 69
+          },
+          {
+            "t": 4.5,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 75,
+            "src": 4.5
+          }
+        ],
+        "frameTransformAt": 1798391709000
       },
       {
         "id": "clip-4-1797829971182-4",
@@ -2723,15 +2748,38 @@
         "videoSavedFileName": "04_Clip_Flow_1080p_full_ensemble_shot_smoke_deck_4K.mp4",
         "videoSavedAt": 1798383871346,
         "videoDiscardOverriddenAt": 1798383871346,
-        "reframe9x16Mode": "auto_pan",
-        "reframeFocusXStart": 22,
-        "reframeFocusXEnd": 81,
+        "reframe9x16Mode": "auto_focus",
+        "reframeFocusXStart": 7,
+        "reframeFocusXEnd": 7,
         "reframeFocusY": 50,
-        "reframeConfidence": 0.83,
-        "reframeReason": "Paneo dinámico IA (22% → 81%) entre dos sujetos (Izq → Der)",
+        "reframeConfidence": 0.92,
+        "reframeReason": "Clip con corte en 4.00 s: plano 1 al 7% y plano 2 al 38% (ventana fija en cada plano, cambia en el corte)",
         "promptUpdatedAt": 1798383876743,
-        "frameKeys9x16": [],
-        "frameTransformAt": 1798372642746
+        "frameKeys9x16": [
+          {
+            "t": 0,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 7
+          },
+          {
+            "t": 3.96,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 7
+          },
+          {
+            "t": 4,
+            "z": 100,
+            "x": 0,
+            "y": 0,
+            "f": 38,
+            "src": 4
+          }
+        ],
+        "frameTransformAt": 1798391709000
       },
       {
         "id": "clip-5-1797829971182-5",
@@ -2840,37 +2888,37 @@
         "videoSavedFileName": "07_Clip_Flow_1080p_female_crew_sunset_spanish_town_4K.mp4",
         "videoSavedAt": 1798374850346,
         "videoDiscardOverriddenAt": 1798374850346,
-        "frameTransformAt": 1798372642746,
+        "frameTransformAt": 1798391709000,
         "frameKeys9x16": [
           {
             "t": 0,
             "z": 100,
             "x": 0,
             "y": 0,
-            "f": 39
+            "f": 47
           },
           {
-            "t": 3.96,
+            "t": 4.127,
             "z": 100,
             "x": 0,
             "y": 0,
-            "f": 39
+            "f": 47
           },
           {
-            "t": 4,
+            "t": 4.167,
             "z": 100,
             "x": 0,
             "y": 0,
-            "f": 50,
-            "src": 4
+            "f": 28,
+            "src": 4.167
           }
         ],
         "reframe9x16Mode": "auto_focus",
-        "reframeFocusXStart": 39,
-        "reframeFocusXEnd": 39,
+        "reframeFocusXStart": 47,
+        "reframeFocusXEnd": 47,
         "reframeFocusY": 50,
-        "reframeConfidence": 0.8,
-        "reframeReason": "Clip con corte en 4.00 s: plano 1 al 39% y plano 2 al 50% (ventana fija en cada plano, cambia en el corte)",
+        "reframeConfidence": 0.55,
+        "reframeReason": "Clip con corte en 4.17 s: plano 1 al 47% y plano 2 al 28% (ventana fija en cada plano, cambia en el corte)",
         "promptUpdatedAt": 1798374906684,
         "reviewedUpdatedAt": 1798381703919
       },
@@ -3466,12 +3514,12 @@
         "videoSavedFileName": "25_Clip_Flow_1080p_4_anonymous_colonial_family_4K.mp4",
         "videoSavedAt": 1797879207983,
         "videoDiscardOverriddenAt": 1797879207983,
-        "reframe9x16Mode": "auto_focus",
-        "reframeFocusXStart": 23,
-        "reframeFocusXEnd": 23,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
-        "reframeConfidence": 0.92,
-        "reframeReason": "Persona detectada (Vision): ventana sobre ella (23%)",
+        "reframeConfidence": 0.55,
+        "reframeReason": "Encuadre central simétrico IA (50%)",
         "promptUpdatedAt": 1798386815141
       },
       {
@@ -4479,37 +4527,14 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1797913400094,
-        "reframe9x16Mode": "auto_focus",
-        "reframeFocusXStart": 12,
-        "reframeFocusXEnd": 12,
+        "reframe9x16Mode": "auto_center",
+        "reframeFocusXStart": 50,
+        "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
-        "reframeReason": "Clip con corte en 3.96 s: plano 1 al 12% y plano 2 al 50% (ventana fija en cada plano, cambia en el corte)",
-        "frameKeys9x16": [
-          {
-            "t": 0,
-            "z": 100,
-            "x": 0,
-            "y": 0,
-            "f": 12
-          },
-          {
-            "t": 3.918,
-            "z": 100,
-            "x": 0,
-            "y": 0,
-            "f": 12
-          },
-          {
-            "t": 3.958,
-            "z": 100,
-            "x": 0,
-            "y": 0,
-            "f": 50,
-            "src": 3.958
-          }
-        ],
-        "frameTransformAt": 1797915864357,
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
+        "frameKeys9x16": [],
+        "frameTransformAt": 1798391709000,
         "promptUpdatedAt": 1798389986834
       },
       {
@@ -19160,7 +19185,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798373121743
+    "rev": 1798373121744
   },
   {
     "id": "doc-1795222673241-r5vg",
