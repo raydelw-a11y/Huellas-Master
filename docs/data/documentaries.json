@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-21T00:57:53.241Z",
-    "updatedAt": "2026-12-26T23:04:32.907Z",
+    "updatedAt": "2026-12-27T00:15:08.177Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -19,7 +19,7 @@
       "VOZ_NARRATIVA_EN_CLIPS": "INCLUIR",
       "UBICACION_INTRO_MARCA": "INTRO_POST_GANCHO",
       "FIELD_CLEARED_AT_voiceoverScript": "0",
-      "PROMPTS_RESTORED_AT": "1798326272907",
+      "PROMPTS_RESTORED_AT": "1798330508177",
       "FIELD_CLEARED_AT_rawClipsText": "0",
       "GEMINI_CHAT_URL": "https://gemini.google.com/app/bdee564ddf4bf54b",
       "SHOT_PLAN_AUDIT": "⚠️ Reparto de tomas (Etapa 6): Se quitó la marca de B-roll antigua de los clips 4, 18, 28, 39, 43, 47: en esta generación Gemini escribió clip de video para ellos.",
@@ -234,13 +234,18 @@
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
         "imageReady": false,
         "videoReady": false,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoAuditStatus": "approved",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "previousVideoPrompt": "Clip 48: Generate a video in 16-9 horizontal aspect ratio across 10 seconds showing an extreme close-up from a low angle with a slow pan across hand-carved medieval mason chisel grooves etched deep into a weathered 1209 limestone ashlar block as amber dusk shimmers on the dark river tide beyond. Solid, non-deforming limestone texture and rigid 3D geometry. All stone surfaces and embankments remain 100% gravity-locked and stationary with zero self-moving objects. Steady warm twilight glow fading gently with zero sudden flashes, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 10s, single continuous shot, strictly no shot changes, with subtle ambient foley of calm rhythmic lapping of the evening tide against ancient stone, soft river wind fading into quiet stillness. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_48_generate_a_video_in_16_9",
+        "videoSavedFileName": "48_B_Roll_STATIC_PAN_LEFT_Broll_4K.mp4",
+        "reviewedUpdatedAt": 1797540758739,
+        "isStaticBroll": true,
+        "brollCameraMotion": "pan_left"
       }
     ],
     "capcutRawSrt": "",
@@ -490,7 +495,7 @@
       }
     },
     "thumbnailPsychVariant": "F",
-    "rev": 1798326357222
+    "rev": 1798326357223
   },
   {
     "id": "doc-1797317860301-2lxy",
