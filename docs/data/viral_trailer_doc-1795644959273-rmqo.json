@@ -9,5 +9,10 @@
   "youtubeUrl": "https://youtu.be/XiJYAztvZSQ",
   "published": true,
   "publishedAt": "2026-12-04T00:30:56.795Z",
-  "publishedChangedAt": 1796344256795
+  "publishedNetworks": [
+    "facebook",
+    "instagram",
+    "tiktok"
+  ],
+  "publishedChangedAt": 1797921315450
 }
