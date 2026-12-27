@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-27T23:53:01.009Z",
+    "updatedAt": "2026-12-27T23:54:28.086Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1798415454226",
+      "PROMPTS_RESTORED_AT": "1798415648139",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false",
@@ -8388,12 +8388,18 @@
         "videoPrompt": "Clip 172: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a close-up, overhead top-down, static locked-off tripod shot, the camera does not move at all and the map does not move, displaying an antique 1720 vellum maritime chart of the Bahamas, Hispaniola, and Jamaica with plain unlettered parchment on candlelit oak. Rigid chart geometry, zero motion inside frame, steady candlelight, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of faint candle hiss, quiet wooden room tone. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_172_generate_a_video_in_16_9",
         "narrationSegment": "Providence and Captain Isaac's South Carolina-bound sloop near the Berry Islands. On September 4,",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "172_Archivo_Mapa_Bahamas_1720_4K.mp4",
+        "videoSavedAt": 1798415648139,
+        "videoDiscardOverriddenAt": 1798415648139,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-173-1797829971197-173",
@@ -13170,12 +13176,18 @@
         "videoPrompt": "Clip 322: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme close-up, overhead top-down, parallax past a foreground object drifting past a brass astrolabe across unlettered ocean coastlines on parchment. Rigid chart lines, stationary props, steady light, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet study tone, faint draft. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_322_generate_a_video_in_16_9",
         "narrationSegment": "2015 study Pirates, Merchants, Settlers, and Slaves connects the Atlantic to the Indian Ocean.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "322_Archivo_Mapa_Mundo_1719_4K.mp4",
+        "videoSavedAt": 1798415648139,
+        "videoDiscardOverriddenAt": 1798415648139,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       },
       {
         "id": "clip-323-1797829971214-323",
@@ -15450,6 +15462,43 @@
     ],
     "docGraphics": [
       {
+        "id": "route_map_my6i96i2_uxutl",
+        "startSec": 0,
+        "durationSec": 7,
+        "editedAt": 1798415668010,
+        "kind": "route_map",
+        "aspect": "16:9",
+        "points": [
+          {
+            "xPct": 55.6,
+            "yPct": 42
+          },
+          {
+            "xPct": 51.5,
+            "yPct": 36
+          },
+          {
+            "xPct": 98,
+            "yPct": 99
+          },
+          {
+            "xPct": 60,
+            "yPct": 99
+          }
+        ],
+        "icon": "ship",
+        "label": "Jamaica",
+        "startLabel": "Nassau",
+        "places": [
+          "Nassau",
+          "Berry Islands",
+          "Hispaniola",
+          "Jamaica"
+        ],
+        "clipNumber": 172,
+        "anchorClip": true
+      },
+      {
         "id": "date_card_my3d8x38_09nv9",
         "startSec": 7.96,
         "durationSec": 6,
@@ -15983,6 +16032,12 @@
         "thesis_card_my3d8xs4_bova8|1798238691867",
         "date_card_my3d8x35_65q72|1798238691867",
         "date_card_my3d8x35_zhakm|1798238691867"
+      ],
+      "routeClips": [
+        172
+      ],
+      "routeFiles": [
+        "172|172_Archivo_Mapa_Bahamas_1720_4K.mp4"
       ]
     },
     "clipFaces": {
@@ -19280,7 +19335,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798410689865
+    "rev": 1798410689868
   },
   {
     "id": "doc-1795222673241-r5vg",
