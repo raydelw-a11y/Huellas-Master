@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-27T11:40:30.726Z",
+    "updatedAt": "2026-12-27T11:47:34.045Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -2661,9 +2661,9 @@
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoSavedFileName": "03_Clip_Flow_1080p_cowboy_shot_iron_carriage_cannons_4K.mp4",
-        "videoSavedAt": 1797868327739,
-        "videoDiscardOverriddenAt": 1797868327739,
+        "videoSavedFileName": "03_Gemini_wet_moonlit_oak_deck_4K.mp4",
+        "videoSavedAt": 1798372054044,
+        "videoDiscardOverriddenAt": 1798372054044,
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
         "reframeFocusXEnd": 50,
@@ -19099,7 +19099,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798342846852
+    "rev": 1798342846853
   },
   {
     "id": "doc-1795222673241-r5vg",
