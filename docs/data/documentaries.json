@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-27T16:20:20.672Z",
+    "updatedAt": "2026-12-27T16:25:37.712Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -4698,7 +4698,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -4721,7 +4721,8 @@
         "endImagePrompt": "Image 63B: Create an image in 16-9 horizontal aspect ratio the hidden room immediately beyond the keyhole, seen at the same eye level and with the same lens, a quiet candlelit 1713 merchants' counting room with an antique walnut desk holding stacked leather ledgers, brass dividers, coin pouches and unlettered rolled sea charts, closed wooden shutters behind it, warm steady candle glow matching the light seen through the keyhole, 35mm lens, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] fix the name to PlacaB_63_create_an_image_in_16_9",
         "userReframed9x16": true,
         "promptUpdatedAt": 1798233832339,
-        "reframeUpdatedAt": 1798233832339
+        "reframeUpdatedAt": 1798233832339,
+        "reviewedUpdatedAt": 1798388737480
       },
       {
         "id": "clip-64-1797829971188-64",
@@ -19144,7 +19145,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798373121725
+    "rev": 1798373121726
   },
   {
     "id": "doc-1795222673241-r5vg",
