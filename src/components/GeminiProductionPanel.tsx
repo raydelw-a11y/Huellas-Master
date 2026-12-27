@@ -36,6 +36,11 @@ interface PreAnimateCheckInfo {
   hasPrevFrame: boolean;
   at: number;
 }
+interface WaitingForVidsInfo {
+  reason: string;
+  at: number;
+  rateLimited?: boolean;
+}
 interface ClipRow {
   n: number;
   broll: boolean;
@@ -49,6 +54,7 @@ interface ClipRow {
   review: ReviewInfo | null;
   imageCheck?: ImageCheckInfo | null;
   preAnimateCheck?: PreAnimateCheckInfo | null;
+  waitingForVids?: WaitingForVidsInfo | null;
   note: string;
   /** the sheets of the characters its pictures are made with */
   sheets?: string[];
@@ -86,6 +92,8 @@ interface ProdStatus {
   folderFound: boolean;
   clips: ClipRow[];
   refs: RefRow[];
+  vidsPendingClips?: number[];
+  vidsPendingReason?: string;
 }
 
 function serverOrigin(): string {
@@ -200,6 +208,7 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
       c.note ||
       (c.imageCheck && c.imageCheck.verdict !== 'ok') ||
       (c.preAnimateCheck && c.preAnimateCheck.verdict !== 'ok') ||
+      Boolean(c.waitingForVids) ||
       c.image === 'working' ||
       c.video === 'working'
   );
@@ -417,6 +426,28 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
             </div>
           )}
           {notice && <p className="text-xs text-amber-300">{notice}</p>}
+          {!status.running && mode === 'clips' && (status.vidsPendingClips?.length || 0) > 0 && (
+            <div className="text-xs bg-amber-500/10 border border-amber-400/40 text-amber-200 rounded-lg px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
+              <span>
+                ⏳ {status.vidsPendingClips!.length} clip(s) esperando a Google Vids (no saltan a Flow pagado): clips{' '}
+                {status.vidsPendingClips!.join(', ')}
+                {status.vidsPendingReason ? ` · ${status.vidsPendingReason}` : ''}
+              </span>
+              <button
+                disabled={busy || Boolean(status.otherDocRunning)}
+                onClick={() =>
+                  void act('/api/gemini-prod/start', {
+                    scope: 'clips',
+                    onlyClips: status.vidsPendingClips,
+                    review,
+                  })
+                }
+                className="px-2.5 py-1 rounded-md bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold cursor-pointer disabled:opacity-50"
+              >
+                🔄 Reintentar {status.vidsPendingClips!.length} clip(s) pendientes en Vids
+              </button>
+            </div>
+          )}
 
           {mode === 'refs' ? (
             <div className="flex flex-wrap gap-1.5 text-[11px]">

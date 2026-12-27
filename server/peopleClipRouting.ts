@@ -20,6 +20,8 @@ export interface PeopleClipRouteInput {
   peopleFailedAttempts?: number;
   /** True once a paid Flow Omni 1.2 Flash attempt already failed for this clip (never pays twice). */
   flowPaidFailed?: boolean;
+  /** True when a prior paid Flow Omni order was reserved before send and never resolved (never repays automatically). */
+  hasUnresolvedPaidReservation?: boolean;
 }
 
 export interface PeopleClipRouteResult {
@@ -63,7 +65,7 @@ export function decideClipVideoRoute(input: PeopleClipRouteInput): PeopleClipRou
     };
   }
 
-  if (input.flowPaidFailed || failed < 2 || failed >= 3) {
+  if (input.flowPaidFailed || input.hasUnresolvedPaidReservation || failed < 2 || failed >= 3) {
     return {
       route: 'VIDS',
       isPeopleClip: true,

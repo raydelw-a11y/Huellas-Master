@@ -44017,6 +44017,7 @@ registerShortReviewRoutes(app, {
 
 // Production in Gemini web (server/geminiProduction.ts, 12/15/2026): reference images, initial images and clips made
 // one by one in Gemini («Create image» / «Create video»), reviewed by Gemini and saved in the documentary's folder
+let activeServerVidsOwner = '';
 const geminiProdHandlers = registerGeminiProductionRoutes(app, {
   dataDir: HUELLAS_STORE_ROOT,
   port: PORT,
@@ -44045,13 +44046,30 @@ const geminiProdHandlers = registerGeminiProductionRoutes(app, {
         ? 'revisión de un documental'
         : '',
   externalVidsBusyReason: () => {
-    const now = Date.now();
+    if (activeServerVidsOwner) return `hay otro pedido activo en Google Vids (${activeServerVidsOwner})`;
     for (const cmd of pendingGeminiCommands.values()) {
-      if ((cmd.vidsOrder || cmd.prodKind === 'VIDS') && now - Number(cmd.createdAt || 0) < 15 * 60 * 1000) {
+      if (cmd.vidsOrder || cmd.prodKind === 'VIDS') {
         return 'hay otro pedido activo en Google Vids';
       }
     }
     return '';
+  },
+  acquireVidsLane: (owner: string) => {
+    if (activeServerVidsOwner) {
+      return { ok: false, busyReason: `hay otro pedido activo en Google Vids (${activeServerVidsOwner})` };
+    }
+    for (const cmd of pendingGeminiCommands.values()) {
+      if (cmd.vidsOrder || cmd.prodKind === 'VIDS') {
+        return { ok: false, busyReason: 'hay otro pedido activo en Google Vids' };
+      }
+    }
+    activeServerVidsOwner = owner;
+    return {
+      ok: true,
+      release: () => {
+        if (activeServerVidsOwner === owner) activeServerVidsOwner = '';
+      },
+    };
   },
   // the Chrome dedicated to Flow closes by itself when nobody uses it (server/flowChromeKeeper.ts)
   closeIdleFlowChrome: process.platform === 'darwin' && IS_MAIN_CHECKOUT && !TEST_MODE,

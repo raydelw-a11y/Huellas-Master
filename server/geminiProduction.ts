@@ -164,6 +164,12 @@ interface ClipJobState {
   flowPaidFailed?: boolean;
   /** Last video engine that produced or attempted this clip. */
   lastVideoEngine?: 'VIDS' | 'FLOW_OMNI' | 'FLOW_LOWER' | 'GEMINI';
+  /** Permanent clip identity key (survives clip renumbering). */
+  clipKey?: string;
+  /** Write-ahead reservation saved to disk BEFORE sending any paid Flow Omni order. */
+  paidAttemptReservation?: { clipKey: string; clipNumber: number; attempt: number; at: number; projectUrl: string };
+  /** Set when a people clip is waiting for Google Vids (busy, limit, failed, or missing corrected image). */
+  waitingForVids?: { reason: string; at: number; rateLimited?: boolean };
   note?: string;
   updatedAt: number;
   /**
@@ -226,6 +232,17 @@ interface ProdJob {
   imageCheckStats?: { checked: number; rejected: number; remade: number; gaveUp: number; ms: number; waitMs: number };
   refs: Record<string, RefJobState>;
   clips: Record<string, ClipJobState>;
+  /** Paid/failure history keyed by permanent clip identity (`clipIdentityKey`), surviving renumbering. */
+  clipHistory?: Record<
+    string,
+    {
+      peopleFailedAttempts?: number;
+      flowPaidFailed?: boolean;
+      lastVideoEngine?: ClipJobState['lastVideoEngine'];
+      paidAttemptReservation?: ClipJobState['paidAttemptReservation'];
+      updatedAt: number;
+    }
+  >;
   log: string[];
   lastError?: string;
   /** «Vids» engine: the Google Vids document where this documentary's clips are made (made on the first clip) */
@@ -332,6 +349,8 @@ export interface GeminiProdDeps {
   externalGeminiBusyReason?: () => string;
   /** External Google Vids busy reason (e.g. another documentary or trailer using Vids). */
   externalVidsBusyReason?: () => string;
+  /** Synchronous reservation lock for the single Google Vids lane (acquired BEFORE preparing images). */
+  acquireVidsLane?: (owner: string) => { ok: boolean; busyReason?: string; release?: () => void };
   /** Close the Chrome dedicated to Flow when nobody uses it: only the owner's Mac says so, never a test server. */
   closeIdleFlowChrome?: boolean;
 }
@@ -944,6 +963,57 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     restarted?: boolean;
   };
   type OrderKind = 'IMAGE' | 'VIDEO' | 'REVIEW' | 'VIDS';
+  let activeVidsLaneOwner = '';
+  const clipIdentityKey = (clip: any): string => {
+    const id = String(clip?.id || '').trim();
+    if (id) return `id:${id}`;
+    const norm = (s: any) =>
+      String(s || '')
+        .replace(/^\s*(?:Image|Clip)\s+\d+(?:_END)?\s*[:\-]\s*/i, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+    const raw = `${norm(clip?.imagePrompt)}|${norm(clip?.videoPrompt)}|${norm(clip?.narrationSegment || clip?.narration || clip?.scriptText)}`;
+    return `fp:${crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16)}`;
+  };
+  const syncClipHistory = (job: ProdJob, clip: any, st: ClipJobState) => {
+    if (!clip) return;
+    const key = st.clipKey || clipIdentityKey(clip);
+    st.clipKey = key;
+    if (!job.clipHistory) job.clipHistory = {};
+    job.clipHistory[key] = {
+      ...(st.peopleFailedAttempts ? { peopleFailedAttempts: st.peopleFailedAttempts } : {}),
+      ...(st.flowPaidFailed ? { flowPaidFailed: true } : {}),
+      ...(st.lastVideoEngine ? { lastVideoEngine: st.lastVideoEngine } : {}),
+      ...(st.paidAttemptReservation ? { paidAttemptReservation: st.paidAttemptReservation } : {}),
+      updatedAt: Date.now(),
+    };
+  };
+  const hydrateClipIdentity = (job: ProdJob, clip: any, st: ClipJobState) => {
+    if (!clip) return st;
+    const key = clipIdentityKey(clip);
+    if (!job.clipHistory) job.clipHistory = {};
+    if (st.clipKey && st.clipKey !== key) {
+      // Clip was renumbered: do NOT let the new clip inherit the old clip's paid/failure history!
+      const savedForKey = job.clipHistory[key];
+      st.clipKey = key;
+      st.peopleFailedAttempts = savedForKey?.peopleFailedAttempts;
+      st.flowPaidFailed = savedForKey?.flowPaidFailed;
+      st.lastVideoEngine = savedForKey?.lastVideoEngine;
+      st.paidAttemptReservation = savedForKey?.paidAttemptReservation;
+      return st;
+    }
+    st.clipKey = key;
+    const hist = job.clipHistory[key];
+    if (hist) {
+      st.peopleFailedAttempts = Math.max(Number(st.peopleFailedAttempts) || 0, Number(hist.peopleFailedAttempts) || 0) || undefined;
+      if (hist.flowPaidFailed) st.flowPaidFailed = true;
+      if (!st.lastVideoEngine && hist.lastVideoEngine) st.lastVideoEngine = hist.lastVideoEngine;
+      if (!st.paidAttemptReservation && hist.paidAttemptReservation) st.paidAttemptReservation = hist.paidAttemptReservation;
+    }
+    syncClipHistory(job, clip, st);
+    return st;
+  };
   const pendingOrders = new Map<
     string,
     {
@@ -1912,6 +1982,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             videoAttempts: 0,
             updatedAt: Date.now(),
           };
+          hydrateClipIdentity(job, clip, st);
           job.clips[String(n)] = st;
           return st;
         };
@@ -2080,6 +2151,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           const batchNums = batch.map((c) => Number(c.clipNumber));
           const rangeLabel = `Clips ${batchNums[0]}–${batchNums[batchNums.length - 1]}`;
           const tempImgFiles = new Map<number, string>();
+          const stagedVidsCandidates = new Map<number, { tmpPath: string; fileNameBase: string; dataUrl: string }>();
+          const vidsMissingFreshImg = new Set<number>();
           const setBatchTempImage = (cn: number, freshTmp: string) => {
             const prevTmp = tempImgFiles.get(cn);
             if (prevTmp && prevTmp !== freshTmp) {
@@ -2088,6 +2161,15 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               } catch {}
             }
             tempImgFiles.set(cn, freshTmp);
+          };
+          const clearBatchTempImage = (cn: number) => {
+            const prevTmp = tempImgFiles.get(cn);
+            if (prevTmp) {
+              try {
+                fs.rmSync(prevTmp, { force: true });
+              } catch {}
+            }
+            tempImgFiles.delete(cn);
           };
           let batchClosed = false;
           activeFlowTempImages.set(job.docId, tempImgFiles);
@@ -2455,17 +2537,41 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
 
             // People-clip rule (12/27/2026): attempts 1 & 2 free in Google Vids; attempt 3 ONLY in Flow Omni 1.2 Flash
             // (<= 24 cr); attempt 4+ or failed paid Flow -> back to Vids. Busy/failing Vids NEVER jumps to Flow paid.
-            const routeOf = (c: any) =>
-              decideClipVideoRoute({
+            const routeOf = (c: any) => {
+              const st = stateOf(c);
+              return decideClipVideoRoute({
                 clip: c,
                 docFlowVideoEngine: doc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER',
                 references: doc.references,
-                peopleFailedAttempts: stateOf(c).peopleFailedAttempts,
-                flowPaidFailed: stateOf(c).flowPaidFailed,
+                peopleFailedAttempts: st.peopleFailedAttempts,
+                flowPaidFailed: st.flowPaidFailed,
+                hasUnresolvedPaidReservation: Boolean(st.paidAttemptReservation),
               });
+            };
+            const reservePaidOmniBeforeSend = (clipsList: any[]) => {
+              const now = Date.now();
+              for (const c of clipsList) {
+                const cn = Number(c.clipNumber);
+                const st = stateOf(c);
+                st.paidAttemptReservation = {
+                  clipKey: st.clipKey || clipIdentityKey(c),
+                  clipNumber: cn,
+                  attempt: routeOf(c).attemptNumber,
+                  at: now,
+                  projectUrl: job.flowProjectUrl || '',
+                };
+                syncClipHistory(job, c, st);
+              }
+              saveJob(job);
+            };
+            const clearPaidOmniReservation = (c: any, st: ClipJobState) => {
+              if (!st.paidAttemptReservation) return;
+              st.paidAttemptReservation = undefined;
+              syncClipHistory(job, c, st);
+            };
             const hasUnreviewedVideoOnDisk = (c: any): boolean => {
               const cst = stateOf(c);
-              if (asksAgain(cst) || cst.replaceVideo || cst.review || !cst.videoFile) return false;
+              if (asksAgain(cst) || cst.replaceVideo || cst.review || Boolean(cst.paidAttemptReservation) || !cst.videoFile) return false;
               const fp = path.join(clipsDir, cst.videoFile);
               try {
                 return fs.existsSync(fp) && fs.statSync(fp).size > 50_000;
@@ -2479,104 +2585,188 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             ): Promise<'ok' | 'busy' | 'failed' | 'stop'> => {
               if (stopNow()) return 'stop';
               const n = Number(c.clipNumber);
-              const busyWhy =
-                vidsUnavailableReason ||
-                deps.externalVidsBusyReason?.() ||
-                (Array.from(pendingOrders.values()).some((w) => w.kind === 'VIDS') ? 'ya hay un clip en marcha en Google Vids' : '') ||
-                (povActiveTid ? 'un tráiler está usando Vids' : '');
-              if (busyWhy) {
+              if (vidsMissingFreshImg.has(n)) {
                 st.video = 'pending';
-                st.note = noteWithSheet(st, `⏳ Esperando Google Vids (${busyWhy}): no salta a Flow pagado.`);
+                st.waitingForVids = { reason: 'Falta la imagen inicial corregida', at: Date.now() };
+                st.note = noteWithSheet(st, '⏳ No se pudo descargar la imagen inicial corregida para Google Vids: no se anima la imagen vieja ni se gasta intento.');
+                say(job, `⚠️ Clip ${n}: ${st.note}`);
+                saveJob(job);
+                return 'failed';
+              }
+              if (vidsUnavailableReason) {
+                st.video = 'pending';
+                st.waitingForVids = { reason: vidsUnavailableReason, at: Date.now(), rateLimited: true };
+                st.note = noteWithSheet(st, `⏳ Esperando Google Vids (${vidsUnavailableReason}): no salta a Flow pagado.`);
                 say(job, `⏳ Clip ${n}: ${st.note}`);
                 saveJob(job);
                 return 'busy';
               }
-              let imgPath = tempImgFiles.get(n) || '';
-              if (!imgPath || !fs.existsSync(imgPath)) {
-                const imgData = await driver.fetchMediaImageDataUrl(flowInitialImageName(n, flowAspect, false), job.flowProjectUrl);
-                if (imgData) {
-                  imgPath = await writeTempImageFromDataUrl(imgData, `init_${n}_vids`);
-                  if (imgPath) setBatchTempImage(n, imgPath);
-                }
-              }
-              if (!imgPath || !fs.existsSync(imgPath)) {
+              // Reserve the single Google Vids lane SYNCHRONOUSLY BEFORE fetching/preparing the image (prevents TOCTOU race).
+              const lane = tryAcquireVidsLane(`flow-auto:${job.docId}:${n}`);
+              if (!lane.ok) {
                 st.video = 'pending';
-                st.note = noteWithSheet(st, '⏳ Falta la imagen inicial para enviar a Google Vids: no salta a Flow pagado.');
-                say(job, `⚠️ Clip ${n}: ${st.note}`);
+                st.waitingForVids = { reason: lane.busyReason, at: Date.now() };
+                st.note = noteWithSheet(st, `⏳ Esperando Google Vids (${lane.busyReason}): no salta a Flow pagado.`);
+                say(job, `⏳ Clip ${n}: ${st.note}`);
                 saveJob(job);
-                return 'failed';
+                return 'busy';
               }
-              const readyImg = await vidsReadyImage(imgPath);
-              const dur = Math.min(15, Math.max(3, Math.round(clipSeconds(c, fallbackSec))));
-              const prevEngine = st.lastVideoEngine;
-              st.video = 'working';
-              st.lastVideoEngine = 'VIDS';
-              job.current = { kind: 'video', clip: n, since: Date.now() };
-              say(job, `🎬 Clip ${n} (con personas · intento ${routeOf(c).attemptNumber}): Google Vids gratis (0 cr)…`);
-              let out: OrderOutcome = { ok: false, error: 'Parado.' };
-              for (let restartTry = 0; restartTry <= 2; restartTry++) {
-                if (stopNow()) return 'stop';
-                out = await sendOrder('VIDS', job.docId, vidsPromptFor(c, dur), [readyImg], VIDS_TIMEOUT_MS, {
-                  durationSec: dur,
-                  vidsDocUrl: job.vidsDocUrl || '',
-                  vidsDocTitle: `Huellas · ${String(doc.title || job.docId).slice(0, 80)} · clips`,
-                });
-                if (out.vidsDocUrl && out.vidsDocUrl !== job.vidsDocUrl) {
-                  job.vidsDocUrl = out.vidsDocUrl;
+              try {
+                let imgPath = tempImgFiles.get(n) || '';
+                if (!imgPath || !fs.existsSync(imgPath)) {
+                  const imgData = await driver.fetchMediaImageDataUrl(flowInitialImageName(n, flowAspect, false), job.flowProjectUrl);
+                  if (imgData) {
+                    imgPath = await writeTempImageFromDataUrl(imgData, `init_${n}_vids`);
+                    if (imgPath) setBatchTempImage(n, imgPath);
+                  }
+                }
+                if (!imgPath || !fs.existsSync(imgPath)) {
+                  st.video = 'pending';
+                  st.waitingForVids = { reason: 'Falta la imagen inicial para Google Vids', at: Date.now() };
+                  st.note = noteWithSheet(st, '⏳ Falta la imagen inicial para enviar a Google Vids: no salta a Flow pagado.');
+                  say(job, `⚠️ Clip ${n}: ${st.note}`);
                   saveJob(job);
+                  return 'failed';
                 }
-                if (out.ok || stopNow() || !out.restarted || restartTry === 2) break;
-                say(job, `🔁 Clip ${n}: la extensión se reinició a mitad del pedido de Vids; se reintenta (${restartTry + 1}/2).`);
-                await pause(15 * 1000);
-              }
-              if (stopNow()) return 'stop';
-              if (!out.ok || !out.dataUrl) {
-                if (isLimit(out)) {
-                  vidsUnavailableReason = String(out.error || 'Vids llegó a su límite de uso.').slice(0, 140);
+                const readyImg = await vidsReadyImage(imgPath);
+                const dur = Math.min(15, Math.max(3, Math.round(clipSeconds(c, fallbackSec))));
+                const prevEngine = st.lastVideoEngine;
+                st.video = 'working';
+                st.lastVideoEngine = 'VIDS';
+                syncClipHistory(job, c, st);
+                job.current = { kind: 'video', clip: n, since: Date.now() };
+                say(job, `🎬 Clip ${n} (con personas · intento ${routeOf(c).attemptNumber}): Google Vids gratis (0 cr)…`);
+                let out: OrderOutcome = { ok: false, error: 'Parado.' };
+                for (let restartTry = 0; restartTry <= 2; restartTry++) {
+                  if (stopNow()) return 'stop';
+                  out = await sendOrder('VIDS', job.docId, vidsPromptFor(c, dur), [readyImg], VIDS_TIMEOUT_MS, {
+                    durationSec: dur,
+                    vidsDocUrl: job.vidsDocUrl || '',
+                    vidsDocTitle: `Huellas · ${String(doc.title || job.docId).slice(0, 80)} · clips`,
+                  });
+                  if (out.vidsDocUrl && out.vidsDocUrl !== job.vidsDocUrl) {
+                    job.vidsDocUrl = out.vidsDocUrl;
+                    saveJob(job);
+                  }
+                  if (out.ok || stopNow() || !out.restarted || restartTry === 2) break;
+                  say(job, `🔁 Clip ${n}: la extensión se reinició a mitad del pedido de Vids; se reintenta (${restartTry + 1}/2).`);
+                  await pause(15 * 1000);
                 }
-                st.video = 'pending';
-                st.lastVideoEngine = prevEngine;
-                st.note = noteWithSheet(
-                  st,
-                  `⏳ Google Vids no devolvió el clip (${String(out.error || 'ocupado o sin respuesta').slice(0, 120)}): espera a Vids y nunca salta a Flow pagado.`
-                );
-                say(job, `⚠️ Clip ${n}: ${st.note}`);
+                if (stopNow()) return 'stop';
+                if (!out.ok || !out.dataUrl) {
+                  const limited = isLimit(out);
+                  const errMsg = String(out.error || 'ocupado o sin respuesta').slice(0, 140);
+                  if (limited) vidsUnavailableReason = errMsg;
+                  st.video = 'pending';
+                  st.lastVideoEngine = prevEngine;
+                  st.waitingForVids = { reason: errMsg, at: Date.now(), ...(limited ? { rateLimited: true } : {}) };
+                  syncClipHistory(job, c, st);
+                  st.note = noteWithSheet(
+                    st,
+                    `⏳ Google Vids no devolvió el clip (${errMsg.slice(0, 120)}): espera a Vids y nunca salta a Flow pagado.`
+                  );
+                  say(job, `⚠️ Clip ${n}: ${st.note}`);
+                  saveJob(job);
+                  return 'failed';
+                }
+                const fileNameBase = `${pad(n)}_Clip_Vids_1080p_${slugFor(c)}`;
+                // When replacing an existing clip with review enabled, stage the candidate outside 05_Clips_Video
+                // and do NOT overwrite or linkClipVideo until Gemini approves the candidate!
+                if (opts.review && st.replaceVideo) {
+                  const parsed = parseBase64DataUrl(out.dataUrl);
+                  const clean =
+                    parsed
+                      ? parsed.mime && parsed.header === parsed.mime
+                        ? out.dataUrl
+                        : `data:${parsed.mime || 'video/mp4'};base64,${parsed.base64}`
+                      : '';
+                  const bad = checkMedia(clean, 'video');
+                  if (bad || !parsed) {
+                    st.video = 'pending';
+                    st.waitingForVids = { reason: bad || 'Archivo de video no válido', at: Date.now() };
+                    st.note = noteWithSheet(st, `⏳ Google Vids devolvió un archivo no válido (${bad || 'vacío'}): no salta a Flow pagado.`);
+                    say(job, `⚠️ Clip ${n}: ${st.note}`);
+                    saveJob(job);
+                    return 'failed';
+                  }
+                  const stageDir = path.join(dir, 'vids-candidates', safeDocKey);
+                  fs.mkdirSync(stageDir, { recursive: true });
+                  const tmpPath = path.join(stageDir, `${pad(n)}_candidate_${Date.now()}.mp4`);
+                  const prevCand = stagedVidsCandidates.get(n);
+                  if (prevCand) {
+                    try {
+                      fs.rmSync(prevCand.tmpPath, { force: true });
+                    } catch {}
+                  }
+                  fs.writeFileSync(tmpPath, Buffer.from(parsed.base64, 'base64'));
+                  stagedVidsCandidates.set(n, { tmpPath, fileNameBase, dataUrl: clean });
+                  st.video = 'working';
+                  st.lastVideoEngine = 'VIDS';
+                  st.videoAttempts = (st.videoAttempts || 0) + 1;
+                  st.waitingForVids = undefined;
+                  st.updatedAt = Date.now();
+                  syncClipHistory(job, c, st);
+                  say(job, `🧪 Clip ${n}: candidato de Google Vids listo en prueba (el video actual no se toca hasta aprobar revisión).`);
+                  saveJob(job);
+                  return 'ok';
+                }
+                let saved: { fileName: string };
+                try {
+                  saved = await saveChecked('05_Clips_Video', fileNameBase, out.dataUrl, 'video');
+                } catch (e: any) {
+                  st.video = 'pending';
+                  st.waitingForVids = { reason: String(e?.message || e).slice(0, 120), at: Date.now() };
+                  st.note = noteWithSheet(
+                    st,
+                    `⏳ Google Vids devolvió un archivo no válido (${String(e?.message || e).slice(0, 120)}): no salta a Flow pagado.`
+                  );
+                  say(job, `⚠️ Clip ${n}: ${st.note}`);
+                  saveJob(job);
+                  return 'failed';
+                }
+                st.video = 'done';
+                st.videoFile = saved.fileName;
+                st.lastVideoEngine = 'VIDS';
+                st.videoAttempts = (st.videoAttempts || 0) + 1;
+                st.waitingForVids = undefined;
+                st.replaceVideo = undefined;
+                st.review = undefined;
+                st.redoAsked = st.redoPictures = st.redoReason = st.redoSent = undefined;
+                st.note = noteWithSheet(st, pictureNotes.get(n));
+                st.updatedAt = Date.now();
+                syncClipHistory(job, c, st);
+                try {
+                  deps.linkClipVideo?.(job.docId, root, n, saved.fileName);
+                } catch (e) {
+                  say(job, `⚠️ Clip ${n}: guardado desde Vids, pero no se pudo enlazar automáticamente (${String((e as any)?.message || e).slice(0, 120)}).`);
+                }
+                say(job, `✅ Clip ${n}: guardado gratis desde Google Vids (${saved.fileName}).`);
                 saveJob(job);
-                return 'failed';
+                return 'ok';
+              } finally {
+                lane.release();
               }
-              let saved: { fileName: string };
-              try {
-                saved = await saveChecked('05_Clips_Video', `${pad(n)}_Clip_Vids_1080p_${slugFor(c)}`, out.dataUrl, 'video');
-              } catch (e: any) {
-                st.video = 'pending';
-                st.note = noteWithSheet(
-                  st,
-                  `⏳ Google Vids devolvió un archivo no válido (${String(e?.message || e).slice(0, 120)}): no salta a Flow pagado.`
-                );
-                say(job, `⚠️ Clip ${n}: ${st.note}`);
-                saveJob(job);
-                return 'failed';
-              }
-              st.video = 'done';
-              st.videoFile = saved.fileName;
-              st.lastVideoEngine = 'VIDS';
-              st.videoAttempts = (st.videoAttempts || 0) + 1;
-              st.replaceVideo = undefined;
-              st.review = undefined;
-              st.redoAsked = st.redoPictures = st.redoReason = st.redoSent = undefined;
-              st.note = noteWithSheet(st, pictureNotes.get(n));
-              st.updatedAt = Date.now();
-              try {
-                deps.linkClipVideo?.(job.docId, root, n, saved.fileName);
-              } catch (e) {
-                say(job, `⚠️ Clip ${n}: guardado desde Vids, pero no se pudo enlazar automáticamente (${String((e as any)?.message || e).slice(0, 120)}).`);
-              }
-              say(job, `✅ Clip ${n}: guardado gratis desde Google Vids (${saved.fileName}).`);
-              saveJob(job);
-              return 'ok';
             };
             const vidsSavedThisRound = new Set<number>();
             const vidsPendingSkip = new Set<number>();
+            const vidsBusyOnlySkip: any[] = [];
+            let vidsBusyRetried = false;
+            const retryBusyVidsOnce = async (targetList: any[]) => {
+              if (vidsBusyRetried || vidsBusyOnlySkip.length === 0 || vidsUnavailableReason || stopNow()) return;
+              vidsBusyRetried = true;
+              const queued = vidsBusyOnlySkip.splice(0);
+              for (const c of queued) {
+                if (stopNow() || vidsUnavailableReason) break;
+                const vr = await runVidsClipInFlowAuto(c, stateOf(c));
+                if (vr === 'stop') return;
+                if (vr === 'ok') {
+                  const cn = Number(c.clipNumber);
+                  vidsPendingSkip.delete(cn);
+                  vidsSavedThisRound.add(cn);
+                  targetList.push(c);
+                }
+              }
+            };
 
             // STEP C: Generate videos for THIS batch split strictly by model:
             //   - Non-people -> Veo 3.1 - Lite [Lower Priority] (0 cr)
@@ -2589,7 +2779,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             let existingVideos = await videosThere();
             // A run that stopped with the order of a clip out, and Flow is still making something: it may be that clip. It
             // is waited for before it is taken for one that Flow does not have, which would be asked for, and paid, twice
-            const onTheirWay = videoBatch.filter((c) => stateOf(c).redoSent).map((c) => flowVideoClipName(Number(c.clipNumber), flowAspect)).filter((name) => !existingVideos.found.has(name));
+            const onTheirWay = videoBatch
+              .filter((c) => stateOf(c).redoSent || stateOf(c).paidAttemptReservation)
+              .map((c) => flowVideoClipName(Number(c.clipNumber), flowAspect))
+              .filter((name) => !existingVideos.found.has(name));
             if (onTheirWay.length && existingVideos.activePercentCount > 0) {
               say(job, `⏳ Lote ${bi + 1}/${clipBatches.length}: Flow todavía está generando; se espera a que termine antes de pedir ningún clip otra vez…`);
               const still = await driver.waitForMediaItemsReady(onTheirWay, { projectUrl: job.flowProjectUrl, timeoutMs: 12 * 60 * 1000, shouldStop: stopNow });
@@ -2602,6 +2795,31 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               }
               if (stopNow()) return;
               existingVideos = await videosThere();
+            }
+            // Resolve any write-ahead paid Flow Omni reservations left open by a prior crash/restart:
+            // - Found in Flow -> download without paying again;
+            // - Missing in Flow -> NEVER repay automatically; mark flowPaidFailed and fall back to FREE Vids!
+            for (const c of videoBatch) {
+              const st = stateOf(c);
+              if (!st.paidAttemptReservation) continue;
+              const cn = Number(c.clipNumber);
+              const vn = flowVideoClipName(cn, flowAspect);
+              if (existingVideos.found.has(vn)) {
+                madeAgain(st);
+                st.lastVideoEngine = 'FLOW_OMNI';
+                syncClipHistory(job, c, st);
+                say(job, `♻️ Clip ${cn}: se encontró en Flow el video de la reserva pagada anterior; se descarga sin volver a pagar.`);
+                saveJob(job);
+              } else {
+                const resvAttempt = st.paidAttemptReservation.attempt || 3;
+                st.flowPaidFailed = true;
+                st.peopleFailedAttempts = Math.max(Number(st.peopleFailedAttempts) || 0, resvAttempt);
+                st.paidAttemptReservation = undefined;
+                st.video = 'pending';
+                syncClipHistory(job, c, st);
+                say(job, `⚠️ Clip ${cn}: había una reserva de pago de Flow sin resolver y el video no apareció; nunca se vuelve a pagar solo, pasa gratis a Google Vids.`);
+                saveJob(job);
+              }
             }
             /** clips whose video was asked for again in this run: what Flow had under their name is not what is wanted */
             const remade = new Set<number>();
@@ -2665,14 +2883,26 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 );
                 await startsAgain(staleImgCause, redone?.missing);
                 if (halted) return;
-                await lostPictures(staleImgCause, redone, true);
+                const lostStale = await lostPictures(staleImgCause, redone, true);
                 for (const c of staleImgCause) {
                   if (routeOf(c).route !== 'VIDS') continue;
                   const cn = Number(c.clipNumber);
-                  const freshData = await driver.fetchMediaImageDataUrl(flowInitialImageName(cn, flowAspect, false), job.flowProjectUrl);
-                  if (freshData) {
-                    const freshTmp = await writeTempImageFromDataUrl(freshData, `init_${cn}_stale_redo`);
-                    if (freshTmp) setBatchTempImage(cn, freshTmp);
+                  // Drop the OLD temp image first so a failed download NEVER animates the stale picture!
+                  clearBatchTempImage(cn);
+                  const freshData = lostStale.has(cn)
+                    ? ''
+                    : await driver.fetchMediaImageDataUrl(flowInitialImageName(cn, flowAspect, false), job.flowProjectUrl);
+                  const freshTmp = freshData ? await writeTempImageFromDataUrl(freshData, `init_${cn}_stale_redo`) : '';
+                  if (freshTmp) {
+                    setBatchTempImage(cn, freshTmp);
+                  } else {
+                    vidsMissingFreshImg.add(cn);
+                    const cst = stateOf(c);
+                    cst.video = 'pending';
+                    cst.waitingForVids = { reason: 'No se pudo descargar la imagen inicial corregida', at: Date.now() };
+                    cst.note = noteWithSheet(cst, '⏳ No se pudo descargar la imagen inicial corregida para Google Vids: no se anima la imagen vieja ni se gasta intento.');
+                    say(job, `⚠️ Clip ${cn}: ${cst.note}`);
+                    saveJob(job);
                   }
                 }
               }
@@ -2728,6 +2958,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   }),
                   flowAspect
                 );
+                if (sGroup.engineTag === 'FLOW_OMNI') reservePaidOmniBeforeSend(sGroup.list);
                 const staleRes = await sendAgain(sGroup.list, () =>
                   driver.sendPromptAndWait(stalePrompt, {
                     timeoutMs: 12 * 60 * 1000,
@@ -2746,6 +2977,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                     st.lastVideoEngine = prev.engine;
                     st.video = 'pending';
                     st.videoAttempts = prev.attempts;
+                    clearPaidOmniReservation(c, st);
                     remade.delete(cn);
                   }
                 }
@@ -2771,7 +3003,12 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               const vr = await runVidsClipInFlowAuto(c, stateOf(c));
               if (vr === 'stop') return;
               if (vr === 'ok') vidsSavedThisRound.add(Number(c.clipNumber));
-              else vidsPendingSkip.add(Number(c.clipNumber));
+              else {
+                vidsPendingSkip.add(Number(c.clipNumber));
+                if (vr === 'busy' && !vidsUnavailableReason && !vidsMissingFreshImg.has(Number(c.clipNumber))) {
+                  vidsBusyOnlySkip.push(c);
+                }
+              }
             }
 
             for (const group of [
@@ -2790,6 +3027,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               }
               job.current = { kind: 'video', clip: Number(group.list[0].clipNumber), since: Date.now() };
               say(job, `🎬 Lote ${bi + 1}/${clipBatches.length}: generando ${group.list.length} video(s) con ${group.label}…`);
+              if (group.engineTag === 'FLOW_OMNI') reservePaidOmniBeforeSend(group.list);
               const vidRes = await sendAgain(group.list.filter((c) => asksAgain(stateOf(c))), () =>
                 driver.sendPromptAndWait(
                   buildFlowVideosBatchPrompt(
@@ -2816,6 +3054,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   st.lastVideoEngine = prev.engine;
                   st.video = 'pending';
                   st.videoAttempts = prev.attempts;
+                  clearPaidOmniReservation(c, st);
                 }
               }
               if (vidRes.blocked) {
@@ -2862,6 +3101,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             //   1) pre-sending next batch's Inicial_N images (0 cr) during the first upscale, AND
             //   2) running Gemini's video review of clip[i] while clip[i+1] upscales to 1080p in Flow.
             let clipsToVerify = videoBatch.filter((c) => !vidsPendingSkip.has(Number(c.clipNumber)));
+            if (clipsToVerify.length === 0 && vidsBusyOnlySkip.length > 0) {
+              await retryBusyVidsOnce(clipsToVerify);
+              if (stopNow()) return;
+            }
             let batchDownloadFailures = 0;
             // what Flow's filter blocked in this batch, for the message of the stop
             let filterNote = '';
@@ -2875,6 +3118,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 st.flowPaidFailed = true;
                 st.peopleFailedAttempts = (st.peopleFailedAttempts || 0) + 1;
               }
+              clearPaidOmniReservation(c, st);
+              syncClipHistory(job, c, st);
               st.video = 'error';
               // … and what asked for it is all there again for the next run, with the clip of the folder known as the one
               // there is (after «Rehacer» nothing was known of it, and the list would show nothing of this)
@@ -2906,7 +3151,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               const alreadySavedFile = (clipObj: any): string | null => {
                 if (vRound !== 0 && !vidsSavedThisRound.has(Number(clipObj.clipNumber))) return null;
                 const cst = stateOf(clipObj);
-                if (cst.replaceVideo || cst.review || !cst.videoFile) return null;
+                if (cst.replaceVideo || cst.review || Boolean(cst.paidAttemptReservation) || !cst.videoFile) return null;
                 const fp = path.join(clipsDir, cst.videoFile);
                 try {
                   if (fs.existsSync(fp) && fs.statSync(fp).size > 50_000) return cst.videoFile;
@@ -2922,8 +3167,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 const vidName = flowVideoClipName(n, flowAspect);
                 job.current = { kind: 'video', clip: n, since: Date.now() };
 
-                let savedFile = alreadySavedFile(c) || '';
-                if (savedFile) {
+                const stagedCand = stagedVidsCandidates.get(n);
+                let savedFile = stagedCand ? '' : alreadySavedFile(c) || '';
+                if (stagedCand) {
+                  say(job, `🧪 Clip ${n}: revisando candidato de Google Vids antes de reemplazar el video actual…`);
+                } else if (savedFile) {
                   say(job, `♻️ Clip ${n}: video 1080p ya guardado en disco (${savedFile}); pasando directo a revisión…`);
                 } else {
                   if (!pendingUpscale || pendingUpscale.clipNum !== n) {
@@ -2937,6 +3185,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                         st.flowPaidFailed = true;
                         st.peopleFailedAttempts = (st.peopleFailedAttempts || 0) + 1;
                       }
+                      clearPaidOmniReservation(c, st);
+                      syncClipHistory(job, c, st);
                       batchDownloadFailures += 1;
                       st.video = 'error';
                       const why = err.missing ? whyNot.get(vidName) : '';
@@ -3020,6 +3270,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   st.video = 'done';
                   st.videoFile = savedFile;
                   if (!st.lastVideoEngine) st.lastVideoEngine = routeOf(c).isPeopleClip ? 'FLOW_OMNI' : 'FLOW_LOWER';
+                  clearPaidOmniReservation(c, st);
+                  syncClipHistory(job, c, st);
                   st.replaceVideo = undefined;
                   // (the new one is in the folder: nothing is left asked, nor waiting for Flow)
                   st.redoAsked = st.redoPictures = st.redoReason = st.redoSent = undefined;
@@ -3031,7 +3283,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
 
                 // Immediately kick off the NEXT clip's 1080p upscale BEFORE Gemini reviews the current clip
                 // (strictly 1 upscale active at a time, fully overlapped with Gemini review!)
-                if (idx + 1 < clipsToVerify.length && !stopNow() && !pendingUpscale && !alreadySavedFile(clipsToVerify[idx + 1])) {
+                if (idx + 1 < clipsToVerify.length && !stopNow() && !pendingUpscale && !stagedVidsCandidates.has(Number(clipsToVerify[idx + 1].clipNumber)) && !alreadySavedFile(clipsToVerify[idx + 1])) {
                   const nextErr = await kickUpscale(clipsToVerify[idx + 1]);
                   if (nextErr) {
                     say(job, `⚠️ Clip ${Number(clipsToVerify[idx + 1].clipNumber)}: aviso al pre-iniciar 1080p (${nextErr.error}); se reintentará.`);
@@ -3044,11 +3296,47 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 }
 
                 // Fast local ffmpeg pre-filter (<2 s, 0 credits) + 4×4 contact sheet + Gemini web review (bounded 2–3 concurrent tabs).
-                const savedFull = path.join(clipsDir, savedFile);
+                const savedFull = stagedCand ? stagedCand.tmpPath : path.join(clipsDir, savedFile);
+                const labelFile = stagedCand ? `${stagedCand.fileNameBase}.mp4` : savedFile;
                 const framesDir = path.join(dir, 'fotogramas', safeDocKey, `clip_${n}`);
                 const prefilter = await inspectClipLocally(deps.ffmpegPath(), savedFull, c, runBackgroundProcess, {
                   skipCutCheck: Boolean(cameraTurnOf(c)),
                 });
+                const finalizeStagedDecision = async (review: ClipReview) => {
+                  if (!stagedCand) return;
+                  if (review.verdict !== 'bad') {
+                    const promoted = await saveChecked('05_Clips_Video', stagedCand.fileNameBase, stagedCand.dataUrl, 'video');
+                    try {
+                      fs.rmSync(stagedCand.tmpPath, { force: true });
+                    } catch {}
+                    stagedVidsCandidates.delete(n);
+                    st.video = 'done';
+                    st.videoFile = promoted.fileName;
+                    st.lastVideoEngine = 'VIDS';
+                    st.replaceVideo = undefined;
+                    st.waitingForVids = undefined;
+                    st.redoAsked = st.redoPictures = st.redoReason = st.redoSent = undefined;
+                    st.review = { ...review, videoFile: promoted.fileName };
+                    st.reviews = [...(st.reviews || []).slice(0, -1), st.review].slice(-6);
+                    st.note = noteWithSheet(st, pictureNotes.get(n));
+                    st.updatedAt = Date.now();
+                    syncClipHistory(job, c, st);
+                    try {
+                      deps.linkClipVideo?.(job.docId, root, n, promoted.fileName);
+                    } catch (e) {
+                      say(job, `⚠️ Clip ${n}: aprobado desde Vids, pero no se pudo enlazar automáticamente (${String((e as any)?.message || e).slice(0, 120)}).`);
+                    }
+                    say(job, `✅ Clip ${n}: candidato aprobado y guardado en 05_Clips_Video (${promoted.fileName}).`);
+                  } else {
+                    keepCopyOut(stagedCand.tmpPath, rejectDir);
+                    try {
+                      fs.rmSync(stagedCand.tmpPath, { force: true });
+                    } catch {}
+                    stagedVidsCandidates.delete(n);
+                    st.video = 'pending';
+                    st.note = noteWithSheet(st, `Candidato de Vids rechazado: el video anterior sigue intacto en 05_Clips_Video.`);
+                  }
+                };
                 if (prefilter.reject) {
                   const review: ClipReview = {
                     verdict: 'bad',
@@ -3058,7 +3346,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                     summary: prefilter.reason,
                     fix: prefilter.fix,
                     at: Date.now(),
-                    videoFile: savedFile,
+                    videoFile: labelFile,
                   };
                   st.review = review;
                   st.reviews = [...(st.reviews || []), review].slice(-6);
@@ -3066,22 +3354,29 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   if (vRound < MAX_VIDEO_ATTEMPTS - 1 && (st.videoAttempts || 0) < MAX_VIDEO_ATTEMPTS) {
                     if (routeOf(c).isPeopleClip) {
                       st.peopleFailedAttempts = (st.peopleFailedAttempts || 0) + 1;
-                      if (st.lastVideoEngine === 'FLOW_OMNI' || (st.lastVideoEngine !== 'FLOW_LOWER' && /_Clip_Flow_1080p_/i.test(savedFile))) {
+                      if (!stagedCand && (st.lastVideoEngine === 'FLOW_OMNI' || (st.lastVideoEngine !== 'FLOW_LOWER' && /_Clip_Flow_1080p_/i.test(labelFile)))) {
                         st.flowPaidFailed = true;
                       }
+                      syncClipHistory(job, c, st);
                     }
-                    const marker = replaceMarkerFor(clipsDir, savedFile);
-                    keepCopyOut(savedFull, rejectDir);
-                    if (marker) st.replaceVideo = marker;
-                    st.video = 'pending';
+                    if (stagedCand) {
+                      await finalizeStagedDecision(review);
+                    } else {
+                      const marker = replaceMarkerFor(clipsDir, labelFile);
+                      keepCopyOut(savedFull, rejectDir);
+                      if (marker) st.replaceVideo = marker;
+                      st.video = 'pending';
+                    }
                     redoVideos.push({ clip: c, review });
                   } else {
                     if (routeOf(c).isPeopleClip) {
                       st.peopleFailedAttempts = (st.peopleFailedAttempts || 0) + 1;
-                      if (st.lastVideoEngine === 'FLOW_OMNI' || (st.lastVideoEngine !== 'FLOW_LOWER' && /_Clip_Flow_1080p_/i.test(savedFile))) {
+                      if (!stagedCand && (st.lastVideoEngine === 'FLOW_OMNI' || (st.lastVideoEngine !== 'FLOW_LOWER' && /_Clip_Flow_1080p_/i.test(labelFile)))) {
                         st.flowPaidFailed = true;
                       }
+                      syncClipHistory(job, c, st);
                     }
+                    if (stagedCand) await finalizeStagedDecision(review);
                     st.note = noteWithSheet(st, `❌ sigue mal tras ${MAX_VIDEO_ATTEMPTS} intentos: revísalo a mano.`);
                   }
                   saveJob(job);
@@ -3102,7 +3397,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   contactSheet: frames.some((f) => f.contactSheet),
                   localNotes: prefilter.notes,
                 });
-                const clipVideoFile = savedFile;
+                const clipVideoFile = labelFile;
                 pendingVideoReviews.push(
                   (async () => {
                     let rev: OrderOutcome;
@@ -3115,8 +3410,23 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                     }
                     if (stopNow()) return null;
                     if (!rev.ok || !rev.text) {
-                      if (giveUpOnLimit(rev)) return null;
                       const why = `Revisión: ${String(rev.error || 'sin respuesta').slice(0, 180)}`;
+                      if (stagedCand) {
+                        try {
+                          fs.rmSync(stagedCand.tmpPath, { force: true });
+                        } catch {}
+                        stagedVidsCandidates.delete(n);
+                        st.video = 'pending';
+                        st.note = noteWithSheet(
+                          st,
+                          `No se pudo revisar el candidato de Google Vids (${why}): el video anterior sigue intacto en 05_Clips_Video.`
+                        );
+                        say(job, `⚠️ Clip ${n}: ${st.note}`);
+                        saveJob(job);
+                        giveUpOnLimit(rev);
+                        return null;
+                      }
+                      if (giveUpOnLimit(rev)) return null;
                       st.note = noteWithSheet(st, why);
                       say(job, `⚠️ Clip ${n}: no se pudo revisar (${why}).`);
                       saveJob(job);
@@ -3130,25 +3440,34 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                     if (review.verdict === 'bad' && vRound < MAX_VIDEO_ATTEMPTS - 1 && (st.videoAttempts || 0) < MAX_VIDEO_ATTEMPTS) {
                       if (routeOf(c).isPeopleClip) {
                         st.peopleFailedAttempts = (st.peopleFailedAttempts || 0) + 1;
-                        if (st.lastVideoEngine === 'FLOW_OMNI' || (st.lastVideoEngine !== 'FLOW_LOWER' && /_Clip_Flow_1080p_/i.test(clipVideoFile))) {
+                        if (!stagedCand && (st.lastVideoEngine === 'FLOW_OMNI' || (st.lastVideoEngine !== 'FLOW_LOWER' && /_Clip_Flow_1080p_/i.test(clipVideoFile)))) {
                           st.flowPaidFailed = true;
                         }
+                        syncClipHistory(job, c, st);
                       }
-                      const marker = replaceMarkerFor(clipsDir, clipVideoFile);
-                      keepCopyOut(savedFull, rejectDir);
-                      if (marker) st.replaceVideo = marker;
-                      st.video = 'pending';
+                      if (stagedCand) {
+                        await finalizeStagedDecision(review);
+                      } else {
+                        const marker = replaceMarkerFor(clipsDir, clipVideoFile);
+                        keepCopyOut(savedFull, rejectDir);
+                        if (marker) st.replaceVideo = marker;
+                        st.video = 'pending';
+                      }
                       saveJob(job);
                       return { clip: c, review };
                     }
                     if (review.verdict === 'bad') {
                       if (routeOf(c).isPeopleClip) {
                         st.peopleFailedAttempts = (st.peopleFailedAttempts || 0) + 1;
-                        if (st.lastVideoEngine === 'FLOW_OMNI' || (st.lastVideoEngine !== 'FLOW_LOWER' && /_Clip_Flow_1080p_/i.test(clipVideoFile))) {
+                        if (!stagedCand && (st.lastVideoEngine === 'FLOW_OMNI' || (st.lastVideoEngine !== 'FLOW_LOWER' && /_Clip_Flow_1080p_/i.test(clipVideoFile)))) {
                           st.flowPaidFailed = true;
                         }
+                        syncClipHistory(job, c, st);
                       }
+                      if (stagedCand) await finalizeStagedDecision(review);
                       st.note = noteWithSheet(st, `❌ sigue mal tras ${MAX_VIDEO_ATTEMPTS} intentos: revísalo a mano.`);
+                    } else if (stagedCand) {
+                      await finalizeStagedDecision(review);
                     }
                     saveJob(job);
                     return null;
@@ -3162,7 +3481,18 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 for (const item of parallelResults) if (item) redoVideos.push(item);
               }
 
-              if (redoVideos.length === 0) break;
+              if (redoVideos.length === 0) {
+                if (!vidsBusyRetried && vidsBusyOnlySkip.length > 0 && !vidsUnavailableReason && !stopNow()) {
+                  vidsSavedThisRound.clear();
+                  const retriedBusy: any[] = [];
+                  await retryBusyVidsOnce(retriedBusy);
+                  if (stopNow()) return;
+                  if (retriedBusy.length === 0) break;
+                  clipsToVerify = retriedBusy;
+                  continue;
+                }
+                break;
+              }
 
               // Ensure any pre-sent next-batch image generation finished before sending redo prompts in Flow chat
               if (preGeneratedImgBatches.has(bi + 1)) {
@@ -3201,21 +3531,33 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 const redone = await driver.waitForMediaItemsReady(again, { projectUrl: job.flowProjectUrl, timeoutMs: 6 * 60 * 1000, shouldStop: stopNow });
                 await startsAgain(imgCauseItems.map((x) => x.clip), redone?.missing);
                 if (halted) return;
-                await lostPictures(imgCauseItems.map((x) => x.clip), redone, true);
+                const lostImgRedo = await lostPictures(imgCauseItems.map((x) => x.clip), redone, true);
                 for (const x of imgCauseItems) {
                   if (routeOf(x.clip).route !== 'VIDS') continue;
                   const cn = Number(x.clip.clipNumber);
-                  const freshData = await driver.fetchMediaImageDataUrl(flowInitialImageName(cn, flowAspect, false), job.flowProjectUrl);
-                  if (freshData) {
-                    const freshTmp = await writeTempImageFromDataUrl(freshData, `init_${cn}_vids_redo`);
-                    if (freshTmp) setBatchTempImage(cn, freshTmp);
+                  // Drop the OLD temp image first so a failed download NEVER animates the stale picture!
+                  clearBatchTempImage(cn);
+                  const freshData = lostImgRedo.has(cn)
+                    ? ''
+                    : await driver.fetchMediaImageDataUrl(flowInitialImageName(cn, flowAspect, false), job.flowProjectUrl);
+                  const freshTmp = freshData ? await writeTempImageFromDataUrl(freshData, `init_${cn}_vids_redo`) : '';
+                  if (freshTmp) {
+                    setBatchTempImage(cn, freshTmp);
+                  } else {
+                    vidsMissingFreshImg.add(cn);
+                    const cst = stateOf(x.clip);
+                    cst.video = 'pending';
+                    cst.waitingForVids = { reason: 'No se pudo descargar la imagen inicial corregida', at: Date.now() };
+                    cst.note = noteWithSheet(cst, '⏳ No se pudo descargar la imagen inicial corregida para Google Vids: no se anima la imagen vieja ni se gasta intento.');
+                    say(job, `⚠️ Clip ${cn}: ${cst.note}`);
+                    saveJob(job);
                   }
                 }
               }
 
               vidsSavedThisRound.clear();
               const nextClipsToVerify: any[] = [];
-              const redoVids = redoVideos.filter((x) => routeOf(x.clip).route === 'VIDS');
+              const redoVids = redoVideos.filter((x) => routeOf(x.clip).route === 'VIDS' && !vidsMissingFreshImg.has(Number(x.clip.clipNumber)));
               const redoFlow = redoVideos.filter((x) => routeOf(x.clip).route !== 'VIDS');
 
               for (const x of redoVids) {
@@ -3227,6 +3569,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   nextClipsToVerify.push(x.clip);
                 }
               }
+              await retryBusyVidsOnce(nextClipsToVerify);
+              if (stopNow()) return;
 
               if (redoFlow.length > 0) {
                 const redoFlowDelete = redoFlow.filter((x) => {
@@ -3235,7 +3579,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   return existingVideos.found.has(flowVideoClipName(n, flowAspect)) || last === 'FLOW_LOWER' || last === 'FLOW_OMNI';
                 });
                 const redoFlowDeleteSet = new Set(redoFlowDelete.map((x) => Number(x.clip.clipNumber)));
-                const redoFlowFreshOmni = redoFlow.filter((x) => !redoFlowDeleteSet.has(Number(x.clip.clipNumber)));
+                const redoFlowFresh = redoFlow.filter((x) => !redoFlowDeleteSet.has(Number(x.clip.clipNumber)));
+                const redoFlowFreshLower = redoFlowFresh.filter((x) => routeOf(x.clip).route === 'FLOW_LOWER');
+                const redoFlowFreshOmni = redoFlowFresh.filter((x) => routeOf(x.clip).route === 'FLOW_OMNI');
 
                 const redoFlowDeleteLower = redoFlowDelete.filter((x) => routeOf(x.clip).route === 'FLOW_LOWER');
                 const redoFlowDeleteOmni = redoFlowDelete.filter((x) => routeOf(x.clip).route === 'FLOW_OMNI');
@@ -3280,6 +3626,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                     remade.add(cn);
                   }
                   const againDelVids = dGroup.list.map((x) => flowVideoClipName(Number(x.clip.clipNumber), flowAspect));
+                  if (dGroup.engineTag === 'FLOW_OMNI') reservePaidOmniBeforeSend(dGroup.list.map((x) => x.clip));
                   const rVid = await sendAgain(dGroup.list.map((x) => x.clip), () =>
                     driver.sendPromptAndWait(vidRedoPrompt, {
                       timeoutMs: 12 * 60 * 1000,
@@ -3296,6 +3643,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                       const prev = prevStates.get(cn)!;
                       const cst = stateOf(x.clip);
                       cst.lastVideoEngine = prev.engine;
+                      clearPaidOmniReservation(x.clip, cst);
                       if (rVid.blocked) {
                         cst.video = 'pending';
                         cst.videoAttempts = prev.attempts;
@@ -3318,44 +3666,62 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   for (const x of dGroup.list) nextClipsToVerify.push(x.clip);
                 }
 
-                if (redoFlowFreshOmni.length > 0) {
-                  say(job, `🎬 Lote ${bi + 1}: intento 3 de ${redoFlowFreshOmni.length} clip(s) con personas en Flow Omni 1.2 Flash (máx ${FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO} cr c/u)…`);
+                for (const fGroup of [
+                  {
+                    list: redoFlowFreshLower,
+                    model: 'VEO_3_1_LITE_LOWER_PRIORITY' as const,
+                    label: 'Veo 3.1 - Lite [Lower Priority] (0 cr)',
+                    engineTag: 'FLOW_LOWER' as const,
+                    maxCreditsPerItem: 0,
+                  },
+                  {
+                    list: redoFlowFreshOmni,
+                    model: 'OMNI_1_1_FLASH' as const,
+                    label: `Omni 1.2 Flash (intento 3 · máx ${FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO} cr c/u)`,
+                    engineTag: 'FLOW_OMNI' as const,
+                    maxCreditsPerItem: FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO,
+                  },
+                ]) {
+                  if (fGroup.list.length === 0) continue;
+                  say(job, `🎬 Lote ${bi + 1}: generando ${fGroup.list.length} clip(s) sin copia en Flow con ${fGroup.label}…`);
                   const prevStates = new Map<number, { engine: ClipJobState['lastVideoEngine']; attempts: number }>();
-                  for (const x of redoFlowFreshOmni) {
+                  for (const x of fGroup.list) {
                     const cn = Number(x.clip.clipNumber);
                     const cst = stateOf(x.clip);
                     prevStates.set(cn, { engine: cst.lastVideoEngine, attempts: cst.videoAttempts });
                     cst.videoAttempts += 1;
-                    cst.lastVideoEngine = 'FLOW_OMNI';
+                    cst.lastVideoEngine = fGroup.engineTag;
                     remade.add(cn);
                   }
-                  const freshNames = redoFlowFreshOmni.map((x) => flowVideoClipName(Number(x.clip.clipNumber), flowAspect));
-                  const rFresh = await sendAgain(redoFlowFreshOmni.map((x) => x.clip), () =>
+                  const freshNames = fGroup.list.map((x) => flowVideoClipName(Number(x.clip.clipNumber), flowAspect));
+                  if (fGroup.engineTag === 'FLOW_OMNI') reservePaidOmniBeforeSend(fGroup.list.map((x) => x.clip));
+                  const rFresh = await sendAgain(fGroup.list.map((x) => x.clip), () =>
                     driver.sendPromptAndWait(
                       buildFlowVideosBatchPrompt(
-                        redoFlowFreshOmni.map((x) => ({
+                        fGroup.list.map((x) => ({
                           clipNumber: Number(x.clip.clipNumber),
                           videoPrompt: cleanFlowPrompt(x.clip.videoPrompt || x.clip.imagePrompt),
                           durationSec: clipSeconds(x.clip, fallbackSec),
                         })),
-                        'OMNI_1_1_FLASH',
+                        fGroup.model,
                         flowAspect
                       ),
                       {
                         timeoutMs: 12 * 60 * 1000,
                         shouldStop: stopNow,
                         projectUrl: job.flowProjectUrl,
-                        maxCreditsPerItem: FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO,
-                        maxTotalCredits: redoFlowFreshOmni.length * FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO,
+                        maxCreditsPerItem: fGroup.maxCreditsPerItem,
+                        maxTotalCredits: fGroup.list.length * fGroup.maxCreditsPerItem,
                       }
                     )
                   );
                   if (rFresh.blocked || (!rFresh.ok && !rFresh.sent)) {
-                    for (const x of redoFlowFreshOmni) {
+                    for (const x of fGroup.list) {
                       const cn = Number(x.clip.clipNumber);
                       const prev = prevStates.get(cn)!;
                       const cst = stateOf(x.clip);
                       cst.lastVideoEngine = prev.engine;
+                      clearPaidOmniReservation(x.clip, cst);
                       if (rFresh.blocked) {
                         cst.video = 'pending';
                         cst.videoAttempts = prev.attempts;
@@ -3375,7 +3741,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   const unsentFresh = !rFresh.ok && !rFresh.sent ? rFresh.error || 'Flow no recibió el pedido.' : '';
                   const redoneFresh = unsentFresh ? undefined : await driver.waitForMediaItemsReady(freshNames, { projectUrl: job.flowProjectUrl, timeoutMs: 12 * 60 * 1000, shouldStop: stopNow });
                   for (const name of freshNames) whyNot.set(name, unsentFresh || (redoneFresh?.missing?.includes(name) && redoneFresh.filter) || '');
-                  for (const x of redoFlowFreshOmni) nextClipsToVerify.push(x.clip);
+                  for (const x of fGroup.list) nextClipsToVerify.push(x.clip);
                 }
               }
 
@@ -3395,6 +3761,18 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             batchClosed = true;
             cancelPendingPreAnimate('Lote cerrado.', false);
             if (activeFlowTempImages.get(job.docId) === tempImgFiles) activeFlowTempImages.delete(job.docId);
+            let resetStaged = false;
+            for (const [cn, cand] of stagedVidsCandidates.entries()) {
+              try {
+                fs.rmSync(cand.tmpPath, { force: true });
+              } catch {}
+              if (job.clips[String(cn)]?.video === 'working') {
+                job.clips[String(cn)].video = 'pending';
+                resetStaged = true;
+              }
+            }
+            stagedVidsCandidates.clear();
+            if (resetStaged) saveJob(job);
             // Initial images never stay on disk: clean up temporary review copies for this closed batch
             for (const tmpPath of tempImgFiles.values()) {
               try {
@@ -4281,12 +4659,25 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             st.videoAttempts += 1;
             job.current = { kind: 'video', clip: n, since: Date.now() };
             if (useVids) {
-              say(job, `🎬 Clip ${n}: Vids está creando el video de ${fallbackSec} s a 1080p (intento ${st.videoAttempts}; tarda 1-2 min)…`);
-              out = await orderWithPatience('VIDS', vidsPromptFor(clip, fallbackSec), [await vidsReadyImage(imagePath)], VIDS_TIMEOUT_MS, {
-                durationSec: fallbackSec,
-                vidsDocUrl: job.vidsDocUrl || '',
-                vidsDocTitle: `Huellas · ${String(doc.title || job.docId).slice(0, 80)} · clips`,
-              });
+              const lane = tryAcquireVidsLane(`vids-engine:${job.docId}:${n}`);
+              if (!lane.ok) {
+                st.videoAttempts -= 1;
+                st.video = 'pending';
+                st.waitingForVids = { reason: lane.busyReason, at: Date.now() };
+                say(job, `⏳ Clip ${n}: esperando Google Vids (${lane.busyReason}).`);
+                await pause(15_000);
+                continue;
+              }
+              try {
+                say(job, `🎬 Clip ${n}: Vids está creando el video de ${fallbackSec} s a 1080p (intento ${st.videoAttempts}; tarda 1-2 min)…`);
+                out = await orderWithPatience('VIDS', vidsPromptFor(clip, fallbackSec), [await vidsReadyImage(imagePath)], VIDS_TIMEOUT_MS, {
+                  durationSec: fallbackSec,
+                  vidsDocUrl: job.vidsDocUrl || '',
+                  vidsDocTitle: `Huellas · ${String(doc.title || job.docId).slice(0, 80)} · clips`,
+                });
+              } finally {
+                lane.release();
+              }
               if (out.vidsDocUrl && out.vidsDocUrl !== job.vidsDocUrl) {
                 job.vidsDocUrl = out.vidsDocUrl;
                 saveJob(job);
@@ -4490,6 +4881,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           ) {
             st.peopleFailedAttempts = (st.peopleFailedAttempts || 0) + 1;
             st.lastVideoEngine = st.lastVideoEngine || (job.engine === 'VIDS' ? 'VIDS' : 'GEMINI');
+            syncClipHistory(job, clip, st);
           }
           // ❌ with every video try used: it stays for the user (nothing is thrown away)
           if (st.videoAttempts >= MAX_VIDEO_ATTEMPTS) {
@@ -4709,7 +5101,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       .map((c: any) => {
         const n = Number(c.clipNumber);
         const raw = job.clips[String(n)];
-        const st = staleState(raw, root ? path.join(root, '05_Clips_Video') : '', clipFiles, n) ? undefined : raw;
+        const baseSt = staleState(raw, root ? path.join(root, '05_Clips_Video') : '', clipFiles, n) ? undefined : raw;
+        const st = baseSt && (!baseSt.clipKey || baseSt.clipKey === clipIdentityKey(c)) ? baseSt : undefined;
         const sheets = sheetsPerClip(doc).get(n);
         const clipsDirForSummary = root ? path.join(root, '05_Clips_Video') : '';
         let livePreFp = '';
@@ -4762,6 +5155,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 at: validPreAnimate.at,
               }
             : null,
+          waitingForVids: st?.waitingForVids && st.video !== 'done' ? st.waitingForVids : null,
           note: st?.note || '',
           ...(sheets?.length ? { sheets } : {}),
         };
@@ -4802,6 +5196,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       folderFound: Boolean(root),
       clips: clipRows,
       refs: refRows,
+      vidsPendingClips: clipRows.filter((r) => Boolean(r.waitingForVids)).map((r) => r.n),
+      vidsPendingReason: clipRows.find((r) => Boolean(r.waitingForVids))?.waitingForVids?.reason || '',
     };
   };
 
@@ -4944,12 +5340,15 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       for (const n of onlyClips) {
         // «Rehacer video» keeps its picture: the check of that picture stays (a picture already checked, or left for the
         // user to decide, is not checked again); «Rehacer imagen y video» starts from a new picture
-        const had = job.clips[String(n)];
+        const rawHad = job.clips[String(n)];
+        const clipObj = docClips.find((c: any) => Number(c?.clipNumber) === n);
+        const clipKey = clipObj ? clipIdentityKey(clipObj) : '';
+        const histForClip = clipKey ? job.clipHistory?.[clipKey] : undefined;
+        // Permanent identity check: if clip N was renumbered, do NOT inherit the old clip's paid/failure state!
+        const sameClip = Boolean(rawHad && (!rawHad.clipKey || !clipKey || rawHad.clipKey === clipKey));
+        const had = sameClip ? rawHad : undefined;
         const keptCheck = req.body?.redoImage ? undefined : had?.imageCheck;
         delete job.clips[String(n)];
-        // Flow keeps what it made and the production uses it again to save time: it has to know that another one was
-        // asked for, also when no clip was ever saved. The other engines make everything again as it is.
-        const clipObj = docClips.find((c: any) => Number(c?.clipNumber) === n);
         const pair = isFramePairClip(clipObj);
         const isPeople = clipObj
           ? decideClipVideoRoute({
@@ -4971,18 +5370,20 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             : undefined;
         const files = clipsDir ? listDir(clipsDir) : [];
         const current = clipVideoOf(files, n);
-        const prevFailedRaw = Math.max(0, Number(had?.peopleFailedAttempts) || 0);
+        const prevFailedRaw = Math.max(0, Number(histForClip?.peopleFailedAttempts) || 0, Number(had?.peopleFailedAttempts) || 0);
         const prevFailed =
           prevFailedRaw === 0 && had?.review?.verdict === 'bad'
             ? Math.max(1, (had.reviews || []).filter((r: any) => r?.verdict === 'bad').length)
             : prevFailedRaw;
-        const wasUnreviewedExistingVideo = Boolean(current) && had?.review?.verdict !== 'bad' && (had?.video === 'done' || !had);
+        const wasUnreviewedExistingVideo = Boolean(current) && had?.review?.verdict !== 'bad' && (had?.video === 'done' || (!had && !histForClip));
         const nextPeopleFailed = isPeople ? prevFailed + (wasUnreviewedExistingVideo ? 1 : 0) : 0;
+        const prevEngine = histForClip?.lastVideoEngine || had?.lastVideoEngine;
+        const prevResv = histForClip?.paidAttemptReservation || had?.paidAttemptReservation;
         const wasFlowOmni =
           isPeople &&
-          ((had?.lastVideoEngine === 'FLOW_OMNI' && (had?.video === 'done' || had?.flowPaidFailed || Boolean(had?.redoSent))) ||
-            (had?.lastVideoEngine !== 'FLOW_LOWER' && Boolean(current) && /_Clip_Flow_1080p_/i.test(current)));
-        const nextFlowPaidFailed = Boolean(had?.flowPaidFailed || wasFlowOmni);
+          ((prevEngine === 'FLOW_OMNI' && (had?.video === 'done' || histForClip?.flowPaidFailed || had?.flowPaidFailed || Boolean(had?.redoSent) || Boolean(prevResv))) ||
+            ((!rawHad || sameClip) && prevEngine !== 'FLOW_LOWER' && Boolean(current) && /_Clip_Flow_1080p_/i.test(current)));
+        const nextFlowPaidFailed = Boolean(histForClip?.flowPaidFailed || had?.flowPaidFailed || wasFlowOmni);
         const stays = !pair
           ? undefined
           : isPendingReplace(had?.replaceVideo, clipsDir, current)
@@ -4993,19 +5394,23 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 ? undefined
                 : { review: had?.review };
         const bare = had?.noSheet && !req.body?.redoImage && !(had.redoPictures && had.video !== 'done') ? { noSheet: true, note: NO_SHEET_NOTE } : undefined;
-        const begun = {
+        const begun: ClipJobState = {
           n,
+          ...(clipKey ? { clipKey } : {}),
           image: 'pending' as const,
           video: 'pending' as const,
           imageAttempts: 0,
           videoAttempts: 0,
+          updatedAt: Date.now(),
           ...(keptCheck ? { imageCheck: keptCheck } : {}),
           ...(nextPeopleFailed > 0 ? { peopleFailedAttempts: nextPeopleFailed } : {}),
           ...(nextFlowPaidFailed ? { flowPaidFailed: true } : {}),
+          ...(prevResv ? { paidAttemptReservation: prevResv } : {}),
           ...bare,
           ...asked,
         };
-        if (keptCheck || asked || bare || nextPeopleFailed > 0 || nextFlowPaidFailed) job.clips[String(n)] = { ...begun, updatedAt: Date.now() };
+        if (clipObj) syncClipHistory(job, clipObj, begun);
+        if (keptCheck || asked || bare || nextPeopleFailed > 0 || nextFlowPaidFailed || prevResv) job.clips[String(n)] = { ...begun, updatedAt: Date.now() };
         if (!clipsDir) continue;
         const leaving = req.body?.redoImage ? files.filter((f) => new RegExp(`^0*${n}_Imagen_Inicial_`, 'i').test(f)) : [];
         for (const f of leaving) {
@@ -5482,6 +5887,44 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   // opening frame (made in Gemini with the reference attached) and its video (Vids with the exact length the montage
   // needs, or Gemini), each one reviewed with frames. A shot that is still wrong after 3 tries stops the whole run.
   let povActiveTid = '';
+  const tryAcquireVidsLane = (
+    owner: string,
+    opts: { ignorePovActive?: boolean } = {}
+  ): { ok: boolean; busyReason: string; release: () => void } => {
+    const noop = () => {};
+    if (activeVidsLaneOwner && activeVidsLaneOwner !== owner) {
+      return { ok: false, busyReason: `ya hay otro pedido activo en Google Vids (${activeVidsLaneOwner})`, release: noop };
+    }
+    for (const w of pendingOrders.values()) {
+      if (w.kind === 'VIDS') return { ok: false, busyReason: 'ya hay un clip en marcha en Google Vids', release: noop };
+    }
+    if (!opts.ignorePovActive && povActiveTid) {
+      return { ok: false, busyReason: 'un tráiler está usando Vids', release: noop };
+    }
+    let extRelease: (() => void) | undefined;
+    if (deps.acquireVidsLane) {
+      const acquired = deps.acquireVidsLane(owner);
+      if (!acquired.ok) return { ok: false, busyReason: acquired.busyReason || 'hay otro pedido activo en Google Vids', release: noop };
+      extRelease = acquired.release;
+    } else {
+      const extBusy = deps.externalVidsBusyReason?.() || '';
+      if (extBusy) return { ok: false, busyReason: extBusy, release: noop };
+    }
+    activeVidsLaneOwner = owner;
+    let released = false;
+    return {
+      ok: true,
+      busyReason: '',
+      release: () => {
+        if (released) return;
+        released = true;
+        if (activeVidsLaneOwner === owner) activeVidsLaneOwner = '';
+        try {
+          extRelease?.();
+        } catch {}
+      },
+    };
+  };
   const POV_MAX_VIDEO_ATTEMPTS = 3;
   const POV_RULES =
     'First-person point of view: the camera IS the eyes of the person, at their eye height, moving with their head and breathing (a slight natural handheld sway, never a fixed camera, never a drone). The eyes look where the action is (ahead, up, to the side, or at what the hands are doing), at the eye height of someone standing unless the scene says they sit, kneel or lie. Their own hands and forearms come into view from their eyes with the same skin and sleeves as in the reference picture; their legs, lap and feet are seen only when the scene says they look down at them. Their face is never seen: no mirrors, no reflections, no shadows showing the face. Hands keep exactly five fingers each and never melt, multiply or change. The place is alive: people of the time are around and react to the person without words (they turn and stare, step aside, bump a shoulder, hold out something, wave them on, run past), kept at a few steps or more, never filling the frame with faces; anyone seen keeps the same face, body and proportions the whole shot, never melting, stretching, merging with objects or changing limbs. Object permanence: every object keeps its shape, size and number. Other people never look into the lens for long and never speak clear words: only murmurs, shouts without words, breathing and the sound of the place. No on-screen text, captions or subtitles. CATASTROPHE WITH BALANCE (scenes whose narration tells a disaster: a storm, a shipwreck, a fire, a battle, a collapse, a flood, an epidemic\'s peak): SHOW the catastrophe with real force and scale, never a calm stand-in. In those scenes waves may crash over decks, ships heel hard, split and break up, masts and sails fall, buildings burn, smoke and debris fill the air, crowds run, and people brace, cling to ropes or fight the water, seen at a distance, from behind or as silhouettes against the fire or the storm; the view itself stays steady (only the slight natural sway of the person\'s head, no shaking) so the image does not deform. Show the human cost through what it leaves: wreckage and floating cargo, an empty boat, a hat on the sand, a line of exhausted survivors, faces of fear or exhaustion with no injuries. NEVER (UNBREAKABLE, YouTube/TikTok monetization and Google Flow filters): blood, wounds, injured or lifeless bodies in view, people on fire, mutilation, children suffering, or anyone hurt in close-up. In the first shots show the danger and the destruction, never an injured person.';
@@ -5756,13 +6199,24 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           const secs = Math.max(3, Math.min(15, Math.round(shot.seconds)));
           spec.progress(`Tráiler 3 · escena ${i + 1} de ${total}: ${useVids ? `Vids crea el video de ${secs} s` : 'Gemini crea el video'} (intento ${s2.attempts})…`, pctBase + 1);
           const motion = `${cleanFlowPrompt(shot.videoPrompt)} ${POV_RULES}`;
-          const out = useVids
-            ? await ask('VIDS', `Animate the attached image: it is the exact opening frame of this ${secs}-second first-person video. ${motion} Single continuous take: no cuts, no restart, no loop.`, [imageFile], VIDS_TIMEOUT_MS, {
-                durationSec: secs,
-                vidsDocUrl,
-                vidsDocTitle: `Huellas · Tráiler 3 · ${spec.docId}`.slice(0, 90),
-              })
-            : await ask('VIDEO', `Attached image 1 is the exact opening frame of this first-person video; image 2 is the reference of the person's own hands and clothes. ${motion}`, [imageFile, refFile], VIDEO_TIMEOUT_MS);
+          const povLane = useVids ? tryAcquireVidsLane(`pov:${spec.tid}:${shot.n}`, { ignorePovActive: true }) : null;
+          if (povLane && !povLane.ok) {
+            s2.attempts -= 1;
+            save();
+            return { ok: false, error: `Google Vids está ocupado (${povLane.busyReason}). Vuelve a intentarlo en unos minutos.` };
+          }
+          let out: OrderOutcome;
+          try {
+            out = useVids
+              ? await ask('VIDS', `Animate the attached image: it is the exact opening frame of this ${secs}-second first-person video. ${motion} Single continuous take: no cuts, no restart, no loop.`, [imageFile], VIDS_TIMEOUT_MS, {
+                  durationSec: secs,
+                  vidsDocUrl,
+                  vidsDocTitle: `Huellas · Tráiler 3 · ${spec.docId}`.slice(0, 90),
+                })
+              : await ask('VIDEO', `Attached image 1 is the exact opening frame of this first-person video; image 2 is the reference of the person's own hands and clothes. ${motion}`, [imageFile, refFile], VIDEO_TIMEOUT_MS);
+          } finally {
+            povLane?.release();
+          }
           if (out.vidsDocUrl && out.vidsDocUrl !== vidsDocUrl) {
             vidsDocUrl = out.vidsDocUrl;
             state.vidsDocUrl = vidsDocUrl;

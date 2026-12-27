@@ -1026,7 +1026,20 @@ export function checkFlowCreditsBudget(
       reason: 'Este paso no debe gastar créditos.',
     };
   }
-  if (!parsed) return { allowed: true, credits: null, count: null };
+  if (!parsed) {
+    if (
+      (budget.expectedFree || budget.maxTotalCredits !== undefined || budget.maxCreditsPerItem !== undefined) &&
+      /\bcr[eé]ditos?\b|\bcredits?\b|\bcr\b|\bcost(?:ing|s|ar|ar[aá])?\b/i.test(cardText)
+    ) {
+      return {
+        allowed: false,
+        credits: null,
+        count: null,
+        reason: 'Flow mostró una tarjeta de créditos que no se pudo leer con seguridad. Confirmar con el dueño antes de gastar.',
+      };
+    }
+    return { allowed: true, credits: null, count: null };
+  }
   if (budget.expectedFree && parsed.credits > 0) {
     return {
       allowed: false,
@@ -2287,7 +2300,7 @@ export class FlowCdpDriver {
       let box = approve.parentElement;
       for (let i = 0; i < 6 && box; i++) {
         const t = String(box.innerText || box.textContent || '').trim();
-        if (t && /credits?|cr\\b/i.test(t) && t.length <= 600) {
+        if (t && /cr[eé]ditos?|credits?|cr\\b/i.test(t) && t.length <= 600) {
           cardText = t;
           break;
         }
