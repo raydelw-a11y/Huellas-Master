@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-27T12:26:21.119Z",
+    "updatedAt": "2026-12-27T12:27:38.914Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -2720,8 +2720,8 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoSavedFileName": "04_Clip_Flow_1080p_full_ensemble_shot_smoke_deck_4K.mp4",
-        "videoSavedAt": 1797868407503,
-        "videoDiscardOverriddenAt": 1797868407503,
+        "videoSavedAt": 1798374458913,
+        "videoDiscardOverriddenAt": 1798374458913,
         "reframe9x16Mode": "auto_pan",
         "reframeFocusXStart": 22,
         "reframeFocusXEnd": 81,
@@ -19123,7 +19123,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798373121655
+    "rev": 1798373121656
   },
   {
     "id": "doc-1795222673241-r5vg",
