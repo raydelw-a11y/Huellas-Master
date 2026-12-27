@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-27T22:27:12.217Z",
+    "updatedAt": "2026-12-27T22:30:35.938Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1798410376896",
+      "PROMPTS_RESTORED_AT": "1798410432217",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false",
@@ -2688,11 +2688,11 @@
         "videoSavedAt": 1798410432217,
         "videoDiscardOverriddenAt": 1798410432217,
         "reframe9x16Mode": "auto_focus",
-        "reframeFocusXStart": 69,
-        "reframeFocusXEnd": 69,
+        "reframeFocusXStart": 84,
+        "reframeFocusXEnd": 84,
         "reframeFocusY": 50,
         "reframeConfidence": 0.92,
-        "reframeReason": "Clip con corte en 4.50 s: plano 1 al 69% y plano 2 al 75% (ventana fija en cada plano, cambia en el corte)",
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (84%)",
         "promptUpdatedAt": 1798410374992,
         "imageSheets": {
           "tags": [
@@ -2700,31 +2700,8 @@
           ],
           "of": "eadd7aa13778"
         },
-        "frameKeys9x16": [
-          {
-            "t": 0,
-            "z": 100,
-            "x": 0,
-            "y": 0,
-            "f": 69
-          },
-          {
-            "t": 4.46,
-            "z": 100,
-            "x": 0,
-            "y": 0,
-            "f": 69
-          },
-          {
-            "t": 4.5,
-            "z": 100,
-            "x": 0,
-            "y": 0,
-            "f": 75,
-            "src": 4.5
-          }
-        ],
-        "frameTransformAt": 1798391709000
+        "frameKeys9x16": [],
+        "frameTransformAt": 1798410635857
       },
       {
         "id": "clip-4-1797829971182-4",
@@ -6462,36 +6439,36 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reframe9x16Mode": "auto_focus",
-        "reframeFocusXStart": 39,
-        "reframeFocusXEnd": 39,
+        "reframeFocusXStart": 22,
+        "reframeFocusXEnd": 22,
         "reframeFocusY": 50,
-        "reframeConfidence": 0.55,
-        "reframeReason": "Clip con corte en 4.00 s: plano 1 al 39% y plano 2 al 50% (ventana fija en cada plano, cambia en el corte)",
+        "reframeConfidence": 0.82,
+        "reframeReason": "Clip con corte en 4.00 s: plano 1 al 22% y plano 2 al 53% (ventana fija en cada plano, cambia en el corte)",
         "frameKeys9x16": [
           {
             "t": 0,
             "z": 100,
             "x": 0,
             "y": 0,
-            "f": 39
+            "f": 22
           },
           {
             "t": 3.96,
             "z": 100,
             "x": 0,
             "y": 0,
-            "f": 39
+            "f": 22
           },
           {
             "t": 4,
             "z": 100,
             "x": 0,
             "y": 0,
-            "f": 50,
+            "f": 53,
             "src": 4
           }
         ],
-        "frameTransformAt": 1798003105302,
+        "frameTransformAt": 1798410635857,
         "promptUpdatedAt": 1798406717574
       },
       {
@@ -6545,36 +6522,13 @@
         "videoDiscardOverriddenAt": 1798406875080,
         "videoAuditStatus": "idle",
         "reframe9x16Mode": "auto_focus",
-        "reframeFocusXStart": 50,
-        "reframeFocusXEnd": 50,
+        "reframeFocusXStart": 68,
+        "reframeFocusXEnd": 68,
         "reframeFocusY": 50,
-        "reframeConfidence": 0.55,
-        "reframeReason": "Clip con corte en 3.46 s: plano 1 al 50% y plano 2 al 14% (ventana fija en cada plano, cambia en el corte)",
-        "frameKeys9x16": [
-          {
-            "t": 0,
-            "z": 100,
-            "x": 0,
-            "y": 0,
-            "f": 50
-          },
-          {
-            "t": 3.418,
-            "z": 100,
-            "x": 0,
-            "y": 0,
-            "f": 50
-          },
-          {
-            "t": 3.458,
-            "z": 100,
-            "x": 0,
-            "y": 0,
-            "f": 14,
-            "src": 3.458
-          }
-        ],
-        "frameTransformAt": 1798003105302,
+        "reframeConfidence": 0.92,
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (68%)",
+        "frameKeys9x16": [],
+        "frameTransformAt": 1798410635857,
         "promptUpdatedAt": 1798406811668
       },
       {
@@ -6872,36 +6826,36 @@
         "videoAuditIssues": [],
         "videoAuditStatus": "idle",
         "reframe9x16Mode": "auto_focus",
-        "reframeFocusXStart": 50,
-        "reframeFocusXEnd": 50,
+        "reframeFocusXStart": 47,
+        "reframeFocusXEnd": 47,
         "reframeFocusY": 50,
-        "reframeConfidence": 0.8,
-        "reframeReason": "Clip con corte en 4.08 s: plano 1 al 50% y plano 2 al 100% (ventana fija en cada plano, cambia en el corte)",
+        "reframeConfidence": 0.82,
+        "reframeReason": "Clip con corte en 4.08 s: plano 1 al 47% y plano 2 al 51% (ventana fija en cada plano, cambia en el corte)",
         "frameKeys9x16": [
           {
             "t": 0,
             "z": 100,
             "x": 0,
             "y": 0,
-            "f": 50
+            "f": 47
           },
           {
             "t": 4.043,
             "z": 100,
             "x": 0,
             "y": 0,
-            "f": 50
+            "f": 47
           },
           {
             "t": 4.083,
             "z": 100,
             "x": 0,
             "y": 0,
-            "f": 100,
+            "f": 51,
             "src": 4.083
           }
         ],
-        "frameTransformAt": 1798003105302,
+        "frameTransformAt": 1798410635857,
         "promptUpdatedAt": 1798407738499
       },
       {
@@ -8500,12 +8454,12 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoAuditStatus": "idle",
-        "reframe9x16Mode": "auto_focus",
+        "reframe9x16Mode": "auto_pan",
         "reframeFocusXStart": 21,
-        "reframeFocusXEnd": 21,
+        "reframeFocusXEnd": 6,
         "reframeFocusY": 50,
         "reframeConfidence": 0.92,
-        "reframeReason": "Persona detectada (Vision): ventana sobre ella (21%)",
+        "reframeReason": "Persona detectada (Vision): la ventana la sigue (21% → 6%)",
         "promptUpdatedAt": 1798410301992
       },
       {
@@ -9107,11 +9061,11 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reframe9x16Mode": "auto_focus",
-        "reframeFocusXStart": 76,
-        "reframeFocusXEnd": 76,
+        "reframeFocusXStart": 84,
+        "reframeFocusXEnd": 84,
         "reframeFocusY": 50,
-        "reframeConfidence": 0.92,
-        "reframeReason": "Persona detectada (Vision): ventana sobre ella (76%)",
+        "reframeConfidence": 0.55,
+        "reframeReason": "Enfoque inteligente IA en tercio derecho (84%)",
         "promptUpdatedAt": 1798408891420
       },
       {
@@ -9777,36 +9731,36 @@
         "videoAuditIssues": [],
         "videoAuditStatus": "idle",
         "reframe9x16Mode": "auto_focus",
-        "reframeFocusXStart": 85,
-        "reframeFocusXEnd": 85,
+        "reframeFocusXStart": 100,
+        "reframeFocusXEnd": 100,
         "reframeFocusY": 50,
         "reframeConfidence": 0.55,
-        "reframeReason": "Clip con corte en 4.00 s: plano 1 al 85% y plano 2 al 67% (ventana fija en cada plano, cambia en el corte)",
+        "reframeReason": "Clip con corte en 4.00 s: plano 1 al 100% y plano 2 al 70% (ventana fija en cada plano, cambia en el corte)",
         "frameKeys9x16": [
           {
             "t": 0,
             "z": 100,
             "x": 0,
             "y": 0,
-            "f": 85
+            "f": 100
           },
           {
             "t": 3.96,
             "z": 100,
             "x": 0,
             "y": 0,
-            "f": 85
+            "f": 100
           },
           {
             "t": 4,
             "z": 100,
             "x": 0,
             "y": 0,
-            "f": 67,
+            "f": 70,
             "src": 4
           }
         ],
-        "frameTransformAt": 1798006859045
+        "frameTransformAt": 1798410635857
       },
       {
         "id": "clip-219-1797829971203-219",
@@ -19271,7 +19225,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798405398212
+    "rev": 1798410689744
   },
   {
     "id": "doc-1795222673241-r5vg",
