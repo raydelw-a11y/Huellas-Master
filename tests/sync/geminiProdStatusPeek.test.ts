@@ -301,10 +301,24 @@ test('gprodStatus.theServerGivesItsOwnReadOnlyCopy', () => {
   // one documentary by its id, frozen, no copy; a deleted one or one that cannot be read is null, as in the full read
   assert.match(src, /peekDocumentary: \(docId: string\) => liveDocs\.getDoc\(docId\)\?\.doc \?\? null,/);
   const mod = fs.readFileSync(path.join(path.resolve(process.cwd()), 'server/geminiProduction.ts'), 'utf8');
-  // the status, the job's last look at its folder and the review of a loose MP4 (review-file) read without copying;
-  // everything else still gets its own copy
+  // the status, the job's last look at its folder, the review of a loose MP4 (review-file)
+  // and readLivePreAnimate (pre-animate fingerprint check) read without copying; everything else still gets its own copy
   assert.match(mod, /const summary = \(job: ProdJob\) => \{\s*const doc = peekDoc\(job\.docId\);/);
-  assert.equal(mod.split('peekDoc(').length - 1, 3, 'three readers of the lent documentary, no more');
+  assert.equal(mod.split('peekDoc(').length - 1, 4, 'four readers of the lent documentary, no more');
+  const readLiveMatch = mod.match(/const readLivePreAnimate = \([\s\S]*?return clipPreAnimateFingerprint\(clipsDir, files, latestClip\);\s*\};/);
+  assert.ok(readLiveMatch, 'readLivePreAnimate exists');
+  const readLiveBody = readLiveMatch[0];
+  assert.match(readLiveBody, /const liveDoc = peekDoc\(job\.docId\);/);
+  assert.doesNotMatch(
+    readLiveBody,
+    /\b(?:liveDoc|found|latestClip)(?:\s*(?:\?\.|\.)\s*\w+|\s*\[[^\]]*\])+\s*(?:[+\-*/%&|^]?=(?![=>])|\+\+|--)/,
+    'readLivePreAnimate never assigns onto liveDoc or its clip'
+  );
+  assert.doesNotMatch(
+    readLiveBody,
+    /\bdelete\s+(?:liveDoc|found|latestClip)\b|\bObject\.assign\(\s*(?:liveDoc|found|latestClip)\b|\b(?:liveDoc|found|latestClip)(?:\?\.|\.)clips(?:\?\.|\.)(?:push|pop|shift|unshift|splice|sort|reverse)\s*\(/,
+    'readLivePreAnimate never mutates liveDoc or its clip'
+  );
   assert.match(mod, /if \(!docId \|\| !findDoc\(docId\)\) return res\.status\(404\)/);
   assert.match(mod, /async function runJob\([\s\S]{0,220}const doc = findDoc\(job\.docId\);/);
   assert.match(mod, /if \(!anyRunning\(\)\) deps\.onProductionIdle\?\.\(\);/);
