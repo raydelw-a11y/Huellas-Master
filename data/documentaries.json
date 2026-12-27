@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-27T20:44:26.665Z",
+    "updatedAt": "2026-12-27T20:45:44.359Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5810,8 +5810,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "96_Clip_Flow_1080p_two_pairs_weathered_sailor_4K.mp4",
-        "videoSavedAt": 1798404025339,
-        "videoDiscardOverriddenAt": 1798404025339,
+        "videoSavedAt": 1798404344358,
+        "videoDiscardOverriddenAt": 1798404344358,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -19216,7 +19216,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798403355356
+    "rev": 1798403355357
   },
   {
     "id": "doc-1795222673241-r5vg",
