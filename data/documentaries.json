@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-27T20:33:19.267Z",
+    "updatedAt": "2026-12-27T20:34:34.029Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -2685,8 +2685,8 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoSavedFileName": "03_Gemini_wet_moonlit_oak_deck_4K.mp4",
-        "videoSavedAt": 1798387236551,
-        "videoDiscardOverriddenAt": 1798387236551,
+        "videoSavedAt": 1798403674029,
+        "videoDiscardOverriddenAt": 1798403674029,
         "reframe9x16Mode": "auto_focus",
         "reframeFocusXStart": 69,
         "reframeFocusXEnd": 69,
@@ -19213,7 +19213,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798403355346
+    "rev": 1798403355347
   },
   {
     "id": "doc-1795222673241-r5vg",
