@@ -155,7 +155,7 @@ test('classifies every scene type in the closed taxonomy (2-propuesta-clasificac
   assert.equal(byNum.get(1)!.type, 'apertura');
   assert.equal(byNum.get(1)!.displayText, '🎬 Apertura');
   assert.equal(byNum.get(1)!.cameraLabel, 'aérea');
-  assert.equal(byNum.get(1)!.maker, 'Flow');
+  assert.equal(byNum.get(1)!.maker, null);
 
   assert.equal(byNum.get(9)!.type, 'eslogan');
   assert.equal(byNum.get(9)!.displayText, '✒️ Eslogan');
@@ -167,7 +167,7 @@ test('classifies every scene type in the closed taxonomy (2-propuesta-clasificac
   assert.equal(byNum.get(16)!.type, 'lamina');
   assert.equal(byNum.get(16)!.displayText, '🖼️ Lámina');
   assert.equal(byNum.get(16)!.cameraLabel, 'Zoom In');
-  assert.equal(byNum.get(16)!.maker, 'Flow');
+  assert.equal(byNum.get(16)!.maker, null);
 
   assert.equal(byNum.get(23)!.type, 'regresion');
   assert.equal(byNum.get(23)!.displayText, '⏳ Regresión');
@@ -179,7 +179,7 @@ test('classifies every scene type in the closed taxonomy (2-propuesta-clasificac
   assert.equal(byNum.get(27)!.type, 'personas');
   assert.equal(byNum.get(27)!.displayText, '🧑 Personas');
   assert.equal(byNum.get(27)!.cameraLabel, 'acercar');
-  assert.equal(byNum.get(27)!.maker, 'Flow');
+  assert.equal(byNum.get(27)!.maker, null);
 
   assert.equal(byNum.get(66)!.type, 'archivo');
   assert.equal(byNum.get(66)!.displayText, '🏛️ Archivo real');
@@ -405,13 +405,98 @@ test('regresion and maqueta avoid false positives on normal clips and support di
   assert.equal(pairRegression.type, 'regresion');
   assert.equal(pairRegression.displayText, '⏳ Regresión');
 
-  // Negated diorama/scale-model phrase must NOT become maqueta
-  const notMaqueta = computeStage6ClipTypeBadge({
-    clipNumber: 42,
-    imagePrompt: 'Image 42: A real full-scale stone fort overlooking the Caribbean bay, not a miniature model or diorama, with zero people present.',
-    videoPrompt: 'Clip 42: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide aerial shot over the real fort, with zero people present.',
+  // Negated diorama/scale-model phrases must NOT become maqueta (plain or support-phrase)
+  const notMaquetaCases = [
+    'A real full-scale stone fort overlooking the Caribbean bay, not a miniature model or diorama, with zero people present.',
+    'A genuine harbor view shot on location, not a scale model, with zero people present.',
+    'A colonial town square, strictly NOT a scale model, not a diorama, with zero people present.',
+    'A stone fortress facade, not a miniature wooden scale model, with zero people present.',
+  ];
+  for (const [idx, desc] of notMaquetaCases.entries()) {
+    const plain = computeStage6ClipTypeBadge({
+      clipNumber: 42 + idx,
+      imagePrompt: `Image ${42 + idx}: ${desc}`,
+      videoPrompt: `Clip ${42 + idx}: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a wide aerial shot, with zero people present.`,
+    });
+    assert.equal(plain.type, 'lugar', `must not classify negated scale model as maqueta: ${desc}`);
+    assert.equal(plain.maker, null, `unknown origin must stay null: ${desc}`);
+
+    const withSupportPhrase = computeStage6ClipTypeBadge({
+      clipNumber: 142 + idx,
+      imagePrompt: `Image ${142 + idx}: ${desc}`,
+      videoPrompt: `Clip ${142 + idx}: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a static, locked-off scene in which nothing inside the frame moves, ${desc}`,
+    });
+    assert.notEqual(withSupportPhrase.type, 'maqueta', `support keyword must ignore negated scale model: ${desc}`);
+  }
+
+  // Real positive scale model WITH "no people present" before/after MUST still classify as maqueta
+  const positiveAfterNoPeople = computeStage6ClipTypeBadge({
+    clipNumber: 150,
+    imagePrompt: 'Image 150: A genuine courtyard with zero people present, displaying a hand-built museum-grade 1718 maritime scale model diorama.',
+    videoPrompt: 'Clip 150: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a slow dolly-in, with zero people present, displaying a hand-built 1718 maritime scale model diorama.',
   });
-  assert.equal(notMaqueta.type, 'lugar');
+  assert.equal(positiveAfterNoPeople.type, 'maqueta');
+
+  // Explicit Flow filename or madeBy:'flow' still sets maker='Flow'
+  const explicitFlow = computeStage6ClipTypeBadge({
+    clipNumber: 151,
+    madeBy: 'flow',
+    imagePrompt: 'Image 151: Empty stone dock at sunrise, with zero people present.',
+    videoPrompt: 'Clip 151: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a slow pan, with zero people present.',
+  });
+  assert.equal(explicitFlow.maker, 'Flow');
+
+  // R2 audit regressions (Clips 71, 75, 87, 385):
+  const clip71 = computeStage6ClipTypeBadge({
+    clipNumber: 71,
+    imagePrompt: 'Image 71: A scribe hand pressing a wax seal.',
+    videoPrompt: 'Clip 71: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a static locked-off high-angle overhead insert shot of the seal.',
+    videoSavedFileName: '71_Clip_Flow_1080p_seal.mp4',
+  });
+  assert.equal(clip71.cameraLabel, 'fija');
+
+  const clip75 = computeStage6ClipTypeBadge({
+    clipNumber: 75,
+    imagePrompt: 'Image 75: Six colonial raiders running along a narrow lane.',
+    videoPrompt: 'Clip 75: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a steady elevated following shot tracking the raiders.',
+    videoSavedFileName: '75_Clip_Flow_1080p_raiders.mp4',
+  });
+  assert.equal(clip75.cameraLabel, 'seguir');
+
+  const clip87 = computeStage6ClipTypeBadge(
+    {
+      clipNumber: 87,
+      imagePrompt: 'Image 87: Antique parchment sea chart.',
+      videoPrompt: 'Clip 87: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a slow dolly-in over a static, locked-off scene in which nothing inside the frame moves.',
+      videoSavedFileName: '87_Clip_Flow_1080p_chart.mp4',
+    },
+    buildStage6ClipTypeDocContext({
+      promptConfig: { SHOT_PLAN_TAGS_JSON: JSON.stringify({ support: [{ num: 87, type: 'MAP', era: 1717 }] }) },
+    })
+  );
+  assert.equal(clip87.cameraLabel, 'acercar');
+
+  const clip385 = computeStage6ClipTypeBadge({
+    clipNumber: 385,
+    imagePrompt: 'Image 385: On a warm oak table arranging a closed 1924 book, a folded coarse wool sailor jacket and linen head kerchief, empty table, with zero people present.',
+    videoPrompt: 'Clip 385: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a slow pan sweeping steadily across a closed 1924 cloth reference book, folded wool sailor jacket, with zero people present and zero human figures.',
+    videoSavedFileName: '385_Clip_Flow_1080p_table.mp4',
+  });
+  assert.equal(clip385.type, 'lugar');
+  assert.equal(clip385.cameraLabel, 'lateral');
+  assert.equal(clip385.maker, 'Flow');
+  assert.doesNotMatch(clip385.tooltip, /Omni 1\.2 Flash/);
+  assert.match(clip385.tooltip, /Veo 3\.1 - Lite \[Lower Priority\]/);
+
+  // Universal audio boilerplate "no human speech" must NEVER turn a people clip into lugar
+  const speechBoilerplatePeople = computeStage6ClipTypeBadge({
+    clipNumber: 21,
+    imagePrompt: 'Image 21: A colonial governor walking across a timber quay, no spoken voice, no human speech, no music.',
+    videoPrompt: 'Clip 21: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a slow dolly-in on the governor walking, no spoken voice, no human speech, no music.',
+    videoSavedFileName: '21_Clip_Flow_1080p_governor.mp4',
+  });
+  assert.equal(speechBoilerplatePeople.type, 'personas');
+  assert.match(speechBoilerplatePeople.tooltip, /Omni 1\.2 Flash/);
 
   // Explicit diorama/maqueta without SHOT_PLAN_TAGS_JSON still promotes to 🏗️ Maqueta
   const deducedMaqueta = computeStage6ClipTypeBadge({

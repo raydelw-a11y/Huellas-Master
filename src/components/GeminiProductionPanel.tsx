@@ -31,6 +31,7 @@ interface ImageCheckInfo {
 interface PreAnimateCheckInfo {
   verdict: 'ok' | 'warn' | 'bad';
   summary: string;
+  luzVela?: 'ok' | 'fail';
   mode: 'warn-only';
   blocked: false;
   hasPrevFrame: boolean;
@@ -214,7 +215,7 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
       c.review ||
       c.note ||
       (c.imageCheck && c.imageCheck.verdict !== 'ok') ||
-      (c.preAnimateCheck && c.preAnimateCheck.verdict !== 'ok') ||
+      (c.preAnimateCheck && (c.preAnimateCheck.verdict !== 'ok' || c.preAnimateCheck.luzVela === 'fail')) ||
       Boolean(c.waitingForVids) ||
       Boolean(c.pendingCandidate) ||
       c.image === 'working' ||
@@ -518,12 +519,14 @@ export default function GeminiProductionPanel({ docId, mode }: { docId: string; 
                             : ''}
                         </div>
                       )}
-                      {c.preAnimateCheck && (c.preAnimateCheck.verdict === 'bad' || c.preAnimateCheck.verdict === 'warn') && (
+                      {c.preAnimateCheck && (c.preAnimateCheck.verdict === 'bad' || c.preAnimateCheck.verdict === 'warn' || c.preAnimateCheck.luzVela === 'fail') && (
                         <div
                           className="text-amber-300/90 text-[11px]"
                           title={c.preAnimateCheck.summary || 'Aviso previo a animar (no bloqueante)'}
                         >
-                          ⚠️ Aviso previo a animar (no bloqueante)
+                          {c.preAnimateCheck.verdict === 'ok' && c.preAnimateCheck.luzVela === 'fail'
+                            ? '🕯️ Aviso de luz/velas (solo aviso, veredicto ✅)'
+                            : `⚠️ Aviso previo a animar (no bloqueante)${c.preAnimateCheck.luzVela === 'fail' ? ' · 🕯️ Luz/velas' : ''}`}
                           {c.preAnimateCheck.summary ? `: ${c.preAnimateCheck.summary}` : ''}
                         </div>
                       )}

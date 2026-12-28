@@ -305,7 +305,10 @@ const SUPPORT_PHRASE_RE =
   /static,?\s*locked-off\s+scene\s+in\s+which\s+nothing\s+inside\s+the\s+frame\s+moves/i;
 const INLINE_SUPPORT_TAG_RE = /\[\s*Support\s*:\s*([A-Z_]+)\s*\]/i;
 const SCALE_MODEL_NEGATED_RE =
-  /\b(?:no|not\s+a|never\s+a|without\s+(?:a|any))\s+(?:(?:hand-built|museum-grade|miniature|wooden|physical)\s+)*(?:scale\s+model|diorama|miniature\s+model|maqueta)(?:\s*(?:,|or|nor|and)\s*(?:a\s+)?(?:(?:hand-built|museum-grade|miniature|wooden|physical)\s+)*(?:scale\s+model|diorama|miniature\s+model|maqueta))*/gi;
+  /\b(?:no|not|never|neither|without|avoid(?:ing)?|rather\s+than|instead\s+of)(?:\s+(?:a|an|any|like|looking\s+like|resembling|real|tiny|small|toy|miniature|tabletop|table-top|architectural|maritime|tactical|wooden|physical|hand-built|museum-grade|3d|plastic|cgi|painted)){0,6}\s+(?:scale\s+model|diorama|miniature\s+model|maqueta)(?:\s*(?:,|\/|\bor\b|\bnor\b|\band\b)\s*(?:not\s+)?(?:a|an|any)?(?:\s+(?:tiny|small|toy|miniature|tabletop|table-top|architectural|maritime|tactical|wooden|physical|hand-built|museum-grade|3d|plastic|cgi|painted)){0,4}\s*(?:scale\s+model|diorama|miniature\s+model|maqueta))*/gi;
+function stripNegatedScaleModel(text: string): string {
+  return String(text || '').replace(SCALE_MODEL_NEGATED_RE, ' ');
+}
 const SCALE_MODEL_RE = /\b(?:scale\s+model|diorama|miniature\s+model|maqueta)\b/i;
 // Strict temporal-regression detection (grounded in Doc 36 Clip 23):
 // either an explicit regression phrase, or a reverse-aging/restoration verb paired with a start/end pair or dual-era cue.
@@ -337,16 +340,47 @@ const SUPPORT_KEYWORDS: ReadonlyArray<readonly [SupportShotType, RegExp]> = [
 ];
 
 const BASIC_CAMERA_PATTERNS: ReadonlyArray<readonly [Stage6CameraMoveKey, RegExp]> = [
-  ['fija', /static,?\s*locked-off\s+tripod|locked-off\s+tripod|camera\s+does\s+not\s+move|static\s+camera/i],
   ['aerea', /\baerial\b|bird['’]s-eye|\bdrone\b/i],
   ['orbita', /\borbit(?:s|ing|al)?\b/i],
   ['en_mano', /\bhandheld\b/i],
-  ['seguir', /following\s+(?:shot\s+)?from\s+behind|follows?\s+(?:him|her|them)|\btrailing\b/i],
+  ['seguir', /\bfollowing\s+shot\b|\bfollowing\s+from\s+behind\b|\bfollows?\s+(?:him|her|them)\b|\btrailing\b/i],
   ['vertical', /\btilt(?:s|ing)?\b|crane\s+(?:up|down)|\bpedestal\b|\bdescending\b|\bascending\b/i],
   ['lateral', /lateral\s+tracking|\bpan(?:s|ning)?\b|\bparallax\b|tracking\s+shot|\btruck(?:s|ing)?\b/i],
   ['acercar', /dolly[- ]in|push[- ]in|pushes\s+in|zoom[- ]in|travels?\s+straight\s+(?:toward|into)/i],
   ['alejar', /dolly[- ]out|pull(?:s|ing)?\s+back|\breveal\b|zoom[- ]out/i],
+  ['fija', /\bstatic,?\s+locked-off\b|\blocked-off\s+(?:static|tripod|close|wide|medium|overhead|insert|shot)\b|\bcamera\s+does\s+not\s+move\b|\bstatic\s+camera\b/i],
 ];
+
+const EXPLICIT_ZERO_PEOPLE_RE =
+  /\b(?:(?:zero|no)\s+(?:people|humans?|human\s+figures?|persons?|characters?)\s+(?:present|visible|anywhere|on\s+screen|in\s+(?:the\s+)?(?:frame|scene|shot))|(?:zero|no)\s+human\s+figures?\b|with\s+zero\s+people\b)/i;
+const EXPLICIT_ACTIVE_HANDS_RE =
+  /\b(?:pair\s+of\s+(?:\w+\s+){0,2}hands?|human\s+hands?|printer\s+hands?|scribe(?:'s)?\s+hands?|his\s+hands?|her\s+hands?)\b/i;
+const PERSONA_TAG_RE = /@[A-Za-z0-9_]+/g;
+
+function hasExplicitZeroPeopleInAllPrompts(
+  ip: string,
+  vp: string,
+  visualExplanation: string | undefined,
+  references: ReadonlyArray<ReferenceAsset> | undefined
+): boolean {
+  const hasIp = Boolean(ip.trim());
+  const hasVp = Boolean(vp.trim());
+  if (!hasIp && !hasVp) return false;
+  if (hasIp && !EXPLICIT_ZERO_PEOPLE_RE.test(ip)) return false;
+  if (hasVp && !EXPLICIT_ZERO_PEOPLE_RE.test(vp)) return false;
+  if (EXPLICIT_ACTIVE_HANDS_RE.test(`${ip} ${vp}`)) return false;
+  if (String(visualExplanation || '').trim()) return false;
+  if (references && references.length > 0) {
+    const personaTags = new Set(
+      references
+        .filter((r) => r?.category === 'persona' && r.tag)
+        .map((r) => String(r.tag).trim().toLowerCase())
+    );
+    const used = `${ip} ${vp}`.match(PERSONA_TAG_RE) || [];
+    if (used.some((t) => personaTags.has(t.toLowerCase()))) return false;
+  }
+  return true;
+}
 
 // Same pure predicate as server/portalClip.ts:isPortalClip (kept local so browser src/ never imports server/ Node modules).
 function isPortalClipLocal(clip: Stage6ClipBadgeInput | null | undefined): boolean {
@@ -363,8 +397,7 @@ function isActiveRealArchiveClip(clip: Stage6ClipBadgeInput | null | undefined):
 }
 
 function isScaleModelText(text: string): boolean {
-  const unnegated = String(text || '').replace(SCALE_MODEL_NEGATED_RE, ' ');
-  return SCALE_MODEL_RE.test(unnegated);
+  return SCALE_MODEL_RE.test(stripNegatedScaleModel(text));
 }
 
 function isTemporalRegressionClip(
@@ -436,15 +469,15 @@ function normalizeSubtype(type: Stage6SceneType, rawSubtype: unknown): string | 
 }
 
 function cameraOfSingleShot(text: string): Stage6CameraMoveKey | null {
-  const t = String(text || '');
-  if (!t.trim()) return null;
-  const showingMatch = t.match(/showing\s+(?:first\s+shot,\s*)?(.{0,220})/i);
-  const head = showingMatch ? showingMatch[1] : t.slice(0, 300);
+  const cleaned = String(text || '').replace(SUPPORT_PHRASE_RE, ' ');
+  if (!cleaned.trim()) return null;
+  const showingMatch = cleaned.match(/showing\s+(?:first\s+shot,\s*)?(.{0,220})/i);
+  const head = showingMatch ? showingMatch[1] : cleaned.slice(0, 300);
   for (const [key, re] of BASIC_CAMERA_PATTERNS) {
     if (re.test(head)) return key;
   }
   for (const [key, re] of BASIC_CAMERA_PATTERNS) {
-    if (re.test(t)) return key;
+    if (re.test(cleaned)) return key;
   }
   return null;
 }
@@ -545,7 +578,6 @@ function detectMaker(
   if (effectiveFileName && FLOW_FILE_RE.test(effectiveFileName)) return 'Flow';
 
   if (type === 'rotulo' || type === 'sin_clasificar') return null;
-  if (hasPrompts || type === 'lamina') return 'Flow';
   return null;
 }
 
@@ -699,11 +731,22 @@ function buildTooltip(params: {
     if (maker === 'Flow' && type === 'lamina') {
       lines.push('Origen: Flow (imagen fija) · movimiento local');
     } else if (maker === 'Flow' && hasPrompts && type !== 'portal' && type !== 'archivo') {
-      const engine = resolveClipFlowVideoEngine(
-        clip as DocumentaryClip,
-        ctx?.projectEngineMode || 'HYBRID_PEOPLE_OMNI_REST_LOWER',
-        ctx?.references ? [...ctx.references] : undefined
-      );
+      const explicitZero =
+        type === 'lugar' &&
+        !clip.flowClipEngine &&
+        hasExplicitZeroPeopleInAllPrompts(
+          String(clip.imagePrompt || ''),
+          String(clip.videoPrompt || ''),
+          clip.visualExplanation,
+          ctx?.references
+        );
+      const engine = explicitZero
+        ? 'VEO_3_1_LITE_LOWER_PRIORITY'
+        : resolveClipFlowVideoEngine(
+            clip as DocumentaryClip,
+            ctx?.projectEngineMode || 'HYBRID_PEOPLE_OMNI_REST_LOWER',
+            ctx?.references ? [...ctx.references] : undefined
+          );
       const engineLabel =
         engine === 'OMNI_1_1_FLASH'
           ? 'Omni 1.2 Flash'
@@ -852,7 +895,10 @@ export function computeStage6ClipTypeBadge(
       deduced = true;
       basis = 'Incluida en el plan de rutas (ROUTE_MAP_PLAN)';
     } else {
-      const kwMatch = SUPPORT_KEYWORDS.find(([, re]) => re.test(both));
+      const bothUnnegated = stripNegatedScaleModel(both);
+      const kwMatch = SUPPORT_KEYWORDS.find(([key, re]) =>
+        re.test(key === 'SCALE_MODEL' ? bothUnnegated : both)
+      );
       resolvedSupport = kwMatch ? kwMatch[0] : null;
       deduced = true;
       basis = 'Frase fija de plano de apoyo en el prompt';
@@ -898,6 +944,9 @@ export function computeStage6ClipTypeBadge(
   ) {
     type = 'final';
     basis = 'Última escena del documental';
+  } else if (hasExplicitZeroPeopleInAllPrompts(ip, vp, safeClip.visualExplanation, ctx?.references)) {
+    type = 'lugar';
+    basis = 'Escena explícitamente sin personas';
   } else {
     const hasHumans = detectClipHasHumanSubjects(
       {
