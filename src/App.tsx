@@ -217,6 +217,7 @@ import {
   cleanAndNormalizeStage5ThumbnailPrompt,
   extractOverlayFromStage5PromptText,
   findThumbnailWeaponMentions,
+  proposeWeaponFreeThumbnailPrompt,
   normalizeAbTestPairs,
   proposeThreeAbTestPairs,
 } from './utils/smartParsers';
@@ -15048,7 +15049,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       optionLabel && matchedDynamicTrigger?.prompt && activeDoc.thumbnailPsychVariant !== effectiveOptionLabel
         ? matchedDynamicTrigger.prompt
         : existingPrompt || matchedDynamicTrigger?.prompt || '';
-    const promptText = usePsychVariant
+    let promptText = usePsychVariant
       ? buildPsychologicalThumbnailVariantPrompt(
           effectiveOptionLabel,
           currentOrientation,
@@ -15071,10 +15072,16 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
 
     const promptWeapons = findThumbnailWeaponMentions(promptText);
     if (promptWeapons.length > 0) {
-      const okSendWeapons = window.confirm(
-        `⚠️ Este prompt menciona armas (${promptWeapons.join(', ')}).\n\nLas miniaturas no deben llevar armas ni en la mano, ni al cinto ni al fondo.\n\n¿Seguro que quieres enviarlo así?`
+      const cleanedPrompt = proposeWeaponFreeThumbnailPrompt(promptText);
+      const useClean = window.confirm(
+        `⚠️ Este prompt de imagen menciona armas (${promptWeapons.join(', ')}).\n\nLas miniaturas no deben llevar armas ni en la mano, ni al cinto ni al fondo.\n\nPulsa «Aceptar» para usar y enviar la versión sin armas propuesta, o «Cancelar» para no enviarlo y editarlo tú.`
       );
-      if (!okSendWeapons) return;
+      if (!useClean) return;
+      promptText = cleanedPrompt;
+      updateActiveDoc(
+        { thumbnailPrompt: cleanedPrompt },
+        { allowClearFields: ['thumbnailPrompt'], source: 'thumbnail-no-weapons' }
+      );
     }
 
     // MÓVIL (GitHub Pages / sin extensión): NUNCA descargar archivos en el teléfono; enviar orden remota a la Mac
@@ -25063,7 +25070,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                     : ''}
                                 </span>
                                 {(() => {
-                                  const triggerWeapons = findThumbnailWeaponMentions(`${item.title} ${item.description} ${item.prompt}`);
+                                  const triggerWeapons = findThumbnailWeaponMentions(item.prompt);
                                   if (triggerWeapons.length === 0) return null;
                                   return (
                                     <span className="text-[10px] font-bold text-rose-200 bg-rose-500/20 border border-rose-500/40 rounded px-1.5 py-0.5">
@@ -25134,13 +25141,28 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         </div>
                       </div>
                       {(() => {
-                        const promptWeapons = findThumbnailWeaponMentions(
-                          isCorruptedThumbnailPrompt(activeDoc.thumbnailPrompt) ? '' : activeDoc.thumbnailPrompt || ''
-                        );
+                        const rawPrompt = isCorruptedThumbnailPrompt(activeDoc.thumbnailPrompt)
+                          ? ''
+                          : activeDoc.thumbnailPrompt || '';
+                        const promptWeapons = findThumbnailWeaponMentions(rawPrompt);
                         if (promptWeapons.length === 0) return null;
                         return (
-                          <div className="rounded-lg border border-rose-500/50 bg-rose-950/50 px-3 py-2 text-[11px] font-semibold text-rose-200">
-                            ⚠️ Este prompt menciona armas ({promptWeapons.join(', ')}): las miniaturas no deben llevar armas ni en la mano, ni al cinto ni al fondo.
+                          <div className="rounded-lg border border-rose-500/50 bg-rose-950/50 px-3 py-2 text-[11px] font-semibold text-rose-200 flex items-center justify-between gap-2 flex-wrap">
+                            <span>
+                              ⚠️ Este prompt menciona armas ({promptWeapons.join(', ')}): las miniaturas no deben llevar armas ni en la mano, ni al cinto ni al fondo.
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateActiveDoc(
+                                  { thumbnailPrompt: proposeWeaponFreeThumbnailPrompt(rawPrompt) },
+                                  { allowClearFields: ['thumbnailPrompt'], source: 'thumbnail-no-weapons' }
+                                )
+                              }
+                              className="px-2 py-1 rounded bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[10px] font-bold cursor-pointer shrink-0"
+                            >
+                              ✨ Usar versión sin armas
+                            </button>
                           </div>
                         );
                       })()}
@@ -25779,6 +25801,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           const abTitleByThumb = getStage9TitleByThumbnail(activeDoc);
                           const capturedOptions = THUMBNAIL_OPTION_IDS.filter((opt) => capturedThumbnailsMap[opt]);
                           if (capturedOptions.length === 0 && abPairs.length === 0) return null;
+                          const readyPairs = abPairs.filter((p) => Boolean(capturedThumbnailsMap[p.option]));
                           const proposedPairs = proposeThreeAbTestPairs({
                             capturedOptions,
                             existingPairs: abPairs,
@@ -25787,27 +25810,23 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             maxPairs: AB_TEST_PAIR_COUNT,
                           });
                           const canAutoComplete =
-                            abPairs.length < AB_TEST_PAIR_COUNT && proposedPairs.length > abPairs.length;
-                          const missingCount = Math.max(0, AB_TEST_PAIR_COUNT - abPairs.length);
+                            readyPairs.length < AB_TEST_PAIR_COUNT && proposedPairs.length > abPairs.length;
+                          const missingCount = Math.max(0, AB_TEST_PAIR_COUNT - readyPairs.length);
                           const sizeSuffix = currentOrientation === 'VERTICAL_9X16' ? '9x16' : '16x9';
                           const handleCompleteThreePairs = () => {
                             if (!activeDoc || proposedPairs.length === 0) return;
-                            const currentMain = String(activeDoc.publishTitle || '').trim();
-                            const mainTitle = proposedPairs.some((p) => p.title === currentMain)
-                              ? currentMain
-                              : proposedPairs[0].title;
-                            const patch: Partial<DocumentaryProject> = { abTestPairs: proposedPairs };
-                            if (mainTitle && mainTitle !== currentMain) {
-                              patch.publishTitle = mainTitle;
-                            }
-                            updateActiveDoc(patch, { allowClearFields: ['abTestPairs'], source: 'ab-test-pairs' });
+                            // Keep the existing publishTitle untouched — only save the completed pairs.
+                            updateActiveDoc(
+                              { abTestPairs: proposedPairs },
+                              { allowClearFields: ['abTestPairs'], source: 'ab-test-pairs' }
+                            );
                           };
                           return (
                             <div className="bg-slate-950 border border-amber-500/30 rounded-xl p-3 space-y-2">
                               <div className="flex items-center justify-between gap-2 flex-wrap">
                                 <div className="flex items-center gap-2 flex-wrap">
                                   <span className="text-[11px] font-bold text-amber-300">
-                                    Prueba A/B de YouTube — {abPairs.length}/{AB_TEST_PAIR_COUNT} parejas (miniatura + título)
+                                    Prueba A/B de YouTube — {readyPairs.length}/{AB_TEST_PAIR_COUNT} con imagen ({abPairs.length} guardadas)
                                   </span>
                                   <span
                                     className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
@@ -25818,7 +25837,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                   >
                                     {missingCount === 0
                                       ? '✅ 3/3 parejas listas'
-                                      : `⚠️ Falta${missingCount === 1 ? '' : 'n'} ${missingCount} pareja${missingCount === 1 ? '' : 's'}`}
+                                      : `⚠️ Falta${missingCount === 1 ? '' : 'n'} ${missingCount} pareja${missingCount === 1 ? '' : 's'} con imagen`}
                                   </span>
                                 </div>
                                 <div className="flex items-center gap-1.5 flex-wrap">

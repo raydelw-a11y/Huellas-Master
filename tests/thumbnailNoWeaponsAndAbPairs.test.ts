@@ -13,6 +13,7 @@ const {
   THUMBNAIL_NO_WEAPONS_SENTENCE,
   cleanAndNormalizeStage5ThumbnailPrompt,
   findThumbnailWeaponMentions,
+  proposeWeaponFreeThumbnailPrompt,
   normalizeAbTestPairs,
   proposeThreeAbTestPairs,
 } = await import('../src/utils/smartParsers');
@@ -53,6 +54,16 @@ test('findThumbnailWeaponMentions catches EN/ES weapons and ignores negated bans
   assert.ok(dirtyEs.includes('espada'));
   assert.ok(dirtyEs.includes('pistola'));
   assert.ok(dirtyEs.includes('cañón'));
+
+  const dirtyBow = findThumbnailWeaponMentions('An archer drawing a longbow at dawn.');
+  assert.ok(dirtyBow.includes('longbow'));
+
+  const cleaned = proposeWeaponFreeThumbnailPrompt('A soldier holding a rifle beside a stone gate.');
+  assert.deepEqual(findThumbnailWeaponMentions(cleaned), []);
+  assert.ok(cleaned.includes(THUMBNAIL_NO_WEAPONS_SENTENCE));
+
+  const cleanedBow = proposeWeaponFreeThumbnailPrompt('An archer drawing a longbow on a cliff.');
+  assert.deepEqual(findThumbnailWeaponMentions(cleanedBow), []);
 });
 
 test('buildStagePromptText(5) enforces zero weapons without cannon blast and Stage 115 enforces script-proven facts', () => {
@@ -82,7 +93,7 @@ test('buildStagePromptText(5) enforces zero weapons without cannon blast and Sta
   assert.match(p115, /3 clearly distinct thumbnail \+ title pairs/i);
 });
 
-test('normalizeAbTestPairs preserves legacy 2-pair docs, deduplicates, sorts and caps at 3', () => {
+test('normalizeAbTestPairs preserves legacy pairs (including shared titles), ignores malformed & caps at 3', () => {
   const legacyTwo = [
     { option: 'C', title: 'Título C' },
     { option: 'A', title: 'Título A' },
@@ -92,13 +103,17 @@ test('normalizeAbTestPairs preserves legacy 2-pair docs, deduplicates, sorts and
     { option: 'C', title: 'Título C' },
   ]);
 
+  const sharedTitleLegacy = [
+    { option: 'A', title: 'Mismo título histórico' },
+    { option: 'B', title: 'Mismo título histórico' },
+  ];
+  assert.deepEqual(normalizeAbTestPairs(sharedTitleLegacy, 3), sharedTitleLegacy);
+
   const messy = [
-    { option: 'B', title: 'Uno' },
-    { option: 'B', title: 'Duplicado opcion' },
-    { option: 'D', title: 'uno' },
     { option: 'Z', title: 'Invalido' },
     { option: 'A', title: 'Dos' },
     { option: 'C', title: 'Tres' },
+    { option: 'B', title: 'Uno' },
     { option: 'E', title: 'Cuatro' },
   ];
   assert.deepEqual(normalizeAbTestPairs(messy, 3), [
@@ -109,38 +124,39 @@ test('normalizeAbTestPairs preserves legacy 2-pair docs, deduplicates, sorts and
   assert.deepEqual(normalizeAbTestPairs(undefined, 3), []);
 });
 
-test('proposeThreeAbTestPairs keeps existing 2 pairs and fills the 3rd from titleByThumb or titleOptions', () => {
-  const completed = proposeThreeAbTestPairs({
-    capturedOptions: ['A', 'B', 'C', 'D'],
-    existingPairs: [
-      { option: 'A', title: 'Título A ya elegido' },
-      { option: 'B', title: 'Título B ya elegido' },
-    ],
+test('proposeThreeAbTestPairs reserves titleByThumb matches FIRST and never swaps titles or drops legacy pairs', () => {
+  // B and C have known titles in titleByThumb; A has none.
+  // Even though titleOptions lists B's and C's titles first, A must NOT steal B's or C's title!
+  const reserved = proposeThreeAbTestPairs({
+    capturedOptions: ['A', 'B', 'C'],
+    existingPairs: [],
     titleByThumb: {
-      C: 'Título C escrito para la miniatura C',
+      B: 'Título para B',
+      C: 'Título para C',
     },
-    titleOptions: ['Título extra 1', 'Título extra 2'],
+    titleOptions: ['Título para B', 'Título para C', 'Título libre para A'],
     maxPairs: 3,
   });
-  assert.deepEqual(completed, [
-    { option: 'A', title: 'Título A ya elegido' },
-    { option: 'B', title: 'Título B ya elegido' },
-    { option: 'C', title: 'Título C escrito para la miniatura C' },
+  assert.deepEqual(reserved, [
+    { option: 'A', title: 'Título libre para A' },
+    { option: 'B', title: 'Título para B' },
+    { option: 'C', title: 'Título para C' },
   ]);
 
-  const fallbackFilled = proposeThreeAbTestPairs({
-    capturedOptions: ['A', 'B', 'D'],
+  // Existing legacy pairs sharing a title stay untouched while completing the 3rd slot
+  const withLegacyDup = proposeThreeAbTestPairs({
+    capturedOptions: ['A', 'B', 'C'],
     existingPairs: [
-      { option: 'A', title: 'Título A' },
-      { option: 'B', title: 'Título B' },
+      { option: 'A', title: 'Mismo' },
+      { option: 'B', title: 'Mismo' },
     ],
-    titleByThumb: {},
-    titleOptions: ['Título A', 'Título C nuevo'],
+    titleByThumb: { C: 'Título C' },
+    titleOptions: ['Extra'],
     maxPairs: 3,
   });
-  assert.deepEqual(fallbackFilled, [
-    { option: 'A', title: 'Título A' },
-    { option: 'B', title: 'Título B' },
-    { option: 'D', title: 'Título C nuevo' },
+  assert.deepEqual(withLegacyDup, [
+    { option: 'A', title: 'Mismo' },
+    { option: 'B', title: 'Mismo' },
+    { option: 'C', title: 'Título C' },
   ]);
 });

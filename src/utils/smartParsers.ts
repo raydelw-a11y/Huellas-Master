@@ -58,13 +58,14 @@ export const THUMBNAIL_PHOTO_REALISM_CLOSING =
 
 /** Mandatory no-weapons rule appended to every documentary thumbnail prompt (Raydel, 12/28/2026). */
 export const THUMBNAIL_NO_WEAPONS_SENTENCE =
-  'Strictly zero weapons anywhere in the frame (no guns, pistols, rifles, muskets, cannons, swords, cutlasses, knives, daggers, spears, or firearms — not in hands, belts, holsters, or background).';
+  'Strictly zero weapons anywhere in the frame (no guns, pistols, rifles, muskets, cannons, swords, cutlasses, knives, daggers, spears, bows, longbows, arrows, or firearms — not in hands, belts, holsters, or background).';
 
-const THUMBNAIL_WEAPON_TERM_RE =
-  /\b(guns?|pistols?|flintlocks?|revolvers?|rifles?|muskets?|shotguns?|firearms?|cannons?|swords?|cutlass(?:es)?|sabers?|sabres?|rapiers?|daggers?|knives?|knife|blades?|bayonets?|spears?|crossbows?|tomahawks?|machetes?|grenades?|weapons?|pistolas?|espadas?|sables?|alfanjes?|cuchillos?|dagas?|mosquetes?|fusiles?|cañ[oó]n(?:es)?|bayonetas?|armas?)\b/gi;
+const WEAPON_WORD_PATTERN =
+  'guns?|pistols?|flintlocks?|revolvers?|rifles?|muskets?|shotguns?|firearms?|cannons?|swords?|cutlass(?:es)?|sabers?|sabres?|rapiers?|daggers?|knives?|knife|blades?|bayonets?|spears?|crossbows?|longbows?|bows?|arrows?|tomahawks?|machetes?|grenades?|weapons?|pistolas?|espadas?|sables?|alfanjes?|cuchillos?|dagas?|mosquetes?|fusiles?|cañ[oó]n(?:es)?|bayonetas?|arcos?|flechas?|armas?';
+const THUMBNAIL_WEAPON_TERM_RE = new RegExp(`\\b(${WEAPON_WORD_PATTERN})\\b`, 'gi');
 
 /**
- * Finds positive weapon mentions in a thumbnail prompt (English or Spanish), ignoring our own
+ * Finds positive weapon mentions in a thumbnail IMAGE prompt (English or Spanish), ignoring our own
  * `THUMBNAIL_NO_WEAPONS_SENTENCE` and explicit negated clauses like "no weapons" / "sin armas".
  */
 export function findThumbnailWeaponMentions(rawText: string): string[] {
@@ -72,7 +73,10 @@ export function findThumbnailWeaponMentions(rawText: string): string[] {
   if (!cleaned) return [];
   cleaned = cleaned.replace(THUMBNAIL_NO_WEAPONS_SENTENCE, ' ');
   cleaned = cleaned.replace(
-    /\b(?:strictly\s+(?:zero|no)|zero|no|without|sin|ninguna?|ni)\s+(?:any\s+)?(?:weapons?|guns?|pistols?|flintlocks?|revolvers?|rifles?|muskets?|shotguns?|firearms?|cannons?|swords?|cutlass(?:es)?|sabers?|sabres?|rapiers?|daggers?|knives?|knife|blades?|bayonets?|spears?|crossbows?|tomahawks?|machetes?|grenades?|pistolas?|espadas?|sables?|alfanjes?|cuchillos?|dagas?|mosquetes?|fusiles?|cañ[oó]n(?:es)?|bayonetas?|armas?)(?:\s*(?:,|\/|\bor\b|\band\b|\bni\b|\bo\b|\by\b)\s*(?:weapons?|guns?|pistols?|flintlocks?|revolvers?|rifles?|muskets?|shotguns?|firearms?|cannons?|swords?|cutlass(?:es)?|sabers?|sabres?|rapiers?|daggers?|knives?|knife|blades?|bayonets?|spears?|crossbows?|tomahawks?|machetes?|grenades?|pistolas?|espadas?|sables?|alfanjes?|cuchillos?|dagas?|mosquetes?|fusiles?|cañ[oó]n(?:es)?|bayonetas?|armas?))*/gi,
+    new RegExp(
+      `\\b(?:strictly\\s+(?:zero|no)|zero|no|without|sin|ninguna?|ni)\\s+(?:any\\s+)?(?:${WEAPON_WORD_PATTERN})(?:\\s*(?:,|\\/|\\bor\\b|\\band\\b|\\bni\\b|\\bo\\b|\\by\\b)\\s*(?:${WEAPON_WORD_PATTERN}))*`,
+      'gi'
+    ),
     ' '
   );
   const found: string[] = [];
@@ -87,19 +91,47 @@ export function findThumbnailWeaponMentions(rawText: string): string[] {
   return found;
 }
 
+/**
+ * Proposes a weapon-free version of a saved thumbnail image prompt by removing positive weapon clauses
+ * and appending `THUMBNAIL_NO_WEAPONS_SENTENCE` once. Never alters documentary titles.
+ */
+export function proposeWeaponFreeThumbnailPrompt(rawText: string): string {
+  let out = String(rawText || '').trim();
+  if (!out) return '';
+  out = out.replace(THUMBNAIL_NO_WEAPONS_SENTENCE, ' ');
+  // Remove simple weapon-carrying phrases cleanly first
+  out = out.replace(
+    new RegExp(
+      `,?\\s*(?:holding|clutching|carrying|drawing|wielding|aiming|raising|brandishing|pointing|with|con|empuñando|sosteniendo)\\s+(?:a|an|the|his|her|their|un|una|su)?\\s*(?:[a-z]+\\s+)?(?:${WEAPON_WORD_PATTERN})\\b`,
+      'gi'
+    ),
+    ''
+  );
+  // Strip any remaining bare weapon terms outside negated clauses
+  out = out.replace(
+    new RegExp(`(?<!(?:no|zero|without|sin|ni)\\s+(?:any\\s+)?)\\b(?:${WEAPON_WORD_PATTERN})\\b`, 'gi'),
+    ''
+  );
+  out = out
+    .replace(/\s+([.,;:])/g, '$1')
+    .replace(/([.,])\s*[.,]+/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (out && !/[.!?]$/.test(out)) out = `${out}.`;
+  return `${out} ${THUMBNAIL_NO_WEAPONS_SENTENCE}`.replace(/\s+/g, ' ').trim();
+}
+
 export interface NormalizedAbTestPair {
   option: ThumbnailOptionId;
   title: string;
 }
 
 /**
- * Cleans YouTube A/B test pairs while preserving legacy 0, 1 or 2-pair documentaries untouched.
- * Deduplicates both thumbnail option and title, sorts by option (A..F), and caps at `maxPairs` (default 3).
+ * Preserves legacy YouTube A/B test pairs untouched (even if two older pairs share a title),
+ * filtering only malformed entries without a valid A–F option or non-empty title, sorted by option.
  */
 export function normalizeAbTestPairs(raw: unknown, maxPairs = 3): NormalizedAbTestPair[] {
   if (!Array.isArray(raw) || maxPairs <= 0) return [];
-  const usedOptions = new Set<ThumbnailOptionId>();
-  const usedTitles = new Set<string>();
   const out: NormalizedAbTestPair[] = [];
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;
@@ -108,10 +140,6 @@ export function normalizeAbTestPairs(raw: unknown, maxPairs = 3): NormalizedAbTe
     const option = normalizeThumbnailOptionId(rawOpt);
     const title = String((item as any).title || '').trim();
     if (!title) continue;
-    const titleKey = title.toLowerCase();
-    if (usedOptions.has(option) || usedTitles.has(titleKey)) continue;
-    usedOptions.add(option);
-    usedTitles.add(titleKey);
     out.push({ option, title });
     if (out.length >= maxPairs) break;
   }
@@ -120,8 +148,9 @@ export function normalizeAbTestPairs(raw: unknown, maxPairs = 3): NormalizedAbTe
 }
 
 /**
- * Keeps every existing valid A/B pair intact and proposes missing pairs up to `maxPairs` (default 3)
- * using each thumbnail's Gemini-matched title first, then unused distinct title options.
+ * Keeps every existing valid A/B pair intact (never drops duplicates from older docs),
+ * reserves ALL known `titleByThumb` matches FIRST so titles are never swapped between thumbnails,
+ * and only then fills remaining slots up to `maxPairs` (default 3) with unused `titleOptions`.
  */
 export function proposeThreeAbTestPairs(args: {
   capturedOptions: ThumbnailOptionId[];
@@ -134,25 +163,37 @@ export function proposeThreeAbTestPairs(args: {
   const next = normalizeAbTestPairs(args.existingPairs, maxPairs);
   const usedOptions = new Set(next.map((p) => p.option));
   const usedTitles = new Set(next.map((p) => p.title.toLowerCase()));
-  const cleanOptions = (Array.isArray(args.capturedOptions) ? args.capturedOptions : []).filter(
+  const freeOptions = (Array.isArray(args.capturedOptions) ? args.capturedOptions : []).filter(
     (opt, idx, arr) => !usedOptions.has(opt) && arr.indexOf(opt) === idx
   );
   const cleanTitles = (Array.isArray(args.titleOptions) ? args.titleOptions : [])
     .map((t) => String(t || '').trim())
     .filter(Boolean);
 
-  for (const opt of cleanOptions) {
+  // Pass 1: reserve every thumbnail's own matched title first so a neighbor can never steal it
+  const unmatched: ThumbnailOptionId[] = [];
+  for (const opt of freeOptions) {
     if (next.length >= maxPairs) break;
     const matched = String(args.titleByThumb?.[opt] || '').trim();
-    const pick =
-      matched && !usedTitles.has(matched.toLowerCase())
-        ? matched
-        : cleanTitles.find((t) => !usedTitles.has(t.toLowerCase())) || '';
+    if (matched && !usedTitles.has(matched.toLowerCase())) {
+      usedOptions.add(opt);
+      usedTitles.add(matched.toLowerCase());
+      next.push({ option: opt, title: matched });
+    } else {
+      unmatched.push(opt);
+    }
+  }
+
+  // Pass 2: fill any remaining slots with distinct titles that are not already assigned or reserved
+  for (const opt of unmatched) {
+    if (next.length >= maxPairs) break;
+    const pick = cleanTitles.find((t) => !usedTitles.has(t.toLowerCase())) || '';
     if (!pick) continue;
     usedOptions.add(opt);
     usedTitles.add(pick.toLowerCase());
     next.push({ option: opt, title: pick });
   }
+
   next.sort((a, b) => a.option.localeCompare(b.option));
   return next;
 }
