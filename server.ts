@@ -29786,11 +29786,13 @@ function storeViralGeminiAnswer(docId: string, text: string): number {
   }
   // A viral clip's recipe with new material ({"viralOriginal":{...}}) is not a clip list either: it is kept apart
   if (/"viralOriginal"\s*:/.test(text)) {
-    const asked = viralOriginalAsked.get(docId);
-    let clipId = asked && Date.now() - asked.at < 60 * 60 * 1000 ? asked.clipId : '';
+    const asked = (viralOriginalAsked.get(docId) || []).filter((a) => Date.now() - a.at < 60 * 60 * 1000).map((a) => a.clipId);
+    let clipId = asked[asked.length - 1] || '';
     try {
       const parsed = jsonInAnswer(text, (v) => Boolean(v.viralOriginal && typeof v.viralOriginal === 'object'));
-      clipId = String(parsed?.viralOriginal?.clipId || '').trim().slice(0, 120) || clipId;
+      // (an id Gemini wrote its own way would leave the recipe where no clip looks for it)
+      const said = String(parsed?.viralOriginal?.clipId || '').trim().slice(0, 120);
+      if (said && (!clipId || asked.includes(said))) clipId = said;
       if (!parsed || !clipId) throw new Error('Gemini devolvió una receta que no se pudo leer.');
       return saveViralOriginal(docId, clipId, parsed.viralOriginal);
     } catch (e: any) {
@@ -36471,8 +36473,8 @@ const viralOriginalFile = (docId: string, clipId: string): string =>
   path.join(VIRAL_ORIGINALS_DIR, docId.replace(/[^a-zA-Z0-9_-]/g, '_'), `${clipId.replace(/[^a-zA-Z0-9_-]/g, '_')}.json`);
 type ViralOriginalSaved = { clipId: string; recipe?: ViralOriginalRecipe; at?: number; error?: string; errorAt?: number };
 const readViralOriginal = (docId: string, clipId: string): ViralOriginalSaved | null => (docId && clipId ? readJsonSafe(viralOriginalFile(docId, clipId)) : null);
-/** The clip each documentary's last recipe was asked for, in case the answer leaves its id out. */
-const viralOriginalAsked = new Map<string, { clipId: string; at: number }>();
+/** The clips each documentary's recipes were asked for, the last one at the end: an answer goes to one of them. */
+const viralOriginalAsked = new Map<string, Array<{ clipId: string; at: number }>>();
 function writeViralOriginal(docId: string, clipId: string, value: ViralOriginalSaved): void {
   const file = viralOriginalFile(docId, clipId);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -39060,7 +39062,7 @@ app.post('/api/viral-clips/original/order', (req, res) => {
       others: viralOtherShorts(docId, '', clipId),
       wordRules: `${properNamesRule('English')} ${BRAND_SAFETY_LEXICAL_RULE_EN}`,
     });
-    viralOriginalAsked.set(docId, { clipId, at: Date.now() });
+    viralOriginalAsked.set(docId, [...(viralOriginalAsked.get(docId) || []).filter((a) => a.clipId !== clipId), { clipId, at: Date.now() }].slice(-20));
     res.json({ ok: true, prompt });
   } catch (err: any) {
     res.status(400).json({ ok: false, error: err?.message || 'No se pudo preparar el pedido.' });
