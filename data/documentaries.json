@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-28T00:22:35.801Z",
+    "updatedAt": "2026-12-28T00:31:13.749Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3988,7 +3988,7 @@
         "cameraSelection": "",
         "visualExplanation": "",
         "imagePrompt": "Image 40: Create an image in 16-9 horizontal aspect ratio a 24-year-old female coastal pirate crew member, a white woman with fair, lightly freckled skin, a soft round face, a small straight nose and light brown hair tied back under a white linen kerchief, standing calmly beside a 30-year-old female coastal pirate crew member, a white woman who looks about thirty-eight, with light olive weathered skin, an oval face, fine lines around her dark brown eyes, dark eyebrows and very dark brown hair tucked beneath a white knotted linen kerchief, both wearing plain modest undyed colonial linen shifts and skirts, behind the dark carved wooden dock rail inside a 1720 Georgian brick-and-timber colonial courtroom in Spanish Town, their folded hands resting on the rail, dignified steady expressions facing forward, both faces clearly visible under warm slanted daylight, behind them only a bare brick wall and one closed louvered timber shutter, 35mm lens, clean uncluttered composition with rigid interior framing and clear spacing, anonymous historical reenactment actors in period costume, cinematic light, historical accuracy, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_40_create_an_image_in_16_9",
-        "videoPrompt": "Clip 40: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing starting directly from the adult historical figure in authentic period attire, single continuous sunlit 1720 Georgian brick courtroom medium shot with a very gentle, slow continuous dolly-in (strictly ZERO candles, ZERO camera eye contact!). Preserve BOTH women's exact starting faces, ages, skin tones, and hair colors 100% identically from 0s to 8s (left, fair 24yo woman with light ash-brown hair; right, olive-skinned 38-40yo woman with dark brown hair). Quiet natural dignified live-action realism (mouths firmly CLOSED, zero speaking!), - Both keep their gazes angled naturally off-screen LEFT toward an unseen judge (zero looking into camera lens!). - Soft steady chest breathing, slight subtle shifts of shoulders/posture leaning gently against the oak prisoner rail, tiny calm weight shift of rope-bound wrists staying loosely tied on the rail. - Asynchronous natural fast blinks (left woman ~1.6s & ~5.4s; right woman ~3.1s & ~6.8s) and a brief calm shared glance between them around 4.5s before returning their gaze firmly off-left. Quiet sunlit brick courtroom room tone, faint soft linen rustle — strictly ZERO wooden floor creaks, ZERO rhythmic knocks, ZERO sighs, ZERO voices, ZERO music, ZERO whistle, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_40_generate_a_video_in_16_9",
+        "videoPrompt": "Clip 40: Generate a video in 16-9 horizontal aspect ratio across 8 seconds starting directly from @Inicial_40_create_an_image_in_16_9, single continuous sunlit 1720 Georgian brick courtroom medium shot with a **very gentle, slow continuous dolly-in** (strictly ZERO candles, ZERO camera eye contact!). Preserve BOTH women's exact starting faces, ages, skin tones, and hair colors 100% identically from 0s to 8s (left: fair 24yo woman with light ash-brown hair; right: olive-skinned 38-40yo woman with dark brown hair). Quiet natural dignified live-action realism (mouths firmly CLOSED, zero speaking!): - Both keep their gazes angled naturally off-screen LEFT toward an unseen judge (zero looking into camera lens!). - Soft steady chest breathing, slight subtle shifts of shoulders/posture leaning gently against the oak prisoner rail, tiny calm weight shift of rope-bound wrists staying loosely tied on the rail. - Asynchronous natural fast blinks (left woman ~1.6s & ~5.4s; right woman ~3.1s & ~6.8s) and a brief calm shared glance between them around 4.5s before returning their gaze firmly off-left. Quiet sunlit brick courtroom room tone, faint soft linen rustle — strictly ZERO wooden floor creaks, ZERO rhythmic knocks, ZERO sighs, ZERO voices, ZERO music, ZERO whistle. fix the name to Clip_40_generate_a_video_in_16_9",
         "narrationSegment": "hardened admirals or secretly disguised fugitives, but as \"spinsters\" of New Providence in the Bahamas.",
         "pauseNotes": "",
         "imageReady": true,
@@ -4010,7 +4010,7 @@
         "reframeConfidence": 0.92,
         "reframeReason": "Encuadre a mano, video nuevo (50%): las dos mujeres tras la baranda",
         "userReframed9x16": true,
-        "promptUpdatedAt": 1798417349061,
+        "promptUpdatedAt": 1798417873743,
         "reframeUpdatedAt": 1798233972059
       },
       {
@@ -19372,7 +19372,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798417328843
+    "rev": 1798417328844
   },
   {
     "id": "doc-1795222673241-r5vg",
