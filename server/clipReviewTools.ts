@@ -747,6 +747,7 @@ export interface PreAnimateImagePromptOptions {
 export interface PreAnimateReviewParsed {
   verdict: 'ok' | 'warn' | 'bad';
   summary: string;
+  luzVela?: 'ok' | 'fail';
 }
 
 export interface PreAnimateFingerprintInput {
@@ -783,14 +784,20 @@ export function buildPreAnimateImagePrompt(opts: PreAnimateImagePromptOptions): 
   const desc = ['1 = imagen inicial (antes de animar)'];
   if (opts.hasPrevFrame) desc.push('2 = último fotograma del clip anterior (puede ser otra escena o lugar distinto)');
   const narration = String(opts.narration || '').trim();
-  const promptText = String(opts.videoPrompt || opts.imagePrompt || '')
+  const videoPrompt = String(opts.videoPrompt || '')
     .replace(/@/g, '')
     .trim();
+  const imagePrompt = String(opts.imagePrompt || '')
+    .replace(/@/g, '')
+    .trim();
+  const promptText = videoPrompt || imagePrompt;
+  const extraImagePrompt = videoPrompt && imagePrompt && imagePrompt !== videoPrompt ? imagePrompt : '';
   return [
     'PASO 1 (ANTES de generar el video, 0 créditos): revisa si esta imagen inicial sirve para animar el prompt de video de abajo sin desperdiciar créditos.',
     `Adjuntos: ${desc.join('; ')}.`,
     ...(narration ? [`Voz del narrador: «${narration}»`] : []),
     `Prompt del video (lo que deberá pasar después): «${promptText}»`,
+    ...(extraImagePrompt ? [`Prompt de la imagen inicial (luz/hora esperada): «${extraImagePrompt}»`] : []),
     'Comprueba estos 7 puntos exactos (solo sobre lo visible en la imagen inicial + lo que pide el prompt):',
     '1) TAMAÑO/ESCALA: si hay barcos, cubiertas, barriles, anclas o edificios, estima la MANGA de borda a borda en personas hombro con hombro (~3,6–4 m = 5–6 personas en balandra de 35 pies; si 1–2 personas casi tocan ambas bordas o las barandas cierran en V tras el mástil como bote de 1,8–2,5 m, es ❌), la ESLORA, y barcos/objetos frente a palmeras (~10 m) o chozas.',
     '2) TIPO DE OBJETO VS VOZ: si la voz pide un tipo concreto (p. ej. goleta de 2 mástiles), ¿lo es en la imagen?',
@@ -798,18 +805,20 @@ export function buildPreAnimateImagePrompt(opts: PreAnimateImagePromptOptions): 
     '4) CONTINUIDAD Y ROPA: si hay clip anterior adjunto, comprueba primero si corresponde a la misma escena/continuación directa; puede ser otra escena, época, lugar o personaje distinto, y en ese caso NO compares ni marques fallo aquí. Solo si claramente continúa la misma escena, ¿son las mismas personas con la misma ropa/color de chaqueta? (si cambia claramente dentro de la misma escena, es ❌).',
     '5) ESTADO INICIAL Y POSE: si la voz narra que algo se rompe, cae o abre, ¿empieza intacto/sin hacer en esta foto? (si ya empieza roto, es ❌). ¿Alguien posa mirando fijo a la cámara sin motivo?',
     '6) VIABILIDAD FÍSICA DE LA ACCIÓN: ¿lo que pide hacer cada persona en el video (señalar, apoyar un brazo, sacar papel de una prensa, levantar un único objeto dejando la mesa vacía) se puede hacer físicamente desde esta foto sin atravesar personas ni muros?',
-    '7) LUZ: ¿entra luz de día fuerte por ventana en una escena nocturna con vela encendida?',
-    'Termina exactamente con estas líneas (prohibido ✅ si encontraste fallo en 1–7):',
+    '7) LUZ (solo aviso, bidireccional): comprueba ambos sentidos — (a) ¿hay vela, farol, lámpara de aceite o antorcha encendida (llama visible, brasa o halo cálido) en una escena diurna, soleada o con ventana luminosa de día? (excepción: vela/lámpara apagada o «unlit» = OK; noche explícita o interior sin ventanas como calabozo, bodega de barco o sótano = OK), y (b) ¿entra luz de día fuerte por ventana en una escena nocturna con vela encendida?',
+    'Termina exactamente con estas líneas (prohibido ✅ si encontraste fallo en 1–6; el punto 7 es solo aviso en LUZ_VELA, aunque puedes mencionarlo en RESUMEN):',
+    'LUZ_VELA: OK | FAIL (FAIL solo si falla el punto 7 — llama encendida de día o luz de día fuerte en escena nocturna con vela; OK en caso contrario, incluyendo utilería apagada, noche coherente e interiores sin ventanas como calabozo/bodega/sótano).',
     'RESUMEN: una frase clara con el fallo principal o por qué sirve para animar.',
     'VEREDICTO: ❌ si hay que arreglar la imagen inicial antes de animar, ⚠️ si hay duda menor, ✅ si está lista para generar video.',
   ].join('\n');
 }
 
-/** Parses `RESUMEN:` and `VEREDICTO:` from `buildPreAnimateImagePrompt`, safely defaulting to `warn`. */
+/** Parses `RESUMEN:`, `VEREDICTO:`, and optional `LUZ_VELA:` from `buildPreAnimateImagePrompt`, safely defaulting to `warn`. */
 export function parsePreAnimateImageReview(rawText: string): PreAnimateReviewParsed {
   const text = String(rawText || '');
   const vM = [...text.matchAll(/VEREDICTO[*_\s]*:[*_\s]*(✅|⚠️|⚠|❌)/gi)].pop();
   const sM = [...text.matchAll(/RESUMEN[*_\s]*:[*_\s]*([^\n]{0,500})/gi)].pop();
+  const lM = [...text.matchAll(/LUZ_VELA[*_\s]*:[*_\s]*(OK|FAIL)\b(?!\s*\|)/gi)].pop();
   const verdict: 'ok' | 'warn' | 'bad' = vM
     ? vM[1] === '✅'
       ? 'ok'
@@ -818,7 +827,12 @@ export function parsePreAnimateImageReview(rawText: string): PreAnimateReviewPar
         : 'warn'
     : 'warn';
   const summary = sM ? sM[1].trim() : text.replace(/\s+/g, ' ').trim().slice(0, 220);
-  return { verdict, summary };
+  const luzVela: 'ok' | 'fail' | undefined = lM
+    ? lM[1].toUpperCase() === 'FAIL'
+      ? 'fail'
+      : 'ok'
+    : undefined;
+  return { verdict, summary, ...(luzVela ? { luzVela } : {}) };
 }
 
 function defaultArm64FfmpegBin(): string {

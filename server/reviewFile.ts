@@ -233,7 +233,7 @@ export function fileReviewPrompt(o: {
     o.request,
     `1) Describe segundo a segundo, del 0 al ${secs}, lo que se ve.`,
     '2) Escribe una sola línea que empiece por «Objetos:» con cada objeto y persona importante y si en algún momento aparece, desaparece, cambia de forma, se regenera tras romperse, se deforma o se duplica. Fíjate sobre todo en las manos y en los objetos que alguien maneja.',
-    '3) Comprueba que la acción, el movimiento vivo de las personas, el encuadre, la coherencia de luz/hora del día (sin luz de día entrando por ventana en escena nocturna de velas), el realismo físico e histórico (sin bolas de fuego/explosiones modernas irreales ni cielo/horizonte pegado al barco o sujeto) y la época coinciden con lo que pide la escena.',
+    '3) Comprueba que la acción, el movimiento vivo de las personas, el encuadre, la coherencia de luz/hora del día en ambos sentidos (sin luz de día entrando por ventana en escena nocturna de velas; y, solo como aviso por ahora, señala si aparece vela, farol, lámpara de aceite o antorcha encendida con llama, brasa o halo cálido en escena diurna/soleada/de ventana luminosa — vela/lámpara apagada o «unlit», noche explícita o interior sin ventanas como calabozo, bodega o sótano = OK), el realismo físico e histórico (sin bolas de fuego/explosiones modernas irreales ni cielo/horizonte pegado al barco o sujeto) y la época coinciden con lo que pide la escena.',
     'Termina con estas cuatro líneas exactas, en este orden y al final de todo:',
     'ARREGLO: si el veredicto es ❌ o ⚠️, una instrucción concreta y breve de qué corregir al rehacer; si es ✅, escribe «ninguno».',
     'RESUMEN: una frase con lo más importante.',

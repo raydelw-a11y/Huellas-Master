@@ -733,7 +733,7 @@ export function imageReviewPrompt(o: {
       : []),
     'Manos con cinco dedos, cuerpos y caras sin deformar, nada duplicado ni fundido.',
     'Si hay varias personas en escena, no hay gemelos ni clones: dos personajes distintos no repiten exactamente la misma cara, barba, peinado o ropa casi idéntica (salvo uniforme idéntico pedido expresamente).',
-    'Coherencia de iluminación, hora del día y realismo histórico: la luz y el cielo coinciden con el prompt (p. ej. nada de luz de día entrando por una ventana en una escena nocturna a la luz de velas) y sin explosiones ni bolas de fuego modernas irreales.',
+    'Coherencia de iluminación, hora del día y realismo histórico: la luz y el cielo coinciden con el prompt en ambos sentidos — (a) solo como aviso por ahora, señala si aparece vela, farol, lámpara de aceite o antorcha encendida (llama visible, brasa o halo cálido) en escena diurna, soleada o con ventana luminosa de día (vela/lámpara apagada o «unlit» = OK; noche explícita o interior sin ventanas como calabozo, bodega o sótano = OK), y (b) nada de luz de día entrando por una ventana en una escena nocturna a la luz de velas — y sin explosiones ni bolas de fuego modernas irreales.',
     ...(o.extraChecks || []),
   ];
   return [
@@ -783,7 +783,7 @@ export function reviewPromptFor(
     `Prompt del video: «${cameraWithoutTripod(cleanFlowPrompt(clip.videoPrompt || clip.imagePrompt)).replace(/@/g, '')}»`,
     `1) Describe segundo a segundo (0-1 s, 1-2 s … ${Math.max(1, secs - 1)}-${secs} s) lo que se ve usando el video y la hoja 4×4.`,
     '2) Escribe una sola línea que empiece por «Objetos:» con cada objeto y persona importante y si en algún momento aparece, desaparece, se regenera tras romperse, cambia de forma, se deforma o se duplica. Fíjate sobre todo en los objetos que los personajes manipulan y en las manos.',
-    '3) Comprueba que la acción, el movimiento vivo de los personajes (no congelados), el encuadre, la coherencia de luz y hora del día (p. ej. sin luz de día entrando por una ventana en escena nocturna de velas), el realismo físico e histórico (sin bolas de fuego ni explosiones modernas irreales en madera de época, y sin cielo u horizonte moviéndose pegado al barco o personaje) y la época coinciden con el prompt.',
+    '3) Comprueba que la acción, el movimiento vivo de los personajes (no congelados), el encuadre, la coherencia de luz y hora del día en ambos sentidos (p. ej. sin luz de día entrando por una ventana en escena nocturna de velas; y, solo como aviso por ahora, señala si aparece vela, farol, lámpara de aceite o antorcha encendida con llama, brasa o halo cálido en escena diurna/soleada/de ventana luminosa — vela/lámpara apagada o «unlit», noche explícita o interior sin ventanas como calabozo, bodega o sótano = OK), el realismo físico e histórico (sin bolas de fuego ni explosiones modernas irreales en madera de época, y sin cielo u horizonte moviéndose pegado al barco o personaje) y la época coinciden con el prompt.',
     'Termina con estas cuatro líneas exactas, en este orden y al final de todo:',
     'ARREGLO: si el veredicto es ❌ o ⚠️, una instrucción breve y concreta de qué corregir al regenerar (qué objeto mantener, qué daño no regenerar, qué personas animar o diferenciar, qué luz corregir); si es ✅, escribe «ninguno».',
     'RESUMEN: una frase con lo más importante.',

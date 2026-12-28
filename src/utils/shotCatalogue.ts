@@ -223,7 +223,8 @@ const SUPPORT_SHOT_DESCRIPTIONS: Record<SupportShotType, string> = {
   MAP: 'an antique map or atlas page of the place being narrated',
   SCALE_MODEL: 'a hand-built architectural, maritime or tactical scale model (diorama) of the building, ship, fleet, harbor, city or battlefield',
   INK_DRAWING: 'a black-and-white ink, charcoal or engraved drawing on paper',
-  DOCUMENT: 'a period letter, decree, ledger or open book on a desk by candlelight',
+  DOCUMENT:
+    'a period letter, decree, ledger or open book on a desk in natural window daylight with no lit candles (or by candle/oil lamp only when the scene explicitly specifies nighttime or a windowless interior)',
   MUSEUM_OBJECT: 'one single period artifact (crown, seal, weapon, coin, tool) isolated on a dark background',
   // The editor animates the route over this map (src/utils/docGraphics.ts), so the map itself carries no route
   ROUTE_MAP:
