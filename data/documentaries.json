@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-28T01:46:09.314Z",
+    "updatedAt": "2026-12-28T01:47:24.898Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1798422270956",
+      "PROMPTS_RESTORED_AT": "1798422390816",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false",
@@ -6329,7 +6329,7 @@
         "cameraSelection": "",
         "visualExplanation": "",
         "imagePrompt": "Image 109: Create an image in 16-9 horizontal aspect ratio viewed over the dark wool sleeve of a 33-year-old former privateer captain seated at a sunlit 1712 London oak desk writing steady illegible sepia cursive into an open thick leather journal beside a brass terrestrial globe and compass dividers, macro lens, anonymous hands, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_109_create_an_image_in_16_9",
-        "videoPrompt": "Clip 109: Generate a video in 16-9 horizontal aspect ratio across 8 seconds starting directly from @Inicial_109_create_an_image_in_16_9, single continuous sunlit 1708 ship-cabin macro documentary shot beside the leaded stern window overlooking sparkling daylight ocean (bright daylight — ZERO candles!). CRITICAL: The handwritten entry on the right-hand page (\"Most of us, the chief Officers, embrac'd this Trip of Privateering round the World, to retrieve the Losses we had sustain'd by the Enemy.\") is ALREADY completely written and dry from 0.0s to 8.0s — STRICTLY ZERO writing, ZERO new ink, ZERO extra lines, ZERO letters shifting, warping, or morphing! From 0.6s to 3.4s, the captain's weathered RIGHT hand in dark navy wool cuff with brass buttons gently lowers and sets the trimmed brown-and-white goose-feather quill down flat on the oak desk right beside the glass inkwell (clear of all writing!), pauses lightly, and withdraws his hand off the right edge by 5.2s. Sunlight shimmers gently off the ocean waves outside the window while the camera does a very slow gentle push-in toward the open dry logbook from 2.0s to 8.0s. Quiet wooden ship cabin creak, gentle daylight ocean lapping outside, soft faint feather-quill tap on oak wood — strictly ZERO quill scratching, ZERO voices, ZERO sighs, ZERO music, ZERO whistle. fix the name to Clip_109_generate_a_video_in_16_9",
+        "videoPrompt": "Clip 109: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing starting directly from the adult historical figure in authentic period attire, single continuous sunlit 1708 ship-cabin macro documentary shot beside the leaded stern window overlooking sparkling daylight ocean (bright daylight — ZERO candles!). CRITICAL, The handwritten entry on the right-hand page (\"Most of us, the chief Officers, embrac'd this Trip of Privateering round the World, to retrieve the Losses we had sustain'd by the Enemy.\") is ALREADY completely written and dry from 0.0s to 8.0s — STRICTLY ZERO writing, ZERO new ink, ZERO extra lines, ZERO letters shifting, warping, or morphing! From 0.6s to 3.4s, the captain's weathered RIGHT hand in dark navy wool cuff with brass buttons gently lowers and sets the trimmed brown-and-white goose-feather quill down flat on the oak desk right beside the glass inkwell (clear of all writing!), pauses lightly, and withdraws his hand off the right edge by 5.2s. Sunlight shimmers gently off the ocean waves outside the window while the camera does a very slow gentle push-in toward the open dry logbook from 2.0s to 8.0s. Quiet wooden ship cabin creak, gentle daylight ocean lapping outside, soft faint feather-quill tap on oak wood — strictly ZERO quill scratching, ZERO voices, ZERO sighs, ZERO music, ZERO whistle, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_109_generate_a_video_in_16_9",
         "narrationSegment": "in 1712, Rogers wrote plainly that he and his backers had \"embraced this trip of privateering round",
         "pauseNotes": "",
         "imageReady": true,
@@ -6339,10 +6339,10 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "109_Clip_Flow_1080p_viewed_over_dark_wool_4K.mp4",
-        "videoSavedAt": 1798420736060,
+        "videoSavedAt": 1798422444898,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoDiscardOverriddenAt": 1798420736060,
+        "videoDiscardOverriddenAt": 1798422444898,
         "reframe9x16Mode": "auto_focus",
         "reframeFocusXStart": 84,
         "reframeFocusXEnd": 84,
@@ -19393,7 +19393,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798421288211
+    "rev": 1798421288213
   },
   {
     "id": "doc-1795222673241-r5vg",
