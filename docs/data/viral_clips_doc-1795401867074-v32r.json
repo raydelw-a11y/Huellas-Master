@@ -1,6 +1,6 @@
 {
   "docId": "doc-1795401867074-v32r",
-  "savedAt": 1798471712142,
+  "savedAt": 1798491254032,
   "selectedClipId": "vc-1796261037955-2",
   "selectedClipAt": 1796261489217,
   "youtubeUrl": "https://youtu.be/uTP3Y66RvMg",
@@ -169,7 +169,7 @@
       "focusX": 50,
       "captionStyle": "yellow_white",
       "origin": "gemini",
-      "published": false,
+      "published": true,
       "textsByLang": {
         "en": {
           "title": "New York, 1935: The Hunt for Upward Lightning",
@@ -183,6 +183,14 @@
           "pinnedComment": "Next time a storm rolls over a tall skyline, ask yourself: could the skyscraper itself have started that flash? Want to know how it was built? Watch the full documentary on our channel."
         }
       },
+      "publishedAt": "12/28/2026 3:54 PM",
+      "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok",
+        "rumble"
+      ],
+      "publishedChangedAt": 1798491254023,
       "downloaded": true
     },
     {
