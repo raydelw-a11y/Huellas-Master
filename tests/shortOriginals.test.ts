@@ -15,12 +15,16 @@ import {
   ownShotsFolder,
   ownShotsRule,
   recipeSceneNumbers,
-  repeatedPhrase,
+  repeatedRuns,
+  buildOwnScenesOrder,
+  markEditedShots,
+  withOwnScenes,
   trailerIssues,
   viralOriginalFolder,
   viralOriginalIssues,
   viralOriginalSec,
 } from '../server/shortOriginals';
+import { GeminiOrders } from '../server/geminiOrders';
 import type { TrailerRecipe } from '../server/viralTrailer';
 
 const range = (from: number, count: number) => Array.from({ length: count }, (_, i) => from + i);
@@ -79,18 +83,18 @@ test('an epic without its burst, with few cuts or naming a scene it does not des
 
 test('a sentence of the documentary, or of another short, is found also with other accents, commas and capitals', () => {
   const narration = ['Aquella madrugada, el mar se retiró más de un kilómetro y dejó los barcos en seco. Nadie corrió.'];
-  assert.equal(repeatedPhrase('AQUELLA madrugada el mar se retiro mas de un kilometro', narration), 'AQUELLA madrugada el mar se retiro mas de un kilometro');
-  assert.equal(repeatedPhrase('El mar se retiró más de un paso', narration), '', 'seven words in a row are not a sentence');
+  assert.equal(phrase('AQUELLA madrugada el mar se retiro mas de un kilometro', narration), 'AQUELLA madrugada el mar se retiro mas de un kilometro');
+  assert.equal(phrase('El mar se retiró más de un paso', narration), '', 'seven words in a row are not a sentence');
   const r = epic();
   r.lines[2].text = 'Entonces el mar se retiró más de un kilómetro y dejó todo a la vista';
   const found = trailerIssues(r, { ...quiet, narration });
   assert.deepEqual(found.map((i) => [i.code, i.stops]), [['frase', true]]);
-  assert.match(found[0].text, /^La frase 3 repite la narración/);
+  assert.match(found[0].text, /^La frase 3: repite la narración/);
   assert.match(trailerIssues(r, { ...quiet, otherShorts: narration })[0].text, /otro corto/);
 });
 
 test('sentences of different sources are never joined into one', () => {
-  assert.equal(repeatedPhrase('uno dos tres cuatro cinco seis siete ocho', ['uno dos tres cuatro', 'cinco seis siete ocho']), '');
+  assert.equal(phrase('uno dos tres cuatro cinco seis siete ocho', ['uno dos tres cuatro', 'cinco seis siete ocho']), '');
 });
 
 test('the slogan is found in both languages, in the voice and in the texts, and nothing else is taken for it', () => {
@@ -118,7 +122,7 @@ test('the timeline needs its run of years and its short burst; the mystery its b
     { text: 'Mira el documental completo.', clips: [] },
   ];
   const timeline: TrailerRecipe = { template: 'timeline', title: 'KRAKATOA: LA CUENTA', lines, cards: [], rush: range(16, 10), burst: range(26, 6), hero: [32], shots: shots(32), originalAt: 1 };
-  assert.deepEqual(trailerIssues(timeline, quiet), []);
+  assert.deepEqual(trailerIssues(timeline, { ...quiet, voiceYears: [1883] }), []);
   assert.ok(codes({ ...timeline, rush: [] }).includes('diseno'));
   assert.ok(codes({ ...timeline, burst: [26, 27] }).includes('diseno'));
   const mystery: TrailerRecipe = {
@@ -135,7 +139,7 @@ test('the timeline needs its run of years and its short burst; the mystery its b
   assert.deepEqual(codes({ ...mystery, cards: [] }), ['diseno']);
 });
 
-test('a date with its source waits for the user, whatever else is asked; one without a source is only told', () => {
+test('a date the narration does not name waits until it is checked, with its source; another date written there, again', () => {
   const lines = ['1911', '1912', '1913', '1914'].map((year, i) => ({ text: words(`f${i}`, 12), clips: range(1 + i * 3, 3), year }));
   const r: TrailerRecipe = {
     template: 'timeline',
@@ -149,11 +153,16 @@ test('a date with its source waits for the user, whatever else is asked; one wit
     originalAt: 1,
   };
   const ctx = { ...quiet, voiceYears: [1911, 1913, 1914] };
-  assert.deepEqual(trailerIssues(r, ctx).map((i) => [i.code, i.stops]), [['fechas', false]]);
-  r.lines[1] = { ...r.lines[1], dateSource: 'Archivo del Louvre, 1912' };
+  assert.deepEqual(trailerIssues(r, ctx).map((i) => [i.code, i.must, i.line]), [['fechas', true, 2]]);
+  r.lines[1].dateOk = '1912';
+  assert.equal(trailerIssues(r, ctx).length, 1, 'checked without a source is not checked');
+  r.lines[1] = { ...r.lines[1], dateOk: undefined, dateSource: 'Archivo del Louvre, 1912' };
   assert.deepEqual(trailerIssues(r, ctx).map((i) => [i.code, i.stops, i.must]), [['fechas', true, true]]);
-  r.lines[1].dateOk = true;
+  r.lines[1].dateOk = r.lines[1].year;
   assert.deepEqual(trailerIssues(r, ctx), []);
+  assert.equal(trailerIssues(r, { ...ctx, voiceYears: [] }).length, 3, 'a narration without years names none');
+  r.lines[1].year = '1912-05';
+  assert.equal(trailerIssues(r, ctx).length, 1);
 });
 
 test('the scenes arrive cleaned: one per number, in order, and a scene without its picture is not one', () => {
@@ -237,6 +246,7 @@ test('a viral recipe that is short, repeats the documentary, carries the slogan 
 test('the viral order is one line, carries the clip, its subject and the rules, and its folder cannot be a path', () => {
   const order = buildViralOriginalOrder({
     clipId: 'viral-clip-1',
+    token: 'V-abc123',
     docTitle: 'Krakatoa',
     topic: '',
     title: 'El "faro" | encendido',
@@ -253,4 +263,71 @@ test('the viral order is one line, carries the clip, its subject and the rules, 
   assert.match(order, /9:16/);
   assert.ok(isViralOriginalFolder(viralOriginalFolder(1798400000000)));
   assert.equal(isViralOriginalFolder('../05_Clips_Video'), false);
+});
+
+const phrase = (text: string, sources: string[]) => repeatedRuns([text], sources)[0]?.phrase || '';
+
+test('a sentence of the documentary spread over two lines, or said in the closing one, is found', () => {
+  const narration = ['Aquella madrugada el mar se retiró más de un kilómetro y nadie supo por qué.'];
+  const runs = repeatedRuns(['Todo empezó cuando el mar se retiró', 'más de un kilómetro y nadie corrió'], narration);
+  assert.deepEqual(runs.map((r) => [r.first, r.last]), [[0, 1]]);
+  assert.equal(runs[0].phrase, 'el mar se retiró más de un kilómetro y nadie');
+  assert.equal(repeatedRuns(['a', 'b', narration[0]], narration)[0].first, 2);
+  assert.deepEqual(repeatedRuns(['el mar se retiró'], narration), []);
+});
+
+test('an edited scene has to be made again, unless the one there still serves', () => {
+  const before = shots(3);
+  const raw: any[] = JSON.parse(JSON.stringify(before));
+  raw[0].image = 'A very different picture of the harbour';
+  raw[1].motion = 'another movement';
+  raw[1].sceneOk = true;
+  const out = markEditedShots(normalizeOwnShots(raw), raw, before, 1798400000000);
+  assert.deepEqual(out.map((s) => s.editedAt), [1798400000000, undefined, undefined]);
+  // (saved again without touching it, it goes on being pending; and it cannot be taken away by leaving it out)
+  const again = markEditedShots(normalizeOwnShots(out.map(({ editedAt, ...s }) => s)), [], out, 1798500000000);
+  assert.equal(again[0].editedAt, 1798400000000);
+});
+
+test('new scenes for a script already written: its sentences stay and every line gets its own', () => {
+  const recipe: any = { title: 'X', cards: [], lines: [{ text: 'uno', clips: [99], en: { text: 'one' } }, { text: 'dos', clips: [98] }, { text: 'cierre', clips: [] }] };
+  const out = withOwnScenes(recipe, { shots: shots(5), lineClips: [[1, 2], [3]], burst: [4, 77], hero: [5] });
+  assert.deepEqual(out.lines.map((l: any) => [l.text, l.clips]), [['uno', [1, 2]], ['dos', [3]], ['cierre', []]]);
+  assert.deepEqual([out.burst, out.hero, out.lines[0].en], [[4], [5], { text: 'one' }]);
+  assert.throws(() => withOwnScenes(recipe, { shots: shots(5), lineClips: [[1, 2]], hero: [5] }), /no casan/);
+  const order = buildOwnScenesOrder({ token: 'S1-abc123', slot: 1, template: 'epic', docTitle: 'D', recipe: { ...recipe, lines: Array.from({ length: 9 }, (_, i) => ({ text: `frase ${i}`, clips: [] })) }, others: [], story: ['#1'] });
+  assert.match(order, /exactly 45\)/);
+  assert.match(order, /"order":"S1-abc123"/);
+  assert.ok(!/\n/.test(order));
+});
+
+test('each answer goes to its order: late, repeated, replaced, without its mark or after a restart', () => {
+  const g = new GeminiOrders();
+  const t5 = g.ask('d', 'script', '5', 1000);
+  const t1 = g.ask('d', 'script', '1', 2000);
+  const late = g.match('d', t5.token, ['script'], () => true, 3000);
+  assert.ok(late.is === 'waiting' && late.order.target === '5', 'the late one goes to its own trailer, not to the last asked');
+  assert.equal(g.match('d', '', ['script'], () => true, 3000).is, 'ambiguous');
+  const byKind = g.match('d', '', ['script'], (o) => o.target === '1', 3000);
+  assert.ok(byKind.is === 'waiting' && byKind.order === t1);
+  g.done(t5, 4000);
+  assert.equal(g.match('d', t5.token, ['script']).is, 'answered');
+  const newer = g.ask('d', 'scenes', '1', 5000);
+  assert.equal(g.match('d', t1.token, ['script']).is, 'replaced');
+  assert.equal(g.match('d', newer.token, ['scenes']).is, 'waiting');
+  assert.notEqual(g.match('otro', newer.token, ['scenes']).is, 'waiting', 'never another documentary');
+  const after = new GeminiOrders().match('d', t5.token, ['script']);
+  assert.ok(after.is === 'restarted' && after.target === '5');
+  assert.equal(new GeminiOrders().match('d', 'inventada', ['script']).is, 'unknown');
+});
+
+test('nothing copied and no slogan goes through, and a new script never falls back to the documentary', () => {
+  const copied: TrailerRecipe = { ...epic(), originalAt: 5 };
+  copied.lines[2].text = 'El mar se retiró más de un kilómetro y dejó los barcos';
+  copied.title = 'Cada historia deja una huella';
+  const found = trailerIssues(copied, { ...quiet, narration: ['El mar se retiró más de un kilómetro y dejó los barcos.'] }).filter((i) => i.stops);
+  assert.deepEqual(found.map((i) => i.code).sort(), ['eslogan', 'frase']);
+  assert.ok(found.every((i) => i.must));
+  const emptied = trailerIssues({ ...epic(), shots: undefined, originalAt: 5 }, quiet);
+  assert.deepEqual(emptied.map((i) => [i.code, i.must]), [['escenas', true]]);
 });

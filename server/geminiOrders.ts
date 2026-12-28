@@ -1,0 +1,69 @@
+/**
+ * Which order each of Gemini's answers belongs to (12/28/2026). A documentary may have several orders under way at once
+ * (the trailer 1's script, the 5's, a viral clip's recipe), and an answer may come after another order was made: each
+ * order carries its own mark, which the answer brings back.
+ */
+export type OrderKind = 'script' | 'scenes' | 'viral';
+
+export interface AskedOrder {
+  token: string;
+  docId: string;
+  kind: OrderKind;
+  /** The trailer's number, or the viral clip's id */
+  target: string;
+  at: number;
+  /** `replaced`: another order for the same thing was made after it */
+  state: 'waiting' | 'answered' | 'replaced';
+  doneAt?: number;
+}
+
+export type OrderMatch =
+  /** The order it answers */
+  | { is: 'waiting' | 'answered' | 'replaced'; order: AskedOrder }
+  /** Its mark is of an order from before the server started: only what the mark itself says is known */
+  | { is: 'restarted'; kind: OrderKind; target: string }
+  /** Without its mark, and several orders could be the one */
+  | { is: 'ambiguous'; waiting: AskedOrder[] }
+  /** Nobody is waiting for it */
+  | { is: 'unknown' };
+
+const LETTER: Record<OrderKind, string> = { script: 'T', scenes: 'S', viral: 'V' };
+/** An answer without its mark is only taken for an order made within the hour */
+const WAIT_MS = 60 * 60 * 1000;
+
+export class GeminiOrders {
+  private readonly orders = new Map<string, AskedOrder>();
+
+  ask(docId: string, kind: OrderKind, target: string, now = Date.now()): AskedOrder {
+    // A trailer's script and its scenes alone write the same draft: the last one asked is the one that counts
+    const sameThing = (o: AskedOrder) => o.docId === docId && o.target === target && (o.kind === 'viral') === (kind === 'viral');
+    for (const o of this.orders.values()) if (o.state === 'waiting' && sameThing(o)) o.state = 'replaced';
+    for (const [k, o] of this.orders) if (now - o.at > 48 * WAIT_MS) this.orders.delete(k);
+    const token = `${LETTER[kind]}${/^\d$/.test(target) ? target : ''}-${Math.random().toString(36).slice(2, 8).padEnd(6, '0')}`;
+    const order: AskedOrder = { token, docId, kind, target, at: now, state: 'waiting' };
+    this.orders.set(token, order);
+    return order;
+  }
+
+  /** `fits`: whether an answer without its mark could be this order's. */
+  match(docId: string, said: unknown, kinds: OrderKind[], fits: (o: AskedOrder) => boolean = () => true, now = Date.now()): OrderMatch {
+    const token = String(said ?? '').trim();
+    const known = this.orders.get(token);
+    if (known && known.docId === docId && kinds.includes(known.kind)) return { is: known.state, order: known };
+    const m = token.match(/^([TS])([1-9])-[a-z0-9]{6}$/);
+    const kind: OrderKind = m?.[1] === 'S' ? 'scenes' : 'script';
+    if (m && !known && kinds.includes(kind)) return { is: 'restarted', kind, target: m[2] };
+    const waiting = this.waiting(docId, kinds, now).filter(fits);
+    if (waiting.length === 1) return { is: 'waiting', order: waiting[0] };
+    return waiting.length > 1 ? { is: 'ambiguous', waiting } : { is: 'unknown' };
+  }
+
+  waiting(docId: string, kinds: OrderKind[], now = Date.now()): AskedOrder[] {
+    return [...this.orders.values()].filter((o) => o.docId === docId && o.state === 'waiting' && kinds.includes(o.kind) && now - o.at < WAIT_MS);
+  }
+
+  done(order: AskedOrder, now = Date.now()): void {
+    order.state = 'answered';
+    order.doneAt = now;
+  }
+}

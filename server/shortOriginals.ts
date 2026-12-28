@@ -19,6 +19,7 @@ import {
   type TrailerTemplate,
   type TrailerVoiceLine,
 } from './viralTrailer';
+import { trailerTimePoint } from '../src/utils/trailerTime';
 
 /** An epic trailer cuts at least this many times (measured on the published ones; the rejected one had 12). */
 export const EPIC_MIN_CUTS = 40;
@@ -36,9 +37,30 @@ export function normalizeOwnShots(raw: unknown): TrailerOwnShot[] {
     const image = oneLine(sh?.image, 900);
     if (!Number.isInteger(n) || n < 1 || n > 199 || image.length < 12 || seen.has(n)) continue;
     seen.add(n);
-    out.push({ n, image, motion: oneLine(sh?.motion, 700), hasPeople: sh?.hasPeople === true || /^(true|yes|s[ií])$/i.test(String(sh?.hasPeople ?? '')) });
+    out.push({
+      n,
+      image,
+      motion: oneLine(sh?.motion, 700),
+      hasPeople: sh?.hasPeople === true || /^(true|yes|s[ií])$/i.test(String(sh?.hasPeople ?? '')),
+      ...(Number(sh?.editedAt) > 0 ? { editedAt: Number(sh.editedAt) } : {}),
+    });
   }
   return out.sort((a, b) => a.n - b.n);
+}
+
+/**
+ * The scenes of an edited script, against the ones it had: one whose picture or movement is another needs its file made
+ * again, unless the person editing it says the one there still serves (`sceneOk`).
+ */
+export function markEditedShots(shots: TrailerOwnShot[], raw: unknown, before: TrailerOwnShot[] | undefined, at: number): TrailerOwnShot[] {
+  const old = new Map((before || []).map((s) => [s.n, s]));
+  const still = new Set((Array.isArray(raw) ? (raw as any[]) : []).filter((s) => s?.sceneOk === true).map((s) => Number(s.n)));
+  return shots.map(({ editedAt: _said, ...s }) => {
+    const was = old.get(s.n);
+    if (!was || still.has(s.n)) return s;
+    const editedAt = was.image !== s.image || was.motion !== s.motion ? at : was.editedAt;
+    return editedAt ? { ...s, editedAt } : s;
+  });
 }
 
 /** Folder of one script's scenes, inside 07_Viral_Clips. Each script has its own: scene 1 of another is another. */
@@ -89,6 +111,69 @@ export function ownShotsRule(template: 'epic' | 'timeline' | 'mystery'): string 
     `"image" (English, 25 to 45 words) is its opening frame: who or what, doing what, where, the light, the lens and the period details; "motion" (English, 10 to 25 words) is the one thing that happens and how the camera moves; "hasPeople" is true when any person is seen, even far away or from behind. ` +
     `${look} ${SHOT_CARE_RULE}`
   );
+}
+
+/** How many scenes each spoken line of a design has, for its cuts to be the ones it always had. */
+export function sceneCountsFor(template: TrailerTemplate, spoken: number): number[] {
+  return Array.from({ length: spoken }, (_, i) => {
+    const question = i === spoken - 1;
+    if (template === 'epic') return question ? 2 : i < 2 ? 3 : i >= spoken - 3 ? 5 : 4;
+    return template === 'mystery' && question ? 2 : 3;
+  });
+}
+const EXTRA_SCENES: Record<'epic' | 'timeline' | 'mystery', { rush: number; burst: number; hero: number }> = {
+  epic: { rush: 0, burst: 14, hero: 1 },
+  timeline: { rush: 10, burst: 6, hero: 1 },
+  mystery: { rush: 0, burst: 0, hero: 1 },
+};
+
+/** The order for the new scenes of a script that is already written: its sentences stay word for word. */
+export function buildOwnScenesOrder(o: {
+  token: string;
+  slot: number;
+  template: 'epic' | 'timeline' | 'mystery';
+  docTitle: string;
+  recipe: Pick<TrailerRecipe, 'title' | 'lines' | 'cards'>;
+  others: OtherShort[];
+  story: string[];
+}): string {
+  const q = (t: unknown, max: number) => oneLine(t, max).replace(/[|"]/g, "'");
+  const spoken = o.recipe.lines.slice(0, -1);
+  const counts = sceneCountsFor(o.template, spoken.length);
+  const extra = EXTRA_SCENES[o.template];
+  const total = counts.reduce((a, b) => a + b, 0) + extra.rush + extra.burst + extra.hero;
+  return [
+    `Act as the director of photography of a cinema trailer for vertical short video (Reels, Shorts, TikTok) of the history documentary "${q(o.docTitle, 120)}". Its script is ALREADY WRITTEN AND CHECKED: do not write, change or translate any sentence. Your work is only its pictures.`,
+    ORIGINAL_MATERIAL_RULE,
+    `THE SCRIPT ("${q(o.recipe.title, 90)}"): ${spoken.map((l, i) => `LINE ${i + 1}${l.year ? ` (${q(l.year, 20)})` : ''}, ${counts[i]} shots: "${q(l.text, 400)}"`).join('  ')}`,
+    otherShortsRule(o.others),
+    ownShotsRule(o.template).replace(/\([^)]*\)/, `(exactly ${total})`),
+    `WHERE EACH SHOT GOES: "lineClips" has one list per line, in order, with exactly the number of shots said above, each one showing what its line says, most striking first; the first shot of line 1 has strong movement.${extra.rush ? ` "rush": ${extra.rush} other shots in story order, each readable in half a second, for the run of the counter.` : ''}${extra.burst ? ` "burst": ${extra.burst} other shots, the most striking, each readable in a third of a second.` : ''} "hero": ONE other shot that shows the subject whole, calm and wide, for the closing title. Every shot is used exactly once.`,
+    `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"trailer":{"order":"${o.token}","slot":${o.slot},"template":"${o.template}","only":"scenes","shots":[{"n":1,"image":"...","motion":"...","hasPeople":true}],"lineClips":[[1,2,3],[4,5,6]],${extra.rush ? '"rush":[7,8],' : ''}${extra.burst ? '"burst":[9,10],' : ''}"hero":[11]}}`,
+    `THE DOCUMENTARY, SCENE BY SCENE (only for its facts and its period: IMAGE is a picture already used, never repeat it): ${o.story.join('   ')}`,
+  ]
+    .filter(Boolean)
+    .join('   |   ');
+}
+
+/** The script with the scenes Gemini gave for it, and its sentences as they were. */
+export function withOwnScenes<T extends Pick<TrailerRecipe, 'lines'>>(recipe: T, answer: any): T & Pick<TrailerRecipe, 'shots' | 'rush' | 'burst' | 'hero'> {
+  const shots = normalizeOwnShots(answer?.shots);
+  const known = new Set(shots.map((s) => s.n));
+  const list = (v: unknown) => (Array.isArray(v) ? v : []).map(Number).filter((n) => known.has(n));
+  const lineClips: unknown[] = Array.isArray(answer?.lineClips) ? answer.lineClips : [];
+  const spoken = recipe.lines.length - 1;
+  if (!shots.length || lineClips.length < spoken || !recipe.lines.slice(0, spoken).every((_, i) => list(lineClips[i]).length > 0)) {
+    throw new Error('Las escenas llegaron incompletas o no casan con las frases del guion: pídelas otra vez.');
+  }
+  return {
+    ...recipe,
+    shots,
+    lines: recipe.lines.map((l, i) => ({ ...l, clips: i < spoken ? list(lineClips[i]) : [] })),
+    rush: list(answer?.rush),
+    burst: list(answer?.burst),
+    hero: list(answer?.hero),
+  };
 }
 
 export interface OtherShort {
@@ -143,23 +228,48 @@ const foldWord = (w: string) =>
     .replace(/[\u0300-\u036f]/g, '');
 const wordsOf = (t: unknown): string[] => writtenWords(t).map(foldWord);
 
-/** The longest run of words `text` shares with any of the `sources`, when it is REPEATED_WORDS or more ('' if none). */
-export function repeatedPhrase(text: string, sources: string[], min = REPEATED_WORDS): string {
-  const written = writtenWords(text);
-  const words = written.map(foldWord);
-  if (words.length < min) return '';
+/**
+ * Where a piece says the same as any of the `sources`: every run of REPEATED_WORDS or more, also when it is spread over
+ * several of its sentences (`first` and `last` are their places in `parts`).
+ */
+export function repeatedRuns(parts: string[], sources: string[], min = REPEATED_WORDS): Array<{ phrase: string; first: number; last: number }> {
+  const words = parts.flatMap((p, part) => writtenWords(p).map((w) => ({ w, f: foldWord(w), part })));
   const body = ` ${sources.map((s) => wordsOf(s).join(' ')).join(' / ')} `;
-  let from = 0;
-  let best = 0;
-  for (let i = 0; i + min <= words.length; i++) {
-    let len = Math.max(min, best + 1);
-    while (i + len <= words.length && body.includes(` ${words.slice(i, i + len).join(' ')} `)) {
-      from = i;
-      best = len;
-      len++;
+  const has = (from: number, len: number) =>
+    body.includes(
+      ` ${words
+        .slice(from, from + len)
+        .map((x) => x.f)
+        .join(' ')} `
+    );
+  const out: Array<{ phrase: string; first: number; last: number }> = [];
+  for (let i = 0; i + min <= words.length; ) {
+    let len = min;
+    if (!has(i, len)) {
+      i++;
+      continue;
+    }
+    while (i + len < words.length && has(i, len + 1)) len++;
+    const run = words.slice(i, i + len);
+    out.push({ phrase: run.map((x) => x.w).join(' '), first: run[0].part, last: run[len - 1].part });
+    i += len;
+  }
+  return out;
+}
+
+/** What is said word for word as the documentary, or as another of its shorts. Never let through. */
+function repeatedIssues(lines: Array<{ text: string; en?: { text: string } }>, ctx: { narration: string[]; otherShorts?: string[] }, stops: boolean, closing = -1): ShortIssue[] {
+  const out: ShortIssue[] = [];
+  const name = (i: number) => (i === closing ? 'el cierre' : `la frase ${i + 1}`);
+  for (const [lang, parts] of [['', lines.map((l) => l.text)], [' en inglés', lines.map((l) => l.en?.text || '')]] as const) {
+    for (const [sources, whose] of [[ctx.narration, 'la narración del documental'], [ctx.otherShorts || [], 'la de otro corto de este documental']] as const) {
+      for (const r of repeatedRuns([...parts], [...sources])) {
+        const where = r.first === r.last ? name(r.first) : `${name(r.first)} y ${name(r.last)} juntas`;
+        out.push({ code: 'frase', stops, must: stops, text: `${where[0].toUpperCase()}${where.slice(1)}${lang}: repite ${whose}, «${r.phrase}».` });
+      }
     }
   }
-  return written.slice(from, from + best).join(' ');
+  return out;
 }
 
 const SLOGAN_RE =
@@ -206,6 +316,8 @@ export interface ShortIssue {
   stops: boolean;
   /** Not even asked for anyway */
   must?: boolean;
+  /** The line it is about (1 = first) */
+  line?: number;
 }
 
 /** Every text a trailer says or shows, with the place it is in. */
@@ -245,25 +357,22 @@ export function trailerIssues(recipe: TrailerRecipe, ctx: { narration: string[];
       text: 'Este guion es de antes y usa planos del documental. Para publicarlo en redes, pide otro a Gemini: vendrá con escenas nuevas.',
     });
   }
+  // One made with scenes of its own never goes back to the documentary's, whatever was taken out of it
+  if (!own && recipe.originalAt) {
+    return [{ code: 'escenas', stops: true, must: true, text: 'A este guion le faltan sus escenas nuevas, y los tráileres ya no usan las del documental: pídelas otra vez.' }];
+  }
   // (a «Tú estás ahí» from before 12/28/2026 has no `originalAt`: it is only told, never stopped)
   const stops = Boolean(recipe.shots?.length || recipe.originalAt);
   for (const t of trailerTexts(recipe)) {
-    if (hasSlogan(t.text)) out.push({ code: 'eslogan', stops, text: `Lleva el eslogan del canal en ${t.where}: los cortos van sin él.` });
+    if (hasSlogan(t.text)) out.push({ code: 'eslogan', stops, must: stops, text: `Lleva el eslogan del canal en ${t.where}: los cortos van sin él.` });
   }
-  recipe.lines.slice(0, -1).forEach((l, i) => {
-    for (const [lang, text] of [['', l.text], [' en inglés', l.en?.text || '']] as const) {
-      const same = repeatedPhrase(text, ctx.narration);
-      if (same) out.push({ code: 'frase', stops, text: `La frase ${i + 1}${lang} repite la narración del documental: «${same}».` });
-      const sameShort = same ? '' : repeatedPhrase(text, ctx.otherShorts || []);
-      if (sameShort) out.push({ code: 'frase', stops, text: `La frase ${i + 1}${lang} repite la de otro corto de este documental: «${sameShort}».` });
-    }
-  });
+  out.push(...repeatedIssues(recipe.lines, ctx, stops, recipe.lines.length - 1));
   if (!recipe.shots?.length) return out;
 
   // The design of each kind (the user, 12/28/2026)
   const known = new Set(recipe.shots.map((s) => s.n));
   const missing = recipeSceneNumbers(recipe).filter((n) => !known.has(n));
-  if (missing.length) out.push({ code: 'escenas', stops: true, text: `El guion nombra escenas que no describe: ${missing.join(', ')}.` });
+  if (missing.length) out.push({ code: 'escenas', stops: true, must: true, text: `El guion nombra escenas que no describe: ${missing.join(', ')}.` });
   if (!(recipe.hero || []).length) out.push({ code: 'diseno', stops: true, text: 'Falta la escena de la pantalla final.' });
   const cards = recipe.cards.filter((c) => c.text.trim()).length;
   if (template === 'epic') {
@@ -273,14 +382,20 @@ export function trailerIssues(recipe: TrailerRecipe, ctx: { narration: string[];
   if (template === 'timeline') {
     recipe.lines.slice(0, -1).forEach((l, i) => {
       if (!l.year || /^hoy$/i.test(l.year)) return;
-      if (l.dateSource) {
-        if (!l.dateOk) out.push({ code: 'fechas', stops: true, must: true, text: `La fecha ${l.year} no la nombra la narración y falta tu visto bueno. Fuente: ${l.dateSource}.` });
-        return;
-      }
-      const year = Number(l.year.match(/^\d{3,4}/)?.[0]);
-      if (year && ctx.voiceYears?.length && !ctx.voiceYears.includes(year)) {
-        out.push({ code: 'fechas', stops: false, text: `El año ${year} (frase ${i + 1}) no está en la narración y llegó sin fuente: compruébalo.` });
-      }
+      const point = trailerTimePoint(l.year);
+      const said = Boolean(point && ctx.voiceYears?.includes(point.year));
+      if (said && !l.dateSource) return;
+      // (checked: with its source, and that very date)
+      if (l.dateSource && l.dateOk === l.year) return;
+      out.push({
+        code: 'fechas',
+        stops: true,
+        must: true,
+        line: i + 1,
+        text: l.dateSource
+          ? `La fecha ${l.year} (frase ${i + 1}) no la nombra la narración y falta revisarla. Fuente: ${l.dateSource}.`
+          : `La fecha ${l.year} (frase ${i + 1}) no está en la narración y no trae fuente: escríbela en el guion y márcala como revisada.`,
+      });
     });
     if ((recipe.rush || []).length < 8) out.push({ code: 'diseno', stops: true, text: `A la línea del tiempo le falta la carrera del contador: trae ${(recipe.rush || []).length} planos y lleva 9 o 10.` });
     if (recipe.burst.length < 5) out.push({ code: 'diseno', stops: true, text: `A la línea del tiempo le falta su ráfaga corta: trae ${recipe.burst.length} planos y lleva 6.` });
@@ -375,6 +490,8 @@ export function normalizeViralOriginal(raw: any, safe: (t: string) => string = (
 /** The order for a viral clip's new recipe: one line, as every order to Gemini's box. */
 export function buildViralOriginalOrder(o: {
   clipId: string;
+  /** The order's mark, which the answer brings back (server/geminiOrders.ts) */
+  token: string;
   docTitle: string;
   topic: string;
   title: string;
@@ -403,7 +520,7 @@ export function buildViralOriginalOrder(o: {
     `PUBLICATION TEXTS (Spanish): "socialCaption" is 2 or 3 short sentences ending in an open question; "hashtags" are EXACTLY 3, each of two Spanish words in CamelCase, no word repeated; "pinnedComment" starts with one emoji and asks a concrete question.`,
     `ENGLISH VERSION: add "en" with "title", "lines" (the SAME lines in the SAME order, each {"text","display"}, written natively in American English for a narrator, at least 175 words in all), "socialCaption", "hashtags" (3, two English words each) and "pinnedComment".`,
     oneLine(o.wordRules, 6000).replace(/\|/g, '/'),
-    `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"viralOriginal":{"clipId":"${o.clipId}","title":"...","hook":"...","shots":[{"n":1,"image":"...","motion":"...","hasPeople":true}],"lines":[{"text":"...","display":"...","clips":[1,2]}],"musicPrompt":"...","socialCaption":"...","hashtags":"...","pinnedComment":"...","en":{"title":"...","lines":[{"text":"...","display":"..."}],"socialCaption":"...","hashtags":"...","pinnedComment":"..."}}}`,
+    `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"viralOriginal":{"order":"${o.token}","clipId":"${o.clipId}","title":"...","hook":"...","shots":[{"n":1,"image":"...","motion":"...","hasPeople":true}],"lines":[{"text":"...","display":"...","clips":[1,2]}],"musicPrompt":"...","socialCaption":"...","hashtags":"...","pinnedComment":"...","en":{"title":"...","lines":[{"text":"...","display":"..."}],"socialCaption":"...","hashtags":"...","pinnedComment":"..."}}}`,
     `THE DOCUMENTARY, SCENE BY SCENE (only for its facts: IMAGE is a picture already used, never repeat it; VOICE is a sentence already said, never repeat it): ${o.story.join('   ')}`,
   ]
     .filter(Boolean)
@@ -422,15 +539,8 @@ export function viralOriginalIssues(r: ViralOriginalRecipe, ctx: { narration: st
     ['la descripción en inglés', r.textsEn?.socialCaption || ''],
     ['el comentario fijado en inglés', r.textsEn?.pinnedComment || ''],
   ];
-  for (const [where, text] of texts) if (hasSlogan(text)) out.push({ code: 'eslogan', stops: true, text: `Lleva el eslogan del canal en ${where}: los cortos van sin él.` });
-  r.lines.forEach((l, i) => {
-    for (const [lang, text] of [['', l.text], [' en inglés', l.en?.text || '']] as const) {
-      const same = repeatedPhrase(text, ctx.narration);
-      const sameShort = same ? '' : repeatedPhrase(text, ctx.otherShorts || []);
-      if (same) out.push({ code: 'frase', stops: true, text: `La frase ${i + 1}${lang} repite la narración del documental: «${same}».` });
-      if (sameShort) out.push({ code: 'frase', stops: true, text: `La frase ${i + 1}${lang} repite la de otro corto de este documental: «${sameShort}».` });
-    }
-  });
+  for (const [where, text] of texts) if (hasSlogan(text)) out.push({ code: 'eslogan', stops: true, must: true, text: `Lleva el eslogan del canal en ${where}: los cortos van sin él.` });
+  out.push(...repeatedIssues(r.lines, ctx, true));
   const sec = viralOriginalSec(r);
   if (sec < VIRAL_ORIGINAL_MIN_SEC) out.push({ code: 'diseno', stops: true, text: `El guion da unos ${sec} s y hacen falta ${VIRAL_ORIGINAL_MIN_SEC}: TikTok solo paga desde un minuto.` });
   const bare = r.lines.map((l, i) => (l.clips.length ? 0 : i + 1)).filter(Boolean);

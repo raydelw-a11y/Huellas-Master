@@ -42,8 +42,8 @@ export interface TrailerRecipeLine {
   year?: string;
   /** «Línea del tiempo»: where the date comes from when the documentary's narration does not name it (12/28/2026) */
   dateSource?: string;
-  /** The user has checked that date */
-  dateOk?: boolean;
+  /** The date that was checked against its source: another date written here has to be checked again */
+  dateOk?: string;
   /** The same line in English (12/09/2026: every trailer can be made in either language) */
   en?: { text: string; display?: string };
 }
@@ -88,6 +88,8 @@ export interface TrailerOwnShot {
   motion: string;
   /** Somebody is seen in it, even far away */
   hasPeople: boolean;
+  /** Its picture or its movement was changed then (ms): a file older than that is another scene */
+  editedAt?: number;
 }
 
 export interface TrailerRecipe {
@@ -102,8 +104,10 @@ export interface TrailerRecipe {
   shots?: TrailerOwnShot[];
   /** Folder of those scenes inside 07_Viral_Clips */
   shotsFolder?: string;
-  /** When Gemini wrote it (ms): a song older than this is another script's */
+  /** When Gemini wrote it, or its scenes (ms). For good: a recipe that has it never goes back to the documentary's scenes */
   originalAt?: number;
+  /** A song older than this is another script's (none: `originalAt`) */
+  songSince?: number;
   /** «Línea del tiempo» only: scenes of the run of years before the climax, in story order */
   rush?: number[];
   /** Title of the end card */

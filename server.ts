@@ -184,9 +184,11 @@ import {
 import {
   NO_SLOGAN_RULE,
   ORIGINAL_MATERIAL_RULE,
+  buildOwnScenesOrder,
   buildViralOriginalOrder,
   isOwnShotsFolder,
   isViralOriginalFolder,
+  markEditedShots,
   normalizeViralOriginal,
   normalizeOwnShots,
   otherShortsRule,
@@ -198,10 +200,12 @@ import {
   viralOriginalFolder,
   viralOriginalIssues,
   viralOriginalSec,
+  withOwnScenes,
   type OtherShort,
   type ShortIssue,
   type ViralOriginalRecipe,
 } from './server/shortOriginals';
+import { GeminiOrders } from './server/geminiOrders';
 import {
   analyzeTrailerMusic,
   findTrailerMusicDrops,
@@ -29760,6 +29764,66 @@ app.get('/api/viral-clips/logo', (_req, res) => {
   res.json({ ok: true, logoDataUrl: resolved.logoDataUrl, updatedAt: resolved.updatedAt });
 });
 
+/** Every order made to Gemini for a trailer or a viral clip, for its answer to go where it was asked from. */
+const viralGeminiAsked = new GeminiOrders();
+
+/**
+ * Gemini's script for a trailer (or only its scenes) goes to the trailer it was asked for (12/28/2026): with two orders
+ * under way, the one that came late used to land in the other's place.
+ */
+function storeViralTrailerAnswer(docId: string, answer: any): number {
+  const tpl = String(answer?.template || '').toLowerCase();
+  const kinds: Array<'script' | 'scenes'> = !answer ? ['script', 'scenes'] : answer.only === 'scenes' ? ['scenes'] : ['script'];
+  const slotFits = (slot: number) => {
+    const fixed = viralTrailerFixedTemplate(viralTrailerSlotParam(slot));
+    return !answer || (fixed ? tpl === fixed : tpl !== 'pov' && tpl !== 'mystery');
+  };
+  const found = viralGeminiAsked.match(docId, answer?.order, kinds, (o) => slotFits(Number(o.target)));
+  const tidOf = (target: string) => viralTrailerId(docId, viralTrailerSlotParam(target));
+  if (found.is === 'answered') return found.order.doneAt || found.order.at;
+  // Another order was made for the same trailer after this one: it is kept aside, and what is there stays
+  if (found.is === 'replaced') {
+    archiveViralTrailerRecipe(tidOf(found.order.target), { recipe: answer, at: found.order.at, source: 'gemini' }, 'tardia');
+    return found.order.at;
+  }
+  const waiting = viralGeminiAsked.waiting(docId, ['script', 'scenes']);
+  if (found.is === 'ambiguous' || (found.is === 'unknown' && waiting.length > 0 && ![1, 2, 3, 4, 5].includes(Number(answer?.slot)))) {
+    const why = 'Llegó un guion sin decir de qué tráiler es: pídelo otra vez.';
+    return Math.max(...(found.is === 'ambiguous' ? found.waiting : waiting).map((o) => noteViralTrailerDraftError(tidOf(o.target), why)));
+  }
+  // (an answer to an order from before the server started says its trailer's number, or its kind has only one)
+  const saidSlot = Number(answer?.slot);
+  const target =
+    found.is === 'waiting'
+      ? found.order.target
+      : found.is === 'restarted'
+        ? found.target
+        : [1, 2, 3, 4, 5].includes(saidSlot) && slotFits(saidSlot)
+          ? String(saidSlot)
+          : tpl === 'pov'
+            ? '3'
+            : tpl === 'mystery'
+              ? '4'
+              : tpl === 'timeline'
+                ? '5'
+                : '';
+  if (!target) throw new Error('Llegó un guion sin decir de qué tráiler es: pídelo otra vez.');
+  const tid = tidOf(target);
+  try {
+    if (!answer) throw new Error('Gemini devolvió un guion que no se pudo leer.');
+    let at = 0;
+    if (answer.only === 'scenes') {
+      const now = readJsonSafe(viralTrailerDraftFile(tid))?.recipe || readJsonSafe(path.join(viralTrailerDirFor(tid), 'trailer.json'))?.recipe;
+      if (!now?.lines) throw new Error('Llegaron las escenas de un guion que ya no está.');
+      at = saveViralTrailerDraft(tid, withOwnScenes(now, answer), 'scenes');
+    } else at = saveViralTrailerDraft(tid, answer, 'gemini');
+    if (found.is === 'waiting') viralGeminiAsked.done(found.order, at);
+    return at;
+  } catch (e: any) {
+    return noteViralTrailerDraftError(tid, String(e?.message || 'Gemini devolvió un guion que no se pudo leer.'));
+  }
+}
+
 // Gemini Web's answer to a Viral Clips order. The page stores it here as soon as it arrives (whatever screen
 // is open), and the Viral Clips studio turns it into the clip list when it is (or next gets) opened.
 function storeViralGeminiAnswer(docId: string, text: string): number {
@@ -29786,55 +29850,33 @@ function storeViralGeminiAnswer(docId: string, text: string): number {
   }
   // A viral clip's recipe with new material ({"viralOriginal":{...}}) is not a clip list either: it is kept apart
   if (/"viralOriginal"\s*:/.test(text)) {
-    const asked = (viralOriginalAsked.get(docId) || []).filter((a) => Date.now() - a.at < 60 * 60 * 1000).map((a) => a.clipId);
-    let clipId = asked[asked.length - 1] || '';
+    const parsed = jsonInAnswer(text, (v) => Boolean(v.viralOriginal && typeof v.viralOriginal === 'object'))?.viralOriginal;
+    const said = String(parsed?.clipId || '').trim().slice(0, 120);
+    const found = viralGeminiAsked.match(docId, parsed?.order, ['viral'], (o) => !said || o.target === said);
+    // (an answer already kept, or one of an order that was made again: the recipe there stays)
+    if (found.is === 'answered' || found.is === 'replaced') return found.order.doneAt || found.order.at;
+    const order = found.is === 'waiting' ? found.order : null;
+    // Nobody waiting (the server started again): only a clip that says its own name, and has no recipe yet
+    const waiting = viralGeminiAsked.waiting(docId, ['viral']);
+    const clipId = order?.target || (parsed && !waiting.length && /^[\w.:~-]+$/.test(said) && !readViralOriginal(docId, said)?.recipe ? said : '');
+    if (!clipId) {
+      const why = 'Llegó una receta sin decir de qué clip es: pídela otra vez.';
+      if (waiting.length) return Math.max(...waiting.map((o) => noteViralOriginalError(docId, o.target, why)));
+      throw new Error(why);
+    }
     try {
-      const parsed = jsonInAnswer(text, (v) => Boolean(v.viralOriginal && typeof v.viralOriginal === 'object'));
-      // (an id Gemini wrote its own way would leave the recipe where no clip looks for it)
-      const said = String(parsed?.viralOriginal?.clipId || '').trim().slice(0, 120);
-      if (said && (!clipId || asked.includes(said))) clipId = said;
-      if (!parsed || !clipId) throw new Error('Gemini devolvió una receta que no se pudo leer.');
-      return saveViralOriginal(docId, clipId, parsed.viralOriginal);
+      if (!parsed) throw new Error('Gemini devolvió una receta que no se pudo leer.');
+      const at = saveViralOriginal(docId, clipId, parsed);
+      if (order) viralGeminiAsked.done(order, at);
+      return at;
     } catch (e: any) {
-      if (clipId) return noteViralOriginalError(docId, clipId, String(e?.message || 'Gemini devolvió una receta que no se pudo leer.'));
-      throw e;
+      return noteViralOriginalError(docId, clipId, String(e?.message || 'Gemini devolvió una receta que no se pudo leer.'));
     }
   }
   // A trailer script ({"trailer":{...}}) is not a clip list: it becomes the trailer's draft
   if (/"trailer"\s*:/.test(text)) {
-    const asked = viralTrailerAskedSlot.get(docId);
-    const recent = asked && Date.now() - asked.at < 60 * 60 * 1000 ? asked.slot : 0;
-    let slot: ViralTrailerSlot = recent || 1;
-    try {
-      const parsed = jsonInAnswer(text, (v) => Boolean(v.trailer && typeof v.trailer === 'object'));
-      if (!parsed && !isClipList) throw new Error('Gemini devolvió un guion que no se pudo leer.');
-      // Trailer 2's order asks for "slot": 2; without it, the trailer the last order was for (within the hour)
-      const said = Number(parsed?.trailer?.slot);
-      // (12/18/2026) «Tú estás ahí» and «El misterio» always belong to trailers 3 and 4, whatever else the answer says;
-      // an «Épico» or «Línea del tiempo» only to 1 or 2
-      const tpl = String(parsed?.trailer?.template || '').toLowerCase();
-      // (a script that cannot be used says so in the trailer it was for)
-      if (parsed) {
-        slot =
-          tpl === 'pov'
-            ? 3
-            : tpl === 'mystery'
-              ? 4
-              : tpl === 'timeline'
-                ? // (its own trailer, unless it was asked for the 1 or the 2 of a documentary from before)
-                  recent === 1 || recent === 2
-                  ? recent
-                  : 5
-                : said === 1 || said === 2
-                  ? (said as ViralTrailerSlot)
-                  : recent === 1 || recent === 2
-                    ? recent
-                    : 1;
-        return saveViralTrailerDraft(viralTrailerId(docId, slot), parsed.trailer, 'gemini');
-      }
-    } catch (e: any) {
-      return noteViralTrailerDraftError(viralTrailerId(docId, slot), String(e?.message || 'Gemini devolvió un guion que no se pudo leer.'));
-    }
+    const answer = jsonInAnswer(text, (v) => Boolean(v.trailer && typeof v.trailer === 'object'))?.trailer;
+    if (answer || !isClipList) return storeViralTrailerAnswer(docId, answer);
   }
   fs.mkdirSync(VIRAL_SAVED_DIR, { recursive: true });
   const f = viralSavedFileFor(docId);
@@ -35865,8 +35907,6 @@ interface ViralTrailerJob {
 }
 // Keyed by the trailer's id (trailer 2: "<id>~2"): each trailer has its own job
 const viralTrailerJobs = new Map<string, ViralTrailerJob>();
-// The trailer each documentary's last script order was for (Gemini's answer comes back as plain text)
-const viralTrailerAskedSlot = new Map<string, { slot: ViralTrailerSlot; at: number }>();
 
 /** True for a file whose content is on this Mac (a file that lives only in iCloud has no blocks). */
 function viralTrailerFileHere(file: string): boolean {
@@ -36111,19 +36151,28 @@ function storeViralTrailerSong(doc: any, dir: string, data: Buffer | string, ext
   if (typeof data === 'string') fs.copyFileSync(data, tmp);
   else fs.writeFileSync(tmp, data);
   try {
+    // The song it takes the place of may be the one of a trailer already mounted: it is kept, also the ones with the
+    // names of before (12/28/2026). When one cannot be kept, the new song does not go in
+    const older: string[] = [];
     for (const where of [songDir, audioDir]) {
-      if (!where || !fs.existsSync(where)) continue;
-      for (const n of fs.readdirSync(where)) {
-        const old = path.join(where, n);
-        if (!re.test(n.normalize('NFC')) || old === data) continue;
-        // The song it takes the place of may be the one of a trailer already mounted: it is kept (12/28/2026)
-        const keepDir = path.join(songDir || dir, 'anteriores');
-        fs.mkdirSync(keepDir, { recursive: true });
-        fs.renameSync(old, path.join(keepDir, `${path.basename(n, path.extname(n))}_${Math.round(fs.statSync(old).mtimeMs)}${path.extname(n)}`));
-      }
+      if (where && fs.existsSync(where)) older.push(...fs.readdirSync(where).filter((n) => re.test(n.normalize('NFC'))).map((n) => path.join(where, n)));
     }
-    for (const n of VIRAL_TRAILER_OLD_SONGS) if (fs.existsSync(path.join(dir, n)) && path.join(dir, n) !== data) fs.unlinkSync(path.join(dir, n));
-  } catch {}
+    older.push(...VIRAL_TRAILER_OLD_SONGS.map((n) => path.join(dir, n)).filter((f) => fs.existsSync(f)));
+    const keepDir = path.join(songDir || dir, 'anteriores');
+    for (const old of older) {
+      if (old === data) continue;
+      fs.mkdirSync(keepDir, { recursive: true });
+      const ext0 = path.extname(old);
+      const name = VIRAL_TRAILER_OLD_SONGS.includes(path.basename(old)) ? `${path.basename(dir)}_${path.basename(old, ext0)}` : path.basename(old, ext0);
+      const kept = path.join(keepDir, `${name}_${Math.round(fs.statSync(old).mtimeMs)}${ext0}`);
+      // (its folder may be on another disk than the trailer's own: copied first, then taken away)
+      fs.copyFileSync(old, kept);
+      fs.unlinkSync(old);
+    }
+  } catch (e) {
+    fs.rmSync(tmp, { force: true });
+    throw e;
+  }
   fs.renameSync(tmp, target);
   if (typeof data === 'string' && data !== target) {
     try {
@@ -36211,7 +36260,18 @@ function viralTrailerSuggestedTemplate(tid: string, doc?: any): TrailerTemplate 
  * Saves a trailer script as the draft of trailer `tid` (Gemini's, or the one edited on the page). Returns its
  * instant. `tid` is the documentary's id for trailer 1, "<id>~2" for trailer 2.
  */
-function saveViralTrailerDraft(tid: string, raw: any, source: 'gemini' | 'manual'): number {
+/** A script another one takes the place of is kept, in the trailer's folder. */
+function archiveViralTrailerRecipe(tid: string, what: { recipe: any; at?: number; source?: string }, as = 'receta'): void {
+  const oldDir = path.join(viralTrailerDirFor(tid), 'recetas_anteriores');
+  fs.mkdirSync(oldDir, { recursive: true });
+  writeFileAtomicUtf8(path.join(oldDir, `${as}_${Number(what.at) || Date.now()}.json`), JSON.stringify(what));
+}
+
+/**
+ * Keeps a trailer's script. `gemini`: a new one; `scenes`: the one there, with the new scenes Gemini gave it;
+ * `manual`: edited on the page, which says in `baseAt` the version it had opened.
+ */
+function saveViralTrailerDraft(tid: string, raw: any, source: 'gemini' | 'scenes' | 'manual', baseAt?: number): number {
   const docId = viralTrailerDocIdOf(tid);
   const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
   if (!doc) throw new Error('No se encontró el documental.');
@@ -36223,19 +36283,42 @@ function saveViralTrailerDraft(tid: string, raw: any, source: 'gemini' | 'manual
   }
   const at = Date.now();
   const previous = readJsonSafe(viralTrailerDraftFile(tid));
-  // When Gemini wrote it and where its scenes go are the server's: a script edited on the page keeps them, and one that
-  // comes from Gemini starts its own (scene 1 of another script is another scene)
-  // (and no date comes already checked: that is the user's)
+  const mounted = readJsonSafe(path.join(viralTrailerDirFor(tid), 'trailer.json'));
+  const current = previous?.recipe || mounted?.recipe || null;
+  const currentAt = Number(previous?.recipe ? previous.at : mounted?.recipe ? mounted.builtAt : 0) || 0;
+  // A page that opened another version (the phone, a tab from before) does not write over the one there (12/28/2026)
+  if (source === 'manual' && current && (baseAt === undefined ? Boolean(current.originalAt) : Number(baseAt) !== currentAt)) {
+    archiveViralTrailerRecipe(tid, { recipe: raw, at, source: 'manual' }, 'editada');
+    const err: any = new Error('Este guion cambió después de abrirlo aquí, así que no se ha guardado encima. Tu versión queda aparte: vuelve a abrir el tráiler para ver la de ahora.');
+    err.conflict = true;
+    throw err;
+  }
+  // When it was written and where its scenes go are the server's: a script edited on the page keeps them, and a new one
+  // starts its own (scene 1 of another script is another scene)
+  const edited = source === 'manual' ? current : null;
+  const hasShots = normalizeOwnShots(raw?.shots).length > 0;
+  // (and no date comes already checked from Gemini)
   if (source === 'gemini' && Array.isArray(raw?.lines)) raw = { ...raw, lines: raw.lines.map((l: any) => ({ ...l, dateOk: undefined })) };
-  const kept0 = source === 'manual' ? previous?.recipe || readJsonSafe(path.join(viralTrailerDirFor(tid), 'trailer.json'))?.recipe : null;
+  const originalAt = source !== 'manual' ? at : edited?.originalAt || (hasShots ? at : undefined);
   const recipe = normalizeViralTrailerRecipe(
-    { ...raw, originalAt: kept0 ? kept0.originalAt || (Array.isArray(raw?.shots) && raw.shots.length ? at : undefined) : at, shotsFolder: kept0?.shotsFolder || ownShotsFolder(viralTrailerSlotOf(tid), at) },
+    {
+      ...raw,
+      originalAt,
+      // (the scenes are new, the sentences and their song are not: the song goes on being its own unless it is out)
+      songSince: source === 'scenes' ? (viralTrailerPublished(tid).published ? at : 1) : edited?.songSince,
+      shotsFolder: edited?.shotsFolder || ownShotsFolder(viralTrailerSlotOf(tid), at),
+    },
     (n) => numbers.has(n),
     (n) => stills.has(n)
   );
-  // A new script never names the documentary's scenes (12/28/2026)
-  if (source === 'gemini' && recipe.template !== 'pov' && !recipe.shots?.length) {
-    throw new Error('El guion llegó sin sus escenas nuevas (los tráileres ya no usan planos del documental): pídelo otra vez.');
+  if (edited && recipe.shots) recipe.shots = markEditedShots(recipe.shots, raw?.shots, edited.shots, at);
+  // A script made with its own scenes never names the documentary's (12/28/2026)
+  if (originalAt && recipe.template !== 'pov' && !recipe.shots?.length) {
+    throw new Error(
+      source === 'manual'
+        ? 'Este guion lleva escenas nuevas y no se puede guardar sin ellas: los tráileres ya no usan planos del documental.'
+        : 'El guion llegó sin sus escenas nuevas (los tráileres ya no usan planos del documental): pídelo otra vez.'
+    );
   }
   if (!recipe.title || recipe.lines.length < (recipe.template === 'timeline' ? 6 : recipe.template === 'pov' || recipe.template === 'mystery' ? 5 : 4)) {
     throw new Error('El guion del tráiler llegó incompleto.');
@@ -36249,10 +36332,10 @@ function saveViralTrailerDraft(tid: string, raw: any, source: 'gemini' | 'manual
   // The publication texts are saved on their own (POST …/trailer/texts): a script edited on the page, or one
   // that came without them, keeps the ones the documentary already has
   const kept = viralTrailerTexts(tid);
-  if (source === 'manual' || !recipe.socialCaption) Object.assign(recipe, { socialCaption: kept.socialCaption || undefined, hashtags: kept.hashtags || undefined, pinnedComment: kept.pinnedComment || undefined });
+  if (source !== 'gemini' || !recipe.socialCaption) Object.assign(recipe, { socialCaption: kept.socialCaption || undefined, hashtags: kept.hashtags || undefined, pinnedComment: kept.pinnedComment || undefined });
   // ...and the English ones the same way
   const keptEn = viralTrailerTexts(tid, 'en');
-  if ((source === 'manual' || !recipe.textsEn) && (keptEn.socialCaption || keptEn.hashtags || keptEn.pinnedComment)) {
+  if ((source !== 'gemini' || !recipe.textsEn) && (keptEn.socialCaption || keptEn.hashtags || keptEn.pinnedComment)) {
     recipe.textsEn = {
       socialCaption: keptEn.socialCaption || undefined,
       hashtags: keptEn.hashtags || undefined,
@@ -36261,11 +36344,7 @@ function saveViralTrailerDraft(tid: string, raw: any, source: 'gemini' | 'manual
   }
   fs.mkdirSync(viralTrailerDirFor(tid), { recursive: true });
   // The script a new one of Gemini takes the place of is kept
-  if (source === 'gemini' && previous?.recipe) {
-    const oldDir = path.join(viralTrailerDirFor(tid), 'recetas_anteriores');
-    fs.mkdirSync(oldDir, { recursive: true });
-    writeFileAtomicUtf8(path.join(oldDir, `receta_${Number(previous.at) || at}.json`), JSON.stringify(previous));
-  }
+  if (source !== 'manual' && current) archiveViralTrailerRecipe(tid, previous?.recipe ? previous : { recipe: current, at: currentAt });
   writeFileAtomicUtf8(viralTrailerDraftFile(tid), JSON.stringify({ recipe, at, source }));
   scheduleViralTrailerPublicCopy(tid);
   return at;
@@ -36412,10 +36491,10 @@ function noteViralTrailerDraftError(docId: string, error: string): number {
  * big impact. Its scenes are its own (12/28/2026): the order asks for each one's picture and movement in "shots".
  * One line (a line break in Gemini's box would send the order half written).
  */
-function buildViralTrailerOrder(doc: any, template: TrailerTemplate = 'epic', slot: ViralTrailerSlot = 1): string {
+function buildViralTrailerOrder(doc: any, template: TrailerTemplate, slot: ViralTrailerSlot, token: string): string {
   const order = buildViralTrailerOrderBody(doc, template, viralTrailerId(String(doc?.id || ''), slot));
   // Trailer 2's answer says so, so it lands in its own place (the answer arrives as text, like every Gemini answer)
-  return order.replace('{"trailer":{"template":', `{"trailer":{"slot":${slot},"template":`);
+  return order.replace('{"trailer":{"template":', `{"trailer":{"order":"${token}","slot":${slot},"template":`);
 }
 
 /**
@@ -36473,8 +36552,6 @@ const viralOriginalFile = (docId: string, clipId: string): string =>
   path.join(VIRAL_ORIGINALS_DIR, docId.replace(/[^a-zA-Z0-9_-]/g, '_'), `${clipId.replace(/[^a-zA-Z0-9_-]/g, '_')}.json`);
 type ViralOriginalSaved = { clipId: string; recipe?: ViralOriginalRecipe; at?: number; error?: string; errorAt?: number };
 const readViralOriginal = (docId: string, clipId: string): ViralOriginalSaved | null => (docId && clipId ? readJsonSafe(viralOriginalFile(docId, clipId)) : null);
-/** The clips each documentary's recipes were asked for, the last one at the end: an answer goes to one of them. */
-const viralOriginalAsked = new Map<string, Array<{ clipId: string; at: number }>>();
 function writeViralOriginal(docId: string, clipId: string, value: ViralOriginalSaved): void {
   const file = viralOriginalFile(docId, clipId);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -36995,7 +37072,7 @@ function normalizeViralTrailerRecipe(raw: any, hasClip: (n: number) => boolean, 
         display: noThousands(safe(l?.display)) || undefined,
         clips: keep(l?.clips),
         ...(template === 'timeline' && yearOf(l) ? { year: yearOf(l) } : {}),
-        ...(template === 'timeline' && yearOf(l) && plain(l?.dateSource) ? { dateSource: plain(l.dateSource).slice(0, 300), ...(l?.dateOk === true ? { dateOk: true } : {}) } : {}),
+        ...(template === 'timeline' && yearOf(l) && plain(l?.dateSource) ? { dateSource: plain(l.dateSource).slice(0, 300), ...(l?.dateOk && String(l.dateOk) === yearOf(l) ? { dateOk: yearOf(l) } : {}) } : {}),
         ...(enText ? { en: { text: enText, ...(enDisplay ? { display: enDisplay } : {}) } } : {}),
       };
     })
@@ -37035,7 +37112,8 @@ function normalizeViralTrailerRecipe(raw: any, hasClip: (n: number) => boolean, 
     ...(pov ? { pov } : {}),
     ...(ownShots.length > 0 ? { shots: ownShots } : {}),
     ...(ownShots.length > 0 && isOwnShotsFolder(raw?.shotsFolder) ? { shotsFolder: String(raw.shotsFolder) } : {}),
-    ...(originalAt > 0 && (ownShots.length > 0 || pov) ? { originalAt } : {}),
+    ...(originalAt > 0 ? { originalAt } : {}),
+    ...(originalAt > 0 && Number(raw?.songSince) > 0 ? { songSince: Number(raw.songSince) } : {}),
     burst: template === 'pov' || template === 'mystery' ? [] : keep(raw?.burst),
     hero: keep(raw?.hero),
     bpm: Number(raw?.bpm) || 100,
@@ -37091,25 +37169,30 @@ function localizeViralTrailerRecipe(recipe: TrailerRecipe, lang: ViralLang): Tra
 }
 
 /** A trailer's own scenes on the Mac: which ones are in their folder and which ones it still needs. */
-function viralTrailerOwnFiles(doc: any, recipe: any): { dir: string; files: Map<number, string>; missing: number[] } {
+function viralTrailerOwnFiles(doc: any, recipe: any): { dir: string; files: Map<number, string>; missing: number[]; changed: number[] } {
   const { clipsDir } = viralTrailerPlaces(doc);
   const dir = clipsDir && (isOwnShotsFolder(recipe?.shotsFolder) || isViralOriginalFolder(recipe?.shotsFolder)) ? path.join(clipsDir, String(recipe.shotsFolder)) : '';
   const files = new Map<number, string>();
+  // (a scene whose order was changed after its file was made has to be made again)
+  const changed: number[] = [];
+  const editedAt = new Map(normalizeOwnShots(recipe?.shots).map((sh) => [sh.n, sh.editedAt || 0]));
   try {
     for (const name of dir && fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []) {
       const m = name.match(/^Escena_0*(\d+)\.(mp4|mov)$/i);
-      if (m && !files.has(Number(m[1]))) files.set(Number(m[1]), path.join(dir, name));
+      if (!m || files.has(Number(m[1]))) continue;
+      if (fs.statSync(path.join(dir, name)).mtimeMs < (editedAt.get(Number(m[1])) || 0)) changed.push(Number(m[1]));
+      else files.set(Number(m[1]), path.join(dir, name));
     }
   } catch {}
   const needs = recipeSceneNumbers({ lines: recipe?.lines || [], burst: recipe?.burst || [], rush: recipe?.rush || [], hero: recipe?.hero || [] });
-  return { dir, files, missing: needs.filter((n) => !files.has(n)) };
+  return { dir, files, missing: needs.filter((n) => !files.has(n)), changed };
 }
 
 /**
  * The trailer's scenes that are really a file already used: a scene of the documentary, or one of another short of it.
  * The same file is found by its size and its content (a scene cut or encoded again is not recognised here).
  */
-async function viralTrailerReusedFiles(doc: any, own: Map<number, string>): Promise<Array<{ n: number; from: string }>> {
+async function viralTrailerReusedFiles(doc: any, own: Map<number, string>): Promise<Array<{ n: number; from: string; unsure?: boolean }>> {
   const root = viralTrailerDocRoot(doc);
   const { clipsDir } = viralTrailerPlaces(doc);
   if (!root || own.size === 0) return [];
@@ -37132,25 +37215,76 @@ async function viralTrailerReusedFiles(doc: any, own: Map<number, string>): Prom
       }
     } catch {}
   }
-  const hashOf = (f: string) =>
-    new Promise<string>((resolve, reject) => {
-      const h = crypto.createHash('sha256');
-      fs.createReadStream(f).on('data', (d) => h.update(d)).on('end', () => resolve(h.digest('hex'))).on('error', reject);
-    });
-  const out: Array<{ n: number; from: string }> = [];
+  const out: Array<{ n: number; from: string; unsure?: boolean }> = [];
   for (const [n, f] of own) {
+    let twins: string[] = [];
     try {
-      const same = (bySize.get(fs.statSync(f).size) || []).filter((o) => viralTrailerFileHere(o));
-      if (!same.length || !viralTrailerFileHere(f)) continue;
-      const mine = await hashOf(f);
-      for (const o of same) {
-        if ((await hashOf(o)) !== mine) continue;
-        out.push({ n, from: path.basename(o) });
-        break;
-      }
+      twins = bySize.get(fs.statSync(f).size) || [];
     } catch {}
+    const found = await firstSameFile(f, twins);
+    if (found) out.push({ n, from: path.basename(found.file), ...(found.unsure ? { unsure: true } : {}) });
   }
   return out;
+}
+
+const viralFileHashes = new Map<string, string>();
+/** A file's content, read once for each version of it. */
+async function viralFileHash(f: string): Promise<string> {
+  const st = fs.statSync(f);
+  const key = `${f}|${st.size}|${st.mtimeMs}`;
+  const known = viralFileHashes.get(key);
+  if (known) return known;
+  const hash = await new Promise<string>((resolve, reject) => {
+    const h = crypto.createHash('sha256');
+    fs.createReadStream(f).on('data', (d) => h.update(d)).on('end', () => resolve(h.digest('hex'))).on('error', reject);
+  });
+  if (viralFileHashes.size > 3000) viralFileHashes.clear();
+  viralFileHashes.set(key, hash);
+  return hash;
+}
+/** The first of `twins` (files of the same size) with the same content; `unsure` when one could not be compared. */
+async function firstSameFile(f: string, twins: string[]): Promise<{ file: string; unsure?: boolean } | null> {
+  let unsure = '';
+  for (const o of twins) {
+    if (o === f) continue;
+    try {
+      // (only in iCloud: it is not brought down for this, and it is said)
+      if (!viralTrailerFileHere(o) || !viralTrailerFileHere(f)) unsure = unsure || o;
+      else if ((await viralFileHash(o)) === (await viralFileHash(f))) return { file: o };
+    } catch {
+      unsure = unsure || o;
+    }
+  }
+  return unsure ? { file: unsure, unsure: true } : null;
+}
+/** What to say of the scenes that are, or may be, a file already used. */
+const reusedSceneIssues = (list: Array<{ n: number; from: string; unsure?: boolean }>): ShortIssue[] =>
+  list.map((r) =>
+    r.unsure
+      ? { code: 'documental', stops: false, text: `La escena ${r.n} mide lo mismo que ${r.from}, que está solo en iCloud: no se pudo comparar. Compruébala.` }
+      : { code: 'documental', stops: true, must: true, text: `La escena ${r.n} es ${r.from}, ya usada en el documental o en otro corto.` }
+  );
+
+/** The song already used that a short's song is, by its content: the documentary's, or another short's ('' if none). */
+async function viralSongReused(doc: any, tid: string, song: string): Promise<string> {
+  const { audioDir } = viralTrailerPlaces(doc);
+  const songDir = viralTrailerSongDir(doc);
+  const docId = viralTrailerDocIdOf(tid);
+  const same: string[] = [];
+  try {
+    const size = fs.statSync(song).size;
+    const others = VIRAL_TRAILER_SLOTS.map((slot) => viralTrailerId(docId, slot)).filter((t) => t !== tid);
+    for (const dir of [audioDir, songDir, songDir && path.join(songDir, 'anteriores'), ...others.map((t) => viralTrailerDirFor(t))]) {
+      if (!dir || !fs.existsSync(dir)) continue;
+      for (const n of fs.readdirSync(dir)) {
+        const f = path.join(dir, n);
+        if (/\.(mp3|m4a|wav)$/i.test(n) && f !== song && fs.statSync(f).size === size) same.push(f);
+      }
+    }
+  } catch {}
+  const found = await firstSameFile(song, same);
+  if (found?.unsure) console.warn(`[Tráiler] ${tid}: la canción mide lo mismo que ${path.basename(found.file)}, que está solo en iCloud; no se pudo comparar`);
+  return found && !found.unsure ? path.basename(found.file) : '';
 }
 
 /** What a documentary's narrator says, in each language it has (the original and its Etapa 11 track). */
@@ -37174,16 +37308,20 @@ function viralDocNarration(doc: any): string[] {
   return texts;
 }
 
-/** Every sentence the other shorts of a documentary say, in both languages. */
+/**
+ * What the other shorts of a documentary say, each one as a whole text per language: its trailers (the mounted one and
+ * the script there now) and its viral clips with new material. The closing line, which every trailer shares, is left out.
+ */
 function viralOtherShortLines(docId: string, exceptTid = '', exceptClipId = ''): string[] {
   const out: string[] = [];
-  const add = (lines: any) => (Array.isArray(lines) ? lines : []).forEach((l: any) => out.push(String(l?.text || ''), String(l?.en?.text || '')));
+  const add = (lines: any) => {
+    const list: any[] = Array.isArray(lines) ? lines : [];
+    out.push(list.map((l) => String(l?.text || '')).join(' '), list.map((l) => String(l?.en?.text || '')).join(' '));
+  };
   for (const slot of VIRAL_TRAILER_SLOTS) {
     const other = viralTrailerId(docId, slot);
     if (other === exceptTid) continue;
-    const r = readJsonSafe(path.join(viralTrailerDirFor(other), 'trailer.json'))?.recipe || readJsonSafe(viralTrailerDraftFile(other))?.recipe;
-    // (each line on its own, and never the closing one, which every trailer shares)
-    add((Array.isArray(r?.lines) ? r.lines : []).slice(0, -1));
+    for (const f of [path.join(viralTrailerDirFor(other), 'trailer.json'), viralTrailerDraftFile(other)]) add(readJsonSafe(f)?.recipe?.lines?.slice?.(0, -1));
   }
   const dir = path.dirname(viralOriginalFile(docId, 'x'));
   try {
@@ -37192,20 +37330,25 @@ function viralOtherShortLines(docId: string, exceptTid = '', exceptClipId = ''):
       add(readJsonSafe(path.join(dir, name))?.recipe?.lines);
     }
   } catch {}
-  return out;
+  return out.filter((t) => t.trim());
 }
 
 /** What is wrong with a trailer's script before it is mounted (server/shortOriginals.ts). */
 function viralTrailerIssues(tid: string, doc: any, rawRecipe: any): ShortIssue[] {
   if (!doc || !rawRecipe?.lines) return [];
   const otherLines = viralOtherShortLines(viralTrailerDocIdOf(tid), tid);
+  // The one already posted in this very place is another short too, when this is another script
+  const posted = viralTrailerPublished(tid).published ? readJsonSafe(path.join(viralTrailerDirFor(tid), 'trailer.json'))?.recipe : null;
+  if (posted?.lines && (Number(posted.originalAt) || 0) !== (Number(rawRecipe.originalAt) || 0)) {
+    otherLines.push(posted.lines.slice(0, -1).map((l: any) => String(l?.text || '')).join(' '), posted.lines.slice(0, -1).map((l: any) => String(l?.en?.text || '')).join(' '));
+  }
   return trailerIssues(normalizeViralTrailerRecipe(rawRecipe, () => true), { narration: viralDocNarration(doc), otherShorts: otherLines, minTotalSec: VIRAL_TRAILER_MIN_SEC, voiceYears: viralTrailerVoiceYears(doc) });
 }
 
 /** The trailer's song, unless its script is a new one (12/28/2026) and the song there is an older script's. */
 function viralTrailerSongFor(doc: any, tid: string, recipe: any): string {
   const song = findViralTrailerSong(doc, viralTrailerDirFor(tid), viralTrailerSlotOf(tid));
-  const since = Number(recipe?.originalAt) || 0;
+  const since = Number(recipe?.songSince) || Number(recipe?.originalAt) || 0;
   if (!song || !since) return song;
   try {
     // (iCloud keeps whole seconds)
@@ -37237,6 +37380,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   // The documentary's scenes that are on this Mac (a file that lives only in iCloud is never read). The ones
   // the script uses that live only in iCloud are brought down first: up to 15 minutes, then it goes on without them
   const askedTemplate = viralTrailerTemplateOfRecipe(rawRecipe);
+  if (rawRecipe?.originalAt && askedTemplate !== 'pov' && !normalizeOwnShots(rawRecipe.shots).length) throw new Error('A este guion le faltan sus escenas nuevas: pídelas otra vez.');
   // A script with its own scenes (12/28/2026) takes them from its folder and never looks at the documentary's
   const ownScenes = askedTemplate !== 'pov' && normalizeOwnShots(rawRecipe?.shots).length > 0 ? viralTrailerOwnFiles(doc, rawRecipe) : null;
   if (ownScenes) {
@@ -37305,9 +37449,15 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     if (came.missing.length > 0) throw new Error(icloudMissingText(came, 'El tráiler no se ha montado'));
   };
   // (before any voice is made)
+  const songNow = rawRecipe?.originalAt ? viralTrailerSongFor(doc, tid, rawRecipe) : '';
+  if (songNow) {
+    await bringForTrailer([songNow]);
+    const songFrom = await viralSongReused(doc, tid, songNow);
+    if (songFrom) throw new Error(`La canción de este tráiler es ${songFrom}, ya usada en el documental o en otro corto: pide una nueva.`);
+  }
   if (ownScenes) {
     await bringForTrailer([...ownScenes.files].filter(([n]) => used.has(n)).map(([, f]) => f));
-    const reused = await viralTrailerReusedFiles(doc, new Map([...ownScenes.files].filter(([n]) => used.has(n))));
+    const reused = (await viralTrailerReusedFiles(doc, new Map([...ownScenes.files].filter(([n]) => used.has(n))))).filter((r) => !r.unsure);
     if (reused.length > 0) {
       throw new Error(
         `Hay escenas que ya están usadas en el documental o en otro corto: ${reused.map((r) => `la ${r.n} es ${r.from}`).slice(0, 8).join('; ')}. Los cortos llevan escenas nuevas.`
@@ -38202,7 +38352,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
 }
 
 // One of the documentary's two trailers (`slot` 1 or 2; 1 when it is not given)
-app.get('/api/viral-clips/trailer', (req, res) => {
+app.get('/api/viral-clips/trailer', async (req, res) => {
   const docId = String(req.query.docId || '');
   if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
   const slot = viralTrailerSlotParam(req.query.slot);
@@ -38214,6 +38364,7 @@ app.get('/api/viral-clips/trailer', (req, res) => {
   const shownRecipe = draft?.recipe || state?.recipe || null;
   const song = doc ? viralTrailerSongFor(doc, tid, shownRecipe) : '';
   const ownFiles = doc && shownRecipe?.shots?.length ? viralTrailerOwnFiles(doc, shownRecipe) : null;
+  const reusedScenes = ownFiles?.files.size ? reusedSceneIssues(await viralTrailerReusedFiles(doc, ownFiles.files).catch(() => [])) : [];
   const other = viralTrailerOther(tid);
   // The page plays a light copy (720 px wide, ~2.5 Mbps): the trailer itself (1440×2560, ~16 Mbps) is more than
   // the tunnel carries to an iPhone. Made on demand for a trailer that has none; `lightUrl` appears once it exists.
@@ -38239,13 +38390,13 @@ app.get('/api/viral-clips/trailer', (req, res) => {
     draft,
     song: song ? path.basename(song) : '',
     // (12/28/2026) What is wrong with that script before it is mounted, and how its own scenes are going
-    issues: doc && shownRecipe ? viralTrailerIssues(tid, doc, shownRecipe) : [],
+    issues: doc && shownRecipe ? [...viralTrailerIssues(tid, doc, shownRecipe), ...reusedScenes] : [],
     ownScenes: ownFiles
       ? {
           folder: ownFiles.dir ? path.join('07_Viral_Clips', path.basename(ownFiles.dir)) : '',
           path: ownFiles.dir,
           ready: [...ownFiles.files.keys()].sort((a, b) => a - b),
-          missing: ownFiles.missing.map((n) => ({ n, file: ownShotFileName(n) })),
+          missing: ownFiles.missing.map((n) => ({ n, file: ownShotFileName(n), ...(ownFiles.changed.includes(n) ? { changed: true } : {}) })),
         }
       : null,
     texts: viralTrailerTexts(tid),
@@ -38388,9 +38539,24 @@ app.get('/api/viral-clips/trailer/order', (req, res) => {
         error: `El Tráiler ${slot} de este documental ya está publicado: otro guion ocuparía su lugar.`,
       });
     }
-    const prompt = buildViralTrailerOrder(doc, template, slot);
-    // Which trailer the answer belongs to, in case Gemini leaves out the "slot" the order asks for
-    viralTrailerAskedSlot.set(docId, { slot, at: Date.now() });
+    // Only the new scenes of the script that is there, whose sentences stay (12/28/2026)
+    if (String(req.query.only || '') === 'scenes') {
+      const now = readJsonSafe(viralTrailerDraftFile(tid))?.recipe || readJsonSafe(path.join(viralTrailerDirFor(tid), 'trailer.json'))?.recipe;
+      const kind = viralTrailerTemplateOfRecipe(now);
+      if (!now?.lines?.length || kind === 'pov') return res.status(400).json({ ok: false, error: 'Este tráiler no tiene un guion al que añadirle escenas.' });
+      const scenesPrompt = buildOwnScenesOrder({
+        token: viralGeminiAsked.ask(docId, 'scenes', String(slot)).token,
+        slot,
+        template: kind,
+        docTitle: String(doc.publishTitle || doc.title || ''),
+        recipe: now,
+        others: viralOtherShorts(docId, tid),
+        story: viralDocStoryLines(doc),
+      });
+      return res.json({ ok: true, slot, template: kind, prompt: scenesPrompt });
+    }
+    const order = viralGeminiAsked.ask(docId, 'script', String(slot));
+    const prompt = buildViralTrailerOrder(doc, template, slot, order.token);
     res.json({ ok: true, slot, template, prompt });
   } catch (err: any) {
     res.status(err?.downloading ? 202 : 400).json({
@@ -38407,10 +38573,10 @@ app.post('/api/viral-clips/trailer/recipe', (req, res) => {
     const docId = String(req.body?.docId || '');
     if (!docId || !req.body?.recipe) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
     const tid = viralTrailerId(docId, viralTrailerSlotParam(req.body?.slot));
-    const at = saveViralTrailerDraft(tid, req.body.recipe, 'manual');
+    const at = saveViralTrailerDraft(tid, req.body.recipe, 'manual', req.body?.baseAt === undefined ? undefined : Number(req.body.baseAt) || 0);
     res.json({ ok: true, at, draft: readJsonSafe(viralTrailerDraftFile(tid)) });
   } catch (err: any) {
-    res.status(400).json({ ok: false, error: String(err?.message || 'No se pudo guardar el guion.') });
+    res.status(err?.conflict ? 409 : 400).json({ ok: false, ...(err?.conflict ? { conflict: true } : {}), error: String(err?.message || 'No se pudo guardar el guion.') });
   }
 });
 
@@ -39020,9 +39186,7 @@ app.get('/api/viral-clips/original', async (req, res) => {
     const own = doc ? viralTrailerOwnFiles(doc, recipe) : null;
     const issues = recipe && doc ? viralOriginalIssues(recipe, { narration: viralDocNarration(doc), otherShorts: viralOtherShortLines(docId, '', clipId) }) : [];
     if (doc && own && own.files.size > 0) {
-      for (const r of await viralTrailerReusedFiles(doc, own.files)) {
-        issues.push({ code: 'documental', stops: true, text: `La escena ${r.n} es ${r.from}, ya usada en el documental o en otro corto.` });
-      }
+      issues.push(...reusedSceneIssues(await viralTrailerReusedFiles(doc, own.files)));
     }
     res.json({
       ok: true,
@@ -39053,6 +39217,7 @@ app.post('/api/viral-clips/original/order', (req, res) => {
     if (story.length < 10) return res.status(400).json({ ok: false, error: 'Este documental todavía no tiene su guion.' });
     const prompt = buildViralOriginalOrder({
       clipId,
+      token: viralGeminiAsked.ask(docId, 'viral', clipId).token,
       docTitle: String(doc.publishTitle || doc.title || ''),
       topic: String(req.body?.topic || ''),
       title,
@@ -39062,7 +39227,6 @@ app.post('/api/viral-clips/original/order', (req, res) => {
       others: viralOtherShorts(docId, '', clipId),
       wordRules: `${properNamesRule('English')} ${BRAND_SAFETY_LEXICAL_RULE_EN}`,
     });
-    viralOriginalAsked.set(docId, [...(viralOriginalAsked.get(docId) || []).filter((a) => a.clipId !== clipId), { clipId, at: Date.now() }].slice(-20));
     res.json({ ok: true, prompt });
   } catch (err: any) {
     res.status(400).json({ ok: false, error: err?.message || 'No se pudo preparar el pedido.' });
@@ -39075,8 +39239,10 @@ app.post('/api/viral-clips/trailer/render', (req, res) => {
   const tid = viralTrailerId(docId, viralTrailerSlotParam(req.body?.slot));
   const running = viralTrailerJobs.get(tid);
   if (running && running.status === 'running') return res.json({ ok: true, alreadyRunning: true, job: running });
-  const recipe =
-    req.body?.recipe || readJsonSafe(viralTrailerDraftFile(tid))?.recipe || readJsonSafe(path.join(viralTrailerDirFor(tid), 'trailer.json'))?.recipe;
+  const kept = readJsonSafe(viralTrailerDraftFile(tid))?.recipe || readJsonSafe(path.join(viralTrailerDirFor(tid), 'trailer.json'))?.recipe;
+  // (12/28/2026) Where a script comes from and the folder of its scenes are the kept version's, never what the request says
+  const recipe = req.body?.recipe ? { ...req.body.recipe, originalAt: kept?.originalAt, songSince: kept?.songSince, shotsFolder: kept?.shotsFolder } : kept;
+  if (recipe && !kept?.originalAt && normalizeOwnShots(recipe.shots).length) return res.status(400).json({ ok: false, error: 'Guarda antes este guion con sus escenas nuevas.' });
   if (!recipe) return res.status(400).json({ ok: false, error: 'Este tráiler todavía no tiene guion.' });
   // What would make it be turned down is said before anything is made (12/28/2026). `anyway`: mounted all the same
   const issues = viralTrailerIssues(tid, (readDocumentaries() || []).find((d: any) => d && d.id === docId), recipe);
