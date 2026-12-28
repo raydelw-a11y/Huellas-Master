@@ -228,6 +228,23 @@ const foldWord = (w: string) =>
     .replace(/[\u0300-\u036f]/g, '');
 const wordsOf = (t: unknown): string[] => writtenWords(t).map(foldWord);
 
+/** What dates, hours and amounts are said with, and the small words that join them (without accents). */
+const FIGURE_WORDS = new Set(
+  (
+    'cero un uno una dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciseis diecisiete dieciocho diecinueve veinte veintiun veintiuno veintiuna ' +
+    'veintidos veintitres veinticuatro veinticinco veintiseis veintisiete veintiocho veintinueve treinta cuarenta cincuenta sesenta setenta ochenta noventa cien ciento ' +
+    'doscientos trescientos cuatrocientos quinientos seiscientos setecientos ochocientos novecientos doscientas trescientas cuatrocientas quinientas seiscientas setecientas ' +
+    'ochocientas novecientas mil millon millones media cuarto primero enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre ' +
+    'ano anos dia dias hora horas minuto minutos manana tarde noche madrugada mediodia medianoche a al antes de del el en la las los mas menos punto que y ' +
+    'zero oh one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy ' +
+    'eighty ninety hundred thousand million first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth ' +
+    'eighteenth nineteenth twentieth thirtieth january february march april june july august october november december ' +
+    'year years day days hour hours minute minutes morning afternoon evening night noon midnight oclock am pm and at by half in more of on past quarter than the to'
+  ).split(' ')
+);
+/** A run that is only a date, an hour or an amount: there is no other way of saying it, so it is not a copied sentence. */
+const onlyFigures = (words: string[]): boolean => words.filter((w) => !FIGURE_WORDS.has(w) && !/^\d/.test(w)).length < 2;
+
 /**
  * Where a piece says the same as any of the `sources`: every run of REPEATED_WORDS or more, also when it is spread over
  * several of its sentences (`first` and `last` are their places in `parts`).
@@ -251,7 +268,7 @@ export function repeatedRuns(parts: string[], sources: string[], min = REPEATED_
     }
     while (i + len < words.length && has(i, len + 1)) len++;
     const run = words.slice(i, i + len);
-    out.push({ phrase: run.map((x) => x.w).join(' '), first: run[0].part, last: run[len - 1].part });
+    if (!onlyFigures(run.map((x) => x.f))) out.push({ phrase: run.map((x) => x.w).join(' '), first: run[0].part, last: run[len - 1].part });
     i += len;
   }
   return out;

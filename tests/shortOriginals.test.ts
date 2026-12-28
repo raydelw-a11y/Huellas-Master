@@ -331,3 +331,13 @@ test('nothing copied and no slogan goes through, and a new script never falls ba
   const emptied = trailerIssues({ ...epic(), shots: undefined, originalAt: 5 }, quiet);
   assert.deepEqual(emptied.map((i) => [i.code, i.must]), [['escenas', true]]);
 });
+
+test('a date, an hour or an amount said as the narration says it is not a copied sentence', () => {
+  const said = ['El veintisiete de agosto de mil ochocientos ochenta y tres, a las diez cero dos de la mañana, la isla estalló. Más de treinta y seis mil personas no volvieron a casa.'];
+  assert.equal(phrase('A las diez cero dos de la mañana, dos tercios del volcán se hundieron', said), '');
+  assert.equal(phrase('El veintisiete de agosto de mil ochocientos ochenta y tres, un policía anotó un estruendo', said), '');
+  assert.match(phrase('Aquella vez más de treinta y seis mil personas no volvieron a casa', said), /^más de treinta/);
+  assert.match(phrase('a las diez cero dos de la mañana la isla estalló', said), /isla estalló$/);
+  const en = ['On August twenty seventh, eighteen eighty three, at two minutes past ten in the morning, the island blew apart.'];
+  assert.equal(phrase('On August twenty seventh, eighteen eighty three, a policeman logged a boom', en), '');
+});
