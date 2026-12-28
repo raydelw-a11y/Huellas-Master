@@ -45,6 +45,7 @@ Este runbook rige **toda publicación** en **Rumble, Facebook, Instagram y TikTo
 | **Etiqueta de IA ON + captura ANTES de publicar** | N/A | ✅ Nativo FB | ✅ Nativo IG | ✅ Switch Y exacto |
 | **Verificación visual de portada `HD` en grid/perfil** | ✅ `/shorts` | ✅ `/reels/` | ✅ `/reels/` | ✅ `@huellas_de_la_humanidad` |
 | **Verificación en vivo de sello IA** | N/A | ✅ `AI content` | ✅ `Contenido de IA` | ✅ `aigcLabelType === "1"` |
+| **Descripción y 3 hashtags leídos en la página pública** | ✅ | ✅ | ✅ **Bloqueante** (la web la pierde) | ✅ |
 | **Like al video** | ✅ (`1`) | ✅ (`Remove Like`) | ✅ (`Ya no me gusta`) | ✅ (`1 me gusta`) |
 | **Guardar / Favoritos** | N/A | ✅ (`Unsave reel`) | ✅ (`Eliminar`) | ✅ (`Favoritos: 1`) |
 | **Repost** | N/A | N/A | ✅ (`Repostear: 1`) | N/A |
@@ -197,9 +198,13 @@ print("OK dur=\(dur) full=\(cg.width)x\(cg.height) crop3x4=\(cg34.width)x\(cg34.
    - Seleccionar formato **`Original` (`9:16`)**.
    - En `Foto de portada`, subir **`/tmp/<slug>_hd_cover.jpg`** (`9:16` `HD`) en `[role="dialog"] input[type="file"]` y verificar visualmente el logo **`HD`**.
    - Escribir descripción limpia en inglés + hashtags.
+   - **[COMPUERTA DESCRIPCIÓN]:** tras el último hashtag, escribir **un espacio final** y **salir del campo** (blur) hasta que se cierre la lista de sugerencias. Con la lista abierta, Instagram publica el Reel **sin texto ni hashtags y sin avisar** (pasó con el Titanic el 12/28/2026). Confirmar que el campo conserva el texto completo antes de `Compartir`.
    - **[COMPUERTA IA]:** Activar **`Agregar etiqueta de IA`** (`switch checked`), confirmar `Programar contenido` apagado y **tomar captura visual confirmando portada `HD` + etiqueta de IA ENCENDIDA ANTES de pulsar `Compartir`**.
 2. **Interacciones y verificación en vivo del Reel (en silencio):**
    - [ ] Verificar visualmente en `https://www.instagram.com/huellasdelahumanidadvideos/reels/` que la portada muestra el logo **`HD`** alineado.
+   - [ ] **Recargar el Reel y leer en la página pública la descripción completa y los 3 hashtags, comparándolos con el texto aprobado.** Un campo relleno en el editor no cuenta como prueba.
+     - Si falta: editar ESA publicación (`Editar información`), pegar el texto aprobado, espacio final, salir del campo, `Listo`, recargar y volver a leer. Nunca borrar ni volver a subir. El OK de Raydel para publicar ya incluye la descripción: se corrige en el momento, sin esperar otro.
+     - Hasta que se lea ahí, Instagram **no** se marca `publicado` ni en la Cola de Videos ni en Huellas Master.
    - [ ] Abrir el Reel en silencio y confirmar sello **`Contenido de IA`**.
    - [ ] **Like** (`Me gusta` → `Ya no me gusta`, `1`).
    - [ ] **Guardar** (`Guardar` → `Eliminar`).
