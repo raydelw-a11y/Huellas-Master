@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-28T05:27:17.724Z",
+    "updatedAt": "2026-12-28T05:33:07.443Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -7564,11 +7564,11 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "145_Clip_Flow_1080p_dramatic_1720_naval_heavy_4K.mp4",
-        "videoSavedAt": 1797973549811,
+        "videoSavedAt": 1798435985435,
         "videoDiscardOverriddenAt": 1797973549811,
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -19387,7 +19387,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798426201659
+    "rev": 1798426201660
   },
   {
     "id": "doc-1795222673241-r5vg",
