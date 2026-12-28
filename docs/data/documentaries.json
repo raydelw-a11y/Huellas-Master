@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-28T05:52:39.722Z",
+    "updatedAt": "2026-12-28T05:53:48.368Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -9670,11 +9670,11 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "212_Clip_Flow_1080p_calm_1720_Caribbean_coastal_4K.mp4",
-        "videoSavedAt": 1798218822894,
+        "videoSavedAt": 1798437226319,
         "videoDiscardOverriddenAt": 1798218822894,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
@@ -19395,7 +19395,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798426201664
+    "rev": 1798426201665
   },
   {
     "id": "doc-1795222673241-r5vg",
