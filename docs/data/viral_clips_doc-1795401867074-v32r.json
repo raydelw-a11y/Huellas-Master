@@ -1,6 +1,6 @@
 {
   "docId": "doc-1795401867074-v32r",
-  "savedAt": 1798467780471,
+  "savedAt": 1798471712142,
   "selectedClipId": "vc-1796261037955-2",
   "selectedClipAt": 1796261489217,
   "youtubeUrl": "https://youtu.be/uTP3Y66RvMg",
@@ -140,8 +140,54 @@
       "downloaded": true
     },
     {
-      "id": "vc-1796261037955-2",
+      "id": "vc-1798471600000-lightning",
       "rank": 3,
+      "title": "New York, 1935: The Hunt for Upward Lightning",
+      "lang": "en",
+      "viralityScore": 91,
+      "scoreBreakdown": {
+        "hook": 24,
+        "emotion": 22,
+        "completeness": 23,
+        "shareability": 22
+      },
+      "viralityReason": "Counterintuitive verified 1935–1938 General Electric discovery by Karl B. McEachron that most lightning at the Empire State Building climbs upward from the tower.",
+      "structureMode": "continuous",
+      "startSec": 0,
+      "endSec": 0,
+      "durationSec": 76.44,
+      "hookBannerText": "NEW YORK, 1935: THE HUNT FOR UPWARD LIGHTNING",
+      "socialCaption": "From 1935 to 1938, General Electric engineer Karl B. McEachron studied lightning striking the 1,250-foot Empire State Building and its Art Deco mooring mast — hit an average of 23 times a year. Using special high-speed moving-film cameras at 500 Fifth Avenue by 1938 and cathode-ray oscillographs, his team showed that while ordinary downward strikes still hit the city, most flashes initiated at the tower's tip started upward toward the clouds. McEachron published those findings in February 1939 in the Journal of the Franklin Institute. Want to know how it was built? Watch the full documentary on our channel.",
+      "hashtags": [
+        "#EmpireStateBuilding",
+        "#UpwardLightning",
+        "#ScienceHistory"
+      ],
+      "pinnedComment": "Next time a storm rolls over a tall skyline, ask yourself: could the skyscraper itself have started that flash? Want to know how it was built? Watch the full documentary on our channel.",
+      "wordsSource": "real",
+      "reframeMode": "center_fill",
+      "focusX": 50,
+      "captionStyle": "yellow_white",
+      "origin": "gemini",
+      "published": false,
+      "textsByLang": {
+        "en": {
+          "title": "New York, 1935: The Hunt for Upward Lightning",
+          "hookBannerText": "NEW YORK, 1935: THE HUNT FOR UPWARD LIGHTNING",
+          "socialCaption": "From 1935 to 1938, General Electric engineer Karl B. McEachron studied lightning striking the 1,250-foot Empire State Building and its Art Deco mooring mast — hit an average of 23 times a year. Using special high-speed moving-film cameras at 500 Fifth Avenue by 1938 and cathode-ray oscillographs, his team showed that while ordinary downward strikes still hit the city, most flashes initiated at the tower's tip started upward toward the clouds. McEachron published those findings in February 1939 in the Journal of the Franklin Institute. Want to know how it was built? Watch the full documentary on our channel.",
+          "hashtags": [
+            "#EmpireStateBuilding",
+            "#UpwardLightning",
+            "#ScienceHistory"
+          ],
+          "pinnedComment": "Next time a storm rolls over a tall skyline, ask yourself: could the skyscraper itself have started that flash? Want to know how it was built? Watch the full documentary on our channel."
+        }
+      },
+      "downloaded": true
+    },
+    {
+      "id": "vc-1796261037955-2",
+      "rank": 4,
       "title": "Empire State, 1930: The Mohawk Ironworkers Who Mastered the Heights",
       "viralityScore": 94,
       "scoreBreakdown": {
@@ -184,7 +230,7 @@
     },
     {
       "id": "vc-1796261037955-3",
-      "rank": 4,
+      "rank": 5,
       "title": "Empire State, 1931: Cuántas personas murieron realmente en la obra",
       "viralityScore": 94,
       "scoreBreakdown": {
@@ -226,7 +272,7 @@
     },
     {
       "id": "vc-1796261037955-4",
-      "rank": 5,
+      "rank": 6,
       "title": "Nueva York, 1930: El puerto de dirigibles fallido del Empire State",
       "viralityScore": 93,
       "scoreBreakdown": {
@@ -268,7 +314,7 @@
     },
     {
       "id": "vc-1796261037955-5",
-      "rank": 6,
+      "rank": 7,
       "title": "Nueva York, 1929: El lápiz que originó el Empire State en plena crisis",
       "viralityScore": 92,
       "scoreBreakdown": {
@@ -320,7 +366,7 @@
     },
     {
       "id": "vc-1796261037955-6",
-      "rank": 7,
+      "rank": 8,
       "title": "Manhattan, 1930: Vías de tren dentro del Empire State Building",
       "viralityScore": 91,
       "scoreBreakdown": {
