@@ -1083,7 +1083,7 @@ export function ViralTrailerPanel(props: {
       <p className="text-[11px] text-slate-400">
         Clips de más de un minuto (lo que TikTok pide para pagar) con escenas, frases y música nuevas, que no se repiten del
         documental ni de otro corto, y mandan a verlo completo. El <b className="text-slate-300">Tráiler 1</b> sale{' '}
-        <b className="text-slate-300">Épico</b> (pantallas negras, ráfaga y pregunta) y el <b className="text-slate-300">Tráiler 2</b>,{' '}
+        <b className="text-slate-300">Épico</b> (pantallas negras, ráfaga y pregunta), y el <b className="text-slate-300">Tráiler 5</b> es la{' '}
         <b className="text-slate-300">Línea del tiempo</b> (la historia por sus fechas, un contador que corre hasta el año clave, el
         clímax y «HOY», o el epílogo con su año). El <b className="text-slate-300">Tráiler 3</b> es{' '}
         <b className="text-slate-300">Tú estás ahí</b>: escenas propias en primera persona (la cámara son los ojos de alguien de la
