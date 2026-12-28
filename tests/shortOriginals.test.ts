@@ -4,16 +4,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   EPIC_MIN_CUTS,
+  buildViralOriginalOrder,
   estimateTrailerPlan,
   hasSlogan,
   isOwnShotsFolder,
+  isViralOriginalFolder,
   normalizeOwnShots,
+  normalizeViralOriginal,
   otherShortsRule,
   ownShotsFolder,
   ownShotsRule,
   recipeSceneNumbers,
   repeatedPhrase,
   trailerIssues,
+  viralOriginalFolder,
+  viralOriginalIssues,
+  viralOriginalSec,
 } from '../server/shortOriginals';
 import type { TrailerRecipe } from '../server/viralTrailer';
 
@@ -73,7 +79,7 @@ test('an epic without its burst, with few cuts or naming a scene it does not des
 
 test('a sentence of the documentary, or of another short, is found also with other accents, commas and capitals', () => {
   const narration = ['Aquella madrugada, el mar se retiró más de un kilómetro y dejó los barcos en seco. Nadie corrió.'];
-  assert.equal(repeatedPhrase('AQUELLA madrugada el mar se retiro mas de un kilometro', narration), 'aquella madrugada el mar se retiro mas de un kilometro');
+  assert.equal(repeatedPhrase('AQUELLA madrugada el mar se retiro mas de un kilometro', narration), 'AQUELLA madrugada el mar se retiro mas de un kilometro');
   assert.equal(repeatedPhrase('El mar se retiró más de un paso', narration), '', 'seven words in a row are not a sentence');
   const r = epic();
   r.lines[2].text = 'Entonces el mar se retiró más de un kilómetro y dejó todo a la vista';
@@ -189,4 +195,62 @@ test('the order: every kind asks for its own scenes in one line, and the other s
   assert.match(others, /barometer/);
   assert.ok(!/[\n|]/.test(others));
   assert.equal(otherShortsRule([]), '');
+});
+
+/** A viral recipe as Gemini sends it: 14 sentences of 13 words, 28 scenes, and the English apart. */
+const viralRaw = () => ({
+  clipId: 'c1',
+  title: 'El faro que siguió encendido',
+  hook: 'Nadie quedó para apagarlo',
+  shots: shots(28),
+  lines: range(0, 14).map((i) => ({ text: words(`v${i}`, 13), clips: [i * 2 + 1, i * 2 + 2, 99] })),
+  musicPrompt: 'Sparse gamelan',
+  socialCaption: 'Java, 1883.',
+  hashtags: '#FaroPerdido',
+  pinnedComment: '🌊 ¿Te habrías quedado?',
+  en: { title: 'The light that stayed on', lines: range(0, 14).map((i) => ({ text: words(`w${i}`, 13) })), socialCaption: 'Java, 1883.' },
+});
+
+test('a viral recipe: its English joins each sentence, unknown scenes fall out and it lasts more than a minute', () => {
+  const r = normalizeViralOriginal(viralRaw());
+  assert.equal(r.lines.length, 14);
+  assert.deepEqual(r.lines[0].clips, [1, 2]);
+  assert.equal(r.lines[13].en?.text, words('w13', 13));
+  assert.equal(r.textsEn?.title, 'The light that stayed on');
+  assert.ok(viralOriginalSec(r) >= 62, `${viralOriginalSec(r)} s`);
+  assert.deepEqual(viralOriginalIssues(r, { narration: ['Otra cosa.'] }), []);
+  // (saved and read again, it is the same)
+  const saved = JSON.parse(JSON.stringify(r));
+  assert.deepEqual(JSON.parse(JSON.stringify(normalizeViralOriginal(saved))), saved);
+});
+
+test('a viral recipe that is short, repeats the documentary, carries the slogan or leaves a sentence bare is told', () => {
+  const raw = viralRaw();
+  raw.lines = raw.lines.slice(0, 6);
+  raw.lines[1].text = 'Y entonces el mar se retiró más de un kilómetro sin hacer ruido';
+  raw.lines[2].clips = [];
+  raw.socialCaption = 'Cada historia deja una huella.';
+  const found = viralOriginalIssues(normalizeViralOriginal(raw), { narration: ['El mar se retiró más de un kilómetro.'] });
+  assert.deepEqual(found.map((i) => i.code).sort(), ['diseno', 'escenas', 'eslogan', 'frase']);
+});
+
+test('the viral order is one line, carries the clip, its subject and the rules, and its folder cannot be a path', () => {
+  const order = buildViralOriginalOrder({
+    clipId: 'viral-clip-1',
+    docTitle: 'Krakatoa',
+    topic: '',
+    title: 'El "faro" | encendido',
+    hook: 'Nadie\nquedó',
+    now: 'El farero subió.',
+    story: ['#1 IMAGE: x // VOICE: y'],
+    others: [],
+    wordRules: 'Regla\nde | palabras',
+  });
+  assert.ok(!/\n/.test(order));
+  assert.match(order, /"clipId":"viral-clip-1"/);
+  assert.match(order, /El 'faro' ' encendido/);
+  assert.match(order, /NEW MATERIAL ONLY/);
+  assert.match(order, /9:16/);
+  assert.ok(isViralOriginalFolder(viralOriginalFolder(1798400000000)));
+  assert.equal(isViralOriginalFolder('../05_Clips_Video'), false);
 });

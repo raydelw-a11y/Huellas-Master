@@ -71,6 +71,13 @@ const SCENE_COUNTS: Record<'epic' | 'timeline' | 'mystery', string> = {
   mystery: `about 21 shots in all`,
 };
 
+/** How every picture of a short is asked for, whatever the piece. */
+const SHOT_CARE_RULE =
+  `Each shot stands on its own (never "the same man as before": describe him again), photorealistic, one continuous take, no text, no captions, no logos. ` +
+  `FRAMING: a vertical 9:16 picture with its subject in the middle; the upper third stays calm, with no mast, pole, trunk, rope or roof edge crossing it (the title and the logo go there). ` +
+  `PERIOD: every building, ship, vehicle, tool, garment and lamp belongs to the place and the year of that shot; name them exactly. Nothing modern anywhere, also far in the background (harbours, skylines, streets), and lamps or candles are lit only where there is no daylight. ` +
+  `NEVER: blood, wounds, injured or lifeless bodies, people on fire, children suffering or anyone hurt in close-up; a disaster is shown by its force and by what it leaves.`;
+
 /** How the order asks for the piece's own scenes. */
 export function ownShotsRule(template: 'epic' | 'timeline' | 'mystery'): string {
   const look =
@@ -80,10 +87,7 @@ export function ownShotsRule(template: 'epic' | 'timeline' | 'mystery'): string 
   return (
     `SHOTS: "shots" is the list of ALL the pictures of the trailer (${SCENE_COUNTS[template]}), numbered from 1 with no gaps ("n"); every number used in "clips", "burst", "rush" and "hero" is one of them, and every shot is used exactly once. For each one: ` +
     `"image" (English, 25 to 45 words) is its opening frame: who or what, doing what, where, the light, the lens and the period details; "motion" (English, 10 to 25 words) is the one thing that happens and how the camera moves; "hasPeople" is true when any person is seen, even far away or from behind. ` +
-    `Each shot stands on its own (never "the same man as before": describe him again), photorealistic, one continuous take, no text, no captions, no logos. ${look} ` +
-    `FRAMING: a vertical 9:16 picture with its subject in the middle; the upper third stays calm, with no mast, pole, trunk, rope or roof edge crossing it (the title and the logo go there). ` +
-    `PERIOD: every building, ship, vehicle, tool, garment and lamp belongs to the place and the year of that shot; name them exactly. Nothing modern anywhere, also far in the background (harbours, skylines, streets), and lamps or candles are lit only where there is no daylight. ` +
-    `NEVER: blood, wounds, injured or lifeless bodies, people on fire, children suffering or anyone hurt in close-up; a disaster is shown by its force and by what it leaves.`
+    `${look} ${SHOT_CARE_RULE}`
   );
 }
 
@@ -124,33 +128,38 @@ export function otherShortsRule(others: OtherShort[]): string {
 // The checks
 // ---------------------------------------------------------------------------------------------------
 
-const wordsOf = (t: unknown): string[] =>
+/** The words of a text as they are written, without the marks that are not spoken. */
+const writtenWords = (t: unknown): string[] =>
   String(t ?? '')
+    .normalize('NFC')
     .replace(/\[pausa:[^\]]*\]/gi, ' ')
     .replace(/\([^)]*sin\s+voz[^)]*\)/gi, ' ')
+    .replace(/[’']/g, '')
+    .match(/[\p{L}\p{N}]+/gu) || [];
+const foldWord = (w: string) =>
+  w
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[’']/g, '')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()
-    .split(' ')
-    .filter(Boolean);
+    .replace(/[\u0300-\u036f]/g, '');
+const wordsOf = (t: unknown): string[] => writtenWords(t).map(foldWord);
 
 /** The longest run of words `text` shares with any of the `sources`, when it is REPEATED_WORDS or more ('' if none). */
 export function repeatedPhrase(text: string, sources: string[], min = REPEATED_WORDS): string {
-  const words = wordsOf(text);
+  const written = writtenWords(text);
+  const words = written.map(foldWord);
   if (words.length < min) return '';
   const body = ` ${sources.map((s) => wordsOf(s).join(' ')).join(' / ')} `;
-  let best: string[] = [];
+  let from = 0;
+  let best = 0;
   for (let i = 0; i + min <= words.length; i++) {
-    let len = Math.max(min, best.length + 1);
+    let len = Math.max(min, best + 1);
     while (i + len <= words.length && body.includes(` ${words.slice(i, i + len).join(' ')} `)) {
-      best = words.slice(i, i + len);
+      from = i;
+      best = len;
       len++;
     }
   }
-  return best.join(' ');
+  return written.slice(from, from + best).join(' ');
 }
 
 const SLOGAN_RE =
@@ -285,5 +294,147 @@ export function trailerIssues(recipe: TrailerRecipe, ctx: { narration: string[];
   else if (template === 'epic' && plan.cuts < EPIC_MIN_CUTS) {
     out.push({ code: 'cortes', stops: true, text: `Un épico lleva al menos ${EPIC_MIN_CUTS} cortes y este saldría con unos ${plan.cuts}: añade escenas a las frases o a la ráfaga.` });
   }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Viral clips made with new material
+// ---------------------------------------------------------------------------------------------------
+
+/** A viral clip told again with its own words, scenes and song. The clip it starts from stays as it is. */
+export interface ViralOriginalRecipe {
+  title: string;
+  hook: string;
+  /** What the voice says, sentence by sentence, each with the scenes seen under it */
+  lines: Array<{ text: string; display?: string; clips: number[]; en?: { text: string; display?: string } }>;
+  shots: TrailerOwnShot[];
+  musicPrompt: string;
+  socialCaption: string;
+  hashtags: string;
+  pinnedComment: string;
+  textsEn?: { title?: string; socialCaption?: string; hashtags?: string; pinnedComment?: string };
+  /** When Gemini wrote it (ms) and the folder of its scenes inside 07_Viral_Clips */
+  originalAt?: number;
+  shotsFolder?: string;
+}
+
+/** TikTok only pays for videos of more than a minute */
+export const VIRAL_ORIGINAL_MIN_SEC = 62;
+const VIRAL_WORDS_PER_SEC = 2.5;
+export const viralOriginalFolder = (at: number): string => `Viral_Escenas_${Math.round(at)}`;
+export const isViralOriginalFolder = (name: unknown): name is string => /^Viral_Escenas_\d{10,16}$/.test(String(name ?? ''));
+/** Seconds its voice takes, in the language where it is shorter. */
+export function viralOriginalSec(r: Pick<ViralOriginalRecipe, 'lines'>): number {
+  const secOf = (texts: string[]) => texts.reduce((sum, t) => sum + wordsOf(t).length / VIRAL_WORDS_PER_SEC + 0.35, 0);
+  const es = secOf(r.lines.map((l) => l.text));
+  const en = r.lines.every((l) => l.en?.text) ? secOf(r.lines.map((l) => l.en?.text || '')) : es;
+  return Math.round(Math.min(es, en));
+}
+
+/** The recipe as it arrives, cleaned. `safe` applies the channel's word rule to what is said and shown in Spanish. */
+export function normalizeViralOriginal(raw: any, safe: (t: string) => string = (t) => t): ViralOriginalRecipe {
+  const shots = normalizeOwnShots(raw?.shots);
+  const known = new Set(shots.map((s) => s.n));
+  const en = raw?.en && typeof raw.en === 'object' ? raw.en : {};
+  const es = (t: unknown, max: number) => safe(oneLine(t, max));
+  const lines = (Array.isArray(raw?.lines) ? (raw.lines as any[]) : [])
+    .map((l, i) => {
+      const enText = oneLine(l?.en?.text ?? en.lines?.[i]?.text, 500);
+      const enDisplay = oneLine(l?.en?.display ?? en.lines?.[i]?.display, 500);
+      const display = es(l?.display, 500);
+      return {
+        text: es(l?.text, 500),
+        ...(display ? { display } : {}),
+        clips: (Array.isArray(l?.clips) ? (l.clips as unknown[]) : []).map(Number).filter((n) => known.has(n)),
+        ...(enText ? { en: { text: enText, ...(enDisplay ? { display: enDisplay } : {}) } } : {}),
+      };
+    })
+    .filter((l) => l.text);
+  const kept = raw?.textsEn && typeof raw.textsEn === 'object' ? raw.textsEn : en;
+  const textsEn = {
+    title: oneLine(kept.title, 120) || undefined,
+    socialCaption: oneLine(kept.socialCaption, 900) || undefined,
+    hashtags: oneLine(kept.hashtags, 200) || undefined,
+    pinnedComment: oneLine(kept.pinnedComment, 300) || undefined,
+  };
+  return {
+    title: es(raw?.title, 120),
+    hook: es(raw?.hook, 300) || lines[0]?.text || '',
+    lines,
+    shots,
+    musicPrompt: oneLine(raw?.musicPrompt, 600),
+    socialCaption: es(raw?.socialCaption, 900),
+    hashtags: oneLine(raw?.hashtags, 200),
+    pinnedComment: es(raw?.pinnedComment, 300),
+    ...(Object.values(textsEn).some(Boolean) ? { textsEn } : {}),
+    ...(Number(raw?.originalAt) > 0 ? { originalAt: Number(raw.originalAt) } : {}),
+    ...(isViralOriginalFolder(raw?.shotsFolder) ? { shotsFolder: String(raw.shotsFolder) } : {}),
+  };
+}
+
+/** The order for a viral clip's new recipe: one line, as every order to Gemini's box. */
+export function buildViralOriginalOrder(o: {
+  clipId: string;
+  docTitle: string;
+  topic: string;
+  title: string;
+  hook: string;
+  /** What the clip of the documentary says now: the thread to tell again, never to copy */
+  now: string;
+  story: string[];
+  others: OtherShort[];
+  wordRules: string;
+}): string {
+  const q = (t: unknown, max: number) => oneLine(t, max).replace(/[|"]/g, "'");
+  return [
+    `Act as the writer and director of a viral short video for Reels, Shorts and TikTok. Write the COMPLETE RECIPE of an ORIGINAL vertical short, 65 to 80 seconds long, about one thread of the history documentary "${q(o.docTitle, 120)}", in neutral Latin American Spanish.`,
+    `THE SHORT: its subject is "${q(o.topic || o.title, 200)}"; its on-screen title starts from "${q(o.title, 120)}"${o.hook ? ` and its opening idea is "${q(o.hook, 240)}"` : ''}. Keep that promise and tell it better.`,
+    `GOAL: stop the thumb in the first two seconds and hold the viewer to the last one. One single story with a beginning, a turn and a consequence, that a person who knows nothing of the channel understands.`,
+    ORIGINAL_MATERIAL_RULE,
+    NO_SLOGAN_RULE,
+    o.now ? `THE STRETCH OF THE DOCUMENTARY THAT TELLS IT NOW (its facts are useful; its sentences are forbidden): "${q(o.now, 2600)}".` : '',
+    otherShortsRule(o.others),
+    `VOICE: "lines" is the whole narration, 12 to 16 sentences, 175 to 195 words in all, one sentence per line, spoken by a close and tense narrator. LINE 1 is the hook: a person in danger, a contradiction or a question that hurts. The last line is an open question for the comments.`,
+    `FACTS: only facts, figures and names that appear in the VOICE texts below. Never invent.`,
+    `NUMBERS: in "text" write every number in words as it is spoken; when a line has numbers add "display" with the same sentence using digits, without thousands separators.`,
+    `SHOTS: "shots" is the list of ALL the pictures of the short, 22 to 28, numbered from 1 with no gaps ("n"); each line has 1 or 2 of them in "clips", in order, and every shot is used exactly once. For each one: "image" (English, 25 to 45 words) is its opening frame: who or what, doing what, where, the light, the lens and the period details; "motion" (English, 10 to 25 words) is the one thing that happens and how the camera moves; "hasPeople" is true when any person is seen. ${SHOT_CARE_RULE}`,
+    `TITLE: "title" in Spanish, at most 60 characters, with one concrete fact and no clickbait. "hook" is the sentence shown at the start, at most 12 words.`,
+    `MUSIC: "musicPrompt" is an order in English, under 300 characters, for a new instrumental piece (no vocals) with instruments of the story's time and place, that starts sparse, grows and leaves room for a voice.`,
+    `PUBLICATION TEXTS (Spanish): "socialCaption" is 2 or 3 short sentences ending in an open question; "hashtags" are EXACTLY 3, each of two Spanish words in CamelCase, no word repeated; "pinnedComment" starts with one emoji and asks a concrete question.`,
+    `ENGLISH VERSION: add "en" with "title", "lines" (the SAME lines in the SAME order, each {"text","display"}, written natively in American English for a narrator, at least 175 words in all), "socialCaption", "hashtags" (3, two English words each) and "pinnedComment".`,
+    oneLine(o.wordRules, 6000).replace(/\|/g, '/'),
+    `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"viralOriginal":{"clipId":"${o.clipId}","title":"...","hook":"...","shots":[{"n":1,"image":"...","motion":"...","hasPeople":true}],"lines":[{"text":"...","display":"...","clips":[1,2]}],"musicPrompt":"...","socialCaption":"...","hashtags":"...","pinnedComment":"...","en":{"title":"...","lines":[{"text":"...","display":"..."}],"socialCaption":"...","hashtags":"...","pinnedComment":"..."}}}`,
+    `THE DOCUMENTARY, SCENE BY SCENE (only for its facts: IMAGE is a picture already used, never repeat it; VOICE is a sentence already said, never repeat it): ${o.story.join('   ')}`,
+  ]
+    .filter(Boolean)
+    .join('   |   ');
+}
+
+/** What is wrong with a viral clip's recipe before it is made. */
+export function viralOriginalIssues(r: ViralOriginalRecipe, ctx: { narration: string[]; otherShorts?: string[] }): ShortIssue[] {
+  const out: ShortIssue[] = [];
+  const texts: Array<[string, string]> = [
+    ['el título', r.title],
+    ['el gancho', r.hook],
+    ...r.lines.flatMap((l, i): Array<[string, string]> => [[`la frase ${i + 1}`, l.text], [`la frase ${i + 1} en inglés`, l.en?.text || '']]),
+    ['la descripción', r.socialCaption],
+    ['el comentario fijado', r.pinnedComment],
+    ['la descripción en inglés', r.textsEn?.socialCaption || ''],
+    ['el comentario fijado en inglés', r.textsEn?.pinnedComment || ''],
+  ];
+  for (const [where, text] of texts) if (hasSlogan(text)) out.push({ code: 'eslogan', stops: true, text: `Lleva el eslogan del canal en ${where}: los cortos van sin él.` });
+  r.lines.forEach((l, i) => {
+    for (const [lang, text] of [['', l.text], [' en inglés', l.en?.text || '']] as const) {
+      const same = repeatedPhrase(text, ctx.narration);
+      const sameShort = same ? '' : repeatedPhrase(text, ctx.otherShorts || []);
+      if (same) out.push({ code: 'frase', stops: true, text: `La frase ${i + 1}${lang} repite la narración del documental: «${same}».` });
+      if (sameShort) out.push({ code: 'frase', stops: true, text: `La frase ${i + 1}${lang} repite la de otro corto de este documental: «${sameShort}».` });
+    }
+  });
+  const sec = viralOriginalSec(r);
+  if (sec < VIRAL_ORIGINAL_MIN_SEC) out.push({ code: 'diseno', stops: true, text: `El guion da unos ${sec} s y hacen falta ${VIRAL_ORIGINAL_MIN_SEC}: TikTok solo paga desde un minuto.` });
+  const bare = r.lines.map((l, i) => (l.clips.length ? 0 : i + 1)).filter(Boolean);
+  if (bare.length) out.push({ code: 'escenas', stops: true, text: `Hay frases sin escena: ${bare.join(', ')}.` });
+  if (!r.musicPrompt) out.push({ code: 'diseno', stops: false, text: 'La receta llegó sin el pedido de su canción.' });
   return out;
 }

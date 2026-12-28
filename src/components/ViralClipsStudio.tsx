@@ -111,6 +111,7 @@ import {
 } from '../utils/viralStyle';
 import { useViralFontTick, viralFontCssFamily, viralFontCssWeight, viralFontMetrics } from '../utils/viralFonts';
 import { isHuellasExtensionDetected, sendCommandToWebBridge } from '../utils/webStudioBridge';
+import { ViralOriginalPanel } from './ViralOriginalPanel';
 import { ViralTrailerPanel, trailerNumber, type TrailerPublishedMark, type TrailerSlot, type TrailerSummary } from './ViralTrailerPanel';
 import { ViralDownloadedBadge, ViralPublishedIconsSummary, ViralPublishedNetworkPicker } from './ViralSocialBadges';
 import { normalizePublishedNetworks, type ViralSocialNetwork } from '../utils/viralPublishNetworks';
@@ -2497,6 +2498,11 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
         setActionToast('⚠️ Gemini escribió el guion del tráiler, pero la Mac no respondió para guardarlo. Vuelve a pedirlo con la Mac encendida.');
         return;
       }
+      // Nor is a viral clip's recipe with new material (its panel reads it from the Mac)
+      if (/"viralOriginal"\s*:/.test(directText)) {
+        setActionToast('⚠️ Gemini escribió la receta, pero la Mac no respondió para guardarla. Vuelve a pedirla con la Mac encendida.');
+        return;
+      }
       if (directText.trim()) {
         pendingGeminiAnswerRef.current = { docId, text: directText, at: Date.now() };
         setPendingGeminiTick((t) => t + 1);
@@ -4516,6 +4522,28 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   <span>{isLoadingSource ? 'Descargando...' : 'Cargar de YouTube'}</span>
                 </button>
               </div>
+            )}
+
+            {/* The clip told again with its own words, scenes and song (12/28/2026) */}
+            {sourceMode === 'doc' && selectedDocId && selectedClip && !trailersView && (
+              <ViralOriginalPanel
+                key={`${selectedDocId}|${selectedClip.id}`}
+                docId={selectedDocId}
+                clipId={selectedClip.id}
+                title={selectedClip.hookBannerText || selectedClip.title}
+                hook={String(selectedClip.title || '')}
+                now={transcriptSegments
+                  .filter((sg) => sg.end > selectedClip.startSec && sg.start < selectedClip.endSec)
+                  .map((sg) => sg.text)
+                  .join(' ')}
+                lang={selectedClipLang}
+                api={viralApi}
+                CopyButton={ViralCopyButton}
+                notify={setActionToast}
+                onAskGemini={(prompt) =>
+                  dispatchViralGeminiOrder(buildGeminiViralPayload(prompt, documentaries.find((d) => d.id === selectedDocId) || null))
+                }
+              />
             )}
 
             {/* The clip's language (12/09/2026): its texts, voice and captions; beside «Crear vista previa 9:16», which is made in that language */}

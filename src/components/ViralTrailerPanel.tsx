@@ -351,6 +351,7 @@ export function ViralTrailerPanel(props: {
   const timelineFits =
     !Array.isArray(voiceYears) || voiceYears.length + (Number(info?.template?.voiceMoments) || 0) >= (info?.template?.timelineMinYears || 4);
   // (trailer 5 always can: Gemini completes the dates that are missing, with their source)
+  const recipeIsTimeline = recipe ? templateOf(recipe) === 'timeline' : info?.template?.current === 'timeline';
   const nextTemplate: TrailerTemplate = fixedTemplateOf(slot) || (timelineFits ? chosenTemplate : '') || info?.template?.suggested || 'epic';
   const [pub, setPub] = useState<TrailerPublishedMark>({ published: false, at: 0 });
   // The newest mark wins, wherever it comes from
@@ -622,6 +623,8 @@ export function ViralTrailerPanel(props: {
       setDirty(false);
       if (data.draft?.recipe) setRecipe(JSON.parse(JSON.stringify(data.draft.recipe)));
       setInfo((prev) => (prev ? { ...prev, draft: data.draft || prev.draft } : prev));
+      // (what was wrong with it is checked again)
+      void load();
       return true;
     } catch {
       notify('⚠️ No se pudo conectar con la Mac para guardar el guion.');
@@ -1321,7 +1324,8 @@ export function ViralTrailerPanel(props: {
         <div className="space-y-1">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-[11px] font-bold text-slate-300">🎞️ Plantilla:</span>
-            {(['epic', 'timeline'] as const).map((tpl) => (
+            {/* («Línea del tiempo» has its own trailer: here only where this one already was) */}
+            {(['epic', 'timeline'] as const).filter((tpl) => tpl === 'epic' || recipeIsTimeline).map((tpl) => (
               <button
                 key={tpl}
                 type="button"
@@ -1356,7 +1360,7 @@ export function ViralTrailerPanel(props: {
                   (other.template === nextTemplate
                     ? ` El ${otherName} también es ${TEMPLATE_NAME[other.template]}: Gemini recibe su guion para hacer este distinto (otro título, otro gancho, otras escenas y otra canción).`
                     : ` El ${otherName} es ${TEMPLATE_NAME[other.template]}; Gemini recibe su guion para no repetirlo.`)}
-                {!timelineFits &&
+                {recipeIsTimeline && !timelineFits &&
                   ` La «Línea del tiempo» no sirve aquí: la narración solo nombra ${
                     voiceYears && voiceYears.length ? voiceYears.join(', ') : 'ningún año'
                   } y hacen falta al menos ${info.template?.timelineMinYears || 4} fechas distintas (años, días u horas).`}

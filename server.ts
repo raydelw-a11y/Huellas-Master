@@ -184,7 +184,10 @@ import {
 import {
   NO_SLOGAN_RULE,
   ORIGINAL_MATERIAL_RULE,
+  buildViralOriginalOrder,
   isOwnShotsFolder,
+  isViralOriginalFolder,
+  normalizeViralOriginal,
   normalizeOwnShots,
   otherShortsRule,
   ownShotFileName,
@@ -192,8 +195,12 @@ import {
   ownShotsRule,
   recipeSceneNumbers,
   trailerIssues,
+  viralOriginalFolder,
+  viralOriginalIssues,
+  viralOriginalSec,
   type OtherShort,
   type ShortIssue,
+  type ViralOriginalRecipe,
 } from './server/shortOriginals';
 import {
   analyzeTrailerMusic,
@@ -29777,6 +29784,20 @@ function storeViralGeminiAnswer(docId: string, text: string): number {
       return noteHookBlockDraftError(docId, String(e?.message || 'Gemini devolvió un guion de gancho que no se pudo leer.'));
     }
   }
+  // A viral clip's recipe with new material ({"viralOriginal":{...}}) is not a clip list either: it is kept apart
+  if (/"viralOriginal"\s*:/.test(text)) {
+    const asked = viralOriginalAsked.get(docId);
+    let clipId = asked && Date.now() - asked.at < 60 * 60 * 1000 ? asked.clipId : '';
+    try {
+      const parsed = jsonInAnswer(text, (v) => Boolean(v.viralOriginal && typeof v.viralOriginal === 'object'));
+      clipId = String(parsed?.viralOriginal?.clipId || '').trim().slice(0, 120) || clipId;
+      if (!parsed || !clipId) throw new Error('Gemini devolvió una receta que no se pudo leer.');
+      return saveViralOriginal(docId, clipId, parsed.viralOriginal);
+    } catch (e: any) {
+      if (clipId) return noteViralOriginalError(docId, clipId, String(e?.message || 'Gemini devolvió una receta que no se pudo leer.'));
+      throw e;
+    }
+  }
   // A trailer script ({"trailer":{...}}) is not a clip list: it becomes the trailer's draft
   if (/"trailer"\s*:/.test(text)) {
     const asked = viralTrailerAskedSlot.get(docId);
@@ -36399,7 +36420,7 @@ function buildViralTrailerOrder(doc: any, template: TrailerTemplate = 'epic', sl
  * The other shorts of a documentary (its trailers and its viral clips), as a new one's order must know them so as not
  * to come out like any of them. `exceptTid`: the trailer being asked.
  */
-function viralOtherShorts(docId: string, exceptTid = ''): OtherShort[] {
+function viralOtherShorts(docId: string, exceptTid = '', exceptClipId = ''): OtherShort[] {
   const out: OtherShort[] = [];
   for (const slot of VIRAL_TRAILER_SLOTS) {
     const tid = viralTrailerId(docId, slot);
@@ -36422,10 +36443,60 @@ function viralOtherShorts(docId: string, exceptTid = ''): OtherShort[] {
   }
   const saved = readJsonSafe(viralSavedFileFor(docId));
   (Array.isArray(saved?.clips) ? saved.clips : []).forEach((c: any, i: number) => {
+    if (exceptClipId && String(c?.id || '') === exceptClipId) return;
+    // (one told again with new material is known by its new recipe)
+    const own = readViralOriginal(docId, String(c?.id || ''))?.recipe;
+    if (own?.title) {
+      out.push({
+        name: `Viral clip ${i + 1}`,
+        title: own.title,
+        hook: own.hook,
+        question: own.lines[own.lines.length - 1]?.text,
+        comment: own.pinnedComment,
+        music: own.musicPrompt,
+        shots: own.shots.map((sh) => sh.image),
+      });
+      return;
+    }
     const title = String(c?.hookBannerText || c?.title || '').trim();
     if (title) out.push({ name: `Viral clip ${i + 1}`, title, comment: String(c?.pinnedComment || '') });
   });
   return out;
+}
+
+// A viral clip told again with its own words, scenes and song (12/28/2026). Kept apart from the clip list
+// (data/viral-clips/originals/<documentary>/<clip>.json): the clip it starts from, and its video, stay as they are.
+const VIRAL_ORIGINALS_DIR = path.join(VIRAL_CLIPS_DIR, 'originals');
+const viralOriginalFile = (docId: string, clipId: string): string =>
+  path.join(VIRAL_ORIGINALS_DIR, docId.replace(/[^a-zA-Z0-9_-]/g, '_'), `${clipId.replace(/[^a-zA-Z0-9_-]/g, '_')}.json`);
+type ViralOriginalSaved = { clipId: string; recipe?: ViralOriginalRecipe; at?: number; error?: string; errorAt?: number };
+const readViralOriginal = (docId: string, clipId: string): ViralOriginalSaved | null => (docId && clipId ? readJsonSafe(viralOriginalFile(docId, clipId)) : null);
+/** The clip each documentary's last recipe was asked for, in case the answer leaves its id out. */
+const viralOriginalAsked = new Map<string, { clipId: string; at: number }>();
+function writeViralOriginal(docId: string, clipId: string, value: ViralOriginalSaved): void {
+  const file = viralOriginalFile(docId, clipId);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  writeFileAtomicUtf8(file, JSON.stringify(value));
+}
+function saveViralOriginal(docId: string, clipId: string, raw: any): number {
+  const at = Date.now();
+  const recipe = normalizeViralOriginal({ ...raw, originalAt: at, shotsFolder: viralOriginalFolder(at) }, (t) => sanitizeBrandSafeEditorialText(t));
+  if (!recipe.title || recipe.lines.length < 5 || recipe.shots.length < 8) throw new Error('La receta del viral llegó incompleta: pídela otra vez.');
+  const previous = readViralOriginal(docId, clipId);
+  if (previous?.recipe) {
+    const file = viralOriginalFile(docId, clipId);
+    const oldDir = path.join(path.dirname(file), 'anteriores');
+    fs.mkdirSync(oldDir, { recursive: true });
+    writeFileAtomicUtf8(path.join(oldDir, `${path.basename(file, '.json')}_${Number(previous.at) || at}.json`), JSON.stringify(previous));
+  }
+  writeViralOriginal(docId, clipId, { clipId, recipe, at });
+  console.log(`[Viral] Receta con material nuevo de ${docId} · ${clipId}: ${recipe.lines.length} frases, ${recipe.shots.length} escenas`);
+  return at;
+}
+function noteViralOriginalError(docId: string, clipId: string, error: string): number {
+  const at = Date.now();
+  writeViralOriginal(docId, clipId, { ...(readViralOriginal(docId, clipId) || {}), clipId, error, errorAt: at });
+  return at;
 }
 
 /** The documentary as a trailer's order tells it: what its narrator says scene by scene, and what each scene shows. */
@@ -37020,7 +37091,7 @@ function localizeViralTrailerRecipe(recipe: TrailerRecipe, lang: ViralLang): Tra
 /** A trailer's own scenes on the Mac: which ones are in their folder and which ones it still needs. */
 function viralTrailerOwnFiles(doc: any, recipe: any): { dir: string; files: Map<number, string>; missing: number[] } {
   const { clipsDir } = viralTrailerPlaces(doc);
-  const dir = clipsDir && isOwnShotsFolder(recipe?.shotsFolder) ? path.join(clipsDir, String(recipe.shotsFolder)) : '';
+  const dir = clipsDir && (isOwnShotsFolder(recipe?.shotsFolder) || isViralOriginalFolder(recipe?.shotsFolder)) ? path.join(clipsDir, String(recipe.shotsFolder)) : '';
   const files = new Map<number, string>();
   try {
     for (const name of dir && fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []) {
@@ -37045,7 +37116,7 @@ async function viralTrailerReusedFiles(doc: any, own: Map<number, string>): Prom
   try {
     for (const d of clipsDir ? fs.readdirSync(clipsDir) : []) {
       const full = path.join(clipsDir, d);
-      if (/^Trailer\d_(Escenas_|POV)/.test(d) && full !== ownDir) dirs.push(full);
+      if (/^(Trailer\d_(Escenas_|POV)|Viral_Escenas_)/.test(d) && full !== ownDir) dirs.push(full);
     }
   } catch {}
   const bySize = new Map<number, string[]>();
@@ -37101,18 +37172,31 @@ function viralDocNarration(doc: any): string[] {
   return texts;
 }
 
+/** Every sentence the other shorts of a documentary say, in both languages. */
+function viralOtherShortLines(docId: string, exceptTid = '', exceptClipId = ''): string[] {
+  const out: string[] = [];
+  const add = (lines: any) => (Array.isArray(lines) ? lines : []).forEach((l: any) => out.push(String(l?.text || ''), String(l?.en?.text || '')));
+  for (const slot of VIRAL_TRAILER_SLOTS) {
+    const other = viralTrailerId(docId, slot);
+    if (other === exceptTid) continue;
+    const r = readJsonSafe(path.join(viralTrailerDirFor(other), 'trailer.json'))?.recipe || readJsonSafe(viralTrailerDraftFile(other))?.recipe;
+    // (each line on its own, and never the closing one, which every trailer shares)
+    add((Array.isArray(r?.lines) ? r.lines : []).slice(0, -1));
+  }
+  const dir = path.dirname(viralOriginalFile(docId, 'x'));
+  try {
+    for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+      if (!name.endsWith('.json') || (exceptClipId && path.join(dir, name) === viralOriginalFile(docId, exceptClipId))) continue;
+      add(readJsonSafe(path.join(dir, name))?.recipe?.lines);
+    }
+  } catch {}
+  return out;
+}
+
 /** What is wrong with a trailer's script before it is mounted (server/shortOriginals.ts). */
 function viralTrailerIssues(tid: string, doc: any, rawRecipe: any): ShortIssue[] {
   if (!doc || !rawRecipe?.lines) return [];
-  const docId = viralTrailerDocIdOf(tid);
-  const otherLines: string[] = [];
-  for (const slot of VIRAL_TRAILER_SLOTS) {
-    const other = viralTrailerId(docId, slot);
-    if (other === tid) continue;
-    const r = readJsonSafe(path.join(viralTrailerDirFor(other), 'trailer.json'))?.recipe || readJsonSafe(viralTrailerDraftFile(other))?.recipe;
-    // (each line on its own, and never the closing one, which every trailer shares)
-    for (const l of (Array.isArray(r?.lines) ? r.lines : []).slice(0, -1)) otherLines.push(String(l?.text || ''), String(l?.en?.text || ''));
-  }
+  const otherLines = viralOtherShortLines(viralTrailerDocIdOf(tid), tid);
   return trailerIssues(normalizeViralTrailerRecipe(rawRecipe, () => true), { narration: viralDocNarration(doc), otherShorts: otherLines, minTotalSec: VIRAL_TRAILER_MIN_SEC, voiceYears: viralTrailerVoiceYears(doc) });
 }
 
@@ -38920,6 +39004,67 @@ app.post('/api/viral-clips/trailer/cover', (req, res) => {
       console.error('[Tráiler] Falló el cambio de portada:', job.error);
     });
   res.json({ ok: true, started: true, job });
+});
+
+// A viral clip's recipe with new material: what it says, its scenes (which are already in their folder) and what is wrong
+app.get('/api/viral-clips/original', async (req, res) => {
+  try {
+    const docId = String(req.query.docId || '');
+    const clipId = String(req.query.clipId || '');
+    if (!docId || !clipId) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
+    const saved = readViralOriginal(docId, clipId);
+    const recipe = saved?.recipe || null;
+    const doc = recipe ? (readDocumentaries() || []).find((d: any) => d && d.id === docId) : null;
+    const own = doc ? viralTrailerOwnFiles(doc, recipe) : null;
+    const issues = recipe && doc ? viralOriginalIssues(recipe, { narration: viralDocNarration(doc), otherShorts: viralOtherShortLines(docId, '', clipId) }) : [];
+    if (doc && own && own.files.size > 0) {
+      for (const r of await viralTrailerReusedFiles(doc, own.files)) {
+        issues.push({ code: 'documental', stops: true, text: `La escena ${r.n} es ${r.from}, ya usada en el documental o en otro corto.` });
+      }
+    }
+    res.json({
+      ok: true,
+      recipe,
+      at: saved?.at || 0,
+      error: saved?.error && Number(saved.errorAt) > (Number(saved.at) || 0) ? saved.error : '',
+      errorAt: saved?.errorAt || 0,
+      seconds: recipe ? viralOriginalSec(recipe) : 0,
+      issues,
+      ownScenes: own
+        ? { folder: own.dir ? path.join('07_Viral_Clips', path.basename(own.dir)) : '', missing: own.missing.map((n) => ({ n, file: ownShotFileName(n) })) }
+        : null,
+    });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || 'No se pudo leer la receta.' });
+  }
+});
+app.post('/api/viral-clips/original/order', (req, res) => {
+  try {
+    const docId = String(req.body?.docId || '');
+    const clipId = String(req.body?.clipId || '').trim().slice(0, 120);
+    const title = String(req.body?.title || '').trim();
+    // (the id goes inside the order's JSON and names a file)
+    if (!docId || !/^[\w.:~-]+$/.test(clipId) || !title) return res.status(400).json({ ok: false, error: 'Faltan el clip o su título.' });
+    const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+    if (!doc) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
+    const story = viralDocStoryLines(doc);
+    if (story.length < 10) return res.status(400).json({ ok: false, error: 'Este documental todavía no tiene su guion.' });
+    const prompt = buildViralOriginalOrder({
+      clipId,
+      docTitle: String(doc.publishTitle || doc.title || ''),
+      topic: String(req.body?.topic || ''),
+      title,
+      hook: String(req.body?.hook || ''),
+      now: String(req.body?.now || ''),
+      story,
+      others: viralOtherShorts(docId, '', clipId),
+      wordRules: `${properNamesRule('English')} ${BRAND_SAFETY_LEXICAL_RULE_EN}`,
+    });
+    viralOriginalAsked.set(docId, { clipId, at: Date.now() });
+    res.json({ ok: true, prompt });
+  } catch (err: any) {
+    res.status(400).json({ ok: false, error: err?.message || 'No se pudo preparar el pedido.' });
+  }
 });
 
 app.post('/api/viral-clips/trailer/render', (req, res) => {
