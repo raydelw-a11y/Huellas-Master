@@ -16,3 +16,6 @@ data/viral_clips_store.json
 data/editor-montages/
 data/orden-carpetas/
 data/live/
+
+# Las skills viven solo en la Mac (Raydel, 12/28/2026)
+/.agents/skills
