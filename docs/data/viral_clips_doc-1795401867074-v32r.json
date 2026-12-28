@@ -1,7 +1,7 @@
 {
   "docId": "doc-1795401867074-v32r",
-  "savedAt": 1798316944039,
-  "selectedClipId": "vc-1796261037955-1",
+  "savedAt": 1798467780471,
+  "selectedClipId": "vc-1796261037955-2",
   "selectedClipAt": 1796261489217,
   "youtubeUrl": "https://youtu.be/uTP3Y66RvMg",
   "docStyle": {
@@ -142,7 +142,7 @@
     {
       "id": "vc-1796261037955-2",
       "rank": 3,
-      "title": "Empire State, 1930: Los indígenas mohawk que dominaron las alturas",
+      "title": "Empire State, 1930: The Mohawk Ironworkers Who Mastered the Heights",
       "viralityScore": 94,
       "scoreBreakdown": {
         "hook": 95,
@@ -153,12 +153,12 @@
       "viralityReason": "Rescata una historia humana poco conocida y emotiva que desmonta mitos sobre el equilibrio en las alturas y destaca el legado de Kahnawake.",
       "structureMode": "continuous",
       "startSec": 762.12,
-      "endSec": 829.67,
-      "durationSec": 67.5,
-      "hookBannerText": "NUEVA YORK, 1930: LOS MOHAWK SOBRE EL ACERO",
-      "socialCaption": "Entre los montadores que levantaron el Empire State Building en 1930 sobresalieron trabajadores indígenas mohawk llegados desde Kahnawake. Marcados por la tragedia del puente de Quebec de 1907, se coordinaban en su propia lengua sobre las vigas para enfrentar el viento sin bajar la guardia. ¿Cómo convivían sus cuadrillas con inmigrantes de toda Europa en las alturas?",
-      "hashtags": "#PuebloMohawk #NuevaYork #HistoriaOculta #HeroesAnonimos #CulturaIndigena",
-      "pinnedComment": "🦅 ¿Conocías el papel fundamental de los trabajadores mohawk en la construcción de los rascacielos de Nueva York?",
+      "endSec": 839.53,
+      "durationSec": 77.4,
+      "hookBannerText": "NEW YORK, 1930: THE MOHAWK WALKING THE STEEL",
+      "socialCaption": "Mohawk ironworkers from Kahnawake stood out among the crews who raised the Empire State Building in 1930. Shaped by the tragedy of the 1907 Quebec Bridge collapse, they talked to each other in their own language on the beams and faced the wind without ever letting their guard down. How did their crews get along with immigrants from all over Europe up in the sky?",
+      "hashtags": "#MohawkPeople #NewYork #HiddenHistory #UnsungHeroes #IndigenousCulture",
+      "pinnedComment": "🦅 Did you know about the key role Mohawk ironworkers played in building New York's skyscrapers?",
       "wordsSource": "real",
       "reframeMode": "center_fill",
       "focusX": 50,
@@ -179,7 +179,8 @@
           "hashtags": "#MohawkPeople #NewYork #HiddenHistory #UnsungHeroes #IndigenousCulture",
           "pinnedComment": "🦅 Did you know about the key role Mohawk ironworkers played in building New York's skyscrapers?"
         }
-      }
+      },
+      "lang": "en"
     },
     {
       "id": "vc-1796261037955-3",
