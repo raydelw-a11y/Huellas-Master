@@ -2,17 +2,21 @@ import type { MusicEngine, SunoTrack } from '../types';
 import { sendCommandToWebBridge, type WebBridgeCommandPayload } from './webStudioBridge';
 
 /**
- * Who makes the music (the user's decision, 12/24/2026): Flow Music for everything new (the songs of Etapa 8, the
- * trailers' and the gancho's), and Suno as the second option. When Flow Music fails, Suno is offered: a song never goes
- * there by itself, because it spends that plan's credits.
+ * Who makes the music (the user's decision, 12/28/2026: "Suno>largo>corto"): Suno for everything new (Etapa 8,
+ * trailers and gancho), and Flow Music as the backup option with the long prompt. When Suno fails, Flow Music is
+ * offered: a song never jumps from one engine to the other by itself.
  */
-export const DEFAULT_MUSIC_ENGINE: MusicEngine = 'FLOWMUSIC';
+export const DEFAULT_MUSIC_ENGINE: MusicEngine = 'SUNO';
+export const resolveMusicEngine = (raw: unknown): MusicEngine =>
+  String(raw || '').toUpperCase() === 'FLOWMUSIC' ? 'FLOWMUSIC' : DEFAULT_MUSIC_ENGINE;
 export const musicEngineName = (engine: MusicEngine): string => (engine === 'SUNO' ? 'Suno' : 'Flow Music');
-export const SUNO_OFFER = 'Para hacerla con Suno, la segunda opción, elígelo en el selector y vuelve a pedirla.';
+export const FLOW_MUSIC_OFFER = 'Para hacerla con Flow Music, la opción de reserva, elígelo en el selector y vuelve a pedirla.';
+/** Backwards-compatible alias kept so older imports read the current backup offer. */
+export const SUNO_OFFER = FLOW_MUSIC_OFFER;
 
 /**
  * The engine of a documentary's songs: the one picked for it; without one, the engine that made the songs it already has
- * (a soundtrack left halfway is finished with the same sound); and Flow Music when it has none yet.
+ * (a soundtrack left halfway is finished with the same sound); and Suno when it has none yet.
  */
 export function docMusicEngine(doc: { musicEngine?: MusicEngine; sunoTracks?: SunoTrack[] } | null | undefined): MusicEngine {
   const lastMade = [...(doc?.sunoTracks || [])].reverse().find((t) => t.musicEngine);
@@ -32,7 +36,7 @@ export const SONG_WAIT_MS = 12 * 60 * 1000;
 
 /**
  * Asks for a song through the extension and waits for its audio (a data: URL). Rejects with the reason in words, and with
- * the offer of Suno when it was Flow Music's. The caller makes sure no other song with the same track number is under way
+ * the offer of Flow Music when it was Suno's. The caller makes sure no other song with the same track number is under way
  * on this page. (Both engines' orders travel under the service name 'SUNO'; `engine` says which one makes it.)
  */
 export function requestSong(
@@ -49,7 +53,7 @@ export function requestSong(
       window.removeEventListener('message', onMessage);
       fn();
     };
-    const fail = (why: string) => finish(() => reject(order.engine === 'FLOWMUSIC' ? `${why} ${SUNO_OFFER}` : why));
+    const fail = (why: string) => finish(() => reject(order.engine === 'SUNO' ? `${why} ${FLOW_MUSIC_OFFER}` : why));
     const timer = window.setTimeout(() => fail(`${name} no entregó la canción en ${SONG_WAIT_MS / 60000} minutos.`), SONG_WAIT_MS);
     const onMessage = (event: MessageEvent) => {
       const msg = event.data;

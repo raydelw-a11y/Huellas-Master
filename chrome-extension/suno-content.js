@@ -2125,7 +2125,7 @@
         await runFlowMusicJob(msg, jobSeq);
       }
     } catch (err) {
-      musicFail(msg.trackNumber, `⚠️ Error inesperado en ${engine || 'FLOWMUSIC'}: ${String((err && err.message) || err)}`);
+      musicFail(msg.trackNumber, `⚠️ Error inesperado en ${engine || 'SUNO'}: ${String((err && err.message) || err)}`);
     } finally {
       // Otra canción que ya empezó (trabajo más nuevo) sigue necesitando la pestaña despierta
       if (jobSeq === activeSunoJobSeq) musicKeepAwakeStop();

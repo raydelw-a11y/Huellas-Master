@@ -1,4 +1,4 @@
-// Flow Music makes the new music by default and Suno is the second option, offered when Flow Music fails (12/24/2026).
+// Suno makes new music by default and Flow Music is the backup option with the long prompt (12/28/2026).
 // Run: npx tsx --test tests/musicEngine.test.ts
 import test, { beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
@@ -30,7 +30,7 @@ const status = (st: string, message: string, trackNumber?: number) =>
 const song = (trackNumber: number, extra: any = {}) =>
   says({ type: 'SUNO_AUDIO_CAPTURED', trackNumber, audioDataUrl: 'data:audio/mpeg;base64,AAAA', ...extra });
 
-const { docMusicEngine, SONG_WAIT_MS, SUNO_OFFER } = await import('../src/utils/musicEngine');
+const { DEFAULT_MUSIC_ENGINE, docMusicEngine, FLOW_MUSIC_OFFER, resolveMusicEngine, SONG_WAIT_MS } = await import('../src/utils/musicEngine');
 const { requestTrailerSong } = await import('../src/utils/trailerSong');
 
 const made = (engine: 'FLOWMUSIC' | 'SUNO'): any => ({ isGenerated: true, musicEngine: engine });
@@ -41,10 +41,15 @@ beforeEach(() => {
   listeners.length = 0;
 });
 
-test('a documentary with no songs yet: Flow Music', () => {
-  assert.equal(docMusicEngine(null), 'FLOWMUSIC');
-  assert.equal(docMusicEngine({}), 'FLOWMUSIC');
-  assert.equal(docMusicEngine({ sunoTracks: [pending, pending] }), 'FLOWMUSIC');
+test('a documentary with no songs yet: Suno by default', () => {
+  assert.equal(DEFAULT_MUSIC_ENGINE, 'SUNO');
+  assert.equal(docMusicEngine(null), 'SUNO');
+  assert.equal(docMusicEngine({}), 'SUNO');
+  assert.equal(docMusicEngine({ sunoTracks: [pending, pending] }), 'SUNO');
+  assert.equal(resolveMusicEngine(''), 'SUNO');
+  assert.equal(resolveMusicEngine(undefined), 'SUNO');
+  assert.equal(resolveMusicEngine('SUNO'), 'SUNO');
+  assert.equal(resolveMusicEngine('FLOWMUSIC'), 'FLOWMUSIC');
 });
 
 test('a documentary with songs, finished or halfway, goes on with the engine that made them', () => {
@@ -94,26 +99,26 @@ test('Suno gets the same fields as before', async () => {
   await wait;
 });
 
-test('Flow Music fails: the reason and the offer of Suno, and nothing is sent to Suno', async () => {
-  const wait = requestTrailerSong('FLOWMUSIC', 'x', 'Trailer_X');
-  status('ERROR', '⚠️ Flow Music — Canción #02: de otra canción', 2);
-  status('ERROR', '⚠️ Flow Music — Canción #971: Flow Music se quedó sin créditos.', 971);
-  await assert.rejects(wait, (why: any) => why === `Flow Music — Canción #971: Flow Music se quedó sin créditos. ${SUNO_OFFER}`);
+test('Suno fails: the reason and the offer of Flow Music, and nothing is sent to Flow Music', async () => {
+  const wait = requestTrailerSong('SUNO', 'x', 'Trailer_X');
+  status('ERROR', '⚠️ Suno — Canción #02: de otra canción', 2);
+  status('ERROR', '⚠️ Suno — Canción #971: Suno se quedó sin créditos.', 971);
+  await assert.rejects(wait, (why: any) => why === `Suno — Canción #971: Suno se quedó sin créditos. ${FLOW_MUSIC_OFFER}`);
   assert.equal(orders.length, 1);
 });
 
-test('an error with no track number (the tab was closed) is this song’s; Suno’s errors offer nothing', async () => {
-  const wait = requestTrailerSong('SUNO', 'x', 'Trailer_X');
-  status('ERROR', '⚠️ La pestaña de Suno se cerró antes de recibir la orden.');
-  await assert.rejects(wait, (why: any) => why === 'La pestaña de Suno se cerró antes de recibir la orden.');
+test('an error with no track number (the tab was closed) is this song’s; Flow Music’s errors offer nothing', async () => {
+  const wait = requestTrailerSong('FLOWMUSIC', 'x', 'Trailer_X');
+  status('ERROR', '⚠️ La pestaña de Flow Music se cerró antes de recibir la orden.');
+  await assert.rejects(wait, (why: any) => why === 'La pestaña de Flow Music se cerró antes de recibir la orden.');
 });
 
-test('no answer at all: it stops waiting and offers Suno', async () => {
+test('no answer at all on Suno: it stops waiting and offers Flow Music', async () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
-    const wait = requestTrailerSong('FLOWMUSIC', 'x', 'Trailer_X');
+    const wait = requestTrailerSong('SUNO', 'x', 'Trailer_X');
     mock.timers.tick(SONG_WAIT_MS);
-    await assert.rejects(wait, (why: any) => why === `Flow Music no entregó la canción en 12 minutos. ${SUNO_OFFER}`);
+    await assert.rejects(wait, (why: any) => why === `Suno no entregó la canción en 12 minutos. ${FLOW_MUSIC_OFFER}`);
   } finally {
     mock.timers.reset();
   }

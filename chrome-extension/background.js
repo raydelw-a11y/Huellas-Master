@@ -3490,7 +3490,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
       // Etapa 8: el motor de música decide la pestaña (Flow Music o Suno), nunca se mezclan
-      const musicEngine = String(payload.engine || '').toUpperCase() === 'SUNO' ? 'SUNO' : 'FLOWMUSIC';
+      const musicEngine = String(payload.engine || '').toUpperCase() === 'FLOWMUSIC' ? 'FLOWMUSIC' : 'SUNO';
       const isEngineTab = (t) => {
         const u = String((t && t.url) || '').toLowerCase();
         return musicEngine === 'SUNO'

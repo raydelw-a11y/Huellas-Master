@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { isHuellasExtensionDetected } from '../utils/webStudioBridge';
 import { requestTrailerSong, trailerSongServerApi } from '../utils/trailerSong';
+import { resolveMusicEngine } from '../utils/musicEngine';
 
 /**
  * The trailer songs asked for from a device without the Chrome extension (the iPhone; 12/10/2026). Flow Music and
@@ -38,7 +39,7 @@ export function TrailerSongRelay() {
         tid = String(order.tid);
         w.__HUELLAS_TRAILER_SONG_RELAY__ = true;
         relaying = true;
-        const dataUrl = await requestTrailerSong(order.engine === 'SUNO' ? 'SUNO' : 'FLOWMUSIC', String(order.styles || ''), String(order.songTitle || ''));
+        const dataUrl = await requestTrailerSong(resolveMusicEngine(order.engine), String(order.styles || ''), String(order.songTitle || ''));
         const saved = await post('/api/viral-clips/trailer/music', { docId: order.docId, slot: order.slot, audioDataUrl: dataUrl });
         const savedData = await saved.json().catch(() => ({}));
         if (!saved.ok || !savedData?.ok) throw String(savedData?.error || 'La Mac no pudo guardar la canción.');

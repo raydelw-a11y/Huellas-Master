@@ -39366,7 +39366,7 @@ app.post('/api/viral-clips/trailer/render', (req, res) => {
       tid,
       docId,
       slot: viralTrailerSlotParam(req.body?.slot),
-      engine: songOrder.engine === 'SUNO' ? 'SUNO' : 'FLOWMUSIC',
+      engine: String(songOrder.engine || '').toUpperCase() === 'FLOWMUSIC' ? 'FLOWMUSIC' : 'SUNO',
       styles: String(songOrder.styles).slice(0, 1500),
       songTitle: String(songOrder.songTitle || '').slice(0, 120) || `Trailer_${Date.now()}`,
       createdAt: Date.now(),
@@ -39449,7 +39449,7 @@ type ViralTrailerSongOrder = {
   tid: string;
   docId: string;
   slot: ViralTrailerSlot;
-  /** 'SUNO' when it was picked by hand; anything else is Flow Music, the default (src/utils/musicEngine.ts) */
+  /** 'FLOWMUSIC' when it was picked by hand; anything else is Suno, the default (src/utils/musicEngine.ts) */
   engine: 'FLOWMUSIC' | 'SUNO';
   styles: string;
   songTitle: string;
