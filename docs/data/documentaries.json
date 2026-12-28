@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-28T05:17:41.643Z",
+    "updatedAt": "2026-12-28T05:23:08.134Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -7713,11 +7713,11 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "150_Clip_Flow_1080p_across_quiet_sunlit_walnut_4K.mp4",
-        "videoSavedAt": 1797974549689,
+        "videoSavedAt": 1798435385853,
         "videoDiscardOverriddenAt": 1797974549689,
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -7727,7 +7727,8 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "reviewedUpdatedAt": 1798432595229
+        "reviewedUpdatedAt": 1798432595229,
+        "videoAuditStatus": "idle"
       },
       {
         "id": "clip-151-1797829971195-151",
@@ -8596,11 +8597,11 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "177_Clip_Flow_1080p_outside_whitewashed_colonial_stone_4K.mp4",
-        "videoSavedAt": 1798408880022,
+        "videoSavedAt": 1798435385853,
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1798408880022,
@@ -19386,7 +19387,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798426201657
+    "rev": 1798426201658
   },
   {
     "id": "doc-1795222673241-r5vg",
