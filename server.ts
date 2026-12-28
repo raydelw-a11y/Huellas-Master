@@ -304,7 +304,7 @@ import {
   langMontageKey,
 } from './server/langVersions';
 import { geminiTabsNow } from './server/macMemory';
-import { povFilesInUse, registerGeminiProductionRoutes, sceneFileMark, type OwnSceneVerdict, type PovRunSpec } from './server/geminiProduction';
+import { povFilesInUse, registerGeminiProductionRoutes, sceneFileMark, wideSceneOrder, type OwnSceneVerdict, type PovRunSpec } from './server/geminiProduction';
 import { createTechReview, reviewCopyPathFor } from './server/docReview';
 import { createGeminiDocReview, copyInfoFromExport, saveCopyInfo } from './server/docReviewGemini';
 import { registerDocReviewRoutes } from './server/docReviewRoutes';
@@ -37540,7 +37540,7 @@ app.post('/api/viral-clips/scenes/run', async (req, res) => {
         person: '',
         shots: todo.map((n) => {
           const sh = shots.get(n)!;
-          return { n, imagePrompt: sh.image, videoPrompt: sh.motion, seconds: t.seconds, hasPeople: sh.hasPeople, reviewOnly: review };
+          return { n, imagePrompt: wideSceneOrder(sh.image), videoPrompt: wideSceneOrder(sh.motion), seconds: t.seconds, hasPeople: sh.hasPeople, reviewOnly: review };
         }),
         progress: (step, pct) => {
           if (!job.cancelRequested) job.step = step;

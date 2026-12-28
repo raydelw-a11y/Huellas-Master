@@ -291,6 +291,16 @@ export const sceneFileMark = (file: string): string => {
     return '';
   }
 };
+/**
+ * A short's scene asked for as a wide picture: Vids makes no other kind, and the montage cuts it to a vertical one.
+ * Its script says «Vertical 9:16…», which would be two opposite orders in one, and a fault in the review.
+ */
+export const wideSceneOrder = (text: string): string => {
+  const out = String(text || '')
+    .replace(/\b(?:(?:vertical|portrait)[\s,-]*)?\b9\s*[:x]\s*16\b(?:[\s,-]*(?:vertical|portrait))?(?:\s+(?:format|framing|aspect ratio))?[\s,]*/gi, '')
+    .trim();
+  return out.charAt(0).toUpperCase() + out.slice(1);
+};
 export interface PovRunSpec {
   /**
    * The new scenes of any other short (12/28/2026): seen by a camera and not by somebody's eyes, so there is no
