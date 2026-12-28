@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-28T01:48:41.514Z",
+    "updatedAt": "2026-12-28T01:49:41.038Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1798422510823",
+      "PROMPTS_RESTORED_AT": "1798422570841",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false",
@@ -4750,7 +4750,7 @@
         "cameraSelection": "",
         "visualExplanation": "",
         "imagePrompt": "Image 62: Create an image in 16-9 horizontal aspect ratio the adult historical figure (24-year-old female coastal crew member) and a 30-year-old female crew member with dark hair under white linen kerchiefs in plain undyed linen shifts standing behind the dark dock rail inside a 1720 Georgian brick-and-timber colonial courtroom in Spanish Town, one palm resting calmly over midsection, 50mm lens, anonymous reenactment actors, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_62_create_an_image_in_16_9",
-        "videoPrompt": "Clip 62: Generate a video in 16-9 horizontal aspect ratio across 8 seconds starting directly from @Inicial_62_create_an_image_in_16_9, single continuous candid over-the-shoulder documentary shot in soft morning daylight inside the brick room (ZERO candles, ZERO raised hand gestures, ZERO speech, ZERO camera eye contact!). Preserve BOTH women's exact starting faces, ages, kerchiefs, and collarless plain linen dresses from 0s to 8s (left: ~24yo fair woman, round neckline; right: ~35–38yo olive-skinned woman, laced V-placket — do NOT age her older!). CRITICAL: BOTH women keep BOTH hands resting calmly and steadily flat on the dark wooden rail from 0.0s to 8.0s — strictly ZERO lifted hands, ZERO gestures, ZERO waving! Natural live-action stillness with life (NOT frozen!): gentle steady breathing, natural unhurried asynchronous single eye blinks (no rapid flickering!), slight subtle listening head nods toward the older man in the dark coat foreground-left, calm closed mouths, faint subtle breathing shifts among blurred spectators in background. Quiet wooden interior room tone, faint soft linen rustle — strictly zero voices, zero sighs, zero wooden knocks, zero music, zero whistle. fix the name to Clip_62_generate_a_video_in_16_9",
+        "videoPrompt": "Clip 62: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing starting directly from the adult historical figure in authentic period attire, single continuous candid over-the-shoulder documentary shot in soft morning daylight inside the brick room (ZERO candles, ZERO raised hand gestures, ZERO speech, ZERO camera eye contact!). Preserve BOTH women's exact starting faces, ages, kerchiefs, and collarless plain linen dresses from 0s to 8s (left, ~24yo fair woman, round neckline; right, ~35–38yo olive-skinned woman, laced V-placket — do NOT age her older!). CRITICAL, BOTH women keep BOTH hands resting calmly and steadily flat on the dark wooden rail from 0.0s to 8.0s — strictly ZERO lifted hands, ZERO gestures, ZERO waving! Natural live-action stillness with life (NOT frozen!), gentle steady breathing, natural unhurried asynchronous single eye blinks (no rapid flickering!), slight subtle listening head nods toward the older man in the dark coat foreground-left, calm closed mouths, faint subtle breathing shifts among blurred spectators in background. Quiet wooden interior room tone, faint soft linen rustle — strictly zero voices, zero sighs, zero wooden knocks, zero music, zero whistle, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_62_generate_a_video_in_16_9",
         "narrationSegment": "invoking three decisive words: \"quick with Child.\" Execution was stayed at once. Before discovering",
         "pauseNotes": "",
         "imageReady": true,
@@ -4763,8 +4763,8 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoSavedFileName": "62_Clip_Flow_1080p_adult_historical_figure_24_4K.mp4",
-        "videoSavedAt": 1798401937810,
-        "videoDiscardOverriddenAt": 1798401937810,
+        "videoSavedAt": 1798422581038,
+        "videoDiscardOverriddenAt": 1798422581038,
         "reframe9x16Mode": "auto_focus",
         "reframeFocusXStart": 87,
         "reframeFocusXEnd": 87,
@@ -19393,7 +19393,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798421288216
+    "rev": 1798421288218
   },
   {
     "id": "doc-1795222673241-r5vg",
