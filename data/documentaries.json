@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-28T05:38:39.942Z",
+    "updatedAt": "2026-12-28T05:52:39.722Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3859,11 +3859,11 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": true,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "37_Clip_Flow_1080p_looking_straight_down_onto_4K.mp4",
-        "videoSavedAt": 1797898025919,
+        "videoSavedAt": 1798437156080,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -9061,11 +9061,11 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": true,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "191_Clip_Flow_1080p_quiet_pale_stone_colonial_4K.mp4",
-        "videoSavedAt": 1797985568304,
+        "videoSavedAt": 1798437156080,
         "videoDiscardOverriddenAt": 1797985568304,
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -9379,11 +9379,11 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "202_Clip_Flow_1080p_thick_open_colonial_shipping_4K.mp4",
-        "videoSavedAt": 1797988013158,
+        "videoSavedAt": 1798437156080,
         "videoDiscardOverriddenAt": 1797988013158,
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -9392,7 +9392,8 @@
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
-        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
+        "videoAuditStatus": "idle"
       },
       {
         "id": "clip-203-1797829971201-203",
@@ -9407,11 +9408,11 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "203_Clip_Flow_1080p_36_year_old_captain_4K.mp4",
-        "videoSavedAt": 1797988090362,
+        "videoSavedAt": 1798437156080,
         "videoDiscardOverriddenAt": 1797988090362,
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -9420,7 +9421,8 @@
         "reframeFocusXEnd": 49,
         "reframeFocusY": 50,
         "reframeConfidence": 0.9,
-        "reframeReason": "Clip con corte en 4.00 s: plano 1 al 49% y plano 2 al 50% (ventana fija en cada plano, cambia en el corte)"
+        "reframeReason": "Clip con corte en 4.00 s: plano 1 al 49% y plano 2 al 50% (ventana fija en cada plano, cambia en el corte)",
+        "videoAuditStatus": "idle"
       },
       {
         "id": "clip-204-1797829971201-204",
@@ -13021,11 +13023,11 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "317_Clip_Flow_1080p_along_empty_1720_stone_4K.mp4",
-        "videoSavedAt": 1798045789695,
+        "videoSavedAt": 1798437156080,
         "videoDiscardOverriddenAt": 1798045789695,
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
@@ -13034,7 +13036,8 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "videoAuditStatus": "idle"
       },
       {
         "id": "clip-318-1797829971214-318",
@@ -13434,20 +13437,21 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoSavedFileName": "329_Clip_Flow_1080p_behind_bench_1720_Georgian_4K.mp4",
-        "videoSavedAt": 1798048353918,
+        "videoSavedAt": 1798437156080,
         "videoDiscardOverriddenAt": 1798048353918,
         "reframe9x16Mode": "auto_focus",
         "reframeFocusXStart": 43,
         "reframeFocusXEnd": 43,
         "reframeFocusY": 50,
         "reframeConfidence": 0.92,
-        "reframeReason": "Persona detectada (Vision): ventana sobre ella (43%)"
+        "reframeReason": "Persona detectada (Vision): ventana sobre ella (43%)",
+        "videoAuditStatus": "idle"
       },
       {
         "id": "clip-330-1797829971215-330",
@@ -14478,11 +14482,11 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "364_Clip_Flow_1080p_sunlit_overgrown_coral_limestone_4K.mp4",
-        "videoSavedAt": 1798057203227,
+        "videoSavedAt": 1798437156080,
         "videoDiscardOverriddenAt": 1798057203227,
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
@@ -14491,7 +14495,8 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "videoAuditStatus": "idle"
       },
       {
         "id": "clip-365-1797829971220-365",
@@ -14705,11 +14710,11 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "372_Clip_Flow_1080p_sunlit_dark_oak_desk_4K.mp4",
-        "videoSavedAt": 1798058663884,
+        "videoSavedAt": 1798437156080,
         "videoDiscardOverriddenAt": 1798058663884,
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
@@ -14718,7 +14723,8 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "videoAuditStatus": "idle"
       },
       {
         "id": "clip-373-1797829971221-373",
@@ -19389,7 +19395,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798426201663
+    "rev": 1798426201664
   },
   {
     "id": "doc-1795222673241-r5vg",
