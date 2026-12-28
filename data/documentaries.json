@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-28T02:27:18.240Z",
+    "updatedAt": "2026-12-28T02:31:07.326Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1798424065995",
+      "PROMPTS_RESTORED_AT": "1798424842890",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false",
@@ -4019,8 +4019,8 @@
         "timeRange": "05:18 - 05:26",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 41 (ARCHIVE): Original 1721 printed page 16 (leaf n15) from The Tryals of Captain John Rackam, and other Pirates (Robert Baldwin, Jamaica), digitised by the National Library of Jamaica / Internet Archive (PDM 1.0), framed across 16:9 margins showing the indictment reading: \"against Mary Read, and Ann Bonny, alias Bonn, late of the Island of Providence Spinsters, for Piracies, Felonies, and Robberies comitted by them, on the High Sea, and within the Jurisdiction of this Court, viz.\"",
-        "videoPrompt": "Clip 41 (ARCHIVE KEN BURNS): Slow centered 8-second gentle push-in down across the verified 1721 printed scan of The Tryals page 16 (zero hands, zero AI text regeneration, clean left/right parchment margins preserved from 0s to 8s, silent audio track) ending cleanly on \"against Mary Read, and Ann Bonny, alias Bonn, late of the Island of Providence Spinsters\".",
+        "imagePrompt": "Image 41: Create an image in 16-9 horizontal aspect ratio Original 1721 printed page 16 (leaf n15) from The Tryals of an adult historical figure in ceremonial period wardrobe, portrayed by an anonymous dramatic actor, and other Pirates (Robert Baldwin, Jamaica), digitised by the National Library of Jamaica / Internet Archive (PDM 1.0), framed across 16-9 margins showing the indictment reading, \"against Mary Read, and Ann Bonny, alias Bonn, late of the Island of Providence Spinsters, for Piracies, Felonies, and Robberies comitted by them, on the High Sea, and within the Jurisdiction of this Court, viz.\", portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_41_create_an_image_in_16_9",
+        "videoPrompt": "Clip 41: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing Slow centered 8-second gentle push-in down across the verified 1721 printed scan of The Tryals page 16 (zero hands, zero AI text regeneration, clean left/right parchment margins preserved from 0s to 8s, silent audio track) ending cleanly on \"against Mary Read, and Ann Bonny, alias Bonn, late of the Island of Providence Spinsters\", with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_41_generate_a_video_in_16_9",
         "narrationSegment": "That legal label mattered: under English law, \"spinster\" denoted an unmarried woman, colliding",
         "pauseNotes": "",
         "imageReady": true,
@@ -8050,7 +8050,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "🗂️ Imagen real de archivo aprobada por Raydel (William Hogarth, Woodes Rogers and his Family, 1729 · Royal Museums Greenwich / Wikimedia Commons · Dominio público).",
@@ -8080,7 +8080,7 @@
           }
         ],
         "promptUpdatedAt": 1797863306840,
-        "reviewedUpdatedAt": 1797863594401,
+        "reviewedUpdatedAt": 1798425067084,
         "videoDiscardOverriddenAt": 1797976761378,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
@@ -11879,7 +11879,7 @@
         "cameraSelection": "",
         "visualExplanation": "",
         "imagePrompt": "Image 281: Create an image in 16-9 horizontal aspect ratio over the shoulder of a 57-year-old Jamaican planter-governor in embroidered broadcloth coat and powdered wig inspecting two circular unlettered parchment discs on dark candlelit mahogany, 50mm lens, anonymous reenactment actor, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_281_create_an_image_in_16_9",
-        "videoPrompt": "Clip 281: Generate a video in 16-9 horizontal aspect ratio across 8 seconds starting directly from @Inicial_281_create_an_image_in_16_9, single continuous sunlit 1720 Jamaican colonial paneled study over-the-shoulder medium-close shot with very gentle slow push-in (BRIGHT morning daylight window — strictly ZERO candles, ZERO shot cuts, ZERO speech, ZERO camera eye contact!). Preserve the 55-year-old planter-governor's exact face profile, powdered wig, dark navy wool coat, lace cuffs, and BOTH flat circular parchment round-robin discs on the mahogany desk from 0s to 8s (NO new text appearing or sharpening!). Both hands stay continuously grounded on the table and paper edges (strictly ZERO lifting, ZERO floating, ZERO paper flying!): his left fingers slide/rotate the left circular parchment disc smoothly just 10 degrees flat against the wood while his right hand rests gently on the right disc's edge; he tilts his head slightly closer to study the radial wheel pattern with calm natural breathing as sunny green palm leaves sway softly outside the window. Quiet sunlit wooden study room tone, very subtle dry parchment slide on wood, faint tropical breeze — strictly zero voices, zero sighs, zero knocks, zero music, zero whistle. fix the name to Clip_281_generate_a_video_in_16_9",
+        "videoPrompt": "Clip 281: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing starting directly from the adult historical figure in authentic period attire, single continuous sunlit 1720 Jamaican colonial paneled study over-the-shoulder medium-close shot with very gentle slow push-in (BRIGHT morning daylight window — strictly ZERO candles, ZERO shot cuts, ZERO speech, ZERO camera eye contact!). Preserve the 55-year-old planter-governor's exact face profile, powdered wig, dark navy wool coat, lace cuffs, and BOTH flat circular parchment round-robin discs on the mahogany desk from 0s to 8s (NO new text appearing or sharpening!). Both hands stay continuously grounded on the table and paper edges (strictly ZERO lifting, ZERO floating, ZERO paper flying!), his left fingers slide/rotate the left circular parchment disc smoothly just 10 degrees flat against the wood while his right hand rests gently on the right disc's edge; he tilts his head slightly closer to study the radial wheel pattern with calm natural breathing as sunny green palm leaves sway softly outside the window. Quiet sunlit wooden study room tone, very subtle dry parchment slide on wood, faint tropical breeze — strictly zero voices, zero sighs, zero knocks, zero music, zero whistle, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_281_generate_a_video_in_16_9",
         "narrationSegment": "so authorities could never spot who signed first. [pausa: 1.5s] Then, in 1724, London's",
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
         "imageReady": true,
@@ -19443,7 +19443,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798421288262
+    "rev": 1798421288264
   },
   {
     "id": "doc-1795222673241-r5vg",
