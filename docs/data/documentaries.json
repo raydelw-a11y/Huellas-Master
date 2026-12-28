@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-28T06:16:41.899Z",
+    "updatedAt": "2026-12-28T06:23:38.244Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6522,7 +6522,7 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "114_Clip_Flow_1080p_across_sparkling_golden_late_4K.mp4",
-        "videoSavedAt": 1797962083282,
+        "videoSavedAt": 1798439016169,
         "videoDiscardOverriddenAt": 1797962083282,
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -6532,7 +6532,8 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "reviewedUpdatedAt": 1798413150489
+        "reviewedUpdatedAt": 1798413150489,
+        "videoAuditStatus": "idle"
       },
       {
         "id": "clip-115-1797829971192-115",
@@ -10321,11 +10322,11 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "231_Clip_Flow_1080p_adult_historical_figure_24_4K.mp4",
-        "videoSavedAt": 1798438030197,
+        "videoSavedAt": 1798439016169,
         "videoDiscardOverriddenAt": 1798438030197,
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -19400,7 +19401,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798426201669
+    "rev": 1798426201670
   },
   {
     "id": "doc-1795222673241-r5vg",
