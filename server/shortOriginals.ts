@@ -466,6 +466,8 @@ export function trailerIssues(recipe: TrailerRecipe, ctx: { narration: string[];
 
 /** A viral clip told again with its own words, scenes and song. The clip it starts from stays as it is. */
 export interface ViralOriginalRecipe {
+  /** Scenes its sentences named and it did not describe */
+  lostScenes?: number[];
   title: string;
   hook: string;
   /** What the voice says, sentence by sentence, each with the scenes seen under it */
@@ -498,6 +500,8 @@ export function viralOriginalSec(r: Pick<ViralOriginalRecipe, 'lines'>): number 
 export function normalizeViralOriginal(raw: any, safe: (t: string) => string = (t) => t): ViralOriginalRecipe {
   const shots = normalizeOwnShots(raw?.shots);
   const known = new Set(shots.map((s) => s.n));
+  // Scenes a sentence names and the recipe does not describe
+  const lost = new Set<number>((Array.isArray(raw?.lostScenes) ? raw.lostScenes : []).map(Number).filter((n: number) => n > 0));
   const en = raw?.en && typeof raw.en === 'object' ? raw.en : {};
   const es = (t: unknown, max: number) => safe(oneLine(t, max));
   const lines = (Array.isArray(raw?.lines) ? (raw.lines as any[]) : [])
@@ -508,7 +512,7 @@ export function normalizeViralOriginal(raw: any, safe: (t: string) => string = (
       return {
         text: es(l?.text, 500),
         ...(display ? { display } : {}),
-        clips: (Array.isArray(l?.clips) ? (l.clips as unknown[]) : []).map(Number).filter((n) => known.has(n)),
+        clips: (Array.isArray(l?.clips) ? (l.clips as unknown[]) : []).map(Number).filter((n) => known.has(n) || (n > 0 && lost.add(n) && false)),
         ...(enText ? { en: { text: enText, ...(enDisplay ? { display: enDisplay } : {}) } } : {}),
       };
     })
@@ -530,6 +534,7 @@ export function normalizeViralOriginal(raw: any, safe: (t: string) => string = (
     hashtags: oneLine(raw?.hashtags, 200),
     pinnedComment: es(raw?.pinnedComment, 300),
     ...(Object.values(textsEn).some(Boolean) ? { textsEn } : {}),
+    ...(lost.size ? { lostScenes: [...lost] } : {}),
     ...(Number(raw?.originalAt) > 0 ? { originalAt: Number(raw.originalAt) } : {}),
     ...(isViralOriginalFolder(raw?.shotsFolder) ? { shotsFolder: String(raw.shotsFolder) } : {}),
   };
@@ -591,6 +596,7 @@ export function viralOriginalIssues(r: ViralOriginalRecipe, ctx: { narration: st
   for (const [where, text] of texts) if (hasSlogan(text)) out.push({ code: 'eslogan', stops: true, must: true, text: `Lleva el eslogan del canal en ${where}: los cortos van sin él.` });
   if (sloganAcross(r.lines)) out.push({ code: 'eslogan', stops: true, must: true, text: 'Lleva el eslogan del canal repartido entre dos frases: los cortos van sin él.' });
   out.push(...repeatedIssues(r.lines, ctx, true));
+  if (r.lostScenes?.length) out.push({ code: 'escenas', stops: false, text: `La receta nombra escenas que no describe: ${r.lostScenes.join(', ')}.` });
   const noEnglish = r.lines.map((l, i) => (l.en?.text ? 0 : i + 1)).filter(Boolean);
   if (noEnglish.length) out.push({ code: 'diseno', stops: false, text: `Estas frases llegaron sin su versión en inglés: ${noEnglish.join(', ')}. En inglés no se puede usar hasta tenerlas.` });
   const twice = repeatedScenes(r.lines.flatMap((l) => l.clips));

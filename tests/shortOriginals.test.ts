@@ -355,3 +355,11 @@ test('a mark of another order never goes in, and the scenes order says which scr
   const restarted = new GeminiOrders().match('doc', scenes.token, ['scenes']);
   assert.deepEqual(restarted, { is: 'restarted', kind: 'scenes', target: '1', base: 'a1b2c3' });
 });
+
+test('a viral recipe tells the scenes it names and does not describe', async () => {
+  const { normalizeViralOriginal, viralOriginalIssues } = await import('../server/shortOriginals');
+  const raw = { title: 'T', hook: 'H', shots: [{ n: 1, image: 'a boat at dawn', motion: 'slow' }], lines: [{ text: 'Una frase nueva', clips: [1, 9] }] };
+  const kept = normalizeViralOriginal(normalizeViralOriginal(raw as any, (x: string) => x) as any, (x: string) => x);
+  assert.deepEqual(kept.lines[0].clips, [1]);
+  assert.ok(viralOriginalIssues(kept, { narration: [] }).some((i) => !i.stops && /no describe: 9/.test(i.text)));
+});
