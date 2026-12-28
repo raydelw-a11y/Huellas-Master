@@ -59,6 +59,7 @@ const REFS = [
   sheet('@Nassau_Harbor_1718', 'the wooden wharves of a small harbour', 'lugar'),
 ];
 const clip = (n: number, who: string, more: object = {}): any => ({
+  id: `clip-cs-${n}`,
   clipNumber: n,
   imagePrompt: `Image ${n}: Create an image in 16-9 of ${who} beside a wide wooden table in a quiet colonial room at noon in 1720`,
   videoPrompt: `Clip ${n}: Generate a video of ${who}, who slowly turns his head to the window, calm light, static camera`,

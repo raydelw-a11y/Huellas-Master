@@ -30,6 +30,7 @@ import { makeOriginWatch } from './server/originWatch';
 import { isOwnPageOrLocalTool } from './server/ownPageOnly';
 import { makeUserContentHeaders } from './server/userContentHeaders';
 import { parseBase64DataUrl } from './server/dataUrl';
+import { createVidsLaneController } from './server/vidsLaneLock';
 import { currentRssMB, formatVideoSaveErrorLog, removeVideoRescueCopy, saveVideoRescueCopy } from './server/videoRescue';
 import multer from 'multer';
 import dotenv from 'dotenv';
@@ -44017,6 +44018,10 @@ registerShortReviewRoutes(app, {
 
 // Production in Gemini web (server/geminiProduction.ts, 12/15/2026): reference images, initial images and clips made
 // one by one in Gemini («Create image» / «Create video»), reviewed by Gemini and saved in the documentary's folder
+const vidsLane = createVidsLaneController({
+  pendingCommands: pendingGeminiCommands as Map<string, any>,
+  isProdOrderAlive: (commandId: string) => geminiProdHandlers.hasLiveOrder(commandId),
+});
 const geminiProdHandlers = registerGeminiProductionRoutes(app, {
   dataDir: HUELLAS_STORE_ROOT,
   port: PORT,
@@ -44044,6 +44049,8 @@ const geminiProdHandlers = registerGeminiProductionRoutes(app, {
       : docReviewGemini.runningDoc()
         ? 'revisión de un documental'
         : '',
+  externalVidsBusyReason: () => vidsLane.busyReason(),
+  acquireVidsLane: (owner: string, opts?: { isAlive?: () => boolean; ownerPid?: number }) => vidsLane.acquire(owner, opts),
   // the Chrome dedicated to Flow closes by itself when nobody uses it (server/flowChromeKeeper.ts)
   closeIdleFlowChrome: process.platform === 'darwin' && IS_MAIN_CHECKOUT && !TEST_MODE,
   resolveDocFolder: (doc: any) =>

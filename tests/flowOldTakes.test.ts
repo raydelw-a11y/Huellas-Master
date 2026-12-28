@@ -315,7 +315,7 @@ test('«Parar» before an order goes out, and once it is out: who asked for it i
   p.add(clipName(1));
   const d = p.open();
   // before: nothing is sent, and nothing else is said
-  assert.deepEqual(await d.sendPromptAndWait(redoOrder([clipName(1)]), { again: [clipName(1)], shouldStop: () => true }), { ok: false, error: 'Parado.' });
+  assert.deepEqual(await d.sendPromptAndWait(redoOrder([clipName(1)]), { again: [clipName(1)], shouldStop: () => true }), { ok: false, error: 'Parado.', sent: false });
   assert.equal(p.orders.length, 0);
   // while Flow's agent answers: the order is in its hands, and it does what it was asked
   const stopped = await d.sendPromptAndWait(redoOrder([clipName(1)]), { again: [clipName(1)], shouldStop: () => p.orders.length > 0 });
@@ -509,6 +509,11 @@ function studio(name: string, clips: any[], p: ReturnType<typeof project>, verdi
       enqueueGeminiOrder: (cmd: any) => {
         if (cmd.preAnimate) {
           setTimeout(() => api.handleRemoteResult({ stageNumber: GEMINI_PROD_REVIEW_STAGE, remoteCommandId: cmd.commandId, text: 'RESUMEN: Bien.\nVEREDICTO: ✅' }), 5);
+          return;
+        }
+        if (cmd.prodKind === 'VIDS') {
+          const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(200_000, 9)]);
+          setTimeout(() => void call('POST /api/gemini-prod/order-result', { commandId: cmd.commandId, ok: true, dataUrl: `data:video/mp4;base64,${mp4.toString('base64')}` }), 5);
           return;
         }
         asked.push(cmd.prompt);
