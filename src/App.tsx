@@ -283,6 +283,10 @@ import LanguagesStage from './components/LanguagesStage';
 import { channelHashtagFirst } from './utils/hashtags';
 import GeminiProductionPanel from './components/GeminiProductionPanel';
 import Stage6ClipJumpBox from './components/Stage6ClipJumpBox';
+import {
+  buildStage6ClipTypeDocContext,
+  computeStage6ClipTypeBadge,
+} from './utils/stage6ClipTypeBadge';
 import DesignStage from './components/DesignStage';
 import {
   Stage1CheckPanel,
@@ -8076,6 +8080,20 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     activeDoc?.promptConfig?.[CAMERA_TURNS_INTERVAL_KEY],
     activeDoc?.promptConfig?.[CLOSE_UPS_INTERVAL_KEY],
     activeDoc?.clipDurationMode,
+  ]);
+
+  // Contexto de solo lectura para la etiqueta de tipo de escena de cada visor de Etapa 6 (calculada, nunca guardada).
+  const stage6ClipTypeDocContext = useMemo(() => {
+    if (activeStage !== 8 || !activeDoc) return undefined;
+    return buildStage6ClipTypeDocContext(activeDoc);
+  }, [
+    activeStage,
+    activeDoc?.id,
+    activeDoc?.clips,
+    activeDoc?.flowVideoEngine,
+    activeDoc?.references,
+    activeDoc?.promptConfig?.SHOT_PLAN_TAGS_JSON,
+    activeDoc?.promptConfig?.ROUTE_MAP_PLAN,
   ]);
 
   // Portales, giros de cámara y super acercamientos que salen para este documental (selectores de la Etapa 6). Se cuentan
@@ -28461,6 +28479,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         docRefsForCard
                       );
                       const clipAutoHasPeople = detectClipHasHumanSubjects(clip, docRefsForCard);
+                      const clipTypeBadge = computeStage6ClipTypeBadge(
+                        clip,
+                        stage6ClipTypeDocContext,
+                        folderClipFileNamesMap[clip.clipNumber]
+                      );
                       const cardHasPromptOrVideoIssue =
                         clip.auditStatus === 'warning' ||
                         clip.auditStatus === 'mismatch' ||
@@ -28524,6 +28547,29 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                     placeholder="00:06 - 00:16"
                                     className="bg-slate-900 border border-slate-800 rounded px-1.5 py-0.5 text-[11px] font-mono text-amber-300 w-24 shrink-0"
                                   />
+                                  <span
+                                    title={clipTypeBadge.tooltip}
+                                    data-testid={`stage6-clip-type-badge-${clip.clipNumber}`}
+                                    className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
+                                  >
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded-md border text-[10px] font-black leading-none whitespace-nowrap ${clipTypeBadge.toneClass}`}
+                                    >
+                                      {clipTypeBadge.displayText}
+                                    </span>
+                                    {clipTypeBadge.cameraLabel && (
+                                      <span className="px-1 py-0.5 rounded border border-slate-700/80 bg-slate-900/95 text-[9px] font-bold text-slate-300 leading-none whitespace-nowrap">
+                                        {clipTypeBadge.cameraLabel}
+                                      </span>
+                                    )}
+                                    {clipTypeBadge.maker && clipTypeBadge.makerToneClass && (
+                                      <span
+                                        className={`px-1 py-0.5 rounded border text-[9px] font-bold leading-none whitespace-nowrap ${clipTypeBadge.makerToneClass}`}
+                                      >
+                                        {clipTypeBadge.maker}
+                                      </span>
+                                    )}
+                                  </span>
                                   {/* ÚNICO Botón de Marcar Revisado */}
                                   <button
                                     type="button"
