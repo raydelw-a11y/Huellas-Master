@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-28T05:23:08.134Z",
+    "updatedAt": "2026-12-28T05:27:17.724Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -8566,11 +8566,11 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": true,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "176_Clip_Flow_1080p_over_wool_shoulder_adult_4K.mp4",
-        "videoSavedAt": 1798410368331,
+        "videoSavedAt": 1798435635121,
         "videoDiscardOverriddenAt": 1798410368331,
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -19387,7 +19387,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798426201658
+    "rev": 1798426201659
   },
   {
     "id": "doc-1795222673241-r5vg",
