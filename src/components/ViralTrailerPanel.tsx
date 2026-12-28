@@ -9,6 +9,7 @@ import { isHuellasExtensionDetected } from '../utils/webStudioBridge';
 import type { MusicEngine } from '../types';
 import { DEFAULT_MUSIC_ENGINE, musicEngineName } from '../utils/musicEngine';
 import { requestTrailerSong, trailerSongStyles, trailerSongTitle } from '../utils/trailerSong';
+import { OwnScenesRun, sceneIcon, type OwnScenesState } from './OwnScenesRun';
 import { MusicEnginePicker } from './MusicEnginePicker';
 import { parseTrailerTime, trailerTimesProblem } from '../utils/trailerTime';
 import {
@@ -116,7 +117,7 @@ interface TrailerInfo {
   povShots?: Array<{ n: number; done: boolean; attempts: number; verdict: string; last: string }>;
   /** (12/28/2026) What is wrong with the script before it is mounted, and its own scenes' folder */
   issues?: Array<{ code: string; text: string; stops: boolean; must?: boolean; line?: number }>;
-  ownScenes?: { folder: string; path: string; ready: number[]; missing: Array<{ n: number; file: string; changed?: boolean }> } | null;
+  ownScenes?: { folder: string; path: string; ready: number[]; missing: Array<{ n: number; file: string; changed?: boolean }> } & OwnScenesState | null;
 }
 /** TikTok only pays for videos longer than one minute: the Mac never makes a trailer shorter than this */
 const TIKTOK_MIN_SEC = 62;
@@ -1503,15 +1504,24 @@ export function ViralTrailerPanel(props: {
               return (
                 <span
                   key={sh.n}
-                  title={sh.image}
+                  title={info.ownScenes?.reviews?.[sh.n]?.summary || sh.image}
                   className={`px-1.5 py-0.5 rounded border text-[10px] ${lacks ? 'border-slate-700 text-slate-400' : 'border-emerald-500/40 text-emerald-200'}`}
                 >
-                  {sceneChanged(sh) ? '✏️' : lacks ? '⏳' : '✅'} {sh.n}
+                  {sceneChanged(sh) ? '✏️' : lacks ? '⏳' : sceneIcon(info.ownScenes?.reviews?.[sh.n])} {sh.n}
                   {sh.hasPeople ? ' 👤' : ''}
                 </span>
               );
             })}
           </div>
+          <OwnScenesRun
+            target={{ docId, slot }}
+            scenes={recipe.shots.map((sh) => sh.n)}
+            missing={info.ownScenes.missing.map((m) => m.n)}
+            state={info.ownScenes}
+            api={api}
+            notify={notify}
+            reload={load}
+          />
         </div>
       )}
 

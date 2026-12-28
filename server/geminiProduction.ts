@@ -270,8 +270,33 @@ export interface PovShotOrder {
   videoPrompt: string;
   /** Length to ask for (Vids: any whole second from 3 to 15; Gemini makes its own length) */
   seconds: number;
+  /** Anybody is seen: these are always made in Vids */
+  hasPeople?: boolean;
+  /** Its file is already there: it is only reviewed, never made again nor taken away */
+  reviewOnly?: boolean;
 }
+/** What Gemini said of a scene, tied to the very file it saw. */
+export interface OwnSceneVerdict {
+  mark: string;
+  verdict: 'ok' | 'warn' | 'bad';
+  summary: string;
+  at: number;
+}
+/** Which file it is: another one in its place is another scene. */
+export const sceneFileMark = (file: string): string => {
+  try {
+    const st = fs.statSync(file);
+    return `${st.size}-${Math.round(st.mtimeMs)}`;
+  } catch {
+    return '';
+  }
+};
 export interface PovRunSpec {
+  /**
+   * The new scenes of any other short (12/28/2026): seen by a camera and not by somebody's eyes, so there is no
+   * reference of their hands; a scene that cannot be made is left out and told, and the rest go on.
+   */
+  own?: { label: string; about: string };
   /** The trailer ("<docId>~3"): its state and its Vids document are its own */
   tid: string;
   docId: string;
@@ -6123,6 +6148,25 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       'VEREDICTO: ✅ si está bien, ⚠️ si hay un detalle menor, ❌ si hay que regenerarlo.',
       'CAUSA: imagen si el fallo ya está en la imagen inicial, video si aparece al animar, ninguna si no hay fallo.',
     ].join('\n');
+  const OWN_SCENE_LOOK =
+    'Landscape 16:9, photorealistic, cinematic; the main subject near the centre, so that it still reads when the picture is cut to a vertical one. No text, no logos, nothing later than the time of the story. Hands with exactly five fingers.';
+  const OWN_SCENE_CHECKS = [
+    'Época y lugar: ropa, armas, barcos, edificios, objetos, plantas y personas son los de la historia; cualquier cosa posterior o de otro lugar es ❌.',
+    'Lo principal queda cerca del centro: la escena se recortará en vertical.',
+  ];
+  const ownSceneReviewPrompt = (shot: PovShotOrder, about: string, seconds: number, picture: boolean, times: number[]) =>
+    [
+      `Revisa el video adjunto: una escena de unos ${seconds} segundos para un video corto sobre «${about}», contra el pedido con el que se creó.`,
+      `Adjuntos, en este orden: el video${picture ? ', su imagen inicial' : ''}${times.length ? ` y fotogramas sacados del video en los segundos ${times.map((t) => t.toFixed(1)).join(', ')}` : ''}.`,
+      `Pedido de la imagen: «${cleanFlowPrompt(shot.imagePrompt)}»`,
+      `Pedido del movimiento: «${cameraWithoutTripod(cleanFlowPrompt(shot.videoPrompt))}»`,
+      'Mira segundo a segundo: 1) que es la escena pedida; 2) que ropa, objetos, edificios y personas son de la época y el lugar de la historia; 3) que ningún objeto ni persona aparece, desaparece, se funde o cambia; 4) manos, caras y movimientos naturales; 5) que no hay textos, logotipos ni marcas de agua.',
+      'Escribe una línea que empiece por «Objetos:» y otra que empiece por «Personas:» con lo que ves y si cambia.',
+      'Termina con estas tres líneas exactas, en este orden y al final de todo:',
+      'RESUMEN: una frase con lo más importante.',
+      'VEREDICTO: ✅ si está bien, ⚠️ si hay un detalle menor, ❌ si hay que regenerarlo.',
+      'CAUSA: imagen si el fallo ya está en la imagen inicial, video si aparece al animar, ninguna si no hay fallo.',
+    ].join('\n');
   const writeMedia = async (outDir: string, baseName: string, dataUrl: string, kind: 'video' | 'image'): Promise<string> => {
     const parsed = parseBase64DataUrl(dataUrl);
     const bad = checkMedia(dataUrl, kind);
@@ -6155,10 +6199,13 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   };
 
   async function runPovShots(spec: PovRunSpec): Promise<PovRunResult> {
-    if (povActiveTid) return { ok: false, error: 'Gemini ya está haciendo las escenas de un Tráiler 3: espera a que termine.' };
+    if (povActiveTid) return { ok: false, error: 'Gemini ya está haciendo las escenas de otro tráiler o viral: espera a que termine.' };
     if (activeDocId) return { ok: false, error: 'La producción automática de un documental está usando Gemini (solo hace un video a la vez): espera a que termine o párala, y vuelve a pedir el Tráiler 3.' };
     povActiveTid = spec.tid;
-    letFileReviewGo('Empezó un Tráiler 3 «Tú estás ahí»: la revisión del archivo se soltó. Vuelve a pedirla cuando termine.');
+    const own = spec.own;
+    const label = own?.label || 'Tráiler 3';
+    const failed = new Map<number, string>();
+    letFileReviewGo('Empezaron las escenas de un corto: la revisión del archivo se soltó. Vuelve a pedirla cuando termine.');
     let state: any = {};
     try {
       state = JSON.parse(fs.readFileSync(spec.stateFile, 'utf8')) || {};
@@ -6246,18 +6293,18 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         const rev = await ask(
           'REVIEW',
           imageReviewPrompt({
-            what: `el primer fotograma de una toma en primera persona (la cámara son los ojos de ${spec.person}) para el tráiler de un documental histórico`,
+            what: own ? `el primer fotograma de una escena para un video corto sobre: ${own.about}` : `el primer fotograma de una toma en primera persona (la cámara son los ojos de ${spec.person}) para el tráiler de un documental histórico`,
             imagePrompt: shot.imagePrompt,
             videoPrompt: shot.videoPrompt,
-            refNames: ['las manos, los brazos, las mangas y la ropa de la persona que mira'],
-            extraChecks: [
+            refNames: own ? [] : ['las manos, los brazos, las mangas y la ropa de la persona que mira'],
+            extraChecks: own ? OWN_SCENE_CHECKS : [
               'Se ve desde los ojos de la persona, a la altura de sus ojos: sus manos, brazos o cuerpo desde su mirada; nunca su cara, ni espejos o reflejos que la muestren.',
               'Las manos y las mangas que se ven son las de la referencia (misma piel, misma ropa, mismos objetos).',
               // Viral Clips, 12/18/2026: every opening frame looked down at the sailor's lap (the reference's pose)
               'La mirada va a la acción de la escena: si se ven el regazo, las piernas o los pies sin que el prompt diga que la persona está tumbada, sentada o mirando hacia abajo, es ❌.',
             ],
           }),
-          [imageFile, refFile],
+          own ? [imageFile] : [imageFile, refFile],
           IMAGE_REVIEW_TIMEOUT_MS
         );
         if (spec.cancelled()) {
@@ -6299,7 +6346,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       // (the "v2|" in its key makes a reference from before that change be drawn again, and its shots with it)
       const refFile = path.join(outDir, 'POV_Referencia.jpg');
       const refKey = povRefKey(spec.refPrompt);
-      if (!fs.existsSync(refFile) || state.refPrompt !== refKey) {
+      if (!own && (!fs.existsSync(refFile) || state.refPrompt !== refKey)) {
         spec.progress('Tráiler 3: Gemini dibuja las manos y la ropa de la persona (referencia)…', 1);
         const out = await ask(
           'IMAGE',
@@ -6315,15 +6362,38 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         save();
       }
       const files: Record<number, string> = {};
+      const noteOwnVerdict = (shot: PovShotOrder, file: string, mark: string, r: { verdict: Verdict; summary: string }) => {
+        // (another file was put in its place while it was looked at: that one has no verdict)
+        if (!mark || sceneFileMark(file) !== mark) return;
+        state.verdicts = { ...(state.verdicts || {}), [String(shot.n)]: { mark, verdict: r.verdict, summary: String(r.summary || '').slice(0, 400), at: Date.now() } };
+        save();
+      };
+      /** One scene's video looked at by Gemini against its order. A string: why it could not be. */
+      const reviewOwnScene = async (shot: PovShotOrder, file: string, picture: string): Promise<ReturnType<typeof parseReview> | string> => {
+        const secs = (await videoSeconds(file)) || shot.seconds;
+        const framesDir = path.join(dir, 'fotogramas', spec.tid.replace(/[^a-zA-Z0-9_-]/g, '_'), `escena_${shot.n}`);
+        const frames = await reviewFrames(deps.ffmpegPath(), file, framesDir, runBackgroundProcess, { durationSec: secs });
+        try {
+          const prompt = ownSceneReviewPrompt(shot, own?.about || '', Math.round(secs), Boolean(picture), frames.flatMap((f) => f.times || [f.t]));
+          const rev = await ask('REVIEW', prompt, [file, ...(picture ? [picture] : []), ...frames.map((f) => f.file)], REVIEW_TIMEOUT_MS);
+          if (!rev.ok || !rev.text) return isLimit(rev) ? `Gemini llegó a su límite de uso («${String(rev.error || '').slice(0, 120)}»).` : String(rev.error || 'Gemini no contestó.');
+          return hasVerdict(rev.text) ? parseReview(rev.text) : 'Gemini contestó sin veredicto.';
+        } finally {
+          fs.rmSync(framesDir, { recursive: true, force: true });
+        }
+      };
       let vidsDocUrl = String(state.vidsDocUrl || '');
       for (let i = 0; i < total; i++) {
         const shot = spec.shots[i];
-        const key = povKey(shot, spec.engine);
-        const base = `POV_${pad(shot.n)}`;
+        // (with people, always Vids: the user, 12/27/2026)
+        const engine = own && shot.hasPeople ? 'VIDS' : spec.engine;
+        const key = povKey(shot, engine);
+        const base = own ? `Escena_${pad(shot.n)}` : `POV_${pad(shot.n)}`;
         const st: any = state.shots[String(shot.n)] || {};
         const videoFile = path.join(outDir, `${base}.mp4`);
         const imageFile = path.join(outDir, `${base}_Imagen.jpg`);
-        if (isPovShotKept(st, shot, spec.engine, videoFile)) {
+        // (of a short's new scenes only the ones to be made come here, also one that is there and has a fault)
+        if (!own && isPovShotKept(st, shot, engine, videoFile)) {
           files[shot.n] = videoFile;
           // a shot kept from an earlier run keeps its notice (12/18/2026)
           if (st.imageCheck?.gaveUp) warningOf.set(shot.n, `Escena ${i + 1}: su primer fotograma quedó marcado («${String(st.imageCheck.summary || '').slice(0, 160)}»); se usa así.`);
@@ -6343,11 +6413,28 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         }
         const s2: any = state.shots[String(shot.n)];
         save();
+        if (own && shot.reviewOnly) {
+          spec.progress(`${label} · escena ${i + 1} de ${total}: Gemini la revisa…`, 2 + Math.round((i / total) * 96));
+          const mark = sceneFileMark(videoFile);
+          const review = mark ? await reviewOwnScene(shot, videoFile, '') : null;
+          if (spec.cancelled()) return { ok: false, error: 'Parado.' };
+          if (typeof review === 'string') {
+            if (/límite/i.test(review)) return { ok: false, error: review };
+            failed.set(shot.n, `Escena ${shot.n}: ${review}`);
+          } else if (review) noteOwnVerdict(shot, videoFile, mark, review);
+          continue;
+        }
+        const filesBefore = own ? sceneFileMark(videoFile) : '';
+        if (filesBefore) fs.rmSync(imageFile, { force: true });
         const pctBase = 2 + Math.round((i / total) * 96);
         for (;;) {
           if (spec.cancelled()) return { ok: false, error: 'Parado.' };
           if (s2.attempts >= POV_MAX_VIDEO_ATTEMPTS) {
             const last = (s2.reviews || [])[s2.reviews.length - 1];
+            if (own) {
+              failed.set(shot.n, `Escena ${shot.n}: sigue mal tras ${s2.attempts} intentos${last?.summary ? ` («${String(last.summary).slice(0, 160)}»)` : ''}.`);
+              break;
+            }
             return {
               ok: false,
               error: `La escena ${i + 1} del Tráiler 3 sigue mal tras ${s2.attempts} intentos${last?.summary ? ` («${String(last.summary).slice(0, 160)}»)` : ''}. Se paró el tráiler: revísala en 07_Viral_Clips/Trailer3_POV y vuelve a pulsar «Vista previa» para intentarlo de nuevo.`,
@@ -6355,14 +6442,20 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           }
           if (!fs.existsSync(imageFile)) {
             s2.imageAttempts = (s2.imageAttempts || 0) + 1;
-            spec.progress(`Tráiler 3 · escena ${i + 1} de ${total}: Gemini dibuja su primer fotograma…`, pctBase);
+            spec.progress(`${label} · escena ${i + 1} de ${total}: Gemini dibuja su primer fotograma…`, pctBase);
             const out = await ask(
               'IMAGE',
-              `Attached image 1 shows ONLY how the hands, skin and sleeves of the person whose eyes this is look: keep that look identical (and their clothes when seen), but do NOT copy its pose, framing or gaze. ${cleanFlowPrompt(shot.imagePrompt)} First-person point of view from their eyes, at the eye height of someone standing unless this scene says they sit, kneel or lie, looking where this scene's action is (ahead, up, to the side, or at what the hands are doing). Only the hands and forearms that act come into the frame, usually from its bottom edge; their legs, lap and feet are NOT seen unless this scene says they look down at them. Their face is never seen. Hands with exactly five fingers. Landscape 16:9, photorealistic, cinematic, no text.`,
-              [refFile],
+              own
+                ? `${cleanFlowPrompt(shot.imagePrompt)} Story: ${own.about}. ${OWN_SCENE_LOOK}`
+                : `Attached image 1 shows ONLY how the hands, skin and sleeves of the person whose eyes this is look: keep that look identical (and their clothes when seen), but do NOT copy its pose, framing or gaze. ${cleanFlowPrompt(shot.imagePrompt)} First-person point of view from their eyes, at the eye height of someone standing unless this scene says they sit, kneel or lie, looking where this scene's action is (ahead, up, to the side, or at what the hands are doing). Only the hands and forearms that act come into the frame, usually from its bottom edge; their legs, lap and feet are NOT seen unless this scene says they look down at them. Their face is never seen. Hands with exactly five fingers. Landscape 16:9, photorealistic, cinematic, no text.`,
+              own ? [] : [refFile],
               IMAGE_TIMEOUT_MS
             );
             if (!out.ok || !out.dataUrl) {
+              if (own && !isLimit(out) && s2.imageAttempts >= 3) {
+                failed.set(shot.n, `Escena ${shot.n}: no se pudo crear su imagen (${String(out.error || 'Gemini no la devolvió').slice(0, 160)}).`);
+                break;
+              }
               if (isLimit(out) || s2.imageAttempts >= 3) return { ok: false, error: `Escena ${i + 1} del Tráiler 3: no se pudo crear su primer fotograma (${String(out.error || 'Gemini no lo devolvió').slice(0, 160)}).` };
               continue;
             }
@@ -6370,15 +6463,15 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             save();
           }
           // its opening frame checked before its video (12/18/2026)
-          const chk = await checkShotImage(shot, s2, `Tráiler 3 · escena ${i + 1} de ${total}`, imageFile, refFile, pctBase);
+          const chk = await checkShotImage(shot, s2, `${label} · escena ${i + 1} de ${total}`, imageFile, refFile, pctBase);
           if (chk === 'stop') return { ok: false, error: 'Parado.' };
           if (chk === 'remake') continue;
           s2.attempts += 1;
           save();
-          const useVids = spec.engine === 'VIDS';
+          const useVids = engine === 'VIDS';
           const secs = Math.max(3, Math.min(15, Math.round(shot.seconds)));
-          spec.progress(`Tráiler 3 · escena ${i + 1} de ${total}: ${useVids ? `Vids crea el video de ${secs} s` : 'Gemini crea el video'} (intento ${s2.attempts})…`, pctBase + 1);
-          const motion = `${cleanFlowPrompt(shot.videoPrompt)} ${POV_RULES}`;
+          spec.progress(`${label} · escena ${i + 1} de ${total}: ${useVids ? `Vids crea el video de ${secs} s` : 'Gemini crea el video'} (intento ${s2.attempts})…`, pctBase + 1);
+          const motion = own ? `${cleanFlowPrompt(shot.videoPrompt)} ${VIDEO_STABILITY_RULES}` : `${cleanFlowPrompt(shot.videoPrompt)} ${POV_RULES}`;
           const povLane = useVids
             ? tryAcquireVidsLane(`pov:${spec.tid}:${shot.n}`, {
                 ignorePovActive: true,
@@ -6393,11 +6486,13 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           let out: OrderOutcome;
           try {
             out = useVids
-              ? await ask('VIDS', `Animate the attached image: it is the exact opening frame of this ${secs}-second first-person video. ${motion} Single continuous take: no cuts, no restart, no loop.`, [imageFile], VIDS_TIMEOUT_MS, {
+              ? await ask('VIDS', `Animate the attached image: it is the exact opening frame of this ${secs}-second ${own ? '' : 'first-person '}video. ${motion} Single continuous take: no cuts, no restart, no loop.`, [imageFile], VIDS_TIMEOUT_MS, {
                   durationSec: secs,
                   vidsDocUrl,
-                  vidsDocTitle: `Huellas · Tráiler 3 · ${spec.docId}`.slice(0, 90),
+                  vidsDocTitle: `Huellas · ${label} · ${spec.docId}`.slice(0, 90),
                 })
+              : own
+              ? await ask('VIDEO', `Attached image 1 is the exact opening frame of this video. ${motion}`, [imageFile], VIDEO_TIMEOUT_MS)
               : await ask('VIDEO', `Attached image 1 is the exact opening frame of this first-person video; image 2 is the reference of the person's own hands and clothes. ${motion}`, [imageFile, refFile], VIDEO_TIMEOUT_MS);
           } finally {
             povLane?.release();
@@ -6425,8 +6520,40 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           }
           await writeMedia(outDir, `${base}.nuevo`, out.dataUrl, 'video');
           const fresh = path.join(outDir, `${base}.nuevo.mp4`);
+          if (own) {
+            spec.progress(`${label} · escena ${i + 1} de ${total}: Gemini revisa el video…`, pctBase + 2);
+            const seen = await reviewOwnScene(shot, fresh, imageFile);
+            if (spec.cancelled()) return { ok: false, error: 'Parado.' };
+            const review = typeof seen === 'string' ? { verdict: 'warn' as Verdict, cause: '' as const, summary: `no se pudo revisar (${seen.slice(0, 120)})`, unseen: true } : { ...seen, unseen: false };
+            s2.reviews = [...(s2.reviews || []), { verdict: review.verdict, cause: review.cause, summary: review.summary, at: Date.now() }].slice(-6);
+            if (review.verdict === 'bad') {
+              const rejectDir = path.join(dir, 'rechazados', spec.tid.replace(/[^a-zA-Z0-9_-]/g, '_'));
+              keepCopyOut(fresh, rejectDir);
+              fs.rmSync(fresh, { force: true });
+              if (review.cause === 'imagen') {
+                fs.rmSync(imageFile, { force: true });
+                s2.imageChecks = 0;
+              }
+              save();
+              continue;
+            }
+            // Somebody put this scene there meanwhile: theirs stays
+            if (sceneFileMark(videoFile) !== filesBefore) {
+              fs.rmSync(fresh, { force: true });
+              failed.set(shot.n, `Escena ${shot.n}: alguien puso su archivo mientras se creaba; se queda el suyo.`);
+              break;
+            }
+            if (filesBefore) keepCopyOut(videoFile, path.join(dir, 'rechazados', spec.tid.replace(/[^a-zA-Z0-9_-]/g, '_')));
+            fs.renameSync(fresh, videoFile);
+            s2.done = true;
+            s2.seconds = await videoSeconds(videoFile);
+            if (!review.unseen) noteOwnVerdict(shot, videoFile, sceneFileMark(videoFile), review);
+            save();
+            files[shot.n] = videoFile;
+            break;
+          }
           // ---- review with frames ----
-          spec.progress(`Tráiler 3 · escena ${i + 1} de ${total}: Gemini revisa el video (manos, objetos, mirada)…`, pctBase + 2);
+          spec.progress(`${label} · escena ${i + 1} de ${total}: Gemini revisa el video (manos, objetos, mirada)…`, pctBase + 2);
           const dur = await videoSeconds(fresh);
           const povFramesDir = path.join(dir, 'fotogramas', spec.tid.replace(/[^a-zA-Z0-9_-]/g, '_'), `pov_${shot.n}`);
           const frames = await reviewFrames(deps.ffmpegPath(), fresh, povFramesDir, runBackgroundProcess, { durationSec: dur || secs });
@@ -6474,8 +6601,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           break;
         }
       }
-      const warnings = [...warningOf.entries()].sort((x, y) => x[0] - y[0]).map(([, w]) => w);
-      spec.progress(warnings.length ? `Tráiler 3: todas las escenas listas (${warnings.length} con aviso: ${warnings[0]})` : 'Tráiler 3: todas las escenas listas.', 99);
+      const warnings = [...warningOf.entries(), ...failed.entries()].sort((x, y) => x[0] - y[0]).map(([, w]) => w);
+      spec.progress(warnings.length ? `${label}: escenas terminadas (${warnings.length} con aviso: ${warnings[0]})` : `${label}: todas las escenas listas.`, 99);
       for (const w of warnings) console.log(`[Tráiler 3] ${spec.tid} ⚠️ ${w}`);
       return { ok: true, files, ...(warnings.length ? { warnings } : {}) };
     } catch (e: any) {

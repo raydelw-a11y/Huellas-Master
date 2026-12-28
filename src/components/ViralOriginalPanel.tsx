@@ -3,6 +3,7 @@ import type { MusicEngine } from '../types';
 import { DEFAULT_MUSIC_ENGINE, musicEngineName } from '../utils/musicEngine';
 import { requestTrailerSong, trailerSongStyles, trailerSongTitle } from '../utils/trailerSong';
 import { isHuellasExtensionDetected } from '../utils/webStudioBridge';
+import { OwnScenesRun, sceneIcon, type OwnScenesState } from './OwnScenesRun';
 import { MusicEnginePicker } from './MusicEnginePicker';
 
 /**
@@ -32,7 +33,7 @@ interface OriginalInfo {
   errorAt: number;
   seconds: number;
   issues: Array<{ text: string; stops: boolean; must?: boolean }>;
-  ownScenes: { folder: string; missing: Array<{ n: number; file: string }> } | null;
+  ownScenes: { folder: string; missing: Array<{ n: number; file: string }> } & OwnScenesState | null;
   song?: string;
   job?: { status: 'running' | 'done' | 'error'; step: string; pct: number; error?: string; startedAt?: number } | null;
   video?: { title: string; lang: 'es' | 'en'; durationSec: number; url: string; lightUrl: string; ofThisRecipe: boolean; savedInDocFolder: string } | null;
@@ -302,6 +303,9 @@ export function ViralOriginalPanel(props: {
           )}
         </div>
       )}
+      {recipe && info?.ownScenes && (
+        <OwnScenesRun target={{ docId, clipId }} scenes={recipe.shots.map((sh) => sh.n)} missing={[...missing]} state={info.ownScenes} api={api} notify={notify} reload={load} />
+      )}
       {(songNote || mounting) && <p className="text-[11px] text-amber-200">{songNote || `${info?.job?.step || ''} · ${info?.job?.pct || 0}%`}</p>}
       {info?.job?.status === 'error' && !songNote && <p className="text-[11px] text-rose-300">⚠️ {info.job.error}</p>}
       {info?.video && (
@@ -355,7 +359,7 @@ export function ViralOriginalPanel(props: {
                 .filter((sh) => l.clips.includes(sh.n))
                 .map((sh) => (
                   <p key={sh.n} className="text-[10px] text-slate-400">
-                    {missing.has(sh.n) ? '⏳' : '✅'} {sh.n}
+                    {missing.has(sh.n) ? '⏳' : sceneIcon(info?.ownScenes?.reviews?.[sh.n])} {sh.n}
                     {sh.hasPeople ? ' 👤' : ''} · {sh.image}
                   </p>
                 ))}

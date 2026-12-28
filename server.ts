@@ -304,7 +304,7 @@ import {
   langMontageKey,
 } from './server/langVersions';
 import { geminiTabsNow } from './server/macMemory';
-import { povFilesInUse, registerGeminiProductionRoutes, type PovRunSpec } from './server/geminiProduction';
+import { povFilesInUse, registerGeminiProductionRoutes, sceneFileMark, type OwnSceneVerdict, type PovRunSpec } from './server/geminiProduction';
 import { createTechReview, reviewCopyPathFor } from './server/docReview';
 import { createGeminiDocReview, copyInfoFromExport, saveCopyInfo } from './server/docReviewGemini';
 import { registerDocReviewRoutes } from './server/docReviewRoutes';
@@ -37448,8 +37448,135 @@ function viralTrailerIssues(tid: string, doc: any, rawRecipe: any): ShortIssue[]
   if (posted?.lines && (Number(posted.originalAt) || 0) !== (Number(rawRecipe.originalAt) || 0)) {
     otherLines.push(posted.lines.slice(0, -1).map((l: any) => String(l?.text || '')).join(' '), posted.lines.slice(0, -1).map((l: any) => String(l?.en?.text || '')).join(' '));
   }
-  return trailerIssues(normalizeViralTrailerRecipe(rawRecipe, () => true), { narration: viralDocNarration(doc), otherShorts: otherLines, minTotalSec: VIRAL_TRAILER_MIN_SEC, voiceYears: viralTrailerVoiceYears(doc) });
+  const ownIssues = rawRecipe.template !== 'pov' && normalizeOwnShots(rawRecipe.shots).length ? ownSceneIssues(tid, rawRecipe, viralTrailerOwnFiles(doc, rawRecipe)) : [];
+  const scriptIssues = trailerIssues(normalizeViralTrailerRecipe(rawRecipe, () => true), { narration: viralDocNarration(doc), otherShorts: otherLines, minTotalSec: VIRAL_TRAILER_MIN_SEC, voiceYears: viralTrailerVoiceYears(doc) });
+  return [...scriptIssues, ...ownIssues];
 }
+
+// ---- The new scenes of a short, made and reviewed by the page itself (12/28/2026) ----
+const ownScenesJobs = new Map<string, ViralTrailerJob>();
+/** Where it is kept how each scene went (its tries, and what Gemini said of which file) */
+const ownScenesStateFile = (id: string): string => {
+  const [docId, clipId] = id.split('#');
+  if (clipId === undefined) return path.join(viralTrailerDirFor(id), 'escenas_nuevas.json');
+  const file = viralOriginalFile(docId, clipId);
+  return path.join(path.dirname(file), 'trabajo', path.basename(file, '.json'), 'escenas_nuevas.json');
+};
+/** What Gemini said of each scene that is there. A file it has not seen has no verdict, also when it saw another one before. */
+function ownSceneVerdicts(id: string, recipe: any, files: Map<number, string>): Map<number, OwnSceneVerdict> {
+  const out = new Map<number, OwnSceneVerdict>();
+  const state = readJsonSafe(ownScenesStateFile(id));
+  if (!state?.verdicts || state.folder !== recipe?.shotsFolder) return out;
+  for (const [n, file] of files) {
+    const v = state.verdicts[String(n)];
+    if (v?.mark && v.mark === sceneFileMark(file)) out.set(n, v);
+  }
+  return out;
+}
+function ownSceneIssues(id: string, recipe: any, own: { files: Map<number, string>; missing: number[] }): ShortIssue[] {
+  const seen = ownSceneVerdicts(id, recipe, own.files);
+  const out: ShortIssue[] = [...seen]
+    .filter(([, v]) => v.verdict === 'bad')
+    .sort((a, b) => a[0] - b[0])
+    .map(([n, v]) => ({ code: 'escenas', stops: true, text: `La escena ${n} tiene un fallo según Gemini: ${v.summary}` }));
+  const blind = own.missing.length ? [] : [...own.files.keys()].filter((n) => !seen.has(n)).sort((a, b) => a - b);
+  if (blind.length) out.push({ code: 'escenas', stops: true, text: `Gemini todavía no ha revisado ${blind.length === 1 ? 'la escena' : 'las escenas'} ${blind.join(', ')}: pulsa «Revisar con Gemini».` });
+  return out;
+}
+const ownScenesView = (id: string, recipe: any, own: { files: Map<number, string> }) => ({
+  scenesJob: ownScenesJobs.get(id) || null,
+  reviews: Object.fromEntries([...ownSceneVerdicts(id, recipe, own.files)].map(([n, v]) => [n, { verdict: v.verdict, summary: v.summary }])),
+});
+/** The short a request is about: its script with new scenes, its folder and its name. */
+function ownScenesTarget(body: any): { id: string; docId: string; doc: any; recipe: any; label: string; seconds: number } {
+  const docId = String(body?.docId || '');
+  const clipId = String(body?.clipId || '');
+  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+  if (!doc) throw new Error('No se encontró el documental.');
+  const slot = viralTrailerSlotParam(body?.slot);
+  const id = clipId ? viralOriginalJobId(docId, clipId) : viralTrailerId(docId, slot);
+  const recipe = clipId
+    ? readViralOriginal(docId, clipId)?.recipe
+    : readJsonSafe(viralTrailerDraftFile(id))?.recipe || readJsonSafe(path.join(viralTrailerDirFor(id), 'trailer.json'))?.recipe;
+  if (!recipe || !normalizeOwnShots(recipe.shots).length) throw new Error('Este guion no lleva escenas nuevas: pídelo a Gemini.');
+  // (a scene of a viral clip lasts as long as half a sentence; a trailer's are shorter)
+  return { id, docId, doc, recipe, label: clipId ? 'Viral' : `Tráiler ${slot}`, seconds: clipId ? 8 : 6 };
+}
+app.post('/api/viral-clips/scenes/run', async (req, res) => {
+  try {
+    const t = ownScenesTarget(req.body);
+    const running = ownScenesJobs.get(t.id);
+    if (running?.status === 'running') return res.json({ ok: true, alreadyRunning: true, job: running });
+    if (viralTrailerJobs.get(t.id)?.status === 'running') return res.status(409).json({ ok: false, error: 'Se está montando ahora: espera a que termine.' });
+    const own = viralTrailerOwnFiles(t.doc, t.recipe);
+    if (!own.dir) return res.status(400).json({ ok: false, error: 'No se encontró la carpeta del documental en esta Mac.' });
+    const review = req.body?.what === 'review';
+    const seen = ownSceneVerdicts(t.id, t.recipe, own.files);
+    const asked = (Array.isArray(req.body?.only) ? req.body.only : []).map(Number).filter((n: number) => n > 0);
+    const todo = (review ? [...own.files.keys()].filter((n) => asked.includes(n) || !seen.has(n)) : [...own.missing, ...asked.filter((n: number) => own.files.has(n))])
+      .filter((n) => !asked.length || asked.includes(n))
+      .sort((a, b) => a - b);
+    if (!todo.length) return res.status(400).json({ ok: false, error: review ? 'Todas las escenas que hay están revisadas.' : 'No falta ninguna escena.' });
+    const shots = new Map(normalizeOwnShots(t.recipe.shots).map((sh) => [sh.n, sh]));
+    const nameless = todo.filter((n) => !shots.has(n));
+    if (nameless.length) return res.status(400).json({ ok: false, error: `El guion nombra escenas que no describe: ${nameless.join(', ')}.` });
+    const stateFile = ownScenesStateFile(t.id);
+    // Another script's scenes are other scenes: what was noted of them is put aside
+    const state = readJsonSafe(stateFile);
+    fs.mkdirSync(path.dirname(stateFile), { recursive: true });
+    if (state && state.folder !== t.recipe.shotsFolder) fs.renameSync(stateFile, freeFileName(stateFile.replace(/\.json$/, `_${Date.now()}.json`)));
+    if (!state || state.folder !== t.recipe.shotsFolder) writeFileAtomicUtf8(stateFile, JSON.stringify({ folder: t.recipe.shotsFolder }));
+    const job: ViralTrailerJob = { docId: t.docId, status: 'running', step: 'En cola', pct: 0, startedAt: Date.now() };
+    ownScenesJobs.set(t.id, job);
+    void geminiProdHandlers
+      .runPovShots({
+        tid: t.id,
+        docId: t.docId,
+        engine: req.body?.engine === 'VIDS' ? 'VIDS' : 'GEMINI',
+        own: { label: t.label, about: String(t.doc.publishTitle || t.doc.title || t.recipe.title || '').slice(0, 200) },
+        outDir: own.dir,
+        stateFile,
+        refPrompt: '',
+        person: '',
+        shots: todo.map((n) => {
+          const sh = shots.get(n)!;
+          return { n, imagePrompt: sh.image, videoPrompt: sh.motion, seconds: t.seconds, hasPeople: sh.hasPeople, reviewOnly: review };
+        }),
+        progress: (step, pct) => {
+          if (!job.cancelRequested) job.step = step;
+          if (pct >= 0) job.pct = pct;
+        },
+        cancelled: () => Boolean(job.cancelRequested),
+      })
+      .then(
+        (r) => ('error' in r ? { error: r.error } : { warnings: r.warnings || [] }),
+        (e: any) => ({ error: String(e?.message || 'No se pudieron hacer las escenas.') })
+      )
+      .then((r: { error?: string; warnings?: string[] }) => {
+        job.finishedAt = Date.now();
+        job.status = r.error ? 'error' : 'done';
+        if (r.error) job.error = r.error;
+        else {
+          job.pct = 100;
+          job.step = r.warnings?.length ? `Terminado, con avisos: ${r.warnings.join(' ')}`.slice(0, 1500) : 'Terminado';
+        }
+      });
+    res.json({ ok: true, job, scenes: todo.length });
+  } catch (err: any) {
+    res.status(400).json({ ok: false, error: err?.message || 'No se pudieron empezar las escenas.' });
+  }
+});
+app.post('/api/viral-clips/scenes/stop', (req, res) => {
+  const docId = String(req.body?.docId || '');
+  const id = req.body?.clipId ? viralOriginalJobId(docId, String(req.body.clipId)) : viralTrailerId(docId, viralTrailerSlotParam(req.body?.slot));
+  const job = ownScenesJobs.get(id);
+  if (job?.status === 'running') {
+    job.cancelRequested = true;
+    job.step = 'Parando…';
+    geminiProdHandlers.stopPovShots(id);
+  }
+  res.json({ ok: true, job: job || null });
+});
 
 /** The trailer's song, unless its script is a new one (12/28/2026) and the song there is an older script's. */
 function viralTrailerSongFor(doc: any, tid: string, recipe: any): string {
@@ -38537,6 +38664,7 @@ app.get('/api/viral-clips/trailer', async (req, res) => {
       ? {
           folder: ownFiles.dir ? path.join('07_Viral_Clips', path.basename(ownFiles.dir)) : '',
           path: ownFiles.dir,
+          ...ownScenesView(tid, shownRecipe, ownFiles),
           ready: [...ownFiles.files.keys()].sort((a, b) => a - b),
           missing: ownFiles.missing.map((n) => ({ n, file: ownShotFileName(n), ...(ownFiles.changed.includes(n) ? { changed: true } : {}) })),
         }
@@ -39665,6 +39793,7 @@ async function viralOriginalIssuesNow(doc: any, clipId: string, recipe: ViralOri
   const docId = String(doc.id);
   const issues = viralOriginalIssues(recipe, { narration: viralDocNarration(doc), otherShorts: viralOtherShortLines(docId, '', clipId) });
   const own = viralTrailerOwnFiles(doc, recipe);
+  issues.push(...ownSceneIssues(viralOriginalJobId(docId, clipId), recipe, own));
   if (own.files.size > 0) issues.push(...reusedSceneIssues(await viralTrailerReusedFiles(doc, own.files)));
   return issues;
 }
@@ -39688,7 +39817,7 @@ app.get('/api/viral-clips/original', async (req, res) => {
       seconds: recipe ? viralOriginalSec(recipe) : 0,
       issues,
       ownScenes: own
-        ? { folder: own.dir ? path.join('07_Viral_Clips', path.basename(own.dir)) : '', missing: own.missing.map((n) => ({ n, file: ownShotFileName(n) })) }
+        ? { folder: own.dir ? path.join('07_Viral_Clips', path.basename(own.dir)) : '', missing: own.missing.map((n) => ({ n, file: ownShotFileName(n) })), ...ownScenesView(viralOriginalJobId(docId, clipId), recipe, own) }
         : null,
       song: doc && recipe ? path.basename(viralOriginalSongFor(doc, recipe)) : '',
       job: viralTrailerJobs.get(viralOriginalJobId(docId, clipId)) || null,
