@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-28T04:43:47.380Z",
+    "updatedAt": "2026-12-28T04:47:01.730Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -4436,15 +4436,15 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoSavedFileName": "52_Clip_Flow_1080p_adult_historical_figure_35_4K.mp4",
-        "videoSavedAt": 1798432773672,
-        "videoDiscardOverriddenAt": 1798432773672,
+        "videoSavedAt": 1798433213634,
+        "videoDiscardOverriddenAt": 1798433213634,
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
         "reframeFocusXEnd": 50,
@@ -6160,12 +6160,12 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "104_Clip_Flow_1080p_overcast_1702_English_quay_4K.mp4",
-        "videoSavedAt": 1798423338254,
-        "videoDiscardOverriddenAt": 1798423338254,
+        "videoSavedAt": 1798433218282,
+        "videoDiscardOverriddenAt": 1798433218282,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -19352,7 +19352,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798426201611
+    "rev": 1798426201617
   },
   {
     "id": "doc-1795222673241-r5vg",
