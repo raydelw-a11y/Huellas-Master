@@ -353,6 +353,8 @@ const BASIC_CAMERA_PATTERNS: ReadonlyArray<readonly [Stage6CameraMoveKey, RegExp
 
 const EXPLICIT_ZERO_PEOPLE_RE =
   /\b(?:(?:zero|no)\s+(?:people|humans?|human\s+figures?|persons?|characters?)\s+(?:present|visible|anywhere|on\s+screen|in\s+(?:the\s+)?(?:frame|scene|shot))|(?:zero|no)\s+human\s+figures?\b|with\s+zero\s+people\b)/i;
+const NEGATED_HANDS_RE =
+  /\b(?:zero|no|without(?:\s+any)?)\s+(?:(?:visible|close-up|live|human)\s+){0,2}hands?\b/gi;
 const EXPLICIT_ACTIVE_HANDS_RE =
   /\b(?:pair\s+of\s+(?:\w+\s+){0,2}hands?|human\s+hands?|printer\s+hands?|scribe(?:'s)?\s+hands?|his\s+hands?|her\s+hands?)\b/i;
 const PERSONA_TAG_RE = /@[A-Za-z0-9_]+/g;
@@ -368,7 +370,8 @@ function hasExplicitZeroPeopleInAllPrompts(
   if (!hasIp && !hasVp) return false;
   if (hasIp && !EXPLICIT_ZERO_PEOPLE_RE.test(ip)) return false;
   if (hasVp && !EXPLICIT_ZERO_PEOPLE_RE.test(vp)) return false;
-  if (EXPLICIT_ACTIVE_HANDS_RE.test(`${ip} ${vp}`)) return false;
+  const withoutNegatedHands = `${ip} ${vp}`.replace(NEGATED_HANDS_RE, ' ');
+  if (EXPLICIT_ACTIVE_HANDS_RE.test(withoutNegatedHands)) return false;
   if (String(visualExplanation || '').trim()) return false;
   if (references && references.length > 0) {
     const personaTags = new Set(

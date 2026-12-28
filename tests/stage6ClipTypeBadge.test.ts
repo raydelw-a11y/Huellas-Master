@@ -658,3 +658,42 @@ test('src/App.tsx wires the read-only badge into the top bar of every Stage 6 cl
   const badgeBlock = app.slice(badgeIdx, badgeIdx + 1200);
   assert.ok(!badgeBlock.includes('updateActiveDoc'), 'badge markup must never write to activeDoc');
 });
+
+test('Video 36 Clip 109 (logbook quote with "Officers") and negated "zero human hands" classify as lugar, not personas', () => {
+  const clip109 = computeStage6ClipTypeBadge({
+    clipNumber: 109,
+    imagePrompt:
+      'Image 109: Create an image in 16-9 horizontal aspect ratio, sunlit 1708 wooden ship-cabin macro photograph beside open leaded stern window overlooking sparkling daylight ocean (ZERO candles!), antique leather-bound logbook with UNRULED plain aged cream laid pages (left page cleanly blank, ZERO prompt leaks). Upper half of right page already written in dry faded dark brown-sepia iron-gall cursive, "Most of us, the chief Officers, embrac\'d this Trip of Privateering round the World, to retrieve the Losses we had sustain\'d by the Enemy." Authentic 35mm film grain, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_109_create_an_image_in_16_9',
+    videoPrompt:
+      'Clip 109: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing Smooth no-hand Ken Burns documentary push-in (8.0s, 24fps, 1920x1080) over the open unruled 1708 ship logbook page displaying the exact Woodes Rogers 1712 quote (Gutenberg 55538), "Most of us, the chief Officers, embrac\'d this Trip of Privateering round the World, to retrieve the Losses we had sustain\'d by the Enemy." Zero hands, zero candles, zero letter mutation. Soft real cabin ocean wave ambience (-46.4 dB), all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_109_generate_a_video_in_16_9',
+    videoSavedFileName: '109_Clip_Flow_1080p_viewed_over_dark_wool_4K.mp4',
+  });
+  assert.equal(clip109.type, 'lugar');
+  assert.equal(clip109.displayText, '🏞️ Lugar u objeto');
+  assert.equal(clip109.cameraLabel, 'acercar');
+  assert.equal(clip109.maker, 'Flow');
+  assert.doesNotMatch(clip109.tooltip, /Omni 1\.2 Flash/);
+  assert.match(clip109.tooltip, /Veo 3\.1 - Lite \[Lower Priority\]/);
+
+  // Negated "zero human hands" must not cancel the explicit zero-people guard, while active hands still trigger personas
+  const negatedHands = computeStage6ClipTypeBadge({
+    clipNumber: 110,
+    imagePrompt:
+      'Image 110: Create an image in 16-9 horizontal aspect ratio of an antique official seal resting on an oak ledger, with zero people present and zero human hands.',
+    videoPrompt:
+      'Clip 110: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a slow dolly-in across the official seal on oak, with zero people present and zero human hands.',
+    videoSavedFileName: '110_Clip_Flow_1080p_seal.mp4',
+  });
+  assert.equal(negatedHands.type, 'lugar');
+  assert.match(negatedHands.tooltip, /Veo 3\.1 - Lite \[Lower Priority\]/);
+
+  const activeHands = computeStage6ClipTypeBadge({
+    clipNumber: 111,
+    imagePrompt:
+      'Image 111: Create an image in 16-9 horizontal aspect ratio showing human hands pressing a brass seal onto crimson wax, with zero people present.',
+    videoPrompt:
+      'Clip 111: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing human hands lifting the brass seal off crimson wax, with zero people present.',
+    videoSavedFileName: '111_Clip_Flow_1080p_hands.mp4',
+  });
+  assert.equal(activeHands.type, 'personas');
+});
