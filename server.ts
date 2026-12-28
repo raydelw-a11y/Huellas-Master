@@ -308,8 +308,9 @@ import { povFilesInUse, registerGeminiProductionRoutes, sceneFileMark, wideScene
 import { createTechReview, reviewCopyPathFor } from './server/docReview';
 import { createGeminiDocReview, copyInfoFromExport, saveCopyInfo } from './server/docReviewGemini';
 import { registerDocReviewRoutes } from './server/docReviewRoutes';
-import { createShortReview, readMacMemoryPressure } from './server/shortReview';
+import { createShortReview, readMacMemoryPressure, readShortResult, resolveTrailerPiece, type ShortPiece } from './server/shortReview';
 import { changedSince, fileMark, freeVideoName, keepUnusedSong, setAside, songFault, takeSnapshot, type MountSnapshot } from './server/shortMount';
+import { parseScriptCheck, reviewOfThisVideo, scriptCheckPrompt, scriptMark, type ScriptVerdict } from './server/shortChecks';
 import { registerShortReviewRoutes } from './server/shortReviewRoutes';
 import { questionFieldsFor } from './server/shortReviewFields';
 import { createSessionWorkWindowQueue, registerSessionWorkWindowRoutes } from './server/sessionWorkWindow';
@@ -37450,7 +37451,7 @@ function viralTrailerIssues(tid: string, doc: any, rawRecipe: any): ShortIssue[]
   }
   const ownIssues = rawRecipe.template !== 'pov' && normalizeOwnShots(rawRecipe.shots).length ? ownSceneIssues(tid, rawRecipe, viralTrailerOwnFiles(doc, rawRecipe)) : [];
   const scriptIssues = trailerIssues(normalizeViralTrailerRecipe(rawRecipe, () => true), { narration: viralDocNarration(doc), otherShorts: otherLines, minTotalSec: VIRAL_TRAILER_MIN_SEC, voiceYears: viralTrailerVoiceYears(doc) });
-  return [...scriptIssues, ...ownIssues];
+  return [...scriptIssues, ...(Number(rawRecipe.originalAt) ? scriptCheckIssues(tid, rawRecipe) : []), ...ownIssues];
 }
 
 // ---- The new scenes of a short, made and reviewed by the page itself (12/28/2026) ----
@@ -37576,6 +37577,126 @@ app.post('/api/viral-clips/scenes/stop', (req, res) => {
     geminiProdHandlers.stopPovShots(id);
   }
   res.json({ ok: true, job: job || null });
+});
+
+// ---- Its script before the voice, and its finished video, looked at by Gemini web (12/28/2026) ----
+const scriptChecksJobs = new Map<string, { mark: string; running: boolean; error: string }>();
+const scriptCheckFile = (id: string): string => path.join(path.dirname(ownScenesStateFile(id)), 'guion_revisado.json');
+const scriptVerdictOf = (id: string, recipe: any): ScriptVerdict | null => {
+  const v = readJsonSafe(scriptCheckFile(id));
+  return v?.mark && v.mark === scriptMark(recipe) ? v : null;
+};
+function scriptCheckIssues(id: string, recipe: any): ShortIssue[] {
+  const v = scriptVerdictOf(id, recipe);
+  if (!v) return [{ code: 'guion', stops: true, text: 'Gemini todavía no ha revisado este guion: pulsa «Revisar el guion» antes de grabar la voz.' }];
+  return v.verdict === 'bad' ? [{ code: 'guion', stops: true, text: `El guion tiene un fallo según Gemini: ${v.summary}` }] : [];
+}
+/** The finished video of a short as the review in Gemini web takes it (null: it has none). */
+function shortVideoPiece(id: string): ShortPiece | null {
+  const [docId, clipId] = id.split('#');
+  if (clipId === undefined) {
+    const r = resolveTrailerPiece({ viralDir: VIRAL_CLIPS_DIR, id: path.basename(viralTrailerDirFor(id)) });
+    return r.ok === true ? r.piece : null;
+  }
+  const v = readViralOriginal(docId, clipId)?.video;
+  const file = v?.fileName ? path.join(VIRAL_EXPORTS_DIR, path.basename(v.fileName)) : '';
+  if (!v || !file || !fs.existsSync(file)) return null;
+  // (a clip's id is its own only inside its documentary)
+  return {
+    kind: 'viral',
+    id: `nuevo-${docId}-${clipId}`,
+    docId,
+    lang: v.lang === 'en' ? 'en' : 'es',
+    title: v.title,
+    file,
+    resultFile: path.join(path.dirname(ownScenesStateFile(id)), 'video_revisado.json'),
+    langAsked: true,
+  };
+}
+/** What a new viral clip says, for the review of its video: only when it was made from the script there is now. */
+function newViralQuestionFields(piece: { id: string; docId: string; lang: 'es' | 'en' }): Record<string, string> {
+  const clipId = piece.id.slice(`nuevo-${piece.docId}-`.length);
+  const saved = readViralOriginal(piece.docId, clipId);
+  if (!saved?.recipe || !viralOriginalVideoView(saved)?.ofThisRecipe) return {};
+  const said = saved.recipe.lines.map((l) => (piece.lang === 'en' ? l.en?.text || '' : l.text)).join(' ').trim();
+  return said ? { EXPECTED_TRANSCRIPT: said, LAST_WORDS: said.split(/\s+/).slice(-5).join(' ') } : {};
+}
+function shortChecksView(id: string, recipe: any) {
+  const piece = shortVideoPiece(id);
+  const job = recipe ? scriptChecksJobs.get(id) : null;
+  const v = recipe ? scriptVerdictOf(id, recipe) : null;
+  const seen = piece ? reviewOfThisVideo(readShortResult(piece.resultFile), piece.file) : null;
+  const where = piece ? shortReview.where(piece.kind, piece.id) : null;
+  return {
+    script: recipe ? { running: Boolean(job?.running), error: !v && job && !job.running ? job.error : '', result: v ? { verdict: v.verdict, summary: v.summary, notes: v.notes } : null } : null,
+    video: piece
+      ? {
+          running: Boolean(where && (where.running || where.position > 0)),
+          result: seen
+            ? {
+                status: seen.status,
+                error: seen.error,
+                verdict: seen.verdict,
+                score: seen.score,
+                summary: seen.summary,
+                failures: seen.failures.slice(0, 12).map((f) => ({ at: f.at, type: f.type, sees: f.sees })),
+              }
+            : null,
+        }
+      : null,
+  };
+}
+/** The short a check is about: its script (when it has one) and its place. */
+function shortChecksTarget(body: any): { id: string; doc: any; recipe: any } {
+  const docId = String(body?.docId || '');
+  const clipId = String(body?.clipId || '');
+  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+  if (!doc) throw new Error('No se encontró el documental.');
+  if (clipId) return { id: viralOriginalJobId(docId, clipId), doc, recipe: readViralOriginal(docId, clipId)?.recipe || null };
+  const tid = viralTrailerId(docId, viralTrailerSlotParam(body?.slot));
+  return { id: tid, doc, recipe: readJsonSafe(viralTrailerDraftFile(tid))?.recipe || readJsonSafe(path.join(viralTrailerDirFor(tid), 'trailer.json'))?.recipe || null };
+}
+app.post('/api/viral-clips/checks/script', (req, res) => {
+  try {
+    const { id, doc, recipe } = shortChecksTarget(req.body);
+    if (!recipe?.lines?.length) return res.status(400).json({ ok: false, error: 'Todavía no hay guion que revisar.' });
+    const mark = scriptMark(recipe);
+    const before = scriptChecksJobs.get(id);
+    if (before?.running && before.mark === mark) return res.json({ ok: true, alreadyRunning: true });
+    const job = { mark, running: true, error: '' };
+    scriptChecksJobs.set(id, job);
+    void runInternalSilentGeminiCarbonLow(
+      scriptCheckPrompt(recipe, { docTitle: String(doc.publishTitle || doc.title || ''), narration: viralDocNarration(doc).join(' ') }),
+      360000
+    )
+      .then((r) => {
+        const v = r.ok ? parseScriptCheck(String(r.response || '')) : null;
+        job.error = v ? '' : r.ok ? 'Gemini contestó sin veredicto: pídelo otra vez.' : String(r.error || 'Gemini no contestó.');
+        // (another script is asked about meanwhile: this answer is of the one before)
+        if (!v || scriptChecksJobs.get(id) !== job) return;
+        const file = scriptCheckFile(id);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        writeFileAtomicUtf8(file, JSON.stringify({ mark, ...v, at: Date.now() }));
+      })
+      .catch((e: any) => void (job.error = String(e?.message || 'No se pudo revisar.')))
+      .finally(() => void (job.running = false));
+    res.json({ ok: true });
+  } catch (err: any) {
+    res.status(400).json({ ok: false, error: err?.message || 'No se pudo revisar el guion.' });
+  }
+});
+app.post('/api/viral-clips/checks/video', (req, res) => {
+  try {
+    const { id } = shortChecksTarget(req.body);
+    if (viralTrailerJobs.get(id)?.status === 'running') return res.status(409).json({ ok: false, error: 'Se está montando ahora: espera a que termine.' });
+    const piece = shortVideoPiece(id);
+    if (!piece) return res.status(400).json({ ok: false, error: 'Todavía no hay video montado.' });
+    const added = shortReview.add(piece);
+    if (added.ok === false) return res.status(added.status).json({ ok: false, error: added.error });
+    res.json({ ok: true, already: added.already });
+  } catch (err: any) {
+    res.status(400).json({ ok: false, error: err?.message || 'No se pudo revisar el video.' });
+  }
 });
 
 /** The trailer's song, unless its script is a new one (12/28/2026) and the song there is an older script's. */
@@ -38669,6 +38790,7 @@ app.get('/api/viral-clips/trailer', async (req, res) => {
           missing: ownFiles.missing.map((n) => ({ n, file: ownShotFileName(n), ...(ownFiles.changed.includes(n) ? { changed: true } : {}) })),
         }
       : null,
+    checks: shortChecksView(tid, shownRecipe),
     texts: viralTrailerTexts(tid),
     textsEn: viralTrailerTexts(tid, 'en'),
     published: viralTrailerPublished(tid),
@@ -39793,7 +39915,7 @@ async function viralOriginalIssuesNow(doc: any, clipId: string, recipe: ViralOri
   const docId = String(doc.id);
   const issues = viralOriginalIssues(recipe, { narration: viralDocNarration(doc), otherShorts: viralOtherShortLines(docId, '', clipId) });
   const own = viralTrailerOwnFiles(doc, recipe);
-  issues.push(...ownSceneIssues(viralOriginalJobId(docId, clipId), recipe, own));
+  issues.push(...scriptCheckIssues(viralOriginalJobId(docId, clipId), recipe), ...ownSceneIssues(viralOriginalJobId(docId, clipId), recipe, own));
   if (own.files.size > 0) issues.push(...reusedSceneIssues(await viralTrailerReusedFiles(doc, own.files)));
   return issues;
 }
@@ -39822,6 +39944,7 @@ app.get('/api/viral-clips/original', async (req, res) => {
       song: doc && recipe ? path.basename(viralOriginalSongFor(doc, recipe)) : '',
       job: viralTrailerJobs.get(viralOriginalJobId(docId, clipId)) || null,
       video: viralOriginalVideoView(saved),
+      checks: shortChecksView(viralOriginalJobId(docId, clipId), recipe),
     });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || 'No se pudo leer la receta.' });
@@ -45294,15 +45417,17 @@ const shortReview = createShortReview({
   utilityOk: docReviewMacFree,
   memoryPressure: readMacMemoryPressure,
   // (Antigravity's own questions, filled with what is kept of the piece as it was mounted)
-  questionFor: (piece) =>
-    questionFieldsFor(
+  questionFor: (piece) => {
+    const q = questionFieldsFor(
       {
         viralDir: VIRAL_CLIPS_DIR,
         docTitleOf: (docId: string) => String(liveDocs.getDoc(docId)?.doc?.title || ''),
         onScreenTitle: (text, lang) => viralOnScreenNumbers(text, lang),
       },
       piece
-    ),
+    );
+    return piece.id.startsWith('nuevo-') ? { ...q, title: q.title || piece.title, fields: { ...q.fields, ...newViralQuestionFields(piece) } } : q;
+  },
   enqueueOrder: (cmd) => {
     pendingGeminiCommands.set(String(cmd.commandId), cmd as PendingGeminiCommandItem);
     // (with no live tab of Huellas or Gemini the extension is asleep and nobody would take the order)

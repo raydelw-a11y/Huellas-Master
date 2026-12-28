@@ -3,7 +3,7 @@ import type { MusicEngine } from '../types';
 import { DEFAULT_MUSIC_ENGINE, musicEngineName } from '../utils/musicEngine';
 import { requestTrailerSong, trailerSongStyles, trailerSongTitle } from '../utils/trailerSong';
 import { isHuellasExtensionDetected } from '../utils/webStudioBridge';
-import { OwnScenesRun, sceneIcon, type OwnScenesState } from './OwnScenesRun';
+import { OwnScenesRun, ShortChecks, sceneIcon, type OwnScenesState, type ShortChecksState } from './OwnScenesRun';
 import { MusicEnginePicker } from './MusicEnginePicker';
 
 /**
@@ -33,6 +33,7 @@ interface OriginalInfo {
   errorAt: number;
   seconds: number;
   issues: Array<{ text: string; stops: boolean; must?: boolean }>;
+  checks?: ShortChecksState | null;
   ownScenes: { folder: string; missing: Array<{ n: number; file: string }> } & OwnScenesState | null;
   song?: string;
   job?: { status: 'running' | 'done' | 'error'; step: string; pct: number; error?: string; startedAt?: number } | null;
@@ -303,6 +304,7 @@ export function ViralOriginalPanel(props: {
           )}
         </div>
       )}
+      {recipe && info?.checks && <ShortChecks target={{ docId, clipId }} state={info.checks} api={api} notify={notify} reload={load} />}
       {recipe && info?.ownScenes && (
         <OwnScenesRun target={{ docId, clipId }} scenes={recipe.shots.map((sh) => sh.n)} missing={[...missing]} state={info.ownScenes} api={api} notify={notify} reload={load} />
       )}

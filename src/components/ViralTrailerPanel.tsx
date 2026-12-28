@@ -9,7 +9,7 @@ import { isHuellasExtensionDetected } from '../utils/webStudioBridge';
 import type { MusicEngine } from '../types';
 import { DEFAULT_MUSIC_ENGINE, musicEngineName } from '../utils/musicEngine';
 import { requestTrailerSong, trailerSongStyles, trailerSongTitle } from '../utils/trailerSong';
-import { OwnScenesRun, sceneIcon, type OwnScenesState } from './OwnScenesRun';
+import { OwnScenesRun, ShortChecks, sceneIcon, type OwnScenesState, type ShortChecksState } from './OwnScenesRun';
 import { MusicEnginePicker } from './MusicEnginePicker';
 import { parseTrailerTime, trailerTimesProblem } from '../utils/trailerTime';
 import {
@@ -117,6 +117,7 @@ interface TrailerInfo {
   povShots?: Array<{ n: number; done: boolean; attempts: number; verdict: string; last: string }>;
   /** (12/28/2026) What is wrong with the script before it is mounted, and its own scenes' folder */
   issues?: Array<{ code: string; text: string; stops: boolean; must?: boolean; line?: number }>;
+  checks?: ShortChecksState | null;
   ownScenes?: { folder: string; path: string; ready: number[]; missing: Array<{ n: number; file: string; changed?: boolean }> } & OwnScenesState | null;
 }
 /** TikTok only pays for videos longer than one minute: the Mac never makes a trailer shorter than this */
@@ -398,6 +399,7 @@ export function ViralTrailerPanel(props: {
         template: data.template && typeof data.template === 'object' ? data.template : null,
         povShots: Array.isArray(data.povShots) ? data.povShots : undefined,
         issues: Array.isArray(data.issues) ? data.issues : [],
+        checks: data.checks && typeof data.checks === 'object' ? data.checks : null,
         ownScenes: data.ownScenes && typeof data.ownScenes === 'object' ? data.ownScenes : null,
       };
       setInfo(next);
@@ -1524,6 +1526,8 @@ export function ViralTrailerPanel(props: {
           />
         </div>
       )}
+
+      {!offline && info?.checks && <ShortChecks target={{ docId, slot }} state={info.checks} api={api} notify={notify} reload={load} />}
 
       {/* The script, to review and edit */}
       {recipe && open && (

@@ -336,7 +336,7 @@ export function estimateTrailerPlan(recipe: TrailerRecipe, minTotalSec: number):
 }
 
 export interface ShortIssue {
-  code: 'documental' | 'frase' | 'eslogan' | 'cortes' | 'diseno' | 'escenas' | 'fechas';
+  code: 'documental' | 'frase' | 'eslogan' | 'cortes' | 'diseno' | 'escenas' | 'guion' | 'fechas';
   text: string;
   /** It stops the montage (until it is put right, or it is asked for anyway) */
   stops: boolean;

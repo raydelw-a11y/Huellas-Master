@@ -100,3 +100,93 @@ export function OwnScenesRun(props: {
     </div>
   );
 }
+
+export interface ShortChecksState {
+  script: { running: boolean; error: string; result: { verdict: 'ok' | 'warn' | 'bad'; summary: string; notes: string[] } | null } | null;
+  video: {
+    running: boolean;
+    result: { status: string; error: string; verdict: string; score: number | null; summary: string; failures: Array<{ at: string; type: string; sees: string }> } | null;
+  } | null;
+}
+
+/** Gemini on the script, before the voice, and on the finished video (12/28/2026). */
+export function ShortChecks(props: {
+  target: { docId: string; slot?: number; clipId?: string };
+  state?: ShortChecksState | null;
+  api: (path: string) => string;
+  notify: (text: string) => void;
+  reload: () => unknown;
+}) {
+  const [busy, setBusy] = useState(false);
+  const script = props.state?.script || null;
+  const video = props.state?.video || null;
+  const running = Boolean(script?.running || video?.running);
+  const reload = useRef(props.reload);
+  reload.current = props.reload;
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(() => void reload.current(), 5000);
+    return () => window.clearInterval(timer);
+  }, [running]);
+  if (!script && !video) return null;
+  const ask = async (what: 'script' | 'video') => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const resp = await fetch(props.api(`/api/viral-clips/checks/${what}`), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(props.target),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) props.notify(`⚠️ ${data.error || 'La Mac no pudo pedirlo.'}`);
+    } catch {
+      props.notify('⚠️ No se pudo conectar con la Mac.');
+    } finally {
+      setBusy(false);
+      void reload.current();
+    }
+  };
+  const button = 'px-2.5 py-1 rounded-lg border text-[11px] font-bold disabled:opacity-50 bg-slate-900 border-slate-700 text-slate-200';
+  const seen = video?.result?.status === 'done' ? video.result : null;
+  const videoIcon = seen?.verdict === 'publicar' ? '✅' : seen?.verdict === 'rehacer' ? '❌' : '⚠️';
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center gap-1.5 flex-wrap">
+        {script && (
+          <button type="button" disabled={busy || script.running} onClick={() => void ask('script')} className={button}>
+            {script.running ? '⏳ Gemini lee el guion…' : `🔎 Revisar el guion${script.result ? ' otra vez' : ''}`}
+          </button>
+        )}
+        {video && (
+          <button type="button" disabled={busy || video.running} onClick={() => void ask('video')} className={button}>
+            {video.running ? '⏳ Gemini mira el video…' : `🔎 Revisar el video${seen ? ' otra vez' : ''}`}
+          </button>
+        )}
+      </div>
+      {script?.result && (
+        <p className="text-[11px] text-slate-300 break-words">
+          {sceneIcon(script.result)} Guion: {script.result.summary || 'revisado'}
+        </p>
+      )}
+      {(script?.result?.notes || []).map((n, k) => (
+        <p key={k} className="text-[10px] text-slate-400 break-words">
+          {n}
+        </p>
+      ))}
+      {script?.error && <p className="text-[11px] text-rose-200 break-words">⚠️ {script.error}</p>}
+      {seen && (
+        <p className="text-[11px] text-slate-300 break-words">
+          {videoIcon} Video{seen.score !== null ? ` (${seen.score} de 10)` : ''}: {seen.summary}
+        </p>
+      )}
+      {(seen?.failures || []).map((f, k) => (
+        <p key={k} className="text-[10px] text-slate-400 break-words">
+          {f.at} · {f.type}: {f.sees}
+        </p>
+      ))}
+      {video?.result && !seen && <p className="text-[11px] text-rose-200 break-words">⚠️ El video no se pudo revisar: {video.result.error}</p>}
+      {video && !video.running && !video.result && <p className="text-[11px] text-amber-200">Gemini todavía no ha visto este video terminado.</p>}
+    </div>
+  );
+}
