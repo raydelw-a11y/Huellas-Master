@@ -17,6 +17,7 @@ import type { Express, Request, Response } from 'express';
 import { writeAtomicDurable } from './docStore/fsx';
 
 export type LongAskModel = 'NEON' | 'HELIUM' | 'DEEP_RESEARCH';
+export type LongAskLevel = 'LOW' | 'HIGH';
 /** waiting: Gemini said there were too many requests; it goes back to the queue by itself */
 export type LongAskStatus = 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'cancelled';
 
@@ -28,6 +29,8 @@ export interface LongAsk {
   model: LongAskModel;
   /** the model that answers now: Neon, or Helium when Neon does not get there; an investigation, always Helium */
   useModel: 'NEON' | 'HELIUM';
+  /** optional for compatibility with older persisted JSON files */
+  level?: LongAskLevel;
   status: LongAskStatus;
   /** what it is doing, for people */
   step: string;
@@ -95,6 +98,8 @@ const endMark = (id: string) => `FIN ${id}`;
 /** Who is asked first. An investigation goes to Helium, with its level on High: with Neon on Low the two of 12/24/2026
  *  never got past «Starting research…», and the four of 12/25/2026 with Helium on High ended (the owner, that day) */
 const firstModel = (m: LongAskModel): 'NEON' | 'HELIUM' => (m === 'NEON' ? 'NEON' : 'HELIUM');
+const defaultLevel = (m: LongAskModel): LongAskLevel => (m === 'DEEP_RESEARCH' ? 'HIGH' : 'LOW');
+const askLevel = (a: LongAsk): LongAskLevel => (a.level === 'HIGH' || a.level === 'LOW' ? a.level : defaultLevel(a.model));
 const DEFAULT_TEXTS = 6;
 const DEFAULT_RESEARCHES = 1;
 const ID_RE = /^gl-[0-9]{8}-[0-9]{4}-[0-9a-f]{6}$/;
@@ -301,7 +306,7 @@ export interface LongAskOrder {
   kind: 'text' | 'research';
   model: 'NEON' | 'HELIUM';
   /** the «Thinking level» it is asked with */
-  level: 'LOW' | 'HIGH';
+  level: LongAskLevel;
   chatUrl: string;
   ms: number;
   prompt: string;
@@ -568,7 +573,7 @@ export function createLongAsks(deps: LongAskDeps) {
   });
 
   /** `pictures` come from this server's own code, never from what a request says: no file of the disk goes out by its name. */
-  const add = (input: { prompt?: unknown; model?: unknown; title?: unknown; from?: unknown }, pictures: LongAskPicture[] = []): SaidToCaller => {
+  const add = (input: { prompt?: unknown; model?: unknown; level?: unknown; title?: unknown; from?: unknown }, pictures: LongAskPicture[] = []): SaidToCaller => {
     const raw = String(input.prompt ?? '').replace(/\r\n/g, '\n');
     const prompt = raw.replace(/^\n+/, '').trimEnd();
     const m = String(input.model || 'NEON').trim().toUpperCase().replace(/[\s-]+/g, '_');
@@ -576,6 +581,9 @@ export function createLongAsks(deps: LongAskDeps) {
       m === 'NEON' || m === 'HELIUM' ? m : /^(?:DEEP_RESEARCH|INVESTIGAR|INVESTIGACION|INVESTIGACIÓN)$/.test(m) ? 'DEEP_RESEARCH' : '';
     if (!prompt) return { ok: false, code: 400, error: 'Falta el texto del pedido.' };
     if (!model) return { ok: false, code: 400, error: 'El modelo es NEON, HELIUM o DEEP_RESEARCH.' };
+    const rawLevel = input.level === undefined || input.level === null ? '' : String(input.level).trim().toUpperCase();
+    const level: LongAskLevel | '' = !rawLevel ? defaultLevel(model) : rawLevel === 'HIGH' || rawLevel === 'LOW' ? rawLevel : '';
+    if (!level) return { ok: false, code: 400, error: 'El nivel es HIGH o LOW.' };
     if (prompt.length > LONG_PROMPT_MAX) {
       return { ok: false, code: 413, error: `El pedido tiene ${prompt.length} caracteres; el máximo es ${LONG_PROMPT_MAX}. Repártelo en varios.` };
     }
@@ -603,6 +611,7 @@ export function createLongAsks(deps: LongAskDeps) {
       from: line(input.from, 80),
       model,
       useModel: firstModel(model),
+      level,
       status: 'queued',
       step: 'En cola: la extensión lo toma enseguida',
       createdAt: at,
@@ -637,7 +646,7 @@ export function createLongAsks(deps: LongAskDeps) {
       return { ok: false, code: 500, error: `No se pudo guardar el pedido: ${String(err?.message || err)}` };
     }
     asks.set(id, a);
-    log(`[Gemini largo] ${id} (${a.title}): pedido de ${a.from || 'alguien'} a ${model}, ${prompt.length} caracteres.`);
+    log(`[Gemini largo] ${id} (${a.title}): pedido de ${a.from || 'alguien'} a ${model} (${level}), ${prompt.length} caracteres.`);
     deps.wake?.();
     return { ok: true, ask: view(a) };
   };
@@ -667,7 +676,7 @@ export function createLongAsks(deps: LongAskDeps) {
       attempt: a.attempt,
       kind: isResearch(a) ? 'research' : 'text',
       model: a.useModel,
-      level: isResearch(a) ? 'HIGH' : 'LOW',
+      level: askLevel(a),
       chatUrl: a.chatUrl,
       ms: isResearch(a) ? LONG_RESEARCH_MS : LONG_TEXT_MS,
       prompt: prompt(),

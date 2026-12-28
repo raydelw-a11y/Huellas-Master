@@ -135,6 +135,49 @@ test('an investigation is asked to Helium on High from its first try; the texts 
   assert.deepEqual(how(q.ask('HELIUM')), ['HELIUM', 'LOW']);
 });
 
+test('explicit level HIGH/LOW persists across restarts, retries, and fallbacks; legacy JSON defaults cleanly', () => {
+  const q = queue();
+  const how = (id: string) => {
+    const { model, level } = q.take(id);
+    return [model, level];
+  };
+  const hRes = q.asks.add({ prompt: 'Revisa este diff', model: 'HELIUM', level: 'HIGH', from: 'prueba' });
+  assert.ok(hRes.ok, JSON.stringify(hRes));
+  const hId = hRes.ask.id;
+  assert.deepEqual(how(hId), ['HELIUM', 'HIGH']);
+  q.asks.result({ id: hId, attempt: 1, ok: false, error: 'fallo temporal' });
+  q.restart();
+  assert.deepEqual(how(hId), ['HELIUM', 'HIGH']);
+
+  // NEON with HIGH keeps HIGH across fallback to HELIUM
+  const nRes = q.asks.add({ prompt: 'Revisa este cambio', model: 'NEON', level: 'HIGH', from: 'prueba' });
+  assert.ok(nRes.ok, JSON.stringify(nRes));
+  const nId = nRes.ask.id;
+  for (const attempt of [1, 2, 3]) {
+    assert.deepEqual(how(nId), ['NEON', 'HIGH']);
+    q.asks.result({ id: nId, attempt, ok: false, error: 'error' });
+  }
+  assert.deepEqual(how(nId), ['HELIUM', 'HIGH']);
+
+  // Invalid level is rejected with 400
+  const bad = q.asks.add({ prompt: 'hola', model: 'HELIUM', level: 'MEDIUM' });
+  assert.equal(bad.ok, false);
+  assert.equal(bad.code, 400);
+
+  // Legacy persisted JSON without `level` falls back cleanly (LOW for text, HIGH for DEEP_RESEARCH)
+  const legacyText = q.ask('HELIUM', 'legacy text');
+  const legacyResearch = q.ask('DEEP_RESEARCH', 'legacy research');
+  for (const id of [legacyText, legacyResearch]) {
+    const jsonPath = path.join(q.st.dir, `${id}.json`);
+    const parsed = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+    delete parsed.level;
+    fs.writeFileSync(jsonPath, JSON.stringify(parsed, null, 2));
+  }
+  q.restart();
+  assert.deepEqual(how(legacyText), ['HELIUM', 'LOW']);
+  assert.deepEqual(how(legacyResearch), ['HELIUM', 'HIGH']);
+});
+
 test('nobody takes it: it says where to look', () => {
   const q = queue();
   const id = q.ask();
@@ -685,6 +728,7 @@ test('only this Mac asks, and only the extension answers', async () => {
     assert.equal((await call('long-asks', undefined, page)).code, 403);
     assert.equal((await call('long-ask', { prompt: '  ', model: 'NEON' })).code, 400);
     assert.equal((await call('long-ask', { prompt: 'hola', model: 'CARBON' })).code, 400);
+    assert.equal((await call('long-ask', { prompt: 'hola', model: 'HELIUM', level: 'MEDIUM' })).code, 400);
 
     const made = await call('long-ask', { prompt: 'hola', model: 'neon', title: 'Saludo', from: 'prueba', files: ['/etc/hosts'], pictures: ['/etc/hosts'] });
     assert.equal(made.code, 200);
@@ -709,6 +753,14 @@ test('only this Mac asks, and only the extension answers', async () => {
     assert.equal((await call('long-ask/..%2f..%2fajustes')).code, 404);
     assert.equal((await call(`long-ask/${made.id}/cancel`, {}, page)).code, 403);
     assert.equal((await call(`long-ask/${made.id}/cancel`, {})).already, true);
+
+    const high = await call('long-ask', { prompt: 'revisa', model: 'helium', level: 'high', from: 'prueba' });
+    assert.equal(high.code, 200);
+    const highClaim = await call('long-ask-claim', { id: high.id, hasAppWindow: true }, extension);
+    assert.equal(highClaim.ok, true);
+    assert.equal(highClaim.ask.model, 'HELIUM');
+    assert.equal(highClaim.ask.level, 'HIGH');
+    assert.equal((await call(`long-ask/${high.id}/cancel`, {})).ok, true);
   } finally {
     server.close();
   }
@@ -1969,6 +2021,17 @@ test('the console: asks, waits through a restart of the server and prints the an
     assert.match((await run('lista').end).out, /en cola {2}investigación {2}El Titanic/);
     assert.match((await run('cancelar', other).end).out, /Cancelado/);
     assert.equal((await run('ver', other).end).code, 3);
+
+    const hi1 = await run('helium', 'Revisa diff', '--level', 'high', '--no-wait').end;
+    assert.equal(hi1.code, 0, hi1.err);
+    const hi1Order = q.take(hi1.out.split('\n')[0]);
+    assert.deepEqual([hi1Order.model, hi1Order.level], ['HELIUM', 'HIGH']);
+    const hi2 = await run('helium', 'Revisa diff 2', '--level=high', '--no-wait').end;
+    assert.equal(hi2.code, 0, hi2.err);
+    const hi2Order = q.take(hi2.out.split('\n')[0]);
+    assert.deepEqual([hi2Order.model, hi2Order.level], ['HELIUM', 'HIGH']);
+    assert.equal((await run('helium', 'Malo', '--level', 'medium', '--no-wait').end).code, 2);
+    assert.equal((await run('helium', 'Sin valor', '--level').end).code, 2);
   } finally {
     await stop();
   }

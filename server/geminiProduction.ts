@@ -6513,11 +6513,15 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       const text = String(body?.text || '');
       const t = text.trim();
       const isAudit = Boolean(pendingOrders.get(commandId)?.auditPrompt);
-      const looksLikeReview = /VEREDICTO/i.test(t) || /Objetos\s*:/i.test(t);
+      const looksLikeAudit =
+        isAudit &&
+        (/^(?:\s*(?:[-*•]\s*)?(?:\*\*|#{1,3}\s*))?(?:COMPROBACI[OÓ]N(?:\s+\d+)?|SOSPECHA(?:\s+\d+)?|VEREDICTO|LIMPIO|MARCAR|LUZ_VELA)\b/im.test(t) ||
+          /^\s*(?:[-*•]\s*)?(?:\*\*)?NINGUNA(?:\*\*)?\s*(?:[.:—–-]|$)/im.test(t));
+      const looksLikeReview = /VEREDICTO/i.test(t) || /Objetos\s*:/i.test(t) || looksLikeAudit;
       if (body?.rateLimited === true) settle(commandId, { ok: false, limit: true, error: 'Gemini cortó por su límite de uso.' });
       else if (body?.failed === true) settle(commandId, { ok: false, error: String(body?.error || 'Error en Gemini Web.').slice(0, 300) });
       else if (!looksLikeReview && LIMIT_RE.test(t)) settle(commandId, { ok: false, limit: true, error: t.slice(0, 300) });
-      else if (isAudit ? (GEMINI_ERROR_RE.test(t) || t.length === 0) : (!looksLikeReview && (GEMINI_ERROR_RE.test(t) || t.length < 200))) {
+      else if (isAudit ? ((!looksLikeReview && GEMINI_ERROR_RE.test(t)) || t.length === 0) : (!looksLikeReview && (GEMINI_ERROR_RE.test(t) || t.length < 200))) {
         settle(commandId, { ok: false, error: t.slice(0, 300) || 'Gemini respondió vacío.' });
       } else settle(commandId, { ok: true, text });
       return true;

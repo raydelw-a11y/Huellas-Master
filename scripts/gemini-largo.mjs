@@ -18,6 +18,7 @@ const AYUDA = `Preguntas largas a Gemini web, cada una en su pestaña. La respue
   node scripts/gemini-largo.mjs cancelar <id>
 
   --from "<sesión>"   quién lo pide        --title "<título>"   para reconocerlo en la lista
+  --level high|low    nivel de pensamiento (por defecto: low en texto, high en investigar)
   --no-wait           no esperar: devuelve el id y se mira después con «ver»
 
 Puede tardar mucho: lánzalo en segundo plano o con --no-wait. Nunca se le pasan claves, contraseñas ni datos privados:
@@ -29,12 +30,19 @@ const ESTADOS = { queued: 'en cola', running: 'en marcha', waiting: 'esperando',
 const MODELOS = { neon: 'NEON', helium: 'HELIUM', investigar: 'DEEP_RESEARCH' };
 
 const partes = [];
-const opciones = { from: '', title: '', wait: null };
+const opciones = { from: '', title: '', level: '', wait: null };
+let sawLevel = false;
 const args = process.argv.slice(2);
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--from' || a === '--title') opciones[a.slice(2)] = args[++i] || '';
-  else if (a === '--no-wait') opciones.wait = false;
+  else if (a === '--level') {
+    sawLevel = true;
+    opciones.level = args[++i] || '';
+  } else if (a.startsWith('--level=')) {
+    sawLevel = true;
+    opciones.level = a.slice('--level='.length);
+  } else if (a === '--no-wait') opciones.wait = false;
   else if (a === '--wait') opciones.wait = true;
   else if (a === '-h' || a === '--help') partes.unshift('ayuda');
   else partes.push(a);
@@ -128,7 +136,16 @@ if (orden === 'ayuda') {
   console.log(AYUDA);
 } else if (MODELOS[orden]) {
   if (!resto.length) salir(2, 'Falta el texto: node scripts/gemini-largo.mjs neon "texto" (o @archivo).');
-  const cuerpo = { prompt: leerPedido(), model: MODELOS[orden], title: opciones.title, from: opciones.from };
+  if (sawLevel && !/^(?:high|low)$/i.test(opciones.level.trim())) {
+    salir(2, 'El nivel es high o low (--level high|low).');
+  }
+  const cuerpo = {
+    prompt: leerPedido(),
+    model: MODELOS[orden],
+    ...(opciones.level ? { level: opciones.level.trim().toUpperCase() } : {}),
+    title: opciones.title,
+    from: opciones.from,
+  };
   const r = await llamar('long-ask', cuerpo);
   if (!r) salir(2, `El servidor no contestó a tiempo: puede que el pedido haya quedado. Mira antes de repetirlo: ${YO} lista`);
   if (!r.ok) salir(r.secret ? 4 : 2, r.error);
@@ -150,7 +167,7 @@ if (orden === 'ayuda') {
   if (!r.ok) salir(2, r.error);
   for (const a of r.asks.slice(0, 40)) {
     const cuando = new Date(a.createdAt).toLocaleString('es-US', { timeZone: 'America/New_York', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-    console.log(`${a.id}  ${cuando}  ${ESTADOS[a.status] || a.status}  ${a.model === 'DEEP_RESEARCH' ? 'investigación' : a.model.toLowerCase()}  ${a.title}${a.from ? `  (${a.from})` : ''}`);
+    console.log(`${a.id}  ${cuando}  ${ESTADOS[a.status] || a.status}  ${a.model === 'DEEP_RESEARCH' ? 'investigación' : `${a.model.toLowerCase()}${a.level === 'HIGH' ? ' (high)' : ''}`}  ${a.title}${a.from ? `  (${a.from})` : ''}`);
     if (a.status !== 'done') console.log(`    ${a.step}`);
   }
   if (!r.asks.length) console.log('No hay pedidos.');

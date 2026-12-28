@@ -206,3 +206,62 @@ test('POST /api/gemini-prod/audit-prompt soporta thinkingLevel HIGH y devuelve 4
   assert.equal(res.status, 429);
   assert.equal(res.body.limit, true);
 });
+
+test('POST /api/gemini-prod/audit-prompt no marca 429 cuando una respuesta v4B/audit válida menciona "límite" o "limit"', async () => {
+  const h = makeAuditHarness();
+  const samples = [
+    `COMPROBACION 1: CONFIRMADO — La figura permanece quieta y llega al límite del encuadre sin deformarse ni atravesar objetos cercanos. ${'Detalle adicional de verificación. '.repeat(10)}\nCOMPROBACION 2: DESCARTADO — El movimiento de la mano se mantiene sin superar el limit físico visible en la toma original.`,
+    '**COMPROBACIÓN 1:** DESCARTADO — El borde derecho queda justo en el límite de la cubierta.',
+    'SOSPECHA 1: La sombra parece cortarse cerca del límite superior del marco.',
+    'LIMPIO — Sin fallos visibles pese a que el humo alcanza el límite de la vela.',
+    'MARCAR: Revisar si el remo roza el limit de la borda.',
+    'NINGUNA',
+  ];
+
+  for (const sample of samples) {
+    const p = h.post({ prompt: 'Revisa este clip con formato v4B.' });
+    await new Promise((r) => setTimeout(r, 20));
+    const o = h.orders[h.orders.length - 1];
+    assert.equal(
+      h.handlers.handleRemoteResult({
+        remoteCommandId: o.commandId,
+        stageNumber: GEMINI_PROD_REVIEW_STAGE,
+        text: sample,
+      }),
+      true
+    );
+    const res = await p;
+    assert.equal(res.status, 200, sample);
+    assert.equal(res.body.ok, true, sample);
+    assert.equal(res.body.limit, undefined, sample);
+    assert.equal(res.body.text, sample, 'debe conservar el texto entero sin truncar a 300 chars');
+  }
+});
+
+test('POST /api/gemini-prod/audit-prompt sigue detectando avisos reales de límite/cuota y devuelve 429', async () => {
+  const realLimits = [
+    'Has alcanzado tu límite de uso de Gemini. Vuelve a intentarlo más tarde.',
+    'You have reached your usage limit. Please try again later.',
+    'Demasiadas solicitudes (1155). Vuelve a intentarlo más tarde.',
+  ];
+
+  for (const warning of realLimits) {
+    // Un harness nuevo por aviso: noteRateLimit() del primero activa cooldown compartido en el mismo semáforo.
+    const h = makeAuditHarness();
+    const p = h.post({ prompt: 'Revisa este clip.' });
+    await new Promise((r) => setTimeout(r, 20));
+    const o = h.orders[h.orders.length - 1];
+    assert.equal(
+      h.handlers.handleRemoteResult({
+        remoteCommandId: o.commandId,
+        stageNumber: GEMINI_PROD_REVIEW_STAGE,
+        text: warning,
+      }),
+      true
+    );
+    const res = await p;
+    assert.equal(res.status, 429, warning);
+    assert.equal(res.body.ok, false, warning);
+    assert.equal(res.body.limit, true, warning);
+  }
+});
