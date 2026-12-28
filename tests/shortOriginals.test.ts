@@ -352,9 +352,15 @@ test('a mark of another order never goes in, and the scenes order says which scr
   assert.equal(orders.match('doc', other.token, ['script']).is, 'elsewhere');
   const scenes = orders.ask('doc', 'scenes', '1', Date.now(), 'a1b2c3');
   assert.equal(orders.match('doc', scenes.token, ['script']).is, 'elsewhere');
-  assert.equal(scenes.token, 'S1-a1b2c3');
+  assert.match(scenes.token, /^S1-[a-f0-9]{4}a1b2c3$/);
   const restarted = new GeminiOrders().match('doc', scenes.token, ['scenes']);
   assert.deepEqual(restarted, { is: 'restarted', kind: 'scenes', target: '1', base: 'a1b2c3' });
+  // after the server starts again, another documentary's mark still says it is not of this one
+  for (const [token, kinds] of [[other.token, ['script']], [scenes.token, ['script']], [orders.ask('otro', 'viral', 'c1').token, ['viral']]] as const) {
+    const fresh = new GeminiOrders();
+    fresh.ask('doc', kinds[0], '1');
+    assert.equal(fresh.match('doc', token, [...kinds]).is, 'elsewhere');
+  }
 });
 
 test('a viral recipe tells the scenes it names and does not describe', async () => {

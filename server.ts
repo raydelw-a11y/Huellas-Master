@@ -29829,6 +29829,12 @@ function storeViralTrailerAnswer(docId: string, answer: any): number {
     if (answer.only === 'scenes') {
       const now = readJsonSafe(viralTrailerDraftFile(tid))?.recipe || readJsonSafe(path.join(viralTrailerDirFor(tid), 'trailer.json'))?.recipe;
       if (!now?.lines) throw new Error('Llegaron las escenas de un guion que ya no está.');
+      // Scenes only go in with the mark of their order, which says the version of the script they are for
+      const marked = found.is === 'restarted' || (found.is === 'waiting' && String(answer.order || '').trim() === found.order.token);
+      if (!marked) {
+        aside(tid);
+        throw new Error('Llegaron unas escenas sin la marca de su pedido. Quedan aparte: pídelas otra vez.');
+      }
       const askedFor = found.is === 'waiting' ? found.order.base : found.is === 'restarted' ? found.base : undefined;
       if (askedFor !== viralTrailerRecipeMark(now)) {
         aside(tid);
@@ -36170,6 +36176,14 @@ function findViralTrailerSong(doc: any, dir: string, slot: ViralTrailerSlot = 1)
   return VIRAL_TRAILER_OLD_SONGS.map((n) => path.join(dir, n)).find((f) => fs.existsSync(f)) || '';
 }
 
+/** The same name, or with a number behind when there is already a file with it. */
+function freeFileName(file: string): string {
+  const ext = path.extname(file);
+  let free = file;
+  for (let n = 2; fs.existsSync(free); n++) free = `${file.slice(0, file.length - ext.length)}-${n}${ext}`;
+  return free;
+}
+
 /** Puts a song in its place (replacing the one before it, also an older one left in 02_Audio). Returns the file. */
 function storeViralTrailerSong(doc: any, dir: string, data: Buffer | string, ext: string, slot: ViralTrailerSlot = 1): string {
   const { audioDir, tag } = viralTrailerPlaces(doc);
@@ -36195,7 +36209,7 @@ function storeViralTrailerSong(doc: any, dir: string, data: Buffer | string, ext
       fs.mkdirSync(keepDir, { recursive: true });
       const ext0 = path.extname(old);
       const name = VIRAL_TRAILER_OLD_SONGS.includes(path.basename(old)) ? `${path.basename(dir)}_${path.basename(old, ext0)}` : path.basename(old, ext0);
-      const kept = path.join(keepDir, `${name}_${Math.round(fs.statSync(old).mtimeMs)}${ext0}`);
+      const kept = freeFileName(path.join(keepDir, `${name}_${Math.round(fs.statSync(old).mtimeMs)}${ext0}`));
       // (its folder may be on another disk than the trailer's own: copied first, then taken away)
       fs.copyFileSync(old, kept);
       moved.push({ from: old, kept });
