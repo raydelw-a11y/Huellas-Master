@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-28T04:05:55.088Z",
+    "updatedAt": "2026-12-28T04:07:07.205Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6511,7 +6511,7 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": true,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "114_Clip_Flow_1080p_across_sparkling_golden_late_4K.mp4",
@@ -7076,7 +7076,7 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": true,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "130_Clip_Flow_1080p_sunlit_1718_colonial_stone_4K.mp4",
@@ -7407,7 +7407,7 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "141_Clip_Flow_1080p_inside_dim_1719_colonial_4K.mp4",
@@ -8428,7 +8428,7 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "173_Clip_Flow_1080p_looking_through_multipaneled_sash_4K.mp4",
@@ -19319,7 +19319,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798426201487
+    "rev": 1798426201491
   },
   {
     "id": "doc-1795222673241-r5vg",
