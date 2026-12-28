@@ -75,6 +75,8 @@ interface TrailerOwnShot {
   sceneOk?: boolean;
 }
 interface TrailerRecipe {
+  /** When Gemini wrote it (0 or nothing: a script of before 12/28/2026) */
+  originalAt?: number;
   template?: TrailerTemplate;
   /** The trailer's own scenes: the numbers of its lines and lists are theirs (none: a script from before) */
   shots?: TrailerOwnShot[];
@@ -767,6 +769,8 @@ export function ViralTrailerPanel(props: {
     (window as any).__HUELLAS_TRAILER_SONG_SLOT__ = slot;
     // (the same order the Mac's relay sends for a device without the extension: src/utils/trailerSong.ts)
     const styles = trailerSongStyles(recipe ? { ...recipe, template: templateOf(recipe) } : null);
+    // (the script it is made for: another one that comes meanwhile does not take it)
+    const scriptAt = Number(recipe?.originalAt) || 0;
     setSongNote(`Pidiendo la canción a ${musicEngineName(songEngine)}…`);
     try {
       const dataUrl = await requestTrailerSong(songEngine, styles, trailerSongTitle(props.docTitle, slot), setSongNote);
@@ -774,7 +778,7 @@ export function ViralTrailerPanel(props: {
       const resp = await fetch(api('/api/viral-clips/trailer/music'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docId, slot, audioDataUrl: dataUrl }),
+        body: JSON.stringify({ docId, slot, audioDataUrl: dataUrl, scriptAt }),
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok || !data.ok) throw String(data.error || 'La Mac no pudo guardar la canción.');

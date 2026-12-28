@@ -34,7 +34,7 @@ interface OriginalInfo {
   issues: Array<{ text: string; stops: boolean; must?: boolean }>;
   ownScenes: { folder: string; missing: Array<{ n: number; file: string }> } | null;
   song?: string;
-  job?: { status: 'running' | 'done' | 'error'; step: string; pct: number; error?: string } | null;
+  job?: { status: 'running' | 'done' | 'error'; step: string; pct: number; error?: string; startedAt?: number } | null;
   video?: { title: string; lang: 'es' | 'en'; durationSec: number; url: string; lightUrl: string; ofThisRecipe: boolean; savedInDocFolder: string } | null;
 }
 
@@ -167,7 +167,7 @@ export function ViralOriginalPanel(props: {
           setSongNote(`Pidiendo la canción a ${musicEngineName(songEngine)}…`);
           const audioDataUrl = await requestTrailerSong(songEngine, styles, songTitle, setSongNote);
           setSongNote('Canción recibida; guardándola en la Mac…');
-          await post('/api/viral-clips/original/music', { audioDataUrl });
+          await post('/api/viral-clips/original/music', { audioDataUrl, recipeAt: shownAt });
         }
       }
       const data = await post('/api/viral-clips/original/render', { lang: props.lang, look: props.look, baseAt: shownAt, anyway: wrong.length > 0, ...(songOrder ? { songOrder } : {}) });
@@ -275,7 +275,11 @@ export function ViralOriginalPanel(props: {
             {songNote || mounting ? '⏳ Montando…' : info?.video?.ofThisRecipe ? '🎬 Montar otra vez' : '🎬 Montar el viral'}
           </button>
           {mounting && (
-            <button type="button" onClick={() => void post('/api/viral-clips/original/stop', {}).then(load, () => {})} className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-200">
+            <button type="button" onClick={() =>
+                void post('/api/viral-clips/original/stop', { startedAt: info?.job?.startedAt })
+                  .catch((why) => notify(`⚠️ ${typeof why === 'string' ? why : 'No se pudo conectar con la Mac.'}`))
+                  .then(load)
+              } className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-200">
               Parar
             </button>
           )}

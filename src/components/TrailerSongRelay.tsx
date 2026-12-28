@@ -25,6 +25,7 @@ export function TrailerSongRelay() {
       if (w.__HUELLAS_SUNO_TRACK_BUSY__ || w.__HUELLAS_HOOK_SONG_BUSY__ || Number(w.__HUELLAS_TRAILER_SONG_SLOT__) || w.__HUELLAS_TRAILER_SONG_RELAY__) return;
       busy = true;
       let tid = '';
+      let key = '';
       let relaying = false;
       try {
         const r = await fetch(trailerSongServerApi('/api/viral-clips/trailer/song-orders'), { cache: 'no-store' });
@@ -32,21 +33,22 @@ export function TrailerSongRelay() {
         const order = Array.isArray(data?.orders) ? data.orders[0] : null;
         if (!order?.tid) return;
         // Taken by one page only (another tab or browser may be asking too)
-        const claim = await post('/api/viral-clips/trailer/song-orders/claim', { tid: order.tid });
+        const claim = await post('/api/viral-clips/trailer/song-orders/claim', { tid: order.tid, key: order.key });
         const claimed = claim.ok ? await claim.json() : null;
         if (!claimed?.ok) return;
         tid = String(order.tid);
+        key = String(order.key || '');
         w.__HUELLAS_TRAILER_SONG_RELAY__ = true;
         relaying = true;
         const dataUrl = await requestTrailerSong(order.engine === 'SUNO' ? 'SUNO' : 'FLOWMUSIC', String(order.styles || ''), String(order.songTitle || ''));
         const saved = order.clipId
-          ? await post('/api/viral-clips/original/music', { docId: order.docId, clipId: order.clipId, audioDataUrl: dataUrl })
-          : await post('/api/viral-clips/trailer/music', { docId: order.docId, slot: order.slot, audioDataUrl: dataUrl });
+          ? await post('/api/viral-clips/original/music', { docId: order.docId, clipId: order.clipId, orderKey: key, audioDataUrl: dataUrl })
+          : await post('/api/viral-clips/trailer/music', { docId: order.docId, slot: order.slot, orderKey: key, audioDataUrl: dataUrl });
         const savedData = await saved.json().catch(() => ({}));
         if (!saved.ok || !savedData?.ok) throw String(savedData?.error || 'La Mac no pudo guardar la canción.');
         tid = '';
       } catch (why) {
-        if (tid) void post('/api/viral-clips/trailer/song-orders/fail', { tid, error: String(why).replace(/^\s*(⚠️|🛑)\s*/u, '') }).catch(() => {});
+        if (tid) void post('/api/viral-clips/trailer/song-orders/fail', { tid, key, error: String(why).replace(/^\s*(⚠️|🛑)\s*/u, '') }).catch(() => {});
       } finally {
         busy = false;
         if (relaying) w.__HUELLAS_TRAILER_SONG_RELAY__ = false;

@@ -309,6 +309,7 @@ import { createTechReview, reviewCopyPathFor } from './server/docReview';
 import { createGeminiDocReview, copyInfoFromExport, saveCopyInfo } from './server/docReviewGemini';
 import { registerDocReviewRoutes } from './server/docReviewRoutes';
 import { createShortReview, readMacMemoryPressure } from './server/shortReview';
+import { changedSince, fileMark, freeVideoName, keepUnusedSong, setAside, songFault, takeSnapshot, type MountSnapshot } from './server/shortMount';
 import { registerShortReviewRoutes } from './server/shortReviewRoutes';
 import { questionFieldsFor } from './server/shortReviewFields';
 import { createSessionWorkWindowQueue, registerSessionWorkWindowRoutes } from './server/sessionWorkWindow';
@@ -32637,8 +32638,14 @@ async function renderViralClipMp4Internal(params: {
     docRootFolder,
     clipNumber,
   });
-  const fileName = params.ownVideo ? usualName.replace(/\.mp4$/, `_Nuevo${viralLangOf(params.lang) === 'en' ? '_EN' : ''}.mp4`) : usualName;
-  const outputFilePath = path.join(VIRAL_EXPORTS_DIR, fileName);
+  // (one made with new material has a name for each montage: the one before may be published already)
+  const ownName = () =>
+    freeVideoName(usualName.replace(/\.mp4$/, `_Nuevo${viralLangOf(params.lang) === 'en' ? '_EN' : ''}.mp4`), [
+      VIRAL_EXPORTS_DIR,
+      docRootFolder ? path.join(docRootFolder, '07_Viral_Clips') : '',
+    ]);
+  let fileName = params.ownVideo ? ownName() : usualName;
+  let outputFilePath = path.join(VIRAL_EXPORTS_DIR, fileName);
   // Encoded under another name and renamed when whole: a cancelled or failed export never spoils the clip
   // saved before under the same name
   const encodingFilePath = path.join(VIRAL_EXPORTS_DIR, `.enc_${stamp}_${fileName}`);
@@ -32999,6 +33006,11 @@ async function renderViralClipMp4Internal(params: {
         else reject(new Error(stderrTail || `ffmpeg terminó con código ${code}`));
       });
     });
+    if (params.ownVideo) {
+      // (asked again now that it is whole: another montage may have taken the name meanwhile)
+      fileName = ownName();
+      outputFilePath = path.join(VIRAL_EXPORTS_DIR, fileName);
+    }
     fs.renameSync(encodingFilePath, outputFilePath);
     // The clip's cover as an image of its own beside the video (12/12/2026): upright 8K, same name as the clip.
     // Not wanted any more (user, 12/13/2026: "ya no necesitamos que se guarde la portada en un archivo aparte")
@@ -33036,7 +33048,7 @@ async function renderViralClipMp4Internal(params: {
         fs.mkdirSync(viralDir, { recursive: true });
       }
       const targetDocCopy = path.join(viralDir, fileName);
-      fs.copyFileSync(outputFilePath, targetDocCopy);
+      fs.copyFileSync(outputFilePath, targetDocCopy, params.ownVideo ? fs.constants.COPYFILE_EXCL : 0);
       savedInDocFolderPath = targetDocCopy;
       if (thumb8kPath && fs.existsSync(thumb8kPath)) {
         try {
@@ -36061,7 +36073,7 @@ function viralTrailerPlaces(doc: any): { audioDir: string; clipsDir: string; tag
     tag: m ? `Video_${String(m[1]).padStart(2, '0')}` : 'Video',
   };
 }
-/** Copies the finished trailer into the documentary's 07_Viral_Clips with its usual name, replacing the older one
+/** Copies the finished trailer into the documentary's 07_Viral_Clips with its usual name, in place of the older one
  *  ("Video_31_Trailer1_…" .. "Video_31_Trailer5_…", or "…_Trailer1EN_…" .. "…_Trailer5EN_…"). The path, or '' when the documentary has no folder. */
 function copyViralTrailerToDocFolder(doc: any, slot: ViralTrailerSlot, title: string, srcFile: string, lang: ViralLang = 'es'): string {
   const places = viralTrailerPlaces(doc);
@@ -36083,10 +36095,23 @@ function copyViralTrailerToDocFolder(doc: any, slot: ViralTrailerSlot, title: st
     slot === 1
       ? new RegExp(`^${places.tag}_Trailer1?${langTag}_.*\\.mp4$`)
       : new RegExp(`^${places.tag}_${kind}_.*\\.mp4$`);
-  for (const n of fs.readdirSync(places.clipsDir)) {
-    if (replaceRe.test(n) && path.join(places.clipsDir, n) !== docCopy) fs.unlinkSync(path.join(places.clipsDir, n));
+  // The one it takes the place of may be published already (12/28/2026): it is kept, in «Tráileres_anteriores»
+  const moved: Array<{ from: string; kept: string }> = [];
+  const same = (f: string) => f === docCopy && viralTrailerFileHere(f) && fs.statSync(f).size === fs.statSync(srcFile).size && fs.readFileSync(f).equals(fs.readFileSync(srcFile));
+  try {
+    for (const n of fs.readdirSync(places.clipsDir)) {
+      const old = path.join(places.clipsDir, n);
+      if (!replaceRe.test(n)) continue;
+      if (same(old)) return docCopy;
+      moved.push({ from: old, kept: setAside(old, path.join(places.clipsDir, 'Tráileres_anteriores')) });
+    }
+    fs.copyFileSync(srcFile, docCopy);
+  } catch (e) {
+    // The new one could not go in: the ones there before go back to their place
+    if (moved.length) fs.rmSync(docCopy, { force: true });
+    for (const m of moved) if (!fs.existsSync(m.from)) fs.renameSync(m.kept, m.from);
+    throw e;
   }
-  fs.copyFileSync(srcFile, docCopy);
   return docCopy;
 }
 // Trailer 1's song is "Canción_Tráiler_Video_31.mp3", trailer 2's "Canción_Tráiler_2_Video_31.mp3"
@@ -36619,7 +36644,7 @@ const viralOriginalFileMark = (clipId: string): string => {
 };
 const viralOriginalFile = (docId: string, clipId: string): string =>
   path.join(VIRAL_ORIGINALS_DIR, docId.replace(/[^a-zA-Z0-9_-]/g, '_'), `${viralOriginalFileMark(clipId)}.json`);
-type ViralOriginalSaved = { clipId: string; recipe?: ViralOriginalRecipe; at?: number; error?: string; errorAt?: number; video?: ViralOriginalVideo };
+type ViralOriginalSaved = { clipId: string; recipe?: ViralOriginalRecipe; at?: number; error?: string; errorAt?: number; video?: ViralOriginalVideo; /** The montages before that one, the newest first: their files stay */ olderVideos?: ViralOriginalVideo[] };
 /** The last video mounted of a viral clip with new material, and the recipe it was made from */
 interface ViralOriginalVideo {
   fileName: string;
@@ -36648,7 +36673,7 @@ function saveViralOriginal(docId: string, clipId: string, raw: any): number {
     fs.mkdirSync(oldDir, { recursive: true });
     writeFileAtomicUtf8(path.join(oldDir, `${path.basename(file, '.json')}_${Number(previous.at) || at}.json`), JSON.stringify(previous));
   }
-  writeViralOriginal(docId, clipId, { clipId, recipe, at, ...(previous?.video ? { video: previous.video } : {}) });
+  writeViralOriginal(docId, clipId, { clipId, recipe, at, ...(previous?.video ? { video: previous.video } : {}), ...(previous?.olderVideos ? { olderVideos: previous.olderVideos } : {}) });
   console.log(`[Viral] Receta con material nuevo de ${docId} · ${clipId}: ${recipe.lines.length} frases, ${recipe.shots.length} escenas`);
   return at;
 }
@@ -38697,22 +38722,29 @@ app.post('/api/viral-clips/trailer/recipe', (req, res) => {
   }
 });
 
+/** Which script a trailer has now (0: one of before 12/28/2026). */
+const viralTrailerScriptAt = (tid: string): number =>
+  Number((readJsonSafe(viralTrailerDraftFile(tid)) || readJsonSafe(path.join(viralTrailerDirFor(tid), 'trailer.json')))?.recipe?.originalAt) || 0;
 // The trailer's song, as the extension hands it over from Suno (a data URL)
-app.post('/api/viral-clips/trailer/music', (req, res) => {
+app.post('/api/viral-clips/trailer/music', async (req, res) => {
+  const docId = String(req.body?.docId || '');
+  const slot = viralTrailerSlotParam(req.body?.slot);
+  const tid = viralTrailerId(docId, slot);
+  const orderKey = String(req.body?.orderKey || '');
   try {
-    const docId = String(req.body?.docId || '');
-    const parsedAudio = parseBase64DataUrl(req.body?.audioDataUrl);
+    if (!docId) throw new Error('Faltan datos de la canción.');
+    const { data, ext } = await songFromRequest(req.body);
+    // (nothing is waited for from here on)
     const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
-    if (!doc || !parsedAudio || !parsedAudio.mime) return res.status(400).json({ ok: false, error: 'Faltan datos de la canción.' });
-    const mime = parsedAudio.mime;
-    const ext = /mpeg|mp3/.test(mime) ? 'mp3' : /wav/.test(mime) ? 'wav' : /mp4|m4a|aac/.test(mime) ? 'm4a' : '';
-    const data = Buffer.from(parsedAudio.base64, 'base64');
-    if (!ext || data.length < 50000) return res.status(400).json({ ok: false, error: 'La canción llegó vacía o en un formato que no se puede usar.' });
-    const slot = viralTrailerSlotParam(req.body?.slot);
-    const tid = viralTrailerId(docId, slot);
+    if (!doc) throw new Error('No se encontró el documental.');
+    const order = songOrderFor(tid, orderKey, songScriptAsked(req.body?.scriptAt), viralTrailerScriptAt(tid));
+    if ('late' in order) {
+      const kept = keepUnusedSong(viralTrailerSongDir(doc), data, ext);
+      return res.status(409).json({ ok: false, late: true, error: `${order.late}${kept ? ' Está guardada en «Canciones_Tráileres/sin_usar».' : ''}` });
+    }
     const file = storeViralTrailerSong(doc, viralTrailerDirFor(tid), data, ext, slot);
     // A montage asked from a device without the extension was waiting for this song: it starts now
-    const waiting = viralTrailerSongOrders.get(tid);
+    const waiting = order.waiting;
     if (waiting) {
       viralTrailerSongOrders.delete(tid);
       const job = viralTrailerJobs.get(tid);
@@ -38724,7 +38756,9 @@ app.post('/api/viral-clips/trailer/music', (req, res) => {
     }
     res.json({ ok: true, song: path.basename(file), mounting: Boolean(waiting) });
   } catch (err: any) {
-    res.status(500).json({ ok: false, error: String(err?.message || 'No se pudo guardar la canción.') });
+    const error = String(err?.message || 'No se pudo guardar la canción.');
+    dropSongOrder(tid, orderKey, error);
+    res.status(400).json({ ok: false, error });
   }
 });
 
@@ -38787,7 +38821,19 @@ type ViralOriginalLook = Partial<
 >;
 const viralOriginalJobId = (docId: string, clipId: string): string => `${docId}#${clipId}`;
 
-async function renderViralOriginal(docId: string, clipId: string, lang: ViralLang, look: ViralOriginalLook, job: ViralTrailerJob): Promise<void> {
+/** Everything a viral clip is mounted with, as it is now. */
+function viralOriginalSnapshot(doc: any, docId: string, clipId: string): MountSnapshot {
+  const saved = readViralOriginal(docId, clipId);
+  const recipe = saved?.recipe;
+  return takeSnapshot({
+    at: Number(saved?.at) || 0,
+    recipe,
+    scenes: recipe ? viralTrailerOwnFiles(doc, recipe).files : new Map(),
+    song: recipe ? viralOriginalSongFor(doc, recipe) : '',
+  });
+}
+
+async function renderViralOriginal(docId: string, clipId: string, lang: ViralLang, look: ViralOriginalLook, job: ViralTrailerJob, checked: MountSnapshot): Promise<void> {
   const setStep = (step: string, pct: number) => {
     if (!job.cancelRequested) job.step = step;
     job.pct = pct;
@@ -38799,6 +38845,11 @@ async function renderViralOriginal(docId: string, clipId: string, lang: ViralLan
   const saved = readViralOriginal(docId, clipId);
   const recipe = saved?.recipe;
   if (!doc || !recipe) throw new Error('Este clip todavía no tiene su receta con material nuevo.');
+  const stopIfChanged = (only?: Set<number>) => {
+    const what = changedSince(checked, viralOriginalSnapshot(doc, docId, clipId), only);
+    if (what) throw new Error(`Desde que se comprobó cambió ${what}: no se ha montado. Míralo y vuelve a pulsar «Montar el viral».`);
+  };
+  stopIfChanged();
   const own = viralTrailerOwnFiles(doc, recipe);
   if (!own.dir) throw new Error('No se encontró la carpeta del documental en esta Mac.');
   if (own.missing.length > 0) {
@@ -38927,6 +38978,8 @@ async function renderViralOriginal(docId: string, clipId: string, lang: ViralLan
     graphInput.mixGainDb = Number.isFinite(loud) ? Math.max(-8, Math.min(9, -14 - loud)) : 0;
     stopIfAsked();
     setStep('Montando las escenas', 45);
+    // (the voice takes minutes: the scenes and the song are looked at again just before they are read)
+    stopIfChanged(used);
     const built = buildTrailerFfmpeg(graphInput, false);
     const graphFile = path.join(workDir, 'grafo.txt');
     fs.writeFileSync(graphFile, built.graph, 'utf8');
@@ -38950,6 +39003,7 @@ async function renderViralOriginal(docId: string, clipId: string, lang: ViralLan
 
     // 5. Title, captions, notice and cover: the export of every viral clip
     stopIfAsked();
+    stopIfChanged(used);
     setStep('Título, subtítulos y portada', 70);
     const words: WordTimestamp[] = [];
     for (const v of placed) {
@@ -38996,8 +39050,10 @@ async function renderViralOriginal(docId: string, clipId: string, lang: ViralLan
     fs.rmSync(path.join(VIRAL_EXPORTS_DIR, lightVideoName(fileName)), { force: true });
     void ensureHookLightVideo(VIRAL_EXPORTS_DIR, fileName);
     // (a new recipe may have come meanwhile: only its video is written, with the recipe it was made from)
+    const kept = readViralOriginal(docId, clipId);
     writeViralOriginal(docId, clipId, {
-      ...(readViralOriginal(docId, clipId) || { clipId }),
+      ...(kept || { clipId }),
+      ...(kept?.video ? { olderVideos: [kept.video, ...(kept.olderVideos || [])].slice(0, 30) } : {}),
       video: {
         fileName,
         title,
@@ -39015,8 +39071,8 @@ async function renderViralOriginal(docId: string, clipId: string, lang: ViralLan
     fs.rmSync(cleanFile, { force: true });
   }
 }
-function startViralOriginalRender(docId: string, clipId: string, lang: ViralLang, look: ViralOriginalLook, job: ViralTrailerJob): void {
-  renderViralOriginal(docId, clipId, lang, look, job)
+function startViralOriginalRender(docId: string, clipId: string, lang: ViralLang, look: ViralOriginalLook, job: ViralTrailerJob, checked: MountSnapshot): void {
+  renderViralOriginal(docId, clipId, lang, look, job, checked)
     .then(() => {
       job.status = 'done';
       job.step = 'Listo';
@@ -39643,26 +39699,62 @@ app.get('/api/viral-clips/original', async (req, res) => {
   }
 });
 // Its song, from Flow Music or Suno. A montage asked from a device without the extension was waiting for it: it starts now
-app.post('/api/viral-clips/original/music', (req, res) => {
+/** The song a request brings, whole and audible. Throws what is wrong with it. */
+async function songFromRequest(body: any): Promise<{ data: Buffer; ext: string }> {
+  const audio = parseBase64DataUrl(body?.audioDataUrl);
+  const mime = audio?.mime || '';
+  const ext = /mpeg|mp3/.test(mime) ? 'mp3' : /wav/.test(mime) ? 'wav' : /mp4|m4a|aac/.test(mime) ? 'm4a' : '';
+  const data = audio ? Buffer.from(audio.base64, 'base64') : Buffer.alloc(0);
+  if (!ext || data.length < 50000) throw new Error('La canción llegó vacía o en un formato que no se puede usar.');
+  const fault = await songFault(getFfmpegPath(), data, ext, path.join(os.tmpdir(), 'huellas-canciones'));
+  if (fault) throw new Error(`La canción llegó dañada: ${fault}. Pide otra.`);
+  return { data, ext };
+}
+/**
+ * A song goes only to the order that asked for it, for the script it was asked for (12/28/2026). `orderKey`: it was
+ * asked by the Mac's page for a montage that waits. Returns that order, or what to say when the song has no place.
+ */
+function songOrderFor(id: string, orderKey: string, askedFor: number | null, scriptNow: number): { waiting: ViralTrailerSongOrder | null } | { late: string } {
+  const waiting = viralTrailerSongOrders.get(id) || null;
+  if (orderKey ? waiting?.key !== orderKey : waiting) return { late: 'La canción es de un pedido que ya no está (se paró, tardó demasiado o se pidió otra): no se ha usado.' };
+  const wanted = waiting ? waiting.scriptAt : askedFor;
+  if (wanted !== null && wanted !== scriptNow) {
+    const late = 'Mientras se hacía la canción llegó otro guion: era para el de antes y no se ha usado.';
+    if (waiting) failViralTrailerSongOrder(id, late);
+    return { late };
+  }
+  return { waiting };
+}
+const songScriptAsked = (v: unknown): number | null => (v === undefined || v === null ? null : Number(v) || 0);
+/** The order whose song could not be used ends here: it does not stay waiting for a song that already came. */
+const dropSongOrder = (id: string, orderKey: string, why: string) => {
+  if (orderKey && viralTrailerSongOrders.get(id)?.key === orderKey) failViralTrailerSongOrder(id, why);
+};
+app.post('/api/viral-clips/original/music', async (req, res) => {
+  const docId = String(req.body?.docId || '');
+  const clipId = String(req.body?.clipId || '');
+  const orderKey = String(req.body?.orderKey || '');
+  const id = viralOriginalJobId(docId, clipId);
   try {
-    const docId = String(req.body?.docId || '');
-    const clipId = String(req.body?.clipId || '');
+    const { data, ext } = await songFromRequest(req.body);
+    // (nothing is waited for from here on)
     const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
-    const recipe = readViralOriginal(docId, clipId)?.recipe;
-    const audio = parseBase64DataUrl(req.body?.audioDataUrl);
-    const mime = audio?.mime || '';
-    const ext = /mpeg|mp3/.test(mime) ? 'mp3' : /wav/.test(mime) ? 'wav' : /mp4|m4a|aac/.test(mime) ? 'm4a' : '';
-    const data = audio ? Buffer.from(audio.base64, 'base64') : Buffer.alloc(0);
-    if (!doc || !recipe) return res.status(400).json({ ok: false, error: 'Este clip todavía no tiene su receta con material nuevo.' });
-    if (!ext || data.length < 50000) return res.status(400).json({ ok: false, error: 'La canción llegó vacía o en un formato que no se puede usar.' });
-    const file = storeViralOriginalSong(doc, recipe, data, ext);
-    const id = viralOriginalJobId(docId, clipId);
-    const waiting = viralTrailerSongOrders.get(id);
-    viralTrailerSongOrders.delete(id);
-    waiting?.mountClip?.();
-    res.json({ ok: true, song: path.basename(file), mounting: Boolean(waiting) });
+    const saved = readViralOriginal(docId, clipId);
+    if (!doc || !saved?.recipe) throw new Error('Este clip todavía no tiene su receta con material nuevo.');
+    if (!orderKey && req.body?.recipeAt === undefined) throw new Error('Falta decir para qué receta es la canción: recarga la página.');
+    const order = songOrderFor(id, orderKey, songScriptAsked(req.body?.recipeAt), Number(saved.at) || 0);
+    if ('late' in order) {
+      const kept = keepUnusedSong(viralOriginalSongDir(doc), data, ext);
+      return res.status(409).json({ ok: false, late: true, error: `${order.late}${kept ? ' Está guardada en «Canciones_Virales/sin_usar».' : ''}` });
+    }
+    const file = storeViralOriginalSong(doc, saved.recipe, data, ext);
+    if (order.waiting) viralTrailerSongOrders.delete(id);
+    order.waiting?.mountClip?.();
+    res.json({ ok: true, song: path.basename(file), mounting: Boolean(order.waiting) });
   } catch (err: any) {
-    res.status(500).json({ ok: false, error: String(err?.message || 'No se pudo guardar la canción.') });
+    const error = String(err?.message || 'No se pudo guardar la canción.');
+    dropSongOrder(id, orderKey, error);
+    res.status(400).json({ ok: false, error });
   }
 });
 app.post('/api/viral-clips/original/render', async (req, res) => {
@@ -39680,6 +39772,8 @@ app.post('/api/viral-clips/original/render', async (req, res) => {
       return res.status(409).json({ ok: false, error: 'A esta receta le faltan frases en inglés: pide otra a Gemini o móntala en español.' });
     }
     const id = viralOriginalJobId(docId, clipId);
+    // (what is looked at now is what is mounted: anything that changes from here on stops it)
+    const checked = viralOriginalSnapshot(doc, docId, clipId);
     const stopping = (await viralOriginalIssuesNow(doc, clipId, recipe)).filter((i) => i.stops);
     if (stopping.some((i) => i.must) || (stopping.length > 0 && req.body?.anyway !== true)) {
       return res.status(409).json({ ok: false, issues: stopping, error: `Antes de montarlo hay que arreglar la receta: ${stopping.map((i) => i.text).join(' ')}` });
@@ -39712,6 +39806,8 @@ app.post('/api/viral-clips/original/render', async (req, res) => {
     if (styles) {
       viralTrailerSongOrders.set(id, {
         tid: id,
+        key: crypto.randomUUID(),
+        scriptAt: checked.at,
         docId,
         clipId,
         slot: 1,
@@ -39725,12 +39821,12 @@ app.post('/api/viral-clips/original/render', async (req, res) => {
         mountClip: () => {
           if (job.status !== 'running') return;
           job.step = 'En cola';
-          startViralOriginalRender(docId, clipId, lang, look, job);
+          startViralOriginalRender(docId, clipId, lang, look, job, { ...checked, song: fileMark(viralOriginalSongFor(doc, recipe)) });
         },
       });
       return res.json({ ok: true, started: true, waitingSong: true, job });
     }
-    startViralOriginalRender(docId, clipId, lang, look, job);
+    startViralOriginalRender(docId, clipId, lang, look, job, checked);
     res.json({ ok: true, started: true, job });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || 'No se pudo empezar el montaje.' });
@@ -39739,6 +39835,10 @@ app.post('/api/viral-clips/original/render', async (req, res) => {
 app.post('/api/viral-clips/original/stop', (req, res) => {
   const id = viralOriginalJobId(String(req.body?.docId || ''), String(req.body?.clipId || ''));
   const job = viralTrailerJobs.get(id);
+  // («Parar» is for the montage that is seen on the screen, not for another one that began meanwhile)
+  if (job && Number(req.body?.startedAt) !== job.startedAt) {
+    return res.status(409).json({ ok: false, error: 'Ese montaje ya no es el que está en marcha: mira cómo va ahora.', job });
+  }
   if (job?.status === 'running' && !job.exported) {
     if (viralTrailerSongOrders.has(id)) failViralTrailerSongOrder(id, 'Parado.');
     else {
@@ -39848,6 +39948,8 @@ app.post('/api/viral-clips/trailer/render', (req, res) => {
     viralTrailerJobs.set(tid, waitJob);
     viralTrailerSongOrders.set(tid, {
       tid,
+      key: crypto.randomUUID(),
+      scriptAt: viralTrailerScriptAt(tid),
       docId,
       slot: viralTrailerSlotParam(req.body?.slot),
       engine: songOrder.engine === 'SUNO' ? 'SUNO' : 'FLOWMUSIC',
@@ -39931,6 +40033,10 @@ function startViralTrailerRender(tid: string, recipe: any, job: ViralTrailerJob,
 // ---------------------------------------------------------------------------------------------------------------
 type ViralTrailerSongOrder = {
   tid: string;
+  /** Of this very order: its song comes back with it */
+  key: string;
+  /** The script it was asked for */
+  scriptAt: number;
   docId: string;
   slot: ViralTrailerSlot;
   /** 'SUNO' when it was picked by hand; anything else is Flow Music, the default (src/utils/musicEngine.ts) */
@@ -39984,12 +40090,12 @@ app.get('/api/viral-clips/trailer/song-orders', (_req, res) => {
     orders: [...viralTrailerSongOrders.values()]
       .filter((o) => !o.claimedAt)
       .sort((a, b) => a.createdAt - b.createdAt)
-      .map((o) => ({ tid: o.tid, docId: o.docId, slot: o.slot, engine: o.engine, styles: o.styles, songTitle: o.songTitle, ...(o.clipId ? { clipId: o.clipId } : {}) })),
+      .map((o) => ({ tid: o.tid, key: o.key, docId: o.docId, slot: o.slot, engine: o.engine, styles: o.styles, songTitle: o.songTitle, ...(o.clipId ? { clipId: o.clipId } : {}) })),
   });
 });
 app.post('/api/viral-clips/trailer/song-orders/claim', (req, res) => {
   const o = viralTrailerSongOrders.get(String(req.body?.tid || ''));
-  if (!o || o.claimedAt) return res.status(409).json({ ok: false, error: 'Ese pedido ya no está o lo tomó otra página.' });
+  if (!o || o.claimedAt || String(req.body?.key || '') !== o.key) return res.status(409).json({ ok: false, error: 'Ese pedido ya no está o lo tomó otra página.' });
   o.claimedAt = Date.now();
   const job = viralTrailerJobs.get(o.tid);
   if (job && job.status === 'running') {
@@ -40001,7 +40107,7 @@ app.post('/api/viral-clips/trailer/song-orders/claim', (req, res) => {
 });
 app.post('/api/viral-clips/trailer/song-orders/fail', (req, res) => {
   const tid = String(req.body?.tid || '');
-  if (viralTrailerSongOrders.has(tid)) failViralTrailerSongOrder(tid, String(req.body?.error || 'No se pudo crear la canción.'));
+  dropSongOrder(tid, String(req.body?.key || ''), String(req.body?.error || 'No se pudo crear la canción.'));
   res.json({ ok: true });
 });
 
