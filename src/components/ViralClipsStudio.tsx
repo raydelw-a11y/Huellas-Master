@@ -4537,7 +4537,22 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   .map((sg) => sg.text)
                   .join(' ')}
                 lang={selectedClipLang}
+                docTitle={String(documentaries.find((d) => d.id === selectedDocId)?.title || '')}
+                look={{
+                  captionStyle: selectedClip.captionStyle,
+                  wordsPerLine,
+                  fontSizeScale,
+                  captionYPercent,
+                  showHookBanner,
+                  titleStyle,
+                  showYoutubeNotice,
+                  showCover,
+                  docStyle: lookStyle,
+                  captionsOff: selectedClip.captionsOff === true,
+                  clipNumber: Math.max(1, viralClips.findIndex((c) => c.id === selectedClip.id) + 1),
+                }}
                 api={viralApi}
+                media={viralMedia}
                 CopyButton={ViralCopyButton}
                 notify={setActionToast}
                 onAskGemini={(prompt) =>

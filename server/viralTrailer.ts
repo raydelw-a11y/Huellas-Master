@@ -195,8 +195,8 @@ export interface TrailerTimeline {
   climaxSec?: number;
   /** Stretches of total silence (no effect, no score, not even a reverb tail): the frozen counter */
   silences?: Array<{ startSec: number; endSec: number }>;
-  /** «El misterio»: darker, less saturated pictures */
-  look?: 'dark';
+  /** «El misterio»: darker, less saturated pictures · 'plain': the scenes as they are (viral clips) */
+  look?: 'dark' | 'plain';
   /** «Tú estás ahí»: the music comes in slowly from silence (seconds when it is at its full level) */
   musicFadeInSec?: number;
   /** Seconds the shots were lengthened so the trailer reaches its minimum length */
@@ -1588,7 +1588,9 @@ export function buildTrailerFfmpeg(input: TrailerGraphInput, audioOnly: boolean)
         const fx = Math.max(0, Math.min(1, src.focusX)).toFixed(4);
         const fy = Math.max(0, Math.min(1, src.focusY)).toFixed(4);
         const look =
-          seg.role === 'end'
+          timeline.look === 'plain'
+            ? ''
+            : seg.role === 'end'
             ? // The end card is darkened so the title reads on any picture
               `,eq=contrast=1.06:saturation=0.9:brightness=-0.05,drawbox=x=0:y=0:w=iw:h=ih:color=black@0.42:t=fill`
             : timeline.look === 'dark'
@@ -1599,7 +1601,7 @@ export function buildTrailerFfmpeg(input: TrailerGraphInput, audioOnly: boolean)
           `[${idx}:v]setpts=${slow > 1.01 ? `${slow.toFixed(4)}*` : ''}(PTS-STARTPTS),fps=${TRAILER_FPS},` +
             `scale=${w2}:${h2}:force_original_aspect_ratio=increase:flags=lanczos,` +
             `crop=${outW}:${outH}:'(iw-ow)*${fx}':'(ih-oh)*${fy}',tpad=stop_mode=clone:stop_duration=1,` +
-            `trim=end_frame=${frames},setpts=PTS-STARTPTS,format=yuv420p,${TRAILER_CRUSH_BLACKS}${look},` +
+            `trim=end_frame=${frames},setpts=PTS-STARTPTS,format=yuv420p,${timeline.look === 'plain' ? '' : `${TRAILER_CRUSH_BLACKS}${look},`}` +
             `format=yuv420p,setsar=1[v${k}]`
         );
         const d = seg.durSec;
@@ -1676,6 +1678,8 @@ export function buildTrailerFfmpeg(input: TrailerGraphInput, audioOnly: boolean)
       );
       v = 'vhd';
       idx++;
+      parts.push(`[${v}]format=yuv420p[vout]`);
+    } else if (timeline.look === 'plain') {
       parts.push(`[${v}]format=yuv420p[vout]`);
     } else {
       parts.push(`[${v}]fade=t=out:st=${Math.max(0, total - 0.45).toFixed(3)}:d=0.45,format=yuv420p[vout]`);

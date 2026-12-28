@@ -174,6 +174,7 @@ import {
   trailerYearAss,
   type TimelineMusicFit,
   type TrailerGraphInput,
+  type TrailerSegment,
   type TrailerRecipe,
   type TrailerShotSource,
   type TrailerTemplate,
@@ -197,6 +198,7 @@ import {
   ownShotsRule,
   recipeSceneNumbers,
   trailerIssues,
+  VIRAL_ORIGINAL_MIN_SEC,
   viralOriginalFolder,
   viralOriginalIssues,
   viralOriginalSec,
@@ -392,6 +394,7 @@ import { clearVideoAudit, isNewVideoForClip } from './server/clipVideoAudit';
 import { guardForeignClips } from './server/foreignClipsGuard';
 import { isAutoNumberedImport } from './server/autoNumberedImport';
 import { hookProxyKey, oldHookProxyKey } from './server/hookProxyKey';
+import { planViralOriginal } from './server/viralOriginalCut';
 import { bringFromIcloud, exportClipFiles, ffmpegInputs, icloudMissingText, isOnlyInIcloud } from './server/icloudWait';
 // Test mode (sync plan P1.3 §18) and the launcher env (J34)
 import {
@@ -32120,6 +32123,9 @@ async function renderViralClipMp4Internal(params: {
   lang?: string;
   /** The stretch's sound in parts (set by the queue from the stretch; see viralStemsForRender) */
   viralStems?: unknown;
+  /** The source is a video of its own, already upright and with the logo (a viral clip with new material, 12/28/2026):
+   *  nothing of the documentary's montage is looked for in it, and its file has a name of its own */
+  ownVideo?: boolean;
 }): Promise<{
   outputFilePath: string;
   savedInDocFolderPath?: string;
@@ -32392,7 +32398,7 @@ async function renderViralClipMp4Internal(params: {
   try {
     // The archive credits are made again here from the montage as it is now: one the page sent keeps its place
     // but takes the current times and text (one whose image is no longer in use goes)
-    const freshCredits = sourceIsViralMaster && docId ? viralArchiveCreditsFor(docId) : [];
+    const freshCredits = sourceIsViralMaster && docId && !params.ownVideo ? viralArchiveCreditsFor(docId) : [];
     const freshCreditById = new Map(freshCredits.map((g) => [String(g.id), g]));
     const clipGraphics = sanitizeDocGraphics(params.graphics).flatMap((g) => {
       if (g.kind !== 'source_credit') return [g];
@@ -32623,7 +32629,7 @@ async function renderViralClipMp4Internal(params: {
   // (or Viral_Clip_##_<on-screen title>.mp4 without a numbered prefix). Never appends _${stamp},
   // so re-rendering the same clip overwrites both exports/ and 07_Viral_Clips/ cleanly.
   const docForName = docId ? readDocumentaries().find((d: any) => d && d.id === docId) : null;
-  const fileName = buildViralClipExportFileName({
+  const usualName = buildViralClipExportFileName({
     hookBannerText,
     clipTitle,
     docTitle: docForName?.title,
@@ -32631,6 +32637,7 @@ async function renderViralClipMp4Internal(params: {
     docRootFolder,
     clipNumber,
   });
+  const fileName = params.ownVideo ? usualName.replace(/\.mp4$/, `_Nuevo${viralLangOf(params.lang) === 'en' ? '_EN' : ''}.mp4`) : usualName;
   const outputFilePath = path.join(VIRAL_EXPORTS_DIR, fileName);
   // Encoded under another name and renamed when whole: a cancelled or failed export never spoils the clip
   // saved before under the same name
@@ -32681,7 +32688,7 @@ async function renderViralClipMp4Internal(params: {
     let pieceSceneCuts: number[] = [];
     let pieceNoPicture: Array<{ start: number; end: number }> = [];
     try {
-      const recipeInfo = docId ? viralRecipeInfoFor(docId) : null;
+      const recipeInfo = docId && !params.ownVideo ? viralRecipeInfoFor(docId) : null;
       pieceSceneCuts = (recipeInfo?.slots || []).filter((sl) => sl.dur > 0).map((sl) => Number(sl.start));
       pieceNoPicture = viralNoPictureRanges(recipeInfo);
     } catch {}
@@ -35695,6 +35702,7 @@ app.post('/api/viral-clips/render', async (req, res) => {
     const body = { ...(req.body || {}) };
     delete body.async;
     delete body.viralStems;
+    delete body.ownVideo;
     const docId = String(body.docId || '');
     const clipId = String(body.clipId || '');
     const clipNumber = Math.max(0, Math.round(Number(body.clipNumber) || 0));
@@ -35732,7 +35740,7 @@ app.post('/api/viral-clips/render', async (req, res) => {
   }
   try {
     if (req.body) await waitForViralLangWords(req.body);
-    const result = await renderViralClipMp4Internal({ ...(req.body || {}), viralStems: undefined });
+    const result = await renderViralClipMp4Internal({ ...(req.body || {}), viralStems: undefined, ownVideo: undefined });
     res.json({
       ok: true,
       ...result,
@@ -36611,7 +36619,18 @@ const viralOriginalFileMark = (clipId: string): string => {
 };
 const viralOriginalFile = (docId: string, clipId: string): string =>
   path.join(VIRAL_ORIGINALS_DIR, docId.replace(/[^a-zA-Z0-9_-]/g, '_'), `${viralOriginalFileMark(clipId)}.json`);
-type ViralOriginalSaved = { clipId: string; recipe?: ViralOriginalRecipe; at?: number; error?: string; errorAt?: number };
+type ViralOriginalSaved = { clipId: string; recipe?: ViralOriginalRecipe; at?: number; error?: string; errorAt?: number; video?: ViralOriginalVideo };
+/** The last video mounted of a viral clip with new material, and the recipe it was made from */
+interface ViralOriginalVideo {
+  fileName: string;
+  title: string;
+  lang: ViralLang;
+  durationSec: number;
+  builtAt: number;
+  recipeAt: number;
+  song: string;
+  savedInDocFolder: string;
+}
 const readViralOriginal = (docId: string, clipId: string): ViralOriginalSaved | null => (docId && clipId ? readJsonSafe(viralOriginalFile(docId, clipId)) : null);
 function writeViralOriginal(docId: string, clipId: string, value: ViralOriginalSaved): void {
   const file = viralOriginalFile(docId, clipId);
@@ -36629,7 +36648,7 @@ function saveViralOriginal(docId: string, clipId: string, raw: any): number {
     fs.mkdirSync(oldDir, { recursive: true });
     writeFileAtomicUtf8(path.join(oldDir, `${path.basename(file, '.json')}_${Number(previous.at) || at}.json`), JSON.stringify(previous));
   }
-  writeViralOriginal(docId, clipId, { clipId, recipe, at });
+  writeViralOriginal(docId, clipId, { clipId, recipe, at, ...(previous?.video ? { video: previous.video } : {}) });
   console.log(`[Viral] Receta con material nuevo de ${docId} · ${clipId}: ${recipe.lines.length} frases, ${recipe.shots.length} escenas`);
   return at;
 }
@@ -37330,12 +37349,13 @@ const reusedSceneIssues = (list: Array<{ n: number; from: string; unsure?: boole
 async function viralSongReused(doc: any, tid: string, song: string): Promise<string> {
   const { audioDir } = viralTrailerPlaces(doc);
   const songDir = viralTrailerSongDir(doc);
-  const docId = viralTrailerDocIdOf(tid);
+  const viralDir = viralOriginalSongDir(doc);
+  const docId = String(doc?.id || '');
   const same: string[] = [];
   try {
     const size = fs.statSync(song).size;
     const others = VIRAL_TRAILER_SLOTS.map((slot) => viralTrailerId(docId, slot)).filter((t) => t !== tid);
-    for (const dir of [audioDir, songDir, songDir && path.join(songDir, 'anteriores'), ...others.map((t) => viralTrailerDirFor(t))]) {
+    for (const dir of [audioDir, songDir, songDir && path.join(songDir, 'anteriores'), viralDir, viralDir && path.join(viralDir, 'anteriores'), ...others.map((t) => viralTrailerDirFor(t))]) {
       if (!dir || !fs.existsSync(dir)) continue;
       for (const n of fs.readdirSync(dir)) {
         const f = path.join(dir, n);
@@ -37417,6 +37437,128 @@ function viralTrailerSongFor(doc: any, tid: string, recipe: any): string {
   } catch {
     return song;
   }
+}
+
+type ShotProbes = Map<number, { dur: number; hasAudio: boolean; lead: number; tail: number; tall: boolean }>;
+/** Where a shot is taken from its scene's file, how it is framed upright and how loud its own sound is. */
+async function trailerShotSource(o: {
+  seg: Extract<TrailerSegment, { type: 'shot' }>;
+  file: string;
+  ffmpegBin: string;
+  /** What is known of each scene already read, by its number */
+  probes: ShotProbes;
+  /** «del tráiler», «del documental»: whose scene it is, when it cannot be read */
+  whose: string;
+  natGain: number;
+  focusX: number;
+  focusY: number;
+  /** The framing given is kept, without looking for its people */
+  asFramed?: boolean;
+  notes?: string[];
+}): Promise<TrailerShotSource> {
+  const { seg, file, ffmpegBin, probes } = o;
+  let info = probes.get(seg.clip);
+  if (!info) {
+    const head = await probeViralTrailerClip(file);
+    const key = viralFlashFileKey(file);
+    const scan = (key && viralFlashScans.get(key)) || (await scanViralFlashFile(file).catch(() => null));
+    info = { dur: head.dur || scan?.dur || 0, hasAudio: head.hasAudio, lead: scan?.lead || 0, tail: scan?.tail || 0, tall: head.tall };
+    probes.set(seg.clip, info);
+  }
+  if (!(info.dur > 1)) throw new Error(`No se pudo leer la escena ${seg.clip} ${o.whose}.`);
+  const win = pickTrailerShotWindow({ fileDurSec: info.dur, leadSec: info.lead, tailSec: info.tail, shotDurSec: seg.durSec, role: seg.role });
+  const base = { file, fromSec: win.fromSec, srcDurSec: win.srcDurSec, hasAudio: info.hasAudio };
+  if (o.asFramed) return { ...base, natGain: o.natGain, focusX: o.focusX, focusY: o.focusY };
+  // Framing by who is in the shot: two frames of the stretch that is used are looked at, and the vertical
+  // crop goes to the person (one) or to the window that holds the most of them (several)
+  let focusX = o.focusX;
+  try {
+    const looks = await analyzeViralFrames({
+      ffmpegBin,
+      binDir: VIRAL_FACE_BIN_DIR,
+      sourceVideoPath: file,
+      samples: [0.2, 0.8].map((f) => ({ sourceSec: win.fromSec + win.srcDurSec * f, vf: info!.tall ? 'scale=360:640' : 'scale=640:360' })),
+    });
+    const people = looks.flatMap((l) => l?.people || []);
+    // A face without a body found around it still says where the person is
+    const fromFaces = looks.flatMap((l) => l?.faces || []).map((f) => ({ x: f.x - f.w, w: f.w * 3, h: Math.min(1, f.h * 4) }));
+    const picked = pickTrailerFocusX(people.length ? people : fromFaces, (info.tall ? 1 : 9 / 16 / (16 / 9)) / Math.max(1, seg.zoom));
+    if (picked !== null) focusX = picked;
+    o.notes?.push(`${seg.clip}:${people.length ? `${people.length}p` : fromFaces.length ? `${fromFaces.length}c` : '-'}→${Math.round(focusX * 100)}`);
+  } catch {}
+  // (a scene where somebody is heard speaking goes without its sound)
+  loadViralVoiceScans();
+  const ownVoice = viralVoiceScanIsSpeech(viralVoiceScans.get(viralFlashFileKey(file)));
+  return { ...base, natGain: ownVoice ? 0 : o.natGain, focusX, focusY: o.focusY };
+}
+
+/** How loud a montage's sound comes out (LUFS), from a pass of its sound alone; NaN when it cannot be measured. */
+async function measureTrailerLoudness(ffmpegBin: string, input: TrailerGraphInput): Promise<number> {
+  const pass = buildTrailerFfmpeg(input, true);
+  const measured = await new Promise<string>((resolve) => {
+    execFile(
+      ffmpegBin,
+      ['-hide_banner', '-nostats', ...pass.args, '-filter_complex', `${pass.graph};[aout]ebur128[m]`, '-map', '[m]', '-f', 'null', '-'],
+      { timeout: 300000, maxBuffer: 64 * 1024 * 1024 },
+      (_err, _stdout, stderr) => resolve(String(stderr || ''))
+    );
+  });
+  const m = measured.slice(measured.lastIndexOf('Summary:')).match(/I:\s*(-?\d+(?:\.\d+)?) LUFS/);
+  return m ? Number(m[1]) : NaN;
+}
+
+/** Runs a montage's ffmpeg to the end. «Parar» ends it: the half-made file goes and nothing else is touched. */
+async function runTrailerExport(o: {
+  ffmpegBin: string;
+  args: string[];
+  outFile: string;
+  logFile: string;
+  totalSec: number;
+  job: ViralTrailerJob;
+  /** The job's progress while it runs, from and to */
+  pct: [number, number];
+  what: string;
+}): Promise<void> {
+  const { job, outFile } = o;
+  await new Promise<void>((resolve, reject) => {
+    const proc = spawn(o.ffmpegBin, o.args);
+    job.stopExport = () => stopChild(proc);
+    let stderrTail = '';
+    const killTimer = setTimeout(() => {
+      try {
+        proc.kill('SIGKILL');
+      } catch {}
+    }, 3600000); // an hour: with the Mac busy, half an hour was not always enough
+    proc.stdout.on('data', (chunk: Buffer) => {
+      const m = String(chunk).match(/out_time_(?:us|ms)=(\d+)/g);
+      if (!m) return;
+      const us = Number(m[m.length - 1].split('=')[1]);
+      job.pct = Math.max(o.pct[0], Math.min(o.pct[1], o.pct[0] + Math.floor((us / 1e6 / Math.max(1, o.totalSec)) * (o.pct[1] - o.pct[0]))));
+    });
+    proc.stderr.on('data', (chunk: Buffer) => {
+      stderrTail = (stderrTail + String(chunk)).slice(-3000);
+      try {
+        fs.appendFileSync(o.logFile, chunk);
+      } catch {}
+    });
+    proc.on('error', (e) => {
+      clearTimeout(killTimer);
+      job.stopExport = undefined;
+      reject(e);
+    });
+    proc.on('close', (code, signal) => {
+      clearTimeout(killTimer);
+      job.stopExport = undefined;
+      if (job.cancelRequested) {
+        // («Parar»: the half-made file goes, the video that was there stays)
+        try {
+          fs.unlinkSync(outFile);
+        } catch {}
+        reject(new Error('Parado.'));
+      } else if (code === 0 && fs.existsSync(outFile)) resolve();
+      else reject(new Error(`ffmpeg no pudo exportar ${o.what} (salida ${code ?? signal}): ${stderrTail.slice(-600)}`));
+    });
+  });
 }
 
 /**
@@ -37763,7 +37905,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     const cached = readJsonSafe(path.join(viralTrailerDocRoot(doc), '05_Clips_Video', '.reframe_9x16_cache.json')) || {};
     for (const v of Object.values(cached) as any[]) if (v && typeof v.clipNumber === 'number') reframe.set(v.clipNumber, v);
   } catch {}
-  const probes = new Map<number, { dur: number; hasAudio: boolean; lead: number; tail: number; tall: boolean }>();
+  const probes: ShotProbes = new Map();
   const sources: TrailerShotSource[] = [];
   const focusNotes: string[] = [];
   // This part takes minutes (every shot is looked at for its people): the progress says which shot it is on
@@ -37775,28 +37917,11 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     shotIdx++;
     setStep(`Encuadre de las escenas: ${shotIdx} de ${shotTotal}`, 32 + Math.floor((shotIdx / Math.max(1, shotTotal)) * 6));
     const file = fileOf.get(seg.clip)!;
-    let info = probes.get(seg.clip);
-    if (!info) {
-      const head = await probeViralTrailerClip(file);
-      const key = viralFlashFileKey(file);
-      const scan = (key && viralFlashScans.get(key)) || (await scanViralFlashFile(file).catch(() => null));
-      info = { dur: head.dur || scan?.dur || 0, hasAudio: head.hasAudio, lead: scan?.lead || 0, tail: scan?.tail || 0, tall: head.tall };
-      probes.set(seg.clip, info);
-    }
-    if (!(info.dur > 1)) throw new Error(`No se pudo leer la escena ${seg.clip} ${ownScenes ? 'del tráiler' : 'del documental'}.`);
-    const win = pickTrailerShotWindow({ fileDurSec: info.dur, leadSec: info.lead, tailSec: info.tail, shotDurSec: seg.durSec, role: seg.role });
+    const whose = ownScenes ? 'del tráiler' : 'del documental';
     if (template === 'pov') {
       // Through the person's eyes: the hands and what is in front of them are in the middle; the place's own sound
       // is loud (only the end card's is lower)
-      sources.push({
-        file,
-        fromSec: win.fromSec,
-        srcDurSec: win.srcDurSec,
-        hasAudio: info.hasAudio,
-        natGain: seg.role === 'end' ? 0.35 : 0.85,
-        focusX: 0.5,
-        focusY: 0.5,
-      });
+      sources.push(await trailerShotSource({ seg, file, ffmpegBin, probes, whose, natGain: seg.role === 'end' ? 0.35 : 0.85, focusX: 0.5, focusY: 0.5, asFramed: true }));
       focusNotes.push(`${seg.clip}:pov→50`);
       continue;
     }
@@ -37806,39 +37931,21 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     const num = (v: any, fb: number) => (Number.isFinite(Number(v)) ? Number(v) : fb);
     const fx0 = num(rf?.focusXStart, num(ed?.reframeFocusXStart, 50));
     const fx1 = num(rf?.focusXEnd, num(ed?.reframeFocusXEnd, fx0));
-    // Framing by who is in the shot: two frames of the stretch that is used are looked at, and the vertical
-    // crop goes to the person (one) or to the window that holds the most of them (several)
-    let focusX = (fx0 + fx1) / 200;
-    try {
-      const looks = await analyzeViralFrames({
-        ffmpegBin,
-        binDir: VIRAL_FACE_BIN_DIR,
-        sourceVideoPath: file,
-        samples: [0.2, 0.8].map((f) => ({ sourceSec: win.fromSec + win.srcDurSec * f, vf: info!.tall ? 'scale=360:640' : 'scale=640:360' })),
-      });
-      const people = looks.flatMap((l) => l?.people || []);
-      // A face without a body found around it still says where the person is
-      const fromFaces = looks.flatMap((l) => l?.faces || []).map((f) => ({ x: f.x - f.w, w: f.w * 3, h: Math.min(1, f.h * 4) }));
-      const picked = pickTrailerFocusX(people.length ? people : fromFaces, (info!.tall ? 1 : 9 / 16 / (16 / 9)) / Math.max(1, seg.zoom));
-      if (picked !== null) focusX = picked;
-      focusNotes.push(`${seg.clip}:${people.length ? `${people.length}p` : fromFaces.length ? `${fromFaces.length}c` : '-'}→${Math.round(focusX * 100)}`);
-    } catch {}
     // The scene's own sound, as loud as the editor has it (silent if muted there), kept well under the voice
-    loadViralVoiceScans();
-    const ownVoice = viralVoiceScanIsSpeech(viralVoiceScans.get(viralFlashFileKey(file)));
-    const natGain =
-      ed?.audioMuted || ownVoice
-        ? 0
-        : Math.max(0, Math.min(0.5, num(ed?.foleyVolume, 0.2))) * (seg.role === 'burst' ? 0.6 : template === 'mystery' ? 0.55 : 0.9);
-    sources.push({
-      file,
-      fromSec: win.fromSec,
-      srcDurSec: win.srcDurSec,
-      hasAudio: info.hasAudio,
-      natGain: seg.role === 'end' ? 0 : natGain,
-      focusX,
-      focusY: num(rf?.focusY, num(ed?.reframeFocusY, 50)) / 100,
-    });
+    const natGain = ed?.audioMuted ? 0 : Math.max(0, Math.min(0.5, num(ed?.foleyVolume, 0.2))) * (seg.role === 'burst' ? 0.6 : template === 'mystery' ? 0.55 : 0.9);
+    sources.push(
+      await trailerShotSource({
+        seg,
+        file,
+        ffmpegBin,
+        probes,
+        whose,
+        natGain: seg.role === 'end' ? 0 : natGain,
+        focusX: (fx0 + fx1) / 200,
+        focusY: num(rf?.focusY, num(ed?.reframeFocusY, 50)) / 100,
+        notes: focusNotes,
+      })
+    );
   }
   console.log(`[Tráiler] Encuadre (escena:personas→posición): ${focusNotes.join(' ')}`);
 
@@ -38159,20 +38266,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   const coverSec = graphInput.cover ? 1 / TRAILER_FPS : 0;
   stopIfAsked();
   setStep('Mezcla de sonido', 45);
-  let integrated = NaN;
-  {
-    const pass = buildTrailerFfmpeg(graphInput, true);
-    const measured = await new Promise<string>((resolve) => {
-      execFile(
-        ffmpegBin,
-        ['-hide_banner', '-nostats', ...pass.args, '-filter_complex', `${pass.graph};[aout]ebur128[m]`, '-map', '[m]', '-f', 'null', '-'],
-        { timeout: 300000, maxBuffer: 64 * 1024 * 1024 },
-        (_err, _stdout, stderr) => resolve(String(stderr || ''))
-      );
-    });
-    const m = measured.slice(measured.lastIndexOf('Summary:')).match(/I:\s*(-?\d+(?:\.\d+)?) LUFS/);
-    if (m) integrated = Number(m[1]);
-  }
+  const integrated = await measureTrailerLoudness(ffmpegBin, graphInput);
   graphInput.mixGainDb = Number.isFinite(integrated) ? Math.max(-8, Math.min(9, -14 - integrated)) : 0;
 
   // 8. The trailer
@@ -38230,45 +38324,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     fs.writeFileSync(path.join(workDir, 'orden.json'), JSON.stringify(exportArgs), 'utf8');
     fs.writeFileSync(exportLog, '', 'utf8');
   } catch {}
-  await new Promise<void>((resolve, reject) => {
-    const proc = spawn(ffmpegBin, exportArgs);
-    job.stopExport = () => stopChild(proc);
-    let stderrTail = '';
-    const killTimer = setTimeout(() => {
-      try {
-        proc.kill('SIGKILL');
-      } catch {}
-    }, 3600000); // an hour: with the Mac busy, half an hour was not always enough
-    proc.stdout.on('data', (chunk: Buffer) => {
-      const m = String(chunk).match(/out_time_(?:us|ms)=(\d+)/g);
-      if (!m) return;
-      const us = Number(m[m.length - 1].split('=')[1]);
-      job.pct = Math.max(48, Math.min(99, 48 + Math.floor((us / 1e6 / Math.max(1, timeline.totalSec)) * 51)));
-    });
-    proc.stderr.on('data', (chunk: Buffer) => {
-      stderrTail = (stderrTail + String(chunk)).slice(-3000);
-      try {
-        fs.appendFileSync(exportLog, chunk);
-      } catch {}
-    });
-    proc.on('error', (e) => {
-      clearTimeout(killTimer);
-      job.stopExport = undefined;
-      reject(e);
-    });
-    proc.on('close', (code, signal) => {
-      clearTimeout(killTimer);
-      job.stopExport = undefined;
-      if (job.cancelRequested) {
-        // («Parar»: the half-made file goes, the trailer that was there stays)
-        try {
-          fs.unlinkSync(tmpOut);
-        } catch {}
-        reject(new Error('Parado.'));
-      } else if (code === 0 && fs.existsSync(tmpOut)) resolve();
-      else reject(new Error(`ffmpeg no pudo exportar el tráiler (salida ${code ?? signal}): ${stderrTail.slice(-600)}`));
-    });
-  });
+  await runTrailerExport({ ffmpegBin, args: exportArgs, outFile: tmpOut, logFile: exportLog, totalSec: timeline.totalSec, job, pct: [48, 99], what: 'el tráiler' });
   job.exported = true;
   // Older exports of this trailer are removed; the new one is served under a name of its own
   const fileName = `trailer_${stamp}.mp4`;
@@ -38671,6 +38727,310 @@ app.post('/api/viral-clips/trailer/music', (req, res) => {
     res.status(500).json({ ok: false, error: String(err?.message || 'No se pudo guardar la canción.') });
   }
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// A viral clip with new material, mounted (12/28/2026): the documentary's narrator says its own sentences, over the
+// scenes of its own folder and its own song. That makes a clean upright video, and the export of every viral clip puts
+// the title, the captions, the notice and the cover on it. The clip of the list and its file stay as they are.
+// ---------------------------------------------------------------------------------------------------------------
+/** Where the viral clips' own songs live: each one with the number of the recipe it was made for. */
+function viralOriginalSongDir(doc: any): string {
+  const { clipsDir } = viralTrailerPlaces(doc);
+  return clipsDir ? path.join(clipsDir, 'Canciones_Virales') : '';
+}
+const viralOriginalSongName = (recipe: Pick<ViralOriginalRecipe, 'originalAt'>): string => `Canción_Viral_${Number(recipe.originalAt) || 0}`;
+function viralOriginalSongFor(doc: any, recipe: Pick<ViralOriginalRecipe, 'originalAt'>): string {
+  const dir = viralOriginalSongDir(doc);
+  if (!dir || !recipe.originalAt) return '';
+  return ['mp3', 'm4a', 'wav'].map((ext) => path.join(dir, `${viralOriginalSongName(recipe)}.${ext}`)).find((f) => viralTrailerFileHere(f) || isOnlyInIcloud(f)) || '';
+}
+/** Puts a viral clip's song in its place; the one before is kept in «anteriores». */
+function storeViralOriginalSong(doc: any, recipe: ViralOriginalRecipe, data: Buffer, ext: string): string {
+  const dir = viralOriginalSongDir(doc);
+  if (!dir) throw new Error('No se encontró la carpeta del documental en esta Mac.');
+  fs.mkdirSync(dir, { recursive: true });
+  const old = viralOriginalSongFor(doc, recipe);
+  // (the very same song delivered twice is one song, not one already used)
+  if (old && viralTrailerFileHere(old) && fs.readFileSync(old).equals(data)) return old;
+  const target = path.join(dir, `${viralOriginalSongName(recipe)}.${ext}`);
+  let kept = '';
+  const tmp = `${target}.nueva`;
+  fs.writeFileSync(tmp, data);
+  try {
+    if (old) {
+      const keepDir = path.join(dir, 'anteriores');
+      fs.mkdirSync(keepDir, { recursive: true });
+      kept = freeFileName(path.join(keepDir, `${path.basename(old, path.extname(old))}_${Math.round(fs.statSync(old).mtimeMs)}${path.extname(old)}`));
+      fs.renameSync(old, kept);
+    }
+    fs.renameSync(tmp, target);
+  } catch (e) {
+    // The new one could not go in: the one there before goes back to its place
+    if (old && kept && fs.existsSync(kept) && !fs.existsSync(old)) fs.renameSync(kept, old);
+    fs.rmSync(tmp, { force: true });
+    throw e;
+  }
+  return target;
+}
+
+const VIRAL_ORIGINAL_VOICE_STYLE =
+  'Speak as the narrator of a short true story told to one person: close, tense and natural, with real curiosity. ' +
+  'An agile conversational pace, about two and a half words per second, with weight on the key words. ' +
+  'Never theatrical, never whispering, never cheerful, never slow.';
+
+/** How the page has the look of the viral clips (the same fields it sends to save one). */
+type ViralOriginalLook = Partial<
+  Pick<
+    Parameters<typeof renderViralClipMp4Internal>[0],
+    'captionStyle' | 'wordsPerLine' | 'fontSizeScale' | 'captionYPercent' | 'showHookBanner' | 'titleStyle' | 'showYoutubeNotice' | 'showCover' | 'docStyle' | 'captionsOff' | 'clipNumber'
+  >
+>;
+const viralOriginalJobId = (docId: string, clipId: string): string => `${docId}#${clipId}`;
+
+async function renderViralOriginal(docId: string, clipId: string, lang: ViralLang, look: ViralOriginalLook, job: ViralTrailerJob): Promise<void> {
+  const setStep = (step: string, pct: number) => {
+    if (!job.cancelRequested) job.step = step;
+    job.pct = pct;
+  };
+  const stopIfAsked = () => {
+    if (job.cancelRequested) throw new Error('Parado.');
+  };
+  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+  const saved = readViralOriginal(docId, clipId);
+  const recipe = saved?.recipe;
+  if (!doc || !recipe) throw new Error('Este clip todavía no tiene su receta con material nuevo.');
+  const own = viralTrailerOwnFiles(doc, recipe);
+  if (!own.dir) throw new Error('No se encontró la carpeta del documental en esta Mac.');
+  if (own.missing.length > 0) {
+    throw new Error(
+      `Faltan ${own.missing.length} escenas de este viral (${own.missing.map(ownShotFileName).slice(0, 12).join(', ')}${own.missing.length > 12 ? '…' : ''}): van en 07_Viral_Clips/${path.basename(own.dir)}.`
+    );
+  }
+  const lines = recipe.lines.map((l) => (lang === 'en' ? { clips: l.clips, text: l.en?.text || '', display: l.en?.display } : { clips: l.clips, text: l.text, display: l.display }));
+  if (lines.some((l) => !l.text)) throw new Error('Esta receta no trae la versión en inglés entera: pídela otra vez.');
+  const title = (lang === 'en' && recipe.textsEn?.title) || recipe.title;
+
+  const bring = async (files: string[]) => {
+    const came = await bringFromIcloud(files, {
+      progress: (left, total) => setStep(`Bajando de iCloud: ${total - left} de ${total} archivos del viral…`, job.pct),
+      cancelled: () => Boolean(job.cancelRequested),
+    });
+    stopIfAsked();
+    if (came.missing.length > 0) throw new Error(icloudMissingText(came, 'El viral no se ha montado'));
+  };
+  // Its scenes and its song are its own (before any voice is made)
+  const used = new Set(lines.flatMap((l) => l.clips));
+  const files = new Map([...own.files].filter(([n]) => used.has(n)));
+  const song = viralOriginalSongFor(doc, recipe);
+  if (!song) throw new Error('Este viral todavía no tiene su canción.');
+  await bring([...files.values(), song]);
+  const reused = (await viralTrailerReusedFiles(doc, files)).filter((r) => !r.unsure);
+  if (reused.length > 0) throw new Error(`Hay escenas que ya están usadas en el documental o en otro corto: ${reused.map((r) => `la ${r.n} es ${r.from}`).slice(0, 8).join('; ')}.`);
+  const songFrom = await viralSongReused(doc, '', song);
+  if (songFrom) throw new Error(`La canción de este viral es ${songFrom}, ya usada en el documental o en otro corto: pide una nueva.`);
+
+  const workDir = path.join(path.dirname(viralOriginalFile(docId, clipId)), 'trabajo', path.basename(viralOriginalFile(docId, clipId), '.json'));
+  fs.mkdirSync(workDir, { recursive: true });
+  const ffmpegBin = getFfmpegPath();
+  const stamp = Date.now();
+  const cleanFile = path.join(workDir, `limpio_${stamp}.mp4`);
+  // (one left behind by a montage that was cut off)
+  for (const n of fs.readdirSync(workDir)) if (/^limpio_\d+\.mp4$/.test(n)) fs.rmSync(path.join(workDir, n), { force: true });
+  try {
+    // 1. Voice: one sentence at a time (the voice service allows 10 a minute); the ones already made are kept
+    const voiceCfg = {
+      voice: String(doc.selectedVoice || 'Charon'),
+      language: lang === 'en' ? 'en' : isDocEnglish(doc) ? 'es-la' : String(doc.selectedLanguage || 'es-la'),
+      style: VIRAL_ORIGINAL_VOICE_STYLE,
+      speed: 'medium',
+      minWordsPerSec: 2.35,
+    };
+    const voice: Array<TrailerVoiceLine & { file: string }> = [];
+    for (let i = 0; i < lines.length; i++) {
+      stopIfAsked();
+      setStep(`Voz del viral: frase ${i + 1} de ${lines.length}`, Math.round((i / lines.length) * 30));
+      const said = await ensureViralTrailerVoiceLine(workDir, lines[i].text, voiceCfg);
+      voice.push(said);
+      if (said.fresh && i < lines.length - 1) await new Promise((r) => setTimeout(r, 6500));
+    }
+
+    // 2. The cut and the framing of each scene
+    const { timeline, voice: placed } = planViralOriginal(lines.map((l, i) => ({ clips: l.clips, durSec: voice[i].durSec })), VIRAL_ORIGINAL_MIN_SEC);
+    const probes: ShotProbes = new Map();
+    const sources: TrailerShotSource[] = [];
+    const shots = timeline.segments.filter((sg): sg is Extract<TrailerSegment, { type: 'shot' }> => sg.type === 'shot');
+    for (const [i, seg] of shots.entries()) {
+      stopIfAsked();
+      setStep(`Encuadre de las escenas: ${i + 1} de ${shots.length}`, 32 + Math.floor((i / shots.length) * 6));
+      sources.push(await trailerShotSource({ seg, file: files.get(seg.clip)!, ffmpegBin, probes, whose: 'del viral', natGain: 0.18, focusX: 0.5, focusY: 0.5 }));
+    }
+
+    // 3. Sound: the song from its start, kept under the voice, and the voice on its places
+    stopIfAsked();
+    setStep('Sonido del viral', 39);
+    const pcm = await decodeViralTrailerAudio(ffmpegBin, ['-t', (timeline.totalSec + 1).toFixed(3), '-i', song, '-ac', '2', '-ar', '48000']);
+    const left = new Float32Array(pcm.length >> 1);
+    const right = new Float32Array(pcm.length >> 1);
+    for (let i = 0; i < left.length; i++) {
+      left[i] = pcm[2 * i];
+      right[i] = pcm[2 * i + 1];
+    }
+    const scoreFile = path.join(workDir, 'musica.wav');
+    writeTrailerMusicStem({ left, right, durationSec: timeline.totalSec, sections: timeline.sections, file: scoreFile });
+    const track = Buffer.alloc(Math.ceil(timeline.totalSec * 24000) * 2);
+    const sfxFile = path.join(workDir, 'sin_efectos.wav');
+    fs.writeFileSync(sfxFile, pcmToWav(track, 24000));
+    for (const v of placed) {
+      const said = fs.readFileSync(voice[v.line].file).subarray(44);
+      const at = Math.round(v.startSec * 24000) * 2;
+      said.copy(track, at, 0, Math.min(said.length, track.length - at));
+    }
+    const voiceFile = path.join(workDir, 'voz.wav');
+    fs.writeFileSync(voiceFile, pcmToWav(track, 24000));
+
+    // 4. The clean video, with the logo in its usual place
+    const outW = 1440;
+    const outH = 2560;
+    const look916 = getViral916Look(docId);
+    const assFile = path.join(workDir, 'vacio.ass');
+    fs.writeFileSync(
+      assFile,
+      `[Script Info]\nScriptType: v4.00+\nPlayResX: ${outW}\nPlayResY: ${outH}\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Default,Arial,40\n\n[Events]\nFormat: Layer, Start, End, Style, Text\n`,
+      'utf8'
+    );
+    let logo: TrailerGraphInput['logo'] = null;
+    const logoData = (resolveViralPlanetLogoPayloadServer().logoDataUrl || '').match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/);
+    if (logoData) {
+      const logoFile = path.join(workDir, `logo.${logoData[1] === 'jpeg' ? 'jpg' : logoData[1]}`);
+      fs.writeFileSync(logoFile, Buffer.from(logoData[2], 'base64'));
+      logo = { file: logoFile, xPct: look916.logoXPct, yPct: look916.logoYPct, wPct: look916.logoWPct, opacity: look916.logoOpacity };
+    }
+    const graphInput: TrailerGraphInput = {
+      outW,
+      outH,
+      timeline,
+      sources,
+      assFile,
+      fontsDir: path.join(process.cwd(), 'data', 'fonts'),
+      logo,
+      endArt: [],
+      cover: null,
+      voiceFile,
+      sfxFile,
+      scoreFile,
+      scoreGain: 0.55,
+      sfxGain: 0,
+      mixGainDb: 0,
+    };
+    setStep('Mezcla de sonido', 42);
+    const loud = await measureTrailerLoudness(ffmpegBin, graphInput);
+    graphInput.mixGainDb = Number.isFinite(loud) ? Math.max(-8, Math.min(9, -14 - loud)) : 0;
+    stopIfAsked();
+    setStep('Montando las escenas', 45);
+    const built = buildTrailerFfmpeg(graphInput, false);
+    const graphFile = path.join(workDir, 'grafo.txt');
+    fs.writeFileSync(graphFile, built.graph, 'utf8');
+    const logFile = path.join(workDir, 'ffmpeg.log');
+    fs.writeFileSync(logFile, '', 'utf8');
+    await runTrailerExport({
+      ffmpegBin,
+      // (seen by nobody but the export that follows: light on compression, so nothing is lost twice)
+      args: [
+        ...['-hide_banner', '-nostats', '-y', '-progress', 'pipe:1', '-filter_complex_threads', '2', ...built.args],
+        ...['-filter_complex_script', graphFile, '-map', '[vout]', '-map', '[aout]', '-r', String(TRAILER_FPS), '-threads', '4'],
+        ...['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '14', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '256k', '-t', timeline.totalSec.toFixed(3), cleanFile],
+      ],
+      outFile: cleanFile,
+      logFile,
+      totalSec: timeline.totalSec,
+      job,
+      pct: [45, 70],
+      what: 'el viral',
+    });
+
+    // 5. Title, captions, notice and cover: the export of every viral clip
+    stopIfAsked();
+    setStep('Título, subtítulos y portada', 70);
+    const words: WordTimestamp[] = [];
+    for (const v of placed) {
+      const display = lines[v.line].display;
+      // (as in the trailers: the figures that are money, years or dates as «display» writes them, the others in words)
+      const said = display ? spellOutViralCaptionNumbers(mapDisplayWords(voice[v.line].words, display), lang) : voice[v.line].words;
+      for (const w of said) words.push({ word: w.word, start: Number((v.startSec + w.start).toFixed(3)), end: Number((v.startSec + w.end).toFixed(3)) });
+    }
+    const cancel: ViralRenderCancel = { cancelled: Boolean(job.cancelRequested), kill: null };
+    job.stopExport = () => {
+      cancel.cancelled = true;
+      cancel.kill?.();
+    };
+    const result = await renderViralClipMp4Internal({
+      captionStyle: 'yellow_white',
+      wordsPerLine: 3,
+      fontSizeScale: 1.3,
+      captionYPercent: 75,
+      ...look,
+      sourceVideoPath: cleanFile,
+      sourceIsViralMaster: true,
+      viralMasterSkipRanges: [],
+      ownVideo: true,
+      docId,
+      docRootFolder: viralTrailerDocRoot(doc),
+      clipTitle: title,
+      hookBannerText: title,
+      startSec: 0,
+      endSec: timeline.totalSec,
+      reframeMode: 'center_fill',
+      focusX: 50,
+      words,
+      lang,
+      // (its voice is already said at the pace it is heard)
+      speed: 1,
+      cancel,
+      onProgress: (pct) => {
+        job.pct = 70 + Math.floor(pct * 0.29);
+      },
+    });
+    job.exported = true;
+    job.stopExport = undefined;
+    const fileName = path.basename(result.outputFilePath);
+    fs.rmSync(path.join(VIRAL_EXPORTS_DIR, lightVideoName(fileName)), { force: true });
+    void ensureHookLightVideo(VIRAL_EXPORTS_DIR, fileName);
+    // (a new recipe may have come meanwhile: only its video is written, with the recipe it was made from)
+    writeViralOriginal(docId, clipId, {
+      ...(readViralOriginal(docId, clipId) || { clipId }),
+      video: {
+        fileName,
+        title,
+        lang,
+        durationSec: result.durationSec,
+        builtAt: stamp,
+        recipeAt: Number(saved?.at) || 0,
+        song: path.basename(song),
+        savedInDocFolder: result.savedInDocFolderPath || '',
+      },
+    });
+    console.log(`[Viral] Montado con material nuevo: ${fileName} (${result.durationSec} s, ${shots.length} planos)`);
+  } finally {
+    job.stopExport = undefined;
+    fs.rmSync(cleanFile, { force: true });
+  }
+}
+function startViralOriginalRender(docId: string, clipId: string, lang: ViralLang, look: ViralOriginalLook, job: ViralTrailerJob): void {
+  renderViralOriginal(docId, clipId, lang, look, job)
+    .then(() => {
+      job.status = 'done';
+      job.step = 'Listo';
+      job.pct = 100;
+    })
+    .catch((err: any) => {
+      job.status = 'error';
+      job.error = job.cancelRequested ? 'Parado.' : String(err?.message || err).slice(0, 900);
+      if (!job.cancelRequested) console.error('[Viral] Falló el montaje con material nuevo:', job.error);
+    })
+    .finally(() => {
+      job.finishedAt = Date.now();
+    });
+}
 
 // Builds (or builds again) a documentary's trailer from its recipe. A background job: voice, sound and export
 // take a few minutes; its progress is read with GET /api/viral-clips/trailer.
@@ -39235,6 +39595,23 @@ app.post('/api/viral-clips/trailer/cover', (req, res) => {
   res.json({ ok: true, started: true, job });
 });
 
+/** The video mounted, as the page plays it: its light copy as soon as there is one (the whole one is too much for an iPhone). */
+function viralOriginalVideoView(saved: ViralOriginalSaved | null): (ViralOriginalVideo & { url: string; lightUrl: string; ofThisRecipe: boolean }) | null {
+  const v = saved?.video;
+  if (!v?.fileName || !fs.existsSync(path.join(VIRAL_EXPORTS_DIR, v.fileName))) return null;
+  const light = lightVideoName(v.fileName);
+  const lightOk = fs.existsSync(path.join(VIRAL_EXPORTS_DIR, light));
+  if (!lightOk) void ensureHookLightVideo(VIRAL_EXPORTS_DIR, v.fileName);
+  const urlOf = (name: string) => `/viral-clips-media/exports/${encodeURIComponent(name)}?v=${v.builtAt}`;
+  return { ...v, url: urlOf(v.fileName), lightUrl: lightOk ? urlOf(light) : '', ofThisRecipe: v.recipeAt === (Number(saved?.at) || 0) };
+}
+async function viralOriginalIssuesNow(doc: any, clipId: string, recipe: ViralOriginalRecipe): Promise<ShortIssue[]> {
+  const docId = String(doc.id);
+  const issues = viralOriginalIssues(recipe, { narration: viralDocNarration(doc), otherShorts: viralOtherShortLines(docId, '', clipId) });
+  const own = viralTrailerOwnFiles(doc, recipe);
+  if (own.files.size > 0) issues.push(...reusedSceneIssues(await viralTrailerReusedFiles(doc, own.files)));
+  return issues;
+}
 // A viral clip's recipe with new material: what it says, its scenes (which are already in their folder) and what is wrong
 app.get('/api/viral-clips/original', async (req, res) => {
   try {
@@ -39245,10 +39622,7 @@ app.get('/api/viral-clips/original', async (req, res) => {
     const recipe = saved?.recipe || null;
     const doc = recipe ? (readDocumentaries() || []).find((d: any) => d && d.id === docId) : null;
     const own = doc ? viralTrailerOwnFiles(doc, recipe) : null;
-    const issues = recipe && doc ? viralOriginalIssues(recipe, { narration: viralDocNarration(doc), otherShorts: viralOtherShortLines(docId, '', clipId) }) : [];
-    if (doc && own && own.files.size > 0) {
-      issues.push(...reusedSceneIssues(await viralTrailerReusedFiles(doc, own.files)));
-    }
+    const issues = recipe && doc ? await viralOriginalIssuesNow(doc, clipId, recipe) : [];
     res.json({
       ok: true,
       recipe,
@@ -39260,10 +39634,120 @@ app.get('/api/viral-clips/original', async (req, res) => {
       ownScenes: own
         ? { folder: own.dir ? path.join('07_Viral_Clips', path.basename(own.dir)) : '', missing: own.missing.map((n) => ({ n, file: ownShotFileName(n) })) }
         : null,
+      song: doc && recipe ? path.basename(viralOriginalSongFor(doc, recipe)) : '',
+      job: viralTrailerJobs.get(viralOriginalJobId(docId, clipId)) || null,
+      video: viralOriginalVideoView(saved),
     });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || 'No se pudo leer la receta.' });
   }
+});
+// Its song, from Flow Music or Suno. A montage asked from a device without the extension was waiting for it: it starts now
+app.post('/api/viral-clips/original/music', (req, res) => {
+  try {
+    const docId = String(req.body?.docId || '');
+    const clipId = String(req.body?.clipId || '');
+    const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+    const recipe = readViralOriginal(docId, clipId)?.recipe;
+    const audio = parseBase64DataUrl(req.body?.audioDataUrl);
+    const mime = audio?.mime || '';
+    const ext = /mpeg|mp3/.test(mime) ? 'mp3' : /wav/.test(mime) ? 'wav' : /mp4|m4a|aac/.test(mime) ? 'm4a' : '';
+    const data = audio ? Buffer.from(audio.base64, 'base64') : Buffer.alloc(0);
+    if (!doc || !recipe) return res.status(400).json({ ok: false, error: 'Este clip todavía no tiene su receta con material nuevo.' });
+    if (!ext || data.length < 50000) return res.status(400).json({ ok: false, error: 'La canción llegó vacía o en un formato que no se puede usar.' });
+    const file = storeViralOriginalSong(doc, recipe, data, ext);
+    const id = viralOriginalJobId(docId, clipId);
+    const waiting = viralTrailerSongOrders.get(id);
+    viralTrailerSongOrders.delete(id);
+    waiting?.mountClip?.();
+    res.json({ ok: true, song: path.basename(file), mounting: Boolean(waiting) });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: String(err?.message || 'No se pudo guardar la canción.') });
+  }
+});
+app.post('/api/viral-clips/original/render', async (req, res) => {
+  try {
+    const docId = String(req.body?.docId || '');
+    const clipId = String(req.body?.clipId || '');
+    const lang = viralLangOf(req.body?.lang);
+    const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+    const recipe = readViralOriginal(docId, clipId)?.recipe;
+    if (!doc || !recipe) return res.status(400).json({ ok: false, error: 'Este clip todavía no tiene su receta con material nuevo.' });
+    if (req.body?.baseAt !== undefined && Number(req.body.baseAt) !== Number(readViralOriginal(docId, clipId)?.at)) {
+      return res.status(409).json({ ok: false, conflict: true, error: 'La receta guardada no es la que tienes en pantalla, así que no se ha montado. Vuelve a abrir el clip para ver la de ahora.' });
+    }
+    if (lang === 'en' && recipe.lines.some((l) => !l.en?.text)) {
+      return res.status(409).json({ ok: false, error: 'A esta receta le faltan frases en inglés: pide otra a Gemini o móntala en español.' });
+    }
+    const id = viralOriginalJobId(docId, clipId);
+    const stopping = (await viralOriginalIssuesNow(doc, clipId, recipe)).filter((i) => i.stops);
+    if (stopping.some((i) => i.must) || (stopping.length > 0 && req.body?.anyway !== true)) {
+      return res.status(409).json({ ok: false, issues: stopping, error: `Antes de montarlo hay que arreglar la receta: ${stopping.map((i) => i.text).join(' ')}` });
+    }
+    const own = viralTrailerOwnFiles(doc, recipe);
+    if (own.missing.length > 0) return res.status(409).json({ ok: false, error: `Faltan ${own.missing.length} escenas de este viral.` });
+    const order = req.body?.songOrder;
+    const styles = String(order?.styles || '').trim();
+    if (!styles && !viralOriginalSongFor(doc, recipe)) return res.status(409).json({ ok: false, needsSong: true, error: 'Este viral todavía no tiene su canción.' });
+    // (looked at last, with nothing to wait for between this and the new job: two presses never start two montages)
+    const running = viralTrailerJobs.get(id);
+    if (running?.status === 'running') return res.json({ ok: true, alreadyRunning: true, job: running });
+    const raw = req.body?.look && typeof req.body.look === 'object' ? req.body.look : {};
+    const num = (v: any, lo: number, hi: number, fb: number) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.max(lo, Math.min(hi, Number(v))) : fb);
+    const look: ViralOriginalLook = {
+      captionStyle: ['yellow_white', 'opus_gold', 'hormozi_green', 'viral_box', 'huellas_cinema'].includes(raw.captionStyle) ? raw.captionStyle : 'yellow_white',
+      wordsPerLine: Math.round(num(raw.wordsPerLine, 1, 6, 3)),
+      fontSizeScale: num(raw.fontSizeScale, 0.5, 2.5, 1.3),
+      captionYPercent: num(raw.captionYPercent, 20, 95, 75),
+      showHookBanner: raw.showHookBanner !== false,
+      titleStyle: raw.titleStyle === 'yellow_box' ? 'yellow_box' : 'poster_gold',
+      showYoutubeNotice: raw.showYoutubeNotice !== false,
+      showCover: raw.showCover !== false,
+      docStyle: raw.docStyle,
+      captionsOff: raw.captionsOff === true,
+      clipNumber: Math.round(num(raw.clipNumber, 0, 999, 0)),
+    };
+    const job: ViralTrailerJob = { docId, status: 'running', step: styles ? 'Esperando que la Mac pida la canción' : 'En cola', pct: 0, startedAt: Date.now() };
+    viralTrailerJobs.set(id, job);
+    if (styles) {
+      viralTrailerSongOrders.set(id, {
+        tid: id,
+        docId,
+        clipId,
+        slot: 1,
+        engine: order.engine === 'SUNO' ? 'SUNO' : 'FLOWMUSIC',
+        styles: styles.slice(0, 1500),
+        songTitle: String(order.songTitle || '').slice(0, 120) || `Viral_${Date.now()}`,
+        createdAt: Date.now(),
+        claimedAt: 0,
+        recipe: null,
+        save: true,
+        mountClip: () => {
+          if (job.status !== 'running') return;
+          job.step = 'En cola';
+          startViralOriginalRender(docId, clipId, lang, look, job);
+        },
+      });
+      return res.json({ ok: true, started: true, waitingSong: true, job });
+    }
+    startViralOriginalRender(docId, clipId, lang, look, job);
+    res.json({ ok: true, started: true, job });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || 'No se pudo empezar el montaje.' });
+  }
+});
+app.post('/api/viral-clips/original/stop', (req, res) => {
+  const id = viralOriginalJobId(String(req.body?.docId || ''), String(req.body?.clipId || ''));
+  const job = viralTrailerJobs.get(id);
+  if (job?.status === 'running' && !job.exported) {
+    if (viralTrailerSongOrders.has(id)) failViralTrailerSongOrder(id, 'Parado.');
+    else {
+      job.cancelRequested = true;
+      job.step = 'Parando…';
+      job.stopExport?.();
+    }
+  }
+  res.json({ ok: true, job: job || null });
 });
 app.post('/api/viral-clips/original/order', (req, res) => {
   try {
@@ -39457,6 +39941,9 @@ type ViralTrailerSongOrder = {
   claimedAt: number;
   recipe: any;
   save: boolean;
+  /** A viral clip's song (the montage that waits for it is this one's) */
+  clipId?: string;
+  mountClip?: () => void;
 };
 const viralTrailerSongOrders = new Map<string, ViralTrailerSongOrder>();
 /** No page of the Mac took the order in this time: Huellas is not open in its Chrome (or the extension is off) */
@@ -39497,7 +39984,7 @@ app.get('/api/viral-clips/trailer/song-orders', (_req, res) => {
     orders: [...viralTrailerSongOrders.values()]
       .filter((o) => !o.claimedAt)
       .sort((a, b) => a.createdAt - b.createdAt)
-      .map((o) => ({ tid: o.tid, docId: o.docId, slot: o.slot, engine: o.engine, styles: o.styles, songTitle: o.songTitle })),
+      .map((o) => ({ tid: o.tid, docId: o.docId, slot: o.slot, engine: o.engine, styles: o.styles, songTitle: o.songTitle, ...(o.clipId ? { clipId: o.clipId } : {}) })),
   });
 });
 app.post('/api/viral-clips/trailer/song-orders/claim', (req, res) => {

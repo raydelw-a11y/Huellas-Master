@@ -39,7 +39,9 @@ export function TrailerSongRelay() {
         w.__HUELLAS_TRAILER_SONG_RELAY__ = true;
         relaying = true;
         const dataUrl = await requestTrailerSong(order.engine === 'SUNO' ? 'SUNO' : 'FLOWMUSIC', String(order.styles || ''), String(order.songTitle || ''));
-        const saved = await post('/api/viral-clips/trailer/music', { docId: order.docId, slot: order.slot, audioDataUrl: dataUrl });
+        const saved = order.clipId
+          ? await post('/api/viral-clips/original/music', { docId: order.docId, clipId: order.clipId, audioDataUrl: dataUrl })
+          : await post('/api/viral-clips/trailer/music', { docId: order.docId, slot: order.slot, audioDataUrl: dataUrl });
         const savedData = await saved.json().catch(() => ({}));
         if (!saved.ok || !savedData?.ok) throw String(savedData?.error || 'La Mac no pudo guardar la canción.');
         tid = '';
