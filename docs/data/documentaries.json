@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-28T05:11:18.657Z",
+    "updatedAt": "2026-12-28T05:17:41.643Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -7535,11 +7535,11 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "144_Clip_Flow_1080p_formidable_1720_Spanish_naval_4K.mp4",
-        "videoSavedAt": 1797973455948,
+        "videoSavedAt": 1798435059333,
         "videoDiscardOverriddenAt": 1797973455948,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
@@ -14153,11 +14153,11 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "353_Clip_Flow_1080p_atop_1721_Anglican_parish_4K.mp4",
-        "videoSavedAt": 1798054860813,
+        "videoSavedAt": 1798435059333,
         "videoDiscardOverriddenAt": 1798054860813,
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
@@ -14166,7 +14166,8 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "videoAuditStatus": "idle"
       },
       {
         "id": "clip-354-1797829971218-354",
@@ -14181,11 +14182,11 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "354_Clip_Flow_1080p_atop_1721_Anglican_parish_4K.mp4",
-        "videoSavedAt": 1798055350219,
+        "videoSavedAt": 1798435059333,
         "videoDiscardOverriddenAt": 1798055350219,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
@@ -14239,11 +14240,11 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "356_Clip_Flow_1080p_inside_early_18th_century_4K.mp4",
-        "videoSavedAt": 1798055800184,
+        "videoSavedAt": 1798435059333,
         "videoDiscardOverriddenAt": 1798055800184,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
@@ -19385,7 +19386,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798426201656
+    "rev": 1798426201657
   },
   {
     "id": "doc-1795222673241-r5vg",
