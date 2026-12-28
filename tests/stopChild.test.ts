@@ -28,9 +28,13 @@ test('one that does not answer is ended a moment later', async () => {
 
 test('the montage of a trailer hands its export to «Parar», and leaves no half-made file', () => {
   const src = fs.readFileSync('server.ts', 'utf8');
-  const render = src.slice(src.indexOf("setStep('Exportando el tráiler', 48)"), src.indexOf('// Older exports of this trailer are removed'));
+  // (the same export makes the trailers and the viral clips with new material)
+  const from = src.indexOf('function runTrailerExport(');
+  assert.ok(from > 0);
+  const render = src.slice(from, src.indexOf('\n}\n', from));
+  assert.ok(src.split('await runTrailerExport(').length > 2);
   assert.match(render, /job\.stopExport = \(\) => stopChild\(proc\)/);
-  assert.match(render, /if \(job\.cancelRequested\) \{[\s\S]{0,200}unlinkSync\(tmpOut\)[\s\S]{0,120}reject\(new Error\('Parado\.'\)\)/);
+  assert.match(render, /if \(job\.cancelRequested\) \{[\s\S]{0,200}unlinkSync\(outFile\)[\s\S]{0,120}reject\(new Error\('Parado\.'\)\)/);
   const loop = src.slice(src.indexOf('for (const seg of timeline.segments) {'), src.indexOf('Encuadre de las escenas: '));
   assert.match(loop, /stopIfAsked\(\);/);
 });

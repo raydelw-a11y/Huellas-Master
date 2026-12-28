@@ -923,11 +923,14 @@ test('real loop (i): FLOW_AUTO never waits for pre-animate (neither paid Omni no
       if (cmd.preAnimate) {
         setTimeout(() => {
           ctx.replyReview(cmd.commandId, 'RESUMEN: Revisar escala.\nVEREDICTO: ⚠️');
-          setTimeout(() => {
+          // (asked until it is noted: how long that takes depends on how busy the Mac is)
+          const look = setInterval(() => {
             void ctx.call('GET /api/gemini-prod/status', { docId: ctx.doc.id }).then((r) => {
-              statusDuringBatch = r.json.clips[0]?.preAnimateCheck ?? null;
+              statusDuringBatch = statusDuringBatch || (r.json.clips[0]?.preAnimateCheck ?? null);
+              if (statusDuringBatch) clearInterval(look);
             });
           }, 5);
+          setTimeout(() => clearInterval(look), 550);
         }, 2);
       } else if (cmd.prodKind === 'VIDS') {
         setTimeout(() => void ctx.replyMedia(cmd.commandId, `data:video/mp4;base64,${mp4Bytes.toString('base64')}`), 5);
