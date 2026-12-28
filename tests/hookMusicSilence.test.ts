@@ -35,7 +35,11 @@ const {
   applyHookMusicSilences,
   buildHookSoundStems,
   detectSongNaturalEndSec,
+  measureHookSilenceDropDb,
+  patchHookMusicStartIfCurrent,
   pickHookSongStartSec,
+  saveHookSongPairAtomic,
+  selectHookSongVersionAtomic,
 } = await import('../server/hookBlock');
 
 const FFMPEG_BIN = String(ffmpegStatic || 'ffmpeg');
@@ -256,14 +260,26 @@ test('natural ending placement aligns song end to hook end instead of 70% climax
   assert.equal(pickHookSongStartSec({ songDurationSec: 59.32, playSec: 65, naturalEndSec: naturalEnd }), 0);
 });
 
-test('suggestHookMusicSilences proposes silence right after a pause/question line', () => {
+test('suggestHookMusicSilences proposes silence right after a pause/question line and returns [] when no gap exists', () => {
   const hook = makeBaseHook(0, []);
   const props = suggestHookMusicSilences(hook);
   assert.ok(props.length >= 1);
   assert.ok(props[0].fromSec >= 23 && props[0].toSec <= 33, `Got ${JSON.stringify(props[0])}`);
+
+  // Continuous voice with no >= 2.5 s gap must return [] (never propose silence over active narration)
+  const denseHook = normalizeHookBlock({
+    version: 1,
+    video: [{ id: 'v1', type: 'clip', clip: 1, durSec: 20, act: 1 }],
+    audio: [
+      { id: 'a1', kind: 'voice', startSec: 0, durSec: 9, volume: 1, voiceKey: 'vk1', text: 'First sentence?' },
+      { id: 'a2', kind: 'voice', startSec: 10, durSec: 9.5, volume: 1, voiceKey: 'vk2', text: 'Second sentence.' },
+    ],
+    words: [],
+  });
+  assert.deepEqual(suggestHookMusicSilences(denseHook), []);
 });
 
-test('requestSongVersions collects 2 Suno versions and keeps version 1 if version 2 fails', async () => {
+test('requestSongVersions enforces orderId, ignores late audio & untagged errors, and deduplicates versionIndex', async () => {
   orders.length = 0;
   listeners.length = 0;
   const emit = (msg: any) => [...listeners].forEach((fn) => fn({ data: { source: 'HUELLAS_EXTENSION', ...msg } }));
@@ -271,37 +287,159 @@ test('requestSongVersions collects 2 Suno versions and keeps version 1 if versio
   const p2 = requestSongVersions({
     action: 'SEND_PROMPT',
     engine: 'SUNO',
+    orderId: 'ord_B',
     trackNumber: 972,
     captureBothVersions: true,
     prompt: 'test',
   });
-  emit({ type: 'SUNO_AUDIO_CAPTURED', trackNumber: 972, audioDataUrl: 'data:audio/mpeg;base64,V1', versionIndex: 1, totalVersions: 2, moreVersionsComing: true });
-  emit({ type: 'SUNO_AUDIO_CAPTURED', trackNumber: 972, audioDataUrl: 'data:audio/mpeg;base64,V2', versionIndex: 2, totalVersions: 2, moreVersionsComing: false });
-  assert.deepEqual(await p2, ['data:audio/mpeg;base64,V1', 'data:audio/mpeg;base64,V2']);
+  // Late audio from timed-out order A must be ignored
+  emit({ type: 'SUNO_AUDIO_CAPTURED', orderId: 'ord_A', trackNumber: 972, audioDataUrl: 'data:audio/mpeg;base64,OLD', versionIndex: 1, totalVersions: 2, moreVersionsComing: true });
+  // Valid v1, then DUPLICATE v1 (must NOT finish early!), then unrelated untagged error (must NOT abort!)
+  emit({ type: 'SUNO_AUDIO_CAPTURED', orderId: 'ord_B', trackNumber: 972, audioDataUrl: 'data:audio/mpeg;base64,V1', versionIndex: 1, totalVersions: 2, moreVersionsComing: true });
+  emit({ type: 'SUNO_AUDIO_CAPTURED', orderId: 'ord_B', trackNumber: 972, audioDataUrl: 'data:audio/mpeg;base64,V1_DUP', versionIndex: 1, totalVersions: 2, moreVersionsComing: true });
+  emit({ type: 'BRIDGE_STATUS', service: 'SUNO', status: 'ERROR', message: 'Otro error ajeno' });
+  emit({ type: 'SUNO_AUDIO_CAPTURED', orderId: 'ord_B', trackNumber: 972, audioDataUrl: 'data:audio/mpeg;base64,V2', versionIndex: 2, totalVersions: 2, moreVersionsComing: false });
+
+  assert.deepEqual(await p2, {
+    orderId: 'ord_B',
+    expectedTotal: 2,
+    versions: [
+      { version: 1, dataUrl: 'data:audio/mpeg;base64,V1' },
+      { version: 2, dataUrl: 'data:audio/mpeg;base64,V2' },
+    ],
+  });
 
   orders.length = 0;
   listeners.length = 0;
   const p1 = requestSongVersions({
     action: 'SEND_PROMPT',
     engine: 'SUNO',
+    orderId: 'ord_C',
     trackNumber: 972,
     captureBothVersions: true,
     prompt: 'test',
   });
-  emit({ type: 'SUNO_AUDIO_CAPTURED', trackNumber: 972, audioDataUrl: 'data:audio/mpeg;base64,V1', versionIndex: 1, totalVersions: 2, moreVersionsComing: true });
-  emit({ type: 'BRIDGE_STATUS', service: 'SUNO', status: 'ERROR', trackNumber: 972, message: 'No se encontró v2' });
-  assert.deepEqual(await p1, ['data:audio/mpeg;base64,V1']);
+  emit({ type: 'SUNO_AUDIO_CAPTURED', orderId: 'ord_C', trackNumber: 972, audioDataUrl: 'data:audio/mpeg;base64,V1', versionIndex: 1, totalVersions: 2, moreVersionsComing: true });
+  emit({ type: 'BRIDGE_STATUS', service: 'SUNO', status: 'ERROR', orderId: 'ord_C', trackNumber: 972, message: 'No se encontró v2' });
+  assert.deepEqual(await p1, {
+    orderId: 'ord_C',
+    expectedTotal: 2,
+    versions: [{ version: 1, dataUrl: 'data:audio/mpeg;base64,V1' }],
+  });
 });
 
-test('HookBlockPanel removes "one massive final hit" fallback and keeps song prompt outside {recipe && ...}', () => {
+test('saveHookSongPairAtomic preserves previous pair on incomplete upload, guards pairId & sets real activeVersion', () => {
+  const dir = path.join(TMP_BASE, 'atomic_pairs');
+  const bufA1 = Buffer.alloc(60000, 0x41);
+  const bufA2 = Buffer.alloc(60000, 0x42);
+  const bufB2 = Buffer.alloc(60000, 0x44);
+
+  const first = saveHookSongPairAtomic({
+    dir,
+    orderId: 'ord_1',
+    expectedTotal: 2,
+    items: [
+      { version: 1, ext: 'mp3', data: bufA1 },
+      { version: 2, ext: 'mp3', data: bufA2 },
+    ],
+  });
+  assert.equal(first.ok, true);
+  if (!first.ok) return;
+  const pair1 = first.meta.pairId;
+  assert.equal(first.meta.activeVersion, 1);
+
+  // Incomplete pair (v1 missing/truncated, only v2 valid) MUST return 422 and keep pair1 intact
+  const rejected = saveHookSongPairAtomic({
+    dir,
+    orderId: 'ord_2',
+    expectedTotal: 2,
+    items: [{ version: 2, ext: 'mp3', data: bufB2 }],
+  });
+  assert.equal(rejected.ok, false);
+  if (rejected.ok) return;
+  assert.equal(rejected.status, 422);
+  assert.deepEqual(rejected.validVersions, [2]);
+  assert.deepEqual(fs.readFileSync(path.join(dir, 'musica.mp3')), bufA1);
+  assert.equal(fs.existsSync(path.join(dir, first.meta.versions[0].file)), true);
+  assert.equal(fs.existsSync(path.join(dir, first.meta.versions[1].file)), true);
+
+  // Stale pairId switch must return 409
+  const staleSwitch = selectHookSongVersionAtomic({ dir, selectVersion: 2, expectedPairId: 'pair_stale' });
+  assert.equal(staleSwitch.ok, false);
+  if (!staleSwitch.ok) assert.equal(staleSwitch.status, 409);
+
+  // Valid switch using current pairId works
+  const okSwitch = selectHookSongVersionAtomic({ dir, selectVersion: 2, expectedPairId: pair1 });
+  assert.equal(okSwitch.ok, true);
+  assert.deepEqual(fs.readFileSync(path.join(dir, 'musica.mp3')), bufA2);
+
+  // Explicit allowIncomplete saves ONLY version 2 and sets activeVersion=2 (NEVER hardcoded 1)
+  const partial = saveHookSongPairAtomic({
+    dir,
+    orderId: 'ord_2',
+    expectedTotal: 2,
+    allowIncomplete: true,
+    items: [{ version: 2, ext: 'mp3', data: bufB2 }],
+  });
+  assert.equal(partial.ok, true);
+  if (!partial.ok) return;
+  assert.equal(partial.meta.activeVersion, 2);
+  assert.equal(partial.meta.incomplete, true);
+  assert.deepEqual(fs.readFileSync(path.join(dir, 'musica.mp3')), bufB2);
+});
+
+test('patchHookMusicStartIfCurrent preserves concurrent edits and skips stale pairId', () => {
+  const latest = makeBaseHook(0, [{ id: 'ms_phone', fromSec: 10, toSec: 15, fadeSec: 1.8, dropDb: 20 }]);
+  latest.video[0].durSec = 22;
+
+  const stale = patchHookMusicStartIfCurrent({
+    latestHook: latest,
+    currentPairId: 'pair_new',
+    expectedPairId: 'pair_old',
+    songDurationSec: 60,
+    naturalEndSec: 58,
+  });
+  assert.equal(stale.changed, false);
+
+  const patched = patchHookMusicStartIfCurrent({
+    latestHook: latest,
+    currentPairId: 'pair_new',
+    expectedPairId: 'pair_new',
+    songDurationSec: 60,
+    naturalEndSec: 58,
+  });
+  assert.equal(patched.changed, true);
+  assert.equal(patched.hook?.audio.find((a) => a.kind === 'music')?.fromSec, 6);
+  // Concurrent phone edits stay intact!
+  assert.equal(patched.hook?.video[0].durSec, 22);
+  assert.equal(patched.hook?.musicSilences?.[0]?.id, 'ms_phone');
+});
+
+test('measureHookSilenceDropDb measures L/R energy separately so opposite-phase stereo is NOT read as silence', () => {
+  const sr = 1000;
+  const n = sr * 20;
+  const left = new Float32Array(n);
+  const right = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const s = 0.25 * Math.sin((2 * Math.PI * 220 * i) / sr);
+    left[i] = s;
+    right[i] = i >= sr * 8 && i < sr * 12 ? -s : s;
+  }
+  const m = measureHookSilenceDropDb([left, right], sr, 8, 12);
+  assert.equal(m.alreadyQuiet, false);
+  assert.ok(m.coreDb !== null && m.coreDb > -20, `Expected audible coreDb, got ${m.coreDb}`);
+});
+
+test('HookBlockPanel removes "one massive final hit" fallback, keeps prompt outside {recipe && ...} and previews silence proposals', () => {
   const src = fs.readFileSync(path.resolve(process.cwd(), 'src/components/HookBlockPanel.tsx'), 'utf8');
   assert.equal(/one massive final hit/i.test(src), false);
   assert.match(src, /siempre visible, también con video propio/i);
+  assert.match(src, /Añadir junto a los míos/);
+  assert.match(src, /tus silencios actuales no cambian hasta que elijas/i);
   const recipeIdx = src.indexOf('{recipe && (');
   const promptIdx = src.indexOf('Pedido de la canción (en inglés');
   assert.ok(recipeIdx > 0 && promptIdx > recipeIdx);
   const between = src.slice(recipeIdx, promptIdx);
-  // Prompt sits after the `{recipe && (...)}` block closes
   assert.ok(between.includes('Progresión en el tiempo'));
-  assert.equal(src.includes('recipe.musicPrompt || \'\''), false);
+  assert.equal(src.includes("recipe.musicPrompt || ''"), false);
 });

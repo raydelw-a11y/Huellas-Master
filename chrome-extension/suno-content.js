@@ -79,6 +79,8 @@
     } catch {}
   }
 
+  let activeOrderId = '';
+
   function reportStatus(status, message, extra = {}) {
     sunoDebugLog('suno:status', { status, message: String(message || '').slice(0, 300) });
     try {
@@ -88,6 +90,7 @@
           service: 'SUNO',
           status,
           message,
+          ...(activeOrderId ? { orderId: activeOrderId } : {}),
           ...extra,
         })
         .catch(() => {});
@@ -1107,7 +1110,13 @@
   }
 
   function musicSendCaptured(payload) {
-    chrome.runtime.sendMessage({ type: 'SUNO_AUDIO_CAPTURED', ...payload }).catch(() => {});
+    chrome.runtime
+      .sendMessage({
+        type: 'SUNO_AUDIO_CAPTURED',
+        ...(activeOrderId ? { orderId: activeOrderId } : {}),
+        ...payload,
+      })
+      .catch(() => {});
   }
 
   // ---------------------------- FLOW MUSIC ----------------------------------
@@ -1475,6 +1484,7 @@
       trackTitle: ctx.trackTitle || '',
       songTitle: ctx.songTitle || '',
       sourceId: first.id,
+      orderId: ctx.orderId || activeOrderId || '',
       versionIndex: ctx.versionIndex || 1,
       totalVersions: ctx.totalVersions || 1,
       nextRowId: ctx.nextRowId || '',
@@ -1503,6 +1513,7 @@
       return;
     }
     const jobSeq = ++activeSunoJobSeq;
+    activeOrderId = String(p.orderId || '');
     const alive = () => jobSeq === activeSunoJobSeq;
     const trackNum = Number(p.trackNum) || 1;
     const label = p.label || `Suno — Canción #${String(trackNum).padStart(2, '0')}`;
@@ -2181,6 +2192,7 @@
       label,
       trackTitle: msg.trackTitle || '',
       songTitle,
+      orderId: String(msg.orderId || activeOrderId || ''),
       alive,
       versionIndex: 1,
       totalVersions: second ? 2 : 1,
@@ -2201,6 +2213,7 @@
 
   async function runMusicEngineJob(msg) {
     const jobSeq = ++activeSunoJobSeq;
+    activeOrderId = String(msg.orderId || '');
     if (window.__HUELLAS_SUNO_WATCHER__) {
       clearInterval(window.__HUELLAS_SUNO_WATCHER__);
       window.__HUELLAS_SUNO_WATCHER__ = null;

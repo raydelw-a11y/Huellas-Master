@@ -66,6 +66,7 @@ interface HookServerState {
   concept?: HookConceptRecord | null;
   job: HookJob | null;
   song: string;
+  songPairId?: string;
   songVersions?: Array<{ version: number; file: string; active: boolean; url: string }>;
   preview: { url: string; lightUrl?: string; turnedUrl?: string; builtAt: number; hookUpdatedAt?: number; durationSec?: number; lufs?: number | null; provisionalMusic?: boolean } | null;
   /** Scenes of the gancho whose small copy for this player is ready on the Mac */
@@ -371,6 +372,7 @@ export function HookBlockPanel(props: {
   /** Who makes the gancho's song: Suno by default, Flow Music as backup */
   const [songEngine, setSongEngine] = useState<MusicEngine>(DEFAULT_MUSIC_ENGINE);
   const [songPromptText, setSongPromptText] = useState<string>('');
+  const [silenceProposal, setSilenceProposal] = useState<Array<{ fromSec: number; toSec: number; reason: string }>>([]);
   const [scenePickerFor, setScenePickerFor] = useState<string>('');
   const [sceneFilter, setSceneFilter] = useState<string>('');
 
@@ -1125,10 +1127,12 @@ export function HookBlockPanel(props: {
       .replace(/^_+|_+$/g, '')
       .slice(0, 40);
     try {
-      const versions = await requestSongVersions(
+      const orderId = `hook_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+      const res = await requestSongVersions(
         {
           action: 'SEND_PROMPT',
           engine: songEngine,
+          orderId,
           prompt: flowMusicPrompt(styles, HOOK_SONG_LENGTH),
           stylePrompt: /no vocals/i.test(styles) ? styles : `${styles}, 100% instrumental, no vocals`,
           lyricsPrompt: '',
@@ -1144,19 +1148,47 @@ export function HookBlockPanel(props: {
         setSongNote
       );
       setSongNote('Canción recibida; guardándola en la Mac…');
-      const resp = await fetch(hookApi('/api/hook-block/music'), {
+      const saveBody = {
+        docId,
+        orderId: res.orderId,
+        versions: res.versions,
+        expectedTotal: res.expectedTotal,
+      };
+      let resp = await fetch(hookApi('/api/hook-block/music'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docId, versions }),
+        body: JSON.stringify(saveBody),
       });
-      const data = await resp.json().catch(() => null);
+      let data = await resp.json().catch(() => null);
+      if (resp.status === 422 && data?.validVersions?.length > 0) {
+        const keep = window.confirm(
+          `${String(data.error || 'Solo llegó parte de la pareja.')}\n\n¿Quieres guardar solo las versiones válidas recibidas (${data.validVersions.length} de ${res.expectedTotal})? Si cancelas, se conserva la canción anterior.`
+        );
+        if (!keep) {
+          notify('Se conservó la canción anterior sin cambios.');
+          return;
+        }
+        resp = await fetch(hookApi('/api/hook-block/music'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...saveBody, allowIncomplete: true }),
+        });
+        data = await resp.json().catch(() => null);
+      }
       if (!resp.ok || !data?.ok) throw String(data?.error || 'La Mac no pudo guardar la canción.');
       const fresh = await load(false);
       if (fresh?.hook) setHook(normalizeHookBlock(fresh.hook));
       announceHookChange(docId, fresh?.hook ? normalizeHookBlock(fresh.hook) : hookRef.current);
       setSound(null);
       void refreshSound();
-      notify(versions.length > 1 ? '✅ Canción guardada con sus 2 versiones de Suno.' : '✅ Canción del gancho guardada.');
+      const savedCount = Number(data.savedCount) || (Array.isArray(data.songVersions) ? data.songVersions.length : res.versions.length);
+      notify(
+        data.incomplete
+          ? `⚠️ Se guardó ${savedCount} de ${Number(data.expectedTotal) || res.expectedTotal} versiones recibidas.`
+          : savedCount > 1
+            ? `✅ Canción guardada con sus ${savedCount} versiones de Suno.`
+            : '✅ Canción del gancho guardada.'
+      );
     } catch (why) {
       notify(`⚠️ ${String(why)}`);
     } finally {
@@ -1173,7 +1205,11 @@ export function HookBlockPanel(props: {
       const resp = await fetch(hookApi('/api/hook-block/music'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docId, selectVersion: version }),
+        body: JSON.stringify({
+          docId,
+          selectVersion: version,
+          ...(server?.songPairId ? { pairId: server.songPairId } : {}),
+        }),
       });
       const data = await resp.json().catch(() => null);
       if (!resp.ok || !data?.ok) throw new Error(data?.error || 'No se pudo cambiar la versión.');
@@ -1772,20 +1808,11 @@ export function HookBlockPanel(props: {
                         onClick={() => {
                           const proposed = suggestHookMusicSilences(hook);
                           if (proposed.length === 0) {
-                            notify('⚠️ No encontré un sitio claro para proponer un silencio.');
+                            setSilenceProposal([]);
+                            notify('⚠️ No hay huecos sin voz suficientes para proponer un silencio.');
                             return;
                           }
-                          change((d) => {
-                            const next: HookMusicSilence[] = proposed.map((p) => ({
-                              id: newHookId('ms'),
-                              fromSec: p.fromSec,
-                              toSec: p.toSec,
-                              fadeSec: 1.8,
-                              dropDb: 20,
-                            }));
-                            d.musicSilences = next;
-                          });
-                          notify(`✨ ${proposed[0].reason}`);
+                          setSilenceProposal(proposed);
                         }}
                       >
                         ✨ Proponer según la voz
@@ -1808,6 +1835,64 @@ export function HookBlockPanel(props: {
                         + Añadir silencio
                       </button>
                     </div>
+                    {silenceProposal.length > 0 && (
+                      <div className="rounded border border-amber-500/40 bg-amber-500/10 p-2 space-y-1.5 text-[10px]">
+                        <div className="font-bold text-amber-200">
+                          Propuesta según la voz (tus silencios actuales no cambian hasta que elijas):
+                        </div>
+                        {silenceProposal.map((p, idx) => (
+                          <div key={idx} className="text-amber-100">
+                            • {p.fromSec.toFixed(1)} s – {p.toSec.toFixed(1)} s: {p.reason}
+                          </div>
+                        ))}
+                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                          <button
+                            type="button"
+                            className={btnAmber}
+                            onClick={() => {
+                              change((d) => {
+                                const cur = d.musicSilences || [];
+                                const added = silenceProposal
+                                  .filter((p) => !cur.some((c) => p.fromSec < c.toSec && p.toSec > c.fromSec))
+                                  .map((p) => ({
+                                    id: newHookId('ms'),
+                                    fromSec: p.fromSec,
+                                    toSec: p.toSec,
+                                    fadeSec: 1.8,
+                                    dropDb: 20,
+                                  }));
+                                d.musicSilences = [...cur, ...added];
+                              });
+                              setSilenceProposal([]);
+                            }}
+                          >
+                            Añadir junto a los míos
+                          </button>
+                          <button
+                            type="button"
+                            className={btnDark}
+                            onClick={() => {
+                              if ((hook.musicSilences || []).length > 0 && !window.confirm('¿Reemplazar los silencios actuales por esta propuesta?')) return;
+                              change((d) => {
+                                d.musicSilences = silenceProposal.map((p) => ({
+                                  id: newHookId('ms'),
+                                  fromSec: p.fromSec,
+                                  toSec: p.toSec,
+                                  fadeSec: 1.8,
+                                  dropDb: 20,
+                                }));
+                              });
+                              setSilenceProposal([]);
+                            }}
+                          >
+                            Reemplazar los actuales
+                          </button>
+                          <button type="button" className={btnDark} onClick={() => setSilenceProposal([])}>
+                            Descartar
+                          </button>
+                        </div>
+                      </div>
+                    )}
                     {(hook.musicSilences || []).length === 0 && (
                       <div className="text-[10px] text-slate-500">Sin silencios añadidos.</div>
                     )}

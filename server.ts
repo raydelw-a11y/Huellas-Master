@@ -220,7 +220,11 @@ import {
   detectSongNaturalEndSec,
   hookGraphWithLogo,
   hookWordsAss,
+  patchHookMusicStartIfCurrent,
   pickHookSongStartSec,
+  readHookSongVersionsMeta,
+  saveHookSongPairAtomic,
+  selectHookSongVersionAtomic,
   type HookMusicSilenceReport,
   type HookShotSource,
 } from './server/hookBlock';
@@ -39774,29 +39778,29 @@ async function prepareHookBlockProxies(docId: string, hook: HookBlock | null, on
 const HOOK_SONG_NAMES = ['musica.mp3', 'musica.m4a', 'musica.wav'];
 const findHookSong = (docId: string) => HOOK_SONG_NAMES.map((n) => path.join(hookBlockDirFor(docId), n)).find((f) => fs.existsSync(f)) || '';
 const hookSongVersionsFile = (docId: string) => path.join(hookBlockDirFor(docId), 'musica_versiones.json');
-function readHookSongVersions(docId: string): Array<{ version: number; file: string; active: boolean; url: string }> {
+function readHookSongVersionsInfo(docId: string): {
+  pairId: string;
+  orderId?: string;
+  versions: Array<{ version: number; file: string; active: boolean; url: string }>;
+} {
   const dir = hookBlockDirFor(docId);
-  const meta = readJsonSafe(hookSongVersionsFile(docId));
-  const raw = Array.isArray(meta?.versions) ? meta.versions : [];
-  const activeVersion = Number(meta?.activeVersion) || 1;
-  return raw
-    .map((item: any, idx: number) => {
-      const version = Number(item?.version) || idx + 1;
-      const file = String(item?.file || '').trim();
-      if (!file || !/^musica_v\d+\.(mp3|m4a|wav)$/.test(file)) return null;
-      if (!fs.existsSync(path.join(dir, file))) return null;
+  const meta = readHookSongVersionsMeta(dir);
+  if (!meta) return { pairId: '', versions: [] };
+  const versions = meta.versions
+    .filter((v) => fs.existsSync(path.join(dir, v.file)))
+    .map((v) => {
       let stamp = 0;
       try {
-        stamp = Math.round(fs.statSync(path.join(dir, file)).mtimeMs);
+        stamp = Math.round(fs.statSync(path.join(dir, v.file)).mtimeMs);
       } catch {}
       return {
-        version,
-        file,
-        active: version === activeVersion,
-        url: hookBlockFileUrl(docId, file, stamp),
+        version: v.version,
+        file: v.file,
+        active: v.version === meta.activeVersion,
+        url: hookBlockFileUrl(docId, v.file, stamp),
       };
-    })
-    .filter(Boolean) as Array<{ version: number; file: string; active: boolean; url: string }>;
+    });
+  return { pairId: meta.pairId, ...(meta.orderId ? { orderId: meta.orderId } : {}), versions };
 }
 
 // The gancho starts quiet and ends at full drive: the first line is spoken without hurry, the rest like a trailer
@@ -40040,7 +40044,7 @@ function noteHookBlockConceptError(docId: string, error: string): number {
 }
 
 /** Aligns the gancho's song so its natural ending finishes with the gancho (keeps mystery pacing intact). */
-async function placeHookSong(docId: string, hook: HookBlock): Promise<HookBlock> {
+async function placeHookSong(docId: string, hook: HookBlock, expectedPairId?: string): Promise<HookBlock> {
   const song = findHookSong(docId);
   if (!song) return hook;
   const music = hook.audio.find((p) => p.kind === 'music');
@@ -40050,12 +40054,44 @@ async function placeHookSong(docId: string, hook: HookBlock): Promise<HookBlock>
     if (mono.length < 11025 * 4) return hook;
     const durationSec = mono.length / 11025;
     const naturalEndSec = detectSongNaturalEndSec(mono, 11025);
-    const playSec = Number(music.durSec) || hookDurationSec(hook);
-    music.fromSec = pickHookSongStartSec({ songDurationSec: durationSec, playSec, naturalEndSec });
+    const currentMeta = readHookSongVersionsMeta(hookBlockDirFor(docId));
+    const latestHook = readHookBlock(docId) || hook;
+    const patched = patchHookMusicStartIfCurrent({
+      latestHook,
+      currentPairId: currentMeta?.pairId,
+      expectedPairId,
+      songDurationSec: durationSec,
+      naturalEndSec,
+    });
+    if (patched.changed && patched.hook) return patched.hook;
   } catch (e: any) {
     console.warn('[Gancho] No se pudo analizar la canción:', String(e?.message || e).slice(0, 200));
   }
   return hook;
+}
+
+/** Re-reads the freshest hook after async audio analysis and writes ONLY the updated music.fromSec if pairId matches. */
+async function updateHookMusicStartIfCurrent(docId: string, expectedPairId?: string): Promise<void> {
+  const song = findHookSong(docId);
+  if (!song) return;
+  const initial = readHookBlock(docId);
+  if (!initial || !initial.audio.some((p) => p.kind === 'music')) return;
+  const mono = await decodeViralTrailerAudio(getFfmpegPath(), ['-i', song, '-ac', '1', '-ar', '11025']).catch(() => null);
+  if (!mono || mono.length < 11025 * 4) return;
+  const durationSec = mono.length / 11025;
+  const naturalEndSec = detectSongNaturalEndSec(mono, 11025);
+  const currentMeta = readHookSongVersionsMeta(hookBlockDirFor(docId));
+  const latestHook = readHookBlock(docId);
+  const patched = patchHookMusicStartIfCurrent({
+    latestHook,
+    currentPairId: currentMeta?.pairId,
+    expectedPairId,
+    songDurationSec: durationSec,
+    naturalEndSec,
+  });
+  if (patched.changed && patched.hook) {
+    writeHookBlock(docId, patched.hook);
+  }
 }
 
 /** The documentary's scenes a gancho is cut from, by number. */
@@ -40759,7 +40795,10 @@ app.get('/api/hook-block', (req, res) => {
       concept,
       job: hookBlockJobs.get(docId) || null,
       song: song ? path.basename(song) : '',
-      songVersions: readHookSongVersions(docId),
+      ...(() => {
+        const info = readHookSongVersionsInfo(docId);
+        return { songVersions: info.versions, songPairId: info.pairId };
+      })(),
       preview: previewOk
         ? {
             ...preview,
@@ -40926,7 +40965,8 @@ app.post('/api/hook-block/sound', async (req, res) => {
 });
 
 // The gancho's song, as the extension hands it over from Suno/Flow Music (single or 2 versions);
-// `selectVersion` switches between saved versions without deleting either; `remove` goes back to provisional music.
+// stages & verifies ALL files before replacing the previous pair, binds version switches to `pairId`,
+// and updates ONLY `music.fromSec` on the freshest hook after async audio analysis.
 app.post('/api/hook-block/music', async (req, res) => {
   try {
     const docId = String(req.body?.docId || '');
@@ -40937,74 +40977,94 @@ app.post('/api/hook-block/music', async (req, res) => {
     if (req.body?.remove) {
       for (const n of HOOK_SONG_NAMES) if (fs.existsSync(path.join(dir, n))) fs.unlinkSync(path.join(dir, n));
       for (const f of fs.readdirSync(dir)) {
-        if (/^musica_v\d+\.(mp3|m4a|wav)$/.test(f) || f === 'musica_versiones.json') {
+        if (/^musica_v\d+(?:_[a-zA-Z0-9_-]+)?\.(mp3|m4a|wav)$/.test(f) || f === 'musica_versiones.json') {
           try {
             fs.unlinkSync(path.join(dir, f));
           } catch {}
         }
       }
-      return res.json({ ok: true, song: '', songVersions: [] });
+      return res.json({ ok: true, song: '', songVersions: [], songPairId: '' });
     }
     const selectVer = Number(req.body?.selectVersion);
     if (Number.isInteger(selectVer) && selectVer >= 1 && selectVer <= 2) {
-      const meta = readJsonSafe(hookSongVersionsFile(docId));
-      const list = Array.isArray(meta?.versions) ? meta.versions : [];
-      const chosen = list.find((v: any) => Number(v?.version) === selectVer);
-      const chosenPath = chosen?.file ? path.join(dir, String(chosen.file)) : '';
-      if (!chosen || !/^musica_v\d+\.(mp3|m4a|wav)$/.test(String(chosen.file || '')) || !fs.existsSync(chosenPath)) {
-        return res.status(404).json({ ok: false, error: 'No se encontró esa versión de la canción.' });
+      const switched = selectHookSongVersionAtomic({
+        dir,
+        selectVersion: selectVer,
+        expectedPairId: req.body?.pairId ? String(req.body.pairId) : undefined,
+      });
+      if (!switched.ok) {
+        return res.status(switched.status).json({ ok: false, error: switched.error });
       }
-      const ext = path.extname(chosenPath).replace(/^\./, '').toLowerCase() || 'mp3';
-      const tmp = path.join(dir, `musica.nueva.${ext}`);
-      fs.copyFileSync(chosenPath, tmp);
-      for (const n of HOOK_SONG_NAMES) if (fs.existsSync(path.join(dir, n))) fs.unlinkSync(path.join(dir, n));
-      fs.renameSync(tmp, path.join(dir, `musica.${ext}`));
-      writeFileAtomicUtf8(hookSongVersionsFile(docId), JSON.stringify({ versions: list, activeVersion: selectVer, at: Date.now() }));
-      const hook = readHookBlock(docId);
-      if (hook) writeHookBlock(docId, await placeHookSong(docId, hook));
-      return res.json({ ok: true, song: `musica.${ext}`, songVersions: readHookSongVersions(docId) });
+      await updateHookMusicStartIfCurrent(docId, switched.meta.pairId);
+      const info = readHookSongVersionsInfo(docId);
+      return res.json({
+        ok: true,
+        song: switched.song,
+        songPairId: info.pairId,
+        songVersions: info.versions,
+        activeVersion: switched.meta.activeVersion,
+      });
     }
-    const rawList: string[] = Array.isArray(req.body?.versions)
-      ? req.body.versions.filter((u: any) => typeof u === 'string' && u.trim()).slice(0, 2)
+
+    const rawEntries: Array<{ version: number; dataUrl: string }> = Array.isArray(req.body?.versions)
+      ? req.body.versions
+          .map((item: any, idx: number) =>
+            typeof item === 'string'
+              ? { version: idx + 1, dataUrl: item }
+              : item && typeof item.dataUrl === 'string'
+                ? { version: Number(item.version) || idx + 1, dataUrl: item.dataUrl }
+                : null
+          )
+          .filter((x: any): x is { version: number; dataUrl: string } => Boolean(x && x.dataUrl.trim()))
+          .slice(0, 2)
       : req.body?.audioDataUrl
-        ? [String(req.body.audioDataUrl)]
+        ? [{ version: 1, dataUrl: String(req.body.audioDataUrl) }]
         : [];
-    if (rawList.length === 0) return res.status(400).json({ ok: false, error: 'Faltan datos de la canción.' });
-    const parsedItems: Array<{ version: number; ext: string; data: Buffer }> = [];
-    for (let i = 0; i < rawList.length; i++) {
-      const parsedAudio = parseBase64DataUrl(rawList[i]);
+    if (rawEntries.length === 0) return res.status(400).json({ ok: false, error: 'Faltan datos de la canción.' });
+
+    const items: Array<{ version: number; ext: 'mp3' | 'm4a' | 'wav'; data: Buffer }> = [];
+    for (const entry of rawEntries) {
+      const parsedAudio = parseBase64DataUrl(entry.dataUrl);
       if (!parsedAudio || !parsedAudio.mime) continue;
-      const ext = /mpeg|mp3/.test(parsedAudio.mime) ? 'mp3' : /wav/.test(parsedAudio.mime) ? 'wav' : /mp4|m4a|aac/.test(parsedAudio.mime) ? 'm4a' : '';
+      const ext = /mpeg|mp3/.test(parsedAudio.mime)
+        ? 'mp3'
+        : /wav/.test(parsedAudio.mime)
+          ? 'wav'
+          : /mp4|m4a|aac/.test(parsedAudio.mime)
+            ? 'm4a'
+            : '';
       const data = Buffer.from(parsedAudio.base64, 'base64');
       if (!ext || data.length < 50000) continue;
-      parsedItems.push({ version: i + 1, ext, data });
+      items.push({ version: entry.version, ext, data });
     }
-    if (parsedItems.length === 0) {
-      return res.status(400).json({ ok: false, error: 'La canción llegó vacía o en un formato que no se puede usar.' });
+    const expectedTotal = Math.max(rawEntries.length, Number(req.body?.expectedTotal) || 0, 1);
+    const saved = saveHookSongPairAtomic({
+      dir,
+      items,
+      expectedTotal,
+      allowIncomplete: req.body?.allowIncomplete === true,
+      orderId: req.body?.orderId ? String(req.body.orderId).slice(0, 80) : undefined,
+    });
+    if (!saved.ok) {
+      return res.status(saved.status).json({
+        ok: false,
+        error: saved.error,
+        validVersions: saved.validVersions,
+        expectedTotal: saved.expectedTotal,
+      });
     }
-    // Remove previous version files before saving the new pair (immutable originals kept inside musica_vN.<ext>)
-    for (const f of fs.readdirSync(dir)) {
-      if (/^musica_v\d+\.(mp3|m4a|wav)$/.test(f)) {
-        try {
-          fs.unlinkSync(path.join(dir, f));
-        } catch {}
-      }
-    }
-    const savedVersions: Array<{ version: number; file: string }> = [];
-    for (const it of parsedItems) {
-      const verFile = `musica_v${it.version}.${it.ext}`;
-      fs.writeFileSync(path.join(dir, verFile), it.data);
-      savedVersions.push({ version: it.version, file: verFile });
-    }
-    const first = parsedItems[0];
-    const tmp = path.join(dir, `musica.nueva.${first.ext}`);
-    fs.writeFileSync(tmp, first.data);
-    for (const n of HOOK_SONG_NAMES) if (fs.existsSync(path.join(dir, n))) fs.unlinkSync(path.join(dir, n));
-    fs.renameSync(tmp, path.join(dir, `musica.${first.ext}`));
-    writeFileAtomicUtf8(hookSongVersionsFile(docId), JSON.stringify({ versions: savedVersions, activeVersion: 1, at: Date.now() }));
-    const hook = readHookBlock(docId);
-    if (hook) writeHookBlock(docId, await placeHookSong(docId, hook));
-    res.json({ ok: true, song: `musica.${first.ext}`, songVersions: readHookSongVersions(docId) });
+    await updateHookMusicStartIfCurrent(docId, saved.meta.pairId);
+    const info = readHookSongVersionsInfo(docId);
+    res.json({
+      ok: true,
+      song: saved.song,
+      songPairId: info.pairId,
+      songVersions: info.versions,
+      savedCount: info.versions.length,
+      expectedTotal,
+      incomplete: Boolean(saved.meta.incomplete),
+      activeVersion: saved.meta.activeVersion,
+    });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: String(err?.message || 'No se pudo guardar la canción.') });
   }

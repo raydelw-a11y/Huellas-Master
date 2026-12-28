@@ -79,18 +79,36 @@ export function requestSong(
   });
 }
 
+export interface SongVersionsResult {
+  orderId: string;
+  versions: Array<{ version: number; dataUrl: string }>;
+  expectedTotal: number;
+}
+
 /**
- * Asks for a song and keeps up to two versions (e.g. Suno generates 2 tracks per prompt).
- * If version 2 fails after version 1 already arrived, resolves `[version1]` so the first song is never lost.
+ * Asks for a song and keeps up to two distinct versions keyed by `versionIndex` (e.g. Suno generates 2 tracks).
+ * Strictly binds BOTH audio captures and errors to a unique `orderId` so late messages or unrelated errors can
+ * never enter another gancho or close the active order prematurely.
  */
 export function requestSongVersions(
-  order: WebBridgeCommandPayload & { engine: MusicEngine; trackNumber: number; captureBothVersions?: boolean },
+  order: WebBridgeCommandPayload & {
+    engine: MusicEngine;
+    trackNumber: number;
+    captureBothVersions?: boolean;
+    orderId?: string;
+  },
   onNote?: (text: string) => void
-): Promise<string[]> {
+): Promise<SongVersionsResult> {
   const name = musicEngineName(order.engine);
   const wantTwo = Boolean(order.captureBothVersions);
-  return new Promise<string[]>((resolve, reject) => {
-    const collected: string[] = [];
+  const orderId =
+    String(order.orderId || '').trim() ||
+    `song_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  const outgoingOrder = { ...order, orderId };
+
+  return new Promise<SongVersionsResult>((resolve, reject) => {
+    const byVersion = new Map<number, string>();
+    let expectedTotal = wantTwo ? 2 : 1;
     let finished = false;
     const finish = (fn: () => void) => {
       if (finished) return;
@@ -99,10 +117,14 @@ export function requestSongVersions(
       window.removeEventListener('message', onMessage);
       fn();
     };
+    const snapshot = () =>
+      Array.from(byVersion.entries())
+        .sort((a, b) => a[0] - b[0])
+        .map(([version, dataUrl]) => ({ version, dataUrl }));
     const fail = (why: string) => {
-      if (collected.length > 0) {
-        onNote?.(`Solo llegó la versión 1 de ${name} (${why}).`);
-        finish(() => resolve(collected));
+      if (byVersion.size > 0) {
+        onNote?.(`Solo llegó ${byVersion.size} de ${expectedTotal} versiones de ${name} (${why}).`);
+        finish(() => resolve({ orderId, versions: snapshot(), expectedTotal }));
         return;
       }
       finish(() => reject(order.engine === 'SUNO' ? `${why} ${FLOW_MUSIC_OFFER}` : why));
@@ -115,30 +137,45 @@ export function requestSongVersions(
       const msg = event.data;
       if (!msg || msg.source !== 'HUELLAS_EXTENSION') return;
       const mine = Number(msg.trackNumber) === order.trackNumber;
+      const msgOrderId = String(msg.orderId || '').trim();
       if (msg.type === 'SUNO_AUDIO_CAPTURED') {
         if (!mine || msg.fromPassiveScan) return;
+        // Strict orderId match prevents late audio from a timed-out order from entering this hook.
+        if (msgOrderId !== orderId) return;
         const dataUrl = String(msg.audioDataUrl || '');
         if (!/^data:audio\//i.test(dataUrl)) {
           fail(`${name} creó la canción, pero su audio llegó vacío.`);
           return;
         }
-        collected.push(dataUrl);
-        const total = Number(msg.totalVersions) || (msg.moreVersionsComing ? 2 : 1);
-        if (!wantTwo || !msg.moreVersionsComing || collected.length >= total || collected.length >= 2) {
-          finish(() => resolve(collected));
+        const verIdx = Number.isInteger(Number(msg.versionIndex)) && Number(msg.versionIndex) >= 1
+          ? Number(msg.versionIndex)
+          : 1;
+        // Ignore duplicate deliveries of a version we already received
+        if (byVersion.has(verIdx)) return;
+        byVersion.set(verIdx, dataUrl);
+        if (Number(msg.totalVersions) >= 1) {
+          expectedTotal = Math.min(2, Number(msg.totalVersions));
+        } else if (!msg.moreVersionsComing && byVersion.size === 1) {
+          expectedTotal = 1;
+        }
+        if (!wantTwo || !msg.moreVersionsComing || byVersion.size >= expectedTotal) {
+          finish(() => resolve({ orderId, versions: snapshot(), expectedTotal }));
         } else {
-          onNote?.(`Versión ${collected.length} de ${total} recibida; descargando la siguiente…`);
+          onNote?.(`Versión ${verIdx} de ${expectedTotal} recibida; descargando la siguiente…`);
         }
       } else if (msg.type === 'BRIDGE_STATUS' && msg.service === 'SUNO') {
-        const untagged = msg.trackNumber === undefined || msg.trackNumber === null;
-        if (msg.status === 'ERROR' && (mine || untagged)) {
-          fail(String(msg.message || `${name} no pudo crear la canción.`).replace(/^\s*(⚠️|🛑)\s*/u, ''));
-        } else if (mine && msg.message) {
+        const matchesOrder = msgOrderId ? msgOrderId === orderId : false;
+        if (msg.status === 'ERROR') {
+          // Only accept errors explicitly tagged with this orderId (never unrelated untagged errors)
+          if (matchesOrder) {
+            fail(String(msg.message || `${name} no pudo crear la canción.`).replace(/^\s*(⚠️|🛑)\s*/u, ''));
+          }
+        } else if (mine && matchesOrder && msg.message) {
           onNote?.(String(msg.message));
         }
       }
     };
     window.addEventListener('message', onMessage);
-    sendCommandToWebBridge('SUNO', order);
+    sendCommandToWebBridge('SUNO', outgoingOrder);
   });
 }

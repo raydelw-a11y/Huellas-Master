@@ -418,7 +418,8 @@ const PAUSE_CUE_RE =
 
 /**
  * Proposes where the gancho's music should dip quietly based on the spoken voice lines:
- * prefers gaps between lines (>= 2.5 s) especially right after a line asking for a pause or mystery question.
+ * ONLY proposes real voice-free gaps (>= 2.5 s) between lines or after the last line,
+ * never placing a silence on top of active narration.
  */
 export function suggestHookMusicSilences(
   hook: Pick<HookBlock, 'audio' | 'video'> | null | undefined
@@ -451,28 +452,24 @@ export function suggestHookMusicSilences(
       : `Respiro natural entre la frase ${i + 1} y la ${i + 2}.`;
     candidates.push({ fromSec: r3(fromSec), toSec: r3(toSec), score, reason });
   }
-  candidates.sort((a, b) => b.score - a.score);
-  if (candidates.length > 0) {
-    return candidates.slice(0, 2).map(({ fromSec, toSec, reason }) => ({ fromSec, toSec, reason }));
+  const last = voices[voices.length - 1];
+  const tailStart = Math.max(0, last.startSec + num(last.durSec, 0));
+  const tailGap = Math.max(0, total - 0.5 - tailStart);
+  if (tailGap >= 2.5) {
+    const rawFrom = tailStart + 0.3;
+    const rawTo = total - 0.5;
+    const len = rawTo - rawFrom;
+    const fromSec = len > 8 ? rawFrom + (len - 6) / 2 : rawFrom;
+    const toSec = len > 8 ? fromSec + 6 : rawTo;
+    candidates.push({
+      fromSec: r3(fromSec),
+      toSec: r3(toSec),
+      score: Math.min(tailGap, 6),
+      reason: `Respiro libre tras la última frase.`,
+    });
   }
-
-  const cueIdx = voices.findIndex((v) => PAUSE_CUE_RE.test(String(v.text || '')));
-  const anchorIdx = cueIdx >= 0 ? cueIdx : Math.floor((voices.length - 1) / 2);
-  const anchor = voices[anchorIdx];
-  const rawStart = anchor.startSec + num(anchor.durSec, 0) + 0.4;
-  const fromSec = r3(clamp(rawStart, 2, Math.max(2, total - 3.5)));
-  const toSec = r3(clamp(fromSec + 6, fromSec + 1.5, Math.max(fromSec + 1.5, total - 2)));
-  if (toSec <= fromSec + 1) return [];
-  return [
-    {
-      fromSec,
-      toSec,
-      reason:
-        cueIdx >= 0
-          ? `Silencio sugerido tras la frase ${anchorIdx + 1} (pregunta o pausa).`
-          : `Silencio sugerido tras la frase ${anchorIdx + 1}.`,
-    },
-  ];
+  candidates.sort((a, b) => b.score - a.score);
+  return candidates.slice(0, 2).map(({ fromSec, toSec, reason }) => ({ fromSec, toSec, reason }));
 }
 
 /** 'en' when the gancho's lines read as English, else 'es' (counted by their most common short words). */
