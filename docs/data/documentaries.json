@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-28T15:55:40.803Z",
+    "updatedAt": "2026-12-28T15:59:13.161Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -11338,9 +11338,9 @@
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "262_Clip_Flow_1080p_three_cays_gibbets.mp4",
-        "videoSavedAt": 1798473242000,
-        "videoDiscardOverriddenAt": 1798473242000,
+        "videoSavedFileName": "262_Clip_Flow_1080p_three_cays_gibbets_4K.mp4",
+        "videoSavedAt": 1798473351336,
+        "videoDiscardOverriddenAt": 1798473351336,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -11361,9 +11361,9 @@
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "263_Clip_Flow_1080p_rackhams_cay_mangrove.mp4",
-        "videoSavedAt": 1798473242000,
-        "videoDiscardOverriddenAt": 1798473242000,
+        "videoSavedFileName": "263_Clip_Flow_1080p_rackhams_cay_mangrove_4K.mp4",
+        "videoSavedAt": 1798473351336,
+        "videoDiscardOverriddenAt": 1798473351336,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -11734,9 +11734,9 @@
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "275_Clip_Flow_1080p_gallows_spit_twilight.mp4",
-        "videoSavedAt": 1798473242000,
-        "videoDiscardOverriddenAt": 1798473242000,
+        "videoSavedFileName": "275_Clip_Flow_1080p_gallows_spit_twilight_4K.mp4",
+        "videoSavedAt": 1798473351336,
+        "videoDiscardOverriddenAt": 1798473351336,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -11757,9 +11757,9 @@
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "276_Clip_Flow_1080p_caribbean_beach_planks.mp4",
-        "videoSavedAt": 1798473242000,
-        "videoDiscardOverriddenAt": 1798473242000,
+        "videoSavedFileName": "276_Clip_Flow_1080p_caribbean_beach_planks_4K.mp4",
+        "videoSavedAt": 1798473351336,
+        "videoDiscardOverriddenAt": 1798473351336,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -14017,9 +14017,9 @@
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "348_Clip_Flow_1080p_winter_atlantic_brig.mp4",
-        "videoSavedAt": 1798473242000,
-        "videoDiscardOverriddenAt": 1798473242000,
+        "videoSavedFileName": "348_Clip_Flow_1080p_winter_atlantic_brig_4K.mp4",
+        "videoSavedAt": 1798473351336,
+        "videoDiscardOverriddenAt": 1798473351336,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -15053,9 +15053,9 @@
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "382_Clip_Flow_1080p_moonlit_snapped_boom.mp4",
-        "videoSavedAt": 1798473242000,
-        "videoDiscardOverriddenAt": 1798473242000,
+        "videoSavedFileName": "382_Clip_Flow_1080p_moonlit_snapped_boom_4K.mp4",
+        "videoSavedAt": 1798473351336,
+        "videoDiscardOverriddenAt": 1798473351336,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -15228,12 +15228,18 @@
         "videoPrompt": "Clip 387: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing an extreme wide shot, aerial bird's-eye view, crane up soaring steadily higher across a sweeping golden sunset vista of verdant Caribbean headland cliffs and shimmering ocean swells as one tiny solitary coastal sloop glides quietly toward the luminous horizon. Rigid cliff horizon, steady golden sunset glow, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of sweeping warm ocean breeze, distant rolling surf far below, quiet twilight horizon. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_387_generate_a_video_in_16_9",
         "narrationSegment": "think truly became of her. Every story leaves a trace. Here, we follow its trail.",
         "pauseNotes": "",
-        "imageReady": false,
-        "videoReady": false,
+        "imageReady": true,
+        "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa."
+        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "videoSavedFileName": "387_Clip_Flow_1080p_jamaica_sunset_sloop.mp4",
+        "videoSavedAt": 1798473552000,
+        "videoDiscardOverriddenAt": 1798473552000,
+        "videoAuditStatus": "idle",
+        "videoAuditReason": "",
+        "videoAuditIssues": []
       }
     ],
     "capcutRawSrt": "",
@@ -19441,7 +19447,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798426201677
+    "rev": 1798426201679
   },
   {
     "id": "doc-1795401867074-v32r",
