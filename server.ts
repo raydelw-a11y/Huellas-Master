@@ -301,6 +301,7 @@ import {
   saveLangBaseTiming,
   langMontageKey,
 } from './server/langVersions';
+import { geminiTabsNow } from './server/macMemory';
 import { povFilesInUse, registerGeminiProductionRoutes, type PovRunSpec } from './server/geminiProduction';
 import { createTechReview, reviewCopyPathFor } from './server/docReview';
 import { createGeminiDocReview, copyInfoFromExport, saveCopyInfo } from './server/docReviewGemini';
@@ -26144,7 +26145,7 @@ app.post('/api/youtube/analyzed-videos', (req, res) => {
 const VIDEO_ANALYSIS_STALE_MS = 40 * 60 * 1000;
 const VIDEO_ANALYSIS_GEMINI_STAGE = 975;
 /** Gemini tabs analyzing at the same time; the rest wait in the queue */
-const VIDEO_ANALYSIS_MAX_PARALLEL = 4;
+const VIDEO_ANALYSIS_MAX_PARALLEL = 5;
 // One complete analysis per video, valid for ANY documentary: research material when it is about the same subject,
 // structure and hooks when it is not (each documentary's prompts decide what to use)
 function buildVideoAnalysisPrompt(url: string, title: string): string {
@@ -26236,7 +26237,7 @@ function pumpVideoAnalysisQueue(): void {
       .filter((v) => v.analysisStatus === 'queued')
       .sort((a, b) => Date.parse(a.analysisQueuedAt || '') - Date.parse(b.analysisQueuedAt || ''));
     for (const v of queued) {
-      if (running >= VIDEO_ANALYSIS_MAX_PARALLEL) break;
+      if (running >= Math.min(VIDEO_ANALYSIS_MAX_PARALLEL, geminiTabsNow())) break;
       v.analysisStatus = 'analyzing';
       v.analysisStartedAt = new Date().toISOString();
       enqueueVideoAnalysisGeminiOrder({ videoId: v.videoId, url: v.url, title: v.title, thinking: v.analysisThinking });
@@ -44602,6 +44603,7 @@ const vidsLane = createVidsLaneController({
   isProdOrderAlive: (commandId: string) => geminiProdHandlers.hasLiveOrder(commandId),
 });
 const geminiProdHandlers = registerGeminiProductionRoutes(app, {
+  geminiTabsNow,
   dataDir: HUELLAS_STORE_ROOT,
   port: PORT,
   readDocumentaries: () => readDocumentaries(),

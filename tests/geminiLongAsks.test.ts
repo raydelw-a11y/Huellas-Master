@@ -78,6 +78,7 @@ const waiting = (asks: LongAsks) => asks.forExtension()!.pending.map((p) => p.id
 
 test('several at once, investigations one by one, and the queue says why', () => {
   const q = queue();
+  fs.writeFileSync(path.join(q.st.dir, 'ajustes.json'), '{"textos_a_la_vez": 6, "investigaciones_a_la_vez": 1}');
   const texts = Array.from({ length: 8 }, () => q.ask());
   const first = q.ask('DEEP_RESEARCH');
   const second = q.ask('investigar');

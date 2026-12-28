@@ -101,7 +101,7 @@ const firstModel = (m: LongAskModel): 'NEON' | 'HELIUM' => (m === 'NEON' ? 'NEON
 const defaultLevel = (m: LongAskModel): LongAskLevel => (m === 'DEEP_RESEARCH' ? 'HIGH' : 'LOW');
 const askLevel = (a: LongAsk): LongAskLevel => (a.level === 'HIGH' || a.level === 'LOW' ? a.level : defaultLevel(a.model));
 const DEFAULT_TEXTS = 6;
-const DEFAULT_RESEARCHES = 1;
+const DEFAULT_RESEARCHES = 5;
 const ID_RE = /^gl-[0-9]{8}-[0-9]{4}-[0-9a-f]{6}$/;
 
 // ------------------------------------------------------------------ what never goes out

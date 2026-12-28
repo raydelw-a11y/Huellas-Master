@@ -4,7 +4,7 @@
 // attaches files from the Mac's disk, as in the whole-documentary review (server/docReviewGemini.ts), whose kind of
 // order this reuses.
 //
-// Up to SHORT_REVIEW_MAX_PARALLEL (3) pieces at a time, each in a clean tab of its own with Helium on High, the whole
+// Up to SHORT_REVIEW_MAX_PARALLEL (5) pieces at a time, each in a clean tab of its own with Helium on High, the whole
 // video in one go (a viral clip or a trailer lasts a minute or two and Gemini web takes five at most). Over ~70 MB it
 // goes as a light copy, 720 px on its short side (one ffmpeg at a time). Pieces wait while a production or a
 // documentary review is using Gemini, and no new piece starts under memory pressure >= 2. If Gemini reports too many
@@ -48,7 +48,7 @@ export const SHORT_WAIT_MAX_MS = 3 * 60 * 60 * 1000;
 /** Pieces waiting at once (each one is a whole order to Gemini). */
 export const SHORT_QUEUE_MAX = 40;
 /** Pieces reviewed at the same time in Gemini web, each in its own clean tab. */
-export const SHORT_REVIEW_MAX_PARALLEL = 3;
+export const SHORT_REVIEW_MAX_PARALLEL = 5;
 /** Cooldown after Gemini reports «demasiadas solicitudes» before retrying sequentially (1 at a time). */
 export const SHORT_RATE_LIMIT_COOLDOWN_MS = 60_000;
 /** Consecutive clean sequential reviews before restoring parallel concurrency after a rate limit. */
@@ -438,7 +438,7 @@ export interface ShortReviewDeps {
   utilityOk?: () => boolean;
   /** macOS memory pressure level (1 = normal, >= 2 = do not open another piece until it drops back to 1) */
   memoryPressure?: () => number;
-  /** max pieces reviewed at once (defaults to SHORT_REVIEW_MAX_PARALLEL = 3) */
+  /** max pieces reviewed at once (defaults to SHORT_REVIEW_MAX_PARALLEL = 5) */
   maxParallel?: number;
   /** cooldown after Gemini «demasiadas solicitudes» before retrying sequentially (tests make it short) */
   rateLimitCooldownMs?: number;

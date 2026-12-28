@@ -437,7 +437,8 @@ function harness(
       fields: { LANG_NAME: p.lang === 'en' ? 'English' : 'Spanish', HOOK_BANNER_TITLE: p.title, TRAILER_TITLE: p.title },
       title: p.lang === 'es' ? 'Título en español' : '',
     }),
-    ...(o.maxParallel !== undefined ? { maxParallel: o.maxParallel } : {}),
+    // (these cases are told with three at once; the page's own number is checked apart)
+    maxParallel: o.maxParallel ?? 3,
     ...(o.memoryPressure ? { memoryPressure: o.memoryPressure } : {}),
     ...(o.rateLimitCooldownMs !== undefined ? { rateLimitCooldownMs: o.rateLimitCooldownMs } : {}),
     ...(o.dispatchCapMs !== undefined ? { dispatchCapMs: o.dispatchCapMs } : {}),
@@ -667,7 +668,7 @@ function makePieces(count: number, size = 2000): ShortPiece[] {
 }
 
 test('revisión corta paralelo: corren 3 a la vez, la cuarta espera y sale al acabar una; list() conserva current y expone active', async () => {
-  assert.equal(SHORT_REVIEW_MAX_PARALLEL, 3);
+  assert.equal(SHORT_REVIEW_MAX_PARALLEL, 5);
   const h = harness();
   const [p1, p2, p3, p4] = makePieces(4);
   assert.equal(h.review.add(p1).ok, true);

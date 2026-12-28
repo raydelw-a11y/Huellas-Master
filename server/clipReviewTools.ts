@@ -660,21 +660,23 @@ export interface ReviewSemaphore {
 }
 
 /**
- * Bounded concurrency semaphore for Gemini web reviews (default 3 parallel tabs, 0 API).
+ * Bounded concurrency semaphore for Gemini web reviews (5 parallel tabs, 0 API).
+ * `capNow`: how many the Mac can have right now (fewer while its memory is short).
  * On any rate limit, drops effective concurrency to 1 and holds new acquisitions through a shared cooldown so
  * parallel workers do not stampede Gemini with fresh tabs; restores full concurrency once a review succeeds.
  */
 export function createReviewSemaphore(
-  maxConcurrent = 3,
-  opts: { rateLimitCooldownMs?: number; now?: () => number; sleepMs?: (ms: number) => Promise<void> } = {}
+  maxConcurrent = 5,
+  opts: { capNow?: () => number; rateLimitCooldownMs?: number; now?: () => number; sleepMs?: (ms: number) => Promise<void> } = {}
 ): ReviewSemaphore {
-  const cap = Math.max(1, Math.min(4, Math.floor(maxConcurrent)));
+  const cap = Math.max(1, Math.min(5, Math.floor(maxConcurrent)));
   const defaultCooldown = Math.max(0, opts.rateLimitCooldownMs ?? 60_000);
   const now = opts.now ?? (() => Date.now());
   const sleepMs = opts.sleepMs ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
 
   let inFlight = 0;
   let effectiveLimit = cap;
+  const limitNow = () => Math.min(effectiveLimit, Math.max(1, Math.floor(opts.capNow?.() ?? cap)));
   let cooldownUntil = 0;
   let cooldownTimer: ReturnType<typeof setTimeout> | null = null;
   const waiters: Array<() => void> = [];
@@ -690,7 +692,7 @@ export function createReviewSemaphore(
       }
       return;
     }
-    while (inFlight < effectiveLimit && waiters.length > 0) {
+    while (inFlight < limitNow() && waiters.length > 0) {
       const wake = waiters.shift()!;
       wake();
     }
@@ -705,7 +707,7 @@ export function createReviewSemaphore(
           await sleepMs(Math.min(waitMs, 1000));
           continue;
         }
-        if (inFlight < effectiveLimit) {
+        if (inFlight < limitNow()) {
           inFlight += 1;
           let released = false;
           return () => {

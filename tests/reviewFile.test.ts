@@ -240,7 +240,7 @@ test('the verdict comes back, the temporary copy goes, and the documentary is no
   assert.equal(cmd.prodKind, 'REVIEW');
   // Gemini is given the copy and its frames, never the file itself
   assert.ok(cmd.attachPaths.length >= 1 && cmd.attachPaths.every((f: string) => f.startsWith(r.tmp + path.sep) && fs.existsSync(f)));
-  // one at a time
+  // the same file is not reviewed twice at once
   assert.equal((await r.ask({})).status, 409);
   assert.equal((await r.call('GET /api/gemini-prod/review-file')).json.running.step, 'gemini');
   r.answer('Objetos: cubierta, estable\nPersonas: 0, 0, 0\nRESUMEN: Todo estable.\nVEREDICTO: ✅\nCAUSA: ninguna');
@@ -256,6 +256,38 @@ test('the verdict comes back, the temporary copy goes, and the documentary is no
   assert.equal(state.last.verdict, 'ok');
   // no production state is written for the documentary
   assert.equal(fs.existsSync(path.join(r.dataDir, 'gemini-production', 'doc-senuelo.json')), false);
+});
+
+test('several at once: each verdict goes to its own clip whatever comes first, and there are five at most', async () => {
+  const r = makeRoutes('datos-varios');
+  const files = [1, 2, 3, 4, 5, 6].map((i) => mp4(path.join(root, '05_Clips_Video', `12_V${i}.mp4`)));
+  // (one after another, for the order N to be the file N's)
+  const going: Array<ReturnType<typeof r.ask>> = [];
+  for (const file of files.slice(0, 5)) {
+    going.push(r.ask({ file }));
+    await r.until(() => r.orders.length === going.length);
+  }
+  const full = await r.ask({ file: files[5] });
+  assert.equal(full.status, 409);
+  assert.equal(full.json.busy, true);
+  const state = (await r.call('GET /api/gemini-prod/review-file')).json;
+  assert.equal(state.runningAll.length, 5);
+  // each order carries its own copy: its folder tells which file it is of
+  const own = r.orders.map((o) => path.dirname(o.attachPaths[0]));
+  assert.equal(new Set(own).size, 5);
+  assert.equal(new Set(r.orders.map((o) => o.commandId)).size, 5);
+  // (another file is put in the place of the third while it is reviewed)
+  fs.appendFileSync(files[2], 'x');
+  for (const o of [...r.orders].reverse()) {
+    const verdict = o === r.orders[0] ? '❌' : '✅';
+    r.api.handleRemoteResult({ stageNumber: GEMINI_PROD_REVIEW_STAGE, remoteCommandId: o.commandId, text: `RESUMEN: pedido ${o.commandId}\nVEREDICTO: ${verdict}\nCAUSA: ninguna` });
+  }
+  const out = await Promise.all(going);
+  assert.deepEqual(out.map((o) => o.json.fileName), files.slice(0, 5).map((f) => path.basename(f)));
+  assert.equal(out[2].json.changed, true);
+  for (const i of [0, 1, 3, 4]) assert.ok(String(out[i].json.summary).includes(r.orders[i].commandId), `archivo ${i + 1}`);
+  assert.deepEqual([0, 1, 3, 4].map((i) => out[i].json.verdict), ['bad', 'ok', 'ok', 'ok']);
+  for (const f of files) fs.rmSync(f, { force: true });
 });
 
 test('refused before anything starts: from outside the Mac, without its scene, or a file that is not its own', async () => {

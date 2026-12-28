@@ -348,6 +348,8 @@ export interface GeminiProdDeps {
   peekDocumentary?: (docId: string) => any | null;
   /** No production is running any more (the last job just stopped, ended or failed). */
   onProductionIdle?: () => void;
+  /** How many Gemini tabs the Mac can have open right now */
+  geminiTabsNow?: () => number;
   /** Was this request made on the Mac itself, by its own page or a local tool? (review-file answers nobody else) */
   isLocalCaller?: (req: any) => boolean;
   /** Strictly direct localhost socket (never tunnel or proxy): required by POST /api/gemini-prod/audit-prompt. */
@@ -1115,10 +1117,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     });
   };
 
-  // Controlled concurrency for Gemini web reviews (default 3 parallel tabs, 0 API; drops to 1 + shared cooldown on
+  // Controlled concurrency for Gemini web reviews (5 parallel tabs, the user 12/28/2026; 0 API; drops to 1 + shared cooldown on
   // any rate limit so parallel tabs never stampede Gemini after a 1155).
-  const reviewConcurrency = Math.max(1, Math.min(3, Number(process.env.HUELLAS_REVIEW_CONCURRENCY) || 3));
-  const reviewSemaphore = createReviewSemaphore(reviewConcurrency);
+  const reviewConcurrency = Math.max(1, Math.min(5, Number(process.env.HUELLAS_REVIEW_CONCURRENCY) || 5));
+  const reviewSemaphore = createReviewSemaphore(reviewConcurrency, { capNow: deps.geminiTabsNow });
   const takeReviewTurn = async (shouldStop?: () => boolean): Promise<(() => void) | null> => reviewSemaphore.acquire(shouldStop);
 
   const settle = (commandId: string, outcome: OrderOutcome): boolean => {
@@ -1135,7 +1137,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   };
 
   // ---------------------------------------------------------------- a finished MP4, reviewed on request (12/23/2026)
-  // One at a time and never beside a production: a production (or a Tráiler 3) that starts goes first, and the file's
+  // Up to five at a time (12/28/2026), each verdict tied to its clip and its file, and never beside a production: a production (or a Tráiler 3) that starts goes first, and the file's
   // review is let go. It gives a verdict and nothing else: no job, no clip and no file of the documentary is touched.
   interface FileReview {
     id: string;
@@ -1152,11 +1154,13 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   try {
     fs.rmSync(fileReviewDir, { recursive: true, force: true });
   } catch {}
-  let fileReview: FileReview | null = null;
-  let lastFileReview: Record<string, any> | null = null;
+  const FILE_REVIEWS_AT_ONCE = 5;
+  const fileReviews = new Set<FileReview>();
+  /** the last verdicts, the newest first */
+  const lastFileReviews: Array<Record<string, any>> = [];
   const letFileReviewGo = (why: string) => {
-    if (!fileReview || fileReview.cancelled) return;
-    fileReview.cancelled = why;
+    if (!fileReviews.size) return;
+    for (const fr of fileReviews) fr.cancelled = fr.cancelled || why;
     for (const [id, w] of Array.from(pendingOrders.entries())) if (w.fileReview) settle(id, { ok: false, error: why });
   };
 
@@ -5400,7 +5404,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           ? 'hay una orden o espera activa en Flow'
           : povActiveTid
           ? 'se están haciendo las tomas de un Tráiler 3'
-          : fileReview
+          : fileReviews.size
           ? 'Gemini está revisando un archivo'
           : flowAwaitsOwner()
           ? 'Flow espera algo del dueño en esa ventana'
@@ -5633,6 +5637,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           release();
         }
         if (out.ok) reviewSemaphore.noteSuccess();
+        // (with others beside it, all slow down; one alone can be asked again at once)
+        else if (isLimit(out) && fileReviews.size > 1) reviewSemaphore.noteRateLimit();
         // only a restart of the extension is asked again; a limit or a failure is told at once (never locks manual retries)
         if (out.ok || stopped() || !out.restarted) break;
         for (let i = 0; i < 30 && !stopped(); i++) await new Promise((r) => setTimeout(r, 500));
@@ -5730,8 +5736,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     if (activeDocId || povActiveTid) {
       return res.status(409).json({ ok: false, error: 'Hay una producción automática usando Gemini: pide la revisión cuando termine.' });
     }
-    if (fileReview) {
-      return res.status(409).json({ ok: false, error: `Ya se está revisando otro archivo (clip ${fileReview.clipNumber}): van de uno en uno.` });
+    if (fileReviews.size >= FILE_REVIEWS_AT_ONCE) {
+      return res.status(409).json({ ok: false, busy: true, error: `Ya se están revisando ${fileReviews.size} archivos, y van ${FILE_REVIEWS_AT_ONCE} a la vez como mucho.` });
     }
     let doc: any = null;
     try {
@@ -5752,6 +5758,18 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     } catch {}
     const chk = checkReviewFile(root, req.body?.file);
     if (!chk.ok) return res.status(chk.status).json({ ok: false, error: chk.why });
+    const fileMark = () => {
+      try {
+        const st = fs.statSync(chk.file);
+        return `${st.size}-${Math.round(st.mtimeMs)}`;
+      } catch {
+        return '';
+      }
+    };
+    const mark = fileMark();
+    if ([...fileReviews].some((f) => f.docId === docId && f.clipNumber === n && f.fileName === path.basename(chk.file))) {
+      return res.status(409).json({ ok: false, error: `Ese archivo del clip ${n} ya se está revisando.` });
+    }
     // («closer»: true or «only»; «walks» and «year» tell what the scene does not say)
     const near = req.body?.closer;
     const year = Number(req.body?.year);
@@ -5769,7 +5787,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       startedAt: Date.now(),
       cancelled: '',
     };
-    fileReview = fr;
+    fileReviews.add(fr);
     const clock = () => new Date().toLocaleTimeString('en-GB', { hour12: false, timeZone: 'America/New_York' });
     console.log(`[GeminiProd] ${clock()} ${docId}: 🔍 revisión de un archivo del clip ${n} (${fr.fileName})`);
     let out: { status: number; body: Record<string, any> };
@@ -5777,21 +5795,26 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       out = await reviewFile(fr, chk.file, clip, request, closer);
     } finally {
       fr.step = 'terminada';
-      fileReview = null;
+      fileReviews.delete(fr);
     }
-    const body = { ...out.body, docId, clipNumber: n, fileName: fr.fileName, tookMs: Date.now() - fr.startedAt };
-    lastFileReview = { ...body, at: Date.now() };
+    // The verdict is of the file that was there: another one put in its place meanwhile has none
+    if (out.body.ok && fileMark() !== mark) out = { status: 409, body: { ok: false, changed: true, error: 'El archivo cambió mientras se revisaba: vuelve a pedirla.' } };
+    const body = { ...out.body, docId, clipNumber: n, fileName: fr.fileName, fileMark: mark, tookMs: Date.now() - fr.startedAt };
+    lastFileReviews.unshift({ ...body, at: Date.now() });
+    lastFileReviews.length = Math.min(lastFileReviews.length, 200);
     console.log(`[GeminiProd] ${clock()} ${docId}: ${out.body.ok ? `${out.body.icon} archivo del clip ${n}: ${String(out.body.summary).slice(0, 220)}` : `⚠️ archivo del clip ${n} sin revisar: ${out.body.error}`}`);
     res.status(out.status).json(body);
   });
   app.get('/api/gemini-prod/review-file', (req: any, res: any) => {
     if (!localOnly(req, res)) return;
+    const running = [...fileReviews].map((f) => ({ docId: f.docId, clipNumber: f.clipNumber, fileName: f.fileName, step: f.step, startedAt: f.startedAt }));
     res.json({
       ok: true,
-      running: fileReview
-        ? { docId: fileReview.docId, clipNumber: fileReview.clipNumber, fileName: fileReview.fileName, step: fileReview.step, startedAt: fileReview.startedAt }
-        : null,
-      last: lastFileReview,
+      running: running[0] || null,
+      runningAll: running,
+      atOnce: FILE_REVIEWS_AT_ONCE,
+      last: lastFileReviews[0] || null,
+      recent: lastFileReviews,
     });
   });
 
