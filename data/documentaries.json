@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-28T04:39:37.747Z",
+    "updatedAt": "2026-12-28T04:40:04.582Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -7296,12 +7296,12 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "137_Clip_Flow_1080p_one_anonymous_man_28_4K.mp4",
-        "videoSavedAt": 1798432446241,
-        "videoDiscardOverriddenAt": 1798432446241,
+        "videoSavedAt": 1798432801182,
+        "videoDiscardOverriddenAt": 1798432801182,
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reframe9x16Mode": "manual",
@@ -19351,7 +19351,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798426201602
+    "rev": 1798426201605
   },
   {
     "id": "doc-1795222673241-r5vg",
