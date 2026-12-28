@@ -906,7 +906,8 @@ test('real loop (i): FLOW_AUTO never waits for pre-animate (neither paid Omni no
   assert.equal(job1.clips['1'].video, 'done');
   assert.equal(job1.clips['2'].video, 'done');
   assert.equal(preCalls, 1, 'single queue must keep at most 1 in-flight pre-animate');
-  assert.ok(firstFlowVideoAt - preStartedAt < 200, `Flow waited ${firstFlowVideoAt - preStartedAt} ms`);
+  // (its own wait would be minutes: a loaded Mac takes some tenths of a second)
+  assert.ok(firstFlowVideoAt - preStartedAt < 5000, `Flow waited ${firstFlowVideoAt - preStartedAt} ms`);
   assert.equal(job1.clips['1'].preAnimateCheck, undefined);
 
   // i2: when pre-animate answers quickly in FLOW_AUTO:
@@ -931,7 +932,7 @@ test('real loop (i): FLOW_AUTO never waits for pre-animate (neither paid Omni no
       } else if (cmd.prodKind === 'VIDS') {
         setTimeout(() => void ctx.replyMedia(cmd.commandId, `data:video/mp4;base64,${mp4Bytes.toString('base64')}`), 5);
       } else if (cmd.prodKind === 'REVIEW') {
-        setTimeout(() => ctx.replyReview(cmd.commandId, 'RESUMEN: Bien.\nVEREDICTO: ✅\nCAUSA: ninguna'), 45);
+        setTimeout(() => ctx.replyReview(cmd.commandId, 'RESUMEN: Bien.\nVEREDICTO: ✅\nCAUSA: ninguna'), 600);
       }
     },
   });
