@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-28T02:49:11.644Z",
+    "updatedAt": "2026-12-28T02:51:11.849Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -8077,7 +8077,7 @@
         "cameraSelection": "",
         "visualExplanation": "",
         "imagePrompt": "Image 162: Create an image in 16-9 horizontal aspect ratio on a moonlit wooden pier at a 1718 New Providence harbor in the Bahamas showing 1 male sailor in canvas trousers beside the adult historical figure (24-year-old female coastal crew member) and a 30-year-old female pirate crew member with weathered face, dark hair under a knotted linen kerchief, short wool jacket, and long trousers stepping quietly toward a modest 1720 12-ton single-masted Caribbean coastal sloop about 35 feet long, 35mm lens, anonymous reenactment actors, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_162_create_an_image_in_16_9",
-        "videoPrompt": "Clip 162: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing starting directly from the adult historical figure in authentic period attire, single continuous moody moonlit 1718 wooden pier wide documentary shot with a 100% STATIC LOCKED-OFF TRIPOD CAMERA (STRICTLY ZERO pullback, ZERO zoom, ZERO pan, ZERO camera movement!). Keep the moored wooden sloop, mast, wooden gangplank, harbor pilings, coiled ropes, barrels, crates, AND the SINGLE hanging 1718 tin-and-horn candle lantern on the left post 100% RIGID, STATIONARY, AND LOCKED IN PLACE from 0s to 8s (strictly ZERO sliding ship, ZERO vanishing gangplank, ZERO second lantern spawning anywhere, ZERO shrinking sack!). Preserve ALL 3 exact distinct adults and their outfits (left woman, taupe kerchief, brown wool jacket, drop-front trousers, holding canvas sack firmly; center woman, cream kerchief, charcoal wool jacket, drop-front trousers; right man, dark headscarf, brown coat, rope coil on shoulder). ALL 3 stand calmly on the pier planks in soft moonlight shifting weight naturally, turning heads gently toward each other and the moored sloop with WIDE-OPEN alert eyes (normal occasional blinks only — strictly ZERO eyes staying shut!), calm closed mouths (ZERO speech, ZERO camera eye contact!). Dark bay water ripples gently with silver moon reflections and subtle rigging sway in night breeze. Quiet moonlit harbor water lapping against pier pilings, soft distant breeze — strictly zero voices, zero sighs, zero wooden knocks, zero music, zero whistle, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_162_generate_a_video_in_16_9",
+        "videoPrompt": "Clip 162: Generate a video in 16-9 horizontal aspect ratio across 8 seconds starting directly from @Inicial_162_create_an_image_in_16_9, single continuous moody moonlit 1718 wooden pier wide documentary shot with a **100% STATIC LOCKED-OFF TRIPOD CAMERA** (STRICTLY ZERO pullback, ZERO zoom, ZERO pan, ZERO camera movement!). Keep the moored wooden sloop, mast, wooden gangplank, harbor pilings, coiled ropes, barrels, crates, AND the **SINGLE hanging 1718 tin-and-horn candle lantern** on the left post **100% RIGID, STATIONARY, AND LOCKED IN PLACE** from 0s to 8s (strictly ZERO sliding ship, ZERO vanishing gangplank, ZERO second lantern spawning anywhere, ZERO shrinking sack!). Preserve ALL 3 exact distinct adults and their outfits (left woman: taupe kerchief, brown wool jacket, drop-front trousers, holding canvas sack firmly; center woman: cream kerchief, charcoal wool jacket, drop-front trousers; right man: dark headscarf, brown coat, rope coil on shoulder). ALL 3 stand calmly on the pier planks in soft moonlight shifting weight naturally, turning heads gently toward each other and the moored sloop with **WIDE-OPEN alert eyes** (normal occasional blinks only — strictly ZERO eyes staying shut!), calm closed mouths (ZERO speech, ZERO camera eye contact!). Dark bay water ripples gently with silver moon reflections and subtle rigging sway in night breeze. Quiet moonlit harbor water lapping against pier pilings, soft distant breeze — strictly zero voices, zero sighs, zero wooden knocks, zero music, zero whistle. fix the name to Clip_162_generate_a_video_in_16_9",
         "narrationSegment": "and Noah Patrick, plus two women named \"Ann Fulford alias Bonny, & Mary Read,\" to steal the",
         "pauseNotes": "",
         "imageReady": true,
@@ -8097,7 +8097,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.92,
         "reframeReason": "Persona detectada (Vision): ventana sobre ella (83%)",
-        "promptUpdatedAt": 1798425470469,
+        "promptUpdatedAt": 1798426271843,
         "videoAuditStatus": "idle"
       },
       {
@@ -19374,7 +19374,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798426201436
+    "rev": 1798426201437
   },
   {
     "id": "doc-1795222673241-r5vg",
