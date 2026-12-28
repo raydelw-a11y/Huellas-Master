@@ -216,6 +216,7 @@ import {
   parseStage101ShortHooksShared,
   cleanAndNormalizeStage5ThumbnailPrompt,
   extractOverlayFromStage5PromptText,
+  findThumbnailWeaponMentions,
 } from './utils/smartParsers';
 import { nextClipNumber, newClipId } from './sync/core/clipNumbers';
 import { clientBuild, setMinTag, srcFor, stampDoc, stampForSave, tagUntagged } from './sync/provenance';
@@ -14824,10 +14825,21 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         : 17;
       const r5 = /official page logo|huellas de la humanidad/i.test(pText) ? 19 : 16;
 
-      const totalScore = Math.min(100, r1 + r2 + r3 + r4 + r5);
+      const weaponMentions = findThumbnailWeaponMentions(pText);
+      const weaponPenalty = weaponMentions.length > 0 ? 20 : 0;
+      const totalScore = Math.max(0, Math.min(100, r1 + r2 + r3 + r4 + r5 - weaponPenalty));
       const verdict: 'EXCELENTE' | 'BUENA' | 'MEJORABLE' =
-        totalScore >= 85 ? 'EXCELENTE' : totalScore >= 70 ? 'BUENA' : 'MEJORABLE';
+        weaponMentions.length > 0
+          ? 'MEJORABLE'
+          : totalScore >= 85
+          ? 'EXCELENTE'
+          : totalScore >= 70
+          ? 'BUENA'
+          : 'MEJORABLE';
       const tips: string[] = [];
+      if (weaponMentions.length > 0) {
+        tips.push(`Quita las armas del prompt (${weaponMentions.join(', ')}): las miniaturas no deben mostrar armas ni en la mano, ni al cinto ni al fondo.`);
+      }
       if (overlayWords === 0) tips.push('Agrega un gancho de 2 a 4 palabras en el Paso 1 para abrir el Curiosity Gap.');
       if (overlayWords > 4) tips.push('Reduce el texto en pantalla a máximo 4 palabras para lectura en 13ms.');
       if (r5 < 18) tips.push('Verifica que el prompt incluya el Logo Oficial "Huellas de la Humanidad" al 5%.');
@@ -15053,6 +15065,14 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           effectiveOverlay,
           activeDoc
         );
+
+    const promptWeapons = findThumbnailWeaponMentions(promptText);
+    if (promptWeapons.length > 0) {
+      const okSendWeapons = window.confirm(
+        `⚠️ Este prompt menciona armas (${promptWeapons.join(', ')}).\n\nLas miniaturas no deben llevar armas ni en la mano, ni al cinto ni al fondo.\n\n¿Seguro que quieres enviarlo así?`
+      );
+      if (!okSendWeapons) return;
+    }
 
     // MÓVIL (GitHub Pages / sin extensión): NUNCA descargar archivos en el teléfono; enviar orden remota a la Mac
     if (isRemoteMobileThumb) {
@@ -25039,6 +25059,15 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                     ? `Texto: ${item.suggestedOverlay.replace(/\n/g, ' / ')}`
                                     : ''}
                                 </span>
+                                {(() => {
+                                  const triggerWeapons = findThumbnailWeaponMentions(`${item.title} ${item.description} ${item.prompt}`);
+                                  if (triggerWeapons.length === 0) return null;
+                                  return (
+                                    <span className="text-[10px] font-bold text-rose-200 bg-rose-500/20 border border-rose-500/40 rounded px-1.5 py-0.5">
+                                      ⚠️ Menciona armas ({triggerWeapons.slice(0, 3).join(', ')})
+                                    </span>
+                                  );
+                                })()}
                               </button>
                             );
                           })}
@@ -25101,6 +25130,17 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           </button>
                         </div>
                       </div>
+                      {(() => {
+                        const promptWeapons = findThumbnailWeaponMentions(
+                          isCorruptedThumbnailPrompt(activeDoc.thumbnailPrompt) ? '' : activeDoc.thumbnailPrompt || ''
+                        );
+                        if (promptWeapons.length === 0) return null;
+                        return (
+                          <div className="rounded-lg border border-rose-500/50 bg-rose-950/50 px-3 py-2 text-[11px] font-semibold text-rose-200">
+                            ⚠️ Este prompt menciona armas ({promptWeapons.join(', ')}): las miniaturas no deben llevar armas ni en la mano, ni al cinto ni al fondo.
+                          </div>
+                        );
+                      })()}
                       <textarea
                         rows={8}
                         value={

@@ -56,6 +56,37 @@ export const THUMBNAIL_IMAGE_MODEL_SENTENCE = 'Generate this image with the Nano
 export const THUMBNAIL_PHOTO_REALISM_CLOSING =
   'Shot as a real photograph, not a render: a genuine documentary film still captured on a full-frame cinema camera with a real 35mm lens, natural motivated light coming only from light sources inside the scene, real skin texture with pores and imperfections, real fabric weave, dust and weathered surfaces, subtle film grain, true-to-life muted colors, safe framing composition, 8k resolution, sharp focus, no modern objects. Strictly NOT a 3D render, NOT CGI, NOT a video game or Unreal Engine look, NOT digital painting or illustration, no plastic or waxy skin, no oversaturated colors, no HDR glow, no unintended floating text, no music.';
 
+/** Mandatory no-weapons rule appended to every documentary thumbnail prompt (Raydel, 12/28/2026). */
+export const THUMBNAIL_NO_WEAPONS_SENTENCE =
+  'Strictly zero weapons anywhere in the frame (no guns, pistols, rifles, muskets, cannons, swords, cutlasses, knives, daggers, spears, or firearms — not in hands, belts, holsters, or background).';
+
+const THUMBNAIL_WEAPON_TERM_RE =
+  /\b(guns?|pistols?|flintlocks?|revolvers?|rifles?|muskets?|shotguns?|firearms?|cannons?|swords?|cutlass(?:es)?|sabers?|sabres?|rapiers?|daggers?|knives?|knife|blades?|bayonets?|spears?|crossbows?|tomahawks?|machetes?|grenades?|weapons?|pistolas?|espadas?|sables?|alfanjes?|cuchillos?|dagas?|mosquetes?|fusiles?|cañ[oó]n(?:es)?|bayonetas?|armas?)\b/gi;
+
+/**
+ * Finds positive weapon mentions in a thumbnail prompt (English or Spanish), ignoring our own
+ * `THUMBNAIL_NO_WEAPONS_SENTENCE` and explicit negated clauses like "no weapons" / "sin armas".
+ */
+export function findThumbnailWeaponMentions(rawText: string): string[] {
+  let cleaned = String(rawText || '').trim();
+  if (!cleaned) return [];
+  cleaned = cleaned.replace(THUMBNAIL_NO_WEAPONS_SENTENCE, ' ');
+  cleaned = cleaned.replace(
+    /\b(?:strictly\s+(?:zero|no)|zero|no|without|sin|ninguna?|ni)\s+(?:any\s+)?(?:weapons?|guns?|pistols?|flintlocks?|revolvers?|rifles?|muskets?|shotguns?|firearms?|cannons?|swords?|cutlass(?:es)?|sabers?|sabres?|rapiers?|daggers?|knives?|knife|blades?|bayonets?|spears?|crossbows?|tomahawks?|machetes?|grenades?|pistolas?|espadas?|sables?|alfanjes?|cuchillos?|dagas?|mosquetes?|fusiles?|cañ[oó]n(?:es)?|bayonetas?|armas?)(?:\s*(?:,|\/|\bor\b|\band\b|\bni\b|\bo\b|\by\b)\s*(?:weapons?|guns?|pistols?|flintlocks?|revolvers?|rifles?|muskets?|shotguns?|firearms?|cannons?|swords?|cutlass(?:es)?|sabers?|sabres?|rapiers?|daggers?|knives?|knife|blades?|bayonets?|spears?|crossbows?|tomahawks?|machetes?|grenades?|pistolas?|espadas?|sables?|alfanjes?|cuchillos?|dagas?|mosquetes?|fusiles?|cañ[oó]n(?:es)?|bayonetas?|armas?))*/gi,
+    ' '
+  );
+  const found: string[] = [];
+  const seen = new Set<string>();
+  for (const m of cleaned.matchAll(THUMBNAIL_WEAPON_TERM_RE)) {
+    const word = String(m[0] || '').toLowerCase();
+    if (word && !seen.has(word)) {
+      seen.add(word);
+      found.push(word);
+    }
+  }
+  return found;
+}
+
 export const IMAGE_ONLY_BROLL_DIRECTIVE_TAG = '[IMAGE ONLY — DO NOT GENERATE VIDEO CLIP]';
 
 export const FROZEN_FLOW_CLOSING_CLAUSE =
@@ -8260,6 +8291,8 @@ export function cleanAndNormalizeStage5ThumbnailPrompt(
   );
   // The "no marks" sentence (logo switch off) is added again below exactly once
   pr = pr.replace(/\s*No\s+logo,\s+emblem,\s+badge\s+or\s+watermark\s+anywhere\s+on\s+the\s+image\.?/gi, ' ');
+  // The "no weapons" sentence is added again below exactly once (idempotent on repeated normalization)
+  pr = pr.replace(/\s*Strictly\s+zero\s+weapons\s+anywhere\s+in\s+the\s+frame[^.]*\.?/gi, ' ');
   // The model sentence is added again below exactly once
   pr = pr.replace(/\s*(?:Generate|Create|Use)\s+(?:this\s+image\s+)?(?:with\s+)?(?:the\s+)?Nano\s+Banana\s+[\d.]+(?:\s+image\s+model)?\s*\.?/gi, ' ');
 
@@ -8328,6 +8361,7 @@ export function cleanAndNormalizeStage5ThumbnailPrompt(
     overlaySentence,
     brandMarks ? rightLogoSentence : '',
     brandMarks ? leftLogoSentence : 'No logo, emblem, badge or watermark anywhere on the image.',
+    THUMBNAIL_NO_WEAPONS_SENTENCE,
     closingSentence,
   ]
     .filter(Boolean)
