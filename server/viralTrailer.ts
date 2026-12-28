@@ -75,11 +75,31 @@ export interface TrailerPov {
   }>;
 }
 
+/** One scene made for the trailer itself (12/28/2026: a trailer no longer uses the documentary's) */
+export interface TrailerOwnShot {
+  n: number;
+  /** English: its opening frame */
+  image: string;
+  /** English: what happens during the shot and how the camera moves */
+  motion: string;
+  /** Somebody is seen in it, even far away */
+  hasPeople: boolean;
+}
+
 export interface TrailerRecipe {
   /** Which kind of trailer this script is for (none: 'epic', the scripts made before there were two) */
   template?: TrailerTemplate;
   /** «Tú estás ahí» only: the person and the trailer's own shots */
   pov?: TrailerPov;
+  /**
+   * The trailer's own scenes, numbered from 1: `clips`, `rush`, `burst` and `hero` name them. A script without them is
+   * from before 12/28/2026 and names the documentary's scenes (server/shortOriginals.ts)
+   */
+  shots?: TrailerOwnShot[];
+  /** Folder of those scenes inside 07_Viral_Clips */
+  shotsFolder?: string;
+  /** When Gemini wrote it (ms): a song older than this is another script's */
+  originalAt?: number;
   /** «Línea del tiempo» only: scenes of the run of years before the climax, in story order */
   rush?: number[];
   /** Title of the end card */

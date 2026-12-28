@@ -57,8 +57,17 @@ interface TrailerPovShot {
   image: string;
   motion: string;
 }
+/** One scene made for the trailer itself (12/28/2026) */
+interface TrailerOwnShot {
+  n: number;
+  image: string;
+  motion: string;
+  hasPeople: boolean;
+}
 interface TrailerRecipe {
   template?: TrailerTemplate;
+  /** The trailer's own scenes: the numbers of its lines and lists are theirs (none: a script from before) */
+  shots?: TrailerOwnShot[];
   /** «Tú estás ahí»: the person whose eyes the camera is, and the trailer's own shots */
   pov?: { person: string; personEn?: string; sheet: string; refPrompt: string; place?: string; year?: string; shots: TrailerPovShot[] };
   title: string;
@@ -93,6 +102,9 @@ interface TrailerInfo {
   } | null;
   /** Tráiler 3: its own scenes, made in Vids or Gemini (each one done, its tries, its last review) */
   povShots?: Array<{ n: number; done: boolean; attempts: number; verdict: string; last: string }>;
+  /** (12/28/2026) What is wrong with the script before it is mounted, and its own scenes' folder */
+  issues?: Array<{ code: string; text: string; stops: boolean }>;
+  ownScenes?: { folder: string; path: string; ready: number[]; missing: Array<{ n: number; file: string }> } | null;
 }
 /** TikTok only pays for videos longer than one minute: the Mac never makes a trailer shorter than this */
 const TIKTOK_MIN_SEC = 62;
@@ -368,6 +380,8 @@ export function ViralTrailerPanel(props: {
         song: String(data.song || ''),
         template: data.template && typeof data.template === 'object' ? data.template : null,
         povShots: Array.isArray(data.povShots) ? data.povShots : undefined,
+        issues: Array.isArray(data.issues) ? data.issues : [],
+        ownScenes: data.ownScenes && typeof data.ownScenes === 'object' ? data.ownScenes : null,
       };
       setInfo(next);
       // The script on screen follows the saved one unless it is being edited
@@ -616,7 +630,8 @@ export function ViralTrailerPanel(props: {
       let tunnelRetries = 0;
       let lastStatus = 0;
       let lastWasTunnelError = false;
-      // Scenes that live only in iCloud: the Mac brings them down and the page asks again until they are here.
+      // The user said a trailer already posted may have another script
+      let replacePosted = false;
       // If the Cloudflare tunnel rotates mid-request (5xx / non-JSON / network error), evict the dead URL, refresh
       // the live tunnel and retry automatically instead of showing a vague generic failure.
       for (let tries = 0; ; tries++) {
@@ -626,7 +641,7 @@ export function ViralTrailerPanel(props: {
         ok = false;
         try {
           resp = await fetch(
-            api(`/api/viral-clips/trailer/order?docId=${encodeURIComponent(docId)}&slot=${slot}&template=${encodeURIComponent(nextTemplate)}`),
+            api(`/api/viral-clips/trailer/order?docId=${encodeURIComponent(docId)}&slot=${slot}&template=${encodeURIComponent(nextTemplate)}${replacePosted ? '&replace=1' : ''}`),
             { cache: 'no-store' }
           );
           const rawText = await resp.text().catch(() => '');
@@ -666,6 +681,11 @@ export function ViralTrailerPanel(props: {
         }
         lastWasTunnelError = false;
         lastStatus = resp.status;
+        if (data.published && !replacePosted && docIdRef.current === askedFor) {
+          if (!window.confirm(`${data.error}\n\nEl guion anterior se guarda aparte, y el video publicado no cambia mientras no montes otro. ¿Pedir otro guion de todos modos?`)) return;
+          replacePosted = true;
+          continue;
+        }
         if (!data.downloading || tries >= 120 || docIdRef.current !== askedFor) break;
         notify(`☁️ ${data.error} Cuando estén todas, se pide el guion a Gemini solo.`);
         await new Promise((r) => window.setTimeout(r, 10000));
@@ -752,6 +772,14 @@ export function ViralTrailerPanel(props: {
         setPhase('render');
         return;
       }
+      // What would make the trailer be turned down is asked about before its song and its voice are made
+      const wrong = (fresh?.issues || []).filter((i) => i.stops);
+      if (wrong.length > 0 && !window.confirm(`Este guion tiene ${wrong.length === 1 ? 'un fallo' : `${wrong.length} fallos`}:\n\n${wrong.map((i) => `• ${i.text}`).join('\n')}\n\n¿Montarlo de todos modos?`)) return;
+      const missing = fresh?.ownScenes?.missing || [];
+      if (missing.length > 0) {
+        notify(`⚠️ Faltan ${missing.length} escenas nuevas de este tráiler: van en ${fresh?.ownScenes?.folder || '07_Viral_Clips'}. Abajo está la lista con lo que se pide de cada una.`);
+        return;
+      }
       // Without the extension on this device (the iPhone) the song is asked through the Mac: its Huellas page in
       // Chrome takes the order, the song is made there, and the montage starts by itself when it arrives (12/10/2026)
       let songOrder: { engine: MusicEngine; styles: string; songTitle: string } | null = null;
@@ -774,18 +802,21 @@ export function ViralTrailerPanel(props: {
       setPhase('render');
       // A cover picked and not saved yet goes into this montage, as a picked cover goes into a clip saved in Viral Clips
       const picked = coverPick && coverCands ? coverCands.candidates.find((c) => c.trailerSec === coverPick.sec) : undefined;
-      const resp = await fetch(api('/api/viral-clips/trailer/render'), {
+      const stopping = (fresh?.issues || []).filter((i) => i.stops);
+      const mount = (anyway: boolean) => fetch(api('/api/viral-clips/trailer/render'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           docId,
           slot,
           save,
+          ...(anyway ? { anyway: true } : {}),
           ...(songOrder ? { songOrder } : {}),
           ...(picked ? { cover: { clip: picked.clip, sec: picked.sec, ...(coverPick?.focusX !== undefined ? { focusX: coverPick.focusX } : {}) } } : {}),
           ...(captionsPick !== null ? { captionsOff: !captionsPick } : {}),
         }),
       });
+      const resp = await mount(stopping.length > 0);
       if (picked) setCoverPick(null);
       setCaptionsPick(null);
       const data = await resp.json().catch(() => ({}));
@@ -1015,8 +1046,8 @@ export function ViralTrailerPanel(props: {
         </span>
       </div>
       <p className="text-[11px] text-slate-400">
-        Clips de más de un minuto (lo que TikTok pide para pagar) con las mejores escenas y narración propia, que mandan a ver el
-        documental completo. Cada documental tiene dos: el <b className="text-slate-300">Tráiler 1</b> sale{' '}
+        Clips de más de un minuto (lo que TikTok pide para pagar) con escenas, frases y música nuevas, que no se repiten del
+        documental ni de otro corto, y mandan a verlo completo. Cada documental tiene dos: el <b className="text-slate-300">Tráiler 1</b> sale{' '}
         <b className="text-slate-300">Épico</b> (pantallas negras, ráfaga y pregunta) y el <b className="text-slate-300">Tráiler 2</b>,{' '}
         <b className="text-slate-300">Línea del tiempo</b> (la historia por sus fechas, un contador que corre hasta el año clave, el
         clímax y «HOY», o el epílogo con su año) si la narración tiene fechas suficientes; si no, un segundo Épico con otro título,
@@ -1381,6 +1412,57 @@ export function ViralTrailerPanel(props: {
         </p>
       )}
 
+      {/* (12/28/2026) What the script has wrong, before anything is made with it */}
+      {!offline && recipe && !dirty && (info?.issues || []).length > 0 && (
+        <div className="space-y-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5" data-trailer-issues={slot}>
+          {(info?.issues || []).map((i, k) => (
+            <p key={k} className={`text-[11px] ${i.stops ? 'text-rose-200' : 'text-amber-200'}`}>
+              {i.stops ? '⛔' : '⚠️'} {i.text}
+            </p>
+          ))}
+        </div>
+      )}
+      {/* Its own scenes: how many are in their folder, and what each one that is missing has to show */}
+      {!offline && recipe?.shots && recipe.shots.length > 0 && info?.ownScenes && (
+        <div className="space-y-1.5 rounded-lg border border-slate-800 bg-black/20 p-2.5" data-trailer-scenes={slot}>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-[11px] font-bold text-slate-300">
+              🎞️ Escenas nuevas: {recipe.shots.length - info.ownScenes.missing.length} de {recipe.shots.length} listas
+            </span>
+            <props.CopyButton
+              label="Copiar lo que falta"
+              disabled={info.ownScenes.missing.length === 0}
+              getText={() => {
+                const lacks = new Set((info.ownScenes?.missing || []).map((m) => m.n));
+                return (recipe.shots || [])
+                  .filter((sh) => lacks.has(sh.n))
+                  .map((sh) => `Scene ${sh.n}${sh.hasPeople ? ' (people)' : ''}\nImage: ${sh.image}\nMotion: ${sh.motion}`)
+                  .join('\n\n');
+              }}
+            />
+          </div>
+          <p className="text-[10px] text-slate-400 break-words">
+            Cada una se guarda en <b className="text-slate-300">{info.ownScenes.folder || 'la carpeta del documental'}</b> con su número
+            (Escena_01.mp4, Escena_02.mp4…).
+          </p>
+          <div className="flex flex-wrap gap-1">
+            {recipe.shots.map((sh) => {
+              const lacks = (info.ownScenes?.missing || []).some((m) => m.n === sh.n);
+              return (
+                <span
+                  key={sh.n}
+                  title={sh.image}
+                  className={`px-1.5 py-0.5 rounded border text-[10px] ${lacks ? 'border-slate-700 text-slate-400' : 'border-emerald-500/40 text-emerald-200'}`}
+                >
+                  {lacks ? '⏳' : '✅'} {sh.n}
+                  {sh.hasPeople ? ' 👤' : ''}
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* The script, to review and edit */}
       {recipe && open && (
         <div className="space-y-2.5 border border-slate-800 rounded-xl p-3 bg-black/20">
@@ -1522,7 +1604,7 @@ export function ViralTrailerPanel(props: {
                       className={`${field} font-mono sm:col-span-2`}
                       value={line.clips.join(', ')}
                       onChange={(e) => edit((r) => void (r.lines[i].clips = numbersOf(e.target.value)))}
-                      placeholder={pov ? 'Escenas propias (números de la lista de abajo): la principal y la de continuación' : 'Escenas (números de clip), la más fuerte primero'}
+                      placeholder={pov ? 'Escenas propias (números de la lista de abajo): la principal y la de continuación' : recipe.shots?.length ? 'Escenas nuevas (números de la lista de abajo), la más fuerte primero' : 'Escenas (números de clip), la más fuerte primero'}
                     />
                   </div>
                 )}
@@ -1602,6 +1684,25 @@ export function ViralTrailerPanel(props: {
                 onChange={(e) => edit((r) => void (r.rush = numbersOf(e.target.value)))}
               />
             </label>
+          )}
+          {recipe.shots && recipe.shots.length > 0 && (
+            <div className="space-y-1.5 border border-slate-800 rounded-lg p-2">
+              <span className="block text-[11px] text-slate-400">
+                Escenas nuevas ({recipe.shots.length}): primer fotograma y lo que pasa, en inglés. Los números de las frases y de la ráfaga son los de aquí.
+              </span>
+              {recipe.shots.map((sh, k) => (
+                <div key={sh.n} className="grid grid-cols-1 sm:grid-cols-2 gap-1 border-l-2 border-sky-500/30 pl-2">
+                  <span className="sm:col-span-2 text-[10px] font-bold text-sky-300 flex items-center gap-2">
+                    Escena {sh.n}
+                    <label className="font-normal text-slate-400 flex items-center gap-1">
+                      <input type="checkbox" checked={sh.hasPeople} onChange={(e) => edit((r) => void (r.shots![k].hasPeople = e.target.checked))} /> con personas
+                    </label>
+                  </span>
+                  <textarea className={`${field} leading-snug`} rows={2} value={sh.image} onChange={(e) => edit((r) => void (r.shots![k].image = e.target.value))} />
+                  <textarea className={`${field} leading-snug`} rows={2} value={sh.motion} onChange={(e) => edit((r) => void (r.shots![k].motion = e.target.value))} />
+                </div>
+              ))}
+            </div>
           )}
           {templateOf(recipe) === 'pov' && recipe.pov && (
             <div className="space-y-1.5 border border-slate-800 rounded-lg p-2">
