@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-27T23:56:13.550Z",
+    "updatedAt": "2026-12-28T00:09:38.881Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6015,7 +6015,7 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "🗂️ Imagen real de archivo lista (pendiente de revisión) — UK National Archives / Wikimedia Commons · 1717 · Public domain.",
+        "auditReason": "PUESTO v3 (Hampton Court + The London Gazette, crema 24 fps): The Gazette · 1717 · OGL v3 (con atribución).",
         "isStaticBroll": true,
         "brollCameraMotion": "pan_left",
         "archiveSearchTerms": [
@@ -6038,10 +6038,10 @@
           "provider": "wikimedia_commons",
           "title": "1717 Proclamation for Suppressing of Pirates - The London Gazette (Sept 14-17, 1717)",
           "author": "The London Gazette",
-          "institution": "UK National Archives / Wikimedia Commons",
+          "institution": "The Gazette (The London Gazette) / Wikimedia Commons",
           "year": "1717",
-          "license": "Public domain",
-          "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+          "license": "Open Government Licence v3.0 (OGL v3, con atribución)",
+          "licenseUrl": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
           "sourceUrl": "https://commons.wikimedia.org/wiki/File:1717_Proclamation_for_Suppressing_of_Pirates_-_London_Gazette.pdf",
           "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c5/1717_Proclamation_for_Suppressing_of_Pirates_-_London_Gazette.pdf/page1-960px-1717_Proclamation_for_Suppressing_of_Pirates_-_London_Gazette.pdf.jpg",
           "thumbUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c5/1717_Proclamation_for_Suppressing_of_Pirates_-_London_Gazette.pdf/page1-960px-1717_Proclamation_for_Suppressing_of_Pirates_-_London_Gazette.pdf.jpg",
@@ -19335,7 +19335,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798410689871
+    "rev": 1798410689872
   },
   {
     "id": "doc-1795222673241-r5vg",
