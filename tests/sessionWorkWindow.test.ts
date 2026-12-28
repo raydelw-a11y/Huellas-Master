@@ -407,7 +407,7 @@ test('sessionWorkWindow rutas HTTP: exige solo Mac local (403 fuera), despacha o
   assert.equal(queue.hasClaimedInFlight(), false);
 });
 
-test('huellasComputeSessionWorkBounds: elige mitad izquierda de S2-L, pantalla sin Huellas o fallback minimizado en 1 pantalla', () => {
+test('huellasComputeSessionWorkBounds: elige mitad izquierda de S2-L, pantalla sin Huellas o ventana normal a un lado en 1 pantalla', () => {
   const { ctx } = loadExtensionManager();
 
   // 1. Setup de 3 pantallas de Raydel: S2-L (-1920), S2-R (0, principal con Antigravity/Chrome), interna (1920)
@@ -444,14 +444,28 @@ test('huellasComputeSessionWorkBounds: elige mitad izquierda de S2-L, pantalla s
   assert.equal(otherNoApp.place, 'other-screen');
   assert.equal(otherNoApp.left, 1512);
 
-  // 3. Equipo de 1 sola pantalla: devuelve state: 'minimized' para jamás cubrir la pantalla de Raydel
+  // 3. Equipo de 1 sola pantalla: ventana normal a un lado (no minimizada, para no congelar Suno/Flow Music)
   const oneScreen = [{ name: 'Built-in', isInternal: true, isPrimary: true, workArea: { left: 0, top: 25, width: 1512, height: 940 } }];
-  const single = ctx.huellasComputeSessionWorkBounds(oneScreen, { left: 20, top: 20, width: 1400, height: 850 });
-  assert.deepEqual({ ...single }, { state: 'minimized', place: 'single-screen-minimized' });
+  const singleRight = ctx.huellasComputeSessionWorkBounds(oneScreen, { left: 20, top: 20, width: 1400, height: 850 });
+  assert.deepEqual({ ...singleRight }, {
+    left: 752,
+    top: 25,
+    width: 760,
+    height: 940,
+    place: 'single-screen-side',
+  });
+  const singleLeft = ctx.huellasComputeSessionWorkBounds(oneScreen, { left: 720, top: 20, width: 780, height: 850 });
+  assert.deepEqual({ ...singleLeft }, {
+    left: 0,
+    top: 25,
+    width: 760,
+    height: 940,
+    place: 'single-screen-side',
+  });
 
-  // 4. Sin lista de pantallas: también fallback seguro minimizado
+  // 4. Sin lista de pantallas: ventana normal sin foco (nunca minimizada)
   const none = ctx.huellasComputeSessionWorkBounds([], null);
-  assert.deepEqual({ ...none }, { state: 'minimized', place: 'single-screen-minimized' });
+  assert.deepEqual({ ...none }, { place: 'single-screen-side' });
 });
 
 test('session-work-window.js escenarios reales: (a) Antigravity al frente (10:06 AM) y (b) Chrome al frente (09:45 AM), multipantalla y 1 pantalla', async () => {
@@ -476,21 +490,40 @@ test('session-work-window.js escenarios reales: (a) Antigravity al frente (10:06
   });
   assert.deepEqual(antigravityMulti.focusRestores, [], 'con Antigravity al frente nunca debe restaurar foco a Chrome');
 
-  // (a2) Antigravity al frente (before.focused === false) + 1 sola pantalla (fallback minimizado, incluso si Chrome rechaza focused+minimized):
+  // (a2) Antigravity al frente (before.focused === false) + 1 sola pantalla (ventana normal a un lado, sin foco y sin minimizar):
+  const singleSideBounds = { left: 752, top: 25, width: 760, height: 940, place: 'single-screen-side' };
   const antigravitySingle = loadExtensionManager({
     beforeFocused: false,
-    getWorkBounds: () => ({ state: 'minimized', place: 'single-screen-minimized' }),
-    rejectFocusedWithMinimized: true,
+    getWorkBounds: () => singleSideBounds,
   });
   const rA2 = await antigravitySingle.mgr.openTab({ owner: 'smm', url: 'https://business.facebook.com/' });
   assert.equal(rA2.ok, true);
-  assert.equal(antigravitySingle.createWindowCalls.length, 2, 'reintenta sin focused si Chrome rechaza focused+minimized');
-  assert.deepEqual({ ...antigravitySingle.createWindowCalls[1] }, {
+  assert.equal(antigravitySingle.createWindowCalls.length, 1);
+  assert.deepEqual({ ...antigravitySingle.createWindowCalls[0] }, {
+    url: 'https://business.facebook.com/',
+    type: 'normal',
+    focused: false,
+    left: 752,
+    top: 25,
+    width: 760,
+    height: 940,
+  });
+  assert.deepEqual(antigravitySingle.focusRestores, [], 'en 1 pantalla a un lado con Antigravity al frente nunca roba foco');
+
+  // (a2b) Si Chrome pide explícitamente state: 'minimized' y rechaza focused+minimized, sigue reintentando sin focused:
+  const explicitMin = loadExtensionManager({
+    beforeFocused: false,
+    getWorkBounds: () => ({ state: 'minimized', place: 'explicit-minimized' }),
+    rejectFocusedWithMinimized: true,
+  });
+  const rA2b = await explicitMin.mgr.openTab({ owner: 'smm', url: 'https://business.facebook.com/' });
+  assert.equal(rA2b.ok, true);
+  assert.equal(explicitMin.createWindowCalls.length, 2);
+  assert.deepEqual({ ...explicitMin.createWindowCalls[1] }, {
     url: 'https://business.facebook.com/',
     type: 'normal',
     state: 'minimized',
   });
-  assert.deepEqual(antigravitySingle.focusRestores, [], 'en 1 pantalla minimizada con Antigravity al frente nunca roba foco');
 
   // (a3) Antigravity al frente (before.focused === false) + solapamiento sin minimizar: tampoco roba foco a Antigravity
   const antigravityOverlap = loadExtensionManager({
@@ -511,18 +544,17 @@ test('session-work-window.js escenarios reales: (a) Antigravity al frente (10:06
   assert.equal(chromeMulti.createWindowCalls[0].focused, false);
   assert.deepEqual(chromeMulti.focusRestores, [], 'en S2-L izquierda no solapa con la ventana principal de Raydel');
 
-  // (b2) Chrome al frente (before.focused === true) + 1 sola pantalla (minimizada): reutiliza misma ventana minimizada y cierra limpia
+  // (b2) Chrome al frente (before.focused === true) + 1 sola pantalla (ventana normal a un lado, sin foco): reutiliza misma ventana y cierra limpia
   const chromeSingle = loadExtensionManager({
     beforeFocused: true,
-    getWorkBounds: () => ({ state: 'minimized', place: 'single-screen-minimized' }),
+    getWorkBounds: () => singleSideBounds,
   });
   const rB2a = await chromeSingle.mgr.openTab({ owner: 'smm', url: 'https://rumble.com/' });
   const rB2b = await chromeSingle.mgr.openTab({ owner: 'smm', url: 'https://www.instagram.com/' });
   assert.equal(rB2a.ok, true);
   assert.equal(rB2b.ok, true);
-  assert.equal(rB2a.windowId, rB2b.windowId, 'las pestañas siguientes reutilizan la misma ventana minimizada');
-  assert.equal(chromeSingle.windows.get(rB2a.windowId).state, 'minimized');
-  assert.deepEqual(chromeSingle.focusRestores, [], 'ventana minimizada no cubre a Chrome');
+  assert.equal(rB2a.windowId, rB2b.windowId, 'las pestañas siguientes reutilizan la misma ventana aparte');
+  assert.equal(chromeSingle.windows.get(rB2a.windowId).state, 'normal');
   const closedB2 = await chromeSingle.mgr.closeWindowOrTab({ owner: 'smm' });
   assert.equal(closedB2.closed, true);
 });
