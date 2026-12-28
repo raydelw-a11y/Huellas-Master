@@ -217,6 +217,8 @@ import {
   cleanAndNormalizeStage5ThumbnailPrompt,
   extractOverlayFromStage5PromptText,
   findThumbnailWeaponMentions,
+  normalizeAbTestPairs,
+  proposeThreeAbTestPairs,
 } from './utils/smartParsers';
 import { nextClipNumber, newClipId } from './sync/core/clipNumbers';
 import { clientBuild, setMinTag, srcFor, stampDoc, stampForSave, tagUntagged } from './sync/provenance';
@@ -2365,6 +2367,7 @@ export default function App() {
   // Which stage Gemini is busy with, so each button only says "its" work is running when it really is.
   const [aiGeneratingStage, setAiGeneratingStage] = useState<number | null>(null);
   const [thumbOptionsGenerating, setThumbOptionsGenerating] = useState(false);
+  const [showAbMobilePreview, setShowAbMobilePreview] = useState(false);
   // Etapa 3: thumbnail shown full screen (click, Escape or ✕ closes it)
   const [fullscreenThumb, setFullscreenThumb] = useState<{ url: string; label: string } | null>(null);
   useEffect(() => {
@@ -25770,23 +25773,116 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
 
                         {/* Prueba A/B de YouTube: 3 parejas miniatura + título */}
                         {(() => {
-                          const abPairs = (activeDoc.abTestPairs || []).filter((p) => p && p.option && p.title);
+                          const abPairs = normalizeAbTestPairs(activeDoc.abTestPairs, AB_TEST_PAIR_COUNT);
                           const abTitleOptions = getStage9TitleOptions(activeDoc).map((t) => fitYoutubeTitle(t));
                           // The title Gemini wrote looking at each thumbnail (when they went attached to the title order)
                           const abTitleByThumb = getStage9TitleByThumbnail(activeDoc);
                           const capturedOptions = THUMBNAIL_OPTION_IDS.filter((opt) => capturedThumbnailsMap[opt]);
                           if (capturedOptions.length === 0 && abPairs.length === 0) return null;
+                          const proposedPairs = proposeThreeAbTestPairs({
+                            capturedOptions,
+                            existingPairs: abPairs,
+                            titleByThumb: abTitleByThumb,
+                            titleOptions: abTitleOptions,
+                            maxPairs: AB_TEST_PAIR_COUNT,
+                          });
+                          const canAutoComplete =
+                            abPairs.length < AB_TEST_PAIR_COUNT && proposedPairs.length > abPairs.length;
+                          const missingCount = Math.max(0, AB_TEST_PAIR_COUNT - abPairs.length);
                           const sizeSuffix = currentOrientation === 'VERTICAL_9X16' ? '9x16' : '16x9';
+                          const handleCompleteThreePairs = () => {
+                            if (!activeDoc || proposedPairs.length === 0) return;
+                            const currentMain = String(activeDoc.publishTitle || '').trim();
+                            const mainTitle = proposedPairs.some((p) => p.title === currentMain)
+                              ? currentMain
+                              : proposedPairs[0].title;
+                            const patch: Partial<DocumentaryProject> = { abTestPairs: proposedPairs };
+                            if (mainTitle && mainTitle !== currentMain) {
+                              patch.publishTitle = mainTitle;
+                            }
+                            updateActiveDoc(patch, { allowClearFields: ['abTestPairs'], source: 'ab-test-pairs' });
+                          };
                           return (
                             <div className="bg-slate-950 border border-amber-500/30 rounded-xl p-3 space-y-2">
                               <div className="flex items-center justify-between gap-2 flex-wrap">
-                                <span className="text-[11px] font-bold text-amber-300">
-                                  Prueba A/B de YouTube — {abPairs.length}/{AB_TEST_PAIR_COUNT} parejas (miniatura + título)
-                                </span>
-                                <span className="text-[10px] text-slate-400">
-                                  Cada miniatura se sube con su título
-                                </span>
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="text-[11px] font-bold text-amber-300">
+                                    Prueba A/B de YouTube — {abPairs.length}/{AB_TEST_PAIR_COUNT} parejas (miniatura + título)
+                                  </span>
+                                  <span
+                                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                      missingCount === 0
+                                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
+                                        : 'border-amber-500/40 bg-amber-500/10 text-amber-200'
+                                    }`}
+                                  >
+                                    {missingCount === 0
+                                      ? '✅ 3/3 parejas listas'
+                                      : `⚠️ Falta${missingCount === 1 ? '' : 'n'} ${missingCount} pareja${missingCount === 1 ? '' : 's'}`}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  {canAutoComplete && (
+                                    <button
+                                      type="button"
+                                      disabled={thumbsLocked}
+                                      onClick={handleCompleteThreePairs}
+                                      className="px-2 py-1 rounded-lg text-[10px] font-bold bg-indigo-500/20 hover:bg-indigo-500/35 text-indigo-200 border border-indigo-400/40 cursor-pointer disabled:opacity-50"
+                                      title="Conserva las parejas que ya elegiste y completa hasta 3 usando los títulos disponibles"
+                                    >
+                                      ✨ Completar 3 pares
+                                    </button>
+                                  )}
+                                  {abPairs.length > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setShowAbMobilePreview((v) => !v)}
+                                      className="px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer"
+                                      title="Ver las parejas juntas a tamaño de pantalla de teléfono"
+                                    >
+                                      {showAbMobilePreview ? 'Ocultar vista teléfono' : '📱 Ver las 3 juntas (tamaño teléfono)'}
+                                    </button>
+                                  )}
+                                </div>
                               </div>
+                              {showAbMobilePreview && abPairs.length > 0 && (
+                                <div className="rounded-lg border border-slate-800 bg-black/70 p-2.5 space-y-2">
+                                  <div className="text-[10px] text-slate-400">
+                                    Vista rápida a tamaño de teléfono ({abPairs.length}/{AB_TEST_PAIR_COUNT} parejas)
+                                  </div>
+                                  <div className="flex flex-wrap gap-3 justify-center">
+                                    {abPairs.map((pair) => {
+                                      const thumbUrl = capturedThumbnailsMap[pair.option] || '';
+                                      return (
+                                        <div
+                                          key={`mob-${pair.option}`}
+                                          className="w-full max-w-[340px] rounded-xl overflow-hidden border border-slate-700 bg-slate-950"
+                                        >
+                                          {thumbUrl ? (
+                                            <img
+                                              src={thumbUrl}
+                                              alt={`Opción ${pair.option}`}
+                                              className="w-full aspect-video object-cover"
+                                            />
+                                          ) : (
+                                            <div className="w-full aspect-video flex items-center justify-center bg-slate-900 text-[10px] text-slate-400">
+                                              Sin imagen capturada ({pair.option})
+                                            </div>
+                                          )}
+                                          <div className="p-2 space-y-0.5">
+                                            <div className="text-[10px] font-bold text-amber-300">
+                                              Opción {pair.option}
+                                            </div>
+                                            <div className="text-[13px] font-semibold leading-snug text-slate-100 line-clamp-2">
+                                              {pair.title}
+                                            </div>
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
                               {abTitleOptions.length === 0 && (
                                 <p className="text-[10px] text-slate-400">
                                   Aún no hay títulos: pide las 6 opciones en la Etapa 9 («Metadata y Subida»). Estas

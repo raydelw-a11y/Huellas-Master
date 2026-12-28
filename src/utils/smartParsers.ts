@@ -87,6 +87,76 @@ export function findThumbnailWeaponMentions(rawText: string): string[] {
   return found;
 }
 
+export interface NormalizedAbTestPair {
+  option: ThumbnailOptionId;
+  title: string;
+}
+
+/**
+ * Cleans YouTube A/B test pairs while preserving legacy 0, 1 or 2-pair documentaries untouched.
+ * Deduplicates both thumbnail option and title, sorts by option (A..F), and caps at `maxPairs` (default 3).
+ */
+export function normalizeAbTestPairs(raw: unknown, maxPairs = 3): NormalizedAbTestPair[] {
+  if (!Array.isArray(raw) || maxPairs <= 0) return [];
+  const usedOptions = new Set<ThumbnailOptionId>();
+  const usedTitles = new Set<string>();
+  const out: NormalizedAbTestPair[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rawOpt = String((item as any).option || '').trim().toUpperCase();
+    if (!/^[A-F]$/.test(rawOpt)) continue;
+    const option = normalizeThumbnailOptionId(rawOpt);
+    const title = String((item as any).title || '').trim();
+    if (!title) continue;
+    const titleKey = title.toLowerCase();
+    if (usedOptions.has(option) || usedTitles.has(titleKey)) continue;
+    usedOptions.add(option);
+    usedTitles.add(titleKey);
+    out.push({ option, title });
+    if (out.length >= maxPairs) break;
+  }
+  out.sort((a, b) => a.option.localeCompare(b.option));
+  return out;
+}
+
+/**
+ * Keeps every existing valid A/B pair intact and proposes missing pairs up to `maxPairs` (default 3)
+ * using each thumbnail's Gemini-matched title first, then unused distinct title options.
+ */
+export function proposeThreeAbTestPairs(args: {
+  capturedOptions: ThumbnailOptionId[];
+  existingPairs: unknown;
+  titleByThumb: Partial<Record<ThumbnailOptionId, string>>;
+  titleOptions: string[];
+  maxPairs?: number;
+}): NormalizedAbTestPair[] {
+  const maxPairs = Math.max(1, Number(args.maxPairs) || 3);
+  const next = normalizeAbTestPairs(args.existingPairs, maxPairs);
+  const usedOptions = new Set(next.map((p) => p.option));
+  const usedTitles = new Set(next.map((p) => p.title.toLowerCase()));
+  const cleanOptions = (Array.isArray(args.capturedOptions) ? args.capturedOptions : []).filter(
+    (opt, idx, arr) => !usedOptions.has(opt) && arr.indexOf(opt) === idx
+  );
+  const cleanTitles = (Array.isArray(args.titleOptions) ? args.titleOptions : [])
+    .map((t) => String(t || '').trim())
+    .filter(Boolean);
+
+  for (const opt of cleanOptions) {
+    if (next.length >= maxPairs) break;
+    const matched = String(args.titleByThumb?.[opt] || '').trim();
+    const pick =
+      matched && !usedTitles.has(matched.toLowerCase())
+        ? matched
+        : cleanTitles.find((t) => !usedTitles.has(t.toLowerCase())) || '';
+    if (!pick) continue;
+    usedOptions.add(opt);
+    usedTitles.add(pick.toLowerCase());
+    next.push({ option: opt, title: pick });
+  }
+  next.sort((a, b) => a.option.localeCompare(b.option));
+  return next;
+}
+
 export const IMAGE_ONLY_BROLL_DIRECTIVE_TAG = '[IMAGE ONLY — DO NOT GENERATE VIDEO CLIP]';
 
 export const FROZEN_FLOW_CLOSING_CLAUSE =
