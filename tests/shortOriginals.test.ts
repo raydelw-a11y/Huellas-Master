@@ -129,6 +129,27 @@ test('the timeline needs its run of years and its short burst; the mystery its b
   assert.deepEqual(codes({ ...mystery, cards: [] }), ['diseno']);
 });
 
+test('a date with its source waits for the user, whatever else is asked; one without a source is only told', () => {
+  const lines = ['1911', '1912', '1913', '1914'].map((year, i) => ({ text: words(`f${i}`, 12), clips: range(1 + i * 3, 3), year }));
+  const r: TrailerRecipe = {
+    template: 'timeline',
+    title: 'LOUVRE: EL VACÍO',
+    lines: [...lines, { text: words('h', 12), clips: [13, 14, 15], year: 'HOY' }, { text: 'Mira el documental completo.', clips: [] }],
+    cards: [],
+    rush: range(16, 10),
+    burst: range(26, 6),
+    hero: [32],
+    shots: shots(32),
+    originalAt: 1,
+  };
+  const ctx = { ...quiet, voiceYears: [1911, 1913, 1914] };
+  assert.deepEqual(trailerIssues(r, ctx).map((i) => [i.code, i.stops]), [['fechas', false]]);
+  r.lines[1] = { ...r.lines[1], dateSource: 'Archivo del Louvre, 1912' };
+  assert.deepEqual(trailerIssues(r, ctx).map((i) => [i.code, i.stops, i.must]), [['fechas', true, true]]);
+  r.lines[1].dateOk = true;
+  assert.deepEqual(trailerIssues(r, ctx), []);
+});
+
 test('the scenes arrive cleaned: one per number, in order, and a scene without its picture is not one', () => {
   const got = normalizeOwnShots([
     { n: 2, image: '  A lighthouse   keeper climbs\nthe iron stairs ', motion: 'up', hasPeople: 'true' },

@@ -245,14 +245,19 @@ const MONTHS_RE = MONTH_NAMES_ES.join('|') + '|setiembre';
  * The days («el veintiséis de agosto», «14 de abril») and the clock times («a la una de la tarde», «las nueve y
  * cincuenta y cinco de la mañana», «a las diez cero dos», «23:40») a narration names, each once, as «26/8» and
  * «13:00». Times without «de la mañana / tarde / noche / madrugada» are taken as they are written.
+ *
+ * (12/28/2026) Also the months («en agosto de 1883», as «8/1883», or «8» when no year follows) and the stretches told in
+ * words that move the story on («tres semanas después», «al cabo de dos meses», «a los cuatro días»), as they are said.
  */
-export function trailerVoiceMoments(text: string): { days: string[]; times: string[] } {
+export function trailerVoiceMoments(text: string): { days: string[]; times: string[]; months: string[]; spans: string[] } {
   // Without the montage's own marks: «(00:08 - 00:16 Sin Voz Narrativa …)» and «[pausa: …]» are not moments of the story
   const t = String(text || '')
     .replace(/\([^)]*sin\s+voz[^)]*\)/gi, ' ')
     .replace(/\[pausa:[^\]]*\]/gi, ' ');
   const days = new Set<string>();
   const times = new Set<string>();
+  const months = new Set<string>();
+  const spans = new Set<string>();
   const dayRe = new RegExp(`\\b(${NUM_WORD})\\s+de\\s+(${MONTHS_RE})\\b`, 'gi');
   for (const m of t.matchAll(dayRe)) {
     const d = spanishNumber(m[1]);
@@ -280,5 +285,27 @@ export function trailerVoiceMoments(text: string): { days: string[]; times: stri
     if ((part === 'noche' || part === 'madrugada') && h === 12) h = 0;
     times.add(`${h % 24}:${pad2(mm)}`);
   }
-  return { days: [...days], times: [...times] };
+  // A month that is not part of a day already counted
+  const monthRe = new RegExp(`(${NUM_WORD}\\s+de\\s+)?\\b(${MONTHS_RE})\\b(?:\\s+(?:de|del)\\s+(?:año\\s+)?(\\d{3,4})\\b)?`, 'gi');
+  for (const m of t.matchAll(monthRe)) {
+    const day = m[1] ? spanishNumber(m[1].replace(/\s+de\s+$/i, '')) : null;
+    if (day && day >= 1 && day <= 31) continue;
+    const name = fold(m[2]) === 'setiembre' ? 'septiembre' : fold(m[2]);
+    const month = MONTH_NAMES_ES.indexOf(name) + 1;
+    if (month) months.add(m[3] ? `${month}/${Number(m[3])}` : String(month));
+  }
+  // («8» and «8/1883» are the same month when the story only names it once with its year)
+  for (const m of [...months]) if (!m.includes('/') && [...months].some((o) => o.startsWith(`${m}/`))) months.delete(m);
+  // (only with their number: no date can be worked out from «pocos días después»)
+  const N = `(${NUM_WORD})`;
+  const UNIT = '(minutos?|horas?|d[ií]as?|semanas?|mes(?:es)?)';
+  const spanRe = new RegExp(`\\b${N}\\s+${UNIT}\\s+(?:despu[eé]s|m[aá]s\\s+tarde)\\b|\\b(?:al\\s+cabo\\s+de|tras|a\\s+l[oa]s)\\s+${N}\\s+${UNIT}\\b`, 'gi');
+  for (const m of t.matchAll(spanRe)) {
+    // «y tres semanas»: the number is its last word
+    const said = m[1] || m[3];
+    const amount = spanishNumber(said) ?? spanishNumber(said.split(/\s+/).slice(-1)[0]);
+    if (!amount) continue;
+    spans.add(fold(`${amount} ${m[2] || m[4]}`));
+  }
+  return { days: [...days], times: [...times], months: [...months], spans: [...spans] };
 }

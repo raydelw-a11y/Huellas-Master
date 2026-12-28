@@ -40,6 +40,10 @@ export interface TrailerRecipeLine {
    * The dates and the climax have one; the question has "HOY" (or the epilogue's year when the documentary does not reach the present); the closing line none.
    */
   year?: string;
+  /** «Línea del tiempo»: where the date comes from when the documentary's narration does not name it (12/28/2026) */
+  dateSource?: string;
+  /** The user has checked that date */
+  dateOk?: boolean;
   /** The same line in English (12/09/2026: every trailer can be made in either language) */
   en?: { text: string; display?: string };
 }

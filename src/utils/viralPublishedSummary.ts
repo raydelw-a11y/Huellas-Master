@@ -23,19 +23,25 @@ const counts = new Map<string, ViralPublishedCount>();
 // "<docId>#<1|2>". A published trailer moves its documentary up the list as a clip does; it is not counted
 // among the clips.
 const trailerMarks = new Map<string, number>();
-type TrailerSlotN = 1 | 2 | 3 | 4;
+type TrailerSlotN = 1 | 2 | 3 | 4 | 5;
 // (12/18/2026) four trailers per documentary; 3 and 4 count for the "all published" label only once they are made
-const TRAILER_SLOT_LIST: TrailerSlotN[] = [1, 2, 3, 4];
+// (12/28/2026) and 5, «Línea del tiempo»: it counts once made, or where there is no trailer 2
+const TRAILER_SLOT_LIST: TrailerSlotN[] = [1, 2, 3, 4, 5];
 const trailerKey = (docId: string, slot: TrailerSlotN) => `${docId}#${slot}`;
 // What the Mac says of each trailer ("<docId>#<slot>": published), for the ones this device has not marked itself
 const macTrailers = new Map<string, boolean>();
-// Trailers 3 and 4 that exist (made), as the Mac (or GitHub's copy) says
+// Trailers 2 to 5 that exist (made), as the Mac (or GitHub's copy) says
 const trailerMade = new Set<string>();
 const trailerIsPublished = (docId: string, slot: TrailerSlotN) => {
   const key = trailerKey(docId, slot);
   return (trailerMarks.get(key) || 0) > 0 || (!reportedHere.has(key) && macTrailers.get(key) === true);
 };
-const trailerNeeded = (docId: string, slot: TrailerSlotN) => slot <= 2 || trailerMade.has(trailerKey(docId, slot));
+const trailerNeeded = (docId: string, slot: TrailerSlotN) => {
+  if (slot === 1) return true;
+  if (trailerMade.has(trailerKey(docId, slot))) return true;
+  const second = trailerMade.has(trailerKey(docId, 2)) || trailerIsPublished(docId, 2);
+  return (slot === 2 && second) || (slot === 5 && !second);
+};
 const trailerMarkOf = (docId: string) => Math.max(...TRAILER_SLOT_LIST.map((slot) => trailerMarks.get(trailerKey(docId, slot)) || 0));
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((fn) => fn());
@@ -49,7 +55,7 @@ export function reportViralTrailerPublished(docId: string, at: number, slot: Tra
   const key = trailerKey(docId, slot);
   reportedHere.add(key);
   // (a trailer 3 or 4 on screen is a made one: it counts for the "all published" label)
-  if (slot > 2) trailerMade.add(key);
+  if (slot > 1) trailerMade.add(key);
   if (trailerMarks.get(key) === v) return;
   trailerMarks.set(key, v);
   notify();
@@ -107,7 +113,7 @@ async function refreshViralPublishedCounts(docIds: string[]): Promise<void> {
         for (const slot of TRAILER_SLOT_LIST) {
           macTrailers.set(trailerKey(docId, slot), Array.isArray(tr) && tr[slot - 1] === true);
           if (Array.isArray(needed) && needed[slot - 1] === true) trailerMade.add(trailerKey(docId, slot));
-          else if (slot > 2) trailerMade.delete(trailerKey(docId, slot));
+          else if (slot > 1) trailerMade.delete(trailerKey(docId, slot));
         }
       }
     } else if (!isLocalMediaRuntimeOrigin()) {
@@ -137,7 +143,7 @@ async function refreshViralPublishedCounts(docIds: string[]): Promise<void> {
               });
               if (!resp.ok) continue;
               const copy = await resp.json();
-              if (slot > 2) trailerMade.add(key);
+              if (slot > 1) trailerMade.add(key);
               trailerMarks.set(key, copy?.published ? Number(copy.publishedChangedAt) || Date.parse(String(copy.publishedAt || '')) || 0 : 0);
             } catch {}
           }

@@ -29344,9 +29344,12 @@ app.get('/api/viral-clips/published-summary', (_req, res) => {
       });
       // Trailers 3 and 4 (12/18/2026) count for the "all published" label only once they are made: the documentaries
       // finished before they existed keep their label
-      const needed = VIRAL_TRAILER_SLOTS.map((slot) => slot <= 2 || Boolean(readJsonSafe(path.join(viralTrailerDirFor(viralTrailerId(id, slot)), 'trailer.json'))?.fileName));
+      const made = VIRAL_TRAILER_SLOTS.map((slot) => Boolean(readJsonSafe(path.join(viralTrailerDirFor(viralTrailerId(id, slot)), 'trailer.json'))?.fileName));
+      // (12/28/2026) the second one is trailer 2 where there is one, and «Línea del tiempo» (5) where there is not
+      const second = made[1] || marks[1] > 0;
+      const needed = VIRAL_TRAILER_SLOTS.map((slot, i) => slot === 1 || made[i] || (slot === 2 && second) || (slot === 5 && !second));
       const at = Math.max(...marks);
-      if (!at && !needed[2] && !needed[3]) continue;
+      if (!at && !made[2] && !made[3] && !made[4]) continue;
       const cur = docs[id] || { total: 0, published: 0, lastPublishedAt: 0 };
       // (which trailers are published: the "all published" label asks for all of them, 12/07/2026)
       docs[id] = { ...cur, lastPublishedAt: Math.max(cur.lastPublishedAt, at), trailers: marks.map((m) => m > 0), trailersNeeded: needed } as any;
@@ -29471,7 +29474,7 @@ app.get('/api/viral-clips/styles', (req, res) => {
 // Where Viral Clips was left in each documentary (12/10/2026): its clips, or one of its two trailers. The page
 // opens there again, on any device; the newest choice wins, whichever device made it.
 const VIRAL_LAST_VIEW_FILE = path.join(VIRAL_CLIPS_DIR, 'ultima-vista.json');
-const VIRAL_VIEWS = ['clips', 'trailer-1', 'trailer-2', 'trailer-3', 'trailer-4'] as const;
+const VIRAL_VIEWS = ['clips', 'trailer-1', 'trailer-2', 'trailer-3', 'trailer-4', 'trailer-5'] as const;
 app.get('/api/viral-clips/last-view', (req, res) => {
   const docId = String(req.query.docId || '').trim();
   if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
@@ -29794,11 +29797,16 @@ function storeViralGeminiAnswer(docId: string, text: string): number {
             ? 3
             : tpl === 'mystery'
               ? 4
-              : said === 1 || said === 2
-                ? (said as ViralTrailerSlot)
-                : recent === 1 || recent === 2
+              : tpl === 'timeline'
+                ? // (its own trailer, unless it was asked for the 1 or the 2 of a documentary from before)
+                  recent === 1 || recent === 2
                   ? recent
-                  : 1;
+                  : 5
+                : said === 1 || said === 2
+                  ? (said as ViralTrailerSlot)
+                  : recent === 1 || recent === 2
+                    ? recent
+                    : 1;
         return saveViralTrailerDraft(viralTrailerId(docId, slot), parsed.trailer, 'gemini');
       }
     } catch (e: any) {
@@ -35799,21 +35807,23 @@ const viralTrailerDirFor = (docId: string) => path.join(VIRAL_TRAILERS_DIR, vira
 // for it, else a second «Épico» told differently (another title, hook, scenes and song).
 // Since 12/18/2026 a documentary has four: 3 is «Tú estás ahí» (its own first-person scenes, made in Vids or Gemini)
 // and 4 «El misterio» (the documentary's scenes); they live under "<id>~3" and "<id>~4" the same way.
-type ViralTrailerSlot = 1 | 2 | 3 | 4;
-const VIRAL_TRAILER_SLOTS: ViralTrailerSlot[] = [1, 2, 3, 4];
+// (12/28/2026) 5 is «Línea del tiempo» of its own: it used to share trailer 2 with a second «Épico», and asking one
+// wrote over the other, also when it was already posted
+type ViralTrailerSlot = 1 | 2 | 3 | 4 | 5;
+const VIRAL_TRAILER_SLOTS: ViralTrailerSlot[] = [1, 2, 3, 4, 5];
 const viralTrailerId = (docId: string, slot: ViralTrailerSlot): string => (slot === 1 ? docId : `${docId}~${slot}`);
-const viralTrailerDocIdOf = (tid: string): string => String(tid || '').replace(/~[2-4]$/, '');
+const viralTrailerDocIdOf = (tid: string): string => String(tid || '').replace(/~[2-5]$/, '');
 const viralTrailerSlotOf = (tid: string): ViralTrailerSlot => {
-  const m = String(tid || '').match(/~([2-4])$/);
+  const m = String(tid || '').match(/~([2-5])$/);
   return m ? (Number(m[1]) as ViralTrailerSlot) : 1;
 };
-const viralTrailerSlotParam = (v: any): ViralTrailerSlot => (Number(v) === 2 || Number(v) === 3 || Number(v) === 4 ? (Number(v) as ViralTrailerSlot) : 1);
+const viralTrailerSlotParam = (v: any): ViralTrailerSlot => ([2, 3, 4, 5].includes(Number(v)) ? (Number(v) as ViralTrailerSlot) : 1);
 /** The trailer's "published" mark travels as a clip's does, under this reserved id ('__trailer__2' for trailer 2…). */
 const viralTrailerMarkIdOf = (slot: ViralTrailerSlot): string => (slot === 1 ? '__trailer__' : `__trailer__${slot}`);
 /** The trailer a reserved mark id names (0: it is a clip's id). */
 const viralTrailerSlotOfMarkId = (clipId: string): ViralTrailerSlot | 0 => VIRAL_TRAILER_SLOTS.find((sl) => viralTrailerMarkIdOf(sl) === clipId) || 0;
 /** The template a trailer is: 3 and 4 always their own; 1 and 2 as their script says. */
-const viralTrailerFixedTemplate = (slot: ViralTrailerSlot): TrailerTemplate | '' => (slot === 3 ? 'pov' : slot === 4 ? 'mystery' : '');
+const viralTrailerFixedTemplate = (slot: ViralTrailerSlot): TrailerTemplate | '' => (slot === 3 ? 'pov' : slot === 4 ? 'mystery' : slot === 5 ? 'timeline' : '');
 
 interface ViralTrailerJob {
   docId: string;
@@ -35945,7 +35955,7 @@ function viralTrailerPlaces(doc: any): { audioDir: string; clipsDir: string; tag
   };
 }
 /** Copies the finished trailer into the documentary's 07_Viral_Clips with its usual name, replacing the older one
- *  ("Video_31_Trailer1_…" .. "Video_31_Trailer4_…", or "…_Trailer1EN_…" .. "…_Trailer4EN_…"). The path, or '' when the documentary has no folder. */
+ *  ("Video_31_Trailer1_…" .. "Video_31_Trailer5_…", or "…_Trailer1EN_…" .. "…_Trailer5EN_…"). The path, or '' when the documentary has no folder. */
 function copyViralTrailerToDocFolder(doc: any, slot: ViralTrailerSlot, title: string, srcFile: string, lang: ViralLang = 'es'): string {
   const places = viralTrailerPlaces(doc);
   if (!places.clipsDir) return '';
@@ -36026,7 +36036,7 @@ async function saveViralTrailerToFolder(tid: string): Promise<{ savedInDocFolder
     if (thumb8k) {
       for (const n of fs.readdirSync(path.dirname(saved))) {
         const f = path.join(path.dirname(saved), n);
-        if (/_Miniatura_8K\.jpg$/i.test(n) && f !== thumb8k && /_Trailer[1-4]?(EN)?_/.test(n) && !fs.existsSync(f.replace(/_Miniatura_8K\.jpg$/i, '.mp4'))) fs.unlinkSync(f);
+        if (/_Miniatura_8K\.jpg$/i.test(n) && f !== thumb8k && /_Trailer[1-5]?(EN)?_/.test(n) && !fs.existsSync(f.replace(/_Miniatura_8K\.jpg$/i, '.mp4'))) fs.unlinkSync(f);
       }
       console.log(`[Tráiler] ${tid}: miniatura 8K guardada (${path.basename(thumb8k)}, ${(fs.statSync(thumb8k).size / 1e6).toFixed(1)} MB)`);
     }
@@ -36039,7 +36049,7 @@ async function saveViralTrailerToFolder(tid: string): Promise<{ savedInDocFolder
   return change;
 }
 const viralTrailerSongRe = (slot: ViralTrailerSlot): RegExp =>
-  slot === 1 ? /^Canci[oó]n_Tr[aá]iler_(?![2-4]_).*\.(mp3|m4a|wav)$/i : new RegExp(`^Canci[oó]n_Tr[aá]iler_${slot}_.*\\.(mp3|m4a|wav)$`, 'i');
+  slot === 1 ? /^Canci[oó]n_Tr[aá]iler_(?![2-5]_).*\.(mp3|m4a|wav)$/i : new RegExp(`^Canci[oó]n_Tr[aá]iler_${slot}_.*\\.(mp3|m4a|wav)$`, 'i');
 const VIRAL_TRAILER_OLD_SONGS = ['musica.mp3', 'musica.wav', 'musica.m4a'];
 /** What trailer 2's files carry in their names in the documentary's folder ('' for trailer 1). */
 const viralTrailerFileMark = (slot: ViralTrailerSlot): string => (slot === 1 ? '' : `${slot}_`);
@@ -36145,36 +36155,33 @@ function viralTrailerVoiceYears(doc: any): number[] {
  * 12/23/2026: a story told in days or hours (Krakatoa, the Titanic, the 2004 tsunami) names few years but
  * enough moments for «Línea del tiempo», whose dates can now carry a day or a time.
  */
-function viralTrailerVoiceMoments(doc: any): { days: string[]; times: string[] } {
-  const days = new Set<string>();
-  const times = new Set<string>();
+type ViralVoiceMoments = { days: string[]; times: string[]; months: string[]; spans: string[] };
+function viralTrailerVoiceMoments(doc: any): ViralVoiceMoments {
+  const all: Record<keyof ViralVoiceMoments, Set<string>> = { days: new Set(), times: new Set(), months: new Set(), spans: new Set() };
   for (const c of Array.isArray(doc?.clips) ? doc.clips : []) {
     const found = trailerVoiceMoments(String(c?.narrationSegment || ''));
-    found.days.forEach((d) => days.add(d));
-    found.times.forEach((t) => times.add(t));
+    for (const k of Object.keys(all) as Array<keyof ViralVoiceMoments>) found[k].forEach((v) => all[k].add(v));
   }
-  return { days: [...days], times: [...times] };
+  return { days: [...all.days], times: [...all.times], months: [...all.months], spans: [...all.spans] };
 }
-/** How many different moments (years, days and clock times) the narration names. */
+/** How many different moments besides the years (days, clock times, months and «tres semanas después»). */
+const viralVoiceMomentCount = (m: ViralVoiceMoments): number => m.days.length + m.times.length + m.months.length + m.spans.length;
+/** How many different moments (years, days, clock times, months, stretches) the narration names. */
 function viralTrailerVoiceTimeCount(doc: any): number {
-  const m = viralTrailerVoiceMoments(doc);
-  return viralTrailerVoiceYears(doc).length + m.days.length + m.times.length;
+  return viralTrailerVoiceYears(doc).length + viralVoiceMomentCount(viralTrailerVoiceMoments(doc));
 }
 
 /**
- * The template a trailer's next script is asked in: its own when it has one; else trailer 1 goes «Épico» and
- * trailer 2 «Línea del tiempo» (or «Épico» when the narration has too few dates, or trailer 1 is already a
- * «Línea del tiempo»).
+ * The template a trailer's next script is asked in: its own when it has one (a «Línea del tiempo» with too few dates
+ * goes «Épico»); else «Épico».
  */
 function viralTrailerSuggestedTemplate(tid: string, doc?: any): TrailerTemplate {
   const fixed = viralTrailerFixedTemplate(viralTrailerSlotOf(tid));
   if (fixed) return fixed;
   const fits = !doc || viralTrailerVoiceTimeCount(doc) >= VIRAL_TRAILER_TIMELINE_MIN_YEARS;
   if (!fits) return 'epic';
-  const own = viralTrailerTemplateOf(tid);
-  if (own) return own;
-  if (viralTrailerSlotOf(tid) === 1) return 'epic';
-  return viralTrailerOther(tid)?.template === 'timeline' ? 'epic' : 'timeline';
+  // (12/28/2026: «Línea del tiempo» has its own trailer, 5; trailers 1 and 2 only go on with it where they had it)
+  return viralTrailerTemplateOf(tid) || 'epic';
 }
 
 /**
@@ -36195,6 +36202,8 @@ function saveViralTrailerDraft(tid: string, raw: any, source: 'gemini' | 'manual
   const previous = readJsonSafe(viralTrailerDraftFile(tid));
   // When Gemini wrote it and where its scenes go are the server's: a script edited on the page keeps them, and one that
   // comes from Gemini starts its own (scene 1 of another script is another scene)
+  // (and no date comes already checked: that is the user's)
+  if (source === 'gemini' && Array.isArray(raw?.lines)) raw = { ...raw, lines: raw.lines.map((l: any) => ({ ...l, dateOk: undefined })) };
   const kept0 = source === 'manual' ? previous?.recipe || readJsonSafe(path.join(viralTrailerDirFor(tid), 'trailer.json'))?.recipe : null;
   const recipe = normalizeViralTrailerRecipe(
     { ...raw, originalAt: kept0 ? kept0.originalAt || (Array.isArray(raw?.shots) && raw.shots.length ? at : undefined) : at, shotsFolder: kept0?.shotsFolder || ownShotsFolder(viralTrailerSlotOf(tid), at) },
@@ -36461,7 +36470,9 @@ function buildViralTrailerOrderBody(doc: any, template: TrailerTemplate, tid: st
     // As many dates as the narration has years for (3 to 5), each a different year, plus the climax's
     const voiceYears = viralTrailerVoiceYears(doc);
     const moments = viralTrailerVoiceMoments(doc);
-    const dates = Math.max(3, Math.min(5, voiceYears.length + moments.days.length + moments.times.length - 1));
+    const dates = Math.max(3, Math.min(5, voiceYears.length + viralVoiceMomentCount(moments) - 1));
+    // Few dates in the narration (12/28/2026): Gemini completes them, each with its source, and the user approves them
+    const complete = viralTrailerVoiceTimeCount(doc) < VIRAL_TRAILER_TIMELINE_MIN_YEARS;
     const climaxN = dates + 1;
     const todayN = dates + 2;
     const words = `${dates * 12 + 25} to ${dates * 12 + 40}`;
@@ -36472,9 +36483,14 @@ function buildViralTrailerOrderBody(doc: any, template: TrailerTemplate, tid: st
       otherRule,
       `LINES, in this exact order, ${dates + 2} lines in all: LINES 1 TO ${dates} are the DATES, in chronological order, each with its "year": line 1 is the beginning (the founding, the origin, the first step) and must already intrigue; lines 2 to ${dates} are the turning points, each one raising the stakes. LINE ${climaxN} is the CLIMAX: the moment when everything changes or breaks (the fall, the conquest, the disaster, the discovery). LINE ${todayN} is TODAY or the EPILOGUE, and ends with an open question the trailer does not answer: when the VOICE texts speak of what remains today (ruins, the place now, a monument, a legacy that lasts), it is TODAY, its "year" is exactly "HOY" and it says what remains; when they do not reach the present, it is the EPILOGUE, its "year" is the date of the last event the documentary tells (later than the climax, taken from the VOICE texts) and it says how the story ended. Never write "HOY" if the documentary does not speak of the present.`,
       `WORDS: one sentence per line. Dates: 10 to 15 words each. Climax: 8 to 13 words, the hardest sentence of the trailer. Today or epilogue: 10 to 15 words. ${words} words in all.`,
-      `DATES: "year" holds when the line happens, as precisely as the story needs and the VOICE texts allow. When the story spans years or centuries, only the year in digits ("1325"; before Christ, a minus sign: "-480"). When the key events happen within months, days or hours of each other (a voyage, an eruption, a sinking, one day of disaster), write the date more finely, ALWAYS in one of these exact forms: a month "1912-04", a day "1912-04-14", a time "1912-04-14 23:40" (24-hour clock, the local time of the place where it happened). The forms can be mixed (a year for the beginning, then days, then times): "1909", "1912-04-10", "1912-04-14 23:40", "1912-04-15 02:20". ${climaxN} DIFFERENT dates for lines 1 to ${climaxN}, each one LATER than the one before: never the same date twice (an event with no date of its own is left out, never given the previous line's). All of them taken from the VOICE texts below, which name these years: ${voiceYears.join(', ') || 'none'}${
+      `DATES: "year" holds when the line happens, as precisely as the story needs and the VOICE texts allow. When the story spans years or centuries, only the year in digits ("1325"; before Christ, a minus sign: "-480"). When the key events happen within months, days or hours of each other (a voyage, an eruption, a sinking, one day of disaster), write the date more finely, ALWAYS in one of these exact forms: a month "1912-04", a day "1912-04-14", a time "1912-04-14 23:40" (24-hour clock, the local time of the place where it happened). The forms can be mixed (a year for the beginning, then days, then times): "1909", "1912-04-10", "1912-04-14 23:40", "1912-04-15 02:20". ${climaxN} DIFFERENT dates for lines 1 to ${climaxN}, each one LATER than the one before: never the same date twice (an event with no date of its own is left out, never given the previous line's). ${complete ? 'As many as possible' : 'All of them'} taken from the VOICE texts below, which name these years: ${voiceYears.join(', ') || 'none'}${
         moments.days.length ? `; these days (day/month): ${moments.days.join(', ')}` : ''
-      }${moments.times.length ? `; these clock times: ${moments.times.join(', ')}` : ''}. Line ${todayN}: "HOY" for today, or the epilogue's date (later than the climax's, in the same forms). Never invent a date or a time.`,
+      }${moments.times.length ? `; these clock times: ${moments.times.join(', ')}` : ''}${moments.months.length ? `; these months (month/year): ${moments.months.join(', ')}` : ''}${
+        moments.spans.length ? `; and it moves on with these stretches (work out the date from the one before): ${moments.spans.join(', ')}` : ''
+      }. Line ${todayN}: "HOY" for today, or the epilogue's date (later than the climax's, in the same forms). Never invent a date or a time.`,
+      complete
+        ? `MISSING DATES: the VOICE texts do not name enough dates, so complete them with the well documented dates of this same story (only facts established by historians, never an estimate or a guess). Every line whose date is NOT in the VOICE texts carries "dateSource": the exact source that gives it (author and work, archive, museum or official report, with its year), in Spanish; the person who makes the trailer checks each one before using it. For these dates only, the FACTS rule below allows what that source says.`
+        : '',
       `FACTS: only facts, figures and names that appear in the VOICE texts below. Never invent.`,
       `NUMBERS: in "text" write every number in words as it is spoken ("mil novecientos treinta"); when a line has numbers add "display" with the same sentence using digits ("1930"), without thousands separators ("3439", never "3,439"). No "display" when the line has no numbers.`,
       ownShotsRule('timeline'),
@@ -36487,7 +36503,7 @@ function buildViralTrailerOrderBody(doc: any, template: TrailerTemplate, tid: st
       publicationTexts,
       englishVersion(false),
       clean(BRAND_SAFETY_LEXICAL_RULE_EN),
-      `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"trailer":{"template":"timeline","title":"...","shots":[{"n":1,"image":"...","motion":"...","hasPeople":true}],"lines":[{"year":"1325","text":"...","display":"...","clips":[1,2,3]}],"rush":[...],"burst":[...],"hero":[...],"musicPrompt":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres","pinnedComment":"...","en":{"title":"...","lines":[{"text":"...","display":"..."}],"socialCaption":"...","hashtags":"#WordOne #WordTwo #WordThree","pinnedComment":"..."}}}`,
+      `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"trailer":{"template":"timeline","title":"...","shots":[{"n":1,"image":"...","motion":"...","hasPeople":true}],"lines":[{"year":"1325",${complete ? '"dateSource":"...",' : ''}"text":"...","display":"...","clips":[1,2,3]}],"rush":[...],"burst":[...],"hero":[...],"musicPrompt":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres","pinnedComment":"...","en":{"title":"...","lines":[{"text":"...","display":"..."}],"socialCaption":"...","hashtags":"#WordOne #WordTwo #WordThree","pinnedComment":"..."}}}`,
       `THE DOCUMENTARY, SCENE BY SCENE (only for its facts: IMAGE is a picture already used, never repeat it; VOICE is a sentence already said, never repeat it): ${story.join('   ')}`,
     ]
       .filter(Boolean)
@@ -36906,6 +36922,7 @@ function normalizeViralTrailerRecipe(raw: any, hasClip: (n: number) => boolean, 
         display: noThousands(safe(l?.display)) || undefined,
         clips: keep(l?.clips),
         ...(template === 'timeline' && yearOf(l) ? { year: yearOf(l) } : {}),
+        ...(template === 'timeline' && yearOf(l) && plain(l?.dateSource) ? { dateSource: plain(l.dateSource).slice(0, 300), ...(l?.dateOk === true ? { dateOk: true } : {}) } : {}),
         ...(enText ? { en: { text: enText, ...(enDisplay ? { display: enDisplay } : {}) } } : {}),
       };
     })
@@ -37096,7 +37113,7 @@ function viralTrailerIssues(tid: string, doc: any, rawRecipe: any): ShortIssue[]
     // (each line on its own, and never the closing one, which every trailer shares)
     for (const l of (Array.isArray(r?.lines) ? r.lines : []).slice(0, -1)) otherLines.push(String(l?.text || ''), String(l?.en?.text || ''));
   }
-  return trailerIssues(normalizeViralTrailerRecipe(rawRecipe, () => true), { narration: viralDocNarration(doc), otherShorts: otherLines, minTotalSec: VIRAL_TRAILER_MIN_SEC });
+  return trailerIssues(normalizeViralTrailerRecipe(rawRecipe, () => true), { narration: viralDocNarration(doc), otherShorts: otherLines, minTotalSec: VIRAL_TRAILER_MIN_SEC, voiceYears: viralTrailerVoiceYears(doc) });
 }
 
 /** The trailer's song, unless its script is a new one (12/28/2026) and the song there is an older script's. */
@@ -38170,7 +38187,7 @@ app.get('/api/viral-clips/trailer', (req, res) => {
       // The years the narration names: «Línea del tiempo» needs VIRAL_TRAILER_TIMELINE_MIN_YEARS different ones
       voiceYears: doc ? viralTrailerVoiceYears(doc) : [],
       // (12/23/2026) and the days and clock times it names, which count too
-      voiceMoments: doc ? (({ days, times }) => days.length + times.length)(viralTrailerVoiceMoments(doc)) : 0,
+      voiceMoments: doc ? viralVoiceMomentCount(viralTrailerVoiceMoments(doc)) : 0,
       timelineMinYears: VIRAL_TRAILER_TIMELINE_MIN_YEARS,
       other: other ? { slot: other.slot, template: other.template, title: String(other.recipe?.title || ''), built: other.built } : null,
     },
@@ -38271,20 +38288,11 @@ app.get('/api/viral-clips/trailer/order', (req, res) => {
     if (!doc) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
     const slot = viralTrailerSlotParam(req.query.slot);
     const tid = viralTrailerId(docId, slot);
-    // The template chosen on the page, or the trailer's own (trailer 1 «Épico», trailer 2 «Línea del tiempo» when it
-    // fits); trailers 3 and 4 are always «Tú estás ahí» and «El misterio»
+    // The template chosen on the page, or the trailer's own («Épico» when it
+    // has none); 3, 4 and 5 are always «Tú estás ahí», «El misterio» and «Línea del tiempo»
     const asked = String(req.query.template || '');
     const template: TrailerTemplate =
       viralTrailerFixedTemplate(slot) || (asked === 'timeline' || asked === 'epic' ? asked : viralTrailerSuggestedTemplate(tid, doc));
-    if (template === 'timeline') {
-      const years = viralTrailerVoiceYears(doc);
-      if (viralTrailerVoiceTimeCount(doc) < VIRAL_TRAILER_TIMELINE_MIN_YEARS) {
-        return res.status(400).json({
-          ok: false,
-          error: `La «Línea del tiempo» cuenta la historia por sus fechas y necesita al menos ${VIRAL_TRAILER_TIMELINE_MIN_YEARS} fechas distintas en la narración (años, días u horas); este documental solo nombra ${years.length ? years.join(', ') : 'ningún año'} y casi ningún día ni hora. Usa «Épico».`,
-        });
-      }
-    }
     // A trailer already posted is not written over unawares (12/28/2026: another script had taken the place of
     // Krakatoa's and of three others')
     if (viralTrailerPublished(tid).published && String(req.query.replace || '') !== '1') {
@@ -38926,7 +38934,7 @@ app.post('/api/viral-clips/trailer/render', (req, res) => {
   // What would make it be turned down is said before anything is made (12/28/2026). `anyway`: mounted all the same
   const issues = viralTrailerIssues(tid, (readDocumentaries() || []).find((d: any) => d && d.id === docId), recipe);
   const stopping = issues.filter((i) => i.stops);
-  if (stopping.length > 0 && req.body?.anyway !== true) {
+  if (stopping.some((i) => i.must) || (stopping.length > 0 && req.body?.anyway !== true)) {
     return res.status(409).json({ ok: false, issues, error: `Antes de montarlo hay que arreglar el guion: ${stopping.map((i) => i.text).join(' ')}` });
   }
   // The captions switch as it is on the page when «Guardar el tráiler» (or the montage) is pressed

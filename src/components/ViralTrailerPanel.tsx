@@ -35,6 +35,9 @@ interface TrailerLine {
   clips: number[];
   /** «Línea del tiempo»: the year shown big when the line comes in ("HOY" on the question) */
   year?: string;
+  /** Where the date comes from when the narration does not name it, and that the user has checked it */
+  dateSource?: string;
+  dateOk?: boolean;
   /** The same line in English (the trailer can be mounted in either language) */
   en?: { text: string; display?: string };
 }
@@ -48,10 +51,13 @@ type TrailerTemplate = 'epic' | 'timeline' | 'pov' | 'mystery';
  * has the dates for it, else a second «Épico» told differently (another title, hook, scenes and song).
  */
 // (12/18/2026) Trailer 3 is always «Tú estás ahí» (its own first-person scenes) and trailer 4 «El misterio»
-export type TrailerSlot = 1 | 2 | 3 | 4;
+// (12/28/2026) and trailer 5 «Línea del tiempo», apart from the second «Épico» some documentaries have in 2
+export type TrailerSlot = 1 | 2 | 3 | 4 | 5;
+/** The number a trailer is called by: «Línea del tiempo» is the second one of a documentary */
+export const trailerNumber = (slot: number): number => (slot === 5 ? 2 : slot);
 const TEMPLATE_NAME: Record<TrailerTemplate, string> = { epic: 'Épico', timeline: 'Línea del tiempo', pov: 'Tú estás ahí', mystery: 'El misterio' };
 /** The template a trailer always is ('' for 1 and 2, which can be either «Épico» or «Línea del tiempo») */
-const fixedTemplateOf = (slot: TrailerSlot): TrailerTemplate | '' => (slot === 3 ? 'pov' : slot === 4 ? 'mystery' : '');
+const fixedTemplateOf = (slot: TrailerSlot): TrailerTemplate | '' => (slot === 3 ? 'pov' : slot === 4 ? 'mystery' : slot === 5 ? 'timeline' : '');
 interface TrailerPovShot {
   n: number;
   image: string;
@@ -103,7 +109,7 @@ interface TrailerInfo {
   /** Tráiler 3: its own scenes, made in Vids or Gemini (each one done, its tries, its last review) */
   povShots?: Array<{ n: number; done: boolean; attempts: number; verdict: string; last: string }>;
   /** (12/28/2026) What is wrong with the script before it is mounted, and its own scenes' folder */
-  issues?: Array<{ code: string; text: string; stops: boolean }>;
+  issues?: Array<{ code: string; text: string; stops: boolean; must?: boolean }>;
   ownScenes?: { folder: string; path: string; ready: number[]; missing: Array<{ n: number; file: string }> } | null;
 }
 /** TikTok only pays for videos longer than one minute: the Mac never makes a trailer shorter than this */
@@ -225,6 +231,8 @@ export function ViralTrailerPanel(props: {
   onPublished: (mark: TrailerPublishedMark) => void;
   /** What the clip list shows of the trailer (null while there is none made) */
   onSummary?: (summary: TrailerSummary | null) => void;
+  /** This trailer has a script: called with its documentary */
+  onScript?: (docId: string) => void;
 }) {
   const { docId, slot, api, media } = props;
   // The studio's notices show at the top of Viral Clips, out of sight while this panel is in view: the last
@@ -259,7 +267,7 @@ export function ViralTrailerPanel(props: {
         notify(`⚠️ ${data.error || 'No se pudo guardar el tráiler en la carpeta.'}`);
         return;
       }
-      notify(`✅ Tráiler ${slot} guardado en 07_Viral_Clips: ${String(data.savedInDocFolder || '').split('/').pop()}`);
+      notify(`✅ Tráiler ${trailerNumber(slot)} guardado en 07_Viral_Clips: ${String(data.savedInDocFolder || '').split('/').pop()}`);
       void load();
     } catch {
       notify('⚠️ No se pudo conectar con la Mac para guardar el tráiler.');
@@ -342,6 +350,7 @@ export function ViralTrailerPanel(props: {
   const voiceYears = info?.template?.voiceYears;
   const timelineFits =
     !Array.isArray(voiceYears) || voiceYears.length + (Number(info?.template?.voiceMoments) || 0) >= (info?.template?.timelineMinYears || 4);
+  // (trailer 5 always can: Gemini completes the dates that are missing, with their source)
   const nextTemplate: TrailerTemplate = fixedTemplateOf(slot) || (timelineFits ? chosenTemplate : '') || info?.template?.suggested || 'epic';
   const [pub, setPub] = useState<TrailerPublishedMark>({ published: false, at: 0 });
   // The newest mark wins, wherever it comes from
@@ -384,6 +393,7 @@ export function ViralTrailerPanel(props: {
         ownScenes: data.ownScenes && typeof data.ownScenes === 'object' ? data.ownScenes : null,
       };
       setInfo(next);
+      if (next.draft?.recipe || next.trailer?.recipe) props.onScript?.(docId);
       // The script on screen follows the saved one unless it is being edited
       const saved = next.draft?.recipe || next.trailer?.recipe || null;
       const savedAt = Number(next.draft?.recipe ? next.draft?.at : next.trailer?.builtAt) || 0;
@@ -527,7 +537,7 @@ export function ViralTrailerPanel(props: {
     if (d?.recipe && Number(d.at) > waitingScriptSince) {
       setWaitingScriptSince(0);
       setOpen(true);
-      notify(`🎬 Gemini escribió el guion del Tráiler ${slot}. Revísalo y pulsa «Vista previa» para verlo montado.`);
+      notify(`🎬 Gemini escribió el guion del Tráiler ${trailerNumber(slot)}. Revísalo y pulsa «Vista previa» para verlo montado.`);
     } else if (Number(d?.errorAt) > waitingScriptSince) {
       setWaitingScriptSince(0);
       notify(`⚠️ El guion del tráiler llegó incompleto (${d?.error || 'no se pudo leer'}). Vuelve a pedirlo.`);
@@ -548,8 +558,8 @@ export function ViralTrailerPanel(props: {
       setCoverCands(null);
       notify(
         saving
-          ? `✅ Tráiler ${slot} guardado en 07_Viral_Clips, con la portada elegida.`
-          : `🖼️ Portada puesta en la vista previa del Tráiler ${slot}. Pulsa «Guardar el tráiler» para guardarlo.`
+          ? `✅ Tráiler ${trailerNumber(slot)} guardado en 07_Viral_Clips, con la portada elegida.`
+          : `🖼️ Portada puesta en la vista previa del Tráiler ${trailerNumber(slot)}. Pulsa «Guardar el tráiler» para guardarlo.`
       );
     } else if (phase === 'cover' && st === 'error') {
       setPhase('');
@@ -559,14 +569,14 @@ export function ViralTrailerPanel(props: {
       setPhase('');
       notify(
         saving
-          ? `✅ Tráiler ${slot} guardado en 07_Viral_Clips.`
-          : `👁 Vista previa del Tráiler ${slot} lista: revísala abajo y, cuando te guste, pulsa «Guardar el tráiler».`
+          ? `✅ Tráiler ${trailerNumber(slot)} guardado en 07_Viral_Clips.`
+          : `👁 Vista previa del Tráiler ${trailerNumber(slot)} lista: revísala abajo y, cuando te guste, pulsa «Guardar el tráiler».`
       );
     } else if (phase === 'render' && st === 'error') {
       setPhase('');
       notify(
         info?.job?.error === 'Parado.'
-          ? `⏹️ Tráiler ${slot} parado.`
+          ? `⏹️ Tráiler ${trailerNumber(slot)} parado.`
           : `⚠️ El tráiler no se pudo montar: ${String(info?.job?.error || '').slice(0, 220)}`
       );
     }
@@ -707,7 +717,7 @@ export function ViralTrailerPanel(props: {
       setWaitingScriptSince(Date.now());
       props.onAskGemini(String(data.prompt));
       notify(
-        `🎬 Pedido a Gemini: el guion del Tráiler ${slot} (${TEMPLATE_NAME[templateOf({ template: data.template || nextTemplate })]}). Cuando responda, aparecerá aquí para que lo revises.`
+        `🎬 Pedido a Gemini: el guion del Tráiler ${trailerNumber(slot)} (${TEMPLATE_NAME[templateOf({ template: data.template || nextTemplate })]}). Cuando responda, aparecerá aquí para que lo revises.`
       );
     } catch {
       notify('⚠️ No se pudo conectar con la Mac para pedir el guion.');
@@ -732,7 +742,7 @@ export function ViralTrailerPanel(props: {
     // Both trailers' songs come back under the same track number: one at a time
     const busyWith = Number((window as any).__HUELLAS_TRAILER_SONG_SLOT__) || 0;
     if (busyWith && busyWith !== slot) {
-      notify(`⚠️ Ahora se está creando la canción del Tráiler ${busyWith}. Cuando termine, vuelve a pulsar «Vista previa».`);
+      notify(`⚠️ Ahora se está creando la canción del Tráiler ${trailerNumber(busyWith)}. Cuando termine, vuelve a pulsar «Vista previa».`);
       return false;
     }
     (window as any).__HUELLAS_TRAILER_SONG_SLOT__ = slot;
@@ -774,6 +784,11 @@ export function ViralTrailerPanel(props: {
       }
       // What would make the trailer be turned down is asked about before its song and its voice are made
       const wrong = (fresh?.issues || []).filter((i) => i.stops);
+      const must = (fresh?.issues || []).filter((i) => i.must);
+      if (must.length > 0) {
+        notify(`⚠️ ${must.map((i) => i.text).join(' ')} Ábrelo en «Revisar el guion» y marca cada fecha.`);
+        return;
+      }
       if (wrong.length > 0 && !window.confirm(`Este guion tiene ${wrong.length === 1 ? 'un fallo' : `${wrong.length} fallos`}:\n\n${wrong.map((i) => `• ${i.text}`).join('\n')}\n\n¿Montarlo de todos modos?`)) return;
       const missing = fresh?.ownScenes?.missing || [];
       if (missing.length > 0) {
@@ -996,7 +1011,7 @@ export function ViralTrailerPanel(props: {
     if (needsMount) return void createTrailer(false, true);
     if (coverDirty) return void chooseCover(pickedCover ? pickedCover.clip : 0, pickedCover ? pickedCover.sec : 0, true, coverPick?.focusX);
     if (!trailerSaved) return void saveToFolder();
-    notify(`✅ El Tráiler ${slot} ya está guardado en 07_Viral_Clips tal como se ve.`);
+    notify(`✅ El Tráiler ${trailerNumber(slot)} ya está guardado en 07_Viral_Clips tal como se ve.`);
   };
   const stepLabel = phase === 'song' ? songNote || 'Creando la canción…' : job?.status === 'running' ? `${job.step} · ${job.pct}%` : '';
   const steps: Array<{ key: string; label: string; state: 'done' | 'now' | 'todo' }> = (() => {
@@ -1020,7 +1035,7 @@ export function ViralTrailerPanel(props: {
           {props.slotTabs}
         </div>
         <p className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-2.5 py-1.5 text-[11px] text-sky-200">
-          El Tráiler {slot} ({TEMPLATE_NAME[fixedTemplateOf(slot) || 'epic']}) estará disponible cuando se reinicie el servidor de la Mac con la
+          El Tráiler {trailerNumber(slot)} ({TEMPLATE_NAME[fixedTemplateOf(slot) || 'epic']}) estará disponible cuando se reinicie el servidor de la Mac con la
           versión nueva. Mientras tanto no se puede pedir ni montar.
         </p>
       </div>
@@ -1047,11 +1062,10 @@ export function ViralTrailerPanel(props: {
       </div>
       <p className="text-[11px] text-slate-400">
         Clips de más de un minuto (lo que TikTok pide para pagar) con escenas, frases y música nuevas, que no se repiten del
-        documental ni de otro corto, y mandan a verlo completo. Cada documental tiene dos: el <b className="text-slate-300">Tráiler 1</b> sale{' '}
+        documental ni de otro corto, y mandan a verlo completo. El <b className="text-slate-300">Tráiler 1</b> sale{' '}
         <b className="text-slate-300">Épico</b> (pantallas negras, ráfaga y pregunta) y el <b className="text-slate-300">Tráiler 2</b>,{' '}
         <b className="text-slate-300">Línea del tiempo</b> (la historia por sus fechas, un contador que corre hasta el año clave, el
-        clímax y «HOY», o el epílogo con su año) si la narración tiene fechas suficientes; si no, un segundo Épico con otro título,
-        otro gancho, otras escenas y otra canción. El <b className="text-slate-300">Tráiler 3</b> es{' '}
+        clímax y «HOY», o el epílogo con su año). El <b className="text-slate-300">Tráiler 3</b> es{' '}
         <b className="text-slate-300">Tú estás ahí</b>: escenas propias en primera persona (la cámara son los ojos de alguien de la
         historia), hechas en Vids o Gemini, con una voz que te habla a ti. El <b className="text-slate-300">Tráiler 4</b> es{' '}
         <b className="text-slate-300">El misterio</b>: un enigma, pistas en pantallas negras y una pregunta que nunca se responde.
@@ -1252,7 +1266,11 @@ export function ViralTrailerPanel(props: {
           <p className="text-[11px] text-slate-300">
             <b>🎞️ Plantilla: {TEMPLATE_NAME[fixedTemplateOf(slot) as TrailerTemplate]}.</b>{' '}
             <span className="text-slate-500">
-              {slot === 3
+              {slot === 5
+                ? timelineFits
+                  ? 'La historia por sus fechas: cada año en grande, el contador que corre hasta el año clave, el clímax con su ráfaga corta y «HOY», o el epílogo con su año.'
+                  : 'La narración nombra pocas fechas: Gemini completa las que faltan, cada una con su fuente, y se monta cuando las apruebes en el guion.'
+                : slot === 3
                 ? 'Gemini elige a una persona corriente de la historia y escribe lo que ve con sus ojos; cada escena se crea con la duración justa, se revisa con fotogramas y, si sale mal, se rehace sola (hasta 3 intentos). Si una sigue mal, el tráiler se para y te avisa.'
                 : 'Gemini busca el misterio del documental; las pistas van en pantallas negras sobre escenas lentas y oscuras, con un latido que crece, un segundo de silencio y la pregunta sin respuesta.'}
             </span>
@@ -1328,12 +1346,12 @@ export function ViralTrailerPanel(props: {
             const other = info.template?.other || null;
             // A trailer that already has its script keeps its template; a new one starts as its slot says
             const own = recipe ? templateOf(recipe) : info.template?.current || '';
-            const otherName = other ? `Tráiler ${other.slot}${other.title ? ` («${other.title}»)` : ''}` : '';
+            const otherName = other ? `Tráiler ${trailerNumber(other.slot)}${other.title ? ` («${other.title}»)` : ''}` : '';
             return (
               <p className="text-[10px] text-slate-500">
                 {own
-                  ? `El Tráiler ${slot} es ${TEMPLATE_NAME[own]}.${own !== nextTemplate ? ` Para cambiarlo a ${TEMPLATE_NAME[nextTemplate]}, pide otro guion a Gemini.` : ''}`
-                  : `El Tráiler ${slot} sale ${TEMPLATE_NAME[nextTemplate]}.`}
+                  ? `El Tráiler ${trailerNumber(slot)} es ${TEMPLATE_NAME[own]}.${own !== nextTemplate ? ` Para cambiarlo a ${TEMPLATE_NAME[nextTemplate]}, pide otro guion a Gemini.` : ''}`
+                  : `El Tráiler ${trailerNumber(slot)} sale ${TEMPLATE_NAME[nextTemplate]}.`}
                 {other &&
                   (other.template === nextTemplate
                     ? ` El ${otherName} también es ${TEMPLATE_NAME[other.template]}: Gemini recibe su guion para hacer este distinto (otro título, otro gancho, otras escenas y otra canción).`
@@ -1544,7 +1562,13 @@ export function ViralTrailerPanel(props: {
                           })()
                         }`}
                         value={line.year || ''}
-                        onChange={(e) => edit((r) => void (r.lines[i].year = e.target.value.toUpperCase().slice(0, 20)))}
+                        onChange={(e) =>
+                          edit((r) => {
+                            r.lines[i].year = e.target.value.toUpperCase().slice(0, 20);
+                            // (another date has to be checked again)
+                            if (r.lines[i].dateSource) r.lines[i].dateOk = undefined;
+                          })
+                        }
                         placeholder={question ? 'HOY' : 'Año'}
                         title={
                           question
@@ -1575,6 +1599,20 @@ export function ViralTrailerPanel(props: {
                     </button>
                   )}
                 </div>
+                {/* A date the narration does not name: its source, to be checked before it can be mounted */}
+                {timeline && line.dateSource && (
+                  <label className={`flex items-start gap-1.5 text-[11px] ${line.dateOk ? 'text-emerald-200' : 'text-amber-200'}`}>
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={line.dateOk === true}
+                      onChange={(e) => edit((r) => void (r.lines[i].dateOk = e.target.checked || undefined))}
+                    />
+                    <span>
+                      {line.dateOk ? 'Fecha aprobada' : 'Aprobar esta fecha (no está en la narración)'} · Fuente: {line.dateSource}
+                    </span>
+                  </label>
+                )}
                 <textarea
                   className={`${field} leading-snug`}
                   rows={2}
@@ -1904,14 +1942,14 @@ export function ViralTrailerPanel(props: {
                       });
                       const data = r.ok ? await r.json() : null;
                       if (!data?.ok) throw new Error(data?.error || `HTTP ${r.status}`);
-                      if (data.tooLate) return notify(`ℹ️ El Tráiler ${slot} ya estaba montado: solo falta guardarlo.`);
+                      if (data.tooLate) return notify(`ℹ️ El Tráiler ${trailerNumber(slot)} ya estaba montado: solo falta guardarlo.`);
                       notify(
                         slot === 3
                           ? '⏹️ Parando el Tráiler 3: las escenas ya hechas se guardan y se usan la próxima vez.'
-                          : `⏹️ Parando el Tráiler ${slot}: el que ya tenías se queda como estaba.`
+                          : `⏹️ Parando el Tráiler ${trailerNumber(slot)}: el que ya tenías se queda como estaba.`
                       );
                     } catch (e: any) {
-                      notify(`⚠️ No se pudo parar el Tráiler ${slot}: ${e?.message || e}`);
+                      notify(`⚠️ No se pudo parar el Tráiler ${trailerNumber(slot)}: ${e?.message || e}`);
                     }
                   }}
                   className="px-2.5 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-200 text-[11px] font-bold"

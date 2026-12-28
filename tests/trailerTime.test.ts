@@ -97,6 +97,17 @@ test('the narration\'s days and clock times, written in words', () => {
   assert.deepEqual(m.times.sort(), ['0:00', '10:02', '13:00', '14:00', '23:40', '9:55']);
 });
 
+test('the narration\'s months and the stretches told in words, each once', () => {
+  const m = trailerVoiceMoments(
+    'En agosto de 1911 desaparece el cuadro. Dos días después cierran el museo; al cabo de tres semanas detienen a un poeta. ' +
+      'En diciembre, a los veintiocho meses, aparece en Florencia. En diciembre de 1913 vuelve. Pocos días después nadie habla de ello. ' +
+      'El catorce de abril no cuenta como mes. Durante tres meses nadie dijo nada.'
+  );
+  assert.deepEqual(m.months.sort(), ['12/1913', '8/1911']);
+  assert.deepEqual(m.spans.sort(), ['2 dias', '28 meses', '3 semanas']);
+  assert.deepEqual(m.days, ['14/4']);
+});
+
 // A small script and voice, to lay a trailer out without the montage
 const voiceOf = (n: number): TrailerVoiceLine[] => Array.from({ length: n }, () => ({ file: '', durSec: 3.2, words: [] }) as any);
 const recipeOf = (years: Array<string | undefined>): TrailerRecipe =>

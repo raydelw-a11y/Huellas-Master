@@ -195,6 +195,8 @@ export interface ShortIssue {
   text: string;
   /** It stops the montage (until it is put right, or it is asked for anyway) */
   stops: boolean;
+  /** Not even asked for anyway */
+  must?: boolean;
 }
 
 /** Every text a trailer says or shows, with the place it is in. */
@@ -223,7 +225,7 @@ function trailerTexts(recipe: TrailerRecipe): Array<{ where: string; text: strin
  * every language there is) and `otherShorts` what the other shorts of the documentary say. A script from before
  * (without its own scenes) only gets the notice that it uses the documentary's; it is mounted as it always was.
  */
-export function trailerIssues(recipe: TrailerRecipe, ctx: { narration: string[]; otherShorts?: string[]; minTotalSec: number }): ShortIssue[] {
+export function trailerIssues(recipe: TrailerRecipe, ctx: { narration: string[]; otherShorts?: string[]; minTotalSec: number; voiceYears?: number[] }): ShortIssue[] {
   const out: ShortIssue[] = [];
   const template: TrailerTemplate = recipe.template || 'epic';
   const own = Boolean(recipe.shots?.length) || template === 'pov';
@@ -260,6 +262,17 @@ export function trailerIssues(recipe: TrailerRecipe, ctx: { narration: string[];
     if (cards < 3) out.push({ code: 'diseno', stops: false, text: `El épico lleva 3 pantallas negras y este trae ${cards}.` });
   }
   if (template === 'timeline') {
+    recipe.lines.slice(0, -1).forEach((l, i) => {
+      if (!l.year || /^hoy$/i.test(l.year)) return;
+      if (l.dateSource) {
+        if (!l.dateOk) out.push({ code: 'fechas', stops: true, must: true, text: `La fecha ${l.year} no la nombra la narración y falta tu visto bueno. Fuente: ${l.dateSource}.` });
+        return;
+      }
+      const year = Number(l.year.match(/^\d{3,4}/)?.[0]);
+      if (year && ctx.voiceYears?.length && !ctx.voiceYears.includes(year)) {
+        out.push({ code: 'fechas', stops: false, text: `El año ${year} (frase ${i + 1}) no está en la narración y llegó sin fuente: compruébalo.` });
+      }
+    });
     if ((recipe.rush || []).length < 8) out.push({ code: 'diseno', stops: true, text: `A la línea del tiempo le falta la carrera del contador: trae ${(recipe.rush || []).length} planos y lleva 9 o 10.` });
     if (recipe.burst.length < 5) out.push({ code: 'diseno', stops: true, text: `A la línea del tiempo le falta su ráfaga corta: trae ${recipe.burst.length} planos y lleva 6.` });
   }

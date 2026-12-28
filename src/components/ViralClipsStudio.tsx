@@ -111,7 +111,7 @@ import {
 } from '../utils/viralStyle';
 import { useViralFontTick, viralFontCssFamily, viralFontCssWeight, viralFontMetrics } from '../utils/viralFonts';
 import { isHuellasExtensionDetected, sendCommandToWebBridge } from '../utils/webStudioBridge';
-import { ViralTrailerPanel, type TrailerPublishedMark, type TrailerSlot, type TrailerSummary } from './ViralTrailerPanel';
+import { ViralTrailerPanel, trailerNumber, type TrailerPublishedMark, type TrailerSlot, type TrailerSummary } from './ViralTrailerPanel';
 import { ViralDownloadedBadge, ViralPublishedIconsSummary, ViralPublishedNetworkPicker } from './ViralSocialBadges';
 import { normalizePublishedNetworks, type ViralSocialNetwork } from '../utils/viralPublishNetworks';
 import { getBrowserGitHubToken, GITHUB_OWNER, GITHUB_REPO, GITHUB_BRANCH } from '../utils/cloudSync';
@@ -260,8 +260,10 @@ const VIRAL_PUBLISHED_QUEUE_KEY = 'huellas_viral_published_queue_v1';
 /** Reserved clip id under which each of the documentary's trailers is marked (they are not in the clip list). */
 const viralTrailerMarkId = (slot: TrailerSlot): string => (slot === 1 ? '__trailer__' : `__trailer__${slot}`);
 // (12/18/2026) four trailers: 3 «Tú estás ahí» and 4 «El misterio» join the two of before
-const TRAILER_SLOTS: TrailerSlot[] = [1, 2, 3, 4];
-const TRAILER_TAB_NAME: Record<TrailerSlot, string> = { 1: '', 2: '', 3: 'Tú estás ahí', 4: 'El misterio' };
+// (12/28/2026) 5: «Línea del tiempo», the second trailer of every documentary. It has a place of its own, apart from the
+// second «Épico» some have in 2, and is shown in second place, as «Tráiler 2»
+const TRAILER_SLOTS: TrailerSlot[] = [1, 2, 5, 3, 4];
+const TRAILER_TAB_NAME: Record<TrailerSlot, string> = { 1: '', 2: '', 3: 'Tú estás ahí', 4: 'El misterio', 5: 'Línea del tiempo' };
 const TRAILER_TEMPLATE_LABEL: Record<string, string> = { epic: 'Épico', timeline: 'Línea del tiempo', pov: 'Tú estás ahí', mystery: 'El misterio' };
 interface ViralPublishedMark {
   published: boolean;
@@ -323,10 +325,10 @@ function writeViralLastClip(docId: string, id: string, at: number) {
 }
 // Where Viral Clips was left in each documentary (12/10/2026): its clips or one of its two trailers. Kept on this
 // device (for when the Mac is off) and on the Mac (/api/viral-clips/last-view, for the other devices); the newest wins.
-type ViralView = 'clips' | 'trailer-1' | 'trailer-2' | 'trailer-3' | 'trailer-4';
+type ViralView = 'clips' | 'trailer-1' | 'trailer-2' | 'trailer-3' | 'trailer-4' | 'trailer-5';
 const VIRAL_LAST_VIEW_KEY = 'huellas_viral_last_view_v1';
 const isViralView = (v: unknown): v is ViralView =>
-  v === 'clips' || v === 'trailer-1' || v === 'trailer-2' || v === 'trailer-3' || v === 'trailer-4';
+  v === 'clips' || v === 'trailer-1' || v === 'trailer-2' || v === 'trailer-3' || v === 'trailer-4' || v === 'trailer-5';
 const trailerViewOf = (slot: TrailerSlot): ViralView => `trailer-${slot}` as ViralView;
 function readViralLastView(docId: string): { view: ViralView; at: number } | null {
   try {
@@ -1575,6 +1577,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       body: JSON.stringify({ docId, view, at }),
     }).catch(() => {});
   };
+  /** The documentary whose trailer 2 has a script, also when it is not mounted yet */
+  const [trailer2ScriptDoc, setTrailer2ScriptDoc] = useState('');
   const [trailerSummaries, setTrailerSummaries] = useState<Partial<Record<TrailerSlot, TrailerSummary | null>>>({});
   const trailerSummaryRows = TRAILER_SLOTS.map((slot) => trailerSummaries[slot]).filter(
     (t): t is TrailerSummary => Boolean(t && t.docId === selectedDocId)
@@ -4914,6 +4918,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             const tabs = (
               <div className="flex items-center gap-1" role="tablist">
                 {TRAILER_SLOTS.map((s) => {
+                  // Trailer 2 is only there for the documentaries that already have one
+                  if (s === 2 && trailerSlot !== 2 && trailer2ScriptDoc !== selectedDocId && trailerSummaries[2]?.docId !== selectedDocId && !(trailerRemoteMarks?.docId === selectedDocId && trailerRemoteMarks.marks[2])) return null;
                   const done = trailerSummaries[s]?.docId === selectedDocId ? trailerSummaries[s] : null;
                   const fallbackPub = !done && trailerRemoteMarks?.docId === selectedDocId ? trailerRemoteMarks.marks[s] : null;
                   const tabPublished = done ? done.published : Boolean(fallbackPub?.published);
@@ -4931,7 +4937,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                       title={done ? `${done.title || 'Tráiler'} · ${done.durationSec}s` : 'Sin montar todavía'}
                     >
                       <span>
-                        Tráiler {s}
+                        Tráiler {trailerNumber(s)}
                         {done ? ` · ${TRAILER_TEMPLATE_LABEL[done.template] || 'Épico'}` : TRAILER_TAB_NAME[s] ? ` · ${TRAILER_TAB_NAME[s]}` : ''}
                       </span>
                       {done?.saved && <ViralDownloadedBadge size="xs" title="Guardado en 07_Viral_Clips" />}
@@ -4968,6 +4974,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   tapHereText={tapHereText}
                   tapHereTextEn={VIRAL_TAP_HERE_TEXTS_EN[tapHereIdx % VIRAL_TAP_HERE_TEXTS_EN.length] || VIRAL_TAP_HERE_TEXTS_EN[0]}
                   onOtherTapHere={() => setTapHereIdx(pickViralTapHereIndex())}
+                  onScript={slot === 2 ? setTrailer2ScriptDoc : undefined}
                   onSummary={(summary) => setTrailerSummaries((prev) => ({ ...prev, [slot]: summary }))}
                   publishedMark={(() => {
                     const waiting = readViralPublishedQueue()[selectedDocId]?.[markId];
