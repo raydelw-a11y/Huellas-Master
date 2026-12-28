@@ -843,6 +843,7 @@ export function ViralTrailerPanel(props: {
         body: JSON.stringify({
           docId,
           slot,
+          baseAt: loadedDraftAtRef.current,
           save,
           ...(anyway ? { anyway: true } : {}),
           ...(songOrder ? { songOrder } : {}),

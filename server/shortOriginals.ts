@@ -284,6 +284,15 @@ function repeatedIssues(lines: Array<{ text: string; en?: { text: string } }>, c
         const where = r.first === r.last ? name(r.first) : `${name(r.first)} y ${name(r.last)} juntas`;
         out.push({ code: 'frase', stops, must: stops, text: `${where[0].toUpperCase()}${where.slice(1)}${lang}: repite ${whose}, «${r.phrase}».` });
       }
+      // A short sentence said whole just as there is only told
+      const heard = ` ${wordsOf(sources.join(' ')).join(' ')} `;
+      parts.forEach((t, i) => {
+        const w = wordsOf(t);
+        if (w.length >= 5 && w.length <= 7 && heard.includes(` ${w.join(' ')} `)) {
+          const where = name(i);
+          out.push({ code: 'frase', stops: false, text: `${where[0].toUpperCase()}${where.slice(1)}${lang} es igual que una de ${whose}: «${t}».` });
+        }
+      });
     }
   }
   return out;
@@ -337,6 +346,15 @@ export interface ShortIssue {
   line?: number;
 }
 
+/** The slogan split between two sentences that are heard one after the other. */
+function sloganAcross(lines: Array<{ text: string; display?: string; en?: { text: string; display?: string } }>): boolean {
+  const ways: Array<(l: (typeof lines)[number]) => string | undefined> = [(l) => l.text, (l) => l.display, (l) => l.en?.text, (l) => l.en?.display];
+  return ways.some((way) => hasSlogan(lines.map((l) => way(l) || '').join(' ')) && !lines.some((l) => hasSlogan(way(l))));
+}
+
+/** Scenes that are shown more than once. */
+const repeatedScenes = (numbers: number[]): number[] => [...new Set(numbers.filter((n, i) => numbers.indexOf(n) !== i))].sort((a, b) => a - b);
+
 /** Every text a trailer says or shows, with the place it is in. */
 function trailerTexts(recipe: TrailerRecipe): Array<{ where: string; text: string }> {
   const spoken = recipe.lines.slice(0, -1);
@@ -346,6 +364,8 @@ function trailerTexts(recipe: TrailerRecipe): Array<{ where: string; text: strin
     ...recipe.lines.flatMap((l, i) => [
       { where: i < spoken.length ? `la frase ${i + 1}` : 'el cierre', text: l.text },
       { where: i < spoken.length ? `la frase ${i + 1} en inglés` : 'el cierre en inglés', text: l.en?.text || '' },
+      { where: `el subtítulo de la frase ${i + 1}`, text: l.display || '' },
+      { where: `el subtítulo en inglés de la frase ${i + 1}`, text: l.en?.display || '' },
     ]),
     ...recipe.cards.flatMap((c, i) => [
       { where: `la pantalla negra ${i + 1}`, text: c.text },
@@ -383,12 +403,15 @@ export function trailerIssues(recipe: TrailerRecipe, ctx: { narration: string[];
   for (const t of trailerTexts(recipe)) {
     if (hasSlogan(t.text)) out.push({ code: 'eslogan', stops, must: stops, text: `Lleva el eslogan del canal en ${t.where}: los cortos van sin él.` });
   }
+  if (sloganAcross(recipe.lines)) out.push({ code: 'eslogan', stops, must: stops, text: 'Lleva el eslogan del canal repartido entre dos frases: los cortos van sin él.' });
   out.push(...repeatedIssues(recipe.lines, ctx, stops, recipe.lines.length - 1));
   if (!recipe.shots?.length) return out;
 
   // The design of each kind (the user, 12/28/2026)
   const known = new Set(recipe.shots.map((s) => s.n));
   const missing = recipeSceneNumbers(recipe).filter((n) => !known.has(n));
+  const twice = repeatedScenes([...recipe.lines.flatMap((l) => l.clips), ...(recipe.rush || []), ...recipe.burst, ...(recipe.hero || [])]);
+  if (twice.length) out.push({ code: 'escenas', stops: false, text: `Hay escenas que salen más de una vez: ${twice.join(', ')}.` });
   if (missing.length) out.push({ code: 'escenas', stops: true, must: true, text: `El guion nombra escenas que no describe: ${missing.join(', ')}.` });
   if (!(recipe.hero || []).length) out.push({ code: 'diseno', stops: true, text: 'Falta la escena de la pantalla final.' });
   const cards = recipe.cards.filter((c) => c.text.trim()).length;
@@ -397,11 +420,18 @@ export function trailerIssues(recipe: TrailerRecipe, ctx: { narration: string[];
     if (cards < 3) out.push({ code: 'diseno', stops: false, text: `El épico lleva 3 pantallas negras y este trae ${cards}.` });
   }
   if (template === 'timeline') {
+    const unsourced: string[] = [];
     recipe.lines.slice(0, -1).forEach((l, i) => {
       if (!l.year || /^hoy$/i.test(l.year)) return;
       const point = trailerTimePoint(l.year);
       const said = Boolean(point && ctx.voiceYears?.includes(point.year));
-      if (said && !l.dateSource) return;
+      if (said && !l.dateSource) {
+        // (its year is in the narration; a day or a time that may not be is only told)
+        if (!/^\s*(año\s+)?\d{1,4}(\s*[ad]\.?\s*c\.?)?\s*$/i.test(l.year)) {
+          unsourced.push(`${l.year} (frase ${i + 1})`);
+        }
+        return;
+      }
       // (checked: with its source, and that very date)
       if (l.dateSource && l.dateOk === l.year) return;
       out.push({
@@ -414,6 +444,7 @@ export function trailerIssues(recipe: TrailerRecipe, ctx: { narration: string[];
           : `La fecha ${l.year} (frase ${i + 1}) no está en la narración y no trae fuente: escríbela en el guion y márcala como revisada.`,
       });
     });
+    if (unsourced.length) out.push({ code: 'fechas', stops: false, text: `Estas fechas no traen fuente: ${unsourced.join(', ')}. Comprueba que la narración las dice.` });
     if ((recipe.rush || []).length < 8) out.push({ code: 'diseno', stops: true, text: `A la línea del tiempo le falta la carrera del contador: trae ${(recipe.rush || []).length} planos y lleva 9 o 10.` });
     if (recipe.burst.length < 5) out.push({ code: 'diseno', stops: true, text: `A la línea del tiempo le falta su ráfaga corta: trae ${recipe.burst.length} planos y lleva 6.` });
   }
@@ -550,14 +581,20 @@ export function viralOriginalIssues(r: ViralOriginalRecipe, ctx: { narration: st
   const texts: Array<[string, string]> = [
     ['el título', r.title],
     ['el gancho', r.hook],
-    ...r.lines.flatMap((l, i): Array<[string, string]> => [[`la frase ${i + 1}`, l.text], [`la frase ${i + 1} en inglés`, l.en?.text || '']]),
+    ['el título en inglés', r.textsEn?.title || ''],
+    ...r.lines.flatMap((l, i): Array<[string, string]> => [[`la frase ${i + 1}`, l.text], [`la frase ${i + 1} en inglés`, l.en?.text || ''], [`el subtítulo de la frase ${i + 1}`, l.display || ''], [`el subtítulo en inglés de la frase ${i + 1}`, l.en?.display || '']]),
     ['la descripción', r.socialCaption],
     ['el comentario fijado', r.pinnedComment],
     ['la descripción en inglés', r.textsEn?.socialCaption || ''],
     ['el comentario fijado en inglés', r.textsEn?.pinnedComment || ''],
   ];
   for (const [where, text] of texts) if (hasSlogan(text)) out.push({ code: 'eslogan', stops: true, must: true, text: `Lleva el eslogan del canal en ${where}: los cortos van sin él.` });
+  if (sloganAcross(r.lines)) out.push({ code: 'eslogan', stops: true, must: true, text: 'Lleva el eslogan del canal repartido entre dos frases: los cortos van sin él.' });
   out.push(...repeatedIssues(r.lines, ctx, true));
+  const noEnglish = r.lines.map((l, i) => (l.en?.text ? 0 : i + 1)).filter(Boolean);
+  if (noEnglish.length) out.push({ code: 'diseno', stops: false, text: `Estas frases llegaron sin su versión en inglés: ${noEnglish.join(', ')}. En inglés no se puede usar hasta tenerlas.` });
+  const twice = repeatedScenes(r.lines.flatMap((l) => l.clips));
+  if (twice.length) out.push({ code: 'escenas', stops: false, text: `Hay escenas que salen más de una vez: ${twice.join(', ')}.` });
   const sec = viralOriginalSec(r);
   if (sec < VIRAL_ORIGINAL_MIN_SEC) out.push({ code: 'diseno', stops: true, text: `El guion da unos ${sec} s y hacen falta ${VIRAL_ORIGINAL_MIN_SEC}: TikTok solo paga desde un minuto.` });
   const bare = r.lines.map((l, i) => (l.clips.length ? 0 : i + 1)).filter(Boolean);

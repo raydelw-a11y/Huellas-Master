@@ -122,7 +122,8 @@ test('the timeline needs its run of years and its short burst; the mystery its b
     { text: 'Mira el documental completo.', clips: [] },
   ];
   const timeline: TrailerRecipe = { template: 'timeline', title: 'KRAKATOA: LA CUENTA', lines, cards: [], rush: range(16, 10), burst: range(26, 6), hero: [32], shots: shots(32), originalAt: 1 };
-  assert.deepEqual(trailerIssues(timeline, { ...quiet, voiceYears: [1883] }), []);
+  // (their days are in no source: told, never stopped)
+  assert.deepEqual(trailerIssues(timeline, { ...quiet, voiceYears: [1883] }).map((x) => [x.code, x.stops]), [['fechas', false]]);
   assert.ok(codes({ ...timeline, rush: [] }).includes('diseno'));
   assert.ok(codes({ ...timeline, burst: [26, 27] }).includes('diseno'));
   const mystery: TrailerRecipe = {
@@ -340,4 +341,17 @@ test('a date, an hour or an amount said as the narration says it is not a copied
   assert.match(phrase('a las diez cero dos de la mañana la isla estalló', said), /isla estalló$/);
   const en = ['On August twenty seventh, eighteen eighty three, at two minutes past ten in the morning, the island blew apart.'];
   assert.equal(phrase('On August twenty seventh, eighteen eighty three, a policeman logged a boom', en), '');
+});
+
+test('a mark of another order never goes in, and the scenes order says which script it was for', async () => {
+  const { GeminiOrders } = await import('../server/geminiOrders');
+  const orders = new GeminiOrders();
+  const other = orders.ask('otro', 'script', '1');
+  orders.ask('doc', 'script', '1');
+  assert.equal(orders.match('doc', other.token, ['script']).is, 'elsewhere');
+  const scenes = orders.ask('doc', 'scenes', '1', Date.now(), 'a1b2c3');
+  assert.equal(orders.match('doc', scenes.token, ['script']).is, 'elsewhere');
+  assert.equal(scenes.token, 'S1-a1b2c3');
+  const restarted = new GeminiOrders().match('doc', scenes.token, ['scenes']);
+  assert.deepEqual(restarted, { is: 'restarted', kind: 'scenes', target: '1', base: 'a1b2c3' });
 });

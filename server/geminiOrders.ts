@@ -15,13 +15,17 @@ export interface AskedOrder {
   /** `replaced`: another order for the same thing was made after it */
   state: 'waiting' | 'answered' | 'replaced';
   doneAt?: number;
+  /** The version of the script its answer is for (only of an order for scenes) */
+  base?: string;
 }
 
 export type OrderMatch =
   /** The order it answers */
   | { is: 'waiting' | 'answered' | 'replaced'; order: AskedOrder }
   /** Its mark is of an order from before the server started: only what the mark itself says is known */
-  | { is: 'restarted'; kind: OrderKind; target: string }
+  | { is: 'restarted'; kind: OrderKind; target: string; base?: string }
+  /** Its mark is of another documentary's order, or of an order for something else */
+  | { is: 'elsewhere'; order: AskedOrder }
   /** Without its mark, and several orders could be the one */
   | { is: 'ambiguous'; waiting: AskedOrder[] }
   /** Nobody is waiting for it */
@@ -34,13 +38,13 @@ const WAIT_MS = 60 * 60 * 1000;
 export class GeminiOrders {
   private readonly orders = new Map<string, AskedOrder>();
 
-  ask(docId: string, kind: OrderKind, target: string, now = Date.now()): AskedOrder {
+  ask(docId: string, kind: OrderKind, target: string, now = Date.now(), base?: string): AskedOrder {
     // A trailer's script and its scenes alone write the same draft: the last one asked is the one that counts
     const sameThing = (o: AskedOrder) => o.docId === docId && o.target === target && (o.kind === 'viral') === (kind === 'viral');
     for (const o of this.orders.values()) if (o.state === 'waiting' && sameThing(o)) o.state = 'replaced';
     for (const [k, o] of this.orders) if (now - o.at > 48 * WAIT_MS) this.orders.delete(k);
-    const token = `${LETTER[kind]}${/^\d$/.test(target) ? target : ''}-${Math.random().toString(36).slice(2, 8).padEnd(6, '0')}`;
-    const order: AskedOrder = { token, docId, kind, target, at: now, state: 'waiting' };
+    const token = `${LETTER[kind]}${/^\d$/.test(target) ? target : ''}-${base || Math.random().toString(36).slice(2, 8).padEnd(6, '0')}`;
+    const order: AskedOrder = { token, docId, kind, target, at: now, state: 'waiting', ...(base ? { base } : {}) };
     this.orders.set(token, order);
     return order;
   }
@@ -49,10 +53,10 @@ export class GeminiOrders {
   match(docId: string, said: unknown, kinds: OrderKind[], fits: (o: AskedOrder) => boolean = () => true, now = Date.now()): OrderMatch {
     const token = String(said ?? '').trim();
     const known = this.orders.get(token);
-    if (known && known.docId === docId && kinds.includes(known.kind)) return { is: known.state, order: known };
-    const m = token.match(/^([TS])([1-9])-[a-z0-9]{6}$/);
+    if (known) return known.docId === docId && kinds.includes(known.kind) ? { is: known.state, order: known } : { is: 'elsewhere', order: known };
+    const m = token.match(/^([TS])([1-9])-([a-z0-9]{6})$/);
     const kind: OrderKind = m?.[1] === 'S' ? 'scenes' : 'script';
-    if (m && !known && kinds.includes(kind)) return { is: 'restarted', kind, target: m[2] };
+    if (m && kinds.includes(kind)) return { is: 'restarted', kind, target: m[2], ...(kind === 'scenes' ? { base: m[3] } : {}) };
     const waiting = this.waiting(docId, kinds, now).filter(fits);
     if (waiting.length === 1) return { is: 'waiting', order: waiting[0] };
     return waiting.length > 1 ? { is: 'ambiguous', waiting } : { is: 'unknown' };

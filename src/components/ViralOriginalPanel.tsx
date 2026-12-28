@@ -181,7 +181,11 @@ export function ViralOriginalPanel(props: {
       {recipe && open && (
         <div className="space-y-2 border-t border-slate-800 pt-2">
           <div className="flex gap-1.5 flex-wrap">
-            <props.CopyButton label="Copiar el guion" getText={() => recipe.lines.map((l) => (props.lang === 'en' && l.en?.text ? l.en.text : l.text)).join('\n')} />
+            <props.CopyButton
+              label={props.lang === 'en' ? 'Copiar el guion en inglés' : 'Copiar el guion'}
+              disabled={props.lang === 'en' && recipe.lines.some((l) => !l.en?.text)}
+              getText={() => recipe.lines.map((l) => (props.lang === 'en' ? l.en?.text || '' : l.text)).join('\n')}
+            />
             <props.CopyButton label="Copiar las escenas que faltan" disabled={missing.size === 0} getText={() => shotsText((n) => missing.has(n))} />
             <props.CopyButton label="Copiar la canción" disabled={!recipe.musicPrompt} getText={() => recipe.musicPrompt} />
             <props.CopyButton label="Copiar la descripción" disabled={!texts.socialCaption} getText={() => [texts.socialCaption, texts.hashtags].filter(Boolean).join('\n\n')} />

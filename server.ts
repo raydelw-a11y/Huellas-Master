@@ -29774,7 +29774,9 @@ const viralGeminiAsked = new GeminiOrders();
 function storeViralTrailerAnswer(docId: string, answer: any): number {
   const tpl = String(answer?.template || '').toLowerCase();
   const kinds: Array<'script' | 'scenes'> = !answer ? ['script', 'scenes'] : answer.only === 'scenes' ? ['scenes'] : ['script'];
+  const said = [1, 2, 3, 4, 5].includes(Number(answer?.slot)) ? Number(answer.slot) : 0;
   const slotFits = (slot: number) => {
+    if (said && said !== slot) return false;
     const fixed = viralTrailerFixedTemplate(viralTrailerSlotParam(slot));
     return !answer || (fixed ? tpl === fixed : tpl !== 'pov' && tpl !== 'mystery');
   };
@@ -29787,8 +29789,19 @@ function storeViralTrailerAnswer(docId: string, answer: any): number {
     return found.order.at;
   }
   const waiting = viralGeminiAsked.waiting(docId, ['script', 'scenes']);
-  if (found.is === 'ambiguous' || (found.is === 'unknown' && waiting.length > 0 && ![1, 2, 3, 4, 5].includes(Number(answer?.slot)))) {
-    const why = 'Llegó un guion sin decir de qué tráiler es: pídelo otra vez.';
+  // In doubt it does not go in: it is kept aside, and the trailer says so
+  const aside = (tid: string) => {
+    if (answer) archiveViralTrailerRecipe(tid, { recipe: answer, at: Date.now(), source: 'gemini' }, 'aparte');
+  };
+  const marked = found.is === 'waiting' ? found.order.target : found.is === 'restarted' ? found.target : '';
+  if (marked && said && said !== Number(marked)) {
+    aside(tidOf(marked));
+    return noteViralTrailerDraftError(tidOf(marked), `Llegó un guion con la marca del Tráiler ${marked}, pero dice ser del ${said}. Queda aparte: pídelo otra vez.`);
+  }
+  if (found.is === 'elsewhere' || found.is === 'ambiguous' || (found.is === 'unknown' && waiting.length > 0)) {
+    const why = found.is === 'elsewhere' ? 'Llegó un guion de otro pedido. Queda aparte: pide otra vez el de este tráiler.' : 'Llegó un guion sin decir de qué tráiler es: pídelo otra vez.';
+    aside(tidOf(String(said || (found.is === 'ambiguous' ? found.waiting : waiting)[0]?.target || 1)));
+    if (!waiting.length) throw new Error(why);
     return Math.max(...(found.is === 'ambiguous' ? found.waiting : waiting).map((o) => noteViralTrailerDraftError(tidOf(o.target), why)));
   }
   // (an answer to an order from before the server started says its trailer's number, or its kind has only one)
@@ -29815,6 +29828,11 @@ function storeViralTrailerAnswer(docId: string, answer: any): number {
     if (answer.only === 'scenes') {
       const now = readJsonSafe(viralTrailerDraftFile(tid))?.recipe || readJsonSafe(path.join(viralTrailerDirFor(tid), 'trailer.json'))?.recipe;
       if (!now?.lines) throw new Error('Llegaron las escenas de un guion que ya no está.');
+      const askedFor = found.is === 'waiting' ? found.order.base : found.is === 'restarted' ? found.base : undefined;
+      if (askedFor !== viralTrailerRecipeMark(now)) {
+        aside(tid);
+        throw new Error('El guion cambió después de pedir sus escenas, así que no se han metido. Quedan aparte: pídelas otra vez.');
+      }
       at = saveViralTrailerDraft(tid, withOwnScenes(now, answer), 'scenes');
     } else at = saveViralTrailerDraft(tid, answer, 'gemini');
     if (found.is === 'waiting') viralGeminiAsked.done(found.order, at);
@@ -29855,6 +29873,17 @@ function storeViralGeminiAnswer(docId: string, text: string): number {
     const found = viralGeminiAsked.match(docId, parsed?.order, ['viral'], (o) => !said || o.target === said);
     // (an answer already kept, or one of an order that was made again: the recipe there stays)
     if (found.is === 'answered' || found.is === 'replaced') return found.order.doneAt || found.order.at;
+    // Of another order, or its mark and the clip it names do not agree: in doubt it does not go in
+    const named = found.is === 'waiting' ? found.order.target : '';
+    if (parsed && (found.is === 'elsewhere' || (named && said && said !== named))) {
+      const dir = path.join(path.dirname(viralOriginalFile(docId, named || 'aparte')), 'anteriores');
+      fs.mkdirSync(dir, { recursive: true });
+      writeFileAtomicUtf8(path.join(dir, `aparte_${Date.now()}.json`), JSON.stringify({ recipe: parsed, at: Date.now() }));
+      const why = 'Llegó una receta de otro pedido. Queda aparte: pide otra vez la de este clip.';
+      const mine = named ? [named] : viralGeminiAsked.waiting(docId, ['viral']).map((o) => o.target);
+      if (!mine.length) throw new Error(why);
+      return Math.max(...mine.map((id) => noteViralOriginalError(docId, id, why)));
+    }
     const order = found.is === 'waiting' ? found.order : null;
     // Nobody waiting (the server started again): only a clip that says its own name, and has no recipe yet
     const waiting = viralGeminiAsked.waiting(docId, ['viral']);
@@ -36150,6 +36179,7 @@ function storeViralTrailerSong(doc: any, dir: string, data: Buffer | string, ext
   const tmp = `${target}.nueva`;
   if (typeof data === 'string') fs.copyFileSync(data, tmp);
   else fs.writeFileSync(tmp, data);
+  const moved: Array<{ from: string; kept: string }> = [];
   try {
     // The song it takes the place of may be the one of a trailer already mounted: it is kept, also the ones with the
     // names of before (12/28/2026). When one cannot be kept, the new song does not go in
@@ -36167,13 +36197,21 @@ function storeViralTrailerSong(doc: any, dir: string, data: Buffer | string, ext
       const kept = path.join(keepDir, `${name}_${Math.round(fs.statSync(old).mtimeMs)}${ext0}`);
       // (its folder may be on another disk than the trailer's own: copied first, then taken away)
       fs.copyFileSync(old, kept);
+      moved.push({ from: old, kept });
       fs.unlinkSync(old);
     }
+    fs.renameSync(tmp, target);
   } catch (e) {
+    // The new one could not go in: the ones there before go back to their place
+    for (const m of moved.reverse()) {
+      try {
+        if (!fs.existsSync(m.from)) fs.copyFileSync(m.kept, m.from);
+        fs.unlinkSync(m.kept);
+      } catch {}
+    }
     fs.rmSync(tmp, { force: true });
     throw e;
   }
-  fs.renameSync(tmp, target);
   if (typeof data === 'string' && data !== target) {
     try {
       fs.unlinkSync(data);
@@ -36260,6 +36298,9 @@ function viralTrailerSuggestedTemplate(tid: string, doc?: any): TrailerTemplate 
  * Saves a trailer script as the draft of trailer `tid` (Gemini's, or the one edited on the page). Returns its
  * instant. `tid` is the documentary's id for trailer 1, "<id>~2" for trailer 2.
  */
+/** Six letters that say which version of a script it is. */
+const viralTrailerRecipeMark = (recipe: any): string => crypto.createHash('sha1').update(JSON.stringify(recipe)).digest('hex').slice(0, 6);
+
 /** A script another one takes the place of is kept, in the trailer's folder. */
 function archiveViralTrailerRecipe(tid: string, what: { recipe: any; at?: number; source?: string }, as = 'receta'): void {
   const oldDir = path.join(viralTrailerDirFor(tid), 'recetas_anteriores');
@@ -36287,7 +36328,7 @@ function saveViralTrailerDraft(tid: string, raw: any, source: 'gemini' | 'scenes
   const current = previous?.recipe || mounted?.recipe || null;
   const currentAt = Number(previous?.recipe ? previous.at : mounted?.recipe ? mounted.builtAt : 0) || 0;
   // A page that opened another version (the phone, a tab from before) does not write over the one there (12/28/2026)
-  if (source === 'manual' && current && (baseAt === undefined ? Boolean(current.originalAt) : Number(baseAt) !== currentAt)) {
+  if (source === 'manual' && current && (baseAt === undefined || Number(baseAt) !== currentAt)) {
     archiveViralTrailerRecipe(tid, { recipe: raw, at, source: 'manual' }, 'editada');
     const err: any = new Error('Este guion cambió después de abrirlo aquí, así que no se ha guardado encima. Tu versión queda aparte: vuelve a abrir el tráiler para ver la de ahora.');
     err.conflict = true;
@@ -36548,8 +36589,13 @@ function viralOtherShorts(docId: string, exceptTid = '', exceptClipId = ''): Oth
 // A viral clip told again with its own words, scenes and song (12/28/2026). Kept apart from the clip list
 // (data/viral-clips/originals/<documentary>/<clip>.json): the clip it starts from, and its video, stay as they are.
 const VIRAL_ORIGINALS_DIR = path.join(VIRAL_CLIPS_DIR, 'originals');
+/** A clip's name in a file's: one that had to be changed carries its own mark, for two of them never to share a file. */
+const viralOriginalFileMark = (clipId: string): string => {
+  const safe = clipId.replace(/[^a-zA-Z0-9_-]/g, '_');
+  return safe === clipId ? safe : `${safe}.${crypto.createHash('sha1').update(clipId).digest('hex').slice(0, 8)}`;
+};
 const viralOriginalFile = (docId: string, clipId: string): string =>
-  path.join(VIRAL_ORIGINALS_DIR, docId.replace(/[^a-zA-Z0-9_-]/g, '_'), `${clipId.replace(/[^a-zA-Z0-9_-]/g, '_')}.json`);
+  path.join(VIRAL_ORIGINALS_DIR, docId.replace(/[^a-zA-Z0-9_-]/g, '_'), `${viralOriginalFileMark(clipId)}.json`);
 type ViralOriginalSaved = { clipId: string; recipe?: ViralOriginalRecipe; at?: number; error?: string; errorAt?: number };
 const readViralOriginal = (docId: string, clipId: string): ViralOriginalSaved | null => (docId && clipId ? readJsonSafe(viralOriginalFile(docId, clipId)) : null);
 function writeViralOriginal(docId: string, clipId: string, value: ViralOriginalSaved): void {
@@ -38545,7 +38591,7 @@ app.get('/api/viral-clips/trailer/order', (req, res) => {
       const kind = viralTrailerTemplateOfRecipe(now);
       if (!now?.lines?.length || kind === 'pov') return res.status(400).json({ ok: false, error: 'Este tráiler no tiene un guion al que añadirle escenas.' });
       const scenesPrompt = buildOwnScenesOrder({
-        token: viralGeminiAsked.ask(docId, 'scenes', String(slot)).token,
+        token: viralGeminiAsked.ask(docId, 'scenes', String(slot), Date.now(), viralTrailerRecipeMark(now)).token,
         slot,
         template: kind,
         docTitle: String(doc.publishTitle || doc.title || ''),
@@ -39239,10 +39285,17 @@ app.post('/api/viral-clips/trailer/render', (req, res) => {
   const tid = viralTrailerId(docId, viralTrailerSlotParam(req.body?.slot));
   const running = viralTrailerJobs.get(tid);
   if (running && running.status === 'running') return res.json({ ok: true, alreadyRunning: true, job: running });
-  const kept = readJsonSafe(viralTrailerDraftFile(tid))?.recipe || readJsonSafe(path.join(viralTrailerDirFor(tid), 'trailer.json'))?.recipe;
-  // (12/28/2026) Where a script comes from and the folder of its scenes are the kept version's, never what the request says
-  const recipe = req.body?.recipe ? { ...req.body.recipe, originalAt: kept?.originalAt, songSince: kept?.songSince, shotsFolder: kept?.shotsFolder } : kept;
-  if (recipe && !kept?.originalAt && normalizeOwnShots(recipe.shots).length) return res.status(400).json({ ok: false, error: 'Guarda antes este guion con sus escenas nuevas.' });
+  // The kept version is the one that is mounted (12/28/2026). A page that shows another one is told, and nothing is made
+  const keptDraft = readJsonSafe(viralTrailerDraftFile(tid));
+  const keptTrailer = readJsonSafe(path.join(viralTrailerDirFor(tid), 'trailer.json'));
+  const recipe = keptDraft?.recipe || keptTrailer?.recipe;
+  if (!recipe && req.body?.recipe) return res.status(400).json({ ok: false, error: 'Guarda antes este guion: se monta la versión guardada.' });
+  const keptAt = Number(keptDraft?.recipe ? keptDraft.at : keptTrailer?.builtAt) || 0;
+  const another =
+    (req.body?.baseAt !== undefined && (Number(req.body.baseAt) || 0) !== keptAt) || (req.body?.recipe && JSON.stringify(req.body.recipe) !== JSON.stringify(recipe));
+  if (recipe && another) {
+    return res.status(409).json({ ok: false, conflict: true, error: 'El guion guardado no es el que tienes en pantalla, así que no se ha montado. Vuelve a abrir el tráiler para ver el de ahora.' });
+  }
   if (!recipe) return res.status(400).json({ ok: false, error: 'Este tráiler todavía no tiene guion.' });
   // What would make it be turned down is said before anything is made (12/28/2026). `anyway`: mounted all the same
   const issues = viralTrailerIssues(tid, (readDocumentaries() || []).find((d: any) => d && d.id === docId), recipe);
