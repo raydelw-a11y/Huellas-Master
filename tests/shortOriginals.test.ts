@@ -228,7 +228,8 @@ test('a viral recipe: its English joins each sentence, unknown scenes fall out a
   assert.equal(r.lines[13].en?.text, words('w13', 13));
   assert.equal(r.textsEn?.title, 'The light that stayed on');
   assert.ok(viralOriginalSec(r) >= 62, `${viralOriginalSec(r)} s`);
-  assert.deepEqual(viralOriginalIssues(r, { narration: ['Otra cosa.'] }), []);
+  // (the scene that is not there is told, never stopped)
+  assert.deepEqual(viralOriginalIssues(r, { narration: ['Otra cosa.'] }).map((i) => [i.code, i.stops]), [['escenas', false]]);
   // (saved and read again, it is the same)
   const saved = JSON.parse(JSON.stringify(r));
   assert.deepEqual(JSON.parse(JSON.stringify(normalizeViralOriginal(saved))), saved);
@@ -241,7 +242,7 @@ test('a viral recipe that is short, repeats the documentary, carries the slogan 
   raw.lines[2].clips = [];
   raw.socialCaption = 'Cada historia deja una huella.';
   const found = viralOriginalIssues(normalizeViralOriginal(raw), { narration: ['El mar se retiró más de un kilómetro.'] });
-  assert.deepEqual(found.map((i) => i.code).sort(), ['diseno', 'escenas', 'eslogan', 'frase']);
+  assert.deepEqual(found.filter((i) => i.stops).map((i) => i.code).sort(), ['diseno', 'escenas', 'eslogan', 'frase']);
 });
 
 test('the viral order is one line, carries the clip, its subject and the rules, and its folder cannot be a path', () => {
