@@ -48,8 +48,12 @@ const turnWords = (source: string) => {
   assert.ok(from > 0 && to > from);
   return source.slice(from, to);
 };
-// (and so has the word that drew a tripod of today in the scene)
-const catalogueBefore = fs.readFileSync(path.join(tmp, CATALOGUE), 'utf8').replaceAll('locked-off tripod shot', 'locked-off shot');
+// (and so has the word that drew a tripod of today in the scene, plus DOCUMENT's daytime lighting from velas-dia 12/27/2026)
+const OLD_DOC_CANDLE = 'a period letter, decree, ledger or open book on a desk by candlelight';
+const NEW_DOC_DAYLIGHT = 'a period letter, decree, ledger or open book on a desk in natural window daylight with no lit candles (or by candle/oil lamp only when the scene explicitly specifies nighttime or a windowless interior)';
+const catalogueRaw = fs.readFileSync(path.join(tmp, CATALOGUE), 'utf8').replaceAll('locked-off tripod shot', 'locked-off shot');
+assert.equal(catalogueRaw.split(OLD_DOC_CANDLE).length, 2, 'expected old DOCUMENT candlelight description');
+const catalogueBefore = catalogueRaw.replace(OLD_DOC_CANDLE, () => NEW_DOC_DAYLIGHT);
 fs.writeFileSync(path.join(tmp, CATALOGUE), catalogueBefore.replace(turnWords(catalogueBefore), () => turnWords(fs.readFileSync(path.join(process.cwd(), CATALOGUE), 'utf8'))));
 // So has where each stretch of the plan ends (12/25/2026: a minute before the next one starts, tested in
 // quotasByMinutes.test.ts): the old page and the old extension are given today's way of spreading the scenes
@@ -80,6 +84,18 @@ for (const [was, is] of [
   extensionGiven = extensionGiven.replace(was, () => is);
 }
 fs.writeFileSync(path.join(tmp, EXTENSION), extensionGiven);
+// Apply the intentional universal Stage 8 lighting wording from velas-dia (12/27/2026) to the old cloudSync baseline
+const CLOUD_SYNC = 'src/utils/cloudSync.ts';
+let syncGiven = fs.readFileSync(path.join(tmp, CLOUD_SYNC), 'utf8');
+const LIGHTING_ANCHOR = '- Apply Anti-"Prominent People" Filter Shield';
+assert.equal(syncGiven.split(LIGHTING_ANCHOR).length, 2, 'expected Stage 8 anti-filter anchor in old cloudSync');
+const lightingBlock = piece(here(CLOUD_SYNC), '- MANDATORY INTERIOR LIGHTING & TIME-OF-DAY RULE', LIGHTING_ANCHOR);
+syncGiven = syncGiven.replace(LIGHTING_ANCHOR, () => `${lightingBlock}${LIGHTING_ANCHOR}`);
+const OLD_CLIP1_LIGHT = 'cinematic lighting, historical accuracy, no text.';
+const NEW_CLIP1_LIGHT = 'explicit lighting state matching the DAY/NIGHT/WINDOWLESS rule above, historical accuracy, no text.';
+assert.equal(syncGiven.split(OLD_CLIP1_LIGHT).length, 2, 'expected Clip 01 lighting phrase in old cloudSync');
+syncGiven = syncGiven.replace(OLD_CLIP1_LIGHT, () => NEW_CLIP1_LIGHT);
+fs.writeFileSync(path.join(tmp, CLOUD_SYNC), syncGiven);
 const old = async (file: string) => import(pathToFileURL(path.join(tmp, file)).href);
 const oldSync = await old('src/utils/cloudSync.ts');
 const oldCatalogue = await old(CATALOGUE);

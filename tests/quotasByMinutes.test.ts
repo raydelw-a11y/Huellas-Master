@@ -61,8 +61,13 @@ const turnWords = (source: string) => {
   assert.ok(from > 0 && to > from);
   return source.slice(from, to);
 };
-// (the word that drew a tripod of today in the scene left the recipe afterwards: the old one is given without it)
-const oldCatalogue = before('src/utils/shotCatalogue.ts').replaceAll('locked-off tripod shot', 'locked-off shot');
+// (the word that drew a tripod of today in the scene left the recipe afterwards: the old one is given without it;
+// and DOCUMENT's lighting text was updated on purpose by velas-dia 12/27/2026)
+const OLD_DOC_CANDLE = 'a period letter, decree, ledger or open book on a desk by candlelight';
+const NEW_DOC_DAYLIGHT = 'a period letter, decree, ledger or open book on a desk in natural window daylight with no lit candles (or by candle/oil lamp only when the scene explicitly specifies nighttime or a windowless interior)';
+const oldCatalogueRaw = before('src/utils/shotCatalogue.ts').replaceAll('locked-off tripod shot', 'locked-off shot');
+assert.equal(oldCatalogueRaw.split(OLD_DOC_CANDLE).length, 2, 'expected old DOCUMENT candlelight description');
+const oldCatalogue = oldCatalogueRaw.replace(OLD_DOC_CANDLE, () => NEW_DOC_DAYLIGHT);
 fs.writeFileSync(path.join(tmp, 'package.json'), '{"type":"module"}');
 fs.writeFileSync(path.join(tmp, 'cameraTurns.ts'), before('src/utils/cameraTurns.ts'));
 fs.writeFileSync(path.join(tmp, 'shotCatalogue.ts'), oldCatalogue.replace(turnWords(oldCatalogue), () => turnWords(read('src/utils/shotCatalogue.ts'))));
