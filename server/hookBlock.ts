@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { hookDurationSec, hookScoreSections, hookVideoStarts, type HookAudioPiece, type HookBlock } from '../src/utils/hookBlock';
+import { hookDurationSec, hookScoreSections, hookVideoStarts, type HookAudioPiece, type HookBlock, type HookMusicSilence } from '../src/utils/hookBlock';
 import { renderTrailerSound, writeStereoWav, writeTrailerMusicStem, TRAILER_SR, type TrailerSfxEvent } from './trailerSound';
 import { docGraphicsFontById } from '../src/utils/docGraphicsDesign';
 
@@ -54,13 +54,187 @@ function musicPieceGain(p: HookAudioPiece, t: number): number {
   return g;
 }
 
+export interface HookMusicSilenceReport {
+  id: string;
+  fromSec: number;
+  toSec: number;
+  fadeSec: number;
+  dropDb: number;
+  coreDb: number | null;
+  aroundDb: number | null;
+  alreadyDropDb: number | null;
+  alreadyQuiet: boolean;
+  applied: boolean;
+}
+
+const rmsToDb = (rms: number): number | null => (rms > 1e-7 ? Number((20 * Math.log10(rms)).toFixed(1)) : null);
+
+function stereoRmsRange(music: Stereo, sr: number, fromSec: number, toSec: number): { rms: number; count: number } {
+  const n = Math.min(music[0].length, music[1].length);
+  const a = Math.max(0, Math.floor(fromSec * sr));
+  const b = Math.min(n, Math.ceil(toSec * sr));
+  if (b <= a) return { rms: 0, count: 0 };
+  let sum = 0;
+  for (let i = a; i < b; i++) {
+    const m = 0.5 * (music[0][i] + music[1][i]);
+    sum += m * m;
+  }
+  const count = b - a;
+  return { rms: Math.sqrt(sum / count), count };
+}
+
+/**
+ * Finds the natural end of a song by scanning backwards in 0.25 s RMS blocks until audio rises above -45 dBFS.
+ */
+export function detectSongNaturalEndSec(mono: Float32Array, sr: number): number {
+  const durationSec = mono.length / Math.max(1, sr);
+  const step = Math.max(1, Math.round(sr * 0.25));
+  const blocks = Math.floor(mono.length / step);
+  if (blocks < 1) return Number(durationSec.toFixed(3));
+  const floorRms = Math.pow(10, -45 / 20);
+  for (let b = blocks - 1; b >= 0; b--) {
+    let sum = 0;
+    const start = b * step;
+    for (let i = start; i < start + step; i++) sum += mono[i] * mono[i];
+    if (Math.sqrt(sum / step) > floorRms) {
+      return Number(Math.min(durationSec, (b + 1) * 0.25).toFixed(3));
+    }
+  }
+  return Number(durationSec.toFixed(3));
+}
+
+/**
+ * Aligns the song's natural ending to the end of the hook's music piece instead of shifting a climax to 70%.
+ */
+export function pickHookSongStartSec(opts: {
+  songDurationSec: number;
+  playSec: number;
+  naturalEndSec?: number;
+}): number {
+  const endSec = Math.min(
+    Math.max(0, opts.songDurationSec),
+    opts.naturalEndSec !== undefined && Number.isFinite(opts.naturalEndSec) && opts.naturalEndSec > 0
+      ? opts.naturalEndSec
+      : opts.songDurationSec
+  );
+  return Number(Math.max(0, endSec - Math.max(0, opts.playSec)).toFixed(3));
+}
+
+/**
+ * Measures how much quieter `[fromSec, toSec]` already is relative to surrounding music (6 s on each side).
+ */
+export function measureHookSilenceDropDb(
+  music: Stereo,
+  sr: number,
+  fromSec: number,
+  toSec: number
+): { coreDb: number | null; aroundDb: number | null; alreadyDropDb: number | null; alreadyQuiet: boolean } {
+  const span = Math.max(0, toSec - fromSec);
+  const margin = Math.min(1, span * 0.2);
+  const core = stereoRmsRange(music, sr, fromSec + margin, toSec - margin);
+  const before = stereoRmsRange(music, sr, Math.max(0, fromSec - 6), Math.max(0, fromSec - 0.5));
+  const after = stereoRmsRange(music, sr, toSec + 0.5, toSec + 6);
+  const aroundCount = before.count + after.count;
+  const aroundRms =
+    aroundCount > 0
+      ? Math.sqrt((before.rms * before.rms * before.count + after.rms * after.rms * after.count) / aroundCount)
+      : 0;
+  const coreDb = rmsToDb(core.rms);
+  const aroundDb = rmsToDb(aroundRms);
+  const alreadyDropDb =
+    coreDb !== null && aroundDb !== null ? Number((aroundDb - coreDb).toFixed(1)) : null;
+  const alreadyQuiet =
+    core.count > 0 &&
+    ((aroundDb !== null && coreDb !== null && aroundDb - coreDb >= 12) ||
+      (coreDb !== null && coreDb < -34) ||
+      core.rms <= 1e-7);
+  return { coreDb, aroundDb, alreadyDropDb, alreadyQuiet };
+}
+
+/**
+ * Applies smooth half-cosine attenuation windows directly to the stereo music mix buffer (hook clock seconds).
+ * Skips any window that is already quiet enough so existing song pauses are left untouched.
+ */
+export function applyHookMusicSilences(
+  music: Stereo,
+  sr: number,
+  silences: HookMusicSilence[] | undefined
+): HookMusicSilenceReport[] {
+  const list = Array.isArray(silences) ? silences : [];
+  if (list.length === 0) return [];
+  const totalSamples = Math.min(music[0].length, music[1].length);
+  const totalSec = totalSamples / sr;
+  const gain = new Float32Array(totalSamples);
+  gain.fill(1);
+  const reports: HookMusicSilenceReport[] = [];
+
+  for (const raw of list) {
+    const fromSec = Math.max(0, Math.min(totalSec, Number(raw?.fromSec) || 0));
+    const toSec = Math.max(0, Math.min(totalSec, Number(raw?.toSec) || 0));
+    const dropDb = Math.max(6, Math.min(36, Number(raw?.dropDb) || 20));
+    const span = toSec - fromSec;
+    if (!(span > 0.2)) continue;
+    const requestedFade = Math.max(1.6, Math.min(2, Number(raw?.fadeSec) || 1.8));
+    const fadeSec = Math.min(requestedFade, span / 2);
+    const measured = measureHookSilenceDropDb(music, sr, fromSec, toSec);
+    if (measured.alreadyQuiet) {
+      reports.push({
+        id: String(raw?.id || ''),
+        fromSec,
+        toSec,
+        fadeSec: Number(fadeSec.toFixed(3)),
+        dropDb,
+        ...measured,
+        applied: false,
+      });
+      continue;
+    }
+
+    const minGain = Math.pow(10, -dropDb / 20);
+    const a = Math.max(0, Math.floor(fromSec * sr));
+    const b = Math.min(totalSamples, Math.ceil(toSec * sr));
+    const fadeSamples = Math.max(1, Math.round(fadeSec * sr));
+    for (let i = a; i < b; i++) {
+      let env = minGain;
+      if (i - a < fadeSamples) {
+        const u = (i - a) / fadeSamples;
+        env = 1 - (1 - minGain) * 0.5 * (1 - Math.cos(Math.PI * u));
+      } else if (b - i < fadeSamples) {
+        const u = (b - i) / fadeSamples;
+        env = 1 - (1 - minGain) * 0.5 * (1 - Math.cos(Math.PI * u));
+      }
+      gain[i] *= env;
+    }
+    reports.push({
+      id: String(raw?.id || ''),
+      fromSec,
+      toSec,
+      fadeSec: Number(fadeSec.toFixed(3)),
+      dropDb,
+      ...measured,
+      applied: true,
+    });
+  }
+
+  if (reports.some((r) => r.applied)) {
+    for (let i = 0; i < totalSamples; i++) {
+      const g = gain[i];
+      if (g !== 1) {
+        music[0][i] *= g;
+        music[1][i] *= g;
+      }
+    }
+  }
+  return reports;
+}
+
 /**
  * Writes the three stems of a gancho, each as long as the gancho.
  *  - voice: 24 kHz mono, every spoken line at its second (`voiceFileOf` gives the line's WAV, '' if missing)
  *  - effects: 48 kHz stereo, from the trailer's sound engine
  *  - music: 48 kHz stereo. With a song of its own (`decodeSong`) each music piece plays the stretch of the
  *    song it asks for, brought to the gancho's arc; without one, the provisional score plays where the
- *    music pieces are.
+ *    music pieces are. `hook.musicSilences` dips only this music buffer on the gancho's clock.
  */
 export async function buildHookSoundStems(opts: {
   hook: HookBlock;
@@ -69,7 +243,14 @@ export async function buildHookSoundStems(opts: {
   /** Interleaved stereo at 48 kHz of a stretch of the gancho's song; absent = provisional score */
   decodeSong?: (fromSec: number, durSec: number) => Promise<Float32Array>;
   seed?: number;
-}): Promise<{ voiceFile: string; sfxFile: string; musicFile: string; totalSec: number; missingVoice: number }> {
+}): Promise<{
+  voiceFile: string;
+  sfxFile: string;
+  musicFile: string;
+  totalSec: number;
+  missingVoice: number;
+  silenceReport: HookMusicSilenceReport[];
+}> {
   const { hook, workDir } = opts;
   fs.mkdirSync(workDir, { recursive: true });
   const totalSec = Math.max(0.5, hookDurationSec(hook));
@@ -177,8 +358,9 @@ export async function buildHookSoundStems(opts: {
       } catch {}
     }
   }
+  const silenceReport = applyHookMusicSilences(music, TRAILER_SR, hook.musicSilences);
   writeStereoWav(musicFile, music);
-  return { voiceFile, sfxFile, musicFile, totalSec, missingVoice };
+  return { voiceFile, sfxFile, musicFile, totalSec, missingVoice, silenceReport };
 }
 
 const esc = (p: string) => p.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/'/g, "\\'");

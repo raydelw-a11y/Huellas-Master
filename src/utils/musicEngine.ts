@@ -78,3 +78,67 @@ export function requestSong(
     sendCommandToWebBridge('SUNO', order);
   });
 }
+
+/**
+ * Asks for a song and keeps up to two versions (e.g. Suno generates 2 tracks per prompt).
+ * If version 2 fails after version 1 already arrived, resolves `[version1]` so the first song is never lost.
+ */
+export function requestSongVersions(
+  order: WebBridgeCommandPayload & { engine: MusicEngine; trackNumber: number; captureBothVersions?: boolean },
+  onNote?: (text: string) => void
+): Promise<string[]> {
+  const name = musicEngineName(order.engine);
+  const wantTwo = Boolean(order.captureBothVersions);
+  return new Promise<string[]>((resolve, reject) => {
+    const collected: string[] = [];
+    let finished = false;
+    const finish = (fn: () => void) => {
+      if (finished) return;
+      finished = true;
+      window.clearTimeout(timer);
+      window.removeEventListener('message', onMessage);
+      fn();
+    };
+    const fail = (why: string) => {
+      if (collected.length > 0) {
+        onNote?.(`Solo llegó la versión 1 de ${name} (${why}).`);
+        finish(() => resolve(collected));
+        return;
+      }
+      finish(() => reject(order.engine === 'SUNO' ? `${why} ${FLOW_MUSIC_OFFER}` : why));
+    };
+    const timer = window.setTimeout(
+      () => fail(`${name} no entregó la canción en ${SONG_WAIT_MS / 60000} minutos.`),
+      SONG_WAIT_MS
+    );
+    const onMessage = (event: MessageEvent) => {
+      const msg = event.data;
+      if (!msg || msg.source !== 'HUELLAS_EXTENSION') return;
+      const mine = Number(msg.trackNumber) === order.trackNumber;
+      if (msg.type === 'SUNO_AUDIO_CAPTURED') {
+        if (!mine || msg.fromPassiveScan) return;
+        const dataUrl = String(msg.audioDataUrl || '');
+        if (!/^data:audio\//i.test(dataUrl)) {
+          fail(`${name} creó la canción, pero su audio llegó vacío.`);
+          return;
+        }
+        collected.push(dataUrl);
+        const total = Number(msg.totalVersions) || (msg.moreVersionsComing ? 2 : 1);
+        if (!wantTwo || !msg.moreVersionsComing || collected.length >= total || collected.length >= 2) {
+          finish(() => resolve(collected));
+        } else {
+          onNote?.(`Versión ${collected.length} de ${total} recibida; descargando la siguiente…`);
+        }
+      } else if (msg.type === 'BRIDGE_STATUS' && msg.service === 'SUNO') {
+        const untagged = msg.trackNumber === undefined || msg.trackNumber === null;
+        if (msg.status === 'ERROR' && (mine || untagged)) {
+          fail(String(msg.message || `${name} no pudo crear la canción.`).replace(/^\s*(⚠️|🛑)\s*/u, ''));
+        } else if (mine && msg.message) {
+          onNote?.(String(msg.message));
+        }
+      }
+    };
+    window.addEventListener('message', onMessage);
+    sendCommandToWebBridge('SUNO', order);
+  });
+}

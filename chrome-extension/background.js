@@ -3322,7 +3322,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         !message.isPartialContinuation &&
         (!/THUMBNAIL|IMAGE/i.test(taskTypeStr) || /REVIEW/i.test(taskTypeStr))) ||
       message.type === 'GEMINI_THUMBNAIL_CAPTURED' ||
-      (message.type === 'SUNO_AUDIO_CAPTURED' && !message.fromPassiveScan) ||
+      (message.type === 'SUNO_AUDIO_CAPTURED' && !message.fromPassiveScan && !message.moreVersionsComing) ||
       (message.type === 'BRIDGE_STATUS' && message.status === 'ERROR');
     if (orderEnded) {
       // The order no longer holds the front (before the return below, which shows the user's tab again)
