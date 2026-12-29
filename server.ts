@@ -349,6 +349,8 @@ import {
   resolveOriginalSceneNatGain,
   type OriginalSceneAudioOptions,
 } from './server/viralOriginalRecipe';
+import { createViewerReview } from './server/viewerReview';
+import { registerViewerReviewRoutes } from './server/viewerReviewRoutes';
 import { questionFieldsFor } from './server/shortReviewFields';
 import { createSessionWorkWindowQueue, registerSessionWorkWindowRoutes } from './server/sessionWorkWindow';
 import { createLongAsks, registerLongAskRoutes } from './server/geminiLongAsks';
@@ -44481,6 +44483,10 @@ app.get('/api/extension/fingerprint', (req, res) => {
         pendingGeminiCommands.delete(k);
         continue;
       }
+      if (!viewerReview.isCommandAllowed(cmd)) {
+        pendingGeminiCommands.delete(k);
+        continue;
+      }
       if (cmd.remoteStage || cmd.action === 'SEND_PROMPT' || (cmd as any).noReclaim) {
         if (!cmd.claimedAt) pendingCommandsList.push(cmd);
         continue;
@@ -45012,6 +45018,11 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
   }
   // A viral clip or trailer review (server/shortReview.ts): never a stage, nothing is written
   if (shortReview.handleRemoteResult(req.body)) {
+    res.json({ ok: true });
+    return;
+  }
+  // A fresh-chat «como espectador» review (server/viewerReview.ts): never a stage, nothing is written
+  if (viewerReview.handleRemoteResult(req.body)) {
     res.json({ ok: true });
     return;
   }
@@ -46405,6 +46416,40 @@ registerFormatExplorerRoutes(app, {
 registerFormatFe001Routes(app, {
   dataDir: HUELLAS_STORE_ROOT,
   authorize: authorizeFormatExplorer,
+});
+
+// Revisión «como espectador» en Gemini web (chat nuevo, sin contexto ni opinión del agente; 12/29/2026)
+const viewerReview = createViewerReview({
+  storeDir: HUELLAS_STORE_ROOT,
+  workDir: path.join(HUELLAS_STORE_ROOT, 'viewer-review', 'work'),
+  ffmpegPath: () => getFfmpegPath(),
+  utilityOk: docReviewMacFree,
+  memoryPressure: readMacMemoryPressure,
+  enqueueOrder: (cmd) => {
+    pendingGeminiCommands.set(String(cmd.commandId), cmd as PendingGeminiCommandItem);
+    if (Date.now() - lastHuellasAppWindowPollAt > 5000) wakeExtensionInHuellasAppBrowser();
+  },
+  dropOrder: (commandId) => {
+    pendingGeminiCommands.delete(commandId);
+  },
+  busyReason: () => {
+    try {
+      if (geminiProdHandlers.anyRunning()) return 'producción automática';
+      const prod = geminiProdHandlers.busyReason() || '';
+      if (prod) return prod;
+    } catch {}
+    return docReviewGemini.runningDoc() ? 'revisión de un documental' : '';
+  },
+});
+registerViewerReviewRoutes(app, {
+  storeDir: HUELLAS_STORE_ROOT,
+  viralDir: VIRAL_CLIPS_DIR,
+  review: viewerReview,
+  authorize: authorizeFormatExplorer,
+  docFolderOf: (docId: string) => {
+    const doc = liveDocs.getDoc(docId)?.doc;
+    return doc ? resolveLocalDocumentaryFolder(String(doc.downloadFolderPath || ''), String(doc.downloadFolderName || ''), String(doc.title || '')) || '' : '';
+  },
 });
 
 // Remade clip staging, atomic swap ("Usar este") and rollback ("Volver al anterior")

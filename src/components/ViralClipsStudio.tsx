@@ -112,6 +112,7 @@ import {
 import { useViralFontTick, viralFontCssFamily, viralFontCssWeight, viralFontMetrics } from '../utils/viralFonts';
 import { isHuellasExtensionDetected, sendCommandToWebBridge } from '../utils/webStudioBridge';
 import { ViralOriginalPanel } from './ViralOriginalPanel';
+import { ViewerReviewCard } from './ViewerReviewCard';
 import { ViralTrailerPanel, trailerNumber, type TrailerPublishedMark, type TrailerSlot, type TrailerSummary } from './ViralTrailerPanel';
 import { FormatExplorerPanel } from './FormatExplorerPanel';
 import { ViralDownloadedBadge, ViralPublishedIconsSummary, ViralPublishedNetworkPicker } from './ViralSocialBadges';
@@ -5856,6 +5857,21 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     </div>
                   );
                 })()}
+                {sourceMode === 'doc' && selectedDocId && selectedClip && !trailersView && (selectedClip.renderedReelUrl || selectedClip.downloaded) && (
+                  <div className="pt-1">
+                    <ViewerReviewCard
+                      key={`vr-${selectedDocId}-${selectedClip.id}`}
+                      kind="viral"
+                      docId={selectedDocId}
+                      pieceId={selectedClip.id}
+                      title={selectedClip.hookBannerText || selectedClip.title}
+                      api={viralApi}
+                      notify={setActionToast}
+                      showDocToggle
+                      compact
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Virality Score Card */}
