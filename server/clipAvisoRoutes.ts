@@ -10,11 +10,15 @@ export interface ClipAvisoRoutesDeps {
   isDirectLocalRequest: (req: express.Request) => boolean;
   ffmpegPath: () => string;
   auditAttachRoots?: string[];
+  runLocalChecks?: typeof runLocalAvisoChecks;
 }
 
 const VALID_CHECKS = new Set<string>(ALL_LOCAL_AVISO_CHECKS);
 
 export function registerClipAvisoRoutes(app: express.Application, deps: ClipAvisoRoutesDeps): void {
+  const runChecks = deps.runLocalChecks ?? runLocalAvisoChecks;
+  let localAvisoInFlight = false;
+
   // Pre-generation prompt hygiene check (0 credits, <1 ms, strictly AVISO).
   app.post('/api/clip-audit/prompt-avisos', (req, res) => {
     if (!deps.isDirectLocalRequest(req)) {
@@ -67,23 +71,36 @@ export function registerClipAvisoRoutes(app: express.Application, deps: ClipAvis
       ? (body.checks.filter((c: unknown) => typeof c === 'string' && VALID_CHECKS.has(c)) as LocalAvisoCheckName[])
       : undefined;
 
-    const result = await runLocalAvisoChecks({
-      ffmpegBin: deps.ffmpegPath(),
-      videoPath: mainCheck.paths[0],
-      checks,
-      imagePrompt: typeof body.imagePrompt === 'string' ? body.imagePrompt : '',
-      videoPrompt: typeof body.videoPrompt === 'string' ? body.videoPrompt : '',
-      narration: typeof body.narration === 'string' ? body.narration : '',
-      isStaticBroll: body.isStaticBroll === true,
-      isArchivalPlate: body.isArchivalPlate === true,
-      sceneType: typeof body.sceneType === 'string' ? body.sceneType : undefined,
-      isTrailerOrDyk: body.isTrailerOrDyk === true,
-      cameraFixed: body.cameraFixed !== false,
-      allowMidAppearance: body.allowMidAppearance === true,
-      durationSec: Number.isFinite(Number(body.durationSec)) ? Number(body.durationSec) : undefined,
-      clipNumber: Number.isFinite(Number(body.clipNumber)) ? Number(body.clipNumber) : undefined,
-      neighbors: validatedNeighbors,
-    });
-    return res.status(200).json({ ok: true, ...result });
+    if (localAvisoInFlight) {
+      return res.status(409).json({
+        ok: false,
+        busy: true,
+        error: 'Ya hay una auditoría local de clip en marcha; espera a que termine.',
+      });
+    }
+
+    localAvisoInFlight = true;
+    try {
+      const result = await runChecks({
+        ffmpegBin: deps.ffmpegPath(),
+        videoPath: mainCheck.paths[0],
+        checks,
+        imagePrompt: typeof body.imagePrompt === 'string' ? body.imagePrompt : '',
+        videoPrompt: typeof body.videoPrompt === 'string' ? body.videoPrompt : '',
+        narration: typeof body.narration === 'string' ? body.narration : '',
+        isStaticBroll: body.isStaticBroll === true,
+        isArchivalPlate: body.isArchivalPlate === true,
+        sceneType: typeof body.sceneType === 'string' ? body.sceneType : undefined,
+        isTrailerOrDyk: body.isTrailerOrDyk === true,
+        cameraFixed: body.cameraFixed !== false,
+        allowMidAppearance: body.allowMidAppearance === true,
+        durationSec: Number.isFinite(Number(body.durationSec)) ? Number(body.durationSec) : undefined,
+        clipNumber: Number.isFinite(Number(body.clipNumber)) ? Number(body.clipNumber) : undefined,
+        neighbors: validatedNeighbors,
+      });
+      return res.status(200).json({ ok: true, ...result });
+    } finally {
+      localAvisoInFlight = false;
+    }
   });
 }

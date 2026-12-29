@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { registerClipAvisoRoutes } from '../server/clipAvisoRoutes';
 import {
   buildSlidingWindowPairs,
   evaluateAudioV2Avisos,
@@ -271,5 +273,110 @@ test('swift scripts copied into scripts/clip-audit are hardened with -nostdin an
     assert.equal(src.includes('-nostdin'), true, `${f} missing -nostdin`);
     assert.equal(src.includes('standardInput = FileHandle.nullDevice'), true, `${f} missing nullDevice stdin`);
     assert.equal(src.includes('/Users/raydelsantana/'), false, `${f} still has hardcoded user path`);
+  }
+  const stillSrc = fs.readFileSync(path.join(dir, 'still_pan_check.swift'), 'utf8');
+  assert.equal(stillSrc.includes('["-hide_banner", "-nostdin", "-v", "error", "-threads", "1", "-i", video]'), true);
+});
+
+test('clipAvisoRoutes enforces local-only 403, returns prompt avisos 200, and guards local-avisos with 409 busy lock', async () => {
+  type Handler = (req: any, res: any) => any;
+  const routes = new Map<string, Handler>();
+  const mockApp = {
+    post(routePath: string, handler: Handler) {
+      routes.set(routePath, handler);
+    },
+  } as any;
+
+  const makeRes = () => {
+    const out: { statusCode: number; body: any } = { statusCode: 200, body: null };
+    return {
+      out,
+      status(code: number) {
+        out.statusCode = code;
+        return this;
+      },
+      json(payload: any) {
+        out.body = payload;
+        return this;
+      },
+    };
+  };
+
+  let isLocal = false;
+  let releaseFirst!: () => void;
+  let startedFirst!: () => void;
+  const firstStarted = new Promise<void>((r) => {
+    startedFirst = r;
+  });
+  let callCount = 0;
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-aviso-route-'));
+  const sampleVideo = path.join(tmpDir, 'sample.mp4');
+  fs.writeFileSync(sampleVideo, 'fake');
+
+  try {
+    registerClipAvisoRoutes(mockApp, {
+      isDirectLocalRequest: () => isLocal,
+      ffmpegPath: () => 'ffmpeg',
+      auditAttachRoots: [tmpDir],
+      runLocalChecks: async () => {
+        callCount += 1;
+        if (callCount === 1) {
+          startedFirst();
+          await new Promise<void>((r) => {
+            releaseFirst = r;
+          });
+        }
+        return { blocking: false, severity: 'aviso', avisos: [], metrics: {}, skipped: [] };
+      },
+    });
+
+    const promptHandler = routes.get('/api/clip-audit/prompt-avisos')!;
+    const localHandler = routes.get('/api/clip-audit/local-avisos')!;
+    assert.ok(promptHandler && localHandler);
+
+    // 403 when non-local
+    const r403p = makeRes();
+    promptHandler({ body: { imagePrompt: 'blank page' } }, r403p);
+    assert.equal(r403p.out.statusCode, 403);
+
+    const r403l = makeRes();
+    await localHandler({ body: { videoPath: sampleVideo } }, r403l);
+    assert.equal(r403l.out.statusCode, 403);
+
+    // 200 prompt-avisos when local
+    isLocal = true;
+    const rPrompt = makeRes();
+    promptHandler({ body: { imagePrompt: 'Kodak Vision3 blank page' } }, rPrompt);
+    assert.equal(rPrompt.out.statusCode, 200);
+    assert.equal(rPrompt.out.body.ok, true);
+    assert.equal(rPrompt.out.body.blocking, false);
+    assert.equal(rPrompt.out.body.severity, 'aviso');
+    assert.ok(rPrompt.out.body.avisos.some((a: any) => a.code === 'film_border_keywords'));
+
+    // 409 busy lock while first local-avisos call is in flight, then 200 after release
+    const r1 = makeRes();
+    const p1 = localHandler({ body: { videoPath: sampleVideo } }, r1);
+    await firstStarted;
+
+    const rBusy = makeRes();
+    await localHandler({ body: { videoPath: sampleVideo } }, rBusy);
+    assert.equal(rBusy.out.statusCode, 409);
+    assert.equal(rBusy.out.body.ok, false);
+    assert.equal(rBusy.out.body.busy, true);
+
+    releaseFirst();
+    await p1;
+    assert.equal(r1.out.statusCode, 200);
+    assert.equal(r1.out.body.ok, true);
+    assert.equal(r1.out.body.blocking, false);
+
+    const r2 = makeRes();
+    await localHandler({ body: { videoPath: sampleVideo } }, r2);
+    assert.equal(r2.out.statusCode, 200);
+    assert.equal(r2.out.body.ok, true);
+    assert.equal(callCount, 2);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

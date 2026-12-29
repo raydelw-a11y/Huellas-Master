@@ -79,7 +79,12 @@ export function clipAuditProgram(name: string): Promise<string | null> {
       const args = useTp ? ['-c', 'utility', '/usr/bin/swiftc', '-O', source, '-o', tmp] : ['-O', source, '-o', tmp];
       execFile(cmd, args, { timeout: 5 * 60 * 1000 }, (err) => resolve(!err));
     });
-    if (!built || !fs.existsSync(tmp)) throw new Error('swiftc_failed');
+    if (!built || !fs.existsSync(tmp)) {
+      try {
+        fs.rmSync(tmp, { force: true });
+      } catch {}
+      throw new Error('swiftc_failed');
+    }
     fs.renameSync(tmp, bin);
     return bin;
   })().catch(() => {
@@ -243,7 +248,7 @@ export async function runLocalAvisoChecks(opts: RunLocalAvisoOptions): Promise<R
       const bin = await clipAuditProgram('dup_pair_check');
       if (!bin) skipped.push('dup_pair');
       else {
-        const tmpFile = path.join(os.tmpdir(), `hm-dup-${process.pid}-${Date.now()}.json`);
+        const tmpFile = path.join(os.tmpdir(), `hm-dup-${process.pid}-${crypto.randomBytes(4).toString('hex')}.json`);
         try {
           fs.writeFileSync(
             tmpFile,

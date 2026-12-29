@@ -29,10 +29,10 @@ let FS = W * H
 
 let proc = Process()
 proc.executableURL = URL(fileURLWithPath: ffmpeg)
-var ffArgs = ["-hide_banner", "-nostdin", "-v", "error", "-threads", "1"]
-if let s = startSec, s > 0 { ffArgs.append(contentsOf: ["-ss", String(format: "%.3f", s)]) }
-if let d = durationSec, d > 0 { ffArgs.append(contentsOf: ["-t", String(format: "%.3f", d)]) }
-ffArgs.append(contentsOf: ["-i", video, "-an", "-vf", "fps=1,scale=\(W):\(H):flags=area,format=gray", "-f", "rawvideo", "-"])
+var ffArgs = ["-hide_banner", "-nostdin", "-v", "error", "-threads", "1", "-i", video]
+if let s = startSec, s.isFinite && s > 0 { ffArgs.append(contentsOf: ["-ss", String(format: "%.3f", s)]) }
+if let d = durationSec, d.isFinite && d > 0 { ffArgs.append(contentsOf: ["-t", String(format: "%.3f", d)]) }
+ffArgs.append(contentsOf: ["-an", "-vf", "fps=1,scale=\(W):\(H):flags=area,format=gray", "-f", "rawvideo", "-"])
 proc.arguments = ffArgs
 let pipe = Pipe()
 proc.standardInput = FileHandle.nullDevice
