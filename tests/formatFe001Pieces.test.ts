@@ -9,6 +9,7 @@ import {
   computeMinFontSizeForCapH,
   renderSplitScreen,
   resolveSafeConfinedPath,
+  resolveSafeTimeoutMs,
   resolveSplitScreenFfmpegBin,
   validateSplitScreenSpec,
 } from '../server/formatSplitScreen';
@@ -117,6 +118,27 @@ test('buildDividerYExpr, capH >= 2.2%, aspect ratio & duration guards', () => {
       assert.equal(resolveSafeConfinedPath(path.join(tmp, '../escape.mp4'), [tmp], 'output').ok, false);
       assert.equal(resolveSafeConfinedPath(link, [tmp], 'input').ok, false);
       assert.equal(resolveSafeConfinedPath(path.join(tmp, '-evil.mp4'), [tmp], 'output').ok, false);
+
+      // Playlist / concat files must be rejected (only self-contained media formats allowed)
+      const playlist = path.join(tmp, 'evil.m3u8');
+      fs.writeFileSync(playlist, '#EXTM3U\n/etc/passwd\n');
+      const badPlaylist = validateSplitScreenSpec(
+        {
+          totalDurationSec: 74,
+          topClips: [{ path: playlist, durationSec: 74 }],
+          bottomClips: [{ path: dummy, durationSec: 74 }],
+          dividerKeyframes: [{ atSec: 0, topRatio: 0.55 }],
+          outputPath: path.join(tmp, 'out.mp4'),
+        },
+        opts
+      );
+      assert.equal(badPlaylist.ok, false);
+
+      // timeoutMs: 0 / negative / NaN must NEVER disable the timeout
+      assert.equal(resolveSafeTimeoutMs(0, 180_000), 180_000);
+      assert.equal(resolveSafeTimeoutMs(-5, 180_000), 180_000);
+      assert.equal(resolveSafeTimeoutMs(NaN, 180_000), 180_000);
+      assert.equal(resolveSafeTimeoutMs(5000, 180_000), 5000);
     } finally {
       fs.rmSync(outside, { recursive: true, force: true });
     }
@@ -242,6 +264,7 @@ test('E2E FFmpeg: dynamic split-screen, dual-voice + exact dead-stop silence + S
       {
         totalDurationSec: 3.0,
         allowShortForTest: true,
+        allowTtsSpend: true,
         voiceSegments: [
           { id: 'vA1', voiceId: 'clinical_en', startSec: 0.1, endSec: 0.8, audioPath: voiceA, gainDb: 0 },
           { id: 'vB1', voiceId: 'wire_en', startSec: 1.0, text: 'Not airborne.', gainDb: 0 },
@@ -305,12 +328,58 @@ test('E2E FFmpeg: dynamic split-screen, dual-voice + exact dead-stop silence + S
       {
         totalDurationSec: 3.0,
         allowShortForTest: true,
+        allowTtsSpend: true,
         voiceSegments: [{ id: 'bad', voiceId: 'v', startSec: 2.0, endSec: 1.0, audioPath: voiceA }],
         outputPath: path.join(tmp, 'bad.wav'),
       },
       opts
     );
     assert.equal(badEnd.ok, false);
+
+    // Skeptic #2: invalid interval or missing allowTtsSpend MUST reject BEFORE calling synthesizeTts
+    let paidCalls = 0;
+    const synthSpy = async ({ outPath }: { voiceId: string; text: string; outPath: string }) => {
+      paidCalls += 1;
+      fs.copyFileSync(voiceA, outPath);
+    };
+    const badRangeBeforeTts = await renderMultiAudio(
+      {
+        totalDurationSec: 12.0,
+        allowShortForTest: true,
+        allowTtsSpend: true,
+        voiceSegments: [{ id: 'badtts', voiceId: 'v', startSec: 10.0, endSec: 5.0, text: 'Should not synthesize' }],
+        outputPath: path.join(tmp, 'badtts.wav'),
+      },
+      { ...opts, synthesizeTts: synthSpy }
+    );
+    assert.equal(badRangeBeforeTts.ok, false);
+    assert.equal(paidCalls, 0);
+
+    const noSpendApproval = await renderMultiAudio(
+      {
+        totalDurationSec: 3.0,
+        allowShortForTest: true,
+        voiceSegments: [{ id: 'nospend', voiceId: 'v', startSec: 0.1, text: 'Needs approval' }],
+        outputPath: path.join(tmp, 'nospend.wav'),
+      },
+      { ...opts, synthesizeTts: synthSpy }
+    );
+    assert.equal(noSpendApproval.ok, false);
+    assert.equal(paidCalls, 0);
+
+    // Skeptic #1: playlist audio file rejected before FFmpeg runs
+    const badAudioList = path.join(tmp, 'evil.ffconcat');
+    fs.writeFileSync(badAudioList, 'ffconcat version 1.0\nfile /etc/passwd\n');
+    const badAudioRes = await renderMultiAudio(
+      {
+        totalDurationSec: 2.0,
+        allowShortForTest: true,
+        voiceSegments: [{ id: 'pl', voiceId: 'v', startSec: 0, endSec: 1, audioPath: badAudioList }],
+        outputPath: path.join(tmp, 'pl.wav'),
+      },
+      opts
+    );
+    assert.equal(badAudioRes.ok, false);
 
     // SFX with fadeOutSec and no maxDurationSec auto-probes and succeeds
     const sfxFade = await renderMultiAudio(

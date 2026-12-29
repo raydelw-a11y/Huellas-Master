@@ -15,7 +15,13 @@ import os from 'node:os';
 import path from 'node:path';
 import ffmpegStatic from 'ffmpeg-static';
 import { execFileText } from './childPriority';
-import { resolveSafeConfinedPath } from './formatSplitScreen';
+import {
+  ALLOWED_AUDIO_EXTENSIONS,
+  ALLOWED_VIDEO_EXTENSIONS,
+  assertAllowedMediaExtension,
+  resolveSafeConfinedPath,
+  resolveSafeTimeoutMs,
+} from './formatSplitScreen';
 
 export interface VoiceSegment {
   id: string;
@@ -66,6 +72,8 @@ export interface MultiAudioSpec {
   masterLimiterLimit?: number;
   outputPath: string;
   allowShortForTest?: boolean;
+  /** Must be explicitly `true` before `opts.synthesizeTts` is ever invoked (prevents accidental spend). */
+  allowTtsSpend?: boolean;
 }
 
 export interface MultiAudioExecOptions {
@@ -150,10 +158,10 @@ function outputCodecArgs(filePath: string): { ok: true; args: string[] } | { ok:
   return { ok: false, error: `Extensión de audio no soportada: "${ext}". Usa .wav, .m4a, .aac o .mp3.` };
 }
 
-export async function probeAudioDurationSec(audioPath: string, ffprobeBin?: string): Promise<number | null> {
+async function probeAudioDurationSec(audioPath: string, ffprobeBin?: string): Promise<number | null> {
   const r = await execFileText(
     resolveMultiAudioFfprobeBin(ffprobeBin),
-    ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', '-i', audioPath],
+    ['-v', 'error', '-protocol_whitelist', 'file', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', '-i', audioPath],
     { timeout: 20_000 }
   );
   if (!r.ok) return null;
@@ -226,10 +234,12 @@ export function buildMultiAudioPlan(
     }
     const pRes = resolveSafeConfinedPath(seg.audioPath, opts.allowedInputRoots, 'input');
     if (pRes.ok === false) return pRes;
+    const extErr = assertAllowedMediaExtension(pRes.path, ALLOWED_AUDIO_EXTENSIONS, 'audio de voz');
+    if (extErr) return { ok: false, error: `voiceSegments[${i}] («${seg.id}»): ${extErr}` };
     const dur = Math.max(0.02, seg.endSec - seg.startSec);
     const delayMs = Math.max(0, Math.round(seg.startSec * 1000));
     const gainDb = Number.isFinite(Number(seg.gainDb)) ? Number(seg.gainDb) : 0;
-    args.push('-i', pRes.path);
+    args.push('-protocol_whitelist', 'file', '-i', pRes.path);
     const lbl = `v${i}`;
     const fadeOutStart = Math.max(0, dur - 0.01);
     filters.push(
@@ -260,12 +270,14 @@ export function buildMultiAudioPlan(
     }
     const pRes = resolveSafeConfinedPath(mt?.audioPath, opts.allowedInputRoots, 'input');
     if (pRes.ok === false) return pRes;
+    const extErr = assertAllowedMediaExtension(pRes.path, ALLOWED_AUDIO_EXTENSIONS, 'música');
+    if (extErr) return { ok: false, error: `musicTracks[${i}]: ${extErr}` };
     const dur = endSec - startSec;
     const delayMs = Math.max(0, Math.round(startSec * 1000));
     const gainDb = Number.isFinite(Number(mt?.gainDb)) ? Number(mt.gainDb) : -14;
     const fadeIn = Math.max(0, Math.min(dur / 2, Number(mt?.fadeInSec ?? 0)));
     const fadeOut = Math.max(0, Math.min(dur / 2, Number(mt?.fadeOutSec ?? 0)));
-    args.push('-i', pRes.path);
+    args.push('-protocol_whitelist', 'file', '-i', pRes.path);
     const lbl = `m${i}`;
     const chain = [
       `[${inputIdx}:a]aresample=${sampleRate}`,
@@ -301,10 +313,12 @@ export function buildMultiAudioPlan(
     }
     const pRes = resolveSafeConfinedPath(sfx?.audioPath, opts.allowedInputRoots, 'input');
     if (pRes.ok === false) return pRes;
+    const extErr = assertAllowedMediaExtension(pRes.path, ALLOWED_AUDIO_EXTENSIONS, 'SFX');
+    if (extErr) return { ok: false, error: `sfxEvents[${i}]: ${extErr}` };
     const delayMs = Math.max(0, Math.round(atSec * 1000));
     const gainDb = Number.isFinite(Number(sfx?.gainDb)) ? Number(sfx.gainDb) : -8;
     const maxDur = sfx.maxDurationSec !== undefined ? Math.max(0.02, Number(sfx.maxDurationSec)) : undefined;
-    args.push('-i', pRes.path);
+    args.push('-protocol_whitelist', 'file', '-i', pRes.path);
     const lbl = `s${i}`;
     const chain = [
       `[${inputIdx}:a]aresample=${sampleRate}`,
@@ -368,6 +382,101 @@ export async function renderMultiAudio(
   spec: MultiAudioSpec,
   opts: MultiAudioExecOptions
 ): Promise<{ ok: true; outputPath: string; plan: MultiAudioPlan; resolvedVoices: ResolvedVoiceSegment[] } | { ok: false; error: string }> {
+  // Preflight: validate ALL checkable parameters, paths, extensions, overlaps, and TTS spend approval
+  // BEFORE creating temp dirs or invoking `opts.synthesizeTts`.
+  const totalDurationSec = Number(spec?.totalDurationSec);
+  const minDur = spec?.allowShortForTest ? 0.2 : MIN_PRODUCTION_DURATION_SEC;
+  if (!Number.isFinite(totalDurationSec) || totalDurationSec < minDur) {
+    return { ok: false, error: `totalDurationSec debe ser >= ${minDur} s (recibido ${String(spec?.totalDurationSec)}).` };
+  }
+  const sampleRate = Math.round(Number(spec.sampleRate ?? 48000));
+  if (!Number.isFinite(sampleRate) || sampleRate < 16000 || sampleRate > 96000) {
+    return { ok: false, error: `sampleRate inválido: ${sampleRate}` };
+  }
+  const limiter = spec.masterLimiterLimit !== undefined ? Number(spec.masterLimiterLimit) : 0.95;
+  if (!Number.isFinite(limiter) || limiter < 0.1 || limiter > 1) {
+    return { ok: false, error: `masterLimiterLimit debe estar en [0.1, 1] (recibido ${String(spec.masterLimiterLimit)}).` };
+  }
+  const outRes = resolveSafeConfinedPath(spec.outputPath, opts.allowedOutputRoots, 'output');
+  if (outRes.ok === false) return outRes;
+  const outCodec = outputCodecArgs(outRes.path);
+  if (outCodec.ok === false) return outCodec;
+
+  for (let i = 0; i < (spec.silenceWindows || []).length; i += 1) {
+    const w = spec.silenceWindows![i];
+    const s = Number(w?.startSec);
+    const e = Number(w?.endSec);
+    if (!Number.isFinite(s) || !Number.isFinite(e) || s < 0 || e <= s || e > totalDurationSec + 0.05) {
+      return { ok: false, error: `silenceWindows[${i}]: rango [${s}, ${e}] fuera de [0, ${totalDurationSec}].` };
+    }
+  }
+  for (let i = 0; i < (spec.musicTracks || []).length; i += 1) {
+    const mt = spec.musicTracks![i];
+    const s = Number(mt?.startSec);
+    const e = Number(mt?.endSec);
+    if (!Number.isFinite(s) || !Number.isFinite(e) || s < 0 || e <= s || e > totalDurationSec + 0.1) {
+      return { ok: false, error: `musicTracks[${i}]: rango [${s}, ${e}] inválido.` };
+    }
+    const pRes = resolveSafeConfinedPath(mt?.audioPath, opts.allowedInputRoots, 'input');
+    if (pRes.ok === false) return pRes;
+    const extErr = assertAllowedMediaExtension(pRes.path, ALLOWED_AUDIO_EXTENSIONS, 'música');
+    if (extErr) return { ok: false, error: `musicTracks[${i}]: ${extErr}` };
+  }
+  for (let i = 0; i < (spec.sfxEvents || []).length; i += 1) {
+    const sfx = spec.sfxEvents![i];
+    const atSec = Number(sfx?.atSec);
+    if (!Number.isFinite(atSec) || atSec < 0 || atSec >= totalDurationSec) {
+      return { ok: false, error: `sfxEvents[${i}]: atSec (${String(sfx?.atSec)}) fuera de [0, ${totalDurationSec}).` };
+    }
+    const pRes = resolveSafeConfinedPath(sfx?.audioPath, opts.allowedInputRoots, 'input');
+    if (pRes.ok === false) return pRes;
+    const extErr = assertAllowedMediaExtension(pRes.path, ALLOWED_AUDIO_EXTENSIONS, 'SFX');
+    if (extErr) return { ok: false, error: `sfxEvents[${i}]: ${extErr}` };
+  }
+
+  let needsTts = false;
+  const knownIntervals: Array<{ id: string; voiceId: string; startSec: number; endSec: number }> = [];
+  for (let i = 0; i < (spec.voiceSegments || []).length; i += 1) {
+    const seg = spec.voiceSegments[i];
+    const id = String(seg?.id || `seg_${i}`).trim();
+    const voiceId = String(seg?.voiceId || '').trim();
+    const startSec = Number(seg?.startSec);
+    if (!voiceId) return { ok: false, error: `voiceSegments[${i}] («${id}»): falta voiceId.` };
+    if (!Number.isFinite(startSec) || startSec < 0 || startSec >= totalDurationSec) {
+      return { ok: false, error: `voiceSegments[${i}] («${id}»): startSec (${String(seg?.startSec)}) fuera de [0, ${totalDurationSec}).` };
+    }
+    if (seg.endSec !== undefined) {
+      const e = Number(seg.endSec);
+      if (!Number.isFinite(e) || e <= startSec || e > totalDurationSec + 0.1) {
+        return {
+          ok: false,
+          error: `voiceSegments[${i}] («${id}»): endSec (${String(seg.endSec)}) inválido para startSec ${startSec} y duración ${totalDurationSec}.`,
+        };
+      }
+      knownIntervals.push({ id, voiceId, startSec, endSec: e });
+    }
+    if (seg.audioPath) {
+      const pRes = resolveSafeConfinedPath(seg.audioPath, opts.allowedInputRoots, 'input');
+      if (pRes.ok === false) return pRes;
+      const extErr = assertAllowedMediaExtension(pRes.path, ALLOWED_AUDIO_EXTENSIONS, 'audio de voz');
+      if (extErr) return { ok: false, error: `voiceSegments[${i}] («${id}»): ${extErr}` };
+    } else {
+      const text = String(seg.text || '').trim();
+      if (!text) return { ok: false, error: `voiceSegments[${i}] («${id}»): indica audioPath o text.` };
+      needsTts = true;
+    }
+  }
+  const preOverlap = checkVoiceOverlaps(knownIntervals);
+  if (preOverlap.ok === false) return preOverlap;
+  if (needsTts) {
+    if (!opts.synthesizeTts) {
+      return { ok: false, error: 'Falta synthesizeTts para generar voz desde texto.' };
+    }
+    if (spec.allowTtsSpend !== true) {
+      return { ok: false, error: 'Se requiere allowTtsSpend: true antes de sintetizar voces desde texto.' };
+    }
+  }
+
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-maudio-'));
   let tmpOut = '';
   try {
@@ -377,17 +486,13 @@ export async function renderMultiAudio(
       const id = String(seg?.id || `seg_${i}`).trim();
       const voiceId = String(seg?.voiceId || '').trim();
       const startSec = Number(seg?.startSec);
-      if (!voiceId) return { ok: false, error: `voiceSegments[${i}] («${id}»): falta voiceId.` };
-      if (!Number.isFinite(startSec) || startSec < 0) return { ok: false, error: `voiceSegments[${i}] («${id}»): startSec inválido.` };
 
       let audioPath = seg.audioPath ? String(seg.audioPath) : '';
       let rootForSeg = opts.allowedInputRoots;
       if (!audioPath) {
         const text = String(seg.text || '').trim();
-        if (!text) return { ok: false, error: `voiceSegments[${i}] («${id}»): indica audioPath o text.` };
-        if (!opts.synthesizeTts) return { ok: false, error: `voiceSegments[${i}] («${id}»): falta synthesizeTts para generar voz desde texto.` };
         audioPath = path.join(tempDir, `tts_${i}.wav`);
-        await opts.synthesizeTts({ voiceId, text, outPath: audioPath });
+        await opts.synthesizeTts!({ voiceId, text, outPath: audioPath });
         if (!fs.existsSync(audioPath) || fs.statSync(audioPath).size === 0) {
           return { ok: false, error: `synthesizeTts no generó audio para «${id}».` };
         }
@@ -398,12 +503,6 @@ export async function renderMultiAudio(
       let endSec: number;
       if (seg.endSec !== undefined) {
         endSec = Number(seg.endSec);
-        if (!Number.isFinite(endSec) || endSec <= startSec) {
-          return {
-            ok: false,
-            error: `voiceSegments[${i}] («${id}»): endSec (${String(seg.endSec)}) debe ser mayor que startSec (${startSec}).`,
-          };
-        }
       } else {
         const probed = await probeAudioDurationSec(pRes.path, opts.ffprobeBin);
         if (!probed) return { ok: false, error: `No se pudo medir la duración de la voz «${id}».` };
@@ -448,7 +547,7 @@ export async function renderMultiAudio(
     const r = await execFileText(
       resolveMultiAudioFfmpegBin(opts.ffmpegBin),
       ['-hide_banner', '-y', ...plan.args, tmpOut],
-      { timeout: opts.timeoutMs ?? 180_000, maxBuffer: 32 * 1024 * 1024 }
+      { timeout: resolveSafeTimeoutMs(opts.timeoutMs, 180_000), maxBuffer: 32 * 1024 * 1024 }
     );
     if (!r.ok) {
       return { ok: false, error: `FFmpeg falló al mezclar audio multipista: ${r.stderr.slice(-800)}` };
@@ -475,10 +574,16 @@ export async function muxSplitVideoAndAudio(
 ): Promise<{ ok: true; outputPath: string } | { ok: false; error: string }> {
   const vRes = resolveSafeConfinedPath(params.videoPath, opts.allowedInputRoots, 'input');
   if (vRes.ok === false) return vRes;
+  const vExtErr = assertAllowedMediaExtension(vRes.path, ALLOWED_VIDEO_EXTENSIONS, 'video');
+  if (vExtErr) return { ok: false, error: vExtErr };
   const aRes = resolveSafeConfinedPath(params.audioPath, opts.allowedInputRoots, 'input');
   if (aRes.ok === false) return aRes;
+  const aExtErr = assertAllowedMediaExtension(aRes.path, ALLOWED_AUDIO_EXTENSIONS, 'audio');
+  if (aExtErr) return { ok: false, error: aExtErr };
   const oRes = resolveSafeConfinedPath(params.outputPath, opts.allowedOutputRoots, 'output');
   if (oRes.ok === false) return oRes;
+  const oExtErr = assertAllowedMediaExtension(oRes.path, new Set(['.mp4']), 'salida de video');
+  if (oExtErr) return { ok: false, error: oExtErr };
 
   let tmpOut = '';
   try {
@@ -488,7 +593,9 @@ export async function muxSplitVideoAndAudio(
       resolveMultiAudioFfmpegBin(opts.ffmpegBin),
       [
         '-hide_banner', '-y',
+        '-protocol_whitelist', 'file',
         '-i', vRes.path,
+        '-protocol_whitelist', 'file',
         '-i', aRes.path,
         '-map', '0:v:0',
         '-map', '1:a:0',
@@ -499,7 +606,7 @@ export async function muxSplitVideoAndAudio(
         '-movflags', '+faststart',
         tmpOut,
       ],
-      { timeout: opts.timeoutMs ?? 120_000, maxBuffer: 16 * 1024 * 1024 }
+      { timeout: resolveSafeTimeoutMs(opts.timeoutMs, 120_000), maxBuffer: 16 * 1024 * 1024 }
     );
     if (!r.ok) {
       return { ok: false, error: `FFmpeg falló al unir video y audio: ${r.stderr.slice(-600)}` };

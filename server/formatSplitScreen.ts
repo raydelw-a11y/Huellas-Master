@@ -89,6 +89,24 @@ const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
 const MIN_PRODUCTION_DURATION_SEC = 63;
 const CAP_HEIGHT_RATIO = 0.7;
 
+export const ALLOWED_VIDEO_EXTENSIONS = new Set(['.mp4', '.mov', '.m4v', '.mkv', '.webm']);
+export const ALLOWED_IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
+export const ALLOWED_AUDIO_EXTENSIONS = new Set(['.wav', '.mp3', '.m4a', '.aac', '.flac', '.ogg', '.opus']);
+
+export function resolveSafeTimeoutMs(raw: unknown, fallbackMs: number, maxMs = 600_000): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return fallbackMs;
+  return Math.max(1000, Math.min(maxMs, Math.round(n)));
+}
+
+export function assertAllowedMediaExtension(filePath: string, allowed: Set<string>, kind: string): string | null {
+  const ext = path.extname(filePath).toLowerCase();
+  if (!ext || !allowed.has(ext)) {
+    return `Formato de ${kind} no permitido ("${ext || 'sin extensión'}"). Solo se admiten medios autónomos (${[...allowed].join(', ')}).`;
+  }
+  return null;
+}
+
 const DEFAULT_TELEMETRY_FONT = '/System/Library/Fonts/Supplemental/Courier New Bold.ttf';
 const DEFAULT_STAMP_FONT = '/System/Library/Fonts/Supplemental/Georgia Bold.ttf';
 const SYSTEM_FONT_ROOTS = ['/System/Library/Fonts', '/Library/Fonts'];
@@ -323,6 +341,12 @@ export function validateSplitScreenSpec(
       }
       const pRes = resolveSafeConfinedPath(c?.path, opts.allowedInputRoots, 'input');
       if (pRes.ok === false) return pRes;
+      const extErr = assertAllowedMediaExtension(
+        pRes.path,
+        c?.isImage ? ALLOWED_IMAGE_EXTENSIONS : ALLOWED_VIDEO_EXTENSIONS,
+        c?.isImage ? 'imagen' : 'video'
+      );
+      if (extErr) return { ok: false as const, error: `${side}[${i}]: ${extErr}` };
       resolved.push({ ...c, durationSec: dur, startSec, resolvedPath: pRes.path });
     }
     return { ok: true as const, resolved };
@@ -335,6 +359,8 @@ export function validateSplitScreenSpec(
 
   const outRes = resolveSafeConfinedPath(spec.outputPath, opts.allowedOutputRoots, 'output');
   if (outRes.ok === false) return outRes;
+  const outExtErr = assertAllowedMediaExtension(outRes.path, new Set(['.mp4']), 'salida de video');
+  if (outExtErr) return { ok: false, error: outExtErr };
 
   const allowedFontRoots = [
     ...(opts.allowedInputRoots || []),
@@ -428,6 +454,7 @@ export function buildSplitScreenPlan(
 
   const addClipInput = (clip: SplitScreenClip & { resolvedPath: string }, targetW: number, targetH: number, prefix: string, idx: number) => {
     const label = `${prefix}${idx}`;
+    args.push('-protocol_whitelist', 'file');
     if (clip.isImage) {
       args.push('-loop', '1', '-t', fmtNum(clip.durationSec), '-i', clip.resolvedPath);
     } else {
@@ -561,7 +588,7 @@ export async function renderSplitScreen(
     tmpOut = `${plan.resolvedOutputPath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp.mp4`;
     const ffmpegBin = resolveSplitScreenFfmpegBin(opts.ffmpegBin);
     const r = await execFileText(ffmpegBin, ['-hide_banner', '-y', ...plan.args, tmpOut], {
-      timeout: opts.timeoutMs ?? 240_000,
+      timeout: resolveSafeTimeoutMs(opts.timeoutMs, 240_000),
       maxBuffer: 32 * 1024 * 1024,
     });
     if (!r.ok) {
