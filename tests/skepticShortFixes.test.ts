@@ -313,15 +313,36 @@ test('Skeptic Flow 0-cr v2: rejects Agent mode without visible price, accepts Di
   });
   assert.equal(modeOnly.ok, false);
 
-  // 9. Reject paid model label appearing in settingsPopupText
-  const paidModelPopup = verifyFlowZeroCreditsSnapshot({
+  // 9. Skeptic R3 #2: unselected Fast/Omni alternatives in settingsPopupText must NOT falsely block Lower Priority
+  const unselectedAltPopup = verifyFlowZeroCreditsSnapshot({
     buttonText: 'arrow_forward',
     buttonAriaLabel: 'Start generation',
-    selectedModeText: 'Veo 3.1 - Lite [Lower Priority]',
-    settingsPopupText: 'Omni 1.2 Flash Generating will use 0 credits',
+    selectedModeText: 'Veo 3.1 - Lite [Lower Priority] crop_9_16 6s x1',
+    settingsPopupText: 'Veo 3.1 - Lite [Lower Priority] (Fast / Omni also available) Generating will use 0 credits',
     requireLowerPriority: true,
   });
-  assert.equal(paidModelPopup.ok, false);
+  assert.deepEqual(unselectedAltPopup, { ok: true, credits: 0 });
+  // While Fast/Omni in selectedModeText MUST still block
+  assert.equal(
+    verifyFlowZeroCreditsSnapshot({
+      buttonText: 'arrow_forward',
+      buttonAriaLabel: 'Start generation',
+      selectedModeText: 'Veo 3.1 - Lite | Fast',
+      settingsPopupText: 'Generating will use 0 credits',
+      requireLowerPriority: true,
+    }).ok,
+    false
+  );
+  assert.equal(
+    verifyFlowZeroCreditsSnapshot({
+      buttonText: 'arrow_forward',
+      buttonAriaLabel: 'Start generation',
+      selectedModeText: 'Omni 1.2 Flash',
+      settingsPopupText: 'Generating will use 0 credits',
+      requireLowerPriority: true,
+    }).ok,
+    false
+  );
 
   // 10. Source guard: verifyZeroCreditsDisplayed excludes editor elements everywhere and has NO agent bypass
   const driverSrc = fs.readFileSync(path.join(process.cwd(), 'server/flowCdpDriver.ts'), 'utf8');
@@ -331,6 +352,59 @@ test('Skeptic Flow 0-cr v2: rejects Agent mode without visible price, accepts Di
   assert.doesNotMatch(driverSrc, /snap\.agentMode === true/);
   // Skeptic R2 coordinate guard: pt branch must still verify isComposerSubmitBtn(candidate)
   assert.match(driverSrc, /!isComposerSubmitBtn\(candidate\)\) return null;/);
+});
+
+test('Skeptic Flow 0-cr v2 R3 #1: stale 0 credits in buttonAriaLabel NEVER hides a 24-credit hover tooltip', async () => {
+  // Pure snapshot: 24 credits in tooltip wins over stale 0 credits in aria-label
+  const snapRes = verifyFlowZeroCreditsSnapshot({
+    buttonText: 'Generate',
+    buttonAriaLabel: 'Generate 0 credits',
+    buttonTooltipText: 'Generating will use 24 credits',
+    selectedModeText: 'Nano Banana 3',
+    requireLowerPriority: false,
+  });
+  assert.equal(snapRes.ok, false);
+  if (!snapRes.ok) assert.equal(snapRes.credits, 24);
+
+  // End-to-end mocked driver: even with NO settingsTriggerCenter and inline aria "Generate 0 credits", MUST still hover button
+  let hoveredBtn = false;
+  const drv = Object.create(FlowCdpDriver.prototype) as any;
+  drv.sessionId = 's1';
+  drv.sleep = async () => {};
+  drv.cdp = {
+    send: async (method: string, params: any) => {
+      if (method === 'Input.dispatchMouseEvent' && params?.type === 'mouseMoved' && params?.x === 912 && params?.y === 903) {
+        hoveredBtn = true;
+      }
+      return {};
+    },
+  };
+  drv.evalJson = async (expr: string) => {
+    if (expr.includes('isComposerSubmitBtn')) {
+      return {
+        buttonText: 'Generate',
+        buttonAriaLabel: 'Generate 0 credits',
+        selectedModeText: 'Nano Banana 3',
+        btnCenter: { x: 912, y: 903 },
+        btnRect: { left: 896, top: 887, right: 928, bottom: 919 },
+        describedByIds: [],
+        btnDisabled: false,
+        settingsTriggerCenter: null,
+        settingsTriggerRect: null,
+        inAgentModeWithoutPrice: false,
+      };
+    }
+    if (expr.includes('removeAttribute')) return true;
+    if (expr.includes('hm-tip-')) {
+      if (expr.includes('setAttribute')) return true;
+      return { text: 'Generating will use 24 credits' };
+    }
+    return false;
+  };
+  const out = await drv.verifyZeroCreditsDisplayed({ requireLowerPriority: false });
+  assert.equal(hoveredBtn, true, 'must hover enabled button even when aria-label already says 0 credits');
+  assert.equal(out.ok, false);
+  if (!out.ok) assert.equal(out.credits, 24);
 });
 
 test('Skeptic Flow 0-cr v2 R2: stale/far tooltips rejected and Settings trigger ALWAYS opens if Lower Priority is unconfirmed', async () => {

@@ -1132,8 +1132,9 @@ function cleanAndCheckCreditField(raw: string): { clean: string; amounts: number
  * - Requires explicit "0 credits" inside buttonText, buttonAriaLabel, buttonTooltipText, OR settingsPopupText
  *   (never from selectedModeText alone, containers, balances, or prompt editor text).
  * - NEVER bypasses the explicit 0-credit check in Agent mode.
- * - When requireLowerPriority is true, checks ONLY the currently SELECTED mode text (plus settings popup if read)
- *   and rejects empty, ambiguous, or competing paid-mode labels (e.g. Omni/Fast/Quality/Turbo).
+ * - When requireLowerPriority is true, checks ONLY the currently SELECTED mode text (`selectedModeText`)
+ *   and rejects empty, ambiguous, or competing paid-mode labels (e.g. Omni/Fast/Quality/Turbo). Unselected
+ *   alternative labels elsewhere in the settings popup prose are NOT treated as the active model.
  */
 export function verifyFlowZeroCreditsSnapshot(snap: FlowZeroCreditSnapshot): FlowDisplayedCreditCheck {
   const textCheck = cleanAndCheckCreditField(snap.buttonText);
@@ -1205,13 +1206,6 @@ export function verifyFlowZeroCreditsSnapshot(snap: FlowZeroCreditSnapshot): Flo
         ok: false,
         credits: null,
         reason: 'El modo seleccionado en Flow es ambiguo o incluye una opción de pago (Omni/Fast/Quality): se detiene por seguridad sin generar.',
-      };
-    }
-    if (popupCheck.clean && /\b(?:omni|fast|quality|turbo)\b/i.test(popupCheck.clean)) {
-      return {
-        ok: false,
-        credits: null,
-        reason: 'El panel de ajustes de Flow muestra una opción de pago (Omni/Fast/Quality): se detiene por seguridad sin generar.',
       };
     }
   }
@@ -3465,67 +3459,62 @@ export class FlowCdpDriver {
       let settingsPopupText = '';
       let selectedModeText = rawSnap.selectedModeText;
       const requireLowerPriority = Boolean(opts.requireLowerPriority);
-      const initialNeedsPopup = shouldOpenFlowSettingsPopup({
+      const clearPreTagJs = (tag: string) =>
+        `Array.from(document.querySelectorAll('[data-hm-pre=${JSON.stringify(tag)}]')).forEach((el) => el.removeAttribute('data-hm-pre')); true`;
+      // ALWAYS hover an enabled submit button (even if inline text/aria says "0 credits") so a stale 0 can never hide a paid tooltip.
+      if (!rawSnap.btnDisabled && rawSnap.btnCenter && rawSnap.btnRect && this.cdp) {
+        const preTipTag = `hm-tip-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        try {
+          await this.evalJson(`(() => {
+            ${visibleHelperJs}
+            for (const el of document.querySelectorAll('.cdk-overlay-pane, [role="tooltip"], .credit-cost-tooltip, .mdc-tooltip--shown, .mat-mdc-tooltip')) {
+              if (visible(el)) el.setAttribute('data-hm-pre', ${JSON.stringify(preTipTag)});
+            }
+            return true;
+          })()`);
+          await this.cdp.send(
+            'Input.dispatchMouseEvent',
+            { type: 'mouseMoved', x: rawSnap.btnCenter.x, y: rawSnap.btnCenter.y, button: 'none', clickCount: 0 },
+            this.sessionId
+          );
+          await this.sleep(450);
+          const tip = await this.evalJson<{ text: string }>(`(() => {
+            ${visibleHelperJs}
+            const preTag = ${JSON.stringify(preTipTag)};
+            const descIds = ${JSON.stringify(rawSnap.describedByIds || [])};
+            const btnRect = ${JSON.stringify(rawSnap.btnRect)};
+            const texts = [];
+            for (const el of document.querySelectorAll('[role="tooltip"], .credit-cost-tooltip, .mdc-tooltip--shown, .mat-mdc-tooltip')) {
+              if (!visible(el) || isInsideEditor(el)) continue;
+              const linkedByAria = Boolean(el.id && descIds.includes(el.id));
+              const pane = el.closest?.('.cdk-overlay-pane');
+              const isPreExisting = el.getAttribute('data-hm-pre') === preTag || (pane && pane.getAttribute('data-hm-pre') === preTag);
+              if (!linkedByAria) {
+                if (isPreExisting) continue;
+                if (!anchoredNear(rectObj(el.getBoundingClientRect()), btnRect, 240)) continue;
+              }
+              const t = visibleNonEditorText(el);
+              if (t && !texts.includes(t)) texts.push(t);
+            }
+            return { text: texts.join(' | ').slice(0, 600) };
+          })()`);
+          buttonTooltipText = String(tip?.text || '').trim();
+        } catch {} finally {
+          await this.cdp
+            .send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1, button: 'none', clickCount: 0 }, this.sessionId)
+            .catch(() => {});
+          await this.evalJson(clearPreTagJs(preTipTag)).catch(() => {});
+        }
+      }
+      const tooltipHasCredits = extractCreditAmounts(stripFlowBalanceCounters(buttonTooltipText)).length > 0;
+      const needsSettingsPopup = shouldOpenFlowSettingsPopup({
         inlineHasCredits,
-        tooltipHasCredits: false,
+        tooltipHasCredits,
         requireLowerPriority,
         selectedModeText,
       });
-      if ((!inlineHasCredits || initialNeedsPopup) && rawSnap.settingsTriggerCenter && this.cdp) {
-        const clearPreTagJs = (tag: string) =>
-          `Array.from(document.querySelectorAll('[data-hm-pre=${JSON.stringify(tag)}]')).forEach((el) => el.removeAttribute('data-hm-pre')); true`;
-        if (!inlineHasCredits && !rawSnap.btnDisabled && rawSnap.btnCenter && rawSnap.btnRect) {
-          const preTipTag = `hm-tip-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-          try {
-            await this.evalJson(`(() => {
-              ${visibleHelperJs}
-              for (const el of document.querySelectorAll('.cdk-overlay-pane, [role="tooltip"], .credit-cost-tooltip, .mdc-tooltip--shown, .mat-mdc-tooltip')) {
-                if (visible(el)) el.setAttribute('data-hm-pre', ${JSON.stringify(preTipTag)});
-              }
-              return true;
-            })()`);
-            await this.cdp.send(
-              'Input.dispatchMouseEvent',
-              { type: 'mouseMoved', x: rawSnap.btnCenter.x, y: rawSnap.btnCenter.y, button: 'none', clickCount: 0 },
-              this.sessionId
-            );
-            await this.sleep(450);
-            const tip = await this.evalJson<{ text: string }>(`(() => {
-              ${visibleHelperJs}
-              const preTag = ${JSON.stringify(preTipTag)};
-              const descIds = ${JSON.stringify(rawSnap.describedByIds || [])};
-              const btnRect = ${JSON.stringify(rawSnap.btnRect)};
-              const texts = [];
-              for (const el of document.querySelectorAll('[role="tooltip"], .credit-cost-tooltip, .mdc-tooltip--shown, .mat-mdc-tooltip')) {
-                if (!visible(el) || isInsideEditor(el)) continue;
-                const linkedByAria = Boolean(el.id && descIds.includes(el.id));
-                const pane = el.closest?.('.cdk-overlay-pane');
-                const isPreExisting = el.getAttribute('data-hm-pre') === preTag || (pane && pane.getAttribute('data-hm-pre') === preTag);
-                if (!linkedByAria) {
-                  if (isPreExisting) continue;
-                  if (!anchoredNear(rectObj(el.getBoundingClientRect()), btnRect, 240)) continue;
-                }
-                const t = visibleNonEditorText(el);
-                if (t && !texts.includes(t)) texts.push(t);
-              }
-              return { text: texts.join(' | ').slice(0, 600) };
-            })()`);
-            buttonTooltipText = String(tip?.text || '').trim();
-          } catch {} finally {
-            await this.cdp
-              .send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1, button: 'none', clickCount: 0 }, this.sessionId)
-              .catch(() => {});
-            await this.evalJson(clearPreTagJs(preTipTag)).catch(() => {});
-          }
-        }
-        const tooltipHasCredits = extractCreditAmounts(stripFlowBalanceCounters(buttonTooltipText)).length > 0;
-        const needsSettingsPopup = shouldOpenFlowSettingsPopup({
-          inlineHasCredits,
-          tooltipHasCredits,
-          requireLowerPriority,
-          selectedModeText,
-        });
-        if (needsSettingsPopup) {
+      if (needsSettingsPopup && rawSnap.settingsTriggerCenter && this.cdp) {
+        {
           const prePopTag = `hm-pop-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
           let clickedSettings = false;
           try {
