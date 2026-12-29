@@ -46553,8 +46553,9 @@ registerShortPackageRoutes(app, {
 const vidsLane = createVidsLaneController({
   pendingCommands: pendingGeminiCommands as Map<string, any>,
   isProdOrderAlive: (commandId: string) => geminiProdHandlers.hasLiveOrder(commandId),
-  initialLimit: 2,
-  maxLimit: 3,
+  // Temporal en 1 hasta que salga ext v2.9.129 (cierre seguro de pestañas Vids + POST resultado antes de cerrar)
+  initialLimit: 1,
+  maxLimit: 1,
   promoteAfterCleanStreak: 4,
 });
 const flowLane = createFlowLaneController();
