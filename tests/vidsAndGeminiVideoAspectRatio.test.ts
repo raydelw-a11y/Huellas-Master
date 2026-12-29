@@ -19,8 +19,11 @@ interface VidsMockOptions {
   initialPreview?: boolean;
   clearButtonMissing?: boolean;
   boxFocusLabel?: string;
+  truncateInsertedAt?: number;
   initialPanelLines?: string[];
   onGenerateRefusalLine?: string;
+  onGenerateReplaceInPlace?: boolean;
+  onGenerateAlertTransient?: boolean;
   portraitDisabled?: boolean;
   portraitMissing?: boolean;
   resChangeResetsOrientToLandscape?: boolean;
@@ -53,6 +56,10 @@ function createVidsHarness(opts: VidsMockOptions = {}) {
     sliderFocused: false,
     generated: false,
     panelLines: [...(opts.initialPanelLines || [])],
+    mutatedEvents: [] as Array<{ line: string; at: number; isAlert: boolean }>,
+    watchActive: false,
+    watchStopped: false,
+    readCountAfterGen: 0,
     videoHeld: false,
     inserted: false,
     holdCalled: false,
@@ -172,8 +179,26 @@ function createVidsHarness(opts: VidsMockOptions = {}) {
           : [];
       case 'cards':
         return state.generated && !opts.onGenerateRefusalLine ? ['1.Generated clip'] : [];
-      case 'lines':
+      case 'lines': {
+        if (state.generated && opts.onGenerateAlertTransient) {
+          state.readCountAfterGen += 1;
+          // Auto-dismissing toast disappears before poll 2
+          if (state.readCountAfterGen >= 2) {
+            return state.panelLines.filter((l) => l !== opts.onGenerateRefusalLine);
+          }
+        }
         return [...state.panelLines];
+      }
+      case 'watchStart':
+        state.watchActive = true;
+        state.mutatedEvents = [];
+        return { ok: true };
+      case 'watchRead':
+        return [...state.mutatedEvents];
+      case 'watchStop':
+        state.watchActive = false;
+        state.watchStopped = true;
+        return true;
       case 'insertFor':
         return state.generated && !opts.onGenerateRefusalLine ? COORDS.insertBtn : null;
       case 'insertNewScene':
@@ -210,7 +235,10 @@ function createVidsHarness(opts: VidsMockOptions = {}) {
         }
         if (method === 'Input.insertText') {
           // Real contenteditable splices inserted text into existing content unless cleared first
-          const txt = String(params.text || '');
+          let txt = String(params.text || '');
+          if (opts.truncateInsertedAt && txt.length > opts.truncateInsertedAt) {
+            txt = txt.slice(0, opts.truncateInsertedAt);
+          }
           if (state.boxText) {
             const mid = Math.floor(state.boxText.length / 2);
             state.boxText = state.boxText.slice(0, mid) + txt + state.boxText.slice(mid);
@@ -275,7 +303,28 @@ function createVidsHarness(opts: VidsMockOptions = {}) {
               clicks.push('generateBtn');
               state.generated = true;
               if (opts.onGenerateRefusalLine) {
-                state.panelLines.push(state.boxText, '1 variation • 6s • 1080p', opts.onGenerateRefusalLine, 'Try again');
+                if (opts.onGenerateReplaceInPlace) {
+                  // Total occurrence count stays 1 (in-place replacement), only MutationObserver records the replacement
+                  if (!state.panelLines.includes(opts.onGenerateRefusalLine)) {
+                    state.panelLines.push(opts.onGenerateRefusalLine);
+                  }
+                  if (state.watchActive) {
+                    state.mutatedEvents.push({
+                      line: opts.onGenerateRefusalLine,
+                      at: fakeNow,
+                      isAlert: Boolean(opts.onGenerateAlertTransient),
+                    });
+                  }
+                } else {
+                  state.panelLines.push(state.boxText, '1 variation • 6s • 1080p', opts.onGenerateRefusalLine, 'Try again');
+                  if (state.watchActive) {
+                    state.mutatedEvents.push({
+                      line: opts.onGenerateRefusalLine,
+                      at: fakeNow,
+                      isAlert: Boolean(opts.onGenerateAlertTransient),
+                    });
+                  }
+                }
               }
             } else if (match(COORDS.insertBtn)) {
               clicks.push('insertBtn');
@@ -868,7 +917,131 @@ test('huellasVidsMakeClip detects Vids terms refusal immediately on attempt 1 AN
 
   assert.equal(out.ok, false);
   assert.equal(out.rateLimited, false, 'terms refusal must NOT be flagged as rateLimited');
+  assert.equal(out.contentRefused, true, 'terms refusal must carry contentRefused: true');
   assert.match(String(out.error || ''), /goes against our terms/i);
   assert.ok(!/no termin[oó] el video en/i.test(String(out.error || '')), 'must fail fast on refusal instead of 9-min timeout');
   assert.ok(clicks.includes('generateBtn'));
+  assert.equal(state.watchStopped, true, 'MutationObserver must be cleaned up in finally');
+});
+
+test('Skeptic #1: huellasVidsPromptMatches and huellasVidsMakeClip reject a 998-char prompt truncated to 400 chars (full equality required)', async () => {
+  const { sandbox } = createVidsHarness();
+  const prompt998 = `${'Animate the attached image carefully across six steady seconds. '.repeat(16)}Final critical stability rule at end.`.slice(0, 998);
+  assert.equal(prompt998.length, 998);
+
+  assert.equal(sandbox.huellasVidsPromptMatches(prompt998.slice(0, 400), prompt998), false, '400/998 prefix MUST be rejected');
+  assert.equal(sandbox.huellasVidsPromptMatches(prompt998.slice(0, 950), prompt998), false, 'missing tail MUST be rejected');
+  assert.equal(sandbox.huellasVidsPromptMatches(`  ${prompt998.replace(/ /g, '   ')}\u200B `, prompt998), true, 'exact text after whitespace/invisible normalization MUST pass');
+
+  const truncRun = createVidsHarness({
+    initialRes: '1080p',
+    initialOrient: 'Portrait',
+    initialSec: 6,
+    truncateInsertedAt: 400,
+  });
+  const ctx: any = {};
+  const out = await truncRun.sandbox.huellasVidsMakeClip(
+    {
+      commandId: 'gprod-vids-truncated-998',
+      aspectRatio: '9:16',
+      durationSec: 6,
+      vidsDocUrl: truncRun.state.url,
+      attachPaths: ['/tmp/Escena_02_Imagen.jpg'],
+      prompt: prompt998,
+    },
+    ctx
+  );
+  assert.equal(out.ok, false);
+  assert.match(String(out.error || ''), /prompt no qued[oó] escrito/i);
+  assert.ok(!truncRun.clicks.includes('generateBtn'), 'must NEVER click Generate with a truncated prompt');
+  assert.ok(!ctx.generated);
+});
+
+test('Skeptic #2: detects in-place replaced identical refusal (count stays 1 -> 1), 1 -> 0 -> 1 reuse, and transient [role=alert] toast, while ignoring untouched old cards', async () => {
+  const refusal = 'Try a different prompt';
+  const prompt2 =
+    'Animate the attached image: it is the exact opening frame of this 6-second video. Both brothers blink slowly upward as dust trembles from wooden slats gently. Single continuous take.';
+
+  // 1) Pure tracker: 1 -> 0 -> 1 (banner cleared during progress, then same text reappears)
+  const { sandbox } = createVidsHarness();
+  const tracker = sandbox.huellasVidsCreateLineTracker([refusal]);
+  const duringGen = sandbox.huellasVidsInspectGenerationLines(tracker, ['45%'], [], () => false);
+  assert.equal(duringGen.progress, '45%');
+  assert.equal(duringGen.fail, '');
+  const afterReuse = sandbox.huellasVidsInspectGenerationLines(tracker, [refusal], [], () => false);
+  assert.equal(afterReuse.fail, refusal, '1 -> 0 -> 1 in-place reuse must be detected');
+
+  // 2) Untouched pre-existing failed card while new generation succeeds normally (ZERO false positives!)
+  const untouched = createVidsHarness({
+    initialRes: '1080p',
+    initialOrient: 'Portrait',
+    initialSec: 6,
+    initialPanelLines: ['1 variation • 6s • 1080p', refusal, 'Try again'],
+    generatedW: 1080,
+    generatedH: 1920,
+    generatedDur: 6.02,
+  });
+  const outUntouched = await untouched.sandbox.huellasVidsMakeClip(
+    {
+      commandId: 'gprod-vids-old-card-untouched',
+      aspectRatio: '9:16',
+      durationSec: 6,
+      vidsDocUrl: untouched.state.url,
+      attachPaths: ['/tmp/Escena_03_Imagen.jpg'],
+      prompt: prompt2,
+    },
+    {}
+  );
+  assert.equal(outUntouched.ok, true, `untouched old refusal card must NOT abort a succeeding clip: ${outUntouched.error}`);
+
+  // 3) Instant in-place replacement where occurrence count stays 1 on EVERY poll (caught via current-generation watch)
+  const inPlace = createVidsHarness({
+    initialRes: '1080p',
+    initialOrient: 'Portrait',
+    initialSec: 6,
+    initialPanelLines: [refusal],
+    onGenerateRefusalLine: refusal,
+    onGenerateReplaceInPlace: true,
+  });
+  const outInPlace = await inPlace.sandbox.huellasVidsMakeClip(
+    {
+      commandId: 'gprod-vids-inplace-1to1',
+      aspectRatio: '9:16',
+      durationSec: 6,
+      vidsDocUrl: inPlace.state.url,
+      attachPaths: ['/tmp/Escena_02_Imagen.jpg'],
+      prompt: prompt2,
+    },
+    {}
+  );
+  assert.equal(outInPlace.ok, false);
+  assert.equal(outInPlace.contentRefused, true);
+  assert.equal(outInPlace.rateLimited, false);
+  assert.match(String(outInPlace.error || ''), /Try a different prompt/i);
+  assert.ok(!/no termin[oó] el video en/i.test(String(outInPlace.error || '')));
+
+  // 4) Auto-dismissing [role=alert] snackbar toast that disappears before poll 2
+  const toastRun = createVidsHarness({
+    initialRes: '1080p',
+    initialOrient: 'Portrait',
+    initialSec: 6,
+    initialPanelLines: [refusal],
+    onGenerateRefusalLine: refusal,
+    onGenerateReplaceInPlace: true,
+    onGenerateAlertTransient: true,
+  });
+  const outToast = await toastRun.sandbox.huellasVidsMakeClip(
+    {
+      commandId: 'gprod-vids-transient-alert',
+      aspectRatio: '9:16',
+      durationSec: 6,
+      vidsDocUrl: toastRun.state.url,
+      attachPaths: ['/tmp/Escena_02_Imagen.jpg'],
+      prompt: prompt2,
+    },
+    {}
+  );
+  assert.equal(outToast.ok, false);
+  assert.equal(outToast.contentRefused, true);
+  assert.match(String(outToast.error || ''), /Try a different prompt/i);
 });
