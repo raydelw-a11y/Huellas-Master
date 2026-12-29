@@ -1105,8 +1105,9 @@
       .filter((x) => !/^Playbar/i.test(x.a.getAttribute('aria-label') || ''));
   }
 
-  function musicFail(trackNum, message) {
-    reportStatus('ERROR', message, { trackNumber: trackNum });
+  function musicFail(trackNum, message, orderIdOverride) {
+    const oid = String(orderIdOverride || activeOrderId || '');
+    reportStatus('ERROR', message, { trackNumber: trackNum, ...(oid ? { orderId: oid } : {}) });
   }
 
   function musicSendCaptured(payload) {
@@ -2213,7 +2214,8 @@
 
   async function runMusicEngineJob(msg) {
     const jobSeq = ++activeSunoJobSeq;
-    activeOrderId = String(msg.orderId || '');
+    const jobOrderId = String(msg.orderId || '');
+    activeOrderId = jobOrderId;
     if (window.__HUELLAS_SUNO_WATCHER__) {
       clearInterval(window.__HUELLAS_SUNO_WATCHER__);
       window.__HUELLAS_SUNO_WATCHER__ = null;
@@ -2223,14 +2225,14 @@
     musicKeepAwakeStart();
     try {
       if (engine === 'SUNO') {
-        if (!host.includes('suno.com')) return musicFail(msg.trackNumber, '⚠️ Esta pestaña no es suno.com.');
+        if (!host.includes('suno.com')) return musicFail(msg.trackNumber, '⚠️ Esta pestaña no es suno.com.', jobOrderId);
         await runSunoJob(msg, jobSeq);
       } else {
-        if (!isFlowMusicSite()) return musicFail(msg.trackNumber, '⚠️ Esta pestaña no es flowmusic.app.');
+        if (!isFlowMusicSite()) return musicFail(msg.trackNumber, '⚠️ Esta pestaña no es flowmusic.app.', jobOrderId);
         await runFlowMusicJob(msg, jobSeq);
       }
     } catch (err) {
-      musicFail(msg.trackNumber, `⚠️ Error inesperado en ${engine || 'SUNO'}: ${String((err && err.message) || err)}`);
+      musicFail(msg.trackNumber, `⚠️ Error inesperado en ${engine || 'SUNO'}: ${String((err && err.message) || err)}`, jobOrderId);
     } finally {
       // Otra canción que ya empezó (trabajo más nuevo) sigue necesitando la pestaña despierta
       if (jobSeq === activeSunoJobSeq) musicKeepAwakeStop();

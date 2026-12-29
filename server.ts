@@ -40070,8 +40070,12 @@ async function placeHookSong(docId: string, hook: HookBlock, expectedPairId?: st
   return hook;
 }
 
-/** Re-reads the freshest hook after async audio analysis and writes ONLY the updated music.fromSec if pairId matches. */
-async function updateHookMusicStartIfCurrent(docId: string, expectedPairId?: string): Promise<void> {
+/** Re-reads the freshest hook after async audio analysis and writes ONLY music.fromSec if BOTH pairId and activeVersion match. */
+async function updateHookMusicStartIfCurrent(
+  docId: string,
+  expectedPairId?: string,
+  expectedActiveVersion?: number
+): Promise<void> {
   const song = findHookSong(docId);
   if (!song) return;
   const initial = readHookBlock(docId);
@@ -40086,6 +40090,8 @@ async function updateHookMusicStartIfCurrent(docId: string, expectedPairId?: str
     latestHook,
     currentPairId: currentMeta?.pairId,
     expectedPairId,
+    currentActiveVersion: currentMeta?.activeVersion,
+    expectedActiveVersion,
     songDurationSec: durationSec,
     naturalEndSec,
   });
@@ -40975,15 +40981,30 @@ app.post('/api/hook-block/music', async (req, res) => {
     const dir = hookBlockDirFor(docId);
     fs.mkdirSync(dir, { recursive: true });
     if (req.body?.remove) {
+      const currentMeta = readHookSongVersionsMeta(dir);
+      const reqPairId = req.body?.pairId ? String(req.body.pairId) : '';
+      if (reqPairId && currentMeta && reqPairId !== currentMeta.pairId) {
+        return res.status(409).json({
+          ok: false,
+          error: 'La canción cambió antes de quitarla. Recarga la vista para ver la pareja actual.',
+        });
+      }
       for (const n of HOOK_SONG_NAMES) if (fs.existsSync(path.join(dir, n))) fs.unlinkSync(path.join(dir, n));
       for (const f of fs.readdirSync(dir)) {
-        if (/^musica_v\d+(?:_[a-zA-Z0-9_-]+)?\.(mp3|m4a|wav)$/.test(f) || f === 'musica_versiones.json') {
+        if (/^musica_v\d+(?:_[a-zA-Z0-9_-]+)?\.(mp3|m4a|wav)$/.test(f) || f === 'musica_versiones.json' || f === 'musica_pedido_activo.json') {
           try {
             fs.unlinkSync(path.join(dir, f));
           } catch {}
         }
       }
       return res.json({ ok: true, song: '', songVersions: [], songPairId: '' });
+    }
+    const activeOrderFile = path.join(dir, 'musica_pedido_activo.json');
+    if (req.body?.registerOrderId === true) {
+      const oid = String(req.body?.orderId || '').trim().slice(0, 80);
+      if (!oid) return res.status(400).json({ ok: false, error: 'Falta orderId.' });
+      writeFileAtomicUtf8(activeOrderFile, JSON.stringify({ orderId: oid, at: Date.now() }));
+      return res.json({ ok: true, activeOrderId: oid });
     }
     const selectVer = Number(req.body?.selectVersion);
     if (Number.isInteger(selectVer) && selectVer >= 1 && selectVer <= 2) {
@@ -40995,7 +41016,7 @@ app.post('/api/hook-block/music', async (req, res) => {
       if (switched.ok === false) {
         return res.status(switched.status).json({ ok: false, error: switched.error });
       }
-      await updateHookMusicStartIfCurrent(docId, switched.meta.pairId);
+      await updateHookMusicStartIfCurrent(docId, switched.meta.pairId, switched.meta.activeVersion);
       const info = readHookSongVersionsInfo(docId);
       return res.json({
         ok: true,
@@ -41004,6 +41025,19 @@ app.post('/api/hook-block/music', async (req, res) => {
         songVersions: info.versions,
         activeVersion: switched.meta.activeVersion,
       });
+    }
+
+    const incomingOrderId = req.body?.orderId ? String(req.body.orderId).trim().slice(0, 80) : '';
+    if (incomingOrderId && fs.existsSync(activeOrderFile)) {
+      try {
+        const activeOrder = JSON.parse(fs.readFileSync(activeOrderFile, 'utf8'));
+        if (activeOrder?.orderId && activeOrder.orderId !== incomingOrderId) {
+          return res.status(409).json({
+            ok: false,
+            error: 'Llegó una canción de un pedido anterior que ya fue reemplazado. Se conservó la actual.',
+          });
+        }
+      } catch {}
     }
 
     const rawEntries: Array<{ version: number; dataUrl: string }> = Array.isArray(req.body?.versions)
@@ -41043,7 +41077,18 @@ app.post('/api/hook-block/music', async (req, res) => {
       items,
       expectedTotal,
       allowIncomplete: req.body?.allowIncomplete === true,
-      orderId: req.body?.orderId ? String(req.body.orderId).slice(0, 80) : undefined,
+      orderId: incomingOrderId || undefined,
+      isDecodable: (filePath) => {
+        try {
+          execFileSync(getFfmpegPath(), ['-v', 'error', '-i', filePath, '-t', '2', '-f', 'null', '-'], {
+            timeout: 15_000,
+            stdio: 'ignore',
+          });
+          return true;
+        } catch {
+          return false;
+        }
+      },
     });
     if (saved.ok === false) {
       return res.status(saved.status).json({
@@ -41053,7 +41098,7 @@ app.post('/api/hook-block/music', async (req, res) => {
         expectedTotal: saved.expectedTotal,
       });
     }
-    await updateHookMusicStartIfCurrent(docId, saved.meta.pairId);
+    await updateHookMusicStartIfCurrent(docId, saved.meta.pairId, saved.meta.activeVersion);
     const info = readHookSongVersionsInfo(docId);
     res.json({
       ok: true,

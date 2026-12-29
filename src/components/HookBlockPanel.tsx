@@ -1110,7 +1110,8 @@ export function HookBlockPanel(props: {
       notify('⚠️ Ahora se está creando la canción de un tráiler. Cuando termine, vuelve a pedir la del gancho.');
       return;
     }
-    const styles = String(songPromptText || recipe?.musicPrompt || hook?.musicPrompt || hook?.recipe?.musicPrompt || '').trim();
+    // Use strictly the visible text field so clearing it never silently revives an old recipe prompt.
+    const styles = String(songPromptText || '').trim();
     if (!styles) {
       notify('⚠️ Escribe el pedido de la canción (en inglés) antes de crearla.');
       return;
@@ -1128,6 +1129,8 @@ export function HookBlockPanel(props: {
       .slice(0, 40);
     try {
       const orderId = `hook_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+      // Register this orderId on the server so a late response from an older request can never overwrite it.
+      await postJson(api('/api/hook-block/music'), { docId, registerOrderId: true, orderId }).catch(() => {});
       const res = await requestSongVersions(
         {
           action: 'SEND_PROMPT',

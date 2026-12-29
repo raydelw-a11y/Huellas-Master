@@ -147,18 +147,23 @@ export function requestSongVersions(
           fail(`${name} creó la canción, pero su audio llegó vacío.`);
           return;
         }
-        const verIdx = Number.isInteger(Number(msg.versionIndex)) && Number(msg.versionIndex) >= 1
-          ? Number(msg.versionIndex)
-          : 1;
-        // Ignore duplicate deliveries of a version we already received
+        const rawVer = Number(msg.versionIndex);
+        // Only versions 1 and 2 are valid when capturing Suno pairs (never accept v3 or invalid indices).
+        if (!Number.isInteger(rawVer) || (rawVer !== 1 && rawVer !== 2)) return;
+        const verIdx = rawVer;
+        // Ignore duplicate deliveries of a version we already received or identical audio under the other slot.
         if (byVersion.has(verIdx)) return;
+        const otherVer = verIdx === 1 ? 2 : 1;
+        if (byVersion.get(otherVer) === dataUrl) return;
         byVersion.set(verIdx, dataUrl);
-        if (Number(msg.totalVersions) >= 1) {
+        // Never shrink expectedTotal below 2 when both versions were requested — keep 2 so incomplete pairs require confirmation.
+        if (!wantTwo && Number(msg.totalVersions) >= 1) {
           expectedTotal = Math.min(2, Number(msg.totalVersions));
-        } else if (!msg.moreVersionsComing && byVersion.size === 1) {
-          expectedTotal = 1;
         }
         if (!wantTwo || !msg.moreVersionsComing || byVersion.size >= expectedTotal) {
+          if (wantTwo && byVersion.size < 2) {
+            onNote?.(`Solo llegó ${byVersion.size} de 2 versiones de ${name}. Se pedirá confirmación antes de sustituir la anterior.`);
+          }
           finish(() => resolve({ orderId, versions: snapshot(), expectedTotal }));
         } else {
           onNote?.(`Versión ${verIdx} de ${expectedTotal} recibida; descargando la siguiente…`);

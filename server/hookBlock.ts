@@ -443,15 +443,34 @@ export function saveHookSongPairAtomic(opts: {
   expectedTotal?: number;
   allowIncomplete?: boolean;
   orderId?: string;
+  /** Optional audio decodability check (returns true only when the file actually decodes). */
+  isDecodable?: (filePath: string) => boolean;
 }):
   | { ok: true; song: string; meta: HookSongVersionsMeta }
   | { ok: false; status: number; error: string; validVersions: number[]; expectedTotal: number } {
   const dir = opts.dir;
   fs.mkdirSync(dir, { recursive: true });
   const expectedTotal = Math.max(opts.items.length, Number(opts.expectedTotal) || 0, 1);
-  const validItems = opts.items
-    .filter((it) => it && Number.isInteger(it.version) && it.version >= 1 && it.data.length >= 50000)
-    .sort((a, b) => a.version - b.version);
+
+  // Only versions 1 and 2 are allowed, and duplicate version numbers are strictly rejected.
+  const seenVersions = new Set<number>();
+  const validItems: Array<{ version: number; ext: 'mp3' | 'm4a' | 'wav'; data: Buffer; sha256: string }> = [];
+  for (const it of opts.items) {
+    if (!it || (it.version !== 1 && it.version !== 2) || it.data.length < 50000) continue;
+    if (seenVersions.has(it.version)) {
+      return {
+        ok: false,
+        status: 422,
+        error: `Llegaron dos audios con el mismo número de versión (v${it.version}). Se conservó la canción anterior.`,
+        validVersions: validItems.map((v) => v.version),
+        expectedTotal,
+      };
+    }
+    seenVersions.add(it.version);
+    const sha256 = crypto.createHash('sha256').update(it.data).digest('hex');
+    validItems.push({ ...it, sha256 });
+  }
+  validItems.sort((a, b) => a.version - b.version);
   const validVersions = validItems.map((it) => it.version);
 
   if (validItems.length === 0) {
@@ -459,6 +478,16 @@ export function saveHookSongPairAtomic(opts: {
       ok: false,
       status: 400,
       error: 'La canción llegó vacía o en un formato que no se puede usar.',
+      validVersions,
+      expectedTotal,
+    };
+  }
+  // If 2 versions arrived claiming to be v1 and v2, verify they are actually distinct audio files.
+  if (validItems.length === 2 && validItems[0].sha256 === validItems[1].sha256) {
+    return {
+      ok: false,
+      status: 422,
+      error: 'Las dos versiones recibidas son el mismo audio repetido. Se conservó la canción anterior.',
       validVersions,
       expectedTotal,
     };
@@ -479,30 +508,41 @@ export function saveHookSongPairAtomic(opts: {
   const savedVersions: HookSongVersionEntry[] = [];
   const first = validItems[0];
   const activeName = `musica.${first.ext}`;
+  const activeTarget = path.join(dir, activeName);
   const activeTmp = path.join(dir, `musica.tmp.${pairId}.${first.ext}`);
+  const backups: Array<{ original: string; backup: string }> = [];
+  let metadataCommitted = false;
 
   try {
-    // 1. Stage and verify every new version file under its unique pairId (never touching old files yet)
+    // 1. Stage, verify integrity (size + SHA-256), AND optionally decode-check every new version file.
     for (const it of validItems) {
       const verFile = `musica_v${it.version}_${pairId}.${it.ext}`;
       const verPath = path.join(dir, verFile);
-      const sha = crypto.createHash('sha256').update(it.data).digest('hex');
       writeFileAtomicBytes(verPath, it.data);
       const verifyBuf = fs.readFileSync(verPath);
       const verifySha = crypto.createHash('sha256').update(verifyBuf).digest('hex');
-      if (verifyBuf.length !== it.data.length || verifySha !== sha) {
+      if (verifyBuf.length !== it.data.length || verifySha !== it.sha256) {
         throw new Error(`No se pudo verificar la integridad de la versión ${it.version}.`);
       }
       stagedVerFiles.push(verPath);
-      savedVersions.push({ version: it.version, file: verFile, sizeBytes: it.data.length, sha256: sha });
+      if (opts.isDecodable && !opts.isDecodable(verPath)) {
+        throw new Error(`La versión ${it.version} no se puede decodificar como audio válido; se conservó la canción anterior.`);
+      }
+      savedVersions.push({ version: it.version, file: verFile, sizeBytes: it.data.length, sha256: it.sha256 });
     }
 
-    // 2. Stage and verify active copy
+    // 2. Back up any existing active song (including legacy single-file songs without metadata) before replacing it.
+    if (fs.existsSync(activeTarget)) {
+      const bakPath = path.join(dir, `musica.bak.${pairId}.${first.ext}`);
+      fs.copyFileSync(activeTarget, bakPath);
+      backups.push({ original: activeTarget, backup: bakPath });
+    }
+
+    // 3. Stage and swap active copy.
     writeFileAtomicBytes(activeTmp, first.data);
-    const activeTarget = path.join(dir, activeName);
     fs.renameSync(activeTmp, activeTarget);
 
-    // 3. Commit metadata atomically pointing strictly to existing verified files and active = first.version
+    // 4. Commit metadata atomically pointing strictly to existing verified files and active = first.version.
     const meta: HookSongVersionsMeta = {
       pairId,
       ...(opts.orderId ? { orderId: opts.orderId } : {}),
@@ -514,8 +554,14 @@ export function saveHookSongPairAtomic(opts: {
     };
     const metaBuf = Buffer.from(JSON.stringify(meta), 'utf8');
     writeFileAtomicBytes(path.join(dir, HOOK_SONG_VERSIONS_META_NAME), metaBuf);
+    metadataCommitted = true;
 
-    // 4. Only NOW clean up old version files & mismatched active extensions
+    // 5. Only AFTER metadata is safely committed, clean up backups & old version files (errors here never roll back).
+    for (const b of backups) {
+      try {
+        if (fs.existsSync(b.backup)) fs.unlinkSync(b.backup);
+      } catch {}
+    }
     const keepFiles = new Set<string>([activeName, ...savedVersions.map((v) => v.file)]);
     for (const n of HOOK_SONG_ACTIVE_NAMES) {
       if (!keepFiles.has(n) && fs.existsSync(path.join(dir, n))) {
@@ -543,14 +589,21 @@ export function saveHookSongPairAtomic(opts: {
     }
     return { ok: true, song: activeName, meta };
   } catch (err: any) {
-    // Roll back ONLY the newly staged files so previous song & versions stay 100% intact
-    try {
-      if (fs.existsSync(activeTmp)) fs.unlinkSync(activeTmp);
-    } catch {}
-    for (const p of stagedVerFiles) {
+    // Roll back ONLY when metadata was not committed yet; restore backed-up active song first!
+    if (!metadataCommitted) {
+      for (const b of backups) {
+        try {
+          if (fs.existsSync(b.backup)) fs.renameSync(b.backup, b.original);
+        } catch {}
+      }
       try {
-        if (fs.existsSync(p)) fs.unlinkSync(p);
+        if (fs.existsSync(activeTmp)) fs.unlinkSync(activeTmp);
       } catch {}
+      for (const p of stagedVerFiles) {
+        try {
+          if (fs.existsSync(p)) fs.unlinkSync(p);
+        } catch {}
+      }
     }
     return {
       ok: false,
@@ -592,6 +645,14 @@ export function selectHookSongVersionAtomic(opts: {
     return { ok: false, status: 404, error: 'El archivo de esa versión no está en disco.' };
   }
   const data = fs.readFileSync(chosenPath);
+  const actualSha = crypto.createHash('sha256').update(data).digest('hex');
+  if (chosen.sha256 && actualSha !== chosen.sha256) {
+    return {
+      ok: false,
+      status: 409,
+      error: 'El archivo de esa versión está dañado o cambió en disco; no se activó.',
+    };
+  }
   const ext = path.extname(chosenPath).replace(/^\./, '').toLowerCase() || 'mp3';
   const activeName = `musica.${ext}`;
   writeFileAtomicBytes(path.join(opts.dir, activeName), data);
@@ -608,18 +669,27 @@ export function selectHookSongVersionAtomic(opts: {
 }
 
 /**
- * Patches ONLY `music.fromSec` on the freshest hook record, refusing if the song pair changed while analyzing.
- * Never overwrites concurrent scene, voice, word or silence edits saved from another device.
+ * Patches ONLY `music.fromSec` on the freshest hook record, refusing if either the song pair OR the
+ * active version changed while analyzing. Never overwrites concurrent edits saved from another device.
  */
 export function patchHookMusicStartIfCurrent(opts: {
   latestHook: HookBlock | null;
   currentPairId?: string;
   expectedPairId?: string;
+  currentActiveVersion?: number;
+  expectedActiveVersion?: number;
   songDurationSec: number;
   naturalEndSec?: number;
 }): { changed: boolean; hook: HookBlock | null } {
   if (!opts.latestHook) return { changed: false, hook: null };
   if (opts.expectedPairId && opts.currentPairId && opts.expectedPairId !== opts.currentPairId) {
+    return { changed: false, hook: opts.latestHook };
+  }
+  if (
+    opts.expectedActiveVersion != null &&
+    opts.currentActiveVersion != null &&
+    opts.expectedActiveVersion !== opts.currentActiveVersion
+  ) {
     return { changed: false, hook: opts.latestHook };
   }
   const idx = opts.latestHook.audio.findIndex((p) => p.kind === 'music');
