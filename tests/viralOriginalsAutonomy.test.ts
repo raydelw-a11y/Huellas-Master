@@ -10,6 +10,7 @@ import {
 } from '../server/viralOriginalRecipe';
 import { normalizeViralOriginal, trailerIssues, viralOriginalIssues } from '../server/shortOriginals';
 import { resolveViralPiece } from '../server/shortReview';
+import { registerShortReviewRoutes } from '../server/shortReviewRoutes';
 import { makeTunnelAccessFilter, readCookieValue, tunnelKeyMatches } from '../server/tunnelAccessPaths';
 import { isOwnPageOrLocalTool } from '../server/ownPageOnly';
 import {
@@ -189,15 +190,16 @@ test('Point 2: resolveViralPiece finds mounted videos in originals/ (with/withou
         video: { fileName: 'Atocha_Nuevo_EN.mp4', title: 'Atocha Original EN', lang: 'en' },
       })
     );
-    const resA = resolveViralPiece({ viralDir, id: 'vc-atocha-1' });
+    const resA = resolveViralPiece({ viralDir, id: 'vc-atocha-1', docId: 'doc-atocha' });
     assert.equal(resA.ok, true);
     if (resA.ok) {
       assert.equal(resA.piece.file, origMp4);
       assert.equal(resA.piece.lang, 'en');
       assert.equal(resA.piece.title, 'Atocha Original EN');
+      assert.equal(resA.piece.resultFile, path.join(viralDir, 'revisiones', 'viral-orig-doc-atocha-vc-atocha-1.json'));
     }
 
-    // Case B: clip ONLY in originals/ (not in saved/)
+    // Case B: clip ONLY in originals/ (not in saved/) -> requires docId
     fs.writeFileSync(
       path.join(origDocDir, 'vc-only-orig.json'),
       JSON.stringify({
@@ -205,11 +207,18 @@ test('Point 2: resolveViralPiece finds mounted videos in originals/ (with/withou
         video: { fileName: 'Atocha_Nuevo_EN.mp4', title: 'Only Original', lang: 'es' },
       })
     );
-    const resB = resolveViralPiece({ viralDir, id: 'vc-only-orig' });
-    assert.equal(resB.ok, true);
-    if (resB.ok) assert.equal(resB.piece.docId, 'doc-atocha');
+    const resBMissingDoc = resolveViralPiece({ viralDir, id: 'vc-only-orig' });
+    assert.equal(resBMissingDoc.ok, false);
+    if (!resBMissingDoc.ok) assert.equal(resBMissingDoc.status, 400);
 
-    // Case C: clip in BOTH saved/ (legacy MP4) and originals/ (new MP4) -> prefers originals/
+    const resB = resolveViralPiece({ viralDir, id: 'vc-only-orig', docId: 'doc-atocha' });
+    assert.equal(resB.ok, true);
+    if (resB.ok) {
+      assert.equal(resB.piece.docId, 'doc-atocha');
+      assert.equal(resB.piece.resultFile, path.join(viralDir, 'revisiones', 'viral-orig-doc-atocha-vc-only-orig.json'));
+    }
+
+    // Case C: clip in BOTH saved/ (legacy MP4) and originals/ (new MP4) -> prefers originals/ with docId
     fs.writeFileSync(
       path.join(savedDir, 'doc-atocha.json'),
       JSON.stringify({
@@ -224,13 +233,20 @@ test('Point 2: resolveViralPiece finds mounted videos in originals/ (with/withou
         video: { fileName: 'Atocha_Nuevo_EN.mp4', title: 'Mounted Original', lang: 'en' },
       })
     );
-    const resC = resolveViralPiece({ viralDir, id: 'vc-both' });
+    const resCMissingDoc = resolveViralPiece({ viralDir, id: 'vc-both' });
+    assert.equal(resCMissingDoc.ok, false);
+    if (!resCMissingDoc.ok) assert.equal(resCMissingDoc.status, 400);
+
+    const resC = resolveViralPiece({ viralDir, id: 'vc-both', docId: 'doc-atocha' });
     assert.equal(resC.ok, true);
-    if (resC.ok) assert.equal(resC.piece.file, origMp4);
+    if (resC.ok) {
+      assert.equal(resC.piece.file, origMp4);
+      assert.equal(resC.piece.resultFile, path.join(viralDir, 'revisiones', 'viral-orig-doc-atocha-vc-both.json'));
+    }
 
     // Case D: originals/ entry without mounted video -> 409
     fs.writeFileSync(path.join(origDocDir, 'vc-unmounted.json'), JSON.stringify({ clipId: 'vc-unmounted', recipe: sampleRecipe() }));
-    const resD = resolveViralPiece({ viralDir, id: 'vc-unmounted' });
+    const resD = resolveViralPiece({ viralDir, id: 'vc-unmounted', docId: 'doc-atocha' });
     assert.equal(resD.ok, false);
     if (!resD.ok) assert.equal(resD.status, 409);
 
@@ -241,7 +257,7 @@ test('Point 2: resolveViralPiece finds mounted videos in originals/ (with/withou
       path.join(origDocDir, 'vc-escape.json'),
       JSON.stringify({ clipId: 'vc-escape', video: { savedInDocFolder: outsideMp4, title: 'Escape', lang: 'en' } })
     );
-    const resE = resolveViralPiece({ viralDir, id: 'vc-escape', docFolderOf: () => docFolder });
+    const resE = resolveViralPiece({ viralDir, id: 'vc-escape', docId: 'doc-atocha', docFolderOf: () => docFolder });
     assert.equal(resE.ok, false);
     if (!resE.ok) assert.equal(resE.status, 409);
   } finally {
@@ -313,7 +329,11 @@ test('Point 4: EN+ES forbidden death/kill words detection, natural-phrase replac
   }
   assert.deepEqual(findForbiddenEditorialWords('#DeathToll #DeadlyStorm #MuerteEnElMar'), ['death', 'deadly', 'muerte']);
   assert.deepEqual(findForbiddenEditorialWords('#DEATHTOLL #LAMUERTE #DEADLYWAVE'), ['death', 'muerte', 'deadly']);
-  assert.deepEqual(findForbiddenEditorialWords('#SkilledWorker #DEADLINE #DIETPLAN #StudiedHistory'), []);
+  assert.deepEqual(findForbiddenEditorialWords('#100dead'), ['dead']);
+  assert.deepEqual(findForbiddenEditorialWords('#10killed'), ['killed']);
+  assert.deepEqual(findForbiddenEditorialWords('#KILLEDINACTION'), ['killed']);
+  assert.deepEqual(findForbiddenEditorialWords('_muerte_'), ['muerte']);
+  assert.deepEqual(findForbiddenEditorialWords('#SkilledWorker #SKILLEDWORKER #UNSKILLED #DEADLINE #DIETPLAN #StudiedHistory'), []);
   assert.deepEqual(findForbiddenEditorialWords('The medieval studio studied a skilled diet before the deadline.'), []);
 
   // 2. Natural-phrase replacement: preserves case, never leaves forbidden words, uses equivalent phrases
@@ -323,7 +343,7 @@ test('Point 4: EN+ES forbidden death/kill words detection, natural-phrase replac
     'Did not die that night.',
     'Would die high above Manhattan.',
     'A deadly mistake led to many deaths.',
-    'DEADLY STORM: DEATH TOLL RISES #DeathToll #DEATHTOLL #LAMUERTE',
+    'DEADLY STORM: DEATH TOLL RISES #DeathToll #DEATHTOLL #LAMUERTE #100dead #10killed #KILLEDINACTION',
     'He was killed on the beam. It killed him in dead silence.',
     'Three workers were killed on the beam.',
     'The empire kills anyone who dares.',
@@ -334,6 +354,11 @@ test('Point 4: EN+ES forbidden death/kill words detection, natural-phrase replac
     assert.deepEqual(findForbiddenEditorialWords(out), [], `residual forbidden word in: ${out}`);
     assert.ok(out.length > 5 && out !== s, `should rewrite with equivalent phrase: ${s} -> ${out}`);
   }
+  assert.equal(sanitizeBrandSafeEnglishText('#100dead'), '#100fallen');
+  assert.equal(sanitizeBrandSafeEnglishText('#10killed'), '#10fallen');
+  assert.equal(sanitizeBrandSafeEnglishText('#KILLEDINACTION'), '#FALLENINACTION');
+  assert.deepEqual(findForbiddenEditorialWords(suggestBrandSafeReplacement('_muerte_')), []);
+  assert.match(suggestBrandSafeReplacement('_muerte_'), /_pérdida de vida_/i);
   assert.equal(sanitizeBrandSafeEnglishText('They died in the storm.'), 'They lost their lives in the storm.');
   assert.equal(sanitizeBrandSafeEnglishText('He died of cold.'), 'He passed away from cold.');
   assert.equal(sanitizeBrandSafeEnglishText('He was killed.'), 'He lost his life.');
@@ -478,4 +503,181 @@ test('Point 4: EN+ES forbidden death/kill words detection, natural-phrase replac
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('Skeptic #2: colliding clipId across two documentaries requires docId and separates revision files', () => {
+  const viralDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-skeptic2-'));
+  try {
+    const exportsDir = path.join(viralDir, 'exports');
+    const dirA = path.join(viralDir, 'originals', 'doc-a');
+    const dirB = path.join(viralDir, 'originals', 'doc-b');
+    for (const d of [exportsDir, dirA, dirB]) fs.mkdirSync(d, { recursive: true });
+    const mp4A = path.join(exportsDir, 'DocA_vc001.mp4');
+    const mp4B = path.join(exportsDir, 'DocB_vc001.mp4');
+    fs.writeFileSync(mp4A, 'video-a');
+    fs.writeFileSync(mp4B, 'video-b');
+    fs.writeFileSync(path.join(dirA, 'vc-001.json'), JSON.stringify({ clipId: 'vc-001', video: { fileName: 'DocA_vc001.mp4', title: 'Doc A', lang: 'es' } }));
+    fs.writeFileSync(path.join(dirB, 'vc-001.json'), JSON.stringify({ clipId: 'vc-001', video: { fileName: 'DocB_vc001.mp4', title: 'Doc B', lang: 'en' } }));
+
+    // Ambiguous without docId -> 409
+    const amb = resolveViralPiece({ viralDir, id: 'vc-001' });
+    assert.equal(amb.ok, false);
+    if (!amb.ok) assert.equal(amb.status, 409);
+
+    // Invalid docId -> 400
+    const bad = resolveViralPiece({ viralDir, id: 'vc-001', docId: '../evil' });
+    assert.equal(bad.ok, false);
+    if (!bad.ok) assert.equal(bad.status, 400);
+
+    // Explicit docId resolves the exact documentary and isolates resultFile
+    const resA = resolveViralPiece({ viralDir, id: 'vc-001', docId: 'doc-a' });
+    const resB = resolveViralPiece({ viralDir, id: 'vc-001', docId: 'doc-b' });
+    assert.equal(resA.ok, true);
+    assert.equal(resB.ok, true);
+    if (resA.ok && resB.ok) {
+      assert.equal(resA.piece.file, mp4A);
+      assert.equal(resB.piece.file, mp4B);
+      assert.equal(resA.piece.docId, 'doc-a');
+      assert.equal(resB.piece.docId, 'doc-b');
+      assert.notEqual(resA.piece.resultFile, resB.piece.resultFile);
+      assert.equal(path.basename(resA.piece.resultFile), 'viral-orig-doc-a-vc-001.json');
+      assert.equal(path.basename(resB.piece.resultFile), 'viral-orig-doc-b-vc-001.json');
+    }
+
+    // registerShortReviewRoutes forwards docId on POST and GET
+    const routes = new Map<string, any>();
+    const app = {
+      post: (p: string, fn: any) => routes.set(`POST ${p}`, fn),
+      get: (p: string, fn: any) => routes.set(`GET ${p}`, fn),
+    };
+    const fakeReview: any = {
+      add: (piece: any) => ({ ok: true, position: 1, already: false, piece }),
+      where: () => ({ running: false, position: 0 }),
+      list: () => ({ active: [], queue: [] }),
+      cancel: () => false,
+    };
+    registerShortReviewRoutes(app, { viralDir, review: fakeReview, isLocal: () => true });
+
+    const invoke = (key: string, req: any) => {
+      let status = 200;
+      let body: any = null;
+      const res = { status(s: number) { status = s; return res; }, json(b: any) { body = b; return res; } };
+      routes.get(key)(req, res);
+      return { status, body };
+    };
+
+    assert.equal(invoke('POST /api/short-review', { body: { kind: 'viral', id: 'vc-001' } }).status, 409);
+    const postB = invoke('POST /api/short-review', { body: { kind: 'viral', id: 'vc-001', docId: 'doc-b' } });
+    assert.equal(postB.status, 200);
+    assert.equal(postB.body.piece.docId, 'doc-b');
+    assert.equal(postB.body.piece.file, 'DocB_vc001.mp4');
+
+    assert.equal(invoke('GET /api/short-review', { query: { kind: 'viral', id: 'vc-001' } }).status, 409);
+    const getA = invoke('GET /api/short-review', { query: { kind: 'viral', id: 'vc-001', docId: 'doc-a' } });
+    assert.equal(getA.status, 200);
+  } finally {
+    fs.rmSync(viralDir, { recursive: true, force: true });
+  }
+});
+
+test('Skeptic #3: resetAssets:true archives previous.video into olderVideos and clears active video', () => {
+  const viralDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-skeptic3-'));
+  try {
+    const originalsDir = path.join(viralDir, 'originals');
+    const exportsDir = path.join(viralDir, 'exports');
+    const docDir = path.join(originalsDir, 'doc-mohawk');
+    fs.mkdirSync(exportsDir, { recursive: true });
+    fs.mkdirSync(docDir, { recursive: true });
+
+    const oldMp4 = path.join(exportsDir, 'Mohawk_Old.mp4');
+    fs.writeFileSync(oldMp4, 'old-video');
+    const seededAt = 1798500001000;
+    const prevVideo = { fileName: 'Mohawk_Old.mp4', title: 'Old Mohawk', lang: 'en' };
+    const earlierVideo = { fileName: 'Mohawk_Earlier.mp4', title: 'Earlier Mohawk', lang: 'es' };
+    fs.writeFileSync(
+      path.join(docDir, 'vc-1.json'),
+      JSON.stringify({
+        clipId: 'vc-1',
+        at: seededAt,
+        recipe: { ...sampleRecipe(), originalAt: seededAt, shotsFolder: `Viral_Escenas_${seededAt}` },
+        video: prevVideo,
+        olderVideos: [earlierVideo],
+      })
+    );
+
+    const routes = new Map<string, any>();
+    let clock = 1798500010000;
+    registerViralOriginalRecipeRoute(
+      { post: (p: string, fn: any) => routes.set(p, fn) },
+      { originalsDir, docExists: () => true, authorize: () => true, now: () => (clock += 1000) }
+    );
+    const save = (body: any) => {
+      let status = 200;
+      let json: any = null;
+      const res = { status(s: number) { status = s; return res; }, json(b: any) { json = b; return res; } };
+      routes.get('/api/viral-clips/original/recipe')({ body }, res);
+      return { status, body: json };
+    };
+
+    // resetAssets: false keeps active video intact
+    const keptRes = save({ docId: 'doc-mohawk', clipId: 'vc-1', baseAt: seededAt, resetAssets: false, recipe: sampleRecipe({ title: 'Edited Title' }) });
+    assert.equal(keptRes.status, 200);
+    assert.deepEqual(keptRes.body.saved.video, prevVideo);
+    assert.equal(keptRes.body.saved.olderVideos.length, 1);
+
+    // resetAssets: true clears active video and moves prevVideo to olderVideos[0]
+    const resetRes = save({ docId: 'doc-mohawk', clipId: 'vc-1', baseAt: keptRes.body.at, resetAssets: true, recipe: sampleRecipe({ title: 'Fresh Recipe' }) });
+    assert.equal(resetRes.status, 200);
+    assert.equal(resetRes.body.saved.video, undefined);
+    assert.deepEqual(resetRes.body.saved.olderVideos, [prevVideo, earlierVideo]);
+
+    // Short review refuses to select the archived old video after resetAssets: true
+    const rev = resolveViralPiece({ viralDir, id: 'vc-1', docId: 'doc-mohawk' });
+    assert.equal(rev.ok, false);
+    if (!rev.ok) assert.equal(rev.status, 409);
+  } finally {
+    fs.rmSync(viralDir, { recursive: true, force: true });
+  }
+});
+
+test('Skeptic Doubt: documentary load/save/merge paths never call sanitizeBrandSafeEditorialText or sanitizeBrandSafeEnglishText', () => {
+  const findCalls = (filePath: string): string[] => {
+    const src = fs.readFileSync(filePath, 'utf8');
+    return src
+      .split('\n')
+      .map((line, i) => ({ line, num: i + 1 }))
+      .filter(({ line }) => {
+        const t = line.trim();
+        if (!t || t.startsWith('//') || t.startsWith('*')) return false;
+        if (t === 'sanitizeBrandSafeEditorialText,' || t === 'sanitizeBrandSafeEnglishText,') return false;
+        if (/^import\b/.test(t) || /^export\b.*\bfrom\b/.test(t)) return false;
+        return /\bsanitizeBrandSafe(?:Editorial|English)Text\s*\(/.test(t);
+      })
+      .map(({ num, line }) => `${path.basename(filePath)}:${num}: ${line.trim()}`);
+  };
+
+  // cloudSync.ts imports the symbol but has ZERO call-sites (so load/merge/strip/save never rewrite text).
+  assert.deepEqual(findCalls(path.resolve(process.cwd(), 'src/utils/cloudSync.ts')), []);
+
+  // Confirm server/docStore/ and src/sync/ have zero references/call-sites.
+  const scanDir = (dir: string): string[] => {
+    const hits: string[] = [];
+    if (!fs.existsSync(dir)) return hits;
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) hits.push(...scanDir(full));
+      else if (/\.(ts|tsx|mjs|js)$/.test(ent.name)) hits.push(...findCalls(full));
+    }
+    return hits;
+  };
+  assert.deepEqual(scanDir(path.resolve(process.cwd(), 'server/docStore')), []);
+  assert.deepEqual(scanDir(path.resolve(process.cwd(), 'src/sync')), []);
+
+  // App.tsx wraps the sanitizer in sanitizeEditorialForDoc, which leaves English docs untouched.
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+  assert.match(appSrc, /isDocEnglish\(doc\)\s*\?\s*text\s*:\s*sanitizeBrandSafeEditorialText\(text\)/);
+  assert.deepEqual(
+    findCalls(path.resolve(process.cwd(), 'src/App.tsx')).filter((h) => !h.includes('isDocEnglish(doc) ? text : sanitizeBrandSafeEditorialText(text)')),
+    []
+  );
 });

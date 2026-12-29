@@ -260,12 +260,17 @@ export function saveManualViralOriginalRecipe(
     }
   }
 
+  const prevOlderVideos = Array.isArray(previous?.olderVideos) ? previous.olderVideos : [];
+  const nextOlderVideos = !keepExistingAssets && previous?.video
+    ? [previous.video, ...prevOlderVideos].slice(0, 30)
+    : prevOlderVideos;
+
   const nextSaved: Record<string, any> = {
     clipId,
     recipe: normalized,
     at: now,
-    ...(previous?.video ? { video: previous.video } : {}),
-    ...(previous?.olderVideos ? { olderVideos: previous.olderVideos } : {}),
+    ...(keepExistingAssets && previous?.video ? { video: previous.video } : {}),
+    ...(nextOlderVideos.length > 0 ? { olderVideos: nextOlderVideos } : {}),
   };
   writeJsonAtomicSync(filePath, nextSaved);
   return { ok: true, at: now, saved: nextSaved };

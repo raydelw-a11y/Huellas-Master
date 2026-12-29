@@ -9,8 +9,8 @@
  *   (e.g. "lost their lives", "lost his life", "passed away", "did not survive", "fatal").
  */
 
-const WORD_PRE = '(?<![A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9_])';
-const WORD_POST = '(?![A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9_])';
+const WORD_PRE = '(?<![A-Za-zÁÉÍÓÚÜÑáéíóúüñ])';
+const WORD_POST = '(?![A-Za-zÁÉÍÓÚÜÑáéíóúüñ])';
 
 function buildBoundaryRegex(pattern: string): RegExp {
   return new RegExp(`${WORD_PRE}(?:${pattern})${WORD_POST}`, 'gi');
@@ -49,14 +49,15 @@ const FORBIDDEN_WORD_REGEX = buildBoundaryRegex(
 const HASHTAG_TOKEN_REGEX = /#([A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9_]+)/g;
 
 // Unambiguous longer forbidden roots safe to detect/replace inside concatenated hashtags
-// (e.g. #DEATHTOLL, #LAMUERTE). Deliberately excludes `die`, `dead`, `kill`, `killed` so
-// harmless words like #DIET, #DEADLINE, #SKILLEDWORKER are never falsely flagged.
-const CONCAT_HASHTAG_ROOT_RE = /(deaths?|deadly|killing|muertes?|muert[oa]s?)/gi;
+// (e.g. #DEATHTOLL, #KILLEDINACTION, #LAMUERTE). Uses `(?<![sS])killed` so harmless words
+// like #SKILLEDWORKER / #UNSKILLED and #DIET / #DEADLINE are never falsely flagged.
+const CONCAT_HASHTAG_ROOT_RE = /(deaths?|deadly|killing|(?<![sS])killed|muertes?|muert[oa]s?)/gi;
 
 const CONCAT_HASHTAG_ROOT_REPLACEMENTS: Array<[RegExp, string]> = [
   [/deaths?/i, 'LivesLost'],
   [/deadly/i, 'Fatal'],
   [/killing/i, 'Tragedy'],
+  [/(?<![sS])killed/i, 'Fallen'],
   [/muertes?/i, 'PerdidaFatal'],
   [/muertos/i, 'Fallecidos'],
   [/muertas/i, 'Fallecidas'],
@@ -184,13 +185,13 @@ function matchCase(source: string, replacement: string): string {
 
 function splitCamelCaseSegments(body: string): string[] {
   return body
-    .split(/(?<=[a-z0-9áéíóúüñ])(?=[A-ZÁÉÍÓÚÜÑ])|(?<=[A-ZÁÉÍÓÚÜÑ])(?=[A-ZÁÉÍÓÚÜÑ][a-záéíóúüñ])|_/)
+    .split(/(?<=[0-9])(?=[A-Za-zÁÉÍÓÚÜÑáéíóúüñ])|(?<=[A-Za-zÁÉÍÓÚÜÑáéíóúüñ])(?=[0-9])|(?<=[a-z0-9áéíóúüñ])(?=[A-ZÁÉÍÓÚÜÑ])|(?<=[A-ZÁÉÍÓÚÜÑ])(?=[A-ZÁÉÍÓÚÜÑ][a-záéíóúüñ])|_/)
     .filter(Boolean);
 }
 
 function sanitizeHashtagBodies(text: string): string {
   return text.replace(HASHTAG_TOKEN_REGEX, (_full, body: string) => {
-    const parts = body.split(/((?<=[a-z0-9áéíóúüñ])(?=[A-ZÁÉÍÓÚÜÑ])|(?<=[A-ZÁÉÍÓÚÜÑ])(?=[A-ZÁÉÍÓÚÜÑ][a-záéíóúüñ])|_)/);
+    const parts = body.split(/((?<=[0-9])(?=[A-Za-zÁÉÍÓÚÜÑáéíóúüñ])|(?<=[A-Za-zÁÉÍÓÚÜÑáéíóúüñ])(?=[0-9])|(?<=[a-z0-9áéíóúüñ])(?=[A-ZÁÉÍÓÚÜÑ])|(?<=[A-ZÁÉÍÓÚÜÑ])(?=[A-ZÁÉÍÓÚÜÑ][a-záéíóúüñ])|_)/);
     const cleaned = parts.map((part) => {
       if (!part || part === '_') return part;
       for (const [re, rep] of HASHTAG_REPLACEMENTS) {
