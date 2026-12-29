@@ -5,9 +5,11 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   chooseLaneForClip,
+  computeOrderFingerprint,
   createThreeLaneDispatcher,
   findInFlightOrder,
   pairDownloadToOrder,
+  readJournalEntry,
   readThreeLaneSwitch,
   recordOrderBeforeSend,
   type VideoLane,
@@ -216,7 +218,7 @@ test('Hoja 1 Bueno #4: error genérico suelto de Gemini -> 1 reintento único; 2
       },
       async (lane) => {
         calls.push(lane);
-        if (lane === 'gemini') return { ok: false, error: 'Transient error generating video' };
+        if (lane === 'gemini') return { ok: false, definiteFailure: true, error: 'Transient error generating video' };
         return { ok: true, fileName: 'vids_ok.mp4', bytes: Buffer.from('VIDS_FAILOVER') };
       }
     );
@@ -257,10 +259,12 @@ test('Hoja 1 Malo #2: corte justo tras enviar (write-ahead) impide duplicar y re
   try {
     const disp = createThreeLaneDispatcher({ baseDir: env.dir, switchPath: env.switchPath });
     const dlDir = path.join(env.dir, 'lane-downloads', 'vids', 'prueba-doc_clip7_ord-prev');
+    const req7 = { docId: 'prueba-doc', docTitle: 'Prueba', clipNumber: 7, prompt: 'Short prompt', isPeopleClip: false };
     recordOrderBeforeSend(disp.journalDir, {
       orderId: 'ord-prev',
       docId: 'prueba-doc',
       clipNumber: 7,
+      orderFingerprint: computeOrderFingerprint(req7),
       lane: 'vids',
       status: 'sent',
       sentAt: Date.now(),
@@ -270,7 +274,7 @@ test('Hoja 1 Malo #2: corte justo tras enviar (write-ahead) impide duplicar y re
 
     let executed = false;
     const blocked = await disp.dispatchClip(
-      { docId: 'prueba-doc', docTitle: 'Prueba', clipNumber: 7, prompt: 'Short prompt', isPeopleClip: false },
+      req7,
       async () => {
         executed = true;
         return { ok: true, fileName: 'x.mp4', bytes: Buffer.from('DUP') };
@@ -457,4 +461,127 @@ test('Hoja 1: POST /api/gemini-prod/audit-prompt queda desacoplado de povActiveT
   const m = src.match(/app\.post\('\/api\/gemini-prod\/audit-prompt',[\s\S]{0,1600}/);
   assert.ok(m, 'audit-prompt route must exist');
   assert.doesNotMatch(m[0], /povActiveTid/);
+});
+
+test('Hoja 1 Skeptic #1: resultado incierto (desconexión/excepción) conserva pedido pendiente y NO reenvía ni salta de vía', async () => {
+  const env = mkEnv('prueba');
+  try {
+    const disp = createThreeLaneDispatcher({ baseDir: env.dir, switchPath: env.switchPath });
+    let calls = 0;
+    const res = await disp.dispatchClip(
+      { docId: 'prueba', docTitle: 'Prueba', clipNumber: 31, prompt: 'Ship sailing', isPeopleClip: false, preferredLanes: ['gemini', 'vids'], vidsFreshDoc: true },
+      async () => {
+        calls += 1;
+        throw new Error('socket hang up');
+      }
+    );
+    assert.equal(calls, 1);
+    assert.equal(res.ok, false);
+    assert.equal(res.uncertain, true);
+    assert.equal(res.needsHelp, true);
+    const entry = readJournalEntry(disp.journalDir, res.orderId!);
+    assert.equal(entry?.status, 'sent');
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('Hoja 1 Skeptic #2: si falla onSaveClip tras descargar, queda downloaded_pending_save y el siguiente intento recupera sin regenerar', async () => {
+  const env = mkEnv('prueba');
+  try {
+    const disp = createThreeLaneDispatcher({ baseDir: env.dir, switchPath: env.switchPath });
+    const req = { docId: 'prueba', docTitle: 'Prueba', clipNumber: 32, prompt: 'Lighthouse beam', isPeopleClip: false, preferredLanes: ['gemini'] as VideoLane[] };
+    let execCalls = 0;
+    let saveCalls = 0;
+
+    await assert.rejects(
+      () =>
+        disp.dispatchClip(
+          req,
+          async () => {
+            execCalls += 1;
+            return { ok: true, fileName: 'lh.mp4', bytes: Buffer.from('LIGHTHOUSE_VIDEO') };
+          },
+          {
+            onSaveClip: async () => {
+              saveCalls += 1;
+              throw new Error('disk_busy');
+            },
+          }
+        ),
+      /disk_busy/
+    );
+    assert.equal(execCalls, 1);
+    assert.equal(saveCalls, 1);
+    const pending = findInFlightOrder(disp.journalDir, 'prueba', 32);
+    assert.equal(pending?.status, 'downloaded_pending_save');
+
+    // Next attempt recovers downloaded file and runs ONLY onSaveClip (0 new generation!)
+    const recovered = await disp.dispatchClip(
+      req,
+      async () => {
+        execCalls += 1;
+        return { ok: true, fileName: 'dup.mp4', bytes: Buffer.from('DUP') };
+      },
+      {
+        onSaveClip: async () => {
+          saveCalls += 1;
+        },
+      }
+    );
+    assert.equal(execCalls, 1);
+    assert.equal(saveCalls, 2);
+    assert.equal(recovered.ok, true);
+    assert.equal(recovered.savePendingRecovered, true);
+    assert.equal(readJournalEntry(disp.journalDir, recovered.orderId!)?.status, 'completed');
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('Hoja 1 Skeptic #3: si cambia escena/prompt/referencias del clip pendiente, marca superseded y NUNCA recupera el video viejo', async () => {
+  const env = mkEnv('prueba');
+  try {
+    const disp = createThreeLaneDispatcher({ baseDir: env.dir, switchPath: env.switchPath });
+    const reqA = { docId: 'prueba', docTitle: 'Prueba', clipNumber: 12, sceneKey: 's1', prompt: 'Old scene A', referenceHashes: ['refA'], isPeopleClip: false };
+    const dlDir = path.join(env.dir, 'lane-downloads', 'gemini', 'prueba_clip12_ord-old');
+    recordOrderBeforeSend(disp.journalDir, {
+      orderId: 'ord-old',
+      docId: 'prueba',
+      clipNumber: 12,
+      orderFingerprint: computeOrderFingerprint(reqA),
+      lane: 'gemini',
+      status: 'sent',
+      sentAt: Date.now(),
+      downloadDir: dlDir,
+    });
+
+    const reqB = { ...reqA, prompt: 'Brand new scene B', preferredLanes: ['gemini'] as VideoLane[] };
+    const res = await disp.dispatchClip(reqB, async () => ({ ok: true, fileName: 'newB.mp4', bytes: Buffer.from('NEW_B') }));
+    assert.equal(res.ok, true);
+    assert.equal(readJournalEntry(disp.journalDir, 'ord-old')?.status, 'superseded');
+    assert.equal(fs.readFileSync(res.savedPath!).toString(), 'NEW_B');
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('Hoja 1 Skeptic #4: si falla recordOrderBeforeSend (disco lleno), el finally libera la vía y limpia activeOrders', async () => {
+  const env = mkEnv('prueba');
+  try {
+    const disp = createThreeLaneDispatcher({ baseDir: env.dir, switchPath: env.switchPath });
+    // Create a regular file at lane-journal so mkdirSync/write fails (simulating disk/write error)
+    fs.writeFileSync(disp.journalDir, 'not-a-directory');
+    await assert.rejects(() =>
+      disp.dispatchClip(
+        { docId: 'prueba', docTitle: 'Prueba', clipNumber: 40, prompt: 'Harbor', isPeopleClip: false, preferredLanes: ['gemini'] },
+        async () => ({ ok: true, fileName: 'x.mp4', bytes: Buffer.from('X') })
+      )
+    );
+    assert.equal(disp.lanes.gemini.busyReason(), '');
+    assert.equal(disp.status().activeOrders, 0);
+    assert.equal(disp.isDraining(), false);
+  } finally {
+    env.cleanup();
+  }
 });

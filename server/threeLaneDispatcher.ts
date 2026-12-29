@@ -145,7 +145,10 @@ export interface ClipRouteRequest {
   docId: string;
   docTitle?: string;
   clipNumber: number;
+  sceneKey?: string;
   prompt: string;
+  imagePrompt?: string;
+  referenceHashes?: string[];
   isPeopleClip: boolean;
   peopleFailedAttempts?: number;
   flowPaidFailed?: boolean;
@@ -158,6 +161,25 @@ export interface ClipRouteRequest {
   /** Must be strictly `0` before Flow may generate. Any other number, null, or undefined blocks generation. */
   flowVisibleCredits?: number | null;
   vidsFreshDoc?: boolean;
+}
+
+/** Deterministic SHA-256 fingerprint of a clip order (docId, clipNumber, sceneKey, prompt, imagePrompt, referenceHashes). */
+export function computeOrderFingerprint(req: ClipRouteRequest): string {
+  const refs = Array.isArray(req.referenceHashes) ? [...req.referenceHashes].map((x) => String(x || '')).sort() : [];
+  return crypto
+    .createHash('sha256')
+    .update(
+      JSON.stringify([
+        String(req.docId || ''),
+        Math.max(0, Math.floor(Number(req.clipNumber) || 0)),
+        String(req.sceneKey || ''),
+        String(req.prompt || '').trim(),
+        String(req.imagePrompt || '').trim(),
+        refs,
+      ])
+    )
+    .digest('hex')
+    .slice(0, 24);
 }
 
 export type ClipLaneRoutingDecision =
@@ -255,8 +277,9 @@ export interface WriteAheadJournalEntry {
   orderId: string;
   docId: string;
   clipNumber: number;
+  orderFingerprint: string;
   lane: VideoLane;
-  status: 'sent' | 'completed' | 'failed' | 'cancelled';
+  status: 'sent' | 'downloaded_pending_save' | 'completed' | 'failed' | 'cancelled' | 'superseded';
   sentAt: number;
   resolvedAt?: number;
   downloadDir: string;
@@ -302,15 +325,16 @@ export function findInFlightOrder(journalDir: string, docId: string, clipNumber:
   try {
     if (!fs.existsSync(journalDir)) return null;
     const files = fs.readdirSync(journalDir).filter((f) => f.endsWith('.json'));
+    let sentMatch: WriteAheadJournalEntry | null = null;
     for (const f of files) {
       try {
         const entry = JSON.parse(fs.readFileSync(path.join(journalDir, f), 'utf8')) as WriteAheadJournalEntry;
-        if (entry.status === 'sent' && entry.docId === docId && entry.clipNumber === clipNumber) {
-          return entry;
-        }
+        if (entry.docId !== docId || entry.clipNumber !== clipNumber) continue;
+        if (entry.status === 'downloaded_pending_save') return entry;
+        if (entry.status === 'sent' && !sentMatch) sentMatch = entry;
       } catch {}
     }
-    return null;
+    return sentMatch;
   } catch {
     return null;
   }
@@ -319,7 +343,12 @@ export function findInFlightOrder(journalDir: string, docId: string, clipNumber:
 export function markOrderResolved(
   journalDir: string,
   orderId: string,
-  update: { status: 'completed' | 'failed' | 'cancelled'; pairedFile?: string; pairedSha256?: string; error?: string }
+  update: {
+    status: 'downloaded_pending_save' | 'completed' | 'failed' | 'cancelled' | 'superseded';
+    pairedFile?: string;
+    pairedSha256?: string;
+    error?: string;
+  }
 ): WriteAheadJournalEntry | null {
   const existing = readJournalEntry(journalDir, orderId);
   if (!existing) return null;
@@ -380,7 +409,7 @@ export function pairDownloadToOrder(
   const tmp = `${savedPath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
   fs.writeFileSync(tmp, payload.bytes);
   fs.renameSync(tmp, savedPath);
-  markOrderResolved(journalDir, orderId, { status: 'completed', pairedFile: savedPath, pairedSha256: sha256 });
+  markOrderResolved(journalDir, orderId, { status: 'downloaded_pending_save', pairedFile: savedPath, pairedSha256: sha256 });
   return { ok: true, savedPath, sha256 };
 }
 
@@ -389,6 +418,9 @@ export interface LaneExecOutcome {
   fileName?: string;
   bytes?: Buffer;
   error?: string;
+  /** True ONLY when Google explicitly confirmed the generation failed (safe to retry/failover). Disconnects/timeouts stay uncertain. */
+  definiteFailure?: boolean;
+  uncertain?: boolean;
   rateLimited?: boolean;
   captchaOrLogin?: boolean;
 }
@@ -415,10 +447,12 @@ export interface DispatchClipResult {
   sha256?: string;
   draining?: boolean;
   needsHelp?: boolean;
+  uncertain?: boolean;
   captchaOrLogin?: boolean;
   waiting?: boolean;
   outOfScopePaid?: boolean;
   inFlightRecovered?: boolean;
+  savePendingRecovered?: boolean;
   retriesUsed?: number;
   reason?: string;
 }
@@ -507,47 +541,101 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
       };
     }
 
-    // Write-ahead recovery check BEFORE re-sending or reassigning
+    const orderFingerprint = computeOrderFingerprint(req);
+
+    // Write-ahead recovery check BEFORE re-sending or reassigning (Skeptic #2 & #3)
     const existingInFlight = findInFlightOrder(journalDir, req.docId, req.clipNumber);
     if (existingInFlight) {
-      if (optsCall.checkExistingInFlight) {
-        const probe = await optsCall.checkExistingInFlight(existingInFlight);
-        if (probe.delivered && probe.bytes && probe.bytes.length > 0) {
-          const paired = pairDownloadToOrder(journalDir, {
-            orderId: existingInFlight.orderId,
-            fileName: probe.fileName || `clip_${req.clipNumber}.mp4`,
-            bytes: probe.bytes,
+      if (existingInFlight.orderFingerprint !== orderFingerprint) {
+        // Scene, prompt, or reference images changed -> NEVER recover the old clip's video (Skeptic #3)
+        markOrderResolved(journalDir, existingInFlight.orderId, {
+          status: 'superseded',
+          error: 'La escena, el prompt o las referencias cambiaron; no se recupera el video anterior.',
+        });
+      } else if (existingInFlight.status === 'downloaded_pending_save') {
+        // Already downloaded & paired, only documentary save failed previously (Skeptic #2)
+        const fileOk =
+          Boolean(existingInFlight.pairedFile && fs.existsSync(existingInFlight.pairedFile)) &&
+          crypto.createHash('sha256').update(fs.readFileSync(existingInFlight.pairedFile!)).digest('hex') === existingInFlight.pairedSha256;
+        if (fileOk && existingInFlight.pairedFile && existingInFlight.pairedSha256) {
+          if (optsCall.onSaveClip) {
+            await withDocWriteLock(req.docId, () =>
+              optsCall.onSaveClip!({
+                docId: req.docId,
+                clipNumber: req.clipNumber,
+                lane: existingInFlight.lane,
+                savedPath: existingInFlight.pairedFile!,
+                sha256: existingInFlight.pairedSha256!,
+              })
+            );
+          }
+          markOrderResolved(journalDir, existingInFlight.orderId, {
+            status: 'completed',
+            pairedFile: existingInFlight.pairedFile,
+            pairedSha256: existingInFlight.pairedSha256,
           });
-          if (paired.ok && paired.savedPath && paired.sha256) {
-            if (optsCall.onSaveClip) {
-              await withDocWriteLock(req.docId, () =>
-                optsCall.onSaveClip!({
-                  docId: req.docId,
-                  clipNumber: req.clipNumber,
-                  lane: existingInFlight.lane,
-                  savedPath: paired.savedPath!,
-                  sha256: paired.sha256!,
-                })
-              );
-            }
-            return {
-              ok: true,
-              lane: existingInFlight.lane,
+          return {
+            ok: true,
+            lane: existingInFlight.lane,
+            orderId: existingInFlight.orderId,
+            savedPath: existingInFlight.pairedFile,
+            sha256: existingInFlight.pairedSha256,
+            savePendingRecovered: true,
+          };
+        }
+        return {
+          ok: false,
+          needsHelp: true,
+          orderId: existingInFlight.orderId,
+          lane: existingInFlight.lane,
+          reason: `Descarga pendiente de guardar (${existingInFlight.orderId}) dañada o ausente en disco; requiere revisión.`,
+        };
+      } else {
+        // status === 'sent' with matching fingerprint
+        if (optsCall.checkExistingInFlight) {
+          const probe = await optsCall.checkExistingInFlight(existingInFlight);
+          if (probe.delivered && probe.bytes && probe.bytes.length > 0) {
+            const paired = pairDownloadToOrder(journalDir, {
               orderId: existingInFlight.orderId,
-              savedPath: paired.savedPath,
-              sha256: paired.sha256,
-              inFlightRecovered: true,
-            };
+              fileName: probe.fileName || `clip_${req.clipNumber}.mp4`,
+              bytes: probe.bytes,
+            });
+            if (paired.ok && paired.savedPath && paired.sha256) {
+              if (optsCall.onSaveClip) {
+                await withDocWriteLock(req.docId, () =>
+                  optsCall.onSaveClip!({
+                    docId: req.docId,
+                    clipNumber: req.clipNumber,
+                    lane: existingInFlight.lane,
+                    savedPath: paired.savedPath!,
+                    sha256: paired.sha256!,
+                  })
+                );
+              }
+              markOrderResolved(journalDir, existingInFlight.orderId, {
+                status: 'completed',
+                pairedFile: paired.savedPath,
+                pairedSha256: paired.sha256,
+              });
+              return {
+                ok: true,
+                lane: existingInFlight.lane,
+                orderId: existingInFlight.orderId,
+                savedPath: paired.savedPath,
+                sha256: paired.sha256,
+                inFlightRecovered: true,
+              };
+            }
           }
         }
+        return {
+          ok: false,
+          needsHelp: true,
+          orderId: existingInFlight.orderId,
+          lane: existingInFlight.lane,
+          reason: `Ya existe un pedido en vuelo registrado (${existingInFlight.orderId} en ${existingInFlight.lane}) para ${req.docId}#${req.clipNumber}; no se duplica hasta comprobar su estado.`,
+        };
       }
-      return {
-        ok: false,
-        needsHelp: true,
-        orderId: existingInFlight.orderId,
-        lane: existingInFlight.lane,
-        reason: `Ya existe un pedido en vuelo registrado (${existingInFlight.orderId} en ${existingInFlight.lane}) para ${req.docId}#${req.clipNumber}; no se duplica hasta comprobar su estado.`,
-      };
     }
 
     const excluded = new Set<VideoLane>();
@@ -579,27 +667,36 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
 
       const orderId = `ord-${lane}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
       const downloadDir = buildIsolatedDownloadDir(opts.baseDir, lane, req.docId, req.clipNumber, orderId);
+
+      // Skeptic #4: both write-ahead journal and activeOrders live INSIDE try/finally that ALWAYS releases claim & activeOrders.
+      let claimReleased = false;
+      const releaseClaimOnce = () => {
+        if (claimReleased) return;
+        claimReleased = true;
+        claim.release!();
+      };
       activeOrders.add(orderId);
-
-      // Write-ahead: persist on disk BEFORE sending to Google
-      recordOrderBeforeSend(journalDir, {
-        orderId,
-        docId: req.docId,
-        clipNumber: req.clipNumber,
-        lane,
-        status: 'sent',
-        sentAt: Date.now(),
-        downloadDir,
-      });
-
       try {
+        recordOrderBeforeSend(journalDir, {
+          orderId,
+          docId: req.docId,
+          clipNumber: req.clipNumber,
+          orderFingerprint,
+          lane,
+          status: 'sent',
+          sentAt: Date.now(),
+          downloadDir,
+        });
+
         let out: LaneExecOutcome;
+        let threw = false;
         try {
           out = await executeOnLane(lane, req, orderId, downloadDir);
         } catch (err: any) {
-          out = { ok: false, error: String(err?.message || err) };
+          threw = true;
+          out = { ok: false, uncertain: true, error: String(err?.message || err) };
         } finally {
-          claim.release();
+          releaseClaimOnce();
         }
 
         if (isCaptchaOrLogin(out)) {
@@ -635,6 +732,12 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
               })
             );
           }
+          // Skeptic #2: mark 'completed' ONLY AFTER documentary save succeeds!
+          markOrderResolved(journalDir, orderId, {
+            status: 'completed',
+            pairedFile: paired.savedPath,
+            pairedSha256: paired.sha256,
+          });
           return {
             ok: true,
             lane,
@@ -645,6 +748,19 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
           };
         }
 
+        // Skeptic #1: uncertain outcome (disconnect / thrown exception / no definite failure proof) NEVER marks failed or resends blindly!
+        const isUncertain = threw || out.uncertain === true || (!out.definiteFailure && !out.rateLimited);
+        if (isUncertain) {
+          return {
+            ok: false,
+            lane,
+            orderId,
+            uncertain: true,
+            needsHelp: true,
+            reason: `Resultado incierto en ${lane} (${out.error || 'sin confirmación de fallo'}): el pedido queda pendiente para comprobar si Google lo entregó antes de repetir.`,
+          };
+        }
+
         markOrderResolved(journalDir, orderId, { status: 'failed', error: out.error || 'lane_failed' });
 
         // People clips NEVER fail over to another lane in Entrega 1
@@ -652,22 +768,22 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
           return { ok: false, lane, orderId, needsHelp: true, reason: out.error || 'Falló la vía Vids en clip con personas.' };
         }
 
-        // Gemini generic error: 1 unique retry before jumping to another free 0 cr lane
+        // Gemini definite generic error: 1 unique retry before jumping to another free 0 cr lane
         if (lane === 'gemini' && !out.rateLimited && geminiRetries < 1) {
           geminiRetries += 1;
-          // Re-check switch before retrying (respects clean drain if turned off mid-flight)
           if (!readThreeLaneSwitch(switchPath, req.docId, req.docTitle).enabled) {
             return { ok: false, lane, orderId, draining: true, reason: 'Interruptor apagado antes del reintento de Gemini.' };
           }
           continue;
         }
 
-        // 2nd Gemini failure, rate limit, or failure on flow/vids -> exclude lane and try another free 0 cr lane
+        // 2nd Gemini failure, rate limit, or definite failure on flow/vids -> exclude lane and try another free 0 cr lane
         excluded.add(lane);
         if (!readThreeLaneSwitch(switchPath, req.docId, req.docTitle).enabled) {
           return { ok: false, lane, orderId, draining: true, reason: 'Interruptor apagado durante el cambio de vía.' };
         }
       } finally {
+        releaseClaimOnce();
         activeOrders.delete(orderId);
       }
     }
