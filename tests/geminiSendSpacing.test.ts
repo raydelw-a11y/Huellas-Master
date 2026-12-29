@@ -60,11 +60,11 @@ test('selectNextGeminiPollDispatch enforces 5 s FIFO spacing across cmd, ext, an
   const w2 = selectNextGeminiPollDispatch({ candidates: remaining1, spacer, now: clock });
   assert.equal(w2?.key, 'ext:b-tie');
 
-  // Matching claim for poll winner is idempotent; competing claim within 5 s is blocked with retryAfterMs
+  // Matching claim for poll winner is idempotent AND refreshes cooldown from acceptance time (120 ms -> full 5000 ms)
   assert.deepEqual(spacer.tryAcquire('ext:b-tie', clock + 120), { ok: true, waitedMs: 0, alreadyGranted: true });
   const otherClaim = spacer.tryAcquire('long:long-1', clock + 120);
   assert.equal(otherClaim.ok, false);
-  if (!otherClaim.ok && 'retryAfterMs' in otherClaim) assert.equal(otherClaim.retryAfterMs, 4880);
+  if (!otherClaim.ok && 'retryAfterMs' in otherClaim) assert.equal(otherClaim.retryAfterMs, 5000);
 
   // Missing createdAt sorts LAST
   const lastOnly = selectNextGeminiPollDispatch({
@@ -73,9 +73,35 @@ test('selectNextGeminiPollDispatch enforces 5 s FIFO spacing across cmd, ext, an
       { pool: 'long', id: 'has-ts', key: 'long:has-ts', createdAt: 999999 },
     ],
     spacer,
-    now: clock + 5000,
+    now: clock + 5120,
   });
   assert.equal(lastOnly?.key, 'long:has-ts');
+});
+
+test('Skeptic: unclaimed offer A is temporarily deferred so B and C advance, then A retries cleanly; late acceptance holds next send full 5 s', () => {
+  let clock = 300_000;
+  const spacer = createGeminiSendSpacer({ minGapMs: 5000, now: () => clock });
+  const queue = [
+    { pool: 'ext' as const, id: 'A', key: 'ext:A', createdAt: 100 },
+    { pool: 'cmd' as const, id: 'B', key: 'cmd:B', createdAt: 200 },
+    { pool: 'long' as const, id: 'C', key: 'long:C', createdAt: 300 },
+  ];
+
+  // Turn 1 (t=0): A offered, Chrome NEVER claims A!
+  assert.equal(selectNextGeminiPollDispatch({ candidates: queue, spacer, now: clock })?.key, 'ext:A');
+
+  // Turn 2 (t=5s): A is deferred (10s backoff) so B MUST advance instead of starving!
+  clock += 5000;
+  assert.equal(selectNextGeminiPollDispatch({ candidates: queue, spacer, now: clock })?.key, 'cmd:B');
+  // B accepted late at 4.9 s (t=9.9s) -> full 5 s countdown starts from EFFECTIVE acceptance (next send at t=14.9s, NOT t=10s!)
+  assert.deepEqual(spacer.tryAcquire('cmd:B', clock + 4900), { ok: true, waitedMs: 0, alreadyGranted: true });
+  assert.equal(selectNextGeminiPollDispatch({ candidates: queue.filter((x) => x.key !== 'cmd:B'), spacer, now: clock + 5000 }), null);
+
+  // Turn 3 (t=14.9s): A's 10s deferral expired; A retries cleanly (and C advances right after if A still unpicked)
+  clock += 9900;
+  assert.equal(selectNextGeminiPollDispatch({ candidates: queue.filter((x) => x.key !== 'cmd:B'), spacer, now: clock })?.key, 'ext:A');
+  clock += 5000;
+  assert.equal(selectNextGeminiPollDispatch({ candidates: queue.filter((x) => x.key !== 'cmd:B'), spacer, now: clock })?.key, 'long:C');
 });
 
 test('createGeminiSendSpacer uses monotonic persistence across restarts and stays fail-closed on clock rollback', () => {

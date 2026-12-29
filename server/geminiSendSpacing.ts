@@ -67,6 +67,34 @@ export function createGeminiSendSpacer(
   let grantedCount = 0;
   let blockedCount = 0;
   let lateClaimCount = 0;
+  // Temporarily defers poll-offered keys that Chrome did not claim so they cannot starve B/C on subsequent polls.
+  const deferredOffers = new Map<string, { deferredUntilMono: number; retries: number }>();
+
+  const pruneDeferred = (atMono: number): void => {
+    if (deferredOffers.size < 64) return;
+    for (const [k, v] of deferredOffers.entries()) {
+      if (atMono > v.deferredUntilMono + 10 * 60_000 || atMono < v.deferredUntilMono - 10 * 60_000) {
+        deferredOffers.delete(k);
+      }
+    }
+  };
+
+  const isDeferred = (key: string, atMono = monoNow()): boolean => {
+    const rec = deferredOffers.get(String(key || '').trim());
+    if (!rec) return false;
+    return atMono < rec.deferredUntilMono;
+  };
+
+  const markOffered = (key: string, atMono = monoNow()): void => {
+    const cleanKey = String(key || '').trim();
+    if (!cleanKey) return;
+    pruneDeferred(atMono);
+    const prev = deferredOffers.get(cleanKey);
+    const retries = (prev?.retries ?? 0) + 1;
+    // Defer unclaimed orders past the next slot (10 s, 15 s, 20 s, ..., capped at 30 s) so B and C advance.
+    const deferMs = Math.min(30_000, Math.max(minGapMs * 2, minGapMs * (1 + Math.min(retries, 5))));
+    deferredOffers.set(cleanKey, { deferredUntilMono: atMono + deferMs, retries });
+  };
 
   // Recover remaining cooldown after a server restart (if any).
   if (stateFile) {
@@ -133,6 +161,7 @@ export function createGeminiSendSpacer(
   const recordClaimWithoutClobber = (key: string, atMono = monoNow(), atWall = wallNow()): boolean => {
     const cleanKey = String(key || '').trim();
     if (isSameActiveSlot(cleanKey, atMono) || canSendNow(atMono)) {
+      deferredOffers.delete(cleanKey);
       recordDispatch(cleanKey, atMono, atWall);
       return true;
     }
@@ -142,8 +171,15 @@ export function createGeminiSendSpacer(
 
   const tryAcquire = (key: string, atMono = monoNow(), atWall = wallNow()): GeminiSendAcquireResult => {
     const cleanKey = String(key || '').trim();
-    // Idempotent for the exact order already granted the current slot by the poll response.
+    // Idempotent for the exact order already granted the current slot by the poll response —
+    // AND refreshes cooldown forward from effective acceptance (so A accepted at 4.9 s holds B until 9.9 s).
     if (isSameActiveSlot(cleanKey, atMono)) {
+      deferredOffers.delete(cleanKey);
+      if (atMono > lastMonoMs) {
+        lastMonoMs = atMono;
+        lastWallMs = Math.max(lastWallMs, atWall);
+        persistState(lastWallMs, lastGrantedKey);
+      }
       return { ok: true, waitedMs: 0, alreadyGranted: true };
     }
     const remaining = waitMs(atMono);
@@ -151,6 +187,7 @@ export function createGeminiSendSpacer(
       blockedCount += 1;
       return { ok: false, retryAfterMs: remaining, heldBy: lastGrantedKey };
     }
+    deferredOffers.delete(cleanKey);
     recordDispatch(cleanKey, atMono, atWall);
     return { ok: true, waitedMs: 0, alreadyGranted: false };
   };
@@ -173,6 +210,8 @@ export function createGeminiSendSpacer(
     minGapMs,
     waitMs,
     canSendNow,
+    isDeferred,
+    markOffered,
     recordDispatch,
     recordClaimWithoutClobber,
     tryAcquire,
@@ -184,7 +223,8 @@ export type GeminiSendSpacer = ReturnType<typeof createGeminiSendSpacer>;
 
 /**
  * Picks at most ONE Gemini Web send candidate across all queues (fair FIFO by `createdAt`, missing
- * timestamps sorted last, deterministic tie-break by `key`) and atomically reserves the 5-second slot.
+ * timestamps sorted last, deterministic tie-break by `key`), skipping temporarily deferred unclaimed
+ * offers so one unpicked order can never starve the rest of the queue, and reserves the 5-second slot.
  */
 export function selectNextGeminiPollDispatch(opts: {
   candidates: GeminiSendCandidate[];
@@ -194,11 +234,18 @@ export function selectNextGeminiPollDispatch(opts: {
   const { candidates, spacer, now } = opts;
   if (!Array.isArray(candidates) || candidates.length === 0) return null;
   if (now !== undefined ? !spacer.canSendNow(now) : !spacer.canSendNow()) return null;
-  const sorted = [...candidates].sort(
+  const eligible = candidates.filter((c) => !(now !== undefined ? spacer.isDeferred(c.key, now) : spacer.isDeferred(c.key)));
+  if (eligible.length === 0) return null;
+  const sorted = [...eligible].sort(
     (a, b) => sortCreatedAt(a.createdAt) - sortCreatedAt(b.createdAt) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
   );
   const winner = sorted[0];
-  if (now !== undefined) spacer.recordDispatch(winner.key, now);
-  else spacer.recordDispatch(winner.key);
+  if (now !== undefined) {
+    spacer.markOffered(winner.key, now);
+    spacer.recordDispatch(winner.key, now);
+  } else {
+    spacer.markOffered(winner.key);
+    spacer.recordDispatch(winner.key);
+  }
   return winner;
 }
