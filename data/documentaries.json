@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-29T05:19:49.769Z",
+    "updatedAt": "2026-12-29T05:31:36.125Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -10761,8 +10761,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "243_Clip_Flow_1080p_35_year_old_Jamaican_4K.mp4",
-        "videoSavedAt": 1798233972059,
-        "videoDiscardOverriddenAt": 1798233972059,
+        "videoSavedAt": 1798522294763,
+        "videoDiscardOverriddenAt": 1798522294763,
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reframe9x16Mode": "manual",
@@ -19541,7 +19541,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798520565669
+    "rev": 1798522154072
   },
   {
     "id": "doc-1795401867074-v32r",
