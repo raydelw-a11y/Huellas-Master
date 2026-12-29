@@ -438,6 +438,82 @@ export interface FlowChromeSpawnSpec {
  *   Rosetta 2 (`x86_64`) from `:4200`'s Node process, and omits Intel-only `--disable-accelerated-video-*` flags.
  * - On Intel Macs (and non-darwin): spawns Chrome directly and keeps the Intel video-decode/encode disable flags.
  */
+export interface FlowScreenInfo {
+  isMain?: boolean;
+  x: number;
+  yTop: number;
+  w: number;
+  h: number;
+}
+
+export interface FlowWindowBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Picks the leftmost non-main display (e.g. `S2-L`) so Flow Chrome opens off the user's primary monitor.
+ * Returns `null` on single-monitor setups (where Flow stays behind via `keepBehind: true`).
+ */
+export function pickLeftMonitorBounds(displays: FlowScreenInfo[]): FlowWindowBounds | null {
+  const cleanScreens = (Array.isArray(displays) ? displays : []).filter(
+    (d) =>
+      d &&
+      !d.isMain &&
+      Number.isFinite(d.x) &&
+      Number.isFinite(d.yTop) &&
+      Number.isFinite(d.w) &&
+      Number.isFinite(d.h) &&
+      d.w >= 400 &&
+      d.h >= 300
+  );
+  if (cleanScreens.length === 0) return null;
+  cleanScreens.sort((a, b) => a.x - b.x || a.yTop - b.yTop);
+  const d = cleanScreens[0];
+  const width = Math.min(1440, Math.round(d.w));
+  const height = Math.min(1000, Math.round(d.h));
+  return {
+    x: Math.round(d.x) || 0,
+    y: Math.round(d.yTop) || 0,
+    width,
+    height,
+  };
+}
+
+let leftMonitorCache: { at: number; bounds: FlowWindowBounds | null } | null = null;
+
+/** Read-only display geometry lookup via AppKit `NSScreen.screens` (never touches Chrome or AppleScript app targets). */
+export function detectLeftMonitorBounds(opts?: { platform?: string; force?: boolean }): FlowWindowBounds | null {
+  const platform = opts?.platform ?? process.platform;
+  if (platform !== 'darwin') return null;
+  const now = Date.now();
+  if (!opts?.force && leftMonitorCache && now >= leftMonitorCache.at && now - leftMonitorCache.at < 15_000) {
+    return leftMonitorCache.bounds ? { ...leftMonitorCache.bounds } : null;
+  }
+  try {
+    const out = execFileSync(
+      '/usr/bin/osascript',
+      [
+        '-l',
+        'JavaScript',
+        '-e',
+        'ObjC.import("AppKit"); const screens = $.NSScreen.screens; const count = screens.count; if (!count) { "[]"; } else { const primaryH = screens.objectAtIndex(0).frame.size.height; const out = []; for (let i = 0; i < count; i++) { const s = screens.objectAtIndex(i); const vf = s.visibleFrame; out.push({ isMain: i === 0, x: Math.round(vf.origin.x), yTop: Math.round(primaryH - (vf.origin.y + vf.size.height)), w: Math.round(vf.size.width), h: Math.round(vf.size.height) }); } JSON.stringify(out); }',
+      ],
+      { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }
+    );
+    const trimmed = String(out || '').trim();
+    const parsed = trimmed ? JSON.parse(trimmed) : [];
+    const bounds = pickLeftMonitorBounds(parsed);
+    leftMonitorCache = { at: now, bounds };
+    return bounds ? { ...bounds } : null;
+  } catch {
+    // Do NOT negatively cache transient osascript/WindowServer failures.
+    return null;
+  }
+}
+
 export function buildDedicatedFlowChromeSpawnSpec(opts: {
   chromeBin: string;
   cdpPort: number;
@@ -446,15 +522,27 @@ export function buildDedicatedFlowChromeSpawnSpec(opts: {
   platform?: string;
   appleSilicon?: boolean;
   hasArchBin?: boolean;
+  windowBounds?: FlowWindowBounds | null;
 }): FlowChromeSpawnSpec {
   const platform = opts.platform ?? process.platform;
   const appleSilicon = opts.appleSilicon !== undefined ? opts.appleSilicon : isAppleSiliconMac({ platform });
   const hasArchBin = opts.hasArchBin !== undefined ? opts.hasArchBin : platform === 'darwin' && fs.existsSync(ARCH_BIN);
+  const wb = opts.windowBounds;
+  const winFlags =
+    wb &&
+    Number.isFinite(wb.x) &&
+    Number.isFinite(wb.y) &&
+    Number.isFinite(wb.width) &&
+    Number.isFinite(wb.height) &&
+    wb.width > 0 &&
+    wb.height > 0
+      ? [`--window-position=${Math.round(wb.x) || 0},${Math.round(wb.y) || 0}`, `--window-size=${Math.round(wb.width)},${Math.round(wb.height)}`]
+      : ['--window-size=1440,1000'];
 
   const chromeArgs = [
     `--remote-debugging-port=${opts.cdpPort}`,
     `--user-data-dir=${opts.profileDir}`,
-    '--window-size=1440,1000',
+    ...winFlags,
     '--mute-audio',
     ...(!appleSilicon ? ['--disable-accelerated-video-decode', '--disable-accelerated-video-encode'] : []),
     '--no-first-run',
@@ -508,13 +596,14 @@ async function startDedicatedFlowChrome(openUrl: string, opts: FlowChromeLaunchO
     return { ok: false, httpBase, profileDir, error: 'No se encontró Google Chrome instalado en la Mac.' };
   }
   fs.mkdirSync(profileDir, { recursive: true });
-  const keepBehind = Boolean(opts.keepBehind);
+  const keepBehind = opts.keepBehind !== false;
   const front = keepBehind && currentPlatform() === 'darwin' ? await currentFrontAppPid().catch(() => 0) : 0;
   const launchSpec = buildDedicatedFlowChromeSpawnSpec({
     chromeBin: bin,
     cdpPort: FLOW_DEDICATED_CDP_PORT,
     profileDir,
     openUrl,
+    windowBounds: detectLeftMonitorBounds(),
   });
   let gone = '';
   for (let tries = 0; tries < 2; tries++) {
@@ -1369,7 +1458,7 @@ export class FlowCdpDriver {
     // If the dedicated Flow Chrome profile was already initialized by the user (signed in once)
     // and is not currently running on port 9223, auto-launch it so iPhone runs stay 100% unattended!
     if (ep.source !== 'dedicated-flow-profile' && ep.source !== 'env' && ep.source !== 'config' && isFlowDedicatedProfileInitialized()) {
-      const launched = await launchDedicatedFlowChrome('https://flow.google.com/', { keepBehind: opts.keepBehind });
+      const launched = await launchDedicatedFlowChrome('https://flow.google.com/', { keepBehind: opts.keepBehind !== false });
       if (!launched.ok) throw new Error(launched.error || DEFAULT_CDP_HINT);
       ep = await resolveFlowCdpEndpoint(dataDir);
     }
