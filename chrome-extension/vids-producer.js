@@ -5,10 +5,10 @@
 // Vids document of the documentary (empty the first time: a new one is made with «Create AI videos»). This background
 // drives that Vids tab with the debugger (no permission for docs.google.com is needed, the same way pictures are
 // handed to Gemini):
-//   AI video clip panel → «Animate» → «Add image» → the file → «Generation settings» (Omni, 1080p, Landscape, N s,
-//   checked on the button's label) → the prompt → «Generate» → the new <video> of the panel (a usercontent address,
-//   read by the page itself with its cookies) → «Insert» → «Insert in new scene» (only inserted clips stay in the
-//   document) → the MP4 goes to /api/gemini-prod/order-result.
+//   AI video clip panel → «Animate» → «Add image» → the file → «Generation settings» (Omni, 1080p, Landscape or
+//   Portrait 9:16, N s, checked on the button's label) → the prompt → «Generate» → the new <video> of the panel (a
+//   usercontent address, read by the page itself with its cookies) → «Insert» → «Insert in new scene» (only inserted
+//   clips stay in the document) → the MP4 goes to /api/gemini-prod/order-result.
 // A refusal for Vids' usage limit comes back as `rateLimited`: the Mac then makes the rest of the videos in Gemini.
 // Measured on 12/15/2026 (Video 35): 60-80 s per clip, 1920×1080, 9-40 MB; Vids did not notice the automation.
 
@@ -23,6 +23,42 @@ const HUELLAS_VIDS_FAIL_RE =
 // …and of those, the ones about its usage limit (then the Mac makes the rest of the videos in Gemini)
 const HUELLAS_VIDS_LIMIT_RE =
   /usage limit|limit (?:reached|exceeded)|reached (?:your|the) (?:\w+ )?limit|out of (?:credits|generations)|no (?:more )?(?:credits|generations) left|quota|too many requests|a lot of requests|l[ií]mite de uso|cuota/i;
+const HUELLAS_VIDS_PORTRAIT_RATIO_RE = /(?:^|[\s_-])(9\s*[:x×]\s*16|portrait|vertical)(?:$|[\s_-])/i;
+
+function huellasVidsOrientationSpec(rawAspectRatio) {
+  const raw = String(rawAspectRatio || '').trim();
+  const isPortrait = HUELLAS_VIDS_PORTRAIT_RATIO_RE.test(raw);
+  return isPortrait
+    ? {
+        isPortrait: true,
+        aspectRatio: '9:16',
+        radioRe: '\\b(Portrait|Vertical|9\\s*:\\s*16)\\b',
+        labelRe: /\b(Portrait|Vertical|9\s*:\s*16)\b/i,
+        esLabel: 'vertical',
+      }
+    : {
+        isPortrait: false,
+        aspectRatio: '16:9',
+        radioRe: '\\b(Landscape|Horizontal|16\\s*:\\s*9)\\b',
+        labelRe: /\b(Landscape|Horizontal|16\s*:\s*9)\b/i,
+        esLabel: 'horizontal',
+      };
+}
+
+function huellasVidsSettingsMatch(settingsLabel, seconds, rawAspectRatio) {
+  const s = String(settingsLabel || '');
+  const orient = huellasVidsOrientationSpec(rawAspectRatio);
+  return /1080p/i.test(s) && orient.labelRe.test(s) && new RegExp(`\\b${seconds} (?:seconds?|segundos?)\\b`, 'i').test(s);
+}
+
+function huellasVidsVideoOrientationOk(w, h, rawAspectRatio) {
+  const width = Number(w) || 0;
+  const height = Number(h) || 0;
+  if (!(width > 0 && height > 0)) return true;
+  const orient = huellasVidsOrientationSpec(rawAspectRatio);
+  return orient.isPortrait ? height > width : width > height;
+}
+
 const huellasVidsQueue = [];
 let huellasVidsBusy = false;
 
@@ -112,10 +148,15 @@ async function huellasVidsPostResult(payload, parts) {
 
 // ---------------------------------------------------------------- debugger plumbing
 function huellasVidsCdp(tabId, method, params, timeoutMs = 20000) {
+  let timer = null;
   return Promise.race([
     chrome.debugger.sendCommand({ tabId }, method, params || {}),
-    new Promise((_, reject) => setTimeout(() => reject(new Error(`${method}: sin respuesta`)), timeoutMs)),
-  ]);
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${method}: sin respuesta`)), timeoutMs);
+    }),
+  ]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
 }
 async function huellasVidsAttach(tabId) {
   try {
@@ -688,28 +729,44 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
     st = await huellasVidsWaitFor(tabId, { op: 'state' }, 60000, (v) => v && v.preview);
     if (!st) return { ok: false, error: 'La imagen inicial no se subió a Vids.', docUrl };
     // the Drive / Photos / Upload card, if it stayed open
-    if (await huellasVidsEval(tabId, huellasVidsPage, { op: 'addImageMenu' }).catch(() => false)) await huellasVidsKey(tabId, 'Escape', 'Escape', 27);
+    if (await huellasVidsEval(tabId, huellasVidsPage, { op: 'addImageMenu' }).catch(() => false)) {
+      await huellasVidsKey(tabId, 'Escape', 'Escape', 27);
+      await sleep(250);
+    }
+    st = (await huellasVidsEval(tabId, huellasVidsPage, { op: 'state' }).catch(() => null)) || st;
     step('image', { file: imagePath.split('/').pop() });
 
-    // settings: Omni, 1080p (Vids goes back to 720p), Landscape, the clip's length
-    const want = (label) => /1080p/i.test(label) && /Landscape/i.test(label) && new RegExp(`\\b${seconds} seconds?\\b`, 'i').test(label);
+    // settings: Omni, 1080p (Vids goes back to 720p), Landscape or Portrait (9:16), the clip's length
+    const orient = huellasVidsOrientationSpec(cmd.aspectRatio);
+    const want = (label) => huellasVidsSettingsMatch(label, seconds, cmd.aspectRatio);
     if (!want(st.settings)) {
       const sb = await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'labelStart', value: 'Generation settings' });
       if (!sb) return { ok: false, error: 'No encontré los ajustes de generación de Vids.', docUrl };
       await huellasVidsClickAt(tabId, sb.x, sb.y);
       const dlg = await huellasVidsWaitFor(tabId, { op: 'state' }, 5000, (v) => v && v.dialog);
       if (!dlg) return { ok: false, error: 'No se abrieron los ajustes de Vids.', docUrl };
+      const orientRadio = await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'textRe', re: orient.radioRe, role: 'radio', inDialog: true });
+      if (orientRadio && !orientRadio.disabled && orientRadio.checked !== 'true') {
+        await huellasVidsClickAt(tabId, orientRadio.x, orientRadio.y);
+        await sleep(400);
+      }
+      let resChanged = false;
       const res = await huellasVidsEval(tabId, huellasVidsPage, { op: 'resolution' });
       if (res && res.value !== '1080p') {
         await huellasVidsClickAt(tabId, res.x, res.y);
         const item = await huellasVidsWaitFor(tabId, { op: 'menuItem', value: '1080p' }, 4000);
-        if (item) await huellasVidsClickAt(tabId, item.x, item.y);
+        if (item) {
+          await huellasVidsClickAt(tabId, item.x, item.y);
+          resChanged = true;
+        }
         await sleep(500);
       }
-      const land = await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'textRe', re: 'Landscape$', role: 'radio', inDialog: true });
-      if (land && land.checked !== 'true') {
-        await huellasVidsClickAt(tabId, land.x, land.y);
-        await sleep(400);
+      if (resChanged) {
+        const orientCheck = await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'textRe', re: orient.radioRe, role: 'radio', inDialog: true });
+        if (orientCheck && !orientCheck.disabled && orientCheck.checked !== 'true') {
+          await huellasVidsClickAt(tabId, orientCheck.x, orientCheck.y);
+          await sleep(400);
+        }
       }
       let slider = await huellasVidsEval(tabId, huellasVidsPage, { op: 'focusSlider' });
       for (let i = 0; slider && slider.value !== seconds && i < 15; i++) {
@@ -722,7 +779,7 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
       await sleep(500);
       st = await huellasVidsEval(tabId, huellasVidsPage, { op: 'state' });
       if (!st || !want(st.settings)) {
-        return { ok: false, error: `Vids no quedó en 1080p, horizontal y ${seconds} s (${(st && st.settings) || 'sin ajustes'}).`, docUrl };
+        return { ok: false, error: `Vids no quedó en 1080p, ${orient.esLabel} y ${seconds} s (${(st && st.settings) || 'sin ajustes'}).`, docUrl };
       }
     }
 
@@ -767,7 +824,7 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
     await huellasVidsHush(tabId, 'generate', false, step);
     ctx.generated = true;
     await huellasVidsClickAt(tabId, gen.x, gen.y);
-    step('generate', { seconds, promptLen: prompt.length });
+    step('generate', { seconds, aspectRatio: orient.aspectRatio, promptLen: prompt.length });
 
     // the new clip, or Vids saying no
     const t0 = Date.now();
@@ -813,8 +870,17 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
       lastFail = fail;
     }
     if (!video) return { ok: false, error: `Vids no terminó el video en ${Math.round((Date.now() - t0) / 60000)} minutos.`, docUrl };
-    step('video-ready', { ms: Date.now() - t0, dur: video.dur, w: video.w, h: video.h });
+    step('video-ready', { ms: Date.now() - t0, dur: video.dur, w: video.w, h: video.h, aspectRatio: orient.aspectRatio });
     await huellasVidsHush(tabId, 'ready', true, step);
+    if (!huellasVidsVideoOrientationOk(video.w, video.h, cmd.aspectRatio)) {
+      const actualKind = video.h > video.w ? 'vertical' : video.w > video.h ? 'horizontal' : 'cuadrado';
+      step('orientation-mismatch', { expected: orient.aspectRatio, w: video.w, h: video.h });
+      return {
+        ok: false,
+        error: `Vids devolvió ${video.w}×${video.h} (${actualKind}) pero se pidió ${orient.aspectRatio} (${orient.esLabel}).`,
+        docUrl,
+      };
+    }
 
     // the MP4, read by the page (its usercontent address answers the page's cookies), in 3 MB pieces
     const held = await huellasVidsEval(tabId, huellasVidsHold, video.src, true, 120000).catch((e) => ({ ok: false, why: String((e && e.message) || e) }));
