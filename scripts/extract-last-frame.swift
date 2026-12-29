@@ -158,9 +158,8 @@ let height = frame.height
 guard width > 0, height > 0 else {
   failJson("empty_frame")
 }
-
-guard writeImage(frame, to: out9x16Path) else {
-  failJson("write_9x16_failed")
+guard height > width else {
+  failJson("not_vertical")
 }
 
 // CGImage.cropping uses top-left origin in pixels, so y = 0 keeps the globe and HD badge at the top.
@@ -170,8 +169,50 @@ guard let crop3x4 = frame.cropping(to: cropRect) else {
   failJson("crop_3x4_failed")
 }
 
-guard writeImage(crop3x4, to: out3x4Path) else {
+// Stage BOTH covers to unique temp files first, verify non-empty, then swap atomically with rollback.
+let fm = FileManager.default
+let token = "\(ProcessInfo.processInfo.processIdentifier).\(Int(Date().timeIntervalSince1970 * 1000))"
+let tmp9x16 = "\(out9x16Path).tmp.\(token)"
+let tmp3x4 = "\(out3x4Path).tmp.\(token)"
+let bak9x16 = "\(out9x16Path).bak.\(token)"
+guard writeImage(frame, to: tmp9x16) else {
+  try? fm.removeItem(atPath: tmp9x16)
+  failJson("write_9x16_failed")
+}
+guard writeImage(crop3x4, to: tmp3x4) else {
+  try? fm.removeItem(atPath: tmp9x16)
+  try? fm.removeItem(atPath: tmp3x4)
   failJson("write_3x4_failed")
+}
+let sz9 = (try? fm.attributesOfItem(atPath: tmp9x16)[.size] as? Int) ?? 0
+let sz3 = (try? fm.attributesOfItem(atPath: tmp3x4)[.size] as? Int) ?? 0
+guard sz9 > 0, sz3 > 0 else {
+  try? fm.removeItem(atPath: tmp9x16)
+  try? fm.removeItem(atPath: tmp3x4)
+  failJson("empty_cover_written")
+}
+let hadOld9 = fm.fileExists(atPath: out9x16Path)
+if hadOld9 {
+  try? fm.removeItem(atPath: bak9x16)
+  try? fm.copyItem(atPath: out9x16Path, toPath: bak9x16)
+}
+guard rename(tmp9x16, out9x16Path) == 0 else {
+  try? fm.removeItem(atPath: tmp9x16)
+  try? fm.removeItem(atPath: tmp3x4)
+  try? fm.removeItem(atPath: bak9x16)
+  failJson("swap_9x16_failed")
+}
+guard rename(tmp3x4, out3x4Path) == 0 else {
+  if hadOld9 {
+    _ = rename(bak9x16, out9x16Path)
+  } else {
+    try? fm.removeItem(atPath: out9x16Path)
+  }
+  try? fm.removeItem(atPath: tmp3x4)
+  failJson("swap_3x4_failed")
+}
+if hadOld9 {
+  try? fm.removeItem(atPath: bak9x16)
 }
 
 var out: [String: Any] = [
@@ -179,6 +220,7 @@ var out: [String: Any] = [
   "durationSec": (durationSec * 1000).rounded() / 1000,
   "extractedAtSec": (CMTimeGetSeconds(actualTime) * 1000).rounded() / 1000,
   "offsetUsedSec": usedOffset,
+  "usedFallbackOffset": usedOffset != safeOffset,
   "width": width,
   "height": height,
   "crop3x4Width": crop3x4.width,

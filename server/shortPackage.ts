@@ -407,7 +407,7 @@ function containsSecret(vals: Array<unknown>): boolean {
 
 function writeFileAtomic(targetPath: string, content: string): void {
   fs.mkdirSync(path.dirname(targetPath), { recursive: true });
-  const tmp = `${targetPath}.${process.pid}.${Date.now()}.tmp`;
+  const tmp = `${targetPath}.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}.tmp`;
   const fd = fs.openSync(tmp, 'w');
   try {
     fs.writeFileSync(fd, content, 'utf8');
@@ -436,7 +436,14 @@ function withColaLock<T>(colaDir: string, fn: () => T): T {
   while (true) {
     try {
       fs.mkdirSync(lockDir);
-      fs.writeFileSync(ownerFile, myToken, 'utf8');
+      try {
+        fs.writeFileSync(ownerFile, myToken, 'utf8');
+      } catch (writeErr) {
+        try {
+          fs.rmSync(lockDir, { recursive: true, force: true });
+        } catch {}
+        throw writeErr;
+      }
       break;
     } catch (err: any) {
       if (err?.code !== 'EEXIST') throw err;
@@ -1205,7 +1212,8 @@ export function upsertColaWithContentIdentity(opts: UpsertColaInput): UpsertCola
       if (opts.targetNetworks) item.targetNetworks = normalizeTargetNetworks(opts.targetNetworks);
       if (opts.notes !== undefined) item.notes = opts.notes;
 
-      // Clear reviewEnqueuedSha256 too if the MP4 changed so pending review matches the new SHA.
+      // Only clear approval when MP4/version changed or caller explicitly asks for 'cambios' / 'en_cola'.
+      // Re-packaging the EXACT same MP4 SHA-256 preserves Raydel's existing OK!
       if (mp4Changed) {
         if (item.approvedAt || item.approvedSha256) {
           approvalInvalidated = true;
@@ -1219,11 +1227,11 @@ export function upsertColaWithContentIdentity(opts: UpsertColaInput): UpsertCola
           item.reviewEnqueuedSha256 = null;
         }
         item.status = opts.status === 'en_cola' ? 'en_cola' : 'pendiente_ok';
-      } else if (opts.status && opts.status !== 'publicado') {
-        if (opts.status === 'pendiente_ok' || opts.status === 'cambios' || opts.status === 'en_cola') {
-          if (item.approvedAt) approvalInvalidated = true;
-          clearApprovalFields(item);
-        }
+      } else if (opts.status === 'cambios' || opts.status === 'en_cola') {
+        if (item.approvedAt) approvalInvalidated = true;
+        clearApprovalFields(item);
+        item.status = opts.status;
+      } else if (opts.status === 'pendiente_ok' && item.status !== 'aprobado' && item.status !== 'publicado') {
         item.status = opts.status;
       }
 
@@ -1474,6 +1482,7 @@ export async function markShortPublishedIdempotent(opts: MarkPublishedInput): Pr
         clearApprovalFields(item);
         item.mp4Sha256 = currentSha;
         if (item.reviewSha256 && item.reviewSha256.toLowerCase() !== currentSha) item.reviewSha256 = null;
+        if (item.reviewEnqueuedSha256 && item.reviewEnqueuedSha256.toLowerCase() !== currentSha) item.reviewEnqueuedSha256 = null;
         item.status = 'pendiente_ok';
         item.updatedAt = tsText;
         item.updatedBy = actor;
@@ -1493,16 +1502,38 @@ export async function markShortPublishedIdempotent(opts: MarkPublishedInput): Pr
     const prevSync = item.publishedSync?.[network];
     const prevNet = item.networks?.[network];
     const server4200Done = Boolean(prevSync?.server4200 && prevSync.mp4Sha256 === currentSha);
+    const urlMatches = !publishedUrl || prevNet?.url === publishedUrl;
+    const postIdMatches = !publishedPostId || prevNet?.postId === publishedPostId;
     const colaJsonDone = Boolean(
-      prevNet?.published &&
-        prevNet.mp4Sha256 === currentSha &&
-        (prevNet.url === publishedUrl || (publishedPostId && prevNet.postId === publishedPostId))
+      prevNet?.published && prevNet.mp4Sha256 === currentSha && urlMatches && postIdMatches
     );
+    const expectedDocId = String(item.docId || '').trim();
+    const expectedClipId = String(item.clipId || (item.trailerSlot ? `trailer-${item.trailerSlot}` : '')).trim();
+    const reqDocId = String(opts.docId || '').trim();
+    const reqClipId = String(opts.clipId || '').trim();
+    if (reqDocId && expectedDocId && reqDocId !== expectedDocId) {
+      return {
+        ok: false as const,
+        statusCode: 409,
+        needsHelp: true,
+        error: 'El docId enviado no coincide con la pieza guardada en cola.json.',
+        item,
+      };
+    }
+    if (reqClipId && expectedClipId && reqClipId !== expectedClipId) {
+      return {
+        ok: false as const,
+        statusCode: 409,
+        needsHelp: true,
+        error: 'El clipId enviado no coincide con la pieza guardada en cola.json.',
+        item,
+      };
+    }
     return {
       ok: true as const,
       item,
-      docId: String(opts.docId || item.docId || '').trim(),
-      clipId: String(opts.clipId || item.clipId || (item.trailerSlot ? `trailer-${item.trailerSlot}` : '')).trim(),
+      docId: expectedDocId || reqDocId,
+      clipId: expectedClipId || reqClipId,
       server4200Done,
       colaJsonDone,
     };
@@ -1569,8 +1600,7 @@ export async function markShortPublishedIdempotent(opts: MarkPublishedInput): Pr
         }
       }
     } else if (opts.colaOnly) {
-      // Explicit cola-only mode requested by caller (never silently assumes :4200 succeeded).
-      server4200Done = true;
+      // Explicit cola-only mode: do NOT persist server4200=true so a later full sync still updates :4200.
       completedTargets.push('server4200');
     } else {
       serverError = 'Falta applyLocalPublishedMark (o colaOnly: true explícito).';
@@ -1591,12 +1621,13 @@ export async function markShortPublishedIdempotent(opts: MarkPublishedInput): Pr
       const item = store.items.find((x) => x.id === opts.pieceId);
       if (!item) throw new Error(`No existe la pieza «${opts.pieceId}» en cola.json.`);
       if (!item.publishedSync) item.publishedSync = {};
-      if (!colaJsonDone) {
+      const shouldCommitNetworkPublished = server4200Done || Boolean(opts.colaOnly);
+      if (!colaJsonDone && shouldCommitNetworkPublished) {
         item.networks = ensureNetworks(item.networks);
         item.networks[network] = {
           published: true,
           url: publishedUrl || item.networks[network].url || '',
-          ...(publishedPostId ? { postId: publishedPostId } : {}),
+          ...(publishedPostId ? { postId: publishedPostId } : item.networks[network].postId ? { postId: item.networks[network].postId } : {}),
           at: tsText,
           mp4Sha256: currentSha,
         };
@@ -1610,8 +1641,8 @@ export async function markShortPublishedIdempotent(opts: MarkPublishedInput): Pr
         mp4Sha256: currentSha,
         updatedAt: tsText,
       };
-      // Only mark overall piece status as publicado when at least one confirmed network is synced cleanly.
-      if (server4200Done && colaJsonDone) {
+      // Only mark overall piece status as publicado when BOTH sides succeeded (or explicit colaOnly completed).
+      if (colaJsonDone && (server4200Done || opts.colaOnly)) {
         item.status = 'publicado';
       }
       item.updatedAt = tsText;
@@ -2027,7 +2058,7 @@ export async function buildComparisonSheet(opts: {
   const cellW = 360;
   const cellH = 640;
   const dir = path.dirname(opts.outPath);
-  const tmpDir = path.join(dir, `.cmp-${process.pid}-${Date.now()}`);
+  const tmpDir = path.join(dir, `.cmp-${process.pid}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`);
   fs.mkdirSync(tmpDir, { recursive: true });
 
   const extractAt = (src: string, outImg: string, atArgs: string[]) =>

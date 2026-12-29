@@ -45219,6 +45219,9 @@ registerShortPackageRoutes(app, {
     if (markSlot) {
       const tid = viralTrailerId(docId, markSlot);
       const prev = viralTrailerPublished(tid);
+      if (atMs <= (Number(prev.publishedChangedAt) || 0)) {
+        return { ok: false, error: 'Confirmación antigua anterior al último cambio de publicación; rechazada.' };
+      }
       const merged = normalizePublishedNetworks([...(prev.publishedNetworks || []), network]);
       fs.mkdirSync(viralTrailerDirFor(tid), { recursive: true });
       writeFileAtomicUtf8(
@@ -45227,7 +45230,7 @@ registerShortPackageRoutes(app, {
           published: true,
           publishedAt: prev.publishedAt || publishedAt,
           publishedNetworks: merged,
-          publishedChangedAt: Math.max(atMs, (Number(prev.publishedChangedAt) || 0) + 1),
+          publishedChangedAt: atMs,
         })
       );
       scheduleViralTrailerPublicCopy(tid, 3000);
@@ -45238,11 +45241,14 @@ registerShortPackageRoutes(app, {
     const data = JSON.parse(fs.readFileSync(f, 'utf8'));
     const clip = (Array.isArray(data?.clips) ? data.clips : []).find((c: any) => String(c?.id || '') === clipId);
     if (!clip) return { ok: false, error: 'Ese clip no está en la lista guardada.' };
+    if (atMs <= (Number(clip.publishedChangedAt) || 0)) {
+      return { ok: false, error: 'Confirmación antigua anterior al último cambio de publicación; rechazada.' };
+    }
     const merged = normalizePublishedNetworks([...(clip.publishedNetworks || []), network]);
     clip.published = true;
     clip.publishedAt = clip.publishedAt || publishedAt;
     clip.publishedNetworks = merged;
-    clip.publishedChangedAt = Math.max(atMs, (Number(clip.publishedChangedAt) || 0) + 1);
+    clip.publishedChangedAt = atMs;
     data.savedAt = Date.now();
     writeFileAtomicUtf8(f, JSON.stringify(data));
     scheduleViralPublicCopy(docId);

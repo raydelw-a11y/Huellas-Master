@@ -1,6 +1,7 @@
 // Express routes for Hoja 2: automated short package (server/shortPackage.ts, 12/28/2026).
 // Local Mac callers only (same guard as server/shortReviewRoutes.ts).
 // Never publishes or auto-approves anything.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -13,15 +14,26 @@ import {
   type ShortReviewEnqueuer,
 } from './shortPackage';
 
+function resolveRealAncestor(targetPath: string): string {
+  let current = path.resolve(targetPath);
+  const missingTail: string[] = [];
+  while (!fs.existsSync(current)) {
+    const parent = path.dirname(current);
+    if (parent === current) break;
+    missingTail.unshift(path.basename(current));
+    current = parent;
+  }
+  const realBase = fs.existsSync(current) ? fs.realpathSync(current) : current;
+  return missingTail.length > 0 ? path.join(realBase, ...missingTail) : realBase;
+}
+
 function isPathInsideAny(filePath: string, roots: string[]): boolean {
   if (!filePath) return false;
-  const resolved = path.resolve(filePath);
-  const realOrResolved = fs.existsSync(resolved) ? fs.realpathSync(resolved) : resolved;
+  const resolvedTarget = resolveRealAncestor(filePath);
   return roots.some((root) => {
     if (!root) return false;
-    const base = path.resolve(root);
-    const realBase = fs.existsSync(base) ? fs.realpathSync(base) : base;
-    const rel = path.relative(realBase, realOrResolved);
+    const realBase = resolveRealAncestor(root);
+    const rel = path.relative(realBase, resolvedTarget);
     return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
   });
 }
@@ -89,12 +101,35 @@ export function registerShortPackageRoutes(app: any, deps: ShortPackageRouteDeps
         return res.status(400).json({ ok: false, error: 'Faltan pieceId, mp4Path, title, metadata o provenance.' });
       }
       const docId = String(body.metadata?.docId || '').trim();
+      const rawKind = body.kind != null ? String(body.kind).trim().toLowerCase() : '';
+      const rawType = body.pieceType != null ? String(body.pieceType).trim().toLowerCase() : '';
+      if (rawKind && rawKind !== 'viral' && rawKind !== 'trailer') {
+        return res.status(400).json({ ok: false, error: 'kind debe ser «viral» o «trailer».' });
+      }
+      if (rawType && rawType !== 'viral' && rawType !== 'trailer' && rawType !== 'dyk') {
+        return res.status(400).json({ ok: false, error: 'pieceType debe ser «viral», «trailer» o «dyk».' });
+      }
+      if (rawKind === 'trailer' && rawType && rawType !== 'trailer') {
+        return res.status(400).json({ ok: false, error: 'Contradicción: kind=trailer no puede llevar pieceType distinto de trailer.' });
+      }
+      if (rawKind === 'viral' && rawType === 'trailer') {
+        return res.status(400).json({ ok: false, error: 'Contradicción: kind=viral no puede llevar pieceType=trailer.' });
+      }
+      // Single unified classification: derive both kind and pieceType consistently.
+      const resolvedPieceType: 'viral' | 'trailer' | 'dyk' =
+        rawType === 'trailer' || rawKind === 'trailer' ? 'trailer' : rawType === 'dyk' ? 'dyk' : 'viral';
+      const resolvedKind: 'viral' | 'trailer' = resolvedPieceType === 'trailer' ? 'trailer' : 'viral';
+
       const allowedRoots = [deps.viralDir, deps.videosRoot, deps.storeRoot].filter(Boolean);
       if (!isPathInsideAny(mp4Path, allowedRoots)) {
         return res.status(400).json({ ok: false, error: 'mp4Path fuera de las carpetas permitidas.' });
       }
+      const versionStr = body.version ? String(body.version).trim() : 'v1';
+      // Unambiguous folder per pieceId + version (prevents doc#3 and doc~3 colliding on doc_3).
+      const uniqueHash = crypto.createHash('sha1').update(`${pieceId}|${versionStr}`).digest('hex').slice(0, 10);
+      const safeFolder = `${pieceId.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 48)}_${versionStr.replace(/[^A-Za-z0-9_-]/g, '_')}_${uniqueHash}`;
       const coversDir =
-        String(body.coversDir || '').trim() || path.join(deps.viralDir, 'paquetes', pieceId.replace(/[^A-Za-z0-9_-]/g, '_'));
+        String(body.coversDir || '').trim() || path.join(deps.viralDir, 'paquetes', safeFolder);
       if (!isPathInsideAny(coversDir, [deps.viralDir, deps.videosRoot])) {
         return res.status(400).json({ ok: false, error: 'coversDir fuera de las carpetas permitidas.' });
       }
@@ -112,11 +147,11 @@ export function registerShortPackageRoutes(app: any, deps: ShortPackageRouteDeps
         videosRoot: deps.videosRoot,
         actor: String(body.actor || 'short-package').trim(),
         pieceId,
-        kind: body.kind === 'trailer' ? 'trailer' : 'viral',
-        pieceType: body.pieceType === 'dyk' || body.pieceType === 'trailer' ? body.pieceType : 'viral',
+        kind: resolvedKind,
+        pieceType: resolvedPieceType,
         lang: body.lang === 'es' ? 'es' : 'en',
         title,
-        version: body.version ? String(body.version) : 'v1',
+        version: versionStr,
         docLabel: body.docLabel ? String(body.docLabel) : undefined,
         slotLabel: body.slotLabel ? String(body.slotLabel) : undefined,
         order: Number.isFinite(Number(body.order)) ? Number(body.order) : undefined,
@@ -129,7 +164,8 @@ export function registerShortPackageRoutes(app: any, deps: ShortPackageRouteDeps
         measurements: body.measurements && typeof body.measurements === 'object' ? body.measurements : undefined,
         expectedW: Number.isFinite(Number(body.expectedW)) ? Number(body.expectedW) : undefined,
         expectedH: Number.isFinite(Number(body.expectedH)) ? Number(body.expectedH) : undefined,
-        hdBadgePresent: typeof body.hdBadgePresent === 'boolean' ? body.hdBadgePresent : undefined,
+        // Never accept client-supplied hdBadgePresent=true over HTTP; let AVFoundation inspect the real frame.
+        hdBadgePresent: undefined,
         referenceVideos: safeRefs,
         ffmpegPath: deps.ffmpegPath(),
         shortReview: deps.shortReview,
