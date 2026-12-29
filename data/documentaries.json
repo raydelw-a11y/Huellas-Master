@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-29T03:28:30.653Z",
+    "updatedAt": "2026-12-29T03:33:56.033Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -9828,9 +9828,9 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "216_Clip_Flow_1080p_aged_clerk_s_hands_4K.mp4",
-        "videoSavedAt": 1797993435507,
-        "videoDiscardOverriddenAt": 1797993435507,
+        "videoSavedFileName": "216_Gemini_sunlit_high_angle_50mm_4K.mp4",
+        "videoSavedAt": 1798515236033,
+        "videoDiscardOverriddenAt": 1798515236033,
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoAuditStatus": "idle",
@@ -19489,7 +19489,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798513604012
+    "rev": 1798513604015
   },
   {
     "id": "doc-1795401867074-v32r",
