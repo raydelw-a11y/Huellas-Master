@@ -1202,7 +1202,15 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       }
       let extRelease: (() => void) | undefined;
       if (deps.acquireGeminiLane) {
-        const claim = deps.acquireGeminiLane(head.owner, { isAlive: head.isAlive });
+        let claim: { ok: boolean; busyReason?: string; release?: () => void };
+        try {
+          claim = deps.acquireGeminiLane(head.owner, { isAlive: head.isAlive });
+        } catch {
+          // Skeptic R2: never leave a throwing waiter wedging the FIFO queue; drop it as cancelled and advance.
+          geminiMediaQueue.shift();
+          head.resolve(null);
+          continue;
+        }
         if (!claim.ok) break;
         extRelease = claim.release;
       }

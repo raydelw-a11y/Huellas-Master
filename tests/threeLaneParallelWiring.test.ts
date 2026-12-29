@@ -44,7 +44,13 @@ function createMockApp(): MockApp {
   };
 }
 
-function setupHarness(switchContent: string | null, opts: { geminiOrderGapMs?: number } = {}) {
+function setupHarness(
+  switchContent: string | null,
+  opts: {
+    geminiOrderGapMs?: number;
+    acquireGeminiLane?: (owner: string, o?: { isAlive?: () => boolean; ownerPid?: number }) => { ok: boolean; busyReason?: string; release?: () => void };
+  } = {}
+) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-three-lane-wire-'));
   const switchPath = path.join(dir, 'reparto-vias-activo');
   if (switchContent !== null) fs.writeFileSync(switchPath, switchContent);
@@ -101,7 +107,7 @@ function setupHarness(switchContent: string | null, opts: { geminiOrderGapMs?: n
     extensionSeenAgoMs: () => 500,
     ffmpegPath: () => 'ffmpeg',
     threeLaneSwitchPath: switchPath,
-    acquireGeminiLane: (owner, o) => disp.lanes.gemini.acquire(owner, o),
+    acquireGeminiLane: opts.acquireGeminiLane || ((owner, o) => disp.lanes.gemini.acquire(owner, o)),
     geminiOrderGapMs: opts.geminiOrderGapMs ?? 0,
   });
 
@@ -300,6 +306,36 @@ test('Hoja 1 Entrega A Skeptic #2: «Parar» cancela de inmediato un corto esper
     assert.ok(Date.now() - tCancel < 300, `expected immediate cancel of queued waiter, took ${Date.now() - tCancel}ms`);
     // Doc is still alive and unaffected
     assert.equal(h.handlers.liveLaneState().activeDocId, 'doc-36');
+
+    await h.app.call('POST', '/api/gemini-prod/stop', { body: { docId: 'doc-36' } });
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test('Hoja 1 Entrega A Skeptic R2: si acquireGeminiLane lanza, retira ese pedido como cancelado y no traba al siguiente', async () => {
+  const seenOwners: string[] = [];
+  const h = setupHarness(JSON.stringify({ enabled: true, allowAll: true }), {
+    acquireGeminiLane: (owner) => {
+      seenOwners.push(owner);
+      if (owner.startsWith('pov:')) throw new Error('simulated_lane_error');
+      return { ok: true, release: () => {} };
+    },
+  });
+  const cancelShort = { v: false };
+  try {
+    await h.app.call('POST', '/api/gemini-prod/engine', { body: { docId: 'doc-36', engine: 'GEMINI' } });
+    // First caller (short) hits throwing acquireGeminiLane -> removed cleanly as cancelled without wedging queue
+    const povRes = await h.handlers.runPovShots(h.makePovSpec('doc-prueba', 'tid-throw-1', cancelShort));
+    assert.equal(povRes.ok, true); // runPovShots finishes cleanly with failed shot, never hangs
+    assert.ok(seenOwners.some((o) => o.startsWith('pov:')), 'short must have attempted acquireGeminiLane');
+
+    // Next caller (doc) MUST proceed cleanly without being wedged!
+    const startDoc = await h.app.call('POST', '/api/gemini-prod/start', { body: { docId: 'doc-36', scope: 'clips' } });
+    assert.equal(startDoc.status, 200);
+    const docOrder = await h.waitForOrder((c) => c.ownerTag === 'doc:doc-36');
+    assert.ok(docOrder.commandId);
+    assert.ok(seenOwners.some((o) => o.startsWith('doc:')), 'doc must acquire gemini lane right after throwing waiter');
 
     await h.app.call('POST', '/api/gemini-prod/stop', { body: { docId: 'doc-36' } });
   } finally {
