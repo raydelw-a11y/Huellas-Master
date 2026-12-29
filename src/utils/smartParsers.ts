@@ -56,6 +56,174 @@ export const THUMBNAIL_IMAGE_MODEL_SENTENCE = 'Generate this image with the Nano
 export const THUMBNAIL_PHOTO_REALISM_CLOSING =
   'Shot as a real photograph, not a render: a genuine documentary film still captured on a full-frame cinema camera with a real 35mm lens, natural motivated light coming only from light sources inside the scene, real skin texture with pores and imperfections, real fabric weave, dust and weathered surfaces, subtle film grain, true-to-life muted colors, safe framing composition, 8k resolution, sharp focus, no modern objects. Strictly NOT a 3D render, NOT CGI, NOT a video game or Unreal Engine look, NOT digital painting or illustration, no plastic or waxy skin, no oversaturated colors, no HDR glow, no unintended floating text, no music.';
 
+/** Mandatory no-weapons rule appended to every documentary thumbnail prompt (Raydel, 12/28/2026). */
+export const THUMBNAIL_NO_WEAPONS_SENTENCE =
+  'Strictly zero weapons anywhere in the frame (no guns, pistols, rifles, muskets, cannons, swords, cutlasses, knives, daggers, spears, bows, longbows, arrows, or firearms — not in hands, belts, holsters, or background).';
+
+const WEAPON_WORD_PATTERN =
+  'guns?|pistols?|flintlocks?|revolvers?|rifles?|muskets?|shotguns?|firearms?|cannons?|swords?|cutlass(?:es)?|sabers?|sabres?|rapiers?|daggers?|knives?|knife|blades?|bayonets?|spears?|crossbows?|longbows?|bows?|arrows?|tomahawks?|machetes?|grenades?|weapons?|pistolas?|espadas?|sables?|alfanjes?|cuchillos?|dagas?|mosquetes?|fusiles?|cañ[oó]n(?:es)?|bayonetas?|arcos?|flechas?|armas?';
+const THUMBNAIL_WEAPON_TERM_RE = new RegExp(`\\b(${WEAPON_WORD_PATTERN})\\b`, 'gi');
+
+const EXPLICIT_OVERLAY_LABEL_RE =
+  /\b(?:overlay|text|title|label|caption|rotulo|rótulo|texto|título|titulo)\s*[:=]\s*["“”«»][^"“”«»]{1,160}["“”«»]/gi;
+
+/**
+ * Finds positive weapon mentions in a thumbnail IMAGE prompt (English or Spanish), ignoring:
+ * - our own `THUMBNAIL_NO_WEAPONS_SENTENCE`
+ * - quoted text ONLY when expressly labelled as overlay/title/text (e.g. `Overlay: "EL GRAN CAÑÓN"`),
+ *   never arbitrary quotes like `holding a "rifle"`
+ * - strictly negated enumerations/phrases (enumerations processed FIRST so `No guns, swords, or knives` is clean),
+ *   while stopping negation before positive clauses (e.g. `No guns, rifles are prominently displayed.`).
+ */
+export function findThumbnailWeaponMentions(rawText: string): string[] {
+  let cleaned = String(rawText || '').trim();
+  if (!cleaned) return [];
+  cleaned = cleaned.replace(THUMBNAIL_NO_WEAPONS_SENTENCE, ' ');
+  // Ignore quoted text ONLY when explicitly labelled as an overlay / title / caption
+  cleaned = cleaned.replace(EXPLICIT_OVERLAY_LABEL_RE, ' ');
+  // Process full negative comma-lists FIRST (stopping before positive verbs)
+  cleaned = cleaned.replace(
+    new RegExp(
+      `\\b(?:strictly\\s+(?:zero|no)|zero|no|without|sin)\\s+(?:any\\s+)?(?:${WEAPON_WORD_PATTERN})\\b(?:\\s*,\\s*(?:(?:no|ni)\\s+)?(?:${WEAPON_WORD_PATTERN})\\b(?!\\s+(?:is|are|was|were|appear|appears|displayed|visible|resting|lying|held|shown|stand|stands|gleam|gleams|sit|sits|in|on|with)\\b))+(?:\\s*,?\\s*(?:or|nor|ni|o)\\s+(?:(?:no|ni)\\s+)?(?:${WEAPON_WORD_PATTERN})\\b)?`,
+      'gi'
+    ),
+    ' '
+  );
+  // Then strip shorter negative phrases & "no X, no Y" / "no X or Y" pairs
+  cleaned = cleaned.replace(
+    new RegExp(
+      `\\b(?:strictly\\s+(?:zero|no)|zero|no|without|sin|ninguna?|ni)\\s+(?:any\\s+)?(?:${WEAPON_WORD_PATTERN})\\b(?:\\s*(?:,|\\/)\\s*(?:(?:no|ni)\\s+(?:any\\s+)?)(?:${WEAPON_WORD_PATTERN})\\b|\\s+(?:or|nor|ni|o)\\s+(?:(?:no|ni)\\s+)?(?:${WEAPON_WORD_PATTERN})\\b)*`,
+      'gi'
+    ),
+    ' '
+  );
+  const found: string[] = [];
+  const seen = new Set<string>();
+  for (const m of cleaned.matchAll(THUMBNAIL_WEAPON_TERM_RE)) {
+    const word = String(m[0] || '').toLowerCase();
+    if (word && !seen.has(word)) {
+      seen.add(word);
+      found.push(word);
+    }
+  }
+  return found;
+}
+
+/**
+ * Proposes a weapon-free version of a thumbnail image prompt (pure helper, never called to overwrite saved prompts).
+ * Protects ONLY explicitly labelled overlay text (`Overlay: "..."`), requires a word boundary before negation
+ * (so "Carcano rifle" is caught), and avoids leaving bare weapon words behind.
+ */
+export function proposeWeaponFreeThumbnailPrompt(rawText: string): string {
+  const original = String(rawText || '').trim();
+  if (!original) return '';
+  const quotedSlots: string[] = [];
+  let out = original.replace(THUMBNAIL_NO_WEAPONS_SENTENCE, ' ');
+  // Protect quoted text ONLY when expressly labelled as overlay/title/text
+  out = out.replace(EXPLICIT_OVERLAY_LABEL_RE, (match) => {
+    const idx = quotedSlots.push(match) - 1;
+    return `__HMQUOTE${idx}__`;
+  });
+  // Remove simple weapon-carrying phrases cleanly first
+  out = out.replace(
+    new RegExp(
+      `,?\\s*(?:holding|clutching|carrying|drawing|wielding|aiming|raising|brandishing|pointing|with|con|empuñando|sosteniendo)\\s+(?:a|an|the|his|her|their|un|una|su)?\\s*(?:[a-z]+\\s+){0,3}(?:${WEAPON_WORD_PATTERN})\\b`,
+      'gi'
+    ),
+    ''
+  );
+  // Strip any remaining bare weapon terms outside negated clauses (word boundary BEFORE negation required!)
+  out = out.replace(
+    new RegExp(`(?<!\\b(?:no|zero|without|sin|ni)\\s+(?:any\\s+)?)\\b(?:${WEAPON_WORD_PATTERN})\\b`, 'gi'),
+    ''
+  );
+  out = out
+    .replace(/\s+([.,;:])/g, '$1')
+    .replace(/([.,])\s*[.,]+/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+  out = out.replace(/__HMQUOTE(\d+)__/g, (_m, i) => quotedSlots[Number(i)] || '');
+  if (out && !/[.!?]$/.test(out)) out = `${out}.`;
+  return `${out} ${THUMBNAIL_NO_WEAPONS_SENTENCE}`.replace(/\s+/g, ' ').trim();
+}
+
+export interface NormalizedAbTestPair {
+  option: ThumbnailOptionId;
+  title: string;
+}
+
+/**
+ * Preserves legacy YouTube A/B test pairs untouched (even if two older pairs share a title),
+ * filtering only malformed entries without a valid A–F option or non-empty title, sorted by option.
+ */
+export function normalizeAbTestPairs(raw: unknown, maxPairs = 3): NormalizedAbTestPair[] {
+  if (!Array.isArray(raw) || maxPairs <= 0) return [];
+  const out: NormalizedAbTestPair[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rawOpt = String((item as any).option || '').trim().toUpperCase();
+    if (!/^[A-F]$/.test(rawOpt)) continue;
+    const option = normalizeThumbnailOptionId(rawOpt);
+    const title = String((item as any).title || '').trim();
+    if (!title) continue;
+    out.push({ option, title });
+    if (out.length >= maxPairs) break;
+  }
+  out.sort((a, b) => a.option.localeCompare(b.option));
+  return out;
+}
+
+/**
+ * Keeps every existing valid A/B pair intact (never drops duplicates from older docs),
+ * reserves ALL known `titleByThumb` matches FIRST so titles are never swapped between thumbnails,
+ * and only then fills remaining slots up to `maxPairs` (default 3) with unused `titleOptions`.
+ */
+export function proposeThreeAbTestPairs(args: {
+  capturedOptions: ThumbnailOptionId[];
+  existingPairs: unknown;
+  titleByThumb: Partial<Record<ThumbnailOptionId, string>>;
+  titleOptions: string[];
+  maxPairs?: number;
+}): NormalizedAbTestPair[] {
+  const maxPairs = Math.max(1, Number(args.maxPairs) || 3);
+  const next = normalizeAbTestPairs(args.existingPairs, maxPairs);
+  const usedOptions = new Set(next.map((p) => p.option));
+  const usedTitles = new Set(next.map((p) => p.title.toLowerCase()));
+  const freeOptions = (Array.isArray(args.capturedOptions) ? args.capturedOptions : []).filter(
+    (opt, idx, arr) => !usedOptions.has(opt) && arr.indexOf(opt) === idx
+  );
+  const cleanTitles = (Array.isArray(args.titleOptions) ? args.titleOptions : [])
+    .map((t) => String(t || '').trim())
+    .filter(Boolean);
+
+  // Pass 1: reserve every thumbnail's own matched title first so a neighbor can never steal it
+  const unmatched: ThumbnailOptionId[] = [];
+  for (const opt of freeOptions) {
+    if (next.length >= maxPairs) break;
+    const matched = String(args.titleByThumb?.[opt] || '').trim();
+    if (matched && !usedTitles.has(matched.toLowerCase())) {
+      usedOptions.add(opt);
+      usedTitles.add(matched.toLowerCase());
+      next.push({ option: opt, title: matched });
+    } else {
+      unmatched.push(opt);
+    }
+  }
+
+  // Pass 2: fill any remaining slots with distinct titles that are not already assigned or reserved
+  for (const opt of unmatched) {
+    if (next.length >= maxPairs) break;
+    const pick = cleanTitles.find((t) => !usedTitles.has(t.toLowerCase())) || '';
+    if (!pick) continue;
+    usedOptions.add(opt);
+    usedTitles.add(pick.toLowerCase());
+    next.push({ option: opt, title: pick });
+  }
+
+  next.sort((a, b) => a.option.localeCompare(b.option));
+  return next;
+}
+
 export const IMAGE_ONLY_BROLL_DIRECTIVE_TAG = '[IMAGE ONLY — DO NOT GENERATE VIDEO CLIP]';
 
 export const FROZEN_FLOW_CLOSING_CLAUSE =
@@ -8271,6 +8439,8 @@ export function cleanAndNormalizeStage5ThumbnailPrompt(
   );
   // The "no marks" sentence (logo switch off) is added again below exactly once
   pr = pr.replace(/\s*No\s+logo,\s+emblem,\s+badge\s+or\s+watermark\s+anywhere\s+on\s+the\s+image\.?/gi, ' ');
+  // The "no weapons" sentence is added again below exactly once (idempotent on repeated normalization)
+  pr = pr.replace(/\s*Strictly\s+zero\s+weapons\s+anywhere\s+in\s+the\s+frame[^.]*\.?/gi, ' ');
   // The model sentence is added again below exactly once
   pr = pr.replace(/\s*(?:Generate|Create|Use)\s+(?:this\s+image\s+)?(?:with\s+)?(?:the\s+)?Nano\s+Banana\s+[\d.]+(?:\s+image\s+model)?\s*\.?/gi, ' ');
 
@@ -8339,6 +8509,7 @@ export function cleanAndNormalizeStage5ThumbnailPrompt(
     overlaySentence,
     brandMarks ? rightLogoSentence : '',
     brandMarks ? leftLogoSentence : 'No logo, emblem, badge or watermark anywhere on the image.',
+    THUMBNAIL_NO_WEAPONS_SENTENCE,
     closingSentence,
   ]
     .filter(Boolean)

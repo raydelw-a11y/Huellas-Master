@@ -78,6 +78,7 @@ import {
   safeRebuildRawClipsText,
   isAnonymousRoleReferenceTag,
   characterSheetsOf,
+  THUMBNAIL_NO_WEAPONS_SENTENCE,
 } from './smartParsers';
 import { readSheets } from './characterSheets';
 import {
@@ -4205,7 +4206,7 @@ ${clipsContext}
 Active Orientation: ${isThumbHorizontal ? 'HORIZONTAL (16:9)' : 'VERTICAL (9:16)'}
 ${overlayInstructionBlock}
 
-MANDATORY TASK — 6 DYNAMIC NEUROPSYCHOLOGICAL CLICK TRIGGERS TAILORED TO THIS VIDEO + THEIR 6 PROMPTS 100% IN ENGLISH (the producer picks 3 of the 6 for YouTube's thumbnail A/B test, so all 6 must be strong and clearly different):
+MANDATORY TASK — 6 DYNAMIC NEUROPSYCHOLOGICAL CLICK TRIGGERS TAILORED TO THIS VIDEO + THEIR 6 PROMPTS 100% IN ENGLISH (the producer picks 3 distinct thumbnail + title pairs for YouTube's A/B test, so all 6 must be strong and clearly different):
 Design 6 distinct Neuropsychological Click Trigger options ([DISPARADOR_A] to [DISPARADOR_F]) crafted 100% custom for the real story of THIS documentary.
 Strictly FORBIDDEN to use generic fixed labels like "Face + Shock (13ms)", "Curiosity Gap", or "Scale + Danger". Each TITULO and DESCRIPCION (in Spanish for our producer UI) must name the concrete historical moment, physical trigger object, real setting, or exact twist of THIS specific video.
 
@@ -4222,8 +4223,9 @@ Then apply the 5 CTR neuropsychology laws:
    • THE HIDDEN DETAIL: a wide real setting from the story where one small revealing detail (a figure, a mark, a light, an open door) is placed where the eye lands first.
    UNBREAKABLE: no person may look into the camera lens (FORBIDDEN: "eye contact", "looking at the camera", "staring into the lens", "facing the viewer"); at most TWO of the 6 options may use a human face as the dominant element, and if they do, the face must react to the story element inside the scene. The 6 options must look clearly different from each other at first glance (different subject, framing, and setting).
 3. CURIOSITY GAP: Each of the 6 options must depict a distinct concrete physical scene, period prop, and historical setting from THIS documentary (FORBIDDEN to write vague phrases like "shadowy betrayal" or "enigmatic forbidden historical detail"). The image raises the question; the on-screen hook (when there is one) sharpens it; neither reveals the answer.
-4. COLOR PSYCHOLOGY & HIGH CONTRAST: Dramatic but NATURAL chiaroscuro: a real light source matching the scene's actual time of day (daytime interiors are NOT dark by default — use natural window daylight or low sun with zero ambient lit candles/lamps/torches, or explicitly "unlit"; use ambient lighting flames (lit candle, lantern, oil lamp, or torch used to light a room) ONLY in explicit nighttime with dark shutters/night sky (dark room lit only by the declared flames) or a declared windowless interior such as a dungeon, ship hold, or cellar — fire that belongs to the action (such as a forge, campfire, cannon blast, hearth, or burning ship) is always allowed in daytime) on the focal subject against natural shadows. FORBIDDEN: vague standalone "dusk", "shadowed", or "candlelit" without time of day, neon, glowing, teal-and-orange or video-game color grading, and light with no source in the scene.
-5. UNBREAKABLE TECHNICAL RULES INSIDE EVERY "PROMPT:" (SINGLE LINE, 100% PURE ENGLISH — ZERO SPANISH PROSE):
+4. COLOR PSYCHOLOGY & HIGH CONTRAST: Dramatic but NATURAL chiaroscuro: a real light source matching the scene's actual time of day (daytime interiors are NOT dark by default — use natural window daylight or low sun with zero ambient lit candles/lamps/torches, or explicitly "unlit"; use ambient lighting flames (lit candle, lantern, oil lamp, or torch used to light a room) ONLY in explicit nighttime with dark shutters/night sky (dark room lit only by the declared flames) or a declared windowless interior such as a dungeon, ship hold, or cellar — fire that belongs to the action (such as a forge, campfire, hearth, or burning ship) is always allowed in daytime) on the focal subject against natural shadows. FORBIDDEN: vague standalone "dusk", "shadowed", or "candlelit" without time of day, neon, glowing, teal-and-orange or video-game color grading, and light with no source in the scene.
+5. UNBREAKABLE ZERO WEAPONS IN THUMBNAILS: NEVER put any weapon anywhere in any thumbnail — not in hands, not on belts/holsters/scabbards, not on tables, and not in the background (no guns, pistols, rifles, muskets, cannons, swords, cutlasses, knives, daggers, spears, bows, longbows, arrows, or firearms). Convey tension through faces, documents, maps, ships, architecture, shackles, or non-weapon period props. Each option must pair cleanly with its own distinct title without repeating its words.
+6. UNBREAKABLE TECHNICAL RULES INSIDE EVERY "PROMPT:" (SINGLE LINE, 100% PURE ENGLISH — ZERO SPANISH PROSE):
    - 100% ENGLISH LANGUAGE: Inside "PROMPT:" it is STRICTLY FORBIDDEN to write Spanish prose or copy Spanish topic labels; the ONLY Spanish words allowed inside "PROMPT:" are the quoted on-screen text overlay${isThumbnailBrandMarksOn(doc) ? ' and the brand logo sub-text "Huellas de la Humanidad"' : ''}.
    - Start literally with: "Thumbnail: Create an image in ${aspectPhrase} "
    - ${
@@ -4239,6 +4241,7 @@ ${
     : `   - The whole frame is yours, corners included: our app adds no logo and no badge, so do NOT draw any logo, emblem, badge or watermark anywhere.
 `
 }   - ANTI-FILTER & ZERO PERSON NAMES SHIELD (MANDATORY): Strictly FORBIDDEN to write any real or fictional person's given name, surname, full name, alias, title + name, possessive (e.g., write "the inventor's", NEVER "Edison's"), or @Tag anywhere inside "PROMPT:". Always describe the character solely by physical traits, approximate adult age, historical role, and period attire as an anonymous historical reenactment actor ("portrayed by an anonymous historical reenactment actor in authentic period attire (no real public figures or prominent people)").
+   - Include verbatim: '${THUMBNAIL_NO_WEAPONS_SENTENCE}'
    - PHOTOGRAPHIC REALISM (MANDATORY): describe the image as a real photograph taken on location (real camera, real lens, natural light from the scene's own sources, real textures), NEVER with words that pull toward a render ("epic", "hyper-detailed", "octane", "unreal", "concept art", "glowing").
    - End verbatim with: 'Shot as a real photograph, not a render: a genuine documentary film still captured on a full-frame cinema camera with a real 35mm lens, natural motivated light coming only from light sources inside the scene, real skin texture with pores and imperfections, real fabric weave, dust and weathered surfaces, subtle film grain, true-to-life muted colors, safe framing composition, 8k resolution, sharp focus, no modern objects. Strictly NOT a 3D render, NOT CGI, NOT a video game or Unreal Engine look, NOT digital painting or illustration, no plastic or waxy skin, no oversaturated colors, no HDR glow, no unintended floating text, no music.'
 
@@ -5058,11 +5061,11 @@ ${(doc.voiceoverScript || doc.sectionsStructure || '').slice(0, 2400)}
 """
 
 CRITICAL OUTPUT LANGUAGE REQUIREMENT: Write all 6 video title options 100% in SPANISH.
-MANDATORY TASK: Generate EXACTLY 6 HIGH-CTR SPANISH VIDEO TITLE OPTIONS that are ULTRA-SPECIFIC, SUGGESTIVE, MAGNETIC, and faithful to the central story of the script. The producer picks 3 of the 6 for YouTube's title A/B test (each paired with a different thumbnail), so the 6 must take clearly DIFFERENT angles (a different hook, protagonist, object or question each), never six rewordings of one idea.
+MANDATORY TASK: Generate EXACTLY 6 HIGH-CTR SPANISH VIDEO TITLE OPTIONS that are ULTRA-SPECIFIC, SUGGESTIVE, MAGNETIC, and faithful to the central story of the script. The producer picks 3 clearly distinct thumbnail + title pairs for YouTube's A/B test, so the 6 must take clearly DIFFERENT angles (a different hook, protagonist, object or question each), never six rewordings of one idea.
 
 UNBREAKABLE RULES:
 1. FORBIDDEN VAGUE OR GENERIC TITLES: Never output abstract or poetic titles that hide what concrete story the documentary tells.
-2. HISTORICAL SPECIFICITY + NARRATIVE TENSION: Every Spanish title MUST explicitly name the historical event, human group, protagonist, or central place from the script (years in digits, centuries/monarchs in Roman numerals, zero exclamation marks) combined with its core revelation, human drama, or paradox.
+2. HISTORICAL SPECIFICITY + SCRIPT-PROVEN FACTS ONLY: Every Spanish title MUST explicitly name the historical event, human group, protagonist, or central place from the script (years in digits, centuries/monarchs in Roman numerals, zero exclamation marks) combined with its core revelation, human drama, or paradox — and ONLY assert facts directly proven by the script above (never invent causes, deaths, places, or unverified claims).
 3. NO VERBATIM REPETITION: Do not repeat word-for-word the Thumbnail Overlay ("${doc.thumbnailTextOverlay || ''}") or Clip 1 Text ("${doc.clip1Line2Hook || ''}").
 4. ${titleSuffixRule11}
 5. HARD YOUTUBE LIMIT: each complete title line (INCLUDING the suffix) MUST be 100 characters or fewer counting spaces — YouTube rejects longer titles. Aim for 70-95 characters.
