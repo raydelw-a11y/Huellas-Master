@@ -1,0 +1,236 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createVidsLaneController } from '../server/vidsLaneLock';
+import { registerGeminiProductionRoutes, type PovRunSpec } from '../server/geminiProduction';
+
+test('createVidsLaneController defaults to 1 slot (legacy single-lane backwards compatibility)', () => {
+  const pending = new Map<string, any>();
+  const lane = createVidsLaneController({ pendingCommands: pending });
+  assert.equal(lane.limit(), 1);
+  const c1 = lane.acquire('owner-1');
+  assert.equal(c1.ok, true);
+  const c2 = lane.acquire('owner-2');
+  assert.equal(c2.ok, false);
+  assert.match(String(c2.busyReason), /owner-1/);
+  c1.release?.();
+  assert.equal(lane.busyReason(), '');
+});
+
+test('createVidsLaneController adaptive 2 -> 3 on clean streak and immediately drops to 1 on first issue', () => {
+  const pending = new Map<string, any>();
+  const lane = createVidsLaneController({
+    pendingCommands: pending,
+    initialLimit: 2,
+    maxLimit: 3,
+    promoteAfterCleanStreak: 4,
+  });
+  assert.equal(lane.limit(), 2);
+
+  // 2 simultaneous slots succeed; 3rd is blocked
+  const a1 = lane.acquire('shot-1');
+  const a2 = lane.acquire('shot-2');
+  assert.equal(a1.ok, true);
+  assert.equal(a2.ok, true);
+  // Adding matching live Vids commands in pendingCommands must NOT double-count beyond 2
+  pending.set('cmd-1', { vidsOrder: true });
+  pending.set('cmd-2', { vidsOrder: true });
+  assert.equal(lane.status().activeCount, 2);
+  const a3 = lane.acquire('shot-3');
+  assert.equal(a3.ok, false);
+
+  pending.clear();
+  a1.release?.();
+  a2.release?.();
+
+  // 4 consecutive clean completions promote 2 -> 3
+  for (let k = 0; k < 3; k++) assert.equal(lane.noteSuccess(), 2);
+  assert.equal(lane.noteSuccess(), 3);
+  assert.equal(lane.limit(), 3);
+
+  // 3 simultaneous slots now succeed
+  const b1 = lane.acquire('shot-a');
+  const b2 = lane.acquire('shot-b');
+  const b3 = lane.acquire('shot-c');
+  assert.equal(b1.ok && b2.ok && b3.ok, true);
+  assert.equal(lane.acquire('shot-d').ok, false);
+  b1.release?.();
+  b2.release?.();
+  b3.release?.();
+
+  // First failure or warning IMMEDIATELY drops concurrency to 1
+  assert.equal(lane.noteIssue('aviso de prueba'), 1);
+  assert.equal(lane.limit(), 1);
+  assert.equal(lane.status().cleanStreak, 0);
+  const d1 = lane.acquire('shot-solo');
+  assert.equal(d1.ok, true);
+  assert.equal(lane.acquire('shot-extra').ok, false);
+  d1.release?.();
+
+  // 4 clean completions at 1 cautiously recover 1 -> 2
+  for (let k = 0; k < 3; k++) assert.equal(lane.noteSuccess(), 1);
+  assert.equal(lane.noteSuccess(), 2);
+});
+
+test('createVidsLaneController prunes dead owners across multiple slots without blind time expiry', () => {
+  const pending = new Map<string, any>();
+  let alive1 = true;
+  const lane = createVidsLaneController({
+    pendingCommands: pending,
+    initialLimit: 2,
+    maxLimit: 3,
+  });
+  const c1 = lane.acquire('dead-soon', { isAlive: () => alive1 });
+  const c2 = lane.acquire('stays-alive', { isAlive: () => true });
+  assert.equal(c1.ok && c2.ok, true);
+  assert.equal(lane.acquire('waiter').ok, false);
+
+  alive1 = false;
+  const c3 = lane.acquire('waiter', { isAlive: () => true });
+  assert.equal(c3.ok, true);
+  assert.equal(lane.status().activeCount, 2);
+  c2.release?.();
+  c3.release?.();
+});
+
+test('runPovShots 9:16 dispatches 2 Vids scenes concurrently in separate freshDocs, pairs out-of-order downloads by commandId, and drops to 1 on first warning', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-vids-par-'));
+  const outDir = path.join(dir, 'short-916');
+  fs.mkdirSync(outDir, { recursive: true });
+  // Pre-seed opening images so shots go straight to Vids
+  const fakeJpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]), Buffer.alloc(24000, 0x11), Buffer.from([0xff, 0xd9])]);
+  fs.writeFileSync(path.join(outDir, 'Escena_01_Imagen.jpg'), fakeJpg);
+  fs.writeFileSync(path.join(outDir, 'Escena_02_Imagen.jpg'), fakeJpg);
+
+  const pending = new Map<string, any>();
+  const vidsLane = createVidsLaneController({
+    pendingCommands: pending,
+    initialLimit: 2,
+    maxLimit: 3,
+    promoteAfterCleanStreak: 4,
+  });
+
+  const routes = new Map<string, (req: any, res: any) => any>();
+  const app = {
+    get: (p: string, fn: any) => routes.set(`GET ${p}`, fn),
+    post: (p: string, fn: any) => routes.set(`POST ${p}`, fn),
+  };
+
+  const vidsCmds: Array<Record<string, any>> = [];
+  let twoActiveAtOnce = false;
+  const postOrderResult = async (body: Record<string, any>) => {
+    const fn = routes.get('POST /api/gemini-prod/order-result');
+    assert.ok(fn);
+    let status = 200;
+    const res = {
+      status(s: number) {
+        status = s;
+        return res;
+      },
+      json: () => res,
+    };
+    await fn({ body, headers: {} }, res);
+    assert.equal(status, 200);
+  };
+
+  const handlers = registerGeminiProductionRoutes(app, {
+    dataDir: dir,
+    port: 4200,
+    readDocumentaries: () => [{ id: 'doc-prueba', title: 'Prueba', downloadFolderPath: dir, clips: [] }],
+    resolveDocFolder: () => dir,
+    enqueueGeminiOrder: (cmd) => {
+      pending.set(String(cmd.commandId), cmd);
+      if (cmd.prodKind === 'VIDS') {
+        vidsCmds.push(cmd);
+        if (vidsCmds.length === 2) {
+          twoActiveAtOnce = true;
+          // Deliver scene 2 BEFORE scene 1 with distinct video payloads to prove exact commandId pairing!
+          const [c1, c2] = vidsCmds;
+          setImmediate(async () => {
+            const mp4Hdr = Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32]);
+            const mp4Two = `data:video/mp4;base64,${Buffer.concat([mp4Hdr, Buffer.from('MP4_PAYLOAD_SCENE_TWO_'), Buffer.alloc(260000, 0x32)]).toString('base64')}`;
+            const mp4One = `data:video/mp4;base64,${Buffer.concat([mp4Hdr, Buffer.from('MP4_PAYLOAD_SCENE_ONE_'), Buffer.alloc(260000, 0x31)]).toString('base64')}`;
+            await postOrderResult({ commandId: c2.commandId, ok: true, dataUrl: mp4Two, vidsDocUrl: 'https://docs.google.com/videos/d/docTwo123456789012345/edit' });
+            await postOrderResult({ commandId: c1.commandId, ok: true, dataUrl: mp4One, vidsDocUrl: 'https://docs.google.com/videos/d/docOne123456789012345/edit' });
+          });
+        }
+      } else if (cmd.prodKind === 'IMAGE') {
+        setImmediate(async () => {
+          await postOrderResult({
+            commandId: cmd.commandId,
+            ok: true,
+            dataUrl: `data:image/jpeg;base64,${fakeJpg.toString('base64')}`,
+          });
+        });
+      } else if (cmd.prodKind === 'REVIEW') {
+        // Return a clean OK for scene 1 and a WARN for scene 2 (to verify demote to 1 on first warning!)
+        setImmediate(() => {
+          const isSecond = String(cmd.prompt || '').includes('SCENE_TWO_MARKER');
+          const isVideoReview = Array.isArray(cmd.attachPaths) && cmd.attachPaths.some((p: string) => String(p).endsWith('.mp4'));
+          handlers.handleRemoteResult({
+            stageNumber: cmd.stageNumber,
+            remoteCommandId: cmd.commandId,
+            text: !isVideoReview
+              ? 'RESUMEN: imagen correcta.\nVEREDICTO: ✅'
+              : isSecond
+                ? 'RESUMEN: aviso menor en escena 2.\nVEREDICTO: ⚠️\nCAUSA: video'
+                : 'RESUMEN: perfecto.\nVEREDICTO: ✅\nCAUSA: ninguna',
+          });
+        });
+      }
+    },
+    dropGeminiOrder: (id) => pending.delete(id),
+    extensionSeenAgoMs: () => 500,
+    ffmpegPath: () => 'ffmpeg',
+    acquireVidsLane: (owner, o) => vidsLane.acquire(owner, o),
+    vidsConcurrencyLimit: () => vidsLane.limit(),
+    noteVidsSuccess: () => {
+      vidsLane.noteSuccess();
+    },
+    noteVidsIssue: (reason) => {
+      vidsLane.noteIssue(reason);
+    },
+  });
+
+  try {
+    const spec: PovRunSpec = {
+      tid: 'tid-vids-par-916',
+      docId: 'doc-prueba',
+      outDir,
+      stateFile: path.join(outDir, 'state.json'),
+      person: '',
+      refPrompt: '',
+      engine: 'VIDS',
+      own: { label: 'Viral Prueba', about: 'Prueba 9:16' },
+      shots: [
+        { n: 1, seconds: 6, imagePrompt: 'SCENE_ONE_MARKER empty lighthouse', videoPrompt: 'SCENE_ONE_MARKER slow push' },
+        { n: 2, seconds: 6, imagePrompt: 'SCENE_TWO_MARKER antique compass', videoPrompt: 'SCENE_TWO_MARKER slow drift' },
+      ],
+      cancelled: () => false,
+      progress: () => {},
+    };
+
+    const res = await handlers.runPovShots(spec);
+    assert.equal(res.ok, true, `runPovShots failed: ${JSON.stringify(res)}`);
+    assert.equal(twoActiveAtOnce, true, 'both 9:16 Vids scenes must be dispatched simultaneously');
+    assert.equal(vidsCmds.length, 2);
+    for (const c of vidsCmds) {
+      assert.equal(c.aspectRatio, '9:16');
+      assert.equal(c.freshDoc, true, 'parallel Vids orders must each open a fresh Vids document');
+      assert.equal(c.vidsDocUrl, '', 'parallel Vids orders must never share a cached vidsDocUrl');
+    }
+
+    // Verify out-of-order downloads landed in their EXACT scenes by commandId!
+    const f1 = fs.readFileSync(path.join(outDir, 'Escena_01.mp4')).toString();
+    const f2 = fs.readFileSync(path.join(outDir, 'Escena_02.mp4')).toString();
+    assert.ok(f1.includes('MP4_PAYLOAD_SCENE_ONE_'), 'Escena_01 must contain scene 1 payload');
+    assert.ok(f2.includes('MP4_PAYLOAD_SCENE_TWO_'), 'Escena_02 must contain scene 2 payload');
+
+    // Warning on scene 2 must have dropped adaptive Vids concurrency back to 1!
+    assert.equal(vidsLane.limit(), 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

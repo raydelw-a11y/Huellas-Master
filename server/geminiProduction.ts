@@ -443,6 +443,12 @@ export interface GeminiProdDeps {
   ) => { ok: boolean; busyReason?: string; release?: () => void };
   /** Minimum spacing in ms between consecutive Gemini web dispatches (5000 ms in prod, 0 in tests). */
   geminiOrderGapMs?: number;
+  /** Adaptive Google Vids concurrency limit (2 -> 3 on clean streak, drops to 1 on first failure/warning). */
+  vidsConcurrencyLimit?: () => number;
+  /** Report a clean Vids clip completion (may promote concurrency 2 -> 3). */
+  noteVidsSuccess?: () => void;
+  /** Report any Vids failure, warning, timeout, refusal, or rate limit (immediately drops concurrency to 1). */
+  noteVidsIssue?: (reason: string) => void;
 }
 
 export const AUDIT_PROMPT_MAX_ATTACHMENTS = 4;
@@ -1064,7 +1070,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     restarted?: boolean;
   };
   type OrderKind = 'IMAGE' | 'VIDEO' | 'REVIEW' | 'VIDS';
-  let activeVidsLaneOwner = '';
+  const activeVidsLaneOwners = new Set<string>();
+  const vidsConcurrencyNow = () => Math.max(1, Math.min(3, Math.floor(Number(deps.vidsConcurrencyLimit?.() || 1))));
   const clipIdentityKey = (clip: any): string => {
     const id = String(clip?.id || '').trim();
     if (id) return `id:${id}`;
@@ -2963,15 +2970,17 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 job.current = { kind: 'video', clip: n, since: Date.now() };
                 say(job, `🎬 Clip ${n} (con personas · intento ${routeOf(c).attemptNumber}): Google Vids gratis (0 cr)…`);
                 let out: OrderOutcome = { ok: false, error: 'Parado.' };
+                const vidsMulti = vidsConcurrencyNow() > 1;
                 for (let restartTry = 0; restartTry <= 2; restartTry++) {
                   if (stopNow()) return 'stop';
                   out = await sendOrder('VIDS', job.docId, vidsPromptFor(c, dur), [readyImg], VIDS_TIMEOUT_MS, {
                     durationSec: dur,
-                    vidsDocUrl: job.vidsDocUrl || '',
+                    freshDoc: vidsMulti,
+                    vidsDocUrl: vidsMulti ? '' : job.vidsDocUrl || '',
                     vidsDocTitle: `Huellas · ${String(doc.title || job.docId).slice(0, 80)} · clips`,
                     ownerTag: `doc:${job.docId}`,
                   }, stopNow);
-                  if (out.vidsDocUrl && out.vidsDocUrl !== job.vidsDocUrl) {
+                  if (!vidsMulti && out.vidsDocUrl && out.vidsDocUrl !== job.vidsDocUrl) {
                     job.vidsDocUrl = out.vidsDocUrl;
                     saveJob(job);
                   }
@@ -2979,6 +2988,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   say(job, `🔁 Clip ${n}: la extensión se reinició a mitad del pedido de Vids; se reintenta (${restartTry + 1}/2).`);
                   await pause(15 * 1000);
                 }
+                if (out.ok && out.dataUrl) deps.noteVidsSuccess?.();
+                else if (!stopNow()) deps.noteVidsIssue?.(String(out.error || 'fallo Vids en clip con personas'));
                 if (stopNow()) return 'stop';
                 if (!out.ok || !out.dataUrl) {
                   const limited = isLimit(out);
@@ -5077,20 +5088,24 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 await pause(15_000);
                 continue;
               }
+              const vidsMulti = vidsConcurrencyNow() > 1;
               try {
                 say(job, `🎬 Clip ${n}: Vids está creando el video de ${fallbackSec} s a 1080p (intento ${st.videoAttempts}; tarda 1-2 min)…`);
                 out = await orderWithPatience('VIDS', vidsPromptFor(clip, fallbackSec), [await vidsReadyImage(imagePath)], VIDS_TIMEOUT_MS, {
                   durationSec: fallbackSec,
-                  vidsDocUrl: job.vidsDocUrl || '',
+                  freshDoc: vidsMulti,
+                  vidsDocUrl: vidsMulti ? '' : job.vidsDocUrl || '',
                   vidsDocTitle: `Huellas · ${String(doc.title || job.docId).slice(0, 80)} · clips`,
                 });
               } finally {
                 lane.release();
               }
-              if (out.vidsDocUrl && out.vidsDocUrl !== job.vidsDocUrl) {
+              if (!vidsMulti && out.vidsDocUrl && out.vidsDocUrl !== job.vidsDocUrl) {
                 job.vidsDocUrl = out.vidsDocUrl;
                 saveJob(job);
               }
+              if (out.ok && out.dataUrl) deps.noteVidsSuccess?.();
+              else if (!stopNow()) deps.noteVidsIssue?.(String(out.error || 'fallo Vids'));
               if (stopNow()) return;
               // Vids at its usage limit: this clip and the next ones in Gemini, the try not counted (the user's choice,
               // 12/15/2026)
@@ -6360,18 +6375,34 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     opts: { ignorePovActive?: boolean; isAlive?: () => boolean } = {}
   ): { ok: boolean; busyReason: string; release: () => void } => {
     const noop = () => {};
-    if (activeVidsLaneOwner && activeVidsLaneOwner !== owner) {
-      return { ok: false, busyReason: `ya hay otro pedido activo en Google Vids (${activeVidsLaneOwner})`, release: noop };
-    }
+    const limit = vidsConcurrencyNow();
+    let pendingVidsCount = 0;
     for (const w of pendingOrders.values()) {
-      if (w.kind === 'VIDS') return { ok: false, busyReason: 'ya hay un clip en marcha en Google Vids', release: noop };
+      if (w.kind === 'VIDS') pendingVidsCount += 1;
+    }
+    const localInUse = Math.max(activeVidsLaneOwners.size, pendingVidsCount);
+    if (activeVidsLaneOwners.has(owner)) {
+      return { ok: false, busyReason: `ya hay otro pedido activo en Google Vids (${owner})`, release: noop };
+    }
+    if (localInUse >= limit) {
+      const holders = [...activeVidsLaneOwners].join(', ');
+      return {
+        ok: false,
+        busyReason:
+          limit === 1
+            ? holders
+              ? `ya hay otro pedido activo en Google Vids (${holders})`
+              : 'ya hay un clip en marcha en Google Vids'
+            : `Google Vids al tope (${localInUse}/${limit}${holders ? `: ${holders}` : ''})`,
+        release: noop,
+      };
     }
     const parallelVidsAllowed =
       Boolean(activeDocId && povActiveTid) &&
       (parallelSessionActive ||
         (canRunParallelDocAndShort(activeDocId, activeDocTitle) &&
           canRunParallelDocAndShort(povActiveDocId, povActiveDocTitle)));
-    if (!opts.ignorePovActive && povActiveTid && !parallelVidsAllowed) {
+    if (!opts.ignorePovActive && povActiveTid && !parallelVidsAllowed && limit <= 1) {
       return { ok: false, busyReason: 'un tráiler está usando Vids', release: noop };
     }
     let extRelease: (() => void) | undefined;
@@ -6383,7 +6414,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       const extBusy = deps.externalVidsBusyReason?.() || '';
       if (extBusy) return { ok: false, busyReason: extBusy, release: noop };
     }
-    activeVidsLaneOwner = owner;
+    activeVidsLaneOwners.add(owner);
     let released = false;
     return {
       ok: true,
@@ -6391,7 +6422,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       release: () => {
         if (released) return;
         released = true;
-        if (activeVidsLaneOwner === owner) activeVidsLaneOwner = '';
+        activeVidsLaneOwners.delete(owner);
         try {
           extRelease?.();
         } catch {}
@@ -6499,8 +6530,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     const save = () => {
       try {
         fs.mkdirSync(path.dirname(spec.stateFile), { recursive: true });
-        fs.writeFileSync(`${spec.stateFile}.tmp`, JSON.stringify(state, null, 1));
-        fs.renameSync(`${spec.stateFile}.tmp`, spec.stateFile);
+        const tmp = `${spec.stateFile}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+        fs.writeFileSync(tmp, JSON.stringify(state, null, 1));
+        fs.renameSync(tmp, spec.stateFile);
       } catch {}
     };
     // An order that waits out «one video at a time» and Gemini's pauses, as the documentary's production does
@@ -6726,7 +6758,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         }
       };
       try {
-      for (let i = 0; i < total; i++) {
+      let fatalAbortError: string | null = null;
+      const processShot = async (i: number): Promise<PovRunResult | null> => {
         const shot = spec.shots[i];
         const resolveShotEngine = (attemptsDone: number): 'FLOW' | 'GEMINI' | 'VIDS' => {
           if (!own) return spec.engine === 'VIDS' ? 'VIDS' : 'GEMINI';
@@ -6749,7 +6782,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           files[shot.n] = videoFile;
           // a shot kept from an earlier run keeps its notice (12/18/2026)
           if (st.imageCheck?.gaveUp) warningOf.set(shot.n, `Escena ${i + 1}: su primer fotograma quedó marcado («${String(st.imageCheck.summary || '').slice(0, 160)}»); se usa así.`);
-          continue;
+          return null;
         }
         // A shot not finished gets its full tries again on every run (the last run may have stopped on it)
         if (st.key === key) {
@@ -6788,11 +6821,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             const pendingState = readSceneFileState(pendingPath);
             if (curVideoState.status === 'error') {
               failed.set(shot.n, `Escena ${shot.n}: no se pudo leer el archivo actual (${curVideoState.error}); se detiene sin sobrescribir ni borrar nada.`);
-              continue;
+              return null;
             }
             if (pendingState.status === 'error') {
               failed.set(shot.n, `Escena ${shot.n}: no se pudo leer la escena pendiente (${pendingState.error}); se detiene sin sobrescribir ni borrar nada.`);
-              continue;
+              return null;
             }
             const curVideoMark = curVideoState.status === 'ok' ? curVideoState.mark : '';
             const pendingMark = pendingState.status === 'ok' ? pendingState.mark : '';
@@ -6818,7 +6851,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               if (typeof seenPending === 'string') {
                 if (/límite/i.test(seenPending)) return { ok: false, error: seenPending };
                 failed.set(shot.n, `Escena ${shot.n} (pendiente): ${seenPending}`);
-                continue;
+                return null;
               }
               const pendingAfter = readSceneFileState(pendingPath);
               if (pendingAfter.status !== 'ok' || pendingAfter.mark !== pendingMark) {
@@ -6829,7 +6862,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 delete s2.baseMarkAtPending;
                 save();
                 failed.set(shot.n, `Escena ${shot.n}: la escena pendiente cambió o no se pudo leer durante la revisión; se conserva aparte y no se aprueba.`);
-                continue;
+                return null;
               }
               if (seenPending.verdict === 'bad') {
                 keepCopyOut(pendingPath, povRejectDir);
@@ -6841,12 +6874,12 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 s2.reviews = [...(s2.reviews || []), { ...seenPending, at: Date.now() }].slice(-6);
                 save();
                 failed.set(shot.n, `Escena ${shot.n}: la pendiente fue rechazada («${String(seenPending.summary || '').slice(0, 140)}»); se conserva la anterior.`);
-                continue;
+                return null;
               }
               const latestVideoState = readSceneFileState(videoFile);
               if (latestVideoState.status === 'error') {
                 failed.set(shot.n, `Escena ${shot.n}: no se pudo leer el archivo actual antes de instalar la pendiente (${latestVideoState.error}); se detiene sin sobrescribir.`);
-                continue;
+                return null;
               }
               const latestVideoMark = latestVideoState.status === 'ok' ? latestVideoState.mark : '';
               if (
@@ -6862,7 +6895,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 delete s2.baseMarkAtPending;
                 save();
                 failed.set(shot.n, `Escena ${shot.n}: alguien cambió el archivo mientras esperaba revisión; se conserva el suyo y se aparta la pendiente.`);
-                continue;
+                return null;
               }
               if (latestVideoState.status === 'ok') keepCopyOut(videoFile, povRejectDir);
               fs.renameSync(pendingPath, videoFile);
@@ -6874,7 +6907,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               s2.seconds = await videoSeconds(videoFile);
               if (noteOwnVerdict(shot, videoFile, pendingMark, seenPending)) files[shot.n] = videoFile;
               else failed.set(shot.n, `Escena ${shot.n}: el archivo cambió al guardarse; sin veredicto.`);
-              continue;
+              return null;
             }
           }
           const markBefore = sceneFileMark(videoFile);
@@ -6886,7 +6919,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           } else if (review && !noteOwnVerdict(shot, videoFile, markBefore, review)) {
             failed.set(shot.n, `Escena ${shot.n}: el archivo cambió durante la revisión; sin veredicto.`);
           }
-          continue;
+          return null;
         }
         const filesBefore = own ? sceneFileMark(videoFile) : '';
         const stagingImageFile = path.join(outDir, `${base}_Imagen.nueva.jpg`);
@@ -7115,25 +7148,38 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             const useVids = shotEngine === 'VIDS';
             spec.progress(`${label} · escena ${i + 1} de ${total}: ${useVids ? `Vids crea el video de ${secs} s` : 'Gemini crea el video'} (intento ${s2.attempts})…`, pctBase + 1);
             const motion = own ? `${vidPromptText} ${VIDEO_STABILITY_RULES}` : `${vidPromptText} ${POV_RULES}`;
-            const povLane = useVids
-              ? tryAcquireVidsLane(`pov:${spec.tid}:${shot.n}`, {
+            let povLane: { ok: boolean; busyReason: string; release: () => void } | null = null;
+            if (useVids) {
+              const waitDeadline = Date.now() + VIDS_TIMEOUT_MS;
+              for (;;) {
+                povLane = tryAcquireVidsLane(`pov:${spec.tid}:${shot.n}`, {
                   ignorePovActive: true,
                   isAlive: () => povActiveTid === spec.tid,
-                })
-              : null;
-            if (povLane && !povLane.ok) {
-              s2.attempts -= 1;
-              save();
-              return { ok: false, error: `Google Vids está ocupado (${povLane.busyReason}). Vuelve a intentarlo en unos minutos.` };
+                });
+                if (povLane.ok) break;
+                if (spec.cancelled() || fatalAbortError) {
+                  s2.attempts -= 1;
+                  save();
+                  return { ok: false, error: fatalAbortError || 'Parado.' };
+                }
+                if (Date.now() >= waitDeadline) {
+                  s2.attempts -= 1;
+                  save();
+                  return { ok: false, error: `Google Vids está ocupado (${povLane.busyReason}). Vuelve a intentarlo en unos minutos.` };
+                }
+                await new Promise((r) => setTimeout(r, 500));
+              }
             }
+            const vidsFresh = useVids && vidsConcurrencyNow() > 1;
             let out: OrderOutcome;
             try {
               out = useVids
                 ? await ask('VIDS', `Animate the attached image: it is the exact opening frame of this ${secs}-second ${own ? '' : 'first-person '}video. ${motion} Single continuous take: no cuts, no restart, no loop.`, [imageFile], VIDS_TIMEOUT_MS, {
                     durationSec: secs,
                     aspectRatio: isVertical ? '9:16' : '16:9',
-                    vidsDocUrl,
-                    vidsDocTitle: `Huellas · ${label} · ${spec.docId}`.slice(0, 90),
+                    freshDoc: vidsFresh,
+                    vidsDocUrl: vidsFresh ? '' : vidsDocUrl,
+                    vidsDocTitle: `Huellas · ${label} · ${spec.docId}${vidsFresh ? ` · #${shot.n}` : ''}`.slice(0, 90),
                   })
                 : own
                 ? await ask('VIDEO', `Attached image 1 is the exact opening frame of this video. ${motion}`, [imageFile], VIDEO_TIMEOUT_MS, {
@@ -7143,7 +7189,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             } finally {
               povLane?.release();
             }
-            if (out.vidsDocUrl && out.vidsDocUrl !== vidsDocUrl) {
+            if (!vidsFresh && out.vidsDocUrl && out.vidsDocUrl !== vidsDocUrl) {
               vidsDocUrl = out.vidsDocUrl;
               state.vidsDocUrl = vidsDocUrl;
               save();
@@ -7154,6 +7200,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               return { ok: false, error: 'Parado.' };
             }
             if (!out.ok || !out.dataUrl) {
+              if (useVids) deps.noteVidsIssue?.(String(out.error || 'Vids no devolvió el video'));
               if (isLimit(out)) {
                 s2.attempts -= 1;
                 save();
@@ -7183,6 +7230,13 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             if (spec.cancelled()) return { ok: false, error: 'Parado.' };
             const review = typeof seen === 'string' ? { verdict: 'warn' as Verdict, cause: '' as const, summary: `no se pudo revisar (${seen.slice(0, 120)})`, unseen: true } : { ...seen, unseen: false };
             s2.reviews = [...(s2.reviews || []), { verdict: review.verdict, cause: review.cause, summary: review.summary, at: Date.now() }].slice(-6);
+            if (shotEngine === 'VIDS') {
+              if (review.unseen || review.verdict !== 'ok') {
+                deps.noteVidsIssue?.(String(review.summary || `veredicto ${review.verdict}`));
+              } else {
+                deps.noteVidsSuccess?.();
+              }
+            }
             if (review.unseen) {
               // NEVER overwrite an existing scene with an unreviewed video: park as pending and retry review only.
               const pendingFile = path.join(outDir, `${base}.pendiente.mp4`);
@@ -7279,6 +7333,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             save();
             continue;
           }
+          if (shotEngine === 'VIDS') {
+            if (review.verdict !== 'ok') deps.noteVidsIssue?.(String(review.summary || `veredicto ${review.verdict}`));
+            else deps.noteVidsSuccess?.();
+          }
           fs.renameSync(fresh, videoFile);
           s2.done = true;
           s2.seconds = dur;
@@ -7286,6 +7344,63 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           save();
           files[shot.n] = videoFile;
           break;
+        }
+        return null;
+      };
+
+      // Adaptive parallel Vids pool for 9:16 shorts/trailers/virals (Raydel 12/29/2026: starts at 2, promotes to 3 if clean, drops to 1 on first issue).
+      const canParallelizeVidsShots =
+        Boolean(own) &&
+        total > 1 &&
+        !spec.shots.every((s) => s.reviewOnly) &&
+        (spec.engine === 'VIDS' || spec.shots.some((s) => s.hasPeople));
+
+      if (canParallelizeVidsShots) {
+        let nextIdx = 0;
+        let inFlight = 0;
+        let fatalResult: PovRunResult | null = null;
+        await new Promise<void>((resolvePool) => {
+          const pump = () => {
+            if (fatalResult || spec.cancelled()) {
+              if (inFlight === 0) resolvePool();
+              return;
+            }
+            const cap = Math.max(1, Math.min(3, vidsConcurrencyNow()));
+            while (!fatalResult && !spec.cancelled() && nextIdx < total && inFlight < cap) {
+              const idx = nextIdx++;
+              inFlight += 1;
+              processShot(idx)
+                .then((res) => {
+                  if (res && !fatalResult) {
+                    fatalResult = res;
+                    fatalAbortError = 'error' in res ? res.error : 'Parado.';
+                  }
+                })
+                .catch((err: any) => {
+                  if (!fatalResult) {
+                    const msg = `Tráiler 3: ${String(err?.message || err).slice(0, 300)}`;
+                    fatalResult = { ok: false, error: msg };
+                    fatalAbortError = msg;
+                  }
+                })
+                .finally(() => {
+                  inFlight -= 1;
+                  if (inFlight === 0 && (nextIdx >= total || fatalResult || spec.cancelled())) {
+                    resolvePool();
+                  } else {
+                    pump();
+                  }
+                });
+            }
+            if (inFlight === 0 && nextIdx >= total) resolvePool();
+          };
+          pump();
+        });
+        if (fatalResult) return fatalResult;
+      } else {
+        for (let i = 0; i < total; i++) {
+          const res = await processShot(i);
+          if (res) return res;
         }
       }
       const warnings = [...warningOf.entries(), ...failed.entries()].sort((x, y) => x[0] - y[0]).map(([, w]) => w);

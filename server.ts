@@ -46541,6 +46541,9 @@ registerShortPackageRoutes(app, {
 const vidsLane = createVidsLaneController({
   pendingCommands: pendingGeminiCommands as Map<string, any>,
   isProdOrderAlive: (commandId: string) => geminiProdHandlers.hasLiveOrder(commandId),
+  initialLimit: 2,
+  maxLimit: 3,
+  promoteAfterCleanStreak: 4,
 });
 const flowLane = createFlowLaneController();
 // Hoja 1 — Reparto automático de 3 vías (Entrega A conectada bajo interruptor reparto-vias-activo)
@@ -46577,6 +46580,13 @@ const geminiProdHandlers = registerGeminiProductionRoutes(app, {
         : '',
   externalVidsBusyReason: () => vidsLane.busyReason(),
   acquireVidsLane: (owner: string, opts?: { isAlive?: () => boolean; ownerPid?: number }) => vidsLane.acquire(owner, opts),
+  vidsConcurrencyLimit: () => vidsLane.limit(),
+  noteVidsSuccess: () => {
+    vidsLane.noteSuccess();
+  },
+  noteVidsIssue: (reason: string) => {
+    vidsLane.noteIssue(reason);
+  },
   externalFlowBusyReason: () => flowLane.busyReason(),
   acquireFlowLane: (owner: string, opts?: { isAlive?: () => boolean; ownerPid?: number }) => flowLane.acquire(owner, opts),
   acquireGeminiLane: (owner: string, opts?: { isAlive?: () => boolean; ownerPid?: number }) =>
@@ -46631,6 +46641,7 @@ app.get('/api/three-lane/status', (req, res) => {
       vids: vidsLane.busyReason() || st.lanes.vids,
       gemini: live.geminiMediaOwner || st.lanes.gemini,
     },
+    vidsPool: vidsLane.status(),
   });
 });
 
