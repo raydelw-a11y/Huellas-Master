@@ -1846,8 +1846,6 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             narration: initial.narration,
             hasPrevFrame: attach.length > 1,
           });
-          preAnimateAttempted.add(`${n}|${initial.fp}`);
-          const t0 = Date.now();
           // Skeptic #3: re-check batch closure, sequence, clip validity, and temp attachment existence right before enqueueing.
           const preAnimateCancelled = () =>
             stopNow() ||
@@ -1856,6 +1854,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             preAnimateSeq.get(n) !== seq ||
             job.clips[String(n)] !== st ||
             attach.some((p) => !fs.existsSync(p));
+          preAnimateAttempted.add(`${n}|${initial.fp}`);
+          const t0 = Date.now();
           const p1Res = await sendOrder('REVIEW', job.docId, p1Prompt, attach, IMAGE_REVIEW_TIMEOUT_MS, {
             preferredModel: 'HELIUM',
             thinkingLevel: 'MEDIUM',
