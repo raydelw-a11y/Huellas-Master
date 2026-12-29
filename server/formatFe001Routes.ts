@@ -139,8 +139,41 @@ function findMediaFile(
   return null;
 }
 
-function detectNextOutputVersion(runDir: string): { version: number; fileName: string; fullPath: string; existing: string[] } {
-  const outDir = path.join(runDir, 'output');
+function ensureSafeOutputDir(
+  runDir: string,
+  create = false
+): { ok: true; dir: string } | { ok: false; error: string } {
+  const realRunDir = resolveSafeConfinedPath(runDir, [path.dirname(path.resolve(runDir))], 'output');
+  if (realRunDir.ok === false) return realRunDir;
+  const rawOutDir = path.join(realRunDir.path, 'output');
+  let exists = false;
+  try {
+    const lst = fs.lstatSync(rawOutDir);
+    if (lst.isSymbolicLink() || !lst.isDirectory()) {
+      return { ok: false, error: 'La carpeta output/ no puede ser un enlace simbólico ni un archivo.' };
+    }
+    exists = true;
+  } catch (err: any) {
+    if (err?.code !== 'ENOENT') {
+      return { ok: false, error: `No se pudo comprobar output/: ${String(err?.message || err)}` };
+    }
+  }
+  if (!exists && create) {
+    fs.mkdirSync(rawOutDir, { recursive: true });
+    const lst = fs.lstatSync(rawOutDir);
+    if (lst.isSymbolicLink() || !lst.isDirectory()) {
+      return { ok: false, error: 'La carpeta output/ creada no es un directorio regular seguro.' };
+    }
+  }
+  const checked = resolveSafeConfinedPath(rawOutDir, [realRunDir.path], 'output');
+  if (checked.ok === false) return checked;
+  return { ok: true, dir: checked.path };
+}
+
+function detectNextOutputVersion(runDir: string): { ok: true; version: number; fileName: string; fullPath: string; existing: string[]; outDir: string } | { ok: false; error: string } {
+  const dirRes = ensureSafeOutputDir(runDir, false);
+  if (dirRes.ok === false) return dirRes;
+  const outDir = dirRes.dir;
   const existing = listDirSafe(outDir, new Set(['.mp4']));
   let maxV = 0;
   for (const name of existing) {
@@ -149,7 +182,28 @@ function detectNextOutputVersion(runDir: string): { version: number; fileName: s
   }
   const version = maxV + 1;
   const fileName = `v${version}.mp4`;
-  return { version, fileName, fullPath: path.join(outDir, fileName), existing };
+  return { ok: true, version, fileName, fullPath: path.join(outDir, fileName), existing, outDir };
+}
+
+/** Atomically publishes `tmpFile` into `runDir/output/v<N>.mp4` using exclusive hard-link (`EEXIST` never overwrites). */
+export function publishExclusiveOutputVersion(
+  tmpFile: string,
+  runDir: string
+): { ok: true; fileName: string; fullPath: string } | { ok: false; error: string } {
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    const nextRes = detectNextOutputVersion(runDir);
+    if (nextRes.ok === false) return nextRes;
+    const candidatePath = path.join(nextRes.outDir, nextRes.fileName);
+    try {
+      fs.linkSync(tmpFile, candidatePath);
+      try { fs.unlinkSync(tmpFile); } catch {}
+      return { ok: true, fileName: nextRes.fileName, fullPath: candidatePath };
+    } catch (err: any) {
+      if (err?.code === 'EEXIST') continue;
+      return { ok: false, error: `No se pudo publicar ${nextRes.fileName}: ${String(err?.message || err)}` };
+    }
+  }
+  return { ok: false, error: 'Demasiadas colisiones al asignar versión en output/.' };
 }
 
 function loadRunTimelineFile(runDir: string): { fileName: string; data: TimelineJsonInput } | null {
@@ -261,20 +315,21 @@ export function buildTimelineAssemblySpecs(params: {
     }
 
     const topId = b.topClipId ? String(b.topClipId).trim() : '';
-    if (topId) {
-      const found = findMediaFile(assetRoots, 'clips_top', topId, allVisualExts);
-      if (!found) return { ok: false, error: `No se encontró clip superior "${topId}" en clips_top/.` };
-      topClips.push({ path: found.path, durationSec: dur, isImage: found.isImage });
+    if (!topId) {
+      return { ok: false, error: `beat[${i}]: falta topClipId (no se permiten huecos que descuadren el video).` };
     }
+    const foundTop = findMediaFile(assetRoots, 'clips_top', topId, allVisualExts);
+    if (!foundTop) return { ok: false, error: `No se encontró clip superior "${topId}" en clips_top/.` };
+    topClips.push({ path: foundTop.path, durationSec: dur, isImage: foundTop.isImage });
 
     const botId = b.bottomClipId ? String(b.bottomClipId).trim() : '';
     if (botId) {
       const found = findMediaFile(assetRoots, 'clips_bottom', botId, allVisualExts);
       if (!found) return { ok: false, error: `No se encontró clip inferior "${botId}" en clips_bottom/.` };
       bottomClips.push({ path: found.path, durationSec: dur, isImage: found.isImage });
-    } else if (topClips.length > 0) {
+    } else {
       // Keep bottom timeline aligned with beat timestamps during FULL_TOP/FULL_FINAL beats.
-      bottomClips.push({ ...topClips[topClips.length - 1], durationSec: dur });
+      bottomClips.push({ path: foundTop.path, durationSec: dur, isImage: foundTop.isImage });
     }
 
     // Keep top telemetry & bottom ledger stamps visible throughout their beat (including freeze frames).
@@ -292,16 +347,17 @@ export function buildTimelineAssemblySpecs(params: {
     const speechStart = Number(b.speechStart ?? t0);
     const speechEnd = Number(b.speechEnd ?? t1);
     let voicePath = '';
+    // Voices are strictly looked up in the OWN run directory (never borrowed from sharedAssetsDir).
     if (b.voiceFile) {
       const rawVf = String(b.voiceFile).trim();
       const cand = path.isAbsolute(rawVf) ? rawVf : path.join(params.runDir, rawVf);
-      const checked = resolveSafeConfinedPath(cand, assetRoots, 'input');
+      const checked = resolveSafeConfinedPath(cand, [params.runDir], 'input');
       if (checked.ok === false) return checked;
       voicePath = checked.path;
     } else {
       const beatNum = b.beat ?? i + 1;
       for (const name of [`b${beatNum}`, `b${String(beatNum).padStart(2, '0')}`]) {
-        const found = findMediaFile(assetRoots, 'voices', name, ['.wav', '.mp3', '.m4a', '.aac']);
+        const found = findMediaFile([params.runDir], 'voices', name, ['.wav', '.mp3', '.m4a', '.aac']);
         if (found) {
           voicePath = found.path;
           break;
@@ -367,7 +423,7 @@ export function buildTimelineAssemblySpecs(params: {
         const mt = params.timeline.musicTracks[i];
         if (!mt?.file) continue;
         const cand = path.isAbsolute(mt.file) ? mt.file : path.join(params.runDir, mt.file);
-        const checked = resolveSafeConfinedPath(cand, assetRoots, 'input');
+        const checked = resolveSafeConfinedPath(cand, [params.runDir], 'input');
         if (checked.ok === false) return checked;
         musicTracks.push({
           id: String(mt.id || `track_${i + 1}`),
@@ -378,11 +434,10 @@ export function buildTimelineAssemblySpecs(params: {
         });
       }
     } else {
-      const audioFiles = assetRoots.flatMap((root) =>
-        listDirSafe(path.join(root, 'audio'), ALLOWED_AUDIO_EXTENSIONS)
-          .filter((f) => /^track/i.test(f))
-          .map((f) => path.join(root, 'audio', f))
-      );
+      // Auto-discovered music stays strictly inside the OWN run directory.
+      const audioFiles = listDirSafe(path.join(params.runDir, 'audio'), ALLOWED_AUDIO_EXTENSIONS)
+        .filter((f) => /^track/i.test(f))
+        .map((f) => path.join(params.runDir, 'audio', f));
       if (audioFiles.length > 0 && silenceWindows.length > 0) {
         musicTracks.push({
           id: 'track1',
@@ -481,6 +536,7 @@ export function registerFormatFe001Routes(app: any, deps: FormatFe001RouteDeps) 
       fs.existsSync(path.join(runRes.dir, rel))
     );
     const nextOut = detectNextOutputVersion(runRes.dir);
+    if (nextOut.ok === false) return res.status(403).json({ ok: false, error: nextOut.error });
 
     return res.json({
       ok: true,
@@ -491,8 +547,8 @@ export function registerFormatFe001Routes(app: any, deps: FormatFe001RouteDeps) 
       topClips: [...new Set(roots.flatMap((r) => listDirSafe(path.join(r, 'clips_top'), visualExts)))],
       bottomClips: [...new Set(roots.flatMap((r) => listDirSafe(path.join(r, 'clips_bottom'), visualExts)))],
       voiceFiles: listDirSafe(path.join(runRes.dir, 'voices'), ALLOWED_AUDIO_EXTENSIONS),
-      musicFiles: [...new Set(roots.flatMap((r) => listDirSafe(path.join(r, 'audio'), ALLOWED_AUDIO_EXTENSIONS)))],
-      sfxFiles: [...new Set(roots.flatMap((r) => listDirSafe(path.join(r, 'audio', 'sfx'), ALLOWED_AUDIO_EXTENSIONS)))],
+      musicFiles: listDirSafe(path.join(runRes.dir, 'audio'), ALLOWED_AUDIO_EXTENSIONS),
+      sfxFiles: listDirSafe(path.join(runRes.dir, 'audio', 'sfx'), ALLOWED_AUDIO_EXTENSIONS),
       masterAudioFiles,
       existingOutputs: nextOut.existing,
       nextOutputFile: nextOut.fileName,
@@ -521,6 +577,7 @@ export function registerFormatFe001Routes(app: any, deps: FormatFe001RouteDeps) 
     }
     const dividerKeyframes = buildDividerKeyframesFromBeats(timeline.beats, totalDurationSec);
     const nextOut = detectNextOutputVersion(runRes.dir);
+    if (nextOut.ok === false) return res.status(403).json({ ok: false, error: nextOut.error });
     return res.json({
       ok: true,
       runId: runRes.runId,
@@ -569,6 +626,11 @@ export function registerFormatFe001Routes(app: any, deps: FormatFe001RouteDeps) 
     }
 
     const nextOut = detectNextOutputVersion(runRes.dir);
+    if (nextOut.ok === false) return res.status(403).json({ ok: false, error: nextOut.error });
+    const safeOutDirRes = ensureSafeOutputDir(runRes.dir, true);
+    if (safeOutDirRes.ok === false) return res.status(403).json({ ok: false, error: safeOutDirRes.error });
+    const safeOutDir = safeOutDirRes.dir;
+
     const workTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-fe001-job-'));
     const videoOnlyPath = path.join(workTmp, 'video_only.mp4');
     const audioMixPath = path.join(workTmp, 'audio_mix.wav');
@@ -671,22 +733,28 @@ export function registerFormatFe001Routes(app: any, deps: FormatFe001RouteDeps) 
         }
 
         job.phase = 'Uniendo video final y audio…';
-        // Re-check output/v<N>.mp4 right before muxing so a concurrent file never gets overwritten (TOCTOU guard).
-        const finalOut = fs.existsSync(nextOut.fullPath) ? detectNextOutputVersion(runRes.dir) : nextOut;
-        job.outputFileName = finalOut.fileName;
-        job.outputPath = finalOut.fullPath;
-        fs.mkdirSync(path.dirname(finalOut.fullPath), { recursive: true });
-        const muxRes = await muxSplitVideoAndAudio(
-          { videoPath: videoRes.outputPath, audioPath: finalAudioPath, outputPath: finalOut.fullPath },
-          {
-            allowedInputRoots: [...cfg.allowedInputRoots, workTmp],
-            allowedOutputRoots: [path.join(runRes.dir, 'output')],
-            ffmpegBin: deps.ffmpegBin,
-            ffprobeBin: deps.ffprobeBin,
+        const recheckDir = ensureSafeOutputDir(runRes.dir, true);
+        if (recheckDir.ok === false) throw new Error(recheckDir.error);
+        const tmpMuxInOut = path.join(recheckDir.dir, `.tmp_mux_${process.pid}_${crypto.randomBytes(4).toString('hex')}.mp4`);
+        try {
+          const muxRes = await muxSplitVideoAndAudio(
+            { videoPath: videoRes.outputPath, audioPath: finalAudioPath, outputPath: tmpMuxInOut },
+            {
+              allowedInputRoots: [...cfg.allowedInputRoots, workTmp],
+              allowedOutputRoots: [recheckDir.dir],
+              ffmpegBin: deps.ffmpegBin,
+              ffprobeBin: deps.ffprobeBin,
+            }
+          );
+          if (muxRes.ok === false) throw new Error(muxRes.error);
+          const pub = publishExclusiveOutputVersion(tmpMuxInOut, runRes.dir);
+          if (pub.ok === false) throw new Error(pub.error);
+          job.outputFileName = pub.fileName;
+          job.outputPath = pub.fullPath;
+        } finally {
+          if (fs.existsSync(tmpMuxInOut)) {
+            try { fs.unlinkSync(tmpMuxInOut); } catch {}
           }
-        );
-        if (muxRes.ok === false) {
-          throw new Error(muxRes.error);
         }
 
         job.status = 'done';

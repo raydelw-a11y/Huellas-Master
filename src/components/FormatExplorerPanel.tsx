@@ -248,11 +248,13 @@ export const FormatExplorerPanel: React.FC<{
   }>>({});
   const [runPreviewText, setRunPreviewText] = useState<Record<string, string>>({});
   const pollTimersRef = useRef<Record<string, ReturnType<typeof setInterval>>>({});
+  const pollMetaRef = useRef<Record<string, { seq: number; jobId: string; failures: number }>>({});
 
   useEffect(() => {
     return () => {
       Object.values(pollTimersRef.current).forEach((t) => clearInterval(t));
       pollTimersRef.current = {};
+      pollMetaRef.current = {};
     };
   }, []);
 
@@ -278,25 +280,58 @@ export const FormatExplorerPanel: React.FC<{
     }
   };
 
-  const pollRunStatus = (runId: string) => {
-    if (pollTimersRef.current[runId]) clearInterval(pollTimersRef.current[runId]);
+  const stopRunPoll = (runId: string) => {
+    if (pollTimersRef.current[runId]) {
+      clearInterval(pollTimersRef.current[runId]);
+      delete pollTimersRef.current[runId];
+    }
+    if (pollMetaRef.current[runId]) {
+      pollMetaRef.current[runId].seq += 1;
+    }
+  };
+
+  const pollRunStatus = (runId: string, expectedJobId = '') => {
+    stopRunPoll(runId);
+    const nextSeq = (pollMetaRef.current[runId]?.seq || 0) + 1;
+    pollMetaRef.current[runId] = { seq: nextSeq, jobId: expectedJobId, failures: 0 };
+    const MAX_FAILURES = 5;
+
+    const failPoll = () => {
+      const meta = pollMetaRef.current[runId];
+      if (!meta || meta.seq !== nextSeq) return;
+      meta.failures += 1;
+      if (meta.failures >= MAX_FAILURES) {
+        stopRunPoll(runId);
+        setError(`Se perdió la conexión al seguir el montaje de ${runId}. Recarga para comprobar su estado.`);
+      }
+    };
+
     const check = async () => {
+      const curMeta = pollMetaRef.current[runId];
+      if (!curMeta || curMeta.seq !== nextSeq) return;
       try {
         const resp = await feFetch(`/api/format-explorer/runs/${encodeURIComponent(runId)}/render-status`, { cache: 'no-store' });
         const data = await resp.json();
-        if (!resp.ok || !data?.ok || !data.job) return;
+        const afterMeta = pollMetaRef.current[runId];
+        if (!afterMeta || afterMeta.seq !== nextSeq) return;
+        if (!resp.ok || !data?.ok || !data.job) {
+          failPoll();
+          return;
+        }
+        afterMeta.failures = 0;
+        // Ignore stale status responses belonging to an earlier job.
+        if (afterMeta.jobId && data.job.jobId && data.job.jobId !== afterMeta.jobId) return;
         setRunJobStatus((prev) => ({ ...prev, [runId]: data.job }));
         if (data.job.status === 'done' || data.job.status === 'error' || data.job.status === 'idle') {
-          if (pollTimersRef.current[runId]) {
-            clearInterval(pollTimersRef.current[runId]);
-            delete pollTimersRef.current[runId];
-          }
+          stopRunPoll(runId);
           if (data.job.status === 'done') {
             toast(`Montaje listo: output/${data.job.outputFileName}`);
             void loadRunAssets(runId, runOpts[runId]?.sharedAssetsRunId || '');
           }
         }
-      } catch {}
+      } catch {
+        failPoll();
+      }
     };
     void check();
     pollTimersRef.current[runId] = setInterval(() => void check(), 2500);
@@ -304,10 +339,7 @@ export const FormatExplorerPanel: React.FC<{
 
   const toggleRunAssembly = (runId: string) => {
     if (openRenderRunId === runId) {
-      if (pollTimersRef.current[runId]) {
-        clearInterval(pollTimersRef.current[runId]);
-        delete pollTimersRef.current[runId];
-      }
+      stopRunPoll(runId);
       setOpenRenderRunId('');
       return;
     }
@@ -381,7 +413,7 @@ export const FormatExplorerPanel: React.FC<{
       if (!resp.ok || !data?.ok) throw new Error(data?.error || 'No se pudo iniciar el montaje.');
       setRunJobStatus((prev) => ({ ...prev, [runId]: data.job }));
       toast(`Montaje iniciado → output/${data.job?.outputFileName}`);
-      pollRunStatus(runId);
+      pollRunStatus(runId, String(data.job?.jobId || ''));
     } catch (e: any) {
       setError(String(e?.message || 'Error iniciando montaje.'));
     }

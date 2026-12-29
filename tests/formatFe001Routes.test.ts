@@ -15,7 +15,7 @@ import {
   buildMultiAudioPlan,
   resolveMultiAudioFfprobeBin,
 } from '../server/formatMultiAudio';
-import { registerFormatFe001Routes } from '../server/formatFe001Routes';
+import { publishExclusiveOutputVersion, registerFormatFe001Routes } from '../server/formatFe001Routes';
 import { makeTunnelAccessFilter, readCookieValue, tunnelKeyMatches } from '../server/tunnelAccessPaths';
 import { isOwnPageOrLocalTool } from '../server/ownPageOnly';
 
@@ -250,6 +250,49 @@ test('FE-001 HTTP routes: 3-env auth, confinement, preview, TTS gate & real FFmp
     // Confinement & bad runId checks
     assert.equal((await call('GET /api/format-explorer/runs/:runId/assets', { params: { runId: '../escape' } })).status, 400);
 
+    // Skeptic 1 #1: symlinked output/ directory escaping runDir MUST be rejected with 403
+    const symRunDir = path.join(dataDir, 'format-explorer', 'runs', 'FE-SYM-v1');
+    const outsideDir = path.join(dataDir, 'outside-docs');
+    fs.mkdirSync(symRunDir, { recursive: true });
+    fs.mkdirSync(outsideDir, { recursive: true });
+    fs.symlinkSync(outsideDir, path.join(symRunDir, 'output'));
+    assert.equal((await call('GET /api/format-explorer/runs/:runId/assets', { params: { runId: 'FE-SYM-v1' } })).status, 403);
+    assert.equal((await call('POST /api/format-explorer/runs/:runId/render-fe001', { params: { runId: 'FE-SYM-v1' }, body: { timeline } })).status, 403);
+
+    // Skeptic 1 #3: beat missing topClipId MUST be rejected with 400 (never shift subsequent clips out of sync)
+    const missingTop = await call('POST /api/format-explorer/runs/:runId/render-fe001', {
+      params: { runId: 'FE-TEST-v1' },
+      body: {
+        allowShortForTest: true,
+        timeline: {
+          totalDurationSec: 3,
+          beats: [
+            { beat: 1, layout: 'FULL_TOP', startSec: 0, endSec: 1.5, topClipId: 'T1', line: 'One' },
+            { beat: 2, layout: 'FULL_TOP', startSec: 1.5, endSec: 3, topClipId: null, line: 'Two' },
+          ],
+        },
+      },
+    });
+    assert.equal(missingTop.status, 400);
+
+    // Skeptic 2 #1: sharedAssetsRunId shares clips ONLY, NEVER auto-borrows missing voices from shared run
+    const newRunDir = path.join(dataDir, 'format-explorer', 'runs', 'FE-NEW-v1');
+    fs.mkdirSync(newRunDir, { recursive: true });
+    fs.writeFileSync(path.join(newRunDir, 'timeline_v4.json'), JSON.stringify(timeline, null, 2));
+    const sharedAssets = await call('GET /api/format-explorer/runs/:runId/assets', {
+      params: { runId: 'FE-NEW-v1' },
+      query: { sharedAssetsRunId: 'FE-TEST-v1' },
+    });
+    assert.equal(sharedAssets.status, 200);
+    assert.deepEqual(sharedAssets.body.topClips, ['T1.mp4']); // clips shared!
+    assert.deepEqual(sharedAssets.body.voiceFiles, []); // voices NOT shared!
+    assert.deepEqual(sharedAssets.body.musicFiles, []); // music NOT shared!
+    const borrowBlocked = await call('POST /api/format-explorer/runs/:runId/render-fe001', {
+      params: { runId: 'FE-NEW-v1' },
+      body: { allowShortForTest: true, sharedAssetsRunId: 'FE-TEST-v1', allowTtsSpend: false },
+    });
+    assert.equal(borrowBlocked.status, 400); // requires own voices or explicit allowTtsSpend: true
+
     // Assets scan
     const assetsRes = await call('GET /api/format-explorer/runs/:runId/assets', { params: { runId: 'FE-TEST-v1' } });
     assert.equal(assetsRes.status, 200);
@@ -322,6 +365,18 @@ test('FE-001 HTTP routes: 3-env auth, confinement, preview, TTS gate & real FFmp
     assert.equal(job2.status, 'done', job2.error || '');
     assert.ok(fs.existsSync(path.join(runDir, 'output', 'v2.mp4')));
     assert.equal(fs.statSync(v1Path).size, v1Size);
+
+    // Skeptic 1 #2: deterministic exclusive publish (existing v2.mp4 is untouched, new file lands at v3.mp4)
+    const v2Orig = fs.readFileSync(path.join(runDir, 'output', 'v2.mp4'));
+    const tmpNew = path.join(runDir, 'output', '.tmp_excl_test.mp4');
+    fs.writeFileSync(tmpNew, Buffer.from('NEW_V3_CONTENT'));
+    const pub = publishExclusiveOutputVersion(tmpNew, runDir);
+    assert.equal(pub.ok, true, pub.ok === false ? pub.error : '');
+    if (pub.ok) {
+      assert.equal(pub.fileName, 'v3.mp4');
+      assert.equal(fs.readFileSync(pub.fullPath, 'utf8'), 'NEW_V3_CONTENT');
+    }
+    assert.ok(fs.readFileSync(path.join(runDir, 'output', 'v2.mp4')).equals(v2Orig));
   } finally {
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
