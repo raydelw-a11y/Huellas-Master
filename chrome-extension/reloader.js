@@ -51,17 +51,20 @@
         return;
       }
       try {
-        const st = await chrome.storage.local.get([
-          'huellasActiveExternalAsks',
-          'huellasActiveExternalAsk',
-          'huellasActiveGeminiStageOrder',
-        ]);
+        const st = (await chrome.storage.local.get(null)) || {};
         const map = (st && st.huellasActiveExternalAsks) || {};
         const now = Date.now();
         const activeStageOrder = st && st.huellasActiveGeminiStageOrder;
-        const hasActiveStageOrder = Boolean(
+        const hasLegacyStageOrder = Boolean(
           activeStageOrder && now - Number(activeStageOrder.startedAt || 0) < 1500000
         );
+        const hasPerOrderStageOrder = Object.entries(st).some(
+          ([k, v]) =>
+            k.startsWith('huellasActiveGeminiStageOrder_') &&
+            v &&
+            now - Number(v.startedAt || 0) < 1500000
+        );
+        const hasActiveStageOrder = hasLegacyStageOrder || hasPerOrderStageOrder;
         const hasActiveExternal =
           hasActiveStageOrder ||
           Object.values(map).some((v) => v && now - Number(v.startedAt || 0) < 360000) ||

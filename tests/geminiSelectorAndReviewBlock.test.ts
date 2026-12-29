@@ -21,6 +21,8 @@ function piece(source: string, from: string, to: string): string {
 
 const BACKGROUND = extensionFile('background.js');
 const CONTENT = extensionFile('gemini-content.js');
+const RELOADER = extensionFile('reloader.js');
+const LONG_ASKS = extensionFile('long-asks.js');
 
 /** Minimal DOM node sufficient to exercise Gemini's narrow header <gem-button> & popover menu logic. */
 class FakeEl {
@@ -254,7 +256,7 @@ function buildNarrowHeaderGeminiDom() {
 function runMainStepHarness(doc: any) {
   const stepBody = piece(
     BACKGROUND,
-    '                const isModeMenuOpen = () =>',
+    '                const isModelPickerMenuEl = (el) => {',
     '                if (op === \'OPEN_TOOLS_OR_PLUS_DOM\') {'
   );
   const fnSource = `
@@ -341,7 +343,7 @@ test('narrow header <gem-button>: reads GeminiHelium label, opens without toggli
 
 test('strict review orders (stage 992 / 975 / REVIEW) fail closed immediately when model/level is unconfirmed', async () => {
   // Verify gemini-content.js contains strict review abort guard and immediateFail forwarding
-  assert.match(CONTENT, /const isStrictReviewOrder = Boolean\(/);
+  assert.match(CONTENT, /const isStrictReviewOrder = isStrictReviewOrderObj\(payload\);/);
   assert.match(CONTENT, /if \(!SEND_WHEN_MODEL_UNCONFIRMED \|\| isStrictReviewOrder\)/);
   assert.match(CONTENT, /la revisión NO se envió y NO cuenta como aprobada/);
   assert.match(CONTENT, /immediateFail: true/);
@@ -416,4 +418,283 @@ test('strict review orders (stage 992 / 975 / REVIEW) fail closed immediately wh
     assert.match(body.error, /NO cuenta como aprobada/);
   }
   assert.equal(sleepCalls, 0, 'immediate pre-send review failure must not sleep 1500ms and race tab close');
+});
+
+test('Skeptic blocker #1: parallel failed review removes ONLY its own active-order key; reloader still sees Tab A active', async () => {
+  const sharedStorage: Record<string, any> = {};
+  const makeStorage = () => ({
+    get: async (k: any) => {
+      if (k === null) return structuredClone(sharedStorage);
+      const keys = [k].flat();
+      return Object.fromEntries(keys.filter((x: string) => x in sharedStorage).map((x: string) => [x, structuredClone(sharedStorage[x])]));
+    },
+    set: async (o: any) => void Object.assign(sharedStorage, structuredClone(o)),
+    remove: async (k: any) => void [k].flat().forEach((x: string) => delete sharedStorage[x]),
+  });
+
+  const helperSlice = piece(
+    CONTENT,
+    "  const ACTIVE_STAGE_ORDER_PREFIX = 'huellasActiveGeminiStageOrder_';",
+    '  // Single source of truth for strict review orders'
+  );
+  const makeTabApi = () => {
+    const ctx = vm.createContext({
+      chrome: { storage: { local: makeStorage() } },
+      Date,
+      Math,
+    });
+    vm.runInContext(
+      `${helperSlice}\nglobalThis.api = { makeKey: makeActiveStageOrderKey, clearKey: clearActiveStageOrderKey };`,
+      ctx
+    );
+    return (ctx as any).api;
+  };
+
+  const tabA = makeTabApi();
+  const tabB = makeTabApi();
+  const keyA = tabA.makeKey({ remoteCommandId: 'stage8-doc-A', stageNumber: 8, docId: 'doc-A' });
+  const keyB = tabB.makeKey({ remoteCommandId: 'gprod-review-B', stageNumber: 992, docId: 'doc-B' });
+  assert.notEqual(keyA, keyB);
+  assert.ok(keyA.startsWith('huellasActiveGeminiStageOrder_'));
+  assert.ok(keyB.startsWith('huellasActiveGeminiStageOrder_'));
+
+  const now = Date.now();
+  await makeStorage().set({
+    [keyA]: { startedAt: now, stageNumber: 8, docId: 'doc-A' },
+    [keyB]: { startedAt: now, stageNumber: 992, docId: 'doc-B' },
+  });
+
+  // Tab B fails model confirmation and clears ONLY its own key
+  tabB.clearKey(keyB);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(keyB in sharedStorage, false, 'Tab B key must be removed');
+  assert.equal(keyA in sharedStorage, true, 'Tab A active order must stay intact');
+
+  // Verify real chrome-extension/reloader.js defers reload while Tab A is still active
+  let reloaded = false;
+  let closed = false;
+  const reloaderCtx = vm.createContext({
+    window: { location: { search: '?force=1' }, close: () => { closed = true; } },
+    chrome: {
+      runtime: {
+        sendMessage: (_msg: any, cb: any) => cb && cb({ held: false }),
+        reload: () => { reloaded = true; },
+        lastError: null,
+      },
+      storage: { local: makeStorage() },
+      tabs: { getCurrent: (cb: any) => cb && cb(null), remove: () => {} },
+    },
+    setTimeout: () => 0,
+    clearTimeout: () => {},
+    Date,
+    console,
+    URLSearchParams,
+  });
+  vm.runInContext(RELOADER, reloaderCtx);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(reloaded, false, 'reloader must NOT reload while Tab A active order key exists');
+  assert.equal(sharedStorage.huellasPendingDeferredReload, true, 'reloader must defer reload');
+  assert.equal(closed, true);
+
+  // Now Tab A finishes and clears its own key -> reloader proceeds
+  tabA.clearKey(keyA);
+  delete sharedStorage.huellasPendingDeferredReload;
+  await new Promise((r) => setImmediate(r));
+  assert.equal(keyA in sharedStorage, false);
+  vm.runInContext(RELOADER, reloaderCtx);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(reloaded, true, 'reloader reloads once all per-order active keys are cleared');
+});
+
+test('Skeptic blocker #2: open Attach/Upload menu NEVER tricks ENSURE_MODEL_MENU_EXPANDED_DOM or CLOSE_MENUS (wide & narrow)', () => {
+  for (const layout of ['wide', 'narrow'] as const) {
+    const root = new FakeEl('div');
+    const picker =
+      layout === 'wide'
+        ? new FakeEl('button', { 'data-test-id': 'bard-mode-menu-button', 'aria-expanded': 'false', 'aria-label': 'Open mode picker, currently Helium' }, 'Helium')
+        : new FakeEl('gem-button', { 'data-test-id': 'bard-mode-menu-button' });
+    const innerBtn =
+      layout === 'wide'
+        ? picker
+        : new FakeEl('button', { 'aria-label': 'Open mode picker, currently Gemini Helium' });
+    if (layout === 'narrow') picker.append(innerBtn);
+
+    // An unrelated Upload/Attach files menu is open in .cdk-overlay-container!
+    const overlayContainer = new FakeEl('div', { class: 'cdk-overlay-container' });
+    const attachMenu = new FakeEl('div', { role: 'menu', class: 'mat-mdc-menu-panel' });
+    attachMenu.rect = { left: 120, top: 300, width: 240, height: 180, right: 360, bottom: 480 };
+    attachMenu.append(
+      new FakeEl('button', { role: 'menuitem' }, 'Upload files'),
+      new FakeEl('button', { role: 'menuitem' }, 'Add from Drive')
+    );
+    overlayContainer.append(attachMenu);
+
+    const popover = new FakeEl('div', { class: 'cdk-overlay-popover' });
+    const modeMenu = new FakeEl('gem-menu', { role: 'menu', 'data-test-id': 'gem-mode-menu' });
+    modeMenu.rect = { left: 56, top: 58, width: 258, height: 301, right: 314, bottom: 359 };
+    modeMenu.append(new FakeEl('gem-menu-item', { role: 'menuitemradio', 'aria-checked': 'true' }, 'Everyday help Helium'));
+
+    let modelMenuOpen = false;
+    innerBtn.onClick = () => {
+      modelMenuOpen = !modelMenuOpen;
+      if (layout === 'wide') picker.setAttribute('aria-expanded', modelMenuOpen ? 'true' : 'false');
+      popover.children = modelMenuOpen ? [modeMenu] : [];
+      modeMenu.parentElement = modelMenuOpen ? popover : null;
+    };
+    if (layout === 'narrow') picker.onClick = innerBtn.onClick;
+
+    root.append(picker, overlayContainer, popover);
+    const doc: any = {
+      hidden: false,
+      body: root,
+      activeElement: root,
+      querySelector: (s: string) => root.querySelector(s),
+      querySelectorAll: (s: string) => root.querySelectorAll(s),
+    };
+    const run = runMainStepHarness(doc);
+
+    // CLOSE_MENUS must NOT click the closed model picker when only the attach menu is open
+    run('CLOSE_MENUS');
+    assert.equal(innerBtn.clicks, 0, `${layout}: CLOSE_MENUS must not toggle open the closed model picker`);
+    assert.equal(modelMenuOpen, false);
+
+    // ENSURE_MODEL_MENU_EXPANDED_DOM MUST click the model picker even while attach menu is open
+    const opened = run('ENSURE_MODEL_MENU_EXPANDED_DOM');
+    assert.equal(opened.found, true);
+    assert.equal(opened.expanded, true, `${layout}: model picker must open even when attach menu is open`);
+    assert.equal(modelMenuOpen, true);
+    assert.equal(innerBtn.clicks, 1);
+
+    // Calling it a second time when model menu IS open must NOT toggle it closed
+    const openedAgain = run('ENSURE_MODEL_MENU_EXPANDED_DOM');
+    assert.equal(openedAgain.expanded, true);
+    assert.equal(modelMenuOpen, true);
+    assert.equal(innerBtn.clicks, 1);
+  }
+});
+
+test('Skeptic doubt #1: send and receive share identical isStrictReviewOrderObj identification (including prodKind REVIEW without stage 992/975)', () => {
+  const fnSlice = piece(
+    CONTENT,
+    '  function isStrictReviewOrderObj(orderOrMeta) {',
+    '  function isGeminiModelPickerMenuEl(el) {'
+  );
+  const ctx = vm.createContext({});
+  vm.runInContext(`${fnSlice}\nglobalThis.isStrictReview = isStrictReviewOrderObj;`, ctx);
+  const isStrictReview = (ctx as any).isStrictReview as (x: any) => boolean;
+
+  // Send payloads and receive metas MUST produce identical results for every review shape
+  const reviewPayloads = [
+    { stageNumber: 992, taskType: 'GEMINI_PROD_REVIEW', prodKind: 'REVIEW' },
+    { stageNumber: 975, taskType: 'SHORT_REVIEW' },
+    { stageNumber: 975, taskType: 'DOC_REVIEW' },
+    { stageNumber: 5, taskType: 'CUSTOM_STAGE', prodKind: 'REVIEW' },
+    { stageNumber: 12, taskType: 'MY_REVIEW_TASK' },
+  ];
+  for (const payload of reviewPayloads) {
+    assert.equal(isStrictReview(payload), true, `send payload must match: ${JSON.stringify(payload)}`);
+    const metaWithOrig = { stageNumber: payload.stageNumber, taskType: payload.taskType, prodKind: payload.prodKind || '', originalOrder: payload };
+    assert.equal(isStrictReview(metaWithOrig), true, `receive meta must match: ${JSON.stringify(metaWithOrig)}`);
+    const metaOnlyOrig = { stageNumber: 0, taskType: 'STAGE_GENERATION', originalOrder: payload };
+    assert.equal(isStrictReview(metaOnlyOrig), true, `receive meta via originalOrder must match: ${JSON.stringify(payload)}`);
+  }
+
+  // Non-review orders remain non-strict
+  for (const normal of [
+    { stageNumber: 8, taskType: 'STAGE_GENERATION' },
+    { stageNumber: 991, taskType: 'GEMINI_PROD_IMAGE', prodKind: 'IMAGE' },
+    { stageNumber: 980, taskType: 'DOC_CHAT_ASK' },
+  ]) {
+    assert.equal(isStrictReview(normal), false);
+    assert.equal(isStrictReview({ ...normal, originalOrder: normal }), false);
+  }
+});
+
+test('Skeptic doubt #2: long-asks.js refuses to send when model or level is unconfirmed (no prompt typed or sent)', async () => {
+  const settled: any[] = [];
+  const steps: any[] = [];
+  let savedRecs: any[] = [];
+
+  const ctx = vm.createContext({
+    console,
+    Date,
+    Map,
+    Set,
+    Promise,
+    sleep: async () => {},
+    chrome: {
+      storage: { local: { get: async () => ({}), set: async () => {} } },
+      tabs: { get: async () => null, remove: async () => {}, reload: async () => {} },
+      scripting: { executeScript: async () => [] },
+    },
+    huellasWorkTabsLoaded: Promise.resolve(),
+    huellasWorkTabs: new Map(),
+    huellasWorkTabsSave: () => {},
+    huellasDebugLog: () => {},
+    huellasEnsureGeminiTabAwake: async () => ({}),
+    huellasAcquireAwakeHold: async () => ({}),
+    huellasReleaseAwakeHold: async () => {},
+    huellasAwakeHolds: new Map(),
+    HUELLAS_AWAKE_HOLD_TTL_MS: 60000,
+    activeExternalAskMap: new Map(),
+    createTemporaryTabInAppWindow: async () => ({ tabId: 99 }),
+    ensureScriptInjected: async () => {},
+    huellasCloseWorkTab: async () => {},
+    huellasLongWorld: undefined,
+  });
+
+  // Load real long-asks.js up to huellasLongOpen and replace huellasLongWorld with test stub
+  const longAsksBody = piece(LONG_ASKS, 'const HUELLAS_LONG_KEY =', 'async function huellasLongRead(');
+  vm.runInContext(`${longAsksBody}\nglobalThis.api = { W: huellasLongWorld, open: huellasLongOpen, prompts: huellasLongPrompts };`, ctx);
+  const api = (ctx as any).api;
+
+  Object.assign(api.W, {
+    now: () => 1798509600000,
+    sleep: async () => {},
+    log: () => {},
+    save: async (list: any[]) => { savedRecs = list; },
+    post: async (p: string, body: any) => {
+      if (p === 'long-ask-result') settled.push(body);
+      return { ok: true };
+    },
+    openTab: async () => 501,
+    tab: async (id: number) => ({ id, url: 'https://gemini.google.com/app' }),
+    isWorkTab: () => true,
+    mark: () => {},
+    unmark: () => {},
+    letGo: () => {},
+    awake: async () => {},
+    keepAwake: async () => {},
+    release: async () => {},
+    reload: async () => {},
+    close: async () => {},
+    setText: async () => { steps.push({ step: 'setText' }); },
+    step: async (_tabId: number, msg: any) => {
+      steps.push(msg);
+      if (msg.step === 'look') return { composer: true, turns: 0, generating: false, blocked: '', limit: '', limitText: '' };
+      if (msg.step === 'prepare') return { ok: true, modelOk: true, levelOk: false, researchOk: true, label: 'Gemini Helium' };
+      throw new Error(`must NOT reach step ${msg.step} when level is unconfirmed`);
+    },
+  });
+
+  const rec: any = {
+    id: 'gl-20261228-2059-test',
+    kind: 'ask',
+    model: 'HELIUM',
+    level: 'HIGH',
+    attempt: 1,
+    phase: 'open',
+    tabId: 501,
+    files: [],
+    note: '',
+  };
+  api.prompts.set(rec.id, 'Revisa este diff de seguridad en Huellas Master');
+
+  await api.open(rec);
+  assert.equal(rec.phase, 'deliver', 'must settle to deliver phase');
+  assert.equal(rec.out.unsent, true, 'must settle as unsent failure');
+  assert.match(rec.out.error, /No se pudo confirmar el nivel High de Helium/);
+  assert.equal(steps.some((s) => s.step === 'put' || s.step === 'send' || s.step === 'setText'), false, 'must NEVER type or send prompt when level is unconfirmed');
+  void settled;
+  void savedRecs;
 });

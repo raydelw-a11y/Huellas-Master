@@ -5875,15 +5875,30 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                   return pickSmallest(fallbackMatches);
                 };
 
+                const isModelPickerMenuEl = (el) => {
+                  if (!el) return false;
+                  const r = el.getBoundingClientRect();
+                  if (r.width <= 10 || r.height <= 10) return false;
+                  if ((el.getAttribute && el.getAttribute('data-test-id')) === 'gem-mode-menu') return true;
+                  if (el.querySelector && el.querySelector('gem-menu[data-test-id="gem-mode-menu"], gem-menu-item[value="thinking_level"]')) {
+                    return true;
+                  }
+                  const radios = el.querySelectorAll
+                    ? Array.from(el.querySelectorAll('gem-menu-item[role="menuitemradio"], [role="menuitemradio"]'))
+                    : [];
+                  return radios.some((it) =>
+                    /\b(helium|neon|carbon|auto(?:m[aá]tico)?|quick\s*answers?|respuestas?\s*r[aá]pidas?|thinking\s*level|nivel\s*de\s*pensamiento)\b/i.test(
+                      (it.innerText || it.textContent || '').replace(/\s+/g, ' ').trim()
+                    )
+                  );
+                };
+
                 const isModeMenuOpen = () =>
                   Array.from(
                     document.querySelectorAll(
                       '.cdk-overlay-popover gem-menu[data-test-id="gem-mode-menu"], .cdk-overlay-popover gem-menu, .cdk-overlay-popover [role="menu"], .cdk-overlay-container [role="menu"], .cdk-overlay-container .mat-mdc-menu-panel'
                     )
-                  ).some((el) => {
-                    const r = el.getBoundingClientRect();
-                    return r.width > 10 && r.height > 10;
-                  });
+                  ).some(isModelPickerMenuEl);
 
                 const resolveModePickerButton = (el) => {
                   if (!el) return null;
@@ -5948,10 +5963,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                   const isModePopoverVisible = () =>
                     Array.from(
                       document.querySelectorAll('.cdk-overlay-popover gem-menu[data-test-id="gem-mode-menu"], .cdk-overlay-popover gem-menu')
-                    ).some((el) => {
-                      const r = el.getBoundingClientRect();
-                      return r.width > 10 && r.height > 10;
-                    });
+                    ).some(isModelPickerMenuEl);
                   if (isModePopoverVisible()) {
                     try {
                       document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
@@ -6320,15 +6332,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 if (op === 'ENSURE_MODEL_MENU_EXPANDED_DOM') {
                   const sw = findComposerModePickerButton();
                   if (!sw) return { found: false, expanded: false, hidden: document.hidden };
-                  // In Gemini's narrow header (<gem-button>), aria-expanded is absent: check actual open menu in DOM
-                  // so we never accidentally toggle an already-open popover closed.
-                  const alreadyOpen = sw.getAttribute('aria-expanded') === 'true' || isModeMenuOpen();
+                  // Wide desktop sets aria-expanded="false"|"true" explicitly (never confused by an open upload/tools
+                  // menu). Narrow header (<gem-button>) omits aria-expanded altogether: consult isModeMenuOpen() only
+                  // when aria-expanded is absent, and match strictly the model picker menu.
+                  const expAttr = sw.getAttribute('aria-expanded');
+                  const alreadyOpen = expAttr === 'true' || (expAttr === null && isModeMenuOpen());
                   if (!alreadyOpen) {
                     try {
                       sw.click();
                     } catch {}
                   }
-                  return { found: true, expanded: sw.getAttribute('aria-expanded') === 'true' || isModeMenuOpen() };
+                  const expAfter = sw.getAttribute('aria-expanded');
+                  return { found: true, expanded: expAfter === 'true' || (expAfter === null && isModeMenuOpen()) };
                 }
 
                 if (op === 'EXPAND_THINKING_SUBMENU_DOM') {

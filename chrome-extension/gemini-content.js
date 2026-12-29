@@ -103,6 +103,70 @@
   // carries it, so the page keeps showing it instead of losing it under the next progress message.
   let currentOrderModelWarning = '';
   let currentProdOrder = null;
+  const ACTIVE_STAGE_ORDER_PREFIX = 'huellasActiveGeminiStageOrder_';
+  let currentActiveStageOrderKey = '';
+
+  function makeActiveStageOrderKey(order) {
+    const id = String((order && (order.remoteCommandId || order.commandId)) || '').replace(/[^a-zA-Z0-9_.-]/g, '');
+    if (id) return `${ACTIVE_STAGE_ORDER_PREFIX}${id}`;
+    const stage = Number((order && order.stageNumber) || 0);
+    return `${ACTIVE_STAGE_ORDER_PREFIX}s${stage}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  function clearActiveStageOrderKey(keyOrObj) {
+    const k =
+      typeof keyOrObj === 'string'
+        ? keyOrObj
+        : String(
+            (keyOrObj &&
+              (keyOrObj.activeOrderStorageKey ||
+                (keyOrObj.originalOrder && keyOrObj.originalOrder.__activeOrderStorageKey) ||
+                keyOrObj.__activeOrderStorageKey)) ||
+              currentActiveStageOrderKey ||
+              ''
+          );
+    if (!k) return;
+    if (k === currentActiveStageOrderKey) currentActiveStageOrderKey = '';
+    try {
+      chrome.storage.local.remove(k).catch(() => {});
+    } catch {}
+  }
+
+  // Single source of truth for strict review orders at BOTH send time and response receive time (12/28/2026).
+  function isStrictReviewOrderObj(orderOrMeta) {
+    if (!orderOrMeta) return false;
+    const matches = (obj) => {
+      if (!obj || typeof obj !== 'object') return false;
+      const stage = Number(obj.stageNumber) || 0;
+      const taskType = String(obj.taskType || '');
+      const prodKind = String(obj.prodKind || '');
+      return Boolean(
+        stage === 992 ||
+          stage === 975 ||
+          prodKind.toUpperCase() === 'REVIEW' ||
+          /REVIEW/i.test(taskType)
+      );
+    };
+    return matches(orderOrMeta) || Boolean(orderOrMeta.originalOrder && matches(orderOrMeta.originalOrder));
+  }
+
+  function isGeminiModelPickerMenuEl(el) {
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 10 || r.height <= 10) return false;
+    if ((el.getAttribute && el.getAttribute('data-test-id')) === 'gem-mode-menu') return true;
+    if (el.querySelector && el.querySelector('gem-menu[data-test-id="gem-mode-menu"], gem-menu-item[value="thinking_level"]')) {
+      return true;
+    }
+    const radios = el.querySelectorAll
+      ? Array.from(el.querySelectorAll('gem-menu-item[role="menuitemradio"], [role="menuitemradio"]'))
+      : [];
+    return radios.some((it) =>
+      /\b(helium|neon|carbon|auto(?:m[aá]tico)?|quick\s*answers?|respuestas?\s*r[aá]pidas?|thinking\s*level|nivel\s*de\s*pensamiento)\b/i.test(
+        (it.innerText || it.textContent || '').replace(/\s+/g, ' ').trim()
+      )
+    );
+  }
 
   function reportStatus(status, message, extra = {}) {
     // A production order (Gemini web clips) that ends in an error anywhere tells the Mac's queue at once, instead of
@@ -1131,10 +1195,7 @@
         const isModePopoverVisible = () =>
           Array.from(
             document.querySelectorAll('.cdk-overlay-popover gem-menu[data-test-id="gem-mode-menu"], .cdk-overlay-popover gem-menu')
-          ).some((el) => {
-            const r = el.getBoundingClientRect();
-            return r.width > 10 && r.height > 10;
-          });
+          ).some(isGeminiModelPickerMenuEl);
         if (isModePopoverVisible()) {
           try {
             document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
@@ -1620,12 +1681,13 @@
           };
           const isModeMenuVisibleNow = () =>
             Array.from(document.querySelectorAll('.cdk-overlay-popover gem-menu, .cdk-overlay-container [role="menu"]')).some(
-              (el) => el.getBoundingClientRect().height > 10
+              isGeminiModelPickerMenuEl
             );
           let st = isAutoLabel();
           for (let attempt = 0; attempt < 2 && !st.ok && st.btn; attempt++) {
             await closeAnyOpenOverlayMenus();
-            if (st.btn.getAttribute('aria-expanded') !== 'true' && !isModeMenuVisibleNow()) st.btn.click();
+            const expAttr = st.btn.getAttribute('aria-expanded');
+            if (expAttr !== 'true' && !(expAttr === null && isModeMenuVisibleNow())) st.btn.click();
             await sleep(450);
             const menuRows = Array.from(
               document.querySelectorAll('.cdk-overlay-popover gem-menu-item, .cdk-overlay-container gem-menu-item')
@@ -2187,7 +2249,8 @@
           sessionStorage.removeItem('huellasUnpaintedWatchToken');
         } catch {}
         try {
-          chrome.storage.local.remove([`huellasGeminiUnpaintedWatch_${token}`, 'huellasGeminiUnpaintedWatch', 'huellasActiveGeminiStageOrder']).catch(() => {});
+          chrome.storage.local.remove([`huellasGeminiUnpaintedWatch_${token}`, 'huellasGeminiUnpaintedWatch']).catch(() => {});
+          clearActiveStageOrderKey(meta);
         } catch {}
         try {
           chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:unpainted-reload-failed', data: { stage: meta && meta.stageNumber, trigger, error } }).catch(() => {});
@@ -2686,9 +2749,7 @@
             const finalFailureNotice = !isImageOrder ? getGeminiFailureNoticeText() : '';
             if (finalFailureNotice && isGeminiRateLimitText(finalFailureNotice)) {
               isBusyWithOrder = false;
-              try {
-                chrome.storage.local.remove('huellasActiveGeminiStageOrder').catch(() => {});
-              } catch {}
+              clearActiveStageOrderKey(meta);
               try {
                 chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:rate-limited', data: { stage: meta && meta.stageNumber, notice: finalFailureNotice.slice(0, 120), partialLen: String(rawTurnText || '').length, hidden: document.hidden } }).catch(() => {});
               } catch {}
@@ -3046,9 +3107,7 @@
             }
             if (looksLikeGeminiFailure && !canRetryThisOrder) {
               isBusyWithOrder = false;
-              try {
-                chrome.storage.local.remove('huellasActiveGeminiStageOrder').catch(() => {});
-              } catch {}
+              clearActiveStageOrderKey(meta);
               try {
                 chrome.runtime.sendMessage({ type: 'HUELLAS_DEBUG_LOG', event: 'gemini:failure-gave-up', data: { stage: meta && meta.stageNumber, text: failureProbe.slice(0, 120) } }).catch(() => {});
               } catch {}
@@ -3090,15 +3149,8 @@
             }
 
             isBusyWithOrder = false;
-            try {
-              chrome.storage.local.remove('huellasActiveGeminiStageOrder').catch(() => {});
-            } catch {}
-            const isStrictReviewMeta = Boolean(
-              Number(meta && meta.stageNumber) === 992 ||
-                Number(meta && meta.stageNumber) === 975 ||
-                /REVIEW/i.test(String((meta && meta.taskType) || ''))
-            );
-            if (isStrictReviewMeta && currentOrderModelWarning) {
+            clearActiveStageOrderKey(meta);
+            if (isStrictReviewOrderObj(meta) && currentOrderModelWarning) {
               reportStatus('ERROR', `⛔ Revisión descartada: ${currentOrderModelWarning}`, {
                 ...meta,
                 immediateFail: true,
@@ -3187,9 +3239,7 @@
         activeWatchTimer = null;
         window.__HUELLAS_GEMINI_ACTIVE_WATCH_TIMER__ = null;
         isBusyWithOrder = false;
-        try {
-          chrome.storage.local.remove('huellasActiveGeminiStageOrder').catch(() => {});
-        } catch {}
+        clearActiveStageOrderKey(meta);
         const finalLatest = extractLatestGeminiResponse();
         if (isImageOrder && meta && meta.originalOrder && meta.originalOrder.prodOrder) {
           const freshProd = finalLatest.images.filter((u) => u && u !== initialLastImageUrl);
@@ -3285,10 +3335,7 @@
         }
         if (finalLatest.text && finalLatest.text !== initialLastText) {
           const stageNum = Number(meta && meta.stageNumber) || 0;
-          const isStrictReviewMeta = Boolean(
-            stageNum === 992 || stageNum === 975 || /REVIEW/i.test(String((meta && meta.taskType) || ''))
-          );
-          if (isStrictReviewMeta && currentOrderModelWarning) {
+          if (isStrictReviewOrderObj(meta) && currentOrderModelWarning) {
             reportStatus('ERROR', `⛔ Revisión descartada: ${currentOrderModelWarning}`, {
               ...meta,
               immediateFail: true,
@@ -4763,9 +4810,7 @@
     if (currentProdOrder && String(currentProdOrder.remoteCommandId || currentProdOrder.commandId || '') === id) currentProdOrder = null;
     stopProdKeepDrawn(true);
     if (!outcome.ok) {
-      try {
-        chrome.storage.local.remove('huellasActiveGeminiStageOrder').catch(() => {});
-      } catch {}
+      clearActiveStageOrderKey(order);
     }
     try {
       chrome.runtime
@@ -4872,9 +4917,7 @@
       activeWatchTimer = null;
       window.__HUELLAS_GEMINI_ACTIVE_WATCH_TIMER__ = null;
       isBusyWithOrder = false;
-      try {
-        chrome.storage.local.remove('huellasActiveGeminiStageOrder').catch(() => {});
-      } catch {}
+      clearActiveStageOrderKey(meta || order);
       try {
         chrome.runtime.sendMessage({ type: 'GEMINI_MAIN_WORLD_DESELECT_CREATE_IMAGE' }).catch(() => {});
       } catch {}
@@ -5022,9 +5065,7 @@
       activeWatchTimer = null;
       window.__HUELLAS_GEMINI_ACTIVE_WATCH_TIMER__ = null;
       isBusyWithOrder = false;
-      try {
-        chrome.storage.local.remove('huellasActiveGeminiStageOrder').catch(() => {});
-      } catch {}
+      clearActiveStageOrderKey(meta || order);
       reportProdOutcome(order, outcome);
       reportStatus('WORKING', statusText, meta);
       try {
@@ -5346,10 +5387,19 @@
       activeWatchTimer = null;
       window.__HUELLAS_GEMINI_ACTIVE_WATCH_TIMER__ = null;
       isBusyWithOrder = false;
+      clearActiveStageOrderKey(meta);
       chrome.storage.local
         .remove(['huellasDeepResearchActiveUntil', 'huellasActiveDeepResearch'])
         .catch(() => {});
       if (ok) {
+        if (isStrictReviewOrderObj(meta) && currentOrderModelWarning) {
+          reportStatus('ERROR', `⛔ Revisión descartada: ${currentOrderModelWarning}`, {
+            ...meta,
+            immediateFail: true,
+          });
+          processNextQueuedPrompt();
+          return;
+        }
         chrome.runtime
           .sendMessage({
             type: 'GEMINI_RESPONSE_READY',
@@ -6265,10 +6315,13 @@
     isBusyWithOrder = true;
     currentOrderModelWarning = '';
     currentProdOrder = payload && payload.prodOrder ? payload : null;
+    const activeOrderStorageKey = makeActiveStageOrderKey(payload);
+    currentActiveStageOrderKey = activeOrderStorageKey;
+    if (payload && typeof payload === 'object') payload.__activeOrderStorageKey = activeOrderStorageKey;
     try {
       chrome.storage.local
         .set({
-          huellasActiveGeminiStageOrder: {
+          [activeOrderStorageKey]: {
             startedAt: Date.now(),
             stageNumber: Number(payload.stageNumber) || 0,
             docId: String(payload.docId || ''),
@@ -6276,6 +6329,7 @@
         })
         .catch(() => {});
     } catch {}
+    let handedToWatcher = false;
     (async () => {
       try {
         // 1. Wait if Gemini is still finishing a previous response so the Stop button turns back into Send
@@ -6332,9 +6386,13 @@
           reportStatus('GENERATING', '🔬 Ya hay una investigación de Deep Research en curso en este chat del Notebook; esperando su informe final...', {
             stageNumber: payload.stageNumber,
           });
+          handedToWatcher = true;
           watchDeepResearchOrder(getModelResponseElements().length, extractLatestGeminiResponse().text, {
             stageNumber: payload.stageNumber,
             taskType: payload.taskType || 'STAGE_GENERATION',
+            prodKind: String(payload.prodKind || ''),
+            activeOrderStorageKey,
+            originalOrder: payload,
             enableHighModel: true,
             enableDeepResearch: true,
             targetChatTitle: chatState.targetChatTitle,
@@ -6570,19 +6628,12 @@
                 : `el nivel ${levelLabel} de ${orderModelName}`;
               // Reviews (production clips/images, audit-prompt, viral/trailer & documentary reviews) NEVER run or count
               // as approved without confirmed model and thinking level (12/28/2026).
-              const isStrictReviewOrder = Boolean(
-                isProdReviewOrder ||
-                  isReview992 ||
-                  Number(payload.stageNumber) === 975 ||
-                  /REVIEW/i.test(String(payload.taskType || ''))
-              );
+              const isStrictReviewOrder = isStrictReviewOrderObj(payload);
               // Last resort after two full tries. Non-review orders still send with a warning (behaviour kept from before);
               // review orders abort cleanly so an unconfirmed run can never be approved.
               if (!SEND_WHEN_MODEL_UNCONFIRMED || isStrictReviewOrder) {
                 isBusyWithOrder = false;
-                try {
-                  chrome.storage.local.remove('huellasActiveGeminiStageOrder').catch(() => {});
-                } catch {}
+                clearActiveStageOrderKey(activeOrderStorageKey);
                 try {
                   chrome.runtime.sendMessage({ type: 'GEMINI_RELEASE_AWAKE', why: 'model-unconfirmed' }).catch(() => {});
                 } catch {}
@@ -6996,9 +7047,12 @@
 
           // Review orders (prodKind === 'REVIEW') run in dedicated background tabs with HUELLAS_TICK (no keep-drawn hold needed).
           if (payload.prodOrder && String(payload.prodKind || '') !== 'REVIEW') startProdKeepDrawn(payload);
+          handedToWatcher = true;
           watchForNewResponse(initialCount, initialLastText, {
             stageNumber: payload.stageNumber,
             taskType: payload.taskType || 'STAGE_GENERATION',
+            prodKind: String(payload.prodKind || ''),
+            activeOrderStorageKey,
             expectedClipCount: Number(payload.expectedClipCount) || 0,
             continuationRound: Number(payload.continuationRound) || 0,
             prevMaxClipNum: Number(payload.prevMaxClipNum) || 0,
@@ -7031,19 +7085,21 @@
           }
         } else {
           isBusyWithOrder = false;
+          clearActiveStageOrderKey(activeOrderStorageKey);
           try {
-            chrome.storage.local.remove('huellasActiveGeminiStageOrder').catch(() => {});
             chrome.runtime.sendMessage({ type: 'GEMINI_RELEASE_AWAKE', why: 'no-auto-submit' }).catch(() => {});
           } catch {}
           processNextQueuedPrompt();
         }
       } catch {
         isBusyWithOrder = false;
+        clearActiveStageOrderKey(activeOrderStorageKey);
         try {
-          chrome.storage.local.remove('huellasActiveGeminiStageOrder').catch(() => {});
           chrome.runtime.sendMessage({ type: 'GEMINI_RELEASE_AWAKE', why: 'order-exception' }).catch(() => {});
         } catch {}
         processNextQueuedPrompt();
+      } finally {
+        if (!handedToWatcher) clearActiveStageOrderKey(activeOrderStorageKey);
       }
     })();
   }
@@ -7445,9 +7501,7 @@
       try {
         sessionStorage.removeItem('huellasUnpaintedWatchToken');
       } catch {}
-      try {
-        chrome.storage.local.remove('huellasActiveGeminiStageOrder').catch(() => {});
-      } catch {}
+      clearActiveStageOrderKey();
       reportStatus('WORKING', '⏹️ Orden anterior abandonada: el servidor ya pasó a la siguiente.', {});
       sendResponse({ ok: true });
       return false;
@@ -8111,7 +8165,7 @@
             const isModePopoverVisible = () =>
               Array.from(
                 document.querySelectorAll('.cdk-overlay-popover gem-menu[data-test-id="gem-mode-menu"], .cdk-overlay-popover gem-menu')
-              ).some((el) => el.getBoundingClientRect().height > 10);
+              ).some(isGeminiModelPickerMenuEl);
             if (isModePopoverVisible()) {
               document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
             }
@@ -8416,9 +8470,7 @@
     };
     const endAsError = () => {
       isBusyWithOrder = false;
-      try {
-        chrome.storage.local.remove('huellasActiveGeminiStageOrder').catch(() => {});
-      } catch {}
+      clearActiveStageOrderKey(meta);
       reportStatus(
         'ERROR',
         '⚠️ Gemini no llegó a responder a esta orden (tampoco apareció al recargar el chat). No se guardó nada; vuelve a enviarla.',
