@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-29T03:21:41.809Z",
+    "updatedAt": "2026-12-29T03:23:47.050Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -9738,9 +9738,9 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "213_Clip_Flow_1080p_empty_1720_colonial_print_4K.mp4",
-        "videoSavedAt": 1797991042302,
-        "videoDiscardOverriddenAt": 1797991042302,
+        "videoSavedFileName": "213_Gemini_candid_50mm_documentary_close_4K.mp4",
+        "videoSavedAt": 1798514627050,
+        "videoDiscardOverriddenAt": 1798514627050,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -19489,7 +19489,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798513604006
+    "rev": 1798513604007
   },
   {
     "id": "doc-1795401867074-v32r",
