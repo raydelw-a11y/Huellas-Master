@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-29T06:05:44.873Z",
+    "updatedAt": "2026-12-29T06:07:56.505Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -10732,9 +10732,9 @@
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "242_Clip_Flow_1080p_55_year_old_planter_4K.mp4",
-        "videoSavedAt": 1798503334939,
-        "videoDiscardOverriddenAt": 1798503334939,
+        "videoSavedFileName": "242_Gemini_sunlit_1720_Georgian_paneled_4K.mp4",
+        "videoSavedAt": 1798524476504,
+        "videoDiscardOverriddenAt": 1798524476504,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -19543,7 +19543,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798522154081
+    "rev": 1798522154082
   },
   {
     "id": "doc-1795401867074-v32r",
