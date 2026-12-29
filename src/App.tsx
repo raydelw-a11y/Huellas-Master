@@ -13724,11 +13724,13 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     return () => { cancelled = true; window.clearInterval(id); };
   }, [activeDoc?.id, mainView, activeStage]);
 
-  const handleClipRemakeSlotChange = useCallback((n: number, slot: ClipRemakeSlotSummary) => {
+  const handleClipRemakeSlotChange = useCallback((targetDocId: string, n: number, slot: ClipRemakeSlotSummary) => {
+    if (!targetDocId || activeDocRef.current?.id !== targetDocId) return;
     setClipRemakesMap((prev) => ({ ...prev, [n]: slot }));
   }, []);
 
   const handleClipRemakeApplied = useCallback((p: ClipRemakeAppliedPayload) => {
+    if (!p.docId || activeDocRef.current?.id !== p.docId) return;
     const n = p.clipNumber;
     const v = Math.max(Date.now(), Number(p.appliedAt || 0));
     const vid = p.url ? appendMediaVersionParam(toCanonicalMediaBridgePath(p.url), v) : '';
@@ -13740,9 +13742,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     if (frm) setCapturedClipFramesMap((prev) => ({ ...prev, [n]: frm }));
     if (p.fileName) setFolderClipFileNamesMap((prev) => ({ ...prev, [n]: p.fileName }));
     if (activeStage8VideoClipNumRef.current === n) setActiveStage8VideoClipNum(null);
-    const targetDocId = activeDocRef.current?.id;
-    if (targetDocId && p.updatedClip) {
-      setDocumentaries((prev) => prev.map((d) => d.id !== targetDocId || !Array.isArray(d.clips) ? d : { ...d, clips: d.clips.map((c) => (c.clipNumber === n ? { ...c, ...p.updatedClip } : c)) }));
+    if (p.updatedClip) {
+      setDocumentaries((prev) => prev.map((d) => d.id !== p.docId || !Array.isArray(d.clips) ? d : { ...d, clips: d.clips.map((c) => (c.clipNumber === n ? { ...c, ...p.updatedClip } : c)) }));
     }
     setClipRemakesMap((prev) => ({ ...prev, [n]: p.slot }));
   }, []);

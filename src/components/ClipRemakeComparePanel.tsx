@@ -24,14 +24,14 @@ export type {
 } from '../../server/clipRemakeStaging';
 
 export interface ClipRemakeAppliedPayload {
-  clipNumber: number; fileName: string; url: string; frameFileName: string;
+  docId: string; clipNumber: number; fileName: string; url: string; frameFileName: string;
   frameUrl: string; appliedAt: number; updatedClip: any; slot: ClipRemakeSlotSummary;
 }
 export interface ClipRemakeComparePanelProps {
   docId: string; docTitle?: string; folderPath?: string; folderName?: string; isVertical?: boolean;
   clip: any; activeVideoUrl?: string; activePosterUrl?: string; activeFileName?: string;
   slot?: ClipRemakeSlotSummary;
-  onSlotChange: (clipNumber: number, slot: ClipRemakeSlotSummary) => void;
+  onSlotChange: (docId: string, clipNumber: number, slot: ClipRemakeSlotSummary) => void;
   onApplied: (payload: ClipRemakeAppliedPayload) => void;
 }
 
@@ -125,15 +125,16 @@ const ClipRemakeComparePanelInner: React.FC<ClipRemakeComparePanelProps> = ({
   const [err, setErr] = useState('');
   const [showHist, setShowHist] = useState(false);
   const [previewBkpId, setPreviewBkpId] = useState<string | null>(null);
+  const [playedCandId, setPlayedCandId] = useState<string | null>(null);
   const [credit, setCredit] = useState<Record<string, string>>({});
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const scopeKeyRef = useRef(`${docId}::${clipNumber}`);
+  scopeKeyRef.current = `${docId}::${clipNumber}`;
+  const isCurrentCandPlayed = Boolean(cand && playedCandId === cand.candidateId);
 
+  useEffect(() => { setErr(''); setShowHist(false); setPreviewBkpId(null); setPlayedCandId(null); }, [docId, clipNumber]);
   useEffect(() => {
-    setErr(''); setShowHist(false); setPreviewBkpId(null);
-  }, [docId, clipNumber]);
-
-  useEffect(() => {
-    if (!cand) { setCredit({}); return; }
+    if (!cand) { setCredit({}); setPlayedCandId(null); return; }
     const c = cand.archiveCredit || {};
     setCredit({ author: c.author || '', year: c.year || '', institution: c.institution || '', license: c.license || '', sourceUrl: c.sourceUrl || '' });
   }, [cand?.candidateId]);
@@ -151,22 +152,25 @@ const ClipRemakeComparePanelInner: React.FC<ClipRemakeComparePanelProps> = ({
     if (folderPath) fd.append('folderPath', folderPath);
     if (folderName) fd.append('folderName', folderName);
     fd.append('origin', 'manual');
+    const reqKey = scopeKeyRef.current;
+    const reqDocId = docId;
     const res = await apiCall('/api/clip-remakes/stage', { method: 'POST', body: fd });
-    setBusy(null);
-    if (!res?.ok) { setErr(res?.error || 'No se pudo subir la prueba.'); return; }
-    if (res.slot) onSlotChange(clipNumber, res.slot);
+    if (scopeKeyRef.current === reqKey) setBusy(null);
+    if (!res?.ok) { if (scopeKeyRef.current === reqKey) setErr(res?.error || 'No se pudo subir la prueba.'); return; }
+    if (res.slot) onSlotChange(reqDocId, clipNumber, res.slot);
   }, [clipNumber, docId, docTitle, folderName, folderPath, onSlotChange]);
 
   const postAction = useCallback(async (path: string, body: Record<string, unknown>, busyKind: 'approve' | 'rollback' | 'discard', fallbackErr: string) => {
+    const reqKey = scopeKeyRef.current;
     setBusy(busyKind); setErr('');
     const res = await apiCall(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-    setBusy(null);
-    if (!res?.ok) { setErr(res?.error || fallbackErr); return null; }
+    if (scopeKeyRef.current === reqKey) setBusy(null);
+    if (!res?.ok) { if (scopeKeyRef.current === reqKey) setErr(res?.error || fallbackErr); return null; }
     return res;
   }, []);
 
   const handleApprove = useCallback(async () => {
-    if (!cand) return;
+    if (!cand || playedCandId !== cand.candidateId) { setErr('Reproduce esta prueba antes de aprobarla.'); return; }
     if (cand.origin === 'archivo') {
       for (const f of CREDIT_FIELDS) {
         const v = String(credit[f.key] || '').trim();
@@ -177,22 +181,25 @@ const ClipRemakeComparePanelInner: React.FC<ClipRemakeComparePanelProps> = ({
         setErr('La URL fuente debe empezar con http:// o https://'); return;
       }
     }
+    const reqDocId = docId;
     const res = await postAction('/api/clip-remakes/approve', { ...docTarget, clipNumber, candidateId: cand.candidateId, approvedBy: 'Raydel', ...(cand.origin === 'archivo' ? { archiveCredit: credit } : {}) }, 'approve', 'No se pudo aplicar el clip nuevo.');
-    if (res) onApplied({ clipNumber, fileName: res.fileName, url: res.url, frameFileName: res.frameFileName, frameUrl: res.frameUrl, appliedAt: res.appliedAt, updatedClip: res.updatedClip, slot: res.slot });
-  }, [cand, clipNumber, credit, docTarget, onApplied, postAction]);
+    if (res) onApplied({ docId: reqDocId, clipNumber, fileName: res.fileName, url: res.url, frameFileName: res.frameFileName, frameUrl: res.frameUrl, appliedAt: res.appliedAt, updatedClip: res.updatedClip, slot: res.slot });
+  }, [cand, clipNumber, credit, docId, docTarget, onApplied, playedCandId, postAction]);
 
   const handleDiscard = useCallback(async () => {
     if (!cand) return;
+    const reqDocId = docId;
     const res = await postAction('/api/clip-remakes/discard', { ...docTarget, clipNumber, candidateId: cand.candidateId, discardedBy: 'Raydel' }, 'discard', 'No se pudo descartar la prueba.');
-    if (res?.slot) onSlotChange(clipNumber, res.slot);
-  }, [cand, clipNumber, docTarget, onSlotChange, postAction]);
+    if (res?.slot) onSlotChange(reqDocId, clipNumber, res.slot);
+  }, [cand, clipNumber, docId, docTarget, onSlotChange, postAction]);
 
   const handleRollback = useCallback(async (backupId: string) => {
+    const reqDocId = docId;
     const res = await postAction('/api/clip-remakes/rollback', { ...docTarget, clipNumber, backupId, rolledBackBy: 'Raydel' }, 'rollback', 'No se pudo restaurar la versión anterior.');
     if (!res) return;
-    setPreviewBkpId(null);
-    onApplied({ clipNumber, fileName: res.fileName, url: res.url, frameFileName: res.frameFileName, frameUrl: res.frameUrl, appliedAt: res.appliedAt, updatedClip: res.updatedClip, slot: res.slot });
-  }, [clipNumber, docTarget, onApplied, postAction]);
+    if (scopeKeyRef.current === `${reqDocId}::${clipNumber}`) setPreviewBkpId(null);
+    onApplied({ docId: reqDocId, clipNumber, fileName: res.fileName, url: res.url, frameFileName: res.frameFileName, frameUrl: res.frameUrl, appliedAt: res.appliedAt, updatedClip: res.updatedClip, slot: res.slot });
+  }, [clipNumber, docId, docTarget, onApplied, postAction]);
 
   const diffs = computeDiffs(clip, cand?.textPatch);
   const rv = REVIEW_STYLE[cand?.reviewResult?.status || 'unreviewed'];
@@ -221,7 +228,7 @@ const ClipRemakeComparePanelInner: React.FC<ClipRemakeComparePanelProps> = ({
               <button type="button" disabled={Boolean(busy)} onClick={handleDiscard} className="px-2 py-1 rounded-md border border-rose-500/40 bg-rose-950/60 text-rose-200 hover:bg-rose-900/60 text-[11px] font-semibold disabled:opacity-50">
                 {busy === 'discard' ? '…' : 'Descartar'}
               </button>
-              <button type="button" disabled={Boolean(busy)} onClick={handleApprove} className="px-2.5 py-1 rounded-md border border-emerald-400/60 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold disabled:opacity-50">
+              <button type="button" disabled={Boolean(busy) || !isCurrentCandPlayed} title={!isCurrentCandPlayed ? 'Reproduce la prueba antes de aprobarla' : undefined} onClick={handleApprove} className="px-2.5 py-1 rounded-md border border-emerald-400/60 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold disabled:opacity-50">
                 {busy === 'approve' ? 'Aplicando…' : 'Usar este'}
               </button>
             </>
@@ -250,7 +257,8 @@ const ClipRemakeComparePanelInner: React.FC<ClipRemakeComparePanelProps> = ({
                 <span className="font-bold">Prueba nueva ({cand.installedBy})</span>
                 <span className="truncate max-w-[60%]">{fmtInfo(cand.mediaInfo)}</span>
               </div>
-              <video src={mediaSrc(cand.videoUrl)} poster={mediaSrc(cand.posterUrl)} controls preload="metadata" className={`w-full rounded bg-black object-contain ${aspectCls}`} />
+              <video key={cand.candidateId} src={mediaSrc(cand.videoUrl)} poster={mediaSrc(cand.posterUrl)} onPlay={() => setPlayedCandId(cand.candidateId)} controls preload="metadata" className={`w-full rounded bg-black object-contain ${aspectCls}`} />
+              {!isCurrentCandPlayed && <div className="text-[10px] text-amber-300">Reproduce esta versión para activar «Usar este».</div>}
               {cand.reviewResult?.summary && <div className="text-[10px] text-slate-300">{cand.reviewResult.summary}</div>}
               {cand.note && <div className="text-[10px] text-amber-200/90">Nota: {cand.note}</div>}
             </div>
@@ -261,8 +269,8 @@ const ClipRemakeComparePanelInner: React.FC<ClipRemakeComparePanelProps> = ({
               <div className="text-[10px] font-bold text-slate-300">Cambios de texto incluidos</div>
               {diffs.map((d) => (
                 <div key={d.label} className="text-[10px] grid grid-cols-1 md:grid-cols-2 gap-1 border-t border-slate-800 pt-1">
-                  <div className="text-rose-300/80 line-clamp-2"><span className="font-bold">{d.label}:</span> {d.before}</div>
-                  <div className="text-emerald-300/90 line-clamp-2"><span className="font-bold">Nuevo:</span> {d.after}</div>
+                  <div className="text-rose-300/80 whitespace-pre-wrap break-words"><span className="font-bold">{d.label}:</span> {d.before}</div>
+                  <div className="text-emerald-300/90 whitespace-pre-wrap break-words"><span className="font-bold">Nuevo:</span> {d.after}</div>
                 </div>
               ))}
             </div>

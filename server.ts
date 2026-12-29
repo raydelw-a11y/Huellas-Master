@@ -46386,12 +46386,19 @@ registerClipRemakeRoutes(app, {
       const idx = docId ? docs.findIndex((d: any) => String(d?.id || '') === docId) : findMatchingDocForPipeline(docs, folderPath || '', '', docTitle || '');
       const doc = idx !== -1 ? docs[idx] : null;
       if (!doc) return { ok: false, status: 404, error: 'No se encontró el documental.' };
-      const root = resolveLocalDocumentaryFolder(folderPath || String(doc.downloadFolderPath || ''), folderName || String(doc.downloadFolderName || ''), docTitle || String(doc.title || ''));
+      const root = resolveLocalDocumentaryFolder(String(doc.downloadFolderPath || ''), String(doc.downloadFolderName || ''), String(doc.title || ''));
       if (!root || !(await ensureDocRootOpenable(root, 1500, 3000)) || !fs.existsSync(root)) {
         return { ok: false, status: 400, error: 'No se encontró la carpeta local accesible del documental en esta Mac.' };
       }
       const target = docFolderWrites.target(root, '05_Clips_Video');
       if (target.why || !target.dir) return { ok: false, status: 403, error: `Carpeta no permitida (${target.why || 'fuera de documentales'}).` };
+      if (folderPath) {
+        const asked = resolveLocalDocumentaryFolder(String(folderPath), '', '');
+        const norm = (p: string) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+        if (!asked || norm(asked) !== norm(target.root)) {
+          return { ok: false, status: 403, error: 'La carpeta indicada no coincide con la carpeta real del documental.' };
+        }
+      }
       return { ok: true, docId: String(doc.id), docRoot: target.root, clipsDir: target.dir, doc };
     },
     applyDocClipUpdate: async ({ docId, clipNumber, clipPatch, rawClipsText }) => {
