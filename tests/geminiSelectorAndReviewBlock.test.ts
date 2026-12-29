@@ -364,8 +364,11 @@ test('strict review orders (stage 992 / 975 / REVIEW) fail closed immediately wh
     chrome: {
       storage: {
         local: {
-          get: async (k: string) => (k in storage ? { [k]: structuredClone(storage[k]) } : {}),
-          remove: async (k: string) => void delete storage[k],
+          get: async (k: any) => {
+            const keys = k === null ? Object.keys(storage) : [k].flat();
+            return Object.fromEntries(keys.filter((x: string) => x in storage).map((x: string) => [x, structuredClone(storage[x])]));
+          },
+          remove: async (k: any) => void [k].flat().forEach((x: string) => delete storage[x]),
         },
       },
       runtime: { onMessage: { addListener: (fn: any) => void listeners.push(fn) } },
