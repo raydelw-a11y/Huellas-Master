@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-29T04:24:30.259Z",
+    "updatedAt": "2026-12-29T04:29:22.337Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -9835,8 +9835,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "216_Gemini_sunlit_high_angle_50mm_4K.mp4",
-        "videoSavedAt": 1798515378011,
-        "videoDiscardOverriddenAt": 1798515378011,
+        "videoSavedAt": 1798518562337,
+        "videoDiscardOverriddenAt": 1798518562337,
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoAuditStatus": "idle",
@@ -19498,7 +19498,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798517728942
+    "rev": 1798517728943
   },
   {
     "id": "doc-1795401867074-v32r",
