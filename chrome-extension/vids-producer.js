@@ -138,8 +138,13 @@ function huellasVidsInspectGenerationLines(tracker, currentLines, mutatedEvents,
     }
   }
   const progress = activeNewLines.find((l) => /\d+\s*%/.test(l)) || '';
-  const fail = progress ? '' : failCandidates.find((l) => HUELLAS_VIDS_FAIL_RE.test(l) && l.length < 400) || '';
-  return { progress, fail, activeNewLines };
+  const policyFail = failCandidates.find((l) => l.length < 400 && HUELLAS_VIDS_POLICY_RE.test(l)) || '';
+  const limitFail = failCandidates.find((l) => l.length < 400 && HUELLAS_VIDS_LIMIT_RE.test(l)) || '';
+  const otherFail = failCandidates.find((l) => l.length < 400 && HUELLAS_VIDS_FAIL_RE.test(l)) || '';
+  const fail = policyFail || limitFail || otherFail;
+  const contentRefused = Boolean(policyFail);
+  const rateLimited = !contentRefused && Boolean(limitFail);
+  return { progress, fail, contentRefused, rateLimited, activeNewLines };
 }
 
 const huellasVidsQueue = [];
@@ -1090,14 +1095,12 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
       };
       const currentLines = (await huellasVidsEval(tabId, huellasVidsPage, { op: 'lines' }).catch(() => [])) || [];
       const mutatedEvents = (await huellasVidsEval(tabId, huellasVidsPage, { op: 'watchRead' }).catch(() => [])) || [];
-      const { progress, fail } = huellasVidsInspectGenerationLines(lineTracker, currentLines, mutatedEvents, isPromptText);
+      const { progress, fail, contentRefused, rateLimited } = huellasVidsInspectGenerationLines(lineTracker, currentLines, mutatedEvents, isPromptText);
       if (progress && progress !== lastProgress && Date.now() - t0 > 10000) {
         lastProgress = progress;
         step('progress', { text: progress.slice(0, 60) });
       }
       if (fail && fail === lastFail && Date.now() - t0 > 4000) {
-        const rateLimited = HUELLAS_VIDS_LIMIT_RE.test(fail);
-        const contentRefused = !rateLimited && HUELLAS_VIDS_POLICY_RE.test(fail);
         return { ok: false, error: `Vids no hizo el video: «${fail.slice(0, 300)}»`, rateLimited, contentRefused, docUrl };
       }
       lastFail = fail;
