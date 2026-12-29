@@ -1201,8 +1201,8 @@ export function trailerYearAss(opts: {
   outW: number;
   outH: number;
   marks: TrailerYearMark[];
-  /** Where the small year rests, in pixels: its right edge and the height of its middle (the logo's) */
-  corner: { rightX: number; centerY: number };
+  /** Where the small year rests, in pixels: its right edge, the height of its middle (the logo's), and optional left bound right of the logo */
+  corner: { rightX: number; centerY: number; minLeftX?: number };
   /** The documentary's design (Etapa 12): its poster letters in «Destacado»; absent, the classic look */
   look?: TrailerTextLook | null;
 }): { style: string; events: string[] } {
@@ -1212,7 +1212,16 @@ export function trailerYearAss(opts: {
   const wf = look ? look.font.widthFactor : 1;
   const fsOf = (leagueSize: number) => Math.round(trailerFontSizeFor(look ? look.font : null, leagueSize));
   const big = Math.round(outH * 0.16);
-  const small = 0.34;
+  // Corner size target in League Gothic units (~7.8% of frame height ≈ 150 px on 1920p, ~102 px cap height):
+  // clearly legible on phones while staying balanced with the top-left logo and inside top/right safe zones.
+  const cornerTarget = Math.round(outH * 0.078);
+  const safeRightX = Math.max(Math.round(outW * 0.5), Math.min(outW - Math.round(outW * 0.04), Math.round(opts.corner.rightX)));
+  const rawMinLeftX = opts.corner.minLeftX !== undefined ? Math.round(opts.corner.minLeftX) : Math.round(outW * 0.30);
+  const safeMinLeftX = Math.max(Math.round(outW * 0.25), Math.min(safeRightX - Math.round(outW * 0.22), rawMinLeftX));
+  const availCornerW = Math.max(Math.round(outW * 0.22), safeRightX - safeMinLeftX);
+  // Keep upper edge of corner text at least 2.5% below the top of the frame (safe zone)
+  const topHeadroom = Math.max(24, Math.round(opts.corner.centerY - outH * 0.025));
+  const maxSizeByTop = Math.max(36, Math.round((topHeadroom * 2) / 0.78));
   const cx = Math.round(outW / 2);
   const cy = Math.round(outH * 0.44);
   // League Gothic is narrow: a digit or a capital takes about 0.42 of the letter size
@@ -1239,13 +1248,20 @@ export function trailerYearAss(opts: {
       if (m.cornerAtSec !== undefined && m.cornerAtSec < m.endSec - 0.25) {
         const t1 = Math.max(0, Math.round((m.cornerAtSec - m.startSec) * 1000));
         const t2 = t1 + 380;
-        const kx = Math.round(opts.corner.rightX - (inkWidthOf(text, size) * small) / 2);
+        // Size the corner date directly from the available top-right band (never double-shrinking long dates)
+        const maxSizeByWidth = availCornerW / Math.max(0.5, widthOf(text, 1));
+        const cornerSize = Math.max(1, Math.round(Math.min(cornerTarget, size * 0.85, maxSizeByWidth, maxSizeByTop)));
+        const small = Math.max(0.15, Math.min(0.85, cornerSize / Math.max(1, size)));
+        const halfInkW = (inkWidthOf(text, size) * small) / 2;
+        const halfBoxW = (widthOf(text, size) * small) / 2;
+        const kx = Math.round(Math.max(safeMinLeftX + halfBoxW, safeRightX - halfInkW));
         // (the digits sit a hair below the middle of their line)
         const ky = Math.round(opts.corner.centerY - size * small * 0.024);
+        const smallPct = Math.round(small * 100);
         tags +=
           `\\move(${cx},${cy},${kx},${ky},${t1},${t2})\\fad(${fadeIn},160)${pop}` +
           (m.kind === 'freeze' && t1 > 0 ? `\\t(0,${t1},\\fscx106\\fscy106)` : '') +
-          `\\t(${t1},${t2},\\fscx${Math.round(small * 100)}\\fscy${Math.round(small * 100)})`;
+          `\\t(${t1},${t2},\\fscx${smallPct}\\fscy${smallPct})`;
       } else {
         const dur = Math.round((m.endSec - m.startSec) * 1000);
         tags += `\\pos(${cx},${cy})\\fad(${fadeIn},160)${pop || `\\t(0,${dur},\\fscx106\\fscy106)`}`;

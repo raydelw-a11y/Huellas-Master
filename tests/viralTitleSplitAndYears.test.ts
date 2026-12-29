@@ -368,3 +368,47 @@ test('planTimelineTrailer skips year 0 across BC to AD and rejects unordered dat
     /es anterior a la fecha/
   );
 });
+
+test('trailerYearAss renders larger phone-legible corner dates without overlapping logo or leaving safe zone', () => {
+  const outW = 1080;
+  const outH = 1920;
+  const logoRightX = 263;
+  const minLeftX = logoRightX + Math.round(outW * 0.04); // 306
+  const rightX = 957;
+  const centerY = 142;
+
+  const ass = trailerYearAss({
+    outW,
+    outH,
+    corner: { rightX, centerY, minLeftX },
+    marks: [
+      { text: '1883', startSec: 0, endSec: 5, cornerAtSec: 1.0, kind: 'mark' },
+      { text: '20 DE MAYO', startSec: 5, endSec: 10, cornerAtSec: 6.0, kind: 'mark' },
+      { text: '27 DE AGOSTO, 10:02 AM', startSec: 10, endSec: 16, cornerAtSec: 11.2, kind: 'freeze' },
+    ],
+  });
+  assert.equal(ass.events.length, 3);
+
+  const parsed = ass.events.map((ev) => {
+    const fs = Number(ev.match(/\\fs(\d+)/)?.[1] || 0);
+    const move = ev.match(/\\move\(\d+,\d+,(\d+),(\d+),/);
+    const scale = Number(ev.match(/\\fscx(\d+)\\fscy(\d+)\)/)?.[1] || 0);
+    return { fs, kx: Number(move?.[1] || 0), ky: Number(move?.[2] || 0), scale, effectiveSize: (fs * scale) / 100 };
+  });
+
+  // Short year "1883": raised from old ~104 px (34%) to ~150 px (~49%)
+  assert.ok(parsed[0].effectiveSize >= 145, `short corner year should be >= 145px, got ${parsed[0].effectiveSize}`);
+  assert.ok(parsed[0].kx > minLeftX && parsed[0].kx < rightX, `short year kx out of safe band: ${parsed[0].kx}`);
+
+  // Medium date "20 DE MAYO": no longer double-shrunk to ~78 px -> >= 145 px
+  assert.ok(parsed[1].effectiveSize >= 145, `medium corner date should be >= 145px, got ${parsed[1].effectiveSize}`);
+  assert.ok(parsed[1].kx > minLeftX && parsed[1].kx < rightX, `medium date kx out of safe band: ${parsed[1].kx}`);
+
+  // Long Krakatoa-style date "27 DE AGOSTO, 10:02 AM": no longer microscopic ~35 px -> >= 74 px and stays right of logo
+  assert.ok(parsed[2].effectiveSize >= 74, `long corner date should be >= 74px, got ${parsed[2].effectiveSize}`);
+  assert.ok(parsed[2].kx > minLeftX && parsed[2].kx < rightX, `long date kx out of safe band: ${parsed[2].kx}`);
+  // Vertical position stays inside top safe zone (well below 2.5% top margin)
+  for (const p of parsed) {
+    assert.ok(p.ky >= Math.round(outH * 0.05) && p.ky <= Math.round(outH * 0.12), `ky out of logo band: ${p.ky}`);
+  }
+});
