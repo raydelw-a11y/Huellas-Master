@@ -114,23 +114,38 @@ test('buildUniqueAutoDocDesign creates non-colliding designs for docs without on
   assert.notEqual(sigA, sigB);
 });
 
-test('resolveDocIdByFolder recovers documentary id when only docRootFolder is passed', () => {
+test('resolveDocIdByFolder prioritizes exact full path, rejects ambiguous basenames, handles Windows slashes, and ignores degenerate tokens', () => {
   const docs = [
     { id: 'doc-tsunami', downloadFolderPath: '/iCloud/Ep. 07 Tsunami 2004', downloadFolderName: 'Ep. 07 Tsunami 2004' },
     { id: 'doc-empire', downloadFolderPath: '/iCloud/Video 31 Empire State', downloadFolderName: 'Video 31 Empire State' },
+    { id: 'doc-dup-a', downloadFolderPath: '/rootA/Shared Name', downloadFolderName: 'Shared Name' },
+    { id: 'doc-dup-b', downloadFolderPath: '/rootB/Shared Name', downloadFolderName: 'Shared Name' },
   ];
   assert.equal(resolveDocIdByFolder(docs, 'doc-tsunami', '/iCloud/Video 31 Empire State'), 'doc-tsunami');
   assert.equal(resolveDocIdByFolder(docs, '', '/iCloud/Ep. 07 Tsunami 2004'), 'doc-tsunami');
   assert.equal(resolveDocIdByFolder(docs, '', '/other/Video 31 Empire State/'), 'doc-empire');
+  // Windows-style separators resolve cleanly
+  assert.equal(resolveDocIdByFolder(docs, '', 'C:\\iCloud\\Video 31 Empire State\\'), 'doc-empire');
+  // Exact full path wins over earlier doc sharing the same basename
+  assert.equal(resolveDocIdByFolder(docs, '', '/rootB/Shared Name'), 'doc-dup-b');
+  // Ambiguous basename alone returns ''
+  assert.equal(resolveDocIdByFolder(docs, '', '/other/Shared Name'), '');
+  // Degenerate tokens return ''
+  assert.equal(resolveDocIdByFolder(docs, '', '.'), '');
+  assert.equal(resolveDocIdByFolder(docs, '', '..'), '');
   assert.equal(resolveDocIdByFolder(docs, '', '/other/Unknown Folder'), '');
 });
 
-test('server.ts wires ensureDocDesignForShort into original, trailer, viral render, and cover routes', () => {
+test('server.ts wires ensureDocDesignForShort safely (confined cover-candidates, both GET summaries, propagated docId/design, legacy_unreadable abort)', () => {
   const srv = fs.readFileSync(path.join(process.cwd(), 'server.ts'), 'utf8');
   assert.match(srv, /function ensureDocDesignForShort\(/);
   assert.match(srv, /const ensuredDesign = ensureDocDesignForShort\(requestedDocId, docRootFolder\)/);
-  assert.match(srv, /const ensuredCover = ensureDocDesignForShort\(String\(body\.docId \|\| ''\), String\(body\.docRootFolder \|\| ''\)\)/);
-  assert.match(srv, /const ensuredTrailer = ensureDocDesignForShort\(docId, viralTrailerDocRoot\(doc\)\)/);
-  assert.match(srv, /const ensuredOriginal = ensureDocDesignForShort\(docId, viralTrailerDocRoot\(doc\)\)/);
-  assert.match(srv, /docDesign: summarizeDocDesign\(docDesignForDoc\(docId\)\)/);
+  assert.match(srv, /confineDocFolder\(body\.docRootFolder\.trim\(\)\)/);
+  assert.match(srv, /ensureDocDesignForShort\(String\(body\.docId \|\| ''\), safeCoverFolder, \{ persist: false \}\)/);
+  assert.match(srv, /const trailerDocId = ensuredTrailer\.docId \|\| docId/);
+  assert.match(srv, /const origDocId = ensuredOriginal\.docId \|\| docId/);
+  assert.match(srv, /docId: origDocId/);
+  assert.match(srv, /ensuredOriginal\.error === 'legacy_unreadable'/);
+  const summaryMatches = srv.match(/docDesign: effectiveDocDesignSummaryForRead\(docId\)/g) || [];
+  assert.equal(summaryMatches.length, 2, 'Both GET /trailer and GET /original must return docDesign summary');
 });

@@ -77,11 +77,21 @@ const fnv1a32 = (input: string): number => {
 const normFolderToken = (raw: string): string =>
   String(raw || '')
     .trim()
-    .replace(/[\\/]+$/g, '')
+    .replace(/\\/g, '/')
+    .replace(/\/+$/g, '')
     .toLowerCase();
+
+const safeBaseName = (normPath: string): string => {
+  if (!normPath) return '';
+  const base = path.posix.basename(normPath);
+  if (!base || base === '.' || base === '..' || base === '/') return '';
+  return base;
+};
 
 /**
  * Resolves a documentary id even when a caller only passed `docRootFolder` (manual/legacy render calls).
+ * Precedence: exact `docId` -> unique full `downloadFolderPath` match -> unique `basename`/`downloadFolderName` match.
+ * Returns `''` on ambiguous basename collisions or degenerate folder tokens (`.`, `..`).
  */
 export function resolveDocIdByFolder(
   docs: DocLikeForDesign[],
@@ -93,15 +103,32 @@ export function resolveDocIdByFolder(
   if (cleanId && list.some((d) => d && d.id === cleanId)) return cleanId;
 
   const cleanFolder = normFolderToken(String(docRootFolder || ''));
-  if (!cleanFolder) return cleanId;
-  const baseName = normFolderToken(path.basename(cleanFolder));
+  if (!cleanFolder || cleanFolder === '.' || cleanFolder === '..') return cleanId;
+  const baseName = safeBaseName(cleanFolder);
 
+  // Pass 1: exact normalized full path match
+  const exactMatches = new Set<string>();
   for (const d of list) {
     if (!d?.id) continue;
     const fp = normFolderToken(String(d.downloadFolderPath || ''));
-    const fn = normFolderToken(String(d.downloadFolderName || ''));
-    if (fp && (fp === cleanFolder || path.basename(fp) === baseName)) return String(d.id);
-    if (fn && (fn === cleanFolder || fn === baseName)) return String(d.id);
+    if (fp && fp === cleanFolder) exactMatches.add(String(d.id));
+  }
+  if (exactMatches.size === 1) return [...exactMatches][0];
+  if (exactMatches.size > 1) return cleanId;
+
+  // Pass 2: basename / downloadFolderName match ONLY when unambiguous
+  if (baseName) {
+    const baseMatches = new Set<string>();
+    for (const d of list) {
+      if (!d?.id) continue;
+      const fpBase = safeBaseName(normFolderToken(String(d.downloadFolderPath || '')));
+      const fn = normFolderToken(String(d.downloadFolderName || ''));
+      const fnBase = safeBaseName(fn);
+      if (fpBase === baseName || fn === baseName || fnBase === baseName) {
+        baseMatches.add(String(d.id));
+      }
+    }
+    if (baseMatches.size === 1) return [...baseMatches][0];
   }
   return cleanId;
 }
@@ -135,13 +162,14 @@ export function buildUniqueAutoDocDesign(
 
   const posterPool = docGraphicsFontsFor('poster').map((f) => f.id).filter((id) => id !== 'league_gothic');
   const textPool = docGraphicsFontsFor('text').map((f) => f.id).filter((id) => id !== 'georgia');
-  const h = fnv1a32(String(docId || 'doc'));
+  const h = fnv1a32(String(docId || '').trim() || `auto-${used.length}`);
 
   const posterFont = posterPool[h % posterPool.length] || 'archivo_black';
   const textCandidates = textPool.filter((id) => id !== posterFont);
   const textFont = textCandidates[(h >>> 5) % Math.max(1, textCandidates.length)] || 'barlow_condensed';
   const palette = AUTO_DESIGN_PALETTES[(h >>> 9) % AUTO_DESIGN_PALETTES.length];
-  const texture = VIRAL_TEXTURES.filter((t) => t.id !== 'none')[(h >>> 13) % Math.max(1, VIRAL_TEXTURES.length - 1)]?.id || 'worn';
+  const nonNoneTextures = VIRAL_TEXTURES.filter((t) => t.id !== 'none');
+  const texture = nonNoneTextures.length > 0 ? nonNoneTextures[(h >>> 13) % nonNoneTextures.length].id : 'worn';
   const outline = VIRAL_OUTLINES[(h >>> 16) % VIRAL_OUTLINES.length]?.id || 'thin';
   const shadow = VIRAL_SHADOWS[(h >>> 18) % VIRAL_SHADOWS.length]?.id || 'soft';
   const titleAnimation = VIRAL_TITLE_ANIMS[(h >>> 20) % VIRAL_TITLE_ANIMS.length]?.id || 'rise';
@@ -149,7 +177,7 @@ export function buildUniqueAutoDocDesign(
   const captionAnimation = VIRAL_CAPTION_ANIMS[(h >>> 24) % VIRAL_CAPTION_ANIMS.length]?.id || 'pop';
   const captionEdge = VIRAL_CAPTION_EDGES[(h >>> 26) % VIRAL_CAPTION_EDGES.length]?.id || 'classic';
 
-  const base = normalizeDocGraphicsDesign({
+  const normalized = normalizeDocGraphicsDesign({
     posterFont,
     textFont,
     nameFont: textFont,
@@ -172,7 +200,33 @@ export function buildUniqueAutoDocDesign(
     formats: DEFAULT_DOC_DESIGN_FORMATS,
     source: 'hand',
     reason: 'Diseño propio creado automáticamente al montar un corto para no repetir el aspecto de otro documental.',
-  })!;
+  });
+  const base =
+    normalized ||
+    ({
+      posterFont: 'archivo_black',
+      textFont: 'barlow_condensed',
+      nameFont: 'barlow_condensed',
+      accent: '#22D3EE',
+      paper: '#EEF6F9',
+      tape: '#0C1F2B',
+      mark: '#E63946',
+      highlight: '#B6EFF8',
+      look: {
+        texture: 'worn',
+        textureAmount: 18,
+        outline: 'thin',
+        shadow: 'soft',
+        titleAnimation: 'rise',
+        titleShrink: 'glide',
+        captionAnimation: 'pop',
+        captionEdge: 'classic',
+      },
+      motion: CLASSIC_GRAPHICS_MOTION,
+      formats: DEFAULT_DOC_DESIGN_FORMATS,
+      source: 'hand',
+      reason: 'Diseño propio creado automáticamente al montar un corto para no repetir el aspecto de otro documental.',
+    } satisfies DocGraphicsDesign);
 
   const uniq = makeDocGraphicsDesignUnique(base, used);
   return { design: uniq.design, recoveredFromLegacy: false, changed: uniq.changed };
