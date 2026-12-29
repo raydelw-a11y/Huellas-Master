@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-29T06:53:50.716Z",
+    "updatedAt": "2026-12-29T08:06:37.792Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -11129,9 +11129,9 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "253_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4",
-        "videoSavedAt": 1798063637165,
-        "videoDiscardOverriddenAt": 1798063637165,
+        "videoSavedFileName": "253_Gemini_candid_35mm_historical_documentary_4K.mp4",
+        "videoSavedAt": 1798531597791,
+        "videoDiscardOverriddenAt": 1798531597791,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -19545,7 +19545,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798527289722
+    "rev": 1798527289723
   },
   {
     "id": "doc-1795401867074-v32r",
