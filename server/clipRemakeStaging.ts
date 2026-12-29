@@ -139,7 +139,7 @@ interface StoredState { docId: string; clipNumber: number; updatedAt: number; cu
 interface PendingTx {
   txId: string; docId: string; docRoot: string; clipsDir: string; clipNumber: number;
   action: 'approve' | 'rollback'; backupId: string; backupDir: string; stagingDir?: string;
-  stage: 'moving' | 'doc_committed'; movedPrev: PendingMoved[]; partPaths: string[]; placedPaths: string[];
+  stage: 'moving' | 'doc_committed'; promptsPatched?: boolean; movedPrev: PendingMoved[]; partPaths: string[]; placedPaths: string[];
   clipRawLines?: StoredRawLines; textSnapshot: ClipRemakeTextPatch;
 }
 interface ActiveScan { ok: true; videos: Array<{ entry: string; fullPath: string }>; frames: Array<{ entry: string; fullPath: string; tier: number }>; }
@@ -772,7 +772,7 @@ export function createClipRemakeManager(deps: ClipRemakeDeps): ClipRemakeManager
     }
     for (const m of tx.movedPrev || []) tryUnlink(m.tempPath);
     try {
-      if (tx.clipRawLines || Object.keys(tx.textSnapshot || {}).length > 0) {
+      if (tx.promptsPatched && (tx.clipRawLines || Object.keys(tx.textSnapshot || {}).length > 0)) {
         patchPromptsTxt(tx.docRoot, tx.clipNumber, buildRestorePatch(tx.clipRawLines, tx.textSnapshot || {}));
       }
     } catch {}
@@ -942,10 +942,11 @@ export function createClipRemakeManager(deps: ClipRemakeDeps): ClipRemakeManager
         });
       }
 
-      // Phase 3: Atomic commit renames + SHA verification
+      // Phase 3: Atomic commit renames + persist placedPaths in WAL + SHA verification
       for (const s of staged) {
         fs.renameSync(s.partPath, s.finalPath);
         placedPaths.push(s.finalPath);
+        writeJsonAtomic(txPath, tx);
         clearHidden(s.finalPath);
         touchNow(s.finalPath);
       }
@@ -960,7 +961,7 @@ export function createClipRemakeManager(deps: ClipRemakeDeps): ClipRemakeManager
       if (!shaOk) return failAndRollback('La verificación SHA-256 del video final falló; se restauró el anterior.');
 
       // Phase 4: Patch documentary JSON + ONLY this clip's lines in Prompts_Clips_Flow.txt under doc lock
-      const appliedAt = nextMonotonicTs(args.slotDir);
+      const appliedAt = nextMonotonicTs(args.slotDir, docId);
       const upd = args.buildUpdate({ appliedAt, primaryFramePath: primaryFrmSpec?.finalPath || '' });
       const docRes = await withDocLock(docId, async () => {
         const freshCtx = await deps.resolveDocContext({ docId, folderPath: docRoot });
@@ -970,11 +971,15 @@ export function createClipRemakeManager(deps: ClipRemakeDeps): ClipRemakeManager
           docId, docRoot, clipNumber: args.clipNumber, clipPatch: upd.clipPatch,
           ...(nextRaw !== undefined ? { rawClipsText: nextRaw } : {}), syncPromptsTxt: upd.syncPromptsTxt,
         });
-        if (r.ok && upd.syncPromptsTxt && args.rawLinePatch) patchPromptsTxt(docRoot, args.clipNumber, args.rawLinePatch);
+        if (r.ok && upd.syncPromptsTxt && args.rawLinePatch) {
+          tx.promptsPatched = true;
+          writeJsonAtomic(txPath, tx);
+          patchPromptsTxt(docRoot, args.clipNumber, args.rawLinePatch);
+        }
         return r;
       });
       if (isErr(docRes)) {
-        try { patchPromptsTxt(docRoot, args.clipNumber, buildRestorePatch(bkp.record.clipRawLines, bkp.record.textSnapshot)); } catch {}
+        if (tx.promptsPatched) { try { patchPromptsTxt(docRoot, args.clipNumber, buildRestorePatch(bkp.record.clipRawLines, bkp.record.textSnapshot)); } catch {} }
         return failAndRollback(docRes.error || 'No se pudo actualizar el documental; se restauró el clip anterior.');
       }
 
@@ -1036,7 +1041,7 @@ export function createClipRemakeManager(deps: ClipRemakeDeps): ClipRemakeManager
       try {
         const origName = input.originalFileName && !hasTraversal(path.basename(input.originalFileName)) ? path.basename(input.originalFileName) : vSrc.originalName;
         const origin = normalizeClipRemakeOrigin(input.origin ?? origName);
-        const videoFileName = 'candidate.mp4';
+        const videoFileName = `candidate${VIDEO_EXTS.has(vSrc.ext) ? vSrc.ext : '.mp4'}`;
         const sha = copyFsyncSha(vSrc.realPath, path.join(tmpDir, videoFileName));
         let posterFileName = 'candidate_poster.jpg';
         if (vFrame?.ok) {
@@ -1050,7 +1055,7 @@ export function createClipRemakeManager(deps: ClipRemakeDeps): ClipRemakeManager
         const rec: StoredCandidate = {
           candidateId: `cand_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
           docId: ctx.docId, clipNumber: n, ...(existingClip.id ? { clipId: String(existingClip.id) } : {}),
-          stagedAt: nextMonotonicTs(slotDir), installedBy: String(input.installedBy || 'Usuario').trim().slice(0, 80) || 'Usuario',
+          stagedAt: nextMonotonicTs(slotDir, ctx.docId), installedBy: String(input.installedBy || 'Usuario').trim().slice(0, 80) || 'Usuario',
           origin, reviewResult: normalizeClipRemakeReviewResult(input.reviewResult),
           ...(input.note ? { note: String(input.note).trim().slice(0, 600) } : {}),
           originalFileName: origName, proposedFileName: prop.name, hasExplicitProposedName: prop.explicit,

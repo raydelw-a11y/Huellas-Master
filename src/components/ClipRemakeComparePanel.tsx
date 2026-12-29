@@ -129,6 +129,10 @@ const ClipRemakeComparePanelInner: React.FC<ClipRemakeComparePanelProps> = ({
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    setErr(''); setShowHist(false); setPreviewBkpId(null);
+  }, [docId, clipNumber]);
+
+  useEffect(() => {
     if (!cand) { setCredit({}); return; }
     const c = cand.archiveCredit || {};
     setCredit({ author: c.author || '', year: c.year || '', institution: c.institution || '', license: c.license || '', sourceUrl: c.sourceUrl || '' });

@@ -86,6 +86,9 @@ export function registerClipRemakeRoutes(app: any, deps: ClipRemakeRouteDeps): v
       try {
         await new Promise<void>((resolve, reject) => upload(req, res, (err: any) => (err ? reject(err) : resolve())));
       } catch (err: any) {
+        for (const list of Object.values((req.files || {}) as Record<string, Express.Multer.File[]>)) {
+          for (const f of list || []) { try { if (f?.path && fs.existsSync(f.path)) fs.unlinkSync(f.path); } catch {} }
+        }
         if (err?.code === 'LIMIT_FILE_SIZE') {
           return res.status(413).json({ ok: false, error: `El video supera el tamaño máximo permitido (${Math.round(maxUploadBytes / 1048576)} MB).` });
         }
