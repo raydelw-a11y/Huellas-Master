@@ -211,14 +211,14 @@ export function validateLanePreSend(
   maxVidsShortPromptChars = MAX_VIDS_SHORT_PROMPT_CHARS
 ): LanePreSendValidation {
   if (lane === 'flow') {
-    if (req.flowDeepThinkingOn === false) {
-      return { ok: false, needsHelp: true, reason: 'Flow requiere Deep Thinking encendido antes de generar.' };
+    if (req.flowDeepThinkingOn !== true) {
+      return { ok: false, needsHelp: true, reason: 'Flow requiere Deep Thinking encendido (confirmado explícitamente) antes de generar.' };
     }
-    if (req.flowLowerPriorityOn === false) {
-      return { ok: false, needsHelp: true, reason: 'Flow en Entrega 1 solo puede usar Lower Priority (0 cr).' };
+    if (req.flowLowerPriorityOn !== true) {
+      return { ok: false, needsHelp: true, reason: 'Flow en Entrega 1 solo puede usar Lower Priority (0 cr, confirmado explícitamente).' };
     }
-    if (req.flowChatNewLoaded === false) {
-      return { ok: false, needsHelp: true, reason: 'Flow /chat/new no terminó de cargar; se detiene antes de generar.' };
+    if (req.flowChatNewLoaded !== true) {
+      return { ok: false, needsHelp: true, reason: 'Flow /chat/new no está confirmado como cargado; se detiene antes de generar.' };
     }
     if (req.activeFlowBatchMode && req.flowMode && req.activeFlowBatchMode !== req.flowMode) {
       return {
@@ -236,8 +236,8 @@ export function validateLanePreSend(
     }
   }
   if (lane === 'vids') {
-    if (req.vidsFreshDoc === false) {
-      return { ok: false, needsHelp: true, reason: 'Vids requiere documento nuevo por clip (freshDoc).' };
+    if (req.vidsFreshDoc !== true) {
+      return { ok: false, needsHelp: true, reason: 'Vids requiere documento nuevo confirmado por clip (freshDoc: true).' };
     }
     const len = String(req.prompt || '').trim().length;
     if (len > maxVidsShortPromptChars) {
@@ -277,7 +277,8 @@ function safeToken(v: string): string {
 }
 
 export function buildIsolatedDownloadDir(baseDir: string, lane: VideoLane, docId: string, clipNumber: number, orderId: string): string {
-  const taskKey = `${safeToken(docId)}_clip${clipNumber}_${safeToken(orderId)}`;
+  const safeClip = Math.max(0, Math.floor(Number(clipNumber) || 0));
+  const taskKey = `${safeToken(docId)}_clip${safeClip}_${safeToken(orderId)}`;
   return path.join(baseDir, 'lane-downloads', lane, taskKey);
 }
 
@@ -591,80 +592,83 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
         downloadDir,
       });
 
-      let out: LaneExecOutcome;
       try {
-        out = await executeOnLane(lane, req, orderId, downloadDir);
-      } catch (err: any) {
-        out = { ok: false, error: String(err?.message || err) };
+        let out: LaneExecOutcome;
+        try {
+          out = await executeOnLane(lane, req, orderId, downloadDir);
+        } catch (err: any) {
+          out = { ok: false, error: String(err?.message || err) };
+        } finally {
+          claim.release();
+        }
+
+        if (isCaptchaOrLogin(out)) {
+          markOrderResolved(journalDir, orderId, { status: 'failed', error: out.error || 'CAPTCHA/login' });
+          return {
+            ok: false,
+            lane,
+            orderId,
+            needsHelp: true,
+            captchaOrLogin: true,
+            reason: `CAPTCHA o inicio de sesión detectado en ${lane}: se frena limpio para intervención del dueño.`,
+          };
+        }
+
+        if (out.ok && out.bytes && out.bytes.length > 0) {
+          const paired = pairDownloadToOrder(journalDir, {
+            orderId,
+            fileName: out.fileName || `clip_${req.clipNumber}.mp4`,
+            bytes: out.bytes,
+          });
+          if (!paired.ok || !paired.savedPath || !paired.sha256) {
+            markOrderResolved(journalDir, orderId, { status: 'failed', error: paired.reason || 'pair_failed' });
+            return { ok: false, lane, orderId, needsHelp: true, reason: paired.reason };
+          }
+          if (optsCall.onSaveClip) {
+            await withDocWriteLock(req.docId, () =>
+              optsCall.onSaveClip!({
+                docId: req.docId,
+                clipNumber: req.clipNumber,
+                lane,
+                savedPath: paired.savedPath!,
+                sha256: paired.sha256!,
+              })
+            );
+          }
+          return {
+            ok: true,
+            lane,
+            orderId,
+            savedPath: paired.savedPath,
+            sha256: paired.sha256,
+            retriesUsed: geminiRetries,
+          };
+        }
+
+        markOrderResolved(journalDir, orderId, { status: 'failed', error: out.error || 'lane_failed' });
+
+        // People clips NEVER fail over to another lane in Entrega 1
+        if (req.isPeopleClip) {
+          return { ok: false, lane, orderId, needsHelp: true, reason: out.error || 'Falló la vía Vids en clip con personas.' };
+        }
+
+        // Gemini generic error: 1 unique retry before jumping to another free 0 cr lane
+        if (lane === 'gemini' && !out.rateLimited && geminiRetries < 1) {
+          geminiRetries += 1;
+          // Re-check switch before retrying (respects clean drain if turned off mid-flight)
+          if (!readThreeLaneSwitch(switchPath, req.docId, req.docTitle).enabled) {
+            return { ok: false, lane, orderId, draining: true, reason: 'Interruptor apagado antes del reintento de Gemini.' };
+          }
+          continue;
+        }
+
+        // 2nd Gemini failure, rate limit, or failure on flow/vids -> exclude lane and try another free 0 cr lane
+        excluded.add(lane);
+        if (!readThreeLaneSwitch(switchPath, req.docId, req.docTitle).enabled) {
+          return { ok: false, lane, orderId, draining: true, reason: 'Interruptor apagado durante el cambio de vía.' };
+        }
       } finally {
         activeOrders.delete(orderId);
-        claim.release();
-      }
-
-      if (isCaptchaOrLogin(out)) {
-        markOrderResolved(journalDir, orderId, { status: 'failed', error: out.error || 'CAPTCHA/login' });
-        return {
-          ok: false,
-          lane,
-          orderId,
-          needsHelp: true,
-          captchaOrLogin: true,
-          reason: `CAPTCHA o inicio de sesión detectado en ${lane}: se frena limpio para intervención del dueño.`,
-        };
-      }
-
-      if (out.ok && out.bytes && out.bytes.length > 0) {
-        const paired = pairDownloadToOrder(journalDir, {
-          orderId,
-          fileName: out.fileName || `clip_${req.clipNumber}.mp4`,
-          bytes: out.bytes,
-        });
-        if (!paired.ok || !paired.savedPath || !paired.sha256) {
-          markOrderResolved(journalDir, orderId, { status: 'failed', error: paired.reason || 'pair_failed' });
-          return { ok: false, lane, orderId, needsHelp: true, reason: paired.reason };
-        }
-        if (optsCall.onSaveClip) {
-          await withDocWriteLock(req.docId, () =>
-            optsCall.onSaveClip!({
-              docId: req.docId,
-              clipNumber: req.clipNumber,
-              lane,
-              savedPath: paired.savedPath!,
-              sha256: paired.sha256!,
-            })
-          );
-        }
-        return {
-          ok: true,
-          lane,
-          orderId,
-          savedPath: paired.savedPath,
-          sha256: paired.sha256,
-          retriesUsed: geminiRetries,
-        };
-      }
-
-      markOrderResolved(journalDir, orderId, { status: 'failed', error: out.error || 'lane_failed' });
-
-      // People clips NEVER fail over to another lane in Entrega 1
-      if (req.isPeopleClip) {
-        return { ok: false, lane, orderId, needsHelp: true, reason: out.error || 'Falló la vía Vids en clip con personas.' };
-      }
-
-      // Gemini generic error: 1 unique retry before jumping to another free 0 cr lane
-      if (lane === 'gemini' && !out.rateLimited && geminiRetries < 1) {
-        geminiRetries += 1;
-        // Re-check switch before retrying (respects clean drain if turned off mid-flight)
-        if (!readThreeLaneSwitch(switchPath, req.docId, req.docTitle).enabled) {
-          return { ok: false, lane, orderId, draining: true, reason: 'Interruptor apagado antes del reintento de Gemini.' };
-        }
-        continue;
-      }
-
-      // 2nd Gemini failure, rate limit, or failure on flow/vids -> exclude lane and try another free 0 cr lane
-      excluded.add(lane);
-      if (!readThreeLaneSwitch(switchPath, req.docId, req.docTitle).enabled) {
-        return { ok: false, lane, orderId, draining: true, reason: 'Interruptor apagado durante el cambio de vía.' };
       }
     }
 
