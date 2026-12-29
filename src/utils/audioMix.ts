@@ -185,27 +185,44 @@ export interface ClipLoudness {
 
 /** Loudness every clip is brought to before its level is applied (0 dB on the foley sliders). */
 export const FOLEY_REFERENCE_LUFS = -22;
-/** Quiet clips are raised at most this much (more would only lift the noise floor). */
-export const FOLEY_NORM_MAX_GAIN_DB = 26;
+/** Option B (12/29/2026): quiet clips are raised at most +15 dB (was +26 dB, which inflated quiet rooms into noise). */
+export const FOLEY_NORM_MAX_GAIN_DB = 15;
+/** Quiet-room linear ramp starts rolling off positive gain below -48 LUFS... */
+export const FOLEY_NORM_QUIET_START_LUFS = -48;
+/** ...and reaches 0 dB at or below -62 LUFS (true silence / near-silent rooms are never boosted). */
+export const FOLEY_NORM_SILENCE_LUFS = -62;
 export const FOLEY_NORM_MIN_GAIN_DB = -12;
 /** After levelling, a clip's peak may reach this (dBFS); the limiter takes the excess down to the ceiling. */
 export const FOLEY_NORM_PEAK_ALLOWANCE_DB = 6;
 /** Peak ceiling of a levelled clip, before its level is applied. */
 export const FOLEY_LIMITER_CEILING_DB = -2;
 
-/** Gain (dB) that levels a clip. 0 when the clip was not measured. */
+/** Maximum positive gain (dB) allowed at a given integrated loudness under Option B's linear quiet ramp. */
+export function foleyMaxPositiveGainForLufs(lufs: number): number {
+  if (!Number.isFinite(lufs) || lufs <= FOLEY_NORM_SILENCE_LUFS) return 0;
+  if (lufs >= FOLEY_NORM_QUIET_START_LUFS) return FOLEY_NORM_MAX_GAIN_DB;
+  const span = FOLEY_NORM_QUIET_START_LUFS - FOLEY_NORM_SILENCE_LUFS;
+  return (FOLEY_NORM_MAX_GAIN_DB * (lufs - FOLEY_NORM_SILENCE_LUFS)) / span;
+}
+
+/** Gain (dB) that levels a clip under Option B. Returns 0 when unmeasured or at/below silence. */
 export function computeFoleyNormGainDb(loud?: Partial<ClipLoudness> | null): number {
   if (!loud) return 0;
   const lufs = Number(loud.lufs);
   if (!Number.isFinite(lufs)) return 0;
   let gain = FOLEY_REFERENCE_LUFS - Math.max(-70, lufs);
-  const peak = Number(loud.peakDb);
-  if (gain > 0 && Number.isFinite(peak)) {
-    // A clip made of a few loud hits over near silence: do not push the hits far past the limiter
-    gain = Math.min(gain, Math.max(0, FOLEY_NORM_PEAK_ALLOWANCE_DB - peak));
+  if (gain > 0) {
+    const peak = Number(loud.peakDb);
+    if (Number.isFinite(peak)) {
+      // A clip made of a few loud hits over near silence: do not push the hits far past the limiter
+      gain = Math.min(gain, Math.max(0, FOLEY_NORM_PEAK_ALLOWANCE_DB - peak));
+    }
+    gain = Math.min(gain, foleyMaxPositiveGainForLufs(lufs));
   }
   gain = Math.max(FOLEY_NORM_MIN_GAIN_DB, Math.min(FOLEY_NORM_MAX_GAIN_DB, gain));
-  return Number(gain.toFixed(2));
+  // Avoid returning -0
+  const rounded = Number(gain.toFixed(2));
+  return rounded === 0 ? 0 : rounded;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
