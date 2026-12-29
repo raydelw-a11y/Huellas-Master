@@ -500,9 +500,26 @@ async function huellasLongOpen(rec) {
   if (rec.gone) return undefined;
   if (research && !(ready && ready.researchOk)) return huellasLongSettle(rec, { unsent: true, error: 'No se pudo activar Deep Research en la página de Gemini' });
   // (what the button of the models says at the end, with Deep Research already on: whether High is still there)
-  if (research) W.log('prepared', { id: rec.id, model: rec.model, level, label: ready.label });
-  // (it goes out all the same, saying so: the owner's decision of 12/03/2026)
-  rec.note = ready && ready.modelOk ? (ready.levelOk ? '' : `No se pudo confirmar el nivel ${level === 'HIGH' ? 'High' : 'Low'} antes de enviar`) : 'No se pudo confirmar el modelo antes de enviar';
+  if (research) W.log('prepared', { id: rec.id, model: rec.model, level, label: ready && ready.label });
+  const levelName = level === 'HIGH' ? 'High' : level === 'MEDIUM' ? 'Medium' : 'Low';
+  // Reviews (scripts, diffs, audits) also run through long-asks: never send without confirmed model AND thinking level
+  // (12/28/2026). Check Gemini's quota banner first so an exhausted Neon still switches to Helium immediately.
+  if (!(ready && ready.modelOk && ready.levelOk)) {
+    const lookAfterPrep = (await W.step(rec.tabId, { step: 'look' }, 10000)) || look;
+    if (rec.gone) return undefined;
+    const usedUpNow =
+      lookAfterPrep &&
+      lookAfterPrep.limit === 'quota' &&
+      (research || (rec.model === 'NEON' && !(ready && ready.modelOk)));
+    if (lookAfterPrep && (lookAfterPrep.limit === 'requests' || usedUpNow)) {
+      return huellasLongSettle(rec, { limit: lookAfterPrep.limit, error: lookAfterPrep.limitText });
+    }
+    const errMsg = !(ready && ready.modelOk)
+      ? `No se pudo confirmar el modelo ${huellasLongName(rec)} en Gemini antes de enviar`
+      : `No se pudo confirmar el nivel ${levelName} de ${huellasLongName(rec)} en Gemini antes de enviar`;
+    return huellasLongSettle(rec, { unsent: true, error: errMsg });
+  }
+  rec.note = '';
 
   // Its pictures go up before the text, as in the documentary's orders: a question about a picture is no use without it
   let attached;

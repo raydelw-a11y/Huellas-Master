@@ -1,6 +1,6 @@
 {
   "docId": "doc-1796304464154-ixuz",
-  "savedAt": 1797988441890,
+  "savedAt": 1798511126469,
   "selectedClipId": "vc-1796603235473-2",
   "selectedClipAt": 1797921176197,
   "youtubeUrl": "https://youtu.be/Jt44pw0ulMM",
@@ -142,7 +142,7 @@
     {
       "id": "vc-1796603235473-2",
       "rank": 3,
-      "title": "1622 Hurricane: The Atocha and Spain's Bronze Diving Bell",
+      "title": "1622 Hurricane: The Atocha and the 1626 Bell",
       "viralityScore": 96,
       "scoreBreakdown": {
         "hook": 95,
@@ -166,9 +166,9 @@
         }
       ],
       "hookBannerText": "FLORIDA, 1622: THE ENEMY THAT SANK THE ATOCHA",
-      "socialCaption": "Naval records show that the biggest destroyer of whole fleets didn't fly a black flag. It was the hurricanes of the Florida Keys. In 1622, a storm sank the Nuestra Señora de Atocha and left only five survivors, yet by 1626 Spanish salvagers were already going down in a bronze diving bell. What even bigger disaster hit the Florida coast almost a century later?",
-      "hashtags": "#AtochaGalleon #FloridaKeys #DivingBell #RealShipwrecks #NavalEngineering",
-      "pinnedComment": "🌊 Did you know people were already using bronze diving bells in 1626 to recover sunken treasure? What surprises you more, the hurricane or the salvage?",
+      "socialCaption": "No pirate ever sank the Nuestra Señora de Atocha—two back-to-back hurricanes in 1622 broke it off Florida. Four years later, free-divers using a three-legged bell pulled silver from the Santa Margarita, while the Atocha stayed buried until 1985. Would you have ducked beneath that heavy bell to catch a breath?",
+      "hashtags": "#FloridaKeys #DivingBell #SunkenSilver",
+      "pinnedComment": "🤿 In 1626, divers had zero air tanks: they dropped roughly 30 feet down and ducked under a heavy three-legged bell to breathe. Would you have risked that dive, or stayed dry on deck?",
       "wordsSource": "real",
       "reframeMode": "center_fill",
       "focusX": 50,
@@ -176,18 +176,16 @@
       "origin": "gemini",
       "textsByLang": {
         "es": {
-          "title": "Huracán de 1622: el Atocha y la campana de buceo española",
-          "hookBannerText": "FLORIDA, 1622: EL ENEMIGO QUE HUNDIÓ AL ATOCHA",
-          "socialCaption": "Los archivos navales revelan que el mayor destructor de flotas enteras no llevaba bandera negra, sino huracanes en los Cayos de Florida. En 1622, un ciclón hundió al Nuestra Señora de Atocha dejando solo cinco sobrevivientes, pero en 1626 rescatistas españoles ya bajaban al fondo con una campana de buceo de bronce. ¿Qué otro desastre aún mayor golpeó la costa de Florida casi un siglo después?",
-          "hashtags": "#GaleonAtocha #CayosFlorida #CampanaBuceo #NaufragiosReales #IngenieriaNaval",
-          "pinnedComment": "🌊 ¿Sabías que en 1626 ya existían campanas de buceo de bronce para rescatar tesoros hundidos? ¿Te sorprende más el huracán o el rescate de 400 millones?"
+          "title": "Huracán de 1622: El Atocha y la campana de 1626",
+          "socialCaption": "Ningún pirata logró hundir el Nuestra Señora de Atocha: fueron dos huracanes de 1622 frente a Florida. Cuatro años después, una campana de tres patas permitió rescatar plata del Santa Margarita, pero el Atocha esperó siglos bajo la arena. ¿Te habrías atrevido a bajar a pulmón hasta aquella campana?",
+          "pinnedComment": "🤿 En 1626 no existían los tanques de oxígeno: los buzos bajaban a pulmón unos 30 pies y se metían bajo la campana de tres patas para respirar. ¿Qué te habría impuesto más respeto: bajar sin tanque o aguantar bajo la campana?",
+          "hashtags": "#CayosFlorida #CampanaBuceo #PlataHundida"
         },
         "en": {
-          "title": "1622 Hurricane: The Atocha and Spain's Bronze Diving Bell",
-          "hookBannerText": "FLORIDA, 1622: THE ENEMY THAT SANK THE ATOCHA",
-          "socialCaption": "Naval records show that the biggest destroyer of whole fleets didn't fly a black flag. It was the hurricanes of the Florida Keys. In 1622, a storm sank the Nuestra Señora de Atocha and left only five survivors, yet by 1626 Spanish salvagers were already going down in a bronze diving bell. What even bigger disaster hit the Florida coast almost a century later?",
-          "hashtags": "#AtochaGalleon #FloridaKeys #DivingBell #RealShipwrecks #NavalEngineering",
-          "pinnedComment": "🌊 Did you know people were already using bronze diving bells in 1626 to recover sunken treasure? What surprises you more, the hurricane or the salvage?"
+          "title": "1622 Hurricane: The Atocha and the 1626 Bell",
+          "socialCaption": "No pirate ever sank the Nuestra Señora de Atocha—two back-to-back hurricanes in 1622 broke it off Florida. Four years later, free-divers using a three-legged bell pulled silver from the Santa Margarita, while the Atocha stayed buried until 1985. Would you have ducked beneath that heavy bell to catch a breath?",
+          "pinnedComment": "🤿 In 1626, divers had zero air tanks: they dropped roughly 30 feet down and ducked under a heavy three-legged bell to breathe. Would you have risked that dive, or stayed dry on deck?",
+          "hashtags": "#FloridaKeys #DivingBell #SunkenSilver"
         }
       },
       "lang": "en"

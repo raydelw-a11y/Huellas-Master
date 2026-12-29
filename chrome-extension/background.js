@@ -5875,6 +5875,69 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                   return pickSmallest(fallbackMatches);
                 };
 
+                const isModelPickerMenuEl = (el, pickerBtn) => {
+                  if (!el) return false;
+                  const r = el.getBoundingClientRect();
+                  if (r.width <= 10 || r.height <= 10) return false;
+                  if ((el.getAttribute && el.getAttribute('data-test-id')) === 'gem-mode-menu') return true;
+                  if (
+                    el.querySelector &&
+                    el.querySelector(
+                      'gem-menu[data-test-id="gem-mode-menu"], [data-test-id^="bard-mode-option-"], gem-menu-item[value="thinking_level"]'
+                    )
+                  ) {
+                    return true;
+                  }
+                  const btn = pickerBtn || document.querySelector('[data-test-id="bard-mode-menu-button"]');
+                  const innerBtn = btn && btn.matches && btn.matches('button') ? btn : btn && btn.querySelector && btn.querySelector('button');
+                  const linkedIds = [
+                    btn && btn.getAttribute && btn.getAttribute('aria-controls'),
+                    btn && btn.getAttribute && btn.getAttribute('aria-owns'),
+                    innerBtn && innerBtn.getAttribute && innerBtn.getAttribute('aria-controls'),
+                    innerBtn && innerBtn.getAttribute && innerBtn.getAttribute('aria-owns'),
+                  ]
+                    .filter(Boolean)
+                    .flatMap((v) => String(v).trim().split(/\s+/));
+                  if (linkedIds.length > 0) {
+                    const elId = (el.getAttribute && el.getAttribute('id')) || '';
+                    const parentId = (el.parentElement && el.parentElement.getAttribute && el.parentElement.getAttribute('id')) || '';
+                    if (linkedIds.includes(elId) || linkedIds.includes(parentId)) return true;
+                  }
+                  return false;
+                };
+
+                const isModeMenuOpen = (pickerBtn) =>
+                  Array.from(
+                    document.querySelectorAll(
+                      '.cdk-overlay-popover gem-menu[data-test-id="gem-mode-menu"], .cdk-overlay-popover gem-menu, .cdk-overlay-popover [role="menu"], .cdk-overlay-container [role="menu"], .cdk-overlay-container .mat-mdc-menu-panel'
+                    )
+                  ).some((el) => isModelPickerMenuEl(el, pickerBtn));
+
+                const resolveModePickerButton = (el) => {
+                  if (!el) return null;
+                  if (el.matches && el.matches('button')) return el;
+                  const inner = el.querySelector && el.querySelector('button');
+                  return inner && inner.offsetParent !== null ? inner : el;
+                };
+
+                const readModePickerLabel = (el) => {
+                  if (!el) return '';
+                  const inner = el.matches && el.matches('button') ? null : el.querySelector && el.querySelector('button');
+                  const host = el.closest && el.closest('[data-test-id="bard-mode-menu-button"]');
+                  const aria = (
+                    (el.getAttribute && el.getAttribute('aria-label')) ||
+                    (inner && inner.getAttribute('aria-label')) ||
+                    (host && host.getAttribute('aria-label')) ||
+                    ''
+                  )
+                    .replace(/\s+/g, ' ')
+                    .trim();
+                  const rawInner = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+                  // Narrow header (<gem-button>) collapses spans into "GeminiHelium" / "HeliumMedium"
+                  const spacedInner = rawInner.replace(/([a-z])([A-Z])/g, '$1 $2');
+                  return [aria, spacedInner].filter(Boolean).join(' · ');
+                };
+
                 if (op === 'CLOSE_MENUS') {
                   document
                     .querySelectorAll(
@@ -5882,7 +5945,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     )
                     .forEach((btn) => {
                       try {
-                        btn.click();
+                        resolveModePickerButton(btn).click();
                       } catch {}
                     });
                   const backdrops = Array.from(
@@ -5907,6 +5970,27 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                       })
                     );
                   } catch {}
+                  // Narrow-viewport header pill (<gem-button>) omits aria-expanded & backdrop and ignores synthetic Escape:
+                  // dispatch an outside click on document.body first (keeps Angular gemMenuTrigger in sync), then fall
+                  // back to toggling the picker button only if the popover is still visible.
+                  const isModePopoverVisible = () =>
+                    Array.from(
+                      document.querySelectorAll('.cdk-overlay-popover gem-menu[data-test-id="gem-mode-menu"], .cdk-overlay-popover gem-menu')
+                    ).some(isModelPickerMenuEl);
+                  if (isModePopoverVisible()) {
+                    try {
+                      document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+                    } catch {}
+                  }
+                  if (isModePopoverVisible()) {
+                    const hostBtn = document.querySelector('[data-test-id="bard-mode-menu-button"]');
+                    const clickBtn = resolveModePickerButton(hostBtn);
+                    if (clickBtn) {
+                      try {
+                        clickBtn.click();
+                      } catch {}
+                    }
+                  }
                   return { closed: true, openMenus: document.querySelectorAll('.cdk-overlay-container .mat-mdc-menu-panel').length };
                 }
 
@@ -5952,7 +6036,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                         const r = el.getBoundingClientRect();
                         return r.width > 8 && r.height > 8;
                       });
-                      if (candidates.length > 0) return candidates[0];
+                      if (candidates.length > 0) return resolveModePickerButton(candidates[0]);
                     }
                   }
                   const allBtns = Array.from(document.querySelectorAll('button, [role="button"]')).filter((el) => {
@@ -5973,14 +6057,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                       );
                     });
                     const nearMatch = nearComposer.find((el) => {
-                      const t = `${el.getAttribute('aria-label') || ''} ${el.innerText || el.textContent || ''}`
-                        .replace(/\s+/g, ' ')
-                        .trim();
-                      return /\b(quick\s*answers?|respuestas?\s*r[aá]pidas?|fast|r[aá]pido|carbon|argon|flash|pro|high|low|medium|mode|modo|thinking)\b/i.test(
+                      const t = readModePickerLabel(el);
+                      return /\b(quick\s*answers?|respuestas?\s*r[aá]pidas?|fast|r[aá]pido|helium|neon|carbon|argon|flash|pro|high|low|medium|mode|modo|thinking)\b/i.test(
                         t
                       );
                     });
-                    if (nearMatch) return nearMatch;
+                    if (nearMatch) return resolveModePickerButton(nearMatch);
                   }
                   const pillMatch = allBtns.find((el) => {
                     if (el.closest('bard-mode-switcher, header')) return false;
@@ -5989,7 +6071,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                       t
                     );
                   });
-                  if (pillMatch) return pillMatch;
+                  if (pillMatch) return resolveModePickerButton(pillMatch);
                   const fallbackHeader = document.querySelector('bard-mode-switcher button');
                   return fallbackHeader && fallbackHeader.offsetParent !== null ? fallbackHeader : null;
                 };
@@ -5997,9 +6079,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 if (op === 'READ_MODE_LABEL') {
                   const sw = findComposerModePickerButton();
                   if (!sw) return { label: '' };
-                  const aria = (sw.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
-                  const inner = (sw.innerText || sw.textContent || '').replace(/\s+/g, ' ').trim();
-                  return { label: [aria, inner].filter(Boolean).join(' · ') };
+                  return { label: readModePickerLabel(sw) };
                 }
 
                 if (op === 'CHECK_DEEP_RESEARCH_CHIP') {
@@ -6170,6 +6250,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     : { found: false };
                 }
 
+                const isLeafMenuOption = (el) => {
+                  if (!el) return false;
+                  const val = (el.getAttribute('value') || '').trim().toLowerCase();
+                  if (val === 'thinking_level') return false;
+                  if (el.querySelector('gem-menu-item, [role="menuitemradio"]')) return false;
+                  return true;
+                };
+
                 if (op === 'READ_THINKING_OPTIONS') {
                   // Read ALL gem-menu-item / menuitemradio nodes in overlay (including collapsed Thinking level submenu items whose rect is 0x0)
                   const allMenuNodes = Array.from(
@@ -6178,8 +6266,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     )
                   );
                   const pool = allMenuNodes.length > 0 ? allMenuNodes : getOverlayMenuItems();
+                  const leafPool = pool.filter(isLeafMenuOption);
                   const read = (re) => {
-                    const it = pool.find((el) =>
+                    const it = leafPool.find((el) =>
                       re.test((el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim())
                     );
                     return it ? isItemChecked(it) : null;
@@ -6218,6 +6307,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                       '.cdk-overlay-popover gem-menu-item, .cdk-overlay-container gem-menu-item, .cdk-overlay-popover [role="menuitemradio"], .cdk-overlay-container [role="menuitemradio"]'
                     )
                   ).filter((el) => {
+                    if (!isLeafMenuOption(el)) return false;
                     const r = el.getBoundingClientRect();
                     return r.width > 10 && r.height > 10;
                   });
@@ -6255,12 +6345,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 if (op === 'ENSURE_MODEL_MENU_EXPANDED_DOM') {
                   const sw = findComposerModePickerButton();
                   if (!sw) return { found: false, expanded: false, hidden: document.hidden };
-                  if (sw.getAttribute('aria-expanded') !== 'true') {
+                  // Wide desktop sets aria-expanded="false"|"true" explicitly (never confused by an open upload/tools
+                  // menu). Narrow header (<gem-button>) omits aria-expanded altogether: consult isModeMenuOpen() only
+                  // when aria-expanded is absent, and match strictly the model picker menu.
+                  const expAttr = sw.getAttribute('aria-expanded');
+                  const alreadyOpen = expAttr === 'true' || (expAttr === null && isModeMenuOpen());
+                  if (!alreadyOpen) {
                     try {
                       sw.click();
                     } catch {}
                   }
-                  return { found: true, expanded: sw.getAttribute('aria-expanded') === 'true' };
+                  const expAfter = sw.getAttribute('aria-expanded');
+                  return { found: true, expanded: expAfter === 'true' || (expAfter === null && isModeMenuOpen()) };
                 }
 
                 if (op === 'EXPAND_THINKING_SUBMENU_DOM') {
@@ -6274,6 +6370,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                       )
                     );
                   if (!tl) return { found: false };
+                  const hasVisibleLevelChildren = Array.from(
+                    document.querySelectorAll('.cdk-overlay-popover gem-menu-item[role="menuitemradio"], .cdk-overlay-container [role="menuitemradio"]')
+                  ).some((el) => {
+                    if (!isLeafMenuOption(el)) return false;
+                    const rr = el.getBoundingClientRect();
+                    const t = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+                    return rr.width > 10 && rr.height > 10 && /^(?:[✓✔]\s*)?(?:low|medium|high|bajo|medio|alto)\b/i.test(t);
+                  });
+                  if (tl.getAttribute('aria-expanded') === 'true' || hasVisibleLevelChildren) {
+                    return { found: true, expanded: true };
+                  }
                   const r = tl.getBoundingClientRect();
                   const evOpts = {
                     bubbles: true,
@@ -6298,7 +6405,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     document.querySelectorAll(
                       '.cdk-overlay-popover gem-menu-item, .cdk-overlay-popover [role="menuitemradio"], .cdk-overlay-container [role="menuitemradio"], .cdk-overlay-container [role="menuitem"]'
                     )
-                  );
+                  ).filter(isLeafMenuOption);
                   const c4 =
                     allItems.find((el) => {
                       const txt = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
@@ -6322,7 +6429,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     document.querySelectorAll(
                       '.cdk-overlay-popover gem-menu-item, .cdk-overlay-popover [role="menuitemradio"], .cdk-overlay-container [role="menuitemradio"], .cdk-overlay-container [role="menuitem"]'
                     )
-                  );
+                  ).filter(isLeafMenuOption);
                   const pool = allItems.length > 0 ? allItems : getOverlayMenuItems();
                   const qaItem = findQuickAnswersItem(pool);
                   if (!qaItem) return { clicked: false };
@@ -6360,7 +6467,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     document.querySelectorAll(
                       '.cdk-overlay-popover gem-menu-item, .cdk-overlay-popover [role="menuitemradio"], .cdk-overlay-container [role="menuitemradio"], .cdk-overlay-container [role="menuitem"]'
                     )
-                  );
+                  ).filter(isLeafMenuOption);
                   const optEl = wantHighOpt
                     ? allItems.find((el) => {
                         const val = (el.getAttribute('value') || '').trim().toLowerCase();
@@ -6655,11 +6762,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 if (op === 'FIND_AND_OPEN_MODEL_SWITCHER') {
                   const switcherBtn = findComposerModePickerButton();
                   if (!switcherBtn) return { found: false };
-                  const ariaLabel = (switcherBtn.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
-                  const innerLabel = (switcherBtn.innerText || switcherBtn.textContent || '')
-                    .replace(/\s+/g, ' ')
-                    .trim();
-                  const label = `${ariaLabel} ${innerLabel}`.trim();
+                  const label = readModePickerLabel(switcherBtn);
                   const isAlreadyCarbon = /\bcarbon\b/i.test(label) && !/\bargon|pro|flash|quick\s*answers?\b/i.test(label);
                   const isAlreadyQuickAnswers =
                     /\b(quick\s*answers?|respuestas?\s*r[aá]pidas?|fast|r[aá]pido|flash)\b/i.test(label) &&
@@ -6721,7 +6824,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 }
 
                 if (op === 'FIND_THINKING_OPTION_IN_OVERLAY') {
-                  const items = getOverlayMenuItems();
+                  const items = getOverlayMenuItems().filter(isLeafMenuOption);
                   const wantHigh = argVal === 'HIGH';
                   const option = wantHigh
                     ? items.find((el) => {
@@ -6929,7 +7032,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 await sleep(380);
                 st = await runMainStep('READ_THINKING_OPTIONS');
                 if (hasLevelRows(st)) return st;
-                if (i === 3 || i === 7) {
+                if (i === 0 || i === 3 || i === 7) {
                   await runMainStep('ENSURE_MODEL_MENU_EXPANDED_DOM');
                   await sleep(200);
                   await runMainStep('EXPAND_THINKING_SUBMENU_DOM');
@@ -8118,7 +8221,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       // another commandId and is never failed by this report
       const before = await chrome.storage.local.get(key).catch(() => null);
       const firstId = String((before && before[key] && before[key].commandId) || '');
-      await sleep(1500);
+      if (!message.immediate) await sleep(1500);
       const st = await chrome.storage.local.get(key).catch(() => null);
       const info = st && st[key];
       const stageNumber = Number((info && info.stageNumber) || 0);
@@ -9148,8 +9251,14 @@ async function inspectGeminiTabLatestResponse(tabId) {
             'bard-mode-switcher button, [data-test-id="bard-mode-menu-button"], [data-test-id*="bard-mode" i] button, button[data-test-id*="bard-mode" i], button.input-area-switch, button[aria-label*="mode picker" i], button[aria-label*="selector de modo" i]'
           ) || null;
         if (modeBtn) {
-          const aria = (modeBtn.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
-          const inner = (modeBtn.innerText || modeBtn.textContent || '').replace(/\s+/g, ' ').trim();
+          const innerBtn = modeBtn.matches('button') ? null : modeBtn.querySelector('button');
+          const aria = ((modeBtn.getAttribute('aria-label') || '') || (innerBtn && innerBtn.getAttribute('aria-label')) || '')
+            .replace(/\s+/g, ' ')
+            .trim();
+          const inner = (modeBtn.innerText || modeBtn.textContent || '')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .replace(/([a-z])([A-Z])/g, '$1 $2');
           modeLabel = [aria, inner].filter(Boolean).join(' · ');
         }
         return {
