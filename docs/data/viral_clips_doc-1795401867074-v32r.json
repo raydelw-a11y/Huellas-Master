@@ -1,6 +1,6 @@
 {
   "docId": "doc-1795401867074-v32r",
-  "savedAt": 1798585615199,
+  "savedAt": 1798587075611,
   "selectedClipId": "vc-1796261037955-2",
   "selectedClipAt": 1796261489217,
   "youtubeUrl": "https://youtu.be/uTP3Y66RvMg",
@@ -236,11 +236,14 @@
       },
       "lang": "en",
       "published": true,
-      "publishedAt": "12/29/2026 6:06 PM",
+      "publishedAt": "12/29/2026 6:31 PM",
       "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok",
         "rumble"
       ],
-      "publishedChangedAt": 1798585615191
+      "publishedChangedAt": 1798587075601
     },
     {
       "id": "vc-1796261037955-3",
