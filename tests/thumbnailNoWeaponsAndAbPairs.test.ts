@@ -78,6 +78,11 @@ test('findThumbnailWeaponMentions catches EN/ES weapons and ignores negated bans
 
   const sneakyPositive = findThumbnailWeaponMentions('No guns, rifles are prominently displayed.');
   assert.ok(sneakyPositive.includes('rifles'));
+
+  // Round 2 Skeptic regressions: unlabelled quotes are NOT exempt; full negative lists stay clean
+  const quotedWeapon = findThumbnailWeaponMentions('Show a soldier holding a "rifle"');
+  assert.ok(quotedWeapon.includes('rifle'));
+  assert.deepEqual(findThumbnailWeaponMentions('No guns, swords, or knives.'), []);
 });
 
 test('buildStagePromptText(5) enforces zero weapons without cannon blast and Stage 115 enforces script-proven facts', () => {

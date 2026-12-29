@@ -64,31 +64,35 @@ const WEAPON_WORD_PATTERN =
   'guns?|pistols?|flintlocks?|revolvers?|rifles?|muskets?|shotguns?|firearms?|cannons?|swords?|cutlass(?:es)?|sabers?|sabres?|rapiers?|daggers?|knives?|knife|blades?|bayonets?|spears?|crossbows?|longbows?|bows?|arrows?|tomahawks?|machetes?|grenades?|weapons?|pistolas?|espadas?|sables?|alfanjes?|cuchillos?|dagas?|mosquetes?|fusiles?|cañ[oó]n(?:es)?|bayonetas?|arcos?|flechas?|armas?';
 const THUMBNAIL_WEAPON_TERM_RE = new RegExp(`\\b(${WEAPON_WORD_PATTERN})\\b`, 'gi');
 
+const EXPLICIT_OVERLAY_LABEL_RE =
+  /\b(?:overlay|text|title|label|caption|rotulo|rótulo|texto|título|titulo)\s*[:=]\s*["“”«»][^"“”«»]{1,160}["“”«»]/gi;
+
 /**
  * Finds positive weapon mentions in a thumbnail IMAGE prompt (English or Spanish), ignoring:
  * - our own `THUMBNAIL_NO_WEAPONS_SENTENCE`
- * - quoted overlay text (e.g. `"EL GRAN CAÑÓN"`)
- * - strictly negated phrases/enumerations (e.g. `no weapons`, `no guns, no rifles`, `sin armas`),
+ * - quoted text ONLY when expressly labelled as overlay/title/text (e.g. `Overlay: "EL GRAN CAÑÓN"`),
+ *   never arbitrary quotes like `holding a "rifle"`
+ * - strictly negated enumerations/phrases (enumerations processed FIRST so `No guns, swords, or knives` is clean),
  *   while stopping negation before positive clauses (e.g. `No guns, rifles are prominently displayed.`).
  */
 export function findThumbnailWeaponMentions(rawText: string): string[] {
   let cleaned = String(rawText || '').trim();
   if (!cleaned) return [];
   cleaned = cleaned.replace(THUMBNAIL_NO_WEAPONS_SENTENCE, ' ');
-  // Ignore quoted text (on-screen titles / overlays like "EL GRAN CAÑÓN")
-  cleaned = cleaned.replace(/["“”«»][^"“”«»]{1,160}["“”«»]/g, ' ');
-  // Strip strictly negative enumerations where a weapon term is directly negated (never eating a following positive clause)
+  // Ignore quoted text ONLY when explicitly labelled as an overlay / title / caption
+  cleaned = cleaned.replace(EXPLICIT_OVERLAY_LABEL_RE, ' ');
+  // Process full negative comma-lists FIRST (stopping before positive verbs)
   cleaned = cleaned.replace(
     new RegExp(
-      `\\b(?:strictly\\s+(?:zero|no)|zero|no|without|sin|ninguna?|ni)\\s+(?:any\\s+)?(?:${WEAPON_WORD_PATTERN})\\b(?:\\s*(?:,|\\/)\\s*(?:(?:no|ni)\\s+(?:any\\s+)?)(?:${WEAPON_WORD_PATTERN})\\b|\\s+(?:or|nor|ni|o)\\s+(?:(?:no|ni)\\s+)?(?:${WEAPON_WORD_PATTERN})\\b)*`,
+      `\\b(?:strictly\\s+(?:zero|no)|zero|no|without|sin)\\s+(?:any\\s+)?(?:${WEAPON_WORD_PATTERN})\\b(?:\\s*,\\s*(?:(?:no|ni)\\s+)?(?:${WEAPON_WORD_PATTERN})\\b(?!\\s+(?:is|are|was|were|appear|appears|displayed|visible|resting|lying|held|shown|stand|stands|gleam|gleams|sit|sits|in|on|with)\\b))+(?:\\s*,?\\s*(?:or|nor|ni|o)\\s+(?:(?:no|ni)\\s+)?(?:${WEAPON_WORD_PATTERN})\\b)?`,
       'gi'
     ),
     ' '
   );
-  // Also strip negative comma-lists only when NOT followed by a positive verb (e.g. "no guns, swords, or knives." OK; "No guns, rifles are displayed" keeps "rifles")
+  // Then strip shorter negative phrases & "no X, no Y" / "no X or Y" pairs
   cleaned = cleaned.replace(
     new RegExp(
-      `\\b(?:no|zero|without|sin)\\s+(?:any\\s+)?(?:${WEAPON_WORD_PATTERN})\\b(?:\\s*,\\s*(?:${WEAPON_WORD_PATTERN})\\b(?!\\s+(?:is|are|was|were|appear|appears|displayed|visible|resting|lying|held|shown|stand|stands|gleam|gleams|sit|sits|in|on|with)\\b))+`,
+      `\\b(?:strictly\\s+(?:zero|no)|zero|no|without|sin|ninguna?|ni)\\s+(?:any\\s+)?(?:${WEAPON_WORD_PATTERN})\\b(?:\\s*(?:,|\\/)\\s*(?:(?:no|ni)\\s+(?:any\\s+)?)(?:${WEAPON_WORD_PATTERN})\\b|\\s+(?:or|nor|ni|o)\\s+(?:(?:no|ni)\\s+)?(?:${WEAPON_WORD_PATTERN})\\b)*`,
       'gi'
     ),
     ' '
@@ -107,16 +111,16 @@ export function findThumbnailWeaponMentions(rawText: string): string[] {
 
 /**
  * Proposes a weapon-free version of a thumbnail image prompt (pure helper, never called to overwrite saved prompts).
- * Protects quoted text, requires a word boundary before negation (so "Carcano rifle" is caught), and avoids
- * leaving bare weapon words behind.
+ * Protects ONLY explicitly labelled overlay text (`Overlay: "..."`), requires a word boundary before negation
+ * (so "Carcano rifle" is caught), and avoids leaving bare weapon words behind.
  */
 export function proposeWeaponFreeThumbnailPrompt(rawText: string): string {
   const original = String(rawText || '').trim();
   if (!original) return '';
   const quotedSlots: string[] = [];
   let out = original.replace(THUMBNAIL_NO_WEAPONS_SENTENCE, ' ');
-  // Protect quoted overlay text such as "EL GRAN CAÑÓN"
-  out = out.replace(/["“”«»][^"“”«»]{1,160}["“”«»]/g, (match) => {
+  // Protect quoted text ONLY when expressly labelled as overlay/title/text
+  out = out.replace(EXPLICIT_OVERLAY_LABEL_RE, (match) => {
     const idx = quotedSlots.push(match) - 1;
     return `__HMQUOTE${idx}__`;
   });

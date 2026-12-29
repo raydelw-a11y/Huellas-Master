@@ -25783,9 +25783,18 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           const abTitleByThumb = getStage9TitleByThumbnail(activeDoc);
                           const capturedOptions = THUMBNAIL_OPTION_IDS.filter((opt) => capturedThumbnailsMap[opt]);
                           if (capturedOptions.length === 0 && abPairs.length === 0) return null;
-                          const distinctReadyOptions = new Set(
-                            abPairs.filter((p) => Boolean(capturedThumbnailsMap[p.option])).map((p) => p.option)
-                          );
+                          // Require BOTH distinct option letters AND distinct saved image contents
+                          // so duplicated images under A and B never inflate the count to 3/3 ready.
+                          const distinctReadyOptions = new Set<string>();
+                          const distinctReadyImageContents = new Set<string>();
+                          for (const p of abPairs) {
+                            const imgVal = capturedThumbnailsMap[p.option];
+                            if (!imgVal) continue;
+                            const imgKey = String(imgVal).trim();
+                            if (distinctReadyOptions.has(p.option) || distinctReadyImageContents.has(imgKey)) continue;
+                            distinctReadyOptions.add(p.option);
+                            distinctReadyImageContents.add(imgKey);
+                          }
                           const readyPairsCount = distinctReadyOptions.size;
                           const proposedPairs = proposeThreeAbTestPairs({
                             capturedOptions,
