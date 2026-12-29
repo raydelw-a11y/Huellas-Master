@@ -302,12 +302,16 @@ async function huellasVidsDrain() {
 async function huellasVidsRunWorker(cmd, slot = {}) {
   const t0 = Date.now();
   const cmdId = String((slot && slot.cmdId) || (cmd && cmd.commandId) || '').trim();
-  const ownedTabIds = new Set();
+  // Separate ALL reserved tabs (released from huellasVidsActiveTabIds in finally) from tabs CREATED by this worker
+  // (the ONLY tabs this worker is ever allowed to close — never a pre-existing tab opened by another task).
+  const reservedTabIds = new Set();
+  const createdTabIds = new Set();
+  const closedTabIds = new Set();
   const ownedDocIds = new Set();
   if (slot && slot.reservedDocId) ownedDocIds.add(slot.reservedDocId);
   let ownsFreshTab = false;
   let ranInParallel = Boolean((slot && slot.startedInParallel) || huellasVidsActiveCount > 1);
-  let ctx = { docUrl: '', ownedTabIds, ownedDocIds, tabClosed: false };
+  let ctx = { docUrl: '', reservedTabIds, createdTabIds, closedTabIds, ownedDocIds, tabClosed: false };
   let out = { ok: false, error: 'Vids no hizo el video.' };
   try {
     ownsFreshTab = Boolean(cmd && cmd.freshDoc) || !huellasVidsDocIdOf(cmd && cmd.vidsDocUrl);
@@ -326,7 +330,9 @@ async function huellasVidsRunWorker(cmd, slot = {}) {
         docUrl: ctx.docUrl || '',
         tabId: ctx.tabId,
         workTab: ctx.workTab,
-        ownedTabIds,
+        reservedTabIds,
+        createdTabIds,
+        closedTabIds,
         ownedDocIds,
         tabClosed: Boolean(ctx.tabClosed),
       };
@@ -345,14 +351,22 @@ async function huellasVidsRunWorker(cmd, slot = {}) {
     const docUrl = out.docUrl || ctx.docUrl || '';
     const docInvalidated = Boolean(out.contentRefused);
     const parts = out.ok && Array.isArray(out.parts) ? out.parts : null;
-    // Close dedicated freshDoc / parallel-fresh work tabs right after MP4 chunks are read & debugger detached (before POSTing),
-    // freeing Chrome memory without ever closing another worker's tab, a shared documentary tab, or a user tab.
+    // Close ONLY work tabs CREATED by this worker right after MP4 chunks are read & debugger detached (before POSTing),
+    // freeing Chrome memory without ever closing a pre-existing tab opened by another task or a user tab.
     const shouldCloseTab = Boolean(cmd.freshDoc || cmd.closeTabAfter || docInvalidated || (ownsFreshTab && ranInParallel));
-    if (shouldCloseTab && !ctx.tabClosed && ownedTabIds.size > 0) {
+    if (shouldCloseTab && createdTabIds.size > 0) {
       const closedIds = [];
-      for (const tid of Array.from(ownedTabIds)) {
-        if (typeof huellasWorkTabs !== 'undefined' && huellasWorkTabs.has(tid) && typeof chrome !== 'undefined' && chrome.tabs && typeof chrome.tabs.remove === 'function') {
+      for (const tid of Array.from(createdTabIds)) {
+        if (
+          !closedTabIds.has(tid) &&
+          typeof huellasWorkTabs !== 'undefined' &&
+          huellasWorkTabs.has(tid) &&
+          typeof chrome !== 'undefined' &&
+          chrome.tabs &&
+          typeof chrome.tabs.remove === 'function'
+        ) {
           await chrome.tabs.remove(tid).catch(() => {});
+          closedTabIds.add(tid);
           closedIds.push(tid);
         }
       }
@@ -391,15 +405,24 @@ async function huellasVidsRunWorker(cmd, slot = {}) {
   } finally {
     const docInvalidatedFinal = Boolean(out && out.contentRefused);
     const shouldCloseFinal = Boolean((cmd && (cmd.freshDoc || cmd.closeTabAfter)) || docInvalidatedFinal || (ownsFreshTab && ranInParallel));
-    if (shouldCloseFinal && !ctx.tabClosed && ownedTabIds.size > 0) {
-      for (const tid of Array.from(ownedTabIds)) {
-        if (typeof huellasWorkTabs !== 'undefined' && huellasWorkTabs.has(tid) && typeof chrome !== 'undefined' && chrome.tabs && typeof chrome.tabs.remove === 'function') {
+    if (shouldCloseFinal && createdTabIds.size > 0) {
+      for (const tid of Array.from(createdTabIds)) {
+        if (
+          !closedTabIds.has(tid) &&
+          typeof huellasWorkTabs !== 'undefined' &&
+          huellasWorkTabs.has(tid) &&
+          typeof chrome !== 'undefined' &&
+          chrome.tabs &&
+          typeof chrome.tabs.remove === 'function'
+        ) {
           await chrome.tabs.remove(tid).catch(() => {});
+          closedTabIds.add(tid);
         }
       }
       ctx.tabClosed = true;
     }
-    for (const tid of ownedTabIds) huellasVidsActiveTabIds.delete(tid);
+    for (const tid of reservedTabIds) huellasVidsActiveTabIds.delete(tid);
+    for (const tid of createdTabIds) huellasVidsActiveTabIds.delete(tid);
     for (const did of ownedDocIds) huellasVidsActiveDocIds.delete(did);
     if (cmdId) huellasVidsActiveCommandIds.delete(cmdId);
     if (slot && slot.workerSeq) huellasVidsActiveCaps.delete(slot.workerSeq);
@@ -1088,7 +1111,9 @@ async function huellasVidsMakeClip(cmd, ctx = {}, opts = {}) {
   step('tab', { tabId, isNew, replacedTainted, freshDoc: requestedFresh });
   ctx.tabId = tabId;
   ctx.freshTab = Boolean(created);
-  if (ctx.ownedTabIds) ctx.ownedTabIds.add(tabId);
+  if (ctx.reservedTabIds) ctx.reservedTabIds.add(tabId);
+  if (created && ctx.createdTabIds) ctx.createdTabIds.add(tabId);
+  const createdByWorker = Boolean(created) || Boolean(ctx.createdTabIds && ctx.createdTabIds.has(tabId));
   const workTab = typeof huellasWorkTabs !== 'undefined' && huellasWorkTabs.has(tabId);
   ctx.workTab = Boolean(workTab);
   const localOwnedDocIds = new Set();
@@ -1532,22 +1557,27 @@ async function huellasVidsMakeClip(cmd, ctx = {}, opts = {}) {
       }
       await huellasVidsDetach(tabId);
     }
+    const isTabAlreadyClosed = (tid) => Boolean(ctx.closedTabIds ? ctx.closedTabIds.has(tid) : ctx.tabClosed);
+    const markTabClosed = (tid) => {
+      if (ctx.closedTabIds) ctx.closedTabIds.add(tid);
+      ctx.tabClosed = true;
+    };
     if (taintedOnExit) {
       const taintedTarget = ctx.docUrl || (forceFresh ? '' : cmd.vidsDocUrl);
       const taintedId = taintedTarget ? await huellasVidsMarkDocTainted(taintedTarget) : '';
       let closedTab = false;
-      if (workTab && !ctx.tabClosed && typeof chrome !== 'undefined' && chrome.tabs && typeof chrome.tabs.remove === 'function') {
+      if (createdByWorker && workTab && !isTabAlreadyClosed(tabId) && typeof chrome !== 'undefined' && chrome.tabs && typeof chrome.tabs.remove === 'function') {
         closedTab = await chrome.tabs
           .remove(tabId)
           .then(() => true)
           .catch(() => false);
-        if (closedTab) ctx.tabClosed = true;
+        if (closedTab) markTabClosed(tabId);
       }
-      step('doc-invalidated', { docId: taintedId, tabId, closedTab });
-    } else if (!opts.deferClose && (requestedFresh || cmd.closeTabAfter) && workTab && !ctx.tabClosed) {
+      step('doc-invalidated', { docId: taintedId, tabId, closedTab, createdByWorker });
+    } else if (!opts.deferClose && (requestedFresh || cmd.closeTabAfter) && createdByWorker && workTab && !isTabAlreadyClosed(tabId)) {
       if (typeof chrome !== 'undefined' && chrome.tabs && typeof chrome.tabs.remove === 'function') {
         await chrome.tabs.remove(tabId).catch(() => {});
-        ctx.tabClosed = true;
+        markTabClosed(tabId);
         step('tab-closed', { tabId, freshDoc: requestedFresh });
       }
     }

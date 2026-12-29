@@ -27,6 +27,7 @@ interface VidsMockOptions {
   onGenerateAlertTransient?: boolean;
   onGenerateMutationDelayMs?: number;
   newDocUrl?: string;
+  noPreExistingTab?: boolean;
   portraitDisabled?: boolean;
   portraitMissing?: boolean;
   resChangeResetsOrientToLandscape?: boolean;
@@ -236,7 +237,7 @@ function createVidsHarness(opts: VidsMockOptions = {}) {
       },
     },
     tabs: {
-      query: async () => (state.removedTabs.includes(77) ? [] : [{ id: 77, url: state.url, mutedInfo: { muted: false } }]),
+      query: async () => (opts.noPreExistingTab || state.removedTabs.includes(77) ? [] : [{ id: 77, url: state.url, mutedInfo: { muted: false } }]),
       get: async (id: number) => ({ id, url: id === 78 ? (opts.newDocUrl || 'https://docs.google.com/videos/d/2BrandNewCleanDocId99999999999/edit') : state.url, status: 'complete', mutedInfo: { muted: true } }),
       update: async () => ({}),
       remove: async (id: number) => {
@@ -1462,11 +1463,12 @@ test('Hotfix #3: after contentRefused, tainted Vids doc is closed & invalidated 
     initialRes: '1080p',
     initialOrient: 'Landscape',
     initialSec: 8,
+    noPreExistingTab: true,
     onGenerateRefusalLine: 'That request looks like it goes against our terms. Try asking something else.',
     newDocUrl: freshDocUrl,
   });
 
-  // 1) Clip 252 hits contentRefused on oldDocUrl -> closes tab 77, marks oldDocUrl tainted, returns docUrl: '' + vidsDocInvalidated: true
+  // 1) Clip 252 opens tab 77 itself and hits contentRefused on oldDocUrl -> closes worker-created tab 77, marks oldDocUrl tainted, returns docUrl: '' + vidsDocInvalidated: true
   const out252 = await h.sandbox.huellasVidsMakeClip(
     {
       commandId: 'gprod-vids-252',
@@ -1482,8 +1484,35 @@ test('Hotfix #3: after contentRefused, tainted Vids doc is closed & invalidated 
   assert.equal(out252.contentRefused, true);
   assert.equal(out252.vidsDocInvalidated, true);
   assert.equal(out252.docUrl, '', 'must NOT return tainted docUrl');
-  assert.ok(h.state.removedTabs.includes(77), 'must close the tainted work tab after detaching debugger');
+  assert.ok(h.state.removedTabs.includes(77), 'must close the tainted work tab created by this worker after detaching debugger');
   assert.equal(await h.sandbox.huellasVidsIsDocTainted(oldDocUrl), true);
+
+  // 1b) If tab 77 already existed (opened by another task), contentRefused still taints/invalidates oldDocUrl but NEVER closes the pre-existing tab
+  const reusedHarness = createVidsHarness({
+    initialRes: '1080p',
+    initialOrient: 'Landscape',
+    initialSec: 8,
+    noPreExistingTab: false,
+    onGenerateRefusalLine: 'That request looks like it goes against our terms. Try asking something else.',
+    newDocUrl: freshDocUrl,
+  });
+  const out252Reused = await reusedHarness.sandbox.huellasVidsMakeClip(
+    {
+      commandId: 'gprod-vids-252-reused',
+      aspectRatio: '16:9',
+      durationSec: 8,
+      vidsDocUrl: oldDocUrl,
+      attachPaths: ['/tmp/252.jpg'],
+      prompt: prompt252,
+    },
+    {}
+  );
+  assert.equal(out252Reused.ok, false);
+  assert.equal(out252Reused.contentRefused, true);
+  assert.equal(out252Reused.vidsDocInvalidated, true);
+  assert.equal(out252Reused.docUrl, '');
+  assert.equal(reusedHarness.state.removedTabs.includes(77), false, 'must NOT close a pre-existing tab opened by another task');
+  assert.equal(await reusedHarness.sandbox.huellasVidsIsDocTainted(oldDocUrl), true);
 
   // 2) Next clip (#253) arrives STILL carrying oldDocUrl from server -> extension ignores tainted doc, opens Vids Home, creates freshDocUrl and succeeds!
   h.state.generated = false;

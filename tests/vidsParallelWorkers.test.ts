@@ -802,3 +802,64 @@ test('Parallel Vids: queued maxConcurrent=1 order is NOT bypassed/starved by a l
   assert.equal(h.readState().activeTabs, 0);
   assert.equal(h.readState().activeDocs, 0);
 });
+
+test('Skeptic #4: reusing an existing work tab and receiving contentRefused (or closeTabAfter) NEVER closes it, while a worker-created tab IS closed', async () => {
+  const preExistingDocId = '1PreExistingOtherTaskDocId9999';
+  const preExistingDocUrl = `https://docs.google.com/videos/d/${preExistingDocId}/edit`;
+  const h = createParallelVidsHarness({
+    preExistingTabs: [{ id: 55, url: preExistingDocUrl, workTab: true }],
+    refuseImagePattern: /Refused/,
+    genPollsByImage: { RefusedReused: 1, RefusedCreated: 1 },
+  });
+
+  // Worker 1 reuses pre-existing work tab #55 (created: false) and gets contentRefused + closeTabAfter: true
+  h.sandbox.huellasRunVidsOrder({
+    commandId: 'cmd-reused-refused',
+    docId: 'doc-shared',
+    vidsDocUrl: preExistingDocUrl,
+    closeTabAfter: true,
+    aspectRatio: '16:9',
+    durationSec: 8,
+    attachPaths: ['/tmp/RefusedReused.jpg'],
+    prompt: 'Animate reused pre-existing work tab that gets refused and must never be closed by this worker.',
+  });
+
+  // Worker 2 creates its OWN fresh work tab (created: true) and gets contentRefused
+  h.sandbox.huellasRunVidsOrder({
+    commandId: 'cmd-created-refused',
+    docId: 'doc-fresh',
+    freshDoc: true,
+    aspectRatio: '9:16',
+    durationSec: 6,
+    attachPaths: ['/tmp/RefusedCreated.jpg'],
+    prompt: 'Animate worker-created fresh work tab that gets refused and MUST be closed by this worker.',
+  });
+
+  await h.sandbox.huellasVidsDrain();
+
+  assert.equal(h.debuggerCollisions.length, 0);
+  const byCmd = new Map(h.postedResults.map((r) => [r.commandId, r]));
+
+  // Worker 1: reused pre-existing tab #55 is NOT closed, doc IS tainted & invalidated, reservation IS released
+  assert.equal(byCmd.get('cmd-reused-refused')?.ok, false);
+  assert.equal(byCmd.get('cmd-reused-refused')?.contentRefused, true);
+  assert.equal(byCmd.get('cmd-reused-refused')?.vidsDocInvalidated, true);
+  assert.equal(byCmd.get('cmd-reused-refused')?.vidsDocUrl, '');
+  assert.equal(await h.sandbox.huellasVidsIsDocTainted(preExistingDocUrl), true);
+  assert.equal(h.tabs.get(55)?.closed, false, 'reused pre-existing work tab MUST NEVER be closed on contentRefused/closeTabAfter');
+  assert.equal(h.tabs.get(55)?.attached, false, 'debugger must still be detached on reused tab');
+
+  // Worker 2: worker-created tab IS closed cleanly
+  assert.equal(byCmd.get('cmd-created-refused')?.ok, false);
+  assert.equal(byCmd.get('cmd-created-refused')?.contentRefused, true);
+  assert.equal(byCmd.get('cmd-created-refused')?.vidsDocInvalidated, true);
+  const createdTab = Array.from(h.tabs.values()).find((t) => t.id !== 55);
+  assert.ok(createdTab, 'worker 2 must have created its own dedicated tab');
+  assert.equal(createdTab.closed, true, 'tab CREATED by this worker MUST be closed on contentRefused');
+  assert.equal(createdTab.attached, false);
+
+  // All tab & doc reservations cleanly released
+  assert.equal(h.readState().activeCount, 0);
+  assert.equal(h.readState().activeTabs, 0);
+  assert.equal(h.readState().activeDocs, 0);
+});
