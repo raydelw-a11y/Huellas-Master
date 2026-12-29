@@ -5303,9 +5303,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             }
             if (stopNow()) return;
             if (!rev.ok || !rev.text) {
-              if (giveUpOnLimit(rev)) return;
               const why = `Revisión: ${String(rev.error || 'sin respuesta').slice(0, 200)}`;
+              // Skeptic R2 #2: report Vids issue BEFORE giveUpOnLimit(rev) can return early!
               if (st.lastVideoEngine === 'VIDS') deps.noteVidsIssue?.(why);
+              if (giveUpOnLimit(rev)) return;
               st.note = noteWithSheet(st, why);
               say(job, `⚠️ Clip ${n}: no se pudo revisar (${why}). Queda para revisarlo a mano.`);
               break;
@@ -6355,6 +6356,16 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   });
 
   // The extension hands over an image or a video made by Gemini (or says why there is none)
+  // Skeptic R2 #1: fast local check so extension workers verify an order wasn't cancelled before retrying or clicking Generate.
+  app.get('/api/gemini-prod/order-alive', (req: any, res: any) => {
+    if (deps.isLocalCaller && !deps.isLocalCaller(req)) {
+      return res.status(403).json({ ok: false, error: 'Solo peticiones locales desde la Mac.' });
+    }
+    const commandId = String(req.query?.commandId || '').trim();
+    if (!commandId) return res.status(400).json({ ok: false, alive: false, error: 'Falta commandId.' });
+    return res.json({ ok: true, alive: pendingOrders.has(commandId) });
+  });
+
   app.post('/api/gemini-prod/order-result', (req: any, res: any) => {
     const commandId = String(req.body?.commandId || '').trim();
     const ok = req.body?.ok === true;
@@ -7403,6 +7414,17 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         spec.engine === 'VIDS' &&
         !spec.shots.every((s) => s.reviewOnly);
 
+      const cancelOrdersForPov = (tid: string, reason = 'Parado.') => {
+        const povTag = `pov:${tid}`;
+        for (const [id, w] of Array.from(pendingOrders.entries())) {
+          if (w.ownerTag !== povTag) continue;
+          clearTimeout(w.timer);
+          pendingOrders.delete(id);
+          deps.dropGeminiOrder(id);
+          w.resolve({ ok: false, error: reason });
+        }
+        pumpGeminiMediaQueue();
+      };
       if (canParallelizeVidsShots) {
         let nextIdx = 0;
         let inFlight = 0;
@@ -7422,6 +7444,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   if (res && !fatalResult) {
                     fatalResult = res;
                     fatalAbortError = 'error' in res ? res.error : 'Parado.';
+                    // Skeptic R2 #1: immediately cancel sibling orders in pendingOrders so extension order-alive returns false!
+                    cancelOrdersForPov(spec.tid, fatalAbortError);
                   }
                 })
                 .catch((err: any) => {
@@ -7429,6 +7453,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                     const msg = `Tráiler 3: ${String(err?.message || err).slice(0, 300)}`;
                     fatalResult = { ok: false, error: msg };
                     fatalAbortError = msg;
+                    cancelOrdersForPov(spec.tid, msg);
                   }
                 })
                 .finally(() => {

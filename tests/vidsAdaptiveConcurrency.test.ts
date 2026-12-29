@@ -336,7 +336,25 @@ test('Skeptic #3: when scene 1 hits Vids usage limit (fatalAbortError), waiting 
     assert.ok(vidsSent <= 2, `scene 3 must NOT be sent after fatal usage limit, got ${vidsSent}`);
     assert.equal(vidsLane.limit(), 1, 'usage limit must drop concurrency to 1');
     assert.equal(vidsLane.status().activeCount, 0, 'all Vids slots must be cleanly released after fatal abort');
+    // Skeptic R2 #1: GET /api/gemini-prod/order-alive reports alive: false once cancelled
+    const aliveFn = routes.get('GET /api/gemini-prod/order-alive');
+    assert.ok(aliveFn, 'GET /api/gemini-prod/order-alive must be registered');
+    let aliveBody: any = null;
+    const resObj = { status: () => resObj, json: (b: any) => { aliveBody = b; return resObj; } };
+    await aliveFn({ query: { commandId: 'cancelled-cmd-id' }, headers: {} }, resObj);
+    assert.equal(aliveBody?.ok, true);
+    assert.equal(aliveBody?.alive, false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('Skeptic R2 #2: documentary VIDS review limit calls noteVidsIssue BEFORE giveUpOnLimit returns', () => {
+  const src = fs.readFileSync(path.join(process.cwd(), 'server/geminiProduction.ts'), 'utf8');
+  const idx = src.indexOf('// Skeptic R2 #2: report Vids issue BEFORE giveUpOnLimit(rev) can return early!');
+  assert.ok(idx > 0);
+  const block = src.slice(idx, idx + 260);
+  const issuePos = block.indexOf('deps.noteVidsIssue?.');
+  const giveUpPos = block.indexOf('if (giveUpOnLimit(rev))');
+  assert.ok(issuePos > 0 && giveUpPos > issuePos, 'noteVidsIssue must execute before giveUpOnLimit');
 });
