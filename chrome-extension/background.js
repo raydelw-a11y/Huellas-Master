@@ -6208,6 +6208,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                   const re =
                     argVal === 'LANDSCAPE'
                       ? /\b(landscape|horizontal|16\s*:\s*9)\b/i
+                      : argVal === 'PORTRAIT'
+                      ? /\b(portrait|vertical|9\s*:\s*16)\b/i
                       : new RegExp(`\\b${String(argVal).replace(/[^0-9]/g, '')}\\s*(?:seconds?|segundos?|s)\\b`, 'i');
                   const item = findOverlayItemByText(re);
                   return item ? { ...triggerAngularElement(item, false), alreadyChecked: isItemChecked(item) } : { found: false };
@@ -7422,7 +7424,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             }
           }
           await closeMenus();
-          // Its options: the duration and the landscape frame (Gemini keeps the last ones chosen)
+          // Its options: the duration and the requested frame orientation (Gemini keeps the last ones chosen)
           if (createVideoOk) {
             const setOption = async (which, want, okRe) => {
               const btn = await waitFound('FIND_VIDEO_OPTION_BUTTON', which, 6, 150);
@@ -7446,7 +7448,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
               return confirmed;
             };
             const durationOk = await setOption('DURATION', videoDuration, new RegExp(`\\b${videoDuration}\\s*(?:seconds?|segundos?|s)\\b`, 'i'));
-            const aspectOk = await setOption('ASPECT', 'LANDSCAPE', /\b(landscape|horizontal|16\s*:\s*9)\b/i);
+            const wantPortraitVideo = /(?:^|[\s_-])(9\s*[:x×]\s*16|portrait|vertical)(?:$|[\s_-])/i.test(aspectRatio);
+            const aspectOk = await setOption(
+              'ASPECT',
+              wantPortraitVideo ? 'PORTRAIT' : 'LANDSCAPE',
+              wantPortraitVideo ? /\b(portrait|vertical|9\s*:\s*16)\b/i : /\b(landscape|horizontal|16\s*:\s*9)\b/i
+            );
             // a clip of the wrong length or frame is never ordered
             if (!durationOk || !aspectOk) createVideoOk = false;
           }

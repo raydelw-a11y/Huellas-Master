@@ -5144,6 +5144,23 @@
         busyStep = true;
         // a finished clip: its length is known (a loading placeholder has none); up to 20 s for it
         for (let i = 0; i < 20 && !(Number(vid.duration) >= 3); i++) await sleep(1000);
+        const vw = Number(vid.videoWidth) || 0;
+        const vh = Number(vid.videoHeight) || 0;
+        if (vw > 0 && vh > 0) {
+          const wantPortrait = /(?:^|[\s_-])(9\s*[:x×]\s*16|portrait|vertical)(?:$|[\s_-])/i.test(String(order.aspectRatio || ''));
+          const orientationOk = wantPortrait ? vh > vw : vw > vh;
+          if (!orientationOk) {
+            const actualKind = vh > vw ? 'vertical' : vw > vh ? 'horizontal' : 'cuadrado';
+            end(
+              {
+                ok: false,
+                error: `Gemini devolvió ${vw}×${vh} (${actualKind}) pero se pidió ${wantPortrait ? '9:16 (vertical)' : '16:9 (horizontal)'}.`,
+              },
+              '⚠️ Video de Gemini con orientación incorrecta.'
+            );
+            return;
+          }
+        }
         const readOnce = async (src) => {
           const ctl = new AbortController();
           const timer = setTimeout(() => ctl.abort(), 60000);
