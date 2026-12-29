@@ -40983,7 +40983,9 @@ app.post('/api/hook-block/music', async (req, res) => {
     if (req.body?.remove) {
       const currentMeta = readHookSongVersionsMeta(dir);
       const reqPairId = req.body?.pairId ? String(req.body.pairId) : '';
-      if (reqPairId && currentMeta && reqPairId !== currentMeta.pairId) {
+      // Whenever the server has a tracked pairId, require the caller to send the matching pairId
+      // so an older tab (even one opened before any pairId existed) can never wipe a newer pair.
+      if (currentMeta?.pairId && reqPairId !== currentMeta.pairId) {
         return res.status(409).json({
           ok: false,
           error: 'La canción cambió antes de quitarla. Recarga la vista para ver la pareja actual.',
@@ -41028,16 +41030,29 @@ app.post('/api/hook-block/music', async (req, res) => {
     }
 
     const incomingOrderId = req.body?.orderId ? String(req.body.orderId).trim().slice(0, 80) : '';
-    if (incomingOrderId && fs.existsSync(activeOrderFile)) {
+    if (incomingOrderId) {
+      if (!fs.existsSync(activeOrderFile)) {
+        return res.status(409).json({
+          ok: false,
+          error: 'Este pedido de canción fue cancelado o no tiene registro vigente. Se conservó la canción actual.',
+        });
+      }
+      let activeOrder: any = null;
       try {
-        const activeOrder = JSON.parse(fs.readFileSync(activeOrderFile, 'utf8'));
-        if (activeOrder?.orderId && activeOrder.orderId !== incomingOrderId) {
-          return res.status(409).json({
-            ok: false,
-            error: 'Llegó una canción de un pedido anterior que ya fue reemplazado. Se conservó la actual.',
-          });
-        }
-      } catch {}
+        activeOrder = JSON.parse(fs.readFileSync(activeOrderFile, 'utf8'));
+      } catch {
+        return res.status(409).json({
+          ok: false,
+          error: 'El registro del pedido activo no se pudo leer. Se conservó la canción actual.',
+        });
+      }
+      const expired = !Number.isFinite(Number(activeOrder?.at)) || Date.now() - Number(activeOrder.at) > 60 * 60 * 1000;
+      if (!activeOrder?.orderId || expired || activeOrder.orderId !== incomingOrderId) {
+        return res.status(409).json({
+          ok: false,
+          error: 'Llegó una canción de un pedido anterior, cancelado o caducado. Se conservó la actual.',
+        });
+      }
     }
 
     const rawEntries: Array<{ version: number; dataUrl: string }> = Array.isArray(req.body?.versions)
@@ -41080,11 +41095,19 @@ app.post('/api/hook-block/music', async (req, res) => {
       orderId: incomingOrderId || undefined,
       isDecodable: (filePath) => {
         try {
-          execFileSync(getFfmpegPath(), ['-v', 'error', '-i', filePath, '-t', '2', '-f', 'null', '-'], {
-            timeout: 15_000,
+          const ffBin = getFfmpegPath();
+          // Decode the ENTIRE audio track (not just 2 s) so truncated files are rejected before replacing.
+          execFileSync(ffBin, ['-v', 'error', '-i', filePath, '-f', 'null', '-'], {
+            timeout: 45_000,
             stdio: 'ignore',
           });
-          return true;
+          const probeOut = execFileSync(
+            'ffprobe',
+            ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', filePath],
+            { encoding: 'utf8', timeout: 15_000, stdio: ['ignore', 'pipe', 'ignore'] }
+          );
+          const dur = Number(String(probeOut || '').trim());
+          return Number.isFinite(dur) && dur >= 8;
         } catch {
           return false;
         }

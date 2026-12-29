@@ -157,8 +157,9 @@ export function requestSongVersions(
           fail(`${name} creó la canción, pero su audio llegó vacío.`);
           return;
         }
-        const rawVer = Number(msg.versionIndex);
-        // Only versions 1 and 2 are valid when capturing Suno pairs (never accept v3 or invalid indices).
+        const hasExplicitVer = msg.versionIndex !== undefined && msg.versionIndex !== null && String(msg.versionIndex).trim() !== '';
+        const rawVer = hasExplicitVer ? Number(msg.versionIndex) : !wantTwo ? 1 : NaN;
+        // Only versions 1 and 2 are valid (accept implicit v1 only when a single track was requested, e.g. Flow Music).
         if (!Number.isInteger(rawVer) || (rawVer !== 1 && rawVer !== 2)) return;
         const verIdx = rawVer;
         // Ignore duplicate deliveries of a version we already received or identical audio under the other slot.

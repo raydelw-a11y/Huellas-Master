@@ -1129,12 +1129,18 @@ export function HookBlockPanel(props: {
       .slice(0, 40);
     try {
       const orderId = `hook_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-      // Register this orderId on the server so a late response from an older request can never overwrite it.
-      await fetch(hookApi('/api/hook-block/music'), {
+      // Register this orderId on the server FIRST; abort before calling Suno/Flow Music if registration fails
+      // so we never spend credits on a song the server would reject.
+      const regResp = await fetch(hookApi('/api/hook-block/music'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ docId, registerOrderId: true, orderId }),
-      }).catch(() => {});
+      }).catch(() => null);
+      const regData = regResp ? await regResp.json().catch(() => null) : null;
+      if (!regResp || !regResp.ok || !regData?.ok || regData?.activeOrderId !== orderId) {
+        notify('⚠️ No se pudo registrar el pedido en la Mac antes de crear la canción. No se enviará para no gastar créditos.');
+        return;
+      }
       const res = await requestSongVersions(
         {
           action: 'SEND_PROMPT',

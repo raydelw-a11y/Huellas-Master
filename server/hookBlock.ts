@@ -512,6 +512,7 @@ export function saveHookSongPairAtomic(opts: {
   const activeTmp = path.join(dir, `musica.tmp.${pairId}.${first.ext}`);
   const backups: Array<{ original: string; backup: string }> = [];
   let metadataCommitted = false;
+  let activeInstalled = false;
 
   try {
     // 1. Stage, verify integrity (size + SHA-256), AND optionally decode-check every new version file.
@@ -541,6 +542,7 @@ export function saveHookSongPairAtomic(opts: {
     // 3. Stage and swap active copy.
     writeFileAtomicBytes(activeTmp, first.data);
     fs.renameSync(activeTmp, activeTarget);
+    activeInstalled = true;
 
     // 4. Commit metadata atomically pointing strictly to existing verified files and active = first.version.
     const meta: HookSongVersionsMeta = {
@@ -591,9 +593,20 @@ export function saveHookSongPairAtomic(opts: {
   } catch (err: any) {
     // Roll back ONLY when metadata was not committed yet; restore backed-up active song first!
     if (!metadataCommitted) {
+      let restoredOriginal = false;
       for (const b of backups) {
         try {
-          if (fs.existsSync(b.backup)) fs.renameSync(b.backup, b.original);
+          if (fs.existsSync(b.backup)) {
+            fs.renameSync(b.backup, b.original);
+            if (b.original === activeTarget) restoredOriginal = true;
+          }
+        } catch {}
+      }
+      // Format change (e.g. musica.wav existed, musica.mp3 was installed with no prior mp3 backup):
+      // remove the newly installed active file so it does not stay active without committed metadata.
+      if (activeInstalled && !restoredOriginal) {
+        try {
+          if (fs.existsSync(activeTarget)) fs.unlinkSync(activeTarget);
         } catch {}
       }
       try {
