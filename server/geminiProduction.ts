@@ -534,6 +534,12 @@ const VIDEO_STABILITY_RULES =
   'Object permanence: no object appears, disappears, changes shape, melts, bends or duplicates at any moment; every object keeps its exact shape, size, position and number from the first frame to the last. Nothing changes state during the clip: ignore any instruction to unfurl, raise, open, close, light, fill, pour or reveal something — show it already in its final state from the first frame (sails already fully set and filled with wind, chests already open, cups already full, fires already burning); only the camera, water, smoke, light and people move. A person never lifts, pours, opens or waves an object: when the action involves one (a bottle, a cup, a document, a tool), the hand rests on it and lets go, and the object never moves. Keep exactly the number of people described and their described posture; everyone visible in the opening frame stays fully visible for the whole clip — nobody walks or climbs out of the frame, is hidden behind something or vanishes, and nobody new enters; add no tables, chairs or furniture the prompt does not mention. Camera: stay inside the framing of the opening frame — no pan, sideways tracking, crane or pull-back that reveals areas not visible in the opening frame, even if the prompt asks for one (objects melt or vanish there); use a completely static locked-off camera that never moves or zooms instead (a very slow, subtle dolly-in of only a few centimeters only when no group of people is in the frame: with a group, a camera move makes new people appear). The camera never zooms in and then back out. Hands keep five fingers. No on-screen text, captions or subtitles.';
 const LIMIT_RE =
   /\b(limits?|limited|quota|too many requests|a lot of requests|try again (?:later|tomorrow)|reached your|l[ií]mites?|demasiadas solicitudes|muchas solicitudes|vuelve a intentarlo (?:m[aá]s tarde|ma[nñ]ana))\b|\(1155\)/i;
+export const CONTENT_REFUSAL_RE =
+  /goes against (?:our )?(?:terms|policies|guidelines)|against (?:our )?(?:terms|policies|guidelines)|violates?\b|try asking something else|try (?:a different|another) prompt|va contra (?:nuestras )?(?:condiciones|pol[ií]ticas)|prominent people|safety (?:policy|guidelines|filter)/i;
+
+export function isContentRefusalError(raw: unknown): boolean {
+  return CONTENT_REFUSAL_RE.test(String(raw || ''));
+}
 // Gemini makes one video at a time: an order sent while an earlier one still runs (after a stop or a timeout) is
 // refused with this; it is waited out, never taken for the usage limit
 const ONE_AT_A_TIME_RE = /one video at a time|un v[ií]deo a la vez|already (?:generating|creating) a video|ya (?:est[aá]s|estoy) (?:generando|creando) un v[ií]deo/i;
@@ -6769,6 +6775,14 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 own ? { aspectRatio: isVertical ? '9:16' : '16:9' } : {}
               );
               if (!out.ok || !out.dataUrl) {
+                if (!isLimit(out) && isContentRefusalError(out.error)) {
+                  const errMsg = `Gemini rechazó la imagen por contenido («${String(out.error || '').slice(0, 140)}»); no se reintenta el mismo prompt.`;
+                  if (own) {
+                    failed.set(shot.n, `Escena ${shot.n}: ${errMsg}`);
+                    break;
+                  }
+                  return { ok: false, error: `Escena ${i + 1} del Tráiler 3: ${errMsg}` };
+                }
                 if (own && !isLimit(out) && s2.imageAttempts >= 3) {
                   failed.set(shot.n, `Escena ${shot.n}: no se pudo crear su imagen (${String(out.error || 'Gemini no la devolvió').slice(0, 160)}).`);
                   break;
@@ -6922,6 +6936,15 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               if (isLimit(out)) return { ok: false, error: `Gemini llegó a su límite de uso («${String(out.error || '').slice(0, 120)}»). Vuelve a intentarlo más tarde.` };
               s2.reviews = [...(s2.reviews || []), { verdict: 'bad', summary: String(out.error || 'no devolvió el video').slice(0, 200), at: Date.now() }].slice(-6);
               save();
+              if (isContentRefusalError(out.error)) {
+                const who = useVids ? 'Vids' : 'Gemini';
+                const errMsg = `${who} rechazó el pedido por contenido («${String(out.error || '').slice(0, 140)}»); no se reintenta el mismo prompt.`;
+                if (own) {
+                  failed.set(shot.n, `Escena ${shot.n}: ${errMsg}`);
+                  break;
+                }
+                return { ok: false, error: `Escena ${i + 1} del Tráiler 3: ${errMsg}` };
+              }
               continue;
             }
             await writeMedia(outDir, `${base}.nuevo`, out.dataUrl, 'video');

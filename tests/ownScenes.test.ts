@@ -279,3 +279,49 @@ test('own vertical short on Gemini passes aspectRatio 9:16 on both IMAGE and VID
   assert.equal(imgOrder?.aspectRatio, '9:16');
   assert.equal(vidOrder?.aspectRatio, '9:16');
 });
+
+test('Vids content/policy refusal stops that shot immediately (0 retries, 0 Flow fallback) while other shots continue', async () => {
+  const fake = makeFakeFlow({ ok: true, credits: 0 });
+  const r = setup(
+    'vids-content-refusal',
+    (cmd) => {
+      if (cmd.prodKind === 'VIDS') {
+        return { error: 'Vids: This goes against our terms. Try a different prompt.' };
+      }
+      return undefined;
+    },
+    { openOwnFlowDriver: async () => fake.driver }
+  );
+  const out = await r.run(
+    [
+      { n: 1, hasPeople: true, imagePrompt: 'Vertical 9:16 crowd on pier', videoPrompt: 'The crowd watches the ship' },
+      { n: 2, hasPeople: false, imagePrompt: 'Vertical 9:16 wooden ship hull', videoPrompt: 'Waves hit the hull' },
+    ],
+    'FLOW'
+  );
+  assert.equal(out.ok, true, out.error);
+  const vidsOrders = r.orders.filter((o) => o.prodKind === 'VIDS');
+  assert.equal(vidsOrders.length, 1, 'must NOT retry a content/policy refusal on Vids');
+  assert.equal(fake.sentPrompts.length, 2, 'shot 2 (Flow) still runs, shot 1 never escalates to Flow');
+  const warningsText = JSON.stringify(out.warnings || out.failed || out);
+  assert.match(warningsText, /rechazó el pedido por contenido/i);
+});
+
+test('Gemini IMAGE content/policy refusal stops that shot immediately (strictly 1 IMAGE call, 0 retries)', async () => {
+  const r = setup('gemini-img-refusal', (cmd) => {
+    if (cmd.prodKind === 'IMAGE') {
+      return { error: 'That violates our safety policy. Try asking something else.' };
+    }
+    return undefined;
+  });
+  const out = await r.run(
+    [{ n: 1, imagePrompt: 'Vertical 9:16 portrait scene', videoPrompt: 'Slow push in' }],
+    'GEMINI'
+  );
+  assert.equal(out.ok, true, out.error);
+  const imgOrders = r.orders.filter((o) => o.prodKind === 'IMAGE');
+  const vidOrders = r.orders.filter((o) => o.prodKind === 'VIDEO');
+  assert.equal(imgOrders.length, 1, 'must NOT retry a content/policy refusal on IMAGE');
+  assert.equal(vidOrders.length, 0, 'must NOT proceed to VIDEO after refused IMAGE');
+  assert.match(JSON.stringify(out.warnings || out.failed || out), /rechazó la imagen por contenido/i);
+});
