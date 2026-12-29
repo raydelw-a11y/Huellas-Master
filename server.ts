@@ -46543,6 +46543,10 @@ const vidsLane = createVidsLaneController({
   isProdOrderAlive: (commandId: string) => geminiProdHandlers.hasLiveOrder(commandId),
 });
 const flowLane = createFlowLaneController();
+// Hoja 1 — Reparto automático de 3 vías (Entrega A conectada bajo interruptor reparto-vias-activo)
+const threeLaneDispatcher = createThreeLaneDispatcher({
+  baseDir: HUELLAS_STORE_ROOT,
+});
 const geminiProdHandlers = registerGeminiProductionRoutes(app, {
   geminiTabsNow,
   dataDir: HUELLAS_STORE_ROOT,
@@ -46575,6 +46579,9 @@ const geminiProdHandlers = registerGeminiProductionRoutes(app, {
   acquireVidsLane: (owner: string, opts?: { isAlive?: () => boolean; ownerPid?: number }) => vidsLane.acquire(owner, opts),
   externalFlowBusyReason: () => flowLane.busyReason(),
   acquireFlowLane: (owner: string, opts?: { isAlive?: () => boolean; ownerPid?: number }) => flowLane.acquire(owner, opts),
+  acquireGeminiLane: (owner: string, opts?: { isAlive?: () => boolean; ownerPid?: number }) =>
+    threeLaneDispatcher.lanes.gemini.acquire(owner, opts),
+  geminiOrderGapMs: TEST_MODE ? 0 : 5000,
   // the Chrome dedicated to Flow closes by itself when nobody uses it (server/flowChromeKeeper.ts)
   closeIdleFlowChrome: process.platform === 'darwin' && IS_MAIN_CHECKOUT && !TEST_MODE,
   resolveDocFolder: (doc: any) =>
@@ -46607,15 +46614,24 @@ const geminiProdHandlers = registerGeminiProductionRoutes(app, {
 // the automatic pushes to GitHub are spaced out while a production runs (server/githubPushGap.ts)
 isProductionRunning = () => geminiProdHandlers.anyRunning();
 
-// Hoja 1 — Reparto automático de 3 vías (Entrega 1, 0 cr, arranca en «Prueba» con interruptor de drenado limpio)
-const threeLaneDispatcher = createThreeLaneDispatcher({
-  baseDir: HUELLAS_STORE_ROOT,
-});
 app.get('/api/three-lane/status', (req, res) => {
   if (!isDirectLocalRequest(req)) {
     return res.status(403).json({ ok: false, error: 'Solo peticiones locales directas desde la Mac.' });
   }
-  return res.status(200).json({ ok: true, ...threeLaneDispatcher.status() });
+  const st = threeLaneDispatcher.status();
+  const live = geminiProdHandlers.liveLaneState();
+  return res.status(200).json({
+    ok: true,
+    ...st,
+    draining: !st.enabled && (st.activeOrders > 0 || Boolean(live.activeDocId && live.povActiveTid)),
+    activeDocId: live.activeDocId,
+    povActiveTid: live.povActiveTid,
+    lanes: {
+      flow: flowLane.busyReason() || st.lanes.flow,
+      vids: vidsLane.busyReason() || st.lanes.vids,
+      gemini: live.geminiMediaOwner || st.lanes.gemini,
+    },
+  });
 });
 
 // Catálogo local AVISO de Video Auditor (631ae4c5, 0 cr, blocking: false)

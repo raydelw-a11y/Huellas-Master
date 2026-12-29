@@ -74,6 +74,7 @@ import {
   redoReasonFrom,
   runBackgroundProcess,
 } from './clipReviewTools';
+import { DEFAULT_THREE_LANE_SWITCH_PATH, readThreeLaneSwitch } from './threeLaneDispatcher';
 
 export type GeminiProdEngine = 'FLOW' | 'FLOW_AUTO' | 'GEMINI' | 'VIDS';
 type StepState = 'pending' | 'working' | 'done' | 'error' | 'skipped';
@@ -433,6 +434,15 @@ export interface GeminiProdDeps {
   closeIdleFlowChrome?: boolean;
   /** Optional injectable Flow driver factory for short own-scenes tests (defaults to FlowCdpDriver.open). */
   openOwnFlowDriver?: (dataDir: string, opts: { keepBehind: boolean }) => Promise<FlowCdpDriver>;
+  /** Path to `reparto-vias-activo` switch (defaults to DEFAULT_THREE_LANE_SWITCH_PATH). */
+  threeLaneSwitchPath?: string;
+  /** Synchronous reservation lock for the Gemini web media lane (IMAGE/VIDEO generation). */
+  acquireGeminiLane?: (
+    owner: string,
+    opts?: { isAlive?: () => boolean; ownerPid?: number }
+  ) => { ok: boolean; busyReason?: string; release?: () => void };
+  /** Minimum spacing in ms between consecutive Gemini web dispatches (5000 ms in prod, 0 in tests). */
+  geminiOrderGapMs?: number;
 }
 
 export const AUDIT_PROMPT_MAX_ATTACHMENTS = 4;
@@ -1111,6 +1121,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       resolve: (o: OrderOutcome) => void;
       timer: NodeJS.Timeout;
       kind: string;
+      ownerTag?: string;
       fileReview?: boolean;
       auditPrompt?: boolean;
       auditReqId?: string;
@@ -1118,80 +1129,175 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     }
   >();
 
+  // Hoja 1 (Entrega A): global 5-second spacing between Gemini web dispatches (IMAGE/VIDEO/REVIEW), never blocking VIDS.
+  const threeLaneSwitchPath = deps.threeLaneSwitchPath ?? DEFAULT_THREE_LANE_SWITCH_PATH;
+  const geminiOrderGapMs = Math.max(0, Number(deps.geminiOrderGapMs ?? 0));
+  let lastGeminiDispatchAt = 0;
+  let geminiDispatchChain: Promise<void> = Promise.resolve();
+  const reserveGeminiDispatchSlot = (shouldStop?: () => boolean): Promise<boolean> => {
+    if (geminiOrderGapMs <= 0) return Promise.resolve(!shouldStop?.());
+    const runSlot = geminiDispatchChain.then(async () => {
+      if (shouldStop?.()) return false;
+      const waitMs = Math.max(0, lastGeminiDispatchAt + geminiOrderGapMs - Date.now());
+      if (waitMs > 0) {
+        const until = Date.now() + waitMs;
+        while (Date.now() < until) {
+          if (shouldStop?.()) return false;
+          await new Promise((r) => setTimeout(r, Math.min(250, until - Date.now())));
+        }
+      }
+      if (shouldStop?.()) return false;
+      lastGeminiDispatchAt = Date.now();
+      return true;
+    });
+    geminiDispatchChain = runSlot.then(
+      () => undefined,
+      () => undefined
+    );
+    return runSlot;
+  };
+
+  // Hoja 1 (Entrega A): serialized Gemini web media lane (IMAGE/VIDEO) so documentary and short 9:16 never collide on Chrome :9222.
+  let geminiMediaOwner = '';
+  let geminiMediaTail: Promise<void> = Promise.resolve();
+  const takeGeminiMediaTurn = (
+    owner: string,
+    shouldStop?: () => boolean,
+    isAlive?: () => boolean
+  ): Promise<(() => void) | null> => {
+    let releaseTail!: () => void;
+    const prev = geminiMediaTail;
+    geminiMediaTail = new Promise<void>((r) => {
+      releaseTail = r;
+    });
+    return prev.then(async () => {
+      if (shouldStop?.()) {
+        releaseTail();
+        return null;
+      }
+      let extRelease: (() => void) | undefined;
+      if (deps.acquireGeminiLane) {
+        while (!shouldStop?.()) {
+          const claim = deps.acquireGeminiLane(owner, { isAlive });
+          if (claim.ok) {
+            extRelease = claim.release;
+            break;
+          }
+          await new Promise((r) => setTimeout(r, 250));
+        }
+        if (shouldStop?.()) {
+          try {
+            extRelease?.();
+          } catch {}
+          releaseTail();
+          return null;
+        }
+      }
+      geminiMediaOwner = owner;
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        if (geminiMediaOwner === owner) geminiMediaOwner = '';
+        try {
+          extRelease?.();
+        } catch {}
+        releaseTail();
+      };
+    });
+  };
+
+  const canRunParallelDocAndShort = (docId: string, docTitle?: string): boolean => {
+    const sw = readThreeLaneSwitch(threeLaneSwitchPath, docId, docTitle);
+    return sw.enabled && sw.allowedForDoc;
+  };
+
   const sendOrder = (
     kind: OrderKind,
     docId: string,
     prompt: string,
     attachPaths: string[],
     timeoutMs: number,
-    extra: Record<string, any> = {}
+    extra: Record<string, any> = {},
+    shouldStop?: () => boolean
   ): Promise<OrderOutcome> => {
-    const now = Date.now();
-    const commandId = `gprod-${kind.toLowerCase()}-${now}-${Math.random().toString(36).slice(2, 7)}`;
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        pendingOrders.delete(commandId);
-        deps.dropGeminiOrder(commandId);
-        resolve({ ok: false, error: `${kind === 'VIDS' ? 'Vids' : 'Gemini'} no terminó en ${Math.round(timeoutMs / 60000)} minutos.` });
-      }, timeoutMs);
-      pendingOrders.set(commandId, {
-        resolve,
-        timer,
-        kind,
-        ...(extra.fileReview ? { fileReview: true } : {}),
-        ...(extra.auditPrompt ? { auditPrompt: true } : {}),
-        ...(extra.auditReqId ? { auditReqId: String(extra.auditReqId) } : {}),
-        ...(extra.preAnimateDocId ? { preAnimateDocId: String(extra.preAnimateDocId) } : {}),
+    const dispatchNow = () => {
+      const now = Date.now();
+      const commandId = `gprod-${kind.toLowerCase()}-${now}-${Math.random().toString(36).slice(2, 7)}`;
+      return new Promise<OrderOutcome>((resolve) => {
+        if (shouldStop?.()) {
+          resolve({ ok: false, error: 'Parado.' });
+          return;
+        }
+        const timer = setTimeout(() => {
+          pendingOrders.delete(commandId);
+          deps.dropGeminiOrder(commandId);
+          resolve({ ok: false, error: `${kind === 'VIDS' ? 'Vids' : 'Gemini'} no terminó en ${Math.round(timeoutMs / 60000)} minutos.` });
+        }, timeoutMs);
+        pendingOrders.set(commandId, {
+          resolve,
+          timer,
+          kind,
+          ...(extra.ownerTag ? { ownerTag: String(extra.ownerTag) } : {}),
+          ...(extra.fileReview ? { fileReview: true } : {}),
+          ...(extra.auditPrompt ? { auditPrompt: true } : {}),
+          ...(extra.auditReqId ? { auditReqId: String(extra.auditReqId) } : {}),
+          ...(extra.preAnimateDocId ? { preAnimateDocId: String(extra.preAnimateDocId) } : {}),
+        });
+        deps.enqueueGeminiOrder({
+          commandId,
+          remoteCommandId: commandId,
+          docId,
+          action: 'SEND_PROMPT',
+          // One line, as the page sends it: a line break in Gemini's box would send the order half written
+          prompt: prompt
+            .replace(/\r\n/g, '\n')
+            .split('\n')
+            .map((l) => l.trim())
+            .filter(Boolean)
+            .join('   '),
+          prodOrder: true,
+          prodKind: kind,
+          attachPaths,
+          stageNumber: kind === 'REVIEW' ? GEMINI_PROD_REVIEW_STAGE : GEMINI_PROD_MEDIA_STAGE,
+          taskType: kind === 'REVIEW' ? 'GEMINI_PROD_REVIEW' : `GEMINI_PROD_${kind}`,
+          enableCreateImage: kind === 'IMAGE',
+          enableCreateVideo: kind === 'VIDEO',
+          aspectRatio: '16:9',
+          videoDuration: '10',
+          mediaType: kind === 'IMAGE' ? 'GEMINI_PROD_IMAGE' : kind === 'VIDEO' ? 'GEMINI_PROD_VIDEO' : '',
+          enableHighModel: kind !== 'REVIEW',
+          enableArgonLow: false,
+          enableCarbonLow: false,
+          preferredModel: 'HELIUM',
+          thinkingLevel: kind === 'REVIEW' ? 'MEDIUM' : 'HIGH',
+          enableDeepResearch: false,
+          standaloneNewChat: true,
+          noNotebook: true,
+          skipModelSwitch: false,
+          autoSubmit: true,
+          focusTab: false,
+          videoName: '',
+          deepResearchVideoName: '',
+          geminiChatUrl: '',
+          geminiDeepResearchChatUrl: '',
+          notebookName: '',
+          createdAt: now,
+          // the review's text answer comes back through remote-stage-result; images and videos through order-result
+          remoteStage: kind === 'REVIEW',
+          // dedicated work tab per review so 2–3 concurrent reviews run in parallel without racing on a shared tab
+          parallelNewTab: kind === 'REVIEW',
+          noReclaim: true,
+          // a Google Vids clip: the extension sends it to its Vids driver, never to a Gemini tab
+          ...(kind === 'VIDS' ? { vidsOrder: true, enableCreateVideo: false } : {}),
+          ...extra,
+        });
       });
-      deps.enqueueGeminiOrder({
-        commandId,
-        remoteCommandId: commandId,
-        docId,
-        action: 'SEND_PROMPT',
-        // One line, as the page sends it: a line break in Gemini's box would send the order half written
-        prompt: prompt
-          .replace(/\r\n/g, '\n')
-          .split('\n')
-          .map((l) => l.trim())
-          .filter(Boolean)
-          .join('   '),
-        prodOrder: true,
-        prodKind: kind,
-        attachPaths,
-        stageNumber: kind === 'REVIEW' ? GEMINI_PROD_REVIEW_STAGE : GEMINI_PROD_MEDIA_STAGE,
-        taskType: kind === 'REVIEW' ? 'GEMINI_PROD_REVIEW' : `GEMINI_PROD_${kind}`,
-        enableCreateImage: kind === 'IMAGE',
-        enableCreateVideo: kind === 'VIDEO',
-        aspectRatio: '16:9',
-        videoDuration: '10',
-        mediaType: kind === 'IMAGE' ? 'GEMINI_PROD_IMAGE' : kind === 'VIDEO' ? 'GEMINI_PROD_VIDEO' : '',
-        enableHighModel: kind !== 'REVIEW',
-        enableArgonLow: false,
-        enableCarbonLow: false,
-        preferredModel: 'HELIUM',
-        thinkingLevel: kind === 'REVIEW' ? 'MEDIUM' : 'HIGH',
-        enableDeepResearch: false,
-        standaloneNewChat: true,
-        noNotebook: true,
-        skipModelSwitch: false,
-        autoSubmit: true,
-        focusTab: false,
-        videoName: '',
-        deepResearchVideoName: '',
-        geminiChatUrl: '',
-        geminiDeepResearchChatUrl: '',
-        notebookName: '',
-        createdAt: now,
-        // the review's text answer comes back through remote-stage-result; images and videos through order-result
-        remoteStage: kind === 'REVIEW',
-        // dedicated work tab per review so 2–3 concurrent reviews run in parallel without racing on a shared tab
-        parallelNewTab: kind === 'REVIEW',
-        noReclaim: true,
-        // a Google Vids clip: the extension sends it to its Vids driver, never to a Gemini tab
-        ...(kind === 'VIDS' ? { vidsOrder: true, enableCreateVideo: false } : {}),
-        ...extra,
-      });
-    });
+    };
+    if (kind !== 'VIDS' && geminiOrderGapMs > 0) {
+      return reserveGeminiDispatchSlot(shouldStop).then((ok) => (ok ? dispatchNow() : { ok: false, error: 'Parado.' }));
+    }
+    return dispatchNow();
   };
 
   // Controlled concurrency for Gemini web reviews (5 parallel tabs, the user 12/28/2026; 0 API; drops to 1 + shared cooldown on
@@ -1422,11 +1528,16 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       let restartWaits = 0;
       for (;;) {
         if (stopNow()) return { ok: false, error: 'Parado.' };
-        const release = kind === 'REVIEW' ? await takeReviewTurn(stopNow) : null;
-        if (kind === 'REVIEW' && !release) return { ok: false, error: 'Parado.' };
+        const release =
+          kind === 'REVIEW'
+            ? await takeReviewTurn(stopNow)
+            : kind === 'IMAGE' || kind === 'VIDEO'
+            ? await takeGeminiMediaTurn(`doc:${job.docId}:${kind}`, stopNow, () => activeDocId === job.docId)
+            : null;
+        if ((kind === 'REVIEW' || kind === 'IMAGE' || kind === 'VIDEO') && !release) return { ok: false, error: 'Parado.' };
         try {
           if (stopNow()) return { ok: false, error: 'Parado.' };
-          out = await sendOrder(kind, job.docId, prompt, attachPaths, timeoutMs, extra);
+          out = await sendOrder(kind, job.docId, prompt, attachPaths, timeoutMs, { ownerTag: `doc:${job.docId}`, ...extra }, stopNow);
         } finally {
           if (release) release();
         }
@@ -1696,7 +1807,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             closeTabAfterAnswer: true,
             preAnimate: true,
             preAnimateDocId: job.docId,
-          });
+            ownerTag: `doc:${job.docId}`,
+          }, stopNow);
           const ms = Date.now() - t0;
           if (stopNow() || runFinished || pOpts.isClosed?.() || preAnimateSeq.get(n) !== seq || job.clips[String(n)] !== st) return;
           const after = readLivePreAnimate(n, item.clip, pOpts);
@@ -2797,7 +2909,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                     durationSec: dur,
                     vidsDocUrl: job.vidsDocUrl || '',
                     vidsDocTitle: `Huellas · ${String(doc.title || job.docId).slice(0, 80)} · clips`,
-                  });
+                    ownerTag: `doc:${job.docId}`,
+                  }, stopNow);
                   if (out.vidsDocUrl && out.vidsDocUrl !== job.vidsDocUrl) {
                     job.vidsDocUrl = out.vidsDocUrl;
                     saveJob(job);
@@ -5180,6 +5293,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   }
 
   let activeDocId = '';
+  let activeDocTitle = '';
   /** Flow stopped it for something only the owner can do in its window: signing in, a CAPTCHA, saying no to credits. */
   const stoppedForOwner = (job: ProdJob) =>
     job.engine === 'FLOW_AUTO' &&
@@ -5207,6 +5321,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     // what the checks of the pictures cost, counted per run (12/18/2026)
     job.imageCheckStats = { checked: 0, rejected: 0, remade: 0, gaveUp: 0, ms: 0, waitMs: 0 };
     activeDocId = docId;
+    activeDocTitle = String(findDoc(docId)?.title || '');
     letFileReviewGo('Empezó una producción automática: la revisión del archivo se soltó. Vuelve a pedirla cuando termine.');
     say(
       job,
@@ -5280,7 +5395,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           if (st.video === 'working') st.video = 'pending';
         }
         for (const r of Object.values(job.refs)) if (r.status === 'working') r.status = 'pending';
-        if (activeDocId === docId) activeDocId = '';
+        if (activeDocId === docId) {
+          activeDocId = '';
+          activeDocTitle = '';
+        }
         saveJob(job);
         // the push to GitHub held back while this ran goes out now (server/githubPushGap.ts)
         try {
@@ -5551,7 +5669,12 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     const doc = docId ? findDoc(docId) : null;
     if (!doc) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
     if (povActiveTid) {
-      return res.status(409).json({ ok: false, error: 'Gemini está haciendo las escenas de un Tráiler 3 «Tú estás ahí» (solo hace un video a la vez): espera a que termine.' });
+      const parallelOk =
+        canRunParallelDocAndShort(docId, String(doc?.title || '')) &&
+        canRunParallelDocAndShort(povActiveDocId, povActiveDocTitle);
+      if (!parallelOk) {
+        return res.status(409).json({ ok: false, error: 'Gemini está haciendo las escenas de un Tráiler 3 «Tú estás ahí» (solo hace un video a la vez): espera a que termine.' });
+      }
     }
     const job = loadJob(docId);
     if (job.engine === 'FLOW') return res.status(409).json({ ok: false, error: 'Este documental está en «Flow (a mano)». Cambia a «Flow (automático)», «Gemini» o «Vids» primero.' });
@@ -5696,8 +5819,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     if (job.running) {
       job.stopRequested = true;
       say(job, '⏹️ Parando: termina el paso que está en marcha y se detiene.');
-      // the order waiting for Gemini is let go at once
-      for (const [id, w] of pendingOrders.entries()) {
+      // Only cancel orders owned by this documentary (never cancel a concurrent short's orders!)
+      const docTag = `doc:${docId}`;
+      for (const [id, w] of Array.from(pendingOrders.entries())) {
+        if (w.ownerTag && w.ownerTag !== docTag) continue;
+        if (!w.ownerTag && (w.fileReview || w.auditPrompt)) continue;
         clearTimeout(w.timer);
         pendingOrders.delete(id);
         deps.dropGeminiOrder(id);
@@ -6165,6 +6291,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   // opening frame (made in Gemini with the reference attached) and its video (Vids with the exact length the montage
   // needs, or Gemini), each one reviewed with frames. A shot that is still wrong after 3 tries stops the whole run.
   let povActiveTid = '';
+  let povActiveDocId = '';
+  let povActiveDocTitle = '';
   const tryAcquireVidsLane = (
     owner: string,
     opts: { ignorePovActive?: boolean; isAlive?: () => boolean } = {}
@@ -6176,7 +6304,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     for (const w of pendingOrders.values()) {
       if (w.kind === 'VIDS') return { ok: false, busyReason: 'ya hay un clip en marcha en Google Vids', release: noop };
     }
-    if (!opts.ignorePovActive && povActiveTid) {
+    const parallelVidsAllowed =
+      Boolean(activeDocId && povActiveTid) &&
+      canRunParallelDocAndShort(activeDocId, activeDocTitle) &&
+      canRunParallelDocAndShort(povActiveDocId, povActiveDocTitle);
+    if (!opts.ignorePovActive && povActiveTid && !parallelVidsAllowed) {
       return { ok: false, busyReason: 'un tráiler está usando Vids', release: noop };
     }
     let extRelease: (() => void) | undefined;
@@ -6279,8 +6411,18 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
 
   async function runPovShots(spec: PovRunSpec): Promise<PovRunResult> {
     if (povActiveTid) return { ok: false, error: 'Gemini ya está haciendo las escenas de otro tráiler o viral: espera a que termine.' };
-    if (activeDocId) return { ok: false, error: 'La producción automática de un documental está usando Gemini (solo hace un video a la vez): espera a que termine o párala, y vuelve a pedir el Tráiler 3.' };
+    const povDocTitle = String(findDoc(spec.docId)?.title || '');
+    if (activeDocId) {
+      const parallelOk =
+        canRunParallelDocAndShort(activeDocId, activeDocTitle) &&
+        canRunParallelDocAndShort(spec.docId, povDocTitle);
+      if (!parallelOk) {
+        return { ok: false, error: 'La producción automática de un documental está usando Gemini (solo hace un video a la vez): espera a que termine o párala, y vuelve a pedir el Tráiler 3.' };
+      }
+    }
     povActiveTid = spec.tid;
+    povActiveDocId = spec.docId;
+    povActiveDocTitle = povDocTitle;
     const own = spec.own;
     const label = own?.label || 'Tráiler 3';
     const failed = new Map<number, string>();
@@ -6309,12 +6451,17 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       let restarted = 0;
       for (;;) {
         if (spec.cancelled()) return { ok: false, error: 'Parado.' };
-        const release = kind === 'REVIEW' ? await takeReviewTurn(spec.cancelled) : null;
-        if (kind === 'REVIEW' && !release) return { ok: false, error: 'Parado.' };
+        const release =
+          kind === 'REVIEW'
+            ? await takeReviewTurn(spec.cancelled)
+            : kind === 'IMAGE' || kind === 'VIDEO'
+            ? await takeGeminiMediaTurn(`pov:${spec.tid}:${kind}`, spec.cancelled, () => povActiveTid === spec.tid)
+            : null;
+        if ((kind === 'REVIEW' || kind === 'IMAGE' || kind === 'VIDEO') && !release) return { ok: false, error: 'Parado.' };
         let out: OrderOutcome;
         try {
           if (spec.cancelled()) return { ok: false, error: 'Parado.' };
-          out = await sendOrder(kind, spec.docId, prompt, attach, timeoutMs, extra);
+          out = await sendOrder(kind, spec.docId, prompt, attach, timeoutMs, { ownerTag: `pov:${spec.tid}`, ...extra }, spec.cancelled);
         } finally {
           if (release) release();
         }
@@ -7094,19 +7241,32 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     } catch (e: any) {
       return { ok: false, error: `Tráiler 3: ${String(e?.message || e).slice(0, 300)}` };
     } finally {
-      if (povActiveTid === spec.tid) povActiveTid = '';
+      if (povActiveTid === spec.tid) {
+        povActiveTid = '';
+        povActiveDocId = '';
+        povActiveDocTitle = '';
+      }
     }
   }
 
   return {
     /** Is a production (references, images, clips) running right now, for any documentary? */
     anyRunning,
+    /** Live state of documentary, short, and Gemini media lane for GET /api/three-lane/status. */
+    liveLaneState: () => ({
+      activeDocId: activeDocId || null,
+      povActiveTid: povActiveTid || null,
+      geminiMediaOwner: geminiMediaOwner || null,
+    }),
     /** Makes (or finds already made) the first-person shots of a «Tú estás ahí» trailer. */
     runPovShots,
-    /** Stops the shots of a «Tú estás ahí» trailer: the order in Gemini's hands is let go at once. */
+    /** Stops the shots of a «Tú estás ahí» trailer: only this short's orders are let go (never a concurrent doc's!). */
     stopPovShots(tid: string) {
       if (!povActiveTid || povActiveTid !== tid) return;
-      for (const [id, w] of pendingOrders.entries()) {
+      const povTag = `pov:${tid}`;
+      for (const [id, w] of Array.from(pendingOrders.entries())) {
+        if (w.ownerTag && w.ownerTag !== povTag) continue;
+        if (!w.ownerTag && (w.fileReview || w.auditPrompt)) continue;
         clearTimeout(w.timer);
         pendingOrders.delete(id);
         deps.dropGeminiOrder(id);
