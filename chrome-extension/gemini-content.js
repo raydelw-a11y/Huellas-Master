@@ -137,6 +137,7 @@
             type: 'GEMINI_ORDER_FAILED',
             stageNumber: Number(extra.stageNumber),
             error: String(message || '').slice(0, 300),
+            ...(extra && extra.immediateFail ? { immediate: true } : {}),
             heliumTried: Boolean(
               failedOrder &&
                 (failedOrder.__heliumTried || /^(?:HELIUM|HYDROGEN)$/i.test(String(failedOrder.preferredModel || '')))
@@ -1125,6 +1126,31 @@
           new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true })
         );
         await sleep(160);
+        // Narrow header popover (<gem-button>) ignores synthetic Escape and has no backdrop/aria-expanded:
+        // click outside on document.body first (keeps Angular gemMenuTrigger in sync), then toggle button if still open.
+        const isModePopoverVisible = () =>
+          Array.from(
+            document.querySelectorAll('.cdk-overlay-popover gem-menu[data-test-id="gem-mode-menu"], .cdk-overlay-popover gem-menu')
+          ).some((el) => {
+            const r = el.getBoundingClientRect();
+            return r.width > 10 && r.height > 10;
+          });
+        if (isModePopoverVisible()) {
+          try {
+            document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+          } catch {}
+          await sleep(160);
+        }
+        if (isModePopoverVisible()) {
+          const host = document.querySelector('[data-test-id="bard-mode-menu-button"]');
+          const btn = host && (host.matches('button') ? host : host.querySelector('button') || host);
+          if (btn) {
+            try {
+              btn.click();
+            } catch {}
+            await sleep(160);
+          }
+        }
       }
     };
 
@@ -1158,7 +1184,10 @@
       for (const scope of [composerRoot, document]) {
         for (const sel of switcherSelectors) {
           const el = scope.querySelector(sel);
-          if (el && el.offsetParent !== null && !el.closest('bard-sidenav, side-navigation')) return el;
+          if (el && el.offsetParent !== null && !el.closest('bard-sidenav, side-navigation')) {
+            const inner = el.matches('button') ? null : el.querySelector('button');
+            return inner && inner.offsetParent !== null ? inner : el;
+          }
         }
       }
       // Fallback: find the pill button near the prompt bar whose text is "Carbon", "4 Carbon", "Argon", "3.8 Flash", etc.
@@ -1575,10 +1604,13 @@
       if (!result.thinkingOk) {
         try {
           const isAutoLabel = () => {
-            const b = Array.from(document.querySelectorAll('button')).find(
-              (el) => el.offsetParent !== null && /mode picker|selector de modo|currently |actualmente /i.test(el.getAttribute('aria-label') || '')
-            );
-            const lbl = b ? `${b.getAttribute('aria-label') || ''} ${b.innerText || ''}` : '';
+            const b =
+              findModelSwitcherBtn() ||
+              Array.from(document.querySelectorAll('button')).find(
+                (el) => el.offsetParent !== null && /mode picker|selector de modo|currently |actualmente /i.test(el.getAttribute('aria-label') || '')
+              );
+            const rawText = b ? (b.innerText || b.textContent || '').replace(/\s+/g, ' ').trim().replace(/([a-z])([A-Z])/g, '$1 $2') : '';
+            const lbl = b ? `${b.getAttribute('aria-label') || ''} ${rawText}`.trim() : '';
             return {
               btn: b,
               ok: wantNeonModel
@@ -1586,14 +1618,18 @@
                 : /\bauto(?:m[aá]tico)?\b/i.test(lbl) && !/\b(carbon|neon|helium|hydrogen|argon)\b/i.test(lbl),
             };
           };
+          const isModeMenuVisibleNow = () =>
+            Array.from(document.querySelectorAll('.cdk-overlay-popover gem-menu, .cdk-overlay-container [role="menu"]')).some(
+              (el) => el.getBoundingClientRect().height > 10
+            );
           let st = isAutoLabel();
           for (let attempt = 0; attempt < 2 && !st.ok && st.btn; attempt++) {
             await closeAnyOpenOverlayMenus();
-            if (st.btn.getAttribute('aria-expanded') !== 'true') st.btn.click();
+            if (st.btn.getAttribute('aria-expanded') !== 'true' && !isModeMenuVisibleNow()) st.btn.click();
             await sleep(450);
             const menuRows = Array.from(
               document.querySelectorAll('.cdk-overlay-popover gem-menu-item, .cdk-overlay-container gem-menu-item')
-            ).filter((el) => el.offsetParent !== null);
+            ).filter((el) => el.offsetParent !== null && el.getAttribute('value') !== 'thinking_level' && !el.querySelector('gem-menu-item'));
             // The model's name is a line of its own under the description ("Everyday help / Helium / New"):
             // that line first, so a description that names another model never picks the wrong row
             const nameOnlyRe = modelKey === 'helium' ? /^helium$/i : /^neon$/i;
@@ -3057,6 +3093,19 @@
             try {
               chrome.storage.local.remove('huellasActiveGeminiStageOrder').catch(() => {});
             } catch {}
+            const isStrictReviewMeta = Boolean(
+              Number(meta && meta.stageNumber) === 992 ||
+                Number(meta && meta.stageNumber) === 975 ||
+                /REVIEW/i.test(String((meta && meta.taskType) || ''))
+            );
+            if (isStrictReviewMeta && currentOrderModelWarning) {
+              reportStatus('ERROR', `⛔ Revisión descartada: ${currentOrderModelWarning}`, {
+                ...meta,
+                immediateFail: true,
+              });
+              processNextQueuedPrompt();
+              return;
+            }
             chrome.runtime
               .sendMessage({
                 type: 'GEMINI_RESPONSE_READY',
@@ -3236,6 +3285,17 @@
         }
         if (finalLatest.text && finalLatest.text !== initialLastText) {
           const stageNum = Number(meta && meta.stageNumber) || 0;
+          const isStrictReviewMeta = Boolean(
+            stageNum === 992 || stageNum === 975 || /REVIEW/i.test(String((meta && meta.taskType) || ''))
+          );
+          if (isStrictReviewMeta && currentOrderModelWarning) {
+            reportStatus('ERROR', `⛔ Revisión descartada: ${currentOrderModelWarning}`, {
+              ...meta,
+              immediateFail: true,
+            });
+            processNextQueuedPrompt();
+            return;
+          }
           const isStage11Family =
             stageNum === 11 ||
             stageNum === 111 ||
@@ -6508,18 +6568,35 @@
               const whatFailed = !cfgResult.thinkingOk
                 ? `el modelo ${orderModelName}`
                 : `el nivel ${levelLabel} de ${orderModelName}`;
-              // Last resort after two full tries. The order is still sent (behaviour kept from before), but the
-              // page says so on every status of this order instead of losing it under the next message.
-              if (!SEND_WHEN_MODEL_UNCONFIRMED) {
+              // Reviews (production clips/images, audit-prompt, viral/trailer & documentary reviews) NEVER run or count
+              // as approved without confirmed model and thinking level (12/28/2026).
+              const isStrictReviewOrder = Boolean(
+                isProdReviewOrder ||
+                  isReview992 ||
+                  Number(payload.stageNumber) === 975 ||
+                  /REVIEW/i.test(String(payload.taskType || ''))
+              );
+              // Last resort after two full tries. Non-review orders still send with a warning (behaviour kept from before);
+              // review orders abort cleanly so an unconfirmed run can never be approved.
+              if (!SEND_WHEN_MODEL_UNCONFIRMED || isStrictReviewOrder) {
                 isBusyWithOrder = false;
+                try {
+                  chrome.storage.local.remove('huellasActiveGeminiStageOrder').catch(() => {});
+                } catch {}
                 try {
                   chrome.runtime.sendMessage({ type: 'GEMINI_RELEASE_AWAKE', why: 'model-unconfirmed' }).catch(() => {});
                 } catch {}
-                reportStatus(
-                  'ERROR',
-                  `⛔ No se pudo confirmar ${whatFailed} en Gemini, así que NO se envió la orden. Abre la pestaña de Gemini, elige ${orderModelName} · ${levelLabel} y vuelve a enviarla.${diagText}`,
-                  { stageNumber: payload.stageNumber }
-                );
+                const errMsg = isStrictReviewOrder
+                  ? `⛔ No se pudo confirmar ${whatFailed} en Gemini tras dos intentos; la revisión NO se envió y NO cuenta como aprobada.${diagText}`
+                  : `⛔ No se pudo confirmar ${whatFailed} en Gemini, así que NO se envió la orden. Abre la pestaña de Gemini, elige ${orderModelName} · ${levelLabel} y vuelve a enviarla.${diagText}`;
+                if (payload.prodOrder && !(payload.prodKind === 'REVIEW' && payload.remoteStage && payload.parallelNewTab)) {
+                  reportProdOutcome(payload, { ok: false, error: errMsg });
+                }
+                reportStatus('ERROR', errMsg, {
+                  stageNumber: payload.stageNumber,
+                  originalOrder: payload,
+                  immediateFail: true,
+                });
                 processNextQueuedPrompt();
                 return;
               }
@@ -7109,7 +7186,10 @@
   function longAskModelLabel() {
     const btn = document.querySelector('[data-test-id="bard-mode-menu-button"], button.input-area-switch');
     if (!btn) return '';
-    return `${btn.getAttribute('aria-label') || ''} ${btn.innerText || btn.textContent || ''}`.replace(/\s+/g, ' ').trim().slice(0, 120);
+    const innerBtn = btn.matches('button') ? null : btn.querySelector('button');
+    const aria = (btn.getAttribute('aria-label') || (innerBtn && innerBtn.getAttribute('aria-label')) || '').trim();
+    const text = (btn.innerText || btn.textContent || '').replace(/\s+/g, ' ').trim().replace(/([a-z])([A-Z])/g, '$1 $2');
+    return `${aria} ${text}`.replace(/\s+/g, ' ').trim().slice(0, 120);
   }
   // Gemini's own notices, never the text of a long answer (which may well talk about limits and errors)
   const LONG_ASK_REQUESTS_RE = /demasiadas solicitudes|too many requests|\(1155\)|rate limit/i;
@@ -7277,7 +7357,7 @@
     if (msg.step === 'box') return longAskBox(msg.prompt, msg.attached);
     if (msg.step === 'prepare') {
       const cfg = await configureGeminiModelAndDeepResearch(true, Boolean(msg.research), false, false, '', false, msg.model, {
-        thinkingLevel: msg.level === 'HIGH' ? 'HIGH' : 'LOW',
+        thinkingLevel: msg.level === 'HIGH' ? 'HIGH' : msg.level === 'MEDIUM' ? 'MEDIUM' : 'LOW',
       });
       return {
         modelOk: Boolean(cfg && cfg.thinkingOk),
@@ -7971,8 +8051,14 @@
               }
             }
             if (!btn) return '';
-            const aria = (btn.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
-            const inner = (btn.innerText || btn.textContent || '').replace(/\s+/g, ' ').trim();
+            const innerBtn = btn.matches('button') ? null : btn.querySelector('button');
+            const aria = ((btn.getAttribute('aria-label') || '') || (innerBtn && innerBtn.getAttribute('aria-label')) || '')
+              .replace(/\s+/g, ' ')
+              .trim();
+            const inner = (btn.innerText || btn.textContent || '')
+              .replace(/\s+/g, ' ')
+              .trim()
+              .replace(/([a-z])([A-Z])/g, '$1 $2');
             return [aria, inner].filter(Boolean).join(' · ');
           };
           const isVerifiedTargetModelLabel = (lbl) =>
@@ -8018,10 +8104,22 @@
               .querySelectorAll(
                 '[data-test-id="bard-mode-menu-button"][aria-expanded="true"], button.input-area-switch[aria-expanded="true"], [gemmenutrigger][aria-expanded="true"]'
               )
-              .forEach((b) => b.click());
+              .forEach((b) => (b.matches('button') ? b : b.querySelector('button') || b).click());
             document
               .querySelectorAll('.cdk-overlay-backdrop.cdk-overlay-backdrop-showing')
               .forEach((b) => b.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
+            const isModePopoverVisible = () =>
+              Array.from(
+                document.querySelectorAll('.cdk-overlay-popover gem-menu[data-test-id="gem-mode-menu"], .cdk-overlay-popover gem-menu')
+              ).some((el) => el.getBoundingClientRect().height > 10);
+            if (isModePopoverVisible()) {
+              document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+            }
+            if (isModePopoverVisible()) {
+              const host = document.querySelector('[data-test-id="bard-mode-menu-button"]');
+              const clickBtn = host && (host.matches('button') ? host : host.querySelector('button') || host);
+              if (clickBtn) clickBtn.click();
+            }
           } catch {}
           await sleep(350);
 

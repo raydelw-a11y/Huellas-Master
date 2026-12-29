@@ -502,7 +502,8 @@ async function huellasLongOpen(rec) {
   // (what the button of the models says at the end, with Deep Research already on: whether High is still there)
   if (research) W.log('prepared', { id: rec.id, model: rec.model, level, label: ready.label });
   // (it goes out all the same, saying so: the owner's decision of 12/03/2026)
-  rec.note = ready && ready.modelOk ? (ready.levelOk ? '' : `No se pudo confirmar el nivel ${level === 'HIGH' ? 'High' : 'Low'} antes de enviar`) : 'No se pudo confirmar el modelo antes de enviar';
+  const levelName = level === 'HIGH' ? 'High' : level === 'MEDIUM' ? 'Medium' : 'Low';
+  rec.note = ready && ready.modelOk ? (ready.levelOk ? '' : `No se pudo confirmar el nivel ${levelName} antes de enviar`) : 'No se pudo confirmar el modelo antes de enviar';
 
   // Its pictures go up before the text, as in the documentary's orders: a question about a picture is no use without it
   let attached;
