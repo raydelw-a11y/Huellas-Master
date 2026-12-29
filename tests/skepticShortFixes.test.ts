@@ -5,7 +5,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FlowCdpDriver, verifyFlowZeroCreditsSnapshot } from '../server/flowCdpDriver';
+import {
+  FlowCdpDriver,
+  isOverlayAnchoredNear,
+  shouldOpenFlowSettingsPopup,
+  verifyFlowZeroCreditsSnapshot,
+} from '../server/flowCdpDriver';
 import { createFlowLaneController } from '../server/flowLaneLock';
 import {
   GEMINI_PROD_REVIEW_STAGE,
@@ -324,6 +329,103 @@ test('Skeptic Flow 0-cr v2: rejects Agent mode without visible price, accepts Di
   assert.match(driverSrc, /isInsideEditor\(el\)/);
   assert.doesNotMatch(driverSrc, /enforceZeroCreditApprovalGuard/);
   assert.doesNotMatch(driverSrc, /snap\.agentMode === true/);
+  // Skeptic R2 coordinate guard: pt branch must still verify isComposerSubmitBtn(candidate)
+  assert.match(driverSrc, /!isComposerSubmitBtn\(candidate\)\) return null;/);
+});
+
+test('Skeptic Flow 0-cr v2 R2: stale/far tooltips rejected and Settings trigger ALWAYS opens if Lower Priority is unconfirmed', async () => {
+  // Pure anchor geometry helper
+  const btnRect = { left: 896, top: 887, right: 928, bottom: 919 };
+  const liveTip = { left: 815, top: 813, right: 961, bottom: 871 };
+  const farOverlay = { left: 100, top: 100, right: 300, bottom: 160 };
+  assert.equal(isOverlayAnchoredNear(liveTip, btnRect, 240), true);
+  assert.equal(isOverlayAnchoredNear(farOverlay, btnRect, 240), false);
+
+  // Pure popup-open decision helper
+  assert.equal(
+    shouldOpenFlowSettingsPopup({ inlineHasCredits: true, tooltipHasCredits: false, requireLowerPriority: true, selectedModeText: '' }),
+    true,
+    'inline 0 credits without Lower Priority MUST still open Settings trigger'
+  );
+  assert.equal(
+    shouldOpenFlowSettingsPopup({ inlineHasCredits: false, tooltipHasCredits: true, requireLowerPriority: true, selectedModeText: '6s x1' }),
+    true,
+    'tooltip 0 credits without Lower Priority MUST still open Settings trigger'
+  );
+  assert.equal(
+    shouldOpenFlowSettingsPopup({
+      inlineHasCredits: false,
+      tooltipHasCredits: true,
+      requireLowerPriority: true,
+      selectedModeText: 'Veo 3.1 - Lite [Lower Priority] crop_9_16 6s x1',
+    }),
+    false
+  );
+  assert.equal(
+    shouldOpenFlowSettingsPopup({ inlineHasCredits: false, tooltipHasCredits: true, requireLowerPriority: false, selectedModeText: 'Nano Banana 3 x1' }),
+    false
+  );
+
+  // End-to-end mocked driver: tooltip says 0 credits but selectedModeText is empty -> MUST click Settings trigger & press Escape
+  for (const scenario of [
+    { label: 'lower-priority', modelText: 'Veo 3.1 - Lite [Lower Priority]', popupText: 'Veo 3.1 - Lite [Lower Priority] Generating will use 0 credits', expectOk: true },
+    { label: 'omni-paid', modelText: 'Omni 1.2 Flash', popupText: 'Omni 1.2 Flash Generating will use 24 credits', expectOk: false },
+  ]) {
+    let clickedSettings = 0;
+    let escaped = 0;
+    const sentCdp: string[] = [];
+    const drv = Object.create(FlowCdpDriver.prototype) as any;
+    drv.sessionId = 's1';
+    drv.sleep = async () => {};
+    drv.nativeClickPoint = async (x: number, y: number) => {
+      if (x === 700 && y === 900) clickedSettings += 1;
+    };
+    drv.cdp = {
+      send: async (method: string, params: any) => {
+        sentCdp.push(method);
+        if (method === 'Input.dispatchKeyEvent' && params?.type === 'keyDown' && params?.key === 'Escape') escaped += 1;
+        return {};
+      },
+    };
+    drv.evalJson = async (expr: string) => {
+      if (expr.includes('isComposerSubmitBtn')) {
+        return {
+          buttonText: 'arrow_forward',
+          buttonAriaLabel: 'Start generation',
+          selectedModeText: '',
+          btnCenter: { x: 912, y: 903 },
+          btnRect,
+          describedByIds: [],
+          btnDisabled: false,
+          settingsTriggerCenter: { x: 700, y: 900 },
+          settingsTriggerRect: { left: 650, top: 885, right: 750, bottom: 915 },
+          inAgentModeWithoutPrice: false,
+        };
+      }
+      if (expr.includes('removeAttribute')) return true;
+      if (expr.includes('hm-tip-')) {
+        if (expr.includes('setAttribute')) return true;
+        return { text: 'Generating will use 0 credits' };
+      }
+      if (expr.includes('hm-pop-')) {
+        if (expr.includes('setAttribute')) return true;
+        if (expr.includes('stillOpen') || expr.includes("!== 'hm-pop-")) return false;
+        return { text: scenario.popupText, modelText: scenario.modelText };
+      }
+      return false;
+    };
+    const out = await drv.verifyZeroCreditsDisplayed({ requireLowerPriority: true });
+    assert.equal(clickedSettings, 1, `${scenario.label}: must open Settings trigger when Lower Priority is unconfirmed`);
+    assert.ok(escaped >= 1, `${scenario.label}: must press Escape to close Settings trigger popup`);
+    assert.equal(out.ok, scenario.expectOk, `${scenario.label}: unexpected result ${JSON.stringify(out)}`);
+  }
+
+  // Source guard: tooltip scan must NOT match arbitrary .cdk-overlay-pane and MUST check data-hm-pre + visibleNonEditorText
+  const src = fs.readFileSync(path.join(process.cwd(), 'server/flowCdpDriver.ts'), 'utf8');
+  assert.match(src, /const visibleNonEditorText = \(root\) =>/);
+  assert.match(src, /document\.querySelectorAll\('\[role="tooltip"\], \.credit-cost-tooltip, \.mdc-tooltip--shown, \.mat-mdc-tooltip'\)/);
+  assert.match(src, /anchoredNear\(rectObj\(el\.getBoundingClientRect\(\)\), btnRect, 240\)/);
+  assert.match(src, /if \(clickedSettings\)/);
 });
 
 test('Skeptic A & R3 #2: sendPromptAndWait passes exact click coordinates to beforeClickCheck and aborts BEFORE clicking', async () => {

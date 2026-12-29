@@ -1050,6 +1050,33 @@ export type FlowDisplayedCreditCheck =
 
 export const FLOW_EDITOR_EXCLUDE_SELECTOR = '[role="textbox"], [contenteditable="true"], textarea, input';
 
+export interface FlowRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** Pure geometric anchor check: true when two bounding rects are within `maxDistPx` horizontally and vertically. */
+export function isOverlayAnchoredNear(overlayRect: FlowRect, anchorRect: FlowRect, maxDistPx = 240): boolean {
+  const dx = Math.max(0, overlayRect.left - anchorRect.right, anchorRect.left - overlayRect.right);
+  const dy = Math.max(0, overlayRect.top - anchorRect.bottom, anchorRect.top - overlayRect.bottom);
+  return Number.isFinite(dx) && Number.isFinite(dy) && dx <= maxDistPx && dy <= maxDistPx;
+}
+
+/** Pure decision helper: opens Flow's `Settings trigger` popup whenever price OR Lower Priority still needs confirmation. */
+export function shouldOpenFlowSettingsPopup(opts: {
+  inlineHasCredits: boolean;
+  tooltipHasCredits: boolean;
+  requireLowerPriority: boolean;
+  selectedModeText: string;
+}): boolean {
+  if (opts.requireLowerPriority && !/lower\s+priority/i.test(String(opts.selectedModeText || ''))) {
+    return true;
+  }
+  return !opts.inlineHasCredits && !opts.tooltipHasCredits;
+}
+
 export interface FlowZeroCreditSnapshot {
   buttonText: string;
   buttonAriaLabel: string;
@@ -3272,10 +3299,14 @@ export class FlowCdpDriver {
   }
 
   /**
-   * Reads text, aria-label, hover tooltip, and (in Direct Prompting `/image`, `/video`, `/animate`) the `Settings trigger`
-   * overlay of the EXACT generation submit button plus the active model/mode selector WITHOUT clicking generate.
-   * Excludes all prompt editor elements (`[role="textbox"]`, `[contenteditable="true"]`, `textarea`, `input`) and
-   * descendants from EVERY scan so prompt text can never spoof a price or mode. Never bypasses Agent mode.
+   * Reads text, aria-label, button-anchored hover tooltip, and (in Direct Prompting `/image`, `/video`, `/animate`)
+   * the newly opened `Settings trigger` overlay of the EXACT generation submit button plus the active model/mode selector
+   * WITHOUT clicking generate.
+   * - Excludes all prompt editor elements (`[role="textbox"]`, `[contenteditable="true"]`, `textarea`, `input`) and
+   *   hidden/offscreen text nodes (`display:none`, `visibility:hidden`, `opacity:0`, `aria-hidden="true"`) everywhere.
+   * - Discards stale/pre-existing or unrelated tooltips/overlays (uses `data-hm-pre` snapshot + `aria-describedby`/anchor rect).
+   * - Always opens `Settings trigger` if `requireLowerPriority` is true and `Lower Priority` is not yet confirmed, even when
+   *   the button or tooltip already says `0 credits`. Never bypasses Agent mode.
    */
   async verifyZeroCreditsDisplayed(opts: {
     requireLowerPriority?: boolean;
@@ -3286,22 +3317,63 @@ export class FlowCdpDriver {
     try {
       const pt = opts.point && Number.isFinite(opts.point.x) && Number.isFinite(opts.point.y) ? opts.point : null;
       const allowDisabledWhenEmpty = Boolean(!pt && opts.allowDisabledWhenEmpty);
+      const visibleHelperJs = `
+        const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+        const visible = (el) => {
+          if (!el || !el.isConnected) return false;
+          const cs = getComputedStyle(el);
+          if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse' || parseFloat(cs.opacity) <= 0) return false;
+          const r = el.getBoundingClientRect?.();
+          return Boolean(r && r.width >= 4 && r.height >= 4);
+        };
+        const editorSel = ${JSON.stringify(FLOW_EDITOR_EXCLUDE_SELECTOR)};
+        const isInsideEditor = (el) => Boolean(el && (el.matches?.(editorSel) || el.closest?.(editorSel)));
+        const rectObj = (r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+        const anchoredNear = (a, b, maxDist) => {
+          const dx = Math.max(0, a.left - b.right, b.left - a.right);
+          const dy = Math.max(0, a.top - b.bottom, b.top - a.bottom);
+          return Number.isFinite(dx) && Number.isFinite(dy) && dx <= maxDist && dy <= maxDist;
+        };
+        const visibleNonEditorText = (root) => {
+          if (!root || !visible(root) || isInsideEditor(root)) return '';
+          const parts = [];
+          const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+          let node;
+          while ((node = walker.nextNode())) {
+            const val = clean(node.nodeValue || '');
+            if (!val) continue;
+            const parent = node.parentElement;
+            if (!parent || isInsideEditor(parent)) continue;
+            let ok = true;
+            for (let cur = parent; cur; cur = cur === root ? null : cur.parentElement) {
+              if (cur.getAttribute?.('aria-hidden') === 'true') { ok = false; break; }
+              const cs = getComputedStyle(cur);
+              if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse' || parseFloat(cs.opacity) <= 0) {
+                ok = false;
+                break;
+              }
+              const r = cur.getBoundingClientRect?.();
+              if (!r || r.width < 1 || r.height < 1) { ok = false; break; }
+              if (cur === root) break;
+            }
+            if (ok) parts.push(val);
+          }
+          return clean(parts.join(' '));
+        };
+      `;
       const rawSnap = await this.evalJson<{
         buttonText: string;
         buttonAriaLabel: string;
         selectedModeText: string;
         btnCenter: { x: number; y: number } | null;
+        btnRect: FlowRect | null;
+        describedByIds: string[];
         btnDisabled: boolean;
         settingsTriggerCenter: { x: number; y: number } | null;
+        settingsTriggerRect: FlowRect | null;
         inAgentModeWithoutPrice: boolean;
       } | null>(`(() => {
-        const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
-        const visible = (el) => {
-          const r = el?.getBoundingClientRect?.();
-          return Boolean(r && r.width >= 4 && r.height >= 4);
-        };
-        const editorSel = ${JSON.stringify(FLOW_EDITOR_EXCLUDE_SELECTOR)};
-        const isInsideEditor = (el) => Boolean(el && (el.matches?.(editorSel) || el.closest?.(editorSel)));
+        ${visibleHelperJs}
         const pt = ${JSON.stringify(pt)};
         const allowDisabledWhenEmpty = ${JSON.stringify(allowDisabledWhenEmpty)};
         const isComposerSubmitBtn = (b) => {
@@ -3317,7 +3389,7 @@ export class FlowCdpDriver {
         if (pt) {
           const hit = document.elementFromPoint(pt.x, pt.y);
           const candidate = hit?.closest?.('button') || (hit?.tagName === 'BUTTON' ? hit : null);
-          if (!candidate || !visible(candidate) || candidate.disabled || isInsideEditor(candidate)) return null;
+          if (!candidate || !visible(candidate) || candidate.disabled || isInsideEditor(candidate) || !isComposerSubmitBtn(candidate)) return null;
           btn = candidate;
         } else {
           const candidates = Array.from(document.querySelectorAll('button')).filter((b) => {
@@ -3336,6 +3408,10 @@ export class FlowCdpDriver {
         const bRect = btn.getBoundingClientRect();
         const buttonText = clean(btn.innerText || btn.textContent || '');
         const buttonAriaLabel = clean(btn.getAttribute('aria-label') || '');
+        const describedByIds = [
+          ...String(btn.getAttribute('aria-describedby') || '').split(/\\s+/),
+          ...String(btn.parentElement?.getAttribute?.('aria-describedby') || '').split(/\\s+/),
+        ].filter(Boolean);
         const scope = btn.closest('flow-base-prompt-box, form, [role="dialog"], [data-composer], main') || document;
         const selectedParts = [];
         const seenParts = new Set();
@@ -3367,8 +3443,11 @@ export class FlowCdpDriver {
           buttonAriaLabel,
           selectedModeText: selectedParts.join(' | '),
           btnCenter: bRect.width >= 4 && bRect.height >= 4 ? { x: bRect.left + bRect.width / 2, y: bRect.top + bRect.height / 2 } : null,
+          btnRect: bRect.width >= 4 && bRect.height >= 4 ? rectObj(bRect) : null,
+          describedByIds,
           btnDisabled: Boolean(btn.disabled),
           settingsTriggerCenter: stRect && stRect.width >= 4 && stRect.height >= 4 ? { x: stRect.left + stRect.width / 2, y: stRect.top + stRect.height / 2 } : null,
+          settingsTriggerRect: stRect && stRect.width >= 4 && stRect.height >= 4 ? rectObj(stRect) : null,
           inAgentModeWithoutPrice: Boolean(hasVisibleAgentSettings && !settingsTrigger),
         };
       })()`);
@@ -3385,81 +3464,131 @@ export class FlowCdpDriver {
       let buttonTooltipText = '';
       let settingsPopupText = '';
       let selectedModeText = rawSnap.selectedModeText;
-      if (!inlineHasCredits && rawSnap.settingsTriggerCenter && this.cdp) {
-        const readOverlaysJs = (mode: 'tooltip' | 'popup') => `(() => {
-          const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
-          const visible = (el) => {
-            const r = el?.getBoundingClientRect?.();
-            return Boolean(r && r.width >= 4 && r.height >= 4);
-          };
-          const editorSel = ${JSON.stringify(FLOW_EDITOR_EXCLUDE_SELECTOR)};
-          const isInsideEditor = (el) => Boolean(el && (el.matches?.(editorSel) || el.closest?.(editorSel)));
-          const sel = ${JSON.stringify(
-            mode === 'tooltip'
-              ? '[role="tooltip"], .mdc-tooltip--shown, .mat-mdc-tooltip, .cdk-overlay-pane'
-              : '.cdk-overlay-pane'
-          )};
-          const texts = [];
-          const modelTexts = [];
-          for (const el of document.querySelectorAll(sel)) {
-            if (!visible(el) || isInsideEditor(el)) continue;
-            if (el.querySelector?.('.flow-model-picker-panel') || el.matches?.('[role="menu"], .flow-model-picker-panel')) continue;
-            const clone = el.cloneNode(true);
-            if (clone?.querySelectorAll) {
-              for (const ed of clone.querySelectorAll(editorSel)) ed.remove();
-            }
-            const t = clean(clone?.textContent || el.innerText || '');
-            if (t && !texts.includes(t)) texts.push(t);
-            if (${JSON.stringify(mode === 'popup')}) {
-              const fam = el.querySelector?.('button[aria-label="Select model family"]');
-              if (fam && visible(fam) && !isInsideEditor(fam)) {
-                const ft = clean(fam.innerText || fam.textContent || '');
-                if (ft && !modelTexts.includes(ft)) modelTexts.push(ft);
-              }
-            }
-          }
-          return { text: texts.join(' | ').slice(0, 600), modelText: modelTexts.join(' | ').slice(0, 180) };
-        })()`;
-        if (!rawSnap.btnDisabled && rawSnap.btnCenter) {
+      const requireLowerPriority = Boolean(opts.requireLowerPriority);
+      const initialNeedsPopup = shouldOpenFlowSettingsPopup({
+        inlineHasCredits,
+        tooltipHasCredits: false,
+        requireLowerPriority,
+        selectedModeText,
+      });
+      if ((!inlineHasCredits || initialNeedsPopup) && rawSnap.settingsTriggerCenter && this.cdp) {
+        const clearPreTagJs = (tag: string) =>
+          `Array.from(document.querySelectorAll('[data-hm-pre=${JSON.stringify(tag)}]')).forEach((el) => el.removeAttribute('data-hm-pre')); true`;
+        if (!inlineHasCredits && !rawSnap.btnDisabled && rawSnap.btnCenter && rawSnap.btnRect) {
+          const preTipTag = `hm-tip-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
           try {
+            await this.evalJson(`(() => {
+              ${visibleHelperJs}
+              for (const el of document.querySelectorAll('.cdk-overlay-pane, [role="tooltip"], .credit-cost-tooltip, .mdc-tooltip--shown, .mat-mdc-tooltip')) {
+                if (visible(el)) el.setAttribute('data-hm-pre', ${JSON.stringify(preTipTag)});
+              }
+              return true;
+            })()`);
             await this.cdp.send(
               'Input.dispatchMouseEvent',
               { type: 'mouseMoved', x: rawSnap.btnCenter.x, y: rawSnap.btnCenter.y, button: 'none', clickCount: 0 },
               this.sessionId
             );
             await this.sleep(450);
-            const tip = await this.evalJson<{ text: string; modelText: string }>(readOverlaysJs('tooltip'));
+            const tip = await this.evalJson<{ text: string }>(`(() => {
+              ${visibleHelperJs}
+              const preTag = ${JSON.stringify(preTipTag)};
+              const descIds = ${JSON.stringify(rawSnap.describedByIds || [])};
+              const btnRect = ${JSON.stringify(rawSnap.btnRect)};
+              const texts = [];
+              for (const el of document.querySelectorAll('[role="tooltip"], .credit-cost-tooltip, .mdc-tooltip--shown, .mat-mdc-tooltip')) {
+                if (!visible(el) || isInsideEditor(el)) continue;
+                const linkedByAria = Boolean(el.id && descIds.includes(el.id));
+                const pane = el.closest?.('.cdk-overlay-pane');
+                const isPreExisting = el.getAttribute('data-hm-pre') === preTag || (pane && pane.getAttribute('data-hm-pre') === preTag);
+                if (!linkedByAria) {
+                  if (isPreExisting) continue;
+                  if (!anchoredNear(rectObj(el.getBoundingClientRect()), btnRect, 240)) continue;
+                }
+                const t = visibleNonEditorText(el);
+                if (t && !texts.includes(t)) texts.push(t);
+              }
+              return { text: texts.join(' | ').slice(0, 600) };
+            })()`);
             buttonTooltipText = String(tip?.text || '').trim();
           } catch {} finally {
             await this.cdp
               .send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1, button: 'none', clickCount: 0 }, this.sessionId)
               .catch(() => {});
+            await this.evalJson(clearPreTagJs(preTipTag)).catch(() => {});
           }
         }
         const tooltipHasCredits = extractCreditAmounts(stripFlowBalanceCounters(buttonTooltipText)).length > 0;
-        if (!tooltipHasCredits) {
+        const needsSettingsPopup = shouldOpenFlowSettingsPopup({
+          inlineHasCredits,
+          tooltipHasCredits,
+          requireLowerPriority,
+          selectedModeText,
+        });
+        if (needsSettingsPopup) {
+          const prePopTag = `hm-pop-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+          let clickedSettings = false;
           try {
+            await this.evalJson(`(() => {
+              ${visibleHelperJs}
+              for (const el of document.querySelectorAll('.cdk-overlay-pane')) {
+                if (visible(el)) el.setAttribute('data-hm-pre', ${JSON.stringify(prePopTag)});
+              }
+              return true;
+            })()`);
             await this.nativeClickPoint(rawSnap.settingsTriggerCenter.x, rawSnap.settingsTriggerCenter.y);
+            clickedSettings = true;
             await this.sleep(350);
-            const pop = await this.evalJson<{ text: string; modelText: string }>(readOverlaysJs('popup'));
+            const pop = await this.evalJson<{ text: string; modelText: string }>(`(() => {
+              ${visibleHelperJs}
+              const preTag = ${JSON.stringify(prePopTag)};
+              const anchorRect = ${JSON.stringify(rawSnap.settingsTriggerRect)};
+              const candidates = [];
+              for (const el of document.querySelectorAll('.cdk-overlay-pane')) {
+                if (!visible(el) || isInsideEditor(el)) continue;
+                if (el.getAttribute('data-hm-pre') === preTag) continue;
+                if (el.querySelector?.('.flow-model-picker-panel') || el.matches?.('[role="menu"], .flow-model-picker-panel')) continue;
+                const hasSettingsCtrl = Boolean(el.querySelector?.('button[aria-label="Select model family"], [role="radio"]'));
+                const isNear = anchorRect ? anchoredNear(rectObj(el.getBoundingClientRect()), anchorRect, 480) : false;
+                if (!hasSettingsCtrl && !isNear) continue;
+                candidates.push({ el, hasSettingsCtrl });
+              }
+              const preferred = candidates.filter((c) => c.hasSettingsCtrl);
+              const chosen = preferred.length > 0 ? preferred : candidates;
+              const texts = [];
+              const modelTexts = [];
+              for (const { el } of chosen) {
+                const t = visibleNonEditorText(el);
+                if (t && !texts.includes(t)) texts.push(t);
+                const fam = el.querySelector?.('button[aria-label="Select model family"]');
+                if (fam && visible(fam) && !isInsideEditor(fam)) {
+                  const ft = visibleNonEditorText(fam);
+                  if (ft && !modelTexts.includes(ft)) modelTexts.push(ft);
+                }
+              }
+              return { text: texts.join(' | ').slice(0, 600), modelText: modelTexts.join(' | ').slice(0, 180) };
+            })()`);
             settingsPopupText = String(pop?.text || '').trim();
             if (pop?.modelText && !selectedModeText.includes(pop.modelText)) {
               selectedModeText = selectedModeText ? `${selectedModeText} | ${pop.modelText}` : pop.modelText;
             }
           } finally {
-            for (let attempt = 0; attempt < 2; attempt++) {
-              await this.cdp
-                .send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, this.sessionId)
-                .catch(() => {});
-              await this.cdp
-                .send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, this.sessionId)
-                .catch(() => {});
-              await this.sleep(200);
-              const stillOpen = await this.evalJson<boolean>(
-                `Array.from(document.querySelectorAll('.cdk-overlay-pane')).some((el) => { const r = el.getBoundingClientRect(); return r.width >= 4 && r.height >= 4 && !el.querySelector?.('[role="tooltip"], .mdc-tooltip--shown'); })`
-              ).catch(() => false);
-              if (!stillOpen) break;
+            if (clickedSettings) {
+              for (let attempt = 0; attempt < 2; attempt++) {
+                await this.cdp
+                  .send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, this.sessionId)
+                  .catch(() => {});
+                await this.cdp
+                  .send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, this.sessionId)
+                  .catch(() => {});
+                await this.sleep(200);
+                const stillOpen = await this.evalJson<boolean>(
+                  `Array.from(document.querySelectorAll('.cdk-overlay-pane')).some((el) => { const r = el.getBoundingClientRect(); return el.getAttribute('data-hm-pre') !== ${JSON.stringify(prePopTag)} && r.width >= 4 && r.height >= 4 && !el.querySelector?.('[role="tooltip"], .credit-cost-tooltip, .mdc-tooltip--shown'); })`
+                ).catch(() => false);
+                if (!stillOpen) break;
+              }
             }
+            await this.evalJson(clearPreTagJs(prePopTag)).catch(() => {});
           }
         }
       }
@@ -3470,7 +3599,7 @@ export class FlowCdpDriver {
         buttonTooltipText,
         settingsPopupText,
         inAgentModeWithoutPrice: rawSnap.inAgentModeWithoutPrice,
-        requireLowerPriority: opts.requireLowerPriority,
+        requireLowerPriority,
       });
     } catch (e: any) {
       return {
