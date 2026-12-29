@@ -460,6 +460,7 @@ export function defaultAuditAttachRoots(extraRoots: string[] = []): string[] {
   return [
     path.join(process.cwd(), 'Videos'),
     path.join(home, 'Library', 'Mobile Documents', 'com~apple~CloudDocs', '0YouTube'),
+    path.join(home, 'Library', 'Application Support', 'HuellasMaster', 'format-explorer'),
     path.join(home, 'claude', 'fallos-clips'),
     path.join(home, '.gemini', 'antigravity', 'brain'),
     os.tmpdir(),
