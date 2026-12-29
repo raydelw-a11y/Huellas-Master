@@ -315,45 +315,56 @@ async function huellasVidsRunWorker(cmd, slot = {}) {
   let out = { ok: false, error: 'Vids no hizo el video.' };
   try {
     ownsFreshTab = Boolean(cmd && cmd.freshDoc) || !huellasVidsDocIdOf(cmd && cmd.vidsDocUrl);
-    try {
-      out = await huellasVidsMakeClip(cmd, ctx, { deferClose: true });
-    } catch (e) {
-      out = { ok: false, error: `Vids: ${String((e && e.message) || e).slice(0, 300)}` };
+    if (!(await huellasVidsCheckOrderAlive(cmdId))) {
+      huellasDebugLog('vids:order-cancelled', { commandId: cmd && cmd.commandId, stage: 'before-start' });
+      out = { ok: false, cancelled: true, error: 'Pedido cancelado por el servidor.' };
+    } else {
+      try {
+        out = await huellasVidsMakeClip(cmd, ctx, { deferClose: true });
+      } catch (e) {
+        out = { ok: false, error: `Vids: ${String((e && e.message) || e).slice(0, 300)}` };
+      }
     }
     if (huellasVidsActiveCount > 1) ranInParallel = true;
     // A step before «Generate» failed (nothing was made yet): once more at once, in the same document/tab held exclusively
     // by this worker. The first order of a freshly opened Vids tab failed 9 times in 13 while the editor was still settling.
-    if (!out.ok && ctx.tabId && !ctx.generated && !out.rateLimited && !out.contentRefused && !ctx.tabClosed && Date.now() - t0 < 2 * 60 * 1000) {
+    if (!out.ok && ctx.tabId && !ctx.generated && !out.rateLimited && !out.contentRefused && !out.cancelled && !ctx.tabClosed && Date.now() - t0 < 2 * 60 * 1000) {
       huellasDebugLog('vids:retry-before-generate', { commandId: cmd.commandId, error: String(out.error || '').slice(0, 120), freshTab: Boolean(ctx.freshTab) });
       await sleep(5000);
-      const ctx2 = {
-        docUrl: ctx.docUrl || '',
-        tabId: ctx.tabId,
-        workTab: ctx.workTab,
-        reservedTabIds,
-        createdTabIds,
-        closedTabIds,
-        ownedDocIds,
-        tabClosed: Boolean(ctx.tabClosed),
-      };
-      try {
-        out = await huellasVidsMakeClip(
-          { ...cmd, freshDoc: false, vidsDocUrl: ctx.docUrl || cmd.vidsDocUrl },
-          ctx2,
-          { deferClose: true, reuseTabId: ctx.tabId }
-        );
-      } catch (e) {
-        out = { ok: false, error: `Vids: ${String((e && e.message) || e).slice(0, 300)}` };
+      if (!(await huellasVidsCheckOrderAlive(cmdId))) {
+        huellasDebugLog('vids:order-cancelled', { commandId: cmd.commandId, stage: 'before-retry' });
+        out = { ok: false, cancelled: true, error: 'Pedido cancelado por el servidor.' };
+      } else {
+        const ctx2 = {
+          docUrl: ctx.docUrl || '',
+          tabId: ctx.tabId,
+          workTab: ctx.workTab,
+          reservedTabIds,
+          createdTabIds,
+          closedTabIds,
+          ownedDocIds,
+          tabClosed: Boolean(ctx.tabClosed),
+        };
+        try {
+          out = await huellasVidsMakeClip(
+            { ...cmd, freshDoc: false, vidsDocUrl: ctx.docUrl || cmd.vidsDocUrl },
+            ctx2,
+            { deferClose: true, reuseTabId: ctx.tabId }
+          );
+        } catch (e) {
+          out = { ok: false, error: `Vids: ${String((e && e.message) || e).slice(0, 300)}` };
+        }
+        ctx = { ...ctx2, docUrl: ctx2.docUrl || ctx.docUrl };
+        if (huellasVidsActiveCount > 1) ranInParallel = true;
       }
-      ctx = { ...ctx2, docUrl: ctx2.docUrl || ctx.docUrl };
-      if (huellasVidsActiveCount > 1) ranInParallel = true;
     }
     const docUrl = out.docUrl || ctx.docUrl || '';
     const docInvalidated = Boolean(out.contentRefused);
+    const cancelled = Boolean(out.cancelled);
     const parts = out.ok && Array.isArray(out.parts) ? out.parts : null;
     // Close ONLY work tabs CREATED by this worker right after MP4 chunks are read & debugger detached (before POSTing),
     // freeing Chrome memory without ever closing a pre-existing tab opened by another task or a user tab.
-    const shouldCloseTab = Boolean(cmd.freshDoc || cmd.closeTabAfter || docInvalidated || (ownsFreshTab && ranInParallel));
+    const shouldCloseTab = Boolean(cmd.freshDoc || cmd.closeTabAfter || docInvalidated || cancelled || (ownsFreshTab && ranInParallel));
     if (shouldCloseTab && createdTabIds.size > 0) {
       const closedIds = [];
       for (const tid of Array.from(createdTabIds)) {
@@ -381,10 +392,11 @@ async function huellasVidsRunWorker(cmd, slot = {}) {
       error: String(out.error || '').slice(0, 200),
       rateLimited: Boolean(out.rateLimited),
       contentRefused: Boolean(out.contentRefused),
+      cancelled,
       vidsDocInvalidated: docInvalidated,
       bytes: out.size || 0,
       inserted: out.inserted,
-      docUrl: docInvalidated ? '' : docUrl,
+      docUrl: docInvalidated || cancelled ? '' : docUrl,
       parallel: ranInParallel,
       ms: Date.now() - t0,
     });
@@ -397,14 +409,16 @@ async function huellasVidsRunWorker(cmd, slot = {}) {
         error: parts ? '' : String(out.error || 'Vids no hizo el video.'),
         rateLimited: Boolean(out.rateLimited),
         contentRefused: Boolean(out.contentRefused),
+        cancelled,
         vidsDocInvalidated: docInvalidated,
-        vidsDocUrl: docInvalidated ? '' : docUrl,
+        vidsDocUrl: docInvalidated || cancelled ? '' : docUrl,
       },
       parts
     );
   } finally {
     const docInvalidatedFinal = Boolean(out && out.contentRefused);
-    const shouldCloseFinal = Boolean((cmd && (cmd.freshDoc || cmd.closeTabAfter)) || docInvalidatedFinal || (ownsFreshTab && ranInParallel));
+    const cancelledFinal = Boolean(out && out.cancelled);
+    const shouldCloseFinal = Boolean((cmd && (cmd.freshDoc || cmd.closeTabAfter)) || docInvalidatedFinal || cancelledFinal || (ownsFreshTab && ranInParallel));
     if (shouldCloseFinal && createdTabIds.size > 0) {
       for (const tid of Array.from(createdTabIds)) {
         if (
@@ -429,6 +443,37 @@ async function huellasVidsRunWorker(cmd, slot = {}) {
     huellasVidsActiveCount = Math.max(0, huellasVidsActiveCount - 1);
     huellasVidsBusy = huellasVidsActiveCount > 0;
     huellasVidsPump();
+  }
+}
+
+// Ask the Mac whether this order is still live (false when the server aborted the batch on a fatal error,
+// e.g. usage limit on a sibling worker). Fail-open on network/server hiccup or older server without this route.
+async function huellasVidsCheckOrderAlive(commandId) {
+  const id = String(commandId || '').trim();
+  if (!id || typeof fetch !== 'function') return true;
+  let ctrl = null;
+  let timer = null;
+  try {
+    if (typeof AbortController === 'function') {
+      ctrl = new AbortController();
+      timer = setTimeout(() => {
+        try {
+          ctrl.abort();
+        } catch {}
+      }, 2500);
+    }
+    const r = await fetch(`http://localhost:4200/api/gemini-prod/order-alive?commandId=${encodeURIComponent(id)}`, {
+      method: 'GET',
+      ...(ctrl ? { signal: ctrl.signal } : {}),
+    });
+    if (!r || !r.ok) return true;
+    const data = typeof r.json === 'function' ? await r.json().catch(() => null) : null;
+    if (data && data.ok === true && data.alive === false) return false;
+    return true;
+  } catch {
+    return true;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 
@@ -1125,6 +1170,7 @@ async function huellasVidsMakeClip(cmd, ctx = {}, opts = {}) {
   let attached = false;
   let mutedByUs = false;
   let taintedOnExit = false;
+  let cancelledOnExit = false;
   try {
     await chrome.tabs.update(tabId, { autoDiscardable: false }).catch(() => {});
     await huellasVidsAttach(tabId);
@@ -1411,6 +1457,11 @@ async function huellasVidsMakeClip(cmd, ctx = {}, opts = {}) {
     const lineTracker = huellasVidsCreateLineTracker(linesBefore);
     const gen = await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'label', value: 'Generate', inPanel: true });
     if (!gen || gen.disabled) return { ok: false, error: 'El botón «Generate» de Vids no está disponible.', docUrl };
+    if (!(await huellasVidsCheckOrderAlive(cmd.commandId))) {
+      cancelledOnExit = true;
+      step('order-cancelled', { stage: 'before-generate' });
+      return { ok: false, cancelled: true, error: 'Pedido cancelado por el servidor.', docUrl: '' };
+    }
     await huellasVidsHush(tabId, 'generate', false, step);
     const watchMeta = await huellasVidsEval(tabId, huellasVidsPage, { op: 'watchStart' }).catch(() => null);
     const watchStartedAt = Number(watchMeta && watchMeta.startedAt) || 0;
@@ -1574,11 +1625,11 @@ async function huellasVidsMakeClip(cmd, ctx = {}, opts = {}) {
         if (closedTab) markTabClosed(tabId);
       }
       step('doc-invalidated', { docId: taintedId, tabId, closedTab, createdByWorker });
-    } else if (!opts.deferClose && (requestedFresh || cmd.closeTabAfter) && createdByWorker && workTab && !isTabAlreadyClosed(tabId)) {
+    } else if (!opts.deferClose && (requestedFresh || cmd.closeTabAfter || cancelledOnExit) && createdByWorker && workTab && !isTabAlreadyClosed(tabId)) {
       if (typeof chrome !== 'undefined' && chrome.tabs && typeof chrome.tabs.remove === 'function') {
         await chrome.tabs.remove(tabId).catch(() => {});
         markTabClosed(tabId);
-        step('tab-closed', { tabId, freshDoc: requestedFresh });
+        step('tab-closed', { tabId, freshDoc: requestedFresh, cancelled: cancelledOnExit });
       }
     }
     if (!opts.deferClose) {

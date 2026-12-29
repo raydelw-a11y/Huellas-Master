@@ -44,6 +44,8 @@ function createParallelVidsHarness(opts: {
   refuseImagePattern?: RegExp;
   failAddImageOnceForImage?: string;
   genPollsByImage?: Record<string, number>;
+  isOrderAlive?: (commandId: string, checkNum: number) => boolean;
+  onSleep?: (ms: number) => void;
 } = {}) {
   const src = fs.readFileSync(VIDS_PRODUCER_PATH, 'utf8');
   let nextTabId = 100;
@@ -55,6 +57,9 @@ function createParallelVidsHarness(opts: {
   const storageMap = new Map<string, any>();
   const logs: Array<{ event: string; data: any }> = [];
   const postedResults: Array<any> = [];
+  const orderAliveChecks: Array<{ commandId: string; alive: boolean }> = [];
+  const orderAliveCountByCmd = new Map<string, number>();
+  const generateClicks: number[] = [];
   const debuggerCollisions: string[] = [];
   const tabUsageOverlap: Array<{ tabId: number; at: number }> = [];
   const docActiveCounts = new Map<string, number>();
@@ -353,6 +358,7 @@ function createParallelVidsHarness(opts: {
               t.res = '1080p';
               t.resMenuOpen = false;
             } else if (match(COORDS.generateBtn)) {
+              generateClicks.push(tabId);
               t.generated = true;
               if (t.refuseWith) {
                 t.panelLines.push(t.boxText, '1 variation • 6s • 1080p', t.refuseWith, 'Try again');
@@ -426,22 +432,35 @@ function createParallelVidsHarness(opts: {
     Promise,
     Blob,
     Uint8Array,
+    AbortController,
+    encodeURIComponent,
     setTimeout,
     clearTimeout,
     sleep: async (ms: number) => {
       fakeNow += Number(ms) || 0;
+      if (opts.onSleep) opts.onSleep(Number(ms) || 0);
       await new Promise((r) => setImmediate(r));
       const st = readState();
       if (st.activeCount > peakActiveWorkers) {
         peakActiveWorkers = st.activeCount;
       }
     },
-    fetch: async (_url: string, init: any) => {
+    fetch: async (url: string, init: any) => {
+      const urlStr = String(url || '');
+      if (urlStr.includes('/api/gemini-prod/order-alive')) {
+        const u = new URL(urlStr);
+        const cid = String(u.searchParams.get('commandId') || '');
+        const n = (orderAliveCountByCmd.get(cid) || 0) + 1;
+        orderAliveCountByCmd.set(cid, n);
+        const alive = opts.isOrderAlive ? opts.isOrderAlive(cid, n) : true;
+        orderAliveChecks.push({ commandId: cid, alive });
+        return { ok: true, status: 200, json: async () => ({ ok: true, alive }) };
+      }
       const rawText = init.body instanceof Blob ? await init.body.text() : String(init.body || '');
       const parsed = JSON.parse(rawText);
       // Verify huellasVidsBusy is still true while POSTing (protects against mid-upload extension reload)
       postedResults.push({ ...parsed, busyDuringPost: readState().busy });
-      return { ok: true, status: 200 };
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
     },
     chrome,
     huellasWorkTabs: workTabs,
@@ -463,6 +482,8 @@ function createParallelVidsHarness(opts: {
     workTabs,
     logs,
     postedResults,
+    orderAliveChecks,
+    generateClicks,
     debuggerCollisions,
     tabUsageOverlap,
     maxDocConcurrent,
@@ -859,6 +880,118 @@ test('Skeptic #4: reusing an existing work tab and receiving contentRefused (or 
   assert.equal(createdTab.attached, false);
 
   // All tab & doc reservations cleanly released
+  assert.equal(h.readState().activeCount, 0);
+  assert.equal(h.readState().activeTabs, 0);
+  assert.equal(h.readState().activeDocs, 0);
+});
+
+test('Skeptic R2 #1a: order cancelled during 5 s pre-retry sleep aborts cleanly without retrying or clicking Generate', async () => {
+  let cancelledByServer = false;
+  const h = createParallelVidsHarness({
+    failAddImageOnceForImage: 'CancelRetryB',
+    isOrderAlive: (cid) => !(cid === 'cmd-cancel-retry-B' && cancelledByServer),
+    onSleep: (ms) => {
+      // Simulate sibling A hitting usage limit and server cancelling the batch during B's 5 s retry sleep
+      if (ms === 5000) cancelledByServer = true;
+    },
+  });
+
+  h.sandbox.huellasRunVidsOrder({
+    commandId: 'cmd-cancel-retry-B',
+    docId: 'doc-36',
+    freshDoc: true,
+    aspectRatio: '16:9',
+    durationSec: 8,
+    attachPaths: ['/tmp/CancelRetryB.jpg'],
+    prompt: 'Animate scene B that fails Add image and gets cancelled by server during its 5s retry sleep.',
+  });
+
+  await h.sandbox.huellasVidsDrain();
+
+  assert.equal(h.debuggerCollisions.length, 0);
+  assert.equal(h.generateClicks.length, 0, 'cancelled order MUST NEVER click Generate');
+  assert.ok(h.logs.some((l) => l.event === 'vids:retry-before-generate' && l.data.commandId === 'cmd-cancel-retry-B'));
+  assert.ok(
+    h.logs.some((l) => l.event === 'vids:order-cancelled' && l.data.commandId === 'cmd-cancel-retry-B' && l.data.stage === 'before-retry'),
+    'must log cancellation right before retry'
+  );
+  // Only 1 tab opened (never opened a 2nd retry tab) and closed cleanly because this worker created it
+  assert.equal(h.tabs.size, 1);
+  for (const t of h.tabs.values()) {
+    assert.equal(t.closed, true, 'worker-created tab must close cleanly on server cancellation');
+    assert.equal(t.attached, false);
+  }
+  const res = h.postedResults.find((r) => r.commandId === 'cmd-cancel-retry-B');
+  assert.equal(res?.ok, false);
+  assert.equal(res?.cancelled, true);
+  assert.equal(res?.vidsDocUrl, '');
+  assert.match(String(res?.error || ''), /cancelado/i);
+  assert.equal(h.readState().activeCount, 0);
+  assert.equal(h.readState().activeTabs, 0);
+  assert.equal(h.readState().activeDocs, 0);
+});
+
+test('Skeptic R2 #1b: order cancelled right before pressing Generate aborts without clicking Generate or retrying, closing ONLY worker-created tabs', async () => {
+  const preExistingDocId = '1PreExistingCancelDocId123456';
+  const preExistingDocUrl = `https://docs.google.com/videos/d/${preExistingDocId}/edit`;
+  const h = createParallelVidsHarness({
+    preExistingTabs: [{ id: 66, url: preExistingDocUrl, workTab: true }],
+    // check #1 (before-start) returns true; check #2 (right before pressing Generate) returns false!
+    isOrderAlive: (_cid, checkNum) => checkNum < 2,
+  });
+
+  // Worker 1 creates its own freshDoc tab -> cancelled right before Generate -> MUST close its created tab
+  h.sandbox.huellasRunVidsOrder({
+    commandId: 'cmd-cancel-gen-created',
+    docId: 'doc-short',
+    freshDoc: true,
+    aspectRatio: '9:16',
+    durationSec: 6,
+    attachPaths: ['/tmp/CancelGenCreated.jpg'],
+    prompt: 'Animate worker-created tab cancelled right before Generate button is clicked.',
+  });
+
+  // Worker 2 reuses pre-existing tab #66 -> cancelled right before Generate -> MUST NOT close pre-existing tab #66
+  h.sandbox.huellasRunVidsOrder({
+    commandId: 'cmd-cancel-gen-reused',
+    docId: 'doc-shared',
+    vidsDocUrl: preExistingDocUrl,
+    aspectRatio: '16:9',
+    durationSec: 8,
+    attachPaths: ['/tmp/CancelGenReused.jpg'],
+    prompt: 'Animate reused pre-existing tab cancelled right before Generate button is clicked.',
+  });
+
+  await h.sandbox.huellasVidsDrain();
+
+  assert.equal(h.debuggerCollisions.length, 0);
+  assert.equal(h.generateClicks.length, 0, 'neither cancelled worker may EVER click Generate');
+  assert.equal(
+    h.logs.some((l) => l.event === 'vids:retry-before-generate'),
+    false,
+    'cancelled order must NOT enter pre-generate retry sleep'
+  );
+  assert.ok(
+    h.logs.some((l) => l.event === 'vids:order-cancelled' && l.data.commandId === 'cmd-cancel-gen-created' && l.data.stage === 'before-generate')
+  );
+  assert.ok(
+    h.logs.some((l) => l.event === 'vids:order-cancelled' && l.data.commandId === 'cmd-cancel-gen-reused' && l.data.stage === 'before-generate')
+  );
+
+  // Worker 1 created tab IS closed; Worker 2 reused tab #66 is NOT closed
+  const createdTab = Array.from(h.tabs.values()).find((t) => t.id !== 66);
+  assert.ok(createdTab);
+  assert.equal(createdTab.closed, true, 'worker-created tab must close when cancelled before Generate');
+  assert.equal(createdTab.attached, false);
+  assert.equal(h.tabs.get(66)?.closed, false, 'reused pre-existing tab MUST NOT close when cancelled before Generate');
+  assert.equal(h.tabs.get(66)?.attached, false);
+
+  const byCmd = new Map(h.postedResults.map((r) => [r.commandId, r]));
+  assert.equal(byCmd.get('cmd-cancel-gen-created')?.ok, false);
+  assert.equal(byCmd.get('cmd-cancel-gen-created')?.cancelled, true);
+  assert.equal(byCmd.get('cmd-cancel-gen-reused')?.ok, false);
+  assert.equal(byCmd.get('cmd-cancel-gen-reused')?.cancelled, true);
+
   assert.equal(h.readState().activeCount, 0);
   assert.equal(h.readState().activeTabs, 0);
   assert.equal(h.readState().activeDocs, 0);
