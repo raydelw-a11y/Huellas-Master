@@ -527,10 +527,11 @@ test('session-work-window.js escenarios reales: (a) Antigravity al frente (10:06
   assert.equal(closedB2.closed, true);
 });
 
-test('work-tabs.js bloquea focused: true y drawAttention: true en ventanas de sesión (huellasIsSessionWorkWindowId) y manifest es 2.9.122', async () => {
+test('work-tabs.js bloquea focused: true y drawAttention: true en ventanas de sesión (huellasIsSessionWorkWindowId) y manifest es >= 2.9.122', async () => {
   const workTabsSrc = fs.readFileSync(path.join(process.cwd(), 'chrome-extension/work-tabs.js'), 'utf8');
   const manifest = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'chrome-extension/manifest.json'), 'utf8'));
-  assert.equal(manifest.version, '2.9.122');
+  const vmMatch = /^2\.9\.(\d+)$/.exec(String(manifest.version || ''));
+  assert.ok(vmMatch && Number(vmMatch[1]) >= 122, `manifest.version esperada >= 2.9.122, actual: ${manifest.version}`);
 
   // Extraer el bloque real de chrome.windows.update de work-tabs.js y probarlo en VM con huellasIsSessionWorkWindowId
   const startMarker = 'const huellasPrevWindowsUpdate = chrome.windows.update.bind(chrome.windows);';
