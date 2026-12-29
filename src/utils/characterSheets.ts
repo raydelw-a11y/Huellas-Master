@@ -148,14 +148,15 @@ function mentionsIn(t: string): Mention[] {
     for (const a of m[2].match(/\d{1,3}/g)!) out.push({ age: Number(a), said: `${a}-year-old ${np.ws.map(singular).join(' ')}`, ws: np.ws, group: false, each: true, at: m.index!, to: m.index! + m[0].length });
   }
   out.sort((a, b) => a.at - b.at);
-  // «the 24-year-old and a 30-year-old female crew member» or «and one 30-year-old…» (Doc 36 #59): the first shares the words of the second
-  out.forEach((x, i) => {
+  // Propagate right-to-left so chains of 3+ ages ("the 20-year-old and one 24-year-old and a 30-year-old female crew member") share words cleanly.
+  for (let i = out.length - 2; i >= 0; i--) {
+    const x = out[i];
     const next = out[i + 1];
-    if (x.ws.length || !next || !/^\s*and\s+(?:an?|the|one)\s+$/i.test(t.slice(x.to, next.at))) return;
+    if (x.ws.length || !next.ws.length || !/^\s*,?\s*and\s+(?:an?|the|one)\s+$/i.test(t.slice(x.to, next.at))) continue;
     x.ws = next.ws;
     x.said = `${x.age}-year-old ${next.ws.join(' ')}`;
     x.each = next.each = true;
-  });
+  }
   return out;
 }
 
@@ -580,22 +581,27 @@ export function continuitySheetsOfPicture(
     out.push(item);
   };
 
-  // Start with persona sheets via existing helper (preserves exact NOBODY_RE and portal semantics)
+  // Prioritize explicit note.tags (whose markOf(prompt) still matches) FIRST so heuristics never push them past MAX=4!
+  const note = side === 'end' ? clip.endImageSheets : clip.imageSheets;
+  if (note?.tags?.length && note.of === markOf(prompt)) {
+    for (const rawTag of note.tags) {
+      const found = sheets.find((s) => s.tag.toLowerCase() === nameOf(rawTag).toLowerCase());
+      if (found) {
+        const label = found.category === 'persona' ? `the ${found.said.replace(/^the\s+/i, '')}` : found.said;
+        add({ tag: found.tag, who: label, category: found.category });
+      }
+    }
+  }
+
+  // Next, persona sheets via existing helper (preserves exact NOBODY_RE and portal semantics)
   const personSheets = sheets.filter((s) => s.person).map((s) => s.person!);
   for (const ps of sheetsOfPicture(clip, side, personSheets, previous)) {
     add({ ...ps, category: 'persona' });
   }
 
-  // Add non-person matches from text & matching note tags
-  for (const item of continuitySheetsInText(prompt, sheets.filter((s) => s.category !== 'persona'), side === 'end' ? {} : { video: clip.videoPrompt, previous })) {
+  // Finally, non-person matches from text
+  for (const item of continuitySheetsInText(prompt, sheets.filter((s) => s.category !== 'persona'))) {
     add(item);
-  }
-  const note = side === 'end' ? clip.endImageSheets : clip.imageSheets;
-  if (note?.tags?.length && note.of === markOf(prompt)) {
-    for (const rawTag of note.tags) {
-      const found = sheets.find((s) => s.tag.toLowerCase() === nameOf(rawTag).toLowerCase());
-      if (found) add({ tag: found.tag, who: found.category === 'persona' ? `the ${found.said}` : found.said, category: found.category });
-    }
   }
 
   return out.slice(0, MAX_CONTINUITY_SHEETS_PER_PICTURE);

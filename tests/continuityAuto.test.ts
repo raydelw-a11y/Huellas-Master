@@ -237,8 +237,8 @@ test('refCache saves atomically, coexists with Doc 36 manual dirs, converts WebP
     const cacheFirst = resolveRefFile({ storeRoot, docId, tag: '@Female_Pirate_Boarder_A_1720', docFolder, preferCache: true });
     assert.equal(cacheFirst.origin, 'refCache');
 
-    // Now ref-cache is populated -> strict-hold blocks clips missing sheets, unless kill switch is on
-    const strictAudit = auditDocumentContinuitySheets({
+    // Even after saving ONE sheet, a legacy in-progress doc (Doc 36) stays in legacy-warn until all sheets exist or forceStrict
+    const stillLegacyAudit = auditDocumentContinuitySheets({
       docId,
       storeRoot,
       docFolder,
@@ -249,8 +249,62 @@ test('refCache saves atomically, coexists with Doc 36 manual dirs, converts WebP
       ],
       isLegacyInProgress: true,
     });
+    assert.equal(stillLegacyAudit.mode, 'legacy-warn');
+    assert.deepEqual(stillLegacyAudit.blockedClips, []);
+
+    // With forceStrict: true (or a non-legacy doc), missing sheets block strictly unless kill switch is on
+    const strictAudit = auditDocumentContinuitySheets({
+      docId,
+      storeRoot,
+      docFolder,
+      references: REFS,
+      clipTags: [
+        { clipNumber: 40, tags: ['@Female_Pirate_Boarder_A_1720'] },
+        { clipNumber: 55, tags: ['@Female_Pirate_Boarder_B_1720'] },
+      ],
+      isLegacyInProgress: true,
+      forceStrict: true,
+    });
     assert.equal(strictAudit.mode, 'strict-hold');
     assert.deepEqual(strictAudit.blockedClips, [55]);
+
+    // Reject non-image HTML/error payloads & preserve corrupt index safely
+    const htmlRejected = await saveRefToCache({
+      storeRoot,
+      docId,
+      tag: '@Html_Error',
+      category: 'persona',
+      source: 'flow',
+      data: Buffer.from('<html>403 Forbidden</html>'),
+    });
+    assert.equal(htmlRejected.ok, false);
+
+    // Concurrent saves for different tags must NOT lose updates in refs-canon.json
+    const [c1, c2] = await Promise.all([
+      saveRefToCache({ storeRoot, docId, tag: '@Concurrent_One', category: 'lugar', source: 'flow', data: jpgData }),
+      saveRefToCache({ storeRoot, docId, tag: '@Concurrent_Two', category: 'objeto', source: 'flow', data: jpgData }),
+    ]);
+    assert.equal(c1.ok && c2.ok, true);
+    const afterConcurrent = readRefCacheIndex(storeRoot, docId);
+    assert.ok(afterConcurrent.entries['@Concurrent_One']);
+    assert.ok(afterConcurrent.entries['@Concurrent_Two']);
+
+    // Corrupt refs-canon.json (entries: null) must NOT crash or get overwritten silently
+    const badDocId = 'doc-bad-idx';
+    const badDir = refCacheDirFor(storeRoot, badDocId);
+    fs.mkdirSync(badDir, { recursive: true });
+    fs.writeFileSync(path.join(badDir, REF_CACHE_INDEX_FILE), JSON.stringify({ entries: null }));
+    assert.deepEqual(readRefCacheIndex(storeRoot, badDocId).entries, {});
+    const refusedBadIdx = await saveRefToCache({
+      storeRoot,
+      docId: badDocId,
+      tag: '@Should_Not_Overwrite',
+      category: 'persona',
+      source: 'flow',
+      data: jpgData,
+    });
+    assert.equal(refusedBadIdx.ok, false);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(badDir, REF_CACHE_INDEX_FILE), 'utf8')).entries, null);
 
     fs.writeFileSync(path.join(storeRoot, CONTINUITY_HOLD_KILL_SWITCH_FILE), 'off');
     const ksAudit = auditDocumentContinuitySheets({
@@ -373,6 +427,24 @@ test('continuityCheck caps attachments <= 4, updates fingerprint on ref changes,
     assert.match(prePrompt, /edad aparente exacta/i);
     assert.match(prePrompt, /cuerdas o jarcia/i);
     assert.match(prePrompt, /ropa.*mandan el prompt/i);
+
+    // Deduplicate paths so duplicate refs never waste the <=4 cap
+    const preDup = selectPreAnimateAttachments({
+      initialImagePath: imgInit,
+      prevClipLastFramePath: imgInit,
+      rawRefPaths: [imgRef1, imgRef1, imgRef2, imgRef3],
+      sharesSubjectWithPrev: false,
+    });
+    assert.equal(new Set(preDup.paths).size, preDup.paths.length);
+    assert.ok(preDup.paths.length <= MAX_CONTINUITY_ATTACHMENTS);
+
+    const vidNoStripPrompt = buildContinuityVideoReviewPrompt({
+      sceneRequest: 'The sloop sails upwind.',
+      seconds: 8,
+      refs: [{ tag: '@Pirate_Sloop_William_1720', category: 'barco' }],
+      stripAttached: false,
+    });
+    assert.match(vidNoStripPrompt, /Sin tira de fichas adjunta/);
 
     // Video review prompt compares 0–2 s, 3–5 s, 6–7 s + wind/flags, keeping VEREDICTO at(-2)
     const vidPrompt = buildContinuityVideoReviewPrompt({

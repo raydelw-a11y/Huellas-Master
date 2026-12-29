@@ -14,6 +14,7 @@ import path from 'node:path';
 
 export const REF_CACHE_INDEX_FILE = 'refs-canon.json';
 export const CONTINUITY_HOLD_KILL_SWITCH_FILE = 'continuidad-freno-apagado';
+export const REF_CACHE_MAX_BYTES = 25 * 1024 * 1024;
 export const VALID_REF_CATEGORIES = ['persona', 'barco', 'lugar', 'objeto'] as const;
 export type RefCacheCategory = (typeof VALID_REF_CATEGORIES)[number];
 export type RefCacheSource = 'flow' | 'gemini' | 'vids' | 'manual';
@@ -106,9 +107,46 @@ export function safeTagKey(tag: string): string {
   return `${slug}_${hash}`;
 }
 
+const docLocks = new Map<string, Promise<unknown>>();
+
+async function withDocLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const prev = docLocks.get(key) || Promise.resolve();
+  const next = prev.catch(() => undefined).then(fn);
+  docLocks.set(key, next);
+  try {
+    return await next;
+  } finally {
+    if (docLocks.get(key) === next) docLocks.delete(key);
+  }
+}
+
+function isPlainObject(v: unknown): v is Record<string, any> {
+  return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+}
+
+function isSupportedImageBytes(buf: Buffer): boolean {
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return true; // JPEG
+  if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return true; // PNG
+  if (looksLikeWebp(buf)) return true; // WebP
+  return false;
+}
+
+function resolveRealAncestor(targetPath: string): string {
+  let current = path.resolve(targetPath);
+  const tail: string[] = [];
+  while (!fs.existsSync(current)) {
+    const parent = path.dirname(current);
+    if (parent === current) break;
+    tail.unshift(path.basename(current));
+    current = parent;
+  }
+  const realBase = fs.existsSync(current) ? fs.realpathSync(current) : current;
+  return tail.length > 0 ? path.join(realBase, ...tail) : realBase;
+}
+
 export function refCacheDirFor(storeRoot: string, docId: string): string {
-  const base = path.resolve(storeRoot, 'ref-cache');
-  const dir = path.resolve(base, safeDocKey(docId));
+  const base = resolveRealAncestor(path.join(storeRoot, 'ref-cache'));
+  const dir = resolveRealAncestor(path.join(base, safeDocKey(docId)));
   const rel = path.relative(base, dir);
   if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
     throw new Error('Ruta de ref-cache fuera del directorio permitido.');
@@ -133,8 +171,8 @@ function isReadableLocalFile(filePath: string): fs.Stats | null {
 }
 
 function isInsideDir(targetPath: string, rootDir: string): boolean {
-  const realRoot = fs.existsSync(rootDir) ? fs.realpathSync(rootDir) : path.resolve(rootDir);
-  const realTarget = fs.existsSync(targetPath) ? fs.realpathSync(targetPath) : path.resolve(targetPath);
+  const realRoot = resolveRealAncestor(rootDir);
+  const realTarget = resolveRealAncestor(targetPath);
   const rel = path.relative(realRoot, realTarget);
   return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
 }
@@ -146,14 +184,21 @@ function looksLikeWebp(buf: Buffer): boolean {
 function writeBytesAtomic(targetPath: string, bytes: Buffer): void {
   fs.mkdirSync(path.dirname(targetPath), { recursive: true });
   const tmp = `${targetPath}.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-  const fd = fs.openSync(tmp, 'w');
   try {
-    fs.writeFileSync(fd, bytes);
-    fs.fsyncSync(fd);
-  } finally {
-    fs.closeSync(fd);
+    const fd = fs.openSync(tmp, 'w');
+    try {
+      fs.writeFileSync(fd, bytes);
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.renameSync(tmp, targetPath);
+  } catch (err) {
+    try {
+      if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+    } catch {}
+    throw err;
   }
-  fs.renameSync(tmp, targetPath);
 }
 
 function defaultConvertWebpToJpg(ffmpegBin: string) {
@@ -176,19 +221,36 @@ function emptyIndex(docId: string): RefCacheIndex {
   return { schemaVersion: 1, docId, updatedAt: new Date().toISOString(), entries: {} };
 }
 
+function readRefCacheIndexStrict(storeRoot: string, docId: string): { ok: true; index: RefCacheIndex } | { ok: false; error: string } {
+  const file = path.join(refCacheDirFor(storeRoot, docId), REF_CACHE_INDEX_FILE);
+  if (!fs.existsSync(file)) return { ok: true, index: emptyIndex(docId) };
+  if (!isReadableLocalFile(file)) {
+    return { ok: false, error: 'El índice refs-canon.json no es legible localmente (stub o enlace).' };
+  }
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!isPlainObject(parsed) || !isPlainObject(parsed.entries)) {
+      return { ok: false, error: 'El índice refs-canon.json tiene formato inválido; no se sobrescribirá.' };
+    }
+    return {
+      ok: true,
+      index: {
+        schemaVersion: 1,
+        docId: String(parsed.docId || docId),
+        updatedAt: String(parsed.updatedAt || ''),
+        entries: parsed.entries,
+      },
+    };
+  } catch {
+    return { ok: false, error: 'No se pudo leer refs-canon.json; se conserva intacto para no perder entradas.' };
+  }
+}
+
 /** Reads `refs-canon.json` safely; returns an empty index if missing or unreadable. */
 export function readRefCacheIndex(storeRoot: string, docId: string): RefCacheIndex {
   try {
-    const file = path.join(refCacheDirFor(storeRoot, docId), REF_CACHE_INDEX_FILE);
-    if (!fs.existsSync(file)) return emptyIndex(docId);
-    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (!parsed || typeof parsed !== 'object' || typeof parsed.entries !== 'object') return emptyIndex(docId);
-    return {
-      schemaVersion: 1,
-      docId: String(parsed.docId || docId),
-      updatedAt: String(parsed.updatedAt || ''),
-      entries: parsed.entries,
-    };
+    const res = readRefCacheIndexStrict(storeRoot, docId);
+    return res.ok ? res.index : emptyIndex(docId);
   } catch {
     return emptyIndex(docId);
   }
@@ -196,84 +258,117 @@ export function readRefCacheIndex(storeRoot: string, docId: string): RefCacheInd
 
 /**
  * Atomically saves (or replaces on `redo`) a canonical `@Reference` sheet as `<safeTag>.jpg`
- * inside `<storeRoot>/ref-cache/<docKey>/` and updates `refs-canon.json`.
- * Never touches `Canon_*`, `crops_origen/` or `fichas_individuales/`.
+ * inside `<storeRoot>/ref-cache/<docKey>/` and updates `refs-canon.json` under a per-doc mutex.
+ * Rejects non-image payloads, enforces size limits, and preserves APFS case-insensitive uniqueness.
  */
 export async function saveRefToCache(opts: SaveRefOptions): Promise<SaveRefResult> {
+  let dir = '';
   try {
     const tag = normalizeRefTag(opts.tag);
     if (!tag) return { ok: false, error: 'Tag de referencia inválido.' };
     if (!VALID_REF_CATEGORIES.includes(opts.category)) {
       return { ok: false, error: `Categoría inválida: ${opts.category}` };
     }
-
-    const dir = refCacheDirFor(opts.storeRoot, opts.docId);
-    fs.mkdirSync(dir, { recursive: true });
-    const safeTag = safeTagKey(tag);
-    const fileName = `${safeTag}.jpg`;
-    const outPath = path.join(dir, fileName);
-
-    let inputBytes: Buffer | null = null;
-    if (opts.data && opts.data.length > 0) {
-      inputBytes = opts.data;
-    } else if (opts.sourcePath) {
-      const st = isReadableLocalFile(opts.sourcePath);
-      if (!st) return { ok: false, error: 'El archivo fuente de la ficha no existe, está vacío, es enlace o es stub de iCloud.' };
-      inputBytes = fs.readFileSync(opts.sourcePath);
-    }
-    if (!inputBytes || inputBytes.length <= 0) {
-      return { ok: false, error: 'La ficha llegó vacía (0 bytes).' };
-    }
-
-    // Convert WebP inputs to JPG cleanly so all downstream tools see standard JPEGs.
-    if (looksLikeWebp(inputBytes)) {
-      const tmpIn = path.join(dir, `.${safeTag}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.webp`);
-      const tmpOut = path.join(dir, `.${safeTag}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.jpg`);
-      try {
-        writeBytesAtomic(tmpIn, inputBytes);
-        const convert = opts.convertWebpToJpg || defaultConvertWebpToJpg(opts.ffmpegBin || 'ffmpeg');
-        const converted = await convert(tmpIn, tmpOut);
-        if (!converted || !isReadableLocalFile(tmpOut)) {
-          return { ok: false, error: 'No se pudo convertir la ficha WebP a JPG.' };
-        }
-        inputBytes = fs.readFileSync(tmpOut);
-      } finally {
-        try {
-          if (fs.existsSync(tmpIn)) fs.unlinkSync(tmpIn);
-        } catch {}
-        try {
-          if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut);
-        } catch {}
-      }
-    }
-
-    const sha256 = crypto.createHash('sha256').update(inputBytes).digest('hex');
-    writeBytesAtomic(outPath, inputBytes);
-
-    const verified = isReadableLocalFile(outPath);
-    if (!verified || verified.size !== inputBytes.length) {
-      return { ok: false, error: 'No se pudo verificar la ficha escrita en ref-cache.' };
-    }
-
-    const entry: RefCacheEntry = {
-      tag,
-      safeTag,
-      category: opts.category,
-      file: fileName,
-      sha256,
-      sizeBytes: inputBytes.length,
-      source: opts.source,
-      updatedAt: new Date().toISOString(),
-    };
-    const idx = readRefCacheIndex(opts.storeRoot, opts.docId);
-    idx.entries[tag] = entry;
-    idx.updatedAt = entry.updatedAt;
-    writeBytesAtomic(path.join(dir, REF_CACHE_INDEX_FILE), Buffer.from(JSON.stringify(idx, null, 2) + '\n', 'utf8'));
-
-    return { ok: true, entry, filePath: outPath };
+    dir = refCacheDirFor(opts.storeRoot, opts.docId);
   } catch (err: any) {
-    return { ok: false, error: err?.message || 'Error guardando ficha en ref-cache.' };
+    return { ok: false, error: err?.message || 'Ruta de ref-cache inválida.' };
   }
+
+  return withDocLock(dir, async () => {
+    try {
+      const tag = normalizeRefTag(opts.tag);
+      const safeTag = safeTagKey(tag);
+      const fileName = `${safeTag}.jpg`;
+      const outPath = path.join(dir, fileName);
+      if (!isInsideDir(outPath, dir)) {
+        return { ok: false, error: 'Ruta de destino de ficha fuera de ref-cache.' };
+      }
+      fs.mkdirSync(dir, { recursive: true });
+
+      let inputBytes: Buffer | null = null;
+      if (opts.data && opts.data.length > 0) {
+        if (opts.data.length > REF_CACHE_MAX_BYTES) {
+          return { ok: false, error: 'La ficha supera el tamaño máximo permitido (25 MB).' };
+        }
+        inputBytes = opts.data;
+      } else if (opts.sourcePath) {
+        const st = isReadableLocalFile(opts.sourcePath);
+        if (!st) return { ok: false, error: 'El archivo fuente de la ficha no existe, está vacío, es enlace o es stub de iCloud.' };
+        if (st.size > REF_CACHE_MAX_BYTES) {
+          return { ok: false, error: 'El archivo fuente supera el tamaño máximo permitido (25 MB).' };
+        }
+        inputBytes = fs.readFileSync(opts.sourcePath);
+      }
+      if (!inputBytes || inputBytes.length <= 0) {
+        return { ok: false, error: 'La ficha llegó vacía (0 bytes).' };
+      }
+      if (!isSupportedImageBytes(inputBytes)) {
+        return { ok: false, error: 'El contenido no es una imagen válida (JPEG, PNG o WebP); no se guarda en ref-cache.' };
+      }
+
+      const idxRes = readRefCacheIndexStrict(opts.storeRoot, opts.docId);
+      if (idxRes.ok === false) {
+        return { ok: false, error: idxRes.error };
+      }
+      const idx = idxRes.index;
+
+      // Convert WebP inputs to JPG cleanly so all downstream tools see standard JPEGs.
+      if (looksLikeWebp(inputBytes)) {
+        const tmpIn = path.join(dir, `.${safeTag}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.webp`);
+        const tmpOut = path.join(dir, `.${safeTag}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.jpg`);
+        try {
+          writeBytesAtomic(tmpIn, inputBytes);
+          const convert = opts.convertWebpToJpg || defaultConvertWebpToJpg(opts.ffmpegBin || 'ffmpeg');
+          const converted = await convert(tmpIn, tmpOut);
+          if (!converted || !isReadableLocalFile(tmpOut)) {
+            return { ok: false, error: 'No se pudo convertir la ficha WebP a JPG.' };
+          }
+          inputBytes = fs.readFileSync(tmpOut);
+        } finally {
+          try {
+            if (fs.existsSync(tmpIn)) fs.unlinkSync(tmpIn);
+          } catch {}
+          try {
+            if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut);
+          } catch {}
+        }
+      }
+
+      const sha256 = crypto.createHash('sha256').update(inputBytes).digest('hex');
+      writeBytesAtomic(outPath, inputBytes);
+
+      const verified = isReadableLocalFile(outPath);
+      if (!verified || verified.size !== inputBytes.length) {
+        return { ok: false, error: 'No se pudo verificar la ficha escrita en ref-cache.' };
+      }
+
+      // Remove any colliding APFS case-insensitive key pointing to the same filename.
+      for (const existingKey of Object.keys(idx.entries)) {
+        const existing = idx.entries[existingKey];
+        if (existingKey !== tag && existing && String(existing.file || '').toLowerCase() === fileName.toLowerCase()) {
+          delete idx.entries[existingKey];
+        }
+      }
+
+      const entry: RefCacheEntry = {
+        tag,
+        safeTag,
+        category: opts.category,
+        file: fileName,
+        sha256,
+        sizeBytes: inputBytes.length,
+        source: opts.source,
+        updatedAt: new Date().toISOString(),
+      };
+      idx.entries[tag] = entry;
+      idx.updatedAt = entry.updatedAt;
+      writeBytesAtomic(path.join(dir, REF_CACHE_INDEX_FILE), Buffer.from(JSON.stringify(idx, null, 2) + '\n', 'utf8'));
+
+      return { ok: true, entry, filePath: outPath };
+    } catch (err: any) {
+      return { ok: false, error: err?.message || 'Error guardando ficha en ref-cache.' };
+    }
+  });
 }
 
 function statSigOf(st: fs.Stats): string {
@@ -283,18 +378,18 @@ function statSigOf(st: fs.Stats): string {
 function findInDocRefsFolder(docFolder: string | undefined, tag: string): string | null {
   if (!docFolder) return null;
   const refsDir = path.join(docFolder, '04_Referencias');
-  if (!fs.existsSync(refsDir)) return null;
+  if (!fs.existsSync(refsDir) || !isInsideDir(refsDir, docFolder)) return null;
   const norm = normalizeRefTag(tag);
   if (!norm) return null;
   const bareLow = norm.slice(1).toLowerCase();
   const candidates = [norm, norm.slice(1), safeTagKey(norm)].map((x) => x.toLowerCase());
   try {
     for (const name of fs.readdirSync(refsDir)) {
-      if (!/\.(jpe?g|png|webp)$/i.test(name)) continue;
+      if (name.startsWith('._') || !/\.(jpe?g|png|webp)$/i.test(name)) continue;
       const stem = name.replace(/\.(jpe?g|png|webp)$/i, '').replace(/^@+/, '').toLowerCase();
       if (stem !== bareLow && !candidates.includes(stem)) continue;
       const full = path.join(refsDir, name);
-      if (!isInsideDir(full, refsDir)) continue;
+      if (!isInsideDir(full, docFolder)) continue;
       if (isReadableLocalFile(full)) return full;
     }
   } catch {}
@@ -359,13 +454,14 @@ export function resolveRefFile(opts: ResolveRefOptions): ResolvedRefFile {
 /** Lists readable manual sheets inside `<storeRoot>/ref-cache/<docKey>/fichas_individuales/` without touching them. */
 export function listManualIndividualSheets(storeRoot: string, docId: string): string[] {
   try {
-    const indivDir = path.join(refCacheDirFor(storeRoot, docId), 'fichas_individuales');
-    if (!fs.existsSync(indivDir)) return [];
+    const docDir = refCacheDirFor(storeRoot, docId);
+    const indivDir = path.join(docDir, 'fichas_individuales');
+    if (!fs.existsSync(indivDir) || !isInsideDir(indivDir, docDir)) return [];
     return fs
       .readdirSync(indivDir)
-      .filter((n) => /\.(jpe?g|png|webp)$/i.test(n))
+      .filter((n) => !n.startsWith('._') && /\.(jpe?g|png|webp)$/i.test(n))
       .map((n) => path.join(indivDir, n))
-      .filter((p) => isInsideDir(p, indivDir) && Boolean(isReadableLocalFile(p)))
+      .filter((p) => isInsideDir(p, docDir) && Boolean(isReadableLocalFile(p)))
       .sort();
   } catch {
     return [];
@@ -381,6 +477,8 @@ export interface ContinuitySheetAuditInput {
   clipTags: Array<{ clipNumber: number; tags: string[] }>;
   /** True when the documentary already has clips rendered/in progress without mapped ref-cache (e.g. Doc 36). */
   isLegacyInProgress?: boolean;
+  /** True when caller explicitly opts into strict-hold on a legacy doc after migration. */
+  forceStrict?: boolean;
   /** Optional ship validator injected from `src/utils/characterSheets.ts` to keep imports clean. */
   validateShip?: (ref: { tag: string; category?: string; prompt?: string; description?: string }) => {
     ok: boolean;
@@ -450,7 +548,10 @@ export function auditDocumentContinuitySheets(input: ContinuitySheetAuditInput):
     }
   }
 
-  const strictMode = !killSwitchActive && (!input.isLegacyInProgress || hasPopulatedCache);
+  // Legacy in-progress docs (like Doc 36) stay in `legacy-warn` until explicitly migrated
+  // (`forceStrict: true` or zero missing sheets), so saving a single sheet never blocks the rest!
+  const strictMode =
+    !killSwitchActive && (!input.isLegacyInProgress || Boolean(input.forceStrict) || missingTags.length === 0);
   const mode: 'legacy-warn' | 'strict-hold' = strictMode ? 'strict-hold' : 'legacy-warn';
   const blockedClips =
     mode === 'strict-hold' && missingSet.size > 0

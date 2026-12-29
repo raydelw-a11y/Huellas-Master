@@ -183,8 +183,8 @@ export async function buildReferenceStrip(opts: {
       }
     }
 
+    const finalStat = isReadableFile(tmpOut);
     fs.renameSync(tmpOut, opts.outJpgPath);
-    const finalStat = isReadableFile(opts.outJpgPath);
     return {
       ok: true,
       outJpgPath: opts.outJpgPath,
@@ -212,39 +212,36 @@ export function selectPreAnimateAttachments(opts: {
 }): { paths: string[]; roles: Array<'initial' | 'prev' | 'ref_strip' | 'ref'> } {
   const paths: string[] = [];
   const roles: Array<'initial' | 'prev' | 'ref_strip' | 'ref'> = [];
+  const seen = new Set<string>();
+  const pushUnique = (p: string | undefined, role: 'initial' | 'prev' | 'ref_strip' | 'ref') => {
+    if (!p || paths.length >= MAX_CONTINUITY_ATTACHMENTS) return;
+    if (!isReadableFile(p)) return;
+    const key = path.resolve(p);
+    if (seen.has(key)) return;
+    seen.add(key);
+    paths.push(p);
+    roles.push(role);
+  };
 
-  if (opts.initialImagePath && isReadableFile(opts.initialImagePath)) {
-    paths.push(opts.initialImagePath);
-    roles.push('initial');
-  }
+  pushUnique(opts.initialImagePath, 'initial');
 
   const hasStrip = Boolean(opts.refStripPath && isReadableFile(opts.refStripPath));
   if (hasStrip && opts.refStripPath) {
-    if (opts.prevClipLastFramePath && isReadableFile(opts.prevClipLastFramePath) && paths.length < MAX_CONTINUITY_ATTACHMENTS - 1) {
-      paths.push(opts.prevClipLastFramePath);
-      roles.push('prev');
+    if (opts.sharesSubjectWithPrev !== false && opts.prevClipLastFramePath && paths.length < MAX_CONTINUITY_ATTACHMENTS - 1) {
+      pushUnique(opts.prevClipLastFramePath, 'prev');
     }
-    if (paths.length < MAX_CONTINUITY_ATTACHMENTS) {
-      paths.push(opts.refStripPath);
-      roles.push('ref_strip');
-    }
+    pushUnique(opts.refStripPath, 'ref_strip');
   } else {
     const validRefs = (opts.rawRefPaths || []).filter((p) => p && isReadableFile(p));
-    const hasPrev = Boolean(opts.prevClipLastFramePath && isReadableFile(opts.prevClipLastFramePath));
-    // Priority: initial + up to 2 refs + prev (or 3 refs when scene cuts / sharesSubjectWithPrev === false)
-    const refCap = hasPrev && opts.sharesSubjectWithPrev !== false ? 2 : 3;
+    const usePrev = Boolean(opts.sharesSubjectWithPrev !== false && opts.prevClipLastFramePath && isReadableFile(opts.prevClipLastFramePath));
+    const refCap = usePrev ? MAX_CONTINUITY_ATTACHMENTS - 2 : MAX_CONTINUITY_ATTACHMENTS - 1;
     for (const rp of validRefs.slice(0, refCap)) {
-      if (paths.length >= MAX_CONTINUITY_ATTACHMENTS) break;
-      paths.push(rp);
-      roles.push('ref');
+      pushUnique(rp, 'ref');
     }
-    if (hasPrev && opts.prevClipLastFramePath && paths.length < MAX_CONTINUITY_ATTACHMENTS) {
-      paths.push(opts.prevClipLastFramePath);
-      roles.push('prev');
-    }
+    if (usePrev) pushUnique(opts.prevClipLastFramePath, 'prev');
   }
 
-  return { paths: paths.slice(0, MAX_CONTINUITY_ATTACHMENTS), roles: roles.slice(0, MAX_CONTINUITY_ATTACHMENTS) };
+  return { paths, roles };
 }
 
 /**
@@ -290,6 +287,7 @@ export function selectVideoReviewAttachments(opts: {
 
 function formatRefLegend(refs: Array<{ tag: string; category?: string }>): string {
   return refs
+    .slice(0, MAX_STRIP_REFS)
     .map((r, i) => `panel ${i + 1}: ${r.tag.replace(/^@/, '')}${r.category ? ` (${r.category})` : ''}`)
     .join('; ');
 }
@@ -332,14 +330,16 @@ export function buildContinuityVideoReviewPrompt(opts: {
   sceneRequest: string;
   seconds: number;
   refs?: Array<{ tag: string; category?: string }>;
+  stripAttached?: boolean;
   localNotes?: string[];
   omittedInitial?: boolean;
 }): string {
   const secs = Math.max(1, Math.round(opts.seconds || 8));
-  const refs = (opts.refs || []).filter((r) => r && r.tag);
-  const refLine = refs.length
-    ? `Tira de fichas adjunta (${formatRefLegend(refs)}).`
-    : 'Sin tira de fichas adjunta.';
+  const refs = (opts.refs || []).filter((r) => r && r.tag).slice(0, MAX_STRIP_REFS);
+  const refLine =
+    refs.length && opts.stripAttached !== false
+      ? `Tira de fichas adjunta (${formatRefLegend(refs)}).`
+      : 'Sin tira de fichas adjunta.';
 
   return [
     `Revisa este clip (${secs} s) de un documental histórico en los tres tramos: 0–2 s, 3–5 s y 6–7 s.`,
