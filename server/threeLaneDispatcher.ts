@@ -141,6 +141,8 @@ export function createSingleLaneLock(
   return { lane, pruneOrphans, busyReason, activeOwner, acquire };
 }
 
+export type ReferenceImageInput = string | { role?: string; hash: string };
+
 export interface ClipRouteRequest {
   docId: string;
   docTitle?: string;
@@ -148,7 +150,9 @@ export interface ClipRouteRequest {
   sceneKey?: string;
   prompt: string;
   imagePrompt?: string;
-  referenceHashes?: string[];
+  startFrameHash?: string;
+  endFrameHash?: string;
+  referenceHashes?: ReferenceImageInput[];
   isPeopleClip: boolean;
   peopleFailedAttempts?: number;
   flowPaidFailed?: boolean;
@@ -163,9 +167,15 @@ export interface ClipRouteRequest {
   vidsFreshDoc?: boolean;
 }
 
-/** Deterministic SHA-256 fingerprint of a clip order (docId, clipNumber, sceneKey, prompt, imagePrompt, referenceHashes). */
+/** Deterministic SHA-256 fingerprint of a clip order preserving exact order and role of every image. */
 export function computeOrderFingerprint(req: ClipRouteRequest): string {
-  const refs = Array.isArray(req.referenceHashes) ? [...req.referenceHashes].map((x) => String(x || '')).sort() : [];
+  const refs = Array.isArray(req.referenceHashes)
+    ? req.referenceHashes.map((item, idx) =>
+        typeof item === 'string'
+          ? { role: `ref_${idx}`, hash: String(item || '') }
+          : { role: String(item?.role || `ref_${idx}`), hash: String(item?.hash || '') }
+      )
+    : [];
   return crypto
     .createHash('sha256')
     .update(
@@ -175,6 +185,8 @@ export function computeOrderFingerprint(req: ClipRouteRequest): string {
         String(req.sceneKey || ''),
         String(req.prompt || '').trim(),
         String(req.imagePrompt || '').trim(),
+        String(req.startFrameHash || ''),
+        String(req.endFrameHash || ''),
         refs,
       ])
     )
@@ -513,6 +525,39 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
     Boolean(out.captchaOrLogin || (out.error && CAPTCHA_OR_LOGIN_RE.test(out.error)));
 
   /**
+   * Serializes documentary save + journal `completed` transition inside `withDocWriteLock`,
+   * re-checking the journal entry inside the lock so two concurrent callers can never save twice.
+   */
+  const savePairedOrderLocked = async (
+    docId: string,
+    orderId: string,
+    clipNumber: number,
+    lane: VideoLane,
+    savedPath: string,
+    sha256: string,
+    onSaveClip?: (info: { docId: string; clipNumber: number; lane: VideoLane; savedPath: string; sha256: string }) => Promise<void>
+  ): Promise<{ saved: boolean; alreadyCompleted: boolean }> => {
+    return withDocWriteLock(docId, async () => {
+      const latest = readJournalEntry(journalDir, orderId);
+      if (!latest || latest.status === 'completed') {
+        return { saved: false, alreadyCompleted: true };
+      }
+      if (latest.status !== 'downloaded_pending_save') {
+        return { saved: false, alreadyCompleted: false };
+      }
+      if (onSaveClip) {
+        await onSaveClip({ docId, clipNumber, lane, savedPath, sha256 });
+      }
+      markOrderResolved(journalDir, orderId, {
+        status: 'completed',
+        pairedFile: savedPath,
+        pairedSha256: sha256,
+      });
+      return { saved: true, alreadyCompleted: false };
+    });
+  };
+
+  /**
    * Dispatches one clip across the 3 free lanes following every Entrega 1 invariant.
    */
   const dispatchClip = async (
@@ -553,27 +598,20 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
           error: 'La escena, el prompt o las referencias cambiaron; no se recupera el video anterior.',
         });
       } else if (existingInFlight.status === 'downloaded_pending_save') {
-        // Already downloaded & paired, only documentary save failed previously (Skeptic #2)
+        // Already downloaded & paired, only documentary save failed previously (Skeptic #2 + R2 #3)
         const fileOk =
           Boolean(existingInFlight.pairedFile && fs.existsSync(existingInFlight.pairedFile)) &&
           crypto.createHash('sha256').update(fs.readFileSync(existingInFlight.pairedFile!)).digest('hex') === existingInFlight.pairedSha256;
         if (fileOk && existingInFlight.pairedFile && existingInFlight.pairedSha256) {
-          if (optsCall.onSaveClip) {
-            await withDocWriteLock(req.docId, () =>
-              optsCall.onSaveClip!({
-                docId: req.docId,
-                clipNumber: req.clipNumber,
-                lane: existingInFlight.lane,
-                savedPath: existingInFlight.pairedFile!,
-                sha256: existingInFlight.pairedSha256!,
-              })
-            );
-          }
-          markOrderResolved(journalDir, existingInFlight.orderId, {
-            status: 'completed',
-            pairedFile: existingInFlight.pairedFile,
-            pairedSha256: existingInFlight.pairedSha256,
-          });
+          await savePairedOrderLocked(
+            req.docId,
+            existingInFlight.orderId,
+            req.clipNumber,
+            existingInFlight.lane,
+            existingInFlight.pairedFile,
+            existingInFlight.pairedSha256,
+            optsCall.onSaveClip
+          );
           return {
             ok: true,
             lane: existingInFlight.lane,
@@ -601,22 +639,15 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
               bytes: probe.bytes,
             });
             if (paired.ok && paired.savedPath && paired.sha256) {
-              if (optsCall.onSaveClip) {
-                await withDocWriteLock(req.docId, () =>
-                  optsCall.onSaveClip!({
-                    docId: req.docId,
-                    clipNumber: req.clipNumber,
-                    lane: existingInFlight.lane,
-                    savedPath: paired.savedPath!,
-                    sha256: paired.sha256!,
-                  })
-                );
-              }
-              markOrderResolved(journalDir, existingInFlight.orderId, {
-                status: 'completed',
-                pairedFile: paired.savedPath,
-                pairedSha256: paired.sha256,
-              });
+              await savePairedOrderLocked(
+                req.docId,
+                existingInFlight.orderId,
+                req.clipNumber,
+                existingInFlight.lane,
+                paired.savedPath,
+                paired.sha256,
+                optsCall.onSaveClip
+              );
               return {
                 ok: true,
                 lane: existingInFlight.lane,
@@ -700,14 +731,21 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
         }
 
         if (isCaptchaOrLogin(out)) {
-          markOrderResolved(journalDir, orderId, { status: 'failed', error: out.error || 'CAPTCHA/login' });
+          // Skeptic R2 #2: without explicit definiteFailure, keep journal in 'sent' so resume never duplicates a generation accepted before sign-in/CAPTCHA.
+          const confirmedNoSend = out.definiteFailure === true && !threw && out.uncertain !== true;
+          if (confirmedNoSend) {
+            markOrderResolved(journalDir, orderId, { status: 'failed', error: out.error || 'CAPTCHA/login' });
+          }
           return {
             ok: false,
             lane,
             orderId,
             needsHelp: true,
             captchaOrLogin: true,
-            reason: `CAPTCHA o inicio de sesión detectado en ${lane}: se frena limpio para intervención del dueño.`,
+            uncertain: !confirmedNoSend,
+            reason: confirmedNoSend
+              ? `CAPTCHA o inicio de sesión detectado en ${lane}: se frena limpio para intervención del dueño.`
+              : `CAPTCHA o inicio de sesión detectado en ${lane} sin confirmación definitiva de fallo: el pedido queda pendiente para comprobar antes de repetir.`,
           };
         }
 
@@ -721,23 +759,16 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
             markOrderResolved(journalDir, orderId, { status: 'failed', error: paired.reason || 'pair_failed' });
             return { ok: false, lane, orderId, needsHelp: true, reason: paired.reason };
           }
-          if (optsCall.onSaveClip) {
-            await withDocWriteLock(req.docId, () =>
-              optsCall.onSaveClip!({
-                docId: req.docId,
-                clipNumber: req.clipNumber,
-                lane,
-                savedPath: paired.savedPath!,
-                sha256: paired.sha256!,
-              })
-            );
-          }
-          // Skeptic #2: mark 'completed' ONLY AFTER documentary save succeeds!
-          markOrderResolved(journalDir, orderId, {
-            status: 'completed',
-            pairedFile: paired.savedPath,
-            pairedSha256: paired.sha256,
-          });
+          // Skeptic #2 + R2 #3: re-check status inside docWriteLock and mark 'completed' BEFORE releasing lock!
+          await savePairedOrderLocked(
+            req.docId,
+            orderId,
+            req.clipNumber,
+            lane,
+            paired.savedPath,
+            paired.sha256,
+            optsCall.onSaveClip
+          );
           return {
             ok: true,
             lane,

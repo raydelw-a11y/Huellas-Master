@@ -585,3 +585,118 @@ test('Hoja 1 Skeptic #4: si falla recordOrderBeforeSend (disco lleno), el finall
     env.cleanup();
   }
 });
+
+test('Hoja 1 Skeptic R2 #1: firma conserva orden y función de cada imagen (invertir inicial/referencia genera firma distinta)', () => {
+  const base = { docId: 'prueba', docTitle: 'Prueba', clipNumber: 12, sceneKey: 's1', prompt: 'Harbor scene', isPeopleClip: false };
+  const fpStartA = computeOrderFingerprint({ ...base, startFrameHash: 'A', referenceHashes: ['B'] });
+  const fpStartB = computeOrderFingerprint({ ...base, startFrameHash: 'B', referenceHashes: ['A'] });
+  assert.notEqual(fpStartA, fpStartB);
+
+  const fpOrderAB = computeOrderFingerprint({ ...base, referenceHashes: ['A', 'B'] });
+  const fpOrderBA = computeOrderFingerprint({ ...base, referenceHashes: ['B', 'A'] });
+  assert.notEqual(fpOrderAB, fpOrderBA);
+
+  const fpRole1 = computeOrderFingerprint({
+    ...base,
+    referenceHashes: [
+      { role: 'start_frame', hash: 'A' },
+      { role: 'reference', hash: 'B' },
+    ],
+  });
+  const fpRole2 = computeOrderFingerprint({
+    ...base,
+    referenceHashes: [
+      { role: 'start_frame', hash: 'B' },
+      { role: 'reference', hash: 'A' },
+    ],
+  });
+  assert.notEqual(fpRole1, fpRole2);
+});
+
+test('Hoja 1 Skeptic R2 #2: CAPTCHA/login sin fallo confirmado (ej. throw Sign in required) conserva pedido en sent y no duplica al reanudar', async () => {
+  const env = mkEnv('prueba');
+  try {
+    const disp = createThreeLaneDispatcher({ baseDir: env.dir, switchPath: env.switchPath });
+    const req = { docId: 'prueba', docTitle: 'Prueba', clipNumber: 41, prompt: 'Port at sunrise', isPeopleClip: false, preferredLanes: ['gemini'] as VideoLane[] };
+    let execCalls = 0;
+
+    const r1 = await disp.dispatchClip(req, async () => {
+      execCalls += 1;
+      throw new Error('Sign in required');
+    });
+    assert.equal(execCalls, 1);
+    assert.equal(r1.ok, false);
+    assert.equal(r1.captchaOrLogin, true);
+    assert.equal(r1.uncertain, true);
+    assert.equal(readJournalEntry(disp.journalDir, r1.orderId!)?.status, 'sent');
+
+    // Resume must see pending 'sent' order and NOT send a duplicate generation
+    const r2 = await disp.dispatchClip(req, async () => {
+      execCalls += 1;
+      return { ok: true, fileName: 'dup.mp4', bytes: Buffer.from('DUP') };
+    });
+    assert.equal(execCalls, 1);
+    assert.equal(r2.ok, false);
+    assert.equal(r2.needsHelp, true);
+    assert.equal(r2.orderId, r1.orderId);
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('Hoja 1 Skeptic R2 #3: dos solicitudes concurrentes sobre downloaded_pending_save solo ejecutan onSaveClip una vez', async () => {
+  const env = mkEnv('prueba');
+  try {
+    const disp = createThreeLaneDispatcher({ baseDir: env.dir, switchPath: env.switchPath });
+    const req = { docId: 'prueba', docTitle: 'Prueba', clipNumber: 12, prompt: 'Bridge fog', isPeopleClip: false, preferredLanes: ['gemini'] as VideoLane[] };
+    const dlDir = path.join(env.dir, 'lane-downloads', 'gemini', 'prueba_clip12_ord-pend');
+    fs.mkdirSync(dlDir, { recursive: true });
+    const savedFile = path.join(dlDir, 'clip12.mp4');
+    const bytes = Buffer.from('BRIDGE_VIDEO_12');
+    fs.writeFileSync(savedFile, bytes);
+
+    recordOrderBeforeSend(disp.journalDir, {
+      orderId: 'ord-pend',
+      docId: 'prueba',
+      clipNumber: 12,
+      orderFingerprint: computeOrderFingerprint(req),
+      lane: 'gemini',
+      status: 'sent',
+      sentAt: Date.now(),
+      downloadDir: dlDir,
+    });
+    pairDownloadToOrder(disp.journalDir, { orderId: 'ord-pend', fileName: 'clip12.mp4', bytes });
+    assert.equal(readJournalEntry(disp.journalDir, 'ord-pend')?.status, 'downloaded_pending_save');
+
+    let saveCalls = 0;
+    let releaseSave!: () => void;
+    const holdSave = new Promise<void>((r) => {
+      releaseSave = r;
+    });
+    let enteredFirst!: () => void;
+    const firstEntered = new Promise<void>((r) => {
+      enteredFirst = r;
+    });
+
+    const onSaveClip = async () => {
+      saveCalls += 1;
+      if (saveCalls === 1) {
+        enteredFirst();
+        await holdSave;
+      }
+    };
+
+    const p1 = disp.dispatchClip(req, async () => ({ ok: true, fileName: 'x.mp4', bytes: Buffer.from('NO') }), { onSaveClip });
+    await firstEntered;
+    const p2 = disp.dispatchClip(req, async () => ({ ok: true, fileName: 'x.mp4', bytes: Buffer.from('NO') }), { onSaveClip });
+    releaseSave();
+
+    const [r1, r2] = await Promise.all([p1, p2]);
+    assert.equal(r1.ok, true);
+    assert.equal(r2.ok, true);
+    assert.equal(saveCalls, 1);
+    assert.equal(readJournalEntry(disp.journalDir, 'ord-pend')?.status, 'completed');
+  } finally {
+    env.cleanup();
+  }
+});
