@@ -31,6 +31,9 @@ export const MAX_VIDS_SHORT_PROMPT_CHARS = 600;
 const CAPTCHA_OR_LOGIN_RE =
   /\b(captcha|verify\s+you\s+are\s+human|recaptcha|turnstile|sign\s+in|log\s+in|iniciar\s+sesi[oó]n|inicio\s+de\s+sesi[oó]n|2fa|two[- ]factor|verificaci[oó]n\s+en\s+dos\s+pasos)\b/i;
 
+const UNCERTAIN_OUTCOME_RE =
+  /(no\s+termin[oó]\s+en|timeout|timed\s*out|sin\s+respuesta|econnreset|econnrefused|socket\s+hang\s+up|desconect|network\s+error|abort(?:ed|ado)?|fetch\s+failed)/i;
+
 export interface ThreeLaneSwitchState {
   enabled: boolean;
   allowedForDoc: boolean;
@@ -505,6 +508,41 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
     return !sw.enabled && activeOrders.size > 0;
   };
 
+  let liveRecoveredCount = 0;
+  let liveFailoverCount = 0;
+  let lastLiveFailover: {
+    at: number;
+    docId: string;
+    clipNumber: number;
+    from: VideoLane;
+    to: VideoLane;
+    reason: string;
+  } | null = null;
+
+  const countInFlightJournalEntries = (): number => {
+    try {
+      if (!fs.existsSync(journalDir)) return 0;
+      let count = 0;
+      for (const f of fs.readdirSync(journalDir)) {
+        if (!f.endsWith('.json')) continue;
+        try {
+          const parsed = JSON.parse(fs.readFileSync(path.join(journalDir, f), 'utf8')) as WriteAheadJournalEntry;
+          if (parsed && (parsed.status === 'sent' || parsed.status === 'downloaded_pending_save')) count += 1;
+        } catch {}
+      }
+      return count;
+    } catch {
+      return 0;
+    }
+  };
+
+  const liveTelemetry = () => ({
+    inFlightJournalCount: countInFlightJournalEntries(),
+    recoveredCount: liveRecoveredCount,
+    failoverCount: liveFailoverCount,
+    lastFailover: lastLiveFailover,
+  });
+
   const status = () => {
     const sw = readThreeLaneSwitch(switchPath);
     return {
@@ -518,6 +556,7 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
         vids: lanes.vids.activeOwner(),
         gemini: lanes.gemini.activeOwner(),
       },
+      liveBridge: liveTelemetry(),
     };
   };
 
@@ -822,6 +861,204 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
     return { ok: false, needsHelp: true, reason: 'El clip falló sin vía gratuita alternativa disponible.' };
   };
 
+  /**
+   * Entrega B — Live production bridge wired into `server/geminiProduction.ts`.
+   * Provides write-ahead journal recovery (`downloaded_pending_save` / `sent` guard)
+   * and automatic free-lane failover (`0 cr`, non-people clips only) under `reparto-vias-activo`.
+   */
+  const liveBridge = {
+    isEnabledForDoc: (docId: string, docTitle = ''): boolean =>
+      readThreeLaneSwitch(switchPath, docId, docTitle).allowedForDoc,
+
+    beforeSend: (input: {
+      docId: string;
+      docTitle?: string;
+      clipNumber: number;
+      lane: VideoLane;
+      prompt: string;
+      imagePrompt?: string;
+      startFrameHash?: string;
+      referenceHashes?: ReferenceImageInput[];
+      isPeopleClip: boolean;
+    }):
+      | { action: 'proceed'; orderId: string; downloadDir: string; orderFingerprint: string }
+      | { action: 'recover_saved'; orderId: string; lane: VideoLane; savedPath: string; sha256: string }
+      | { action: 'needs_help'; orderId: string; lane: VideoLane; reason: string } => {
+      const orderFingerprint = computeOrderFingerprint({
+        docId: input.docId,
+        docTitle: input.docTitle,
+        clipNumber: input.clipNumber,
+        prompt: input.prompt,
+        imagePrompt: input.imagePrompt,
+        startFrameHash: input.startFrameHash,
+        referenceHashes: input.referenceHashes,
+        isPeopleClip: input.isPeopleClip,
+      });
+
+      const existing = findInFlightOrder(journalDir, input.docId, input.clipNumber);
+      if (existing) {
+        if (existing.orderFingerprint !== orderFingerprint) {
+          markOrderResolved(journalDir, existing.orderId, {
+            status: 'superseded',
+            error: 'La escena, el prompt o la imagen inicial cambiaron; no se recupera el video anterior.',
+          });
+        } else if (existing.status === 'downloaded_pending_save') {
+          const fileOk =
+            Boolean(existing.pairedFile && fs.existsSync(existing.pairedFile)) &&
+            crypto.createHash('sha256').update(fs.readFileSync(existing.pairedFile!)).digest('hex') === existing.pairedSha256;
+          if (fileOk && existing.pairedFile && existing.pairedSha256) {
+            return {
+              action: 'recover_saved',
+              orderId: existing.orderId,
+              lane: existing.lane,
+              savedPath: existing.pairedFile,
+              sha256: existing.pairedSha256,
+            };
+          }
+          return {
+            action: 'needs_help',
+            orderId: existing.orderId,
+            lane: existing.lane,
+            reason: `Descarga pendiente de guardar (${existing.orderId}) dañada o ausente en disco; requiere revisión antes de repetir.`,
+          };
+        } else {
+          return {
+            action: 'needs_help',
+            orderId: existing.orderId,
+            lane: existing.lane,
+            reason: `Ya existe un pedido en vuelo registrado (${existing.orderId} en ${existing.lane}) para este clip; comprueba si Google lo entregó antes de repetir.`,
+          };
+        }
+      }
+
+      const orderId = `live-${input.lane}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+      const downloadDir = buildIsolatedDownloadDir(opts.baseDir, input.lane, input.docId, input.clipNumber, orderId);
+      recordOrderBeforeSend(journalDir, {
+        orderId,
+        docId: input.docId,
+        clipNumber: input.clipNumber,
+        orderFingerprint,
+        lane: input.lane,
+        status: 'sent',
+        sentAt: Date.now(),
+        downloadDir,
+      });
+      activeOrders.add(orderId);
+      return { action: 'proceed', orderId, downloadDir, orderFingerprint };
+    },
+
+    recordDownloaded: (orderId: string, fileName: string, bytes: Buffer) => {
+      return pairDownloadToOrder(journalDir, { orderId, fileName, bytes });
+    },
+
+    releaseActiveOrder: (orderId: string) => {
+      activeOrders.delete(orderId);
+    },
+
+    recordCompleted: (orderId: string, savedPath: string, sha256: string, optsDone?: { recovered?: boolean }) => {
+      activeOrders.delete(orderId);
+      const updated = markOrderResolved(journalDir, orderId, {
+        status: 'completed',
+        pairedFile: savedPath,
+        pairedSha256: sha256,
+      });
+      if (optsDone?.recovered) liveRecoveredCount += 1;
+      return updated;
+    },
+
+    recordFailure: (
+      orderId: string,
+      info: { error?: string; rateLimited?: boolean; contentRefused?: boolean; cancelled?: boolean }
+    ): {
+      disposition: 'captcha_or_login' | 'uncertain' | 'content_refused' | 'cancelled' | 'definite_failure';
+      canFailover: boolean;
+      reason: string;
+    } => {
+      activeOrders.delete(orderId);
+      const errText = String(info.error || '').trim();
+      if (info.cancelled) {
+        return { disposition: 'cancelled', canFailover: false, reason: errText || 'Pedido cancelado.' };
+      }
+      if (errText && CAPTCHA_OR_LOGIN_RE.test(errText)) {
+        // Keep in 'sent' so resume checks before duplicating a generation accepted before CAPTCHA/login.
+        return {
+          disposition: 'captcha_or_login',
+          canFailover: false,
+          reason: `CAPTCHA o inicio de sesión detectado (${errText.slice(0, 120)}); se frena limpio para intervención del dueño.`,
+        };
+      }
+      if (info.contentRefused) {
+        markOrderResolved(journalDir, orderId, { status: 'failed', error: errText || 'content_refused' });
+        return { disposition: 'content_refused', canFailover: false, reason: errText || 'Rechazado por contenido.' };
+      }
+      const isUncertain =
+        !info.rateLimited && (!errText || UNCERTAIN_OUTCOME_RE.test(errText));
+      if (isUncertain) {
+        // Skeptic invariant: uncertain outcome stays in 'sent' — NEVER blindly retried or failed over.
+        return {
+          disposition: 'uncertain',
+          canFailover: false,
+          reason: `Resultado incierto (${errText || 'sin confirmación de fallo'}): el pedido queda pendiente para comprobar si Google lo entregó antes de repetir.`,
+        };
+      }
+      markOrderResolved(journalDir, orderId, { status: 'failed', error: errText || 'definite_failure' });
+      return { disposition: 'definite_failure', canFailover: true, reason: errText || 'Fallo definitivo de la vía.' };
+    },
+
+    chooseLiveFailover: (input: {
+      docId: string;
+      docTitle?: string;
+      clipNumber: number;
+      currentLane: 'vids' | 'gemini';
+      isPeopleClip: boolean;
+      rateLimited: boolean;
+      geminiRetriesUsed: number;
+      triedLanes: Set<VideoLane>;
+      vidsBusy: boolean;
+      geminiBusy: boolean;
+      reason: string;
+    }):
+      | { action: 'retry_same'; lane: 'gemini'; reason: string }
+      | { action: 'failover'; lane: 'vids' | 'gemini'; reason: string }
+      | { action: 'stop'; reason: string } => {
+      if (input.isPeopleClip) {
+        return { action: 'stop', reason: 'Clip con personas: no salta de vía gratuita automáticamente.' };
+      }
+      if (!readThreeLaneSwitch(switchPath, input.docId, input.docTitle).allowedForDoc) {
+        return { action: 'stop', reason: 'Interruptor reparto-vias-activo apagado o fuera de alcance.' };
+      }
+      if (input.currentLane === 'gemini' && !input.rateLimited && input.geminiRetriesUsed < 1) {
+        return { action: 'retry_same', lane: 'gemini', reason: 'Reintento único en Gemini web ante fallo genérico.' };
+      }
+      const target: 'vids' | 'gemini' = input.currentLane === 'gemini' ? 'vids' : 'gemini';
+      if (input.triedLanes.has(target)) {
+        return { action: 'stop', reason: `Todas las vías gratuitas ya se probaron para el clip ${input.clipNumber}.` };
+      }
+      if (target === 'vids' && input.vidsBusy) {
+        return { action: 'stop', reason: 'Google Vids ocupado en este momento; no se salta automáticamente.' };
+      }
+      if (target === 'gemini' && input.geminiBusy) {
+        return { action: 'stop', reason: 'Gemini web ocupado en este momento; no se salta automáticamente.' };
+      }
+      liveFailoverCount += 1;
+      lastLiveFailover = {
+        at: Date.now(),
+        docId: input.docId,
+        clipNumber: input.clipNumber,
+        from: input.currentLane,
+        to: target,
+        reason: String(input.reason || '').slice(0, 160),
+      };
+      return {
+        action: 'failover',
+        lane: target,
+        reason: `Salto automático 0 cr de ${input.currentLane} a ${target} (${String(input.reason || 'fallo de vía').slice(0, 100)}).`,
+      };
+    },
+
+    telemetry: liveTelemetry,
+  };
+
   return {
     lanes,
     journalDir,
@@ -830,5 +1067,8 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
     isDraining,
     status,
     dispatchClip,
+    liveBridge,
   };
 }
+
+export type ThreeLaneLiveBridge = ReturnType<typeof createThreeLaneDispatcher>['liveBridge'];

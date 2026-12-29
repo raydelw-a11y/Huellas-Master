@@ -46604,6 +46604,7 @@ const geminiProdHandlers = registerGeminiProductionRoutes(app, {
   acquireFlowLane: (owner: string, opts?: { isAlive?: () => boolean; ownerPid?: number }) => flowLane.acquire(owner, opts),
   acquireGeminiLane: (owner: string, opts?: { isAlive?: () => boolean; ownerPid?: number }) =>
     threeLaneDispatcher.lanes.gemini.acquire(owner, opts),
+  threeLaneBridge: threeLaneDispatcher.liveBridge,
   geminiOrderGapMs: TEST_MODE ? 0 : 5000,
   // the Chrome dedicated to Flow closes by itself when nobody uses it (server/flowChromeKeeper.ts)
   closeIdleFlowChrome: process.platform === 'darwin' && IS_MAIN_CHECKOUT && !TEST_MODE,
