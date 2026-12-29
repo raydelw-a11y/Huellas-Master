@@ -391,8 +391,8 @@ test('saveHookSongPairAtomic preserves previous pair on incomplete upload, guard
   const v2Short = saveHookSongPairAtomic({
     dir,
     items: [
-      { version: 1, ext: 'mp3', data: bufA },
-      { version: 2, ext: 'mp3', data: bufB },
+      { version: 1, ext: 'mp3', data: bufA1 },
+      { version: 2, ext: 'mp3', data: bufB2 },
     ],
     expectedTotal: 2,
     isDecodable: (filePath) => !filePath.includes('v2.'),
