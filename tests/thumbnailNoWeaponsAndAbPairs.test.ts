@@ -64,6 +64,20 @@ test('findThumbnailWeaponMentions catches EN/ES weapons and ignores negated bans
 
   const cleanedBow = proposeWeaponFreeThumbnailPrompt('An archer drawing a longbow on a cliff.');
   assert.deepEqual(findThumbnailWeaponMentions(cleanedBow), []);
+
+  // Skeptic regressions: quoted titles ignored, positive clause after comma caught, Carcano rifle cleaned cleanly
+  assert.deepEqual(
+    findThumbnailWeaponMentions('The ship\'s deck at dawn. Overlay: "EL GRAN CAÑÓN"'),
+    []
+  );
+  const keptQuotes = proposeWeaponFreeThumbnailPrompt('A ship at dawn. Overlay: "EL GRAN CAÑÓN"');
+  assert.ok(keptQuotes.includes('"EL GRAN CAÑÓN"'));
+
+  const carcano = proposeWeaponFreeThumbnailPrompt('An antique Italian Carcano rifle on a table.');
+  assert.deepEqual(findThumbnailWeaponMentions(carcano), []);
+
+  const sneakyPositive = findThumbnailWeaponMentions('No guns, rifles are prominently displayed.');
+  assert.ok(sneakyPositive.includes('rifles'));
 });
 
 test('buildStagePromptText(5) enforces zero weapons without cannon blast and Stage 115 enforces script-proven facts', () => {

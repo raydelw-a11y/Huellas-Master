@@ -65,16 +65,30 @@ const WEAPON_WORD_PATTERN =
 const THUMBNAIL_WEAPON_TERM_RE = new RegExp(`\\b(${WEAPON_WORD_PATTERN})\\b`, 'gi');
 
 /**
- * Finds positive weapon mentions in a thumbnail IMAGE prompt (English or Spanish), ignoring our own
- * `THUMBNAIL_NO_WEAPONS_SENTENCE` and explicit negated clauses like "no weapons" / "sin armas".
+ * Finds positive weapon mentions in a thumbnail IMAGE prompt (English or Spanish), ignoring:
+ * - our own `THUMBNAIL_NO_WEAPONS_SENTENCE`
+ * - quoted overlay text (e.g. `"EL GRAN CAÑÓN"`)
+ * - strictly negated phrases/enumerations (e.g. `no weapons`, `no guns, no rifles`, `sin armas`),
+ *   while stopping negation before positive clauses (e.g. `No guns, rifles are prominently displayed.`).
  */
 export function findThumbnailWeaponMentions(rawText: string): string[] {
   let cleaned = String(rawText || '').trim();
   if (!cleaned) return [];
   cleaned = cleaned.replace(THUMBNAIL_NO_WEAPONS_SENTENCE, ' ');
+  // Ignore quoted text (on-screen titles / overlays like "EL GRAN CAÑÓN")
+  cleaned = cleaned.replace(/["“”«»][^"“”«»]{1,160}["“”«»]/g, ' ');
+  // Strip strictly negative enumerations where a weapon term is directly negated (never eating a following positive clause)
   cleaned = cleaned.replace(
     new RegExp(
-      `\\b(?:strictly\\s+(?:zero|no)|zero|no|without|sin|ninguna?|ni)\\s+(?:any\\s+)?(?:${WEAPON_WORD_PATTERN})(?:\\s*(?:,|\\/|\\bor\\b|\\band\\b|\\bni\\b|\\bo\\b|\\by\\b)\\s*(?:${WEAPON_WORD_PATTERN}))*`,
+      `\\b(?:strictly\\s+(?:zero|no)|zero|no|without|sin|ninguna?|ni)\\s+(?:any\\s+)?(?:${WEAPON_WORD_PATTERN})\\b(?:\\s*(?:,|\\/)\\s*(?:(?:no|ni)\\s+(?:any\\s+)?)(?:${WEAPON_WORD_PATTERN})\\b|\\s+(?:or|nor|ni|o)\\s+(?:(?:no|ni)\\s+)?(?:${WEAPON_WORD_PATTERN})\\b)*`,
+      'gi'
+    ),
+    ' '
+  );
+  // Also strip negative comma-lists only when NOT followed by a positive verb (e.g. "no guns, swords, or knives." OK; "No guns, rifles are displayed" keeps "rifles")
+  cleaned = cleaned.replace(
+    new RegExp(
+      `\\b(?:no|zero|without|sin)\\s+(?:any\\s+)?(?:${WEAPON_WORD_PATTERN})\\b(?:\\s*,\\s*(?:${WEAPON_WORD_PATTERN})\\b(?!\\s+(?:is|are|was|were|appear|appears|displayed|visible|resting|lying|held|shown|stand|stands|gleam|gleams|sit|sits|in|on|with)\\b))+`,
       'gi'
     ),
     ' '
@@ -92,24 +106,31 @@ export function findThumbnailWeaponMentions(rawText: string): string[] {
 }
 
 /**
- * Proposes a weapon-free version of a saved thumbnail image prompt by removing positive weapon clauses
- * and appending `THUMBNAIL_NO_WEAPONS_SENTENCE` once. Never alters documentary titles.
+ * Proposes a weapon-free version of a thumbnail image prompt (pure helper, never called to overwrite saved prompts).
+ * Protects quoted text, requires a word boundary before negation (so "Carcano rifle" is caught), and avoids
+ * leaving bare weapon words behind.
  */
 export function proposeWeaponFreeThumbnailPrompt(rawText: string): string {
-  let out = String(rawText || '').trim();
-  if (!out) return '';
-  out = out.replace(THUMBNAIL_NO_WEAPONS_SENTENCE, ' ');
+  const original = String(rawText || '').trim();
+  if (!original) return '';
+  const quotedSlots: string[] = [];
+  let out = original.replace(THUMBNAIL_NO_WEAPONS_SENTENCE, ' ');
+  // Protect quoted overlay text such as "EL GRAN CAÑÓN"
+  out = out.replace(/["“”«»][^"“”«»]{1,160}["“”«»]/g, (match) => {
+    const idx = quotedSlots.push(match) - 1;
+    return `__HMQUOTE${idx}__`;
+  });
   // Remove simple weapon-carrying phrases cleanly first
   out = out.replace(
     new RegExp(
-      `,?\\s*(?:holding|clutching|carrying|drawing|wielding|aiming|raising|brandishing|pointing|with|con|empuñando|sosteniendo)\\s+(?:a|an|the|his|her|their|un|una|su)?\\s*(?:[a-z]+\\s+)?(?:${WEAPON_WORD_PATTERN})\\b`,
+      `,?\\s*(?:holding|clutching|carrying|drawing|wielding|aiming|raising|brandishing|pointing|with|con|empuñando|sosteniendo)\\s+(?:a|an|the|his|her|their|un|una|su)?\\s*(?:[a-z]+\\s+){0,3}(?:${WEAPON_WORD_PATTERN})\\b`,
       'gi'
     ),
     ''
   );
-  // Strip any remaining bare weapon terms outside negated clauses
+  // Strip any remaining bare weapon terms outside negated clauses (word boundary BEFORE negation required!)
   out = out.replace(
-    new RegExp(`(?<!(?:no|zero|without|sin|ni)\\s+(?:any\\s+)?)\\b(?:${WEAPON_WORD_PATTERN})\\b`, 'gi'),
+    new RegExp(`(?<!\\b(?:no|zero|without|sin|ni)\\s+(?:any\\s+)?)\\b(?:${WEAPON_WORD_PATTERN})\\b`, 'gi'),
     ''
   );
   out = out
@@ -117,6 +138,7 @@ export function proposeWeaponFreeThumbnailPrompt(rawText: string): string {
     .replace(/([.,])\s*[.,]+/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
+  out = out.replace(/__HMQUOTE(\d+)__/g, (_m, i) => quotedSlots[Number(i)] || '');
   if (out && !/[.!?]$/.test(out)) out = `${out}.`;
   return `${out} ${THUMBNAIL_NO_WEAPONS_SENTENCE}`.replace(/\s+/g, ' ').trim();
 }

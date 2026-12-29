@@ -217,7 +217,6 @@ import {
   cleanAndNormalizeStage5ThumbnailPrompt,
   extractOverlayFromStage5PromptText,
   findThumbnailWeaponMentions,
-  proposeWeaponFreeThumbnailPrompt,
   normalizeAbTestPairs,
   proposeThreeAbTestPairs,
 } from './utils/smartParsers';
@@ -15072,16 +15071,11 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
 
     const promptWeapons = findThumbnailWeaponMentions(promptText);
     if (promptWeapons.length > 0) {
-      const cleanedPrompt = proposeWeaponFreeThumbnailPrompt(promptText);
-      const useClean = window.confirm(
-        `⚠️ Este prompt de imagen menciona armas (${promptWeapons.join(', ')}).\n\nLas miniaturas no deben llevar armas ni en la mano, ni al cinto ni al fondo.\n\nPulsa «Aceptar» para usar y enviar la versión sin armas propuesta, o «Cancelar» para no enviarlo y editarlo tú.`
+      // Never overwrite the saved prompt automatically: alert and stop send so the user/agent edits it safely.
+      window.alert(
+        `⚠️ Este prompt de imagen menciona armas (${promptWeapons.join(', ')}).\n\nLas miniaturas no deben llevar armas ni en la mano, ni al cinto ni al fondo.\n\nNo se envió ni se modificó el pedido guardado. Corrígelo tú y vuelve a enviarlo.`
       );
-      if (!useClean) return;
-      promptText = cleanedPrompt;
-      updateActiveDoc(
-        { thumbnailPrompt: cleanedPrompt },
-        { allowClearFields: ['thumbnailPrompt'], source: 'thumbnail-no-weapons' }
-      );
+      return;
     }
 
     // MÓVIL (GitHub Pages / sin extensión): NUNCA descargar archivos en el teléfono; enviar orden remota a la Mac
@@ -25147,22 +25141,10 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         const promptWeapons = findThumbnailWeaponMentions(rawPrompt);
                         if (promptWeapons.length === 0) return null;
                         return (
-                          <div className="rounded-lg border border-rose-500/50 bg-rose-950/50 px-3 py-2 text-[11px] font-semibold text-rose-200 flex items-center justify-between gap-2 flex-wrap">
+                          <div className="rounded-lg border border-rose-500/50 bg-rose-950/50 px-3 py-2 text-[11px] font-semibold text-rose-200">
                             <span>
-                              ⚠️ Este prompt menciona armas ({promptWeapons.join(', ')}): las miniaturas no deben llevar armas ni en la mano, ni al cinto ni al fondo.
+                              ⚠️ Este prompt menciona armas ({promptWeapons.join(', ')}): las miniaturas no deben llevar armas ni en la mano, ni al cinto ni al fondo. Edítalo antes de enviarlo (no se modifica automáticamente).
                             </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateActiveDoc(
-                                  { thumbnailPrompt: proposeWeaponFreeThumbnailPrompt(rawPrompt) },
-                                  { allowClearFields: ['thumbnailPrompt'], source: 'thumbnail-no-weapons' }
-                                )
-                              }
-                              className="px-2 py-1 rounded bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[10px] font-bold cursor-pointer shrink-0"
-                            >
-                              ✨ Usar versión sin armas
-                            </button>
                           </div>
                         );
                       })()}
@@ -25801,7 +25783,10 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           const abTitleByThumb = getStage9TitleByThumbnail(activeDoc);
                           const capturedOptions = THUMBNAIL_OPTION_IDS.filter((opt) => capturedThumbnailsMap[opt]);
                           if (capturedOptions.length === 0 && abPairs.length === 0) return null;
-                          const readyPairs = abPairs.filter((p) => Boolean(capturedThumbnailsMap[p.option]));
+                          const distinctReadyOptions = new Set(
+                            abPairs.filter((p) => Boolean(capturedThumbnailsMap[p.option])).map((p) => p.option)
+                          );
+                          const readyPairsCount = distinctReadyOptions.size;
                           const proposedPairs = proposeThreeAbTestPairs({
                             capturedOptions,
                             existingPairs: abPairs,
@@ -25810,8 +25795,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             maxPairs: AB_TEST_PAIR_COUNT,
                           });
                           const canAutoComplete =
-                            readyPairs.length < AB_TEST_PAIR_COUNT && proposedPairs.length > abPairs.length;
-                          const missingCount = Math.max(0, AB_TEST_PAIR_COUNT - readyPairs.length);
+                            readyPairsCount < AB_TEST_PAIR_COUNT && proposedPairs.length > abPairs.length;
+                          const missingCount = Math.max(0, AB_TEST_PAIR_COUNT - readyPairsCount);
                           const sizeSuffix = currentOrientation === 'VERTICAL_9X16' ? '9x16' : '16x9';
                           const handleCompleteThreePairs = () => {
                             if (!activeDoc || proposedPairs.length === 0) return;
@@ -25826,7 +25811,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                               <div className="flex items-center justify-between gap-2 flex-wrap">
                                 <div className="flex items-center gap-2 flex-wrap">
                                   <span className="text-[11px] font-bold text-amber-300">
-                                    Prueba A/B de YouTube — {readyPairs.length}/{AB_TEST_PAIR_COUNT} con imagen ({abPairs.length} guardadas)
+                                    Prueba A/B de YouTube — {readyPairsCount}/{AB_TEST_PAIR_COUNT} con imagen ({abPairs.length} guardadas)
                                   </span>
                                   <span
                                     className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
