@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-29T06:07:56.505Z",
+    "updatedAt": "2026-12-29T06:20:49.359Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -10916,9 +10916,9 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "248_Clip_Flow_1080p_pale_dawn_calm_leeward_4K.mp4",
-        "videoSavedAt": 1798002193341,
-        "videoDiscardOverriddenAt": 1798002193341,
+        "videoSavedFileName": "248_Gemini_candid_35mm_documentary_wide_4K.mp4",
+        "videoSavedAt": 1798525249359,
+        "videoDiscardOverriddenAt": 1798525249359,
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reframe9x16Mode": "auto_focus",
@@ -10927,7 +10927,8 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.92,
         "reframeReason": "Persona detectada (Vision): ventana sobre ella (70%)",
-        "promptUpdatedAt": 1798520679210
+        "promptUpdatedAt": 1798520679210,
+        "videoAuditStatus": "idle"
       },
       {
         "id": "clip-249-1797829971206-249",
@@ -19543,7 +19544,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798522154082
+    "rev": 1798522154083
   },
   {
     "id": "doc-1795401867074-v32r",
