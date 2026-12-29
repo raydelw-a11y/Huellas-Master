@@ -88,6 +88,10 @@ export interface TrailerOwnShot {
   motion: string;
   /** Somebody is seen in it, even far away */
   hasPeople: boolean;
+  /** Optional opt-in for keeping this scene's own base audio in `original/render` (default false = muted). */
+  keepAudio?: boolean;
+  /** Optional base audio gain in `(0, 0.35]` when `keepAudio` is true (default 0.18). */
+  natGain?: number;
   /** Its picture or its movement was changed then (ms): a file older than that is another scene */
   editedAt?: number;
 }

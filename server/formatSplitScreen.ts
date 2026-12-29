@@ -14,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import ffmpegStatic from 'ffmpeg-static';
 import { execFileText } from './childPriority';
+import { findForbiddenEditorialWords, suggestBrandSafeReplacement } from '../src/utils/brandSafeWords';
 
 export interface SplitScreenClip {
   path: string;
@@ -373,6 +374,13 @@ export function validateSplitScreenSpec(
     const cue = spec.textCues![i];
     const text = String(cue?.text ?? '').trim();
     if (!text) return { ok: false, error: `textCues[${i}]: texto vacío.` };
+    const badWords = findForbiddenEditorialWords(text);
+    if (badWords.length > 0) {
+      return {
+        ok: false,
+        error: `textCues[${i}]: usa palabras prohibidas (${badWords.join(', ')}). Propuesta equivalente: «${suggestBrandSafeReplacement(text)}».`,
+      };
+    }
     const startSec = Number(cue.startSec);
     const endSec = Number(cue.endSec);
     if (!Number.isFinite(startSec) || !Number.isFinite(endSec) || startSec < 0 || endSec <= startSec || endSec > totalDurationSec + 0.05) {
@@ -396,6 +404,21 @@ export function validateSplitScreenSpec(
     }
     const bgOpacity = cue.bgOpacity !== undefined ? Math.max(0, Math.min(1, Number(cue.bgOpacity))) : 0.78;
     textCues.push({ text, startSec, endSec, zone, fontFile: fontRes.path, fontSizePx, colorHex, bgColorHex, bgOpacity });
+  }
+
+  const extraSubtitleCues = (spec as { subtitleCues?: Array<{ text?: unknown }> }).subtitleCues;
+  if (Array.isArray(extraSubtitleCues)) {
+    for (let i = 0; i < extraSubtitleCues.length; i += 1) {
+      const subText = String(extraSubtitleCues[i]?.text ?? '').trim();
+      if (!subText) continue;
+      const badWords = findForbiddenEditorialWords(subText);
+      if (badWords.length > 0) {
+        return {
+          ok: false,
+          error: `subtitleCues[${i}]: usa palabras prohibidas (${badWords.join(', ')}). Propuesta equivalente: «${suggestBrandSafeReplacement(subText)}».`,
+        };
+      }
+    }
   }
 
   const shutterBlinks: Array<{ startSec: number; endSec: number; colorHex: string }> = [];

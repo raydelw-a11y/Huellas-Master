@@ -28,6 +28,7 @@ import {
   normalizeThumbnailOptionId,
 } from '../types';
 import { formatMMSS } from './formatTime';
+import { sanitizeBrandSafeEnglishText } from './brandSafeWords';
 import { isTwoShotClipText } from './shotCatalogue';
 import { cameraTurnOf, cameraTurnOfText, isFramePairClip, sayCameraTurn, type CameraTurnKind } from './cameraTurns';
 import { CLOSE_UP_TAG_RE, closeUpOfText, isSameCloseUp, sayCloserPicture, sayCloseUp } from './objectCloseUps';
@@ -996,6 +997,9 @@ export function sanitizeBrandSafeEditorialText(rawText: string): string {
   if (keptPlaces.length > 0) {
     out = out.replace(/\uE000(\d+)\uE001/g, (_full, n: string) => keptPlaces[Number(n)] ?? '');
   }
+
+  // 3. Reemplazar también palabras prohibidas en inglés con frases naturales equivalentes
+  out = sanitizeBrandSafeEnglishText(out);
 
   return out;
 }
