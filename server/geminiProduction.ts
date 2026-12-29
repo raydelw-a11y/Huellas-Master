@@ -2990,8 +2990,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   say(job, `🔁 Clip ${n}: la extensión se reinició a mitad del pedido de Vids; se reintenta (${restartTry + 1}/2).`);
                   await pause(15 * 1000);
                 }
-                if (out.ok && out.dataUrl) deps.noteVidsSuccess?.();
-                else if (!stopNow()) deps.noteVidsIssue?.(String(out.error || 'fallo Vids en clip con personas'));
+                if (!out.ok || !out.dataUrl) {
+                  if (!stopNow()) deps.noteVidsIssue?.(String(out.error || 'fallo Vids en clip con personas'));
+                }
                 if (stopNow()) return 'stop';
                 if (!out.ok || !out.dataUrl) {
                   const limited = isLimit(out);
@@ -3811,6 +3812,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                     if (stopNow()) return null;
                     if (!rev.ok || !rev.text) {
                       const why = `Revisión: ${String(rev.error || 'sin respuesta').slice(0, 180)}`;
+                      if (st.lastVideoEngine === 'VIDS') deps.noteVidsIssue?.(why);
                       if (stagedCand) {
                         // Skeptic R2 #5: NEVER delete an unreviewed replacement candidate; keep it marked «por revisar».
                         stagedVidsCandidates.delete(n);
@@ -3840,6 +3842,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                     const review: ClipReview = { ...parseReview(rev.text), at: Date.now(), videoFile: clipVideoFile };
                     st.review = review;
                     st.reviews = [...(st.reviews || []), review].slice(-6);
+                    // Skeptic #2: record Vids adaptive success ONLY after favorable review; any warn/bad lowers limit to 1.
+                    if (st.lastVideoEngine === 'VIDS') {
+                      if (review.verdict === 'ok') deps.noteVidsSuccess?.();
+                      else deps.noteVidsIssue?.(String(review.summary || `veredicto ${review.verdict}`));
+                    }
                     const icon = review.verdict === 'ok' ? '✅' : review.verdict === 'warn' ? '⚠️' : '❌';
                     say(job, `${icon} Clip ${n}: ${review.summary.slice(0, 220)}`);
                     if (review.verdict === 'bad' && vRound < MAX_VIDEO_ATTEMPTS - 1 && (st.videoAttempts || 0) < MAX_VIDEO_ATTEMPTS) {
@@ -5108,8 +5115,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 job.vidsDocUrl = out.vidsDocUrl;
                 saveJob(job);
               }
-              if (out.ok && out.dataUrl) deps.noteVidsSuccess?.();
-              else if (!stopNow()) deps.noteVidsIssue?.(String(out.error || 'fallo Vids'));
+              if (!out.ok || !out.dataUrl) {
+                if (!stopNow()) deps.noteVidsIssue?.(String(out.error || 'fallo Vids'));
+              }
               if (stopNow()) return;
               // Vids at its usage limit: this clip and the next ones in Gemini, the try not counted (the user's choice,
               // 12/15/2026)
@@ -5297,6 +5305,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             if (!rev.ok || !rev.text) {
               if (giveUpOnLimit(rev)) return;
               const why = `Revisión: ${String(rev.error || 'sin respuesta').slice(0, 200)}`;
+              if (st.lastVideoEngine === 'VIDS') deps.noteVidsIssue?.(why);
               st.note = noteWithSheet(st, why);
               say(job, `⚠️ Clip ${n}: no se pudo revisar (${why}). Queda para revisarlo a mano.`);
               break;
@@ -5304,6 +5313,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             review = { ...parseReview(rev.text), at: Date.now(), videoFile };
             st.review = review;
             st.reviews = [...(st.reviews || []), review].slice(-6);
+            // Skeptic #2: record Vids adaptive success ONLY after favorable review; any warn/bad lowers limit to 1.
+            if (st.lastVideoEngine === 'VIDS') {
+              if (review.verdict === 'ok') deps.noteVidsSuccess?.();
+              else deps.noteVidsIssue?.(String(review.summary || `veredicto ${review.verdict}`));
+            }
             const icon = review.verdict === 'ok' ? '✅' : review.verdict === 'warn' ? '⚠️' : '❌';
             say(job, `${icon} Clip ${n}: ${review.summary.slice(0, 220)}`);
           }
@@ -6763,7 +6777,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       };
       try {
       let fatalAbortError: string | null = null;
+      const isRunAborted = () => Boolean(spec.cancelled() || fatalAbortError);
       const processShot = async (i: number): Promise<PovRunResult | null> => {
+        if (isRunAborted()) return { ok: false, error: fatalAbortError || 'Parado.' };
         const shot = spec.shots[i];
         const resolveShotEngine = (attemptsDone: number): 'FLOW' | 'GEMINI' | 'VIDS' => {
           if (!own) return spec.engine === 'VIDS' ? 'VIDS' : 'GEMINI';
@@ -7150,34 +7166,56 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             }
           } else {
             const useVids = shotEngine === 'VIDS';
+            if (isRunAborted()) {
+              s2.attempts -= 1;
+              save();
+              return { ok: false, error: fatalAbortError || 'Parado.' };
+            }
             spec.progress(`${label} · escena ${i + 1} de ${total}: ${useVids ? `Vids crea el video de ${secs} s` : 'Gemini crea el video'} (intento ${s2.attempts})…`, pctBase + 1);
             const motion = own ? `${vidPromptText} ${VIDEO_STABILITY_RULES}` : `${vidPromptText} ${POV_RULES}`;
             let povLane: { ok: boolean; busyReason: string; release: () => void } | null = null;
             if (useVids) {
               const waitDeadline = Date.now() + VIDS_TIMEOUT_MS;
               for (;;) {
+                // Skeptic #3: check abort BEFORE acquiring a Vids slot
+                if (isRunAborted()) {
+                  s2.attempts -= 1;
+                  save();
+                  return { ok: false, error: fatalAbortError || 'Parado.' };
+                }
                 povLane = tryAcquireVidsLane(`pov:${spec.tid}:${shot.n}`, {
                   ignorePovActive: true,
                   isAlive: () => povActiveTid === spec.tid,
                 });
-                if (povLane.ok) break;
-                if (spec.cancelled() || fatalAbortError) {
-                  s2.attempts -= 1;
-                  save();
-                  return { ok: false, error: fatalAbortError || 'Parado.' };
+                if (povLane.ok) {
+                  // Skeptic #3: re-check abort immediately AFTER acquiring, releasing slot on abort
+                  if (isRunAborted()) {
+                    povLane.release();
+                    povLane = null;
+                    s2.attempts -= 1;
+                    save();
+                    return { ok: false, error: fatalAbortError || 'Parado.' };
+                  }
+                  break;
                 }
                 if (Date.now() >= waitDeadline) {
                   s2.attempts -= 1;
                   save();
                   return { ok: false, error: `Google Vids está ocupado (${povLane.busyReason}). Vuelve a intentarlo en unos minutos.` };
                 }
-                await new Promise((r) => setTimeout(r, 500));
+                await new Promise((r) => setTimeout(r, 250));
               }
             }
             const vidsLimitNow = useVids ? vidsConcurrencyNow() : 1;
             const vidsFresh = useVids && vidsLimitNow > 1;
             let out: OrderOutcome;
             try {
+              // Skeptic #3: re-check abort immediately BEFORE sending order (finally always releases povLane!)
+              if (isRunAborted()) {
+                s2.attempts -= 1;
+                save();
+                return { ok: false, error: fatalAbortError || 'Parado.' };
+              }
               out = useVids
                 ? await ask('VIDS', `Animate the attached image: it is the exact opening frame of this ${secs}-second ${own ? '' : 'first-person '}video. ${motion} Single continuous take: no cuts, no restart, no loop.`, [imageFile], VIDS_TIMEOUT_MS, {
                     durationSec: secs,
@@ -7200,10 +7238,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               state.vidsDocUrl = vidsDocUrl;
               save();
             }
-            if (spec.cancelled()) {
+            if (isRunAborted()) {
               s2.attempts -= 1;
               save();
-              return { ok: false, error: 'Parado.' };
+              return { ok: false, error: fatalAbortError || 'Parado.' };
             }
             if (!out.ok || !out.dataUrl) {
               if (useVids) deps.noteVidsIssue?.(String(out.error || 'Vids no devolvió el video'));
@@ -7313,9 +7351,17 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               fs.rmSync(povFramesDir, { recursive: true, force: true });
             } catch {}
           }
-          if (spec.cancelled()) return { ok: false, error: 'Parado.' };
+          if (isRunAborted()) return { ok: false, error: fatalAbortError || 'Parado.' };
           const review = rev.ok && rev.text ? { ...parseReview(rev.text), at: Date.now() } : { verdict: 'warn' as Verdict, cause: '' as const, objects: '', people: '', summary: `sin revisión (${String(rev.error || 'sin respuesta').slice(0, 120)})`, at: Date.now() };
           s2.reviews = [...(s2.reviews || []), review].slice(-6);
+          // Skeptic #2: report Vids adaptive verdict IMMEDIATELY before any bad-verdict return or continue!
+          if (shotEngine === 'VIDS') {
+            if (!rev.ok || !rev.text || review.verdict !== 'ok') {
+              deps.noteVidsIssue?.(String(review.summary || `veredicto ${review.verdict}`));
+            } else {
+              deps.noteVidsSuccess?.();
+            }
+          }
           // the fault is in its picture and the picture's two tries are used (12/18/2026): another video from it fails
           // the same way. The Tráiler 3 «stops and tells» (the user's decision for it): the shot is not used; its video
           // and its picture go to «rechazados», so the next «Vista previa» starts from a new picture
@@ -7339,10 +7385,6 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             save();
             continue;
           }
-          if (shotEngine === 'VIDS') {
-            if (review.verdict !== 'ok') deps.noteVidsIssue?.(String(review.summary || `veredicto ${review.verdict}`));
-            else deps.noteVidsSuccess?.();
-          }
           fs.renameSync(fresh, videoFile);
           s2.done = true;
           s2.seconds = dur;
@@ -7354,12 +7396,12 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         return null;
       };
 
-      // Adaptive parallel Vids pool for 9:16 shorts/trailers/virals (Raydel 12/29/2026: starts at 2, promotes to 3 if clean, drops to 1 on first issue).
+      // Skeptic #1: parallelize ONLY pure VIDS runs (never FLOW, even if one scene has hasPeople: true).
       const canParallelizeVidsShots =
         Boolean(own) &&
         total > 1 &&
-        !spec.shots.every((s) => s.reviewOnly) &&
-        (spec.engine === 'VIDS' || spec.shots.some((s) => s.hasPeople));
+        spec.engine === 'VIDS' &&
+        !spec.shots.every((s) => s.reviewOnly);
 
       if (canParallelizeVidsShots) {
         let nextIdx = 0;

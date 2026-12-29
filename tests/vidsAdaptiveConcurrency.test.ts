@@ -235,3 +235,108 @@ test('runPovShots 9:16 dispatches 2 Vids scenes concurrently in separate freshDo
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('Skeptic #1: runPovShots with engine FLOW never parallelizes even when a shot has hasPeople: true', () => {
+  const src = fs.readFileSync(path.join(process.cwd(), 'server/geminiProduction.ts'), 'utf8');
+  const m = src.match(/const canParallelizeVidsShots =[\s\S]{0,220};/);
+  assert.ok(m, 'canParallelizeVidsShots must exist');
+  assert.match(m[0], /spec\.engine === 'VIDS'/);
+  assert.doesNotMatch(m[0], /hasPeople/);
+});
+
+test('Skeptic #3: when scene 1 hits Vids usage limit (fatalAbortError), waiting scene 2 aborts without sending and releases Vids slots', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-vids-abort-'));
+  const outDir = path.join(dir, 'short-abort');
+  fs.mkdirSync(outDir, { recursive: true });
+  const fakeJpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]), Buffer.alloc(24000, 0x11), Buffer.from([0xff, 0xd9])]);
+  fs.writeFileSync(path.join(outDir, 'Escena_01_Imagen.jpg'), fakeJpg);
+  fs.writeFileSync(path.join(outDir, 'Escena_02_Imagen.jpg'), fakeJpg);
+  fs.writeFileSync(path.join(outDir, 'Escena_03_Imagen.jpg'), fakeJpg);
+
+  const pending = new Map<string, any>();
+  const vidsLane = createVidsLaneController({
+    pendingCommands: pending,
+    initialLimit: 2,
+    maxLimit: 3,
+  });
+
+  const routes = new Map<string, (req: any, res: any) => any>();
+  const app = {
+    get: (p: string, fn: any) => routes.set(`GET ${p}`, fn),
+    post: (p: string, fn: any) => routes.set(`POST ${p}`, fn),
+  };
+
+  let vidsSent = 0;
+  const postOrderResult = async (body: Record<string, any>) => {
+    const fn = routes.get('POST /api/gemini-prod/order-result');
+    assert.ok(fn);
+    const res = { status: () => res, json: () => res };
+    await fn({ body, headers: {} }, res);
+  };
+
+  const handlers = registerGeminiProductionRoutes(app, {
+    dataDir: dir,
+    port: 4200,
+    readDocumentaries: () => [{ id: 'doc-prueba', title: 'Prueba', downloadFolderPath: dir, clips: [] }],
+    resolveDocFolder: () => dir,
+    enqueueGeminiOrder: (cmd) => {
+      pending.set(String(cmd.commandId), cmd);
+      if (cmd.prodKind === 'VIDS') {
+        vidsSent += 1;
+        // Immediately return usage limit (fatal abort) on the first Vids order
+        setImmediate(async () => {
+          await postOrderResult({ commandId: cmd.commandId, ok: false, rateLimited: true, error: 'You have reached your usage limit' });
+        });
+      } else if (cmd.prodKind === 'IMAGE') {
+        setImmediate(async () => {
+          await postOrderResult({ commandId: cmd.commandId, ok: true, dataUrl: `data:image/jpeg;base64,${fakeJpg.toString('base64')}` });
+        });
+      } else if (cmd.prodKind === 'REVIEW') {
+        setImmediate(() => {
+          handlers.handleRemoteResult({
+            stageNumber: cmd.stageNumber,
+            remoteCommandId: cmd.commandId,
+            text: 'RESUMEN: imagen correcta.\nVEREDICTO: ✅',
+          });
+        });
+      }
+    },
+    dropGeminiOrder: (id) => pending.delete(id),
+    extensionSeenAgoMs: () => 500,
+    ffmpegPath: () => 'ffmpeg',
+    acquireVidsLane: (owner, o) => vidsLane.acquire(owner, o),
+    vidsConcurrencyLimit: () => vidsLane.limit(),
+    noteVidsSuccess: () => {
+      vidsLane.noteSuccess();
+    },
+    noteVidsIssue: (reason) => {
+      vidsLane.noteIssue(reason);
+    },
+  });
+
+  try {
+    const res = await handlers.runPovShots({
+      tid: 'tid-vids-abort',
+      docId: 'doc-prueba',
+      outDir,
+      stateFile: path.join(outDir, 'state.json'),
+      person: '',
+      refPrompt: '',
+      engine: 'VIDS',
+      own: { label: 'Viral Abort', about: 'Abort test' },
+      shots: [
+        { n: 1, seconds: 6, imagePrompt: 'S1', videoPrompt: 'S1' },
+        { n: 2, seconds: 6, imagePrompt: 'S2', videoPrompt: 'S2' },
+        { n: 3, seconds: 6, imagePrompt: 'S3', videoPrompt: 'S3' },
+      ],
+      cancelled: () => false,
+      progress: () => {},
+    });
+    assert.equal(res.ok, false);
+    assert.ok(vidsSent <= 2, `scene 3 must NOT be sent after fatal usage limit, got ${vidsSent}`);
+    assert.equal(vidsLane.limit(), 1, 'usage limit must drop concurrency to 1');
+    assert.equal(vidsLane.status().activeCount, 0, 'all Vids slots must be cleanly released after fatal abort');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
