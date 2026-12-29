@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-29T00:13:34.171Z",
+    "updatedAt": "2026-12-29T00:16:24.454Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1798473340803",
+      "PROMPTS_RESTORED_AT": "1798503270605",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false",
@@ -10653,7 +10653,7 @@
         "cameraSelection": "",
         "visualExplanation": "",
         "imagePrompt": "Image 242: Create an image in 16-9 horizontal aspect ratio the 55-year-old planter-governor in embroidered broadcloth coat and powdered wig dipping a goose quill (55-year-old -governor) seated inside his candlelit paneled study dipping a white goose quill into a brass inkwell above a cream dispatch letter tied with red silk ribbon, 50mm lens, anonymous reenactment actor, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_242_create_an_image_in_16_9",
-        "videoPrompt": "Clip 242: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing Calm medium shot in bright soft daytime window light inside a walnut-paneled colonial study (strictly ZERO candles, zero lanterns). The single 55-year-old governor in a dark navy coat and powdered wig sits at his oak desk actively writing his dispatch letter across all 8 seconds: his right hand firmly grips the white goose quill the entire clip (NEVER letting go, never setting it down, never levitating), steadily gliding the dark ink tip left-to-right across the wide BLANK lower area of the cream paper directly beneath the already-written top sepia lines, smoothly forming natural new dark sepia cursive strokes as he writes (not retracing old words). Every ~2 seconds his hand sweeps cleanly rightward and dips briefly slightly back to the start of the next line with natural wrist and forearm motion, while his left hand holds the paper corner flat, his eyes track the moving quill tip down on the page, his chest rises gently with natural breathing, and he makes two natural slow eye blinks with slight brow concentration. Subtle realistic movement of sunlit palm leaves outside the window behind him. All desk props (open brass inkwell, folded letter with red ribbon, pewter sander, globe, bookshelves) stay 100% gravity-locked and stationary. Fixed count of 1 single man from 0s to 8s, single continuous 8-second shot, strictly no shot changes, no zoom, no cuts. Subtle quiet indoor room tone with faint realistic scratch of goose quill nib on laid paper — strictly zero sighs, zero voices, zero speech, zero music, zero birds, zero modern objects, zero readable modern text. fix the name to Clip_242_generate_a_video_in_16_9",
+        "videoPrompt": "Clip 242: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing Calm medium shot in bright soft daytime window light inside a walnut-paneled colonial study (strictly ZERO candles, zero lanterns). The single 55-year-old governor in a dark navy coat and powdered wig sits at his oak desk actively writing his dispatch letter across all 8 seconds, his right hand firmly grips the white goose quill the entire clip (NEVER letting go, never setting it down, never levitating), steadily gliding the dark ink tip left-to-right across the wide BLANK lower area of the cream paper directly beneath the already-written top sepia lines, smoothly forming natural new dark sepia cursive strokes as he writes (not retracing old words). Every ~2 seconds his hand sweeps cleanly rightward and dips briefly slightly back to the start of the next line with natural wrist and forearm motion, while his left hand holds the paper corner flat, his eyes track the moving quill tip down on the page, his chest rises gently with natural breathing, and he makes two natural slow eye blinks with slight brow concentration. Subtle realistic movement of sunlit palm leaves outside the window behind him. All desk props (open brass inkwell, folded letter with red ribbon, pewter sander, globe, bookshelves) stay 100% gravity-locked and stationary. Fixed count of 1 single man from 0s to 8s, single continuous 8-second shot, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_242_generate_a_video_in_16_9",
         "narrationSegment": "or Jamaica Council minutes. Still, Governor Sir Nicholas Lawes praised him to London's Council of Trade",
         "pauseNotes": "",
         "imageReady": true,
@@ -10663,8 +10663,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "242_Clip_Flow_1080p_55_year_old_planter_4K.mp4",
-        "videoSavedAt": 1798434267332,
-        "videoDiscardOverriddenAt": 1798431129450,
+        "videoSavedAt": 1798503334939,
+        "videoDiscardOverriddenAt": 1798503334939,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -14018,8 +14018,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "348_Clip_Flow_1080p_winter_atlantic_brig_4K.mp4",
-        "videoSavedAt": 1798473351336,
-        "videoDiscardOverriddenAt": 1798473351336,
+        "videoSavedAt": 1798503383567,
+        "videoDiscardOverriddenAt": 1798503383567,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": []
@@ -19451,7 +19451,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798502727499
+    "rev": 1798502727502
   },
   {
     "id": "doc-1795401867074-v32r",
