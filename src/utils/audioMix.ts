@@ -205,14 +205,23 @@ export function foleyMaxPositiveGainForLufs(lufs: number): number {
   return (FOLEY_NORM_MAX_GAIN_DB * (lufs - FOLEY_NORM_SILENCE_LUFS)) / span;
 }
 
+function toFiniteNumber(value: unknown): number {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : NaN;
+  }
+  return NaN;
+}
+
 /** Gain (dB) that levels a clip under Option B. Returns 0 when unmeasured or at/below silence. */
 export function computeFoleyNormGainDb(loud?: Partial<ClipLoudness> | null): number {
   if (!loud) return 0;
-  const lufs = Number(loud.lufs);
+  const lufs = toFiniteNumber(loud.lufs);
   if (!Number.isFinite(lufs)) return 0;
-  let gain = FOLEY_REFERENCE_LUFS - Math.max(-70, lufs);
+  let gain = FOLEY_REFERENCE_LUFS - lufs;
   if (gain > 0) {
-    const peak = Number(loud.peakDb);
+    const peak = toFiniteNumber(loud.peakDb);
     if (Number.isFinite(peak)) {
       // A clip made of a few loud hits over near silence: do not push the hits far past the limiter
       gain = Math.min(gain, Math.max(0, FOLEY_NORM_PEAK_ALLOWANCE_DB - peak));

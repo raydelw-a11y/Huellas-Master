@@ -56,13 +56,26 @@ test('Linear quiet ramp is strictly monotonic and handles invalid inputs safely'
   assert.equal(computeFoleyNormGainDb({ lufs: NaN, peakDb: -10 }), 0);
   assert.equal(computeFoleyNormGainDb({ lufs: Infinity, peakDb: -10 }), 0);
   assert.equal(computeFoleyNormGainDb({ lufs: -Infinity, peakDb: -10 }), 0);
+  // Coercion safety (Gemini Helium review): null/empty string must NOT coerce to 0 LUFS / 0 dBFS
+  assert.equal(computeFoleyNormGainDb({ lufs: null as any, peakDb: -10 }), 0);
+  assert.equal(computeFoleyNormGainDb({ lufs: '' as any, peakDb: -10 }), 0);
+  assert.equal(computeFoleyNormGainDb({ lufs: -40, peakDb: null as any }), 15);
+  assert.equal(computeFoleyNormGainDb({ lufs: -40, peakDb: '' as any }), 15);
+  // Avoid -0 when gain rounds to zero from below
+  assert.ok(Object.is(computeFoleyNormGainDb({ lufs: -21.999, peakDb: -6 }), 0));
+  // High peak exceeding allowance yields 0 positive gain
+  assert.equal(computeFoleyNormGainDb({ lufs: -30, peakDb: 10 }), 0);
+  // Key knees: -37 (top of +15 plateau), -48.01 (just inside ramp), -61.99 (just above silence)
+  assert.equal(computeFoleyNormGainDb({ lufs: -37, peakDb: -20 }), 15);
+  assert.ok(computeFoleyNormGainDb({ lufs: -48.01, peakDb: -30 }) < 15);
+  assert.ok(computeFoleyNormGainDb({ lufs: -61.99, peakDb: -50 }) > 0);
 
-  // Ramp rolls off monotonically from -48 to -62 LUFS with no sudden step
+  // Ramp rolls off strictly monotonically from -62 to -48 LUFS with no sudden step
   let prevEff = -Infinity;
   for (let lufs = -62; lufs <= -48; lufs += 1) {
     const gain = computeFoleyNormGainDb({ lufs, peakDb: -40 });
     const eff = lufs + gain;
-    assert.ok(eff >= prevEff, `Expected monotonic effLufs at ${lufs} LUFS (${eff} < ${prevEff})`);
+    assert.ok(eff > prevEff, `Expected strictly monotonic effLufs at ${lufs} LUFS (${eff} <= ${prevEff})`);
     if (prevEff > -Infinity) {
       assert.ok(eff - prevEff <= 2.2, `Unexpected jump at ${lufs} LUFS: ${eff - prevEff} dB`);
     }
