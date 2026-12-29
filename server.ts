@@ -40527,14 +40527,33 @@ app.post('/api/viral-clips/original/render', async (req, res) => {
     }
     const id = viralOriginalJobId(docId, clipId);
     // (what is looked at now is what is mounted: anything that changes from here on stops it)
-    const checked = viralOriginalSnapshot(doc, docId, clipId);
-    const currentPieceHash = pieceConfirmationHash({
+    const beforePieceHash = pieceConfirmationHash({
       at: Number(readViralOriginal(docId, clipId)?.at) || 0,
       recipe,
       scenes: viralTrailerOwnFiles(doc, recipe).files,
       song: viralOriginalSongFor(doc, recipe) || '',
     });
     const stopping = (await viralOriginalIssuesNow(doc, clipId, recipe)).filter((i) => i.stops);
+    const savedNow = readViralOriginal(docId, clipId);
+    const recipeNow = savedNow?.recipe;
+    const checked = viralOriginalSnapshot(doc, docId, clipId);
+    const currentPieceHash = recipeNow
+      ? pieceConfirmationHash({
+          at: Number(savedNow?.at) || 0,
+          recipe: recipeNow,
+          scenes: viralTrailerOwnFiles(doc, recipeNow).files,
+          song: viralOriginalSongFor(doc, recipeNow) || '',
+        })
+      : '';
+    if (!currentPieceHash || currentPieceHash !== beforePieceHash) {
+      return res.status(409).json({
+        ok: false,
+        conflict: true,
+        issues: stopping,
+        pieceHash: currentPieceHash,
+        error: 'La receta o sus archivos cambiaron mientras se comprobaban; vuelve a confirmar antes de montar.',
+      });
+    }
     const confirmedReasons: string[] = Array.isArray(req.body?.confirmedReasons) ? req.body.confirmedReasons.map((x: any) => String(x || '')) : [];
     const confirmedPieceHash = String(req.body?.confirmedPieceHash || '').trim();
     const allConfirmed = stopping.every((i) => confirmedReasons.includes(i.text));

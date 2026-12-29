@@ -553,10 +553,6 @@ export interface MotionFaceReport {
 }
 
 export function isTreadmillPersonAlert(pm: MotionFacePerson): boolean {
-  const frontalTrackingAdvance =
-    (pm.scaleChangeRel ?? 0) >= 0.15 &&
-    pm.bgZoomOverTrack >= 0.015 &&
-    pm.effectiveAdvancePerSec >= 0.015;
   return (
     pm.seenSec >= 2.5 &&
     pm.legSteps >= 10 &&
@@ -567,8 +563,7 @@ export function isTreadmillPersonAlert(pm: MotionFacePerson): boolean {
     pm.bgShiftPerSec < 0.015 &&
     pm.bgZoomOverTrack < 0.03 &&
     pm.effectiveAdvancePerSec < 0.025 &&
-    pm.legToAdvWorldRatio >= 3.2 &&
-    !frontalTrackingAdvance
+    pm.legToAdvWorldRatio >= 3.2
   );
 }
 

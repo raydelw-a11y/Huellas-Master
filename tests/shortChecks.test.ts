@@ -131,6 +131,7 @@ test('pieceConfirmationHash binds confirmedReasons to content SHA-256 (detects s
   const trailerSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/ViralTrailerPanel.tsx'), 'utf8');
   assert.equal((serverSrc.match(/const hashConfirmed = Boolean\(confirmedPieceHash && confirmedPieceHash === currentPieceHash\)/g) || []).length >= 2, true);
   assert.equal((serverSrc.match(/if \(afterHash !== pieceHash\)/g) || []).length >= 2, true);
+  assert.match(serverSrc, /if \(!currentPieceHash \|\| currentPieceHash !== beforePieceHash\)/);
   assert.match(origSrc, /confirmedPieceHash/);
   assert.match(origSrc, /La pieza cambió mientras se creaba la canción/);
   assert.match(trailerSrc, /confirmedPieceHash/);
