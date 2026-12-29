@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-29T04:21:55.822Z",
+    "updatedAt": "2026-12-29T04:24:30.259Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -7671,10 +7671,10 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "148_Gemini_wide_overcast_1722_Bahamian_4K.mp4",
-        "videoSavedAt": 1798517867269,
+        "videoSavedAt": 1798518269188,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoDiscardOverriddenAt": 1798517867269,
+        "videoDiscardOverriddenAt": 1798518269188,
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
         "reframeFocusXEnd": 50,
@@ -9501,8 +9501,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "205_Gemini_candid_35mm_historical_documentary_4K.mp4",
-        "videoSavedAt": 1798517989835,
-        "videoDiscardOverriddenAt": 1798517989835,
+        "videoSavedAt": 1798518269188,
+        "videoDiscardOverriddenAt": 1798518269188,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -9531,8 +9531,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "206_Gemini_sunlit_high_angle_50mm_4K.mp4",
-        "videoSavedAt": 1798518115821,
-        "videoDiscardOverriddenAt": 1798518115821,
+        "videoSavedAt": 1798518269188,
+        "videoDiscardOverriddenAt": 1798518269188,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -19498,7 +19498,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798517728941
+    "rev": 1798517728942
   },
   {
     "id": "doc-1795401867074-v32r",
