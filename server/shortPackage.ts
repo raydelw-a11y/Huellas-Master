@@ -1499,19 +1499,20 @@ export async function markShortPublishedIdempotent(opts: MarkPublishedInput): Pr
       };
     }
 
-    const prevSync = item.publishedSync?.[network];
-    const prevNet = item.networks?.[network];
-    const server4200Done = Boolean(prevSync?.server4200 && prevSync.mp4Sha256 === currentSha);
-    const urlMatches = !publishedUrl || prevNet?.url === publishedUrl;
-    const postIdMatches = !publishedPostId || prevNet?.postId === publishedPostId;
-    const colaJsonDone = Boolean(
-      prevNet?.published && prevNet.mp4Sha256 === currentSha && urlMatches && postIdMatches
-    );
     const expectedDocId = String(item.docId || '').trim();
     const expectedClipId = String(item.clipId || (item.trailerSlot ? `trailer-${item.trailerSlot}` : '')).trim();
+    if (!expectedDocId || !expectedClipId) {
+      return {
+        ok: false as const,
+        statusCode: 409,
+        needsHelp: true,
+        error: 'La pieza en cola.json no tiene docId/clipId verificables; no se puede marcar como publicada.',
+        item,
+      };
+    }
     const reqDocId = String(opts.docId || '').trim();
     const reqClipId = String(opts.clipId || '').trim();
-    if (reqDocId && expectedDocId && reqDocId !== expectedDocId) {
+    if (reqDocId && reqDocId !== expectedDocId) {
       return {
         ok: false as const,
         statusCode: 409,
@@ -1520,7 +1521,7 @@ export async function markShortPublishedIdempotent(opts: MarkPublishedInput): Pr
         item,
       };
     }
-    if (reqClipId && expectedClipId && reqClipId !== expectedClipId) {
+    if (reqClipId && reqClipId !== expectedClipId) {
       return {
         ok: false as const,
         statusCode: 409,
@@ -1529,11 +1530,41 @@ export async function markShortPublishedIdempotent(opts: MarkPublishedInput): Pr
         item,
       };
     }
+
+    const prevSync = item.publishedSync?.[network];
+    const prevNet = item.networks?.[network];
+    if (prevNet?.published && prevNet.mp4Sha256 === currentSha) {
+      const prevUrl = String(prevNet.url || '').trim();
+      const prevPostId = String(prevNet.postId || '').trim();
+      const urlConflict = Boolean(prevUrl && publishedUrl && prevUrl !== publishedUrl);
+      const postIdConflict = Boolean(prevPostId && publishedPostId && prevPostId !== publishedPostId);
+      const missingExistingPostId = Boolean(prevPostId && !publishedPostId && publishedUrl && prevUrl !== publishedUrl);
+      if (urlConflict || postIdConflict || missingExistingPostId) {
+        return {
+          ok: false as const,
+          statusCode: 409,
+          needsHelp: true,
+          error: 'Confirmación contradictoria con la publicación ya registrada para esta red (URL o postId distintos).',
+          item,
+        };
+      }
+    }
+    const server4200Done = Boolean(
+      prevSync?.server4200 &&
+        prevSync.mp4Sha256 === currentSha &&
+        String(prevSync.url || '') === publishedUrl &&
+        String(prevSync.postId || '') === publishedPostId
+    );
+    const urlMatches = !publishedUrl || prevNet?.url === publishedUrl;
+    const postIdMatches = !publishedPostId || prevNet?.postId === publishedPostId;
+    const colaJsonDone = Boolean(
+      prevNet?.published && prevNet.mp4Sha256 === currentSha && urlMatches && postIdMatches
+    );
     return {
       ok: true as const,
       item,
-      docId: expectedDocId || reqDocId,
-      clipId: expectedClipId || reqClipId,
+      docId: expectedDocId,
+      clipId: expectedClipId,
       server4200Done,
       colaJsonDone,
     };
@@ -1608,6 +1639,21 @@ export async function markShortPublishedIdempotent(opts: MarkPublishedInput): Pr
     }
   } else {
     completedTargets.push('server4200');
+  }
+
+  // Re-verify MP4 SHA-256 on disk right before committing cola.json in case the file was replaced mid-request.
+  if (opts.mp4Path && fs.existsSync(opts.mp4Path)) {
+    const postSha = await computeFileSha256(opts.mp4Path);
+    if (postSha !== currentSha) {
+      return {
+        ok: false,
+        statusCode: 409,
+        needsHelp: true,
+        mp4Sha256: postSha,
+        error: 'El archivo MP4 cambió durante el marcado; no se marcó la pieza como publicada.',
+        item: check.item,
+      };
+    }
   }
 
   // Step 2: cola.json atomic update (records partial sync flag even if :4200 failed, so retry skips done side)

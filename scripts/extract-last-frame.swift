@@ -169,11 +169,14 @@ guard let crop3x4 = frame.cropping(to: cropRect) else {
   failJson("crop_3x4_failed")
 }
 
-// Stage BOTH covers to unique temp files first, verify non-empty, then swap atomically with rollback.
+// Stage BOTH covers to unique temp files preserving original extensions so PNG stays PNG,
+// verify non-empty, REQUIRE backup copy success before overwriting, and verify rollback on failure.
 let fm = FileManager.default
 let token = "\(ProcessInfo.processInfo.processIdentifier).\(Int(Date().timeIntervalSince1970 * 1000))"
-let tmp9x16 = "\(out9x16Path).tmp.\(token)"
-let tmp3x4 = "\(out3x4Path).tmp.\(token)"
+let ext9 = URL(fileURLWithPath: out9x16Path).pathExtension
+let ext3 = URL(fileURLWithPath: out3x4Path).pathExtension
+let tmp9x16 = ext9.isEmpty ? "\(out9x16Path).tmp.\(token)" : "\(out9x16Path).tmp.\(token).\(ext9)"
+let tmp3x4 = ext3.isEmpty ? "\(out3x4Path).tmp.\(token)" : "\(out3x4Path).tmp.\(token).\(ext3)"
 let bak9x16 = "\(out9x16Path).bak.\(token)"
 guard writeImage(frame, to: tmp9x16) else {
   try? fm.removeItem(atPath: tmp9x16)
@@ -194,22 +197,33 @@ guard sz9 > 0, sz3 > 0 else {
 let hadOld9 = fm.fileExists(atPath: out9x16Path)
 if hadOld9 {
   try? fm.removeItem(atPath: bak9x16)
-  try? fm.copyItem(atPath: out9x16Path, toPath: bak9x16)
+  do {
+    try fm.copyItem(atPath: out9x16Path, toPath: bak9x16)
+  } catch {
+    try? fm.removeItem(atPath: tmp9x16)
+    try? fm.removeItem(atPath: tmp3x4)
+    failJson("backup_9x16_failed")
+  }
 }
 guard rename(tmp9x16, out9x16Path) == 0 else {
   try? fm.removeItem(atPath: tmp9x16)
   try? fm.removeItem(atPath: tmp3x4)
-  try? fm.removeItem(atPath: bak9x16)
+  if hadOld9 { try? fm.removeItem(atPath: bak9x16) }
   failJson("swap_9x16_failed")
 }
 guard rename(tmp3x4, out3x4Path) == 0 else {
+  var rollbackOk = true
   if hadOld9 {
-    _ = rename(bak9x16, out9x16Path)
+    rollbackOk = (rename(bak9x16, out9x16Path) == 0)
   } else {
-    try? fm.removeItem(atPath: out9x16Path)
+    do {
+      try fm.removeItem(atPath: out9x16Path)
+    } catch {
+      rollbackOk = false
+    }
   }
   try? fm.removeItem(atPath: tmp3x4)
-  failJson("swap_3x4_failed")
+  failJson(rollbackOk ? "swap_3x4_failed" : "swap_3x4_failed_and_rollback_9x16_failed")
 }
 if hadOld9 {
   try? fm.removeItem(atPath: bak9x16)

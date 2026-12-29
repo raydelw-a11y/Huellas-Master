@@ -128,8 +128,10 @@ export function registerShortPackageRoutes(app: any, deps: ShortPackageRouteDeps
       // Unambiguous folder per pieceId + version (prevents doc#3 and doc~3 colliding on doc_3).
       const uniqueHash = crypto.createHash('sha1').update(`${pieceId}|${versionStr}`).digest('hex').slice(0, 10);
       const safeFolder = `${pieceId.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 48)}_${versionStr.replace(/[^A-Za-z0-9_-]/g, '_')}_${uniqueHash}`;
-      const coversDir =
-        String(body.coversDir || '').trim() || path.join(deps.viralDir, 'paquetes', safeFolder);
+      const rawCoversDir = String(body.coversDir || '').trim();
+      const coversDir = rawCoversDir
+        ? path.join(rawCoversDir, safeFolder)
+        : path.join(deps.viralDir, 'paquetes', safeFolder);
       if (!isPathInsideAny(coversDir, [deps.viralDir, deps.videosRoot])) {
         return res.status(400).json({ ok: false, error: 'coversDir fuera de las carpetas permitidas.' });
       }
