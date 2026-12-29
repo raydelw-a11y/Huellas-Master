@@ -8198,16 +8198,46 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // for it and the server does not try Helium again afterwards (12/19/2026)
   if (message.type === 'GEMINI_ORDER_RETRYING' && sender?.tab?.id) {
     (async () => {
-      const key = `huellasRemoteStage_${sender.tab.id}`;
-      const st = await chrome.storage.local.get(key).catch(() => null);
-      const info = st && st[key];
-      if (!info || !info.commandId || Number(info.stageNumber) !== 980 || Number(message.stageNumber) !== 980) return { ok: false, skipped: true };
+      const tabId = sender.tab.id;
+      const tabKey = `huellasRemoteStage_${tabId}`;
+      const msgCmdId = String((message && (message.remoteCommandId || message.commandId)) || '').trim();
+      let info = null;
+      if (msgCmdId) {
+        const cmdKey = `huellasRemoteStageCmd_${msgCmdId}`;
+        const st = await chrome.storage.local.get([cmdKey, tabKey]).catch(() => null);
+        const tabInfo = st && st[tabKey];
+        info = (st && st[cmdKey]) || (tabInfo && tabInfo.commandId === msgCmdId ? tabInfo : null);
+      } else {
+        let allKeys = [];
+        try {
+          allKeys = chrome.storage.local.getKeys
+            ? await chrome.storage.local.getKeys()
+            : Object.keys((await chrome.storage.local.get(null)) || {});
+        } catch {}
+        const cmdKeys = allKeys.filter((k) => String(k).startsWith('huellasRemoteStageCmd_'));
+        const st = await chrome.storage.local.get([tabKey, ...cmdKeys]).catch(() => null);
+        const now = Date.now();
+        const live = new Map();
+        const addLive = (rec) => {
+          if (rec && rec.commandId && now - Number(rec.startedAt || 0) <= 2 * 60 * 60 * 1000) live.set(rec.commandId, rec);
+        };
+        if (st && st[tabKey]) addLive(st[tabKey]);
+        for (const ck of cmdKeys) {
+          const rec = st && st[ck];
+          if (rec && Number(rec.tabId) === Number(tabId)) addLive(rec);
+        }
+        if (live.size > 1) return { ok: false, skipped: true, ambiguous: true };
+        info = live.size === 1 ? Array.from(live.values())[0] : null;
+      }
+      if (!info || !info.commandId || info.pendingDeliveryBody || Number(info.stageNumber) !== 980 || Number(message.stageNumber) !== 980) {
+        return { ok: false, skipped: true };
+      }
       const r = await fetch('http://localhost:4200/api/gemini-web/remote-stage-progress', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ remoteCommandId: info.commandId, heliumTried: String(message.model || '').toUpperCase() === 'HELIUM' }),
       }).catch(() => null);
-      huellasDebugLog('bg:order-retrying-reported', { tabId: sender.tab.id, commandId: info.commandId, ok: Boolean(r && r.ok) });
+      huellasDebugLog('bg:order-retrying-reported', { tabId, commandId: info.commandId, ok: Boolean(r && r.ok) });
       return { ok: Boolean(r && r.ok) };
     })()
       .then((r) => sendResponse(r))
@@ -8216,18 +8246,51 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
   if (message.type === 'GEMINI_ORDER_FAILED' && sender?.tab?.id) {
     (async () => {
-      const key = `huellasRemoteStage_${sender.tab.id}`;
+      const tabId = sender.tab.id;
+      const tabKey = `huellasRemoteStage_${tabId}`;
+      const msgCmdId = String((message && (message.remoteCommandId || message.commandId)) || '').trim();
+      const readInfo = async () => {
+        if (msgCmdId) {
+          const cmdKey = `huellasRemoteStageCmd_${msgCmdId}`;
+          const st = await chrome.storage.local.get([cmdKey, tabKey]).catch(() => null);
+          const tabInfo = st && st[tabKey];
+          return { info: (st && st[cmdKey]) || (tabInfo && tabInfo.commandId === msgCmdId ? tabInfo : null), ambiguous: false };
+        }
+        let allKeys = [];
+        try {
+          allKeys = chrome.storage.local.getKeys
+            ? await chrome.storage.local.getKeys()
+            : Object.keys((await chrome.storage.local.get(null)) || {});
+        } catch {}
+        const cmdKeys = allKeys.filter((k) => String(k).startsWith('huellasRemoteStageCmd_'));
+        const st = await chrome.storage.local.get([tabKey, ...cmdKeys]).catch(() => null);
+        const now = Date.now();
+        const live = new Map();
+        const addLive = (rec) => {
+          if (rec && rec.commandId && now - Number(rec.startedAt || 0) <= 2 * 60 * 60 * 1000) live.set(rec.commandId, rec);
+        };
+        if (st && st[tabKey]) addLive(st[tabKey]);
+        for (const ck of cmdKeys) {
+          const rec = st && st[ck];
+          if (rec && Number(rec.tabId) === Number(tabId)) addLive(rec);
+        }
+        if (live.size > 1) return { info: null, ambiguous: true };
+        return { info: live.size === 1 ? Array.from(live.values())[0] : null, ambiguous: false };
+      };
       // The order's mark as it is now, and again after the moment: a new order given to this tab meanwhile has
       // another commandId and is never failed by this report
-      const before = await chrome.storage.local.get(key).catch(() => null);
-      const firstId = String((before && before[key] && before[key].commandId) || '');
+      const before = await readInfo();
+      if (before.ambiguous) return { ok: false, skipped: true, ambiguous: true };
+      const firstId = String((before.info && before.info.commandId) || '');
       if (!message.immediate) await sleep(1500);
-      const st = await chrome.storage.local.get(key).catch(() => null);
-      const info = st && st[key];
+      const after = await readInfo();
+      if (after.ambiguous) return { ok: false, skipped: true, ambiguous: true };
+      const info = after.info;
       const stageNumber = Number((info && info.stageNumber) || 0);
       if (
         !info ||
         !info.commandId ||
+        info.pendingDeliveryBody ||
         info.commandId !== firstId ||
         stageNumber !== Number(message.stageNumber) ||
         (stageNumber !== 980 && stageNumber !== 970 && stageNumber !== 975 && stageNumber !== 992)
@@ -8235,10 +8298,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return { ok: false, skipped: true };
       }
       const outcome = await forwardRemoteStageResultIfAny(
-        { stageNumber, text: '', failed: true, error: String(message.error || ''), heliumTried: Boolean(message.heliumTried) },
+        {
+          stageNumber,
+          remoteCommandId: info.commandId,
+          text: '',
+          failed: true,
+          error: String(message.error || ''),
+          heliumTried: Boolean(message.heliumTried),
+        },
         sender
       ).catch(() => null);
-      huellasDebugLog('bg:order-failed-reported', { tabId: sender.tab.id, commandId: info.commandId, stage: stageNumber, saved: Boolean(outcome && outcome.saved) });
+      huellasDebugLog('bg:order-failed-reported', { tabId, commandId: info.commandId, stage: stageNumber, saved: Boolean(outcome && outcome.saved) });
       return { ok: Boolean(outcome && outcome.saved) };
     })()
       .then((r) => sendResponse(r))
@@ -8247,13 +8317,46 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
   if (message.type === 'GEMINI_RATE_LIMITED' && sender?.tab?.id) {
     (async () => {
-      const key = `huellasRemoteStage_${sender.tab.id}`;
-      const st = await chrome.storage.local.get(key).catch(() => null);
-      const info = st && st[key];
+      const tabId = sender.tab.id;
+      const tabKey = `huellasRemoteStage_${tabId}`;
+      const msgCmdId = String((message && (message.remoteCommandId || message.commandId)) || '').trim();
+      let info = null;
+      if (msgCmdId) {
+        const cmdKey = `huellasRemoteStageCmd_${msgCmdId}`;
+        const st = await chrome.storage.local.get([cmdKey, tabKey]).catch(() => null);
+        const tabInfo = st && st[tabKey];
+        info = (st && st[cmdKey]) || (tabInfo && tabInfo.commandId === msgCmdId ? tabInfo : null);
+      } else {
+        let allKeys = [];
+        try {
+          allKeys = chrome.storage.local.getKeys
+            ? await chrome.storage.local.getKeys()
+            : Object.keys((await chrome.storage.local.get(null)) || {});
+        } catch {}
+        const cmdKeys = allKeys.filter((k) => String(k).startsWith('huellasRemoteStageCmd_'));
+        const st = await chrome.storage.local.get([tabKey, ...cmdKeys]).catch(() => null);
+        const now = Date.now();
+        const live = new Map();
+        const addLive = (rec) => {
+          if (rec && rec.commandId && now - Number(rec.startedAt || 0) <= 2 * 60 * 60 * 1000) live.set(rec.commandId, rec);
+        };
+        if (st && st[tabKey]) addLive(st[tabKey]);
+        for (const ck of cmdKeys) {
+          const rec = st && st[ck];
+          if (rec && Number(rec.tabId) === Number(tabId)) addLive(rec);
+        }
+        if (live.size > 1) return { ok: false, skipped: true, ambiguous: true };
+        info = live.size === 1 ? Array.from(live.values())[0] : null;
+      }
       const stageNumber = Number((info && info.stageNumber) || message.stageNumber || 0);
-      if (!info || !info.commandId || (stageNumber !== 980 && stageNumber !== 992 && stageNumber !== 975)) return { ok: false, skipped: true, stageNumber };
-      const outcome = await forwardRemoteStageResultIfAny({ stageNumber, text: '', rateLimited: true }, sender).catch(() => null);
-      huellasDebugLog('bg:rate-limited-reported', { tabId: sender.tab.id, commandId: info.commandId, saved: Boolean(outcome && outcome.saved) });
+      if (!info || !info.commandId || info.pendingDeliveryBody || (stageNumber !== 980 && stageNumber !== 992 && stageNumber !== 975)) {
+        return { ok: false, skipped: true, stageNumber };
+      }
+      const outcome = await forwardRemoteStageResultIfAny(
+        { stageNumber, remoteCommandId: info.commandId, text: '', rateLimited: true },
+        sender
+      ).catch(() => null);
+      huellasDebugLog('bg:rate-limited-reported', { tabId, commandId: info.commandId, saved: Boolean(outcome && outcome.saved) });
       return { ok: Boolean(outcome && outcome.saved) };
     })()
       .then((r) => sendResponse(r))
@@ -8723,15 +8826,20 @@ async function huellasAbandonSupersededOrder(oldCommandIds) {
       ? await chrome.storage.local.getKeys()
       : Object.keys((await chrome.storage.local.get(null)) || {});
   } catch {}
-  keys = keys.filter((k) => String(k).startsWith('huellasRemoteStage_'));
+  keys = keys.filter((k) => String(k).startsWith('huellasRemoteStage_') || String(k).startsWith('huellasRemoteStageCmd_'));
   if (!keys.length) return;
   const marks = (await chrome.storage.local.get(keys).catch(() => null)) || {};
+  const abandonedTabs = new Set();
   for (const key of keys) {
     const info = marks[key];
     if (!info || !ids.includes(info.commandId)) continue;
-    const tabId = Number(key.slice('huellasRemoteStage_'.length));
-    await chrome.storage.local.remove(key).catch(() => {});
-    if (!tabId) continue;
+    const isCmdKey = String(key).startsWith('huellasRemoteStageCmd_');
+    const tabId = isCmdKey ? Number(info.tabId) || 0 : Number(key.slice('huellasRemoteStage_'.length));
+    const toRemove = [key];
+    if (info.commandId) toRemove.push(`huellasRemoteStageCmd_${info.commandId}`);
+    await chrome.storage.local.remove(toRemove).catch(() => {});
+    if (!tabId || abandonedTabs.has(tabId)) continue;
+    abandonedTabs.add(tabId);
     // A reload of that order still pending (gemini-content.js, reloadChatWithoutResending) is dropped too, so the
     // reloaded page does not pick the old order up again (supports both legacy and per-token keys)
     try {
@@ -8774,26 +8882,78 @@ async function huellasAbandonSupersededOrder(oldCommandIds) {
 // A Gemini tab closed in the middle of a server order (Etapa 11's questions, Viral Clips, video/documentary reviews):
 // the server learns it now instead of waiting out its time (12/19/2026; stage 975 added 12/26/2026)
 async function huellasFailRemoteOrderOfClosedTab(closedTabId) {
-  const key = `huellasRemoteStage_${closedTabId}`;
-  const st = await chrome.storage.local.get(key).catch(() => null);
-  const info = st && st[key];
-  await chrome.storage.local.remove(key).catch(() => {});
-  const stageNumber = Number((info && info.stageNumber) || 0);
-  if (!info || !info.commandId || (stageNumber !== 980 && stageNumber !== 970 && stageNumber !== 975 && stageNumber !== 992)) return;
-  if (Date.now() - Number(info.startedAt || 0) > 2 * 60 * 60 * 1000) return;
-  await fetch('http://localhost:4200/api/gemini-web/remote-stage-result', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
+  const tabKey = `huellasRemoteStage_${closedTabId}`;
+  let allKeys = [];
+  try {
+    allKeys = chrome.storage.local.getKeys
+      ? await chrome.storage.local.getKeys()
+      : Object.keys((await chrome.storage.local.get(null)) || {});
+  } catch {}
+  const cmdKeys = allKeys.filter((k) => String(k).startsWith('huellasRemoteStageCmd_'));
+  const st = await chrome.storage.local.get([tabKey, ...cmdKeys]).catch(() => null);
+  const entries = [];
+  const seenCmdIds = new Set();
+  const pushIfNew = (info) => {
+    if (!info || !info.commandId || seenCmdIds.has(info.commandId)) return;
+    seenCmdIds.add(info.commandId);
+    entries.push(info);
+  };
+  for (const ck of cmdKeys) {
+    const rec = st && st[ck];
+    if (rec && Number(rec.tabId) === Number(closedTabId)) pushIfNew(rec);
+  }
+  if (st && st[tabKey]) pushIfNew(st[tabKey]);
+  await chrome.storage.local.remove(tabKey).catch(() => {});
+  if (typeof huellasGeminiTabReservedUntil !== 'undefined') huellasGeminiTabReservedUntil.delete(closedTabId);
+  for (const info of entries) {
+    const cmdKey = `huellasRemoteStageCmd_${info.commandId}`;
+    const stageNumber = Number((info && info.stageNumber) || 0);
+    const expired = Date.now() - Number(info.startedAt || 0) > 2 * 60 * 60 * 1000;
+    if (expired) {
+      await chrome.storage.local.remove(cmdKey).catch(() => {});
+      continue;
+    }
+    // If Gemini already finished and its captured result is awaiting server confirmation, deliver THAT saved result
+    // instead of overwriting it with "tab closed" (and keep cmdKey until the server confirms r.ok).
+    if (info.pendingDeliveryBody) {
+      const r = await fetch('http://localhost:4200/api/gemini-web/remote-stage-result', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(info.pendingDeliveryBody),
+      }).catch(() => null);
+      if (r && r.ok) {
+        await chrome.storage.local.remove(cmdKey).catch(() => {});
+        huellasDebugLog('bg:remote-stage-retry-delivered', { tabId: closedTabId, commandId: info.commandId, via: 'tab-closed' });
+      }
+      continue;
+    }
+    if (!info || !info.commandId || (stageNumber !== 980 && stageNumber !== 970 && stageNumber !== 975 && stageNumber !== 992)) {
+      await chrome.storage.local.remove(cmdKey).catch(() => {});
+      continue;
+    }
+    const payloadObj = {
       remoteCommandId: info.commandId,
       docId: info.docId,
       stageNumber,
       text: '',
       failed: true,
       error: 'Se cerró la pestaña de Gemini con la orden en curso.',
-    }),
-  }).catch(() => {});
-  huellasDebugLog('bg:order-tab-closed-reported', { tabId: closedTabId, commandId: info.commandId, stage: stageNumber });
+    };
+    const r = await fetch('http://localhost:4200/api/gemini-web/remote-stage-result', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payloadObj),
+    }).catch(() => null);
+    if (r && r.ok) {
+      await chrome.storage.local.remove(cmdKey).catch(() => {});
+    } else {
+      // Server temporarily unreachable: keep the failure under cmdKey so huellasCheckSilentOrderTabs delivers it when back
+      await chrome.storage.local
+        .set({ [cmdKey]: { ...info, tabId: closedTabId, pendingDeliveryBody: payloadObj, pendingDeliveryAt: Date.now() } })
+        .catch(() => {});
+    }
+    huellasDebugLog('bg:order-tab-closed-reported', { tabId: closedTabId, commandId: info.commandId, stage: stageNumber, delivered: Boolean(r && r.ok) });
+  }
 }
 
 // A Gemini tab that stopped running its script in the middle of a server order (frozen behind another session's tab
@@ -8814,23 +8974,61 @@ async function huellasCheckSilentOrderTabs() {
       ? await chrome.storage.local.getKeys()
       : Object.keys((await chrome.storage.local.get(null)) || {});
   } catch {}
-  keys = keys.filter((k) => String(k).startsWith('huellasRemoteStage_'));
+  keys = keys.filter((k) => String(k).startsWith('huellasRemoteStage_') || String(k).startsWith('huellasRemoteStageCmd_'));
   if (!keys.length) return;
   const marks = (await chrome.storage.local.get(keys).catch(() => null)) || {};
   const now = Date.now();
+  const seenCmdIds = new Set();
+  // Scan per-command records first so pendingDeliveryBody is always preferred over a tabKey copy
+  keys.sort((a, b) => Number(String(b).startsWith('huellasRemoteStageCmd_')) - Number(String(a).startsWith('huellasRemoteStageCmd_')));
   for (const key of keys) {
     const info = marks[key];
     const stageNumber = Number((info && info.stageNumber) || 0);
-    if (!info || !info.commandId || (stageNumber !== 980 && stageNumber !== 970 && stageNumber !== 975 && stageNumber !== 992)) continue;
-    const tabId = Number(key.slice('huellasRemoteStage_'.length));
+    if (!info || !info.commandId || seenCmdIds.has(info.commandId)) continue;
+    const isCmdKey = String(key).startsWith('huellasRemoteStageCmd_');
+    const tabId = isCmdKey ? Number(info.tabId) || 0 : Number(key.slice('huellasRemoteStage_'.length));
+    // Pending result already captured from Gemini while server was restarting: retry HTTP delivery without re-asking Gemini
+    if (info.pendingDeliveryBody) {
+      seenCmdIds.add(info.commandId);
+      const cmdKey = `huellasRemoteStageCmd_${info.commandId}`;
+      const tabKey = tabId ? `huellasRemoteStage_${tabId}` : '';
+      if (now - Number(info.startedAt || 0) > 2 * 60 * 60 * 1000) {
+        const drop = [cmdKey];
+        if (tabKey) {
+          const cur = await chrome.storage.local.get(tabKey).catch(() => null);
+          if (cur && cur[tabKey] && cur[tabKey].commandId === info.commandId) drop.push(tabKey);
+        }
+        await chrome.storage.local.remove(drop).catch(() => {});
+        continue;
+      }
+      const r = await fetch('http://localhost:4200/api/gemini-web/remote-stage-result', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(info.pendingDeliveryBody),
+      }).catch(() => null);
+      if (r && r.ok) {
+        const drop = [cmdKey];
+        if (tabKey) {
+          const cur = await chrome.storage.local.get(tabKey).catch(() => null);
+          if (cur && cur[tabKey] && cur[tabKey].commandId === info.commandId) drop.push(tabKey);
+        }
+        await chrome.storage.local.remove(drop).catch(() => {});
+        if (tabId && typeof huellasGeminiTabReservedUntil !== 'undefined') huellasGeminiTabReservedUntil.delete(tabId);
+        huellasDebugLog('bg:remote-stage-retry-delivered', { tabId, commandId: info.commandId, stage: stageNumber });
+      }
+      continue;
+    }
+    if (stageNumber !== 980 && stageNumber !== 970 && stageNumber !== 975 && stageNumber !== 992) continue;
     // (a background just restarted has heard nothing yet: it counts from its own start)
     const last = Math.max(Number(info.startedAt) || 0, huellasTabLastMsgAt.get(tabId) || 0, huellasBgStartedAt);
     if (!tabId || now - last < HUELLAS_SILENT_ORDER_TAB_MS) continue;
+    seenCmdIds.add(info.commandId);
     const tab = await chrome.tabs.get(tabId).catch(() => null);
     const silentS = Math.round((now - last) / 1000);
     const outcome = await forwardRemoteStageResultIfAny(
       {
         stageNumber,
+        remoteCommandId: info.commandId,
         text: '',
         failed: true,
         error: `La pestaña de Gemini no dio señales en ${silentS} s (congelada u oculta): la orden no se envió o no se leyó.`,
@@ -8892,16 +9090,19 @@ async function runPendingGeminiCommandOrder(cmd) {
   }
 
   if (!targetTab || !targetTab.id) {
-    // A parallel review tab (975 / 992) must NEVER fall back to reusing an arbitrary existing/user Gemini tab
-    // (which would stay open forever in a 1-tab window): retry opening a dedicated work tab once or fail cleanly.
-    if (cmd.parallelNewTab) {
+    // A parallel review tab (975 / 992) or standalone new-chat remote order (980) must NEVER fall back to reusing an
+    // arbitrary existing/user Gemini tab (which would cross answers or stay open forever): open a dedicated work tab or fail cleanly.
+    const needsDedicatedTab = Boolean(cmd.parallelNewTab || isStandaloneRemoteTextOrder(cmd));
+    if (needsDedicatedTab) {
       targetTab = await huellasOpenWorkTab('https://gemini.google.com/app').catch(() => null);
       if (targetTab && targetTab.id) {
+        const closeAfter = Boolean(cmd.closeTabAfterAnswer || isStandaloneRemoteTextOrder(cmd));
         await chrome.storage.local
           .set({
             [`huellasParallelAnalysis_${targetTab.id}`]: {
               videoAnalysisId: String(cmd.videoAnalysisId || ''),
               stageNumber: Number(cmd.stageNumber) || 0,
+              ...(closeAfter ? { closeAfterAnswer: true } : {}),
               startedAt: Date.now(),
             },
           })
@@ -8910,6 +9111,11 @@ async function runPendingGeminiCommandOrder(cmd) {
         await waitForGeminiTabLoadComplete(targetTab.id, 16000);
         await sleep(2200);
         targetTab = (await chrome.tabs.get(targetTab.id).catch(() => null)) || targetTab;
+        finalCmd = {
+          ...finalCmd,
+          parallelNewTab: true,
+          ...(closeAfter ? { closeTabAfterAnswer: true } : {}),
+        };
       } else if (cmd.remoteStage && (cmd.remoteCommandId || cmd.commandId)) {
         await fetch('http://localhost:4200/api/gemini-web/remote-stage-result', {
           method: 'POST',
@@ -8964,26 +9170,35 @@ async function runPendingGeminiCommandOrder(cmd) {
   if (finalCmd.remoteStage) {
     await huellasForgetGeminiOrderOrigin(tabId);
     await chrome.tabs.update(tabId, { autoDiscardable: false }).catch(() => {});
-    await chrome.storage.local
-      .set({
-        [`huellasRemoteStage_${tabId}`]: {
-          commandId: finalCmd.remoteCommandId || finalCmd.commandId,
-          docId: finalCmd.docId,
-          stageNumber: finalCmd.stageNumber,
-          isDeepResearch: Boolean(finalCmd.enableDeepResearch),
-          replacesDeletedChat: Boolean(finalCmd.replacesDeletedChat),
-          startedAt: Date.now(),
-        },
-      })
-      .catch(() => {});
+    const tabKey = `huellasRemoteStage_${tabId}`;
+    const cmdId = String(finalCmd.remoteCommandId || finalCmd.commandId || '').trim();
+    const prevSt = await chrome.storage.local.get(tabKey).catch(() => null);
+    const prevInfo = prevSt && prevSt[tabKey];
+    const nextInfo = {
+      commandId: cmdId,
+      tabId,
+      docId: finalCmd.docId,
+      stageNumber: finalCmd.stageNumber,
+      isDeepResearch: Boolean(finalCmd.enableDeepResearch),
+      replacesDeletedChat: Boolean(finalCmd.replacesDeletedChat),
+      startedAt: Date.now(),
+    };
+    const toSave = { [tabKey]: nextInfo };
+    if (cmdId) toSave[`huellasRemoteStageCmd_${cmdId}`] = nextInfo;
+    // Preserve any prior unanswered order on this tab under its own commandId key so answers can never cross
+    if (prevInfo && prevInfo.commandId && prevInfo.commandId !== cmdId) {
+      toSave[`huellasRemoteStageCmd_${prevInfo.commandId}`] = { ...prevInfo, tabId: prevInfo.tabId || tabId };
+    }
+    await chrome.storage.local.set(toSave).catch(() => {});
   }
   // Orders that arrive through the Mac (iPhone, pages without the extension) find the Gemini tab hidden most
   // of the time: keep it awake until the order has been sent, without taking the user's tab away.
   if (finalCmd.action === 'SEND_PROMPT') {
-    // a clip review (992) is a text answer that Gemini finishes in the background: it never takes the front,
-    // where it would cover the picture of the next clip being made (12/16/2026, Video 35: every other picture
-    // stalled 7 min)
-    if (Number(finalCmd.stageNumber) !== 992) await huellasShowGeminiOrderTab(tabId, finalCmd.stageNumber);
+    // a clip review (992) or parallel standalone script review (980) is a text answer that Gemini finishes in the
+    // background: it never takes the front, where it would cover the picture of the next clip being made
+    if (Number(finalCmd.stageNumber) !== 992 && !(Number(finalCmd.stageNumber) === 980 && finalCmd.parallelNewTab)) {
+      await huellasShowGeminiOrderTab(tabId, finalCmd.stageNumber);
+    }
     await huellasEnsureGeminiTabAwake(tabId, {
       stage: finalCmd.stageNumber,
       reason: 'remote-order',
@@ -9072,6 +9287,7 @@ async function huellasEndParallelReservation(message, sender) {
   if (!rec || rec.videoAnalysisId) return false;
   if (why !== 'exception' && rec.stageNumber && Number(message.stageNumber) !== Number(rec.stageNumber)) return false;
   await chrome.storage.local.remove(key).catch(() => {});
+  if (typeof huellasGeminiTabReservedUntil !== 'undefined') huellasGeminiTabReservedUntil.delete(tabId);
   huellasDebugLog('bg:review-tab-free', { tabId, why, heldMin: Math.round((Date.now() - Number(rec.startedAt || 0)) / 6000) / 10 });
   if (rec.closeAfterAnswer && typeof huellasWorkTabs !== 'undefined' && huellasWorkTabs.has(tabId)) {
     huellasGeminiTickTabs.delete(tabId);
@@ -9099,21 +9315,58 @@ chrome.tabs.onRemoved.addListener((closedTabId) => {
 async function forwardRemoteStageResultIfAny(message, sender) {
   const tabId = sender?.tab?.id;
   if (!tabId) return { isRemote: false };
-  const key = `huellasRemoteStage_${tabId}`;
+  const tabKey = `huellasRemoteStage_${tabId}`;
+  const msgCmdId = String((message && (message.remoteCommandId || message.commandId)) || '').trim();
+  const cmdKey = msgCmdId ? `huellasRemoteStageCmd_${msgCmdId}` : '';
   let info = null;
+  let tabInfo = null;
   try {
-    const st = await chrome.storage.local.get(key);
-    info = st && st[key];
+    if (cmdKey) {
+      const st = await chrome.storage.local.get([cmdKey, tabKey]);
+      tabInfo = (st && st[tabKey]) || null;
+      // Strict per-commandId match: NEVER deliver one order's answer to another commandId on the same tab!
+      info = (st && st[cmdKey]) || (tabInfo && tabInfo.commandId === msgCmdId ? tabInfo : null);
+    } else {
+      // Unidentified message (no remoteCommandId): reject and keep all records whenever >1 live order belongs to this tab!
+      let allKeys = [];
+      try {
+        allKeys = chrome.storage.local.getKeys
+          ? await chrome.storage.local.getKeys()
+          : Object.keys((await chrome.storage.local.get(null)) || {});
+      } catch {}
+      const allCmdKeys = allKeys.filter((k) => String(k).startsWith('huellasRemoteStageCmd_'));
+      const st = await chrome.storage.local.get([tabKey, ...allCmdKeys]);
+      tabInfo = (st && st[tabKey]) || null;
+      const now = Date.now();
+      const live = new Map();
+      const addLive = (rec) => {
+        if (rec && rec.commandId && now - Number(rec.startedAt || 0) <= 2 * 60 * 60 * 1000) {
+          live.set(rec.commandId, rec);
+        }
+      };
+      if (tabInfo) addLive(tabInfo);
+      for (const ck of allCmdKeys) {
+        const rec = st && st[ck];
+        if (rec && Number(rec.tabId) === Number(tabId)) addLive(rec);
+      }
+      if (live.size > 1) {
+        huellasDebugLog('bg:remote-stage-ambiguous-dropped', { tabId, count: live.size, stage: Number(message && message.stageNumber) || 0 });
+        return { isRemote: false, ambiguous: true };
+      }
+      info = live.size === 1 ? Array.from(live.values())[0] : tabInfo;
+    }
   } catch {}
   if (!info || !info.commandId) return { isRemote: false };
-  // Keep tab marker alive during Stage 8 multi-turn continuations; consume it only on the final turn
-  if (!message.isPartialContinuation) {
-    await chrome.storage.local.remove(key).catch(() => {});
-  }
+  if (info.tabId && Number(info.tabId) !== Number(tabId)) return { isRemote: false };
   if (Date.now() - Number(info.startedAt || 0) > 2 * 60 * 60 * 1000) {
+    if (!message.isPartialContinuation) {
+      const dropExpired = [`huellasRemoteStageCmd_${info.commandId}`];
+      if (tabInfo && tabInfo.commandId === info.commandId) dropExpired.push(tabKey);
+      await chrome.storage.local.remove(dropExpired).catch(() => {});
+    }
     return { isRemote: false };
   }
-  const body = JSON.stringify({
+  const payloadObj = {
     remoteCommandId: info.commandId,
     docId: info.docId,
     stageNumber: message.stageNumber || info.stageNumber,
@@ -9125,7 +9378,22 @@ async function forwardRemoteStageResultIfAny(message, sender) {
     ...(message.rateLimited ? { rateLimited: true } : {}),
     ...(message.failed ? { failed: true, error: String(message.error || '').slice(0, 300), heliumTried: Boolean(message.heliumTried) } : {}),
     chatUrl: sender?.tab?.url || '',
-  });
+  };
+  const body = JSON.stringify(payloadObj);
+  const resolvedCmdKey = `huellasRemoteStageCmd_${info.commandId}`;
+  // Persist the captured result BEFORE sending and do NOT delete order records until the server confirms r.ok:
+  // if the server is restarting, huellasCheckSilentOrderTabs retries HTTP delivery without re-asking Gemini.
+  if (!message.isPartialContinuation) {
+    const pendingRec = {
+      ...info,
+      tabId: info.tabId || tabId,
+      pendingDeliveryBody: payloadObj,
+      pendingDeliveryAt: Date.now(),
+    };
+    const toPersist = { [resolvedCmdKey]: pendingRec };
+    if (tabInfo && tabInfo.commandId === info.commandId) toPersist[tabKey] = pendingRec;
+    await chrome.storage.local.set(toPersist).catch(() => {});
+  }
   let saved = false;
   for (let attempt = 0; attempt < 6 && !saved; attempt++) {
     try {
@@ -9141,7 +9409,19 @@ async function forwardRemoteStageResultIfAny(message, sender) {
     } catch {}
     await sleep(5000 * (attempt + 1));
   }
-  return { isRemote: true, saved, docId: info.docId };
+  // Delete records ONLY after server confirmation (keep tab marker alive during Stage 8 continuations)
+  if (saved && !message.isPartialContinuation) {
+    const toRemove = [resolvedCmdKey];
+    try {
+      const curTabSt = await chrome.storage.local.get(tabKey);
+      if (curTabSt && curTabSt[tabKey] && curTabSt[tabKey].commandId === info.commandId) toRemove.push(tabKey);
+    } catch {
+      if (tabInfo && tabInfo.commandId === info.commandId) toRemove.push(tabKey);
+    }
+    await chrome.storage.local.remove(toRemove).catch(() => {});
+    if (typeof huellasGeminiTabReservedUntil !== 'undefined') huellasGeminiTabReservedUntil.delete(tabId);
+  }
+  return { isRemote: true, saved, ...(saved ? {} : { pendingRetry: true }), docId: info.docId };
 }
 
 async function inspectGeminiTabLatestResponse(tabId) {
@@ -15585,6 +15865,9 @@ async function isGeminiTabCurrentlyBusy(tab) {
   ) {
     return true;
   }
+  if ((huellasGeminiTabReservedUntil.get(tabId) || 0) > Date.now()) {
+    return true;
+  }
   try {
     const paKey = `huellasParallelAnalysis_${tabId}`;
     const pa = await chrome.storage.local.get(paKey);
@@ -15594,14 +15877,29 @@ async function isGeminiTabCurrentlyBusy(tab) {
     }
   } catch {}
   try {
+    const isAwaitedStage = (s) => s === 980 || s === 975 || s === 992 || s === 970;
     const remoteKey = `huellasRemoteStage_${tabId}`;
-    const st = await chrome.storage.local.get(remoteKey);
-    const rec = st && st[remoteKey];
-    // Only while the order is being handed to the page (12/07/2026): an order Gemini never answered left this
-    // mark for 20 minutes, the tab counted as busy and every new order opened another Gemini tab. After its
-    // first minute the page itself says whether it is working (below).
-    if (rec && Date.now() - Number(rec.startedAt || 0) < 60 * 1000) {
+    const allKeys = chrome.storage.local.getKeys
+      ? await chrome.storage.local.getKeys()
+      : Object.keys((await chrome.storage.local.get(null)) || {});
+    const cmdKeys = allKeys.filter((k) => String(k).startsWith('huellasRemoteStageCmd_'));
+    const st = await chrome.storage.local.get([remoteKey, ...cmdKeys]);
+    const now = Date.now();
+    const isLiveRemoteRec = (rec) => {
+      if (!rec || !rec.commandId || rec.pendingDeliveryBody) return false;
+      const ttl = isAwaitedStage(Number(rec.stageNumber)) ? HUELLAS_REMOTE_STAGE_AWAITED_BUSY_MS : 60 * 1000;
+      return now - Number(rec.startedAt || 0) < ttl;
+    };
+    // Server-awaited stages (980/975/992/970) stay busy up to 15 min while unanswered (never stolen at 60 s if
+    // PING_GEMINI_BUSY times out in a throttled tab); normal interactive stages keep the 60 s hand-off guard.
+    if (isLiveRemoteRec(st && st[remoteKey])) {
       return true;
+    }
+    for (const ck of cmdKeys) {
+      const rec = st && st[ck];
+      if (rec && Number(rec.tabId) === Number(tabId) && isLiveRemoteRec(rec)) {
+        return true;
+      }
     }
   } catch {}
   try {
@@ -15639,19 +15937,46 @@ async function isGeminiTabCurrentlyBusy(tab) {
 
 /** When each Gemini tab was last given an order (the tab cleaner never closes one in its first 3 minutes) */
 const huellasGeminiTabAssignedAt = new Map();
+const huellasGeminiTabReservedUntil = new Map(); // tabId -> epochMs while an acquired tab is receiving its order
+const HUELLAS_TAB_ACQUIRE_RESERVE_MS = 90 * 1000;
+const HUELLAS_REMOTE_STAGE_AWAITED_BUSY_MS = 15 * 60 * 1000;
+
+function isStandaloneRemoteTextOrder(payload) {
+  if (!payload) return false;
+  if (!payload.remoteStage || !payload.standaloneNewChat) return false;
+  if (
+    payload.enableCreateImage ||
+    payload.mediaType === 'THUMBNAILS' ||
+    Number(payload.stageNumber) === 505 ||
+    payload.prodOrder
+  ) {
+    return false;
+  }
+  return true;
+}
 
 let huellasGeminiAcquiringCount = 0;
 let huellasGeminiAcquiringSince = 0;
-async function acquireGeminiTargetTabWithWindowPolicy(payload, senderWindowId = null) {
-  huellasGeminiAcquiringCount += 1;
-  huellasGeminiAcquiringSince = Date.now();
-  try {
-    const result = await acquireGeminiTargetTabWithWindowPolicyInner(payload, senderWindowId);
-    if (result && result.targetTab && result.targetTab.id) huellasGeminiTabAssignedAt.set(result.targetTab.id, Date.now());
-    return result;
-  } finally {
-    huellasGeminiAcquiringCount = Math.max(0, huellasGeminiAcquiringCount - 1);
-  }
+let huellasGeminiAcquireChain = Promise.resolve();
+function acquireGeminiTargetTabWithWindowPolicy(payload, senderWindowId = null) {
+  const run = async () => {
+    huellasGeminiAcquiringCount += 1;
+    huellasGeminiAcquiringSince = Date.now();
+    try {
+      const result = await acquireGeminiTargetTabWithWindowPolicyInner(payload, senderWindowId);
+      if (result && result.targetTab && result.targetTab.id) {
+        const now = Date.now();
+        huellasGeminiTabAssignedAt.set(result.targetTab.id, now);
+        huellasGeminiTabReservedUntil.set(result.targetTab.id, now + HUELLAS_TAB_ACQUIRE_RESERVE_MS);
+      }
+      return result;
+    } finally {
+      huellasGeminiAcquiringCount = Math.max(0, huellasGeminiAcquiringCount - 1);
+    }
+  };
+  const next = huellasGeminiAcquireChain.then(run, run);
+  huellasGeminiAcquireChain = next.then(() => undefined, () => undefined);
+  return next;
 }
 
 // The one-Gemini-tab cleaner of 12/07/2026 («solo debe haber una abierta todo el tiempo») gave way on 12/16/2026 to
@@ -15679,10 +16004,12 @@ async function acquireGeminiTargetTabWithWindowPolicyInner(payload, senderWindow
 
   // CASE 0: several YouTube videos analyzed at the same time (Etapa 1) -> every order gets its OWN new Gemini tab
   // in a clean chat, reserved for it until the answer arrives (then the background stores it and closes the tab).
-  // The reviews of finished videos (server/shortReview.ts, server/docReviewGemini.ts) use it too, without a
-  // videoAnalysisId: their reservation ends with their order (huellasEndParallelReservation)
-  if (payload && payload.parallelNewTab) {
+  // The reviews of finished videos (server/shortReview.ts, server/docReviewGemini.ts) and standalone new-chat remote
+  // orders (stage 980 SHORT_SCRIPT_REVIEW / newChat: true) use it too: their reservation ends with their order.
+  const useDedicatedParallelTab = Boolean(payload && (payload.parallelNewTab || isStandaloneRemoteTextOrder(payload)));
+  if (useDedicatedParallelTab) {
     const freshUrl = `https://gemini.google.com${acctPrefix}/app`;
+    const closeAfter = Boolean(payload.closeTabAfterAnswer || isStandaloneRemoteTextOrder(payload));
     // (in the work window, never the Huellas Master one: work-tabs.js, 12/17/2026)
     let newTab = await huellasOpenWorkTab(freshUrl).catch(() => null);
     if (newTab && newTab.id) {
@@ -15691,7 +16018,7 @@ async function acquireGeminiTargetTabWithWindowPolicyInner(payload, senderWindow
           [`huellasParallelAnalysis_${newTab.id}`]: {
             videoAnalysisId: String(payload.videoAnalysisId || ''),
             stageNumber: Number(payload.stageNumber) || 0,
-            ...(payload.closeTabAfterAnswer ? { closeAfterAnswer: true } : {}),
+            ...(closeAfter ? { closeAfterAnswer: true } : {}),
             startedAt: Date.now(),
           },
         })
@@ -15705,6 +16032,8 @@ async function acquireGeminiTargetTabWithWindowPolicyInner(payload, senderWindow
       targetTab: newTab,
       finalPayload: {
         ...payload,
+        parallelNewTab: true,
+        ...(closeAfter ? { closeTabAfterAnswer: true } : {}),
         standaloneNewChat: true,
         noNotebook: true,
         geminiChatUrl: '',

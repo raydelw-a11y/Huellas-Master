@@ -183,6 +183,16 @@
     return false;
   }
 
+  function remoteCommandIdOf(obj) {
+    if (!obj || typeof obj !== 'object') return '';
+    return String(
+      obj.remoteCommandId ||
+        obj.commandId ||
+        (obj.originalOrder && (obj.originalOrder.remoteCommandId || obj.originalOrder.commandId)) ||
+        ''
+    ).trim();
+  }
+
   function reportStatus(status, message, extra = {}) {
     // A production order (Gemini web clips) that ends in an error anywhere tells the Mac's queue at once, instead of
     // letting it wait out its time
@@ -211,10 +221,12 @@
     if (status === 'ERROR' && extra && Number(extra.stageNumber)) {
       try {
         const failedOrder = (extra && extra.originalOrder) || null;
+        const failedCmdId = remoteCommandIdOf(extra);
         chrome.runtime
           .sendMessage({
             type: 'GEMINI_ORDER_FAILED',
             stageNumber: Number(extra.stageNumber),
+            ...(failedCmdId ? { remoteCommandId: failedCmdId } : {}),
             error: String(message || '').slice(0, 300),
             ...(extra && extra.immediateFail ? { immediate: true } : {}),
             heliumTried: Boolean(
@@ -2770,7 +2782,14 @@
               } catch {}
               // Tell the server now (questions from the documentary's chat, stage 980), so it resends in 1 minute
               try {
-                chrome.runtime.sendMessage({ type: 'GEMINI_RATE_LIMITED', stageNumber: Number(meta && meta.stageNumber) || 0 }).catch(() => {});
+                const rlCmdId = remoteCommandIdOf(meta);
+                chrome.runtime
+                  .sendMessage({
+                    type: 'GEMINI_RATE_LIMITED',
+                    stageNumber: Number(meta && meta.stageNumber) || 0,
+                    ...(rlCmdId ? { remoteCommandId: rlCmdId } : {}),
+                  })
+                  .catch(() => {});
               } catch {}
               reportStatus(
                 'ERROR',
@@ -3109,7 +3128,15 @@
               );
               // A server order gets more time for this last try, and the server does not retry again after it
               try {
-                chrome.runtime.sendMessage({ type: 'GEMINI_ORDER_RETRYING', stageNumber: Number(meta.stageNumber) || 0, model: 'HELIUM' }).catch(() => {});
+                const retryCmdId = remoteCommandIdOf(meta);
+                chrome.runtime
+                  .sendMessage({
+                    type: 'GEMINI_ORDER_RETRYING',
+                    stageNumber: Number(meta.stageNumber) || 0,
+                    ...(retryCmdId ? { remoteCommandId: retryCmdId } : {}),
+                    model: 'HELIUM',
+                  })
+                  .catch(() => {});
               } catch {}
               chrome.runtime
                 .sendMessage({
@@ -3173,11 +3200,13 @@
               processNextQueuedPrompt();
               return;
             }
+            const respCmdId = remoteCommandIdOf(meta);
             chrome.runtime
               .sendMessage({
                 type: 'GEMINI_RESPONSE_READY',
                 stageNumber: meta.stageNumber,
                 docId: (meta && meta.docId) || '',
+                ...(respCmdId ? { remoteCommandId: respCmdId } : {}),
                 taskType: meta.taskType,
                 text: resolvedText,
                 images: finalLatest.images.length > 0 ? finalLatest.images : latest.images,
@@ -3365,11 +3394,13 @@
             stageNum === 113 ||
             stageNum === 114;
           const stage11Bundle = isStage11Family ? scanAllStage11ResponsesFromChat() : undefined;
+          const timeoutCmdId = remoteCommandIdOf(meta);
           chrome.runtime
             .sendMessage({
               type: 'GEMINI_RESPONSE_READY',
               stageNumber: meta.stageNumber,
               docId: (meta && meta.docId) || '',
+              ...(timeoutCmdId ? { remoteCommandId: timeoutCmdId } : {}),
               taskType: meta.taskType,
               text: finalLatest.text,
               images: finalLatest.images,
@@ -5415,11 +5446,13 @@
           processNextQueuedPrompt();
           return;
         }
+        const drCmdId = remoteCommandIdOf(meta);
         chrome.runtime
           .sendMessage({
             type: 'GEMINI_RESPONSE_READY',
             stageNumber: meta.stageNumber,
             docId: (meta && meta.docId) || '',
+            ...(drCmdId ? { remoteCommandId: drCmdId } : {}),
             taskType: meta.taskType,
             text,
             images: images || [],
@@ -6405,6 +6438,7 @@
           watchDeepResearchOrder(getModelResponseElements().length, extractLatestGeminiResponse().text, {
             stageNumber: payload.stageNumber,
             taskType: payload.taskType || 'STAGE_GENERATION',
+            remoteCommandId: String(payload.remoteCommandId || payload.commandId || ''),
             prodKind: String(payload.prodKind || ''),
             activeOrderStorageKey,
             originalOrder: payload,
