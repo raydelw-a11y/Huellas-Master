@@ -1,4 +1,15 @@
-import { noteOf, readSheets, sheetsOfPicture, sheetTagsIn, type PictureSheet, type Sheet } from './characterSheets';
+import {
+  continuitySheetsOfPicture,
+  noteOf,
+  readContinuitySheets,
+  readSheets,
+  sheetsOfPicture,
+  sheetTagsIn,
+  type ContinuityPictureSheet,
+  type ContinuitySheet,
+  type PictureSheet,
+  type Sheet,
+} from './characterSheets';
 import { CHANNEL_SLOGAN, docChannelSlogan } from './docLanguage';
 import { splitScreenGraphicsBlock } from './docGraphics';
 import {
@@ -1722,6 +1733,25 @@ export function pictureSheetsOf(doc: any): (clip: any, side?: 'start' | 'end') =
   const sheets = characterSheetsOf(Array.isArray(doc?.references) ? doc.references : []);
   const byNumber = new Map<number, any>((Array.isArray(doc?.clips) ? doc.clips : []).map((c: any) => [Number(c?.clipNumber), c]));
   return (clip, side = 'start') => sheetsOfPicture(clip, side, sheets, byNumber.get(Number(clip?.clipNumber) - 1)?.imagePrompt);
+}
+
+/**
+ * ALL continuity sheets (anonymous personas + ships + places + objects) of a documentary.
+ * Real-person names are still filtered out for `persona` sheets.
+ */
+export const continuitySheetsOf = (references: ReferenceAsset[] | undefined): ContinuitySheet[] =>
+  readContinuitySheets(
+    (references || [])
+      .filter((r) => r && (r.category !== 'persona' || isAnonymousRoleReferenceTag(r.tag || '', r)))
+      .map((r) => ({ ...r, prompt: sanitizeCbrnAndWarKeywordsForFlow(r.prompt || '') }))
+  );
+
+/** Multi-entity continuity sheets (persons, ships, places, objects) for one picture of a clip. */
+export function pictureContinuitySheetsOf(doc: any): (clip: any, side?: 'start' | 'end') => ContinuityPictureSheet[] {
+  const sheets = continuitySheetsOf(Array.isArray(doc?.references) ? doc.references : []);
+  const byNumber = new Map<number, any>((Array.isArray(doc?.clips) ? doc.clips : []).map((c: any) => [Number(c?.clipNumber), c]));
+  return (clip, side = 'start') =>
+    continuitySheetsOfPicture(clip, side, sheets, byNumber.get(Number(clip?.clipNumber) - 1)?.imagePrompt);
 }
 
 const GEO_AND_CINEMA_SINGLE_WHITELIST = new Set([

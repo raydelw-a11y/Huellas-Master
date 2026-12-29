@@ -1,0 +1,393 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  MAX_CONTINUITY_SHEETS_PER_PICTURE,
+  continuitySheetsInText,
+  continuitySheetsOfPicture,
+  continuitySheetsRule,
+  readContinuitySheets,
+  readSheets,
+  sheetTagsIn,
+  sheetsInText,
+  validateShipSheet,
+} from '../src/utils/characterSheets';
+import {
+  CONTINUITY_HOLD_KILL_SWITCH_FILE,
+  REF_CACHE_INDEX_FILE,
+  auditDocumentContinuitySheets,
+  listManualIndividualSheets,
+  readRefCacheIndex,
+  refCacheDirFor,
+  resolveRefFile,
+  saveRefToCache,
+} from '../server/refCache';
+import {
+  MAX_CONTINUITY_ATTACHMENTS,
+  buildContinuityPreAnimatePrompt,
+  buildContinuityVideoReviewPrompt,
+  buildReferenceStrip,
+  computeContinuityPreAnimateFingerprint,
+  selectPreAnimateAttachments,
+  selectVideoReviewAttachments,
+} from '../server/continuityCheck';
+
+function resolveFfmpeg(): string {
+  for (const c of [
+    path.resolve('node_modules', 'ffmpeg-static', 'ffmpeg'),
+    '/opt/homebrew/bin/ffmpeg',
+    '/usr/local/bin/ffmpeg',
+  ]) {
+    try {
+      if (fs.statSync(c).isFile()) {
+        fs.accessSync(c, fs.constants.X_OK);
+        return c;
+      }
+    } catch {}
+  }
+  return 'ffmpeg';
+}
+
+const FFMPEG = resolveFfmpeg();
+
+const REFS = [
+  {
+    tag: '@Female_Pirate_Boarder_A_1720',
+    category: 'persona',
+    prompt:
+      'Create an image in 16:9 horizontal aspect ratio structured as a 6-view character reference sheet, depicting a 24-year-old female coastal pirate crew member, wind-tanned face, coarse wool jacket.',
+  },
+  {
+    tag: '@Female_Pirate_Boarder_B_1720',
+    category: 'persona',
+    prompt:
+      'Create an image in 16:9 horizontal aspect ratio structured as a 6-view character reference sheet, depicting a 30-year-old female coastal pirate crew member, weathered face, linen kerchief.',
+  },
+  {
+    tag: '@Pirate_Sloop_William_1720',
+    category: 'barco',
+    prompt:
+      'Create a 6-view reference sheet of a 35-foot single-mast pirate sloop, gaff-rigged main sail and two jibs, dark weathered wood hull with cream canvas sails, tiller steering, flying a black period flag.',
+  },
+  {
+    tag: '@Bad_Tiny_Boat_1720',
+    category: 'barco',
+    prompt: 'Create a modest 12-ton cramped boat on water.',
+  },
+  {
+    tag: '@Nassau_Harbor_1718',
+    category: 'lugar',
+    prompt: 'Wooden wharves and shallow turquoise cove of a 1718 coastal harbor, zero people present.',
+  },
+  {
+    tag: '@Governor_Wax_Seal_1720',
+    category: 'objeto',
+    prompt: 'Brass colonial seal stamp beside two parchment discs on a mahogany desk.',
+  },
+];
+
+// ---------------------------------------------------------------------------------------------------
+// 1. Multi-entity sheets & Doc 36 regressions (#59 "and one", ship validation, readSheets compat)
+// ---------------------------------------------------------------------------------------------------
+test('readSheets stays persona-only while readContinuitySheets adds barco, lugar and objeto', () => {
+  assert.equal(readSheets(REFS).length, 2);
+  const all = readContinuitySheets(REFS);
+  assert.equal(all.length, 6);
+  assert.deepEqual(
+    all.map((s) => s.category),
+    ['persona', 'persona', 'barco', 'barco', 'lugar', 'objeto']
+  );
+
+  // Doc 36 #59 regression: "and one 30-year-old female crew member" shares words with the first mention
+  const p59 = 'the 24-year-old and one 30-year-old female crew member bracing on deck';
+  const matched59 = sheetsInText(p59, readSheets(REFS)).map((x) => x.tag);
+  assert.ok(matched59.includes('@Female_Pirate_Boarder_A_1720'));
+  assert.ok(matched59.includes('@Female_Pirate_Boarder_B_1720'));
+
+  // Ship sheet validation catches incomplete / scale-shrinking wording
+  const goodShip = validateShipSheet(REFS[2]);
+  assert.equal(goodShip.ok, true, `Expected valid ship sheet, got: ${goodShip.issues.join('; ')}`);
+  assert.match(goodShip.details.steering, /tiller/i);
+
+  const badShip = validateShipSheet(REFS[3]);
+  assert.equal(badShip.ok, false);
+  assert.ok(badShip.issues.some((i) => /modest 12-ton|cramped/i.test(i)));
+  assert.ok(badShip.issues.some((i) => /mástiles/i.test(i)));
+  assert.ok(badShip.issues.some((i) => /bandera/i.test(i)));
+
+  // sheetTagsIn respects includeAllCategories flag (false by default for backwards compat)
+  assert.deepEqual(sheetTagsIn('View of @Nassau_Harbor_1718 and @Female_Pirate_Boarder_A_1720', REFS), [
+    '@Female_Pirate_Boarder_A_1720',
+  ]);
+  assert.deepEqual(
+    sheetTagsIn('View of @Nassau_Harbor_1718 and @Female_Pirate_Boarder_A_1720', REFS, { includeAllCategories: true }),
+    ['@Nassau_Harbor_1718', '@Female_Pirate_Boarder_A_1720']
+  );
+
+  // Matching ships, places, objects in text + rule text
+  const pic = continuitySheetsOfPicture(
+    {
+      imagePrompt:
+        'A 1720 deck view of the 24-year-old female crew member aboard @Pirate_Sloop_William_1720 entering Nassau Harbor with the governor wax seal.',
+    },
+    'start',
+    all
+  );
+  assert.ok(pic.length <= MAX_CONTINUITY_SHEETS_PER_PICTURE);
+  assert.ok(pic.some((x) => x.tag === '@Pirate_Sloop_William_1720' && x.category === 'barco'));
+  assert.ok(pic.some((x) => x.tag === '@Nassau_Harbor_1718' && x.category === 'lugar'));
+  assert.ok(pic.some((x) => x.tag === '@Governor_Wax_Seal_1720' && x.category === 'objeto'));
+  assert.ok(continuitySheetsRule([{ sheets: pic }])[0].includes('tiller vs wheel'));
+  assert.deepEqual(continuitySheetsInText('An empty table in 1899.', all), []);
+});
+
+// ---------------------------------------------------------------------------------------------------
+// 2. Persistent ref-cache/ (atomic save, WebP conversion, coexistence with Doc 36, audit modes)
+// ---------------------------------------------------------------------------------------------------
+test('refCache saves atomically, coexists with Doc 36 manual dirs, converts WebP and handles legacy vs strict audit', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-refcache-'));
+  try {
+    const storeRoot = path.join(root, 'store');
+    const docFolder = path.join(root, 'doc');
+    fs.mkdirSync(path.join(docFolder, '04_Referencias'), { recursive: true });
+    const docId = 'doc-36-test';
+
+    // Simulate Doc 36 manual directory that MUST remain untouched
+    const cacheDir = refCacheDirFor(storeRoot, docId);
+    const indivDir = path.join(cacheDir, 'fichas_individuales');
+    fs.mkdirSync(indivDir, { recursive: true });
+    fs.writeFileSync(path.join(indivDir, 'Ficha_Manual.jpg'), Buffer.alloc(1024, 5));
+    fs.writeFileSync(path.join(cacheDir, 'Canon_Deck.jpg'), Buffer.alloc(1024, 6));
+
+    // Legacy in-progress doc with EMPTY ref-cache index -> legacy-warn (does NOT block Doc 36!)
+    const legacyAudit = auditDocumentContinuitySheets({
+      docId,
+      storeRoot,
+      docFolder,
+      references: REFS,
+      clipTags: [{ clipNumber: 40, tags: ['@Female_Pirate_Boarder_A_1720'] }],
+      isLegacyInProgress: true,
+      validateShip: validateShipSheet,
+    });
+    assert.equal(legacyAudit.mode, 'legacy-warn');
+    assert.deepEqual(legacyAudit.blockedClips, []);
+    assert.equal(legacyAudit.missingTags.length, 1);
+    assert.equal(legacyAudit.shipIssues.length, 1);
+    assert.equal(legacyAudit.shipIssues[0].tag, '@Bad_Tiny_Boat_1720');
+
+    // Path traversal rejected cleanly
+    assert.throws(() => refCacheDirFor(storeRoot, '../escape'));
+
+    // Empty data rejected cleanly
+    const emptySave = await saveRefToCache({
+      storeRoot,
+      docId,
+      tag: '@Empty_Test',
+      category: 'persona',
+      source: 'flow',
+      data: Buffer.alloc(0),
+    });
+    assert.equal(emptySave.ok, false);
+
+    // Save real JPG sheet atomically
+    const jpgData = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(4096, 11)]);
+    const saved = await saveRefToCache({
+      storeRoot,
+      docId,
+      tag: '@Female_Pirate_Boarder_A_1720',
+      category: 'persona',
+      source: 'flow',
+      data: jpgData,
+    });
+    assert.equal(saved.ok, true);
+    assert.equal(fs.existsSync(path.join(cacheDir, REF_CACHE_INDEX_FILE)), true);
+    assert.equal(readRefCacheIndex(storeRoot, docId).entries['@Female_Pirate_Boarder_A_1720']?.source, 'flow');
+    // Doc 36 manual files stay completely untouched
+    assert.equal(listManualIndividualSheets(storeRoot, docId).length, 1);
+    assert.equal(fs.existsSync(path.join(cacheDir, 'Canon_Deck.jpg')), true);
+
+    // WebP input converted via injected converter
+    const webpBytes = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), Buffer.alloc(64, 3)]);
+    const webpSaved = await saveRefToCache({
+      storeRoot,
+      docId,
+      tag: '@Pirate_Sloop_William_1720',
+      category: 'barco',
+      source: 'flow',
+      data: webpBytes,
+      convertWebpToJpg: async (_src, out) => {
+        fs.writeFileSync(out, jpgData);
+        return true;
+      },
+    });
+    assert.equal(webpSaved.ok, true);
+
+    // Resolve falls back to ref-cache when 04_Referencias is empty, and prefers 04_Referencias when present
+    const fromCache = resolveRefFile({ storeRoot, docId, tag: '@Female_Pirate_Boarder_A_1720', docFolder });
+    assert.equal(fromCache.ok, true);
+    assert.equal(fromCache.origin, 'refCache');
+
+    const docRefFile = path.join(docFolder, '04_Referencias', '@Female_Pirate_Boarder_A_1720.jpg');
+    fs.writeFileSync(docRefFile, jpgData);
+    const fromDoc = resolveRefFile({ storeRoot, docId, tag: '@Female_Pirate_Boarder_A_1720', docFolder });
+    assert.equal(fromDoc.origin, 'docFolder');
+    const cacheFirst = resolveRefFile({ storeRoot, docId, tag: '@Female_Pirate_Boarder_A_1720', docFolder, preferCache: true });
+    assert.equal(cacheFirst.origin, 'refCache');
+
+    // Now ref-cache is populated -> strict-hold blocks clips missing sheets, unless kill switch is on
+    const strictAudit = auditDocumentContinuitySheets({
+      docId,
+      storeRoot,
+      docFolder,
+      references: REFS,
+      clipTags: [
+        { clipNumber: 40, tags: ['@Female_Pirate_Boarder_A_1720'] },
+        { clipNumber: 55, tags: ['@Female_Pirate_Boarder_B_1720'] },
+      ],
+      isLegacyInProgress: true,
+    });
+    assert.equal(strictAudit.mode, 'strict-hold');
+    assert.deepEqual(strictAudit.blockedClips, [55]);
+
+    fs.writeFileSync(path.join(storeRoot, CONTINUITY_HOLD_KILL_SWITCH_FILE), 'off');
+    const ksAudit = auditDocumentContinuitySheets({
+      docId,
+      storeRoot,
+      docFolder,
+      references: REFS,
+      clipTags: [{ clipNumber: 55, tags: ['@Female_Pirate_Boarder_B_1720'] }],
+    });
+    assert.equal(ksAudit.mode, 'legacy-warn');
+    assert.deepEqual(ksAudit.blockedClips, []);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------------------------------------------
+// 3. Continuity comparison before & after animating (<= 4 attachments, real FFmpeg strip, prompts)
+// ---------------------------------------------------------------------------------------------------
+test('continuityCheck caps attachments <= 4, updates fingerprint on ref changes, builds real strip and preserves prompt formats', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-contcheck-'));
+  try {
+    const mkImg = (name: string, color: string) => {
+      const p = path.join(root, name);
+      execFileSync('/usr/sbin/taskpolicy', [
+        '-b',
+        FFMPEG,
+        '-hide_banner',
+        '-nostdin',
+        '-v',
+        'error',
+        '-y',
+        '-f',
+        'lavfi',
+        '-i',
+        `color=c=${color}:s=320x180:d=1`,
+        '-frames:v',
+        '1',
+        p,
+      ]);
+      return p;
+    };
+    const imgInit = mkImg('init.jpg', '0x1e3a5f');
+    const imgPrev = mkImg('prev.jpg', '0x3a2e1e');
+    const imgRef1 = mkImg('ref1.jpg', '0x5f1e1e');
+    const imgRef2 = mkImg('ref2.jpg', '0x1e5f3a');
+    const imgRef3 = mkImg('ref3.jpg', '0x5f4b1e');
+    const fakeVideo = path.join(root, 'clip.mp4');
+    fs.writeFileSync(fakeVideo, Buffer.alloc(1024, 9));
+    const fakeSheet = mkImg('contact.jpg', '0x222222');
+
+    // Build REAL horizontal JPEG strip with ffmpeg
+    const stripPath = path.join(root, 'ficha_refs_clip.jpg');
+    const strip = await buildReferenceStrip({
+      refs: [
+        { tag: '@Female_Pirate_Boarder_A_1720', category: 'persona', filePath: imgRef1 },
+        { tag: '@Pirate_Sloop_William_1720', category: 'barco', filePath: imgRef2 },
+        { tag: '@Nassau_Harbor_1718', category: 'lugar', filePath: imgRef3 },
+      ],
+      outJpgPath: stripPath,
+      ffmpegBin: FFMPEG,
+    });
+    assert.equal(strip.ok, true, strip.error);
+    assert.equal(strip.includedTags.length, 3);
+    assert.ok((strip.sizeBytes || 0) > 500);
+
+    // Attachment caps strictly <= 4 everywhere
+    const preStrip = selectPreAnimateAttachments({
+      initialImagePath: imgInit,
+      prevClipLastFramePath: imgPrev,
+      refStripPath: stripPath,
+    });
+    assert.deepEqual(preStrip.roles, ['initial', 'prev', 'ref_strip']);
+    assert.ok(preStrip.paths.length <= MAX_CONTINUITY_ATTACHMENTS);
+
+    const preRaw = selectPreAnimateAttachments({
+      initialImagePath: imgInit,
+      prevClipLastFramePath: imgPrev,
+      rawRefPaths: [imgRef1, imgRef2, imgRef3],
+      sharesSubjectWithPrev: true,
+    });
+    assert.equal(preRaw.paths.length, 4);
+
+    const vidSel = selectVideoReviewAttachments({
+      videoPath: fakeVideo,
+      initialImagePath: imgInit,
+      contactSheetPath: fakeSheet,
+      refStripPath: stripPath,
+    });
+    assert.deepEqual(vidSel.roles, ['video', 'initial', 'contact_sheet', 'ref_strip']);
+    assert.equal(vidSel.paths.length, 4);
+    assert.equal(vidSel.omittedInitial, false);
+
+    // Fingerprint changes immediately when a reference sheet file changes size/mtime
+    const fp1 = computeContinuityPreAnimateFingerprint({
+      imageHash: 'abc123',
+      videoPrompt: 'Sailor climbs rigging.',
+      refPaths: [imgRef1],
+    });
+    fs.writeFileSync(imgRef1, Buffer.concat([fs.readFileSync(imgRef1), Buffer.alloc(64, 1)]));
+    const fp2 = computeContinuityPreAnimateFingerprint({
+      imageHash: 'abc123',
+      videoPrompt: 'Sailor climbs rigging.',
+      refPaths: [imgRef1],
+    });
+    assert.notEqual(fp1, fp2);
+
+    // Pre-animate prompt preserves all 7 points + LUZ_VELA/RESUMEN/VEREDICTO and adds exact age + ropes rule
+    const prePrompt = buildContinuityPreAnimatePrompt({
+      videoPrompt: 'Sailor holds a rope on deck.',
+      hasPrevFrame: true,
+      refs: [
+        { tag: '@Female_Pirate_Boarder_A_1720', category: 'persona' },
+        { tag: '@Pirate_Sloop_William_1720', category: 'barco' },
+      ],
+    });
+    assert.match(prePrompt, /LUZ_VELA:/);
+    assert.match(prePrompt, /RESUMEN:/);
+    assert.match(prePrompt, /VEREDICTO:/);
+    assert.match(prePrompt, /edad aparente exacta/i);
+    assert.match(prePrompt, /cuerdas o jarcia/i);
+    assert.match(prePrompt, /ropa.*mandan el prompt/i);
+
+    // Video review prompt compares 0–2 s, 3–5 s, 6–7 s + wind/flags, keeping VEREDICTO at(-2)
+    const vidPrompt = buildContinuityVideoReviewPrompt({
+      sceneRequest: 'The sloop sails upwind.',
+      seconds: 8,
+      refs: [{ tag: '@Pirate_Sloop_William_1720', category: 'barco' }],
+    });
+    assert.match(vidPrompt, /0–2 s/);
+    assert.match(vidPrompt, /3–5 s/);
+    assert.match(vidPrompt, /6–7 s/);
+    assert.match(vidPrompt, /viento/i);
+    const tail = vidPrompt.trim().split('\n');
+    assert.ok(tail.at(-2)?.startsWith('VEREDICTO:'));
+    assert.ok(tail.at(-1)?.startsWith('CAUSA:'));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

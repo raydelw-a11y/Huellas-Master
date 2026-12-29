@@ -148,10 +148,10 @@ function mentionsIn(t: string): Mention[] {
     for (const a of m[2].match(/\d{1,3}/g)!) out.push({ age: Number(a), said: `${a}-year-old ${np.ws.map(singular).join(' ')}`, ws: np.ws, group: false, each: true, at: m.index!, to: m.index! + m[0].length });
   }
   out.sort((a, b) => a.at - b.at);
-  // «the 24-year-old and a 30-year-old female crew member»: the first shares the words of the second
+  // «the 24-year-old and a 30-year-old female crew member» or «and one 30-year-old…» (Doc 36 #59): the first shares the words of the second
   out.forEach((x, i) => {
     const next = out[i + 1];
-    if (x.ws.length || !next || !/^\s*and\s+(?:an?|the)\s+$/i.test(t.slice(x.to, next.at))) return;
+    if (x.ws.length || !next || !/^\s*and\s+(?:an?|the|one)\s+$/i.test(t.slice(x.to, next.at))) return;
     x.ws = next.ws;
     x.said = `${x.age}-year-old ${next.ws.join(' ')}`;
     x.each = next.each = true;
@@ -267,10 +267,18 @@ export function markOf(prompt: string | undefined): string {
 }
 
 /** The people's tags of a raw line of Gemini that have their own sheet, as the sheet writes them. */
-export function sheetTagsIn(rawLine: string, references: SheetRef[] | undefined): string[] {
+export function sheetTagsIn(
+  rawLine: string,
+  references: SheetRef[] | undefined,
+  opts?: { includeAllCategories?: boolean }
+): string[] {
   const out: string[] = [];
   for (const m of String(rawLine || '').matchAll(/@([A-Za-z0-9][A-Za-z0-9_]*)/g)) {
-    const ref = (references || []).find((r) => r?.category === 'persona' && nameOf(r.tag).toLowerCase() === nameOf(m[1]).toLowerCase());
+    const ref = (references || []).find((r) => {
+      if (!r) return false;
+      if (!opts?.includeAllCategories && r.category !== 'persona') return false;
+      return nameOf(r.tag).toLowerCase() === nameOf(m[1]).toLowerCase();
+    });
     if (ref && !out.includes(nameOf(ref.tag))) out.push(nameOf(ref.tag));
   }
   return out;
@@ -313,4 +321,288 @@ export const sheetsLabel = (list: PictureSheet[] | undefined): string =>
 export const sheetsRule = (items: Array<{ sheets?: PictureSheet[] }>): string[] =>
   items.some((x) => x.sheets?.length)
     ? ['[Reference images: @Sheet = person] means: that @Sheet of this project is the visual reference of that person, only for who he or she is: the same face, skin tone, hair or wig, beard, age and build, recognised at first sight. Clothes, hat, objects, pose, place and light come from the item itself and from the starting frame it names, and only when neither says anything from the sheet. A sheet shows ONE person from six sides on a studio background: draw that person once, inside one single full-frame scene, never a grid and never that background. An item without this label uses no sheet. Never delete, rename or make again a sheet.']
+    : [];
+
+// ---------------------------------------------------------------------------------------------------
+// Multi-entity continuity sheets: personas, barcos, lugares y objetos (plan 12/29/2026)
+// ---------------------------------------------------------------------------------------------------
+
+export type ContinuityCategory = 'persona' | 'barco' | 'lugar' | 'objeto';
+export const MAX_CONTINUITY_SHEETS_PER_PICTURE = 4;
+
+export interface ContinuityPictureSheet extends PictureSheet {
+  category: ContinuityCategory;
+}
+
+export interface ShipDetails {
+  vesselType: string;
+  masts: string;
+  sizeOrTonnage: string;
+  sailRig: string;
+  colors: string;
+  flag: string;
+  steering: string;
+}
+
+export interface ShipSheetValidation {
+  ok: boolean;
+  tag: string;
+  issues: string[];
+  details: ShipDetails;
+}
+
+export interface ContinuitySheet {
+  tag: string;
+  category: ContinuityCategory;
+  said: string;
+  tagWords: string[];
+  keywords: Set<string>;
+  year: number;
+  person?: Sheet;
+  ship?: ShipDetails;
+}
+
+const SHIP_CAT_RE = /^(?:barco|nave|veh[ií]culo|ship|vessel|boat)$/i;
+const OBJECT_CAT_RE = /^(?:objeto|prop|object|item|artefacto)$/i;
+const PLACE_CAT_RE = /^(?:lugar|place|location|escenario|entorno)$/i;
+const SHIP_KEYWORD_RE =
+  /\b(?:sloop|schooner|brig|brigantine|frigate|galleon|caravel|corvette|barque|bark|man-of-war|ship|vessel|boat|balandra|goleta|bergant[ií]n|fragata|gale[oó]n|carabela|buque|barco)\b/i;
+const SHIP_MASTS_RE = /\b(\d+|one|two|three|four|single|twin|double|un|dos|tres|cuatro)[- ]?(?:mast(?:ed|s)?|m[aá]stil(?:es)?)\b/i;
+const SHIP_SIZE_RE = /\b(\d{1,4}(?:[.,]\d+)?[\s-]*(?:feet|foot|ft|meters?|metres?|m|tons?|tonnes?|toneladas?|pies)|(?:large|broad|full-beam|heavy|ocean-going)[\s-]+(?:sloop|schooner|brig|frigate|galleon|ship|vessel))\b/i;
+const SHIP_SAIL_RE = /\b(?:gaff[- ]rig(?:ged)?|square[- ]rig(?:ged)?|square sails?|lateen|jibs?|staysails?|fore-and-aft|cangreja|foques?|velas?\s+cuadradas?|velas?\s+latinas?)\b/i;
+const SHIP_COLOR_RE = /\b(?:white|black|dark|brown|ochre|grey|gray|cream|tan|weathered|tarred|painted|ochre|yellow|blue|red|green|natural wood|blanco|negro|marr[oó]n|ocre|madera|gris|crema|rojo|azul)\s+(?:hull|wood|timber|deck|canvas|sails?|casco|cubierta|velas?)\b|\b(?:hull|sails?|casco|velas?)\s+(?:painted|of|in|de|color)?\s*(?:white|black|dark|brown|ochre|grey|gray|cream|tan|weathered|tarred|blanco|negro|marr[oó]n|ocre|gris|crema)\b/i;
+const SHIP_FLAG_RE = /\b(?:flag|ensign|pennant|jack|banner|colors|colours|bandera|pabell[oó]n|gallardete|cruz de borgo[nñ]a|union jack)\b/i;
+const SHIP_STEERING_RE = /\b(?:tiller|whipstaff|ship'?s wheel|helm wheel|ca[nñ]a de tim[oó]n|rueda de tim[oó]n)\b/i;
+const SHIP_FORBIDDEN_RE = /\b(?:modest\s+12[- ]ton|cramped)\b/i;
+
+const GENERIC_NON_PERSON_WORDS = new Set(
+  words(
+    'create image aspect ratio horizontal vertical view views grid reference sheet neutral studio background even lighting depiction depicting strictly zero people present empty environment authentic period historical texture weathered wood wooden stone coastal small large old ancient'
+  )
+);
+
+function classifyContinuityCategory(ref: SheetRef): ContinuityCategory {
+  const cat = String(ref?.category || '').trim();
+  if (/^persona$/i.test(cat)) return 'persona';
+  if (SHIP_CAT_RE.test(cat)) return 'barco';
+  if (OBJECT_CAT_RE.test(cat)) return 'objeto';
+  if (PLACE_CAT_RE.test(cat)) return 'lugar';
+  // Infer ship when category is omitted or generic but tag/prompt clearly describes a vessel
+  const hint = `${String(ref?.tag || '').replace(/_/g, ' ')} ${String(ref?.description || '')}`;
+  if (SHIP_KEYWORD_RE.test(hint)) return 'barco';
+  return 'lugar';
+}
+
+function extractShipDetails(ref: SheetRef): ShipDetails {
+  const text = plainText(`${String(ref?.tag || '').replace(/_/g, ' ')} ${ref?.prompt || ''} ${ref?.description || ''}`);
+  return {
+    vesselType: (SHIP_KEYWORD_RE.exec(text)?.[0] || '').toLowerCase(),
+    masts: (SHIP_MASTS_RE.exec(text)?.[0] || '').toLowerCase(),
+    sizeOrTonnage: (SHIP_SIZE_RE.exec(text)?.[0] || '').toLowerCase(),
+    sailRig: (SHIP_SAIL_RE.exec(text)?.[0] || '').toLowerCase(),
+    colors: (SHIP_COLOR_RE.exec(text)?.[0] || '').toLowerCase(),
+    flag: (SHIP_FLAG_RE.exec(text)?.[0] || '').toLowerCase(),
+    steering: (SHIP_STEERING_RE.exec(text)?.[0] || '').toLowerCase(),
+  };
+}
+
+/**
+ * Validates a ship reference sheet against `continuidad-de-personajes/SKILL.md` §1 and
+ * `spec_continuidad_personajes.md` §7: type, size/tonnage, mast count, sail rig, hull/sail
+ * colors, flags, and rejects `"modest 12-ton"` / `"cramped"`.
+ */
+export function validateShipSheet(ref: SheetRef): ShipSheetValidation {
+  const tag = nameOf(ref?.tag);
+  const text = plainText(`${ref?.prompt || ''} ${ref?.description || ''}`);
+  const details = extractShipDetails(ref);
+  const issues: string[] = [];
+
+  if (!details.vesselType) issues.push('Falta tipo de barco (balandra, goleta, bergantín, fragata, etc.).');
+  if (!details.sizeOrTonnage) issues.push('Falta eslora o tonelaje.');
+  if (!details.masts) issues.push('Falta número de mástiles.');
+  if (!details.sailRig) issues.push('Falta tipo de velas/aparejo.');
+  if (!details.colors) issues.push('Falta color de casco o velas.');
+  if (!details.flag) issues.push('Falta descripción de bandera/pabellón de la época.');
+  const badMatch = SHIP_FORBIDDEN_RE.exec(text);
+  if (badMatch) {
+    issues.push(`Contiene término prohibido que encoge la escala del barco: «${badMatch[0]}».`);
+  }
+
+  return { ok: issues.length === 0, tag, issues, details };
+}
+
+function distinctiveKeywords(tag: string, text: string): Set<string> {
+  const out = new Set<string>();
+  const raw = `${tag.replace(/^@/, '').replace(/_/g, ' ')} ${text}`;
+  for (const w of splitWords(raw)) {
+    const s = singular(w);
+    if (s.length < 4 || /^\d+$/.test(s) || GENERIC_NON_PERSON_WORDS.has(s) || STOP.has(s)) continue;
+    out.add(s);
+  }
+  return out;
+}
+
+/**
+ * Reads ALL continuity sheets (`persona`, `barco`, `lugar`, `objeto`).
+ * Keeps `readSheets()` strictly persona-only for backwards compatibility.
+ */
+export function readContinuitySheets(references: SheetRef[] | undefined): ContinuitySheet[] {
+  const out: ContinuitySheet[] = [];
+  const personSheets = readSheets(references);
+  const personByTag = new Map(personSheets.map((s) => [s.tag.toLowerCase(), s]));
+
+  for (const ref of references || []) {
+    if (!ref || !ref.tag) continue;
+    const tag = nameOf(ref.tag);
+    const category = classifyContinuityCategory(ref);
+    if (category === 'persona') {
+      const ps = personByTag.get(tag.toLowerCase());
+      if (!ps) continue;
+      out.push({
+        tag: ps.tag,
+        category: 'persona',
+        said: ps.said,
+        tagWords: ps.tagWords,
+        keywords: ps.words,
+        year: ps.year,
+        person: ps,
+      });
+      continue;
+    }
+
+    const full = plainText(`${ref.prompt || ''} ${ref.description || ''}`);
+    const tagWords = splitWords(tag.replace(/_/g, ' ')).filter((w) => w.length >= 3 && !/^\d{4}$/.test(w));
+    const year = yearsIn(tag.replace(/_/g, ' '))[0] || yearsIn(full)[0] || 0;
+    const ship = category === 'barco' ? extractShipDetails(ref) : undefined;
+    const saidParts =
+      category === 'barco' && ship
+        ? [ship.vesselType, ship.masts].filter(Boolean).join(', ') || tag.slice(1).replace(/_/g, ' ')
+        : tag.slice(1).replace(/_/g, ' ');
+
+    out.push({
+      tag,
+      category,
+      said: saidParts,
+      tagWords,
+      keywords: distinctiveKeywords(tag, ref.description || ref.prompt || ''),
+      year,
+      ...(ship ? { ship } : {}),
+    });
+  }
+  return out;
+}
+
+/**
+ * Matches ships, places and objects in a prompt by explicit `@Tag` or unambiguous tag-word overlap
+ * (no ties, zero guessing). Persons are handled by `sheetsInText`.
+ */
+export function continuitySheetsInText(
+  prompt: string | undefined,
+  sheets: ContinuitySheet[],
+  ctx: PictureContext = {}
+): ContinuityPictureSheet[] {
+  const raw = String(prompt || '');
+  const t = plainText(raw);
+  if (!t || !sheets.length) return [];
+
+  const out: ContinuityPictureSheet[] = [];
+  const seen = new Set<string>();
+  const add = (sheet: ContinuitySheet, who: string) => {
+    const k = sheet.tag.toLowerCase();
+    if (seen.has(k)) return;
+    seen.add(k);
+    out.push({ tag: sheet.tag, who, category: sheet.category });
+  };
+
+  // 1. Persons (strictly via existing battle-tested logic)
+  const personSheets = sheets.filter((s) => s.person).map((s) => s.person!);
+  for (const ps of sheetsInText(raw, personSheets, ctx)) {
+    const found = sheets.find((s) => s.tag.toLowerCase() === ps.tag.toLowerCase());
+    if (found) add(found, ps.who);
+  }
+
+  // 2. Non-persons: explicit @Tag matches first
+  const nonPersons = sheets.filter((s) => s.category !== 'persona');
+  const explicitTags = new Set(Array.from(raw.matchAll(/@([A-Za-z0-9][A-Za-z0-9_-]*)/g), (m) => nameOf(m[1]).toLowerCase()));
+  for (const s of nonPersons) {
+    if (explicitTags.has(s.tag.toLowerCase())) {
+      add(s, s.said);
+    }
+  }
+
+  // 3. Non-persons: unambiguous tag-word matching (requires >=2 distinctive words of its tag, or 1 unique proper noun if >=6 chars)
+  const promptWords = new Set(splitWords(t).map(singular));
+  const promptYears = yearsIn(t);
+  for (const cat of ['barco', 'lugar', 'objeto'] as const) {
+    const candidates: Array<{ sheet: ContinuitySheet; score: number }> = [];
+    for (const s of nonPersons) {
+      if (s.category !== cat || seen.has(s.tag.toLowerCase())) continue;
+      if (promptYears.length && s.year && promptYears.every((y) => Math.abs(y - s.year) > 80)) continue;
+      const distinctiveTag = s.tagWords.map(singular).filter((w) => w.length >= 4 && !GENERIC_NON_PERSON_WORDS.has(w));
+      if (!distinctiveTag.length) continue;
+      const hits = distinctiveTag.filter((w) => promptWords.has(w));
+      const allTagWordsHit = hits.length >= 2 && hits.length === distinctiveTag.length;
+      const strongPartial = hits.length >= 2 && hits.length / distinctiveTag.length >= 0.66;
+      if (!allTagWordsHit && !strongPartial) continue;
+      candidates.push({ sheet: s, score: hits.length + (allTagWordsHit ? 2 : 0) });
+    }
+    candidates.sort((a, b) => b.score - a.score);
+    for (const c of candidates) {
+      // Never pick a tied match inside the same category
+      const tied = candidates.filter((o) => o.score === c.score).length > 1;
+      if (tied && c.score === candidates[0].score) break;
+      if (c.score === candidates[0].score) add(c.sheet, c.sheet.said);
+    }
+  }
+
+  return out.slice(0, MAX_CONTINUITY_SHEETS_PER_PICTURE);
+}
+
+/**
+ * Resolves ALL continuity sheets (persons + ships + places + objects) for one picture of a clip,
+ * honouring explicit `imageSheets`/`endImageSheets` notes whose `markOf(prompt)` still matches.
+ */
+export function continuitySheetsOfPicture(
+  clip: SheetClip,
+  side: 'start' | 'end',
+  sheets: ContinuitySheet[],
+  previous?: string
+): ContinuityPictureSheet[] {
+  const prompt = side === 'end' ? clip.endImagePrompt : clip.imagePrompt;
+  if (!prompt || !sheets.length) return [];
+
+  const out: ContinuityPictureSheet[] = [];
+  const seen = new Set<string>();
+  const add = (item: ContinuityPictureSheet) => {
+    const k = item.tag.toLowerCase();
+    if (seen.has(k)) return;
+    seen.add(k);
+    out.push(item);
+  };
+
+  // Start with persona sheets via existing helper (preserves exact NOBODY_RE and portal semantics)
+  const personSheets = sheets.filter((s) => s.person).map((s) => s.person!);
+  for (const ps of sheetsOfPicture(clip, side, personSheets, previous)) {
+    add({ ...ps, category: 'persona' });
+  }
+
+  // Add non-person matches from text & matching note tags
+  for (const item of continuitySheetsInText(prompt, sheets.filter((s) => s.category !== 'persona'), side === 'end' ? {} : { video: clip.videoPrompt, previous })) {
+    add(item);
+  }
+  const note = side === 'end' ? clip.endImageSheets : clip.imageSheets;
+  if (note?.tags?.length && note.of === markOf(prompt)) {
+    for (const rawTag of note.tags) {
+      const found = sheets.find((s) => s.tag.toLowerCase() === nameOf(rawTag).toLowerCase());
+      if (found) add({ tag: found.tag, who: found.category === 'persona' ? `the ${found.said}` : found.said, category: found.category });
+    }
+  }
+
+  return out.slice(0, MAX_CONTINUITY_SHEETS_PER_PICTURE);
+}
+
+/** Rule line for multi-entity continuity sheets (persons, ships, places, objects). */
+export const continuitySheetsRule = (items: Array<{ sheets?: ContinuityPictureSheet[] }>): string[] =>
+  items.some((x) => x.sheets?.length)
+    ? ['[Reference images: @Sheet = entity] means: keep exact visual continuity for each tagged entity. For persons: same face, exact apparent age, skin tone, hair/wig, beard and build (6 views = ONE person; clothes/hat/place/light come from the item prompt). For ships: same vessel type, mast count, sail rig, hull/sail colors, steering (tiller vs wheel) and period flag. For places/objects: same architecture, lighting and exact piece count. Never draw a grid or the neutral studio background.']
     : [];
