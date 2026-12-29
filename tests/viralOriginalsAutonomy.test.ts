@@ -196,7 +196,7 @@ test('Point 2: resolveViralPiece finds mounted videos in originals/ (with/withou
       assert.equal(resA.piece.file, origMp4);
       assert.equal(resA.piece.lang, 'en');
       assert.equal(resA.piece.title, 'Atocha Original EN');
-      assert.equal(resA.piece.resultFile, path.join(viralDir, 'revisiones', 'viral-orig-doc-atocha-vc-atocha-1.json'));
+      assert.equal(resA.piece.resultFile, path.join(viralDir, 'revisiones', 'originals', 'doc-atocha', 'viral-vc-atocha-1.json'));
     }
 
     // Case B: clip ONLY in originals/ (not in saved/) -> requires docId
@@ -215,7 +215,7 @@ test('Point 2: resolveViralPiece finds mounted videos in originals/ (with/withou
     assert.equal(resB.ok, true);
     if (resB.ok) {
       assert.equal(resB.piece.docId, 'doc-atocha');
-      assert.equal(resB.piece.resultFile, path.join(viralDir, 'revisiones', 'viral-orig-doc-atocha-vc-only-orig.json'));
+      assert.equal(resB.piece.resultFile, path.join(viralDir, 'revisiones', 'originals', 'doc-atocha', 'viral-vc-only-orig.json'));
     }
 
     // Case C: clip in BOTH saved/ (legacy MP4) and originals/ (new MP4) -> prefers originals/ with docId
@@ -241,7 +241,7 @@ test('Point 2: resolveViralPiece finds mounted videos in originals/ (with/withou
     assert.equal(resC.ok, true);
     if (resC.ok) {
       assert.equal(resC.piece.file, origMp4);
-      assert.equal(resC.piece.resultFile, path.join(viralDir, 'revisiones', 'viral-orig-doc-atocha-vc-both.json'));
+      assert.equal(resC.piece.resultFile, path.join(viralDir, 'revisiones', 'originals', 'doc-atocha', 'viral-vc-both.json'));
     }
 
     // Case D: originals/ entry without mounted video -> 409
@@ -332,8 +332,12 @@ test('Point 4: EN+ES forbidden death/kill words detection, natural-phrase replac
   assert.deepEqual(findForbiddenEditorialWords('#100dead'), ['dead']);
   assert.deepEqual(findForbiddenEditorialWords('#10killed'), ['killed']);
   assert.deepEqual(findForbiddenEditorialWords('#KILLEDINACTION'), ['killed']);
+  assert.deepEqual(findForbiddenEditorialWords('#SOLDIERSKILLED'), ['killed']);
+  assert.deepEqual(findForbiddenEditorialWords('#WHODIED'), ['died']);
+  assert.deepEqual(findForbiddenEditorialWords('#DEADORALIVE'), ['dead']);
+  assert.deepEqual(findForbiddenEditorialWords('#10deadatsea'), ['dead']);
   assert.deepEqual(findForbiddenEditorialWords('_muerte_'), ['muerte']);
-  assert.deepEqual(findForbiddenEditorialWords('#SkilledWorker #SKILLEDWORKER #UNSKILLED #DEADLINE #DIETPLAN #StudiedHistory'), []);
+  assert.deepEqual(findForbiddenEditorialWords('#SkilledWorker #SKILLEDWORKER #UNSKILLED #RESKILLED #DEADLINE #DEADLOCK #DIETPLAN #StudiedHistory #EmbodiedArt'), []);
   assert.deepEqual(findForbiddenEditorialWords('The medieval studio studied a skilled diet before the deadline.'), []);
 
   // 2. Natural-phrase replacement: preserves case, never leaves forbidden words, uses equivalent phrases
@@ -343,7 +347,7 @@ test('Point 4: EN+ES forbidden death/kill words detection, natural-phrase replac
     'Did not die that night.',
     'Would die high above Manhattan.',
     'A deadly mistake led to many deaths.',
-    'DEADLY STORM: DEATH TOLL RISES #DeathToll #DEATHTOLL #LAMUERTE #100dead #10killed #KILLEDINACTION',
+    'DEADLY STORM: DEATH TOLL RISES #DeathToll #DEATHTOLL #LAMUERTE #100dead #10killed #KILLEDINACTION #SOLDIERSKILLED #WHODIED #DEADORALIVE #10deadatsea',
     'He was killed on the beam. It killed him in dead silence.',
     'Three workers were killed on the beam.',
     'The empire kills anyone who dares.',
@@ -357,6 +361,10 @@ test('Point 4: EN+ES forbidden death/kill words detection, natural-phrase replac
   assert.equal(sanitizeBrandSafeEnglishText('#100dead'), '#100fallen');
   assert.equal(sanitizeBrandSafeEnglishText('#10killed'), '#10fallen');
   assert.equal(sanitizeBrandSafeEnglishText('#KILLEDINACTION'), '#FALLENINACTION');
+  assert.equal(sanitizeBrandSafeEnglishText('#SOLDIERSKILLED'), '#SOLDIERSFALLEN');
+  assert.equal(sanitizeBrandSafeEnglishText('#WHODIED'), '#WHOFALLEN');
+  assert.equal(sanitizeBrandSafeEnglishText('#DEADORALIVE'), '#FALLENORALIVE');
+  assert.equal(sanitizeBrandSafeEnglishText('#10deadatsea'), '#10fallenatsea');
   assert.deepEqual(findForbiddenEditorialWords(suggestBrandSafeReplacement('_muerte_')), []);
   assert.match(suggestBrandSafeReplacement('_muerte_'), /_pérdida de vida_/i);
   assert.equal(sanitizeBrandSafeEnglishText('They died in the storm.'), 'They lost their lives in the storm.');
@@ -540,8 +548,57 @@ test('Skeptic #2: colliding clipId across two documentaries requires docId and s
       assert.equal(resA.piece.docId, 'doc-a');
       assert.equal(resB.piece.docId, 'doc-b');
       assert.notEqual(resA.piece.resultFile, resB.piece.resultFile);
-      assert.equal(path.basename(resA.piece.resultFile), 'viral-orig-doc-a-vc-001.json');
-      assert.equal(path.basename(resB.piece.resultFile), 'viral-orig-doc-b-vc-001.json');
+      assert.equal(resA.piece.resultFile, path.join(viralDir, 'revisiones', 'originals', 'doc-a', 'viral-vc-001.json'));
+      assert.equal(resB.piece.resultFile, path.join(viralDir, 'revisiones', 'originals', 'doc-b', 'viral-vc-001.json'));
+    }
+
+    // Skeptic r2: cross-folder ambiguity (`saved/` of doc-x vs `originals/` of doc-y) -> 409 without docId
+    const savedDir = path.join(viralDir, 'saved');
+    fs.mkdirSync(savedDir, { recursive: true });
+    const mp4X = path.join(exportsDir, 'DocX_legacy.mp4');
+    fs.writeFileSync(mp4X, 'video-x');
+    fs.writeFileSync(
+      path.join(savedDir, 'doc-x.json'),
+      JSON.stringify({ docId: 'doc-x', clips: [{ id: 'vc-cross', renderedReelUrl: '/viral-clips-media/exports/DocX_legacy.mp4', title: 'Legacy X' }] })
+    );
+    const dirY = path.join(viralDir, 'originals', 'doc-y');
+    fs.mkdirSync(dirY, { recursive: true });
+    const mp4Y = path.join(exportsDir, 'DocY_orig.mp4');
+    fs.writeFileSync(mp4Y, 'video-y');
+    fs.writeFileSync(
+      path.join(dirY, 'vc-cross.json'),
+      JSON.stringify({ clipId: 'vc-cross', video: { fileName: 'DocY_orig.mp4', title: 'Orig Y', lang: 'en' } })
+    );
+    const crossAmb = resolveViralPiece({ viralDir, id: 'vc-cross' });
+    assert.equal(crossAmb.ok, false);
+    if (!crossAmb.ok) assert.equal(crossAmb.status, 409);
+
+    // Skeptic r2: original recipe without mounted video must NOT fall back to legacy saved/ video -> 409
+    const dirX = path.join(viralDir, 'originals', 'doc-x');
+    fs.mkdirSync(dirX, { recursive: true });
+    fs.writeFileSync(path.join(dirX, 'vc-cross.json'), JSON.stringify({ clipId: 'vc-cross', recipe: sampleRecipe() }));
+    const unmountedOrig = resolveViralPiece({ viralDir, id: 'vc-cross', docId: 'doc-x' });
+    assert.equal(unmountedOrig.ok, false);
+    if (!unmountedOrig.ok) assert.equal(unmountedOrig.status, 409);
+
+    // Skeptic r2: per-doc folder prevents collision between (doc-01, vc-vc-002) and (doc-01-vc, vc-002)
+    for (const [d, c, f] of [
+      ['doc-01', 'vc-vc-002', 'c1.mp4'],
+      ['doc-01-vc', 'vc-002', 'c2.mp4'],
+    ] as const) {
+      const dd = path.join(viralDir, 'originals', d);
+      fs.mkdirSync(dd, { recursive: true });
+      fs.writeFileSync(path.join(exportsDir, f), f);
+      fs.writeFileSync(path.join(dd, `${c}.json`), JSON.stringify({ clipId: c, video: { fileName: f, title: d, lang: 'es' } }));
+    }
+    const rCol1 = resolveViralPiece({ viralDir, id: 'vc-vc-002', docId: 'doc-01' });
+    const rCol2 = resolveViralPiece({ viralDir, id: 'vc-002', docId: 'doc-01-vc' });
+    assert.equal(rCol1.ok, true);
+    assert.equal(rCol2.ok, true);
+    if (rCol1.ok && rCol2.ok) {
+      assert.notEqual(rCol1.piece.resultFile, rCol2.piece.resultFile);
+      assert.equal(rCol1.piece.resultFile, path.join(viralDir, 'revisiones', 'originals', 'doc-01', 'viral-vc-vc-002.json'));
+      assert.equal(rCol2.piece.resultFile, path.join(viralDir, 'revisiones', 'originals', 'doc-01-vc', 'viral-vc-002.json'));
     }
 
     // registerShortReviewRoutes forwards docId on POST and GET

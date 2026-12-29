@@ -49,21 +49,47 @@ const FORBIDDEN_WORD_REGEX = buildBoundaryRegex(
 const HASHTAG_TOKEN_REGEX = /#([A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9_]+)/g;
 
 // Unambiguous longer forbidden roots safe to detect/replace inside concatenated hashtags
-// (e.g. #DEATHTOLL, #KILLEDINACTION, #LAMUERTE). Uses `(?<![sS])killed` so harmless words
-// like #SKILLEDWORKER / #UNSKILLED and #DIET / #DEADLINE are never falsely flagged.
-const CONCAT_HASHTAG_ROOT_RE = /(deaths?|deadly|killing|(?<![sS])killed|muertes?|muert[oa]s?)/gi;
+// (e.g. #DEATHTOLL, #KILLEDINACTION, #SOLDIERSKILLED, #WHODIED, #DEADORALIVE, #10deadatsea,
+// #LAMUERTE). Uses explicit linguistic guards so harmless words like #SkilledWorker,
+// #UNSKILLED, #RESKILLED, #DEADLINE, #DEADLOCK, #StudiedHistory are never falsely flagged.
+const CONCAT_SAFE_SKILLED_PREFIX_RE = /(?:^|[^a-z]|un|re|up|out|over|under|semi|non|mis|de|pre|multi|well|highly)s$/i;
+const CONCAT_DIED_PREFIX_RE = /(?:^|who|they|he|she|we|you|men|women|people|workers|sailors|soldiers|crew|all|many|most|some|one|two|three|four|five|six|seven|eight|nine|ten|that|never|almost|nearly|just|then|later|finally|here|there|actually|really|also|already)$/i;
+const CONCAT_DIED_SUFFIX_RE = /^(?:$|in|on|at|of|from|when|here|there|today|alone|young|first|last|before|after|for|with|by)/i;
+const CONCAT_DEAD_PREFIX_RE = /(?:^|un|the|half|left|are|is|was|were|be|found|left|playing|drop|shot|born|already|nearly|almost)$/i;
+const CONCAT_DEAD_SUFFIX_RE = /^(?:$|or|at|in|on|by|to|for|man|men|woman|women|body|bodies|end|zone|sea|air|silence|heat|wrong|last|now|here|there|before|after|alive|alone)/i;
 
-const CONCAT_HASHTAG_ROOT_REPLACEMENTS: Array<[RegExp, string]> = [
-  [/deaths?/i, 'LivesLost'],
-  [/deadly/i, 'Fatal'],
-  [/killing/i, 'Tragedy'],
-  [/(?<![sS])killed/i, 'Fallen'],
-  [/muertes?/i, 'PerdidaFatal'],
-  [/muertos/i, 'Fallecidos'],
-  [/muertas/i, 'Fallecidas'],
-  [/muerto/i, 'Fallecido'],
-  [/muerta/i, 'Fallecida'],
-];
+const CONCAT_HASHTAG_CANDIDATE_RE = /(deaths?|deadly|killing|killed|died|dead|muertes?|muert[oa]s?)/gi;
+
+function isForbiddenConcatHit(segment: string, match: string, offset: number): string | null {
+  const low = match.toLowerCase();
+  const before = segment.slice(0, offset);
+  const after = segment.slice(offset + match.length);
+  if (low === 'killed') {
+    return CONCAT_SAFE_SKILLED_PREFIX_RE.test(before) ? null : 'Fallen';
+  }
+  if (low === 'died') {
+    return CONCAT_DIED_PREFIX_RE.test(before) && CONCAT_DIED_SUFFIX_RE.test(after) ? 'Fallen' : null;
+  }
+  if (low === 'dead') {
+    return CONCAT_DEAD_PREFIX_RE.test(before) && CONCAT_DEAD_SUFFIX_RE.test(after) ? 'Fallen' : null;
+  }
+  if (/^deaths?$/i.test(low)) return 'LivesLost';
+  if (low === 'deadly') return 'Fatal';
+  if (low === 'killing') return 'Tragedy';
+  if (/^muertes?$/i.test(low)) return 'PerdidaFatal';
+  if (low === 'muertos') return 'Fallecidos';
+  if (low === 'muertas') return 'Fallecidas';
+  if (low === 'muerto') return 'Fallecido';
+  if (low === 'muerta') return 'Fallecida';
+  return null;
+}
+
+function matchConcatReplacementCase(hit: string, rep: string): string {
+  const letters = hit.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/g, '');
+  if (letters.length >= 2 && letters === letters.toUpperCase()) return rep.toUpperCase();
+  if (hit[0] && hit[0] === hit[0].toLowerCase()) return rep.charAt(0).toLowerCase() + rep.slice(1);
+  return rep;
+}
 
 const HASHTAG_REPLACEMENTS: Array<[RegExp, string]> = [
   [/^deaths$/i, 'LivesLost'],
@@ -202,16 +228,9 @@ function sanitizeHashtagBodies(text: string): string {
           return rep;
         }
       }
-      return part.replace(CONCAT_HASHTAG_ROOT_RE, (hit) => {
-        for (const [re, rep] of CONCAT_HASHTAG_ROOT_REPLACEMENTS) {
-          if (re.test(hit)) {
-            const letters = hit.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/g, '');
-            if (letters.length >= 2 && letters === letters.toUpperCase()) return rep.toUpperCase();
-            if (hit[0] && hit[0] === hit[0].toLowerCase()) return rep.charAt(0).toLowerCase() + rep.slice(1);
-            return rep;
-          }
-        }
-        return hit;
+      return part.replace(CONCAT_HASHTAG_CANDIDATE_RE, (hit, _g1, offset: number) => {
+        const rep = isForbiddenConcatHit(part, hit, offset);
+        return rep ? matchConcatReplacementCase(hit, rep) : hit;
       });
     });
     return `#${cleaned.join('')}`;
@@ -248,11 +267,11 @@ export function findForbiddenEditorialWords(text: unknown): string[] {
     for (const seg of splitCamelCaseSegments(hm[1])) {
       const low = seg.toLowerCase();
       if (FORBIDDEN_WORDS_SET.has(low)) add(low);
-    }
-    CONCAT_HASHTAG_ROOT_RE.lastIndex = 0;
-    let rm: RegExpExecArray | null;
-    while ((rm = CONCAT_HASHTAG_ROOT_RE.exec(hm[1])) !== null) {
-      add(rm[1]);
+      CONCAT_HASHTAG_CANDIDATE_RE.lastIndex = 0;
+      let rm: RegExpExecArray | null;
+      while ((rm = CONCAT_HASHTAG_CANDIDATE_RE.exec(seg)) !== null) {
+        if (isForbiddenConcatHit(seg, rm[1], rm.index)) add(rm[1]);
+      }
     }
   }
   return found;

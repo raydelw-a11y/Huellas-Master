@@ -369,7 +369,7 @@ interface OriginalLookupHit {
 }
 
 const originalResultFile = (viralDir: string, docId: string, id: string): string =>
-  path.join(viralDir, 'revisiones', `viral-orig-${docId}-${id}.json`);
+  path.join(viralDir, 'revisiones', 'originals', docId, `viral-${id}.json`);
 
 /** Finds all matching viral originals in `data/viral-clips/originals/<docId>/*.json` without following symlinks. */
 function findViralOriginalMatches(
@@ -506,43 +506,45 @@ export function resolveViralPiece(o: {
     const docId = String(saved?.docId || name.replace(/\.json$/, ''));
     savedMatches.push({ docId, clip });
   }
-  if (!reqDocId && savedMatches.length > 1) {
-    return { ok: false, status: 409, error: 'Ese clip viral existe en varios documentales: indica docId.' };
+  if (!reqDocId) {
+    const allOrigMatches = findViralOriginalMatches(o.viralDir, id, undefined, o.docFolderOf);
+    const matchedDocIds = new Set<string>([
+      ...savedMatches.map((m) => m.docId),
+      ...allOrigMatches.map((m) => m.docId),
+    ]);
+    if (matchedDocIds.size > 1) {
+      return { ok: false, status: 409, error: 'Ese clip viral existe en varios documentales: indica docId.' };
+    }
+    if (allOrigMatches.length > 0) {
+      return { ok: false, status: 400, error: 'Para revisar un viral original hace falta indicar docId.' };
+    }
   }
 
   if (savedMatches.length === 1) {
     const { docId, clip } = savedMatches[0];
-    if (!reqDocId) {
-      const allOrigMatches = findViralOriginalMatches(o.viralDir, id, undefined, o.docFolderOf);
-      if (allOrigMatches.length > 1) {
-        return { ok: false, status: 409, error: 'Ese clip original existe en varios documentales: indica docId.' };
-      }
-      if (allOrigMatches.length === 1 && allOrigMatches[0].docId === docId) {
-        return { ok: false, status: 400, error: 'Para revisar un viral original hace falta indicar docId.' };
-      }
-    } else {
+    if (reqDocId) {
       const origHits = findViralOriginalMatches(o.viralDir, id, docId, o.docFolderOf);
       if (origHits.length > 0) {
         const orig = origHits[0];
-        if (orig.file) {
-          const lang: ShortLang = langOf(o.lang) || orig.lang || 'es';
-          const title = oneLine(o.title, 200) || orig.title || oneLine(clip.textsByLang?.[lang]?.title, 200) || oneLine(clip.title, 200);
-          return {
-            ok: true,
-            piece: {
-              kind: 'viral',
-              id,
-              docId,
-              lang,
-              title,
-              file: orig.file,
-              ...(orig.lightFile ? { lightFile: orig.lightFile } : {}),
-              resultFile: originalResultFile(o.viralDir, docId, id),
-              langAsked: Boolean(langOf(o.lang)),
-            },
-          };
+        if (!orig.file) {
+          return { ok: false, status: 409, error: 'Ese clip viral todavía no está montado (no hay video que revisar).' };
         }
-        // Check legacy saved/ fallback only when the original has no mounted file.
+        const lang: ShortLang = langOf(o.lang) || orig.lang || 'es';
+        const title = oneLine(o.title, 200) || orig.title || oneLine(clip.textsByLang?.[lang]?.title, 200) || oneLine(clip.title, 200);
+        return {
+          ok: true,
+          piece: {
+            kind: 'viral',
+            id,
+            docId,
+            lang,
+            title,
+            file: orig.file,
+            ...(orig.lightFile ? { lightFile: orig.lightFile } : {}),
+            resultFile: originalResultFile(o.viralDir, docId, id),
+            langAsked: Boolean(langOf(o.lang)),
+          },
+        };
       }
     }
 
