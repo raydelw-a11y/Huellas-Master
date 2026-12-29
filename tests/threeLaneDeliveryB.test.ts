@@ -355,6 +355,7 @@ test('Entrega B E2E: live run recovers downloaded_pending_save MP4 at 0 engine c
       prompt: fixture.prompt,
       imagePrompt: fixture.prompt,
       startFrameHash: fixture.startFrameHash,
+      referenceHashes: [{ role: 'durationSec', hash: '10' }],
       isPeopleClip: false,
     });
     const orderId = 'live-vids-seeded-recovery';
@@ -449,6 +450,264 @@ test('Entrega B E2E: live run recovers downloaded_pending_save MP4 at 0 engine c
       assert.equal(savedVideos.length, 1);
     } finally {
       await new Promise((r) => server.close(r));
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('Entrega B Skeptic #1-#5: fail-closed unknown/Spanish CAPTCHA, referenceHashes supersede, people Vids-limit guard, and switch-off cancels failover', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tl-deliv-b-skeptic-'));
+  try {
+    const switchPath = path.join(tmp, 'reparto-vias-activo');
+    fs.writeFileSync(switchPath, JSON.stringify({ enabled: true, allowedDocs: ['doc-prueba-sk1', 'doc-prueba-sk2'] }));
+    const disp = createThreeLaneDispatcher({ baseDir: tmp, switchPath });
+    const bridge = disp.liveBridge;
+
+    // Skeptic #1a: Spanish human verification stays in 'sent' and never fails over
+    const o1 = bridge.beforeSend({
+      docId: 'doc-prueba-sk1',
+      docTitle: 'Prueba',
+      clipNumber: 11,
+      lane: 'gemini',
+      prompt: 'Quiet desert road at dawn',
+      startFrameHash: 'h11',
+      isPeopleClip: false,
+    });
+    assert.equal(o1.action, 'proceed');
+    if (o1.action !== 'proceed') throw new Error('expected proceed');
+    const rEs = bridge.recordFailure(o1.orderId, { error: 'Verifica que eres humano para continuar' });
+    assert.equal(rEs.disposition, 'captcha_or_login');
+    assert.equal(rEs.canFailover, false);
+    assert.equal(readJournalEntry(disp.journalDir, o1.orderId)?.status, 'sent');
+
+    // Skeptic #1b: "Target closed" and arbitrary unknown error stay in 'sent' (fail-closed by default)
+    const o2 = bridge.beforeSend({
+      docId: 'doc-prueba-sk1',
+      docTitle: 'Prueba',
+      clipNumber: 12,
+      lane: 'gemini',
+      prompt: 'Quiet mountain lake at dawn',
+      startFrameHash: 'h12',
+      isPeopleClip: false,
+    });
+    assert.equal(o2.action, 'proceed');
+    if (o2.action !== 'proceed') throw new Error('expected proceed');
+    const rTarget = bridge.recordFailure(o2.orderId, { error: 'Protocol error: Target closed.' });
+    assert.equal(rTarget.disposition, 'uncertain');
+    assert.equal(rTarget.canFailover, false);
+    assert.equal(readJournalEntry(disp.journalDir, o2.orderId)?.status, 'sent');
+
+    const o3 = bridge.beforeSend({
+      docId: 'doc-prueba-sk1',
+      docTitle: 'Prueba',
+      clipNumber: 13,
+      lane: 'gemini',
+      prompt: 'Quiet lighthouse at dawn',
+      startFrameHash: 'h13',
+      isPeopleClip: false,
+    });
+    assert.equal(o3.action, 'proceed');
+    if (o3.action !== 'proceed') throw new Error('expected proceed');
+    const rUnk = bridge.recordFailure(o3.orderId, { error: 'Unexpected opaque response from browser' });
+    assert.equal(rUnk.disposition, 'uncertain');
+    assert.equal(rUnk.canFailover, false);
+    assert.equal(readJournalEntry(disp.journalDir, o3.orderId)?.status, 'sent');
+
+    // Skeptic #2: changing a reference hash supersedes pending download even when prompt & startFrameHash match
+    const o4 = bridge.beforeSend({
+      docId: 'doc-prueba-sk1',
+      docTitle: 'Prueba',
+      clipNumber: 14,
+      lane: 'gemini',
+      prompt: '@Capitan_Rojas on deck',
+      startFrameHash: 'same-img',
+      referenceHashes: [{ role: '0:@Capitan_Rojas', hash: 'ref-v1' }, { role: 'durationSec', hash: '10' }],
+      isPeopleClip: true,
+    });
+    assert.equal(o4.action, 'proceed');
+    if (o4.action !== 'proceed') throw new Error('expected proceed');
+    bridge.recordDownloaded(o4.orderId, '14_Deck.mp4', makeFakeMp4('old-ref'));
+    bridge.releaseActiveOrder(o4.orderId);
+
+    const o4AfterRefChange = bridge.beforeSend({
+      docId: 'doc-prueba-sk1',
+      docTitle: 'Prueba',
+      clipNumber: 14,
+      lane: 'gemini',
+      prompt: '@Capitan_Rojas on deck',
+      startFrameHash: 'same-img',
+      referenceHashes: [{ role: '0:@Capitan_Rojas', hash: 'ref-v2-changed' }, { role: 'durationSec', hash: '10' }],
+      isPeopleClip: true,
+    });
+    assert.equal(o4AfterRefChange.action, 'proceed', 'changed reference sheet must NOT recover old MP4');
+    assert.equal(readJournalEntry(disp.journalDir, o4.orderId)?.status, 'superseded');
+    if (o4AfterRefChange.action === 'proceed') {
+      bridge.recordFailure(o4AfterRefChange.orderId, { cancelledBeforeSend: true });
+      assert.equal(readJournalEntry(disp.journalDir, o4AfterRefChange.orderId)?.status, 'failed');
+    }
+
+    // Skeptic #4 E2E: people clip hitting Vids usage limit NEVER jumps to Gemini
+    const fixturePeople = setupDocFixture(tmp, 'doc-prueba-sk1', { isPeople: true });
+    const pending = new Map<string, any>();
+    const vidsLane = createVidsLaneController({ pendingCommands: pending, initialLimit: 1, maxLimit: 1 });
+    const app = express();
+    app.use(express.json({ limit: '50mb' }));
+    const server = await new Promise<any>((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    const port = server.address().port;
+    const calls: Array<{ prodKind: string; vidsOrder: boolean }> = [];
+
+    registerGeminiProductionRoutes(app, {
+      dataDir: path.join(tmp, 'data-sk1'),
+      port,
+      readDocumentaries: () => [fixturePeople.doc],
+      resolveDocFolder: () => fixturePeople.docFolder,
+      threeLaneSwitchPath: switchPath,
+      threeLaneBridge: disp.liveBridge,
+      acquireGeminiLane: (owner, opts) => disp.lanes.gemini.acquire(owner, opts),
+      acquireVidsLane: (owner, opts) => vidsLane.acquire(owner, opts),
+      externalVidsBusyReason: () => vidsLane.busyReason(),
+      extensionSeenAgoMs: () => 1000,
+      ffmpegPath: () => 'ffmpeg',
+      geminiOrderGapMs: 0,
+      enqueueGeminiOrder: (cmd: any) => {
+        pending.set(String(cmd.commandId), cmd);
+        calls.push({ prodKind: String(cmd.prodKind || ''), vidsOrder: Boolean(cmd.vidsOrder) });
+        setImmediate(() => {
+          fetch(`http://127.0.0.1:${port}/api/gemini-prod/order-result`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              commandId: String(cmd.commandId),
+              ok: false,
+              limit: true,
+              error: 'Vids llegó a su límite diario de uso.',
+            }),
+          }).catch(() => {});
+        });
+      },
+      dropGeminiOrder: (id) => pending.delete(id),
+    });
+
+    try {
+      await fetch(`http://127.0.0.1:${port}/api/gemini-prod/engine`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId: 'doc-prueba-sk1', engine: 'VIDS' }),
+      });
+      const startRes = await fetch(`http://127.0.0.1:${port}/api/gemini-prod/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          docId: 'doc-prueba-sk1',
+          scope: 'clips',
+          onlyClips: [1],
+          review: false,
+          imageCheck: false,
+        }),
+      });
+      assert.equal(startRes.status, 200);
+      for (let i = 0; i < 60; i++) {
+        await new Promise((r) => setTimeout(r, 50));
+        const st = await fetch(`http://127.0.0.1:${port}/api/gemini-prod/status?docId=doc-prueba-sk1`).then((r) => r.json());
+        if (st && st.running === false) break;
+      }
+      assert.equal(calls.filter((c) => c.vidsOrder).length, 1);
+      assert.equal(calls.filter((c) => !c.vidsOrder && c.prodKind === 'VIDEO').length, 0, 'people clip must NEVER jump to Gemini on Vids limit');
+    } finally {
+      await new Promise((r) => server.close(r));
+    }
+
+    // Skeptic #5 E2E: turning off switch right after Gemini selects failover cancels Vids
+    const fixtureSw = setupDocFixture(tmp, 'doc-prueba-sk2', { isPeople: false });
+    const pending2 = new Map<string, any>();
+    const vidsLane2 = createVidsLaneController({ pendingCommands: pending2, initialLimit: 1, maxLimit: 1 });
+    const app2 = express();
+    app2.use(express.json({ limit: '50mb' }));
+    const server2 = await new Promise<any>((resolve) => {
+      const s = app2.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    const port2 = server2.address().port;
+    const calls2: Array<{ prodKind: string; vidsOrder: boolean }> = [];
+    let gCount = 0;
+
+    registerGeminiProductionRoutes(app2, {
+      dataDir: path.join(tmp, 'data-sk2'),
+      port: port2,
+      readDocumentaries: () => [fixtureSw.doc],
+      resolveDocFolder: () => fixtureSw.docFolder,
+      threeLaneSwitchPath: switchPath,
+      threeLaneBridge: disp.liveBridge,
+      acquireGeminiLane: (owner, opts) => disp.lanes.gemini.acquire(owner, opts),
+      acquireVidsLane: (owner, opts) => vidsLane2.acquire(owner, opts),
+      externalVidsBusyReason: () => vidsLane2.busyReason(),
+      extensionSeenAgoMs: () => 1000,
+      ffmpegPath: () => 'ffmpeg',
+      geminiOrderGapMs: 0,
+      enqueueGeminiOrder: (cmd: any) => {
+        pending2.set(String(cmd.commandId), cmd);
+        calls2.push({ prodKind: String(cmd.prodKind || ''), vidsOrder: Boolean(cmd.vidsOrder) });
+        setImmediate(() => {
+          gCount += 1;
+          if (gCount === 2) {
+            // Turn switch OFF right as Gemini fails the 2nd time so overrideFreeLane='vids' must be invalidated!
+            fs.writeFileSync(switchPath, JSON.stringify({ enabled: false }));
+          }
+          fetch(`http://127.0.0.1:${port2}/api/gemini-prod/order-result`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              commandId: String(cmd.commandId),
+              ok: false,
+              limit: gCount >= 3,
+              error: gCount >= 3 ? 'Gemini llegó a su límite diario.' : `Error interno de Gemini #${gCount}`,
+            }),
+          }).catch(() => {});
+        });
+      },
+      dropGeminiOrder: (id) => pending2.delete(id),
+    });
+
+    try {
+      await fetch(`http://127.0.0.1:${port2}/api/gemini-prod/engine`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId: 'doc-prueba-sk2', engine: 'GEMINI' }),
+      });
+      const startRes = await fetch(`http://127.0.0.1:${port2}/api/gemini-prod/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          docId: 'doc-prueba-sk2',
+          scope: 'clips',
+          onlyClips: [1],
+          review: false,
+          imageCheck: false,
+        }),
+      });
+      assert.equal(startRes.status, 200);
+      for (let i = 0; i < 60; i++) {
+        await new Promise((r) => setTimeout(r, 50));
+        const st = await fetch(`http://127.0.0.1:${port2}/api/gemini-prod/status?docId=doc-prueba-sk2`).then((r) => r.json());
+        if (st && st.running === false) break;
+        if (gCount >= 2 && i >= 15) {
+          await fetch(`http://127.0.0.1:${port2}/api/gemini-prod/stop`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ docId: 'doc-prueba-sk2' }),
+          }).catch(() => {});
+        }
+      }
+      assert.equal(calls2.filter((c) => c.vidsOrder).length, 0, 'turning switch OFF must cancel failover to Vids');
+    } finally {
+      await fetch(`http://127.0.0.1:${port2}/api/gemini-prod/stop`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId: 'doc-prueba-sk2' }),
+      }).catch(() => {});
+      await new Promise((r) => server2.close(r));
     }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });

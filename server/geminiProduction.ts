@@ -5088,64 +5088,50 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             }
             if (imageCheckOn && !imageChecksOff()) launchPreAnimateCheck(clip, st);
             const imagePath = path.join(clipsDir, imageFile);
-            const isPeopleClip = peopleOf(clip).length > 0;
+            const isPeopleClip =
+              peopleOf(clip).length > 0 ||
+              decideClipVideoRoute({
+                clip,
+                docFlowVideoEngine: doc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER',
+                references: doc.references,
+              }).isPeopleClip;
             const useThreeLaneLive = Boolean(deps.threeLaneBridge?.isEnabledForDoc(job.docId, String(doc.title || '')));
+            // Skeptic #5: if reparto-vias-activo was turned OFF mid-run, immediately invalidate any pending failover lane.
+            if (!useThreeLaneLive && overrideFreeLane) {
+              overrideFreeLane = null;
+              say(job, `ℹ️ Clip ${n}: interruptor de reparto apagado; se anula el salto de vía alternativa.`);
+            }
             const useVids = overrideFreeLane ? overrideFreeLane === 'vids' : job.engine === 'VIDS' && !vidsOff;
             const activeLane: 'vids' | 'gemini' = useVids ? 'vids' : 'gemini';
+            // Skeptic #2: resolve actual reference attachments & final prompt before fingerprinting.
+            const beforeClipPrompt = docClips.find((c) => Number(c?.clipNumber) === n - 1)?.imagePrompt;
+            const namedRefs = refAttachments(
+              clip.imagePrompt,
+              refsDir,
+              st.noSheet ? [] : [...peopleOf(clip), ...sheetsInText(clip.videoPrompt, allSheets, { previous: beforeClipPrompt })],
+              st.noSheet ? peopleOf(clip) : []
+            );
+            const docPeopleTags = (Array.isArray(doc.references) ? doc.references : [])
+              .filter((r: any) => r?.category === 'persona')
+              .map((r: any) => ({ tag: `@${String(r.tag || '').trim().replace(/^@+/, '').replace(/[^\p{L}\p{N}_-]+/gu, '_')}` }));
+            const attachedRefs = [...namedRefs, ...refsNamedInText(clip.videoPrompt || '', refsDir, [...namedRefs, ...docPeopleTags])].slice(0, 3);
+            const finalVidsPrompt = vidsPromptFor(clip, fallbackSec);
+            const finalGeminiPrompt = videoPromptFor(clip, attachedRefs);
+
             let out: OrderOutcome = { ok: false, error: '' };
             let liveOrderId = '';
             let recoveredOrderId = '';
             let recoveredSha256 = '';
             let recoveredLane: VideoLane | '' = '';
+            let vidsLaneClaim: { release: () => void } | null = null;
             st.video = 'working';
             st.videoAttempts += 1;
             job.current = { kind: 'video', clip: n, since: Date.now() };
-            if (useThreeLaneLive) {
-              let startFrameHash = '';
-              try {
-                startFrameHash = crypto.createHash('sha256').update(fs.readFileSync(imagePath)).digest('hex').slice(0, 24);
-              } catch {}
-              const pre = deps.threeLaneBridge!.beforeSend({
-                docId: job.docId,
-                docTitle: String(doc.title || ''),
-                clipNumber: n,
-                lane: activeLane,
-                prompt: String(clip.videoPrompt || clip.imagePrompt || ''),
-                imagePrompt: String(clip.imagePrompt || ''),
-                startFrameHash,
-                isPeopleClip,
-              });
-              if (pre.action === 'recover_saved') {
-                try {
-                  const recBytes = fs.readFileSync(pre.savedPath);
-                  out = { ok: true, dataUrl: `data:video/mp4;base64,${recBytes.toString('base64')}` };
-                  recoveredOrderId = pre.orderId;
-                  recoveredSha256 = pre.sha256;
-                  recoveredLane = pre.lane;
-                  say(job, `♻️ Clip ${n}: recuperando video ya descargado (${pre.lane}, 0 cr)…`);
-                } catch (e: any) {
-                  st.video = 'error';
-                  st.note = `No se pudo leer la descarga pendiente (${pre.orderId}): ${String(e?.message || e).slice(0, 180)}`;
-                  say(job, `⚠️ Clip ${n}: ${st.note}`);
-                  break;
-                }
-              } else if (pre.action === 'needs_help') {
-                st.video = 'error';
-                st.note = pre.reason;
-                say(job, `⚠️ Clip ${n}: ${pre.reason}`);
-                break;
-              } else {
-                liveOrderId = pre.orderId;
-              }
-            }
-            if (!recoveredOrderId) {
+            try {
+              // Skeptic #3: acquire Vids lane BEFORE recording a 'sent' journal entry so busy waits never leave orphan 'sent' records.
               if (useVids) {
                 const lane = tryAcquireVidsLane(`vids-engine:${job.docId}:${n}`, { isAlive: () => activeDocId === job.docId });
                 if (!lane.ok) {
-                  if (liveOrderId) {
-                    deps.threeLaneBridge?.recordFailure(liveOrderId, { cancelled: true, error: 'Esperando turno de Vids.' });
-                    liveOrderId = '';
-                  }
                   st.videoAttempts -= 1;
                   st.video = 'pending';
                   st.waitingForVids = { reason: lane.busyReason, at: Date.now() };
@@ -5153,71 +5139,129 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   await pause(15_000);
                   continue;
                 }
-                const vidsLimitNow = vidsConcurrencyNow();
-                const vidsMulti = vidsLimitNow > 1 || overrideFreeLane === 'vids';
+                vidsLaneClaim = lane;
+              }
+              // Skeptic #5: re-verify switch right before sending on an alternate failover lane.
+              if (overrideFreeLane && !deps.threeLaneBridge?.isEnabledForDoc(job.docId, String(doc.title || ''))) {
+                overrideFreeLane = null;
+                st.videoAttempts -= 1;
+                st.video = 'pending';
+                say(job, `ℹ️ Clip ${n}: interruptor de reparto apagado antes de enviar; se anula el salto de vía alternativa.`);
+                continue;
+              }
+              if (useThreeLaneLive) {
+                let startFrameHash = '';
                 try {
+                  startFrameHash = crypto.createHash('sha256').update(fs.readFileSync(imagePath)).digest('hex').slice(0, 24);
+                } catch {}
+                const referenceHashes = attachedRefs.map((a, idx) => {
+                  let h = '';
+                  try {
+                    h = crypto.createHash('sha256').update(fs.readFileSync(a.file)).digest('hex').slice(0, 24);
+                  } catch {
+                    h = `missing:${path.basename(a.file)}`;
+                  }
+                  return { role: `${idx}:${a.tag || path.basename(a.file)}`, hash: h };
+                });
+                referenceHashes.push({ role: 'durationSec', hash: String(fallbackSec) });
+                const pre = deps.threeLaneBridge!.beforeSend({
+                  docId: job.docId,
+                  docTitle: String(doc.title || ''),
+                  clipNumber: n,
+                  lane: activeLane,
+                  prompt: String(clip.videoPrompt || clip.imagePrompt || ''),
+                  imagePrompt: String(clip.imagePrompt || ''),
+                  startFrameHash,
+                  referenceHashes,
+                  isPeopleClip,
+                });
+                if (pre.action === 'recover_saved') {
+                  try {
+                    const recBytes = fs.readFileSync(pre.savedPath);
+                    out = { ok: true, dataUrl: `data:video/mp4;base64,${recBytes.toString('base64')}` };
+                    recoveredOrderId = pre.orderId;
+                    recoveredSha256 = pre.sha256;
+                    recoveredLane = pre.lane;
+                    say(job, `♻️ Clip ${n}: recuperando video ya descargado (${pre.lane}, 0 cr)…`);
+                  } catch (e: any) {
+                    st.video = 'error';
+                    st.note = `No se pudo leer la descarga pendiente (${pre.orderId}): ${String(e?.message || e).slice(0, 180)}`;
+                    say(job, `⚠️ Clip ${n}: ${st.note}`);
+                    break;
+                  }
+                } else if (pre.action === 'needs_help') {
+                  st.video = 'error';
+                  st.note = pre.reason;
+                  say(job, `⚠️ Clip ${n}: ${pre.reason}`);
+                  break;
+                } else {
+                  liveOrderId = pre.orderId;
+                }
+              }
+              if (!recoveredOrderId) {
+                if (useVids) {
+                  const vidsLimitNow = vidsConcurrencyNow();
+                  const vidsMulti = vidsLimitNow > 1 || overrideFreeLane === 'vids';
                   say(job, `🎬 Clip ${n}: Vids está creando el video de ${fallbackSec} s a 1080p (intento ${st.videoAttempts}; tarda 1-2 min)…`);
-                  out = await orderWithPatience('VIDS', vidsPromptFor(clip, fallbackSec), [await vidsReadyImage(imagePath)], VIDS_TIMEOUT_MS, {
+                  out = await orderWithPatience('VIDS', finalVidsPrompt, [await vidsReadyImage(imagePath)], VIDS_TIMEOUT_MS, {
                     durationSec: fallbackSec,
                     freshDoc: vidsMulti,
                     maxConcurrent: vidsLimitNow,
                     vidsDocUrl: vidsMulti ? '' : job.vidsDocUrl || '',
                     vidsDocTitle: `Huellas · ${String(doc.title || job.docId).slice(0, 80)} · clips`,
                   });
-                } finally {
-                  lane.release();
-                }
-                if (!vidsMulti && out.vidsDocUrl && out.vidsDocUrl !== job.vidsDocUrl) {
-                  job.vidsDocUrl = out.vidsDocUrl;
-                  saveJob(job);
-                }
-                if (!out.ok || !out.dataUrl) {
-                  if (!stopNow()) deps.noteVidsIssue?.(String(out.error || 'fallo Vids'));
-                }
-                if (stopNow()) {
-                  if (liveOrderId) deps.threeLaneBridge?.recordFailure(liveOrderId, { cancelled: true, error: 'Producción detenida.' });
-                  return;
-                }
-                // Vids at its usage limit: this clip and the next ones in Gemini, the try not counted (the user's choice,
-                // 12/15/2026) — unless Gemini was already tried for this clip during failover (no infinite loop).
-                if (!out.ok && isLimit(out)) {
-                  if (liveOrderId) {
-                    deps.threeLaneBridge?.recordFailure(liveOrderId, { error: String(out.error || ''), rateLimited: true });
-                    liveOrderId = '';
+                  if (!vidsMulti && out.vidsDocUrl && out.vidsDocUrl !== job.vidsDocUrl) {
+                    job.vidsDocUrl = out.vidsDocUrl;
+                    saveJob(job);
                   }
-                  vidsOff = true;
-                  if (triedFreeLanes.has('gemini')) {
-                    st.video = 'error';
-                    st.note = `Vids llegó a su límite tras fallar Gemini («${String(out.error || '').slice(0, 120)}»); sin vía gratuita libre.`;
-                    say(job, `⚠️ Clip ${n}: ${st.note}`);
-                    break;
+                  if (!out.ok || !out.dataUrl) {
+                    if (!stopNow()) deps.noteVidsIssue?.(String(out.error || 'fallo Vids'));
                   }
-                  triedFreeLanes.add('vids');
-                  overrideFreeLane = null;
-                  st.videoAttempts -= 1;
-                  st.video = 'pending';
-                  say(job, `⏸️ Vids llegó a su límite de uso («${String(out.error || '').slice(0, 120)}»); este clip y los siguientes se hacen en Gemini.`);
-                  continue;
+                  if (stopNow()) {
+                    if (liveOrderId) deps.threeLaneBridge?.recordFailure(liveOrderId, { cancelled: true, error: 'Producción detenida.' });
+                    return;
+                  }
+                  // Vids at its usage limit: people clips under three-lane NEVER jump to Gemini (Skeptic #4).
+                  if (!out.ok && isLimit(out)) {
+                    if (liveOrderId) {
+                      deps.threeLaneBridge?.recordFailure(liveOrderId, { error: String(out.error || ''), rateLimited: true });
+                      liveOrderId = '';
+                    }
+                    if (useThreeLaneLive && isPeopleClip) {
+                      st.video = 'error';
+                      st.note = `Vids llegó a su límite en un clip con personas («${String(out.error || '').slice(0, 120)}»); no se cambia automáticamente a Gemini.`;
+                      say(job, `⚠️ Clip ${n}: ${st.note}`);
+                      break;
+                    }
+                    vidsOff = true;
+                    if (triedFreeLanes.has('gemini')) {
+                      st.video = 'error';
+                      st.note = `Vids llegó a su límite tras fallar Gemini («${String(out.error || '').slice(0, 120)}»); sin vía gratuita libre.`;
+                      say(job, `⚠️ Clip ${n}: ${st.note}`);
+                      break;
+                    }
+                    triedFreeLanes.add('vids');
+                    overrideFreeLane = null;
+                    st.videoAttempts -= 1;
+                    st.video = 'pending';
+                    say(job, `⏸️ Vids llegó a su límite de uso («${String(out.error || '').slice(0, 120)}»); este clip y los siguientes se hacen en Gemini.`);
+                    continue;
+                  }
+                  if (!isContentRefusalOutcome(out)) {
+                    vidsFailsInARow = out.ok ? 0 : vidsFailsInARow + 1;
+                  }
+                  if (vidsFailsInARow >= 2 && !(useThreeLaneLive && isPeopleClip)) {
+                    vidsOff = true;
+                    say(job, `⚠️ Vids falló dos veces seguidas («${String(out.error || '').slice(0, 120)}»); los videos siguientes se hacen en Gemini.`);
+                  }
+                } else {
+                  say(job, `🎬 Clip ${n}: Gemini está creando el video de 10 s (intento ${st.videoAttempts}; tarda 2-4 min)…`);
+                  out = await orderWithPatience('VIDEO', finalGeminiPrompt, [imagePath, ...attachedRefs.map((a) => a.file)], VIDEO_TIMEOUT_MS);
                 }
-                if (!isContentRefusalOutcome(out)) {
-                  vidsFailsInARow = out.ok ? 0 : vidsFailsInARow + 1;
-                }
-                if (vidsFailsInARow >= 2) {
-                  vidsOff = true;
-                  say(job, `⚠️ Vids falló dos veces seguidas («${String(out.error || '').slice(0, 120)}»); los videos siguientes se hacen en Gemini.`);
-                }
-              } else {
-                // … and whoever comes in with the second shot. The loose words of a text only bring places and objects: with
-                // people they were wrong one time out of three (Video 36)
-                const before = docClips.find((c) => Number(c?.clipNumber) === n - 1)?.imagePrompt;
-                const named = refAttachments(clip.imagePrompt, refsDir, st.noSheet ? [] : [...peopleOf(clip), ...sheetsInText(clip.videoPrompt, allSheets, { previous: before })], st.noSheet ? peopleOf(clip) : []);
-                const people = (Array.isArray(doc.references) ? doc.references : [])
-                  .filter((r: any) => r?.category === 'persona')
-                  .map((r: any) => ({ tag: `@${String(r.tag || '').trim().replace(/^@+/, '').replace(/[^\p{L}\p{N}_-]+/gu, '_')}` }));
-                const attached = [...named, ...refsNamedInText(clip.videoPrompt || '', refsDir, [...named, ...people])].slice(0, 3);
-                say(job, `🎬 Clip ${n}: Gemini está creando el video de 10 s (intento ${st.videoAttempts}; tarda 2-4 min)…`);
-                out = await orderWithPatience('VIDEO', videoPromptFor(clip, attached), [imagePath, ...attached.map((a) => a.file)], VIDEO_TIMEOUT_MS);
               }
+            } finally {
+              vidsLaneClaim?.release();
+              vidsLaneClaim = null;
             }
             if (stopNow()) {
               if (liveOrderId) deps.threeLaneBridge?.recordFailure(liveOrderId, { cancelled: true, error: 'Producción detenida.' });

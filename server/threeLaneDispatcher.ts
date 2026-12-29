@@ -29,10 +29,14 @@ export const DEFAULT_THREE_LANE_SWITCH_PATH = path.join(
 export const MAX_VIDS_SHORT_PROMPT_CHARS = 600;
 
 const CAPTCHA_OR_LOGIN_RE =
-  /\b(captcha|verify\s+you\s+are\s+human|recaptcha|turnstile|sign\s+in|log\s+in|iniciar\s+sesi[oó]n|inicio\s+de\s+sesi[oó]n|2fa|two[- ]factor|verificaci[oó]n\s+en\s+dos\s+pasos)\b/i;
+  /\b(captcha|verify\s+you\s+are\s+human|verifica\s+que\s+eres\s+humano|comprueba\s+que\s+eres\s+humano|verificaci[oó]n\s+humana|no\s+soy\s+un\s+robot|i['’]?m\s+not\s+a\s+robot|recaptcha|turnstile|cloudflare\s+challenge|sign\s+in|log\s+in|iniciar\s+sesi[oó]n|inicio\s+de\s+sesi[oó]n|2fa|two[- ]factor|verificaci[oó]n\s+en\s+dos\s+pasos)\b/i;
 
 const UNCERTAIN_OUTCOME_RE =
-  /(no\s+termin[oó]\s+en|timeout|timed\s*out|sin\s+respuesta|econnreset|econnrefused|socket\s+hang\s+up|desconect|network\s+error|abort(?:ed|ado)?|fetch\s+failed)/i;
+  /(no\s+termin[oó]\s+en|timeout|timed\s*out|sin\s+respuesta|econnreset|econnrefused|socket\s+hang\s+up|desconect|network\s+error|abort(?:ed|ado)?|fetch\s+failed|target\s+closed|session\s+closed|frame\s+was\s+detached|execution\s+context|crashed)/i;
+
+/** Allowlist of recognized definite engine errors where Google did not accept/generate the clip. */
+const DEFINITE_ENGINE_FAILURE_RE =
+  /(error\s+interno|internal\s+error|no\s+pudo\s+generar|couldn['’]?t\s+generate|unable\s+to\s+generate|generation\s+failed|failed\s+to\s+generate|invalid\s+prompt|prompt\s+inv[aá]lido|service\s+unavailable|model\s+error|quota|l[ií]mite|rate\s*limit|too\s+many\s+requests|\b(?:429|500|502|503)\b)/i;
 
 export interface ThreeLaneSwitchState {
   enabled: boolean;
@@ -968,7 +972,14 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
 
     recordFailure: (
       orderId: string,
-      info: { error?: string; rateLimited?: boolean; contentRefused?: boolean; cancelled?: boolean }
+      info: {
+        error?: string;
+        rateLimited?: boolean;
+        contentRefused?: boolean;
+        cancelled?: boolean;
+        cancelledBeforeSend?: boolean;
+        definiteFailure?: boolean;
+      }
     ): {
       disposition: 'captcha_or_login' | 'uncertain' | 'content_refused' | 'cancelled' | 'definite_failure';
       canFailover: boolean;
@@ -976,6 +987,10 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
     } => {
       activeOrders.delete(orderId);
       const errText = String(info.error || '').trim();
+      if (info.cancelledBeforeSend) {
+        markOrderResolved(journalDir, orderId, { status: 'failed', error: errText || 'cancelled_before_send' });
+        return { disposition: 'cancelled', canFailover: false, reason: errText || 'Pedido cancelado antes de enviarse.' };
+      }
       if (info.cancelled) {
         return { disposition: 'cancelled', canFailover: false, reason: errText || 'Pedido cancelado.' };
       }
@@ -991,14 +1006,19 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
         markOrderResolved(journalDir, orderId, { status: 'failed', error: errText || 'content_refused' });
         return { disposition: 'content_refused', canFailover: false, reason: errText || 'Rechazado por contenido.' };
       }
-      const isUncertain =
-        !info.rateLimited && (!errText || UNCERTAIN_OUTCOME_RE.test(errText));
-      if (isUncertain) {
-        // Skeptic invariant: uncertain outcome stays in 'sent' — NEVER blindly retried or failed over.
+      // Skeptic #1: fail closed by default — ONLY recognized definite engine failures or explicit rateLimit may retry/failover.
+      const explicitlyUncertain = Boolean(errText && UNCERTAIN_OUTCOME_RE.test(errText));
+      const recognizedDefinite =
+        !explicitlyUncertain &&
+        (Boolean(info.rateLimited) ||
+          info.definiteFailure === true ||
+          Boolean(errText && DEFINITE_ENGINE_FAILURE_RE.test(errText)));
+      if (!recognizedDefinite) {
+        // Unknown or uncertain outcome stays in 'sent' — NEVER blindly retried or failed over.
         return {
           disposition: 'uncertain',
           canFailover: false,
-          reason: `Resultado incierto (${errText || 'sin confirmación de fallo'}): el pedido queda pendiente para comprobar si Google lo entregó antes de repetir.`,
+          reason: `Resultado incierto o desconocido (${errText || 'sin confirmación de fallo'}): el pedido queda pendiente para comprobar si Google lo entregó antes de repetir.`,
         };
       }
       markOrderResolved(journalDir, orderId, { status: 'failed', error: errText || 'definite_failure' });
