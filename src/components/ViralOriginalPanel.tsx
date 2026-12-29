@@ -175,7 +175,9 @@ export function ViralOriginalPanel(props: {
       }
       const latestForHash = asking ? (await load()) || fresh : fresh;
       const confirmedReasons = wrong.map((i) => i.text);
-      const confirmedPieceHash = latestForHash?.pieceHash || fresh?.pieceHash || '';
+      const latestWrong = (latestForHash?.issues || []).filter((i) => i.stops);
+      const sameStopping = latestWrong.every((i) => confirmedReasons.includes(i.text));
+      const confirmedPieceHash = sameStopping ? latestForHash?.pieceHash || fresh?.pieceHash || '' : fresh?.pieceHash || '';
       const data = await post('/api/viral-clips/original/render', {
         lang: props.lang,
         look: props.look,
