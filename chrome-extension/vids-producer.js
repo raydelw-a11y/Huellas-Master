@@ -71,11 +71,14 @@ function huellasVidsPromptMatches(boxText, prompt) {
 
 function huellasVidsCreateLineTracker(beforeArr) {
   const minCounts = new Map();
+  const initialCounts = new Map();
   for (const raw of beforeArr || []) {
     const l = String(raw || '');
-    minCounts.set(l, (minCounts.get(l) || 0) + 1);
+    const next = (minCounts.get(l) || 0) + 1;
+    minCounts.set(l, next);
+    initialCounts.set(l, next);
   }
-  return { minCounts };
+  return { minCounts, initialCounts };
 }
 
 function huellasVidsNewLines(beforeArr, afterArr) {
@@ -152,7 +155,8 @@ async function huellasVidsMarkDocTainted(urlOrId) {
 // 1) lowers minCounts whenever a pre-existing notice disappears mid-generation (catches 1 -> 0 -> 1 in-place reuse);
 // 2) flags any line whose count exceeds minCounts (catches appended cards and repeated identical refusals);
 // 3) flags refusal lines captured by the generation's MutationObserver strictly AFTER Generate was clicked (ignoring
-//    pre-click events and <1.5 s click/fold UI churn when the text already existed with the same occurrence count).
+//    pre-click events, and applying the <1 s click/fold UI churn grace ONLY to text that ALREADY existed before Generate
+//    with unchanged count — never discarding a brand-new alert even if it appears at 300 ms and disappears before poll 1).
 function huellasVidsInspectGenerationLines(tracker, currentLines, mutatedEvents, isPromptText, opts) {
   const watchStartedAt = Number(opts && opts.watchStartedAt) || 0;
   const rawGrace = opts && opts.minMutatedDeltaMs;
@@ -185,7 +189,8 @@ function huellasVidsInspectGenerationLines(tracker, currentLines, mutatedEvents,
     if (watchStartedAt > 0 && evAt > 0 && evAt < watchStartedAt) continue;
     const stillVisible = curCounts.has(line);
     const countIncreased = (curCounts.get(line) || 0) > (tracker.minCounts.get(line) || 0);
-    if (!countIncreased && watchStartedAt > 0 && evAt > 0 && evAt - watchStartedAt < churnGraceMs) continue;
+    const existedBefore = ((tracker.initialCounts ? tracker.initialCounts.get(line) : tracker.minCounts.get(line)) || 0) > 0;
+    if (existedBefore && !countIncreased && watchStartedAt > 0 && evAt > 0 && evAt - watchStartedAt < churnGraceMs) continue;
     if (stillVisible && !seenNew.has(line)) {
       seenNew.add(line);
       activeNewLines.push(line);

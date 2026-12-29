@@ -1401,6 +1401,55 @@ test('Hotfix #2: huellasVidsInspectGenerationLines ignores pre-click events and 
   assert.equal(genuineLater.contentRefused, true);
 });
 
+test('Hotfix Skeptic #1: brand-new refusal alert at 300ms that disappears before poll 1 is NEVER discarded by the <1s churn grace', async () => {
+  const { sandbox } = createVidsHarness();
+  const brandNewRefusal = 'Try asking something else';
+  const watchStartedAt = 200000;
+  // Clean doc before Generate (brandNewRefusal did NOT exist beforehand)
+  const cleanTracker = sandbox.huellasVidsCreateLineTracker(['1 variation • 8s • 1080p']);
+
+  // Appears 300ms after Generate as an alert toast and vanishes BEFORE poll 1 (currentLines has 0 occurrences)
+  const res = sandbox.huellasVidsInspectGenerationLines(
+    cleanTracker,
+    ['1 variation • 8s • 1080p'],
+    [{ line: brandNewRefusal, at: watchStartedAt + 300, isAlert: true }],
+    () => false,
+    { watchStartedAt }
+  );
+  assert.equal(res.fail, brandNewRefusal, 'brand-new 300ms alert must NEVER be dropped by pre-existing churn grace');
+  assert.equal(res.contentRefused, true);
+
+  // End-to-end huellasVidsMakeClip: 300ms transient alert toast on a clean doc fails fast with contentRefused: true
+  const prompt =
+    'Animate the attached image: it is the exact opening frame of this 8-second video. Quick server rejection test for brand-new 300ms disappearing alert. Single continuous take.';
+  const run = createVidsHarness({
+    initialRes: '1080p',
+    initialOrient: 'Landscape',
+    initialSec: 8,
+    initialPanelLines: [],
+    onGenerateRefusalLine: brandNewRefusal,
+    onGenerateReplaceInPlace: true,
+    onGenerateAlertTransient: true,
+    onGenerateMutationDelayMs: 300,
+  });
+  const out = await run.sandbox.huellasVidsMakeClip(
+    {
+      commandId: 'gprod-vids-300ms-alert',
+      aspectRatio: '16:9',
+      durationSec: 8,
+      vidsDocUrl: run.state.url,
+      attachPaths: ['/tmp/252.jpg'],
+      prompt,
+    },
+    {}
+  );
+  assert.equal(out.ok, false);
+  assert.equal(out.contentRefused, true);
+  assert.equal(out.vidsDocInvalidated, true);
+  assert.match(String(out.error || ''), /Try asking something else/i);
+  assert.ok(!/no termin[oó] el video en/i.test(String(out.error || '')));
+});
+
 test('Hotfix #3: after contentRefused, tainted Vids doc is closed & invalidated and the next clip opens a fresh clean Vids doc even if server resends old vidsDocUrl', async () => {
   const oldDocUrl = 'https://docs.google.com/videos/d/1Kg2-8hAALVeMP7csgX1qbBF6tb6jRa_MlWM18uWVCsA/edit';
   const freshDocUrl = 'https://docs.google.com/videos/d/2BrandNewCleanDocId99999999999/edit';
