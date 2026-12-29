@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-29T05:55:38.726Z",
+    "updatedAt": "2026-12-29T05:59:47.484Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -2726,8 +2726,8 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoSavedFileName": "04_Gemini_raw_live_action_35mm_4K.mp4",
-        "videoSavedAt": 1798523738725,
-        "videoDiscardOverriddenAt": 1798523738725,
+        "videoSavedAt": 1798523865085,
+        "videoDiscardOverriddenAt": 1798523865085,
         "reframe9x16Mode": "auto_focus",
         "reframeFocusXStart": 50,
         "reframeFocusXEnd": 50,
@@ -10475,9 +10475,9 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "234_Clip_Flow_1080p_dense_coastal_Jamaican_mangrove_4K.mp4",
-        "videoSavedAt": 1797997768888,
-        "videoDiscardOverriddenAt": 1797997768888,
+        "videoSavedFileName": "234_Gemini_candid_35mm_documentary_wide_4K.mp4",
+        "videoSavedAt": 1798523987484,
+        "videoDiscardOverriddenAt": 1798523987484,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -19542,7 +19542,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798522154076
+    "rev": 1798522154078
   },
   {
     "id": "doc-1795401867074-v32r",
