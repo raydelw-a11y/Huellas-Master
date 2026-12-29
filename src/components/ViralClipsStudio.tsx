@@ -113,6 +113,7 @@ import { useViralFontTick, viralFontCssFamily, viralFontCssWeight, viralFontMetr
 import { isHuellasExtensionDetected, sendCommandToWebBridge } from '../utils/webStudioBridge';
 import { ViralOriginalPanel } from './ViralOriginalPanel';
 import { ViralTrailerPanel, trailerNumber, type TrailerPublishedMark, type TrailerSlot, type TrailerSummary } from './ViralTrailerPanel';
+import { FormatExplorerPanel } from './FormatExplorerPanel';
 import { ViralDownloadedBadge, ViralPublishedIconsSummary, ViralPublishedNetworkPicker } from './ViralSocialBadges';
 import { normalizePublishedNetworks, type ViralSocialNetwork } from '../utils/viralPublishNetworks';
 import { getBrowserGitHubToken, GITHUB_OWNER, GITHUB_REPO, GITHUB_BRANCH } from '../utils/cloudSync';
@@ -1454,8 +1455,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       alive = false;
     };
   }, [macBackTick, exportedDocsTick, documentaries.length]);
-  // Viral Clips or Tráileres: each shows only its own options (12/10/2026)
-  const [viralSection, setViralSection] = useState<'clips' | 'trailers'>('clips');
+  // Viral Clips, Tráileres o Format Explorer (12/29/2026)
+  const [viralSection, setViralSection] = useState<'clips' | 'trailers' | 'explorer'>('clips');
   // A documentary that is not exported yet has no viral clips, but its trailers can be made (12/18/2026, the user's
   // choice): the trailers section lists every documentary, in the list's usual order (12/19/2026: the newest one still
   // unpublished first, the finished ones at the bottom; it had put the not exported ones after every other one)
@@ -4321,11 +4322,12 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
         {/* Viral Clips or Tráileres (12/10/2026): each shows only its own options; the page opens each documentary in
             the one used last there */}
         {sourceMode === 'doc' && (
-          <div className="grid grid-cols-2 gap-2 bg-[#14110d] border border-amber-500/25 rounded-2xl p-2" role="tablist">
+          <div className="grid grid-cols-3 gap-2 bg-[#14110d] border border-amber-500/25 rounded-2xl p-2" role="tablist">
             {(
               [
                 ['clips', '⚡ Viral Clips', 'Los clips del documental: elegirlos, ajustarlos y guardarlos'],
                 ['trailers', '🎬 Tráileres', 'Los cuatro tráileres del documental: guion, vista previa y guardar'],
+                ['explorer', '🧭 Format Explorer', 'Experimentos de formatos nuevos (9:16, >62 s, inglés): estudio 6 redes, sorteo al azar y formatos guardados'],
               ] as const
             ).map(([section, label, tip]) => (
               <button
@@ -4335,6 +4337,10 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 aria-selected={viralSection === section}
                 title={section === 'clips' && selectedDocId && !isDocExported(selectedDocId) ? 'Este documental aún no está exportado: se abren los clips del primero de la lista' : tip}
                 onClick={() => {
+                  if (section === 'explorer') {
+                    setViralSection('explorer');
+                    return;
+                  }
                   // From a documentary not exported yet, «Viral Clips» opens the first exported one of the list
                   if (section === 'clips' && selectedDocId && !isDocExported(selectedDocId)) {
                     const first = docsByLastPublished.find((d) => isDocExported(d.id));
@@ -4358,6 +4364,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             ))}
           </div>
         )}
+        {viralSection === 'explorer' && <FormatExplorerPanel api={viralApi} notify={setActionToast} />}
+        {viralSection !== 'explorer' && (
+          <>
         {/* STEP 1 & 2: VIDEO SOURCE + OPUSCLIP AI SETTINGS */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           {/* Left 7 cols: Source Selector (the whole width in Tráileres, which only needs the documentary) */}
@@ -6317,6 +6326,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
               .
             </p>
           </div>
+        )}
+          </>
         )}
       </div>
     </div>

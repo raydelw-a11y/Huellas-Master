@@ -341,6 +341,7 @@ import { registerShortReviewRoutes } from './server/shortReviewRoutes';
 import { registerShortPackageRoutes } from './server/shortPackageRoutes';
 import { createClipRemakeManager } from './server/clipRemakeStaging';
 import { registerClipRemakeRoutes } from './server/clipRemakeRoutes';
+import { registerFormatExplorerRoutes } from './server/formatExplorer';
 import { questionFieldsFor } from './server/shortReviewFields';
 import { createSessionWorkWindowQueue, registerSessionWorkWindowRoutes } from './server/sessionWorkWindow';
 import { createLongAsks, registerLongAskRoutes } from './server/geminiLongAsks';
@@ -46357,6 +46358,12 @@ registerShortReviewRoutes(app, {
     const doc = liveDocs.getDoc(docId)?.doc;
     return doc ? resolveLocalDocumentaryFolder(String(doc.downloadFolderPath || ''), String(doc.downloadFolderName || ''), String(doc.title || '')) || '' : '';
   },
+});
+
+// Format Explorer — estudio 6 redes, sorteo al azar, ficha por piezas y biblioteca de formatos guardados
+registerFormatExplorerRoutes(app, {
+  dataDir: HUELLAS_STORE_ROOT,
+  authorize: (req) => isOwnPageOrLocalTool(req, isDirectLocalRequest(req)),
 });
 
 // Remade clip staging, atomic swap ("Usar este") and rollback ("Volver al anterior")
