@@ -40992,7 +40992,7 @@ app.post('/api/hook-block/music', async (req, res) => {
         selectVersion: selectVer,
         expectedPairId: req.body?.pairId ? String(req.body.pairId) : undefined,
       });
-      if (!switched.ok) {
+      if (switched.ok === false) {
         return res.status(switched.status).json({ ok: false, error: switched.error });
       }
       await updateHookMusicStartIfCurrent(docId, switched.meta.pairId);
@@ -41045,7 +41045,7 @@ app.post('/api/hook-block/music', async (req, res) => {
       allowIncomplete: req.body?.allowIncomplete === true,
       orderId: req.body?.orderId ? String(req.body.orderId).slice(0, 80) : undefined,
     });
-    if (!saved.ok) {
+    if (saved.ok === false) {
       return res.status(saved.status).json({
         ok: false,
         error: saved.error,
