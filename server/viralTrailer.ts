@@ -1201,8 +1201,8 @@ export function trailerYearAss(opts: {
   outW: number;
   outH: number;
   marks: TrailerYearMark[];
-  /** Where the small year rests, in pixels: its right edge, the height of its middle (the logo's), and optional left bound right of the logo */
-  corner: { rightX: number; centerY: number; minLeftX?: number };
+  /** Where the small year rests, in pixels: its right edge, the height of its middle (the logo's), optional left bound right of the logo, and optional Y below the logo */
+  corner: { rightX: number; centerY: number; minLeftX?: number; belowLogoY?: number };
   /** The documentary's design (Etapa 12): its poster letters in «Destacado»; absent, the classic look */
   look?: TrailerTextLook | null;
 }): { style: string; events: string[] } {
@@ -1215,13 +1215,19 @@ export function trailerYearAss(opts: {
   // Corner size target in League Gothic units (~7.8% of frame height ≈ 150 px on 1920p, ~102 px cap height):
   // clearly legible on phones while staying balanced with the top-left logo and inside top/right safe zones.
   const cornerTarget = Math.round(outH * 0.078);
-  const safeRightX = Math.max(Math.round(outW * 0.5), Math.min(outW - Math.round(outW * 0.04), Math.round(opts.corner.rightX)));
-  const rawMinLeftX = opts.corner.minLeftX !== undefined ? Math.round(opts.corner.minLeftX) : Math.round(outW * 0.30);
-  const safeMinLeftX = Math.max(Math.round(outW * 0.25), Math.min(safeRightX - Math.round(outW * 0.22), rawMinLeftX));
-  const availCornerW = Math.max(Math.round(outW * 0.22), safeRightX - safeMinLeftX);
-  // Keep upper edge of corner text at least 2.5% below the top of the frame (safe zone)
-  const topHeadroom = Math.max(24, Math.round(opts.corner.centerY - outH * 0.025));
-  const maxSizeByTop = Math.max(36, Math.round((topHeadroom * 2) / 0.78));
+  const safeLeftMargin = Math.round(outW * 0.04);
+  const safeRightX = Math.max(Math.round(outW * 0.5), Math.min(outW - safeLeftMargin, Math.round(opts.corner.rightX)));
+  const requestedMinLeftX = opts.corner.minLeftX !== undefined ? Math.round(opts.corner.minLeftX) : Math.round(outW * 0.30);
+  const minUsableCornerW = Math.round(outW * 0.22);
+  // Respect minLeftX strictly: if the logo leaves less than 22% width to safeRightX, place the date BELOW the logo instead of pulling it over the logo.
+  const placeBelowLogo = safeRightX - requestedMinLeftX < minUsableCornerW;
+  const effectiveMinLeftX = placeBelowLogo ? safeLeftMargin : Math.max(safeLeftMargin, requestedMinLeftX);
+  const availCornerW = Math.max(1, safeRightX - effectiveMinLeftX);
+  // Top safe zone (2.5% from top of frame) or below-logo floor when placed underneath a wide logo
+  const minTopY = Math.round(outH * 0.025);
+  const minPlacementTopY = placeBelowLogo
+    ? Math.max(minTopY, opts.corner.belowLogoY !== undefined ? Math.round(opts.corner.belowLogoY) : Math.round(opts.corner.centerY + outH * 0.06))
+    : minTopY;
   const cx = Math.round(outW / 2);
   const cy = Math.round(outH * 0.44);
   // League Gothic is narrow: a digit or a capital takes about 0.42 of the letter size
@@ -1248,16 +1254,19 @@ export function trailerYearAss(opts: {
       if (m.cornerAtSec !== undefined && m.cornerAtSec < m.endSec - 0.25) {
         const t1 = Math.max(0, Math.round((m.cornerAtSec - m.startSec) * 1000));
         const t2 = t1 + 380;
-        // Size the corner date directly from the available top-right band (never double-shrinking long dates)
+        // Size the corner date directly from the available band (never double-shrinking long dates)
         const maxSizeByWidth = availCornerW / Math.max(0.5, widthOf(text, 1));
-        const cornerSize = Math.max(1, Math.round(Math.min(cornerTarget, size * 0.85, maxSizeByWidth, maxSizeByTop)));
-        const small = Math.max(0.15, Math.min(0.85, cornerSize / Math.max(1, size)));
+        const cornerSize = Math.max(1, Math.round(Math.min(cornerTarget, size * 0.85, maxSizeByWidth)));
+        const smallPct = Math.max(5, Math.min(85, Math.floor((cornerSize / Math.max(1, size)) * 100)));
+        const small = smallPct / 100;
+        const renderedSize = size * small;
         const halfInkW = (inkWidthOf(text, size) * small) / 2;
         const halfBoxW = (widthOf(text, size) * small) / 2;
-        const kx = Math.round(Math.max(safeMinLeftX + halfBoxW, safeRightX - halfInkW));
-        // (the digits sit a hair below the middle of their line)
-        const ky = Math.round(opts.corner.centerY - size * small * 0.024);
-        const smallPct = Math.round(small * 100);
+        const kx = Math.round(Math.max(effectiveMinLeftX + halfBoxW, safeRightX - halfInkW));
+        // Adjust vertical position to the final rendered text height so the top edge NEVER clips above minPlacementTopY
+        const halfVisH = Math.ceil(renderedSize * 0.4);
+        const preferredKy = Math.round(opts.corner.centerY - renderedSize * 0.024);
+        const ky = Math.max(minPlacementTopY + halfVisH, preferredKy);
         tags +=
           `\\move(${cx},${cy},${kx},${ky},${t1},${t2})\\fad(${fadeIn},160)${pop}` +
           (m.kind === 'freeze' && t1 > 0 ? `\\t(0,${t1},\\fscx106\\fscy106)` : '') +

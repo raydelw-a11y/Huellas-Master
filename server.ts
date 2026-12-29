@@ -38773,6 +38773,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
             rightX: outW - Math.round((outW * look916.logoXPct) / 100),
             centerY: Math.round((outH * (look916.logoYPct + look916.logoBottomPct)) / 200),
             minLeftX: Math.round((outW * (look916.logoXPct + look916.logoWPct)) / 100) + Math.round(outW * 0.04),
+            belowLogoY: Math.round((outH * (look916.logoBottomPct + 2.0)) / 100),
           },
           look: trailerTextLook,
         })

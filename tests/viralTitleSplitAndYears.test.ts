@@ -392,7 +392,8 @@ test('trailerYearAss renders larger phone-legible corner dates without overlappi
   const parsed = ass.events.map((ev) => {
     const fs = Number(ev.match(/\\fs(\d+)/)?.[1] || 0);
     const move = ev.match(/\\move\(\d+,\d+,(\d+),(\d+),/);
-    const scale = Number(ev.match(/\\fscx(\d+)\\fscy(\d+)\)/)?.[1] || 0);
+    const scales = [...ev.matchAll(/\\fscx(\d+)\\fscy(\d+)\)/g)];
+    const scale = Number(scales[scales.length - 1]?.[1] || 0);
     return { fs, kx: Number(move?.[1] || 0), ky: Number(move?.[2] || 0), scale, effectiveSize: (fs * scale) / 100 };
   });
 
@@ -411,4 +412,47 @@ test('trailerYearAss renders larger phone-legible corner dates without overlappi
   for (const p of parsed) {
     assert.ok(p.ky >= Math.round(outH * 0.05) && p.ky <= Math.round(outH * 0.12), `ky out of logo band: ${p.ky}`);
   }
+});
+
+test('trailerYearAss Skeptic #1: with wide logo (35%-70%), date moves below logo instead of overlapping it', () => {
+  const outW = 1080;
+  const outH = 1920;
+  // Logo from 35% to 70% -> right edge 756, minLeftX = 799; rightX mirrored = 702 -> no room to the right of logo
+  const belowLogoY = 250;
+  const ass = trailerYearAss({
+    outW,
+    outH,
+    corner: { rightX: 702, centerY: 142, minLeftX: 799, belowLogoY },
+    marks: [{ text: '1883', startSec: 0, endSec: 5, cornerAtSec: 1.0, kind: 'mark' }],
+  });
+  const ev = ass.events[0];
+  const fs = Number(ev.match(/\\fs(\d+)/)?.[1] || 0);
+  const move = ev.match(/\\move\(\d+,\d+,(\d+),(\d+),/);
+  const scales = [...ev.matchAll(/\\fscx(\d+)\\fscy(\d+)\)/g)];
+  const scale = Number(scales[scales.length - 1]?.[1] || 0);
+  const ky = Number(move?.[2] || 0);
+  const effectiveSize = (fs * scale) / 100;
+  const halfVisH = Math.ceil(effectiveSize * 0.4);
+  assert.ok(ky - halfVisH >= belowLogoY, `expected date top (${ky - halfVisH}) >= belowLogoY (${belowLogoY})`);
+});
+
+test('trailerYearAss Skeptic #2: with very high centerY (10px), vertical position shifts down so top never clips', () => {
+  const outW = 1080;
+  const outH = 1920;
+  const minTopY = Math.round(outH * 0.025); // 48px
+  const ass = trailerYearAss({
+    outW,
+    outH,
+    corner: { rightX: 957, centerY: 10, minLeftX: 306 },
+    marks: [{ text: '1920', startSec: 0, endSec: 5, cornerAtSec: 1.0, kind: 'mark' }],
+  });
+  const ev = ass.events[0];
+  const fs = Number(ev.match(/\\fs(\d+)/)?.[1] || 0);
+  const move = ev.match(/\\move\(\d+,\d+,(\d+),(\d+),/);
+  const scales = [...ev.matchAll(/\\fscx(\d+)\\fscy(\d+)\)/g)];
+  const scale = Number(scales[scales.length - 1]?.[1] || 0);
+  const ky = Number(move?.[2] || 0);
+  const effectiveSize = (fs * scale) / 100;
+  const halfVisH = Math.ceil(effectiveSize * 0.4);
+  assert.ok(ky - halfVisH >= minTopY, `expected date top (${ky - halfVisH}) >= minTopY (${minTopY})`);
 });
