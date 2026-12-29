@@ -141,6 +141,7 @@ import {
 import { sanitizeDocGraphics, DEFAULT_GRAPHICS_SFX_VOLUME_PCT, mergeDocGraphicsAuto, mergeDocGraphicsLists, mergeClipFaces, faceBoxesFromDetections, type DocGraphic } from './src/utils/docGraphics';
 import { docGraphicsDesignOf, makeDocGraphicsDesignUnique, mergeDocGraphicsDesign, normalizeDocGraphicsDesign, parseDocGraphicsDesignAnswer, usedDocGraphicsSignatures } from './src/utils/docGraphicsDesign';
 import { docGraphicsDesignFromViralStyle, hookWordsLook, viralClipsGraphicsDesign, viralStyleFromDocDesign, viralStyleWithDocDesign } from './src/utils/sharedDocDesign';
+import { buildUniqueAutoDocDesign, resolveDocIdByFolder, summarizeDocDesign } from './server/shortDocDesign';
 import { trailerTextLookFor } from './src/utils/trailerLook';
 import { findPeopleInClip, reframeFromPeople } from './server/visionSubjects';
 import { planViralClipGraphics, mapGraphicToClip, viralCaptionHeightFrac, archiveCreditGraphics } from './src/utils/viralGraphics';
@@ -29215,6 +29216,65 @@ function docDesignForDoc(docId: string) {
   }
 }
 /**
+ * Ensures a documentary short always renders with that documentary's own unique design:
+ * - Resolves `docId` from `docRootFolder` when a legacy/manual caller omitted `docId`.
+ * - Keeps any existing `docGraphicsDesign` untouched (zero writes).
+ * - If missing, recovers any legacy `saved.docStyle` or generates a unique non-colliding design,
+ *   and persists it on that documentary (only when `docsWritesAccepted()` and not locked/raced).
+ */
+function ensureDocDesignForShort(
+  rawDocId: string,
+  docRootFolder?: string
+): { docId: string; design: ReturnType<typeof docGraphicsDesignOf>; created: boolean } {
+  try {
+    const list = readDocumentaries() || [];
+    const resolvedDocId = resolveDocIdByFolder(list, rawDocId, docRootFolder);
+    if (!resolvedDocId) return { docId: '', design: null, created: false };
+
+    const existing = docDesignForDoc(resolvedDocId);
+    if (existing) return { docId: resolvedDocId, design: existing, created: false };
+
+    const idx = list.findIndex((d: any) => d && d.id === resolvedDocId);
+    if (idx === -1) return { docId: resolvedDocId, design: null, created: false };
+    const current = list[idx];
+    if (docGraphicsDesignOf(current)?.locked) {
+      return { docId: resolvedDocId, design: docGraphicsDesignOf(current), created: false };
+    }
+
+    let legacyDocStyle: unknown = null;
+    try {
+      const savedFile = viralSavedFileFor(resolvedDocId);
+      if (fs.existsSync(savedFile)) {
+        legacyDocStyle = JSON.parse(fs.readFileSync(savedFile, 'utf8'))?.docStyle || null;
+      }
+    } catch {}
+
+    const built = buildUniqueAutoDocDesign(resolvedDocId, list, legacyDocStyle);
+    if (docsWritesAccepted()) {
+      const latestList = readDocumentaries() || [];
+      const latestIdx = latestList.findIndex((d: any) => d && d.id === resolvedDocId);
+      if (latestIdx !== -1 && !docGraphicsDesignOf(latestList[latestIdx])) {
+        const now = Date.now();
+        const nextList = latestList.slice();
+        nextList[latestIdx] = {
+          ...latestList[latestIdx],
+          docGraphicsDesign: { ...built.design, editedAt: now },
+          updatedAt: new Date(now).toISOString(),
+        };
+        writeDocumentaries(nextList);
+        console.log(
+          `[DocDesign] ${resolvedDocId}: creado y guardado (${built.design.posterFont}/${built.design.textFont}, ` +
+            `${built.design.accent}/${built.design.paper}${built.recoveredFromLegacy ? ', recuperado de cortos' : ''})`
+        );
+      }
+    }
+    return { docId: resolvedDocId, design: built.design, created: true };
+  } catch (err) {
+    console.warn('[DocDesign] No se pudo asegurar el diseño del documental:', err);
+    return { docId: String(rawDocId || '').trim(), design: docDesignForDoc(rawDocId), created: false };
+  }
+}
+/**
  * One design per documentary (Etapa 12, 12/13/2026): the clips and trailers of a documentary with a design are drawn
  * with it, exactly (whatever the page sends). Without a design: `style` as is (plain white letters).
  */
@@ -32157,23 +32217,30 @@ async function renderViralClipMp4Internal(params: {
     titleStyle = 'poster_gold',
     showYoutubeNotice = true,
     showCover = true,
-    docId = '',
+    docId: requestedDocId = '',
     clipNumber = 0,
     sourceIsViralMaster = false,
     viralMasterSkipRanges = [],
   } = params;
   // (the clip's copy goes into the documentary's 07_Viral_Clips: only into one of the documentaries' folders)
   const docRootFolder = askedDocRootFolder ? confineDocFolder(String(askedDocRootFolder)) : '';
+  const ensuredDesign = ensureDocDesignForShort(requestedDocId, docRootFolder);
+  const docId = ensuredDesign.docId || requestedDocId;
   const look916 = getViral916Look(docId);
   const throwIfCancelled = () => {
     if (params.cancel?.cancelled) throw new Error(VIRAL_RENDER_CANCELLED_MESSAGE);
   };
-  // The documentary's design. Without one, everything below draws exactly the classic look.
-  // The design sent by the page; an older page does not send it, so the documentary's saved one is used;
-  // a documentary with no design gets plain white letters
-  const docStyle: ViralDocStyle = viralStyleForDoc(normalizeViralStyle(params.docStyle) || viralSavedDocStyle(docId) || VIRAL_PLAIN_STYLE, docId);
+  // Always use the documentary's own unique design (existing, recovered from legacy shorts, or newly created & saved).
+  const docStyle: ViralDocStyle = ensuredDesign.design
+    ? viralStyleFromDocDesign(ensuredDesign.design)
+    : viralStyleForDoc(normalizeViralStyle(params.docStyle) || viralSavedDocStyle(docId) || VIRAL_PLAIN_STYLE, docId);
+  if (ensuredDesign.design) {
+    console.log(
+      `[ViralClips] Diseño del documental ${docId}: ${ensuredDesign.design.posterFont}/${ensuredDesign.design.textFont} (${ensuredDesign.design.accent} / ${ensuredDesign.design.paper})`
+    );
+  }
   // The captions' size is the design's (Etapa 12, Viral Clips part); the page's value only without a design
-  const fontSizeScale = docDesignForDoc(docId)?.formats.clips.captionScale ?? fontSizeScaleAsked;
+  const fontSizeScale = ensuredDesign.design?.formats.clips.captionScale ?? docDesignForDoc(docId)?.formats.clips.captionScale ?? fontSizeScaleAsked;
   const titleDrawLook = docStyle ? viralTitleDrawLookFor(docStyle) : undefined;
   const titleFontDef = docStyle ? viralFontById(docStyle.titleFont) : null;
   const titleWidthFactor = titleFontDef ? titleFontDef.widthFactor : 1;
@@ -35874,8 +35941,12 @@ app.post('/api/viral-clips/title-faces', async (req, res) => {
 app.post('/api/viral-clips/cover-candidates', async (req, res) => {
   try {
     const body = req.body || {};
-    const look = getViral916Look(String(body.docId || ''));
-    const coverStyle = viralStyleForDoc(normalizeViralStyle(body.docStyle) || viralSavedDocStyle(String(body.docId || '')) || VIRAL_PLAIN_STYLE, String(body.docId || ''));
+    const ensuredCover = ensureDocDesignForShort(String(body.docId || ''), String(body.docRootFolder || ''));
+    const coverDocId = ensuredCover.docId || String(body.docId || '');
+    const look = getViral916Look(coverDocId);
+    const coverStyle = ensuredCover.design
+      ? viralStyleFromDocDesign(ensuredCover.design)
+      : viralStyleForDoc(normalizeViralStyle(body.docStyle) || viralSavedDocStyle(coverDocId) || VIRAL_PLAIN_STYLE, coverDocId);
     const coverFont = coverStyle ? viralFontById(coverStyle.titleFont) : null;
     const result = await listViralCoverCandidates(
       viralFrameSourceFromBody(body),
@@ -38252,11 +38323,16 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
 
   const outW = 1440;
   const outH = 2560;
+  const ensuredTrailer = ensureDocDesignForShort(docId, viralTrailerDocRoot(doc));
   const look916 = getViral916Look(docId);
-  const docStyle = viralStyleForDoc(viralSavedDocStyle(docId), docId);
-  // The documentary's one design (Etapa 12): the black cards in its poster letters and «Papel», the years in
-  // «Destacado», the captions and the end title as its clips'; without a design, the classic trailer
-  const trailerDesign = docDesignForDoc(docId);
+  // The documentary's one design (Etapa 12): existing, recovered from legacy shorts, or newly created & saved.
+  const trailerDesign = ensuredTrailer.design || docDesignForDoc(docId);
+  const docStyle = trailerDesign ? viralStyleFromDocDesign(trailerDesign) : viralStyleForDoc(viralSavedDocStyle(docId), docId);
+  if (trailerDesign) {
+    console.log(
+      `[Tráiler] Diseño del documental ${docId}: ${trailerDesign.posterFont}/${trailerDesign.textFont} (${trailerDesign.accent} / ${trailerDesign.paper})`
+    );
+  }
   const trailerTextLook = trailerTextLookFor(trailerDesign);
 
   // 3. Where each shot is taken from its scene's file
@@ -38883,6 +38959,7 @@ app.get('/api/viral-clips/trailer', async (req, res) => {
         }
       : null,
     checks: shortChecksView(tid, shownRecipe),
+    docDesign: summarizeDocDesign(docDesignForDoc(docId)),
     texts: viralTrailerTexts(tid),
     textsEn: viralTrailerTexts(tid, 'en'),
     published: viralTrailerPublished(tid),
@@ -39192,6 +39269,12 @@ async function renderViralOriginal(docId: string, clipId: string, lang: ViralLan
     if (what) throw new Error(`Desde que se comprobó cambió ${what}: no se ha montado. Míralo y vuelve a pulsar «Montar el viral».`);
   };
   stopIfChanged();
+  const ensuredOriginal = ensureDocDesignForShort(docId, viralTrailerDocRoot(doc));
+  if (ensuredOriginal.design) {
+    console.log(
+      `[Viral] Diseño del documental ${docId}: ${ensuredOriginal.design.posterFont}/${ensuredOriginal.design.textFont} (${ensuredOriginal.design.accent} / ${ensuredOriginal.design.paper})`
+    );
+  }
   const own = viralTrailerOwnFiles(doc, recipe);
   if (!own.dir) throw new Error('No se encontró la carpeta del documental en esta Mac.');
   if (own.missing.length > 0) {
@@ -40038,6 +40121,7 @@ app.get('/api/viral-clips/original', async (req, res) => {
       job: viralTrailerJobs.get(viralOriginalJobId(docId, clipId)) || null,
       video: viralOriginalVideoView(saved),
       checks: shortChecksView(viralOriginalJobId(docId, clipId), recipe),
+      docDesign: summarizeDocDesign(docDesignForDoc(docId)),
     });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || 'No se pudo leer la receta.' });
