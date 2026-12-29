@@ -25,9 +25,20 @@ test('pickLeftMonitorBounds picks leftmost non-main display and clamps size clea
   // Single monitor returns null (Flow falls back to keepBehind: true behind active app)
   assert.equal(pickLeftMonitorBounds([{ isMain: true, x: 0, yTop: 0, w: 1512, h: 949 }]), null);
   assert.equal(pickLeftMonitorBounds([]), null);
+  // Invalid / too-small secondary displays are ignored; -0 is normalized to 0; tie-break by yTop
+  assert.equal(pickLeftMonitorBounds([{ isMain: false, x: NaN, yTop: 0, w: 1920, h: 1080 }]), null);
+  assert.equal(pickLeftMonitorBounds([{ isMain: false, x: -1920, yTop: 0, w: 300, h: 200 }]), null);
+  assert.deepEqual(
+    pickLeftMonitorBounds([
+      { isMain: false, x: -1000, yTop: 100, w: 1000, h: 700 },
+      { isMain: false, x: -1000, yTop: -0.2, w: 1000, h: 700 },
+    ]),
+    { x: -1000, y: 0, width: 1000, height: 700 }
+  );
+  assert.equal(Object.is(pickLeftMonitorBounds([{ isMain: false, x: -0.2, yTop: -0.2, w: 1000, h: 700 }])?.x, 0), true);
 });
 
-test('buildDedicatedFlowChromeSpawnSpec adds --window-position when left-monitor bounds are provided', () => {
+test('buildDedicatedFlowChromeSpawnSpec adds --window-position when left-monitor bounds are valid and skips invalid bounds', () => {
   const spec = buildDedicatedFlowChromeSpawnSpec({
     chromeBin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     cdpPort: 9223,
@@ -42,22 +53,25 @@ test('buildDedicatedFlowChromeSpawnSpec adds --window-position when left-monitor
   assert.ok(spec.args.includes('--window-size=1440,1000'));
   assert.ok(spec.args.includes('--mute-audio'));
 
-  const noBounds = buildDedicatedFlowChromeSpawnSpec({
-    chromeBin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    cdpPort: 9223,
-    profileDir: '/tmp/flow',
-    openUrl: 'https://flow.google.com/',
-    platform: 'darwin',
-    appleSilicon: true,
-    hasArchBin: true,
-  });
-  assert.ok(!noBounds.args.some((a) => a.startsWith('--window-position=')));
-  assert.ok(noBounds.args.includes('--window-size=1440,1000'));
+  for (const invalid of [undefined, null, { x: -1920, y: 0, width: 0, height: 1000 }, { x: NaN, y: 0, width: 1200, height: 800 }]) {
+    const fallback = buildDedicatedFlowChromeSpawnSpec({
+      chromeBin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+      cdpPort: 9223,
+      profileDir: '/tmp/flow',
+      openUrl: 'https://flow.google.com/',
+      platform: 'darwin',
+      appleSilicon: true,
+      hasArchBin: true,
+      windowBounds: invalid as any,
+    });
+    assert.ok(!fallback.args.some((a) => a.startsWith('--window-position=')));
+    assert.ok(fallback.args.includes('--window-size=1440,1000'));
+  }
 });
 
-test('FlowCdpDriver.open and startDedicatedFlowChrome default keepBehind to true and position on left monitor', () => {
+test('FlowCdpDriver.open and startDedicatedFlowChrome default keepBehind to true and always position on left monitor', () => {
   const src = fs.readFileSync(path.join(process.cwd(), 'server/flowCdpDriver.ts'), 'utf8');
   assert.match(src, /const keepBehind = opts\.keepBehind !== false;/);
   assert.match(src, /launchDedicatedFlowChrome\('https:\/\/flow\.google\.com\/', \{ keepBehind: opts\.keepBehind !== false \}\)/);
-  assert.match(src, /windowBounds: keepBehind \? detectLeftMonitorBounds\(\) : undefined/);
+  assert.match(src, /windowBounds: detectLeftMonitorBounds\(\)/);
 });

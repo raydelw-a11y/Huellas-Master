@@ -458,7 +458,7 @@ export interface FlowWindowBounds {
  * Returns `null` on single-monitor setups (where Flow stays behind via `keepBehind: true`).
  */
 export function pickLeftMonitorBounds(displays: FlowScreenInfo[]): FlowWindowBounds | null {
-  const others = (Array.isArray(displays) ? displays : []).filter(
+  const cleanScreens = (Array.isArray(displays) ? displays : []).filter(
     (d) =>
       d &&
       !d.isMain &&
@@ -469,14 +469,14 @@ export function pickLeftMonitorBounds(displays: FlowScreenInfo[]): FlowWindowBou
       d.w >= 400 &&
       d.h >= 300
   );
-  if (others.length === 0) return null;
-  others.sort((a, b) => a.x - b.x || a.yTop - b.yTop);
-  const d = others[0];
+  if (cleanScreens.length === 0) return null;
+  cleanScreens.sort((a, b) => a.x - b.x || a.yTop - b.yTop);
+  const d = cleanScreens[0];
   const width = Math.min(1440, Math.round(d.w));
   const height = Math.min(1000, Math.round(d.h));
   return {
-    x: Math.round(d.x),
-    y: Math.round(d.yTop),
+    x: Math.round(d.x) || 0,
+    y: Math.round(d.yTop) || 0,
     width,
     height,
   };
@@ -489,10 +489,9 @@ export function detectLeftMonitorBounds(opts?: { platform?: string; force?: bool
   const platform = opts?.platform ?? process.platform;
   if (platform !== 'darwin') return null;
   const now = Date.now();
-  if (!opts?.force && leftMonitorCache && now - leftMonitorCache.at < 15_000) {
-    return leftMonitorCache.bounds;
+  if (!opts?.force && leftMonitorCache && now >= leftMonitorCache.at && now - leftMonitorCache.at < 15_000) {
+    return leftMonitorCache.bounds ? { ...leftMonitorCache.bounds } : null;
   }
-  let bounds: FlowWindowBounds | null = null;
   try {
     const out = execFileSync(
       '/usr/bin/osascript',
@@ -500,17 +499,19 @@ export function detectLeftMonitorBounds(opts?: { platform?: string; force?: bool
         '-l',
         'JavaScript',
         '-e',
-        'ObjC.import("AppKit"); const screens = $.NSScreen.screens; const primaryH = screens.objectAtIndex(0).frame.size.height; const out = []; for (let i = 0; i < screens.count; i++) { const s = screens.objectAtIndex(i); const vf = s.visibleFrame; out.push({ isMain: i === 0, x: Math.round(vf.origin.x), yTop: Math.round(primaryH - (vf.origin.y + vf.size.height)), w: Math.round(vf.size.width), h: Math.round(vf.size.height) }); } JSON.stringify(out);',
+        'ObjC.import("AppKit"); const screens = $.NSScreen.screens; const count = screens.count; if (!count) { "[]"; } else { const primaryH = screens.objectAtIndex(0).frame.size.height; const out = []; for (let i = 0; i < count; i++) { const s = screens.objectAtIndex(i); const vf = s.visibleFrame; out.push({ isMain: i === 0, x: Math.round(vf.origin.x), yTop: Math.round(primaryH - (vf.origin.y + vf.size.height)), w: Math.round(vf.size.width), h: Math.round(vf.size.height) }); } JSON.stringify(out); }',
       ],
       { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }
     );
-    const parsed = JSON.parse(String(out || '[]'));
-    bounds = pickLeftMonitorBounds(parsed);
+    const trimmed = String(out || '').trim();
+    const parsed = trimmed ? JSON.parse(trimmed) : [];
+    const bounds = pickLeftMonitorBounds(parsed);
+    leftMonitorCache = { at: now, bounds };
+    return bounds ? { ...bounds } : null;
   } catch {
-    bounds = null;
+    // Do NOT negatively cache transient osascript/WindowServer failures.
+    return null;
   }
-  leftMonitorCache = { at: now, bounds };
-  return bounds;
 }
 
 export function buildDedicatedFlowChromeSpawnSpec(opts: {
@@ -528,8 +529,14 @@ export function buildDedicatedFlowChromeSpawnSpec(opts: {
   const hasArchBin = opts.hasArchBin !== undefined ? opts.hasArchBin : platform === 'darwin' && fs.existsSync(ARCH_BIN);
   const wb = opts.windowBounds;
   const winFlags =
-    wb && Number.isFinite(wb.x) && Number.isFinite(wb.y) && Number.isFinite(wb.width) && Number.isFinite(wb.height)
-      ? [`--window-position=${Math.round(wb.x)},${Math.round(wb.y)}`, `--window-size=${Math.round(wb.width)},${Math.round(wb.height)}`]
+    wb &&
+    Number.isFinite(wb.x) &&
+    Number.isFinite(wb.y) &&
+    Number.isFinite(wb.width) &&
+    Number.isFinite(wb.height) &&
+    wb.width > 0 &&
+    wb.height > 0
+      ? [`--window-position=${Math.round(wb.x) || 0},${Math.round(wb.y) || 0}`, `--window-size=${Math.round(wb.width)},${Math.round(wb.height)}`]
       : ['--window-size=1440,1000'];
 
   const chromeArgs = [
@@ -596,7 +603,7 @@ async function startDedicatedFlowChrome(openUrl: string, opts: FlowChromeLaunchO
     cdpPort: FLOW_DEDICATED_CDP_PORT,
     profileDir,
     openUrl,
-    windowBounds: keepBehind ? detectLeftMonitorBounds() : undefined,
+    windowBounds: detectLeftMonitorBounds(),
   });
   let gone = '';
   for (let tries = 0; tries < 2; tries++) {
