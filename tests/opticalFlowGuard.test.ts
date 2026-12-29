@@ -19,6 +19,13 @@ import {
   type CancellableOpticalFlowJob,
   type KillableChild,
 } from '../server/opticalFlowGuard';
+import {
+  captureOpticalFlowSourceMeta,
+  computeFileSha256,
+  installOpticalFlowIfSourceUnchanged,
+  readOpticalFlowSourceMeta,
+  shouldUseOpticalFlowForExport,
+} from '../server/clipFreshness';
 
 const SERVER = fs.readFileSync(path.join(process.cwd(), 'server.ts'), 'utf8');
 
@@ -120,6 +127,11 @@ function buildOpticalFlowRoutes(opts: {
       buildOpticalFlowSpawnSpec(bin, args, { platform: 'darwin', hasTaskpolicy: true }),
     isOpticalFlowAbortSignal,
     cancelOpticalFlowJobs,
+    captureOpticalFlowSourceMeta,
+    computeFileSha256,
+    installOpticalFlowIfSourceUnchanged,
+    readOpticalFlowSourceMeta,
+    shouldUseOpticalFlowForExport,
     spawn: (cmd: string, args: string[]) => {
       const child = new FakeChild(nextPid++);
       spawned.push({ cmd, args, child });
