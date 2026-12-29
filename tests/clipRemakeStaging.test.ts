@@ -1889,4 +1889,91 @@ describe('Skeptic staging round 3: 7 WAL & safety regressions', () => {
     assert.equal(await sha256File(activeVidPath), shaV2);
     assert.deepEqual(fs.readFileSync(activeFrmPath), frmBytes);
   });
+
+  test('R4 #1: original replaced mid-backup aborts with 409 and preserves the new version', async () => {
+    const h = createHarness('r4-orig-changed');
+    const srcV2 = path.join(h.allowedDir, 'v2.mp4');
+    fs.copyFileSync(videoV2, srcV2);
+    const activePath = path.join(h.clipsDir, h.activeVideoName);
+    const mgr = h.makeManager({
+      beforeBackupCommit: () => { fs.copyFileSync(videoV3, activePath); },
+    });
+    const st = await mgr.stageCandidate({ docId: h.docId, clipNumber: 1, filePath: srcV2 });
+    assertOk(st);
+    const app = await mgr.approveCandidate({ docId: h.docId, clipNumber: 1, candidateId: st.candidate.candidateId });
+    assertErr(app);
+    assert.equal(app.status, 409);
+    assert.equal(await sha256File(activePath), shaV3);
+  });
+
+  test('R4 #2: crash after doc_committed repeats prompts, state.json, and staging archive before clearing tx', async () => {
+    const h = createHarness('r4-postcommit');
+    const slotDir = path.join(h.storeDir, 'clip-remakes', h.docId, 'clip-01');
+    const stagingDir = path.join(slotDir, 'staging');
+    fs.mkdirSync(stagingDir, { recursive: true });
+    fs.copyFileSync(videoV2, path.join(stagingDir, 'candidate.mp4'));
+    fs.writeFileSync(h.promptsTxtPath, 'Clip 01 (00:00 - 00:08): old\n', 'utf8');
+    fs.writeFileSync(
+      path.join(slotDir, 'tx-pending.json'),
+      JSON.stringify({
+        txId: 'tx_r4_2', docId: h.docId, docRoot: h.docRoot, clipsDir: h.clipsDir, clipNumber: 1,
+        action: 'approve', backupId: 'bkp_r4', backupDir: path.join(slotDir, 'backups', 'bkp_r4'),
+        stagingDir, stage: 'doc_committed', movedPrev: [], partPaths: [], placedFiles: [], textSnapshot: {},
+        postCommit: {
+          rawLinePatch: { videoLine: 'Clip 01 (00:00 - 00:08): committed_text' },
+          appliedAt: 1799000000000,
+          archiveStagingPrefix: 'approved_cand_r4',
+          currentMeta: {
+            appliedAt: 1799000000000, action: 'approve', installedBy: 'Tester', origin: 'flow',
+            reviewResult: { status: 'approved' }, videoFileName: h.activeVideoName, videoSha256: shaV2,
+          },
+        },
+      })
+    );
+    h.makeManager();
+    assert.match(fs.readFileSync(h.promptsTxtPath, 'utf8'), /committed_text/);
+    assert.equal(readClipRemakeState(h.storeDir, h.docId, 1)?.videoSha256, shaV2);
+    assert.equal(fs.existsSync(stagingDir), false);
+    assert.equal(fs.existsSync(path.join(slotDir, 'tx-pending.json')), false);
+  });
+
+  test('R4 #3: unavailable doc (peekDocClipTxId === undefined) keeps tx-pending.json and never rolls back', async () => {
+    const h = createHarness('r4-doc-unavail');
+    const slotDir = path.join(h.storeDir, 'clip-remakes', h.docId, 'clip-01');
+    const bkpDir = path.join(slotDir, 'backups', 'bkp_r43');
+    fs.mkdirSync(bkpDir, { recursive: true });
+    const activePath = path.join(h.clipsDir, h.activeVideoName);
+    const bkpPath = path.join(bkpDir, 'previous.mp4');
+    fs.copyFileSync(videoV1, bkpPath);
+    fs.copyFileSync(videoV2, activePath);
+    fs.writeFileSync(
+      path.join(slotDir, 'tx-pending.json'),
+      JSON.stringify({
+        txId: 'tx_r4_3', docId: h.docId, docRoot: h.docRoot, clipsDir: h.clipsDir, clipNumber: 1,
+        action: 'approve', backupId: 'bkp_r43', backupDir: bkpDir, stage: 'moving',
+        movedPrev: [{ originalPath: activePath, tempPath: path.join(h.clipsDir, '.prev_r43'), backupCopyPath: bkpPath, expectedSha: shaV1 }],
+        partPaths: [], placedFiles: [{ path: activePath, expectedSha: shaV2 }], textSnapshot: {},
+      })
+    );
+    h.makeManager({ peekDocClipTxId: () => undefined });
+    assert.equal(await sha256File(activePath), shaV2);
+    assert.equal(fs.existsSync(path.join(slotDir, 'tx-pending.json')), true);
+  });
+
+  test('R4 #4: clipId changing mid-swap aborts inside doc lock with 409 and rolls back video', async () => {
+    const h = createHarness('r4-clipid-race');
+    const srcV2 = path.join(h.allowedDir, 'v2.mp4');
+    fs.copyFileSync(videoV2, srcV2);
+    const activePath = path.join(h.clipsDir, h.activeVideoName);
+    const mgr = h.makeManager({
+      beforeBackupCommit: () => { h.doc.clips[0].id = 'clip-1-renumbered-mid-swap'; },
+    });
+    const st = await mgr.stageCandidate({ docId: h.docId, clipNumber: 1, filePath: srcV2 });
+    assertOk(st);
+    const app = await mgr.approveCandidate({ docId: h.docId, clipNumber: 1, candidateId: st.candidate.candidateId });
+    assertErr(app);
+    assert.equal(app.status, 409);
+    assert.equal(app.rolledBack, true);
+    assert.equal(await sha256File(activePath), shaV1);
+  });
 });

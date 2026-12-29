@@ -257,7 +257,7 @@ const ClipRemakeComparePanelInner: React.FC<ClipRemakeComparePanelProps> = ({
                 <span className="font-bold">Prueba nueva ({cand.installedBy})</span>
                 <span className="truncate max-w-[60%]">{fmtInfo(cand.mediaInfo)}</span>
               </div>
-              <video key={cand.candidateId} src={mediaSrc(cand.videoUrl)} poster={mediaSrc(cand.posterUrl)} onPlay={() => setPlayedCandId(cand.candidateId)} controls preload="metadata" className={`w-full rounded bg-black object-contain ${aspectCls}`} />
+              <video key={cand.candidateId} src={mediaSrc(cand.videoUrl)} poster={mediaSrc(cand.posterUrl)} onTimeUpdate={(e) => { if (e.currentTarget.currentTime > 0 && playedCandId !== cand.candidateId) setPlayedCandId(cand.candidateId); }} controls preload="metadata" className={`w-full rounded bg-black object-contain ${aspectCls}`} />
               {!isCurrentCandPlayed && <div className="text-[10px] text-amber-300">Reproduce esta versión para activar «Usar este».</div>}
               {cand.reviewResult?.summary && <div className="text-[10px] text-slate-300">{cand.reviewResult.summary}</div>}
               {cand.note && <div className="text-[10px] text-amber-200/90">Nota: {cand.note}</div>}

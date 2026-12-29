@@ -46381,9 +46381,11 @@ registerClipRemakeRoutes(app, {
     cleanupDerivedCaches: cleanupClipDerivedCaches,
     invalidateDirCache: invalidateDirScanCache,
     peekDocClipTxId: (docId, clipNumber) => {
-      const clips = liveDocs.getDoc(docId)?.doc?.clips;
-      const c = Array.isArray(clips) ? clips.find((x: any) => Number(x?.clipNumber) === clipNumber) : null;
-      return c && typeof c.remakeTxId === 'string' ? c.remakeTxId : undefined;
+      const doc = liveDocs.getDoc(docId)?.doc;
+      if (!doc || !Array.isArray(doc.clips)) return undefined;
+      const c = doc.clips.find((x: any) => Number(x?.clipNumber) === clipNumber);
+      if (!c) return undefined;
+      return typeof c.remakeTxId === 'string' && c.remakeTxId ? c.remakeTxId : null;
     },
     resolveDocContext: async ({ docId, folderPath, folderName, docTitle }) => {
       if (!icloudDriveVerifiedReady) await waitForIcloudDriveReady(1500);
