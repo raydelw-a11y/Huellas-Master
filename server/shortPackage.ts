@@ -1690,6 +1690,22 @@ export async function markShortPublishedIdempotent(opts: MarkPublishedInput): Pr
         staleInLock = true;
         throw new Error('La pieza o su aprobación cambió en cola.json durante el marcado.');
       }
+      // Repeat reference-conflict check INSIDE the lock so two concurrent confirmations (e.g. url A vs postId B)
+      // can never silently merge into one record.
+      const lockPrevNet = item.networks?.[network];
+      if (lockPrevNet?.published && lockPrevNet.mp4Sha256 === currentSha) {
+        const lPrevUrl = String(lockPrevNet.url || '').trim();
+        const lPrevPostId = String(lockPrevNet.postId || '').trim();
+        const lSameUrl = Boolean(lPrevUrl && publishedUrl && lPrevUrl === publishedUrl);
+        const lSamePostId = Boolean(lPrevPostId && publishedPostId && lPrevPostId === publishedPostId);
+        const lUrlConflict = Boolean(lPrevUrl && publishedUrl && lPrevUrl !== publishedUrl);
+        const lPostIdConflict = Boolean(lPrevPostId && publishedPostId && lPrevPostId !== publishedPostId);
+        const lNoMatch = (lPrevUrl || lPrevPostId) && !lSameUrl && !lSamePostId;
+        if (lUrlConflict || lPostIdConflict || lNoMatch) {
+          staleInLock = true;
+          throw new Error('Confirmación simultánea contradictoria o sin referencia coincidente para esta red.');
+        }
+      }
       if (!item.publishedSync) item.publishedSync = {};
       const shouldCommitNetworkPublished = server4200Done || Boolean(opts.colaOnly);
       if (!colaJsonDone && shouldCommitNetworkPublished) {

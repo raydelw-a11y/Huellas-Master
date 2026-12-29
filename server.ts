@@ -45240,14 +45240,17 @@ registerShortPackageRoutes(app, {
         publishedNetworks: merged,
         rollback: async () => {
           if (prevHadNet) return;
-          const restored = normalizePublishedNetworks(prev.publishedNetworks || []);
+          // Re-read the freshest state and remove ONLY our own network mark, preserving concurrent networks (e.g. TikTok).
+          const cur = viralTrailerPublished(tid);
+          const remaining = normalizePublishedNetworks((cur.publishedNetworks || []).filter((n) => n !== network));
+          const stillPublished = remaining.length > 0;
           writeFileAtomicUtf8(
             viralTrailerPublishedFile(tid),
             JSON.stringify({
-              published: Boolean(prev.published),
-              publishedAt: prev.publishedAt || '',
-              ...(restored.length > 0 ? { publishedNetworks: restored } : {}),
-              publishedChangedAt: Math.max(atMs + 1, (Number(prev.publishedChangedAt) || 0) + 1),
+              published: stillPublished,
+              publishedAt: stillPublished ? cur.publishedAt || prev.publishedAt || '' : '',
+              ...(remaining.length > 0 ? { publishedNetworks: remaining } : {}),
+              publishedChangedAt: Math.max(atMs + 1, (Number(cur.publishedChangedAt) || 0) + 1),
             })
           );
           scheduleViralTrailerPublicCopy(tid, 3000);
@@ -45263,10 +45266,7 @@ registerShortPackageRoutes(app, {
       return { ok: false, error: 'Confirmación antigua anterior al último cambio de publicación; rechazada.' };
     }
     const prevSnapshot = {
-      published: Boolean(clip.published),
-      publishedAt: clip.publishedAt || '',
       publishedNetworks: normalizePublishedNetworks(clip.publishedNetworks || []),
-      publishedChangedAt: Number(clip.publishedChangedAt) || 0,
     };
     const prevHadNet = prevSnapshot.publishedNetworks.includes(network);
     const merged = normalizePublishedNetworks([...prevSnapshot.publishedNetworks, network]);
@@ -45283,15 +45283,22 @@ registerShortPackageRoutes(app, {
       rollback: async () => {
         if (prevHadNet) return;
         if (!fs.existsSync(f)) return;
+        // Re-read freshest file and remove ONLY our own network mark, preserving concurrent networks added meanwhile.
         const cur = JSON.parse(fs.readFileSync(f, 'utf8'));
         const c = (Array.isArray(cur?.clips) ? cur.clips : []).find((x: any) => String(x?.id || '') === clipId);
         if (!c) return;
-        c.published = prevSnapshot.published;
-        if (prevSnapshot.published && prevSnapshot.publishedAt) c.publishedAt = prevSnapshot.publishedAt;
-        else delete c.publishedAt;
-        if (prevSnapshot.published && prevSnapshot.publishedNetworks.length > 0) c.publishedNetworks = prevSnapshot.publishedNetworks;
+        const remaining = normalizePublishedNetworks(
+          normalizePublishedNetworks(c.publishedNetworks || []).filter((n) => n !== network)
+        );
+        c.published = remaining.length > 0;
+        if (c.published && c.publishedAt) {
+          c.publishedAt = c.publishedAt;
+        } else {
+          delete c.publishedAt;
+        }
+        if (remaining.length > 0) c.publishedNetworks = remaining;
         else delete c.publishedNetworks;
-        c.publishedChangedAt = Math.max(atMs + 1, prevSnapshot.publishedChangedAt + 1);
+        c.publishedChangedAt = Math.max(atMs + 1, (Number(c.publishedChangedAt) || 0) + 1);
         cur.savedAt = Date.now();
         writeFileAtomicUtf8(f, JSON.stringify(cur));
         scheduleViralPublicCopy(docId);
