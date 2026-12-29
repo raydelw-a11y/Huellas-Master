@@ -570,7 +570,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       type === 'GEMINI_THUMBNAIL_CAPTURED' ||
       type === 'FLOW_THUMBNAIL_CAPTURED' ||
       type === 'GEMINI_PROD_RESULT' ||
-      (type === 'SUNO_AUDIO_CAPTURED' && !message.fromPassiveScan) ||
+      (type === 'SUNO_AUDIO_CAPTURED' && !message.fromPassiveScan && !message.moreVersionsComing) ||
       /^EXTERNAL_[A-Z]+_ASK_RESULT$/.test(type);
     if (ended) {
       huellasMarkWorkTabEnded(tab.id, failed);

@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
-import { hookDurationSec, hookScoreSections, hookVideoStarts, type HookAudioPiece, type HookBlock } from '../src/utils/hookBlock';
+import crypto from 'crypto';
+import { hookDurationSec, hookScoreSections, hookVideoStarts, type HookAudioPiece, type HookBlock, type HookMusicSilence } from '../src/utils/hookBlock';
 import { renderTrailerSound, writeStereoWav, writeTrailerMusicStem, TRAILER_SR, type TrailerSfxEvent } from './trailerSound';
 import { docGraphicsFontById } from '../src/utils/docGraphicsDesign';
 
@@ -54,13 +55,191 @@ function musicPieceGain(p: HookAudioPiece, t: number): number {
   return g;
 }
 
+export interface HookMusicSilenceReport {
+  id: string;
+  fromSec: number;
+  toSec: number;
+  fadeSec: number;
+  dropDb: number;
+  coreDb: number | null;
+  aroundDb: number | null;
+  alreadyDropDb: number | null;
+  alreadyQuiet: boolean;
+  applied: boolean;
+}
+
+const rmsToDb = (rms: number): number | null => (rms > 1e-7 ? Number((20 * Math.log10(rms)).toFixed(1)) : null);
+
+function stereoRmsRange(music: Stereo, sr: number, fromSec: number, toSec: number): { rms: number; count: number } {
+  const n = Math.min(music[0].length, music[1].length);
+  const a = Math.max(0, Math.floor(fromSec * sr));
+  const b = Math.min(n, Math.ceil(toSec * sr));
+  if (b <= a) return { rms: 0, count: 0 };
+  // Measure left and right energies separately so opposite-phase stereo never cancels into false silence.
+  let sumL = 0;
+  let sumR = 0;
+  for (let i = a; i < b; i++) {
+    const l = music[0][i];
+    const r = music[1][i];
+    sumL += l * l;
+    sumR += r * r;
+  }
+  const count = b - a;
+  return { rms: Math.sqrt((sumL + sumR) / (2 * count)), count };
+}
+
+/**
+ * Finds the natural end of a song by scanning backwards in 0.25 s RMS blocks until audio rises above -45 dBFS.
+ */
+export function detectSongNaturalEndSec(mono: Float32Array, sr: number): number {
+  const durationSec = mono.length / Math.max(1, sr);
+  const step = Math.max(1, Math.round(sr * 0.25));
+  const blocks = Math.floor(mono.length / step);
+  if (blocks < 1) return Number(durationSec.toFixed(3));
+  const floorRms = Math.pow(10, -45 / 20);
+  for (let b = blocks - 1; b >= 0; b--) {
+    let sum = 0;
+    const start = b * step;
+    for (let i = start; i < start + step; i++) sum += mono[i] * mono[i];
+    if (Math.sqrt(sum / step) > floorRms) {
+      return Number(Math.min(durationSec, (b + 1) * 0.25).toFixed(3));
+    }
+  }
+  return Number(durationSec.toFixed(3));
+}
+
+/**
+ * Aligns the song's natural ending to the end of the hook's music piece instead of shifting a climax to 70%.
+ */
+export function pickHookSongStartSec(opts: {
+  songDurationSec: number;
+  playSec: number;
+  naturalEndSec?: number;
+}): number {
+  const endSec = Math.min(
+    Math.max(0, opts.songDurationSec),
+    opts.naturalEndSec !== undefined && Number.isFinite(opts.naturalEndSec) && opts.naturalEndSec > 0
+      ? opts.naturalEndSec
+      : opts.songDurationSec
+  );
+  return Number(Math.max(0, endSec - Math.max(0, opts.playSec)).toFixed(3));
+}
+
+/**
+ * Measures how much quieter `[fromSec, toSec]` already is relative to surrounding music (6 s on each side).
+ */
+export function measureHookSilenceDropDb(
+  music: Stereo,
+  sr: number,
+  fromSec: number,
+  toSec: number
+): { coreDb: number | null; aroundDb: number | null; alreadyDropDb: number | null; alreadyQuiet: boolean } {
+  const span = Math.max(0, toSec - fromSec);
+  const margin = Math.min(1, span * 0.2);
+  const core = stereoRmsRange(music, sr, fromSec + margin, toSec - margin);
+  const before = stereoRmsRange(music, sr, Math.max(0, fromSec - 6), Math.max(0, fromSec - 0.5));
+  const after = stereoRmsRange(music, sr, toSec + 0.5, toSec + 6);
+  const aroundCount = before.count + after.count;
+  const aroundRms =
+    aroundCount > 0
+      ? Math.sqrt((before.rms * before.rms * before.count + after.rms * after.rms * after.count) / aroundCount)
+      : 0;
+  const coreDb = rmsToDb(core.rms);
+  const aroundDb = rmsToDb(aroundRms);
+  const alreadyDropDb =
+    coreDb !== null && aroundDb !== null ? Number((aroundDb - coreDb).toFixed(1)) : null;
+  const alreadyQuiet =
+    core.count > 0 &&
+    ((aroundDb !== null && coreDb !== null && aroundDb - coreDb >= 12) ||
+      (coreDb !== null && coreDb < -34) ||
+      core.rms <= 1e-7);
+  return { coreDb, aroundDb, alreadyDropDb, alreadyQuiet };
+}
+
+/**
+ * Applies smooth half-cosine attenuation windows directly to the stereo music mix buffer (hook clock seconds).
+ * Skips any window that is already quiet enough so existing song pauses are left untouched.
+ */
+export function applyHookMusicSilences(
+  music: Stereo,
+  sr: number,
+  silences: HookMusicSilence[] | undefined
+): HookMusicSilenceReport[] {
+  const list = Array.isArray(silences) ? silences : [];
+  if (list.length === 0) return [];
+  const totalSamples = Math.min(music[0].length, music[1].length);
+  const totalSec = totalSamples / sr;
+  const gain = new Float32Array(totalSamples);
+  gain.fill(1);
+  const reports: HookMusicSilenceReport[] = [];
+
+  for (const raw of list) {
+    const fromSec = Math.max(0, Math.min(totalSec, Number(raw?.fromSec) || 0));
+    const toSec = Math.max(0, Math.min(totalSec, Number(raw?.toSec) || 0));
+    const dropDb = Math.max(6, Math.min(36, Number(raw?.dropDb) || 20));
+    const span = toSec - fromSec;
+    if (!(span > 0.2)) continue;
+    const requestedFade = Math.max(1.6, Math.min(2, Number(raw?.fadeSec) || 1.8));
+    const fadeSec = Math.min(requestedFade, span / 2);
+    const measured = measureHookSilenceDropDb(music, sr, fromSec, toSec);
+    if (measured.alreadyQuiet) {
+      reports.push({
+        id: String(raw?.id || ''),
+        fromSec,
+        toSec,
+        fadeSec: Number(fadeSec.toFixed(3)),
+        dropDb,
+        ...measured,
+        applied: false,
+      });
+      continue;
+    }
+
+    const minGain = Math.pow(10, -dropDb / 20);
+    const a = Math.max(0, Math.floor(fromSec * sr));
+    const b = Math.min(totalSamples, Math.ceil(toSec * sr));
+    const fadeSamples = Math.max(1, Math.round(fadeSec * sr));
+    for (let i = a; i < b; i++) {
+      let env = minGain;
+      if (i - a < fadeSamples) {
+        const u = (i - a) / fadeSamples;
+        env = 1 - (1 - minGain) * 0.5 * (1 - Math.cos(Math.PI * u));
+      } else if (b - i < fadeSamples) {
+        const u = (b - i) / fadeSamples;
+        env = 1 - (1 - minGain) * 0.5 * (1 - Math.cos(Math.PI * u));
+      }
+      gain[i] *= env;
+    }
+    reports.push({
+      id: String(raw?.id || ''),
+      fromSec,
+      toSec,
+      fadeSec: Number(fadeSec.toFixed(3)),
+      dropDb,
+      ...measured,
+      applied: true,
+    });
+  }
+
+  if (reports.some((r) => r.applied)) {
+    for (let i = 0; i < totalSamples; i++) {
+      const g = gain[i];
+      if (g !== 1) {
+        music[0][i] *= g;
+        music[1][i] *= g;
+      }
+    }
+  }
+  return reports;
+}
+
 /**
  * Writes the three stems of a gancho, each as long as the gancho.
  *  - voice: 24 kHz mono, every spoken line at its second (`voiceFileOf` gives the line's WAV, '' if missing)
  *  - effects: 48 kHz stereo, from the trailer's sound engine
  *  - music: 48 kHz stereo. With a song of its own (`decodeSong`) each music piece plays the stretch of the
  *    song it asks for, brought to the gancho's arc; without one, the provisional score plays where the
- *    music pieces are.
+ *    music pieces are. `hook.musicSilences` dips only this music buffer on the gancho's clock.
  */
 export async function buildHookSoundStems(opts: {
   hook: HookBlock;
@@ -69,7 +248,14 @@ export async function buildHookSoundStems(opts: {
   /** Interleaved stereo at 48 kHz of a stretch of the gancho's song; absent = provisional score */
   decodeSong?: (fromSec: number, durSec: number) => Promise<Float32Array>;
   seed?: number;
-}): Promise<{ voiceFile: string; sfxFile: string; musicFile: string; totalSec: number; missingVoice: number }> {
+}): Promise<{
+  voiceFile: string;
+  sfxFile: string;
+  musicFile: string;
+  totalSec: number;
+  missingVoice: number;
+  silenceReport: HookMusicSilenceReport[];
+}> {
   const { hook, workDir } = opts;
   fs.mkdirSync(workDir, { recursive: true });
   const totalSec = Math.max(0.5, hookDurationSec(hook));
@@ -177,8 +363,398 @@ export async function buildHookSoundStems(opts: {
       } catch {}
     }
   }
+  const silenceReport = applyHookMusicSilences(music, TRAILER_SR, hook.musicSilences);
   writeStereoWav(musicFile, music);
-  return { voiceFile, sfxFile, musicFile, totalSec, missingVoice };
+  return { voiceFile, sfxFile, musicFile, totalSec, missingVoice, silenceReport };
+}
+
+export interface HookSongVersionEntry {
+  version: number;
+  file: string;
+  sizeBytes?: number;
+  sha256?: string;
+}
+
+export interface HookSongVersionsMeta {
+  pairId: string;
+  orderId?: string;
+  versions: HookSongVersionEntry[];
+  activeVersion: number;
+  expectedTotal?: number;
+  incomplete?: boolean;
+  at: number;
+}
+
+const HOOK_SONG_ACTIVE_NAMES = ['musica.mp3', 'musica.m4a', 'musica.wav'];
+const HOOK_SONG_VERSIONS_META_NAME = 'musica_versiones.json';
+
+function writeFileAtomicBytes(targetPath: string, data: Buffer): void {
+  const tmp = `${targetPath}.tmp.${process.pid}.${Date.now()}.${crypto.randomBytes(3).toString('hex')}`;
+  try {
+    fs.writeFileSync(tmp, data);
+    const st = fs.statSync(tmp);
+    if (!st.isFile() || st.size !== data.length) {
+      throw new Error('El archivo escrito no coincide con el tamaño esperado.');
+    }
+    fs.renameSync(tmp, targetPath);
+  } catch (err) {
+    try {
+      if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+    } catch {}
+    throw err;
+  }
+}
+
+export function readHookSongVersionsMeta(dir: string): HookSongVersionsMeta | null {
+  try {
+    const file = path.join(dir, HOOK_SONG_VERSIONS_META_NAME);
+    if (!fs.existsSync(file)) return null;
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!raw || typeof raw !== 'object' || !Array.isArray(raw.versions)) return null;
+    const versions = raw.versions.filter(
+      (v: any) =>
+        v &&
+        Number.isInteger(Number(v.version)) &&
+        Number(v.version) >= 1 &&
+        /^musica_v\d+(?:_[a-zA-Z0-9_-]+)?\.(mp3|m4a|wav)$/.test(String(v.file || ''))
+    );
+    if (versions.length === 0) return null;
+    return {
+      pairId: String(raw.pairId || 'legacy'),
+      ...(raw.orderId ? { orderId: String(raw.orderId) } : {}),
+      versions,
+      activeVersion: Number(raw.activeVersion) || Number(versions[0].version),
+      ...(Number.isFinite(Number(raw.expectedTotal)) ? { expectedTotal: Number(raw.expectedTotal) } : {}),
+      ...(raw.incomplete ? { incomplete: true } : {}),
+      at: Number(raw.at) || 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Saves a new hook song pair atomically WITHOUT deleting or overwriting previous versions until every new file
+ * has been staged, verified by size & SHA-256, and committed via `musica_versiones.json`.
+ */
+export function saveHookSongPairAtomic(opts: {
+  dir: string;
+  items: Array<{ version: number; ext: 'mp3' | 'm4a' | 'wav'; data: Buffer }>;
+  expectedTotal?: number;
+  allowIncomplete?: boolean;
+  orderId?: string;
+  /** Optional audio decodability check (returns true only when the file actually decodes). */
+  isDecodable?: (filePath: string) => boolean;
+}):
+  | { ok: true; song: string; meta: HookSongVersionsMeta }
+  | { ok: false; status: number; error: string; validVersions: number[]; expectedTotal: number } {
+  const dir = opts.dir;
+  fs.mkdirSync(dir, { recursive: true });
+  const expectedTotal = Math.max(opts.items.length, Number(opts.expectedTotal) || 0, 1);
+
+  // Only versions 1 and 2 are allowed, and duplicate version numbers are strictly rejected.
+  const seenVersions = new Set<number>();
+  const validItems: Array<{ version: number; ext: 'mp3' | 'm4a' | 'wav'; data: Buffer; sha256: string }> = [];
+  for (const it of opts.items) {
+    if (!it || (it.version !== 1 && it.version !== 2) || it.data.length < 50000) continue;
+    if (seenVersions.has(it.version)) {
+      return {
+        ok: false,
+        status: 422,
+        error: `Llegaron dos audios con el mismo número de versión (v${it.version}). Se conservó la canción anterior.`,
+        validVersions: validItems.map((v) => v.version),
+        expectedTotal,
+      };
+    }
+    seenVersions.add(it.version);
+    const sha256 = crypto.createHash('sha256').update(it.data).digest('hex');
+    validItems.push({ ...it, sha256 });
+  }
+  validItems.sort((a, b) => a.version - b.version);
+  const validVersions = validItems.map((it) => it.version);
+
+  if (validItems.length === 0) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'La canción llegó vacía o en un formato que no se puede usar.',
+      validVersions,
+      expectedTotal,
+    };
+  }
+  // If 2 versions arrived claiming to be v1 and v2, verify they are actually distinct audio files.
+  if (validItems.length === 2 && validItems[0].sha256 === validItems[1].sha256) {
+    return {
+      ok: false,
+      status: 422,
+      error: 'Las dos versiones recibidas son el mismo audio repetido. Se conservó la canción anterior.',
+      validVersions,
+      expectedTotal,
+    };
+  }
+  // Validate decodability/duration of EACH version separately so a single bad/short track
+  // never discards another valid track the user already paid credits for!
+  let usableItems = validItems;
+  if (opts.isDecodable) {
+    const tmpCheckDir = path.join(dir, `.chk-${process.pid}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`);
+    fs.mkdirSync(tmpCheckDir, { recursive: true });
+    const passed: typeof validItems = [];
+    const failedVersions: number[] = [];
+    try {
+      for (const it of validItems) {
+        const tmpCheck = path.join(tmpCheckDir, `v${it.version}.${it.ext}`);
+        writeFileAtomicBytes(tmpCheck, it.data);
+        if (opts.isDecodable(tmpCheck)) passed.push(it);
+        else failedVersions.push(it.version);
+      }
+    } finally {
+      try {
+        fs.rmSync(tmpCheckDir, { recursive: true, force: true });
+      } catch {}
+    }
+    if (passed.length === 0) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Ninguna de las versiones recibidas se pudo decodificar o cubrir la duración necesaria; se conservó la canción anterior.',
+        validVersions: [],
+        expectedTotal,
+      };
+    }
+    if (failedVersions.length > 0 && !opts.allowIncomplete) {
+      return {
+        ok: false,
+        status: 422,
+        error: `La versión ${failedVersions.map((v) => `v${v}`).join(', ')} salió dañada o demasiado corta, pero ${passed.map((v) => `v${v.version}`).join(', ')} sí es válida. Se conservó la canción anterior.`,
+        validVersions: passed.map((v) => v.version),
+        expectedTotal,
+      };
+    }
+    usableItems = passed;
+  }
+
+  if (usableItems.length < expectedTotal && !opts.allowIncomplete) {
+    return {
+      ok: false,
+      status: 422,
+      error: `Llegó una pareja incompleta (${usableItems.length} de ${expectedTotal} versiones válidas). Se conservó la canción anterior.`,
+      validVersions: usableItems.map((v) => v.version),
+      expectedTotal,
+    };
+  }
+
+  const prevMeta = readHookSongVersionsMeta(dir);
+  const pairId = `pair_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+  const stagedVerFiles: string[] = [];
+  const savedVersions: HookSongVersionEntry[] = [];
+  const first = usableItems[0];
+  const activeName = `musica.${first.ext}`;
+  const activeTarget = path.join(dir, activeName);
+  const activeTmp = path.join(dir, `musica.tmp.${pairId}.${first.ext}`);
+  const backups: Array<{ original: string; backup: string }> = [];
+  let metadataCommitted = false;
+  let activeInstalled = false;
+
+  try {
+    // 1. Stage and verify integrity (size + SHA-256) of every usable version file.
+    for (const it of usableItems) {
+      const verFile = `musica_v${it.version}_${pairId}.${it.ext}`;
+      const verPath = path.join(dir, verFile);
+      writeFileAtomicBytes(verPath, it.data);
+      const verifyBuf = fs.readFileSync(verPath);
+      const verifySha = crypto.createHash('sha256').update(verifyBuf).digest('hex');
+      if (verifyBuf.length !== it.data.length || verifySha !== it.sha256) {
+        throw new Error(`No se pudo verificar la integridad de la versión ${it.version}.`);
+      }
+      stagedVerFiles.push(verPath);
+      savedVersions.push({ version: it.version, file: verFile, sizeBytes: it.data.length, sha256: it.sha256 });
+    }
+
+    // 2. Back up any existing active song (including legacy single-file songs without metadata) before replacing it.
+    if (fs.existsSync(activeTarget)) {
+      const bakPath = path.join(dir, `musica.bak.${pairId}.${first.ext}`);
+      fs.copyFileSync(activeTarget, bakPath);
+      backups.push({ original: activeTarget, backup: bakPath });
+    }
+
+    // 3. Stage and swap active copy.
+    writeFileAtomicBytes(activeTmp, first.data);
+    fs.renameSync(activeTmp, activeTarget);
+    activeInstalled = true;
+
+    // 4. Commit metadata atomically pointing strictly to existing verified files and active = first.version.
+    const meta: HookSongVersionsMeta = {
+      pairId,
+      ...(opts.orderId ? { orderId: opts.orderId } : {}),
+      versions: savedVersions,
+      activeVersion: first.version,
+      expectedTotal,
+      ...(usableItems.length < expectedTotal ? { incomplete: true } : {}),
+      at: Date.now(),
+    };
+    const metaBuf = Buffer.from(JSON.stringify(meta), 'utf8');
+    writeFileAtomicBytes(path.join(dir, HOOK_SONG_VERSIONS_META_NAME), metaBuf);
+    metadataCommitted = true;
+
+    // 5. Only AFTER metadata is safely committed, clean up backups & old version files (errors here never roll back).
+    for (const b of backups) {
+      try {
+        if (fs.existsSync(b.backup)) fs.unlinkSync(b.backup);
+      } catch {}
+    }
+    const keepFiles = new Set<string>([activeName, ...savedVersions.map((v) => v.file)]);
+    for (const n of HOOK_SONG_ACTIVE_NAMES) {
+      if (!keepFiles.has(n) && fs.existsSync(path.join(dir, n))) {
+        try {
+          fs.unlinkSync(path.join(dir, n));
+        } catch {}
+      }
+    }
+    if (prevMeta) {
+      for (const old of prevMeta.versions) {
+        if (!keepFiles.has(old.file)) {
+          try {
+            const p = path.join(dir, old.file);
+            if (fs.existsSync(p)) fs.unlinkSync(p);
+          } catch {}
+        }
+      }
+    }
+    for (const entry of fs.readdirSync(dir)) {
+      if (/^musica_v\d+(?:_[a-zA-Z0-9_-]+)?\.(mp3|m4a|wav)$/.test(entry) && !keepFiles.has(entry)) {
+        try {
+          fs.unlinkSync(path.join(dir, entry));
+        } catch {}
+      }
+    }
+    return { ok: true, song: activeName, meta };
+  } catch (err: any) {
+    // Roll back ONLY when metadata was not committed yet; restore backed-up active song first!
+    if (!metadataCommitted) {
+      let restoredOriginal = false;
+      for (const b of backups) {
+        try {
+          if (fs.existsSync(b.backup)) {
+            fs.renameSync(b.backup, b.original);
+            if (b.original === activeTarget) restoredOriginal = true;
+          }
+        } catch {}
+      }
+      // Format change (e.g. musica.wav existed, musica.mp3 was installed with no prior mp3 backup):
+      // remove the newly installed active file so it does not stay active without committed metadata.
+      if (activeInstalled && !restoredOriginal) {
+        try {
+          if (fs.existsSync(activeTarget)) fs.unlinkSync(activeTarget);
+        } catch {}
+      }
+      try {
+        if (fs.existsSync(activeTmp)) fs.unlinkSync(activeTmp);
+      } catch {}
+      for (const p of stagedVerFiles) {
+        try {
+          if (fs.existsSync(p)) fs.unlinkSync(p);
+        } catch {}
+      }
+    }
+    return {
+      ok: false,
+      status: 500,
+      error: String(err?.message || 'No se pudo guardar la nueva canción; se conservó la anterior.'),
+      validVersions,
+      expectedTotal,
+    };
+  }
+}
+
+/**
+ * Switches the active hook song version only when `expectedPairId` (if supplied) matches the current pair.
+ */
+export function selectHookSongVersionAtomic(opts: {
+  dir: string;
+  selectVersion: number;
+  expectedPairId?: string;
+}):
+  | { ok: true; song: string; meta: HookSongVersionsMeta }
+  | { ok: false; status: number; error: string } {
+  const meta = readHookSongVersionsMeta(opts.dir);
+  if (!meta) {
+    return { ok: false, status: 404, error: 'No hay versiones guardadas para este gancho.' };
+  }
+  if (opts.expectedPairId && opts.expectedPairId !== meta.pairId) {
+    return {
+      ok: false,
+      status: 409,
+      error: 'La canción cambió antes de elegir versión. Recarga la vista para escuchar la pareja actual.',
+    };
+  }
+  const chosen = meta.versions.find((v) => v.version === opts.selectVersion);
+  if (!chosen) {
+    return { ok: false, status: 404, error: 'No se encontró esa versión de la canción.' };
+  }
+  const chosenPath = path.join(opts.dir, chosen.file);
+  if (!fs.existsSync(chosenPath)) {
+    return { ok: false, status: 404, error: 'El archivo de esa versión no está en disco.' };
+  }
+  const data = fs.readFileSync(chosenPath);
+  const actualSha = crypto.createHash('sha256').update(data).digest('hex');
+  if (chosen.sha256 && actualSha !== chosen.sha256) {
+    return {
+      ok: false,
+      status: 409,
+      error: 'El archivo de esa versión está dañado o cambió en disco; no se activó.',
+    };
+  }
+  const ext = path.extname(chosenPath).replace(/^\./, '').toLowerCase() || 'mp3';
+  const activeName = `musica.${ext}`;
+  writeFileAtomicBytes(path.join(opts.dir, activeName), data);
+  const nextMeta: HookSongVersionsMeta = { ...meta, activeVersion: opts.selectVersion, at: Date.now() };
+  writeFileAtomicBytes(path.join(opts.dir, HOOK_SONG_VERSIONS_META_NAME), Buffer.from(JSON.stringify(nextMeta), 'utf8'));
+  for (const n of HOOK_SONG_ACTIVE_NAMES) {
+    if (n !== activeName && fs.existsSync(path.join(opts.dir, n))) {
+      try {
+        fs.unlinkSync(path.join(opts.dir, n));
+      } catch {}
+    }
+  }
+  return { ok: true, song: activeName, meta: nextMeta };
+}
+
+/**
+ * Patches ONLY `music.fromSec` on the freshest hook record, refusing if either the song pair OR the
+ * active version changed while analyzing. Never overwrites concurrent edits saved from another device.
+ */
+export function patchHookMusicStartIfCurrent(opts: {
+  latestHook: HookBlock | null;
+  currentPairId?: string;
+  expectedPairId?: string;
+  currentActiveVersion?: number;
+  expectedActiveVersion?: number;
+  songDurationSec: number;
+  naturalEndSec?: number;
+}): { changed: boolean; hook: HookBlock | null } {
+  if (!opts.latestHook) return { changed: false, hook: null };
+  if (opts.expectedPairId && opts.currentPairId && opts.expectedPairId !== opts.currentPairId) {
+    return { changed: false, hook: opts.latestHook };
+  }
+  if (
+    opts.expectedActiveVersion != null &&
+    opts.currentActiveVersion != null &&
+    opts.expectedActiveVersion !== opts.currentActiveVersion
+  ) {
+    return { changed: false, hook: opts.latestHook };
+  }
+  const idx = opts.latestHook.audio.findIndex((p) => p.kind === 'music');
+  if (idx < 0) return { changed: false, hook: opts.latestHook };
+  const playSec = Number(opts.latestHook.audio[idx].durSec) || hookDurationSec(opts.latestHook);
+  const nextFrom = pickHookSongStartSec({
+    songDurationSec: opts.songDurationSec,
+    playSec,
+    naturalEndSec: opts.naturalEndSec,
+  });
+  const nextAudio = opts.latestHook.audio.map((piece, i) =>
+    i === idx ? { ...piece, fromSec: nextFrom } : piece
+  );
+  return { changed: true, hook: { ...opts.latestHook, audio: nextAudio } };
 }
 
 const esc = (p: string) => p.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/'/g, "\\'");

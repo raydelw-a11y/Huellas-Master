@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { isHuellasExtensionDetected, sendCommandToWebBridge } from '../utils/webStudioBridge';
 import type { MusicEngine } from '../types';
-import { DEFAULT_MUSIC_ENGINE, flowMusicPrompt, musicEngineName, requestSong } from '../utils/musicEngine';
+import { DEFAULT_MUSIC_ENGINE, extensionSupportsSongVersions, flowMusicPrompt, musicEngineName, requestSongVersions } from '../utils/musicEngine';
 import { MusicEnginePicker } from './MusicEnginePicker';
 import { isLocalMediaRuntimeOrigin, subscribeMediaBridge } from '../utils/mediaBridge';
 import { HOOK_DECKS, HookDecks, announceHookChange, HookWordsOverlay, hookApi, hookMedia, hookPieceIndexAt, hookSceneBlobUrl, hookServerOrigin, hookUsedClipsKey, loadHookSceneBlob, subscribeHookSceneBlobs, syncHookDecks } from './HookLivePlayer';
@@ -20,8 +20,10 @@ import {
   hookVideoStarts,
   newHookId,
   normalizeHookBlock,
+  suggestHookMusicSilences,
   type HookAudioPiece,
   type HookBlock,
+  type HookMusicSilence,
   type HookRecipe,
   type HookSfxKind,
   type HookVideoPiece,
@@ -64,6 +66,8 @@ interface HookServerState {
   concept?: HookConceptRecord | null;
   job: HookJob | null;
   song: string;
+  songPairId?: string;
+  songVersions?: Array<{ version: number; file: string; active: boolean; url: string }>;
   preview: { url: string; lightUrl?: string; turnedUrl?: string; builtAt: number; hookUpdatedAt?: number; durationSec?: number; lufs?: number | null; provisionalMusic?: boolean } | null;
   /** Scenes of the gancho whose small copy for this player is ready on the Mac */
   proxies?: { ready: number; total: number };
@@ -157,7 +161,20 @@ export function HookBlockPanel(props: {
   const [hook, setHook] = useState<HookBlock | null>(null);
   const [selection, setSelection] = useState<Selection>(null);
   const [saving, setSaving] = useState<boolean>(false);
-  const [sound, setSound] = useState<{ url: string; lufs: number | null; provisionalMusic: boolean; missingVoice: number } | null>(null);
+  const [sound, setSound] = useState<{
+    url: string;
+    lufs: number | null;
+    provisionalMusic: boolean;
+    missingVoice: number;
+    silenceReport?: Array<{
+      id: string;
+      fromSec: number;
+      toSec: number;
+      applied: boolean;
+      alreadyQuiet: boolean;
+      alreadyDropDb: number | null;
+    }>;
+  } | null>(null);
   // The editor's «🎣 Gancho» button (visible on the iPhone, where the inspector starts closed) opens it from outside
   const hasPiecesRef = useRef<boolean>(false);
   hasPiecesRef.current = Boolean(hook && hook.video.length > 0);
@@ -352,8 +369,10 @@ export function HookBlockPanel(props: {
   const [copiedConcept, setCopiedConcept] = useState<boolean>(false);
   const [busy, setBusy] = useState<string>('');
   const [songNote, setSongNote] = useState<string>('');
-  /** Who makes the gancho's song: Flow Music unless Suno is picked here */
+  /** Who makes the gancho's song: Suno by default, Flow Music as backup */
   const [songEngine, setSongEngine] = useState<MusicEngine>(DEFAULT_MUSIC_ENGINE);
+  const [songPromptText, setSongPromptText] = useState<string>('');
+  const [silenceProposal, setSilenceProposal] = useState<Array<{ fromSec: number; toSec: number; reason: string }>>([]);
   const [scenePickerFor, setScenePickerFor] = useState<string>('');
   const [sceneFilter, setSceneFilter] = useState<string>('');
 
@@ -554,7 +573,13 @@ export function HookBlockPanel(props: {
       const data = await resp.json().catch(() => null);
       if (seq !== soundSeqRef.current) return;
       if (!resp.ok || !data?.ok) throw new Error(data?.error || 'La Mac no pudo mezclar el sonido.');
-      setSound({ url: String(data.url), lufs: data.lufs ?? null, provisionalMusic: Boolean(data.provisionalMusic), missingVoice: Number(data.missingVoice) || 0 });
+      setSound({
+        url: String(data.url),
+        lufs: data.lufs ?? null,
+        provisionalMusic: Boolean(data.provisionalMusic),
+        missingVoice: Number(data.missingVoice) || 0,
+        silenceReport: Array.isArray(data.silenceReport) ? data.silenceReport : [],
+      });
     } catch (e: any) {
       if (seq === soundSeqRef.current) setSoundError(String(e?.message || e));
     } finally {
@@ -1085,11 +1110,18 @@ export function HookBlockPanel(props: {
       notify('⚠️ Ahora se está creando la canción de un tráiler. Cuando termine, vuelve a pedir la del gancho.');
       return;
     }
+    // Use strictly the visible text field so clearing it never silently revives an old recipe prompt.
+    const styles = String(songPromptText || '').trim();
+    if (!styles) {
+      notify('⚠️ Escribe el pedido de la canción (en inglés) antes de crearla.');
+      return;
+    }
+    if (!extensionSupportsSongVersions()) {
+      notify('⚠️ La extensión de Huellas en Chrome está desactualizada. Recárgala antes de pedir la canción para no gastar créditos ni cancelar otro pedido.');
+      return;
+    }
     const engineName = musicEngineName(songEngine);
     if (!window.confirm(`Se pedirá a ${engineName} una canción para este gancho (gasta créditos de tu plan de ${engineName}).\n\n¿Continuar?`)) return;
-    const styles =
-      String(recipe?.musicPrompt || hook?.recipe?.musicPrompt || '').trim() ||
-      'Cinematic teaser score, instrumental, no vocals: starts almost silent on a low drone, adds a slow pulse, rises without rest and ends on one massive final hit';
     setBusy('song');
     (window as any).__HUELLAS_HOOK_SONG_BUSY__ = true;
     setSongNote(`Pidiendo la canción a ${engineName}…`);
@@ -1100,16 +1132,31 @@ export function HookBlockPanel(props: {
       .replace(/^_+|_+$/g, '')
       .slice(0, 40);
     try {
-      const dataUrl = await requestSong(
+      const orderId = `hook_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+      // Register this orderId on the server FIRST; abort before calling Suno/Flow Music if registration fails
+      // so we never spend credits on a song the server would reject.
+      const regResp = await fetch(hookApi('/api/hook-block/music'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId, registerOrderId: true, orderId }),
+      }).catch(() => null);
+      const regData = regResp ? await regResp.json().catch(() => null) : null;
+      if (!regResp || !regResp.ok || !regData?.ok || regData?.activeOrderId !== orderId) {
+        notify('⚠️ No se pudo registrar el pedido en la Mac antes de crear la canción. No se enviará para no gastar créditos.');
+        return;
+      }
+      const res = await requestSongVersions(
         {
           action: 'SEND_PROMPT',
           engine: songEngine,
+          orderId,
           prompt: flowMusicPrompt(styles, HOOK_SONG_LENGTH),
           stylePrompt: /no vocals/i.test(styles) ? styles : `${styles}, 100% instrumental, no vocals`,
           lyricsPrompt: '',
           durationLabel: HOOK_SONG_LENGTH,
           songTitle: `Gancho_${safeName}_${String(Date.now()).slice(-6)}`,
           reuseExistingTitleMatch: false,
+          captureBothVersions: songEngine === 'SUNO',
           trackNumber: HOOK_SONG_TRACK,
           trackTitle: 'Gancho',
           autoSubmit: true,
@@ -1118,19 +1165,47 @@ export function HookBlockPanel(props: {
         setSongNote
       );
       setSongNote('Canción recibida; guardándola en la Mac…');
-      const resp = await fetch(hookApi('/api/hook-block/music'), {
+      const saveBody = {
+        docId,
+        orderId: res.orderId,
+        versions: res.versions,
+        expectedTotal: res.expectedTotal,
+      };
+      let resp = await fetch(hookApi('/api/hook-block/music'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docId, audioDataUrl: dataUrl }),
+        body: JSON.stringify(saveBody),
       });
-      const data = await resp.json().catch(() => null);
+      let data = await resp.json().catch(() => null);
+      if (resp.status === 422 && data?.validVersions?.length > 0) {
+        const keep = window.confirm(
+          `${String(data.error || 'Solo llegó parte de la pareja.')}\n\n¿Quieres guardar solo las versiones válidas recibidas (${data.validVersions.length} de ${res.expectedTotal})? Si cancelas, se conserva la canción anterior.`
+        );
+        if (!keep) {
+          notify('Se conservó la canción anterior sin cambios.');
+          return;
+        }
+        resp = await fetch(hookApi('/api/hook-block/music'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...saveBody, allowIncomplete: true }),
+        });
+        data = await resp.json().catch(() => null);
+      }
       if (!resp.ok || !data?.ok) throw String(data?.error || 'La Mac no pudo guardar la canción.');
       const fresh = await load(false);
       if (fresh?.hook) setHook(normalizeHookBlock(fresh.hook));
       announceHookChange(docId, fresh?.hook ? normalizeHookBlock(fresh.hook) : hookRef.current);
       setSound(null);
       void refreshSound();
-      notify('✅ Canción del gancho guardada.');
+      const savedCount = Number(data.savedCount) || (Array.isArray(data.songVersions) ? data.songVersions.length : res.versions.length);
+      notify(
+        data.incomplete
+          ? `⚠️ Se guardó ${savedCount} de ${Number(data.expectedTotal) || res.expectedTotal} versiones recibidas.`
+          : savedCount > 1
+            ? `✅ Canción guardada con sus ${savedCount} versiones de Suno.`
+            : '✅ Canción del gancho guardada.'
+      );
     } catch (why) {
       notify(`⚠️ ${String(why)}`);
     } finally {
@@ -1140,6 +1215,40 @@ export function HookBlockPanel(props: {
     }
   };
 
+  const selectSongVersion = async (version: number) => {
+    if (busy) return;
+    setBusy('song');
+    try {
+      const resp = await fetch(hookApi('/api/hook-block/music'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          docId,
+          selectVersion: version,
+          ...(server?.songPairId ? { pairId: server.songPairId } : {}),
+        }),
+      });
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data?.ok) throw new Error(data?.error || 'No se pudo cambiar la versión.');
+      const fresh = await load(false);
+      if (fresh?.hook) setHook(normalizeHookBlock(fresh.hook));
+      announceHookChange(docId, fresh?.hook ? normalizeHookBlock(fresh.hook) : hookRef.current);
+      setSound(null);
+      void refreshSound();
+      notify(`✅ Versión ${version} seleccionada.`);
+    } catch (e: any) {
+      notify(`⚠️ ${String(e?.message || e)}`);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  useEffect(() => {
+    const srcPrompt = String(recipe?.musicPrompt || hook?.musicPrompt || hook?.recipe?.musicPrompt || '');
+    setSongPromptText((prev) => (prev === '' || !recipeDirty ? srcPrompt : prev));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [docId, recipe?.musicPrompt, hook?.musicPrompt, hook?.recipe?.musicPrompt]);
+
   const removeSong = async () => {
     if (busy || !window.confirm('¿Quitar la canción del gancho y volver a la música provisional?')) return;
     setBusy('song');
@@ -1147,7 +1256,11 @@ export function HookBlockPanel(props: {
       await fetch(hookApi('/api/hook-block/music'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docId, remove: true }),
+        body: JSON.stringify({
+          docId,
+          remove: true,
+          ...(server?.songPairId ? { pairId: server.songPairId } : {}),
+        }),
       });
       await load(false);
       announceHookChange(docId, hookRef.current);
@@ -1647,35 +1760,224 @@ export function HookBlockPanel(props: {
                         className={field}
                       />
                     </label>
-                    <label className="flex flex-col gap-0.5 text-[10px] text-slate-400 font-semibold">
-                      Pedido de la canción (en inglés)
-                      <textarea
-                        rows={2}
-                        value={recipe.musicPrompt || ''}
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          setRecipe((r) => (r ? { ...r, musicPrompt: v } : r));
-                          setRecipeDirty(true);
-                        }}
-                        className={field}
-                      />
-                    </label>
                   </div>
                 </div>
               )}
-              <div className="flex items-center gap-2 flex-wrap border-t border-slate-800 pt-2">
-                <span className="text-[11px] font-black text-amber-300 uppercase">Canción</span>
-                <span className="text-[11px] text-slate-300">{server?.song ? 'Este gancho tiene su propia canción.' : 'Suena la música provisional (hecha por la app).'}</span>
-                <button type="button" className={btnDark} onClick={() => void makeSong()} disabled={Boolean(busy)}>
-                  {server?.song ? '🔄 Otra canción' : '🎵 Crear la canción'}
-                </button>
-                <MusicEnginePicker value={songEngine} onChange={setSongEngine} disabled={Boolean(busy)} />
-                {server?.song && (
-                  <button type="button" className={btnRed} onClick={() => void removeSong()} disabled={Boolean(busy)}>
-                    Quitar canción
+              <div className="space-y-2 border-t border-slate-800 pt-2">
+                <label className="flex flex-col gap-0.5 text-[10px] text-slate-400 font-semibold">
+                  Pedido de la canción (en inglés — siempre visible, también con video propio)
+                  <textarea
+                    rows={2}
+                    placeholder="Describe tono, velocidad, instrumentos, pausa y final suave..."
+                    value={songPromptText}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setSongPromptText(v);
+                      if (recipe) {
+                        setRecipe((r) => (r ? { ...r, musicPrompt: v } : r));
+                        setRecipeDirty(true);
+                      }
+                      if (hookRef.current) {
+                        change((d) => {
+                          d.musicPrompt = v.trim() || undefined;
+                        });
+                      }
+                    }}
+                    className={field}
+                  />
+                </label>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[11px] font-black text-amber-300 uppercase">Canción</span>
+                  <span className="text-[11px] text-slate-300">{server?.song ? 'Este gancho tiene su propia canción.' : 'Suena la música provisional (hecha por la app).'}</span>
+                  <button type="button" className={btnDark} onClick={() => void makeSong()} disabled={Boolean(busy)}>
+                    {server?.song ? '🔄 Otra canción' : '🎵 Crear la canción'}
                   </button>
+                  <MusicEnginePicker value={songEngine} onChange={setSongEngine} disabled={Boolean(busy)} />
+                  {server?.song && (
+                    <button type="button" className={btnRed} onClick={() => void removeSong()} disabled={Boolean(busy)}>
+                      Quitar canción
+                    </button>
+                  )}
+                  {songNote && <span className="text-[11px] text-amber-200">{songNote}</span>}
+                </div>
+                {server?.songVersions && server.songVersions.length > 1 && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/60 p-2">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase">Versiones de Suno:</span>
+                    {server.songVersions.map((sv) => (
+                      <div key={sv.version} className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={Boolean(busy) || sv.active}
+                          onClick={() => void selectSongVersion(sv.version)}
+                          className={sv.active ? btnAmber : btnDark}
+                        >
+                          {sv.active ? `✅ Versión ${sv.version}` : `Usar versión ${sv.version}`}
+                        </button>
+                        <audio controls preload="none" src={hookApi(sv.url)} className="h-7 w-40" />
+                      </div>
+                    ))}
+                  </div>
                 )}
-                {songNote && <span className="text-[11px] text-amber-200">{songNote}</span>}
+                {hook && (
+                  <div className="space-y-1.5 rounded-lg border border-slate-800 bg-slate-950/60 p-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-[10px] font-black text-sky-300 uppercase">Silencios de la música</span>
+                      <span className="text-[10px] text-slate-400">Van atados al segundo del gancho (no cambian la canción original ni la voz).</span>
+                      <button
+                        type="button"
+                        className={btnDark}
+                        onClick={() => {
+                          const proposed = suggestHookMusicSilences(hook);
+                          if (proposed.length === 0) {
+                            setSilenceProposal([]);
+                            notify('⚠️ No hay huecos sin voz suficientes para proponer un silencio.');
+                            return;
+                          }
+                          setSilenceProposal(proposed);
+                        }}
+                      >
+                        ✨ Proponer según la voz
+                      </button>
+                      <button
+                        type="button"
+                        className={btnDark}
+                        onClick={() => {
+                          const maxT = Math.max(2, total);
+                          const fromSec = Math.min(maxT - 1.5, Math.max(0, Number((maxT * 0.45).toFixed(1))));
+                          const toSec = Math.min(maxT, Number((fromSec + 6).toFixed(1)));
+                          change((d) => {
+                            d.musicSilences = [
+                              ...(d.musicSilences || []),
+                              { id: newHookId('ms'), fromSec, toSec, fadeSec: 1.8, dropDb: 20 },
+                            ];
+                          });
+                        }}
+                      >
+                        + Añadir silencio
+                      </button>
+                    </div>
+                    {silenceProposal.length > 0 && (
+                      <div className="rounded border border-amber-500/40 bg-amber-500/10 p-2 space-y-1.5 text-[10px]">
+                        <div className="font-bold text-amber-200">
+                          Propuesta según la voz (tus silencios actuales no cambian hasta que elijas):
+                        </div>
+                        {silenceProposal.map((p, idx) => (
+                          <div key={idx} className="text-amber-100">
+                            • {p.fromSec.toFixed(1)} s – {p.toSec.toFixed(1)} s: {p.reason}
+                          </div>
+                        ))}
+                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                          <button
+                            type="button"
+                            className={btnAmber}
+                            onClick={() => {
+                              change((d) => {
+                                const cur = d.musicSilences || [];
+                                const added = silenceProposal
+                                  .filter((p) => !cur.some((c) => p.fromSec < c.toSec && p.toSec > c.fromSec))
+                                  .map((p) => ({
+                                    id: newHookId('ms'),
+                                    fromSec: p.fromSec,
+                                    toSec: p.toSec,
+                                    fadeSec: 1.8,
+                                    dropDb: 20,
+                                  }));
+                                d.musicSilences = [...cur, ...added];
+                              });
+                              setSilenceProposal([]);
+                            }}
+                          >
+                            Añadir junto a los míos
+                          </button>
+                          <button
+                            type="button"
+                            className={btnDark}
+                            onClick={() => {
+                              if ((hook.musicSilences || []).length > 0 && !window.confirm('¿Reemplazar los silencios actuales por esta propuesta?')) return;
+                              change((d) => {
+                                d.musicSilences = silenceProposal.map((p) => ({
+                                  id: newHookId('ms'),
+                                  fromSec: p.fromSec,
+                                  toSec: p.toSec,
+                                  fadeSec: 1.8,
+                                  dropDb: 20,
+                                }));
+                              });
+                              setSilenceProposal([]);
+                            }}
+                          >
+                            Reemplazar los actuales
+                          </button>
+                          <button type="button" className={btnDark} onClick={() => setSilenceProposal([])}>
+                            Descartar
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    {(hook.musicSilences || []).length === 0 && (
+                      <div className="text-[10px] text-slate-500">Sin silencios añadidos.</div>
+                    )}
+                    {(hook.musicSilences || []).map((ms) => {
+                      const rep = sound?.silenceReport?.find((r) => r.id === ms.id);
+                      return (
+                        <div key={ms.id} className="flex flex-wrap items-end gap-2">
+                          <div className="w-28">
+                            <NumField
+                              label="Desde"
+                              suffix="s"
+                              value={ms.fromSec}
+                              min={0}
+                              max={Math.max(0, total - 0.5)}
+                              onChange={(v) =>
+                                change((d) => {
+                                  const row = d.musicSilences?.find((x) => x.id === ms.id);
+                                  if (row) row.fromSec = v;
+                                })
+                              }
+                            />
+                          </div>
+                          <div className="w-28">
+                            <NumField
+                              label="Hasta"
+                              suffix="s"
+                              value={ms.toSec}
+                              min={Math.min(total, ms.fromSec + 0.5)}
+                              max={Math.max(0.5, total)}
+                              onChange={(v) =>
+                                change((d) => {
+                                  const row = d.musicSilences?.find((x) => x.id === ms.id);
+                                  if (row) row.toSec = v;
+                                })
+                              }
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            className={btnRed}
+                            onClick={() =>
+                              change((d) => {
+                                d.musicSilences = (d.musicSilences || []).filter((x) => x.id !== ms.id);
+                              })
+                            }
+                          >
+                            Quitar
+                          </button>
+                          {rep && (
+                            <span
+                              className={`text-[10px] font-semibold px-2 py-1 rounded border ${
+                                rep.alreadyQuiet
+                                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+                                  : 'border-sky-500/40 bg-sky-500/10 text-sky-200'
+                              }`}
+                            >
+                              {rep.alreadyQuiet ? 'La canción ya baja aquí (sin tocar)' : 'Bajado −20 dB en la mezcla'}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           )}

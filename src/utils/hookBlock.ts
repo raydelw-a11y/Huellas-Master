@@ -133,12 +133,29 @@ export interface HookRecipe {
   musicPrompt?: string;
 }
 
+/** A quiet break applied ONLY to the music mix (never modifying the song file or voice/effects), pinned to the hook clock. */
+export interface HookMusicSilence {
+  id: string;
+  /** Start second on the gancho's clock */
+  fromSec: number;
+  /** End second on the gancho's clock */
+  toSec: number;
+  /** Smooth cosine entry/exit fade duration in seconds (1.6–2.0 s, default 1.8 s) */
+  fadeSec?: number;
+  /** Target attenuation in dB (6–36 dB, default 20 dB) */
+  dropDb?: number;
+}
+
 export interface HookBlock {
   version: 1;
   video: HookVideoPiece[];
   audio: HookAudioPiece[];
   words: HookWordPiece[];
   recipe?: HookRecipe;
+  /** Song prompt kept directly on the hook so own-video hooks (without a script recipe) keep it visible and saved */
+  musicPrompt?: string;
+  /** Music-only silence breaks pinned to the gancho's clock */
+  musicSilences?: HookMusicSilence[];
   /** Documentary whose scenes are used when it is not this one (tests) */
   scenesFrom?: string;
   /** True once a piece was changed by hand: building it again from the script asks first */
@@ -358,6 +375,26 @@ export function normalizeHookBlock(raw: any): HookBlock {
       ...(w?.place === 'corner' ? { place: 'corner' as const } : {}),
     });
   }
+  const musicSilences: HookMusicSilence[] = [];
+  if (total > 0.5 && Array.isArray(raw?.musicSilences)) {
+    for (const s of raw.musicSilences) {
+      const fromSec = r3(clamp(num(s?.fromSec, 0), 0, Math.max(0, total - 0.5)));
+      const toSec = r3(clamp(num(s?.toSec, fromSec + 6), fromSec + 0.5, total));
+      if (!(toSec > fromSec + 0.2)) continue;
+      const fadeSec = r3(clamp(num(s?.fadeSec, 1.8), 1.6, 2));
+      const dropDb = r3(clamp(num(s?.dropDb, 20), 6, 36));
+      musicSilences.push({
+        id: String(s?.id || newHookId('ms')),
+        fromSec,
+        toSec,
+        fadeSec,
+        dropDb,
+      });
+      if (musicSilences.length >= 8) break;
+    }
+    musicSilences.sort((a, b) => a.fromSec - b.fromSec);
+  }
+  const musicPrompt = String(raw?.musicPrompt || '').trim().slice(0, 1200);
   audio.sort((a, b) => a.startSec - b.startSec);
   words.sort((a, b) => a.startSec - b.startSec);
   return {
@@ -366,12 +403,73 @@ export function normalizeHookBlock(raw: any): HookBlock {
     audio,
     words,
     ...(raw?.recipe ? { recipe: normalizeHookRecipe(raw.recipe) } : {}),
+    ...(musicPrompt ? { musicPrompt } : {}),
+    ...(musicSilences.length > 0 ? { musicSilences } : {}),
     ...(raw?.scenesFrom ? { scenesFrom: String(raw.scenesFrom).slice(0, 80) } : {}),
     ...(raw?.editedByHand ? { editedByHand: true } : {}),
     ...(raw?.captionsOff ? { captionsOff: true } : {}),
     ...(raw?.logoEdge ? { logoEdge: true } : {}),
     updatedAt: num(raw?.updatedAt, Date.now()),
   };
+}
+
+const PAUSE_CUE_RE =
+  /\?|\.{2,}|…|\b(silencio|pausa|nadie|missing|should be|nobody|wait|espera|desaparec|gone|empty|vac[ií]o|secreto|secret)\b/i;
+
+/**
+ * Proposes where the gancho's music should dip quietly based on the spoken voice lines:
+ * ONLY proposes real voice-free gaps (>= 2.5 s) between lines or after the last line,
+ * never placing a silence on top of active narration.
+ */
+export function suggestHookMusicSilences(
+  hook: Pick<HookBlock, 'audio' | 'video'> | null | undefined
+): Array<{ fromSec: number; toSec: number; reason: string }> {
+  if (!hook) return [];
+  const total = hookDurationSec(hook);
+  if (total < 6) return [];
+  const voices = (Array.isArray(hook.audio) ? hook.audio : [])
+    .filter((p) => p.kind === 'voice' && num(p.durSec, 0) > 0.2)
+    .sort((a, b) => a.startSec - b.startSec);
+  if (voices.length === 0) return [];
+
+  const candidates: Array<{ fromSec: number; toSec: number; score: number; reason: string }> = [];
+  for (let i = 0; i < voices.length - 1; i++) {
+    const cur = voices[i];
+    const next = voices[i + 1];
+    const gapStart = Math.max(0, cur.startSec + num(cur.durSec, 0));
+    const gapEnd = Math.min(total, next.startSec);
+    const gap = gapEnd - gapStart;
+    if (gap < 2.5) continue;
+    const rawFrom = gapStart + 0.3;
+    const rawTo = gapEnd - 0.3;
+    const len = rawTo - rawFrom;
+    const fromSec = len > 8 ? rawFrom + (len - 6) / 2 : rawFrom;
+    const toSec = len > 8 ? fromSec + 6 : rawTo;
+    const cue = PAUSE_CUE_RE.test(String(cur.text || ''));
+    const score = (cue ? 10 : 0) + Math.min(gap, 8);
+    const reason = cue
+      ? `Pausa tras la frase ${i + 1} (pregunta o misterio).`
+      : `Respiro natural entre la frase ${i + 1} y la ${i + 2}.`;
+    candidates.push({ fromSec: r3(fromSec), toSec: r3(toSec), score, reason });
+  }
+  const last = voices[voices.length - 1];
+  const tailStart = Math.max(0, last.startSec + num(last.durSec, 0));
+  const tailGap = Math.max(0, total - 0.5 - tailStart);
+  if (tailGap >= 2.5) {
+    const rawFrom = tailStart + 0.3;
+    const rawTo = total - 0.5;
+    const len = rawTo - rawFrom;
+    const fromSec = len > 8 ? rawFrom + (len - 6) / 2 : rawFrom;
+    const toSec = len > 8 ? fromSec + 6 : rawTo;
+    candidates.push({
+      fromSec: r3(fromSec),
+      toSec: r3(toSec),
+      score: Math.min(tailGap, 6),
+      reason: `Respiro libre tras la última frase.`,
+    });
+  }
+  candidates.sort((a, b) => b.score - a.score);
+  return candidates.slice(0, 2).map(({ fromSec, toSec, reason }) => ({ fromSec, toSec, reason }));
 }
 
 /** 'en' when the gancho's lines read as English, else 'es' (counted by their most common short words). */

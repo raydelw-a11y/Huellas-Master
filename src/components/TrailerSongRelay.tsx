@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { isHuellasExtensionDetected } from '../utils/webStudioBridge';
 import { requestTrailerSong, trailerSongServerApi } from '../utils/trailerSong';
+import { resolveMusicEngine } from '../utils/musicEngine';
 
 /**
  * The trailer songs asked for from a device without the Chrome extension (the iPhone; 12/10/2026). Flow Music and
@@ -40,7 +41,7 @@ export function TrailerSongRelay() {
         key = String(order.key || '');
         w.__HUELLAS_TRAILER_SONG_RELAY__ = true;
         relaying = true;
-        const dataUrl = await requestTrailerSong(order.engine === 'SUNO' ? 'SUNO' : 'FLOWMUSIC', String(order.styles || ''), String(order.songTitle || ''));
+        const dataUrl = await requestTrailerSong(resolveMusicEngine(order.engine), String(order.styles || ''), String(order.songTitle || ''));
         const saved = order.clipId
           ? await post('/api/viral-clips/original/music', { docId: order.docId, clipId: order.clipId, orderKey: key, audioDataUrl: dataUrl })
           : await post('/api/viral-clips/trailer/music', { docId: order.docId, slot: order.slot, orderKey: key, audioDataUrl: dataUrl });

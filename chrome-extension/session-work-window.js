@@ -15,13 +15,14 @@ const HUELLAS_SESSION_FLOW_RE = /^https:\/\/(?:[a-z0-9-]+\.)?flow\.google\.com(?
  * Picks where a new session work window (SMM, Video Auditor, etc.) should open so it NEVER covers Raydel's screen:
  * 1. Left half of `S2-L` when present (Gemini/Suno/Vids occupy the right half of `S2-L`; `S2-R` holds Antigravity/Claude).
  * 2. Any secondary display that does not contain Raydel's window (preferring external displays left-to-right).
- * 3. Single-screen fallback: `state: 'minimized'` so it opens minimized behind and never steals focus or covers the screen.
+ * 3. Single-screen fallback: normal unfocused side window (`single-screen-side`) so Suno/Flow Music keep running
+ *    without stalling behind a minimized state and never inside Raydel's window.
  */
 function huellasComputeSessionWorkBounds(displays, avoidRect) {
   const list = (Array.isArray(displays) ? displays : []).filter(
     (d) => d && d.workArea && Number(d.workArea.width) > 600 && Number(d.workArea.height) > 400
   );
-  if (!list.length) return { state: 'minimized', place: 'single-screen-minimized' };
+  if (!list.length) return { place: 'single-screen-side' };
 
   const rectCenterIn = (r, area) => {
     if (!r || !area) return false;
@@ -67,8 +68,19 @@ function huellasComputeSessionWorkBounds(displays, avoidRect) {
     };
   }
 
-  // 3. Single-screen fallback: create minimized so it never pops up over Raydel's window or steals focus.
-  return { state: 'minimized', place: 'single-screen-minimized' };
+  // 3. Single-screen fallback: open a normal unfocused window on one side (never minimized, so Suno/Flow Music do not stall).
+  const single = list[0];
+  const a = single.workArea;
+  const width = Math.min(a.width, Math.max(760, Math.floor(a.width * 0.5)));
+  const avoidOnRight = Boolean(avoidRect && Number.isFinite(Number(avoidRect.left)) && Number(avoidRect.left) >= a.left + a.width * 0.45);
+  const left = avoidOnRight ? Math.round(a.left) : Math.round(a.left + a.width - width);
+  return {
+    left,
+    top: Math.round(a.top),
+    width: Math.round(width),
+    height: Math.round(a.height),
+    place: 'single-screen-side',
+  };
 }
 
 function huellasCreateSessionWorkWindowManager(world) {
@@ -288,8 +300,6 @@ function huellasCreateSessionWorkWindowManager(world) {
         attempts.push({ url, type: 'normal', focused: false });
       } else if (Object.keys(rect).length > 0) {
         attempts.push({ url, type: 'normal', focused: false, ...rect });
-        attempts.push({ url, type: 'normal', focused: false, state: 'minimized' });
-        attempts.push({ url, type: 'normal', state: 'minimized' });
         attempts.push({ url, type: 'normal', focused: false });
       } else {
         attempts.push({ url, type: 'normal', focused: false });
@@ -490,7 +500,7 @@ async function huellasSessionWorkWindowBounds(ctx) {
       : null;
     return huellasComputeSessionWorkBounds(displays, avoidRect);
   } catch {
-    return { state: 'minimized', place: 'single-screen-minimized' };
+    return { place: 'single-screen-side' };
   }
 }
 

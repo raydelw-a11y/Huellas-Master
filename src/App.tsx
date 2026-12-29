@@ -100,7 +100,7 @@ import {
 } from './components/CapCutEditor';
 import { ViralClipsStudio } from './components/ViralClipsStudio';
 import { TrailerSongRelay } from './components/TrailerSongRelay';
-import { docMusicEngine, SUNO_OFFER } from './utils/musicEngine';
+import { docMusicEngine, FLOW_MUSIC_OFFER } from './utils/musicEngine';
 import { useViralFullyPublishedDocIds } from './utils/viralPublishedSummary';
 import MultiVideoResearchPanel from './components/MultiVideoResearchPanel';
 import { FlowPcModal } from './components/FlowPcModal';
@@ -15856,8 +15856,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                 `${msg.message || '⚠️ Error en FlowMusic.'} — Cola detenida en la Pista #${String(failedNum).padStart(2, '0')}. Pulsa "🚀 Crear Todas" para reanudar desde las pendientes.`
               );
               const songDoc = activeDocRef.current;
-              if (songDoc && docMusicEngine(songDoc) === 'FLOWMUSIC') {
-                setFlowMusicError({ docId: songDoc.id, text: String(msg.message || '⚠️ Flow Music no pudo crear la canción.') });
+              if (songDoc && docMusicEngine(songDoc) === 'SUNO') {
+                setFlowMusicError({ docId: songDoc.id, text: String(msg.message || '⚠️ Suno no pudo crear la canción.') });
               }
             }
           }
@@ -16637,7 +16637,12 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         // Marcar como atendida de inmediato para que un segundo aviso del mismo audio no se procese dos veces
         setSunoCurrentTrackNum(null);
         {
-          const engineUsed: MusicEngine = msg.engine === 'SUNO' ? 'SUNO' : 'FLOWMUSIC';
+          const engineUsed: MusicEngine =
+            msg.engine === 'FLOWMUSIC'
+              ? 'FLOWMUSIC'
+              : msg.engine === 'SUNO'
+                ? 'SUNO'
+                : docMusicEngine(activeDocRef.current);
           const engineName = engineUsed === 'SUNO' ? 'Suno' : 'Flow Music';
           // 1) Todo en MP3: si llega m4a/wav se convierte con el FFmpeg del servidor local
           let mp3DataUrl = dataUrl;
@@ -31584,7 +31589,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         title="Motor con el que se crean y descargan las canciones de la Etapa 8"
                       >
                         <span className="px-2 text-slate-400">🎵 Motor:</span>
-                        {(['FLOWMUSIC', 'SUNO'] as MusicEngine[]).map((eng) => {
+                        {(['SUNO', 'FLOWMUSIC'] as MusicEngine[]).map((eng) => {
                           const selected = docMusicEngine(activeDoc) === eng;
                           return (
                             <button
@@ -31692,9 +31697,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           <span>Borrar Todas ({activeDoc.sunoTracks.length})</span>
                         </button>
                       )}
-                      {flowMusicError?.docId === activeDoc.id && docMusicEngine(activeDoc) === 'FLOWMUSIC' && (
+                      {flowMusicError?.docId === activeDoc.id && docMusicEngine(activeDoc) === 'SUNO' && (
                         <div className="w-full rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200">
-                          {flowMusicError.text} {SUNO_OFFER}
+                          {flowMusicError.text} {FLOW_MUSIC_OFFER}
                         </div>
                       )}
                     </div>

@@ -79,6 +79,8 @@
     } catch {}
   }
 
+  let activeOrderId = '';
+
   function reportStatus(status, message, extra = {}) {
     sunoDebugLog('suno:status', { status, message: String(message || '').slice(0, 300) });
     try {
@@ -88,6 +90,7 @@
           service: 'SUNO',
           status,
           message,
+          ...(activeOrderId ? { orderId: activeOrderId } : {}),
           ...extra,
         })
         .catch(() => {});
@@ -1102,12 +1105,19 @@
       .filter((x) => !/^Playbar/i.test(x.a.getAttribute('aria-label') || ''));
   }
 
-  function musicFail(trackNum, message) {
-    reportStatus('ERROR', message, { trackNumber: trackNum });
+  function musicFail(trackNum, message, orderIdOverride) {
+    const oid = String(orderIdOverride || activeOrderId || '');
+    reportStatus('ERROR', message, { trackNumber: trackNum, ...(oid ? { orderId: oid } : {}) });
   }
 
   function musicSendCaptured(payload) {
-    chrome.runtime.sendMessage({ type: 'SUNO_AUDIO_CAPTURED', ...payload }).catch(() => {});
+    chrome.runtime
+      .sendMessage({
+        type: 'SUNO_AUDIO_CAPTURED',
+        ...(activeOrderId ? { orderId: activeOrderId } : {}),
+        ...payload,
+      })
+      .catch(() => {});
   }
 
   // ---------------------------- FLOW MUSIC ----------------------------------
@@ -1475,6 +1485,10 @@
       trackTitle: ctx.trackTitle || '',
       songTitle: ctx.songTitle || '',
       sourceId: first.id,
+      orderId: ctx.orderId || activeOrderId || '',
+      versionIndex: ctx.versionIndex || 1,
+      totalVersions: ctx.totalVersions || 1,
+      nextRowId: ctx.nextRowId || '',
     });
     singleBtn.click();
     // The page goes to /studio and reloads there: that copy of this script carries on. If Suno only changes the
@@ -1500,6 +1514,7 @@
       return;
     }
     const jobSeq = ++activeSunoJobSeq;
+    activeOrderId = String(p.orderId || '');
     const alive = () => jobSeq === activeSunoJobSeq;
     const trackNum = Number(p.trackNum) || 1;
     const label = p.label || `Suno — Canción #${String(trackNum).padStart(2, '0')}`;
@@ -1605,7 +1620,47 @@
         if (!alive()) return;
         if (!row) return fail(`⚠️ ${label}: la canción exportada desde Studio no apareció en la lista de Create.`);
         await sunoStudioPendingClear();
-        await sunoDownloadRowMp3(row, p.studioId, { trackNum, label, trackTitle: p.trackTitle || '', alive });
+        const dlOk = await sunoDownloadRowMp3(row, p.studioId, {
+          trackNum,
+          label,
+          trackTitle: p.trackTitle || '',
+          alive,
+          versionIndex: p.versionIndex || 1,
+          totalVersions: p.totalVersions || 1,
+          moreVersionsComing: Boolean(p.nextRowId),
+        });
+        if (dlOk && p.nextRowId && alive()) {
+          const nextEntry = await musicWaitFor(
+            () => {
+              const x = musicSongAnchors().find((y) => y.id === p.nextRowId);
+              const r = x ? sunoRowFor(x.a) : null;
+              return r && sunoRowIsDone(r) ? { ...x, row: r } : null;
+            },
+            30000,
+            500,
+            alive
+          );
+          if (nextEntry && alive()) {
+            const nextCtx = {
+              trackNum,
+              label,
+              trackTitle: p.trackTitle || '',
+              songTitle: p.songTitle || '',
+              alive,
+              versionIndex: (p.versionIndex || 1) + 1,
+              totalVersions: p.totalVersions || 2,
+              nextRowId: '',
+              moreVersionsComing: false,
+            };
+            if (sunoRowIsStudio(nextEntry.row)) {
+              await sunoDownloadRowMp3(nextEntry.row, nextEntry.id, nextCtx);
+            } else {
+              await sunoOpenInStudioForExport(nextEntry, nextCtx);
+            }
+          } else if (alive()) {
+            musicFail(trackNum, `⚠️ ${label}: no se encontró la segunda versión en la lista de Suno.`);
+          }
+        }
         return;
       }
       await sunoStudioPendingClear();
@@ -1618,15 +1673,27 @@
   }
 
   // Download of a song row in MP3, caught by the MAIN-world hook (it never lands in the Downloads folder)
-  async function sunoDownloadRowMp3(row, songId, { trackNum, label, trackTitle, alive }) {
+  async function sunoDownloadRowMp3(
+    row,
+    songId,
+    { trackNum, label, trackTitle, alive, versionIndex = 1, totalVersions = 1, moreVersionsComing = false }
+  ) {
     await sunoEnsureDownloadInterceptor();
     if (!(await musicEnsureVisible(label, trackNum, alive))) {
-      if (!alive()) return;
-      return musicFail(trackNum, SUNO_HIDDEN_FAIL(label));
+      if (!alive()) return false;
+      musicFail(trackNum, SUNO_HIDDEN_FAIL(label));
+      return false;
     }
-    reportStatus('WORKING', `🎵 ${label}: descargando la canción en MP3...`, { trackNumber: trackNum });
+    reportStatus(
+      'WORKING',
+      `🎵 ${label}: descargando la canción${totalVersions > 1 ? ` (versión ${versionIndex}/${totalVersions})` : ''} en MP3...`,
+      { trackNumber: trackNum }
+    );
     const moreBtn = row.querySelector('button[aria-label="More options"]');
-    if (!moreBtn) return musicFail(trackNum, `⚠️ ${label}: no encontré el menú de la canción.`);
+    if (!moreBtn) {
+      musicFail(trackNum, `⚠️ ${label}: no encontré el menú de la canción.`);
+      return false;
+    }
     moreBtn.click();
     const dlItem = await musicWaitFor(
       () => Array.from(document.querySelectorAll('[role="menuitem"]')).find((i) => /^download/i.test((i.innerText || '').trim())),
@@ -1634,7 +1701,10 @@
       300,
       alive
     );
-    if (!dlItem) return musicFail(trackNum, `⚠️ ${label}: no apareció la opción Download.`);
+    if (!dlItem) {
+      musicFail(trackNum, `⚠️ ${label}: no apareció la opción Download.`);
+      return false;
+    }
     dlItem.click();
     const dialog = await musicWaitFor(
       () =>
@@ -1643,16 +1713,20 @@
       300,
       alive
     );
-    if (!dialog) return musicFail(trackNum, `⚠️ ${label}: no apareció el diálogo de descarga.`);
+    if (!dialog) {
+      musicFail(trackNum, `⚠️ ${label}: no apareció el diálogo de descarga.`);
+      return false;
+    }
     if (/Out of Downloads/i.test(dialog.innerText || '') && !/\bMP3\b/.test(dialog.innerText || '')) {
       const closeOut = Array.from(dialog.querySelectorAll('button')).find(
         (b) => (b.getAttribute('aria-label') || b.innerText || '').trim() === 'Close'
       );
       if (closeOut) closeOut.click();
-      return musicFail(
+      musicFail(
         trackNum,
         `⚠️ ${label}: Suno dice «Out of Downloads» (sin descargas este mes) también para esta canción.`
       );
+      return false;
     }
 
     // Los formatos del diálogo son toggles multi-selección y M4A viene pre-marcado por defecto:
@@ -1685,7 +1759,10 @@
         return /\b(unlock\s*&\s*download|download|descargar)\b/i.test(txt);
       })
       .pop();
-    if (!goBtn) return musicFail(trackNum, `⚠️ ${label}: no encontré el botón Unlock & Download / Download del diálogo.`);
+    if (!goBtn) {
+      musicFail(trackNum, `⚠️ ${label}: no encontré el botón Unlock & Download / Download del diálogo.`);
+      return false;
+    }
     const captured = new Promise((resolve) => {
       const timer = setTimeout(() => {
         window.removeEventListener('message', onMsg);
@@ -1716,7 +1793,8 @@
       got.dataUrl = got.dataUrl.replace(/^data:[^;]*;base64,/i, 'data:audio/mpeg;base64,');
     }
     if (!got || !isValidAudioDataUrl(got.dataUrl)) {
-      return musicFail(trackNum, `⚠️ ${label}: Suno no entregó el MP3 (descarga vacía o bloqueada).`);
+      musicFail(trackNum, `⚠️ ${label}: Suno no entregó el MP3 (descarga vacía o bloqueada).`);
+      return false;
     }
     musicSendCaptured({
       trackNumber: trackNum,
@@ -1725,7 +1803,11 @@
       audioDataUrl: got.dataUrl,
       engine: 'SUNO',
       sourceFormat: /mpeg|mp3/i.test(got.mime || got.dataUrl.slice(0, 30)) ? 'mp3' : 'm4a',
+      versionIndex,
+      totalVersions,
+      moreVersionsComing: Boolean(moreVersionsComing),
     });
+    return true;
   }
 
   function sunoDurationRowButton(label) {
@@ -2100,15 +2182,40 @@
         });
       }
     }
-    const ctx = { trackNum, label, trackTitle: msg.trackTitle || '', songTitle, alive };
+    const second =
+      msg.captureBothVersions === true
+        ? doneRows.find((x) => x.id !== first.id && !sunoRowIsStudio(x.row)) ||
+          doneRows.find((x) => x.id !== first.id) ||
+          null
+        : null;
+    const ctx = {
+      trackNum,
+      label,
+      trackTitle: msg.trackTitle || '',
+      songTitle,
+      orderId: String(msg.orderId || activeOrderId || ''),
+      alive,
+      versionIndex: 1,
+      totalVersions: second ? 2 : 1,
+      nextRowId: second ? second.id : '',
+      moreVersionsComing: Boolean(second),
+    };
     if (sunoRowIsStudio(first.row)) {
-      return sunoDownloadRowMp3(first.row, first.id, ctx);
+      const ok = await sunoDownloadRowMp3(first.row, first.id, ctx);
+      if (ok && second && alive()) {
+        const nextCtx = { ...ctx, versionIndex: 2, totalVersions: 2, nextRowId: '', moreVersionsComing: false };
+        if (sunoRowIsStudio(second.row)) return sunoDownloadRowMp3(second.row, second.id, nextCtx);
+        return sunoOpenInStudioForExport(second, nextCtx);
+      }
+      return;
     }
     return sunoOpenInStudioForExport(first, ctx);
   }
 
   async function runMusicEngineJob(msg) {
     const jobSeq = ++activeSunoJobSeq;
+    const jobOrderId = String(msg.orderId || '');
+    activeOrderId = jobOrderId;
     if (window.__HUELLAS_SUNO_WATCHER__) {
       clearInterval(window.__HUELLAS_SUNO_WATCHER__);
       window.__HUELLAS_SUNO_WATCHER__ = null;
@@ -2118,14 +2225,14 @@
     musicKeepAwakeStart();
     try {
       if (engine === 'SUNO') {
-        if (!host.includes('suno.com')) return musicFail(msg.trackNumber, '⚠️ Esta pestaña no es suno.com.');
+        if (!host.includes('suno.com')) return musicFail(msg.trackNumber, '⚠️ Esta pestaña no es suno.com.', jobOrderId);
         await runSunoJob(msg, jobSeq);
       } else {
-        if (!isFlowMusicSite()) return musicFail(msg.trackNumber, '⚠️ Esta pestaña no es flowmusic.app.');
+        if (!isFlowMusicSite()) return musicFail(msg.trackNumber, '⚠️ Esta pestaña no es flowmusic.app.', jobOrderId);
         await runFlowMusicJob(msg, jobSeq);
       }
     } catch (err) {
-      musicFail(msg.trackNumber, `⚠️ Error inesperado en ${engine || 'FLOWMUSIC'}: ${String((err && err.message) || err)}`);
+      musicFail(msg.trackNumber, `⚠️ Error inesperado en ${engine || 'SUNO'}: ${String((err && err.message) || err)}`, jobOrderId);
     } finally {
       // Otra canción que ya empezó (trabajo más nuevo) sigue necesitando la pestaña despierta
       if (jobSeq === activeSunoJobSeq) musicKeepAwakeStop();
