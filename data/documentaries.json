@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-29T02:37:16.960Z",
+    "updatedAt": "2026-12-29T02:38:55.650Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6161,7 +6161,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -6179,7 +6179,8 @@
         "reframeReason": "Video nuevo: ventana fija al 67%, los dos hombres y el libro enteros (Vision 67%)",
         "promptUpdatedAt": 1798511834848,
         "userReframed9x16": true,
-        "reframeUpdatedAt": 1798224797709
+        "reframeUpdatedAt": 1798224797709,
+        "reviewedUpdatedAt": 1798511935410
       },
       {
         "id": "clip-105-1797829971191-105",
@@ -19455,7 +19456,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798502727510
+    "rev": 1798502727511
   },
   {
     "id": "doc-1795401867074-v32r",
