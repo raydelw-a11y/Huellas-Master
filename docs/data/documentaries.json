@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-29T04:29:22.337Z",
+    "updatedAt": "2026-12-29T04:31:57.906Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -7731,8 +7731,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "150_Gemini_wide_sunlit_1718_Bahamian_4K.mp4",
-        "videoSavedAt": 1798513370121,
-        "videoDiscardOverriddenAt": 1798513370121,
+        "videoSavedAt": 1798518715610,
+        "videoDiscardOverriddenAt": 1798518715610,
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reframe9x16Mode": "auto_center",
@@ -9835,8 +9835,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "216_Gemini_sunlit_high_angle_50mm_4K.mp4",
-        "videoSavedAt": 1798518562337,
-        "videoDiscardOverriddenAt": 1798518562337,
+        "videoSavedAt": 1798518716528,
+        "videoDiscardOverriddenAt": 1798518716528,
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoAuditStatus": "idle",
@@ -19498,7 +19498,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798517728943
+    "rev": 1798517728945
   },
   {
     "id": "doc-1795401867074-v32r",
