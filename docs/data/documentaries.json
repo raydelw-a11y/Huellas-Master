@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-29T08:47:04.323Z",
+    "updatedAt": "2026-12-29T09:22:35.116Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -9866,12 +9866,12 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "217_Portal_Local_plain_wide_open_rectangular_4K.mp4",
-        "videoSavedAt": 1798233832339,
-        "videoDiscardOverriddenAt": 1798233832339,
+        "videoSavedAt": 1798536154290,
+        "videoDiscardOverriddenAt": 1798536154290,
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reframe9x16Mode": "manual",
@@ -19547,7 +19547,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798527289745
+    "rev": 1798527289746
   },
   {
     "id": "doc-1795401867074-v32r",
