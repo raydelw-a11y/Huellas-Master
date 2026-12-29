@@ -1146,9 +1146,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           await new Promise((r) => setTimeout(r, Math.min(250, until - Date.now())));
         }
       }
-      if (shouldStop?.()) return false;
-      lastGeminiDispatchAt = Date.now();
-      return true;
+      return !shouldStop?.();
     });
     geminiDispatchChain = runSlot.then(
       () => undefined,
@@ -1160,6 +1158,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   // Hoja 1 (Entrega A): serialized Gemini web media lane (IMAGE/VIDEO) so documentary and short 9:16 never collide on Chrome :9222.
   let geminiMediaOwner = '';
   let geminiMediaTail: Promise<void> = Promise.resolve();
+  const GEMINI_MEDIA_WAIT_MAX_MS = 10 * 60 * 1000;
   const takeGeminiMediaTurn = (
     owner: string,
     shouldStop?: () => boolean,
@@ -1177,15 +1176,18 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       }
       let extRelease: (() => void) | undefined;
       if (deps.acquireGeminiLane) {
-        while (!shouldStop?.()) {
+        const deadline = Date.now() + GEMINI_MEDIA_WAIT_MAX_MS;
+        let acquired = false;
+        while (!shouldStop?.() && Date.now() < deadline) {
           const claim = deps.acquireGeminiLane(owner, { isAlive });
           if (claim.ok) {
             extRelease = claim.release;
+            acquired = true;
             break;
           }
           await new Promise((r) => setTimeout(r, 250));
         }
-        if (shouldStop?.()) {
+        if (!acquired || shouldStop?.()) {
           try {
             extRelease?.();
           } catch {}
@@ -1207,6 +1209,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     });
   };
 
+  let parallelSessionActive = false;
   const canRunParallelDocAndShort = (docId: string, docTitle?: string): boolean => {
     const sw = readThreeLaneSwitch(threeLaneSwitchPath, docId, docTitle);
     return sw.enabled && sw.allowedForDoc;
@@ -1229,6 +1232,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           resolve({ ok: false, error: 'Parado.' });
           return;
         }
+        if (kind !== 'VIDS' && geminiOrderGapMs > 0) lastGeminiDispatchAt = now;
         const timer = setTimeout(() => {
           pendingOrders.delete(commandId);
           deps.dropGeminiOrder(commandId);
@@ -5398,6 +5402,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         if (activeDocId === docId) {
           activeDocId = '';
           activeDocTitle = '';
+          parallelSessionActive = false;
         }
         saveJob(job);
         // the push to GitHub held back while this ran goes out now (server/githubPushGap.ts)
@@ -5675,6 +5680,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       if (!parallelOk) {
         return res.status(409).json({ ok: false, error: 'Gemini está haciendo las escenas de un Tráiler 3 «Tú estás ahí» (solo hace un video a la vez): espera a que termine.' });
       }
+      parallelSessionActive = true;
     }
     const job = loadJob(docId);
     if (job.engine === 'FLOW') return res.status(409).json({ ok: false, error: 'Este documental está en «Flow (a mano)». Cambia a «Flow (automático)», «Gemini» o «Vids» primero.' });
@@ -5819,11 +5825,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     if (job.running) {
       job.stopRequested = true;
       say(job, '⏹️ Parando: termina el paso que está en marcha y se detiene.');
-      // Only cancel orders owned by this documentary (never cancel a concurrent short's orders!)
+      // Only cancel orders strictly owned by this documentary (never cancel a concurrent short's or auxiliary orders!)
       const docTag = `doc:${docId}`;
       for (const [id, w] of Array.from(pendingOrders.entries())) {
-        if (w.ownerTag && w.ownerTag !== docTag) continue;
-        if (!w.ownerTag && (w.fileReview || w.auditPrompt)) continue;
+        if (w.ownerTag !== docTag) continue;
         clearTimeout(w.timer);
         pendingOrders.delete(id);
         deps.dropGeminiOrder(id);
@@ -6306,8 +6311,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     }
     const parallelVidsAllowed =
       Boolean(activeDocId && povActiveTid) &&
-      canRunParallelDocAndShort(activeDocId, activeDocTitle) &&
-      canRunParallelDocAndShort(povActiveDocId, povActiveDocTitle);
+      (parallelSessionActive ||
+        (canRunParallelDocAndShort(activeDocId, activeDocTitle) &&
+          canRunParallelDocAndShort(povActiveDocId, povActiveDocTitle)));
     if (!opts.ignorePovActive && povActiveTid && !parallelVidsAllowed) {
       return { ok: false, busyReason: 'un tráiler está usando Vids', release: noop };
     }
@@ -6419,6 +6425,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       if (!parallelOk) {
         return { ok: false, error: 'La producción automática de un documental está usando Gemini (solo hace un video a la vez): espera a que termine o párala, y vuelve a pedir el Tráiler 3.' };
       }
+      parallelSessionActive = true;
     }
     povActiveTid = spec.tid;
     povActiveDocId = spec.docId;
@@ -7245,6 +7252,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         povActiveTid = '';
         povActiveDocId = '';
         povActiveDocTitle = '';
+        parallelSessionActive = false;
       }
     }
   }
@@ -7260,13 +7268,12 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     }),
     /** Makes (or finds already made) the first-person shots of a «Tú estás ahí» trailer. */
     runPovShots,
-    /** Stops the shots of a «Tú estás ahí» trailer: only this short's orders are let go (never a concurrent doc's!). */
+    /** Stops the shots of a «Tú estás ahí» trailer: strictly only this short's orders are let go! */
     stopPovShots(tid: string) {
       if (!povActiveTid || povActiveTid !== tid) return;
       const povTag = `pov:${tid}`;
       for (const [id, w] of Array.from(pendingOrders.entries())) {
-        if (w.ownerTag && w.ownerTag !== povTag) continue;
-        if (!w.ownerTag && (w.fileReview || w.auditPrompt)) continue;
+        if (w.ownerTag !== povTag) continue;
         clearTimeout(w.timer);
         pendingOrders.delete(id);
         deps.dropGeminiOrder(id);
