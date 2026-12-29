@@ -8850,10 +8850,12 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
             });
 
           const opticalFlowTs = getUrlTimestampMs(rewrittenOpticalFlowUrl);
+          const docSavedAtMs = Number(docClipMatch?.videoSavedAt || 0);
           const opticalFlowStillValid =
             Boolean(rewrittenOpticalFlowUrl) &&
             !isNewerDiskVideo &&
-            (freshTs === 0 || opticalFlowTs === 0 || opticalFlowTs >= freshTs - 1000);
+            (freshTs === 0 || opticalFlowTs === 0 || opticalFlowTs >= freshTs) &&
+            !(docSavedAtMs > 0 && opticalFlowTs > 0 && opticalFlowTs < docSavedAtMs);
 
           const origMeta = extractEditorMediaUrlMeta(rewrittenOrigVideoUrl);
           const canReuseOrigUrl =
@@ -8894,10 +8896,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
             baseOpticalFlowUrl &&
             !baseOpticalFlowUrl.includes('.foley_only_cache') &&
             !baseOpticalFlowUrl.includes('_foley_')
-              ? stampClipMediaUrl(
-                  rewriteMediaBridgeUrl(baseOpticalFlowUrl) || '',
-                  docClipMatch?.videoSavedAt
-                )
+              ? rewriteMediaBridgeUrl(baseOpticalFlowUrl)
               : undefined;
 
           // Same rule as the timeline build: with a real video on the row it is not a B-roll

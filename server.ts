@@ -312,7 +312,14 @@ import { registerDocReviewRoutes } from './server/docReviewRoutes';
 import { createShortReview, readMacMemoryPressure, readShortResult, resolveTrailerPiece, type ShortPiece } from './server/shortReview';
 import { changedSince, fileMark, freeVideoName, keepUnusedSong, setAside, songFault, takeSnapshot, type MountSnapshot } from './server/shortMount';
 import { fileContentSha256, parseScriptCheck, reviewOfThisVideo, scriptCheckPrompt, scriptMark, type ScriptVerdict } from './server/shortChecks';
-import { shouldReuseCachedFd, shouldUseOpticalFlowForExport } from './server/clipFreshness';
+import {
+  computeFileSha256,
+  isMutableClipPath,
+  readOpticalFlowSourceMeta,
+  shouldReuseCachedFd,
+  shouldUseOpticalFlowForExport,
+  writeOpticalFlowSourceMeta,
+} from './server/clipFreshness';
 import { registerShortReviewRoutes } from './server/shortReviewRoutes';
 import { questionFieldsFor } from './server/shortReviewFields';
 import { createSessionWorkWindowQueue, registerSessionWorkWindowRoutes } from './server/sessionWorkWindow';
@@ -10578,22 +10585,21 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
             !optFile.includes('_foley_') &&
             (!optFile.includes('.optical_flow_cache') || /_of[34]/.test(optFile))
           ) {
-            let optFresh = true;
-            try {
-              const srcMtimeMs = sourceMp4 && fs.existsSync(sourceMp4) ? fs.statSync(sourceMp4).mtimeMs : 0;
-              const optMtimeMs = fs.statSync(optFile).mtimeMs;
-              optFresh = shouldUseOpticalFlowForExport({
-                sourceMtimeMs: srcMtimeMs,
-                optMtimeMs,
-                videoSavedAt: Number(c.videoSavedAt || 0),
-              });
-            } catch {
-              optFresh = false;
+            // Fail closed: require original sourceMp4 on disk AND matching SHA-256 sidecar on optFile.
+            let optFresh = false;
+            if (sourceMp4 && fs.existsSync(sourceMp4)) {
+              try {
+                const srcSha = computeFileSha256(sourceMp4);
+                const optMeta = readOpticalFlowSourceMeta(optFile);
+                optFresh = shouldUseOpticalFlowForExport({ sourceSha256: srcSha, optMeta });
+              } catch {
+                optFresh = false;
+              }
             }
             if (optFresh) {
               sourceMp4 = optFile;
             } else {
-              console.warn(`[Export] Omitiendo opticalFlow antiguo para clip #${c.clipNumber ?? i + 1}; se usa el archivo actual en disco.`);
+              console.warn(`[Export] Omitiendo opticalFlow sin huella vigente para clip #${c.clipNumber ?? i + 1}; se usa el archivo original (o se detiene si falta).`);
             }
           }
         } catch {}
@@ -16706,7 +16712,8 @@ async function acquireIcloudReadFdBounded(
   let forceFreshStat = false;
   const cached = openIcloudReadFdCache.get(key);
   if (cached) {
-    let decision = shouldReuseCachedFd(cached, { now, expectedVersionMs });
+    const alwaysRecheckStat = isMutableClipPath(key);
+    let decision = shouldReuseCachedFd(cached, { now, expectedVersionMs, alwaysRecheckStat });
     if (decision === 'recheck_stat') {
       try {
         const diskSt = await withBoundedIcloudIo(() => fsp.stat(key));
@@ -16714,6 +16721,7 @@ async function acquireIcloudReadFdBounded(
         decision = shouldReuseCachedFd(cached, {
           now: afterNow,
           expectedVersionMs,
+          alwaysRecheckStat,
           diskStat: { ino: Number(diskSt.ino || 0), size: diskSt.size, mtimeMs: diskSt.mtimeMs },
         });
         if (decision === 'reuse' && openIcloudReadFdCache.get(key) === cached) {
@@ -27164,8 +27172,16 @@ app.post('/api/video/optical-flow', async (req, res) => {
     const outFileName = `${baseKey}_${bakedKey}.mp4`;
     const outFullPath = path.join(cacheDir, outFileName);
 
-    // Return cached optical-flow MP4 immediately if already generated for these exact parameters
-    if (fs.existsSync(outFullPath) && fs.statSync(outFullPath).size > 15000) {
+    // Return cached optical-flow MP4 ONLY if its recorded source SHA-256 still matches the current sourceMp4.
+    const currentSrcShaForOpt = computeFileSha256(sourceMp4);
+    if (
+      fs.existsSync(outFullPath) &&
+      fs.statSync(outFullPath).size > 15000 &&
+      shouldUseOpticalFlowForExport({
+        sourceSha256: currentSrcShaForOpt,
+        optMeta: readOpticalFlowSourceMeta(outFullPath),
+      })
+    ) {
       const st = fs.statSync(outFullPath);
       res.json({
         ok: true,
@@ -27519,6 +27535,7 @@ app.post('/api/video/optical-flow', async (req, res) => {
         }
         if (madeInParts) {
           fs.renameSync(tmpOutPath, outFullPath);
+          writeOpticalFlowSourceMeta(outFullPath, sourceMp4);
           removeUnusedVariants();
           return;
         }
@@ -27540,6 +27557,7 @@ app.post('/api/video/optical-flow', async (req, res) => {
         }
 
         fs.renameSync(tmpOutPath, outFullPath);
+        writeOpticalFlowSourceMeta(outFullPath, sourceMp4);
         removeUnusedVariants();
       } finally {
         opticalFlowActiveTmpFiles.delete(tmpOutPath);

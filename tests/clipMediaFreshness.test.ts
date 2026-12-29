@@ -2,6 +2,9 @@
 // Run: npx tsx --test tests/clipMediaFreshness.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   clipSavedVersionSignature,
   replaceManagedBlobUrl,
@@ -10,8 +13,12 @@ import {
 } from '../src/utils/clipMediaFreshness';
 import {
   CACHED_FD_RECHECK_INTERVAL_MS,
+  computeFileSha256,
+  isMutableClipPath,
+  readOpticalFlowSourceMeta,
   shouldReuseCachedFd,
   shouldUseOpticalFlowForExport,
+  writeOpticalFlowSourceMeta,
 } from '../server/clipFreshness';
 
 test('stampClipMediaUrl upgrades ?v= when videoSavedAt is newer, preserves hash, and ignores data/blob URLs', () => {
@@ -91,6 +98,12 @@ test('shouldReuseCachedFd evicts on ino/size/mtime/version mismatch and forces s
     shouldReuseCachedFd(base, { now: 15_000, diskStat: { ino: 101, size: 5001, mtimeMs: 1000 } }),
     'evict'
   );
+  // Mutable clip path (e.g. 05_Clips_Video) ALWAYS rechecks disk stat immediately — even 1 s after replacement with no ?v=!
+  assert.equal(isMutableClipPath('/Users/x/05_Clips_Video/04_Clip.mp4'), true);
+  assert.equal(
+    shouldReuseCachedFd(base, { now: 10_100, alwaysRecheckStat: true }),
+    'recheck_stat'
+  );
   // Explicit ?v= mismatch -> forces disk stat recheck (avoids blind reopen storms if videoSavedAt != mtimeMs by seconds)
   assert.equal(shouldReuseCachedFd(base, { now: 10_100, expectedVersionMs: 2000 }), 'recheck_stat');
   // If disk stat matches cached FD -> safe to reuse; if disk stat changed -> evict
@@ -104,10 +117,41 @@ test('shouldReuseCachedFd evicts on ino/size/mtime/version mismatch and forces s
   );
 });
 
-test('shouldUseOpticalFlowForExport rejects older optical-flow files when source clip or videoSavedAt is newer', () => {
-  assert.equal(shouldUseOpticalFlowForExport({ sourceMtimeMs: 1000, optMtimeMs: 2000, videoSavedAt: 1500 }), true);
-  // Source clip replaced on disk with newer mtime (even 500 ms newer!) -> MUST NOT use old optical flow!
-  assert.equal(shouldUseOpticalFlowForExport({ sourceMtimeMs: 2500, optMtimeMs: 2000, videoSavedAt: 1500 }), false);
-  // Documentary videoSavedAt bumped after optical flow was baked -> MUST NOT use old optical flow!
-  assert.equal(shouldUseOpticalFlowForExport({ sourceMtimeMs: 0, optMtimeMs: 2000, videoSavedAt: 2500 }), false);
+test('shouldUseOpticalFlowForExport requires existing source AND exact SHA-256 sidecar match (Skeptic R1 #1)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'huellas-opt-fresh-'));
+  try {
+    const src = path.join(dir, '04_Clip.mp4');
+    const opt = path.join(dir, '04_Clip_of4.mp4');
+    fs.writeFileSync(src, 'original-clip-bytes');
+    fs.writeFileSync(opt, 'baked-slowmo-bytes');
+    assert.equal(writeOpticalFlowSourceMeta(opt, src), true);
+    const meta = readOpticalFlowSourceMeta(opt);
+    const srcSha = computeFileSha256(src);
+    assert.equal(shouldUseOpticalFlowForExport({ sourceSha256: srcSha, optMeta: meta }), true);
+
+    // Replace clip with DIFFERENT bytes while preserving an OLDER mtime (9 AM vs baked 11 AM) -> MUST reject!
+    const oldTime = new Date(Date.now() - 2 * 3600_000);
+    fs.writeFileSync(src, 'replaced-clip-bytes-at-9am');
+    fs.utimesSync(src, oldTime, oldTime);
+    assert.equal(
+      shouldUseOpticalFlowForExport({ sourceSha256: computeFileSha256(src), optMeta: meta }),
+      false
+    );
+
+    // Missing sidecar metadata -> fail closed!
+    assert.equal(shouldUseOpticalFlowForExport({ sourceSha256: srcSha, optMeta: null }), false);
+
+    // Missing source file -> fail closed (stop export instead of using old slow-mo)!
+    assert.equal(shouldUseOpticalFlowForExport({ sourceSha256: '', optMeta: meta }), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('CapCutEditor invalidates opticalFlowUrl on newer videoSavedAt without restamping stale slow-mo URL (Skeptic R1 #2)', () => {
+  const editorSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/CapCutEditor.tsx'), 'utf8');
+  assert.match(editorSrc, /docSavedAtMs > 0 && opticalFlowTs > 0 && opticalFlowTs < docSavedAtMs/);
+  const block = editorSrc.match(/const effectiveOpticalFlowUrl =[\s\S]{0,300}/);
+  assert.ok(block);
+  assert.doesNotMatch(block[0], /stampClipMediaUrl/);
 });
