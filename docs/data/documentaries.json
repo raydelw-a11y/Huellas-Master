@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-29T09:22:35.116Z",
+    "updatedAt": "2026-12-29T09:28:43.780Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -10279,7 +10279,7 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
         "auditReason": "🗂️ Imagen real de archivo lista (pendiente de revisión) — Rijksmuseum Amsterdam · 1725 · CC0.",
         "isStaticBroll": true,
@@ -10294,8 +10294,8 @@
         "promptUpdatedAt": 1797900918503,
         "reviewedUpdatedAt": 1797900918503,
         "videoSavedFileName": "229_Create_an_image_in_16_Broll_4K.mp4",
-        "videoSavedAt": 1797900918503,
-        "videoDiscardOverriddenAt": 1797900918503,
+        "videoSavedAt": 1798536522939,
+        "videoDiscardOverriddenAt": 1798536522939,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -19547,7 +19547,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798527289746
+    "rev": 1798527289747
   },
   {
     "id": "doc-1795401867074-v32r",
