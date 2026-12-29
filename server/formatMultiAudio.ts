@@ -23,6 +23,14 @@ import {
   resolveSafeTimeoutMs,
 } from './formatSplitScreen';
 
+export type VoiceFilterPreset = 'none' | 'radioTelegraph';
+
+export interface LoudnormTarget {
+  i?: number;
+  tp?: number;
+  lra?: number;
+}
+
 export interface VoiceSegment {
   id: string;
   voiceId: string;
@@ -31,6 +39,7 @@ export interface VoiceSegment {
   audioPath?: string;
   text?: string;
   gainDb?: number;
+  filterPreset?: VoiceFilterPreset;
 }
 
 export interface MusicTrackSpec {
@@ -70,6 +79,7 @@ export interface MultiAudioSpec {
   silenceWindows?: SilenceWindow[];
   sfxEvents?: SfxEvent[];
   masterLimiterLimit?: number;
+  loudnormTarget?: LoudnormTarget;
   outputPath: string;
   allowShortForTest?: boolean;
   /** Must be explicitly `true` before `opts.synthesizeTts` is ever invoked (prevents accidental spend). */
@@ -92,6 +102,7 @@ export interface ResolvedVoiceSegment {
   endSec: number;
   audioPath: string;
   gainDb: number;
+  filterPreset?: VoiceFilterPreset;
 }
 
 export interface MultiAudioPlan {
@@ -169,6 +180,25 @@ async function probeAudioDurationSec(audioPath: string, ffprobeBin?: string): Pr
   return Number.isFinite(val) && val > 0 ? val : null;
 }
 
+function resolveLoudnormTarget(
+  target?: LoudnormTarget
+): { ok: true; chain: string } | { ok: false; error: string } {
+  if (!target || typeof target !== 'object') return { ok: true, chain: '' };
+  const lnI = target.i !== undefined ? Number(target.i) : -16;
+  const lnTp = target.tp !== undefined ? Number(target.tp) : -1.5;
+  const lnLra = target.lra !== undefined ? Number(target.lra) : 11;
+  if (!Number.isFinite(lnI) || lnI < -30 || lnI > -8) {
+    return { ok: false, error: `loudnormTarget.i fuera de rango [-30, -8]: ${String(target.i)}` };
+  }
+  if (!Number.isFinite(lnTp) || lnTp < -6 || lnTp > -0.5) {
+    return { ok: false, error: `loudnormTarget.tp fuera de rango [-6, -0.5]: ${String(target.tp)}` };
+  }
+  if (!Number.isFinite(lnLra) || lnLra < 1 || lnLra > 20) {
+    return { ok: false, error: `loudnormTarget.lra fuera de rango [1, 20]: ${String(target.lra)}` };
+  }
+  return { ok: true, chain: `,loudnorm=I=${fmtNum(lnI)}:TP=${fmtNum(lnTp)}:LRA=${fmtNum(lnLra)}` };
+}
+
 export function buildMultiAudioPlan(
   spec: {
     totalDurationSec: number;
@@ -178,6 +208,7 @@ export function buildMultiAudioPlan(
     silenceWindows?: SilenceWindow[];
     sfxEvents?: SfxEvent[];
     masterLimiterLimit?: number;
+    loudnormTarget?: LoudnormTarget;
     outputPath: string;
     allowShortForTest?: boolean;
   },
@@ -196,6 +227,8 @@ export function buildMultiAudioPlan(
   if (!Number.isFinite(limiter) || limiter < 0.1 || limiter > 1) {
     return { ok: false, error: `masterLimiterLimit debe estar en [0.1, 1] (recibido ${String(spec.masterLimiterLimit)}).` };
   }
+  const lnPreflight = resolveLoudnormTarget(spec.loudnormTarget);
+  if (lnPreflight.ok === false) return lnPreflight;
   const outRes = resolveSafeConfinedPath(spec.outputPath, opts.allowedOutputRoots, 'output');
   if (outRes.ok === false) return outRes;
   const codecRes = outputCodecArgs(outRes.path);
@@ -242,8 +275,9 @@ export function buildMultiAudioPlan(
     args.push('-protocol_whitelist', 'file', '-i', pRes.path);
     const lbl = `v${i}`;
     const fadeOutStart = Math.max(0, dur - 0.01);
+    const eqChain = seg.filterPreset === 'radioTelegraph' ? 'highpass=f=420,lowpass=f=2700,' : '';
     filters.push(
-      `[${inputIdx}:a]aresample=${sampleRate},aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=0:${fmtNum(dur)},asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.008,afade=t=out:st=${fmtNum(fadeOutStart)}:d=0.008,volume=${fmtNum(gainDb)}dB${delayMs > 0 ? `,adelay=${delayMs}|${delayMs}` : ''}[${lbl}]`
+      `[${inputIdx}:a]aresample=${sampleRate},aformat=sample_fmts=fltp:channel_layouts=stereo,${eqChain}atrim=0:${fmtNum(dur)},asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.008,afade=t=out:st=${fmtNum(fadeOutStart)}:d=0.008,volume=${fmtNum(gainDb)}dB${delayMs > 0 ? `,adelay=${delayMs}|${delayMs}` : ''}[${lbl}]`
     );
     voiceLabels.push(`[${lbl}]`);
     inputIdx += 1;
@@ -352,8 +386,10 @@ export function buildMultiAudioPlan(
   }
 
   // --- Master bus ---
+  const lnRes = resolveLoudnormTarget(spec.loudnormTarget);
+  if (lnRes.ok === false) return lnRes;
   filters.push(
-    `[voiceBus][musicBus][sfxBus]amix=inputs=3:normalize=0:dropout_transition=0,apad=whole_dur=${fmtNum(totalDurationSec)},atrim=0:${fmtNum(totalDurationSec)},alimiter=limit=${fmtNum(limiter)}:attack=5:release=50[masterOut]`
+    `[voiceBus][musicBus][sfxBus]amix=inputs=3:normalize=0:dropout_transition=0,apad=whole_dur=${fmtNum(totalDurationSec)},atrim=0:${fmtNum(totalDurationSec)}${lnRes.chain},alimiter=limit=${fmtNum(limiter)}:attack=5:release=50[masterOut]`
   );
 
   const filterComplex = filters.join(';');
@@ -397,6 +433,8 @@ export async function renderMultiAudio(
   if (!Number.isFinite(limiter) || limiter < 0.1 || limiter > 1) {
     return { ok: false, error: `masterLimiterLimit debe estar en [0.1, 1] (recibido ${String(spec.masterLimiterLimit)}).` };
   }
+  const lnPreflight = resolveLoudnormTarget(spec.loudnormTarget);
+  if (lnPreflight.ok === false) return lnPreflight;
   const outRes = resolveSafeConfinedPath(spec.outputPath, opts.allowedOutputRoots, 'output');
   if (outRes.ok === false) return outRes;
   const outCodec = outputCodecArgs(outRes.path);
@@ -515,6 +553,7 @@ export async function renderMultiAudio(
         endSec,
         audioPath: pRes.path,
         gainDb: Number.isFinite(Number(seg.gainDb)) ? Number(seg.gainDb) : 0,
+        ...(seg.filterPreset === 'radioTelegraph' ? { filterPreset: 'radioTelegraph' as const } : {}),
       });
     }
 
