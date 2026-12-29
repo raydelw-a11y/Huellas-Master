@@ -263,6 +263,8 @@ export interface LongAskDeps {
   /** there is something new for the extension */
   wake?: () => void;
   log?: (line: string) => void;
+  /** Shared global 5-second spacing gate for new Gemini Web sends (server/geminiSendSpacing.ts). */
+  tryAcquireSendSlot?: (key: string) => { ok: true } | { ok: false; retryAfterMs: number };
 }
 
 /** What the extension says about a question it has in its hands. */
@@ -691,6 +693,11 @@ export function createLongAsks(deps: LongAskDeps) {
         return { ok: true, ask: order() };
       }
       if (!toDeliver().some((x) => x.id === a.id)) return { ok: false, error: 'todavía no le toca' };
+      // Only a fresh prompt send consumes the global 5-second Gemini slot (resuming an existing chatUrl only reads it).
+      if (!a.chatUrl && deps.tryAcquireSendSlot) {
+        const slot = deps.tryAcquireSendSlot(`long:${a.id}`);
+        if (!slot.ok) return { ok: false, error: 'esperando 5 s entre envíos a Gemini' };
+      }
       const text = order();
       a.status = 'running';
       a.attempt += 1;
@@ -835,13 +842,22 @@ export function createLongAsks(deps: LongAskDeps) {
     }
   };
 
+  /** Queued fresh sends (no existing chatUrl) eligible right now, for cross-queue FIFO 5-second spacing. */
+  const peekPendingNew = () =>
+    toDeliver()
+      .filter((a) => !a.chatUrl)
+      .map((a) => ({ id: a.id, createdAt: a.createdAt }));
+
   /** For the extension's look every second: what it may take and what is still wanted. An older one, which does not know
    *  what to do with them, does not count as looking; one that cannot attach would send a question without its pictures. */
-  const forExtension = (knows = true, canAttach = true) => {
+  const forExtension = (knows = true, canAttach = true, opts?: { allowedNewIds?: Set<string> }) => {
     if (!knows) return undefined;
     lastLookAt = now();
     attaches = canAttach;
-    const pending = toDeliver().map((a) => ({ id: a.id, kind: isResearch(a) ? 'research' : 'text' }));
+    const allowedNew = opts?.allowedNewIds;
+    const pending = toDeliver()
+      .filter((a) => !allowedNew || Boolean(a.chatUrl) || allowedNew.has(a.id))
+      .map((a) => ({ id: a.id, kind: isResearch(a) ? 'research' : 'text' }));
     const alive = [...asks.values()].filter((a) => a.status === 'running').map((a) => ({ id: a.id, attempt: a.attempt }));
     return { pending, running: alive };
   };
@@ -852,6 +868,7 @@ export function createLongAsks(deps: LongAskDeps) {
     claim,
     progress,
     result,
+    peekPendingNew,
     forExtension,
     sweep,
     clean,
