@@ -5101,6 +5101,13 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               overrideFreeLane = null;
               say(job, `ℹ️ Clip ${n}: interruptor de reparto apagado; se anula el salto de vía alternativa.`);
             }
+            // Skeptic R2 #2: people clips under three-lane NEVER silently fall into Gemini when an earlier clip set vidsOff.
+            if (useThreeLaneLive && isPeopleClip && job.engine === 'VIDS' && vidsOff) {
+              st.video = 'error';
+              st.note = 'Google Vids está pausado por límite o fallos previos; este clip tiene personas y no se envía automáticamente a Gemini.';
+              say(job, `⚠️ Clip ${n}: ${st.note}`);
+              break;
+            }
             const useVids = overrideFreeLane ? overrideFreeLane === 'vids' : job.engine === 'VIDS' && !vidsOff;
             const activeLane: 'vids' | 'gemini' = useVids ? 'vids' : 'gemini';
             // Skeptic #2: resolve actual reference attachments & final prompt before fingerprinting.
@@ -5141,7 +5148,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 }
                 vidsLaneClaim = lane;
               }
-              // Skeptic #5: re-verify switch right before sending on an alternate failover lane.
+              // Skeptic R2 #3: prepare Vids image BEFORE recording 'sent' in the journal so any prep failure never leaves an orphan 'sent' entry.
+              const preparedVidsImage = useVids ? await vidsReadyImage(imagePath) : '';
+              // Skeptic #5 + R2 #4: re-verify switch AFTER all awaits, immediately before recording/sending on an alternate failover lane.
               if (overrideFreeLane && !deps.threeLaneBridge?.isEnabledForDoc(job.docId, String(doc.title || ''))) {
                 overrideFreeLane = null;
                 st.videoAttempts -= 1;
@@ -5203,7 +5212,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   const vidsLimitNow = vidsConcurrencyNow();
                   const vidsMulti = vidsLimitNow > 1 || overrideFreeLane === 'vids';
                   say(job, `🎬 Clip ${n}: Vids está creando el video de ${fallbackSec} s a 1080p (intento ${st.videoAttempts}; tarda 1-2 min)…`);
-                  out = await orderWithPatience('VIDS', finalVidsPrompt, [await vidsReadyImage(imagePath)], VIDS_TIMEOUT_MS, {
+                  out = await orderWithPatience('VIDS', finalVidsPrompt, [preparedVidsImage], VIDS_TIMEOUT_MS, {
                     durationSec: fallbackSec,
                     freshDoc: vidsMulti,
                     maxConcurrent: vidsLimitNow,

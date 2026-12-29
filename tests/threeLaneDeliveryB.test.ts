@@ -713,3 +713,148 @@ test('Entrega B Skeptic #1-#5: fail-closed unknown/Spanish CAPTCHA, referenceHas
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('Entrega B Skeptic R2 #1-#4: download HTTP 502 stays pending, and Clip 2 with people never enters Gemini after Clip 1 sets vidsOff', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tl-deliv-b-r2-'));
+  try {
+    const switchPath = path.join(tmp, 'reparto-vias-activo');
+    fs.writeFileSync(switchPath, JSON.stringify({ enabled: true, allowedDocs: ['doc-prueba-r2'] }));
+    const disp = createThreeLaneDispatcher({ baseDir: tmp, switchPath });
+    const bridge = disp.liveBridge;
+
+    // R2 #1: Download HTTP 502 stays 'sent' (uncertain, never retries/fails over)
+    const oDl = bridge.beforeSend({
+      docId: 'doc-prueba-r2',
+      docTitle: 'Prueba',
+      clipNumber: 9,
+      lane: 'gemini',
+      prompt: 'Empty wooden bridge at dusk',
+      startFrameHash: 'h9',
+      isPeopleClip: false,
+    });
+    assert.equal(oDl.action, 'proceed');
+    if (oDl.action !== 'proceed') throw new Error('expected proceed');
+    const rDl = bridge.recordFailure(oDl.orderId, { error: 'Error al descargar el vídeo: HTTP 502' });
+    assert.equal(rDl.disposition, 'uncertain');
+    assert.equal(rDl.canFailover, false);
+    assert.equal(readJournalEntry(disp.journalDir, oDl.orderId)?.status, 'sent');
+
+    // R2 #2: Clip 1 (no people) hits Vids limit -> sets vidsOff & jumps to Gemini; Clip 2 (WITH people) MUST NOT enter Gemini
+    const docFolder = path.join(tmp, 'doc-r2');
+    const clipsDir = path.join(docFolder, '05_Clips_Video');
+    const refsDir = path.join(docFolder, '02_Referencias');
+    fs.mkdirSync(clipsDir, { recursive: true });
+    fs.mkdirSync(refsDir, { recursive: true });
+    fs.writeFileSync(path.join(clipsDir, '01_Imagen_Inicial_Puerto.jpg'), makeFakeJpeg(0x41));
+    fs.writeFileSync(path.join(clipsDir, '02_Imagen_Inicial_Capitan.jpg'), makeFakeJpeg(0x42));
+
+    const doc = {
+      id: 'doc-prueba-r2',
+      title: 'Prueba',
+      topic: 'Prueba',
+      downloadFolderPath: docFolder,
+      references: [{ tag: '@Capitan_Rojas', category: 'persona', description: 'Captain in 1883 coat' }],
+      clips: [
+        {
+          clipNumber: 1,
+          imagePrompt: 'Wide empty harbor at dawn, slow drift.',
+          videoPrompt: 'Wide empty harbor at dawn, slow drift.',
+        },
+        {
+          clipNumber: 2,
+          imagePrompt: '@Capitan_Rojas stands on the pier looking at the sea.',
+          videoPrompt: '@Capitan_Rojas raises his spyglass.',
+        },
+      ],
+    };
+
+    const pending = new Map<string, any>();
+    const vidsLane = createVidsLaneController({ pendingCommands: pending, initialLimit: 1, maxLimit: 1 });
+    const app = express();
+    app.use(express.json({ limit: '50mb' }));
+    app.post('/api/flow/save-asset-to-folder', (req, res) => {
+      const { folderPath, subFolder, fileName, dataUrl } = req.body || {};
+      const dir = path.join(String(folderPath || docFolder), String(subFolder || '05_Clips_Video'));
+      fs.mkdirSync(dir, { recursive: true });
+      const base = String(fileName || 'clip').replace(/\.(mp4|jpg|jpeg|png|webp)$/i, '');
+      const outName = `${base}.mp4`;
+      const comma = String(dataUrl || '').indexOf(',');
+      const buf = comma > 0 ? Buffer.from(String(dataUrl).slice(comma + 1), 'base64') : Buffer.alloc(0);
+      fs.writeFileSync(path.join(dir, outName), buf);
+      res.json({ ok: true, fileName: outName });
+    });
+
+    const server = await new Promise<any>((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    const port = server.address().port;
+    const dispatched: Array<{ prodKind: string; vidsOrder: boolean; prompt: string }> = [];
+    const mp4DataUrl = `data:video/mp4;base64,${makeFakeMp4('clip1-gemini-ok').toString('base64')}`;
+
+    registerGeminiProductionRoutes(app, {
+      dataDir: path.join(tmp, 'data-r2'),
+      port,
+      readDocumentaries: () => [doc],
+      resolveDocFolder: () => docFolder,
+      threeLaneSwitchPath: switchPath,
+      threeLaneBridge: disp.liveBridge,
+      acquireGeminiLane: (owner, opts) => disp.lanes.gemini.acquire(owner, opts),
+      acquireVidsLane: (owner, opts) => vidsLane.acquire(owner, opts),
+      externalVidsBusyReason: () => vidsLane.busyReason(),
+      extensionSeenAgoMs: () => 1000,
+      ffmpegPath: () => 'ffmpeg',
+      geminiOrderGapMs: 0,
+      enqueueGeminiOrder: (cmd: any) => {
+        pending.set(String(cmd.commandId), cmd);
+        dispatched.push({
+          prodKind: String(cmd.prodKind || ''),
+          vidsOrder: Boolean(cmd.vidsOrder),
+          prompt: String(cmd.prompt || ''),
+        });
+        setImmediate(() => {
+          const payload = cmd.vidsOrder
+            ? { commandId: String(cmd.commandId), ok: false, limit: true, error: 'Vids llegó a su límite diario.' }
+            : { commandId: String(cmd.commandId), ok: true, dataUrl: mp4DataUrl };
+          fetch(`http://127.0.0.1:${port}/api/gemini-prod/order-result`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          }).catch(() => {});
+        });
+      },
+      dropGeminiOrder: (id) => pending.delete(id),
+    });
+
+    try {
+      await fetch(`http://127.0.0.1:${port}/api/gemini-prod/engine`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId: 'doc-prueba-r2', engine: 'VIDS' }),
+      });
+      const startRes = await fetch(`http://127.0.0.1:${port}/api/gemini-prod/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          docId: 'doc-prueba-r2',
+          scope: 'clips',
+          onlyClips: [1, 2],
+          review: false,
+          imageCheck: false,
+        }),
+      });
+      assert.equal(startRes.status, 200);
+      for (let i = 0; i < 80; i++) {
+        await new Promise((r) => setTimeout(r, 50));
+        const st = await fetch(`http://127.0.0.1:${port}/api/gemini-prod/status?docId=doc-prueba-r2`).then((r) => r.json());
+        if (st && st.running === false) break;
+      }
+      const geminiVideoPrompts = dispatched.filter((d) => !d.vidsOrder && d.prodKind === 'VIDEO').map((d) => d.prompt);
+      assert.equal(geminiVideoPrompts.length, 1, 'ONLY Clip 1 (no people) may jump to Gemini');
+      assert.ok(!geminiVideoPrompts[0].includes('Capitan_Rojas'), 'Clip 2 (people) must NEVER enter Gemini when vidsOff is set');
+    } finally {
+      await new Promise((r) => server.close(r));
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

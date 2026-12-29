@@ -32,11 +32,11 @@ const CAPTCHA_OR_LOGIN_RE =
   /\b(captcha|verify\s+you\s+are\s+human|verifica\s+que\s+eres\s+humano|comprueba\s+que\s+eres\s+humano|verificaci[oó]n\s+humana|no\s+soy\s+un\s+robot|i['’]?m\s+not\s+a\s+robot|recaptcha|turnstile|cloudflare\s+challenge|sign\s+in|log\s+in|iniciar\s+sesi[oó]n|inicio\s+de\s+sesi[oó]n|2fa|two[- ]factor|verificaci[oó]n\s+en\s+dos\s+pasos)\b/i;
 
 const UNCERTAIN_OUTCOME_RE =
-  /(no\s+termin[oó]\s+en|timeout|timed\s*out|sin\s+respuesta|econnreset|econnrefused|socket\s+hang\s+up|desconect|network\s+error|abort(?:ed|ado)?|fetch\s+failed|target\s+closed|session\s+closed|frame\s+was\s+detached|execution\s+context|crashed)/i;
+  /(no\s+termin[oó]\s+en|timeout|timed\s*out|sin\s+respuesta|econnreset|econnrefused|socket\s+hang\s+up|desconect|network\s+error|abort(?:ed|ado)?|fetch\s+failed|target\s+closed|session\s+closed|frame\s+was\s+detached|execution\s+context|crashed|descarg|download|blob|lectura\s+del\s+v[ií]deo|guardando)/i;
 
-/** Allowlist of recognized definite engine errors where Google did not accept/generate the clip. */
+/** Allowlist of recognized definite generation rejections/errors where Google did not accept/generate the clip. */
 const DEFINITE_ENGINE_FAILURE_RE =
-  /(error\s+interno|internal\s+error|no\s+pudo\s+generar|couldn['’]?t\s+generate|unable\s+to\s+generate|generation\s+failed|failed\s+to\s+generate|invalid\s+prompt|prompt\s+inv[aá]lido|service\s+unavailable|model\s+error|quota|l[ií]mite|rate\s*limit|too\s+many\s+requests|\b(?:429|500|502|503)\b)/i;
+  /(error\s+interno\s+de\s+(?:gemini|vids)|no\s+pudo\s+generar|couldn['’]?t\s+generate|unable\s+to\s+generate|generation\s+failed|failed\s+to\s+generate|invalid\s+prompt|prompt\s+inv[aá]lido|model\s+error|quota|l[ií]mite|rate\s*limit|too\s+many\s+requests|\b429\b)/i;
 
 export interface ThreeLaneSwitchState {
   enabled: boolean;
