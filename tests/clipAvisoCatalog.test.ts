@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { registerClipAvisoRoutes } from '../server/clipAvisoRoutes';
+import { runClipAuditWorker } from '../server/clipAuditWorkerHost';
+import type { EdgeMirrorReport } from '../server/clipAvisoCatalog';
 import {
   buildSlidingWindowPairs,
   evaluateAudioV2Avisos,
@@ -376,6 +378,87 @@ test('clipAvisoRoutes enforces local-only 403, returns prompt avisos 200, and gu
     assert.equal(r2.out.statusCode, 200);
     assert.equal(r2.out.body.ok, true);
     assert.equal(callCount, 2);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('audio_v2 runs inside isolated Worker and flags synthetic 1500 Hz whistle', async () => {
+  const sr = 16000;
+  const len = Math.floor(sr * 2.5);
+  const pcm = new Float32Array(len);
+  for (let i = 0; i < len; i++) {
+    // Sustained 1500 Hz tone + subtle low-amplitude broadband floor
+    pcm[i] = 0.25 * Math.sin((2 * Math.PI * 1500 * i) / sr) + 0.002 * (((i * 1103515245 + 12345) & 0x7fff) / 0x7fff - 0.5);
+  }
+  const metrics = await runClipAuditWorker<AudioV2Metrics>(
+    { kind: 'audio_v2', pcm },
+    { transferList: [pcm.buffer], timeoutMs: 10_000 }
+  );
+  assert.ok(metrics);
+  assert.equal(metrics.maxPromHz >= 1450 && metrics.maxPromHz <= 1550, true);
+  const avisos = evaluateAudioV2Avisos(metrics);
+  assert.equal(avisos.some((a) => a.code === 'whistle_sustained'), true);
+  allAvisosNonBlocking(avisos);
+});
+
+test('edge_mirror runs inside isolated Worker and detects synthetic left reflection seam', async () => {
+  const W = 480;
+  const H = 270;
+  const buf = new Uint8Array(W * H);
+  const seamX = 40;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      // High-contrast vertical stripes + horizontal wave for strong anti-symmetric Gx
+      buf[y * W + x] = Math.round(128 + 90 * Math.sin(x * 0.45 + y * 0.05) + 25 * Math.cos(x * 1.1));
+    }
+    // Mirror columns [seamX .. 2*seamX-1] into [0 .. seamX-1] around even seam between seamX-1 and seamX
+    for (let d = 1; d <= seamX; d++) {
+      buf[y * W + (seamX - d)] = buf[y * W + (seamX + d - 1)];
+    }
+  }
+  const rep = await runClipAuditWorker<EdgeMirrorReport>(
+    { kind: 'edge_mirror', buf, file: 'synth.mp4', fps: 4, thresholdScore: 0.55 },
+    { transferList: [buf.buffer], timeoutMs: 10_000 }
+  );
+  assert.ok(rep);
+  assert.equal(rep.mirrorDetected, true);
+  assert.equal(rep.peak?.side, 'left');
+});
+
+test('runClipAuditWorker enforces hard timeout on hanging worker and strict 1-at-a-time serialization', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-worker-test-'));
+  const hangWorker = path.join(tmpDir, 'hang.mjs');
+  const slowWorker = path.join(tmpDir, 'slow.mjs');
+  fs.writeFileSync(hangWorker, 'while (true) {}\n');
+  fs.writeFileSync(
+    slowWorker,
+    [
+      "import { parentPort } from 'node:worker_threads';",
+      'const start = Date.now();',
+      'setTimeout(() => { parentPort.postMessage({ ok: true, result: { start, end: Date.now() } }); }, 60);',
+      '',
+    ].join('\n')
+  );
+
+  try {
+    const t0 = Date.now();
+    const timedOut = await runClipAuditWorker({ kind: 'hang' }, { workerPath: hangWorker, timeoutMs: 150 });
+    const elapsed = Date.now() - t0;
+    assert.equal(timedOut, null);
+    assert.equal(elapsed < 2000, true, `timeout took too long: ${elapsed}ms`);
+
+    const [a, b] = await Promise.all([
+      runClipAuditWorker<{ start: number; end: number }>({ kind: 'slow' }, { workerPath: slowWorker, timeoutMs: 5000 }),
+      runClipAuditWorker<{ start: number; end: number }>({ kind: 'slow' }, { workerPath: slowWorker, timeoutMs: 5000 }),
+    ]);
+    assert.ok(a && b);
+    const ordered = [a, b].sort((x, y) => x.start - y.start);
+    assert.equal(
+      ordered[1].start >= ordered[0].end - 2,
+      true,
+      `workers overlapped: first=${ordered[0].start}..${ordered[0].end}, second=${ordered[1].start}..${ordered[1].end}`
+    );
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

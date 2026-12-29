@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import {
   buildSlidingWindowPairs,
   evaluateAudioV2Avisos,
@@ -47,15 +47,56 @@ function runUtilityJson(bin: string, args: string[], timeoutMs: number): Promise
     const useTp = process.platform === 'darwin' && fs.existsSync('/usr/sbin/taskpolicy');
     const cmd = useTp ? '/usr/sbin/taskpolicy' : bin;
     const cmdArgs = useTp ? ['-c', 'utility', bin, ...args] : args;
-    execFile(
-      cmd,
-      cmdArgs,
-      { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024, encoding: 'utf8' },
-      (err, stdout) => {
-        if (err) return resolve(null);
-        resolve(String(stdout || '').trim() || null);
+    const isPosix = process.platform !== 'win32';
+    const maxBytes = 16 * 1024 * 1024;
+    let settled = false;
+    let total = 0;
+    const chunks: Buffer[] = [];
+    let proc: ReturnType<typeof spawn>;
+
+    const killGroup = () => {
+      if (isPosix && proc.pid) {
+        try {
+          process.kill(-proc.pid, 'SIGKILL');
+        } catch {}
       }
-    );
+      try {
+        proc.kill('SIGKILL');
+      } catch {}
+    };
+
+    const done = (value: string | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(value);
+    };
+
+    try {
+      proc = spawn(cmd, cmdArgs, { detached: isPosix, stdio: ['ignore', 'pipe', 'ignore'] });
+    } catch {
+      return resolve(null);
+    }
+
+    const timer = setTimeout(() => {
+      killGroup();
+      done(null);
+    }, timeoutMs);
+
+    proc.stdout?.on('data', (chunk: Buffer) => {
+      if (total + chunk.length > maxBytes) {
+        killGroup();
+        return done(null);
+      }
+      chunks.push(chunk);
+      total += chunk.length;
+    });
+    proc.on('error', () => done(null));
+    proc.on('close', (code) => {
+      if (code !== 0) return done(null);
+      const out = Buffer.concat(chunks, total).toString('utf8').trim();
+      done(out || null);
+    });
   });
 }
 
