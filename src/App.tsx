@@ -283,6 +283,11 @@ const sanitizeEditorialForDoc = (
 ): string => (isDocEnglish(doc) ? text : sanitizeBrandSafeEditorialText(text));
 import Stage1ProposalsPanel from './components/Stage1ProposalsPanel';
 import LanguagesStage from './components/LanguagesStage';
+import ClipRemakeComparePanel, {
+  fetchDocClipRemakes,
+  type ClipRemakeAppliedPayload,
+  type ClipRemakeSlotSummary,
+} from './components/ClipRemakeComparePanel';
 import { channelHashtagFirst } from './utils/hashtags';
 import GeminiProductionPanel from './components/GeminiProductionPanel';
 import Stage6ClipJumpBox from './components/Stage6ClipJumpBox';
@@ -2544,6 +2549,7 @@ export default function App() {
   const folderClipFileNamesMapRef = useRef<Record<number, string>>({});
   folderClipFileNamesMapRef.current = folderClipFileNamesMap;
   const [pending4kClipNumbers, setPending4kClipNumbers] = useState<number[]>([]);
+  const [clipRemakesMap, setClipRemakesMap] = useState<Record<number, ClipRemakeSlotSummary>>({});
   // Videos saved into 05_Clips_Video without their clip number that the server could not identify on its own
   const [orphanClips, setOrphanClips] = useState<{
     files: Array<{ fileName: string; url: string; mtimeMs: number }>;
@@ -13705,6 +13711,41 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       setIsProcessingClips4K(false);
     }
   };
+
+  // Stage 6: load staged remakes & backup history slots
+  useEffect(() => {
+    const docId = activeDoc?.id;
+    if (!docId || mainView !== 'studio' || activeStage !== 8) { setClipRemakesMap({}); return; }
+    let cancelled = false;
+    setClipRemakesMap({});
+    const refresh = () => { void fetchDocClipRemakes(docId).then((slots) => { if (!cancelled) setClipRemakesMap(slots); }); };
+    refresh();
+    const id = window.setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 12000);
+    return () => { cancelled = true; window.clearInterval(id); };
+  }, [activeDoc?.id, mainView, activeStage]);
+
+  const handleClipRemakeSlotChange = useCallback((n: number, slot: ClipRemakeSlotSummary) => {
+    setClipRemakesMap((prev) => ({ ...prev, [n]: slot }));
+  }, []);
+
+  const handleClipRemakeApplied = useCallback((p: ClipRemakeAppliedPayload) => {
+    const n = p.clipNumber;
+    const v = Math.max(Date.now(), Number(p.appliedAt || 0));
+    const vid = p.url ? appendMediaVersionParam(toCanonicalMediaBridgePath(p.url), v) : '';
+    const frm = p.frameUrl ? appendMediaVersionParam(toCanonicalMediaBridgePath(p.frameUrl), v) : '';
+    const dropKey = (prev: Record<number, string>) => { if (!(n in prev)) return prev; const next = { ...prev }; delete next[n]; return next; };
+    setDiscardedClipVideosMap(dropKey);
+    setDiscardedClipFramesMap(dropKey);
+    setCapturedClipVideosMap((prev) => (vid ? { ...prev, [n]: vid } : dropKey(prev)));
+    if (frm) setCapturedClipFramesMap((prev) => ({ ...prev, [n]: frm }));
+    if (p.fileName) setFolderClipFileNamesMap((prev) => ({ ...prev, [n]: p.fileName }));
+    if (activeStage8VideoClipNumRef.current === n) setActiveStage8VideoClipNum(null);
+    const targetDocId = activeDocRef.current?.id;
+    if (targetDocId && p.updatedClip) {
+      setDocumentaries((prev) => prev.map((d) => d.id !== targetDocId || !Array.isArray(d.clips) ? d : { ...d, clips: d.clips.map((c) => (c.clipNumber === n ? { ...c, ...p.updatedClip } : c)) }));
+    }
+    setClipRemakesMap((prev) => ({ ...prev, [n]: p.slot }));
+  }, []);
 
   useEffect(() => {
     stage6ColdStartRetryCountRef.current = 0;
@@ -29556,6 +29597,22 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                   )}
                               </div>
                             )}
+
+                            {/* 1b. PANEL DE PRUEBA / COMPARACIÓN / HISTORIAL DE CLIPS REHECHOS */}
+                            <ClipRemakeComparePanel
+                              docId={activeDoc.id}
+                              docTitle={activeDoc.title || ''}
+                              folderPath={flowServerFolderPath || activeDoc.downloadFolderPath || ''}
+                              folderName={flowDownloadFolderName || activeDoc.downloadFolderName || ''}
+                              isVertical={activeDoc.productionType === 'REEL_9X16' || activeDoc.promptConfig?.SUB_OPCION_REELS === '9X16'}
+                              clip={clip}
+                              activeVideoUrl={capturedClipVideosMap[clip.clipNumber]}
+                              activePosterUrl={capturedClipFramesMap[clip.clipNumber] || clip.videoFrames?.[0] || clip.imagePreviewUrl}
+                              activeFileName={folderClipFileNamesMap[clip.clipNumber] || clip.videoSavedFileName}
+                              slot={clipRemakesMap[clip.clipNumber]}
+                              onSlotChange={handleClipRemakeSlotChange}
+                              onApplied={handleClipRemakeApplied}
+                            />
 
                             {/* 2. VIEWPORT-FIT ASPECT-RATIO LOCKED .MP4 VIDEO VIEWER WITH CORRESPONDING VOICEOVER NARRATION PANEL ON THE LEFT */}
                             <div className="w-full flex flex-col lg:flex-row items-stretch justify-center gap-3.5">

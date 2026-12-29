@@ -339,6 +339,8 @@ import {
 } from './server/clipFreshness';
 import { registerShortReviewRoutes } from './server/shortReviewRoutes';
 import { registerShortPackageRoutes } from './server/shortPackageRoutes';
+import { createClipRemakeManager } from './server/clipRemakeStaging';
+import { registerClipRemakeRoutes } from './server/clipRemakeRoutes';
 import { questionFieldsFor } from './server/shortReviewFields';
 import { createSessionWorkWindowQueue, registerSessionWorkWindowRoutes } from './server/sessionWorkWindow';
 import { createLongAsks, registerLongAskRoutes } from './server/geminiLongAsks';
@@ -46353,6 +46355,66 @@ registerShortReviewRoutes(app, {
     const doc = liveDocs.getDoc(docId)?.doc;
     return doc ? resolveLocalDocumentaryFolder(String(doc.downloadFolderPath || ''), String(doc.downloadFolderName || ''), String(doc.title || '')) || '' : '';
   },
+});
+
+// Remade clip staging, atomic swap ("Usar este") and rollback ("Volver al anterior")
+registerClipRemakeRoutes(app, {
+  isLocal: (req) => isOwnPageOrLocalTool(req, isDirectLocalRequest(req)),
+  manager: createClipRemakeManager({
+    storeDir: HUELLAS_STORE_ROOT,
+    allowedSourceRoots: [
+      path.join(os.homedir(), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', '0YouTube'),
+      path.join(os.homedir(), 'claude', 'despachador', 'copias'),
+      path.join(os.homedir(), 'Downloads'),
+      HUELLAS_STORE_ROOT,
+      os.tmpdir(),
+      ...parseExtraDocFolderRoots(ENV_DOC_FOLDER_ROOTS),
+      ...parseExtraDocFolderRoots(process.env.HUELLAS_REMAKE_SOURCE_ROOTS),
+    ],
+    ffmpegPath: resolveFfmpegBin,
+    withClipLock: withClipLifecycleLock,
+    isDatalessStub: isDatalessIcloudStub,
+    matchVideoClipNumber: matchVideoEntryClipNumber,
+    matchFrameClipNumber: matchFrameEntryClipNumber,
+    clearHiddenFlag: clearMacHiddenFlag,
+    touchNow: touchFileNow,
+    cleanupDerivedCaches: cleanupClipDerivedCaches,
+    invalidateDirCache: invalidateDirScanCache,
+    resolveDocContext: async ({ docId, folderPath, folderName, docTitle }) => {
+      if (!icloudDriveVerifiedReady) await waitForIcloudDriveReady(1500);
+      const docs = readDocumentaries();
+      const idx = docId ? docs.findIndex((d: any) => String(d?.id || '') === docId) : findMatchingDocForPipeline(docs, folderPath || '', '', docTitle || '');
+      const doc = idx !== -1 ? docs[idx] : null;
+      if (!doc) return { ok: false, status: 404, error: 'No se encontró el documental.' };
+      const root = resolveLocalDocumentaryFolder(folderPath || String(doc.downloadFolderPath || ''), folderName || String(doc.downloadFolderName || ''), docTitle || String(doc.title || ''));
+      if (!root || !(await ensureDocRootOpenable(root, 1500, 3000)) || !fs.existsSync(root)) {
+        return { ok: false, status: 400, error: 'No se encontró la carpeta local accesible del documental en esta Mac.' };
+      }
+      const target = docFolderWrites.target(root, '05_Clips_Video');
+      if (target.why || !target.dir) return { ok: false, status: 403, error: `Carpeta no permitida (${target.why || 'fuera de documentales'}).` };
+      return { ok: true, docId: String(doc.id), docRoot: target.root, clipsDir: target.dir, doc };
+    },
+    applyDocClipUpdate: async ({ docId, clipNumber, clipPatch, rawClipsText }) => {
+      const freshDocs = readDocumentaries();
+      const docIdx = freshDocs.findIndex((d: any) => String(d?.id || '') === docId);
+      if (docIdx === -1 || !Array.isArray(freshDocs[docIdx]?.clips)) return { ok: false, error: 'No se encontró el documental en el almacén.' };
+      let updatedClip: any = null;
+      freshDocs[docIdx].clips = freshDocs[docIdx].clips.map((c: any) => {
+        if (Number(c?.clipNumber) !== clipNumber) return c;
+        const next: any = { ...c };
+        for (const [k, v] of Object.entries(clipPatch)) { if (v === undefined) delete next[k]; else next[k] = v; }
+        updatedClip = next;
+        return next;
+      });
+      if (!updatedClip) return { ok: false, error: `No se encontró el clip ${clipNumber} en el documental.` };
+      if (rawClipsText !== undefined) freshDocs[docIdx].rawClipsText = rawClipsText;
+      freshDocs[docIdx].updatedAt = new Date().toISOString();
+      const saved = writeDocumentaries(freshDocs, false);
+      if (!saved) return { ok: false, error: 'El almacén de documentales rechazó guardar el cambio.' };
+      const savedClip = saved.find((d: any) => String(d?.id || '') === docId)?.clips?.find((c: any) => Number(c?.clipNumber) === clipNumber);
+      return { ok: true, updatedClip: savedClip || updatedClip };
+    },
+  }),
 });
 
 // Automated post-render short package (Hoja 2, server/shortPackage.ts + server/shortPackageRoutes.ts, 12/28/2026).
