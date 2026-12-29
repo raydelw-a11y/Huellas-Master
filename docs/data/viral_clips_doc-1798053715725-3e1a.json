@@ -1,7 +1,7 @@
 {
   "docId": "doc-1798053715725-3e1a",
-  "savedAt": 1798348104049,
-  "selectedClipId": "vc-1798055084881-1",
+  "savedAt": 1798511139911,
+  "selectedClipId": "vc-1798055084881-2",
   "selectedClipAt": 1798055084881,
   "youtubeUrl": "https://youtu.be/dn-cp5YPNuY",
   "docStyle": {
@@ -170,7 +170,16 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "published": true,
+      "publishedAt": "12/28/2026 9:25 PM",
+      "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok",
+        "rumble"
+      ],
+      "publishedChangedAt": 1798511139905
     },
     {
       "id": "vc-1798055084881-3",
