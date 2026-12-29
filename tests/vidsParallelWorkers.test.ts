@@ -46,6 +46,7 @@ function createParallelVidsHarness(opts: {
   genPollsByImage?: Record<string, number>;
   isOrderAlive?: (commandId: string, checkNum: number) => boolean;
   onSleep?: (ms: number) => void;
+  closeWorkTab?: (tabId: number) => Promise<string>;
 } = {}) {
   const src = fs.readFileSync(VIDS_PRODUCER_PATH, 'utf8');
   let nextTabId = 100;
@@ -60,6 +61,10 @@ function createParallelVidsHarness(opts: {
   const orderAliveChecks: Array<{ commandId: string; alive: boolean }> = [];
   const orderAliveCountByCmd = new Map<string, number>();
   const generateClicks: number[] = [];
+  const disarmedTabs: number[] = [];
+  const rawTabsRemoveCalls: number[] = [];
+  const closeWorkTabCalls: number[] = [];
+  const timelineEvents: string[] = [];
   const debuggerCollisions: string[] = [];
   const tabUsageOverlap: Array<{ tabId: number; at: number }> = [];
   const docActiveCounts = new Map<string, number>();
@@ -256,6 +261,8 @@ function createParallelVidsHarness(opts: {
         return t;
       },
       remove: async (id: number) => {
+        rawTabsRemoveCalls.push(id);
+        timelineEvents.push(`raw-remove:${id}`);
         const t = tabs.get(id);
         if (t) {
           if (t.attached) debuggerCollisions.push(`closed-while-attached:${id}`);
@@ -395,6 +402,11 @@ function createParallelVidsHarness(opts: {
             t.videoHeld = false;
             return { result: { value: true } };
           }
+          if (expr.startsWith('(function huellasVidsDisarmBeforeUnload(')) {
+            disarmedTabs.push(tabId);
+            timelineEvents.push(`disarm:${tabId}`);
+            return { result: { value: true } };
+          }
           return { result: { value: null } };
         }
         return {};
@@ -459,11 +471,30 @@ function createParallelVidsHarness(opts: {
       const rawText = init.body instanceof Blob ? await init.body.text() : String(init.body || '');
       const parsed = JSON.parse(rawText);
       // Verify huellasVidsBusy is still true while POSTing (protects against mid-upload extension reload)
+      timelineEvents.push(`post:${parsed.commandId}`);
       postedResults.push({ ...parsed, busyDuringPost: readState().busy });
       return { ok: true, status: 200, json: async () => ({ ok: true }) };
     },
     chrome,
     huellasWorkTabs: workTabs,
+    ...(opts.closeWorkTab
+      ? {
+          huellasCloseWorkTab: async (id: number) => {
+            closeWorkTabCalls.push(id);
+            timelineEvents.push(`closeWorkTab:${id}`);
+            const outcome = await opts.closeWorkTab!(id);
+            if (outcome === 'closed' || outcome === 'closed-after-question') {
+              const t = tabs.get(id);
+              if (t) {
+                if (t.attached) debuggerCollisions.push(`closed-while-attached:${id}`);
+                t.closed = true;
+              }
+              workTabs.delete(id);
+            }
+            return outcome;
+          },
+        }
+      : {}),
     huellasOpenWorkTab: async (url: string) => {
       await new Promise((r) => setImmediate(r));
       const id = ++nextTabId;
@@ -484,6 +515,10 @@ function createParallelVidsHarness(opts: {
     postedResults,
     orderAliveChecks,
     generateClicks,
+    disarmedTabs,
+    rawTabsRemoveCalls,
+    closeWorkTabCalls,
+    timelineEvents,
     debuggerCollisions,
     tabUsageOverlap,
     maxDocConcurrent,
@@ -995,4 +1030,99 @@ test('Skeptic R2 #1b: order cancelled right before pressing Generate aborts with
   assert.equal(h.readState().activeCount, 0);
   assert.equal(h.readState().activeTabs, 0);
   assert.equal(h.readState().activeDocs, 0);
+});
+
+test('Live-bug fix (v2.9.129): delivers huellasVidsPostResult BEFORE closing tabs, disarms beforeunload via CDP, uses huellasCloseWorkTab, and bounds stuck tab close with timeout', async () => {
+  // 1) Normal parallel 2-up 9:16 with huellasCloseWorkTab available -> disarms beforeunload, POSTs FIRST, then closes via huellasCloseWorkTab (never raw chrome.tabs.remove)
+  const h = createParallelVidsHarness({
+    genPollsByImage: { LiveA: 2, LiveB: 1 },
+    closeWorkTab: async () => 'closed-after-question',
+  });
+
+  h.sandbox.huellasRunVidsOrder({
+    commandId: 'cmd-live-A',
+    docId: 'doc-prueba',
+    freshDoc: true,
+    aspectRatio: '9:16',
+    durationSec: 6,
+    attachPaths: ['/tmp/LiveA.jpg'],
+    prompt: 'Animate live test scene A in vertical 9:16 framing across 6 smooth seconds.',
+  });
+  h.sandbox.huellasRunVidsOrder({
+    commandId: 'cmd-live-B',
+    docId: 'doc-prueba',
+    freshDoc: true,
+    aspectRatio: '9:16',
+    durationSec: 6,
+    attachPaths: ['/tmp/LiveB.jpg'],
+    prompt: 'Animate live test scene B in vertical 9:16 framing across 6 smooth seconds.',
+  });
+
+  await h.sandbox.huellasVidsDrain();
+
+  assert.equal(h.debuggerCollisions.length, 0);
+  assert.equal(h.postedResults.length, 2);
+  assert.equal(h.rawTabsRemoveCalls.length, 0, 'must use huellasCloseWorkTab when available, NEVER raw chrome.tabs.remove');
+  assert.equal(h.closeWorkTabCalls.length, 2, 'must close both worker-created tabs via huellasCloseWorkTab');
+  assert.equal(h.disarmedTabs.length, 2, 'must disarm beforeunload via CDP before detaching on both created tabs');
+
+  // Verify strict ordering: for EVERY worker, disarm happened, then POST happened BEFORE closeWorkTab
+  const postIdxA = h.timelineEvents.indexOf('post:cmd-live-A');
+  const postIdxB = h.timelineEvents.indexOf('post:cmd-live-B');
+  assert.ok(postIdxA >= 0 && postIdxB >= 0, 'both POSTs must have occurred');
+  for (const t of h.tabs.values()) {
+    assert.equal(t.closed, true);
+    const closeIdx = h.timelineEvents.indexOf(`closeWorkTab:${t.id}`);
+    const disarmIdx = h.timelineEvents.indexOf(`disarm:${t.id}`);
+    const cmdId = t.mp4Marker === 'LiveA' ? 'cmd-live-A' : 'cmd-live-B';
+    const postIdx = cmdId === 'cmd-live-A' ? postIdxA : postIdxB;
+    assert.ok(disarmIdx >= 0 && disarmIdx < postIdx, `tab ${t.id} must disarm beforeunload before POST`);
+    assert.ok(postIdx < closeIdx, `POST for ${cmdId} MUST run strictly BEFORE closing tab ${t.id} (${h.timelineEvents.join(', ')})`);
+  }
+
+  // 2) Even if huellasCloseWorkTab hangs indefinitely on a stubborn «Leave site?» dialog, POST STILL delivers immediately and timeout frees the worker cleanly
+  const hStuck = createParallelVidsHarness({
+    genPollsByImage: { Stuck1: 1, Next2: 1 },
+    closeWorkTab: () => new Promise<string>(() => {}), // never resolves!
+  });
+  vm.runInContext('HUELLAS_VIDS_CLOSE_TAB_TIMEOUT_MS = 40;', hStuck.sandbox);
+
+  hStuck.sandbox.huellasRunVidsOrder({
+    commandId: 'cmd-stuck-1',
+    docId: 'doc-prueba',
+    freshDoc: true,
+    maxConcurrent: 1,
+    aspectRatio: '9:16',
+    durationSec: 6,
+    attachPaths: ['/tmp/Stuck1.jpg'],
+    prompt: 'Animate scene 1 whose tab close hangs forever on Leave site prompt.',
+  });
+  hStuck.sandbox.huellasRunVidsOrder({
+    commandId: 'cmd-next-2',
+    docId: 'doc-prueba',
+    freshDoc: true,
+    maxConcurrent: 1,
+    aspectRatio: '9:16',
+    durationSec: 6,
+    attachPaths: ['/tmp/Next2.jpg'],
+    prompt: 'Animate scene 2 queued behind scene 1 that must still drain after timeout.',
+  });
+
+  await hStuck.sandbox.huellasVidsDrain();
+
+  assert.equal(hStuck.postedResults.length, 2, 'both clips must deliver MP4s even when tab close hangs');
+  assert.equal(hStuck.postedResults[0].commandId, 'cmd-stuck-1');
+  assert.equal(hStuck.postedResults[0].ok, true);
+  assert.equal(decodeMarker(hStuck.postedResults[0].dataUrl), 'Stuck1');
+  assert.equal(hStuck.postedResults[1].commandId, 'cmd-next-2');
+  assert.equal(hStuck.postedResults[1].ok, true);
+  assert.equal(decodeMarker(hStuck.postedResults[1].dataUrl), 'Next2');
+  assert.ok(
+    hStuck.logs.some((l) => l.event === 'vids:tab-closed' && Object.values(l.data.outcomes || {}).includes('timeout')),
+    'must log timeout outcome when tab close exceeds bounded limit'
+  );
+  assert.equal(hStuck.readState().busy, false);
+  assert.equal(hStuck.readState().activeCount, 0);
+  assert.equal(hStuck.readState().activeTabs, 0);
+  assert.equal(hStuck.readState().activeDocs, 0);
 });

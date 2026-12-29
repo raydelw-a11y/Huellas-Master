@@ -315,12 +315,13 @@ async function huellasVidsRunWorker(cmd, slot = {}) {
   let out = { ok: false, error: 'Vids no hizo el video.' };
   try {
     ownsFreshTab = Boolean(cmd && cmd.freshDoc) || !huellasVidsDocIdOf(cmd && cmd.vidsDocUrl);
+    const willCloseOnFinish = Boolean((cmd && (cmd.freshDoc || cmd.closeTabAfter)) || (ownsFreshTab && ranInParallel));
     if (!(await huellasVidsCheckOrderAlive(cmdId))) {
       huellasDebugLog('vids:order-cancelled', { commandId: cmd && cmd.commandId, stage: 'before-start' });
       out = { ok: false, cancelled: true, error: 'Pedido cancelado por el servidor.' };
     } else {
       try {
-        out = await huellasVidsMakeClip(cmd, ctx, { deferClose: true });
+        out = await huellasVidsMakeClip(cmd, ctx, { deferClose: true, willCloseTab: willCloseOnFinish, ownsFreshTab });
       } catch (e) {
         out = { ok: false, error: `Vids: ${String((e && e.message) || e).slice(0, 300)}` };
       }
@@ -349,7 +350,7 @@ async function huellasVidsRunWorker(cmd, slot = {}) {
           out = await huellasVidsMakeClip(
             { ...cmd, freshDoc: false, vidsDocUrl: ctx.docUrl || cmd.vidsDocUrl },
             ctx2,
-            { deferClose: true, reuseTabId: ctx.tabId }
+            { deferClose: true, reuseTabId: ctx.tabId, willCloseTab: Boolean((cmd && (cmd.freshDoc || cmd.closeTabAfter)) || (ownsFreshTab && ranInParallel)), ownsFreshTab }
           );
         } catch (e) {
           out = { ok: false, error: `Vids: ${String((e && e.message) || e).slice(0, 300)}` };
@@ -362,30 +363,8 @@ async function huellasVidsRunWorker(cmd, slot = {}) {
     const docInvalidated = Boolean(out.contentRefused);
     const cancelled = Boolean(out.cancelled);
     const parts = out.ok && Array.isArray(out.parts) ? out.parts : null;
-    // Close ONLY work tabs CREATED by this worker right after MP4 chunks are read & debugger detached (before POSTing),
-    // freeing Chrome memory without ever closing a pre-existing tab opened by another task or a user tab.
-    const shouldCloseTab = Boolean(cmd.freshDoc || cmd.closeTabAfter || docInvalidated || cancelled || (ownsFreshTab && ranInParallel));
-    if (shouldCloseTab && createdTabIds.size > 0) {
-      const closedIds = [];
-      for (const tid of Array.from(createdTabIds)) {
-        if (
-          !closedTabIds.has(tid) &&
-          typeof huellasWorkTabs !== 'undefined' &&
-          huellasWorkTabs.has(tid) &&
-          typeof chrome !== 'undefined' &&
-          chrome.tabs &&
-          typeof chrome.tabs.remove === 'function'
-        ) {
-          await chrome.tabs.remove(tid).catch(() => {});
-          closedTabIds.add(tid);
-          closedIds.push(tid);
-        }
-      }
-      if (closedIds.length > 0) {
-        ctx.tabClosed = true;
-        huellasDebugLog('vids:tab-closed', { commandId: cmd.commandId, tabIds: closedIds, freshDoc: Boolean(cmd.freshDoc), parallel: ranInParallel });
-      }
-    }
+    // Deliver the result to the Mac BEFORE closing created tabs so a slow «Leave site?» prompt on tab close
+    // can NEVER block or delay handing over an already-read MP4.
     huellasDebugLog('vids:order-end', {
       commandId: cmd.commandId,
       ok: Boolean(out.ok),
@@ -419,21 +398,31 @@ async function huellasVidsRunWorker(cmd, slot = {}) {
     const docInvalidatedFinal = Boolean(out && out.contentRefused);
     const cancelledFinal = Boolean(out && out.cancelled);
     const shouldCloseFinal = Boolean((cmd && (cmd.freshDoc || cmd.closeTabAfter)) || docInvalidatedFinal || cancelledFinal || (ownsFreshTab && ranInParallel));
+    // Close ONLY work tabs CREATED by this worker (via huellasCloseWorkTab + bounded timeout) AFTER delivering order-result,
+    // freeing Chrome memory without ever closing a pre-existing tab opened by another task or a user tab.
     if (shouldCloseFinal && createdTabIds.size > 0) {
+      const closedIds = [];
+      const closeOutcomes = {};
       for (const tid of Array.from(createdTabIds)) {
-        if (
-          !closedTabIds.has(tid) &&
-          typeof huellasWorkTabs !== 'undefined' &&
-          huellasWorkTabs.has(tid) &&
-          typeof chrome !== 'undefined' &&
-          chrome.tabs &&
-          typeof chrome.tabs.remove === 'function'
-        ) {
-          await chrome.tabs.remove(tid).catch(() => {});
-          closedTabIds.add(tid);
+        if (!closedTabIds.has(tid) && typeof huellasWorkTabs !== 'undefined' && huellasWorkTabs.has(tid)) {
+          const outcome = await huellasVidsCloseTab(tid);
+          closeOutcomes[tid] = outcome;
+          if (outcome === 'closed' || outcome === 'closed-after-question') {
+            closedTabIds.add(tid);
+            closedIds.push(tid);
+          }
         }
       }
-      ctx.tabClosed = true;
+      if (closedIds.length > 0) ctx.tabClosed = true;
+      if (Object.keys(closeOutcomes).length > 0) {
+        huellasDebugLog('vids:tab-closed', {
+          commandId: cmd && cmd.commandId,
+          tabIds: closedIds,
+          outcomes: closeOutcomes,
+          freshDoc: Boolean(cmd && cmd.freshDoc),
+          parallel: ranInParallel,
+        });
+      }
     }
     for (const tid of reservedTabIds) huellasVidsActiveTabIds.delete(tid);
     for (const tid of createdTabIds) huellasVidsActiveTabIds.delete(tid);
@@ -517,9 +506,69 @@ async function huellasVidsAttach(tabId) {
   await huellasVidsCdp(tabId, 'Emulation.setFocusEmulationEnabled', { enabled: true }, 5000).catch(() => {});
   await huellasVidsCdp(tabId, 'Page.enable', {}, 5000).catch(() => {});
 }
+let HUELLAS_VIDS_CLOSE_TAB_TIMEOUT_MS = 12000;
+
+function huellasVidsDisarmBeforeUnload() {
+  try {
+    window.onbeforeunload = null;
+    window.addEventListener(
+      'beforeunload',
+      (e) => {
+        try {
+          e.stopImmediatePropagation();
+        } catch {}
+      },
+      true
+    );
+  } catch {}
+  return true;
+}
+
+// Close a Vids work tab safely without ever hanging on «Leave site?» (beforeunload):
+// prefers work-tabs.js's huellasCloseWorkTab(id) (clears beforeunload + accepts dialog via debugger),
+// falls back to chrome.tabs.remove only when work-tabs.js is absent (e.g. isolated unit tests),
+// and always caps wait time with a clearable timeout so a stuck dialog can never freeze the worker.
+async function huellasVidsCloseTab(tabId, timeoutMs = HUELLAS_VIDS_CLOSE_TAB_TIMEOUT_MS) {
+  const id = Number(tabId) || 0;
+  if (!(id > 0)) return 'invalid';
+  let timer = null;
+  const closePromise = (async () => {
+    if (typeof huellasCloseWorkTab === 'function') {
+      return await huellasCloseWorkTab(id).catch(() => 'error');
+    }
+    if (typeof chrome !== 'undefined' && chrome.tabs && typeof chrome.tabs.remove === 'function') {
+      return await chrome.tabs
+        .remove(id)
+        .then(() => 'closed')
+        .catch(() => 'error');
+    }
+    return 'unavailable';
+  })();
+  try {
+    return await Promise.race([
+      closePromise,
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve('timeout'), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 async function huellasVidsDetach(tabId) {
   await huellasVidsCdp(tabId, 'Emulation.setFocusEmulationEnabled', { enabled: false }, 3000).catch(() => {});
-  await chrome.debugger.detach({ tabId }).catch(() => {});
+  let timer = null;
+  try {
+    await Promise.race([
+      chrome.debugger.detach({ tabId }).catch(() => {}),
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, 4000);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 async function huellasVidsEval(tabId, fn, arg, awaitPromise = false, timeoutMs = 20000) {
   const expression = `(${fn.toString()})(${JSON.stringify(arg === undefined ? null : arg)})`;
@@ -1109,9 +1158,7 @@ async function huellasVidsTab(docUrl, opts = {}) {
       await huellasVidsWaitUrl(acquired.tabId, acquired.waitUrlRe, 60000);
     } catch (e) {
       huellasVidsActiveTabIds.delete(acquired.tabId);
-      if (typeof chrome !== 'undefined' && chrome.tabs && typeof chrome.tabs.remove === 'function') {
-        await chrome.tabs.remove(acquired.tabId).catch(() => {});
-      }
+      await huellasVidsCloseTab(acquired.tabId);
       throw e;
     }
   }
@@ -1597,6 +1644,17 @@ async function huellasVidsMakeClip(cmd, ctx = {}, opts = {}) {
     step('saved', { bytes: held.size, inserted });
     return { ok: true, parts, size: held.size, inserted, docUrl };
   } finally {
+    const willCloseOnExit =
+      createdByWorker &&
+      workTab &&
+      Boolean(
+        requestedFresh ||
+          cmd.closeTabAfter ||
+          taintedOnExit ||
+          cancelledOnExit ||
+          opts.willCloseTab ||
+          (opts.ownsFreshTab && huellasVidsActiveCount > 1)
+      );
     if (attached) {
       await huellasVidsEval(tabId, huellasVidsPage, { op: 'watchStop' }, false, 3000).catch(() => {});
       const spot = await huellasVidsEval(tabId, huellasVidsPage, { op: 'canvasMargin' }, false, 5000).catch(() => null);
@@ -1605,6 +1663,10 @@ async function huellasVidsMakeClip(cmd, ctx = {}, opts = {}) {
       if (!workTab) {
         await huellasVidsHush(tabId, 'release', false, step, false);
         if (mutedByUs) await huellasVidsMuteTab(tabId, false);
+      }
+      // Disarm «Leave site?» beforeunload prompts while CDP is still attached (docs.google.com has no scripting host_permission)
+      if (willCloseOnExit) {
+        await huellasVidsEval(tabId, huellasVidsDisarmBeforeUnload, null, false, 2000).catch(() => {});
       }
       await huellasVidsDetach(tabId);
     }
@@ -1617,20 +1679,16 @@ async function huellasVidsMakeClip(cmd, ctx = {}, opts = {}) {
       const taintedTarget = ctx.docUrl || (forceFresh ? '' : cmd.vidsDocUrl);
       const taintedId = taintedTarget ? await huellasVidsMarkDocTainted(taintedTarget) : '';
       let closedTab = false;
-      if (createdByWorker && workTab && !isTabAlreadyClosed(tabId) && typeof chrome !== 'undefined' && chrome.tabs && typeof chrome.tabs.remove === 'function') {
-        closedTab = await chrome.tabs
-          .remove(tabId)
-          .then(() => true)
-          .catch(() => false);
+      if (!opts.deferClose && createdByWorker && workTab && !isTabAlreadyClosed(tabId)) {
+        const outcome = await huellasVidsCloseTab(tabId);
+        closedTab = outcome === 'closed' || outcome === 'closed-after-question';
         if (closedTab) markTabClosed(tabId);
       }
       step('doc-invalidated', { docId: taintedId, tabId, closedTab, createdByWorker });
     } else if (!opts.deferClose && (requestedFresh || cmd.closeTabAfter || cancelledOnExit) && createdByWorker && workTab && !isTabAlreadyClosed(tabId)) {
-      if (typeof chrome !== 'undefined' && chrome.tabs && typeof chrome.tabs.remove === 'function') {
-        await chrome.tabs.remove(tabId).catch(() => {});
-        markTabClosed(tabId);
-        step('tab-closed', { tabId, freshDoc: requestedFresh, cancelled: cancelledOnExit });
-      }
+      const outcome = await huellasVidsCloseTab(tabId);
+      if (outcome === 'closed' || outcome === 'closed-after-question') markTabClosed(tabId);
+      step('tab-closed', { tabId, outcome, freshDoc: requestedFresh, cancelled: cancelledOnExit });
     }
     if (!opts.deferClose) {
       huellasVidsActiveTabIds.delete(tabId);
