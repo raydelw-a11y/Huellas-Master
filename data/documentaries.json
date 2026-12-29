@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-29T04:15:03.960Z",
+    "updatedAt": "2026-12-29T04:19:49.835Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1798517457407",
+      "PROMPTS_RESTORED_AT": "1798517730581",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false",
@@ -7671,10 +7671,10 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "148_Gemini_wide_overcast_1722_Bahamian_4K.mp4",
-        "videoSavedAt": 1798516880654,
+        "videoSavedAt": 1798517867269,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoDiscardOverriddenAt": 1798516880654,
+        "videoDiscardOverriddenAt": 1798517867269,
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
         "reframeFocusXEnd": 50,
@@ -9490,8 +9490,8 @@
         "timeRange": "27:10 - 27:18",
         "cameraSelection": "",
         "visualExplanation": "",
-        "imagePrompt": "Image 205: Create an image in 16-9 horizontal aspect ratio, candid 35mm historical documentary medium shot on a shaded 1720 colonial wooden harbor wharf beside a heavy bare weathered wooden cargo crate and oak barrels, with moored wooden sloops in the harbor behind (strictly ZERO ropes in his hands and ZERO burlap sacks on the crate!). A 32-year-old Black colonial mariner in a worn patched off-white linen shirt and canvas trousers stands leaning slightly with BOTH bare hands resting firmly flat on the solid bare wooden lid of the cargo crate, turning his head with a serious, wary, guarded expression to glance sharply over his shoulder toward the dockside street (tense brow, lips pressed firmly shut — STRICTLY NO smiling, NO posing for camera). Natural overcast-daylight harbor shadows, anonymous mature adult historical reenactment actor in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_205_create_an_image_in_16_9",
-        "videoPrompt": "Clip 205: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a single continuous candid 35mm documentary medium shot with subtle handheld steadiness on a shaded 1720 colonial wooden harbor wharf. The 32-year-old Black colonial mariner in his patched linen shirt stands by the solid bare wooden cargo crate with BOTH bare hands resting firmly on the bare wooden crate lid from 0.0s to 8.0s (strictly ZERO ropes, ZERO sacks, ZERO objects appearing or materializing on the crate!). He shifts his weight naturally on the wooden planks, glances warily over his right shoulder toward the dockside street with a tense, serious, alert expression, pauses watching closely, then glances carefully toward the left harbor edge and blinks naturally (lips firmly closed throughout — STRICTLY ZERO smiling, ZERO talking, ZERO posing, real living posture and gaze motion across all 8 seconds!). Behind him, moored wooden sloops rock gently on the harbor chop; the bare wooden crate, wharf planks, and oak barrels stay 100% solid and unchanged. Subtle harbor water lapping and soft offshore breeze — strictly ZERO voices, ZERO sighs, ZERO music, fixed count of 1 man and fixed props from 0s to 8s, single continuous shot, strictly no shot changes, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text. fix the name to Clip_205_generate_a_video_in_16_9",
+        "imagePrompt": "Image 205: Create an image in 16-9 horizontal aspect ratio, candid 35mm historical documentary medium shot on a shaded 1720 colonial wooden harbor wharf beside a heavy bare weathered wooden cargo crate and oak barrels, with moored wooden sloops in the harbor behind (strictly ZERO ropes in his hands and ZERO burlap sacks on the crate!). A 32-year-old Black colonial mariner in a worn patched off-white linen shirt and canvas trousers stands leaning slightly with BOTH bare hands resting firmly flat on the solid bare wooden lid of the cargo crate, turning his head with a serious, wary, guarded expression to glance sharply over his shoulder toward the dockside street (tense brow, lips pressed firmly shut — STRICTLY NO smiling, NO posing for camera). Natural overcast-daylight harbor shadows, anonymous mature adult historical reenactment actor in authentic period costume, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Inicial_205_create_an_image_in_16_9",
+        "videoPrompt": "Clip 205: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a single continuous candid 35mm documentary medium shot with subtle handheld steadiness on a shaded 1720 colonial wooden harbor wharf. The 32-year-old Black colonial mariner in his patched linen shirt stands by the solid bare wooden cargo crate with BOTH bare hands resting firmly on the bare wooden crate lid from 0.0s to 8.0s (strictly ZERO ropes, ZERO sacks, ZERO objects appearing or materializing on the crate!). He shifts his weight naturally on the wooden planks, glances warily over his right shoulder toward the dockside street with a tense, serious, alert expression, pauses watching closely, then glances carefully toward the left harbor edge and blinks naturally (lips firmly closed throughout — STRICTLY ZERO smiling, ZERO talking, ZERO posing, real living posture and gaze motion across all 8 seconds!). Behind him, moored wooden sloops rock gently on the harbor chop; the bare wooden crate, wharf planks, and oak barrels stay 100% solid and unchanged. Subtle harbor water lapping and soft offshore breeze — strictly ZERO voices, ZERO sighs, ZERO music, fixed count of 1 man and fixed props from 0s to 8s, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_205_generate_a_video_in_16_9",
         "narrationSegment": "of pirate crews from 1715 to 1726 were Black, yet Black mariners always faced kidnapping",
         "pauseNotes": "",
         "imageReady": true,
@@ -9501,8 +9501,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "205_Gemini_candid_35mm_historical_documentary_4K.mp4",
-        "videoSavedAt": 1798517529463,
-        "videoDiscardOverriddenAt": 1798517529463,
+        "videoSavedAt": 1798517989835,
+        "videoDiscardOverriddenAt": 1798517989835,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -19498,7 +19498,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798517728937
+    "rev": 1798517728940
   },
   {
     "id": "doc-1795401867074-v32r",
