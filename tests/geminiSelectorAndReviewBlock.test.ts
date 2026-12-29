@@ -129,6 +129,8 @@ class FakeEl {
         if (actual === null) return false;
         if (op === '*') {
           if (!actual.toLowerCase().includes(val.toLowerCase())) return false;
+        } else if (op === '^') {
+          if (!actual.toLowerCase().startsWith(val.toLowerCase())) return false;
         } else if (val !== undefined) {
           if (actual.toLowerCase() !== val.toLowerCase()) return false;
         }
@@ -256,7 +258,7 @@ function buildNarrowHeaderGeminiDom() {
 function runMainStepHarness(doc: any) {
   const stepBody = piece(
     BACKGROUND,
-    '                const isModelPickerMenuEl = (el) => {',
+    '                const isModelPickerMenuEl = (el, pickerBtn) => {',
     '                if (op === \'OPEN_TOOLS_OR_PLUS_DOM\') {'
   );
   const fnSource = `
@@ -440,6 +442,7 @@ test('Skeptic blocker #1: parallel failed review removes ONLY its own active-ord
   const makeTabApi = () => {
     const ctx = vm.createContext({
       chrome: { storage: { local: makeStorage() } },
+      crypto,
       Date,
       Math,
     });
@@ -452,11 +455,14 @@ test('Skeptic blocker #1: parallel failed review removes ONLY its own active-ord
 
   const tabA = makeTabApi();
   const tabB = makeTabApi();
-  const keyA = tabA.makeKey({ remoteCommandId: 'stage8-doc-A', stageNumber: 8, docId: 'doc-A' });
-  const keyB = tabB.makeKey({ remoteCommandId: 'gprod-review-B', stageNumber: 992, docId: 'doc-B' });
-  assert.notEqual(keyA, keyB);
-  assert.ok(keyA.startsWith('huellasActiveGeminiStageOrder_'));
-  assert.ok(keyB.startsWith('huellasActiveGeminiStageOrder_'));
+  // Even colliding/identical remoteCommandIds ("rev:12" vs "rev12", or same ID across concurrent attempts) get unique UUID keys!
+  const keyA = tabA.makeKey({ remoteCommandId: 'rev:12', stageNumber: 992, docId: 'doc-A' });
+  const keyB = tabB.makeKey({ remoteCommandId: 'rev12', stageNumber: 992, docId: 'doc-B' });
+  const keyDup = tabB.makeKey({ remoteCommandId: 'rev:12', stageNumber: 992, docId: 'doc-A' });
+  assert.notEqual(keyA, keyB, 'rev:12 and rev12 must produce distinct keys');
+  assert.notEqual(keyA, keyDup, 'concurrent retries sharing remoteCommandId must produce distinct keys');
+  assert.match(keyA, /^huellasActiveGeminiStageOrder_s992_[0-9a-f-]{36}$/i);
+  assert.match(keyB, /^huellasActiveGeminiStageOrder_s992_[0-9a-f-]{36}$/i);
 
   const now = Date.now();
   await makeStorage().set({
@@ -519,13 +525,15 @@ test('Skeptic blocker #2: open Attach/Upload menu NEVER tricks ENSURE_MODEL_MENU
         : new FakeEl('button', { 'aria-label': 'Open mode picker, currently Gemini Helium' });
     if (layout === 'narrow') picker.append(innerBtn);
 
-    // An unrelated Upload/Attach files menu is open in .cdk-overlay-container!
+    // An unrelated Upload/Attach OR settings menu containing "Auto" / "Automático" radio is open in .cdk-overlay-container!
     const overlayContainer = new FakeEl('div', { class: 'cdk-overlay-container' });
     const attachMenu = new FakeEl('div', { role: 'menu', class: 'mat-mdc-menu-panel' });
     attachMenu.rect = { left: 120, top: 300, width: 240, height: 180, right: 360, bottom: 480 };
     attachMenu.append(
       new FakeEl('button', { role: 'menuitem' }, 'Upload files'),
-      new FakeEl('button', { role: 'menuitem' }, 'Add from Drive')
+      new FakeEl('button', { role: 'menuitem' }, 'Add from Drive'),
+      new FakeEl('button', { role: 'menuitemradio', 'aria-checked': 'true' }, 'Auto'),
+      new FakeEl('button', { role: 'menuitemradio', 'aria-checked': 'false' }, 'Automático')
     );
     overlayContainer.append(attachMenu);
 
@@ -577,7 +585,7 @@ test('Skeptic doubt #1: send and receive share identical isStrictReviewOrderObj 
   const fnSlice = piece(
     CONTENT,
     '  function isStrictReviewOrderObj(orderOrMeta) {',
-    '  function isGeminiModelPickerMenuEl(el) {'
+    '  function isGeminiModelPickerMenuEl(el, pickerBtn) {'
   );
   const ctx = vm.createContext({});
   vm.runInContext(`${fnSlice}\nglobalThis.isStrictReview = isStrictReviewOrderObj;`, ctx);

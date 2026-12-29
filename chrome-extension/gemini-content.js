@@ -107,10 +107,12 @@
   let currentActiveStageOrderKey = '';
 
   function makeActiveStageOrderKey(order) {
-    const id = String((order && (order.remoteCommandId || order.commandId)) || '').replace(/[^a-zA-Z0-9_.-]/g, '');
-    if (id) return `${ACTIVE_STAGE_ORDER_PREFIX}${id}`;
+    const uid =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `${Date.now()}_${Math.random().toString(36).slice(2, 10)}_${Math.random().toString(36).slice(2, 10)}`;
     const stage = Number((order && order.stageNumber) || 0);
-    return `${ACTIVE_STAGE_ORDER_PREFIX}s${stage}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    return `${ACTIVE_STAGE_ORDER_PREFIX}s${stage}_${uid}`;
   }
 
   function clearActiveStageOrderKey(keyOrObj) {
@@ -150,22 +152,35 @@
     return matches(orderOrMeta) || Boolean(orderOrMeta.originalOrder && matches(orderOrMeta.originalOrder));
   }
 
-  function isGeminiModelPickerMenuEl(el) {
+  function isGeminiModelPickerMenuEl(el, pickerBtn) {
     if (!el) return false;
     const r = el.getBoundingClientRect();
     if (r.width <= 10 || r.height <= 10) return false;
     if ((el.getAttribute && el.getAttribute('data-test-id')) === 'gem-mode-menu') return true;
-    if (el.querySelector && el.querySelector('gem-menu[data-test-id="gem-mode-menu"], gem-menu-item[value="thinking_level"]')) {
+    if (
+      el.querySelector &&
+      el.querySelector(
+        'gem-menu[data-test-id="gem-mode-menu"], [data-test-id^="bard-mode-option-"], gem-menu-item[value="thinking_level"]'
+      )
+    ) {
       return true;
     }
-    const radios = el.querySelectorAll
-      ? Array.from(el.querySelectorAll('gem-menu-item[role="menuitemradio"], [role="menuitemradio"]'))
-      : [];
-    return radios.some((it) =>
-      /\b(helium|neon|carbon|auto(?:m[aá]tico)?|quick\s*answers?|respuestas?\s*r[aá]pidas?|thinking\s*level|nivel\s*de\s*pensamiento)\b/i.test(
-        (it.innerText || it.textContent || '').replace(/\s+/g, ' ').trim()
-      )
-    );
+    const btn = pickerBtn || document.querySelector('[data-test-id="bard-mode-menu-button"]');
+    const innerBtn = btn && btn.matches && btn.matches('button') ? btn : btn && btn.querySelector && btn.querySelector('button');
+    const linkedIds = [
+      btn && btn.getAttribute && btn.getAttribute('aria-controls'),
+      btn && btn.getAttribute && btn.getAttribute('aria-owns'),
+      innerBtn && innerBtn.getAttribute && innerBtn.getAttribute('aria-controls'),
+      innerBtn && innerBtn.getAttribute && innerBtn.getAttribute('aria-owns'),
+    ]
+      .filter(Boolean)
+      .flatMap((v) => String(v).trim().split(/\s+/));
+    if (linkedIds.length > 0) {
+      const elId = (el.getAttribute && el.getAttribute('id')) || '';
+      const parentId = (el.parentElement && el.parentElement.getAttribute && el.parentElement.getAttribute('id')) || '';
+      if (linkedIds.includes(elId) || linkedIds.includes(parentId)) return true;
+    }
+    return false;
   }
 
   function reportStatus(status, message, extra = {}) {

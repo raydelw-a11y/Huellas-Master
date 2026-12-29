@@ -5875,30 +5875,43 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                   return pickSmallest(fallbackMatches);
                 };
 
-                const isModelPickerMenuEl = (el) => {
+                const isModelPickerMenuEl = (el, pickerBtn) => {
                   if (!el) return false;
                   const r = el.getBoundingClientRect();
                   if (r.width <= 10 || r.height <= 10) return false;
                   if ((el.getAttribute && el.getAttribute('data-test-id')) === 'gem-mode-menu') return true;
-                  if (el.querySelector && el.querySelector('gem-menu[data-test-id="gem-mode-menu"], gem-menu-item[value="thinking_level"]')) {
+                  if (
+                    el.querySelector &&
+                    el.querySelector(
+                      'gem-menu[data-test-id="gem-mode-menu"], [data-test-id^="bard-mode-option-"], gem-menu-item[value="thinking_level"]'
+                    )
+                  ) {
                     return true;
                   }
-                  const radios = el.querySelectorAll
-                    ? Array.from(el.querySelectorAll('gem-menu-item[role="menuitemradio"], [role="menuitemradio"]'))
-                    : [];
-                  return radios.some((it) =>
-                    /\b(helium|neon|carbon|auto(?:m[aá]tico)?|quick\s*answers?|respuestas?\s*r[aá]pidas?|thinking\s*level|nivel\s*de\s*pensamiento)\b/i.test(
-                      (it.innerText || it.textContent || '').replace(/\s+/g, ' ').trim()
-                    )
-                  );
+                  const btn = pickerBtn || document.querySelector('[data-test-id="bard-mode-menu-button"]');
+                  const innerBtn = btn && btn.matches && btn.matches('button') ? btn : btn && btn.querySelector && btn.querySelector('button');
+                  const linkedIds = [
+                    btn && btn.getAttribute && btn.getAttribute('aria-controls'),
+                    btn && btn.getAttribute && btn.getAttribute('aria-owns'),
+                    innerBtn && innerBtn.getAttribute && innerBtn.getAttribute('aria-controls'),
+                    innerBtn && innerBtn.getAttribute && innerBtn.getAttribute('aria-owns'),
+                  ]
+                    .filter(Boolean)
+                    .flatMap((v) => String(v).trim().split(/\s+/));
+                  if (linkedIds.length > 0) {
+                    const elId = (el.getAttribute && el.getAttribute('id')) || '';
+                    const parentId = (el.parentElement && el.parentElement.getAttribute && el.parentElement.getAttribute('id')) || '';
+                    if (linkedIds.includes(elId) || linkedIds.includes(parentId)) return true;
+                  }
+                  return false;
                 };
 
-                const isModeMenuOpen = () =>
+                const isModeMenuOpen = (pickerBtn) =>
                   Array.from(
                     document.querySelectorAll(
                       '.cdk-overlay-popover gem-menu[data-test-id="gem-mode-menu"], .cdk-overlay-popover gem-menu, .cdk-overlay-popover [role="menu"], .cdk-overlay-container [role="menu"], .cdk-overlay-container .mat-mdc-menu-panel'
                     )
-                  ).some(isModelPickerMenuEl);
+                  ).some((el) => isModelPickerMenuEl(el, pickerBtn));
 
                 const resolveModePickerButton = (el) => {
                   if (!el) return null;
