@@ -290,6 +290,13 @@ import {
   buildStage6ClipTypeDocContext,
   computeStage6ClipTypeBadge,
 } from './utils/stage6ClipTypeBadge';
+import {
+  buildFilteredClipIndexMap,
+  computeStage6QuickFilterCounts,
+  findNearestClipNumberInList,
+  getAdjacentFilteredClip,
+  getBatchForClipInList,
+} from './utils/stage6ClipViewerNav';
 import DesignStage from './components/DesignStage';
 import {
   Stage1CheckPanel,
@@ -2413,11 +2420,39 @@ export default function App() {
   // Stage 6 Visual Timeline & per-clip cards - Jump to specific clip number (isolated local input state per Stage6ClipJumpBox)
   const [highlightedStage6ClipNum, setHighlightedStage6ClipNum] = useState<number | null>(null);
   const stage6HighlightTimerRef = useRef<number | null>(null);
+  const pendingStage6ViewerScrollRef = useRef<{ clipNumber: number; pause: boolean } | null>(null);
   const stage6TimelineStripRef = useRef<HTMLDivElement | null>(null);
   const stage6JumpHandlerRef = useRef<(rawVal: string) => void>(() => {});
   const handleStage6ClipJump = useCallback((rawVal: string) => {
     stage6JumpHandlerRef.current(rawVal);
   }, []);
+
+  useEffect(() => {
+    const req = pendingStage6ViewerScrollRef.current;
+    if (!req) return;
+    pendingStage6ViewerScrollRef.current = null;
+    const rafId = window.requestAnimationFrame(() => {
+      if (req.pause && typeof document !== 'undefined') {
+        document
+          .querySelectorAll<HTMLVideoElement>('video[data-stage8-clip-video="true"]')
+          .forEach((v) => {
+            if (!v.paused) v.pause();
+          });
+      }
+      if (stage6HighlightTimerRef.current) {
+        window.clearTimeout(stage6HighlightTimerRef.current);
+      }
+      setHighlightedStage6ClipNum(req.clipNumber);
+      stage6HighlightTimerRef.current = window.setTimeout(() => {
+        setHighlightedStage6ClipNum(null);
+      }, 2000);
+      const cardEl = document.getElementById(`prod-clip-card-${req.clipNumber}`);
+      if (cardEl) {
+        cardEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [clipStatusFilter, clipBatchFilter, activeDocId]);
 
   useEffect(() => {
     return () => {
@@ -28355,6 +28390,84 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                             effectiveBatchFilter * clipBatchSize
                           );
 
+                    const { allCount: viewerAllCount, pendingReviewCount: viewerPendingReviewCount } =
+                      computeStage6QuickFilterCounts(allDocClips, isCardCreated);
+                    const filteredClipIndexMap = buildFilteredClipIndexMap(statusFilteredClips);
+
+                    const scrollToStage6ClipCard = (targetClipNum: number, pauseCurrentVideo = true) => {
+                      if (pauseCurrentVideo && typeof document !== 'undefined') {
+                        document
+                          .querySelectorAll<HTMLVideoElement>('video[data-stage8-clip-video="true"]')
+                          .forEach((v) => {
+                            if (!v.paused) v.pause();
+                          });
+                      }
+                      if (stage6HighlightTimerRef.current) {
+                        window.clearTimeout(stage6HighlightTimerRef.current);
+                      }
+                      setHighlightedStage6ClipNum(targetClipNum);
+                      stage6HighlightTimerRef.current = window.setTimeout(() => {
+                        setHighlightedStage6ClipNum(null);
+                      }, 2000);
+                      const cardEl = document.getElementById(`prod-clip-card-${targetClipNum}`);
+                      if (cardEl) {
+                        cardEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }
+                    };
+
+                    const handleViewerQuickFilterChange = (
+                      nextFilter: 'SIN_REVISAR' | 'ALL',
+                      currentClipNum: number
+                    ) => {
+                      const nextList =
+                        nextFilter === 'ALL'
+                          ? allDocClips
+                          : allDocClips.filter((c) => isCardCreated(c) && !c.reviewedForEditor);
+                      const targetNum =
+                        nextFilter === 'ALL'
+                          ? currentClipNum
+                          : findNearestClipNumberInList(nextList, currentClipNum);
+                      const nextBatch =
+                        targetNum !== null
+                          ? getBatchForClipInList(nextList, targetNum, clipBatchSize, effectiveBatchFilter)
+                          : effectiveBatchFilter;
+                      const willChangeView =
+                        nextFilter !== clipStatusFilter || nextBatch !== effectiveBatchFilter;
+                      if (targetNum !== null) {
+                        const shouldPause = targetNum !== currentClipNum;
+                        if (willChangeView) {
+                          pendingStage6ViewerScrollRef.current = { clipNumber: targetNum, pause: shouldPause };
+                        } else {
+                          scrollToStage6ClipCard(targetNum, shouldPause);
+                        }
+                      }
+                      if (nextFilter !== clipStatusFilter) setClipStatusFilter(nextFilter);
+                      if (nextBatch !== effectiveBatchFilter) setClipBatchFilter(nextBatch);
+                    };
+
+                    const handleNavigateFilteredClip = (currentClipNum: number, direction: -1 | 1) => {
+                      const target = getAdjacentFilteredClip(
+                        statusFilteredClips,
+                        currentClipNum,
+                        direction,
+                        filteredClipIndexMap
+                      );
+                      if (!target) return;
+                      const targetNum = Number(target.clipNumber);
+                      const nextBatch = getBatchForClipInList(
+                        statusFilteredClips,
+                        targetNum,
+                        clipBatchSize,
+                        effectiveBatchFilter
+                      );
+                      if (nextBatch !== effectiveBatchFilter) {
+                        pendingStage6ViewerScrollRef.current = { clipNumber: targetNum, pause: true };
+                        setClipBatchFilter(nextBatch);
+                      } else {
+                        scrollToStage6ClipCard(targetNum, true);
+                      }
+                    };
+
                     return (
                       <>
                         <div className="flex items-center justify-between flex-wrap gap-3 bg-[#14120f] border border-slate-800 rounded-xl p-3">
@@ -28632,6 +28745,28 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
 
                         {/* Individual Clip Cards with Voiceover Alignment, Audit Status & 1-Click Suggestions */}
                         <div className="space-y-4">
+                          {visibleFilteredClips.length === 0 && (
+                            <div
+                              data-testid="stage6-viewer-empty-filtered"
+                              className="bg-[#14120f] border border-slate-800 rounded-2xl p-6 text-center space-y-3"
+                            >
+                              <p className="text-sm font-semibold text-slate-300">
+                                {clipStatusFilter === 'SIN_REVISAR'
+                                  ? 'No hay clips «Por revisar» pendientes.'
+                                  : 'No hay clips en este filtro.'}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setClipStatusFilter('ALL');
+                                  setClipBatchFilter(0);
+                                }}
+                                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black cursor-pointer transition shadow touch-manipulation"
+                              >
+                                Todos ({viewerAllCount})
+                              </button>
+                            </div>
+                          )}
                           {visibleFilteredClips.map((clip) => {
                       const realIdx = activeDoc.clips.findIndex((c) => c.id === clip.id);
                       const paddedNum = String(clip.clipNumber).padStart(2, '0');
@@ -28801,6 +28936,100 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                   </button>
 
                                   <Stage6ClipJumpBox inputId={`stage6-clip-jump-input-${clip.clipNumber}`} onJump={handleStage6ClipJump} compact />
+
+                                  {/* Filtros rápidos "Por revisar" / "Todos" + navegación Anterior / Siguiente encima del visor de cada clip (desktop + iPhone) */}
+                                  {(() => {
+                                    const curNum = Number(clip.clipNumber);
+                                    const prevFilteredClip = getAdjacentFilteredClip(
+                                      statusFilteredClips,
+                                      curNum,
+                                      -1,
+                                      filteredClipIndexMap
+                                    );
+                                    const nextFilteredClip = getAdjacentFilteredClip(
+                                      statusFilteredClips,
+                                      curNum,
+                                      1,
+                                      filteredClipIndexMap
+                                    );
+                                    const prevAria = prevFilteredClip
+                                      ? `Clip anterior en el filtro (Clip ${String(prevFilteredClip.clipNumber).padStart(2, '0')})`
+                                      : 'No hay clip anterior en este filtro';
+                                    const nextAria = nextFilteredClip
+                                      ? `Clip siguiente en el filtro (Clip ${String(nextFilteredClip.clipNumber).padStart(2, '0')})`
+                                      : 'No hay clip siguiente en este filtro';
+                                    return (
+                                      <div className="flex items-center gap-1 flex-wrap shrink-0 touch-manipulation">
+                                        <div
+                                          role="group"
+                                          aria-label="Filtros de revisión"
+                                          data-testid={`stage6-clip-viewer-filters-${clip.clipNumber}`}
+                                          className="inline-flex items-center rounded-lg border border-slate-700/90 bg-slate-900/95 p-0.5 gap-0.5"
+                                        >
+                                          <button
+                                            type="button"
+                                            aria-pressed={clipStatusFilter === 'SIN_REVISAR'}
+                                            aria-label={`Mostrar solo clips por revisar (${viewerPendingReviewCount})`}
+                                            data-testid={`stage6-viewer-filter-pending-${clip.clipNumber}`}
+                                            onClick={() => handleViewerQuickFilterChange('SIN_REVISAR', curNum)}
+                                            className={`px-2.5 sm:px-2 py-1.5 sm:py-0.5 min-h-[34px] sm:min-h-0 rounded-md text-[11px] font-black transition cursor-pointer whitespace-nowrap touch-manipulation ${
+                                              clipStatusFilter === 'SIN_REVISAR'
+                                                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                                                : 'text-slate-300 hover:bg-slate-800'
+                                            }`}
+                                          >
+                                            Por revisar ({viewerPendingReviewCount})
+                                          </button>
+                                          <button
+                                            type="button"
+                                            aria-pressed={clipStatusFilter === 'ALL'}
+                                            aria-label={`Mostrar todos los clips (${viewerAllCount})`}
+                                            data-testid={`stage6-viewer-filter-all-${clip.clipNumber}`}
+                                            onClick={() => handleViewerQuickFilterChange('ALL', curNum)}
+                                            className={`px-2.5 sm:px-2 py-1.5 sm:py-0.5 min-h-[34px] sm:min-h-0 rounded-md text-[11px] font-black transition cursor-pointer whitespace-nowrap touch-manipulation ${
+                                              clipStatusFilter === 'ALL'
+                                                ? 'bg-amber-500 text-slate-950 shadow-sm'
+                                                : 'text-slate-300 hover:bg-slate-800'
+                                            }`}
+                                          >
+                                            Todos ({viewerAllCount})
+                                          </button>
+                                        </div>
+                                        <button
+                                          type="button"
+                                          disabled={!prevFilteredClip}
+                                          aria-label={prevAria}
+                                          data-testid={`stage6-viewer-prev-${clip.clipNumber}`}
+                                          onClick={() => handleNavigateFilteredClip(curNum, -1)}
+                                          title={prevAria}
+                                          className={`px-2.5 sm:px-2 py-1.5 sm:py-1 min-h-[34px] sm:min-h-0 rounded-lg border text-[11px] font-bold transition whitespace-nowrap touch-manipulation ${
+                                            prevFilteredClip
+                                              ? 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700 cursor-pointer'
+                                              : 'bg-slate-950/60 text-slate-600 border-slate-800/80 cursor-not-allowed'
+                                          }`}
+                                        >
+                                          <span className="sm:hidden">← Ant</span>
+                                          <span className="hidden sm:inline">← Anterior</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={!nextFilteredClip}
+                                          aria-label={nextAria}
+                                          data-testid={`stage6-viewer-next-${clip.clipNumber}`}
+                                          onClick={() => handleNavigateFilteredClip(curNum, 1)}
+                                          title={nextAria}
+                                          className={`px-2.5 sm:px-2 py-1.5 sm:py-1 min-h-[34px] sm:min-h-0 rounded-lg border text-[11px] font-bold transition whitespace-nowrap touch-manipulation ${
+                                            nextFilteredClip
+                                              ? 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-700 cursor-pointer'
+                                              : 'bg-slate-950/60 text-slate-600 border-slate-800/80 cursor-not-allowed'
+                                          }`}
+                                        >
+                                          <span className="sm:hidden">Sig →</span>
+                                          <span className="hidden sm:inline">Siguiente →</span>
+                                        </button>
+                                      </div>
+                                    );
+                                  })()}
 
                                   {/* Botón Sobreescribir Descarte: Acepta el clip guardado sin regenerar y lo mueve de _Descartados_Auditoria a 05_Clips_Video */}
                                   {(canOverrideClipDiscard(clip) ||
