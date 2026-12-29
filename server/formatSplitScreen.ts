@@ -48,6 +48,24 @@ export interface ShutterBlink {
   colorHex?: string;
 }
 
+export type SubtitleSpeaker = 'VOICE_A' | 'VOICE_B';
+
+export interface SubtitleCue {
+  text: string;
+  startSec: number;
+  endSec: number;
+  speaker?: SubtitleSpeaker;
+  /** Vertical center ratio of the subtitle pill in `[0.55, 0.88]` (default `0.74` full / `0.81` split). */
+  yPct?: number;
+  maxCharsPerLine?: number;
+  fontFile?: string;
+  fontSizePx?: number;
+  colorHex?: string;
+  bgColorHex?: string;
+  bgOpacity?: number;
+  borderColorHex?: string;
+}
+
 export interface SplitScreenSpec {
   width?: number;
   height?: number;
@@ -60,6 +78,8 @@ export interface SplitScreenSpec {
   dividerThicknessPx?: number;
   textCues?: TextCue[];
   minCapHPct?: number;
+  subtitleCues?: SubtitleCue[];
+  minSubtitleCapHPct?: number;
   shutterBlinks?: ShutterBlink[];
   outputPath: string;
   allowShortForTest?: boolean;
@@ -109,7 +129,125 @@ export function assertAllowedMediaExtension(filePath: string, allowed: Set<strin
 
 const DEFAULT_TELEMETRY_FONT = '/System/Library/Fonts/Supplemental/Courier New Bold.ttf';
 const DEFAULT_STAMP_FONT = '/System/Library/Fonts/Supplemental/Georgia Bold.ttf';
+const DEFAULT_SUBTITLE_FONT_A = '/System/Library/Fonts/Supplemental/Arial Bold.ttf';
+const DEFAULT_SUBTITLE_FONT_B = '/System/Library/Fonts/Supplemental/Courier New Bold.ttf';
 const SYSTEM_FONT_ROOTS = ['/System/Library/Fonts', '/Library/Fonts'];
+
+/** Converts layout/ratio labels (`FULL_TOP`, `SPLIT_55_45`, `70/30`, `100/0`) to `topRatio` in `[0, 1]`. */
+export function layoutToTopRatio(layoutOrRatio?: string | null): number {
+  const raw = String(layoutOrRatio ?? '').trim().toUpperCase();
+  if (!raw) return 0.55;
+  if (raw === 'FULL_TOP' || raw === 'FULL_FINAL' || raw === 'FULL' || raw === '100' || raw === '100/0') return 1.0;
+  if (raw === 'SPLIT_55_45' || raw === '55/45') return 0.55;
+  if (raw === 'SPLIT_70_30' || raw === '70/30') return 0.7;
+  const slash = raw.match(/^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/);
+  if (slash) {
+    const a = Number(slash[1]);
+    const b = Number(slash[2]);
+    if (Number.isFinite(a) && Number.isFinite(b) && a + b > 0) {
+      return Math.max(0, Math.min(1, a / (a + b)));
+    }
+  }
+  const splitMatch = raw.match(/^SPLIT_(\d+)_(\d+)$/);
+  if (splitMatch) {
+    const a = Number(splitMatch[1]);
+    const b = Number(splitMatch[2]);
+    if (Number.isFinite(a) && Number.isFinite(b) && a + b > 0) {
+      return Math.max(0, Math.min(1, a / (a + b)));
+    }
+  }
+  return 0.55;
+}
+
+/** Wraps subtitle text cleanly on word boundaries into at most `maxLines` lines. */
+export function wrapSubtitleText(raw: string, maxCharsPerLine = 22, maxLines = 2): string {
+  const cleaned = String(raw ?? '').replace(/\s+/g, ' ').trim();
+  if (!cleaned) return '';
+  const limit = Math.max(10, Math.min(48, Math.round(maxCharsPerLine)));
+  const capLines = Math.max(1, Math.min(4, Math.round(maxLines)));
+  const words = cleaned.split(' ');
+  const lines: string[] = [];
+  let cur = '';
+  for (const w of words) {
+    if (!cur) {
+      if (w.length <= limit || lines.length === capLines - 1) {
+        cur = w;
+      } else {
+        let rest = w;
+        while (rest.length > limit && lines.length < capLines - 1) {
+          lines.push(rest.slice(0, limit));
+          rest = rest.slice(limit);
+        }
+        cur = rest;
+      }
+    } else if (cur.length + 1 + w.length <= limit) {
+      cur = `${cur} ${w}`;
+    } else if (lines.length < capLines - 1) {
+      lines.push(cur);
+      cur = w;
+    } else {
+      cur = `${cur} ${w}`;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines.slice(0, capLines).join('\n');
+}
+
+/** Derives concise, mobile-legible subtitle cues (5–7 words each) directly from timeline beats. */
+export function deriveSubtitleCuesFromBeats(
+  beats: Array<{
+    beat?: number;
+    line?: string;
+    startSec?: number;
+    endSec?: number;
+    speechStart?: number;
+    speechEnd?: number;
+    voice?: string;
+    layout?: string;
+    splitRatio?: string;
+  }>,
+  opts: { maxWordsPerCue?: number; maxCharsPerLine?: number } = {}
+): SubtitleCue[] {
+  const maxWords = Math.max(3, Math.min(10, Math.round(opts.maxWordsPerCue ?? 6)));
+  const maxCharsPerLine = opts.maxCharsPerLine ?? 22;
+  const cues: SubtitleCue[] = [];
+  for (const b of beats || []) {
+    const line = String(b?.line ?? '').replace(/\s+/g, ' ').trim();
+    if (!line) continue;
+    const t0 = Number(b.speechStart ?? b.startSec);
+    const t1 = Number(b.speechEnd ?? b.endSec);
+    if (!Number.isFinite(t0) || !Number.isFinite(t1) || t1 <= t0) continue;
+    const words = line.split(' ');
+    const chunks: string[] = [];
+    for (let i = 0; i < words.length; i += maxWords) {
+      chunks.push(words.slice(i, i + maxWords).join(' '));
+    }
+    const speaker: SubtitleSpeaker = String(b.voice || '').toUpperCase() === 'VOICE_B' ? 'VOICE_B' : 'VOICE_A';
+    const topRatio = layoutToTopRatio(b.layout || b.splitRatio);
+    const yPct = topRatio >= 0.99 ? 0.74 : 0.81;
+    const totalChars = Math.max(1, chunks.reduce((s, c) => s + c.length, 0));
+    const totalSpan = t1 - t0;
+    let cursor = t0;
+    for (let i = 0; i < chunks.length; i += 1) {
+      const share = (chunks[i].length / totalChars) * totalSpan;
+      const startSec = Number(cursor.toFixed(3));
+      const endSec = i === chunks.length - 1 ? Number(t1.toFixed(3)) : Number(Math.min(t1, cursor + Math.max(0.25, share)).toFixed(3));
+      cursor = endSec;
+      if (endSec > startSec) {
+        cues.push({ text: chunks[i], startSec, endSec, speaker, yPct, maxCharsPerLine });
+      }
+    }
+  }
+  return cues;
+}
+
+function defaultSubtitleFont(speaker: SubtitleSpeaker): string {
+  const preferred = speaker === 'VOICE_B' ? DEFAULT_SUBTITLE_FONT_B : DEFAULT_SUBTITLE_FONT_A;
+  if (fs.existsSync(preferred)) return preferred;
+  const repoFont = path.resolve(process.cwd(), 'src/assets/fonts/LeagueGothic.ttf');
+  if (fs.existsSync(repoFont)) return repoFont;
+  return preferred;
+}
 
 const roundEven = (n: number): number => {
   const v = Math.max(2, Math.round(n));
@@ -282,6 +420,20 @@ export function validateSplitScreenSpec(
   topClips: Array<SplitScreenClip & { resolvedPath: string }>;
   bottomClips: Array<SplitScreenClip & { resolvedPath: string }>;
   textCues: Array<Required<Pick<TextCue, 'text' | 'startSec' | 'endSec' | 'zone' | 'fontFile' | 'fontSizePx' | 'colorHex' | 'bgColorHex' | 'bgOpacity'>>>;
+  subtitleCues: Array<{
+    wrappedText: string;
+    lineCount: number;
+    startSec: number;
+    endSec: number;
+    speaker: SubtitleSpeaker;
+    yPct: number;
+    fontFile: string;
+    fontSizePx: number;
+    colorHex: string;
+    bgColorHex: string;
+    bgOpacity: number;
+    borderColorHex?: string;
+  }>;
   shutterBlinks: Array<{ startSec: number; endSec: number; colorHex: string }>;
   outputPath: string;
 } | { ok: false; error: string } {
@@ -416,6 +568,78 @@ export function validateSplitScreenSpec(
     shutterBlinks.push({ startSec: atSec, endSec: Math.min(totalDurationSec, atSec + dur), colorHex });
   }
 
+  const subtitleCues: Array<{
+    wrappedText: string;
+    lineCount: number;
+    startSec: number;
+    endSec: number;
+    speaker: SubtitleSpeaker;
+    yPct: number;
+    fontFile: string;
+    fontSizePx: number;
+    colorHex: string;
+    bgColorHex: string;
+    bgOpacity: number;
+    borderColorHex?: string;
+  }> = [];
+  const rawSubs = spec.subtitleCues || [];
+  if (rawSubs.length > 200) {
+    return { ok: false, error: `Máximo 200 subtítulos por montaje (recibidos ${rawSubs.length}).` };
+  }
+  const minSubCapHPct = spec.minSubtitleCapHPct !== undefined ? Number(spec.minSubtitleCapHPct) : 0.026;
+  const minSubFontPx = computeMinFontSizeForCapH(height, minSubCapHPct);
+  for (let i = 0; i < rawSubs.length; i += 1) {
+    const sc = rawSubs[i];
+    const rawText = String(sc?.text ?? '').replace(/\s+/g, ' ').trim();
+    if (!rawText) return { ok: false, error: `subtitleCues[${i}]: texto vacío.` };
+    if (rawText.length > 240) {
+      return { ok: false, error: `subtitleCues[${i}]: texto supera 240 caracteres (${rawText.length}).` };
+    }
+    const startSec = Number(sc.startSec);
+    const endSec = Number(sc.endSec);
+    if (!Number.isFinite(startSec) || !Number.isFinite(endSec) || startSec < 0 || endSec <= startSec || endSec > totalDurationSec + 0.05) {
+      return { ok: false, error: `subtitleCues[${i}]: rango [${startSec}, ${endSec}] fuera de [0, ${totalDurationSec}].` };
+    }
+    const speaker: SubtitleSpeaker = sc.speaker === 'VOICE_B' ? 'VOICE_B' : 'VOICE_A';
+    const yPct = sc.yPct !== undefined ? Number(sc.yPct) : 0.78;
+    if (!Number.isFinite(yPct) || yPct < 0.55 || yPct > 0.88) {
+      return { ok: false, error: `subtitleCues[${i}]: yPct (${String(sc.yPct)}) debe estar en [0.55, 0.88].` };
+    }
+    const fontSizePx = sc.fontSizePx !== undefined ? Math.round(Number(sc.fontSizePx)) : minSubFontPx;
+    if (!Number.isFinite(fontSizePx) || fontSizePx < minSubFontPx) {
+      return {
+        ok: false,
+        error: `subtitleCues[${i}]: fontSizePx (${fontSizePx}) por debajo del mínimo legible ${minSubFontPx} px (capH >= ${(minSubCapHPct * 100).toFixed(1)}% H).`,
+      };
+    }
+    const rawFont = sc.fontFile ? String(sc.fontFile) : defaultSubtitleFont(speaker);
+    const fontRes = resolveSafeConfinedPath(rawFont, allowedFontRoots, 'input');
+    if (fontRes.ok === false) return { ok: false, error: `subtitleCues[${i}]: ${fontRes.error}` };
+    const colorHex = String(sc.colorHex || (speaker === 'VOICE_B' ? '#FADE9E' : '#FCFCFC')).trim();
+    const bgColorHex = String(sc.bgColorHex || (speaker === 'VOICE_B' ? '#24170D' : '#0A121C')).trim();
+    const borderRaw = sc.borderColorHex !== undefined ? String(sc.borderColorHex).trim() : (speaker === 'VOICE_B' ? '#D6BA8A' : '');
+    if (!HEX_COLOR_RE.test(colorHex) || !HEX_COLOR_RE.test(bgColorHex) || (borderRaw && !HEX_COLOR_RE.test(borderRaw))) {
+      return { ok: false, error: `subtitleCues[${i}]: color hex inválido.` };
+    }
+    const bgOpacity = sc.bgOpacity !== undefined ? Math.max(0, Math.min(1, Number(sc.bgOpacity))) : (speaker === 'VOICE_B' ? 0.86 : 0.8);
+    const wrappedText = wrapSubtitleText(rawText, sc.maxCharsPerLine ?? (speaker === 'VOICE_B' ? 20 : 22), 2);
+    const lineCount = wrappedText.split('\n').length;
+    subtitleCues.push({
+      wrappedText,
+      lineCount,
+      startSec,
+      endSec,
+      speaker,
+      yPct,
+      fontFile: fontRes.path,
+      fontSizePx,
+      colorHex,
+      bgColorHex,
+      bgOpacity,
+      ...(borderRaw ? { borderColorHex: borderRaw } : {}),
+    });
+  }
+
   const bottomPaneHeight = roundEven(Math.max(2, Math.round(height * Math.max(0.1, 1 - div.minTopRatio))));
 
   return {
@@ -432,6 +656,7 @@ export function validateSplitScreenSpec(
     topClips: topRes.resolved,
     bottomClips: botRes.resolved,
     textCues,
+    subtitleCues,
     shutterBlinks,
     outputPath: outRes.path,
   };
@@ -536,6 +761,46 @@ export function buildSplitScreenPlan(
       `[${currentLabel}]drawtext=fontfile='${escFfmpegFilterPath(cue.fontFile)}':textfile='${escFfmpegFilterPath(textFilePath)}':reload=0:expansion=none:fontsize=${cue.fontSizePx}:fontcolor=${cue.colorHex}:x=(w-text_w)/2:y=${textY}:enable='${enableExpr}'[${textLabel}]`
     );
     currentLabel = textLabel;
+  }
+
+  // Mobile-legible subtitles (capH >= 2.6% H, rendered via textfile + expansion=none, kept visible on freezes).
+  const pillX = Math.round(v.width * 0.05);
+  const pillW = Math.round(v.width * 0.9);
+  for (let i = 0; i < v.subtitleCues.length; i += 1) {
+    const sc = v.subtitleCues[i];
+    const subFilePath = path.join(textDir, `sub_${i}.txt`);
+    textFilesToWrite.push({ filePath: subFilePath, content: sc.wrappedText });
+
+    const lineGap = 10;
+    const pillH = sc.lineCount * sc.fontSizePx + Math.max(0, sc.lineCount - 1) * lineGap + 34;
+    const centerY = Math.round(v.height * sc.yPct);
+    const pillTop = Math.max(
+      Math.round(v.height * 0.5),
+      Math.min(v.height - pillH - Math.round(v.height * 0.04), centerY - Math.round(pillH / 2))
+    );
+    const enableExpr = `between(t,${fmtNum(sc.startSec)},${fmtNum(sc.endSec)})`;
+
+    const bgLabel = `subbg${stepIdx++}`;
+    filters.push(
+      `[${currentLabel}]drawbox=x=${pillX}:y=${pillTop}:w=${pillW}:h=${pillH}:color=${sc.bgColorHex}@${fmtNum(sc.bgOpacity)}:t=fill:enable='${enableExpr}'[${bgLabel}]`
+    );
+    currentLabel = bgLabel;
+
+    if (sc.borderColorHex) {
+      const bdLabel = `subbd${stepIdx++}`;
+      filters.push(
+        `[${currentLabel}]drawbox=x=${pillX}:y=${pillTop}:w=${pillW}:h=${pillH}:color=${sc.borderColorHex}@0.95:t=3:enable='${enableExpr}'[${bdLabel}]`
+      );
+      currentLabel = bdLabel;
+    }
+
+    const subLabel = `subtx${stepIdx++}`;
+    const totalTextH = sc.lineCount * sc.fontSizePx + Math.max(0, sc.lineCount - 1) * lineGap;
+    const textY = pillTop + Math.max(8, Math.round((pillH - totalTextH) / 2));
+    filters.push(
+      `[${currentLabel}]drawtext=fontfile='${escFfmpegFilterPath(sc.fontFile)}':textfile='${escFfmpegFilterPath(subFilePath)}':reload=0:expansion=none:fontsize=${sc.fontSizePx}:fontcolor=${sc.colorHex}:borderw=4:bordercolor=#000000@0.9:line_spacing=${lineGap}:x=(w-text_w)/2:y=${textY}:enable='${enableExpr}'[${subLabel}]`
+    );
+    currentLabel = subLabel;
   }
 
   const filterComplex = filters.join(';');

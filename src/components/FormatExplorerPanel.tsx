@@ -218,6 +218,174 @@ export const FormatExplorerPanel: React.FC<{
   const [dirty, setDirty] = useState(false);
   const [showLibrary, setShowLibrary] = useState(false);
   const [expandedRationaleFmtId, setExpandedRationaleFmtId] = useState<string>('');
+  const [openRenderRunId, setOpenRenderRunId] = useState<string>('');
+  const [runAssets, setRunAssets] = useState<Record<string, {
+    timelineFile: string | null;
+    scriptFile: string | null;
+    topClips: string[];
+    bottomClips: string[];
+    voiceFiles: string[];
+    musicFiles: string[];
+    masterAudioFiles: string[];
+    existingOutputs: string[];
+    nextOutputFile: string;
+  }>>({});
+  const [runJobStatus, setRunJobStatus] = useState<Record<string, {
+    status: 'idle' | 'running' | 'done' | 'error';
+    phase: string;
+    outputFileName?: string;
+    subtitlesCount?: number;
+    error?: string;
+  }>>({});
+  const [runOpts, setRunOpts] = useState<Record<string, {
+    includeSubtitles: boolean;
+    voiceBRadioFilter: boolean;
+    normalizeLoudness: boolean;
+    useExistingMasterAudio: boolean;
+    allowTtsSpend: boolean;
+    sharedAssetsRunId: string;
+    customCuesJson: string;
+  }>>({});
+  const [runPreviewText, setRunPreviewText] = useState<Record<string, string>>({});
+  const pollTimersRef = useRef<Record<string, ReturnType<typeof setInterval>>>({});
+
+  useEffect(() => {
+    return () => {
+      Object.values(pollTimersRef.current).forEach((t) => clearInterval(t));
+      pollTimersRef.current = {};
+    };
+  }, []);
+
+  const defaultRunOpt = () => ({
+    includeSubtitles: true,
+    voiceBRadioFilter: true,
+    normalizeLoudness: true,
+    useExistingMasterAudio: false,
+    allowTtsSpend: false,
+    sharedAssetsRunId: '',
+    customCuesJson: '',
+  });
+
+  const loadRunAssets = async (runId: string, sharedId = '') => {
+    try {
+      const qs = sharedId.trim() ? `?sharedAssetsRunId=${encodeURIComponent(sharedId.trim())}` : '';
+      const resp = await feFetch(`/api/format-explorer/runs/${encodeURIComponent(runId)}/assets${qs}`, { cache: 'no-store' });
+      const data = await resp.json();
+      if (!resp.ok || !data?.ok) throw new Error(data?.error || 'No se pudieron leer los archivos del run.');
+      setRunAssets((prev) => ({ ...prev, [runId]: data }));
+    } catch (e: any) {
+      setError(String(e?.message || 'Error leyendo archivos del run.'));
+    }
+  };
+
+  const pollRunStatus = (runId: string) => {
+    if (pollTimersRef.current[runId]) clearInterval(pollTimersRef.current[runId]);
+    const check = async () => {
+      try {
+        const resp = await feFetch(`/api/format-explorer/runs/${encodeURIComponent(runId)}/render-status`, { cache: 'no-store' });
+        const data = await resp.json();
+        if (!resp.ok || !data?.ok || !data.job) return;
+        setRunJobStatus((prev) => ({ ...prev, [runId]: data.job }));
+        if (data.job.status === 'done' || data.job.status === 'error' || data.job.status === 'idle') {
+          if (pollTimersRef.current[runId]) {
+            clearInterval(pollTimersRef.current[runId]);
+            delete pollTimersRef.current[runId];
+          }
+          if (data.job.status === 'done') {
+            toast(`Montaje listo: output/${data.job.outputFileName}`);
+            void loadRunAssets(runId, runOpts[runId]?.sharedAssetsRunId || '');
+          }
+        }
+      } catch {}
+    };
+    void check();
+    pollTimersRef.current[runId] = setInterval(() => void check(), 2500);
+  };
+
+  const toggleRunAssembly = (runId: string) => {
+    if (openRenderRunId === runId) {
+      if (pollTimersRef.current[runId]) {
+        clearInterval(pollTimersRef.current[runId]);
+        delete pollTimersRef.current[runId];
+      }
+      setOpenRenderRunId('');
+      return;
+    }
+    setOpenRenderRunId(runId);
+    const curOpt = runOpts[runId] || defaultRunOpt();
+    setRunOpts((prev) => ({ ...prev, [runId]: curOpt }));
+    void loadRunAssets(runId, curOpt.sharedAssetsRunId);
+    pollRunStatus(runId);
+  };
+
+  const previewRunSubtitles = async (runId: string) => {
+    const opt = runOpts[runId] || defaultRunOpt();
+    let parsedCues: unknown;
+    if (opt.customCuesJson.trim()) {
+      try {
+        parsedCues = JSON.parse(opt.customCuesJson);
+      } catch {
+        setError('El JSON de subtítulos personalizados no es válido.');
+        return;
+      }
+    }
+    setError('');
+    try {
+      const resp = await feFetch(`/api/format-explorer/runs/${encodeURIComponent(runId)}/render-subtitles-preview`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...(parsedCues ? { subtitleCues: parsedCues } : {}) }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data?.ok) throw new Error(data?.error || 'No se pudo generar vista previa.');
+      const sample = (data.subtitleCues || [])
+        .slice(0, 4)
+        .map((c: any) => `[${Number(c.startSec).toFixed(1)}–${Number(c.endSec).toFixed(1)}s ${c.speaker || 'VOICE_A'}] ${c.text}`)
+        .join('\n');
+      setRunPreviewText((prev) => ({
+        ...prev,
+        [runId]: `${data.subtitleCues?.length || 0} subtítulos · salida prevista: output/${data.nextOutputFile}${sample ? `\n${sample}` : ''}`,
+      }));
+    } catch (e: any) {
+      setError(String(e?.message || 'Error generando vista previa de subtítulos.'));
+    }
+  };
+
+  const launchRunRender = async (runId: string) => {
+    const opt = runOpts[runId] || defaultRunOpt();
+    let parsedCues: unknown;
+    if (opt.customCuesJson.trim()) {
+      try {
+        parsedCues = JSON.parse(opt.customCuesJson);
+      } catch {
+        setError('El JSON de subtítulos personalizados no es válido.');
+        return;
+      }
+    }
+    setError('');
+    try {
+      const resp = await feFetch(`/api/format-explorer/runs/${encodeURIComponent(runId)}/render-fe001`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          includeSubtitles: opt.includeSubtitles,
+          voiceBRadioFilter: opt.voiceBRadioFilter,
+          normalizeLoudness: opt.normalizeLoudness,
+          useExistingMasterAudio: opt.useExistingMasterAudio,
+          allowTtsSpend: opt.allowTtsSpend,
+          ...(opt.sharedAssetsRunId.trim() ? { sharedAssetsRunId: opt.sharedAssetsRunId.trim() } : {}),
+          ...(parsedCues ? { subtitleCues: parsedCues } : {}),
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data?.ok) throw new Error(data?.error || 'No se pudo iniciar el montaje.');
+      setRunJobStatus((prev) => ({ ...prev, [runId]: data.job }));
+      toast(`Montaje iniciado → output/${data.job?.outputFileName}`);
+      pollRunStatus(runId);
+    } catch (e: any) {
+      setError(String(e?.message || 'Error iniciando montaje.'));
+    }
+  };
 
   // Editable draft of the selected experiment
   const [draft, setDraft] = useState<FormatExperimentUI | null>(null);
@@ -825,35 +993,162 @@ export const FormatExplorerPanel: React.FC<{
                           + Nuevo video
                         </button>
                       </div>
-                      {runs.filter((r) => r.formatId === fmt.id).map((run) => (
-                        <div key={run.runId} className="bg-slate-950/90 border border-slate-800 rounded-lg px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                          <span className="text-slate-200 font-bold truncate max-w-[180px]">{run.runId}{run.topic ? ` · ${run.topic}` : ''}</span>
-                          <div className="flex items-center gap-1.5">
-                            <select
-                              value={run.estado}
-                              onChange={(e) => void updateRunField(run.runId, { estado: e.target.value })}
-                              className="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-[10px] text-slate-200"
-                            >
-                              <option value="ficha_borrador">Borrador</option>
-                              <option value="esperando_ok_ficha">Espera OK ficha</option>
-                              <option value="aprobado_producir">Aprobado producir</option>
-                              <option value="produciendo">Produciendo</option>
-                              <option value="revisando_gemini">Revisando Gemini</option>
-                              <option value="esperando_ok_video">Espera OK video</option>
-                              <option value="publicado">Publicado</option>
-                              <option value="descartado">Descartado</option>
-                            </select>
-                            <label className="flex items-center gap-1 text-[10px] text-emerald-300 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={Boolean(run.okRaydel)}
-                                onChange={(e) => void updateRunField(run.runId, { okRaydel: e.target.checked })}
-                              />
-                              OK
-                            </label>
+                      {runs.filter((r) => r.formatId === fmt.id).map((run) => {
+                        const isOpen = openRenderRunId === run.runId;
+                        const assets = runAssets[run.runId];
+                        const job = runJobStatus[run.runId];
+                        const opt = runOpts[run.runId] || defaultRunOpt();
+                        return (
+                          <div key={run.runId} className="bg-slate-950/90 border border-slate-800 rounded-lg px-2.5 py-1.5 space-y-2 text-[11px]">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-slate-200 font-bold truncate max-w-[180px]">{run.runId}{run.topic ? ` · ${run.topic}` : ''}</span>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => toggleRunAssembly(run.runId)}
+                                  className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 text-[10px] font-bold cursor-pointer"
+                                >
+                                  {isOpen ? 'Cerrar montaje' : 'Montar video'}
+                                </button>
+                                <select
+                                  value={run.estado}
+                                  onChange={(e) => void updateRunField(run.runId, { estado: e.target.value })}
+                                  className="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-[10px] text-slate-200"
+                                >
+                                  <option value="ficha_borrador">Borrador</option>
+                                  <option value="esperando_ok_ficha">Espera OK ficha</option>
+                                  <option value="aprobado_producir">Aprobado producir</option>
+                                  <option value="produciendo">Produciendo</option>
+                                  <option value="revisando_gemini">Revisando Gemini</option>
+                                  <option value="esperando_ok_video">Espera OK video</option>
+                                  <option value="publicado">Publicado</option>
+                                  <option value="descartado">Descartado</option>
+                                </select>
+                                <label className="flex items-center gap-1 text-[10px] text-emerald-300 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={Boolean(run.okRaydel)}
+                                    onChange={(e) => void updateRunField(run.runId, { okRaydel: e.target.checked })}
+                                  />
+                                  OK
+                                </label>
+                              </div>
+                            </div>
+                            {isOpen && (
+                              <div className="border-t border-slate-800 pt-2 space-y-2 text-[10px]">
+                                {assets && (
+                                  <div className="text-slate-400">
+                                    Timeline: <span className="text-slate-200">{assets.timelineFile || 'falta'}</span> ·
+                                    Clips arriba/abajo: <span className="text-slate-200">{assets.topClips.length}/{assets.bottomClips.length}</span> ·
+                                    Voces: <span className="text-slate-200">{assets.voiceFiles.length}</span> ·
+                                    Músicas: <span className="text-slate-200">{assets.musicFiles.length}</span> ·
+                                    Próxima salida: <span className="text-amber-300">output/{assets.nextOutputFile}</span>
+                                  </div>
+                                )}
+                                <div className="flex flex-wrap gap-2">
+                                  <input
+                                    type="text"
+                                    value={opt.sharedAssetsRunId}
+                                    onChange={(e) => setRunOpts((p) => ({ ...p, [run.runId]: { ...opt, sharedAssetsRunId: e.target.value } }))}
+                                    placeholder="Run compartido de clips (ej. FE-001-v1)"
+                                    className="flex-1 min-w-[160px] bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => void loadRunAssets(run.runId, opt.sharedAssetsRunId)}
+                                    className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer"
+                                  >
+                                    Recargar archivos
+                                  </button>
+                                </div>
+                                <div className="flex flex-wrap gap-x-3 gap-y-1 text-slate-300">
+                                  <label className="flex items-center gap-1 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={opt.includeSubtitles}
+                                      onChange={(e) => setRunOpts((p) => ({ ...p, [run.runId]: { ...opt, includeSubtitles: e.target.checked } }))}
+                                    />
+                                    Subtítulos legibles (≥ 2.6% H)
+                                  </label>
+                                  <label className="flex items-center gap-1 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={opt.voiceBRadioFilter}
+                                      onChange={(e) => setRunOpts((p) => ({ ...p, [run.runId]: { ...opt, voiceBRadioFilter: e.target.checked } }))}
+                                    />
+                                    Radio antigua VOICE_B
+                                  </label>
+                                  <label className="flex items-center gap-1 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={opt.normalizeLoudness}
+                                      onChange={(e) => setRunOpts((p) => ({ ...p, [run.runId]: { ...opt, normalizeLoudness: e.target.checked } }))}
+                                    />
+                                    Normalizar (-1.5 dBFS TP)
+                                  </label>
+                                  <label className="flex items-center gap-1 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={opt.useExistingMasterAudio}
+                                      onChange={(e) => setRunOpts((p) => ({ ...p, [run.runId]: { ...opt, useExistingMasterAudio: e.target.checked } }))}
+                                    />
+                                    Usar master de audio ya listo
+                                  </label>
+                                  <label className="flex items-center gap-1 text-amber-300 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={opt.allowTtsSpend}
+                                      onChange={(e) => setRunOpts((p) => ({ ...p, [run.runId]: { ...opt, allowTtsSpend: e.target.checked } }))}
+                                    />
+                                    Permitir gasto TTS si faltan voces
+                                  </label>
+                                </div>
+                                <textarea
+                                  rows={2}
+                                  value={opt.customCuesJson}
+                                  onChange={(e) => setRunOpts((p) => ({ ...p, [run.runId]: { ...opt, customCuesJson: e.target.value } }))}
+                                  placeholder="Subtítulos JSON opcionales (vacío = se crean desde beats[])"
+                                  className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200 font-mono text-[10px]"
+                                />
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={job?.status === 'running'}
+                                    onClick={() => void previewRunSubtitles(run.runId)}
+                                    className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-amber-200 font-bold cursor-pointer disabled:opacity-50"
+                                  >
+                                    Vista previa subtítulos
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={job?.status === 'running'}
+                                    onClick={() => void launchRunRender(run.runId)}
+                                    className="px-2.5 py-1 rounded bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black cursor-pointer disabled:opacity-50"
+                                  >
+                                    {job?.status === 'running' ? 'Montando…' : `Montar ${assets?.nextOutputFile ? `output/${assets.nextOutputFile}` : 'nueva versión'}`}
+                                  </button>
+                                </div>
+                                {runPreviewText[run.runId] && (
+                                  <pre className="whitespace-pre-wrap bg-slate-900 border border-slate-800 rounded p-2 text-slate-300 font-sans">{runPreviewText[run.runId]}</pre>
+                                )}
+                                {job && job.status !== 'idle' && (
+                                  <div className={`rounded px-2 py-1 border ${
+                                    job.status === 'done'
+                                      ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'
+                                      : job.status === 'error'
+                                        ? 'bg-rose-950/50 border-rose-500/40 text-rose-200'
+                                        : 'bg-amber-950/40 border-amber-500/40 text-amber-200'
+                                  }`}>
+                                    {job.status === 'running' && `En marcha: ${job.phase}`}
+                                    {job.status === 'done' && `Listo: output/${job.outputFileName} (${job.subtitlesCount || 0} subtítulos)`}
+                                    {job.status === 'error' && `Error: ${job.error}`}
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 );

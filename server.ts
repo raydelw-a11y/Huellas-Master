@@ -342,6 +342,7 @@ import { registerShortPackageRoutes } from './server/shortPackageRoutes';
 import { createClipRemakeManager } from './server/clipRemakeStaging';
 import { registerClipRemakeRoutes } from './server/clipRemakeRoutes';
 import { registerFormatExplorerRoutes } from './server/formatExplorer';
+import { registerFormatFe001Routes } from './server/formatFe001Routes';
 import { questionFieldsFor } from './server/shortReviewFields';
 import { createSessionWorkWindowQueue, registerSessionWorkWindowRoutes } from './server/sessionWorkWindow';
 import { createLongAsks, registerLongAskRoutes } from './server/geminiLongAsks';
@@ -46361,14 +46362,19 @@ registerShortReviewRoutes(app, {
 });
 
 // Format Explorer — estudio 6 redes, sorteo al azar, ficha por piezas, Gemini Web (sin docs) y formatos guardados
+const authorizeFormatExplorer = (req: express.Request): boolean => {
+  if (isDirectLocalRequest(req)) return isOwnPageOrLocalTool(req, true);
+  const provided = String(req.headers['x-huellas-access'] || req.query?.hk || readCookieValue(req, 'huellas_hk') || '').trim();
+  return tunnelKeyMatches(provided, getExpectedTunnelAccessToken());
+};
 registerFormatExplorerRoutes(app, {
   dataDir: HUELLAS_STORE_ROOT,
-  authorize: (req) => {
-    if (isDirectLocalRequest(req)) return isOwnPageOrLocalTool(req, true);
-    const provided = String(req.headers['x-huellas-access'] || req.query?.hk || readCookieValue(req, 'huellas_hk') || '').trim();
-    return tunnelKeyMatches(provided, getExpectedTunnelAccessToken());
-  },
+  authorize: authorizeFormatExplorer,
   askGemini: (prompt, timeoutMs) => runInternalSilentGeminiCarbonLow(prompt, timeoutMs),
+});
+registerFormatFe001Routes(app, {
+  dataDir: HUELLAS_STORE_ROOT,
+  authorize: authorizeFormatExplorer,
 });
 
 // Remade clip staging, atomic swap ("Usar este") and rollback ("Volver al anterior")
