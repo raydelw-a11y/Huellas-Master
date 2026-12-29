@@ -368,6 +368,7 @@ test('strict review orders (stage 992 / 975 / REVIEW) fail closed immediately wh
             const keys = k === null ? Object.keys(storage) : [k].flat();
             return Object.fromEntries(keys.filter((x: string) => x in storage).map((x: string) => [x, structuredClone(storage[x])]));
           },
+          set: async (o: any) => void Object.assign(storage, structuredClone(o)),
           remove: async (k: any) => void [k].flat().forEach((x: string) => delete storage[x]),
         },
       },

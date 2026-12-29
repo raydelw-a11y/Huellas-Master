@@ -31,6 +31,7 @@ function buildRoutingHarness() {
     posted: [] as Array<{ url: string; body: any }>,
     sentToTab: [] as Array<{ tabId: number; msg: any }>,
     pingBusy: new Map<number, boolean | 'timeout'>(),
+    serverDown: false,
   };
 
   const listeners: any[] = [];
@@ -92,6 +93,7 @@ function buildRoutingHarness() {
     Promise,
     sleep: async () => {},
     fetch: async (url: string, init: any = {}) => {
+      if (st.serverDown) throw new Error('ECONNREFUSED');
       st.posted.push({ url, body: init.body ? JSON.parse(init.body) : null });
       return { ok: true, json: async () => ({ ok: true }) };
     },
@@ -327,4 +329,84 @@ test('gemini-content.js attaches remoteCommandId on GEMINI_RESPONSE_READY, GEMIN
   assert.match(CONTENT, /type:\s*'GEMINI_ORDER_RETRYING'[\s\S]{0,160}remoteCommandId:/);
   const readyMatches = CONTENT.match(/type:\s*'GEMINI_RESPONSE_READY'[\s\S]{0,220}remoteCommandId:/g) || [];
   assert.ok(readyMatches.length >= 4, `expected remoteCommandId on all >=4 GEMINI_RESPONSE_READY sends, found ${readyMatches.length}`);
+});
+
+test('Skeptic #1: unidentified responses, failures, rate limits, and retries are REJECTED when tab has >1 live order (records preserved)', async () => {
+  const { st, api, sendMsg } = buildRoutingHarness();
+  const tabId = 610;
+  st.tabs.set(tabId, { id: tabId, windowId: 10, url: 'https://gemini.google.com/app/multi', active: false });
+
+  st.storage.huellasRemoteStageCmd_docask_A = { commandId: 'docask_A', tabId, docId: 'dA', stageNumber: 980, startedAt: st.at };
+  st.storage.huellasRemoteStageCmd_docask_B = { commandId: 'docask_B', tabId, docId: 'dB', stageNumber: 980, startedAt: st.at };
+  st.storage[`huellasRemoteStage_${tabId}`] = { commandId: 'docask_B', tabId, docId: 'dB', stageNumber: 980, startedAt: st.at };
+
+  // Unidentified response (no remoteCommandId) MUST be rejected and NOT delivered to B!
+  const resp = await api.forward(
+    { stageNumber: 980, text: 'RESPUESTA TARDÍA DE A SIN ID' },
+    { tab: { id: tabId, url: 'https://gemini.google.com/app/multi' } }
+  );
+  assert.equal(resp.isRemote, false);
+  assert.equal(resp.ambiguous, true);
+  assert.equal(st.posted.length, 0);
+
+  // Unidentified GEMINI_ORDER_FAILED, GEMINI_RATE_LIMITED, GEMINI_ORDER_RETRYING MUST all be rejected!
+  const failRes = await sendMsg(tabId, { type: 'GEMINI_ORDER_FAILED', stageNumber: 980, immediate: true, error: 'error sin id' });
+  const rlRes = await sendMsg(tabId, { type: 'GEMINI_RATE_LIMITED', stageNumber: 980 });
+  const retryRes = await sendMsg(tabId, { type: 'GEMINI_ORDER_RETRYING', stageNumber: 980, model: 'HELIUM' });
+  assert.equal(failRes.ambiguous, true);
+  assert.equal(rlRes.ambiguous, true);
+  assert.equal(retryRes.ambiguous, true);
+  assert.equal(st.posted.length, 0);
+
+  // Both order records MUST still be intact and deliverable when proper remoteCommandId arrives
+  assert.equal('huellasRemoteStageCmd_docask_A' in st.storage, true);
+  assert.equal('huellasRemoteStageCmd_docask_B' in st.storage, true);
+  assert.equal(`huellasRemoteStage_${tabId}` in st.storage, true);
+
+  const okA = await api.forward(
+    { stageNumber: 980, remoteCommandId: 'docask_A', text: 'OK_A' },
+    { tab: { id: tabId, url: 'https://gemini.google.com/app/multi' } }
+  );
+  assert.equal(okA.saved, true);
+  assert.equal(st.posted[0].body.remoteCommandId, 'docask_A');
+  assert.equal(st.posted[0].body.text, 'OK_A');
+});
+
+test('Skeptic #2: server outage during delivery keeps records + saved result (even across tab close) and retries delivery without re-asking Gemini', async () => {
+  const { st, api } = buildRoutingHarness();
+  const tabId = 611;
+  st.tabs.set(tabId, { id: tabId, windowId: 10, url: 'https://gemini.google.com/app/restart', active: false });
+  st.storage.huellasRemoteStageCmd_docask_srv = { commandId: 'docask_srv', tabId, docId: 'dS', stageNumber: 980, startedAt: st.at };
+  st.storage[`huellasRemoteStage_${tabId}`] = { commandId: 'docask_srv', tabId, docId: 'dS', stageNumber: 980, startedAt: st.at };
+
+  // Server is restarting when Gemini finishes!
+  st.serverDown = true;
+  const first = await api.forward(
+    { stageNumber: 980, remoteCommandId: 'docask_srv', text: 'VEREDICTO COMPLETO YA CAPTURADO' },
+    { tab: { id: tabId, url: 'https://gemini.google.com/app/restart' } }
+  );
+  assert.equal(first.isRemote, true);
+  assert.equal(first.saved, false);
+  assert.equal(first.pendingRetry, true);
+  assert.equal(st.posted.length, 0);
+
+  // Records and saved answer MUST still be persisted!
+  assert.equal('huellasRemoteStageCmd_docask_srv' in st.storage, true);
+  assert.equal(st.storage.huellasRemoteStageCmd_docask_srv.pendingDeliveryBody.text, 'VEREDICTO COMPLETO YA CAPTURADO');
+  assert.equal(`huellasRemoteStage_${tabId}` in st.storage, true);
+
+  // Even if the Gemini tab closes while server is still down, the saved answer is NOT overwritten by "tab closed"!
+  await api.closed(tabId);
+  assert.equal('huellasRemoteStageCmd_docask_srv' in st.storage, true);
+  assert.equal(st.storage.huellasRemoteStageCmd_docask_srv.pendingDeliveryBody.text, 'VEREDICTO COMPLETO YA CAPTURADO');
+  assert.equal(st.storage.huellasRemoteStageCmd_docask_srv.pendingDeliveryBody.failed, undefined);
+
+  // Server comes back up: watchdog tick delivers the exact saved answer WITHOUT re-asking Gemini, then cleans up!
+  st.serverDown = false;
+  await api.checkSilent();
+  assert.equal(st.posted.length, 1);
+  assert.equal(st.posted[0].body.remoteCommandId, 'docask_srv');
+  assert.equal(st.posted[0].body.text, 'VEREDICTO COMPLETO YA CAPTURADO');
+  assert.equal(st.posted[0].body.failed, undefined);
+  assert.equal('huellasRemoteStageCmd_docask_srv' in st.storage, false, 'cmdKey cleaned only after server confirmed r.ok');
 });
