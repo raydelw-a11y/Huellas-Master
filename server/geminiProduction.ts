@@ -275,22 +275,32 @@ export interface PovShotOrder {
   /** Its file is already there: it is only reviewed, never made again nor taken away */
   reviewOnly?: boolean;
 }
-/** What Gemini said of a scene, tied to the very file it saw. */
+/** What Gemini said of a scene, tied to the very file bytes and prompt it saw. */
 export interface OwnSceneVerdict {
   mark: string;
+  promptMark?: string;
   verdict: 'ok' | 'warn' | 'bad';
   summary: string;
   at: number;
 }
-/** Which file it is: another one in its place is another scene. */
+/** Content SHA-256 fingerprint of a scene file: another file with the same size and mtime is still another scene. */
 export const sceneFileMark = (file: string): string => {
   try {
     const st = fs.statSync(file);
-    return `${st.size}-${Math.round(st.mtimeMs)}`;
+    if (!st.isFile()) return '';
+    const h = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 24);
+    return `sha256:${h}:${st.size}`;
   } catch {
     return '';
   }
 };
+/** Content fingerprint of the image+video prompts reviewed by Gemini for a scene. */
+export const shotPromptMark = (shot: { imagePrompt?: string; videoPrompt?: string; image?: string; motion?: string }): string =>
+  crypto
+    .createHash('sha256')
+    .update(JSON.stringify([cleanFlowPrompt(shot.imagePrompt ?? shot.image ?? ''), cleanFlowPrompt(shot.videoPrompt ?? shot.motion ?? '')]))
+    .digest('hex')
+    .slice(0, 16);
 /**
  * A short's scene asked for as a wide picture: Vids makes no other kind, and the montage cuts it to a vertical one.
  * Its script says «Vertical 9:16…», which would be two opposite orders in one, and a fault in the review.
@@ -397,6 +407,13 @@ export interface GeminiProdDeps {
   externalVidsBusyReason?: () => string;
   /** Synchronous reservation lock for the single Google Vids lane (acquired BEFORE preparing images). */
   acquireVidsLane?: (
+    owner: string,
+    opts?: { isAlive?: () => boolean; ownerPid?: number }
+  ) => { ok: boolean; busyReason?: string; release?: () => void };
+  /** External Google Flow busy reason (single-lane reservation across documentary FLOW_AUTO and short own-scenes). */
+  externalFlowBusyReason?: () => string;
+  /** Synchronous reservation lock for the single Google Flow lane (`:9223`). */
+  acquireFlowLane?: (
     owner: string,
     opts?: { isAlive?: () => boolean; ownerPid?: number }
   ) => { ok: boolean; busyReason?: string; release?: () => void };
@@ -1791,6 +1808,16 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         job,
         '🌐 Conectando con Google Flow en Chrome vía CDP (sin extensión) — si Chrome muestra «Permitir depuración remota», pulsa Permitir una sola vez…'
       );
+      const flowLaneClaim = deps.acquireFlowLane
+        ? deps.acquireFlowLane(`flow-doc:${job.docId}`, { isAlive: () => activeDocId === job.docId && !stopNow() })
+        : { ok: true, release: () => {} };
+      if (!flowLaneClaim.ok) {
+        halted = true;
+        job.phase = 'error';
+        job.lastError = `Google Flow está ocupado (${flowLaneClaim.busyReason || 'otro trabajo en curso'}). Vuelve a intentarlo cuando termine.`;
+        say(job, `⚠️ ${job.lastError}`);
+        return;
+      }
       const driver = await FlowCdpDriver.open(deps.dataDir, { keepBehind: Boolean(deps.closeIdleFlowChrome) && flowAutoCloseOn() });
       // The scenes with two pictures must cost nothing, and their step says no when Flow asks: in a documentary that has
       // any, or that is to have them (they may come later, or without their ending picture), whatever this run is going to
@@ -4411,6 +4438,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       } finally {
         finishPreAnimateQueue();
         driver.close();
+        flowLaneClaim.release?.();
         for (const file of sheetFiles.values()) if (file) fs.rmSync(file, { force: true });
       }
     }
@@ -6296,7 +6324,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       pct: number,
       isVertical = false
     ): Promise<'ok' | 'stop' | 'remake'> => {
-      if (imageChecksOff()) return 'ok';
+      if (!own && imageChecksOff()) return 'ok';
       const hash = fileHash(imageFile);
       const known = s2.imageCheck && s2.imageCheck.hash && s2.imageCheck.hash === hash ? s2.imageCheck : undefined;
       if (known) {
@@ -6332,6 +6360,12 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         }
         const ms = Date.now() - t0;
         if (!rev.ok || !rev.text) {
+          if (own) {
+            s2.imageCheck = { verdict: 'warn', summary: `no se pudo revisar la imagen (${String(rev.error || 'sin respuesta').slice(0, 160)})`, file: path.basename(imageFile), hash, at: Date.now(), ms };
+            save();
+            warningOf.set(shot.n, `${label}: no se pudo revisar su primer fotograma (${String(rev.error || 'sin respuesta').slice(0, 120)}); la imagen anterior se conserva.`);
+            return 'stop';
+          }
           // a check that could not be made never holds the shot back (the video review still sees the picture)
           s2.imageCheck = { verdict: 'warn', summary: `no se pudo revisar la imagen (${String(rev.error || 'sin respuesta').slice(0, 160)})`, file: path.basename(imageFile), hash, at: Date.now(), ms };
           save();
@@ -6381,11 +6415,15 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         save();
       }
       const files: Record<number, string> = {};
-      const noteOwnVerdict = (shot: PovShotOrder, file: string, mark: string, r: { verdict: Verdict; summary: string }) => {
+      const noteOwnVerdict = (shot: PovShotOrder, file: string, markBefore: string, r: { verdict: Verdict; summary: string }): boolean => {
         // (another file was put in its place while it was looked at: that one has no verdict)
-        if (!mark || sceneFileMark(file) !== mark) return;
-        state.verdicts = { ...(state.verdicts || {}), [String(shot.n)]: { mark, verdict: r.verdict, summary: String(r.summary || '').slice(0, 400), at: Date.now() } };
+        if (!markBefore || sceneFileMark(file) !== markBefore) return false;
+        state.verdicts = {
+          ...(state.verdicts || {}),
+          [String(shot.n)]: { mark: markBefore, promptMark: shotPromptMark(shot), verdict: r.verdict, summary: String(r.summary || '').slice(0, 400), at: Date.now() },
+        };
         save();
+        return true;
       };
       /** One scene's video looked at by Gemini against its order. A string: why it could not be. */
       const reviewOwnScene = async (shot: PovShotOrder, file: string, picture: string): Promise<ReturnType<typeof parseReview> | string> => {
@@ -6403,28 +6441,44 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       };
       let vidsDocUrl = String(state.vidsDocUrl || '');
       let flowDriver: FlowCdpDriver | null = null;
+      let flowLaneClaim: { ok: boolean; busyReason?: string; release?: () => void } | null = null;
       let flowProjectUrl = String(state.flowProjectUrl || '');
       const shortTag = spec.tid.replace(/[^a-zA-Z0-9_-]/g, '_').slice(-18);
       const ensureOwnFlow = async (): Promise<{ ok: true; driver: FlowCdpDriver } | { ok: false; error: string }> => {
         if (flowDriver) return { ok: true, driver: flowDriver };
-        const openDriver = deps.openOwnFlowDriver || FlowCdpDriver.open;
-        const drv = await openDriver(deps.dataDir, { keepBehind: Boolean(deps.closeIdleFlowChrome) && flowAutoCloseOn() });
-        drv.refuseCredits = true;
-        drv.approveOnce = true;
-        drv.activeOrderBudget = { expectedFree: true, expectedCount: 1, maxCreditsPerItem: 0 };
-        await drv.attachToFlowTab(flowProjectUrl);
-        const proj = await drv.ensureProject(`Huellas Cortos · ${String(own?.about || label).slice(0, 60)}`, '9:16', flowProjectUrl);
-        if (proj.blocked?.blocked) {
-          drv.close();
-          return { ok: false, error: proj.blocked.reason };
+        if (deps.acquireFlowLane) {
+          const claim = deps.acquireFlowLane(`flow-own:${spec.tid}`, { isAlive: () => povActiveTid === spec.tid && !spec.cancelled() });
+          if (!claim.ok) {
+            return { ok: false, error: `Google Flow está ocupado (${claim.busyReason || 'otro trabajo en curso'}). Vuelve a intentarlo en unos minutos.` };
+          }
+          flowLaneClaim = claim;
         }
-        flowDriver = drv;
-        if (proj.projectUrl) {
-          flowProjectUrl = proj.projectUrl;
-          state.flowProjectUrl = flowProjectUrl;
-          save();
+        try {
+          const openDriver = deps.openOwnFlowDriver || FlowCdpDriver.open;
+          const drv = await openDriver(deps.dataDir, { keepBehind: Boolean(deps.closeIdleFlowChrome) && flowAutoCloseOn() });
+          drv.refuseCredits = true;
+          drv.approveOnce = true;
+          drv.activeOrderBudget = { expectedFree: true, expectedCount: 1, maxCreditsPerItem: 0 };
+          await drv.attachToFlowTab(flowProjectUrl);
+          const proj = await drv.ensureProject(`Huellas Cortos · ${String(own?.about || label).slice(0, 60)}`, '9:16', flowProjectUrl);
+          if (proj.blocked?.blocked) {
+            drv.close();
+            flowLaneClaim?.release?.();
+            flowLaneClaim = null;
+            return { ok: false, error: proj.blocked.reason };
+          }
+          flowDriver = drv;
+          if (proj.projectUrl) {
+            flowProjectUrl = proj.projectUrl;
+            state.flowProjectUrl = flowProjectUrl;
+            save();
+          }
+          return { ok: true, driver: drv };
+        } catch (err: any) {
+          flowLaneClaim?.release?.();
+          flowLaneClaim = null;
+          throw err;
         }
-        return { ok: true, driver: drv };
       };
       try {
       for (let i = 0; i < total; i++) {
@@ -6459,31 +6513,87 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           st.imageAttempts = 0;
           st.imageChecks = 0;
         }
+        let promptChangedNeedFreshImage = false;
         if (st.key !== key) {
-          // another prompt or length: a fresh shot (its picture too when the picture's prompt changed)
-          if (st.imagePrompt !== cleanFlowPrompt(shot.imagePrompt)) fs.rmSync(imageFile, { force: true });
+          // another prompt or length: a fresh shot (for own scenes, keep existing Escena_NN_Imagen.jpg on disk until replacement passes review)
+          if (st.imagePrompt !== cleanFlowPrompt(shot.imagePrompt)) {
+            if (own) promptChangedNeedFreshImage = true;
+            else fs.rmSync(imageFile, { force: true });
+          }
           state.shots[String(shot.n)] = { key, imagePrompt: cleanFlowPrompt(shot.imagePrompt), attempts: 0, imageAttempts: 0, reviews: [] };
         }
         const s2: any = state.shots[String(shot.n)];
         save();
         if (own && shot.reviewOnly) {
           spec.progress(`${label} · escena ${i + 1} de ${total}: Gemini la revisa…`, 2 + Math.round((i / total) * 96));
-          const mark = sceneFileMark(videoFile);
-          const review = mark ? await reviewOwnScene(shot, videoFile, '') : null;
+          // Pending scene (saved when Gemini couldn't answer before) is reviewed BEFORE the old file is ever touched.
+          const pendingName = String(s2.pendingFile || '');
+          const pendingPath = pendingName ? path.join(outDir, path.basename(pendingName)) : '';
+          const pendingMark = pendingPath ? sceneFileMark(pendingPath) : '';
+          if (pendingPath && pendingMark && (!s2.pendingMark || pendingMark === s2.pendingMark)) {
+            const seenPending = await reviewOwnScene(shot, pendingPath, '');
+            if (spec.cancelled()) return { ok: false, error: 'Parado.' };
+            if (typeof seenPending === 'string') {
+              if (/límite/i.test(seenPending)) return { ok: false, error: seenPending };
+              failed.set(shot.n, `Escena ${shot.n} (pendiente): ${seenPending}`);
+              continue;
+            }
+            if (sceneFileMark(pendingPath) !== pendingMark) {
+              failed.set(shot.n, `Escena ${shot.n}: la escena pendiente cambió mientras Gemini la revisaba; no se aprueba.`);
+              continue;
+            }
+            if (seenPending.verdict === 'bad') {
+              keepCopyOut(pendingPath, path.join(dir, 'rechazados', spec.tid.replace(/[^a-zA-Z0-9_-]/g, '_')));
+              fs.rmSync(pendingPath, { force: true });
+              delete s2.pendingFile;
+              delete s2.pendingMark;
+              delete s2.pendingPromptMark;
+              delete s2.baseMarkAtPending;
+              s2.reviews = [...(s2.reviews || []), { ...seenPending, at: Date.now() }].slice(-6);
+              save();
+              failed.set(shot.n, `Escena ${shot.n}: la pendiente fue rechazada («${String(seenPending.summary || '').slice(0, 140)}»); se conserva la anterior.`);
+              continue;
+            }
+            const curVideoMark = sceneFileMark(videoFile);
+            if (s2.baseMarkAtPending !== undefined && curVideoMark !== s2.baseMarkAtPending) {
+              failed.set(shot.n, `Escena ${shot.n}: alguien cambió el archivo mientras esperaba revisión; se conserva el suyo.`);
+              continue;
+            }
+            if (curVideoMark) keepCopyOut(videoFile, path.join(dir, 'rechazados', spec.tid.replace(/[^a-zA-Z0-9_-]/g, '_')));
+            fs.renameSync(pendingPath, videoFile);
+            delete s2.pendingFile;
+            delete s2.pendingMark;
+            delete s2.pendingPromptMark;
+            delete s2.baseMarkAtPending;
+            s2.done = true;
+            s2.seconds = await videoSeconds(videoFile);
+            if (noteOwnVerdict(shot, videoFile, pendingMark, seenPending)) files[shot.n] = videoFile;
+            else failed.set(shot.n, `Escena ${shot.n}: el archivo cambió al guardarse; sin veredicto.`);
+            continue;
+          }
+          const markBefore = sceneFileMark(videoFile);
+          const review = markBefore ? await reviewOwnScene(shot, videoFile, '') : null;
           if (spec.cancelled()) return { ok: false, error: 'Parado.' };
           if (typeof review === 'string') {
             if (/límite/i.test(review)) return { ok: false, error: review };
             failed.set(shot.n, `Escena ${shot.n}: ${review}`);
-          } else if (review) noteOwnVerdict(shot, videoFile, mark, review);
+          } else if (review && !noteOwnVerdict(shot, videoFile, markBefore, review)) {
+            failed.set(shot.n, `Escena ${shot.n}: el archivo cambió durante la revisión; sin veredicto.`);
+          }
           continue;
         }
         const filesBefore = own ? sceneFileMark(videoFile) : '';
-        if (filesBefore) fs.rmSync(imageFile, { force: true });
+        const stagingImageFile = path.join(outDir, `${base}_Imagen.nueva.jpg`);
+        let needFreshImage = Boolean(own && (filesBefore || promptChangedNeedFreshImage));
         const pctBase = 2 + Math.round((i / total) * 96);
         let prevShotEngine = engine;
         for (;;) {
-          if (spec.cancelled()) return { ok: false, error: 'Parado.' };
+          if (spec.cancelled()) {
+            fs.rmSync(stagingImageFile, { force: true });
+            return { ok: false, error: 'Parado.' };
+          }
           if (s2.attempts >= POV_MAX_VIDEO_ATTEMPTS) {
+            fs.rmSync(stagingImageFile, { force: true });
             const last = (s2.reviews || [])[s2.reviews.length - 1];
             if (own) {
               failed.set(shot.n, `Escena ${shot.n}: sigue mal tras ${s2.attempts} intentos${last?.summary ? ` («${String(last.summary).slice(0, 160)}»)` : ''}.`);
@@ -6496,9 +6606,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           }
           const shotEngine = resolveShotEngine(s2.attempts);
           const isVertical = isVerticalFor(shotEngine);
-          // Switching from horizontal Vids (attempts 1–2) to vertical Flow (attempt 3) needs a fresh 9:16 opening frame.
+          // Switching from horizontal Vids (attempts 1–2) to vertical Flow (attempt 3) needs a fresh 9:16 opening frame
+          // WITHOUT deleting the previous Escena_NN_Imagen.jpg until the new one passes review.
           if (own && shotEngine !== prevShotEngine && isVertical !== isVerticalFor(prevShotEngine)) {
-            fs.rmSync(imageFile, { force: true });
+            needFreshImage = true;
             s2.imageChecks = 0;
           }
           prevShotEngine = shotEngine;
@@ -6506,18 +6617,27 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           const vidPromptText = own ? (isVertical ? cleanFlowPrompt(shot.videoPrompt) : wideSceneOrder(cleanFlowPrompt(shot.videoPrompt))) : cleanFlowPrompt(shot.videoPrompt);
           const ownLook = isVertical ? OWN_SCENE_LOOK_VERTICAL : OWN_SCENE_LOOK_WIDE;
           let flowImgName = String(s2.flowImgName || '');
-          if (!fs.existsSync(imageFile)) {
+          let activeImageFile = imageFile;
+          if (needFreshImage || !fs.existsSync(imageFile)) {
+            // Write to staging while an older image exists so cancelling/failing never loses the previous image.
+            const writeToStaging = Boolean(own && fs.existsSync(imageFile));
+            const targetImageFile = writeToStaging ? stagingImageFile : imageFile;
+            const targetImageBase = writeToStaging ? `${base}_Imagen.nueva` : `${base}_Imagen`;
             s2.imageAttempts = (s2.imageAttempts || 0) + 1;
             if (own && shotEngine === 'FLOW') {
               spec.progress(`${label} · escena ${i + 1} de ${total}: Flow (Nano Banana 3 · 0 cr) dibuja el primer fotograma 9:16…`, pctBase);
               const fReady = await ensureOwnFlow();
               if (!('driver' in fReady)) return { ok: false, error: fReady.error };
               const drv = fReady.driver;
-              const zeroImg = await drv.verifyZeroCreditsDisplayed();
+              const zeroImg = await drv.verifyZeroCreditsDisplayed({ requireLowerPriority: false });
               if ('reason' in zeroImg) return { ok: false, error: zeroImg.reason };
               flowImgName = `Short_${shortTag}_Img_${shot.n}_t${s2.imageAttempts}`;
               const imgOrder = `Generate 1 vertical 9:16 image using Nano Banana 3 (0 credits, Deep Thinking ON). Exact media name: ${flowImgName}\n${imgPromptText} Story: ${own.about}. ${ownLook}`;
-              const sendImg = await drv.sendPromptAndWait(imgOrder, { timeoutMs: 6 * 60 * 1000, shouldStop: spec.cancelled });
+              const sendImg = await drv.sendPromptAndWait(imgOrder, {
+                timeoutMs: 6 * 60 * 1000,
+                shouldStop: spec.cancelled,
+                beforeClickCheck: () => drv.verifyZeroCreditsDisplayed({ requireLowerPriority: false }),
+              });
               if (sendImg.blocked) return { ok: false, error: sendImg.blockedReason || 'Google Flow pidió verificación en Chrome.' };
               if (drv.creditsRefused || drv.creditsExceededReason) {
                 return { ok: false, error: drv.creditsExceededReason || 'Flow intentó cobrar créditos en un paso de 0 créditos: se detuvo sin generar.' };
@@ -6538,8 +6658,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 }
                 continue;
               }
-              await writeMedia(outDir, `${base}_Imagen`, imgUrl, 'image');
+              await writeMedia(outDir, targetImageBase, imgUrl, 'image');
               s2.flowImgName = flowImgName;
+              activeImageFile = targetImageFile;
               save();
             } else {
               spec.progress(`${label} · escena ${i + 1} de ${total}: Gemini dibuja su primer fotograma…`, pctBase);
@@ -6559,14 +6680,37 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 if (isLimit(out) || s2.imageAttempts >= 3) return { ok: false, error: `Escena ${i + 1} del Tráiler 3: no se pudo crear su primer fotograma (${String(out.error || 'Gemini no lo devolvió').slice(0, 160)}).` };
                 continue;
               }
-              await writeMedia(outDir, `${base}_Imagen`, out.dataUrl, 'image');
+              await writeMedia(outDir, targetImageBase, out.dataUrl, 'image');
+              activeImageFile = targetImageFile;
               save();
             }
           }
-          // its opening frame checked before its video (12/18/2026)
-          const chk = await checkShotImage(shot, s2, `${label} · escena ${i + 1} de ${total}`, imageFile, refFile, pctBase, isVertical);
-          if (chk === 'stop') return { ok: false, error: 'Parado.' };
-          if (chk === 'remake') continue;
+          // Stop immediately if cancelled while the image was being generated (never review or promote staging).
+          if (spec.cancelled()) {
+            fs.rmSync(stagingImageFile, { force: true });
+            return { ok: false, error: 'Parado.' };
+          }
+          // its opening frame checked before its video (12/18/2026); promote staging ONLY after approval
+          const chk = await checkShotImage(shot, s2, `${label} · escena ${i + 1} de ${total}`, activeImageFile, refFile, pctBase, isVertical);
+          if (chk === 'stop' || spec.cancelled()) {
+            if (activeImageFile === stagingImageFile) fs.rmSync(stagingImageFile, { force: true });
+            if (spec.cancelled()) return { ok: false, error: 'Parado.' };
+            if (own) {
+              failed.set(shot.n, `Escena ${shot.n}: no se pudo revisar la imagen nueva; la anterior se conserva.`);
+              break;
+            }
+            return { ok: false, error: 'Parado.' };
+          }
+          if (chk === 'remake') {
+            needFreshImage = true;
+            continue;
+          }
+          if (activeImageFile === stagingImageFile && fs.existsSync(stagingImageFile)) {
+            if (fs.existsSync(imageFile)) keepCopyOut(imageFile, povRejectDir);
+            fs.renameSync(stagingImageFile, imageFile);
+          }
+          needFreshImage = false;
+          activeImageFile = imageFile;
           s2.attempts += 1;
           save();
           const secs = Math.max(3, Math.min(15, Math.round(shot.seconds)));
@@ -6580,7 +6724,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               return { ok: false, error: fReady.error };
             }
             const drv = fReady.driver;
-            const zeroVid = await drv.verifyZeroCreditsDisplayed();
+            const zeroVid = await drv.verifyZeroCreditsDisplayed({ requireLowerPriority: true });
             if ('reason' in zeroVid) {
               s2.attempts -= 1;
               save();
@@ -6589,7 +6733,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             const flowVidName = `Short_${shortTag}_Vid_${shot.n}_t${s2.attempts}`;
             const motion = `${vidPromptText} ${VIDEO_STABILITY_RULES} Vertical 9:16 portrait framing, no black bars.`;
             const vidOrder = `Generate 1 vertical 9:16 video using Veo 3.1 - Lite [Lower Priority] (0 credits, Deep Thinking ON)${flowImgName ? ` using ${flowImgName} as the exact opening frame` : ''}. Exact media name: ${flowVidName}\n${motion}`;
-            const sendVid = await drv.sendPromptAndWait(vidOrder, { timeoutMs: 10 * 60 * 1000, shouldStop: spec.cancelled });
+            const sendVid = await drv.sendPromptAndWait(vidOrder, {
+              timeoutMs: 10 * 60 * 1000,
+              shouldStop: spec.cancelled,
+              beforeClickCheck: () => drv.verifyZeroCreditsDisplayed({ requireLowerPriority: true }),
+            });
             if (sendVid.blocked) return { ok: false, error: sendVid.blockedReason || 'Google Flow pidió verificación en Chrome.' };
             if (drv.creditsRefused || drv.creditsExceededReason) {
               s2.attempts -= 1;
@@ -6671,16 +6819,36 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           }
           if (own) {
             spec.progress(`${label} · escena ${i + 1} de ${total}: Gemini revisa el video…`, pctBase + 2);
-            const seen = await reviewOwnScene(shot, fresh, imageFile);
+            // Freeze content SHA-256 BEFORE calling Gemini so a concurrent swap never inherits approval.
+            const freshMarkBefore = sceneFileMark(fresh);
+            const seen = await reviewOwnScene(shot, fresh, activeImageFile);
             if (spec.cancelled()) return { ok: false, error: 'Parado.' };
             const review = typeof seen === 'string' ? { verdict: 'warn' as Verdict, cause: '' as const, summary: `no se pudo revisar (${seen.slice(0, 120)})`, unseen: true } : { ...seen, unseen: false };
             s2.reviews = [...(s2.reviews || []), { verdict: review.verdict, cause: review.cause, summary: review.summary, at: Date.now() }].slice(-6);
+            if (review.unseen) {
+              // NEVER overwrite an existing scene with an unreviewed video: park as pending and retry review only.
+              const pendingFile = path.join(outDir, `${base}.pendiente.mp4`);
+              if (fs.existsSync(pendingFile)) keepCopyOut(pendingFile, path.join(dir, 'rechazados', spec.tid.replace(/[^a-zA-Z0-9_-]/g, '_')));
+              fs.renameSync(fresh, pendingFile);
+              s2.pendingFile = path.basename(pendingFile);
+              s2.pendingMark = sceneFileMark(pendingFile);
+              s2.pendingPromptMark = shotPromptMark(shot);
+              s2.baseMarkAtPending = filesBefore;
+              save();
+              failed.set(shot.n, `Escena ${shot.n}: sin revisar por Gemini (${String(review.summary).slice(0, 120)}); se guarda aparte como pendiente y la anterior se conserva. Pulsa «Revisar con Gemini» para reintentar solo la revisión.`);
+              break;
+            }
+            if (sceneFileMark(fresh) !== freshMarkBefore) {
+              fs.rmSync(fresh, { force: true });
+              failed.set(shot.n, `Escena ${shot.n}: el archivo cambió mientras Gemini lo revisaba; se descarta para no aprobar otro.`);
+              break;
+            }
             if (review.verdict === 'bad') {
               const rejectDir = path.join(dir, 'rechazados', spec.tid.replace(/[^a-zA-Z0-9_-]/g, '_'));
               keepCopyOut(fresh, rejectDir);
               fs.rmSync(fresh, { force: true });
               if (review.cause === 'imagen') {
-                fs.rmSync(imageFile, { force: true });
+                needFreshImage = true;
                 s2.imageChecks = 0;
               }
               save();
@@ -6694,10 +6862,17 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             }
             if (filesBefore) keepCopyOut(videoFile, path.join(dir, 'rechazados', spec.tid.replace(/[^a-zA-Z0-9_-]/g, '_')));
             fs.renameSync(fresh, videoFile);
+            delete s2.pendingFile;
+            delete s2.pendingMark;
+            delete s2.pendingPromptMark;
+            delete s2.baseMarkAtPending;
             s2.done = true;
             s2.seconds = await videoSeconds(videoFile);
-            if (!review.unseen) noteOwnVerdict(shot, videoFile, sceneFileMark(videoFile), review);
-            save();
+            // Re-verify the installed file still matches the EXACT content hash reviewed by Gemini before saving verdict.
+            if (!noteOwnVerdict(shot, videoFile, freshMarkBefore, review)) {
+              failed.set(shot.n, `Escena ${shot.n}: el archivo cambió justo después de instalarse; sin veredicto.`);
+              break;
+            }
             files[shot.n] = videoFile;
             break;
           }
@@ -6761,6 +6936,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           } catch {}
           flowDriver = null;
         }
+        flowLaneClaim?.release?.();
+        flowLaneClaim = null;
       }
     } catch (e: any) {
       return { ok: false, error: `Tráiler 3: ${String(e?.message || e).slice(0, 300)}` };

@@ -306,7 +306,7 @@ export function ViralOriginalPanel(props: {
       )}
       {recipe && info?.checks && <ShortChecks target={{ docId, clipId }} state={info.checks} api={api} notify={notify} reload={load} />}
       {recipe && info?.ownScenes && (
-        <OwnScenesRun target={{ docId, clipId }} scenes={recipe.shots.map((sh) => sh.n)} missing={[...missing]} state={info.ownScenes} api={api} notify={notify} reload={load} />
+        <OwnScenesRun target={{ docId, clipId }} recipeVersion={info?.at} scenes={recipe.shots.map((sh) => sh.n)} missing={[...missing]} state={info.ownScenes} api={api} notify={notify} reload={load} />
       )}
       {(songNote || mounting) && <p className="text-[11px] text-amber-200">{songNote || `${info?.job?.step || ''} · ${info?.job?.pct || 0}%`}</p>}
       {info?.job?.status === 'error' && !songNote && <p className="text-[11px] text-rose-300">⚠️ {info.job.error}</p>}

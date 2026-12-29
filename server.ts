@@ -31,6 +31,7 @@ import { isOwnPageOrLocalTool } from './server/ownPageOnly';
 import { makeUserContentHeaders } from './server/userContentHeaders';
 import { parseBase64DataUrl } from './server/dataUrl';
 import { createVidsLaneController } from './server/vidsLaneLock';
+import { createFlowLaneController } from './server/flowLaneLock';
 import { currentRssMB, formatVideoSaveErrorLog, removeVideoRescueCopy, saveVideoRescueCopy } from './server/videoRescue';
 import multer from 'multer';
 import dotenv from 'dotenv';
@@ -304,13 +305,13 @@ import {
   langMontageKey,
 } from './server/langVersions';
 import { geminiTabsNow } from './server/macMemory';
-import { povFilesInUse, registerGeminiProductionRoutes, sceneFileMark, type OwnSceneVerdict, type PovRunSpec } from './server/geminiProduction';
+import { povFilesInUse, registerGeminiProductionRoutes, sceneFileMark, shotPromptMark, type OwnSceneVerdict, type PovRunSpec } from './server/geminiProduction';
 import { createTechReview, reviewCopyPathFor } from './server/docReview';
 import { createGeminiDocReview, copyInfoFromExport, saveCopyInfo } from './server/docReviewGemini';
 import { registerDocReviewRoutes } from './server/docReviewRoutes';
 import { createShortReview, readMacMemoryPressure, readShortResult, resolveTrailerPiece, type ShortPiece } from './server/shortReview';
 import { changedSince, fileMark, freeVideoName, keepUnusedSong, setAside, songFault, takeSnapshot, type MountSnapshot } from './server/shortMount';
-import { parseScriptCheck, reviewOfThisVideo, scriptCheckPrompt, scriptMark, type ScriptVerdict } from './server/shortChecks';
+import { fileContentSha256, parseScriptCheck, reviewOfThisVideo, scriptCheckPrompt, scriptMark, type ScriptVerdict } from './server/shortChecks';
 import { registerShortReviewRoutes } from './server/shortReviewRoutes';
 import { questionFieldsFor } from './server/shortReviewFields';
 import { createSessionWorkWindowQueue, registerSessionWorkWindowRoutes } from './server/sessionWorkWindow';
@@ -37468,11 +37469,25 @@ function ownSceneVerdicts(id: string, recipe: any, files: Map<number, string>): 
   const out = new Map<number, OwnSceneVerdict>();
   const state = readJsonSafe(ownScenesStateFile(id));
   if (!state?.verdicts || state.folder !== recipe?.shotsFolder) return out;
+  const shots = new Map(normalizeOwnShots(recipe?.shots).map((sh) => [sh.n, sh]));
   for (const [n, file] of files) {
     const v = state.verdicts[String(n)];
-    if (v?.mark && v.mark === sceneFileMark(file)) out.set(n, v);
+    const sh = shots.get(n);
+    // Content SHA-256 AND prompt fingerprint must both match: another file or edited prompt invalidates approval.
+    if (v?.mark && v.mark === sceneFileMark(file) && (!sh || !v.promptMark || v.promptMark === shotPromptMark(sh))) {
+      out.set(n, v);
+    }
   }
   return out;
+}
+function ownScenePendingNumbers(id: string, recipe: any): number[] {
+  const state = readJsonSafe(ownScenesStateFile(id));
+  if (!state?.shots || state.folder !== recipe?.shotsFolder) return [];
+  const out: number[] = [];
+  for (const [k, s] of Object.entries<any>(state.shots)) {
+    if (s?.pendingFile) out.push(Number(k));
+  }
+  return out.filter((n) => n > 0).sort((a, b) => a - b);
 }
 function ownSceneIssues(id: string, recipe: any, own: { files: Map<number, string>; missing: number[] }): ShortIssue[] {
   const seen = ownSceneVerdicts(id, recipe, own.files);
@@ -37480,32 +37495,43 @@ function ownSceneIssues(id: string, recipe: any, own: { files: Map<number, strin
     .filter(([, v]) => v.verdict === 'bad')
     .sort((a, b) => a[0] - b[0])
     .map(([n, v]) => ({ code: 'escenas', stops: true, text: `La escena ${n} tiene un fallo según Gemini: ${v.summary}` }));
+  const pending = ownScenePendingNumbers(id, recipe);
+  if (pending.length) {
+    out.push({ code: 'escenas', stops: true, text: `Hay ${pending.length === 1 ? 'una escena pendiente' : `${pending.length} escenas pendientes`} de revisión por Gemini (${pending.join(', ')}): pulsa «Revisar con Gemini».` });
+  }
   const blind = own.missing.length ? [] : [...own.files.keys()].filter((n) => !seen.has(n)).sort((a, b) => a - b);
   if (blind.length) out.push({ code: 'escenas', stops: true, text: `Gemini todavía no ha revisado ${blind.length === 1 ? 'la escena' : 'las escenas'} ${blind.join(', ')}: pulsa «Revisar con Gemini».` });
   return out;
 }
 const ownScenesView = (id: string, recipe: any, own: { files: Map<number, string> }) => ({
   scenesJob: ownScenesJobs.get(id) || null,
+  pending: ownScenePendingNumbers(id, recipe),
   reviews: Object.fromEntries([...ownSceneVerdicts(id, recipe, own.files)].map(([n, v]) => [n, { verdict: v.verdict, summary: v.summary }])),
 });
-/** The short a request is about: its script with new scenes, its folder and its name. */
-function ownScenesTarget(body: any): { id: string; docId: string; doc: any; recipe: any; label: string; seconds: number } {
+/** The short a request is about: its script with new scenes, its folder, version timestamp and its name. */
+function ownScenesTarget(body: any): { id: string; docId: string; doc: any; recipe: any; recipeAt: number; label: string; seconds: number } {
   const docId = String(body?.docId || '');
   const clipId = String(body?.clipId || '');
   const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
   if (!doc) throw new Error('No se encontró el documental.');
   const slot = viralTrailerSlotParam(body?.slot);
   const id = clipId ? viralOriginalJobId(docId, clipId) : viralTrailerId(docId, slot);
-  const recipe = clipId
-    ? readViralOriginal(docId, clipId)?.recipe
-    : readJsonSafe(viralTrailerDraftFile(id))?.recipe || readJsonSafe(path.join(viralTrailerDirFor(id), 'trailer.json'))?.recipe;
+  const viralSaved = clipId ? readViralOriginal(docId, clipId) : null;
+  const keptDraft = clipId ? null : readJsonSafe(viralTrailerDraftFile(id));
+  const keptTrailer = clipId ? null : readJsonSafe(path.join(viralTrailerDirFor(id), 'trailer.json'));
+  const recipe = clipId ? viralSaved?.recipe : keptDraft?.recipe || keptTrailer?.recipe;
+  const recipeAt = Number(clipId ? viralSaved?.at : keptDraft?.recipe ? keptDraft.at : keptTrailer?.builtAt) || 0;
   if (!recipe || !normalizeOwnShots(recipe.shots).length) throw new Error('Este guion no lleva escenas nuevas: pídelo a Gemini.');
   // (a scene of a viral clip lasts as long as half a sentence; a trailer's are shorter)
-  return { id, docId, doc, recipe, label: clipId ? 'Viral' : `Tráiler ${slot}`, seconds: clipId ? 8 : 6 };
+  return { id, docId, doc, recipe, recipeAt, label: clipId ? 'Viral' : `Tráiler ${slot}`, seconds: clipId ? 8 : 6 };
 }
 app.post('/api/viral-clips/scenes/run', async (req, res) => {
   try {
     const t = ownScenesTarget(req.body);
+    // Stale-tab protection: refuse to remake/create scenes against an older recipe version.
+    if (req.body?.baseAt !== undefined && Number(req.body.baseAt) !== Number(t.recipeAt || 0)) {
+      return res.status(409).json({ ok: false, conflict: true, error: 'La receta guardada cambió desde que abriste esta pestaña: recarga antes de rehacer o crear escenas.' });
+    }
     const running = ownScenesJobs.get(t.id);
     if (running?.status === 'running') return res.json({ ok: true, alreadyRunning: true, job: running });
     if (viralTrailerJobs.get(t.id)?.status === 'running') return res.status(409).json({ ok: false, error: 'Se está montando ahora: espera a que termine.' });
@@ -37513,8 +37539,16 @@ app.post('/api/viral-clips/scenes/run', async (req, res) => {
     if (!own.dir) return res.status(400).json({ ok: false, error: 'No se encontró la carpeta del documental en esta Mac.' });
     const review = req.body?.what === 'review';
     const seen = ownSceneVerdicts(t.id, t.recipe, own.files);
+    const pendingNums = ownScenePendingNumbers(t.id, t.recipe);
     const asked = (Array.isArray(req.body?.only) ? req.body.only : []).map(Number).filter((n: number) => n > 0);
-    const todo = (review ? [...own.files.keys()].filter((n) => asked.includes(n) || !seen.has(n)) : [...own.missing, ...asked.filter((n: number) => own.files.has(n))])
+    if (req.body?.onlyIfBad === true && asked.length > 0) {
+      const alreadyGood = asked.find((n: number) => own.files.has(n) && seen.get(n)?.verdict === 'ok');
+      if (alreadyGood !== undefined) {
+        return res.status(409).json({ ok: false, conflict: true, error: `La escena ${alreadyGood} ya está aprobada en la versión actual: recarga para verla.` });
+      }
+    }
+    const reviewPool = [...new Set([...own.files.keys(), ...pendingNums])];
+    const todo = (review ? reviewPool.filter((n) => asked.includes(n) || !seen.has(n) || pendingNums.includes(n)) : [...own.missing, ...asked.filter((n: number) => own.files.has(n))])
       .filter((n) => !asked.length || asked.includes(n))
       .sort((a, b) => a - b);
     if (!todo.length) return res.status(400).json({ ok: false, error: review ? 'Todas las escenas que hay están revisadas.' : 'No falta ninguna escena.' });
@@ -37591,27 +37625,41 @@ function scriptCheckIssues(id: string, recipe: any): ShortIssue[] {
   if (!v) return [{ code: 'guion', stops: true, text: 'Gemini todavía no ha revisado este guion: pulsa «Revisar el guion» antes de grabar la voz.' }];
   return v.verdict === 'bad' ? [{ code: 'guion', stops: true, text: `El guion tiene un fallo según Gemini: ${v.summary}` }] : [];
 }
-/** The finished video of a short as the review in Gemini web takes it (null: it has none). */
+/** The finished video of a short as the review in Gemini web takes it (null: it has none). Freezes SHA-256 and transcript at enqueue time. */
 function shortVideoPiece(id: string): ShortPiece | null {
   const [docId, clipId] = id.split('#');
   if (clipId === undefined) {
     const r = resolveTrailerPiece({ viralDir: VIRAL_CLIPS_DIR, id: path.basename(viralTrailerDirFor(id)) });
-    return r.ok === true ? r.piece : null;
+    if (r.ok !== true) return null;
+    const savedTrailer = readJsonSafe(path.join(viralTrailerDirFor(id), 'trailer.json'));
+    const trailerLines = Array.isArray(savedTrailer?.recipe?.lines) ? savedTrailer.recipe.lines : [];
+    const saidTrailer = trailerLines.map((l: any) => (r.piece.lang === 'en' ? l?.en?.text || '' : l?.text || '')).join(' ').trim();
+    const frozenFields = saidTrailer
+      ? { EXPECTED_TRANSCRIPT: saidTrailer, LAST_WORDS: saidTrailer.split(/\s+/).slice(-5).join(' ') }
+      : undefined;
+    return {
+      ...r.piece,
+      fileSha256: fileContentSha256(r.piece.file),
+      ...(frozenFields ? { questionFields: frozenFields } : {}),
+    };
   }
   const v = readViralOriginal(docId, clipId)?.video;
   const file = v?.fileName ? path.join(VIRAL_EXPORTS_DIR, path.basename(v.fileName)) : '';
   if (!v || !file || !fs.existsSync(file)) return null;
   // (a clip's id is its own only inside its documentary)
-  return {
+  const piece: ShortPiece = {
     kind: 'viral',
     id: `nuevo-${docId}-${clipId}`,
     docId,
     lang: v.lang === 'en' ? 'en' : 'es',
     title: v.title,
     file,
+    fileSha256: fileContentSha256(file),
     resultFile: path.join(path.dirname(ownScenesStateFile(id)), 'video_revisado.json'),
     langAsked: true,
   };
+  const frozenFields = newViralQuestionFields(piece);
+  return Object.keys(frozenFields).length ? { ...piece, questionFields: frozenFields } : piece;
 }
 /** What a new viral clip says, for the review of its video: only when it was made from the script there is now. */
 function newViralQuestionFields(piece: { id: string; docId: string; lang: 'es' | 'en' }): Record<string, string> {
@@ -37624,11 +37672,21 @@ function newViralQuestionFields(piece: { id: string; docId: string; lang: 'es' |
 function shortChecksView(id: string, recipe: any) {
   const piece = shortVideoPiece(id);
   const job = recipe ? scriptChecksJobs.get(id) : null;
-  const v = recipe ? scriptVerdictOf(id, recipe) : null;
+  const mark = recipe ? scriptMark(recipe) : '';
+  const v: any = recipe ? scriptVerdictOf(id, recipe) : null;
+  const liveErr = job && !job.running && job.mark === mark ? job.error : '';
+  const persistedErr = v?.lastAttemptError ? String(v.lastAttemptError) : '';
   const seen = piece ? reviewOfThisVideo(readShortResult(piece.resultFile), piece.file) : null;
   const where = piece ? shortReview.where(piece.kind, piece.id) : null;
   return {
-    script: recipe ? { running: Boolean(job?.running), error: !v && job && !job.running ? job.error : '', result: v ? { verdict: v.verdict, summary: v.summary, notes: v.notes } : null } : null,
+    script: recipe
+      ? {
+          running: Boolean(job?.running),
+          // Show the last failed attempt even when an earlier saved verdict exists (never hide the failure).
+          error: liveErr || persistedErr,
+          result: v ? { verdict: v.verdict, summary: v.summary, notes: v.notes } : null,
+        }
+      : null,
     video: piece
       ? {
           running: Boolean(where && (where.running || where.position > 0)),
@@ -37672,10 +37730,26 @@ app.post('/api/viral-clips/checks/script', (req, res) => {
       .then((r) => {
         const v = r.ok ? parseScriptCheck(String(r.response || '')) : null;
         job.error = v ? '' : r.ok ? 'Gemini contestó sin veredicto: pídelo otra vez.' : String(r.error || 'Gemini no contestó.');
-        // (another script is asked about meanwhile: this answer is of the one before)
-        if (!v || scriptChecksJobs.get(id) !== job) return;
+        // Re-check the recipe currently on disk before writing (another script may have replaced it while Gemini ran).
+        if (scriptChecksJobs.get(id) !== job) return;
+        let curMark = '';
+        try {
+          const latest = shortChecksTarget(req.body);
+          curMark = latest.recipe ? scriptMark(latest.recipe) : '';
+        } catch {}
+        if (curMark !== mark) {
+          job.error = 'El guion cambió mientras Gemini lo revisaba: vuelve a pedir la revisión.';
+          return;
+        }
         const file = scriptCheckFile(id);
         fs.mkdirSync(path.dirname(file), { recursive: true });
+        if (!v) {
+          const prev = readJsonSafe(file);
+          if (prev?.mark === mark) {
+            writeFileAtomicUtf8(file, JSON.stringify({ ...prev, lastAttemptError: job.error, lastAttemptAt: Date.now() }));
+          }
+          return;
+        }
         writeFileAtomicUtf8(file, JSON.stringify({ mark, ...v, at: Date.now() }));
       })
       .catch((e: any) => void (job.error = String(e?.message || 'No se pudo revisar.')))
@@ -40030,6 +40104,15 @@ app.post('/api/viral-clips/original/render', async (req, res) => {
     if (stopping.some((i) => i.must) || (stopping.length > 0 && req.body?.anyway !== true)) {
       return res.status(409).json({ ok: false, issues: stopping, error: `Antes de montarlo hay que arreglar la receta: ${stopping.map((i) => i.text).join(' ')}` });
     }
+    const forcedOverride =
+      stopping.length > 0 && req.body?.anyway === true
+        ? { at: Date.now(), reasons: stopping.map((i) => i.text) }
+        : undefined;
+    if (forcedOverride) {
+      console.warn(`[Viral] ${docId}/${clipId} montado a sabiendas (anyway=true): ${forcedOverride.reasons.join(' | ')}`);
+      const curSaved = readViralOriginal(docId, clipId);
+      if (curSaved) writeViralOriginal(docId, clipId, { ...curSaved, forcedOverride } as any);
+    }
     const own = viralTrailerOwnFiles(doc, recipe);
     if (own.missing.length > 0) return res.status(409).json({ ok: false, error: `Faltan ${own.missing.length} escenas de este viral.` });
     const order = req.body?.songOrder;
@@ -40153,6 +40236,15 @@ app.post('/api/viral-clips/trailer/render', (req, res) => {
   const stopping = issues.filter((i) => i.stops);
   if (stopping.some((i) => i.must) || (stopping.length > 0 && req.body?.anyway !== true)) {
     return res.status(409).json({ ok: false, issues, error: `Antes de montarlo hay que arreglar el guion: ${stopping.map((i) => i.text).join(' ')}` });
+  }
+  if (stopping.length > 0 && req.body?.anyway === true) {
+    const reasons = stopping.map((i) => i.text);
+    console.warn(`[Tráiler] ${tid} montado a sabiendas (anyway=true): ${reasons.join(' | ')}`);
+    const tFile = path.join(viralTrailerDirFor(tid), 'trailer.json');
+    const tSaved = readJsonSafe(tFile);
+    if (tSaved) {
+      writeFileAtomicUtf8(tFile, JSON.stringify({ ...tSaved, forcedOverride: { at: Date.now(), reasons } }));
+    }
   }
   // The captions switch as it is on the page when «Guardar el tráiler» (or the montage) is pressed
   if (typeof req.body?.captionsOff === 'boolean') {
@@ -45463,6 +45555,7 @@ const vidsLane = createVidsLaneController({
   pendingCommands: pendingGeminiCommands as Map<string, any>,
   isProdOrderAlive: (commandId: string) => geminiProdHandlers.hasLiveOrder(commandId),
 });
+const flowLane = createFlowLaneController();
 const geminiProdHandlers = registerGeminiProductionRoutes(app, {
   geminiTabsNow,
   dataDir: HUELLAS_STORE_ROOT,
@@ -45493,6 +45586,8 @@ const geminiProdHandlers = registerGeminiProductionRoutes(app, {
         : '',
   externalVidsBusyReason: () => vidsLane.busyReason(),
   acquireVidsLane: (owner: string, opts?: { isAlive?: () => boolean; ownerPid?: number }) => vidsLane.acquire(owner, opts),
+  externalFlowBusyReason: () => flowLane.busyReason(),
+  acquireFlowLane: (owner: string, opts?: { isAlive?: () => boolean; ownerPid?: number }) => flowLane.acquire(owner, opts),
   // the Chrome dedicated to Flow closes by itself when nobody uses it (server/flowChromeKeeper.ts)
   closeIdleFlowChrome: process.platform === 'darwin' && IS_MAIN_CHECKOUT && !TEST_MODE,
   resolveDocFolder: (doc: any) =>

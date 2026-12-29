@@ -135,12 +135,14 @@ test('somebody puts the scene there while it is being made: theirs stays', async
   assert.equal(r.verdicts()['1'], undefined);
 });
 
-test('no review came back: the scene stays, with no verdict of its own', async () => {
+test('no review came back: the new scene is parked as pendiente and does not overwrite or appear approved', async () => {
   const r = setup('sin-veredicto', (cmd) => (cmd.prodKind === 'REVIEW' && /Revisa el video adjunto/.test(JSON.stringify(cmd)) ? { text: 'No puedo ver el video.' } : undefined));
   const out = await r.run([{ n: 1 }]);
   assert.equal(out.ok, true, out.error);
-  assert.ok(fs.existsSync(r.file(1)));
+  assert.equal(fs.existsSync(r.file(1)), false, 'unreviewed video must NOT be installed as Escena_01.mp4');
+  assert.equal(fs.existsSync(path.join(r.outDir, 'Escena_01.pendiente.mp4')), true, 'unreviewed video must be kept as pendiente');
   assert.equal(r.verdicts()['1'], undefined);
+  assert.match(out.warnings.join(' '), /pendiente/i);
 });
 
 test('a script that says «vertical 9:16» is asked for as a wide picture, and nothing else of it changes', () => {

@@ -844,6 +844,10 @@ export function ViralTrailerPanel(props: {
       // A cover picked and not saved yet goes into this montage, as a picked cover goes into a clip saved in Viral Clips
       const picked = coverPick && coverCands ? coverCands.candidates.find((c) => c.trailerSec === coverPick.sec) : undefined;
       const stopping = (fresh?.issues || []).filter((i) => i.stops);
+      if (stopping.length > 0 && !window.confirm(`Este tráiler tiene fallos o revisiones pendientes:\n\n${stopping.map((i) => `• ${i.text}`).join('\n')}\n\n¿Montarlo de todos modos? Quedará registrado.`)) {
+        setPhase('');
+        return;
+      }
       const mount = (anyway: boolean) => fetch(api('/api/viral-clips/trailer/render'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1517,6 +1521,7 @@ export function ViralTrailerPanel(props: {
           </div>
           <OwnScenesRun
             target={{ docId, slot }}
+            recipeVersion={loadedDraftAtRef.current}
             scenes={recipe.shots.map((sh) => sh.n)}
             missing={info.ownScenes.missing.map((m) => m.n)}
             state={info.ownScenes}

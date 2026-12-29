@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 
 export interface OwnScenesState {
   scenesJob?: { status: 'running' | 'done' | 'error'; step: string; pct: number; error?: string } | null;
+  pending?: number[];
   reviews?: Record<string, { verdict: 'ok' | 'warn' | 'bad'; summary: string }>;
 }
 export const sceneIcon = (review?: { verdict: string }): string => (!review ? '🔎' : review.verdict === 'ok' ? '✅' : review.verdict === 'warn' ? '⚠️' : '❌');
@@ -12,6 +13,7 @@ export const sceneIcon = (review?: { verdict: string }): string => (!review ? '�
  */
 export function OwnScenesRun(props: {
   target: { docId: string; slot?: number; clipId?: string };
+  recipeVersion?: number;
   scenes: number[];
   missing: number[];
   state: OwnScenesState;
@@ -32,16 +34,18 @@ export function OwnScenesRun(props: {
     return () => window.clearInterval(timer);
   }, [running]);
   const here = props.scenes.filter((n) => !missing.includes(n));
-  const blind = here.filter((n) => !state.reviews?.[n]);
+  const pending = state.pending || [];
+  const blind = [...new Set([...here.filter((n) => !state.reviews?.[n]), ...pending])];
   const bad = here.filter((n) => state.reviews?.[n]?.verdict === 'bad');
   const send = async (action: 'run' | 'stop', body: Record<string, unknown> = {}) => {
     if (busy) return;
     setBusy(true);
     try {
+      const versionField = action === 'run' && props.recipeVersion !== undefined ? { baseAt: props.recipeVersion } : {};
       const resp = await fetch(props.api(`/api/viral-clips/scenes/${action}`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...props.target, ...body }),
+        body: JSON.stringify({ ...props.target, ...versionField, ...body }),
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok || !data.ok) props.notify(`⚠️ ${data.error || 'La Mac no pudo hacerlo.'}`);
@@ -68,7 +72,7 @@ export function OwnScenesRun(props: {
               </button>
             )}
             {bad.length > 0 && (
-              <button type="button" disabled={busy} onClick={() => void send('run', { engine, only: bad })} className={`${button} bg-rose-500/10 border-rose-500/40 text-rose-200`}>
+              <button type="button" disabled={busy} onClick={() => void send('run', { engine, only: bad, onlyIfBad: true })} className={`${button} bg-rose-500/10 border-rose-500/40 text-rose-200`}>
                 🔁 Rehacer {bad.length === 1 ? `la ${bad[0]}` : `las ${bad.length} con fallo`}
               </button>
             )}
@@ -167,7 +171,7 @@ export function ShortChecks(props: {
       </div>
       {script?.result && (
         <p className="text-[11px] text-slate-300 break-words">
-          {sceneIcon(script.result)} Guion: {script.result.summary || 'revisado'}
+          {sceneIcon(script.result)} {script.error ? 'Último veredicto anterior del guion' : 'Guion'}: {script.result.summary || 'revisado'}
         </p>
       )}
       {(script?.result?.notes || []).map((n, k) => (
@@ -175,7 +179,11 @@ export function ShortChecks(props: {
           {n}
         </p>
       ))}
-      {script?.error && <p className="text-[11px] text-rose-200 break-words">⚠️ {script.error}</p>}
+      {script?.error && (
+        <p className="text-[11px] text-rose-200 break-words">
+          ⚠️ {script.result ? 'Último intento fallido (no sustituye el anterior): ' : ''}{script.error}
+        </p>
+      )}
       {seen && (
         <p className="text-[11px] text-slate-300 break-words">
           {videoIcon} Video{seen.score !== null ? ` (${seen.score} de 10)` : ''}: {seen.summary}

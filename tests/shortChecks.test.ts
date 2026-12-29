@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { parseScriptCheck, reviewOfThisVideo, scriptCheckPrompt, scriptMark } from '../server/shortChecks';
+import { fileContentSha256, parseScriptCheck, reviewOfThisVideo, scriptCheckPrompt, scriptMark } from '../server/shortChecks';
 
 const script = { title: 'La isla', titleEn: 'The island', lines: [{ text: 'Una isla  estalla en 1883.', en: { text: 'An island explodes in 1883.' } }, { text: 'Nadie lo creyó.' }] };
 
@@ -25,27 +25,37 @@ test('the question carries every sentence and what the documentary says', () => 
   assert.doesNotMatch(scriptCheckPrompt({ lines: [{ text: 'Hola.' }] }, { docTitle: 'x', narration: '' }), /inglés/);
 });
 
-test('the answer: its last verdict, its notes, and nothing when it gives none', () => {
+test('the answer: its last verdict line must be a single unambiguous symbol (echoed instructions rejected)', () => {
   const r = parseScriptCheck('Frase 1: fue en 1883, no en 1893.\n**RESUMEN:** Un año equivocado.\n**VEREDICTO:** ❌');
   assert.deepEqual(r, { verdict: 'bad', summary: 'Un año equivocado.', notes: ['Frase 1: fue en 1883, no en 1893.'] });
   assert.equal(parseScriptCheck('RESUMEN: bien\nVEREDICTO: ⚠️')?.verdict, 'warn');
+  assert.equal(parseScriptCheck('RESUMEN: bien\nVEREDICTO: ⚠')?.verdict, 'warn');
   assert.equal(parseScriptCheck('RESUMEN: bien\nVEREDICTO: ✅')?.verdict, 'ok');
   assert.equal(parseScriptCheck('Todo correcto ✅'), null);
-  // (the instructions read back are not an answer)
+  // Skeptic D1: echoed instructions, trailing text, or multiple symbols must NEVER pass as a verdict
   assert.equal(parseScriptCheck('VEREDICTO: pendiente'), null);
+  assert.equal(parseScriptCheck('VEREDICTO: ✅ si se puede grabar, ⚠️ si hay detalles menores, ❌ si hay un dato falso o una frase que no se entiende.'), null);
+  assert.equal(parseScriptCheck('RESUMEN: ok\nVEREDICTO: ✅ se puede grabar'), null);
+  assert.equal(parseScriptCheck('RESUMEN: ok\nVEREDICTO: ✅ ⚠️'), null);
+  assert.equal(parseScriptCheck('VEREDICTO: ✅\nTexto extra después del veredicto'), null);
 });
 
-test('the review of the video is only of the file it saw', () => {
+test('the review of the video matches content SHA-256 and fails closed without it (Skeptic C2)', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'huellas-video-visto-'));
   const file = path.join(dir, 'a.mp4');
-  fs.writeFileSync(file, 'x');
-  const now = Date.now();
-  fs.utimesSync(file, new Date(now - 60_000), new Date(now - 60_000));
-  const r: any = { file: 'a.mp4', at: now, tookMs: 30_000 };
+  fs.writeFileSync(file, 'video-bytes-A');
+  const oldTime = new Date(Date.now() - 60_000);
+  fs.utimesSync(file, oldTime, oldTime);
+  const shaA = fileContentSha256(file);
+  const r: any = { file: 'a.mp4', fileSha256: shaA, at: Date.now(), tookMs: 30_000 };
   assert.equal(reviewOfThisVideo(r, file), r);
   assert.equal(reviewOfThisVideo({ ...r, file: 'b.mp4' }, file), null);
-  // mounted again while Gemini was looking at the one before
-  assert.equal(reviewOfThisVideo({ ...r, tookMs: 90_000 }, file), null);
+  // Missing hash fails closed
+  assert.equal(reviewOfThisVideo({ file: 'a.mp4', at: Date.now(), tookMs: 30_000 } as any, file), null);
+  // Same file name, same size, older preserved mtime, different bytes -> MUST NOT match
+  fs.writeFileSync(file, 'video-bytes-B');
+  fs.utimesSync(file, oldTime, oldTime);
+  assert.equal(reviewOfThisVideo(r, file), null);
   assert.equal(reviewOfThisVideo(r, path.join(dir, 'no.mp4')), null);
   fs.rmSync(dir, { recursive: true, force: true });
 });

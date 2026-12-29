@@ -36,6 +36,15 @@ import {
 } from './shortReviewPrompts';
 import { viralLangFromFile, type QuestionFor, type ShortQuestion } from './shortReviewFields';
 
+const sha256OfFile = (file: string): string => {
+  try {
+    if (!file || !fs.statSync(file).isFile()) return '';
+    return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+  } catch {
+    return '';
+  }
+};
+
 export const SHORT_REVIEW_COMMAND_PREFIX = 'shortrev-';
 /** Over this the piece goes as a light copy: the same review, a much shorter upload. */
 export const SHORT_LIGHT_OVER_BYTES = 70 * 1024 * 1024;
@@ -113,6 +122,10 @@ export interface ShortPiece {
   resultFile: string;
   /** the language was asked for with the piece: the video's own audio label does not change it */
   langAsked?: boolean;
+  /** content SHA-256 frozen when the piece was enqueued (verifies the exact video reviewed) */
+  fileSha256?: string;
+  /** question fields (e.g. EXPECTED_TRANSCRIPT, LAST_WORDS) frozen at enqueue time so a newer render never swaps them */
+  questionFields?: Record<string, string>;
 }
 
 export interface ShortFailure {
@@ -132,6 +145,8 @@ export interface ShortReviewResult {
   title: string;
   /** the piece's file name (the folder is the piece's own) */
   file: string;
+  /** content SHA-256 of the exact file sent to Gemini */
+  fileSha256?: string;
   /** what went to Gemini: the piece itself or a light copy of it */
   sent: 'original' | 'copia ligera';
   /** the question asked: Antigravity's for a viral clip or an epic, first-person or timeline trailer; «trailer» is the
@@ -691,6 +706,7 @@ export function createShortReview(deps: ShortReviewDeps) {
     lang: piece.lang,
     title: piece.title,
     file: path.basename(piece.file),
+    ...(piece.fileSha256 ? { fileSha256: piece.fileSha256 } : {}),
     via: 'Gemini web',
     model: 'Helium (High)',
     at: now(),
@@ -762,6 +778,11 @@ export function createShortReview(deps: ShortReviewDeps) {
     const waitUntil = now() + SHORT_WAIT_MAX_MS;
     if ((await waitWhileBusy(waitUntil)) !== 'ok') return;
     if (!fs.existsSync(piece.file)) return fail('failed', 'El video de la pieza ya no está.');
+    const expectedSha = piece.fileSha256 || sha256OfFile(piece.file);
+    if (expectedSha) piece = { ...piece, fileSha256: expectedSha };
+    if (expectedSha && sha256OfFile(piece.file) !== expectedSha) {
+      return fail('failed', 'El video cambió mientras esperaba revisión: pide otra revisión.');
+    }
     const ffmpeg = deps.ffmpegPath();
     const probe = await probeShort(ffmpeg, piece.file, stopped);
     // (cancelled while its length was being read: nothing is asked)
@@ -844,9 +865,12 @@ export function createShortReview(deps: ShortReviewDeps) {
         return;
       }
       job.step = 'preguntando';
+      if (expectedSha && sha256OfFile(piece.file) !== expectedSha) {
+        return fail('failed', 'El video cambió antes de enviarse a Gemini: pide otra revisión.', sent);
+      }
       const q = deps.questionFor(piece);
       if (q.title && piece.lang !== asked.lang) piece = { ...piece, title: q.title };
-      const fields: QuestionFields = { ...q.fields, DURATION_SEC: seconds > 0 ? String(Math.round(seconds)) : '' };
+      const fields: QuestionFields = { ...q.fields, ...(piece.questionFields || {}), DURATION_SEC: seconds > 0 ? String(Math.round(seconds)) : '' };
       const prompt = shortPrompt(q.question, fields, sent === 'copia ligera');
       asking = { question: q.question, fieldsLeftOut: missingFields(TEMPLATES[q.question], fields) };
       const readable = (t?: string) => {
@@ -897,6 +921,9 @@ export function createShortReview(deps: ShortReviewDeps) {
         return fail('limit', String(out.error || 'Gemini no contestó.'), sent);
       }
       if (!out.ok) return fail('failed', String(out.error || 'Gemini no contestó.'), sent);
+      if (expectedSha && sha256OfFile(piece.file) !== expectedSha) {
+        return fail('failed', 'El video cambió mientras Gemini lo revisaba: el resultado se descarta para no aprobar otro archivo.', sent);
+      }
       const parsed = parseShortAnswer(out.text || '');
       writeShortResult(piece.resultFile, {
         ...base(piece, t0),
@@ -1023,7 +1050,12 @@ export function createShortReview(deps: ShortReviewDeps) {
       const existingAt = queue.findIndex((q) => key(q.piece) === k);
       if (existingAt >= 0) return { ok: true, position: existingAt + 1, already: true };
       if (queue.length >= SHORT_QUEUE_MAX) return { ok: false, status: 429, error: `Ya hay ${SHORT_QUEUE_MAX} piezas esperando: pide más cuando avancen.` };
-      queue.push({ piece, requeuedAfterLimit: false });
+      const frozen: ShortPiece = {
+        ...piece,
+        fileSha256: piece.fileSha256 || sha256OfFile(piece.file),
+        ...(piece.questionFields ? { questionFields: { ...piece.questionFields } } : {}),
+      };
+      queue.push({ piece: frozen, requeuedAfterLimit: false });
       log(`[Revisión corta] ${k}: en cola (${queue.length})`);
       pump();
       const queuedAt = queue.findIndex((q) => key(q.piece) === k);

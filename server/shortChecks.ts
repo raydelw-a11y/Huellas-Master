@@ -2,7 +2,18 @@
 // verdict belongs to the very text or file it saw: another one has none.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
 import type { ShortReviewResult } from './shortReview';
+
+/** Full SHA-256 hex digest of a file's bytes ('' when missing or unreadable). */
+export function fileContentSha256(file: string): string {
+  try {
+    if (!file || !fs.statSync(file).isFile()) return '';
+    return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+  } catch {
+    return '';
+  }
+}
 
 export interface ScriptToCheck {
   title?: string;
@@ -51,25 +62,30 @@ export function scriptCheckPrompt(r: ScriptToCheck, o: { docTitle: string; narra
   ].join('\n');
 }
 
-/** null: the answer brings no verdict. */
+/** null: the answer brings no unambiguous single-symbol verdict on its final non-empty line. */
 export function parseScriptCheck(answer: string): Omit<ScriptVerdict, 'mark' | 'at'> | null {
-  const text = String(answer || '').replace(/\*\*/g, '');
-  const marks = [...text.matchAll(/^\W*VEREDICTO\s*:\s*(✅|⚠|❌)/gimu)];
-  if (!marks.length) return null;
-  const m = marks[marks.length - 1][1];
-  const sums = [...text.matchAll(/^\W*RESUMEN\s*:\s*(.+)$/gim)];
+  const cleaned = String(answer || '').replace(/\*\*/g, '').replace(/__/g, '').replace(/`/g, '');
+  const lines = cleaned.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (!lines.length) return null;
+  const lastLine = lines[lines.length - 1];
+  const m = /^VEREDICTO\s*:\s*(✅|⚠️?|❌)\s*\.?\s*$/u.exec(lastLine);
+  if (!m) return null;
+  const sym = m[1];
+  const sums = [...cleaned.matchAll(/^\W*RESUMEN\s*:\s*(.+)$/gim)];
   return {
-    verdict: m === '✅' ? 'ok' : m === '❌' ? 'bad' : 'warn',
+    verdict: sym === '✅' ? 'ok' : sym === '❌' ? 'bad' : 'warn',
     summary: flat(sums.length ? sums[sums.length - 1][1] : '').slice(0, 400),
-    notes: [...text.matchAll(/^\W*(Frase\s+\d+\s*:.+)$/gim)].map((x) => flat(x[1]).slice(0, 400)).slice(0, 30),
+    notes: [...cleaned.matchAll(/^\W*(Frase\s+\d+\s*:.+)$/gim)].map((x) => flat(x[1]).slice(0, 400)).slice(0, 30),
   };
 }
 
-/** The review of a finished video, only when it is of the file that is there now. */
+/** The review of a finished video, ONLY when its content SHA-256 matches the file on disk (fails closed without hash). */
 export function reviewOfThisVideo(result: ShortReviewResult | null, file: string): ShortReviewResult | null {
   try {
-    if (!result || !file || result.file !== file.split('/').pop()) return null;
-    return result.at - (Number(result.tookMs) || 0) >= fs.statSync(file).mtimeMs ? result : null;
+    if (!result || !file || result.file !== path.basename(file)) return null;
+    if (!result.fileSha256) return null;
+    const nowSha = fileContentSha256(file);
+    return nowSha && nowSha === result.fileSha256 ? result : null;
   } catch {
     return null;
   }

@@ -959,12 +959,74 @@ export type FlowDisplayedCreditCheck =
   | { ok: true; credits: 0 }
   | { ok: false; credits: number | null; reason: string };
 
+export interface FlowZeroCreditSnapshot {
+  buttonText: string;
+  buttonAriaLabel: string;
+  buttonContainerText?: string;
+  modeText: string;
+  requireLowerPriority?: boolean;
+}
+
+const FLOW_BALANCE_OR_USED_RE =
+  /\b\d+(?:[.,]\d+)?\s*(?:cr[eé]ditos?|credits?|cr)\s*(?:used|usados?|remaining|restantes?|left|available|disponibles?)\b/gi;
+const FLOW_CREDIT_AMOUNT_RE = /\b(\d+(?:[.,]\d+)?)\s*(?:cr[eé]ditos?|credits?|cr)\b/gi;
+
+function extractCreditAmounts(raw: string): number[] {
+  const out: number[] = [];
+  for (const m of raw.matchAll(FLOW_CREDIT_AMOUNT_RE)) {
+    const val = Number(m[1].replace(',', '.'));
+    if (Number.isFinite(val) && val >= 0) out.push(val);
+  }
+  return out;
+}
+
 /**
- * Hard safety check for free Flow Lower Priority / Nano Banana 3 steps: reads the credit badge shown on screen
- * and allows generation ONLY when an explicit 0-credit cost is visible and no positive credit cost appears.
+ * Hard safety check for the EXACT generation button/control about to be clicked in Flow:
+ * - Reads BOTH visible text AND aria-label (never lets one shadow the other).
+ * - Strips spent/balance counters ("0 credits used", "500 credits remaining") so they never spoof a 0-credit price.
+ * - Rejects ANY positive credit amount found in button text, aria-label, container, or mode text.
+ * - Optionally requires explicit "Lower Priority" mode visibility (mandatory for video generation).
+ */
+export function verifyFlowZeroCreditsSnapshot(snap: FlowZeroCreditSnapshot): FlowDisplayedCreditCheck {
+  const btnRaw = [snap.buttonText, snap.buttonAriaLabel, snap.buttonContainerText || '']
+    .map((x) => String(x || '').replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .join(' ');
+  const btnPrices = btnRaw.replace(FLOW_BALANCE_OR_USED_RE, ' ');
+  const modeClean = String(snap.modeText || '').replace(/\s+/g, ' ').trim().replace(FLOW_BALANCE_OR_USED_RE, ' ');
+
+  const allPositive = [...extractCreditAmounts(btnPrices), ...extractCreditAmounts(modeClean)].filter((v) => v > 0);
+  if (allPositive.length > 0) {
+    const maxPos = Math.max(...allPositive);
+    return {
+      ok: false,
+      credits: maxPos,
+      reason: `Flow muestra ${maxPos} créditos en el control de generación (se exige 0 créditos): se detiene sin generar.`,
+    };
+  }
+  const btnAmounts = extractCreditAmounts(btnPrices);
+  if (!btnAmounts.includes(0)) {
+    return {
+      ok: false,
+      credits: null,
+      reason: 'No se pudo confirmar «0 créditos» en el botón de generación de Flow: se detiene por seguridad sin generar.',
+    };
+  }
+  if (snap.requireLowerPriority && !/lower\s+priority/i.test(modeClean)) {
+    return {
+      ok: false,
+      credits: null,
+      reason: 'No se pudo confirmar el modo «Lower Priority» en la pantalla de Flow: se detiene por seguridad sin generar.',
+    };
+  }
+  return { ok: true, credits: 0 };
+}
+
+/**
+ * Backwards-compatible text helper: strips used/remaining counters and allows ONLY explicit 0 credits with no positive charge.
  */
 export function classifyFlowDisplayedCreditCost(text: string): FlowDisplayedCreditCheck {
-  const s = String(text || '').replace(/\s+/g, ' ').trim();
+  const s = String(text || '').replace(/\s+/g, ' ').trim().replace(FLOW_BALANCE_OR_USED_RE, ' ');
   if (!s) {
     return {
       ok: false,
@@ -972,11 +1034,7 @@ export function classifyFlowDisplayedCreditCost(text: string): FlowDisplayedCred
       reason: 'No se pudo leer «0 créditos» en la pantalla de Flow: se detiene por seguridad sin generar.',
     };
   }
-  const amounts: number[] = [];
-  for (const m of s.matchAll(/\b(\d+(?:[.,]\d+)?)\s*(?:cr[eé]ditos?|credits?|cr)\b/gi)) {
-    const val = Number(m[1].replace(',', '.'));
-    if (Number.isFinite(val) && val >= 0) amounts.push(val);
-  }
+  const amounts = extractCreditAmounts(s);
   const positives = amounts.filter((v) => v > 0);
   if (positives.length > 0) {
     const maxPos = Math.max(...positives);
@@ -1814,14 +1872,14 @@ export class FlowCdpDriver {
   async sendPromptAndWait(
     promptText: string,
     /** `again`: the names in this order that Flow may already have something under, which is not what is wanted any more */
-    opts: { timeoutMs?: number; shouldStop?: () => boolean; again?: string[]; projectUrl?: string; maxTotalCredits?: number; maxCreditsPerItem?: number } = {}
+    opts: { timeoutMs?: number; shouldStop?: () => boolean; again?: string[]; projectUrl?: string; maxTotalCredits?: number; maxCreditsPerItem?: number; beforeClickCheck?: () => Promise<FlowDisplayedCreditCheck> } = {}
   ): Promise<FlowSendResult> {
     return this.runActiveOp(() => this.sendPromptAndWaitInner(promptText, opts));
   }
 
   private async sendPromptAndWaitInner(
     promptText: string,
-    opts: { timeoutMs?: number; shouldStop?: () => boolean; again?: string[]; projectUrl?: string; maxTotalCredits?: number; maxCreditsPerItem?: number } = {}
+    opts: { timeoutMs?: number; shouldStop?: () => boolean; again?: string[]; projectUrl?: string; maxTotalCredits?: number; maxCreditsPerItem?: number; beforeClickCheck?: () => Promise<FlowDisplayedCreditCheck> } = {}
   ): Promise<FlowSendResult> {
     promptText = flowSafeWords(promptText);
     const timeoutMs = opts.timeoutMs || 6 * 60 * 1000;
@@ -1889,6 +1947,14 @@ export class FlowCdpDriver {
 
     if (!pasted?.ok || !pasted.rect) {
       return { ok: false, error: pasted?.error || 'No se pudo pegar el prompt en Google Flow.', sent: false };
+    }
+
+    // Re-verify free credit cost & mode IMMEDIATELY before clicking the button (after prompt paste).
+    if (opts.beforeClickCheck) {
+      const preClick = await opts.beforeClickCheck();
+      if ('reason' in preClick) {
+        return { ok: false, error: preClick.reason, sent: false };
+      }
     }
 
     // Native trusted CDP pointer click (required by Angular Material button in Flow), retrying once if layout shifted
@@ -3031,41 +3097,55 @@ export class FlowCdpDriver {
   }
 
   /**
-   * Reads the visible credit indicator in Flow's composer/settings/footer area WITHOUT clicking generate.
-   * Returns ok: true ONLY if an explicit 0-credit cost is readable and no positive cost appears.
+   * Reads BOTH text AND aria-label of the EXACT generation submit button plus the active model/mode selector
+   * WITHOUT clicking generate. Never falls back to page-wide footer text.
    */
-  async verifyZeroCreditsDisplayed(): Promise<FlowDisplayedCreditCheck> {
+  async verifyZeroCreditsDisplayed(opts: { requireLowerPriority?: boolean } = {}): Promise<FlowDisplayedCreditCheck> {
     try {
-      const text = await this.evalJson<string>(`(() => {
-        const parts = [];
-        const seen = new Set();
-        const add = (el) => {
-          if (!el || seen.has(el)) return;
-          const r = el.getBoundingClientRect?.();
-          if (!r || r.width < 4 || r.height < 4) return;
-          const t = String(el.innerText || el.textContent || el.getAttribute?.('aria-label') || '').replace(/\\s+/g, ' ').trim();
-          if (!t || !/\\b(?:cr[eé]ditos?|credits?|cr)\\b/i.test(t)) return;
-          if (t.length > 300) return;
-          seen.add(el);
-          parts.push(t);
+      const snap = await this.evalJson<FlowZeroCreditSnapshot | null>(`(() => {
+        const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+        const visible = (el) => {
+          const r = el?.getBoundingClientRect?.();
+          return Boolean(r && r.width >= 4 && r.height >= 4);
         };
-        for (const sel of [
-          'form',
-          'footer',
-          '[role="toolbar"]',
-          '[data-testid*="credit" i]',
-          'button[aria-label*="Settings" i]',
-          'button[aria-label*="Generate" i]',
-          'button[aria-label*="credit" i]',
-        ]) {
-          for (const root of document.querySelectorAll(sel)) {
-            add(root);
-            for (const child of root.querySelectorAll('button, span, div, [role="status"], [aria-label]')) add(child);
-          }
+        const btn =
+          Array.from(document.querySelectorAll('button')).find((b) => visible(b) && /^start generation$/i.test(clean(b.getAttribute('aria-label')))) ||
+          Array.from(document.querySelectorAll('button')).find((b) => visible(b) && /\\bgenerate\\b/i.test(clean(b.getAttribute('aria-label')) + ' ' + clean(b.innerText)) && !/settings|download|approve|cancel/i.test(clean(b.getAttribute('aria-label')))) ||
+          Array.from(document.querySelectorAll('button')).find((b) => visible(b) && clean(b.innerText) === 'arrow_forward');
+        if (!btn) return null;
+        const buttonText = clean(btn.innerText || btn.textContent || '');
+        const buttonAriaLabel = clean(btn.getAttribute('aria-label') || '');
+        const containerParts = [];
+        let node = btn.parentElement;
+        for (let i = 0; i < 2 && node && node !== document.body; i++) {
+          const t = clean(node.innerText || '');
+          if (t && t.length <= 260) containerParts.push(t);
+          const lbl = clean(node.getAttribute?.('aria-label') || '');
+          if (lbl && lbl.length <= 260) containerParts.push(lbl);
+          node = node.parentElement;
         }
-        return parts.join(' | ');
+        const modeParts = [];
+        for (const el of document.querySelectorAll('button, [role="combobox"], [role="option"], [aria-label]')) {
+          if (!visible(el)) continue;
+          const t = clean(el.innerText || el.textContent || '') + ' ' + clean(el.getAttribute?.('aria-label') || '');
+          if (t.length > 220) continue;
+          if (/lower\\s+priority|veo|nano\\s+banana|omni|deep\\s+thinking/i.test(t)) modeParts.push(t.trim());
+        }
+        return {
+          buttonText,
+          buttonAriaLabel,
+          buttonContainerText: containerParts.join(' | '),
+          modeText: modeParts.join(' | '),
+        };
       })()`);
-      return classifyFlowDisplayedCreditCost(text || '');
+      if (!snap) {
+        return {
+          ok: false,
+          credits: null,
+          reason: 'No se encontró el botón de generación en Flow para comprobar «0 créditos»: se detiene sin generar.',
+        };
+      }
+      return verifyFlowZeroCreditsSnapshot({ ...snap, requireLowerPriority: opts.requireLowerPriority });
     } catch (e: any) {
       return {
         ok: false,
