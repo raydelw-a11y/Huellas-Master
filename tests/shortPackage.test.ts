@@ -14,6 +14,7 @@ import {
   isShortPackageDisabled,
   markShortPublishedIdempotent,
   readShortReviewShaRecord,
+  recordShortReviewCompletedSha,
   runAvFoundationLastFrame,
   runShortPackage,
   upsertColaWithContentIdentity,
@@ -194,9 +195,23 @@ test('Good 1: new >=62s short from SAME docId creates 9:16 + 3:4 covers, complet
     assert.equal(res.comparison?.ok, true);
     assert.equal(enqueued.length, 1);
 
-    // Review SHA persisted in short-review/packages/
+    // Enqueueing must NOT stamp reviewSha256 yet (only reviewEnqueuedSha256 until Gemini completes!)
     const revRec = readShortReviewShaRecord(env.storeRoot, 'vc-new-02');
-    assert.equal(revRec?.reviewSha256, res.mp4Sha256);
+    assert.equal(revRec?.reviewEnqueuedSha256, res.mp4Sha256);
+    assert.equal(revRec?.reviewSha256, null);
+    assert.equal(revRec?.status, 'enqueued');
+    assert.equal(res.cola?.item?.reviewSha256, null);
+    assert.equal(res.cola?.item?.reviewEnqueuedSha256, res.mp4Sha256);
+
+    // Once Gemini completes, recordShortReviewCompletedSha stamps reviewSha256 in both places
+    const completed = recordShortReviewCompletedSha({
+      storeRoot: env.storeRoot,
+      colaDir: env.colaDir,
+      pieceId: 'vc-new-02',
+      mp4Sha256: res.mp4Sha256,
+    });
+    assert.equal(completed.ok, true);
+    assert.equal(readShortReviewShaRecord(env.storeRoot, 'vc-new-02')?.reviewSha256, res.mp4Sha256);
 
     // cola.json complete & NEVER auto-approved
     const colaItem = res.cola?.item!;
@@ -209,6 +224,24 @@ test('Good 1: new >=62s short from SAME docId creates 9:16 + 3:4 covers, complet
     assert.equal(colaItem.youtubeUrl, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
     assert.deepEqual(colaItem.hashtags, ['#Krakatoa', '#History', '#TracesOfHumanity']);
     assert.ok((colaItem.commentEn || '').length <= 150);
+
+    // Verify normalized HD box passed to extractor does NOT hardcode 1080x1920 when video is 1440x2560
+    let capturedNorm: { xFrac: number; yFrac: number; wFrac: number; hFrac: number } | undefined;
+    const cov1440 = await extractShortCovers({
+      mp4Path: mp4,
+      out9x16Path: path.join(env.coversDir, 'c1440_9x16.jpg'),
+      out3x4Path: path.join(env.coversDir, 'c1440_3x4.jpg'),
+      look916: BASE_LOOK_916,
+      extractor: async ({ out9x16Path, out3x4Path, hdBoxNorm }) => {
+        capturedNorm = hdBoxNorm;
+        fs.writeFileSync(out9x16Path, 'fake-9x16-1440');
+        fs.writeFileSync(out3x4Path, 'fake-3x4-1440');
+        return { ok: true, durationSec: 65, width: 1440, height: 2560, crop3x4Width: 1440, crop3x4Height: 1920, hdRoiHasSignal: true };
+      },
+    });
+    assert.equal(cov1440.ok, true);
+    assert.ok(capturedNorm && Math.abs(capturedNorm.wFrac - 152 / 1080) < 0.002);
+    assert.ok(capturedNorm && Math.abs(capturedNorm.xFrac - 805 / 1080) < 0.002);
 
     // Also verify 1440x2560 boxes and explicit look.hdBadge
     const boxes1440 = computeLook916Boxes(
@@ -320,13 +353,14 @@ test('Bad 1: replacing MP4 under same v3 changes SHA-256, invalidates OK & revie
     const newSha = await computeFileSha256(mp4);
     assert.notEqual(newSha, oldSha);
 
-    // mark-published must reject with 409 and expire approval immediately
+    // mark-published must reject with 409 and expire approval immediately (explicit colaOnly: true)
     const mark = await markShortPublishedIdempotent({
       colaDir: env.colaDir,
       pieceId: 'vc-swap-01',
       network: 'rumble',
       publishedUrl: 'https://rumble.com/shorts/v999999',
       mp4Path: mp4,
+      colaOnly: true,
     });
     assert.equal(mark.ok, false);
     assert.equal(mark.statusCode, 409);
@@ -603,16 +637,29 @@ test('Bad 4: rejects missing HD, <62s, \\an5 subtitles, micro-text, capH violati
     assert.equal(ytRes.ok, false);
     assert.equal(ytRes.statusCode, 400);
 
-    // Metadata validator rejects YouTube mention in copy/comment and wrong hashtag count
+    // Metadata validator rejects YouTube mention in copy/comment, malformed youtubeUrl, and wrong hashtag count
     const badMeta = validateShortColaMetadata({
       ...makeCleanMetadata(),
       mp4Sha256: await computeFileSha256(mp4),
+      youtubeUrl: 'javascript:alert(1)',
       copyEn: 'Watch more on YouTube!',
       hashtags: ['#One', '#Two'],
       commentEn: 'x'.repeat(160),
     });
     assert.equal(badMeta.ok, false);
-    assert.ok(badMeta.issues.length >= 3);
+    assert.ok(badMeta.issues.length >= 4);
+
+    // Missing mp4Path and missing mp4Sha256 rejected cleanly with 400
+    const missingShaRes = await markShortPublishedIdempotent({
+      colaDir: env.colaDir,
+      pieceId: 'vc-yt',
+      network: 'rumble',
+      publishedUrl: 'https://rumble.com/shorts/v123',
+      mp4Path: path.join(env.root, 'does_not_exist.mp4'),
+      colaOnly: true,
+    });
+    assert.equal(missingShaRes.ok, false);
+    assert.equal(missingShaRes.statusCode, 400);
   } finally {
     fs.rmSync(env.root, { recursive: true, force: true });
   }

@@ -123,6 +123,8 @@ export type LastFrameExtractorFn = (opts: {
   out3x4Path: string;
   offsetSec: number;
   hdBox: PixelBox;
+  /** Normalized fractions of the real frame size so Swift never uses a hardcoded 1080×1920 box. */
+  hdBoxNorm: { xFrac: number; yFrac: number; wFrac: number; hFrac: number };
 }) => Promise<LastFrameExtractRaw>;
 
 export interface ExtractCoversResult {
@@ -273,6 +275,7 @@ export interface ColaItem {
   approvedQuote?: string;
   approvedNetworks?: string[] | null;
   reviewSha256?: string | null;
+  reviewEnqueuedSha256?: string | null;
   targetNetworks?: string[];
   changesNote?: string;
   networks: Record<string, ColaNetworkEntry>;
@@ -312,6 +315,7 @@ export interface UpsertColaInput {
   metadata: ShortColaMetadataInput;
   provenance?: Pick<ShortProvenanceRecord, 'clips' | 'voiceText' | 'musicTrackId'>;
   reviewSha256?: string | null;
+  reviewEnqueuedSha256?: string | null;
   targetNetworks?: string[];
   notes?: string;
 }
@@ -348,6 +352,8 @@ export interface MarkPublishedInput {
     publishedUrl: string;
     publishedPostId: string;
   }) => Promise<{ ok: boolean; error?: string; publishedNetworks?: string[] }>;
+  /** Optional explicit flag to allow updating only cola.json without calling :4200. */
+  colaOnly?: boolean;
   /** Optional hook to simulate write failure into cola.json in tests. */
   failColaWrite?: boolean;
 }
@@ -417,22 +423,29 @@ function sleepSyncMs(ms: number): void {
   Atomics.wait(view, 0, 0, ms);
 }
 
-/** Cooperative exclusive lock matching cola-videos's `.lock` directory convention. */
+/** Exclusive lock with unique token + atomic stale-lock steal (prevents TOCTOU deleting a new owner's lock).
+ * NOTE: Python `cola-videos` uses fcntl.flock on `.lock`; this lock coordinates Node callers safely without TOCTOU. */
 function withColaLock<T>(colaDir: string, fn: () => T): T {
   fs.mkdirSync(colaDir, { recursive: true });
   const lockDir = path.join(colaDir, '.lock.shortpkg');
+  const ownerFile = path.join(lockDir, 'owner');
+  const myToken = `${process.pid}-${Date.now()}-${crypto.randomBytes(6).toString('hex')}`;
   const maxWaitMs = 5000;
   const started = Date.now();
   while (true) {
     try {
       fs.mkdirSync(lockDir);
+      fs.writeFileSync(ownerFile, myToken, 'utf8');
       break;
     } catch (err: any) {
       if (err?.code !== 'EEXIST') throw err;
       try {
         const st = fs.statSync(lockDir);
         if (Date.now() - st.mtimeMs > 30_000) {
-          fs.rmdirSync(lockDir);
+          // Move stale lock atomically to a unique graveyard name instead of blind rmdirSync
+          const staleDir = `${lockDir}.stale.${process.pid}.${crypto.randomBytes(4).toString('hex')}`;
+          fs.renameSync(lockDir, staleDir);
+          fs.rmSync(staleDir, { recursive: true, force: true });
           continue;
         }
       } catch {}
@@ -446,7 +459,10 @@ function withColaLock<T>(colaDir: string, fn: () => T): T {
     return fn();
   } finally {
     try {
-      fs.rmdirSync(lockDir);
+      const currentOwner = fs.existsSync(ownerFile) ? fs.readFileSync(ownerFile, 'utf8').trim() : '';
+      if (currentOwner === myToken) {
+        fs.rmSync(lockDir, { recursive: true, force: true });
+      }
     } catch {}
   }
 }
@@ -556,6 +572,26 @@ function normalizeHttpUrl(raw: unknown): string {
   return '';
 }
 
+function resolveRepoAsset(...parts: string[]): string {
+  const candidates = [
+    path.join(process.cwd(), ...parts),
+    path.resolve(__dirname, '..', ...parts),
+    path.resolve(__dirname, ...parts),
+  ];
+  return candidates.find((p) => fs.existsSync(p)) || candidates[0];
+}
+
+function isYoutubeUrl(raw: string): boolean {
+  const normalized = normalizeHttpUrl(raw);
+  if (!normalized) return false;
+  try {
+    const host = new URL(normalized).hostname.toLowerCase();
+    return host === 'youtube.com' || host.endsWith('.youtube.com') || host === 'youtu.be';
+  } catch {
+    return false;
+  }
+}
+
 function isValidPublishNetwork(raw: string): raw is PublishableNetwork {
   return (ALLOWED_PUBLISH_NETWORKS as readonly string[]).includes(raw);
 }
@@ -591,6 +627,7 @@ export function evaluateShaValidity(
     approvedSha256?: string | null;
     approvedAt?: string | null;
     reviewSha256?: string | null;
+  reviewEnqueuedSha256?: string | null;
   },
   currentSha256: string
 ): ShaValidityResult {
@@ -609,9 +646,6 @@ export function evaluateShaValidity(
     } else if (approvedSha && current && approvedSha !== current) {
       approvalValid = false;
       invalidatedReasons.push('approval_sha_mismatch');
-    } else if (!approvedSha && prevMp4 && current && prevMp4 === current) {
-      // Legacy approved entry that already stores the exact same mp4Sha256.
-      approvalValid = true;
     } else if (!approvedSha && shaChanged) {
       approvalValid = false;
       invalidatedReasons.push('approval_invalidated_by_sha_change');
@@ -656,7 +690,7 @@ export function computeLook916Boxes(look: Look916Config, outW: number, outH: num
   const globeY = Math.max(0, Math.round((safeH * look.logoYPct) / 100));
 
   // HD badge (top-right): prefer explicit look.hdBadge, fallback to server.ts:32886–32888
-  const defaultHdFile = path.join(process.cwd(), 'src', 'assets', 'brand', 'hd_badge_9x16.png');
+  const defaultHdFile = resolveRepoAsset('src', 'assets', 'brand', 'hd_badge_9x16.png');
   const hdAspectHW =
     look.hdBadge?.aspectHW && look.hdBadge.aspectHW > 0
       ? look.hdBadge.aspectHW
@@ -736,7 +770,7 @@ export function ensureExtractLastFrameBinary(): Promise<string | null> {
   const cached = swiftBinCache.get('extract-last-frame');
   if (cached) return cached;
   const buildPromise = (async () => {
-    const source = path.join(process.cwd(), 'scripts', 'extract-last-frame.swift');
+    const source = resolveRepoAsset('scripts', 'extract-last-frame.swift');
     if (!fs.existsSync(source)) return null;
     const src = fs.readFileSync(source, 'utf8');
     const tag = crypto.createHash('sha1').update(src).digest('hex').slice(0, 10);
@@ -768,21 +802,19 @@ export async function runAvFoundationLastFrame(opts: {
   out3x4Path: string;
   offsetSec: number;
   hdBox: PixelBox;
+  hdBoxNorm?: { xFrac: number; yFrac: number; wFrac: number; hFrac: number };
 }): Promise<LastFrameExtractRaw> {
   const bin = await ensureExtractLastFrameBinary();
   if (!bin) return { ok: false, error: 'avfoundation_binary_unavailable' };
-  const args = [
-    '-b',
-    bin,
-    opts.mp4Path,
-    opts.out9x16Path,
-    opts.out3x4Path,
-    String(opts.offsetSec),
-    String(opts.hdBox.x),
-    String(opts.hdBox.y),
-    String(opts.hdBox.w),
-    String(opts.hdBox.h),
-  ];
+  const boxArgs = opts.hdBoxNorm
+    ? [
+        `norm:${opts.hdBoxNorm.xFrac.toFixed(6)}`,
+        opts.hdBoxNorm.yFrac.toFixed(6),
+        opts.hdBoxNorm.wFrac.toFixed(6),
+        opts.hdBoxNorm.hFrac.toFixed(6),
+      ]
+    : [String(opts.hdBox.x), String(opts.hdBox.y), String(opts.hdBox.w), String(opts.hdBox.h)];
+  const args = ['-b', bin, opts.mp4Path, opts.out9x16Path, opts.out3x4Path, String(opts.offsetSec), ...boxArgs];
   return new Promise<LastFrameExtractRaw>((resolve) => {
     execFile('/usr/sbin/taskpolicy', args, { timeout: 60_000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
       if (err) {
@@ -821,6 +853,12 @@ export async function extractShortCovers(opts: {
   const refW = opts.expectedW && opts.expectedW > 0 ? opts.expectedW : 1080;
   const refH = opts.expectedH && opts.expectedH > 0 ? opts.expectedH : 1920;
   const refBoxes = computeLook916Boxes(opts.look916, refW, refH);
+  const hdBoxNorm = {
+    xFrac: refBoxes.hdBadge.x / refW,
+    yFrac: refBoxes.hdBadge.y / refH,
+    wFrac: refBoxes.hdBadge.w / refW,
+    hFrac: refBoxes.hdBadge.h / refH,
+  };
   const runExtract = opts.extractor || runAvFoundationLastFrame;
 
   const raw = await runExtract({
@@ -829,6 +867,7 @@ export async function extractShortCovers(opts: {
     out3x4Path: opts.out3x4Path,
     offsetSec: typeof opts.offsetSec === 'number' && opts.offsetSec >= 0 ? opts.offsetSec : 0.01,
     hdBox: refBoxes.hdBadge,
+    hdBoxNorm,
   });
 
   if (!raw || raw.ok !== true) {
@@ -973,7 +1012,11 @@ export function validateShortColaMetadata(meta: ShortColaMetadataInput): ShortCo
   if (!clipId && trailerSlot === null) missingFields.push('clipId/trailerSlot');
   if (!VALID_SHA256_RE.test(mp4Sha256)) missingFields.push('mp4Sha256');
   if (!rumbleLongVideoId) missingFields.push('rumbleLongVideoId');
-  if (!youtubeUrl) missingFields.push('youtubeUrl');
+  if (!youtubeUrl) {
+    missingFields.push('youtubeUrl');
+  } else if (!isYoutubeUrl(youtubeUrl)) {
+    issues.push('youtubeUrl debe ser una URL http/https válida de youtube.com o youtu.be.');
+  }
   if (!copyEn) missingFields.push('copyEn');
   if (hashtags.length === 0) missingFields.push('hashtags');
   if (!commentEn) missingFields.push('commentEn');
@@ -1117,6 +1160,7 @@ export function upsertColaWithContentIdentity(opts: UpsertColaInput): UpsertCola
         approvedQuote: '',
         approvedNetworks: null,
         reviewSha256: opts.reviewSha256 ?? null,
+        reviewEnqueuedSha256: opts.reviewEnqueuedSha256 ?? null,
         targetNetworks: normalizeTargetNetworks(opts.targetNetworks),
         changesNote: '',
         networks: ensureNetworks(null),
@@ -1157,6 +1201,7 @@ export function upsertColaWithContentIdentity(opts: UpsertColaInput): UpsertCola
       if (opts.targetNetworks) item.targetNetworks = normalizeTargetNetworks(opts.targetNetworks);
       if (opts.notes !== undefined) item.notes = opts.notes;
 
+      // Clear reviewEnqueuedSha256 too if the MP4 changed so pending review matches the new SHA.
       if (mp4Changed) {
         if (item.approvedAt || item.approvedSha256) {
           approvalInvalidated = true;
@@ -1165,6 +1210,9 @@ export function upsertColaWithContentIdentity(opts: UpsertColaInput): UpsertCola
         if (item.reviewSha256 && item.reviewSha256.toLowerCase() !== currentSha) {
           reviewInvalidated = true;
           item.reviewSha256 = null;
+        }
+        if (item.reviewEnqueuedSha256 && item.reviewEnqueuedSha256.toLowerCase() !== currentSha) {
+          item.reviewEnqueuedSha256 = null;
         }
         item.status = opts.status === 'en_cola' ? 'en_cola' : 'pendiente_ok';
       } else if (opts.status && opts.status !== 'publicado') {
@@ -1177,6 +1225,9 @@ export function upsertColaWithContentIdentity(opts: UpsertColaInput): UpsertCola
 
       if (opts.reviewSha256 !== undefined && opts.reviewSha256 !== null) {
         item.reviewSha256 = opts.reviewSha256.toLowerCase();
+      }
+      if (opts.reviewEnqueuedSha256 !== undefined && opts.reviewEnqueuedSha256 !== null) {
+        item.reviewEnqueuedSha256 = opts.reviewEnqueuedSha256.toLowerCase();
       }
 
       item.updatedAt = nowNyText();
@@ -1513,10 +1564,13 @@ export async function markShortPublishedIdempotent(opts: MarkPublishedInput): Pr
           pendingTargets.push('server4200');
         }
       }
-    } else {
-      // No local callback wired: treat :4200 as satisfied only when caller explicitly runs cola-only.
+    } else if (opts.colaOnly) {
+      // Explicit cola-only mode requested by caller (never silently assumes :4200 succeeded).
       server4200Done = true;
       completedTargets.push('server4200');
+    } else {
+      serverError = 'Falta applyLocalPublishedMark (o colaOnly: true explícito).';
+      pendingTargets.push('server4200');
     }
   } else {
     completedTargets.push('server4200');
@@ -2006,8 +2060,20 @@ export async function buildComparisonSheet(opts: {
       const fOpen = path.join(tmpDir, `r${r}_open.jpg`);
       const fMid = path.join(tmpDir, `r${r}_mid.jpg`);
       const fEnd = path.join(tmpDir, `r${r}_end.jpg`);
+      const durSec = await new Promise<number>((resolve) => {
+        execFile(
+          '/usr/sbin/taskpolicy',
+          ['-b', 'ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', s],
+          { timeout: 15_000 },
+          (err, stdout) => {
+            const d = Number(String(stdout || '').trim());
+            resolve(!err && Number.isFinite(d) && d > 0 ? d : 0);
+          }
+        );
+      });
+      const midSec = durSec > 0.6 ? (durSec * 0.5).toFixed(2) : '0.3';
       const okOpen = await extractAt(s, fOpen, ['-ss', '0.3']);
-      const okMid = await extractAt(s, fMid, ['-ss', '25']);
+      const okMid = await extractAt(s, fMid, ['-ss', midSec]);
       const okEnd =
         r === 0 && opts.pieceCoverPath && fs.existsSync(opts.pieceCoverPath)
           ? await extractAt(opts.pieceCoverPath, fEnd, [])
@@ -2053,12 +2119,16 @@ export interface ShortReviewShaRecord {
   pieceId: string;
   kind: 'viral' | 'trailer';
   docId: string;
-  reviewSha256: string;
+  /** SHA-256 of the MP4 that was enqueued for review (NOT yet proof of a completed review). */
+  reviewEnqueuedSha256: string;
+  /** SHA-256 of the MP4 only once Gemini web actually finishes reviewing it. */
+  reviewSha256: string | null;
   file: string;
   enqueuedAt: string;
+  completedAt?: string;
   position: number;
   already: boolean;
-  status: 'enqueued' | 'error';
+  status: 'enqueued' | 'done' | 'error';
   error?: string;
 }
 
@@ -2133,7 +2203,8 @@ export function enqueueShortPackageReview(opts: {
       pieceId: opts.pieceId,
       kind: opts.kind,
       docId: opts.docId,
-      reviewSha256: opts.mp4Sha256.toLowerCase(),
+      reviewEnqueuedSha256: opts.mp4Sha256.toLowerCase(),
+      reviewSha256: null,
       file: opts.mp4Path,
       enqueuedAt: nowNyText(),
       position: -1,
@@ -2149,7 +2220,8 @@ export function enqueueShortPackageReview(opts: {
     pieceId: opts.pieceId,
     kind: opts.kind,
     docId: opts.docId,
-    reviewSha256: opts.mp4Sha256.toLowerCase(),
+    reviewEnqueuedSha256: opts.mp4Sha256.toLowerCase(),
+    reviewSha256: null,
     file: opts.mp4Path,
     enqueuedAt: nowNyText(),
     position: added.position,
@@ -2158,6 +2230,41 @@ export function enqueueShortPackageReview(opts: {
   };
   const recordFile = writeShortReviewShaRecord(opts.storeRoot, record);
   return { ok: true, needsHelp: false, record, recordFile };
+}
+
+/** Records `reviewSha256` ONLY after Gemini web actually completes reviewing the exact MP4. */
+export function recordShortReviewCompletedSha(opts: {
+  storeRoot: string;
+  colaDir?: string;
+  pieceId: string;
+  mp4Sha256: string;
+  actor?: string;
+}): { ok: boolean; record?: ShortReviewShaRecord } {
+  const sha = opts.mp4Sha256.trim().toLowerCase();
+  const prev = readShortReviewShaRecord(opts.storeRoot, opts.pieceId);
+  if (!prev) return { ok: false };
+  if (prev.reviewEnqueuedSha256 && prev.reviewEnqueuedSha256 !== sha) return { ok: false };
+  const updated: ShortReviewShaRecord = {
+    ...prev,
+    reviewSha256: sha,
+    completedAt: nowNyText(),
+    status: 'done',
+  };
+  writeShortReviewShaRecord(opts.storeRoot, updated);
+  const colaDir = resolveColaDir(opts.colaDir);
+  if (fs.existsSync(path.join(colaDir, 'cola.json'))) {
+    withColaLock(colaDir, () => {
+      const store = readColaUnlocked(colaDir);
+      const item = store.items.find((x) => x.id === opts.pieceId);
+      if (item && String(item.mp4Sha256 || '').toLowerCase() === sha) {
+        item.reviewSha256 = sha;
+        item.updatedAt = nowNyText();
+        item.updatedBy = opts.actor || 'short-review';
+        writeColaUnlocked(colaDir, store, item.updatedBy, 'short_package_review_done', opts.pieceId, `reviewSha=${sha.slice(0, 12)}`);
+      }
+    });
+  }
+  return { ok: true, record: updated };
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -2388,7 +2495,9 @@ export async function runShortPackage(opts: ShortPackageRunInput): Promise<Short
       voiceText: opts.provenance.voiceText,
       musicTrackId: opts.provenance.musicTrackId,
     },
-    reviewSha256: review?.ok ? mp4Sha256 : null,
+    // Do NOT set reviewSha256 yet: shortReview only enqueued the job. reviewSha256 is written upon completion.
+    reviewSha256: null,
+    reviewEnqueuedSha256: review?.ok ? mp4Sha256 : null,
     targetNetworks: opts.targetNetworks,
     notes: opts.notes,
   });

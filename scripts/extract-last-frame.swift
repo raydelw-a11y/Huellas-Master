@@ -3,7 +3,9 @@
 // and prints JSON with exact dimensions and an optional HD-badge ROI signal check.
 //
 // Usage:
-//   extract-last-frame <mp4Path> <out9x16Path> <out3x4Path> [offsetSec=0.01] [hdX hdY hdW hdH]
+//   extract-last-frame <mp4Path> <out9x16Path> <out3x4Path> [offsetSec=0.01] [hdBoxSpec]
+//     where hdBoxSpec is either 4 absolute pixels `hdX hdY hdW hdH`
+//     or normalized ratios `norm:<xFrac> <yFrac> <wFrac> <hFrac>` scaled against the real frame size.
 import AVFoundation
 import CoreGraphics
 import Foundation
@@ -102,13 +104,19 @@ let safeOffset = (offsetSec.isFinite && offsetSec >= 0) ? offsetSec : 0.01
 
 let hasHdBox = args.count >= 9
 var hdBox = CGRect.zero
-if hasHdBox,
-   let x = Double(args[5]),
-   let y = Double(args[6]),
-   let w = Double(args[7]),
-   let h = Double(args[8]),
-   w > 0, h > 0 {
-  hdBox = CGRect(x: x, y: y, width: w, height: h)
+var hdBoxIsNormalized = false
+if hasHdBox {
+  let rawX = args[5]
+  let isNorm = rawX.hasPrefix("norm:")
+  let cleanX = isNorm ? String(rawX.dropFirst(5)) : rawX
+  if let x = Double(cleanX),
+     let y = Double(args[6]),
+     let w = Double(args[7]),
+     let h = Double(args[8]),
+     w > 0, h > 0 {
+    hdBox = CGRect(x: x, y: y, width: w, height: h)
+    hdBoxIsNormalized = isNorm
+  }
 }
 
 guard FileManager.default.fileExists(atPath: mp4Path) else {
@@ -180,7 +188,15 @@ var out: [String: Any] = [
 ]
 
 if hasHdBox && hdBox.width > 0 && hdBox.height > 0 {
-  let check = inspectHdBadgeRoi(frame, rect: hdBox)
+  let resolvedHdBox = hdBoxIsNormalized
+    ? CGRect(
+        x: hdBox.origin.x * Double(width),
+        y: hdBox.origin.y * Double(height),
+        width: hdBox.size.width * Double(width),
+        height: hdBox.size.height * Double(height)
+      )
+    : hdBox
+  let check = inspectHdBadgeRoi(frame, rect: resolvedHdBox)
   out["hdRoiHasSignal"] = check.hasSignal
   out["hdRoiGoldFrac"] = check.goldFrac
   out["hdRoiLumaStd"] = check.lumaStd

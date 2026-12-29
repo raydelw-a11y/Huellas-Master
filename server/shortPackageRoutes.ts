@@ -1,6 +1,7 @@
 // Express routes for Hoja 2: automated short package (server/shortPackage.ts, 12/28/2026).
 // Local Mac callers only (same guard as server/shortReviewRoutes.ts).
 // Never publishes or auto-approves anything.
+import fs from 'node:fs';
 import path from 'node:path';
 import {
   checkShortProvenance,
@@ -11,6 +12,19 @@ import {
   type PublishableNetwork,
   type ShortReviewEnqueuer,
 } from './shortPackage';
+
+function isPathInsideAny(filePath: string, roots: string[]): boolean {
+  if (!filePath) return false;
+  const resolved = path.resolve(filePath);
+  const realOrResolved = fs.existsSync(resolved) ? fs.realpathSync(resolved) : resolved;
+  return roots.some((root) => {
+    if (!root) return false;
+    const base = path.resolve(root);
+    const realBase = fs.existsSync(base) ? fs.realpathSync(base) : base;
+    const rel = path.relative(realBase, realOrResolved);
+    return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  });
+}
 
 export interface ShortPackageRouteDeps {
   storeRoot: string;
@@ -75,8 +89,22 @@ export function registerShortPackageRoutes(app: any, deps: ShortPackageRouteDeps
         return res.status(400).json({ ok: false, error: 'Faltan pieceId, mp4Path, title, metadata o provenance.' });
       }
       const docId = String(body.metadata?.docId || '').trim();
+      const allowedRoots = [deps.viralDir, deps.videosRoot, deps.storeRoot].filter(Boolean);
+      if (!isPathInsideAny(mp4Path, allowedRoots)) {
+        return res.status(400).json({ ok: false, error: 'mp4Path fuera de las carpetas permitidas.' });
+      }
       const coversDir =
         String(body.coversDir || '').trim() || path.join(deps.viralDir, 'paquetes', pieceId.replace(/[^A-Za-z0-9_-]/g, '_'));
+      if (!isPathInsideAny(coversDir, [deps.viralDir, deps.videosRoot])) {
+        return res.status(400).json({ ok: false, error: 'coversDir fuera de las carpetas permitidas.' });
+      }
+      const rawRefs = Array.isArray(body.referenceVideos) ? body.referenceVideos : undefined;
+      const safeRefs = rawRefs
+        ? rawRefs.filter((r: any) => r && typeof r.mp4Path === 'string' && isPathInsideAny(r.mp4Path, allowedRoots))
+        : undefined;
+      if (rawRefs && safeRefs && safeRefs.length !== rawRefs.length) {
+        return res.status(400).json({ ok: false, error: 'Algún referenceVideos.mp4Path está fuera de las carpetas permitidas.' });
+      }
       const result = await runShortPackage({
         storeRoot: deps.storeRoot,
         colaDir: deps.colaDir,
@@ -102,7 +130,7 @@ export function registerShortPackageRoutes(app: any, deps: ShortPackageRouteDeps
         expectedW: Number.isFinite(Number(body.expectedW)) ? Number(body.expectedW) : undefined,
         expectedH: Number.isFinite(Number(body.expectedH)) ? Number(body.expectedH) : undefined,
         hdBadgePresent: typeof body.hdBadgePresent === 'boolean' ? body.hdBadgePresent : undefined,
-        referenceVideos: Array.isArray(body.referenceVideos) ? body.referenceVideos : undefined,
+        referenceVideos: safeRefs,
         ffmpegPath: deps.ffmpegPath(),
         shortReview: deps.shortReview,
         notes: body.notes ? String(body.notes) : undefined,
