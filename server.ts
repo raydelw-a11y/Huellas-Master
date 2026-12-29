@@ -45223,6 +45223,7 @@ registerShortPackageRoutes(app, {
         return { ok: false, error: 'Confirmación antigua anterior al último cambio de publicación; rechazada.' };
       }
       const merged = normalizePublishedNetworks([...(prev.publishedNetworks || []), network]);
+      const prevHadNet = (prev.publishedNetworks || []).includes(network);
       fs.mkdirSync(viralTrailerDirFor(tid), { recursive: true });
       writeFileAtomicUtf8(
         viralTrailerPublishedFile(tid),
@@ -45234,7 +45235,24 @@ registerShortPackageRoutes(app, {
         })
       );
       scheduleViralTrailerPublicCopy(tid, 3000);
-      return { ok: true, publishedNetworks: merged };
+      return {
+        ok: true,
+        publishedNetworks: merged,
+        rollback: async () => {
+          if (prevHadNet) return;
+          const restored = normalizePublishedNetworks(prev.publishedNetworks || []);
+          writeFileAtomicUtf8(
+            viralTrailerPublishedFile(tid),
+            JSON.stringify({
+              published: Boolean(prev.published),
+              publishedAt: prev.publishedAt || '',
+              ...(restored.length > 0 ? { publishedNetworks: restored } : {}),
+              publishedChangedAt: Math.max(atMs + 1, (Number(prev.publishedChangedAt) || 0) + 1),
+            })
+          );
+          scheduleViralTrailerPublicCopy(tid, 3000);
+        },
+      };
     }
     const f = viralSavedFileFor(docId);
     if (!fs.existsSync(f)) return { ok: false, error: 'No existe la lista guardada de clips virales para ese documental.' };
@@ -45244,7 +45262,14 @@ registerShortPackageRoutes(app, {
     if (atMs <= (Number(clip.publishedChangedAt) || 0)) {
       return { ok: false, error: 'Confirmación antigua anterior al último cambio de publicación; rechazada.' };
     }
-    const merged = normalizePublishedNetworks([...(clip.publishedNetworks || []), network]);
+    const prevSnapshot = {
+      published: Boolean(clip.published),
+      publishedAt: clip.publishedAt || '',
+      publishedNetworks: normalizePublishedNetworks(clip.publishedNetworks || []),
+      publishedChangedAt: Number(clip.publishedChangedAt) || 0,
+    };
+    const prevHadNet = prevSnapshot.publishedNetworks.includes(network);
+    const merged = normalizePublishedNetworks([...prevSnapshot.publishedNetworks, network]);
     clip.published = true;
     clip.publishedAt = clip.publishedAt || publishedAt;
     clip.publishedNetworks = merged;
@@ -45252,7 +45277,26 @@ registerShortPackageRoutes(app, {
     data.savedAt = Date.now();
     writeFileAtomicUtf8(f, JSON.stringify(data));
     scheduleViralPublicCopy(docId);
-    return { ok: true, publishedNetworks: merged };
+    return {
+      ok: true,
+      publishedNetworks: merged,
+      rollback: async () => {
+        if (prevHadNet) return;
+        if (!fs.existsSync(f)) return;
+        const cur = JSON.parse(fs.readFileSync(f, 'utf8'));
+        const c = (Array.isArray(cur?.clips) ? cur.clips : []).find((x: any) => String(x?.id || '') === clipId);
+        if (!c) return;
+        c.published = prevSnapshot.published;
+        if (prevSnapshot.published && prevSnapshot.publishedAt) c.publishedAt = prevSnapshot.publishedAt;
+        else delete c.publishedAt;
+        if (prevSnapshot.published && prevSnapshot.publishedNetworks.length > 0) c.publishedNetworks = prevSnapshot.publishedNetworks;
+        else delete c.publishedNetworks;
+        c.publishedChangedAt = Math.max(atMs + 1, prevSnapshot.publishedChangedAt + 1);
+        cur.savedAt = Date.now();
+        writeFileAtomicUtf8(f, JSON.stringify(cur));
+        scheduleViralPublicCopy(docId);
+      },
+    };
   },
 });
 

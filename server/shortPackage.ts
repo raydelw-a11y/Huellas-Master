@@ -352,7 +352,7 @@ export interface MarkPublishedInput {
     atMs: number;
     publishedUrl: string;
     publishedPostId: string;
-  }) => Promise<{ ok: boolean; error?: string; publishedNetworks?: string[] }>;
+  }) => Promise<{ ok: boolean; error?: string; publishedNetworks?: string[]; rollback?: () => Promise<void> }>;
   /** Optional explicit flag to allow updating only cola.json without calling :4200. */
   colaOnly?: boolean;
   /** Optional hook to simulate write failure into cola.json in tests. */
@@ -1536,15 +1536,19 @@ export async function markShortPublishedIdempotent(opts: MarkPublishedInput): Pr
     if (prevNet?.published && prevNet.mp4Sha256 === currentSha) {
       const prevUrl = String(prevNet.url || '').trim();
       const prevPostId = String(prevNet.postId || '').trim();
+      const sameUrl = Boolean(prevUrl && publishedUrl && prevUrl === publishedUrl);
+      const samePostId = Boolean(prevPostId && publishedPostId && prevPostId === publishedPostId);
       const urlConflict = Boolean(prevUrl && publishedUrl && prevUrl !== publishedUrl);
       const postIdConflict = Boolean(prevPostId && publishedPostId && prevPostId !== publishedPostId);
-      const missingExistingPostId = Boolean(prevPostId && !publishedPostId && publishedUrl && prevUrl !== publishedUrl);
-      if (urlConflict || postIdConflict || missingExistingPostId) {
+      // Require at least one matching reference before merging onto an existing published record
+      // (blocks e.g. stored {url: A, postId: ''} + incoming {url: '', postId: B}).
+      const noMatchingReference = (prevUrl || prevPostId) && !sameUrl && !samePostId;
+      if (urlConflict || postIdConflict || noMatchingReference) {
         return {
           ok: false as const,
           statusCode: 409,
           needsHelp: true,
-          error: 'Confirmación contradictoria con la publicación ya registrada para esta red (URL o postId distintos).',
+          error: 'Confirmación contradictoria o sin referencia coincidente con la publicación ya registrada para esta red.',
           item,
         };
       }
@@ -1602,6 +1606,7 @@ export async function markShortPublishedIdempotent(opts: MarkPublishedInput): Pr
   }
 
   // Step 1: :4200 mark (only if not yet synced for this network & SHA)
+  let rollbackServer4200: (() => Promise<void>) | undefined;
   if (!server4200Done) {
     if (opts.applyLocalPublishedMark) {
       if (!check.docId || !check.clipId) {
@@ -1620,6 +1625,7 @@ export async function markShortPublishedIdempotent(opts: MarkPublishedInput): Pr
           });
           if (res && res.ok) {
             server4200Done = true;
+            rollbackServer4200 = res.rollback;
             completedTargets.push('server4200');
           } else {
             serverError = res?.error || 'Falló el marcado en :4200.';
@@ -1641,23 +1647,36 @@ export async function markShortPublishedIdempotent(opts: MarkPublishedInput): Pr
     completedTargets.push('server4200');
   }
 
-  // Re-verify MP4 SHA-256 on disk right before committing cola.json in case the file was replaced mid-request.
-  if (opts.mp4Path && fs.existsSync(opts.mp4Path)) {
+  // Re-verify MP4 presence AND SHA-256 right before committing cola.json; if it changed or vanished, roll back :4200!
+  if (opts.mp4Path) {
+    if (!fs.existsSync(opts.mp4Path)) {
+      if (rollbackServer4200) await rollbackServer4200().catch(() => {});
+      return {
+        ok: false,
+        statusCode: 409,
+        needsHelp: true,
+        mp4Sha256: currentSha,
+        error: 'El archivo MP4 desapareció durante el marcado; se revirtió la marca local y no se marcó como publicado.',
+        item: check.item,
+      };
+    }
     const postSha = await computeFileSha256(opts.mp4Path);
     if (postSha !== currentSha) {
+      if (rollbackServer4200) await rollbackServer4200().catch(() => {});
       return {
         ok: false,
         statusCode: 409,
         needsHelp: true,
         mp4Sha256: postSha,
-        error: 'El archivo MP4 cambió durante el marcado; no se marcó la pieza como publicada.',
+        error: 'El archivo MP4 cambió durante el marcado; se revirtió la marca local y no se marcó la pieza como publicada.',
         item: check.item,
       };
     }
   }
 
-  // Step 2: cola.json atomic update (records partial sync flag even if :4200 failed, so retry skips done side)
+  // Step 2: cola.json atomic update (re-checks SHA & approval INSIDE the lock; rolls back :4200 if stale)
   let updatedItem: ColaItem | undefined = check.item;
+  let staleInLock = false;
   try {
     if (opts.failColaWrite) {
       throw new Error('simulated_cola_write_failure');
@@ -1666,6 +1685,11 @@ export async function markShortPublishedIdempotent(opts: MarkPublishedInput): Pr
       const store = readColaUnlocked(colaDir);
       const item = store.items.find((x) => x.id === opts.pieceId);
       if (!item) throw new Error(`No existe la pieza «${opts.pieceId}» en cola.json.`);
+      const lockShaEval = evaluateShaValidity(item, currentSha);
+      if (lockShaEval.shaChanged || !lockShaEval.approvalValid) {
+        staleInLock = true;
+        throw new Error('La pieza o su aprobación cambió en cola.json durante el marcado.');
+      }
       if (!item.publishedSync) item.publishedSync = {};
       const shouldCommitNetworkPublished = server4200Done || Boolean(opts.colaOnly);
       if (!colaJsonDone && shouldCommitNetworkPublished) {
@@ -1705,6 +1729,17 @@ export async function markShortPublishedIdempotent(opts: MarkPublishedInput): Pr
     });
     completedTargets.push('colaJson');
   } catch (err: any) {
+    if (staleInLock && rollbackServer4200) {
+      await rollbackServer4200().catch(() => {});
+      return {
+        ok: false,
+        statusCode: 409,
+        needsHelp: true,
+        mp4Sha256: currentSha,
+        error: err?.message || 'La pieza cambió en cola.json durante el marcado; se revirtió la marca local.',
+        item: check.item,
+      };
+    }
     colaError = err?.message || 'Falló la escritura en cola.json.';
     pendingTargets.push('colaJson');
   }

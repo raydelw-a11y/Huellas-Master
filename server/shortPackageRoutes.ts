@@ -55,7 +55,7 @@ export interface ShortPackageRouteDeps {
     atMs: number;
     publishedUrl: string;
     publishedPostId: string;
-  }) => Promise<{ ok: boolean; error?: string; publishedNetworks?: string[] }>;
+  }) => Promise<{ ok: boolean; error?: string; publishedNetworks?: string[]; rollback?: () => Promise<void> }>;
 }
 
 export function registerShortPackageRoutes(app: any, deps: ShortPackageRouteDeps) {
