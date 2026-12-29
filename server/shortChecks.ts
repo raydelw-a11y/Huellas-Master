@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { MountSnapshot } from './shortMount';
+import { recipeMark } from './shortMount';
 import type { ShortReviewResult } from './shortReview';
 
 /** Full SHA-256 hex digest of a file's bytes ('' when missing or unreadable). */
@@ -92,19 +92,27 @@ export function reviewOfThisVideo(result: ShortReviewResult | null, file: string
   }
 }
 
+export interface PieceConfirmationInput {
+  at: number;
+  recipe: unknown;
+  scenes: Map<number, string>;
+  song: string;
+}
+
 /**
  * Deterministic SHA-256 fingerprint binding user override confirmations (`confirmedReasons`) to the exact
- * short-piece version (script timestamp + recipe hash + sorted scene file marks + song file mark).
+ * short-piece content (script timestamp + recipe hash + content SHA-256 of every scene file + content SHA-256 of song).
+ * Detects byte-level swaps even when file size and mtime are preserved.
  */
-export function pieceConfirmationHash(snapshot: MountSnapshot | null | undefined): string {
-  if (!snapshot) return '';
-  const scenes = [...(snapshot.scenes?.entries() || [])]
+export function pieceConfirmationHash(input: PieceConfirmationInput | null | undefined): string {
+  if (!input) return '';
+  const scenes = [...(input.scenes?.entries() || [])]
     .sort((a, b) => a[0] - b[0])
-    .map(([n, m]) => [n, m ? m.size : null, m ? m.sec : null]);
-  const song = snapshot.song ? [snapshot.song.size, snapshot.song.sec] : null;
+    .map(([n, filePath]) => [n, filePath ? fileContentSha256(filePath) : '']);
+  const songSha = input.song ? fileContentSha256(input.song) : '';
   return crypto
     .createHash('sha256')
-    .update(JSON.stringify([Number(snapshot.at) || 0, String(snapshot.recipe || ''), scenes, song]))
+    .update(JSON.stringify([Number(input.at) || 0, recipeMark(input.recipe), scenes, songSha]))
     .digest('hex')
     .slice(0, 24);
 }

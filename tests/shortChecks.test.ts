@@ -76,46 +76,62 @@ test('POST /api/viral-clips/checks/script requests strict Helium High review (ne
   assert.match('SHORT_SCRIPT_REVIEW', /REVIEW/i);
 });
 
-test('pieceConfirmationHash binds confirmedReasons to exact snapshot (script, scenes, song) and server + UI enforce it', () => {
-  const baseSnap = {
-    at: 1798500000000,
-    recipe: 'abc123',
-    scenes: new Map<number, { size: number; sec: number } | null>([
-      [2, { size: 500, sec: 100 }],
-      [1, { size: 400, sec: 99 }],
-    ]),
-    song: { size: 900, sec: 105 },
-  };
-  const h1 = pieceConfirmationHash(baseSnap);
-  assert.equal(h1.length, 24);
-  // Order of map insertion does not change hash
-  const reordered = {
-    ...baseSnap,
-    scenes: new Map<number, { size: number; sec: number } | null>([
-      [1, { size: 400, sec: 99 }],
-      [2, { size: 500, sec: 100 }],
-    ]),
-  };
-  assert.equal(pieceConfirmationHash(reordered), h1);
-  // Any change to script, scene file, or song changes the hash
-  assert.notEqual(pieceConfirmationHash({ ...baseSnap, recipe: 'abc124' }), h1);
-  assert.notEqual(
-    pieceConfirmationHash({
-      ...baseSnap,
-      scenes: new Map<number, { size: number; sec: number } | null>([
-        [1, { size: 401, sec: 99 }],
-        [2, { size: 500, sec: 100 }],
+test('pieceConfirmationHash binds confirmedReasons to content SHA-256 (detects same-size/same-mtime swaps) and server + UI enforce it', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-piece-hash-'));
+  try {
+    const s1 = path.join(dir, 'Escena_01.mp4');
+    const s2 = path.join(dir, 'Escena_02.mp4');
+    const song = path.join(dir, 'song.mp3');
+    const fixedTime = new Date(1700000000000);
+    fs.writeFileSync(s1, 'scene-one-AAA');
+    fs.writeFileSync(s2, 'scene-two-AAA');
+    fs.writeFileSync(song, 'song-bytes-AAA');
+    fs.utimesSync(s1, fixedTime, fixedTime);
+    fs.utimesSync(s2, fixedTime, fixedTime);
+    fs.utimesSync(song, fixedTime, fixedTime);
+
+    const baseInput = {
+      at: 1798500000000,
+      recipe: { title: 'T1', lines: [{ text: 'Hola' }] },
+      scenes: new Map<number, string>([
+        [2, s2],
+        [1, s1],
       ]),
-    }),
-    h1
-  );
-  assert.notEqual(pieceConfirmationHash({ ...baseSnap, song: { size: 901, sec: 105 } }), h1);
-  assert.equal(pieceConfirmationHash(null), '');
+      song,
+    };
+    const h1 = pieceConfirmationHash(baseInput);
+    assert.equal(h1.length, 24);
+    // Map insertion order does not change hash
+    const reordered = {
+      ...baseInput,
+      scenes: new Map<number, string>([
+        [1, s1],
+        [2, s2],
+      ]),
+    };
+    assert.equal(pieceConfirmationHash(reordered), h1);
+    // Recipe change changes hash
+    assert.notEqual(pieceConfirmationHash({ ...baseInput, recipe: { title: 'T2', lines: [{ text: 'Hola' }] } }), h1);
+    // Same-size, same-mtime scene content swap MUST change hash (Skeptic #4)
+    fs.writeFileSync(s1, 'scene-one-BBB');
+    fs.utimesSync(s1, fixedTime, fixedTime);
+    const hAfterSceneSwap = pieceConfirmationHash(baseInput);
+    assert.notEqual(hAfterSceneSwap, h1);
+    // Same-size, same-mtime song content swap MUST change hash (Skeptic #4)
+    fs.writeFileSync(song, 'song-bytes-BBB');
+    fs.utimesSync(song, fixedTime, fixedTime);
+    assert.notEqual(pieceConfirmationHash(baseInput), hAfterSceneSwap);
+    assert.equal(pieceConfirmationHash(null), '');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 
   const serverSrc = fs.readFileSync(path.join(process.cwd(), 'server.ts'), 'utf8');
   const origSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/ViralOriginalPanel.tsx'), 'utf8');
   const trailerSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/ViralTrailerPanel.tsx'), 'utf8');
   assert.equal((serverSrc.match(/const hashConfirmed = Boolean\(confirmedPieceHash && confirmedPieceHash === currentPieceHash\)/g) || []).length >= 2, true);
+  assert.equal((serverSrc.match(/if \(afterHash !== pieceHash\)/g) || []).length >= 2, true);
   assert.match(origSrc, /confirmedPieceHash/);
+  assert.match(origSrc, /La pieza cambió mientras se creaba la canción/);
   assert.match(trailerSrc, /confirmedPieceHash/);
 });

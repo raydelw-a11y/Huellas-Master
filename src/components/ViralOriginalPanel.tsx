@@ -173,11 +173,24 @@ export function ViralOriginalPanel(props: {
           await post('/api/viral-clips/original/music', { audioDataUrl, recipeAt: shownAt });
         }
       }
-      const latestForHash = asking ? (await load()) || fresh : fresh;
-      const confirmedReasons = wrong.map((i) => i.text);
-      const latestWrong = (latestForHash?.issues || []).filter((i) => i.stops);
-      const sameStopping = latestWrong.every((i) => confirmedReasons.includes(i.text));
-      const confirmedPieceHash = sameStopping ? latestForHash?.pieceHash || fresh?.pieceHash || '' : fresh?.pieceHash || '';
+      let confirmedReasons = wrong.map((i) => i.text);
+      let confirmedPieceHash = fresh?.pieceHash || '';
+      if (asking && wrong.length > 0) {
+        const latest = await load();
+        if (latest?.pieceHash && latest.pieceHash !== confirmedPieceHash) {
+          const latestWrong = (latest.issues || []).filter((i) => i.stops);
+          const reconfirmLines = latestWrong.length > 0 ? latestWrong.map((i) => `• ${i.text}`).join('\n') : '• La pieza cambió tras añadir la canción.';
+          if (
+            !window.confirm(
+              `La pieza cambió mientras se creaba la canción. Confirma de nuevo si quieres montarla con estos avisos:\n\n${reconfirmLines}\n\n¿Montarlo de todos modos?`
+            )
+          ) {
+            return;
+          }
+          confirmedReasons = latestWrong.map((i) => i.text);
+          confirmedPieceHash = latest.pieceHash;
+        }
+      }
       const data = await post('/api/viral-clips/original/render', {
         lang: props.lang,
         look: props.look,

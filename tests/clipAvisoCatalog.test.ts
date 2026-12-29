@@ -185,10 +185,25 @@ test('motion_face #218 v2 filters seated sailors and flags real treadmill & blin
   });
   assert.deepEqual(repSeated, []);
 
-  // #249 v2 frontal walk with tracking camera (bgShiftPerSec=0.015, bgZoomOverTrack=0.023, scaleChangeRel=0.183) -> 0 FP
+  // Skeptic counterexample: walking in place with subtle zoom (bgZoomOverTrack=0.020, bgShiftPerSec=0.005, no real advance) -> MUST STILL alert
+  const subtleZoomTreadmill: MotionFacePerson = {
+    ...basePerson,
+    bgShiftPerSec: 0.005,
+    bgZoomOverTrack: 0.02,
+    effectiveAdvancePerSec: 0.008,
+    scaleChangeRel: 0.06,
+    legToAdvWorldRatio: 8.5,
+  };
+  const repSubtleZoom = evaluateMotionFaceAvisos({
+    blinkSummary: { maxBlinks: 2, maxIn1s: 1, maxBpm: 15 },
+    treadmillSummary: { persons: [subtleZoomTreadmill] },
+  });
+  assert.deepEqual(repSubtleZoom.map((x) => x.code), ['treadmill_walk']);
+
+  // #249 v2 frontal walk with tracking camera (bgShiftPerSec=0.015, bgZoomOverTrack=0.023, scaleChangeRel=0.183, adv=0.019) -> 0 FP
   const frontalWalk249: MotionFacePerson = {
     ...basePerson,
-    bgShiftPerSec: 0.015,
+    bgShiftPerSec: 0.014,
     bgZoomOverTrack: 0.023,
     effectiveAdvancePerSec: 0.019,
     scaleChangeRel: 0.183,

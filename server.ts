@@ -39174,7 +39174,39 @@ app.get('/api/viral-clips/trailer', async (req, res) => {
   const shownRecipe = draft?.recipe || state?.recipe || null;
   const song = doc ? viralTrailerSongFor(doc, tid, shownRecipe) : '';
   const ownFiles = doc && shownRecipe?.shots?.length ? viralTrailerOwnFiles(doc, shownRecipe) : null;
+  const shownAt = Number(draft?.recipe ? draft.at : state?.builtAt) || 0;
+  const pieceHash =
+    doc && shownRecipe
+      ? pieceConfirmationHash({
+          at: shownAt,
+          recipe: shownRecipe,
+          scenes: ownFiles ? ownFiles.files : new Map(),
+          song: song || '',
+        })
+      : '';
   const reusedScenes = ownFiles?.files.size ? reusedSceneIssues(await viralTrailerReusedFiles(doc, ownFiles.files).catch(() => [])) : [];
+  if (doc && shownRecipe) {
+    const draftAfter = readJsonSafe(viralTrailerDraftFile(tid)) || null;
+    const stateAfter = readJsonSafe(path.join(viralTrailerDirFor(tid), 'trailer.json'));
+    const shownRecipeAfter = draftAfter?.recipe || stateAfter?.recipe || null;
+    const ownFilesAfter = shownRecipeAfter?.shots?.length ? viralTrailerOwnFiles(doc, shownRecipeAfter) : null;
+    const songAfter = viralTrailerSongFor(doc, tid, shownRecipeAfter);
+    const afterHash = shownRecipeAfter
+      ? pieceConfirmationHash({
+          at: Number(draftAfter?.recipe ? draftAfter.at : stateAfter?.builtAt) || 0,
+          recipe: shownRecipeAfter,
+          scenes: ownFilesAfter ? ownFilesAfter.files : new Map(),
+          song: songAfter || '',
+        })
+      : '';
+    if (afterHash !== pieceHash) {
+      return res.status(409).json({
+        ok: false,
+        conflict: true,
+        error: 'El tráiler o sus archivos cambiaron mientras se comprobaban; vuelve a cargar.',
+      });
+    }
+  }
   const other = viralTrailerOther(tid);
   // The page plays a light copy (720 px wide, ~2.5 Mbps): the trailer itself (1440×2560, ~16 Mbps) is more than
   // the tunnel carries to an iPhone. Made on demand for a trailer that has none; `lightUrl` appears once it exists.
@@ -39201,17 +39233,7 @@ app.get('/api/viral-clips/trailer', async (req, res) => {
     song: song ? path.basename(song) : '',
     // (12/28/2026) What is wrong with that script before it is mounted, and how its own scenes are going
     issues: doc && shownRecipe ? [...viralTrailerIssues(tid, doc, shownRecipe), ...reusedScenes] : [],
-    pieceHash:
-      doc && shownRecipe
-        ? pieceConfirmationHash(
-            takeSnapshot({
-              at: Number(draft?.recipe ? draft.at : state?.builtAt) || 0,
-              recipe: shownRecipe,
-              scenes: ownFiles ? ownFiles.files : new Map(),
-              song: song || '',
-            })
-          )
-        : '',
+    pieceHash,
     ownScenes: ownFiles
       ? {
           folder: ownFiles.dir ? path.join('07_Viral_Clips', path.basename(ownFiles.dir)) : '',
@@ -40376,8 +40398,38 @@ app.get('/api/viral-clips/original', async (req, res) => {
     const recipe = saved?.recipe || null;
     const doc = recipe ? (readDocumentaries() || []).find((d: any) => d && d.id === docId) : null;
     const own = doc ? viralTrailerOwnFiles(doc, recipe) : null;
+    const songBefore = doc && recipe ? viralOriginalSongFor(doc, recipe) : '';
+    const pieceHash =
+      recipe && doc
+        ? pieceConfirmationHash({
+            at: Number(saved?.at) || 0,
+            recipe,
+            scenes: own ? own.files : new Map(),
+            song: songBefore || '',
+          })
+        : '';
     const issues = recipe && doc ? await viralOriginalIssuesNow(doc, clipId, recipe) : [];
-    const pieceHash = recipe && doc ? pieceConfirmationHash(viralOriginalSnapshot(doc, docId, clipId)) : '';
+    if (recipe && doc) {
+      const savedAfter = readViralOriginal(docId, clipId);
+      const recipeAfter = savedAfter?.recipe || null;
+      const ownAfter = recipeAfter ? viralTrailerOwnFiles(doc, recipeAfter) : null;
+      const songAfter = recipeAfter ? viralOriginalSongFor(doc, recipeAfter) : '';
+      const afterHash = recipeAfter
+        ? pieceConfirmationHash({
+            at: Number(savedAfter?.at) || 0,
+            recipe: recipeAfter,
+            scenes: ownAfter ? ownAfter.files : new Map(),
+            song: songAfter || '',
+          })
+        : '';
+      if (afterHash !== pieceHash) {
+        return res.status(409).json({
+          ok: false,
+          conflict: true,
+          error: 'La receta o sus archivos cambiaron mientras se comprobaban; vuelve a cargar.',
+        });
+      }
+    }
     res.json({
       ok: true,
       recipe,
@@ -40476,7 +40528,12 @@ app.post('/api/viral-clips/original/render', async (req, res) => {
     const id = viralOriginalJobId(docId, clipId);
     // (what is looked at now is what is mounted: anything that changes from here on stops it)
     const checked = viralOriginalSnapshot(doc, docId, clipId);
-    const currentPieceHash = pieceConfirmationHash(checked);
+    const currentPieceHash = pieceConfirmationHash({
+      at: Number(readViralOriginal(docId, clipId)?.at) || 0,
+      recipe,
+      scenes: viralTrailerOwnFiles(doc, recipe).files,
+      song: viralOriginalSongFor(doc, recipe) || '',
+    });
     const stopping = (await viralOriginalIssuesNow(doc, clipId, recipe)).filter((i) => i.stops);
     const confirmedReasons: string[] = Array.isArray(req.body?.confirmedReasons) ? req.body.confirmedReasons.map((x: any) => String(x || '')) : [];
     const confirmedPieceHash = String(req.body?.confirmedPieceHash || '').trim();
@@ -40620,13 +40677,12 @@ app.post('/api/viral-clips/trailer/render', (req, res) => {
   // What would make it be turned down is said before anything is made (12/28/2026). `anyway`: mounted all the same
   const docForTrailer = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
   const issues = viralTrailerIssues(tid, docForTrailer, recipe);
-  const trailerChecked = takeSnapshot({
+  const currentPieceHash = pieceConfirmationHash({
     at: keptAt,
     recipe,
     scenes: docForTrailer && recipe?.shots?.length ? viralTrailerOwnFiles(docForTrailer, recipe).files : new Map(),
     song: docForTrailer ? viralTrailerSongFor(docForTrailer, tid, recipe) : '',
   });
-  const currentPieceHash = pieceConfirmationHash(trailerChecked);
   const stopping = issues.filter((i) => i.stops);
   const confirmedReasons: string[] = Array.isArray(req.body?.confirmedReasons) ? req.body.confirmedReasons.map((x: any) => String(x || '')) : [];
   const confirmedPieceHash = String(req.body?.confirmedPieceHash || '').trim();

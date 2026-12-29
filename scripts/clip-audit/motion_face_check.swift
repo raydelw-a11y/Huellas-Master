@@ -1179,18 +1179,23 @@ let analyzedPoses = poseTracks
     .sorted { $0.legMotionPerSec > $1.legMotionPerSec }
 
 for pm in analyzedPoses.prefix(10) {
-    // Unified duration-invariant treadmill heuristic (AVISO, #218 v2 seated-sailor + #249 v2 frontal-walk FP filters):
+    // Unified duration-invariant treadmill heuristic (AVISO, #218 v2 seated-sailor + #249 v2 frontal-advance FP filters):
     // Sustained leg stepping (side or front view) on static background with negligible world/depth advance.
+    // Excludes frontal camera-tracking walk ONLY when real forward advance + scale growth + zoom tracking all concur.
+    let frontalTrackingAdvance = pm.scaleChangeRel >= 0.15
+        && pm.bgZoomOverTrack >= 0.015
+        && pm.effectiveAdvancePerSec >= 0.015
     let alert = pm.seenSec >= 2.5
         && pm.legSteps >= 10
         && pm.medBodyH >= 0.28
         && pm.ankleMotionPerSec >= 0.05
         && pm.legMotionPerSec >= 0.065
         && pm.stepRatePerSec >= 0.65
-        && pm.bgShiftPerSec < 0.012
-        && pm.bgZoomOverTrack < 0.015
+        && pm.bgShiftPerSec < 0.015
+        && pm.bgZoomOverTrack < 0.030
         && pm.effectiveAdvancePerSec < 0.025
         && pm.legToAdvWorldRatio >= 3.2
+        && !frontalTrackingAdvance
 
     let item: [String: Any] = [
         "id": pm.trackId,

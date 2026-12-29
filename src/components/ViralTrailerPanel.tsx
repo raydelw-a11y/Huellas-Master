@@ -844,10 +844,10 @@ export function ViralTrailerPanel(props: {
       setPhase('render');
       // A cover picked and not saved yet goes into this montage, as a picked cover goes into a clip saved in Viral Clips
       const picked = coverPick && coverCands ? coverCands.candidates.find((c) => c.trailerSec === coverPick.sec) : undefined;
-      const latestForHash = (newSong || !fresh?.song) && isHuellasExtensionDetected() ? (await load()) || fresh : fresh;
+      const latestForHash = (newSong || !fresh?.song) && isHuellasExtensionDetected() ? await load() : fresh;
       const stopping = (latestForHash?.issues || fresh?.issues || []).filter((i) => i.stops);
       const confirmedReasons = stopping.map((i) => i.text);
-      const confirmedPieceHash = latestForHash?.pieceHash || fresh?.pieceHash || '';
+      const confirmedPieceHash = latestForHash?.pieceHash || '';
       if (stopping.length > 0 && !window.confirm(`Este tráiler tiene fallos o revisiones pendientes:\n\n${stopping.map((i) => `• ${i.text}`).join('\n')}\n\n¿Montarlo de todos modos? Quedará registrado.`)) {
         setPhase('');
         return;
