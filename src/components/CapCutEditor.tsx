@@ -1,6 +1,7 @@
 import { CHANNEL_SLOGAN, docPrimaryLanguage, isDocEnglish, usesNeutralGraphics, usesNeutralScreenGraphics } from '../utils/docLanguage';
 import { hasSlogan, isCustomSlogan, sloganWarning } from '../utils/officialSlogan';
 import { captionTextWords, shownCaptionWordStarts, spellOutCaptionTextNumbers } from '../utils/viralClipCuts';
+import { stampClipMediaUrl } from '../utils/clipMediaFreshness';
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import {
   Film,
@@ -8881,14 +8882,22 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                 ? true
                 : tc.reviewedForEditor)
           );
-          const effectiveVideoUrl = isClipReviewed ? rewriteMediaBridgeUrl(cleanBaseVideoUrl || freshVideoUrl) : '';
+          const effectiveVideoUrl = isClipReviewed
+            ? stampClipMediaUrl(
+                rewriteMediaBridgeUrl(cleanBaseVideoUrl || freshVideoUrl) || '',
+                docClipMatch?.videoSavedAt
+              )
+            : '';
           const baseOpticalFlowUrl = rewrittenOrigOpticalFlowUrl || rewrittenOpticalFlowUrl;
           const effectiveOpticalFlowUrl =
             opticalFlowStillValid &&
             baseOpticalFlowUrl &&
             !baseOpticalFlowUrl.includes('.foley_only_cache') &&
             !baseOpticalFlowUrl.includes('_foley_')
-              ? rewriteMediaBridgeUrl(baseOpticalFlowUrl)
+              ? stampClipMediaUrl(
+                  rewriteMediaBridgeUrl(baseOpticalFlowUrl) || '',
+                  docClipMatch?.videoSavedAt
+                )
               : undefined;
 
           // Same rule as the timeline build: with a real video on the row it is not a B-roll

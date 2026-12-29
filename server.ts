@@ -312,6 +312,7 @@ import { registerDocReviewRoutes } from './server/docReviewRoutes';
 import { createShortReview, readMacMemoryPressure, readShortResult, resolveTrailerPiece, type ShortPiece } from './server/shortReview';
 import { changedSince, fileMark, freeVideoName, keepUnusedSong, setAside, songFault, takeSnapshot, type MountSnapshot } from './server/shortMount';
 import { fileContentSha256, parseScriptCheck, reviewOfThisVideo, scriptCheckPrompt, scriptMark, type ScriptVerdict } from './server/shortChecks';
+import { shouldReuseCachedFd, shouldUseOpticalFlowForExport } from './server/clipFreshness';
 import { registerShortReviewRoutes } from './server/shortReviewRoutes';
 import { questionFieldsFor } from './server/shortReviewFields';
 import { createSessionWorkWindowQueue, registerSessionWorkWindowRoutes } from './server/sessionWorkWindow';
@@ -10577,7 +10578,23 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
             !optFile.includes('_foley_') &&
             (!optFile.includes('.optical_flow_cache') || /_of[34]/.test(optFile))
           ) {
-            sourceMp4 = optFile;
+            let optFresh = true;
+            try {
+              const srcMtimeMs = sourceMp4 && fs.existsSync(sourceMp4) ? fs.statSync(sourceMp4).mtimeMs : 0;
+              const optMtimeMs = fs.statSync(optFile).mtimeMs;
+              optFresh = shouldUseOpticalFlowForExport({
+                sourceMtimeMs: srcMtimeMs,
+                optMtimeMs,
+                videoSavedAt: Number(c.videoSavedAt || 0),
+              });
+            } catch {
+              optFresh = false;
+            }
+            if (optFresh) {
+              sourceMp4 = optFile;
+            } else {
+              console.warn(`[Export] Omitiendo opticalFlow antiguo para clip #${c.clipNumber ?? i + 1}; se usa el archivo actual en disco.`);
+            }
           }
         } catch {}
       }
@@ -15176,7 +15193,14 @@ async function tryServePreviewProxyOrWarm(
   const ready = getReadyPreviewProxySync(sourcePath, sourceSize, sourceMtimeMs, quality);
   if (ready) {
     res.setHeader('X-Preview-Proxy', `hit-${quality}`);
-    serveLocalFileWithRange(req, res, ready.proxyPath, ready.size, 'private, max-age=3600');
+    const isMutableClipAsset = /(?:^|\/|\\)(?:05_Clips_Video|Clips_Aprobados|_Descartados_Auditoria)(?:\/|\\)/i.test(sourcePath);
+    const reqV = Math.floor(Number(req.query.v || 0));
+    const versionMatchesDisk = reqV > 0 && reqV === Math.floor(sourceMtimeMs);
+    const proxyCacheControl =
+      isMutableClipAsset || !versionMatchesDisk
+        ? 'private, no-cache, must-revalidate'
+        : 'private, max-age=3600';
+    serveLocalFileWithRange(req, res, ready.proxyPath, ready.size, proxyCacheControl);
     return true;
   }
 
@@ -16493,9 +16517,28 @@ function getCachedMaterializedFileStat(filePath: string): fs.Stats | null {
 function invalidateDirScanCache(dirOrFilePath: string) {
   if (!dirOrFilePath) return;
   const resolved = path.resolve(dirOrFilePath);
+  const prefix = resolved + path.sep;
   dirScanCache.delete(resolved);
   dirScanCache.delete(path.dirname(resolved));
   cachedMaterializedFileStats.delete(resolved);
+  datalessNegativeCache.delete(resolved);
+  evictOpenIcloudFdKey(resolved);
+  // When invalidating a directory (e.g. list-folder-media?fresh=1), also evict all cached child files inside it!
+  for (const k of Array.from(cachedMaterializedFileStats.keys())) {
+    if (k.startsWith(prefix)) cachedMaterializedFileStats.delete(k);
+  }
+  for (const k of Array.from(datalessNegativeCache.keys())) {
+    if (k.startsWith(prefix)) datalessNegativeCache.delete(k);
+  }
+  for (const k of Array.from(openIcloudReadFdCache.keys())) {
+    if (k.startsWith(prefix)) evictOpenIcloudFdKey(k);
+  }
+  for (const k of Array.from(inFlightIcloudFdOpens.keys())) {
+    if (k.startsWith(prefix)) {
+      fdOpenGenByKey.set(k, (fdOpenGenByKey.get(k) || 0) + 1);
+      inFlightIcloudFdOpens.delete(k);
+    }
+  }
 }
 
 const serverBootStartedAtMs = Date.now();
@@ -16622,14 +16665,17 @@ function readTextFileCachedAsync(filePath: string, ttlMs = 15_000): Promise<stri
 
 interface CachedOpenMediaFd {
   fh: fs.promises.FileHandle;
+  ino: number;
   size: number;
   mtimeMs: number;
   expiresAt: number;
+  checkedAt: number;
   activeReaders: number;
   closed: boolean;
 }
 
 const openIcloudReadFdCache = new Map<string, CachedOpenMediaFd>();
+const fdOpenGenByKey = new Map<string, number>();
 const inFlightIcloudFdOpens = new Map<
   string,
   Promise<{ status: 'ok'; entry: CachedOpenMediaFd } | { status: 'dataless' | 'not_found' }>
@@ -16637,8 +16683,11 @@ const inFlightIcloudFdOpens = new Map<
 const MAX_OPEN_ICLOUD_FDS = 96;
 const OPEN_ICLOUD_FD_TTL_MS = 3 * 60_000;
 
-function evictOpenIcloudFdKey(key: string) {
+function evictOpenIcloudFdKey(key: string, expectedEntry?: CachedOpenMediaFd) {
   const rec = openIcloudReadFdCache.get(key);
+  if (expectedEntry && rec !== expectedEntry) return;
+  fdOpenGenByKey.set(key, (fdOpenGenByKey.get(key) || 0) + 1);
+  inFlightIcloudFdOpens.delete(key);
   if (!rec) return;
   openIcloudReadFdCache.delete(key);
   rec.closed = true;
@@ -16647,37 +16696,56 @@ function evictOpenIcloudFdKey(key: string) {
   }
 }
 
-function acquireIcloudReadFdBounded(
+async function acquireIcloudReadFdBounded(
   filePath: string,
   expectedVersionMs?: number,
   timeoutMs = 45_000
 ): Promise<{ status: 'ok'; entry: CachedOpenMediaFd } | { status: 'dataless' | 'not_found' }> {
   const key = path.resolve(filePath);
   const now = Date.now();
+  let forceFreshStat = false;
   const cached = openIcloudReadFdCache.get(key);
   if (cached) {
-    const versionMismatch =
-      typeof expectedVersionMs === 'number' &&
-      Number.isFinite(expectedVersionMs) &&
-      expectedVersionMs > 0 &&
-      Math.floor(cached.mtimeMs) !== Math.floor(expectedVersionMs);
-    if (!cached.closed && cached.expiresAt > now && !versionMismatch) {
-      cached.expiresAt = now + OPEN_ICLOUD_FD_TTL_MS;
+    let decision = shouldReuseCachedFd(cached, { now, expectedVersionMs });
+    if (decision === 'recheck_stat') {
+      try {
+        const diskSt = await withBoundedIcloudIo(() => fsp.stat(key));
+        const afterNow = Date.now();
+        decision = shouldReuseCachedFd(cached, {
+          now: afterNow,
+          expectedVersionMs,
+          diskStat: { ino: Number(diskSt.ino || 0), size: diskSt.size, mtimeMs: diskSt.mtimeMs },
+        });
+        if (decision === 'reuse' && openIcloudReadFdCache.get(key) === cached) {
+          cached.checkedAt = afterNow;
+        }
+      } catch {
+        decision = 'evict';
+      }
+    }
+    const checkNow = Date.now();
+    if (decision === 'reuse' && openIcloudReadFdCache.get(key) === cached && !cached.closed && cached.expiresAt > checkNow) {
+      cached.expiresAt = checkNow + OPEN_ICLOUD_FD_TTL_MS;
       openIcloudReadFdCache.delete(key);
       openIcloudReadFdCache.set(key, cached);
-      return Promise.resolve({ status: 'ok', entry: cached });
+      return { status: 'ok', entry: cached };
     }
-    evictOpenIcloudFdKey(key);
+    evictOpenIcloudFdKey(key, cached);
+    cachedMaterializedFileStats.delete(key);
+    forceFreshStat = true;
   }
 
+  const curNow = Date.now();
   const negUntil = datalessNegativeCache.get(key) || 0;
-  if (negUntil > now) {
-    return Promise.resolve({ status: 'dataless' });
+  if (negUntil > curNow) {
+    return { status: 'dataless' };
   }
   if (negUntil > 0) datalessNegativeCache.delete(key);
 
   const inflight = inFlightIcloudFdOpens.get(key);
-  if (inflight) return inflight;
+  if (inflight && !forceFreshStat) return inflight;
+  const openGen = (fdOpenGenByKey.get(key) || 0) + 1;
+  fdOpenGenByKey.set(key, openGen);
 
   const task = new Promise<
     { status: 'ok'; entry: CachedOpenMediaFd } | { status: 'dataless' | 'not_found' }
@@ -16694,7 +16762,7 @@ function acquireIcloudReadFdBounded(
       let fh: fs.promises.FileHandle | null = null;
       try {
         // CRITICAL: Always verify st.blocks > 0 via stat BEFORE calling open() so fileproviderd NEVER blocks inside open() downloading an evicted file
-        let st = getCachedMaterializedFileStat(key);
+        let st = forceFreshStat ? null : getCachedMaterializedFileStat(key);
         if (!st) {
           st = await withBoundedIcloudIo(() => fsp.stat(key));
           if (!st.isFile()) {
@@ -16761,15 +16829,31 @@ function acquireIcloudReadFdBounded(
           if (!oldestKey) break;
           evictOpenIcloudFdKey(oldestKey);
         }
+        const openDoneAt = Date.now();
         const entry: CachedOpenMediaFd = {
           fh,
+          ino: Number(fSt.ino || 0),
           size: fSt.size,
           mtimeMs: fSt.mtimeMs,
-          expiresAt: Date.now() + OPEN_ICLOUD_FD_TTL_MS,
+          expiresAt: openDoneAt + OPEN_ICLOUD_FD_TTL_MS,
+          checkedAt: openDoneAt,
           activeReaders: 0,
           closed: false,
         };
-        openIcloudReadFdCache.set(key, entry);
+        // Only publish into the cache if no eviction/newer open superseded this generation while awaiting open().
+        if ((fdOpenGenByKey.get(key) || 0) === openGen) {
+          openIcloudReadFdCache.set(key, entry);
+        } else {
+          entry.closed = true;
+          fh.close().catch(() => {});
+          const newer = openIcloudReadFdCache.get(key);
+          if (newer && !newer.closed) {
+            resolve({ status: 'ok', entry: newer });
+            return;
+          }
+          resolve({ status: 'not_found' });
+          return;
+        }
         resolve({ status: 'ok', entry });
       } catch (err: any) {
         if (fh) await fh.close().catch(() => {});
@@ -16784,7 +16868,9 @@ function acquireIcloudReadFdBounded(
       }
     })();
   }).finally(() => {
-    inFlightIcloudFdOpens.delete(key);
+    if (inFlightIcloudFdOpens.get(key) === task) {
+      inFlightIcloudFdOpens.delete(key);
+    }
   });
 
   inFlightIcloudFdOpens.set(key, task);
@@ -17020,6 +17106,14 @@ app.get('/api/flow/list-folder-media', async (req, res) => {
       const audioLegacyDir = path.join(resolvedRoot, 'Audio');
       const wantPrompts = String(req.query.includePrompts || '') !== '0';
       const promptsTxtPath = path.join(resolvedRoot, '01_Guion_y_SEO', 'Prompts_Clips_Flow.txt');
+
+      const wantFresh = String(req.query.fresh || '') === '1';
+      if (wantFresh) {
+        invalidateDirScanCache(resolvedRoot);
+        invalidateDirScanCache(clipsDir);
+        invalidateDirScanCache(aprobadosDir);
+        invalidateDirScanCache(discardedDir);
+      }
 
       // Fan out all iCloud directory scans + Prompts_Clips_Flow.txt open in a single parallel batch
       const [
