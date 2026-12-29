@@ -12,6 +12,7 @@ export type AvisoFamily =
   | 'dup_pair'
   | 'ocr'
   | 'motion_face'
+  | 'frozen_people'
   | 'scene_type_people'
   | 'edge_mirror'
   | 'prompt_hygiene';
@@ -528,6 +529,7 @@ export interface MotionFacePerson {
   medBodyH: number;
   legMotionPerSec: number;
   ankleMotionPerSec: number;
+  scaleChangeRel?: number;
   stepRatePerSec: number;
   bgShiftPerSec: number;
   bgZoomOverTrack: number;
@@ -558,8 +560,8 @@ export function isTreadmillPersonAlert(pm: MotionFacePerson): boolean {
     pm.ankleMotionPerSec >= 0.05 &&
     pm.legMotionPerSec >= 0.065 &&
     pm.stepRatePerSec >= 0.65 &&
-    pm.bgShiftPerSec < 0.015 &&
-    pm.bgZoomOverTrack < 0.03 &&
+    pm.bgShiftPerSec < 0.012 &&
+    pm.bgZoomOverTrack < 0.015 &&
     pm.effectiveAdvancePerSec < 0.025 &&
     pm.legToAdvWorldRatio >= 3.2
   );
@@ -606,7 +608,152 @@ export function evaluateMotionFaceAvisos(report: MotionFaceReport | null | undef
 }
 
 // ---------------------------------------------------------------------------
-// 6. Tipo de escena y aparición a mitad (scene_type_people.swift + #104, #267)
+// 5b. Personas congeladas / estatuas (vision_audit.swift — inmoviles-vision-spec.md)
+// ---------------------------------------------------------------------------
+
+/** Per-step tuple from vision_audit.swift: [frameIdx, jMed, jP90, jLimb, rP90, rLimb, pixMad, pixP90, pixFrac] */
+export type FrozenPeopleStepTuple = [number, number, number, number, number, number, number, number, number];
+
+export interface FrozenPeoplePerson {
+  id?: number;
+  seenSec: number;
+  medCx: number;
+  medCy: number;
+  medW: number;
+  medHeight: number;
+  jointMed?: number;
+  relPoseMed?: number;
+  stepData?: FrozenPeopleStepTuple[];
+}
+
+export interface FrozenPeopleReport {
+  file?: string;
+  fps?: number;
+  persons?: FrozenPeoplePerson[];
+}
+
+function boxIoU(a: FrozenPeoplePerson, b: FrozenPeoplePerson): number {
+  const ax1 = a.medCx - a.medW * 0.5;
+  const ay1 = a.medCy - a.medHeight * 0.5;
+  const ax2 = a.medCx + a.medW * 0.5;
+  const ay2 = a.medCy + a.medHeight * 0.5;
+  const bx1 = b.medCx - b.medW * 0.5;
+  const by1 = b.medCy - b.medHeight * 0.5;
+  const bx2 = b.medCx + b.medW * 0.5;
+  const by2 = b.medCy + b.medHeight * 0.5;
+  const x1 = Math.max(ax1, bx1);
+  const y1 = Math.max(ay1, by1);
+  const x2 = Math.min(ax2, bx2);
+  const y2 = Math.min(ay2, by2);
+  if (x2 <= x1 || y2 <= y1) return 0;
+  const inter = (x2 - x1) * (y2 - y1);
+  const uni = Math.max(0, a.medW * a.medHeight) + Math.max(0, b.medW * b.medHeight) - inter;
+  return uni > 0 ? inter / uni : 0;
+}
+
+function medianNum(vals: number[]): number {
+  if (!vals.length) return -1;
+  const s = [...vals].sort((a, b) => a - b);
+  const mid = s.length >> 1;
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) * 0.5;
+}
+
+function movingMed3(arr: number[]): number[] {
+  return arr.map((_, i) => {
+    const win: number[] = [];
+    if (i > 0 && arr[i - 1] >= 0) win.push(arr[i - 1]);
+    if (arr[i] >= 0) win.push(arr[i]);
+    if (i + 1 < arr.length && arr[i + 1] >= 0) win.push(arr[i + 1]);
+    return win.length ? medianNum(win) : -1;
+  });
+}
+
+/**
+ * Exact 4-decimal parity rule from `inmoviles-vision-spec.md` (validated out-of-sample on 60 clips V31+V35+V74):
+ * `filtP >= 2 && longestQuietStreakSec >= 5.0 && 0 <= jMed <= 0.0028 && 0 <= rMed <= 0.0048`.
+ */
+export function evaluateFrozenPeopleAvisos(
+  report: FrozenPeopleReport | null | undefined,
+  opts: { isStaticBroll?: boolean; isArchivalPlate?: boolean } = {}
+): ClipAvisoFinding[] {
+  if (!report || opts.isStaticBroll || opts.isArchivalPlate) return [];
+  const fps = Number(report.fps) > 0 ? Number(report.fps) : 5;
+  const candidates = (report.persons || [])
+    .filter((p) => p && Number(p.medHeight) >= 0.3 && Array.isArray(p.stepData) && p.stepData.length > 0)
+    .slice()
+    .sort((a, b) => b.seenSec - a.seenSec || b.medHeight - a.medHeight);
+
+  const kept: FrozenPeoplePerson[] = [];
+  for (const p of candidates) {
+    if (kept.some((k) => boxIoU(p, k) >= 0.35)) continue;
+    kept.push(p);
+  }
+  if (kept.length < 2) return [];
+
+  const byFrame = new Map<number, { jP90: number[]; rP90: number[]; pixMad: number[]; pixP90: number[] }>();
+  for (const p of kept) {
+    for (const s of p.stepData || []) {
+      const f = Number(s[0]);
+      if (!Number.isFinite(f)) continue;
+      let bucket = byFrame.get(f);
+      if (!bucket) {
+        bucket = { jP90: [], rP90: [], pixMad: [], pixP90: [] };
+        byFrame.set(f, bucket);
+      }
+      if (Number(s[2]) >= 0) bucket.jP90.push(Number(s[2]));
+      if (Number(s[4]) >= 0) bucket.rP90.push(Number(s[4]));
+      if (Number.isFinite(Number(s[6]))) bucket.pixMad.push(Number(s[6]));
+      if (Number.isFinite(Number(s[7]))) bucket.pixP90.push(Number(s[7]));
+    }
+  }
+  const frames = [...byFrame.keys()].sort((a, b) => a - b);
+  if (!frames.length) return [];
+
+  const rawJ = frames.map((f) => medianNum(byFrame.get(f)!.jP90));
+  const rawR = frames.map((f) => medianNum(byFrame.get(f)!.rP90));
+  const rawMad = frames.map((f) => medianNum(byFrame.get(f)!.pixMad));
+  const rawP90 = frames.map((f) => medianNum(byFrame.get(f)!.pixP90));
+  const smJ = movingMed3(rawJ);
+  const smR = movingMed3(rawR);
+
+  let longestFrames = 0;
+  let curStart = -1;
+  let prevQuiet = -1;
+  for (let i = 0; i < frames.length; i++) {
+    const f = frames[i];
+    const hasPose = smJ[i] >= 0 && smR[i] >= 0;
+    const isQuiet = hasPose ? smR[i] < 0.012 && smJ[i] < 0.015 : rawMad[i] >= 0 && rawMad[i] < 3.0 && rawP90[i] >= 0 && rawP90[i] < 8.0;
+    if (isQuiet) {
+      if (prevQuiet >= 0 && f - prevQuiet <= 3) {
+        longestFrames = Math.max(longestFrames, f - curStart + 1);
+      } else {
+        curStart = f;
+        longestFrames = Math.max(longestFrames, 1);
+      }
+      prevQuiet = f;
+    }
+  }
+  const longestQuietStreakSec = Number((longestFrames / fps).toFixed(2));
+  const validJMeds = kept.map((p) => Number(p.jointMed ?? -1)).filter((v) => v >= 0);
+  const validRMeds = kept.map((p) => Number(p.relPoseMed ?? -1)).filter((v) => v >= 0);
+  if (!validJMeds.length || !validRMeds.length) return [];
+  const jMed = Math.min(...validJMeds);
+  const rMed = Math.min(...validRMeds);
+
+  if (longestQuietStreakSec >= 5.0 && jMed >= 0 && jMed <= 0.0028 && rMed >= 0 && rMed <= 0.0048) {
+    return [
+      makeAviso(
+        'frozen_people',
+        'frozen_people_statues',
+        'strong',
+        `Posibles personas congeladas como estatuas (${kept.length} personas, racha quieta ${longestQuietStreakSec.toFixed(1)} s, jMed=${jMed.toFixed(4)}, rMed=${rMed.toFixed(4)}).`,
+        'Revisar el clip para confirmar si las personas en primer plano se mueven de forma natural o quedaron inmóviles.',
+        { filtP: kept.length, longestQuietStreakSec, jMed, rMed }
+      ),
+    ];
+  }
+  return [];
+}
 // ---------------------------------------------------------------------------
 
 export interface SceneFramePeopleMetric {

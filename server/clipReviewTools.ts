@@ -837,6 +837,45 @@ export function parsePreAnimateImageReview(rawText: string): PreAnimateReviewPar
   return { verdict, summary, ...(luzVela ? { luzVela } : {}) };
 }
 
+export interface DaytimeCandleOneFrameReview {
+  verdict: 'ok' | 'vela_de_dia' | 'unknown';
+  reason: string;
+  blocking: false;
+}
+
+/**
+ * Exact 1-frame daytime candle/lamp/lantern prompt validated 31/31 in HELIUM MEDIUM (`vela-dia-spec.md`, 0 credits).
+ * Matches `looksLikeReview` via `VEREDICTO_LUZ:`. Strictly warning-only (`AVISO`).
+ */
+export function buildDaytimeCandleOneFramePrompt(): string {
+  return [
+    'COMPROBACIÓN ÚNICA DE LUZ (1 solo fotograma): ¿hay una vela, lámpara o farol ENCENDIDO con ventana o sol DE DÍA visibles?',
+    'Regla estricta (mira SOLO esta imagen):',
+    '1) ¿Se ve alguna llama ENCENDIDA (vela, lámpara o farol)? (Si están apagadas, NO es fallo.)',
+    '2) ¿Se ve A LA VISTA una ventana/puerta/persiana/exterior con luz blanca brillante de pleno día, O franjas directas de sol sobre la mesa/pared?',
+    '3) MUY IMPORTANTE: la luz blanca o fría de relleno sobre una mesa oscura SIN ventana ni sol directo a la vista NO basta (eso se corrige en color, responde OK). Tampoco marques anochecer/hora azul ni ventanas negras ni noche con luna/estrellas.',
+    '4) Solo marca VELA_DE_DIA si hay llama encendida Y además se ve claramente ventana/puerta/persiana de pleno día o franjas de sol.',
+    'Formato EXACTO en la última línea:',
+    'VEREDICTO_LUZ: OK | VELA_DE_DIA — razón breve en una frase.',
+  ].join('\n');
+}
+
+/** Parses `VEREDICTO_LUZ: OK | VELA_DE_DIA — razón` from the 1-frame daytime-candle prompt (`blocking: false`). */
+export function parseDaytimeCandleOneFrameReview(rawText: string): DaytimeCandleOneFrameReview {
+  const cleaned = String(rawText || '').replace(/\*\*/g, '').replace(/__/g, '').replace(/`/g, '');
+  const matches = [...cleaned.matchAll(/VEREDICTO_LUZ\s*:\s*(OK|VELA_DE_DIA)\b(?!\s*\|)(?:\s*[—–\-:]\s*([^\n]{0,300}))?/gi)];
+  const last = matches.pop();
+  if (!last) {
+    return { verdict: 'unknown', reason: cleaned.replace(/\s+/g, ' ').trim().slice(0, 220), blocking: false };
+  }
+  const tag = last[1].toUpperCase();
+  return {
+    verdict: tag === 'VELA_DE_DIA' ? 'vela_de_dia' : 'ok',
+    reason: String(last[2] || '').trim().slice(0, 260),
+    blocking: false,
+  };
+}
+
 function defaultArm64FfmpegBin(): string {
   const local = path.resolve(process.cwd(), 'node_modules', 'ffmpeg-static', 'ffmpeg');
   for (const c of [local, '/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg']) {

@@ -12,6 +12,7 @@ import {
   evaluateAudioV2Avisos,
   evaluateDupPairAvisos,
   evaluateEdgeMirrorAvisos,
+  evaluateFrozenPeopleAvisos,
   evaluateMotionFaceAvisos,
   evaluateOcrAvisos,
   evaluateSceneTypePeopleAvisos,
@@ -21,6 +22,7 @@ import {
   type DupClipRef,
   type DupPairMetricResult,
   type EdgeMirrorReport,
+  type FrozenPeopleReport,
   type MotionFaceReport,
   type OcrReport,
   type SceneTypePeopleReport,
@@ -34,6 +36,7 @@ export type LocalAvisoCheckName =
   | 'still_pan'
   | 'ocr'
   | 'motion_face'
+  | 'frozen_people'
   | 'scene_type_people'
   | 'edge_mirror'
   | 'dup_pair';
@@ -173,6 +176,7 @@ export interface RunLocalAvisoResult {
     still_pan: { full: StillPanMetrics | null; finalWindow: StillPanMetrics | null };
     ocr: OcrReport | null;
     motion_face: MotionFaceReport | null;
+    frozen_people: FrozenPeopleReport | null;
     scene_type_people: SceneTypePeopleReport | null;
     edge_mirror: EdgeMirrorReport | null;
     dup_pair: DupPairMetricResult[] | null;
@@ -185,6 +189,7 @@ export const ALL_LOCAL_AVISO_CHECKS: LocalAvisoCheckName[] = [
   'still_pan',
   'ocr',
   'motion_face',
+  'frozen_people',
   'scene_type_people',
   'edge_mirror',
   'dup_pair',
@@ -259,6 +264,22 @@ export async function runLocalAvisoChecks(opts: RunLocalAvisoOptions): Promise<R
       metrics.motion_face = rep;
       if (rep) avisos.push(...evaluateMotionFaceAvisos(rep));
       else skipped.push('motion_face');
+    }
+  }
+
+  if (selected.has('frozen_people')) {
+    if (opts.isStaticBroll || opts.isArchivalPlate) {
+      skipped.push('frozen_people:static_broll');
+    } else {
+      const bin = await clipAuditProgram('vision_audit');
+      if (!bin) skipped.push('frozen_people');
+      else {
+        const raw = await runUtilityJson(bin, [opts.ffmpegBin, opts.videoPath, '5', '640', '360'], 60_000);
+        const rep = parseJsonSafe<FrozenPeopleReport>(raw);
+        metrics.frozen_people = rep;
+        if (rep) avisos.push(...evaluateFrozenPeopleAvisos(rep, opts));
+        else skipped.push('frozen_people');
+      }
     }
   }
 

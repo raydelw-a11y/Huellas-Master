@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileContentSha256, parseScriptCheck, reviewOfThisVideo, scriptCheckPrompt, scriptMark } from '../server/shortChecks';
+import { fileContentSha256, parseScriptCheck, pieceConfirmationHash, reviewOfThisVideo, scriptCheckPrompt, scriptMark } from '../server/shortChecks';
 
 const script = { title: 'La isla', titleEn: 'The island', lines: [{ text: 'Una isla  estalla en 1883.', en: { text: 'An island explodes in 1883.' } }, { text: 'Nadie lo creyó.' }] };
 
@@ -74,4 +74,48 @@ test('POST /api/viral-clips/checks/script requests strict Helium High review (ne
   assert.match(block, /taskType:\s*'SHORT_SCRIPT_REVIEW'/);
   // Matches ext 2.9.123 isStrictReviewOrderObj (/REVIEW/i.test(taskType))
   assert.match('SHORT_SCRIPT_REVIEW', /REVIEW/i);
+});
+
+test('pieceConfirmationHash binds confirmedReasons to exact snapshot (script, scenes, song) and server + UI enforce it', () => {
+  const baseSnap = {
+    at: 1798500000000,
+    recipe: 'abc123',
+    scenes: new Map<number, { size: number; sec: number } | null>([
+      [2, { size: 500, sec: 100 }],
+      [1, { size: 400, sec: 99 }],
+    ]),
+    song: { size: 900, sec: 105 },
+  };
+  const h1 = pieceConfirmationHash(baseSnap);
+  assert.equal(h1.length, 24);
+  // Order of map insertion does not change hash
+  const reordered = {
+    ...baseSnap,
+    scenes: new Map<number, { size: number; sec: number } | null>([
+      [1, { size: 400, sec: 99 }],
+      [2, { size: 500, sec: 100 }],
+    ]),
+  };
+  assert.equal(pieceConfirmationHash(reordered), h1);
+  // Any change to script, scene file, or song changes the hash
+  assert.notEqual(pieceConfirmationHash({ ...baseSnap, recipe: 'abc124' }), h1);
+  assert.notEqual(
+    pieceConfirmationHash({
+      ...baseSnap,
+      scenes: new Map<number, { size: number; sec: number } | null>([
+        [1, { size: 401, sec: 99 }],
+        [2, { size: 500, sec: 100 }],
+      ]),
+    }),
+    h1
+  );
+  assert.notEqual(pieceConfirmationHash({ ...baseSnap, song: { size: 901, sec: 105 } }), h1);
+  assert.equal(pieceConfirmationHash(null), '');
+
+  const serverSrc = fs.readFileSync(path.join(process.cwd(), 'server.ts'), 'utf8');
+  const origSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/ViralOriginalPanel.tsx'), 'utf8');
+  const trailerSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/ViralTrailerPanel.tsx'), 'utf8');
+  assert.equal((serverSrc.match(/const hashConfirmed = Boolean\(confirmedPieceHash && confirmedPieceHash === currentPieceHash\)/g) || []).length >= 2, true);
+  assert.match(origSrc, /confirmedPieceHash/);
+  assert.match(trailerSrc, /confirmedPieceHash/);
 });

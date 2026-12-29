@@ -29,6 +29,7 @@ interface OriginalRecipe {
 interface OriginalInfo {
   recipe: OriginalRecipe | null;
   at: number;
+  pieceHash?: string;
   error: string;
   errorAt: number;
   seconds: number;
@@ -172,13 +173,15 @@ export function ViralOriginalPanel(props: {
           await post('/api/viral-clips/original/music', { audioDataUrl, recipeAt: shownAt });
         }
       }
+      const latestForHash = asking ? (await load()) || fresh : fresh;
       const confirmedReasons = wrong.map((i) => i.text);
+      const confirmedPieceHash = latestForHash?.pieceHash || fresh?.pieceHash || '';
       const data = await post('/api/viral-clips/original/render', {
         lang: props.lang,
         look: props.look,
         baseAt: shownAt,
         anyway: wrong.length > 0,
-        ...(wrong.length > 0 ? { confirmedReasons } : {}),
+        ...(wrong.length > 0 ? { confirmedReasons, confirmedPieceHash } : {}),
         ...(songOrder ? { songOrder } : {}),
       });
       if (data.waitingSong) notify('🎵 Canción pedida a la Mac: cuando llegue, el viral se monta solo.');

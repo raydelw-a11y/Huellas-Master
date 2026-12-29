@@ -326,7 +326,7 @@ import { createGeminiDocReview, copyInfoFromExport, saveCopyInfo } from './serve
 import { registerDocReviewRoutes } from './server/docReviewRoutes';
 import { createShortReview, readMacMemoryPressure, readShortResult, resolveTrailerPiece, type ShortPiece } from './server/shortReview';
 import { changedSince, fileMark, freeVideoName, keepUnusedSong, setAside, songFault, takeSnapshot, type MountSnapshot } from './server/shortMount';
-import { fileContentSha256, parseScriptCheck, reviewOfThisVideo, scriptCheckPrompt, scriptMark, type ScriptVerdict } from './server/shortChecks';
+import { fileContentSha256, parseScriptCheck, pieceConfirmationHash, reviewOfThisVideo, scriptCheckPrompt, scriptMark, type ScriptVerdict } from './server/shortChecks';
 import {
   captureOpticalFlowSourceMeta,
   computeFileSha256,
@@ -36962,7 +36962,7 @@ const viralOriginalFileMark = (clipId: string): string => {
 };
 const viralOriginalFile = (docId: string, clipId: string): string =>
   path.join(VIRAL_ORIGINALS_DIR, docId.replace(/[^a-zA-Z0-9_-]/g, '_'), `${viralOriginalFileMark(clipId)}.json`);
-type ForcedOverrideInfo = { at: number; reasons: string[] };
+type ForcedOverrideInfo = { at: number; reasons: string[]; pieceHash?: string };
 type ViralOriginalSaved = { clipId: string; recipe?: ViralOriginalRecipe; at?: number; error?: string; errorAt?: number; video?: ViralOriginalVideo; /** The montages before that one, the newest first: their files stay */ olderVideos?: ViralOriginalVideo[] };
 /** The last video mounted of a viral clip with new material, and the recipe it was made from */
 interface ViralOriginalVideo {
@@ -39201,6 +39201,17 @@ app.get('/api/viral-clips/trailer', async (req, res) => {
     song: song ? path.basename(song) : '',
     // (12/28/2026) What is wrong with that script before it is mounted, and how its own scenes are going
     issues: doc && shownRecipe ? [...viralTrailerIssues(tid, doc, shownRecipe), ...reusedScenes] : [],
+    pieceHash:
+      doc && shownRecipe
+        ? pieceConfirmationHash(
+            takeSnapshot({
+              at: Number(draft?.recipe ? draft.at : state?.builtAt) || 0,
+              recipe: shownRecipe,
+              scenes: ownFiles ? ownFiles.files : new Map(),
+              song: song || '',
+            })
+          )
+        : '',
     ownScenes: ownFiles
       ? {
           folder: ownFiles.dir ? path.join('07_Viral_Clips', path.basename(ownFiles.dir)) : '',
@@ -40366,10 +40377,12 @@ app.get('/api/viral-clips/original', async (req, res) => {
     const doc = recipe ? (readDocumentaries() || []).find((d: any) => d && d.id === docId) : null;
     const own = doc ? viralTrailerOwnFiles(doc, recipe) : null;
     const issues = recipe && doc ? await viralOriginalIssuesNow(doc, clipId, recipe) : [];
+    const pieceHash = recipe && doc ? pieceConfirmationHash(viralOriginalSnapshot(doc, docId, clipId)) : '';
     res.json({
       ok: true,
       recipe,
       at: saved?.at || 0,
+      pieceHash,
       error: saved?.error && Number(saved.errorAt) > (Number(saved.at) || 0) ? saved.error : '',
       errorAt: saved?.errorAt || 0,
       seconds: recipe ? viralOriginalSec(recipe) : 0,
@@ -40463,20 +40476,24 @@ app.post('/api/viral-clips/original/render', async (req, res) => {
     const id = viralOriginalJobId(docId, clipId);
     // (what is looked at now is what is mounted: anything that changes from here on stops it)
     const checked = viralOriginalSnapshot(doc, docId, clipId);
+    const currentPieceHash = pieceConfirmationHash(checked);
     const stopping = (await viralOriginalIssuesNow(doc, clipId, recipe)).filter((i) => i.stops);
     const confirmedReasons: string[] = Array.isArray(req.body?.confirmedReasons) ? req.body.confirmedReasons.map((x: any) => String(x || '')) : [];
+    const confirmedPieceHash = String(req.body?.confirmedPieceHash || '').trim();
     const allConfirmed = stopping.every((i) => confirmedReasons.includes(i.text));
-    if (stopping.some((i) => i.must) || (stopping.length > 0 && (req.body?.anyway !== true || !allConfirmed))) {
+    const hashConfirmed = Boolean(confirmedPieceHash && confirmedPieceHash === currentPieceHash);
+    if (stopping.some((i) => i.must) || (stopping.length > 0 && (req.body?.anyway !== true || !allConfirmed || !hashConfirmed))) {
       return res.status(409).json({
         ok: false,
-        conflict: stopping.length > 0 && req.body?.anyway === true && !allConfirmed,
+        conflict: stopping.length > 0 && req.body?.anyway === true && (!allConfirmed || !hashConfirmed),
         issues: stopping,
+        pieceHash: currentPieceHash,
         error: `Antes de montarlo hay que arreglar la receta o confirmar los avisos actuales: ${stopping.map((i) => i.text).join(' ')}`,
       });
     }
     const forcedOverride: ForcedOverrideInfo | undefined =
       stopping.length > 0 && req.body?.anyway === true
-        ? { at: Date.now(), reasons: stopping.map((i) => i.text) }
+        ? { at: Date.now(), reasons: stopping.map((i) => i.text), pieceHash: currentPieceHash }
         : undefined;
     if (forcedOverride) {
       // Logged now, persisted ONLY onto the finished video record when this render completes.
@@ -40601,21 +40618,32 @@ app.post('/api/viral-clips/trailer/render', (req, res) => {
   }
   if (!recipe) return res.status(400).json({ ok: false, error: 'Este tráiler todavía no tiene guion.' });
   // What would make it be turned down is said before anything is made (12/28/2026). `anyway`: mounted all the same
-  const issues = viralTrailerIssues(tid, (readDocumentaries() || []).find((d: any) => d && d.id === docId), recipe);
+  const docForTrailer = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+  const issues = viralTrailerIssues(tid, docForTrailer, recipe);
+  const trailerChecked = takeSnapshot({
+    at: keptAt,
+    recipe,
+    scenes: docForTrailer && recipe?.shots?.length ? viralTrailerOwnFiles(docForTrailer, recipe).files : new Map(),
+    song: docForTrailer ? viralTrailerSongFor(docForTrailer, tid, recipe) : '',
+  });
+  const currentPieceHash = pieceConfirmationHash(trailerChecked);
   const stopping = issues.filter((i) => i.stops);
   const confirmedReasons: string[] = Array.isArray(req.body?.confirmedReasons) ? req.body.confirmedReasons.map((x: any) => String(x || '')) : [];
+  const confirmedPieceHash = String(req.body?.confirmedPieceHash || '').trim();
   const allConfirmed = stopping.every((i) => confirmedReasons.includes(i.text));
-  if (stopping.some((i) => i.must) || (stopping.length > 0 && (req.body?.anyway !== true || !allConfirmed))) {
+  const hashConfirmed = Boolean(confirmedPieceHash && confirmedPieceHash === currentPieceHash);
+  if (stopping.some((i) => i.must) || (stopping.length > 0 && (req.body?.anyway !== true || !allConfirmed || !hashConfirmed))) {
     return res.status(409).json({
       ok: false,
-      conflict: stopping.length > 0 && req.body?.anyway === true && !allConfirmed,
+      conflict: stopping.length > 0 && req.body?.anyway === true && (!allConfirmed || !hashConfirmed),
       issues,
+      pieceHash: currentPieceHash,
       error: `Antes de montarlo hay que arreglar el guion o confirmar los avisos actuales: ${stopping.map((i) => i.text).join(' ')}`,
     });
   }
   const forcedOverride: ForcedOverrideInfo | undefined =
     stopping.length > 0 && req.body?.anyway === true
-      ? { at: Date.now(), reasons: stopping.map((i) => i.text) }
+      ? { at: Date.now(), reasons: stopping.map((i) => i.text), pieceHash: currentPieceHash }
       : undefined;
   if (forcedOverride) {
     // Logged now, persisted ONLY onto the new trailer.json when this render completes cleanly.

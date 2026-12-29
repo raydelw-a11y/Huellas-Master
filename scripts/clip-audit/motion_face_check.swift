@@ -1179,7 +1179,7 @@ let analyzedPoses = poseTracks
     .sorted { $0.legMotionPerSec > $1.legMotionPerSec }
 
 for pm in analyzedPoses.prefix(10) {
-    // Unified duration-invariant treadmill heuristic (AVISO, #218 v2 seated-sailor FP filter):
+    // Unified duration-invariant treadmill heuristic (AVISO, #218 v2 seated-sailor + #249 v2 frontal-walk FP filters):
     // Sustained leg stepping (side or front view) on static background with negligible world/depth advance.
     let alert = pm.seenSec >= 2.5
         && pm.legSteps >= 10
@@ -1187,8 +1187,8 @@ for pm in analyzedPoses.prefix(10) {
         && pm.ankleMotionPerSec >= 0.05
         && pm.legMotionPerSec >= 0.065
         && pm.stepRatePerSec >= 0.65
-        && pm.bgShiftPerSec < 0.015
-        && pm.bgZoomOverTrack < 0.030
+        && pm.bgShiftPerSec < 0.012
+        && pm.bgZoomOverTrack < 0.015
         && pm.effectiveAdvancePerSec < 0.025
         && pm.legToAdvWorldRatio >= 3.2
 

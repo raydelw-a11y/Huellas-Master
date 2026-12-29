@@ -11,14 +11,20 @@ import {
   evaluateAudioV2Avisos,
   evaluateDupPairAvisos,
   evaluateEdgeMirrorAvisos,
+  evaluateFrozenPeopleAvisos,
   evaluateMotionFaceAvisos,
   evaluateOcrAvisos,
   evaluatePromptHygieneAvisos,
   evaluateSceneTypePeopleAvisos,
   evaluateStillPanAvisos,
   type AudioV2Metrics,
+  type FrozenPeopleStepTuple,
   type MotionFacePerson,
 } from '../server/clipAvisoCatalog';
+import {
+  buildDaytimeCandleOneFramePrompt,
+  parseDaytimeCandleOneFrameReview,
+} from '../server/clipReviewTools';
 
 function allAvisosNonBlocking(items: Array<{ severity: string; blocking: boolean }>) {
   for (const x of items) {
@@ -179,12 +185,112 @@ test('motion_face #218 v2 filters seated sailors and flags real treadmill & blin
   });
   assert.deepEqual(repSeated, []);
 
+  // #249 v2 frontal walk with tracking camera (bgShiftPerSec=0.015, bgZoomOverTrack=0.023, scaleChangeRel=0.183) -> 0 FP
+  const frontalWalk249: MotionFacePerson = {
+    ...basePerson,
+    bgShiftPerSec: 0.015,
+    bgZoomOverTrack: 0.023,
+    effectiveAdvancePerSec: 0.019,
+    scaleChangeRel: 0.183,
+    legToAdvWorldRatio: 3.65,
+  };
+  assert.deepEqual(
+    evaluateMotionFaceAvisos({
+      blinkSummary: { maxBlinks: 2, maxIn1s: 1, maxBpm: 15 },
+      treadmillSummary: { persons: [frontalWalk249] },
+    }),
+    []
+  );
+
+  // Real bad #142 v2 t1_diverse (scaleChangeRel=0.195, bgShiftPerSec=0.0064, bgZoomOverTrack=0.005, L/AW=3.5) -> STILL caught (3/3 TP)
+  const bad142Diverse: MotionFacePerson = {
+    ...basePerson,
+    bgShiftPerSec: 0.0064,
+    bgZoomOverTrack: 0.005,
+    effectiveAdvancePerSec: 0.022,
+    scaleChangeRel: 0.195,
+    legToAdvWorldRatio: 3.5,
+  };
+  const repBad142 = evaluateMotionFaceAvisos({
+    blinkSummary: { maxBlinks: 2, maxIn1s: 1, maxBpm: 15 },
+    treadmillSummary: { persons: [bad142Diverse] },
+  });
+  assert.deepEqual(repBad142.map((x) => x.code), ['treadmill_walk']);
+
   const repBad = evaluateMotionFaceAvisos({
     blinkSummary: { maxBlinks: 9, maxIn1s: 3, maxBpm: 62 },
     treadmillSummary: { persons: [basePerson] },
   });
   assert.deepEqual(repBad.map((x) => x.code), ['excessive_blink', 'treadmill_walk']);
   allAvisosNonBlocking(repBad);
+});
+
+test('frozen_people (vision_audit.swift spec) flags V74/V35 statues and ignores natural motion, overlaps, and static B-roll', () => {
+  const quietSteps: FrozenPeopleStepTuple[] = Array.from({ length: 30 }, (_, i) => [
+    i,
+    0.001,
+    0.002,
+    0.003,
+    0.003,
+    0.004,
+    1.2,
+    3.5,
+    0.01,
+  ]);
+  const frozenReport = {
+    fps: 5,
+    persons: [
+      { id: 1, seenSec: 6.0, medCx: 0.3, medCy: 0.5, medW: 0.2, medHeight: 0.5, jointMed: 0.0023, relPoseMed: 0.0044, stepData: quietSteps },
+      { id: 2, seenSec: 6.0, medCx: 0.7, medCy: 0.5, medW: 0.2, medHeight: 0.48, jointMed: 0.0026, relPoseMed: 0.0039, stepData: quietSteps },
+    ],
+  };
+  const hit = evaluateFrozenPeopleAvisos(frozenReport);
+  assert.equal(hit.length, 1);
+  assert.equal(hit[0].code, 'frozen_people_statues');
+  allAvisosNonBlocking(hit);
+
+  // Static B-roll excluded
+  assert.deepEqual(evaluateFrozenPeopleAvisos(frozenReport, { isStaticBroll: true }), []);
+
+  // Overlapping duplicate box (IoU >= 0.35) collapses to 1 person -> no aviso
+  assert.deepEqual(
+    evaluateFrozenPeopleAvisos({
+      fps: 5,
+      persons: [
+        frozenReport.persons[0],
+        { ...frozenReport.persons[0], id: 2, medCx: 0.31 },
+      ],
+    }),
+    []
+  );
+
+  // Natural subtle motion (V74 #15: streak >= 5s but jMed=0.0058, rMed=0.0086) -> no aviso
+  assert.deepEqual(
+    evaluateFrozenPeopleAvisos({
+      fps: 5,
+      persons: frozenReport.persons.map((p) => ({ ...p, jointMed: 0.0058, relPoseMed: 0.0086 })),
+    }),
+    []
+  );
+});
+
+test('daytime candle 1-frame prompt & parser match vela-dia-spec.md and stay strictly AVISO', () => {
+  const prompt = buildDaytimeCandleOneFramePrompt();
+  assert.match(prompt, /VEREDICTO_LUZ:\s*OK \| VELA_DE_DIA/);
+  assert.match(prompt, /franjas directas de sol/);
+
+  const bad = parseDaytimeCandleOneFrameReview('Se ve vela encendida y ventana soleada.\nVEREDICTO_LUZ: VELA_DE_DIA — llama encendida junto a ventana brillante de día.');
+  assert.equal(bad.verdict, 'vela_de_dia');
+  assert.equal(bad.blocking, false);
+  assert.match(bad.reason, /ventana brillante/);
+
+  const nightOk = parseDaytimeCandleOneFrameReview('VEREDICTO_LUZ: OK — lámpara de aceite encendida con ventana azul oscuro de noche.');
+  assert.equal(nightOk.verdict, 'ok');
+  assert.equal(nightOk.blocking, false);
+
+  const unk = parseDaytimeCandleOneFrameReview('Texto sin veredicto');
+  assert.equal(unk.verdict, 'unknown');
+  assert.equal(unk.blocking, false);
 });
 
 test('scene_type_people covers #104 mismatch, trailer low people ratio, and #267 appearance', () => {
@@ -270,7 +376,7 @@ test('prompt_hygiene covers all Video Auditor rules without false positives on n
 test('swift scripts copied into scripts/clip-audit are hardened with -nostdin and nullDevice (and no clone_extras_check)', () => {
   const dir = path.join(process.cwd(), 'scripts', 'clip-audit');
   assert.equal(fs.existsSync(path.join(dir, 'clone_extras_check.swift')), false);
-  for (const f of ['ocr_check.swift', 'still_pan_check.swift', 'motion_face_check.swift', 'scene_type_people.swift', 'dup_pair_check.swift']) {
+  for (const f of ['ocr_check.swift', 'still_pan_check.swift', 'motion_face_check.swift', 'vision_audit.swift', 'scene_type_people.swift', 'dup_pair_check.swift']) {
     const src = fs.readFileSync(path.join(dir, f), 'utf8');
     assert.equal(src.includes('-nostdin'), true, `${f} missing -nostdin`);
     assert.equal(src.includes('standardInput = FileHandle.nullDevice'), true, `${f} missing nullDevice stdin`);

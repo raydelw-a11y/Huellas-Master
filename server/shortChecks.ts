@@ -3,6 +3,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { MountSnapshot } from './shortMount';
 import type { ShortReviewResult } from './shortReview';
 
 /** Full SHA-256 hex digest of a file's bytes ('' when missing or unreadable). */
@@ -89,4 +90,21 @@ export function reviewOfThisVideo(result: ShortReviewResult | null, file: string
   } catch {
     return null;
   }
+}
+
+/**
+ * Deterministic SHA-256 fingerprint binding user override confirmations (`confirmedReasons`) to the exact
+ * short-piece version (script timestamp + recipe hash + sorted scene file marks + song file mark).
+ */
+export function pieceConfirmationHash(snapshot: MountSnapshot | null | undefined): string {
+  if (!snapshot) return '';
+  const scenes = [...(snapshot.scenes?.entries() || [])]
+    .sort((a, b) => a[0] - b[0])
+    .map(([n, m]) => [n, m ? m.size : null, m ? m.sec : null]);
+  const song = snapshot.song ? [snapshot.song.size, snapshot.song.sec] : null;
+  return crypto
+    .createHash('sha256')
+    .update(JSON.stringify([Number(snapshot.at) || 0, String(snapshot.recipe || ''), scenes, song]))
+    .digest('hex')
+    .slice(0, 24);
 }
