@@ -966,9 +966,22 @@ export interface FlowZeroCreditSnapshot {
   requireLowerPriority?: boolean;
 }
 
-const FLOW_BALANCE_OR_USED_RE =
-  /\b(?:balance|saldo|used|usados?|remaining|restantes?|left|available|disponibles?)[\s:]*\d+(?:[.,]\d+)?\s*(?:cr[eé]ditos?|credits?|cr)\b|\b\d+(?:[.,]\d+)?\s*(?:cr[eé]ditos?|credits?|cr)\s*(?:used|usados?|remaining|restantes?|left|available|disponibles?)\b/gi;
-const FLOW_CREDIT_AMOUNT_RE = /\b(\d+(?:[.,]\d+)?)\s*(?:cr[eé]ditos?|credits?|cr)\b/gi;
+// Strictly line-scoped ([ \t], never crossing \r\n): prefix labels ("Used: 0 credits") MUST be stripped BEFORE suffix labels ("0 credits used")
+// so "Generate 24 credits\nUsed: 0 credits" can NEVER collapse into removing "24 credits Used".
+const FLOW_BALANCE_PREFIX_RE =
+  /\b(?:balance|saldo|used|usados?|remaining|restantes?|left|available|disponibles?)[: \t]+\d+(?:[.,]\d+)?[ \t]*(?:cr[eé]ditos?|credits?|cr)\b/gi;
+const FLOW_BALANCE_SUFFIX_RE =
+  /\b\d+(?:[.,]\d+)?[ \t]*(?:cr[eé]ditos?|credits?|cr)[ \t]+(?:used|usados?|remaining|restantes?|left|available|disponibles?)\b/gi;
+const FLOW_CREDIT_AMOUNT_RE = /\b(\d+(?:[.,]\d+)?)[ \t]*(?:cr[eé]ditos?|credits?|cr)\b/gi;
+
+function stripFlowBalanceCounters(raw: string): string {
+  return String(raw || '')
+    .split(/\r?\n/)
+    .map((line) => line.replace(FLOW_BALANCE_PREFIX_RE, ' ').replace(FLOW_BALANCE_SUFFIX_RE, ' '))
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 function extractCreditAmounts(raw: string): number[] {
   const out: number[] = [];
@@ -980,8 +993,7 @@ function extractCreditAmounts(raw: string): number[] {
 }
 
 function cleanAndCheckCreditField(raw: string): { clean: string; amounts: number[]; positives: number[] } {
-  const normalized = String(raw || '').replace(/\s+/g, ' ').trim();
-  const clean = normalized.replace(FLOW_BALANCE_OR_USED_RE, ' ').replace(/\s+/g, ' ').trim();
+  const clean = stripFlowBalanceCounters(raw);
   const amounts = extractCreditAmounts(clean);
   const positives = amounts.filter((v) => v > 0);
   return { clean, amounts, positives };
@@ -989,9 +1001,9 @@ function cleanAndCheckCreditField(raw: string): { clean: string; amounts: number
 
 /**
  * Hard safety check for the EXACT generation button about to be clicked in Flow:
- * - Cleans and checks buttonText, buttonAriaLabel, and selectedModeText EACH SEPARATELY so concatenating them
- *   can never let a balance/used label swallow a real price (e.g. "Generate 24 credits" + "Used: 0 credits").
- * - Rejects ANY positive credit amount found in any of the three fields.
+ * - Cleans and checks buttonText, buttonAriaLabel, and selectedModeText EACH SEPARATELY, stripping prefix counters
+ *   ("Used: 0 credits") BEFORE suffix counters ("0 credits used") per line so a label can never swallow a real price.
+ * - Rejects ANY positive credit amount or ANY ambiguous multi-price reading (>1 distinct amount).
  * - Requires explicit "0 credits" inside buttonText OR buttonAriaLabel (never from containers or balances).
  * - When requireLowerPriority is true, checks ONLY the currently SELECTED mode text and rejects empty, ambiguous,
  *   or competing paid-mode labels (e.g. Omni/Fast/Quality alongside Lower Priority).
@@ -1008,6 +1020,14 @@ export function verifyFlowZeroCreditsSnapshot(snap: FlowZeroCreditSnapshot): Flo
       ok: false,
       credits: maxPos,
       reason: `Flow muestra ${maxPos} créditos en el botón o modo seleccionado (se exige 0 créditos): se detiene sin generar.`,
+    };
+  }
+  const distinctAmounts = new Set([...textCheck.amounts, ...ariaCheck.amounts, ...modeCheck.amounts]);
+  if (distinctAmounts.size > 1) {
+    return {
+      ok: false,
+      credits: null,
+      reason: 'Flow muestra más de un importe de créditos distinto (precio ambiguo): se detiene sin generar.',
     };
   }
   const hasExplicitZeroOnButton = textCheck.amounts.includes(0) || ariaCheck.amounts.includes(0);
@@ -1042,7 +1062,7 @@ export function verifyFlowZeroCreditsSnapshot(snap: FlowZeroCreditSnapshot): Flo
  * Backwards-compatible text helper: strips used/remaining counters and allows ONLY explicit 0 credits with no positive charge.
  */
 export function classifyFlowDisplayedCreditCost(text: string): FlowDisplayedCreditCheck {
-  const s = String(text || '').replace(/\s+/g, ' ').trim().replace(FLOW_BALANCE_OR_USED_RE, ' ');
+  const s = stripFlowBalanceCounters(text);
   if (!s) {
     return {
       ok: false,

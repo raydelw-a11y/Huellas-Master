@@ -169,6 +169,26 @@ test('Skeptic A (R1+R2): verifyFlowZeroCreditsSnapshot reads ONLY button price a
   assert.equal(crossFieldSpoof.ok, false);
   if (!crossFieldSpoof.ok) assert.equal(crossFieldSpoof.credits, 24);
 
+  // Skeptic R4 #1: EXACT button text with newline — prefix counter "Used: 0 credits" must be stripped BEFORE suffix labels!
+  const multilineSpoof = verifyFlowZeroCreditsSnapshot({
+    buttonText: 'Generate 24 credits\nUsed: 0 credits',
+    buttonAriaLabel: 'Start generation',
+    selectedModeText: 'Lower Priority',
+    requireLowerPriority: true,
+  });
+  assert.equal(multilineSpoof.ok, false);
+  if (!multilineSpoof.ok) assert.equal(multilineSpoof.credits, 24);
+
+  // Same-line space version "Generate 24 credits Used: 0 credits" MUST also FAIL!
+  const sameLineSpoof = verifyFlowZeroCreditsSnapshot({
+    buttonText: 'Generate 24 credits Used: 0 credits',
+    buttonAriaLabel: 'Start generation',
+    selectedModeText: 'Lower Priority',
+    requireLowerPriority: true,
+  });
+  assert.equal(sameLineSpoof.ok, false);
+  if (!sameLineSpoof.ok) assert.equal(sameLineSpoof.credits, 24);
+
   // Explicit 0 credits on button + unambiguous Lower Priority selected mode -> PASS
   const valid = verifyFlowZeroCreditsSnapshot({
     buttonText: 'Generate · 0 credits',
