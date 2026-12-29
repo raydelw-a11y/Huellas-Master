@@ -1,7 +1,9 @@
-// Global single-queue spacing gate for ALL outgoing Gemini Web requests (audit-prompt, ask-external,
-// gemini-largo, docReviewGemini, shortReview, production reviews, checks/script, stage prompts).
+// Global single-queue spacing gate for ALL server-originated Gemini Web requests (audit-prompt,
+// ask-external, gemini-largo, docReviewGemini, shortReview, production reviews, checks/script, stage prompts).
 // Enforces at least 5 seconds between any two Gemini Web dispatches across all tabs and queues.
 // Excludes TTS REST API, Google Vids, Google Flow, Suno/Flow Music, non-send control commands, and chat resumes.
+import fs from 'node:fs';
+import path from 'node:path';
 
 export const GEMINI_MIN_SEND_SPACING_MS = 5_000;
 
@@ -9,7 +11,7 @@ export interface GeminiSendCandidate {
   pool: 'cmd' | 'ext' | 'long';
   id: string;
   key: string;
-  createdAt: number;
+  createdAt?: number;
 }
 
 export interface GeminiSendSpacerSnapshot {
@@ -20,6 +22,7 @@ export interface GeminiSendSpacerSnapshot {
   waitMs: number;
   grantedCount: number;
   blockedCount: number;
+  lateClaimCount: number;
 }
 
 export type GeminiSendAcquireResult =
@@ -36,81 +39,166 @@ export function isGeminiWebSendCommand(cmd: any): boolean {
   return true;
 }
 
-export function createGeminiSendSpacer(opts: { minGapMs?: number; now?: () => number } = {}) {
+const sortCreatedAt = (v: unknown): number => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : Number.MAX_SAFE_INTEGER;
+};
+
+export function createGeminiSendSpacer(
+  opts: {
+    minGapMs?: number;
+    now?: () => number;
+    /** Optional monotonic clock in ms (defaults to `opts.now` if provided, else `hrtime.bigint`). */
+    monoNow?: () => number;
+    /** Optional JSON file path to persist the last dispatch timestamp across server restarts. */
+    stateFile?: string;
+  } = {}
+) {
   const minGapMs = Math.max(0, Math.floor(Number(opts.minGapMs ?? GEMINI_MIN_SEND_SPACING_MS)));
-  const now = opts.now || (() => Date.now());
-  let lastGrantedAtMs = 0;
+  const wallNow = opts.now || (() => Date.now());
+  const useHrtime = !opts.monoNow && !opts.now;
+  const monoNow = opts.monoNow || (useHrtime ? () => Number(process.hrtime.bigint() / 1_000_000n) : wallNow);
+  const stateFile = opts.stateFile ? String(opts.stateFile) : '';
+
+  let hasDispatched = false;
+  let lastWallMs = 0;
+  let lastMonoMs = 0;
   let lastGrantedKey = '';
   let grantedCount = 0;
   let blockedCount = 0;
+  let lateClaimCount = 0;
 
-  const waitMs = (atMs = now()): number => {
-    if (!lastGrantedAtMs) return 0;
-    if (atMs < lastGrantedAtMs) return minGapMs;
-    return Math.max(0, minGapMs - (atMs - lastGrantedAtMs));
+  // Recover remaining cooldown after a server restart (if any).
+  if (stateFile) {
+    try {
+      const saved = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+      const savedWall = Number(saved?.lastGrantedAtMs);
+      const nowW = wallNow();
+      if (Number.isFinite(savedWall) && savedWall > 0 && nowW >= savedWall && nowW - savedWall < minGapMs) {
+        hasDispatched = true;
+        lastWallMs = savedWall;
+        lastMonoMs = monoNow() - (nowW - savedWall);
+        lastGrantedKey = String(saved?.lastGrantedKey || '');
+      }
+    } catch {}
+  }
+
+  const persistState = (wallTs: number, key: string): void => {
+    if (!stateFile) return;
+    try {
+      fs.mkdirSync(path.dirname(stateFile), { recursive: true });
+      const tmp = `${stateFile}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify({ lastGrantedAtMs: wallTs, lastGrantedKey: key }));
+      fs.renameSync(tmp, stateFile);
+    } catch {}
   };
 
-  const canSendNow = (atMs = now()): boolean => waitMs(atMs) === 0;
+  const waitMs = (atMono = monoNow()): number => {
+    if (!hasDispatched) return 0;
+    const elapsed = atMono - lastMonoMs;
+    if (elapsed < 0) return minGapMs;
+    return Math.max(0, minGapMs - elapsed);
+  };
 
-  const recordDispatch = (key: string, atMs = now()): void => {
+  const canSendNow = (atMono = monoNow()): boolean => waitMs(atMono) === 0;
+
+  const isSameActiveSlot = (cleanKey: string, atMono: number): boolean =>
+    hasDispatched && Boolean(cleanKey) && cleanKey === lastGrantedKey && atMono >= lastMonoMs && atMono - lastMonoMs < minGapMs;
+
+  const recordDispatch = (key: string, atMono = monoNow(), atWall = wallNow()): void => {
     const cleanKey = String(key || '').trim();
-    if (cleanKey && cleanKey === lastGrantedKey && atMs >= lastGrantedAtMs && atMs - lastGrantedAtMs < minGapMs) {
+    if (isSameActiveSlot(cleanKey, atMono)) {
+      // Refresh forward when the winning order actually starts claiming (monotonic, never moves backwards).
+      if (atMono > lastMonoMs) {
+        lastMonoMs = atMono;
+        lastWallMs = Math.max(lastWallMs, atWall);
+        persistState(lastWallMs, lastGrantedKey);
+      }
       return;
     }
-    lastGrantedAtMs = atMs;
+    hasDispatched = true;
+    lastMonoMs = atMono;
+    lastWallMs = atWall;
     lastGrantedKey = cleanKey;
     grantedCount += 1;
+    persistState(lastWallMs, lastGrantedKey);
   };
 
-  const tryAcquire = (key: string, atMs = now()): GeminiSendAcquireResult => {
+  /**
+   * Used by claim endpoints that cannot reject already-handed-out commands (e.g. claim-gemini-command):
+   * - If the claiming key already holds the active slot, refreshes its cooldown forward.
+   * - If the slot is free, grants and records it.
+   * - If ANOTHER key currently holds the active slot, counts a late claim WITHOUT clobbering the active slot owner.
+   */
+  const recordClaimWithoutClobber = (key: string, atMono = monoNow(), atWall = wallNow()): boolean => {
+    const cleanKey = String(key || '').trim();
+    if (isSameActiveSlot(cleanKey, atMono) || canSendNow(atMono)) {
+      recordDispatch(cleanKey, atMono, atWall);
+      return true;
+    }
+    lateClaimCount += 1;
+    return false;
+  };
+
+  const tryAcquire = (key: string, atMono = monoNow(), atWall = wallNow()): GeminiSendAcquireResult => {
     const cleanKey = String(key || '').trim();
     // Idempotent for the exact order already granted the current slot by the poll response.
-    if (cleanKey && cleanKey === lastGrantedKey && atMs >= lastGrantedAtMs && atMs - lastGrantedAtMs < minGapMs) {
+    if (isSameActiveSlot(cleanKey, atMono)) {
       return { ok: true, waitedMs: 0, alreadyGranted: true };
     }
-    const remaining = waitMs(atMs);
+    const remaining = waitMs(atMono);
     if (remaining > 0) {
       blockedCount += 1;
       return { ok: false, retryAfterMs: remaining, heldBy: lastGrantedKey };
     }
-    recordDispatch(cleanKey, atMs);
+    recordDispatch(cleanKey, atMono, atWall);
     return { ok: true, waitedMs: 0, alreadyGranted: false };
   };
 
-  const snapshot = (atMs = now()): GeminiSendSpacerSnapshot => {
-    const remaining = waitMs(atMs);
+  const snapshot = (atMono = monoNow()): GeminiSendSpacerSnapshot => {
+    const remaining = waitMs(atMono);
     return {
       minGapMs,
-      lastGrantedAtMs,
+      lastGrantedAtMs: hasDispatched ? lastWallMs : 0,
       lastGrantedKey,
-      nextAllowedAtMs: lastGrantedAtMs ? lastGrantedAtMs + minGapMs : 0,
+      nextAllowedAtMs: hasDispatched ? lastWallMs + minGapMs : 0,
       waitMs: remaining,
       grantedCount,
       blockedCount,
+      lateClaimCount,
     };
   };
 
-  return { minGapMs, waitMs, canSendNow, recordDispatch, tryAcquire, snapshot };
+  return {
+    minGapMs,
+    waitMs,
+    canSendNow,
+    recordDispatch,
+    recordClaimWithoutClobber,
+    tryAcquire,
+    snapshot,
+  };
 }
 
 export type GeminiSendSpacer = ReturnType<typeof createGeminiSendSpacer>;
 
 /**
- * Picks at most ONE Gemini Web send candidate across all queues (fair FIFO by `createdAt`, deterministic
- * tie-break by `key`) and atomically consumes the global 5-second slot.
+ * Picks at most ONE Gemini Web send candidate across all queues (fair FIFO by `createdAt`, missing
+ * timestamps sorted last, deterministic tie-break by `key`) and atomically reserves the 5-second slot.
  */
 export function selectNextGeminiPollDispatch(opts: {
   candidates: GeminiSendCandidate[];
   spacer: GeminiSendSpacer;
-  now: number;
+  now?: number;
 }): GeminiSendCandidate | null {
   const { candidates, spacer, now } = opts;
   if (!Array.isArray(candidates) || candidates.length === 0) return null;
-  if (!spacer.canSendNow(now)) return null;
+  if (now !== undefined ? !spacer.canSendNow(now) : !spacer.canSendNow()) return null;
   const sorted = [...candidates].sort(
-    (a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
+    (a, b) => sortCreatedAt(a.createdAt) - sortCreatedAt(b.createdAt) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
   );
   const winner = sorted[0];
-  spacer.recordDispatch(winner.key, now);
+  if (now !== undefined) spacer.recordDispatch(winner.key, now);
+  else spacer.recordDispatch(winner.key);
   return winner;
 }

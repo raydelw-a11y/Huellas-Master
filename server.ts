@@ -43884,7 +43884,9 @@ end tell`;
 
 // Long questions to Gemini web (server/geminiLongAsks.ts, 12/24/2026): code and investigations that take many minutes, each
 // in a tab of its own and with its answer in a file. The short route (ask-external) is another one and stays as it is.
-const geminiSendSpacer = createGeminiSendSpacer();
+const geminiSendSpacer = createGeminiSendSpacer({
+  stateFile: path.join(HUELLAS_STORE_ROOT, 'gemini-send-spacing.json'),
+});
 const longAsks = createLongAsks({
   dir: path.join(HUELLAS_STORE_ROOT, 'gemini-long'),
   // (the tunnel's key is worked out here and is not in the environment)
@@ -44084,18 +44086,18 @@ app.get('/api/extension/fingerprint', (req, res) => {
   // Vids, Flow, Suno/Flow Music, non-send control commands, resumed long-ask chats, and TTS API are NOT spaced here.
   const canPollLongAsks = canDeliverOrdersToCaller && req.query.long === '1';
   const canAttachLongAsks = req.query.longFiles === '1';
-  const rawLongPendingNew = canPollLongAsks ? longAsks.peekPendingNew() : [];
+  const rawLongPendingNew = canPollLongAsks ? longAsks.peekPendingNew(canAttachLongAsks) : [];
   const geminiCandidates: GeminiSendCandidate[] = [];
   if (canDeliverOrdersToCaller) {
-    for (const item of pendingExternalGeminiAsks.values()) {
-      if (!item.claimed) {
-        geminiCandidates.push({
-          pool: 'ext',
-          id: item.id,
-          key: `ext:${item.id}`,
-          createdAt: Number(item.createdAt) || 0,
-        });
-      }
+    // Build `ext` candidates strictly from `unclaimedGeminiAsks` so nothing filtered out can win and starve the queue.
+    for (const entry of unclaimedGeminiAsks) {
+      const item = pendingExternalGeminiAsks.get(entry.id);
+      geminiCandidates.push({
+        pool: 'ext',
+        id: entry.id,
+        key: `ext:${entry.id}`,
+        createdAt: Number(item?.createdAt) || 0,
+      });
     }
     for (const cmd of pendingCommandsList) {
       if (isGeminiWebSendCommand(cmd)) {
@@ -44119,7 +44121,6 @@ app.get('/api/extension/fingerprint', (req, res) => {
   const geminiWinner = selectNextGeminiPollDispatch({
     candidates: geminiCandidates,
     spacer: geminiSendSpacer,
-    now,
   });
   const spacedGeminiAsks =
     geminiWinner?.pool === 'ext' ? unclaimedGeminiAsks.filter((x) => x.id === geminiWinner.id) : [];
@@ -44170,7 +44171,7 @@ app.post('/api/extension/claim-gemini-command', (req, res) => {
   const cmd = pendingGeminiCommands.get(commandId);
   if (cmd) {
     if (!cmd.claimedAt && isGeminiWebSendCommand(cmd)) {
-      geminiSendSpacer.recordDispatch(`cmd:${commandId}`);
+      geminiSendSpacer.recordClaimWithoutClobber(`cmd:${commandId}`);
     }
     cmd.claimedAt = Date.now();
   }
@@ -45482,7 +45483,10 @@ app.post('/api/gemini-web/ask-external-claim', (req, res) => {
     }
     item.claimed = true;
   } else {
-    item.claimed = true;
+    if (!item.claimed) {
+      res.status(409).json({ ok: false, error: 'not_claimed' });
+      return;
+    }
     if (req.body?.windowId) item.windowId = Number(req.body.windowId) || null;
     if (req.body?.tabId) item.tabId = Number(req.body.tabId) || null;
   }

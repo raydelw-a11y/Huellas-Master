@@ -842,11 +842,17 @@ export function createLongAsks(deps: LongAskDeps) {
     }
   };
 
-  /** Queued fresh sends (no existing chatUrl) eligible right now, for cross-queue FIFO 5-second spacing. */
-  const peekPendingNew = () =>
-    toDeliver()
+  /** Queued fresh sends (no existing chatUrl) eligible right now, for cross-queue FIFO 5-second spacing.
+   *  Updates `attaches` first when provided so `peekPendingNew` and `forExtension` always agree. */
+  const peekPendingNew = (canAttach?: boolean) => {
+    if (canAttach !== undefined) {
+      lastLookAt = now();
+      attaches = canAttach;
+    }
+    return toDeliver()
       .filter((a) => !a.chatUrl)
       .map((a) => ({ id: a.id, createdAt: a.createdAt }));
+  };
 
   /** For the extension's look every second: what it may take and what is still wanted. An older one, which does not know
    *  what to do with them, does not count as looking; one that cannot attach would send a question without its pictures. */
