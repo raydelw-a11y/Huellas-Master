@@ -97,12 +97,66 @@ function huellasVidsNewLines(beforeArr, afterArr) {
   return added;
 }
 
+const HUELLAS_VIDS_TAINTED_STORAGE_KEY = 'huellasVidsTaintedDocs';
+const HUELLAS_VIDS_CHURN_GRACE_MS = 1000;
+const huellasVidsTaintedDocs = new Set();
+let huellasVidsTaintedLoadPromise = null;
+
+function huellasVidsDocIdOf(url) {
+  const m = String(url || '').match(/\/videos\/d\/([\w-]{20,})/);
+  return m ? m[1] : '';
+}
+
+async function huellasVidsEnsureTaintedLoaded() {
+  if (!huellasVidsTaintedLoadPromise) {
+    huellasVidsTaintedLoadPromise = (async () => {
+      try {
+        if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local && typeof chrome.storage.local.get === 'function') {
+          const stored = await chrome.storage.local.get(HUELLAS_VIDS_TAINTED_STORAGE_KEY);
+          const list = stored && Array.isArray(stored[HUELLAS_VIDS_TAINTED_STORAGE_KEY]) ? stored[HUELLAS_VIDS_TAINTED_STORAGE_KEY] : [];
+          for (const id of list) {
+            if (typeof id === 'string' && id.length >= 20) huellasVidsTaintedDocs.add(id);
+          }
+        }
+      } catch {}
+    })();
+  }
+  return huellasVidsTaintedLoadPromise;
+}
+
+async function huellasVidsIsDocTainted(urlOrId) {
+  const id = huellasVidsDocIdOf(urlOrId) || (String(urlOrId || '').length >= 20 && /^[\w-]+$/.test(String(urlOrId || '')) ? String(urlOrId) : '');
+  if (!id) return false;
+  await huellasVidsEnsureTaintedLoaded();
+  return huellasVidsTaintedDocs.has(id);
+}
+
+async function huellasVidsMarkDocTainted(urlOrId) {
+  const id = huellasVidsDocIdOf(urlOrId) || (String(urlOrId || '').length >= 20 && /^[\w-]+$/.test(String(urlOrId || '')) ? String(urlOrId) : '');
+  if (!id) return '';
+  await huellasVidsEnsureTaintedLoaded();
+  huellasVidsTaintedDocs.delete(id);
+  huellasVidsTaintedDocs.add(id);
+  const capped = Array.from(huellasVidsTaintedDocs).slice(-100);
+  huellasVidsTaintedDocs.clear();
+  for (const x of capped) huellasVidsTaintedDocs.add(x);
+  try {
+    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local && typeof chrome.storage.local.set === 'function') {
+      await chrome.storage.local.set({ [HUELLAS_VIDS_TAINTED_STORAGE_KEY]: capped });
+    }
+  } catch {}
+  return id;
+}
+
 // Identifies progress and refusal lines belonging to the CURRENT generation:
 // 1) lowers minCounts whenever a pre-existing notice disappears mid-generation (catches 1 -> 0 -> 1 in-place reuse);
 // 2) flags any line whose count exceeds minCounts (catches appended cards and repeated identical refusals);
-// 3) flags refusal lines captured by the generation's MutationObserver (catches instant in-place replacement or
-//    auto-dismissing [role=alert]/[aria-live] toasts where total occurrence count stayed 1).
-function huellasVidsInspectGenerationLines(tracker, currentLines, mutatedEvents, isPromptText) {
+// 3) flags refusal lines captured by the generation's MutationObserver strictly AFTER Generate was clicked (ignoring
+//    pre-click events and <1.5 s click/fold UI churn when the text already existed with the same occurrence count).
+function huellasVidsInspectGenerationLines(tracker, currentLines, mutatedEvents, isPromptText, opts) {
+  const watchStartedAt = Number(opts && opts.watchStartedAt) || 0;
+  const rawGrace = opts && opts.minMutatedDeltaMs;
+  const churnGraceMs = Number.isFinite(Number(rawGrace)) && rawGrace !== undefined ? Number(rawGrace) : HUELLAS_VIDS_CHURN_GRACE_MS;
   const curList = Array.isArray(currentLines) ? currentLines : [];
   const curCounts = new Map();
   for (const raw of curList) {
@@ -127,7 +181,11 @@ function huellasVidsInspectGenerationLines(tracker, currentLines, mutatedEvents,
   for (const ev of mutatedEvents || []) {
     const line = String((ev && ev.line) || '').trim();
     if (!line || isPromptText(line)) continue;
+    const evAt = Number(ev && ev.at) || 0;
+    if (watchStartedAt > 0 && evAt > 0 && evAt < watchStartedAt) continue;
     const stillVisible = curCounts.has(line);
+    const countIncreased = (curCounts.get(line) || 0) > (tracker.minCounts.get(line) || 0);
+    if (!countIncreased && watchStartedAt > 0 && evAt > 0 && evAt - watchStartedAt < churnGraceMs) continue;
     if (stillVisible && !seenNew.has(line)) {
       seenNew.add(line);
       activeNewLines.push(line);
@@ -188,6 +246,7 @@ async function huellasVidsDrain() {
         ctx = { ...ctx2, docUrl: ctx2.docUrl || ctx.docUrl };
       }
       const docUrl = out.docUrl || ctx.docUrl || '';
+      const docInvalidated = Boolean(out.contentRefused);
       const parts = out.ok && Array.isArray(out.parts) ? out.parts : null;
       huellasDebugLog('vids:order-end', {
         commandId: cmd.commandId,
@@ -195,9 +254,10 @@ async function huellasVidsDrain() {
         error: String(out.error || '').slice(0, 200),
         rateLimited: Boolean(out.rateLimited),
         contentRefused: Boolean(out.contentRefused),
+        vidsDocInvalidated: docInvalidated,
         bytes: out.size || 0,
         inserted: out.inserted,
-        docUrl,
+        docUrl: docInvalidated ? '' : docUrl,
         ms: Date.now() - t0,
       });
       await huellasVidsPostResult(
@@ -209,7 +269,8 @@ async function huellasVidsDrain() {
           error: parts ? '' : String(out.error || 'Vids no hizo el video.'),
           rateLimited: Boolean(out.rateLimited),
           contentRefused: Boolean(out.contentRefused),
-          vidsDocUrl: docUrl,
+          vidsDocInvalidated: docInvalidated,
+          vidsDocUrl: docInvalidated ? '' : docUrl,
         },
         parts
       );
@@ -450,23 +511,32 @@ function huellasVidsPage(q) {
         }
       } catch {}
       const p = panel();
-      const seen = new WeakMap();
+      const seenNodes = new WeakSet();
+      const seenState = new WeakMap();
       const recordInitial = (root) => {
         if (!root) return;
         try {
-          seen.set(root, { vis: vis(root), text: text(root) });
-          for (const el of root.querySelectorAll('*')) seen.set(el, { vis: vis(el), text: text(el) });
+          seenNodes.add(root);
+          if (root.nodeType === 1) seenState.set(root, { vis: vis(root) });
+          if (typeof document.createTreeWalker === 'function') {
+            const walker = document.createTreeWalker(root, (NodeFilter.SHOW_ELEMENT || 1) | (NodeFilter.SHOW_TEXT || 4));
+            for (let cur = walker.nextNode(); cur; cur = walker.nextNode()) {
+              seenNodes.add(cur);
+              if (cur.nodeType === 1) seenState.set(cur, { vis: vis(cur) });
+            }
+          } else {
+            for (const el of root.querySelectorAll('*')) {
+              seenNodes.add(el);
+              seenState.set(el, { vis: vis(el) });
+            }
+          }
         } catch {}
       };
       recordInitial(p);
       for (const a of document.querySelectorAll('[role=alert],[aria-live]')) recordInitial(a);
       const events = [];
-      const pushNodeLines = (node, isAlert) => {
-        const el = node && node.nodeType === 1 ? node : node && node.parentElement;
-        if (!el || !vis(el)) return;
-        if (el.matches && el.matches('[role=textbox]')) return;
-        if (el.closest && el.closest('[role=textbox]')) return;
-        const lines = String(el.innerText || el.textContent || '')
+      const pushLines = (rawText, isAlert) => {
+        const lines = String(rawText || '')
           .split('\n')
           .map((x) => x.trim())
           .filter((x) => x.length > 3 && x.length < 400);
@@ -476,43 +546,97 @@ function huellasVidsPage(q) {
           if (events.length > 240) events.shift();
         }
       };
+      const isInPromptBox = (node) => {
+        const el = node && node.nodeType === 1 ? node : node && node.parentElement;
+        return Boolean(el && ((el.matches && el.matches('[role=textbox]')) || (el.closest && el.closest('[role=textbox]'))));
+      };
       const isAlertNode = (node) => {
         const el = node && node.nodeType === 1 ? node : node && node.parentElement;
         return Boolean(el && ((el.matches && el.matches('[role=alert],[aria-live]')) || (el.closest && el.closest('[role=alert],[aria-live]'))));
+      };
+      // Collect ONLY text from brand-new (!seenNodes) or newly-unhidden leaf text nodes — NEVER dump pre-existing visible cards
+      const collectFreshText = (root, allowNewlyUnhidden) => {
+        if (!root || isInPromptBox(root)) return [];
+        if (root.nodeType === 3) {
+          const par = root.parentElement;
+          if (!par || !vis(par) || isInPromptBox(par)) return [];
+          if (!allowNewlyUnhidden && seenNodes.has(root)) return [];
+          const t = String(root.nodeValue || '').trim();
+          return t.length > 3 ? [t] : [];
+        }
+        if (root.nodeType !== 1 || !vis(root)) return [];
+        const chunks = [];
+        const visitTextNode = (tn) => {
+          const par = tn && tn.parentElement;
+          if (!par || !vis(par) || isInPromptBox(par)) return;
+          if (allowNewlyUnhidden) {
+            const prevPar = seenState.get(par);
+            if (prevPar && prevPar.vis) return;
+          } else if (seenNodes.has(tn)) {
+            return;
+          }
+          const t = String(tn.nodeValue || '').trim();
+          if (t.length > 3) chunks.push(t);
+        };
+        try {
+          if (typeof document.createTreeWalker === 'function') {
+            const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT || 4);
+            for (let tn = walker.nextNode(); tn; tn = walker.nextNode()) visitTextNode(tn);
+          } else {
+            const walk = (n) => {
+              if (!n) return;
+              if (n.nodeType === 3) {
+                visitTextNode(n);
+                return;
+              }
+              if (n.childNodes) {
+                for (const c of n.childNodes) walk(c);
+              }
+            };
+            walk(root);
+          }
+        } catch {}
+        return chunks;
       };
       const handleMutations = (muts, alertsOnly) => {
         for (const m of muts) {
           if (m.type === 'childList') {
             for (const n of m.addedNodes) {
-              const el = n && n.nodeType === 1 ? n : n && n.parentElement;
+              if (!n || isInPromptBox(n)) continue;
+              const el = n.nodeType === 1 ? n : n.parentElement;
               if (!el) continue;
               const alertHit = isAlertNode(el) || Boolean(el.querySelector && el.querySelector('[role=alert],[aria-live]'));
               if (alertsOnly && !alertHit) continue;
               if (!alertsOnly && p && !p.contains(el) && !alertHit) continue;
-              if (!seen.has(n)) {
-                pushNodeLines(n, alertHit);
-                seen.set(el, { vis: vis(el), text: text(el) });
+              if (!seenNodes.has(n)) {
+                for (const txt of collectFreshText(n, false)) pushLines(txt, alertHit);
+                recordInitial(n);
+                if (alertsOnly && n.nodeType === 1 && alertAttrObs) {
+                  try { alertAttrObs.observe(n, { attributes: true, attributeFilter: ['class', 'style', 'hidden', 'aria-hidden'] }); } catch {}
+                }
               }
             }
           } else if (m.type === 'characterData') {
-            const el = m.target && m.target.parentElement;
-            if (!el) continue;
+            const tn = m.target;
+            const el = tn && tn.parentElement;
+            if (!el || !vis(el) || isInPromptBox(el)) continue;
             const alertHit = isAlertNode(el);
             if (alertsOnly && !alertHit) continue;
-            pushNodeLines(el, alertHit);
-            seen.set(el, { vis: vis(el), text: text(el) });
+            if (!alertsOnly && p && !p.contains(el) && !alertHit) continue;
+            pushLines(tn.nodeValue || '', alertHit);
           } else if (m.type === 'attributes') {
             const el = m.target;
-            if (!el || el.nodeType !== 1) continue;
+            if (!el || el.nodeType !== 1 || isInPromptBox(el)) continue;
             const alertHit = isAlertNode(el);
             if (alertsOnly && !alertHit) continue;
-            const prev = seen.get(el);
+            if (!alertsOnly && p && !p.contains(el) && !alertHit) continue;
+            const prev = seenState.get(el);
             const nowVis = vis(el);
-            const nowText = text(el);
-            if (nowVis && (!prev || !prev.vis || prev.text !== nowText)) {
-              pushNodeLines(el, alertHit);
+            // ONLY when an element transitions from hidden/untracked -> visible (NEVER dump an already-visible container on class/style change!)
+            if (nowVis && (!prev || !prev.vis)) {
+              for (const txt of collectFreshText(el, true)) pushLines(txt, alertHit);
             }
-            seen.set(el, { vis: nowVis, text: nowText });
+            seenState.set(el, { vis: nowVis });
           }
         }
       };
@@ -524,8 +648,9 @@ function huellasVidsPage(q) {
       for (const a of document.querySelectorAll('[role=alert],[aria-live]')) {
         if (!p || !p.contains(a)) alertAttrObs.observe(a, { attributes: true, attributeFilter: ['class', 'style', 'hidden', 'aria-hidden'] });
       }
-      window.__huellasVidsGenWatch = { obs, bodyObs, alertAttrObs, events, startedAt: Date.now() };
-      return { ok: true };
+      const startedAt = Date.now();
+      window.__huellasVidsGenWatch = { obs, bodyObs, alertAttrObs, events, startedAt };
+      return { ok: true, startedAt };
     }
     case 'watchRead': {
       const w = window.__huellasVidsGenWatch;
@@ -775,16 +900,21 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
   const deadline = Date.now() + HUELLAS_VIDS_MAX_MS;
   const step = (name, data) => huellasDebugLog(`vids:${name}`, { commandId: cmd.commandId, ...(data || {}) });
 
-  const { tabId, isNew, created } = await huellasVidsTab(cmd.vidsDocUrl);
-  step('tab', { tabId, isNew });
+  const requestedDocId = huellasVidsDocIdOf(cmd.vidsDocUrl);
+  const replacedTainted = requestedDocId ? await huellasVidsIsDocTainted(requestedDocId) : false;
+  if (replacedTainted) step('tainted-doc-replaced', { oldDocId: requestedDocId });
+  const { tabId, isNew, created } = await huellasVidsTab(replacedTainted ? '' : cmd.vidsDocUrl);
+  step('tab', { tabId, isNew, replacedTainted });
   ctx.tabId = tabId;
   ctx.freshTab = Boolean(created);
   await huellasVidsAttach(tabId);
   // a tab the extension opened stays muted and quiet; a tab of the user's gets its sound and its playing back at the end
   const workTab = typeof huellasWorkTabs !== 'undefined' && huellasWorkTabs.has(tabId);
+  ctx.workTab = Boolean(workTab);
   const mutedByUs = await huellasVidsMuteTab(tabId, true);
   if (mutedByUs) step('muted', { workTab });
   await huellasVidsHush(tabId, 'start', true, step);
+  let taintedOnExit = false;
   try {
     if (isNew) {
       const card = await huellasVidsWaitFor(tabId, { op: 'homeCreate' }, 30000);
@@ -1058,8 +1188,9 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
     const lineTracker = huellasVidsCreateLineTracker(linesBefore);
     const gen = await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'label', value: 'Generate', inPanel: true });
     if (!gen || gen.disabled) return { ok: false, error: 'El botón «Generate» de Vids no está disponible.', docUrl };
-    await huellasVidsEval(tabId, huellasVidsPage, { op: 'watchStart' }).catch(() => null);
     await huellasVidsHush(tabId, 'generate', false, step);
+    const watchMeta = await huellasVidsEval(tabId, huellasVidsPage, { op: 'watchStart' }).catch(() => null);
+    const watchStartedAt = Number(watchMeta && watchMeta.startedAt) || 0;
     ctx.generated = true;
     await huellasVidsClickAt(tabId, gen.x, gen.y);
     step('generate', { seconds, aspectRatio: orient.aspectRatio, promptLen: prompt.length });
@@ -1095,13 +1226,27 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
       };
       const currentLines = (await huellasVidsEval(tabId, huellasVidsPage, { op: 'lines' }).catch(() => [])) || [];
       const mutatedEvents = (await huellasVidsEval(tabId, huellasVidsPage, { op: 'watchRead' }).catch(() => [])) || [];
-      const { progress, fail, contentRefused, rateLimited } = huellasVidsInspectGenerationLines(lineTracker, currentLines, mutatedEvents, isPromptText);
+      const { progress, fail, contentRefused, rateLimited } = huellasVidsInspectGenerationLines(
+        lineTracker,
+        currentLines,
+        mutatedEvents,
+        isPromptText,
+        { watchStartedAt }
+      );
       if (progress && progress !== lastProgress && Date.now() - t0 > 10000) {
         lastProgress = progress;
         step('progress', { text: progress.slice(0, 60) });
       }
       if (fail && fail === lastFail && Date.now() - t0 > 4000) {
-        return { ok: false, error: `Vids no hizo el video: «${fail.slice(0, 300)}»`, rateLimited, contentRefused, docUrl };
+        if (contentRefused) taintedOnExit = true;
+        return {
+          ok: false,
+          error: `Vids no hizo el video: «${fail.slice(0, 300)}»`,
+          rateLimited,
+          contentRefused,
+          vidsDocInvalidated: contentRefused,
+          docUrl: contentRefused ? '' : docUrl,
+        };
       }
       lastFail = fail;
     }
@@ -1187,5 +1332,17 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
       if (mutedByUs) await huellasVidsMuteTab(tabId, false);
     }
     await huellasVidsDetach(tabId);
+    if (taintedOnExit) {
+      const taintedTarget = ctx.docUrl || (replacedTainted ? '' : cmd.vidsDocUrl);
+      const taintedId = taintedTarget ? await huellasVidsMarkDocTainted(taintedTarget) : '';
+      let closedTab = false;
+      if (workTab && typeof chrome !== 'undefined' && chrome.tabs && typeof chrome.tabs.remove === 'function') {
+        closedTab = await chrome.tabs
+          .remove(tabId)
+          .then(() => true)
+          .catch(() => false);
+      }
+      step('doc-invalidated', { docId: taintedId, tabId, closedTab });
+    }
   }
 }

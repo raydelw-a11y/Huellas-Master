@@ -25,6 +25,8 @@ interface VidsMockOptions {
   onGenerateExtraLines?: string[];
   onGenerateReplaceInPlace?: boolean;
   onGenerateAlertTransient?: boolean;
+  onGenerateMutationDelayMs?: number;
+  newDocUrl?: string;
   portraitDisabled?: boolean;
   portraitMissing?: boolean;
   resChangeResetsOrientToLandscape?: boolean;
@@ -60,7 +62,11 @@ function createVidsHarness(opts: VidsMockOptions = {}) {
     mutatedEvents: [] as Array<{ line: string; at: number; isAlert: boolean }>,
     watchActive: false,
     watchStopped: false,
+    watchStartedAt: 0,
     readCountAfterGen: 0,
+    removedTabs: [] as number[],
+    openedUrls: [] as string[],
+    storageMap: new Map<string, any>(),
     videoHeld: false,
     inserted: false,
     holdCalled: false,
@@ -190,10 +196,13 @@ function createVidsHarness(opts: VidsMockOptions = {}) {
         }
         return [...state.panelLines];
       }
+      case 'homeCreate':
+        return { x: 88, y: 188 };
       case 'watchStart':
         state.watchActive = true;
+        state.watchStartedAt = fakeNow;
         state.mutatedEvents = [];
-        return { ok: true };
+        return { ok: true, startedAt: fakeNow };
       case 'watchRead':
         return [...state.mutatedEvents];
       case 'watchStop':
@@ -218,10 +227,21 @@ function createVidsHarness(opts: VidsMockOptions = {}) {
   const fakeMp4B64 = fakeMp4.toString('base64');
 
   const chrome = {
+    storage: {
+      local: {
+        get: async (k: string) => ({ [k]: state.storageMap.get(k) }),
+        set: async (obj: Record<string, any>) => {
+          for (const [k, v] of Object.entries(obj)) state.storageMap.set(k, v);
+        },
+      },
+    },
     tabs: {
-      query: async () => [{ id: 77, url: state.url, mutedInfo: { muted: false } }],
-      get: async (id: number) => ({ id, url: state.url, status: 'complete', mutedInfo: { muted: true } }),
+      query: async () => (state.removedTabs.includes(77) ? [] : [{ id: 77, url: state.url, mutedInfo: { muted: false } }]),
+      get: async (id: number) => ({ id, url: id === 78 ? (opts.newDocUrl || 'https://docs.google.com/videos/d/2BrandNewCleanDocId99999999999/edit') : state.url, status: 'complete', mutedInfo: { muted: true } }),
       update: async () => ({}),
+      remove: async (id: number) => {
+        state.removedTabs.push(id);
+      },
     },
     debugger: {
       attach: async () => ({}),
@@ -271,7 +291,10 @@ function createVidsHarness(opts: VidsMockOptions = {}) {
         if (method === 'Input.dispatchMouseEvent') {
           if (params.type === 'mouseReleased') {
             const match = (c: { x: number; y: number }) => params.x === c.x && params.y === c.y;
-            if (match(COORDS.expandBtn)) {
+            if (params.x === 88 && params.y === 188) {
+              clicks.push('homeCreate');
+              state.url = opts.newDocUrl || 'https://docs.google.com/videos/d/2BrandNewCleanDocId99999999999/edit';
+            } else if (match(COORDS.expandBtn)) {
               clicks.push('expandBtn');
               state.folded = false;
             } else if (match(COORDS.clearBtn)) {
@@ -303,6 +326,7 @@ function createVidsHarness(opts: VidsMockOptions = {}) {
             } else if (match(COORDS.generateBtn)) {
               clicks.push('generateBtn');
               state.generated = true;
+              const mutAt = fakeNow + (opts.onGenerateMutationDelayMs ?? 2000);
               if (opts.onGenerateRefusalLine) {
                 if (opts.onGenerateReplaceInPlace) {
                   // Total occurrence count stays 1 (in-place replacement), only MutationObserver records the replacement
@@ -312,7 +336,7 @@ function createVidsHarness(opts: VidsMockOptions = {}) {
                   if (state.watchActive) {
                     state.mutatedEvents.push({
                       line: opts.onGenerateRefusalLine,
-                      at: fakeNow,
+                      at: mutAt,
                       isAlert: Boolean(opts.onGenerateAlertTransient),
                     });
                   }
@@ -323,7 +347,7 @@ function createVidsHarness(opts: VidsMockOptions = {}) {
                     for (const line of [...extra, opts.onGenerateRefusalLine]) {
                       state.mutatedEvents.push({
                         line,
-                        at: fakeNow,
+                        at: mutAt,
                         isAlert: Boolean(opts.onGenerateAlertTransient),
                       });
                     }
@@ -395,8 +419,15 @@ function createVidsHarness(opts: VidsMockOptions = {}) {
       fakeNow += Number(ms) || 0;
     },
     chrome,
-    huellasWorkTabs: new Set([77]),
-    huellasOpenWorkTab: async () => ({ id: 77 }),
+    huellasWorkTabs: new Set([77, 78]),
+    huellasOpenWorkTab: async (url: string) => {
+      state.openedUrls.push(url);
+      if (url.includes('/videos/u/0/')) {
+        state.url = url;
+        return { id: 78 };
+      }
+      return { id: 77 };
+    },
     huellasDebugLog: (event: string, data: any) => logs.push({ event, data }),
   };
 
@@ -1129,4 +1160,316 @@ test('Skeptic R2 #2: explicit refusal wins even when frozen progress ("Generatin
   assert.equal(out.rateLimited, false);
   assert.match(String(out.error || ''), /Try a different prompt/i);
   assert.ok(!/no termin[oó] el video en/i.test(String(out.error || '')), 'must stop fast instead of 9-min timeout');
+});
+
+test('Hotfix #1 (Video 36 #253-#258 real DOM): watchStart NEVER dumps old refusal card when parent feed container mutates class/style + "Generating..."', () => {
+  const src = fs.readFileSync(VIDS_PRODUCER_PATH, 'utf8');
+  const refusalText = 'That request looks like it goes against our terms. Try asking something else.';
+
+  // Minimal real DOM tree + MutationObserver to execute the ACTUAL huellasVidsPage({ op: 'watchStart' }) code
+  class FakeNode {
+    nodeType: number;
+    parentElement: FakeEl | null = null;
+    nodeValue: string | null = null;
+    childNodes: FakeNode[] = [];
+    constructor(nodeType: number, value?: string) {
+      this.nodeType = nodeType;
+      if (value !== undefined) this.nodeValue = value;
+    }
+  }
+  class FakeEl extends FakeNode {
+    attrs: Record<string, string> = {};
+    visible = true;
+    rect = { x: 460, y: 120, width: 500, height: 900 };
+    constructor(attrs: Record<string, string> = {}, visible = true) {
+      super(1);
+      this.attrs = attrs;
+      this.visible = visible;
+    }
+    append(child: FakeNode) {
+      child.parentElement = this;
+      this.childNodes.push(child);
+      return child;
+    }
+    getAttribute(k: string) {
+      return this.attrs[k] ?? null;
+    }
+    getBoundingClientRect() {
+      return this.visible ? this.rect : { x: 0, y: 0, width: 0, height: 0 };
+    }
+    matches(sel: string) {
+      if (sel === '[role=textbox]') return this.attrs.role === 'textbox';
+      if (sel === '[role=alert],[aria-live]') return this.attrs.role === 'alert' || Boolean(this.attrs['aria-live']);
+      return false;
+    }
+    closest(sel: string): FakeEl | null {
+      let cur: FakeEl | null = this;
+      while (cur) {
+        if (cur.matches(sel)) return cur;
+        cur = cur.parentElement;
+      }
+      return null;
+    }
+    contains(other: FakeNode | null): boolean {
+      let cur: FakeNode | null = other;
+      while (cur) {
+        if (cur === this) return true;
+        cur = cur.parentElement;
+      }
+      return false;
+    }
+    get innerText(): string {
+      return this.childNodes
+        .map((c) => (c.nodeType === 3 ? c.nodeValue || '' : (c as FakeEl).visible ? (c as FakeEl).innerText : ''))
+        .filter(Boolean)
+        .join('\n');
+    }
+    get textContent(): string {
+      return this.innerText;
+    }
+    querySelectorAll(sel: string): FakeEl[] {
+      const out: FakeEl[] = [];
+      const walk = (el: FakeEl) => {
+        for (const c of el.childNodes) {
+          if (c.nodeType === 1) {
+            const ce = c as FakeEl;
+            if (
+              sel === '*' ||
+              (sel === '[role=textbox][contenteditable=true]' && ce.attrs.role === 'textbox' && ce.attrs.contenteditable === 'true') ||
+              (sel === '[role=tab]' && ce.attrs.role === 'tab') ||
+              (sel === '[role=alert],[aria-live]' && ce.matches('[role=alert],[aria-live]'))
+            ) {
+              out.push(ce);
+            }
+            walk(ce);
+          }
+        }
+      };
+      walk(this);
+      return out;
+    }
+    querySelector(sel: string): FakeEl | null {
+      return this.querySelectorAll(sel)[0] || null;
+    }
+  }
+
+  const observers: Array<{ cb: (muts: any[]) => void; target: FakeEl }> = [];
+  class FakeMutationObserver {
+    cb: (muts: any[]) => void;
+    constructor(cb: (muts: any[]) => void) {
+      this.cb = cb;
+    }
+    observe(target: FakeEl) {
+      observers.push({ cb: this.cb, target });
+    }
+    disconnect() {}
+  }
+
+  // Build Vids panel with pre-existing Clip 252 refusal card + composer textbox + hidden alert toast
+  const body = new FakeEl();
+  const panelEl = new FakeEl({ class: 'panel' });
+  const tabEl = new FakeEl({ role: 'tab' });
+  const feedEl = new FakeEl({ class: 'feed-list' });
+  const oldCard = new FakeEl({ class: 'card-252' });
+  oldCard.append(new FakeNode(3, refusalText));
+  feedEl.append(oldCard);
+  const textbox = new FakeEl({ role: 'textbox', contenteditable: 'true', 'aria-label': 'Specify how you want to animate your image' });
+  panelEl.append(tabEl);
+  panelEl.append(feedEl);
+  panelEl.append(textbox);
+  const hiddenAlert = new FakeEl({ role: 'alert' }, false);
+  hiddenAlert.append(new FakeNode(3, 'Try a different prompt'));
+  body.append(panelEl);
+  body.append(hiddenAlert);
+
+  let pageNow = 1798527000000;
+  const PageDate: any = function () { return new Date(pageNow); };
+  PageDate.now = () => pageNow;
+  const win: any = { innerWidth: 1100, innerHeight: 1000 };
+  const pageSandbox: any = {
+    window: win,
+    Date: PageDate,
+    WeakSet,
+    WeakMap,
+    Map,
+    Set,
+    Array,
+    String,
+    Number,
+    Boolean,
+    RegExp,
+    Math,
+    NodeFilter: { SHOW_ELEMENT: 1, SHOW_TEXT: 4 },
+    MutationObserver: FakeMutationObserver,
+    getComputedStyle: () => ({ visibility: 'visible', display: 'block', opacity: '1' }),
+    document: {
+      body,
+      querySelectorAll: (s: string) => body.querySelectorAll(s),
+      querySelector: (s: string) => body.querySelector(s),
+      createTreeWalker: (root: FakeNode, what: number) => {
+        const list: FakeNode[] = [];
+        const walk = (n: FakeNode) => {
+          for (const c of n.childNodes) {
+            if ((c.nodeType === 1 && (what & 1)) || (c.nodeType === 3 && (what & 4))) list.push(c);
+            walk(c);
+          }
+        };
+        walk(root);
+        let idx = 0;
+        return { nextNode: () => (idx < list.length ? list[idx++] : null) };
+      },
+    },
+  };
+  vm.createContext(pageSandbox);
+  vm.runInContext(src, pageSandbox, { filename: 'vids-producer.js' });
+
+  // 1) Start watch right before Generate
+  const meta = pageSandbox.huellasVidsPage({ op: 'watchStart' });
+  assert.equal(meta.ok, true);
+
+  // 2) Simulate clicking Generate on Clip 253: new "Generating 0%" card added + feedEl & panelEl mutate class/style!
+  pageNow += 50;
+  const newGenCard = new FakeEl({ class: 'card-253' });
+  newGenCard.append(new FakeNode(3, 'Generating 0%'));
+  feedEl.append(newGenCard);
+  const panelObs = observers.find((o) => o.target === panelEl)!;
+  assert.ok(panelObs, 'panel observer must be registered');
+  panelObs.cb([
+    { type: 'childList', target: feedEl, addedNodes: [newGenCard] },
+    { type: 'attributes', target: feedEl },
+    { type: 'attributes', target: panelEl },
+  ]);
+
+  const eventsAfterClick = Array.from(pageSandbox.huellasVidsPage({ op: 'watchRead' })) as Array<{ line: string }>;
+  assert.ok(
+    !eventsAfterClick.some((e) => /goes against our terms/i.test(e.line)),
+    `pre-existing Clip 252 refusal MUST NOT leak when feedEl/panelEl mutate attributes on Generate (got: ${JSON.stringify(eventsAfterClick)})`
+  );
+  assert.ok(eventsAfterClick.some((e) => e.line === 'Generating 0%'), 'brand-new card text should still be captured');
+
+  // 3) Now simulate a GENUINE hidden -> visible alert toast 5 s later: MUST be captured!
+  pageNow += 5000;
+  hiddenAlert.visible = true;
+  const alertObs = observers.find((o) => o.target === hiddenAlert)!;
+  assert.ok(alertObs, 'hidden alert attribute observer must be registered');
+  alertObs.cb([{ type: 'attributes', target: hiddenAlert }]);
+  const eventsAfterToast = Array.from(pageSandbox.huellasVidsPage({ op: 'watchRead' })) as Array<{ line: string; isAlert: boolean }>;
+  assert.ok(
+    eventsAfterToast.some((e) => e.line === 'Try a different prompt' && e.isAlert === true),
+    'genuinely unhidden alert toast MUST still be captured'
+  );
+  pageSandbox.huellasVidsPage({ op: 'watchStop' });
+});
+
+test('Hotfix #2: huellasVidsInspectGenerationLines ignores pre-click events and <1s click-churn mutations on unchanged refusal count', () => {
+  const { sandbox } = createVidsHarness();
+  const refusal = 'That request looks like it goes against our terms. Try asking something else.';
+  const tracker = sandbox.huellasVidsCreateLineTracker([refusal]);
+  const watchStartedAt = 100000;
+
+  // Pre-click event -> ignored
+  const preClick = sandbox.huellasVidsInspectGenerationLines(
+    tracker,
+    [refusal],
+    [{ line: refusal, at: watchStartedAt - 200, isAlert: false }],
+    () => false,
+    { watchStartedAt }
+  );
+  assert.equal(preClick.fail, '');
+  assert.equal(preClick.contentRefused, false);
+
+  // < 1 s click/fold UI churn with same occurrence count (1 -> 1) -> ignored
+  const earlyChurn = sandbox.huellasVidsInspectGenerationLines(
+    tracker,
+    [refusal],
+    [{ line: refusal, at: watchStartedAt + 400, isAlert: false }],
+    () => false,
+    { watchStartedAt }
+  );
+  assert.equal(earlyChurn.fail, '');
+  assert.equal(earlyChurn.contentRefused, false);
+
+  // >= 1 s genuine in-place replacement -> detected!
+  const genuineLater = sandbox.huellasVidsInspectGenerationLines(
+    tracker,
+    [refusal],
+    [{ line: refusal, at: watchStartedAt + 1500, isAlert: false }],
+    () => false,
+    { watchStartedAt }
+  );
+  assert.equal(genuineLater.fail, refusal);
+  assert.equal(genuineLater.contentRefused, true);
+});
+
+test('Hotfix #3: after contentRefused, tainted Vids doc is closed & invalidated and the next clip opens a fresh clean Vids doc even if server resends old vidsDocUrl', async () => {
+  const oldDocUrl = 'https://docs.google.com/videos/d/1Kg2-8hAALVeMP7csgX1qbBF6tb6jRa_MlWM18uWVCsA/edit';
+  const freshDocUrl = 'https://docs.google.com/videos/d/2BrandNewCleanDocId99999999999/edit';
+  const prompt252 =
+    'Animate the attached image: it is the exact opening frame of this 8-second video. Clip 252 refused scene description for testing doc invalidation. Single continuous take.';
+  const prompt253 =
+    'Animate the attached image: it is the exact opening frame of this 8-second video. Clip 253 calm empty sandy beach with gentle waves rolling ashore. Single continuous take.';
+
+  const h = createVidsHarness({
+    initialRes: '1080p',
+    initialOrient: 'Landscape',
+    initialSec: 8,
+    onGenerateRefusalLine: 'That request looks like it goes against our terms. Try asking something else.',
+    newDocUrl: freshDocUrl,
+  });
+
+  // 1) Clip 252 hits contentRefused on oldDocUrl -> closes tab 77, marks oldDocUrl tainted, returns docUrl: '' + vidsDocInvalidated: true
+  const out252 = await h.sandbox.huellasVidsMakeClip(
+    {
+      commandId: 'gprod-vids-252',
+      aspectRatio: '16:9',
+      durationSec: 8,
+      vidsDocUrl: oldDocUrl,
+      attachPaths: ['/tmp/252.jpg'],
+      prompt: prompt252,
+    },
+    {}
+  );
+  assert.equal(out252.ok, false);
+  assert.equal(out252.contentRefused, true);
+  assert.equal(out252.vidsDocInvalidated, true);
+  assert.equal(out252.docUrl, '', 'must NOT return tainted docUrl');
+  assert.ok(h.state.removedTabs.includes(77), 'must close the tainted work tab after detaching debugger');
+  assert.equal(await h.sandbox.huellasVidsIsDocTainted(oldDocUrl), true);
+
+  // 2) Next clip (#253) arrives STILL carrying oldDocUrl from server -> extension ignores tainted doc, opens Vids Home, creates freshDocUrl and succeeds!
+  h.state.generated = false;
+  h.state.boxText = '';
+  h.state.preview = false;
+  h.state.panelLines = [];
+  h.state.mutatedEvents = [];
+  // Disable refusal for Clip 253 (clean beach)
+  const freshSandboxRun = createVidsHarness({
+    initialRes: '1080p',
+    initialOrient: 'Landscape',
+    initialSec: 8,
+    generatedW: 1920,
+    generatedH: 1080,
+    generatedDur: 8.02,
+    newDocUrl: freshDocUrl,
+  });
+  // Persist tainted storage from Clip 252 into fresh harness (simulates even a service-worker restart!)
+  freshSandboxRun.state.storageMap.set('huellasVidsTaintedDocs', ['1Kg2-8hAALVeMP7csgX1qbBF6tb6jRa_MlWM18uWVCsA']);
+  const out253 = await freshSandboxRun.sandbox.huellasVidsMakeClip(
+    {
+      commandId: 'gprod-vids-253',
+      aspectRatio: '16:9',
+      durationSec: 8,
+      vidsDocUrl: oldDocUrl,
+      attachPaths: ['/tmp/253.jpg'],
+      prompt: prompt253,
+    },
+    {}
+  );
+  assert.equal(out253.ok, true, `Clip 253 should succeed in a brand-new Vids doc: ${out253.error}`);
+  assert.equal(out253.docUrl, freshDocUrl, 'must return the brand-new clean docUrl so server updates job.vidsDocUrl');
+  assert.ok(
+    freshSandboxRun.state.openedUrls.some((u: string) => u.includes('/videos/u/0/')),
+    'must open Vids home to create a fresh doc instead of reusing tainted oldDocUrl'
+  );
+  assert.ok(freshSandboxRun.logs.some((l) => l.event === 'vids:tainted-doc-replaced'));
 });
