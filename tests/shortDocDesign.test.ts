@@ -148,6 +148,14 @@ test('resolveDocIdByFolder prioritizes exact full path, rejects ambiguous basena
   // Ambiguous basename alone is flagged as conflict and returns ''
   assert.equal(resolveDocIdByFolderDetailed(docs, '', '/other/Shared Name').conflict, true);
   assert.equal(resolveDocIdByFolder(docs, '', '/other/Shared Name'), '');
+  // Valid docId that matches one of the colliding basenames passes cleanly (does not block render)
+  assert.deepEqual(resolveDocIdByFolderDetailed(docs, 'doc-dup-b', '/other/Shared Name'), {
+    docId: 'doc-dup-b',
+    conflict: false,
+    folderDocId: 'doc-dup-b',
+  });
+  // Valid docId that does NOT match any of the colliding basenames still conflicts
+  assert.equal(resolveDocIdByFolderDetailed(docs, 'doc-tsunami', '/other/Shared Name').conflict, true);
   // Degenerate tokens return ''
   assert.equal(resolveDocIdByFolder(docs, '', '.'), '');
   assert.equal(resolveDocIdByFolder(docs, '', '..'), '');

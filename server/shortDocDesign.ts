@@ -112,6 +112,7 @@ export function resolveDocIdByFolderDetailed(
   const cleanFolder = normFolderToken(String(docRootFolder || ''));
   let folderDocId = '';
   let folderAmbiguous = false;
+  const ambiguousIds = new Set<string>();
 
   if (cleanFolder && cleanFolder !== '.' && cleanFolder !== '..') {
     const baseName = safeBaseName(cleanFolder);
@@ -125,6 +126,7 @@ export function resolveDocIdByFolderDetailed(
       folderDocId = [...exactMatches][0];
     } else if (exactMatches.size > 1) {
       folderAmbiguous = true;
+      for (const id of exactMatches) ambiguousIds.add(id);
     } else if (baseName) {
       const baseMatches = new Set<string>();
       for (const d of list) {
@@ -140,11 +142,16 @@ export function resolveDocIdByFolderDetailed(
         folderDocId = [...baseMatches][0];
       } else if (baseMatches.size > 1) {
         folderAmbiguous = true;
+        for (const id of baseMatches) ambiguousIds.add(id);
       }
     }
   }
 
   if (folderAmbiguous) {
+    // A valid docId that is itself among the matching folders is unambiguous and must not block the render.
+    if (idKnown && ambiguousIds.has(cleanId)) {
+      return { docId: cleanId, conflict: false, folderDocId: cleanId };
+    }
     return { docId: '', conflict: true, folderDocId: '' };
   }
   if (idKnown && folderDocId && folderDocId !== cleanId) {
