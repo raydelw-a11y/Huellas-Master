@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Compass, Dices, Bookmark, Copy, Plus, Save, CheckCircle2, AlertCircle, Trash2, Globe, Sparkles, Film, Layers } from 'lucide-react';
 import { getTunnelAccessToken } from '../utils/mediaBridge';
+import { reconcileSaveDraft } from '../utils/formatExplorerDraft';
 
 export interface FormatPiecesUI {
   opening: string;
@@ -440,12 +441,33 @@ export const FormatExplorerPanel: React.FC<{
       const updated: FormatExperimentUI = data.experiment;
       setExperiments((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
       if (selectedIdRef.current !== reqExpId || draftVersionRef.current !== reqVersion) {
+        if (selectedIdRef.current === reqExpId) {
+          setDraft((prev) =>
+            reconcileSaveDraft({
+              reqExpId,
+              reqVersion,
+              selectedId: selectedIdRef.current,
+              currentVersion: draftVersionRef.current,
+              currentDraft: prev,
+              serverUpdated: updated,
+            }).draft
+          );
+          setDirty(true);
+        }
         toast('Ficha guardada; se conservaron tus cambios posteriores sin lanzar la siguiente acción.');
         return null;
       }
-      bumpDraftVersion();
-      setDraft(JSON.parse(JSON.stringify(updated)));
-      setDirty(false);
+      const next = reconcileSaveDraft({
+        reqExpId,
+        reqVersion,
+        selectedId: selectedIdRef.current,
+        currentVersion: draftVersionRef.current,
+        currentDraft: draft,
+        serverUpdated: updated,
+      });
+      if (next.bumpVersion) bumpDraftVersion();
+      setDraft(next.draft);
+      setDirty(next.dirty);
       toast('Ficha del experimento guardada.');
       return updated;
     } catch (e: any) {

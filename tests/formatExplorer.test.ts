@@ -13,6 +13,7 @@ import {
 } from '../server/formatExplorer';
 import { makeTunnelAccessFilter, readCookieValue, tunnelKeyMatches } from '../server/tunnelAccessPaths';
 import { isOwnPageOrLocalTool } from '../server/ownPageOnly';
+import { reconcileSaveDraft } from '../src/utils/formatExplorerDraft';
 
 test('FormatExplorer store enforces 9:16, >62s, English, 6 networks, real random draw, anti-repeat history, save & clone', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-fmt-exp-'));
@@ -550,6 +551,34 @@ test('Skeptic regressions: auth fail-closed, import/format/draw protection, part
       body: { winner: { formatName: 'Format A', topic: 'Great Library of Alexandria', durationSec: 72, pieces: { opening: 'x'.repeat(1100) } } },
     });
     assert.equal(tooLong.status, 400);
+
+    // Claude Despachador catch: editing while saveDraft is in flight keeps new edits,
+    // advances draft.updatedAt (so the NEXT save succeeds with 200, never stuck in 409),
+    // keeps dirty: true, and aborts chained actions.
+    const latestExp = store.getState().experiments.find((e) => e.id === ce.experiment.id)!;
+    const saved1 = await call('PUT /api/format-explorer/experiments/:id', {
+      params: { id: ce.experiment.id },
+      body: { baseUpdatedAt: latestExp.updatedAt, factCheckSources: 'First save' },
+    });
+    assert.equal(saved1.status, 200);
+    const rec = reconcileSaveDraft({
+      reqExpId: ce.experiment.id,
+      reqVersion: 1,
+      selectedId: ce.experiment.id,
+      currentVersion: 2, // user typed while request 1 was in flight
+      currentDraft: { ...latestExp, factCheckSources: 'Typed during save' },
+      serverUpdated: saved1.body.experiment,
+    });
+    assert.equal(rec.chainAllowed, false);
+    assert.equal(rec.dirty, true);
+    assert.equal(rec.draft?.factCheckSources, 'Typed during save');
+    assert.equal(rec.draft?.updatedAt, saved1.body.experiment.updatedAt);
+    const saved2 = await call('PUT /api/format-explorer/experiments/:id', {
+      params: { id: ce.experiment.id },
+      body: { baseUpdatedAt: rec.draft?.updatedAt, factCheckSources: rec.draft?.factCheckSources },
+    });
+    assert.equal(saved2.status, 200);
+    assert.equal(saved2.body.experiment.factCheckSources, 'Typed during save');
 
     const dB = store.drawRandomWinner(ce.experiment.id);
     assert.equal(dB.ok, true);
