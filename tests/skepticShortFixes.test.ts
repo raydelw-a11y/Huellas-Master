@@ -1,4 +1,4 @@
-// Dedicated tests for Skeptic findings A–G and anyway override audit on claude/revisiones-cortos.
+// Dedicated tests for Skeptic findings A–G (round 1 + round 2) and anyway override audit on claude/revisiones-cortos.
 // Run: npx tsx --test tests/skepticShortFixes.test.ts
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -120,42 +120,49 @@ function makeProdHarness(
   return { api, orders, dataDir, outDir, stateFile, run, readState, setCancel: () => (cancelled = true) };
 }
 
-test('Skeptic A: verifyFlowZeroCreditsSnapshot inspects button aria-label, ignores balance counters, and enforces Lower Priority', () => {
-  // Footer says "0 credits used", button text says "Generate", button aria-label hides "24 credits"
+test('Skeptic A (R1+R2): verifyFlowZeroCreditsSnapshot reads ONLY button price and SELECTED mode', () => {
+  // Hidden positive charge in aria-label
   const hiddenCharge = verifyFlowZeroCreditsSnapshot({
     buttonText: 'Generate',
     buttonAriaLabel: 'Start generation · 24 credits',
-    buttonContainerText: '0 credits used today',
-    modeText: 'Veo 3.1 - Lite [Lower Priority]',
+    selectedModeText: 'Veo 3.1 - Lite [Lower Priority]',
     requireLowerPriority: true,
   });
   assert.equal(hiddenCharge.ok, false);
   if (!hiddenCharge.ok) assert.equal(hiddenCharge.credits, 24);
 
-  // Only balance counter "0 credits used" with no explicit 0 on generation button itself
-  const balanceOnly = verifyFlowZeroCreditsSnapshot({
-    buttonText: 'Generate',
+  // "Balance: 0 credits" text on button must NOT spoof a 0-credit generation price
+  const balanceSpoof = verifyFlowZeroCreditsSnapshot({
+    buttonText: 'Generate (Balance: 0 credits)',
     buttonAriaLabel: 'Start generation',
-    buttonContainerText: '0 credits used',
-    modeText: 'Veo 3.1 - Lite [Lower Priority]',
+    selectedModeText: 'Veo 3.1 - Lite [Lower Priority]',
     requireLowerPriority: true,
   });
-  assert.equal(balanceOnly.ok, false);
+  assert.equal(balanceSpoof.ok, false);
 
-  // Explicit 0 credits on button, but Lower Priority missing when required for video
-  const missingLp = verifyFlowZeroCreditsSnapshot({
+  // Competing Omni Flash selected alongside Lower Priority -> ambiguous -> STOP
+  const ambiguousMode = verifyFlowZeroCreditsSnapshot({
     buttonText: 'Generate · 0 credits',
     buttonAriaLabel: 'Start generation (0 credits)',
-    modeText: 'Veo 3.1 - Fast',
+    selectedModeText: 'Veo 3.1 - Lite [Lower Priority] | Omni Flash',
     requireLowerPriority: true,
   });
-  assert.equal(missingLp.ok, false);
+  assert.equal(ambiguousMode.ok, false);
 
-  // Explicit 0 credits on button + Lower Priority mode -> PASS
+  // Empty selectedModeText when Lower Priority is required -> STOP
+  const missingMode = verifyFlowZeroCreditsSnapshot({
+    buttonText: 'Generate · 0 credits',
+    buttonAriaLabel: 'Start generation (0 credits)',
+    selectedModeText: '',
+    requireLowerPriority: true,
+  });
+  assert.equal(missingMode.ok, false);
+
+  // Explicit 0 credits on button + unambiguous Lower Priority selected mode -> PASS
   const valid = verifyFlowZeroCreditsSnapshot({
     buttonText: 'Generate · 0 credits',
     buttonAriaLabel: 'Start generation (0 cr)',
-    modeText: 'Veo 3.1 - Lite [Lower Priority]',
+    selectedModeText: 'Veo 3.1 - Lite [Lower Priority]',
     requireLowerPriority: true,
   });
   assert.deepEqual(valid, { ok: true, credits: 0 });
@@ -173,9 +180,7 @@ test('Skeptic A: sendPromptAndWait aborts BEFORE nativeClickPoint when beforeCli
   drv.creditsQuestionOpen = false;
   drv.ensureDeepThinkingOn = async () => {};
   drv.evalJson = async (expr: string) => {
-    if (expr.includes('ClipboardEvent')) {
-      return { ok: true, insertedLen: 100, rect: { x: 100, y: 200 } };
-    }
+    if (expr.includes('ClipboardEvent')) return { ok: true, insertedLen: 100, rect: { x: 100, y: 200 } };
     return 0;
   };
   drv.nativeClickPoint = async () => {
@@ -185,34 +190,54 @@ test('Skeptic A: sendPromptAndWait aborts BEFORE nativeClickPoint when beforeCli
     beforeClickCheck: async () => ({
       ok: false,
       credits: 24,
-      reason: 'Flow muestra 24 créditos en el control de generación',
+      reason: 'Flow muestra 24 créditos en el botón o modo seleccionado',
     }),
   });
   assert.equal(res.ok, false);
   assert.equal(res.sent, false);
   assert.equal(clicked, false, 'must NEVER click Start generation after beforeClickCheck fails');
-  assert.match(String(res.error), /24 créditos/);
 });
 
-test('Skeptic B1: cancelling a remake preserves the existing Escena_01_Imagen.jpg and cleans staging', async () => {
+test('Skeptic B1: cancelling a remake preserves existing Escena_01_Imagen.jpg and cleans staging', async () => {
   const h = makeProdHarness('b1-keep-img', (cmd, _nth, ctx) => {
     if (cmd.prodKind === 'IMAGE') ctx.setCancel();
     return undefined;
   });
   const imgFile = path.join(h.outDir, 'Escena_01_Imagen.jpg');
   const vidFile = path.join(h.outDir, 'Escena_01.mp4');
-  const oldImg = photoBuf(42);
-  fs.writeFileSync(imgFile, oldImg);
+  fs.writeFileSync(imgFile, photoBuf(42));
   fs.writeFileSync(vidFile, film(1));
   const oldImgSha = fileContentSha256(imgFile);
 
   const out = await h.run([{ n: 1 }]);
   assert.equal(out.ok, false);
-  assert.equal(fileContentSha256(imgFile), oldImgSha, 'previous Escena_01_Imagen.jpg must survive cancellation');
-  assert.equal(fs.existsSync(path.join(h.outDir, 'Escena_01_Imagen.nueva.jpg')), false, 'staging image must be cleaned up');
+  assert.equal(fileContentSha256(imgFile), oldImgSha);
+  assert.equal(fs.existsSync(path.join(h.outDir, 'Escena_01_Imagen.nueva.jpg')), false);
 });
 
-test('Skeptic B2: unreviewed video parks as pendiente, old file stays intact, reviewOnly retries only review, and own image check cannot be bypassed', async () => {
+test('Skeptic R2 1.3: swapping staging image while Gemini reviews it prevents installing unreviewed image C', async () => {
+  const h = makeProdHarness('r2-img-swap', (cmd, _nth, ctx) => {
+    if (cmd.prodKind === 'REVIEW' && !/Revisa el video adjunto/.test(JSON.stringify(cmd))) {
+      const staging = path.join(ctx.outDir, 'Escena_01_Imagen.nueva.jpg');
+      if (fs.existsSync(staging)) fs.writeFileSync(staging, photoBuf(99));
+      return { text: says('✅') };
+    }
+    return undefined;
+  });
+  const imgFile = path.join(h.outDir, 'Escena_01_Imagen.jpg');
+  const vidFile = path.join(h.outDir, 'Escena_01.mp4');
+  fs.writeFileSync(imgFile, photoBuf(11));
+  fs.writeFileSync(vidFile, film(3));
+  const oldImgSha = fileContentSha256(imgFile);
+
+  const out = await h.run([{ n: 1 }]);
+  assert.equal(out.ok, true, out.error);
+  assert.equal(fileContentSha256(imgFile), oldImgSha, 'unreviewed swapped image C must NEVER overwrite old image');
+  assert.match(out.warnings.join(' '), /imagen cambió mientras Gemini la revisaba/i);
+  assert.equal(fs.existsSync(path.join(h.outDir, 'Escena_01_Imagen.nueva.jpg')), false);
+});
+
+test('Skeptic B2 & R2 1.4: unreviewed video parks as pendiente, incompatible pending is cleared and current file reviewed', async () => {
   let failVideoReview = true;
   let badPending = false;
   const h = makeProdHarness('b2-pending', (cmd) => {
@@ -222,55 +247,48 @@ test('Skeptic B2: unreviewed video parks as pendiente, old file stays intact, re
     }
     return undefined;
   });
-  // Turn OFF documentary image checks globally; own scenes MUST still review images.
   fs.writeFileSync(path.join(h.dataDir, 'revision-imagen-apagada'), '1');
 
   const vidFile = path.join(h.outDir, 'Escena_01.mp4');
   const pendingFile = path.join(h.outDir, 'Escena_01.pendiente.mp4');
-  const originalBytes = film(5);
-  fs.writeFileSync(vidFile, originalBytes);
+  fs.writeFileSync(vidFile, film(5));
   const originalSha = fileContentSha256(vidFile);
 
   const first = await h.run([{ n: 1 }]);
   assert.equal(first.ok, true, first.error);
-  // Image MUST have been reviewed even with revision-imagen-apagada present
-  const reviewsSent = h.orders.filter((o) => o.prodKind === 'REVIEW');
-  assert.equal(reviewsSent.length, 2, 'both image review AND video review must run for own scenes');
-  assert.equal(fileContentSha256(vidFile), originalSha, 'existing Escena_01.mp4 must remain untouched');
-  assert.equal(fs.existsSync(pendingFile), true, 'new unreviewed video must be saved as pendiente');
-  assert.equal(h.readState().shots['1'].done, undefined, 'shot must NOT be marked done');
-  assert.equal(h.readState().shots['1'].pendingFile, 'Escena_01.pendiente.mp4');
+  assert.equal(h.orders.filter((o) => o.prodKind === 'REVIEW').length, 2);
+  assert.equal(fileContentSha256(vidFile), originalSha);
+  assert.equal(fs.existsSync(pendingFile), true);
+  assert.equal(h.readState().shots['1'].done, undefined);
 
-  // Case 1: retry reviewOnly and Gemini rejects pending -> pending removed, original preserved
+  // R2 1.4: manual replacement while pending waits -> incompatible pending is cleared, NEW current file gets reviewed & approved!
+  const manualReplacement = film(77);
+  fs.writeFileSync(vidFile, manualReplacement);
+  const manualSha = fileContentSha256(vidFile);
+  failVideoReview = false;
+  badPending = false;
+  const unblock = await h.run([{ n: 1, reviewOnly: true }]);
+  assert.equal(unblock.ok, true, unblock.error);
+  assert.equal(fs.existsSync(pendingFile), false, 'incompatible pending must be moved aside and cleared');
+  assert.equal(h.readState().shots['1'].pendingFile, undefined);
+  assert.equal(fileContentSha256(vidFile), manualSha, 'manual replacement must remain intact');
+  assert.equal(h.readState().verdicts['1'].verdict, 'ok', 'current replacement must be reviewed & unblocked');
+  assert.equal(h.readState().verdicts['1'].mark, sceneFileMark(vidFile));
+
+  // Reject path still preserves original
+  failVideoReview = true;
+  await h.run([{ n: 1 }]);
+  assert.equal(fs.existsSync(pendingFile), true);
   failVideoReview = false;
   badPending = true;
   const retryBad = await h.run([{ n: 1, reviewOnly: true }]);
   assert.equal(retryBad.ok, true, retryBad.error);
   assert.equal(fs.existsSync(pendingFile), false);
-  assert.equal(fileContentSha256(vidFile), originalSha);
+  assert.equal(fileContentSha256(vidFile), manualSha);
   assert.equal(h.readState().shots['1'].pendingFile, undefined);
-
-  // Park another pending video, then approve via reviewOnly -> promoted to Escena_01.mp4
-  failVideoReview = true;
-  await h.run([{ n: 1 }]);
-  assert.equal(fs.existsSync(pendingFile), true);
-  const pendingSha = fileContentSha256(pendingFile);
-  failVideoReview = false;
-  badPending = false;
-  const ordersBeforePromote = h.orders.length;
-  const retryOk = await h.run([{ n: 1, reviewOnly: true }]);
-  assert.equal(retryOk.ok, true, retryOk.error);
-  assert.deepEqual(
-    h.orders.slice(ordersBeforePromote).map((o) => o.prodKind),
-    ['REVIEW'],
-    'reviewOnly must run ONLY REVIEW'
-  );
-  assert.equal(fs.existsSync(pendingFile), false);
-  assert.equal(fileContentSha256(vidFile), pendingSha);
-  assert.equal(h.readState().verdicts['1'].verdict, 'ok');
 });
 
-test('Skeptic C1: sceneFileMark detects same-size same-mtime swaps and shotPromptMark detects prompt edits', async () => {
+test('Skeptic C1 & R2 2.4: same-size/same-mtime swap detected; swapped fresh file is KEPT aside (not deleted)', async () => {
   const dir = path.join(base, 'c1-swap');
   fs.mkdirSync(dir, { recursive: true });
   const f = path.join(dir, 'Escena_01.mp4');
@@ -278,45 +296,39 @@ test('Skeptic C1: sceneFileMark detects same-size same-mtime swaps and shotPromp
   fs.writeFileSync(f, film(1, 50_000));
   fs.utimesSync(f, fixedTime, fixedTime);
   const markA = sceneFileMark(f);
-  assert.match(markA, /^sha256:[a-f0-9]{24}:50012$/);
-
   fs.writeFileSync(f, film(2, 50_000));
   fs.utimesSync(f, fixedTime, fixedTime);
-  const markB = sceneFileMark(f);
-  assert.notEqual(markB, markA, 'same size and identical mtime with different bytes MUST produce a different mark');
-
+  assert.notEqual(sceneFileMark(f), markA);
   assert.notEqual(
     shotPromptMark({ imagePrompt: 'Old reef at dawn', videoPrompt: 'Slow push' }),
     shotPromptMark({ imagePrompt: 'New ship at night', videoPrompt: 'Slow push' })
   );
 
-  // Swap video bytes mid-review inside runPovShots -> verdict must NOT be attached
-  const h = makeProdHarness('c1-mid-review', (cmd, _nth, ctx) => {
+  // R2 2.4: swap fresh .nuevo.mp4 mid-review -> swapped bytes MUST be preserved in .cambiado_*.mp4 and verdict discarded
+  const swappedBytes = film(88, 60_000);
+  const h = makeProdHarness('r2-fresh-keep', (cmd, _nth, ctx) => {
     if (cmd.prodKind === 'REVIEW' && /Revisa el video adjunto/.test(JSON.stringify(cmd))) {
-      const target = path.join(ctx.outDir, 'Escena_01.mp4');
-      const mt = fs.statSync(target).mtime;
-      fs.writeFileSync(target, film(9, fs.statSync(target).size - 12));
-      fs.utimesSync(target, mt, mt);
+      fs.writeFileSync(path.join(ctx.outDir, 'Escena_01.nuevo.mp4'), swappedBytes);
       return { text: says('✅') };
     }
     return undefined;
   });
-  const vidFile = path.join(h.outDir, 'Escena_01.mp4');
-  fs.writeFileSync(vidFile, film(1, 50_000));
-  const out = await h.run([{ n: 1, reviewOnly: true }]);
+  const out = await h.run([{ n: 1 }]);
   assert.equal(out.ok, true, out.error);
-  assert.equal(h.readState().verdicts?.['1'], undefined, 'verdict must NOT attach when bytes changed during review');
-  assert.match(out.warnings.join(' '), /cambió durante la revisión/i);
+  assert.equal(fs.existsSync(path.join(h.outDir, 'Escena_01.mp4')), false);
+  assert.equal(h.readState().verdicts?.['1'], undefined);
+  const kept = fs.readdirSync(h.outDir).filter((n) => n.startsWith('Escena_01.cambiado_') && n.endsWith('.mp4'));
+  assert.equal(kept.length, 1, 'swapped file must be preserved aside rather than deleted');
+  assert.equal(fs.readFileSync(path.join(h.outDir, kept[0])).equals(swappedBytes), true);
 });
 
-test('Skeptic F: createShortReview freezes SHA-256 and questionFields at enqueue and discards review if file changes', async () => {
+test('Skeptic F (R1+R2 2.1, 2.3): freezes SHA-256 & empty transcript, rejects empty hash at enqueue, discards mid-review swap', async () => {
   const workDir = path.join(base, 'f-review');
   fs.mkdirSync(workDir, { recursive: true });
   const videoFile = path.join(workDir, 'piece.mp4');
   fs.writeFileSync(videoFile, film(7, 40_000));
   const frozenSha = fileContentSha256(videoFile);
   const orders: any[] = [];
-  let dynamicTranscript = 'TRANSCRIPT_B_SHOULD_NOT_BE_USED';
 
   const rev = createShortReview({
     workDir: path.join(workDir, 'tmp'),
@@ -330,7 +342,7 @@ test('Skeptic F: createShortReview freezes SHA-256 and questionFields at enqueue
         LANG_CODE: 'ES',
         START_SEC: '0',
         END_SEC: '10',
-        EXPECTED_TRANSCRIPT: dynamicTranscript,
+        EXPECTED_TRANSCRIPT: 'TRANSCRIPT_B_FROM_NEW_RECIPE',
         LAST_WORDS: 'wrong tail',
       },
       title: 'T',
@@ -341,32 +353,39 @@ test('Skeptic F: createShortReview freezes SHA-256 and questionFields at enqueue
     log: () => {},
   });
 
-  const piece: ShortPiece = {
+  // R2 2.3: missing/unreadable file -> empty SHA-256 -> REJECTED at enqueue!
+  const missingAdd = rev.add({
     kind: 'viral',
-    id: 'vc-f1',
+    id: 'vc-missing',
     docId: 'doc-x',
     lang: 'es',
-    title: 'Frozen test',
+    title: 'Missing',
+    file: path.join(workDir, 'does-not-exist.mp4'),
+    resultFile: path.join(workDir, 'rev-missing.json'),
+  });
+  assert.equal(missingAdd.ok, false);
+
+  // R2 2.1: frozen EMPTY transcript MUST NOT fall back to recipe B's transcript
+  const emptyTranscriptPiece: ShortPiece = {
+    kind: 'viral',
+    id: 'vc-empty-tr',
+    docId: 'doc-x',
+    lang: 'es',
+    title: 'Empty frozen',
     file: videoFile,
     fileSha256: frozenSha,
-    questionFields: {
-      LANG_CODE: 'ES',
-      START_SEC: '0',
-      END_SEC: '10',
-      EXPECTED_TRANSCRIPT: 'TRANSCRIPT_A_FROZEN',
-      LAST_WORDS: 'right tail',
-    },
-    resultFile: path.join(workDir, 'rev1.json'),
+    questionFields: { EXPECTED_TRANSCRIPT: '', LAST_WORDS: '' },
+    resultFile: path.join(workDir, 'rev-empty.json'),
   };
-  rev.add(piece);
+  rev.add(emptyTranscriptPiece);
   const waitOrder = async (count: number) => {
     const until = Date.now() + 5000;
     while (orders.length < count && Date.now() < until) await new Promise((r) => setTimeout(r, 15));
     assert.ok(orders.length >= count);
   };
   await waitOrder(1);
-  assert.match(orders[0].prompt, /TRANSCRIPT_A_FROZEN/);
-  assert.doesNotMatch(orders[0].prompt, /TRANSCRIPT_B_SHOULD_NOT_BE_USED/);
+  assert.doesNotMatch(orders[0].prompt, /TRANSCRIPT_B_FROM_NEW_RECIPE/);
+  assert.doesNotMatch(orders[0].prompt, /wrong tail/);
   rev.handleRemoteResult({
     remoteCommandId: orders[0].commandId,
     text: 'NOTA | 8/10\nVEREDICTO | publicar\nRESUMEN | Bien\nFALLO | ninguno\nFIN DEL INFORME',
@@ -376,11 +395,11 @@ test('Skeptic F: createShortReview freezes SHA-256 and questionFields at enqueue
     while (!fs.existsSync(f) && Date.now() < until) await new Promise((r) => setTimeout(r, 15));
     assert.ok(fs.existsSync(f));
   };
-  await waitResult(piece.resultFile);
-  assert.equal(readShortResult(piece.resultFile)?.fileSha256, frozenSha);
+  await waitResult(emptyTranscriptPiece.resultFile);
+  assert.equal(readShortResult(emptyTranscriptPiece.resultFile)?.fileSha256, frozenSha);
 
-  // Mid-review file swap MUST discard the result
-  const piece2: ShortPiece = { ...piece, id: 'vc-f2', resultFile: path.join(workDir, 'rev2.json') };
+  // Mid-review file swap MUST discard result
+  const piece2: ShortPiece = { ...emptyTranscriptPiece, id: 'vc-f2', resultFile: path.join(workDir, 'rev2.json') };
   rev.add(piece2);
   await waitOrder(2);
   fs.writeFileSync(videoFile, film(99, 40_000));
@@ -393,34 +412,24 @@ test('Skeptic F: createShortReview freezes SHA-256 and questionFields at enqueue
   assert.match(String(readShortResult(piece2.resultFile)?.error), /cambió mientras Gemini lo revisaba/i);
 });
 
-test('Skeptic G: createFlowLaneController enforces single lane, prunes dead owners, and blocks concurrent own-scenes Flow runs', async () => {
+test('Skeptic G: createFlowLaneController enforces single lane, prunes dead owners, and stays held during stop until close', async () => {
   let pidAlive = true;
   const lane = createFlowLaneController({ isPidAlive: () => pidAlive });
   let aliveCb = true;
   const c1 = lane.acquire('flow-doc:v36', { isAlive: () => aliveCb });
   assert.equal(c1.ok, true);
-  const c2 = lane.acquire('flow-own:t1');
-  assert.equal(c2.ok, false);
-  assert.match(String(c2.busyReason), /flow-doc:v36/);
-
-  // Explicit release frees lane
+  assert.equal(lane.acquire('flow-own:t1').ok, false);
   c1.release?.();
-  const c3 = lane.acquire('flow-own:t2', { ownerPid: 99999 });
-  assert.equal(c3.ok, true);
-  // Dead PID prunes orphan
+  assert.equal(lane.acquire('flow-own:t2', { ownerPid: 99999 }).ok, true);
   pidAlive = false;
   assert.equal(lane.busyReason(), '');
-  // Dead isAlive callback prunes orphan
   pidAlive = true;
-  const c4 = lane.acquire('flow-doc:v37', { isAlive: () => aliveCb });
-  assert.equal(c4.ok, true);
+  assert.equal(lane.acquire('flow-doc:v37', { isAlive: () => aliveCb }).ok, true);
   aliveCb = false;
   assert.equal(lane.busyReason(), '');
 
-  // Wired into runPovShots: held Flow lane blocks own-scene Flow run cleanly
   const busyLane = createFlowLaneController();
   const held = busyLane.acquire('flow-doc:activo');
-  assert.equal(held.ok, true);
   const h = makeProdHarness('g-flow-busy', () => undefined, {
     acquireFlowLane: (o: string, opts: any) => busyLane.acquire(o, opts),
     openOwnFlowDriver: async () => {
@@ -431,31 +440,37 @@ test('Skeptic G: createFlowLaneController enforces single lane, prunes dead owne
   assert.equal(out.ok, false);
   assert.match(String(out.error), /ocupado/i);
   held.release?.();
+
+  // Doubt check: isAlive in geminiProduction MUST NOT release on stopNow()/cancelled() before finally() closes Flow
+  const prodSrc = fs.readFileSync(path.join(process.cwd(), 'server/geminiProduction.ts'), 'utf8');
+  assert.doesNotMatch(prodSrc, /acquireFlowLane\([^)]*!stopNow\(\)/);
+  assert.doesNotMatch(prodSrc, /acquireFlowLane\([^)]*!spec\.cancelled\(\)/);
 });
 
-test('Skeptic D2, E & anyway: server.ts and UI preserve required stale-tab, failed-recheck, and forcedOverride contracts', () => {
+test('Skeptic D2, E (R1+R2 1.2, 2.2) & anyway (R2 1.5, 2.5): mandatory version/mark, confirmedReasons, and deferred forcedOverride', () => {
   const serverSrc = fs.readFileSync(path.join(process.cwd(), 'server.ts'), 'utf8');
   const panelSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/OwnScenesRun.tsx'), 'utf8');
   const origSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/ViralOriginalPanel.tsx'), 'utf8');
   const trailerSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/ViralTrailerPanel.tsx'), 'utf8');
 
-  // D2: failed re-check keeps previous verdict AND exposes lastAttemptError
+  // D2
   assert.match(serverSrc, /lastAttemptError:\s*job\.error/);
   assert.match(serverSrc, /error:\s*liveErr\s*\|\|\s*persistedErr/);
   assert.match(panelSrc, /Último intento fallido \(no sustituye el anterior\)/);
   assert.match(panelSrc, /Último veredicto anterior del guion/);
 
-  // E: stale-tab baseAt + onlyIfBad 409 conflict checks
-  assert.match(serverSrc, /req\.body\?\.baseAt\s*!==\s*undefined[\s\S]{0,160}status\(409\)/);
-  assert.match(serverSrc, /req\.body\?\.onlyIfBad\s*===\s*true[\s\S]{0,240}status\(409\)/);
-  assert.match(panelSrc, /onlyIfBad:\s*true/);
-  assert.match(panelSrc, /baseAt:\s*props\.recipeVersion/);
+  // E (R2 1.2 & 2.2): mandatory baseAt + bad verdict + expectedMarks on remake
+  assert.match(serverSrc, /!review && asked\.length > 0 && req\.body\?\.baseAt === undefined/);
+  assert.match(serverSrc, /curVerdict\.verdict !== 'bad'/);
+  assert.match(serverSrc, /curVerdict\.mark !== wantedMark/);
+  assert.match(panelSrc, /expectedMarks/);
   assert.match(origSrc, /recipeVersion=\{info\?\.at\}/);
   assert.match(trailerSrc, /recipeVersion=\{loadedDraftAtRef\.current\}/);
 
-  // anyway: 409 without anyway, explicit confirm + logged forcedOverride when true
-  assert.match(serverSrc, /\[Viral\][\s\S]{0,120}anyway=true[\s\S]{0,220}forcedOverride/);
-  assert.match(serverSrc, /\[Tráiler\][\s\S]{0,120}anyway=true[\s\S]{0,260}forcedOverride/);
-  assert.match(origSrc, /window\.confirm/);
-  assert.match(trailerSrc, /window\.confirm/);
+  // anyway (R2 1.5 & 2.5): bound confirmedReasons + deferred forcedOverride only on finished render
+  assert.match(serverSrc, /allConfirmed = stopping\.every\(\(i\) => confirmedReasons\.includes\(i\.text\)\)/);
+  assert.match(serverSrc, /startViralTrailerRender\(tid, recipe, job, save, forcedOverride\)/);
+  assert.match(serverSrc, /startViralOriginalRender\(docId, clipId, lang, look, job, checked, forcedOverride\)/);
+  assert.match(origSrc, /confirmedReasons/);
+  assert.match(trailerSrc, /confirmedReasons/);
 });

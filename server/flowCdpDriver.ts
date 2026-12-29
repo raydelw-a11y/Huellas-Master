@@ -962,13 +962,12 @@ export type FlowDisplayedCreditCheck =
 export interface FlowZeroCreditSnapshot {
   buttonText: string;
   buttonAriaLabel: string;
-  buttonContainerText?: string;
-  modeText: string;
+  selectedModeText: string;
   requireLowerPriority?: boolean;
 }
 
 const FLOW_BALANCE_OR_USED_RE =
-  /\b\d+(?:[.,]\d+)?\s*(?:cr[eé]ditos?|credits?|cr)\s*(?:used|usados?|remaining|restantes?|left|available|disponibles?)\b/gi;
+  /\b(?:balance|saldo|used|usados?|remaining|restantes?|left|available|disponibles?)[\s:]*\d+(?:[.,]\d+)?\s*(?:cr[eé]ditos?|credits?|cr)\b|\b\d+(?:[.,]\d+)?\s*(?:cr[eé]ditos?|credits?|cr)\s*(?:used|usados?|remaining|restantes?|left|available|disponibles?)\b/gi;
 const FLOW_CREDIT_AMOUNT_RE = /\b(\d+(?:[.,]\d+)?)\s*(?:cr[eé]ditos?|credits?|cr)\b/gi;
 
 function extractCreditAmounts(raw: string): number[] {
@@ -981,19 +980,20 @@ function extractCreditAmounts(raw: string): number[] {
 }
 
 /**
- * Hard safety check for the EXACT generation button/control about to be clicked in Flow:
- * - Reads BOTH visible text AND aria-label (never lets one shadow the other).
- * - Strips spent/balance counters ("0 credits used", "500 credits remaining") so they never spoof a 0-credit price.
- * - Rejects ANY positive credit amount found in button text, aria-label, container, or mode text.
- * - Optionally requires explicit "Lower Priority" mode visibility (mandatory for video generation).
+ * Hard safety check for the EXACT generation button about to be clicked in Flow:
+ * - Reads ONLY the submit button's own text AND aria-label (NEVER parent containers with balances like "Balance: 0 credits").
+ * - Strips balance/spent counters so they never spoof a 0-credit price.
+ * - Rejects ANY positive credit amount found in button text, aria-label, or the selected mode text.
+ * - When requireLowerPriority is true, checks ONLY the currently SELECTED mode text and rejects empty, ambiguous,
+ *   or competing paid-mode labels (e.g. Omni/Fast/Quality alongside Lower Priority).
  */
 export function verifyFlowZeroCreditsSnapshot(snap: FlowZeroCreditSnapshot): FlowDisplayedCreditCheck {
-  const btnRaw = [snap.buttonText, snap.buttonAriaLabel, snap.buttonContainerText || '']
+  const btnRaw = [snap.buttonText, snap.buttonAriaLabel]
     .map((x) => String(x || '').replace(/\s+/g, ' ').trim())
     .filter(Boolean)
     .join(' ');
   const btnPrices = btnRaw.replace(FLOW_BALANCE_OR_USED_RE, ' ');
-  const modeClean = String(snap.modeText || '').replace(/\s+/g, ' ').trim().replace(FLOW_BALANCE_OR_USED_RE, ' ');
+  const modeClean = String(snap.selectedModeText || '').replace(/\s+/g, ' ').trim().replace(FLOW_BALANCE_OR_USED_RE, ' ');
 
   const allPositive = [...extractCreditAmounts(btnPrices), ...extractCreditAmounts(modeClean)].filter((v) => v > 0);
   if (allPositive.length > 0) {
@@ -1001,7 +1001,7 @@ export function verifyFlowZeroCreditsSnapshot(snap: FlowZeroCreditSnapshot): Flo
     return {
       ok: false,
       credits: maxPos,
-      reason: `Flow muestra ${maxPos} créditos en el control de generación (se exige 0 créditos): se detiene sin generar.`,
+      reason: `Flow muestra ${maxPos} créditos en el botón o modo seleccionado (se exige 0 créditos): se detiene sin generar.`,
     };
   }
   const btnAmounts = extractCreditAmounts(btnPrices);
@@ -1009,15 +1009,24 @@ export function verifyFlowZeroCreditsSnapshot(snap: FlowZeroCreditSnapshot): Flo
     return {
       ok: false,
       credits: null,
-      reason: 'No se pudo confirmar «0 créditos» en el botón de generación de Flow: se detiene por seguridad sin generar.',
+      reason: 'No se pudo confirmar «0 créditos» en el botón exacto de generación de Flow: se detiene por seguridad sin generar.',
     };
   }
-  if (snap.requireLowerPriority && !/lower\s+priority/i.test(modeClean)) {
-    return {
-      ok: false,
-      credits: null,
-      reason: 'No se pudo confirmar el modo «Lower Priority» en la pantalla de Flow: se detiene por seguridad sin generar.',
-    };
+  if (snap.requireLowerPriority) {
+    if (!modeClean || !/lower\s+priority/i.test(modeClean)) {
+      return {
+        ok: false,
+        credits: null,
+        reason: 'No se pudo confirmar «Lower Priority» como el modo SELECCIONADO en Flow: se detiene por seguridad sin generar.',
+      };
+    }
+    if (/\b(?:omni|fast|quality|turbo)\b/i.test(modeClean)) {
+      return {
+        ok: false,
+        credits: null,
+        reason: 'El modo seleccionado en Flow es ambiguo o incluye una opción de pago (Omni/Fast/Quality): se detiene por seguridad sin generar.',
+      };
+    }
   }
   return { ok: true, credits: 0 };
 }
@@ -3115,27 +3124,19 @@ export class FlowCdpDriver {
         if (!btn) return null;
         const buttonText = clean(btn.innerText || btn.textContent || '');
         const buttonAriaLabel = clean(btn.getAttribute('aria-label') || '');
-        const containerParts = [];
-        let node = btn.parentElement;
-        for (let i = 0; i < 2 && node && node !== document.body; i++) {
-          const t = clean(node.innerText || '');
-          if (t && t.length <= 260) containerParts.push(t);
-          const lbl = clean(node.getAttribute?.('aria-label') || '');
-          if (lbl && lbl.length <= 260) containerParts.push(lbl);
-          node = node.parentElement;
-        }
-        const modeParts = [];
-        for (const el of document.querySelectorAll('button, [role="combobox"], [role="option"], [aria-label]')) {
+        // Collect ONLY currently SELECTED mode/model controls (never unselected options or container balance text).
+        const selectedParts = [];
+        const isModelLabel = (t) => /lower\\s+priority|veo|nano\\s+banana|omni|\\bfast\\b|\\bquality\\b|\\bturbo\\b/i.test(t);
+        for (const el of document.querySelectorAll('[role="combobox"], [role="option"][aria-selected="true"], [role="radio"][aria-checked="true"], [aria-selected="true"], [aria-pressed="true"], [data-state="checked"], [data-state="active"]')) {
           if (!visible(el)) continue;
           const t = clean(el.innerText || el.textContent || '') + ' ' + clean(el.getAttribute?.('aria-label') || '');
-          if (t.length > 220) continue;
-          if (/lower\\s+priority|veo|nano\\s+banana|omni|deep\\s+thinking/i.test(t)) modeParts.push(t.trim());
+          if (t.length > 180) continue;
+          if (isModelLabel(t)) selectedParts.push(t.trim());
         }
         return {
           buttonText,
           buttonAriaLabel,
-          buttonContainerText: containerParts.join(' | '),
-          modeText: modeParts.join(' | '),
+          selectedModeText: selectedParts.join(' | '),
         };
       })()`);
       if (!snap) {

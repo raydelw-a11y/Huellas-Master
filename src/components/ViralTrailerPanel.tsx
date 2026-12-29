@@ -844,6 +844,7 @@ export function ViralTrailerPanel(props: {
       // A cover picked and not saved yet goes into this montage, as a picked cover goes into a clip saved in Viral Clips
       const picked = coverPick && coverCands ? coverCands.candidates.find((c) => c.trailerSec === coverPick.sec) : undefined;
       const stopping = (fresh?.issues || []).filter((i) => i.stops);
+      const confirmedReasons = stopping.map((i) => i.text);
       if (stopping.length > 0 && !window.confirm(`Este tráiler tiene fallos o revisiones pendientes:\n\n${stopping.map((i) => `• ${i.text}`).join('\n')}\n\n¿Montarlo de todos modos? Quedará registrado.`)) {
         setPhase('');
         return;
@@ -856,7 +857,7 @@ export function ViralTrailerPanel(props: {
           slot,
           baseAt: loadedDraftAtRef.current,
           save,
-          ...(anyway ? { anyway: true } : {}),
+          ...(anyway ? { anyway: true, confirmedReasons } : {}),
           ...(songOrder ? { songOrder } : {}),
           ...(picked ? { cover: { clip: picked.clip, sec: picked.sec, ...(coverPick?.focusX !== undefined ? { focusX: coverPick.focusX } : {}) } } : {}),
           ...(captionsPick !== null ? { captionsOff: !captionsPick } : {}),

@@ -36646,6 +36646,7 @@ const viralOriginalFileMark = (clipId: string): string => {
 };
 const viralOriginalFile = (docId: string, clipId: string): string =>
   path.join(VIRAL_ORIGINALS_DIR, docId.replace(/[^a-zA-Z0-9_-]/g, '_'), `${viralOriginalFileMark(clipId)}.json`);
+type ForcedOverrideInfo = { at: number; reasons: string[] };
 type ViralOriginalSaved = { clipId: string; recipe?: ViralOriginalRecipe; at?: number; error?: string; errorAt?: number; video?: ViralOriginalVideo; /** The montages before that one, the newest first: their files stay */ olderVideos?: ViralOriginalVideo[] };
 /** The last video mounted of a viral clip with new material, and the recipe it was made from */
 interface ViralOriginalVideo {
@@ -36657,6 +36658,7 @@ interface ViralOriginalVideo {
   recipeAt: number;
   song: string;
   savedInDocFolder: string;
+  forcedOverride?: ForcedOverrideInfo;
 }
 const readViralOriginal = (docId: string, clipId: string): ViralOriginalSaved | null => (docId && clipId ? readJsonSafe(viralOriginalFile(docId, clipId)) : null);
 function writeViralOriginal(docId: string, clipId: string, value: ViralOriginalSaved): void {
@@ -37506,7 +37508,7 @@ function ownSceneIssues(id: string, recipe: any, own: { files: Map<number, strin
 const ownScenesView = (id: string, recipe: any, own: { files: Map<number, string> }) => ({
   scenesJob: ownScenesJobs.get(id) || null,
   pending: ownScenePendingNumbers(id, recipe),
-  reviews: Object.fromEntries([...ownSceneVerdicts(id, recipe, own.files)].map(([n, v]) => [n, { verdict: v.verdict, summary: v.summary }])),
+  reviews: Object.fromEntries([...ownSceneVerdicts(id, recipe, own.files)].map(([n, v]) => [n, { verdict: v.verdict, summary: v.summary, mark: v.mark }])),
 });
 /** The short a request is about: its script with new scenes, its folder, version timestamp and its name. */
 function ownScenesTarget(body: any): { id: string; docId: string; doc: any; recipe: any; recipeAt: number; label: string; seconds: number } {
@@ -37528,23 +37530,31 @@ function ownScenesTarget(body: any): { id: string; docId: string; doc: any; reci
 app.post('/api/viral-clips/scenes/run', async (req, res) => {
   try {
     const t = ownScenesTarget(req.body);
-    // Stale-tab protection: refuse to remake/create scenes against an older recipe version.
-    if (req.body?.baseAt !== undefined && Number(req.body.baseAt) !== Number(t.recipeAt || 0)) {
-      return res.status(409).json({ ok: false, conflict: true, error: 'La receta guardada cambió desde que abriste esta pestaña: recarga antes de rehacer o crear escenas.' });
+    const review = req.body?.what === 'review';
+    const asked = (Array.isArray(req.body?.only) ? req.body.only : []).map(Number).filter((n: number) => n > 0);
+    // Stale-tab protection: version is MANDATORY when remaking existing scenes (and rejected whenever mismatched).
+    if ((!review && asked.length > 0 && req.body?.baseAt === undefined) || (req.body?.baseAt !== undefined && Number(req.body.baseAt) !== Number(t.recipeAt || 0))) {
+      return res.status(409).json({ ok: false, conflict: true, error: 'La receta guardada cambió o falta su versión: recarga antes de rehacer o crear escenas.' });
     }
     const running = ownScenesJobs.get(t.id);
     if (running?.status === 'running') return res.json({ ok: true, alreadyRunning: true, job: running });
     if (viralTrailerJobs.get(t.id)?.status === 'running') return res.status(409).json({ ok: false, error: 'Se está montando ahora: espera a que termine.' });
     const own = viralTrailerOwnFiles(t.doc, t.recipe);
     if (!own.dir) return res.status(400).json({ ok: false, error: 'No se encontró la carpeta del documental en esta Mac.' });
-    const review = req.body?.what === 'review';
     const seen = ownSceneVerdicts(t.id, t.recipe, own.files);
     const pendingNums = ownScenePendingNumbers(t.id, t.recipe);
-    const asked = (Array.isArray(req.body?.only) ? req.body.only : []).map(Number).filter((n: number) => n > 0);
-    if (req.body?.onlyIfBad === true && asked.length > 0) {
-      const alreadyGood = asked.find((n: number) => own.files.has(n) && seen.get(n)?.verdict === 'ok');
-      if (alreadyGood !== undefined) {
-        return res.status(409).json({ ok: false, conflict: true, error: `La escena ${alreadyGood} ya está aprobada en la versión actual: recarga para verla.` });
+    if (!review && asked.length > 0) {
+      const expectedMarks = req.body?.expectedMarks && typeof req.body.expectedMarks === 'object' ? req.body.expectedMarks : null;
+      for (const n of asked) {
+        if (!own.files.has(n)) continue;
+        const curVerdict = seen.get(n);
+        if (!curVerdict || curVerdict.verdict !== 'bad') {
+          return res.status(409).json({ ok: false, conflict: true, error: `La escena ${n} ya no tiene un rechazo vigente en la versión actual: recarga para verla.` });
+        }
+        const wantedMark = expectedMarks ? String(expectedMarks[String(n)] || '') : '';
+        if (!wantedMark || curVerdict.mark !== wantedMark) {
+          return res.status(409).json({ ok: false, conflict: true, error: `El archivo de la escena ${n} cambió desde que abriste esta pestaña: recarga antes de rehacerla.` });
+        }
       }
     }
     const reviewPool = [...new Set([...own.files.keys(), ...pendingNums])];
@@ -37634,13 +37644,14 @@ function shortVideoPiece(id: string): ShortPiece | null {
     const savedTrailer = readJsonSafe(path.join(viralTrailerDirFor(id), 'trailer.json'));
     const trailerLines = Array.isArray(savedTrailer?.recipe?.lines) ? savedTrailer.recipe.lines : [];
     const saidTrailer = trailerLines.map((l: any) => (r.piece.lang === 'en' ? l?.en?.text || '' : l?.text || '')).join(' ').trim();
-    const frozenFields = saidTrailer
+    // Explicitly freeze BOTH presence AND absence of transcript so a newer recipe never leaks into this review.
+    const frozenFields: Record<string, string> = saidTrailer
       ? { EXPECTED_TRANSCRIPT: saidTrailer, LAST_WORDS: saidTrailer.split(/\s+/).slice(-5).join(' ') }
-      : undefined;
+      : { EXPECTED_TRANSCRIPT: '', LAST_WORDS: '' };
     return {
       ...r.piece,
       fileSha256: fileContentSha256(r.piece.file),
-      ...(frozenFields ? { questionFields: frozenFields } : {}),
+      questionFields: frozenFields,
     };
   }
   const v = readViralOriginal(docId, clipId)?.video;
@@ -37659,7 +37670,10 @@ function shortVideoPiece(id: string): ShortPiece | null {
     langAsked: true,
   };
   const frozenFields = newViralQuestionFields(piece);
-  return Object.keys(frozenFields).length ? { ...piece, questionFields: frozenFields } : piece;
+  return {
+    ...piece,
+    questionFields: { EXPECTED_TRANSCRIPT: '', LAST_WORDS: '', ...frozenFields },
+  };
 }
 /** What a new viral clip says, for the review of its video: only when it was made from the script there is now. */
 function newViralQuestionFields(piece: { id: string; docId: string; lang: 'es' | 'en' }): Record<string, string> {
@@ -37913,7 +37927,7 @@ async function runTrailerExport(o: {
  * its voice in 02_Audio); «Vista previa» renders it only to be seen here (saveViralTrailerToFolder does the rest
  * later, without a new montage, when nothing changed). Older pages send nothing: they save, as before.
  */
-async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailerJob, opts: { save?: boolean } = {}) {
+async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailerJob, opts: { save?: boolean; forcedOverride?: ForcedOverrideInfo } = {}) {
   const setStep = (step: string, pct: number) => {
     // («Parando…» stays on the page until it has stopped)
     if (!job.cancelRequested) job.step = step;
@@ -38790,6 +38804,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     coverShots,
     cover: null,
     coverUrl: fs.existsSync(path.join(coverDir, 'auto.png')) ? `/viral-clips-media/trailers/${viralTrailerDirName(tid)}/portada/auto.png?v=${stamp}` : '',
+    ...(opts.forcedOverride ? { forcedOverride: opts.forcedOverride } : {}),
   });
   writeFileAtomicUtf8(path.join(dir, 'trailer.json'), JSON.stringify(state));
   // The cover chosen for the previous montage stays, as long as its scene is still in the trailer
@@ -39075,7 +39090,7 @@ app.post('/api/viral-clips/trailer/music', async (req, res) => {
       if (job && job.status === 'running') {
         job.step = 'En cola';
         job.pct = 5;
-        startViralTrailerRender(tid, waiting.recipe, job, waiting.save);
+        startViralTrailerRender(tid, waiting.recipe, job, waiting.save, waiting.forcedOverride);
       }
     }
     res.json({ ok: true, song: path.basename(file), mounting: Boolean(waiting) });
@@ -39157,7 +39172,7 @@ function viralOriginalSnapshot(doc: any, docId: string, clipId: string): MountSn
   });
 }
 
-async function renderViralOriginal(docId: string, clipId: string, lang: ViralLang, look: ViralOriginalLook, job: ViralTrailerJob, checked: MountSnapshot): Promise<void> {
+async function renderViralOriginal(docId: string, clipId: string, lang: ViralLang, look: ViralOriginalLook, job: ViralTrailerJob, checked: MountSnapshot, forcedOverride?: ForcedOverrideInfo): Promise<void> {
   const setStep = (step: string, pct: number) => {
     if (!job.cancelRequested) job.step = step;
     job.pct = pct;
@@ -39387,6 +39402,7 @@ async function renderViralOriginal(docId: string, clipId: string, lang: ViralLan
         recipeAt: Number(saved?.at) || 0,
         song: path.basename(song),
         savedInDocFolder: result.savedInDocFolderPath || '',
+        ...(forcedOverride ? { forcedOverride } : {}),
       },
     });
     console.log(`[Viral] Montado con material nuevo: ${fileName} (${result.durationSec} s, ${shots.length} planos)`);
@@ -39395,8 +39411,8 @@ async function renderViralOriginal(docId: string, clipId: string, lang: ViralLan
     fs.rmSync(cleanFile, { force: true });
   }
 }
-function startViralOriginalRender(docId: string, clipId: string, lang: ViralLang, look: ViralOriginalLook, job: ViralTrailerJob, checked: MountSnapshot): void {
-  renderViralOriginal(docId, clipId, lang, look, job, checked)
+function startViralOriginalRender(docId: string, clipId: string, lang: ViralLang, look: ViralOriginalLook, job: ViralTrailerJob, checked: MountSnapshot, forcedOverride?: ForcedOverrideInfo): void {
+  renderViralOriginal(docId, clipId, lang, look, job, checked, forcedOverride)
     .then(() => {
       job.status = 'done';
       job.step = 'Listo';
@@ -40101,17 +40117,23 @@ app.post('/api/viral-clips/original/render', async (req, res) => {
     // (what is looked at now is what is mounted: anything that changes from here on stops it)
     const checked = viralOriginalSnapshot(doc, docId, clipId);
     const stopping = (await viralOriginalIssuesNow(doc, clipId, recipe)).filter((i) => i.stops);
-    if (stopping.some((i) => i.must) || (stopping.length > 0 && req.body?.anyway !== true)) {
-      return res.status(409).json({ ok: false, issues: stopping, error: `Antes de montarlo hay que arreglar la receta: ${stopping.map((i) => i.text).join(' ')}` });
+    const confirmedReasons: string[] = Array.isArray(req.body?.confirmedReasons) ? req.body.confirmedReasons.map((x: any) => String(x || '')) : [];
+    const allConfirmed = stopping.every((i) => confirmedReasons.includes(i.text));
+    if (stopping.some((i) => i.must) || (stopping.length > 0 && (req.body?.anyway !== true || !allConfirmed))) {
+      return res.status(409).json({
+        ok: false,
+        conflict: stopping.length > 0 && req.body?.anyway === true && !allConfirmed,
+        issues: stopping,
+        error: `Antes de montarlo hay que arreglar la receta o confirmar los avisos actuales: ${stopping.map((i) => i.text).join(' ')}`,
+      });
     }
-    const forcedOverride =
+    const forcedOverride: ForcedOverrideInfo | undefined =
       stopping.length > 0 && req.body?.anyway === true
         ? { at: Date.now(), reasons: stopping.map((i) => i.text) }
         : undefined;
     if (forcedOverride) {
+      // Logged now, persisted ONLY onto the finished video record when this render completes.
       console.warn(`[Viral] ${docId}/${clipId} montado a sabiendas (anyway=true): ${forcedOverride.reasons.join(' | ')}`);
-      const curSaved = readViralOriginal(docId, clipId);
-      if (curSaved) writeViralOriginal(docId, clipId, { ...curSaved, forcedOverride } as any);
     }
     const own = viralTrailerOwnFiles(doc, recipe);
     if (own.missing.length > 0) return res.status(409).json({ ok: false, error: `Faltan ${own.missing.length} escenas de este viral.` });
@@ -40156,12 +40178,12 @@ app.post('/api/viral-clips/original/render', async (req, res) => {
         mountClip: () => {
           if (job.status !== 'running') return;
           job.step = 'En cola';
-          startViralOriginalRender(docId, clipId, lang, look, job, { ...checked, song: fileMark(viralOriginalSongFor(doc, recipe)) });
+          startViralOriginalRender(docId, clipId, lang, look, job, { ...checked, song: fileMark(viralOriginalSongFor(doc, recipe)) }, forcedOverride);
         },
       });
       return res.json({ ok: true, started: true, waitingSong: true, job });
     }
-    startViralOriginalRender(docId, clipId, lang, look, job, checked);
+    startViralOriginalRender(docId, clipId, lang, look, job, checked, forcedOverride);
     res.json({ ok: true, started: true, job });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || 'No se pudo empezar el montaje.' });
@@ -40234,17 +40256,23 @@ app.post('/api/viral-clips/trailer/render', (req, res) => {
   // What would make it be turned down is said before anything is made (12/28/2026). `anyway`: mounted all the same
   const issues = viralTrailerIssues(tid, (readDocumentaries() || []).find((d: any) => d && d.id === docId), recipe);
   const stopping = issues.filter((i) => i.stops);
-  if (stopping.some((i) => i.must) || (stopping.length > 0 && req.body?.anyway !== true)) {
-    return res.status(409).json({ ok: false, issues, error: `Antes de montarlo hay que arreglar el guion: ${stopping.map((i) => i.text).join(' ')}` });
+  const confirmedReasons: string[] = Array.isArray(req.body?.confirmedReasons) ? req.body.confirmedReasons.map((x: any) => String(x || '')) : [];
+  const allConfirmed = stopping.every((i) => confirmedReasons.includes(i.text));
+  if (stopping.some((i) => i.must) || (stopping.length > 0 && (req.body?.anyway !== true || !allConfirmed))) {
+    return res.status(409).json({
+      ok: false,
+      conflict: stopping.length > 0 && req.body?.anyway === true && !allConfirmed,
+      issues,
+      error: `Antes de montarlo hay que arreglar el guion o confirmar los avisos actuales: ${stopping.map((i) => i.text).join(' ')}`,
+    });
   }
-  if (stopping.length > 0 && req.body?.anyway === true) {
-    const reasons = stopping.map((i) => i.text);
-    console.warn(`[Tráiler] ${tid} montado a sabiendas (anyway=true): ${reasons.join(' | ')}`);
-    const tFile = path.join(viralTrailerDirFor(tid), 'trailer.json');
-    const tSaved = readJsonSafe(tFile);
-    if (tSaved) {
-      writeFileAtomicUtf8(tFile, JSON.stringify({ ...tSaved, forcedOverride: { at: Date.now(), reasons } }));
-    }
+  const forcedOverride: ForcedOverrideInfo | undefined =
+    stopping.length > 0 && req.body?.anyway === true
+      ? { at: Date.now(), reasons: stopping.map((i) => i.text) }
+      : undefined;
+  if (forcedOverride) {
+    // Logged now, persisted ONLY onto the new trailer.json when this render completes cleanly.
+    console.warn(`[Tráiler] ${tid} montado a sabiendas (anyway=true): ${forcedOverride.reasons.join(' | ')}`);
   }
   // The captions switch as it is on the page when «Guardar el tráiler» (or the montage) is pressed
   if (typeof req.body?.captionsOff === 'boolean') {
@@ -40303,13 +40331,14 @@ app.post('/api/viral-clips/trailer/render', (req, res) => {
       claimedAt: 0,
       recipe,
       save,
+      ...(forcedOverride ? { forcedOverride } : {}),
     });
     console.log(`[Tráiler] Canción pedida desde otro dispositivo para ${tid}: espera a la página de Huellas en Chrome de la Mac.`);
     return res.json({ ok: true, started: true, waitingSong: true, job: waitJob });
   }
   const job: ViralTrailerJob = { docId, status: 'running', step: 'En cola', pct: 0, startedAt: Date.now() };
   viralTrailerJobs.set(tid, job);
-  startViralTrailerRender(tid, recipe, job, save);
+  startViralTrailerRender(tid, recipe, job, save, forcedOverride);
   res.json({ ok: true, started: true, job });
 });
 
@@ -40347,10 +40376,10 @@ function undoViralTrailerCover(tid: string) {
 }
 
 /** Starts a trailer's montage in the background («Vista previa»: save false; «Guardar»: true). */
-function startViralTrailerRender(tid: string, recipe: any, job: ViralTrailerJob, save: boolean) {
+function startViralTrailerRender(tid: string, recipe: any, job: ViralTrailerJob, save: boolean, forcedOverride?: ForcedOverrideInfo) {
   const docId = viralTrailerDocIdOf(tid);
   const slot = viralTrailerSlotOf(tid);
-  renderViralTrailer(tid, recipe, job, { save })
+  renderViralTrailer(tid, recipe, job, { save, forcedOverride })
     .then(() => {
       viralTrailerCoverUndo.delete(tid);
       job.status = 'done';
@@ -40391,6 +40420,7 @@ type ViralTrailerSongOrder = {
   claimedAt: number;
   recipe: any;
   save: boolean;
+  forcedOverride?: ForcedOverrideInfo;
   /** A viral clip's song (the montage that waits for it is this one's) */
   clipId?: string;
   mountClip?: () => void;

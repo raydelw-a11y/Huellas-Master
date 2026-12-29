@@ -172,7 +172,15 @@ export function ViralOriginalPanel(props: {
           await post('/api/viral-clips/original/music', { audioDataUrl, recipeAt: shownAt });
         }
       }
-      const data = await post('/api/viral-clips/original/render', { lang: props.lang, look: props.look, baseAt: shownAt, anyway: wrong.length > 0, ...(songOrder ? { songOrder } : {}) });
+      const confirmedReasons = wrong.map((i) => i.text);
+      const data = await post('/api/viral-clips/original/render', {
+        lang: props.lang,
+        look: props.look,
+        baseAt: shownAt,
+        anyway: wrong.length > 0,
+        ...(wrong.length > 0 ? { confirmedReasons } : {}),
+        ...(songOrder ? { songOrder } : {}),
+      });
       if (data.waitingSong) notify('🎵 Canción pedida a la Mac: cuando llegue, el viral se monta solo.');
       mountSeen.current = 'running';
       await load();

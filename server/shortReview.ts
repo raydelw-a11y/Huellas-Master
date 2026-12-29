@@ -778,9 +778,11 @@ export function createShortReview(deps: ShortReviewDeps) {
     const waitUntil = now() + SHORT_WAIT_MAX_MS;
     if ((await waitWhileBusy(waitUntil)) !== 'ok') return;
     if (!fs.existsSync(piece.file)) return fail('failed', 'El video de la pieza ya no está.');
-    const expectedSha = piece.fileSha256 || sha256OfFile(piece.file);
-    if (expectedSha) piece = { ...piece, fileSha256: expectedSha };
-    if (expectedSha && sha256OfFile(piece.file) !== expectedSha) {
+    const expectedSha = piece.fileSha256 || '';
+    if (!expectedSha) {
+      return fail('failed', 'Falta la huella del video encolado: pide otra revisión.');
+    }
+    if (sha256OfFile(piece.file) !== expectedSha) {
       return fail('failed', 'El video cambió mientras esperaba revisión: pide otra revisión.');
     }
     const ffmpeg = deps.ffmpegPath();
@@ -870,7 +872,11 @@ export function createShortReview(deps: ShortReviewDeps) {
       }
       const q = deps.questionFor(piece);
       if (q.title && piece.lang !== asked.lang) piece = { ...piece, title: q.title };
-      const fields: QuestionFields = { ...q.fields, ...(piece.questionFields || {}), DURATION_SEC: seconds > 0 ? String(Math.round(seconds)) : '' };
+      // Frozen transcript fields (including explicit empty strings) NEVER fall back to a newer recipe read later.
+      const baseFields: QuestionFields = piece.questionFields
+        ? { ...q.fields, EXPECTED_TRANSCRIPT: '', LAST_WORDS: '', ...piece.questionFields }
+        : { ...q.fields };
+      const fields: QuestionFields = { ...baseFields, DURATION_SEC: seconds > 0 ? String(Math.round(seconds)) : '' };
       const prompt = shortPrompt(q.question, fields, sent === 'copia ligera');
       asking = { question: q.question, fieldsLeftOut: missingFields(TEMPLATES[q.question], fields) };
       const readable = (t?: string) => {
@@ -1050,9 +1056,13 @@ export function createShortReview(deps: ShortReviewDeps) {
       const existingAt = queue.findIndex((q) => key(q.piece) === k);
       if (existingAt >= 0) return { ok: true, position: existingAt + 1, already: true };
       if (queue.length >= SHORT_QUEUE_MAX) return { ok: false, status: 429, error: `Ya hay ${SHORT_QUEUE_MAX} piezas esperando: pide más cuando avancen.` };
+      const sha = piece.fileSha256 || sha256OfFile(piece.file);
+      if (!sha) {
+        return { ok: false, status: 400, error: 'No se pudo leer la huella del video para encolarlo: inténtalo de nuevo.' };
+      }
       const frozen: ShortPiece = {
         ...piece,
-        fileSha256: piece.fileSha256 || sha256OfFile(piece.file),
+        fileSha256: sha,
         ...(piece.questionFields ? { questionFields: { ...piece.questionFields } } : {}),
       };
       queue.push({ piece: frozen, requeuedAfterLimit: false });

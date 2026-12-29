@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 export interface OwnScenesState {
   scenesJob?: { status: 'running' | 'done' | 'error'; step: string; pct: number; error?: string } | null;
   pending?: number[];
-  reviews?: Record<string, { verdict: 'ok' | 'warn' | 'bad'; summary: string }>;
+  reviews?: Record<string, { verdict: 'ok' | 'warn' | 'bad'; summary: string; mark?: string }>;
 }
 export const sceneIcon = (review?: { verdict: string }): string => (!review ? '🔎' : review.verdict === 'ok' ? '✅' : review.verdict === 'warn' ? '⚠️' : '❌');
 
@@ -72,7 +72,15 @@ export function OwnScenesRun(props: {
               </button>
             )}
             {bad.length > 0 && (
-              <button type="button" disabled={busy} onClick={() => void send('run', { engine, only: bad, onlyIfBad: true })} className={`${button} bg-rose-500/10 border-rose-500/40 text-rose-200`}>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  const expectedMarks = Object.fromEntries(bad.map((n) => [String(n), state.reviews?.[n]?.mark || '']));
+                  void send('run', { engine, only: bad, onlyIfBad: true, expectedMarks });
+                }}
+                className={`${button} bg-rose-500/10 border-rose-500/40 text-rose-200`}
+              >
                 🔁 Rehacer {bad.length === 1 ? `la ${bad[0]}` : `las ${bad.length} con fallo`}
               </button>
             )}

@@ -1809,7 +1809,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         '🌐 Conectando con Google Flow en Chrome vía CDP (sin extensión) — si Chrome muestra «Permitir depuración remota», pulsa Permitir una sola vez…'
       );
       const flowLaneClaim = deps.acquireFlowLane
-        ? deps.acquireFlowLane(`flow-doc:${job.docId}`, { isAlive: () => activeDocId === job.docId && !stopNow() })
+        ? deps.acquireFlowLane(`flow-doc:${job.docId}`, { isAlive: () => activeDocId === job.docId })
         : { ok: true, release: () => {} };
       if (!flowLaneClaim.ok) {
         halted = true;
@@ -6447,7 +6447,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       const ensureOwnFlow = async (): Promise<{ ok: true; driver: FlowCdpDriver } | { ok: false; error: string }> => {
         if (flowDriver) return { ok: true, driver: flowDriver };
         if (deps.acquireFlowLane) {
-          const claim = deps.acquireFlowLane(`flow-own:${spec.tid}`, { isAlive: () => povActiveTid === spec.tid && !spec.cancelled() });
+          // Keep the lane held until finally() closes Flow and clears povActiveTid (never release mid-stop).
+          const claim = deps.acquireFlowLane(`flow-own:${spec.tid}`, { isAlive: () => povActiveTid === spec.tid });
           if (!claim.ok) {
             return { ok: false, error: `Google Flow está ocupado (${claim.busyReason || 'otro trabajo en curso'}). Vuelve a intentarlo en unos minutos.` };
           }
@@ -6530,46 +6531,78 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           const pendingName = String(s2.pendingFile || '');
           const pendingPath = pendingName ? path.join(outDir, path.basename(pendingName)) : '';
           const pendingMark = pendingPath ? sceneFileMark(pendingPath) : '';
-          if (pendingPath && pendingMark && (!s2.pendingMark || pendingMark === s2.pendingMark)) {
-            const seenPending = await reviewOwnScene(shot, pendingPath, '');
-            if (spec.cancelled()) return { ok: false, error: 'Parado.' };
-            if (typeof seenPending === 'string') {
-              if (/límite/i.test(seenPending)) return { ok: false, error: seenPending };
-              failed.set(shot.n, `Escena ${shot.n} (pendiente): ${seenPending}`);
-              continue;
-            }
-            if (sceneFileMark(pendingPath) !== pendingMark) {
-              failed.set(shot.n, `Escena ${shot.n}: la escena pendiente cambió mientras Gemini la revisaba; no se aprueba.`);
-              continue;
-            }
-            if (seenPending.verdict === 'bad') {
-              keepCopyOut(pendingPath, path.join(dir, 'rechazados', spec.tid.replace(/[^a-zA-Z0-9_-]/g, '_')));
-              fs.rmSync(pendingPath, { force: true });
+          if (pendingName) {
+            const curVideoMark = sceneFileMark(videoFile);
+            const incompatiblePending =
+              !pendingMark ||
+              (s2.pendingMark && pendingMark !== s2.pendingMark) ||
+              (s2.baseMarkAtPending !== undefined && curVideoMark !== s2.baseMarkAtPending);
+            if (incompatiblePending) {
+              // Move the incompatible pending file aside, clear pending metadata, and fall through to review the current file.
+              if (pendingPath && fs.existsSync(pendingPath)) {
+                keepCopyOut(pendingPath, povRejectDir);
+                fs.rmSync(pendingPath, { force: true });
+              }
               delete s2.pendingFile;
               delete s2.pendingMark;
               delete s2.pendingPromptMark;
               delete s2.baseMarkAtPending;
-              s2.reviews = [...(s2.reviews || []), { ...seenPending, at: Date.now() }].slice(-6);
               save();
-              failed.set(shot.n, `Escena ${shot.n}: la pendiente fue rechazada («${String(seenPending.summary || '').slice(0, 140)}»); se conserva la anterior.`);
+            } else {
+              const seenPending = await reviewOwnScene(shot, pendingPath, '');
+              if (spec.cancelled()) return { ok: false, error: 'Parado.' };
+              if (typeof seenPending === 'string') {
+                if (/límite/i.test(seenPending)) return { ok: false, error: seenPending };
+                failed.set(shot.n, `Escena ${shot.n} (pendiente): ${seenPending}`);
+                continue;
+              }
+              if (sceneFileMark(pendingPath) !== pendingMark) {
+                keepCopyOut(pendingPath, povRejectDir);
+                delete s2.pendingFile;
+                delete s2.pendingMark;
+                delete s2.pendingPromptMark;
+                delete s2.baseMarkAtPending;
+                save();
+                failed.set(shot.n, `Escena ${shot.n}: la escena pendiente cambió mientras Gemini la revisaba; se conserva aparte y no se aprueba.`);
+                continue;
+              }
+              if (seenPending.verdict === 'bad') {
+                keepCopyOut(pendingPath, povRejectDir);
+                fs.rmSync(pendingPath, { force: true });
+                delete s2.pendingFile;
+                delete s2.pendingMark;
+                delete s2.pendingPromptMark;
+                delete s2.baseMarkAtPending;
+                s2.reviews = [...(s2.reviews || []), { ...seenPending, at: Date.now() }].slice(-6);
+                save();
+                failed.set(shot.n, `Escena ${shot.n}: la pendiente fue rechazada («${String(seenPending.summary || '').slice(0, 140)}»); se conserva la anterior.`);
+                continue;
+              }
+              const latestVideoMark = sceneFileMark(videoFile);
+              if (s2.baseMarkAtPending !== undefined && latestVideoMark !== s2.baseMarkAtPending) {
+                // Someone replaced the file while Gemini was reviewing pending: preserve theirs, set pending aside, clear pending.
+                keepCopyOut(pendingPath, povRejectDir);
+                fs.rmSync(pendingPath, { force: true });
+                delete s2.pendingFile;
+                delete s2.pendingMark;
+                delete s2.pendingPromptMark;
+                delete s2.baseMarkAtPending;
+                save();
+                failed.set(shot.n, `Escena ${shot.n}: alguien cambió el archivo mientras esperaba revisión; se conserva el suyo y se aparta la pendiente.`);
+                continue;
+              }
+              if (latestVideoMark) keepCopyOut(videoFile, povRejectDir);
+              fs.renameSync(pendingPath, videoFile);
+              delete s2.pendingFile;
+              delete s2.pendingMark;
+              delete s2.pendingPromptMark;
+              delete s2.baseMarkAtPending;
+              s2.done = true;
+              s2.seconds = await videoSeconds(videoFile);
+              if (noteOwnVerdict(shot, videoFile, pendingMark, seenPending)) files[shot.n] = videoFile;
+              else failed.set(shot.n, `Escena ${shot.n}: el archivo cambió al guardarse; sin veredicto.`);
               continue;
             }
-            const curVideoMark = sceneFileMark(videoFile);
-            if (s2.baseMarkAtPending !== undefined && curVideoMark !== s2.baseMarkAtPending) {
-              failed.set(shot.n, `Escena ${shot.n}: alguien cambió el archivo mientras esperaba revisión; se conserva el suyo.`);
-              continue;
-            }
-            if (curVideoMark) keepCopyOut(videoFile, path.join(dir, 'rechazados', spec.tid.replace(/[^a-zA-Z0-9_-]/g, '_')));
-            fs.renameSync(pendingPath, videoFile);
-            delete s2.pendingFile;
-            delete s2.pendingMark;
-            delete s2.pendingPromptMark;
-            delete s2.baseMarkAtPending;
-            s2.done = true;
-            s2.seconds = await videoSeconds(videoFile);
-            if (noteOwnVerdict(shot, videoFile, pendingMark, seenPending)) files[shot.n] = videoFile;
-            else failed.set(shot.n, `Escena ${shot.n}: el archivo cambió al guardarse; sin veredicto.`);
-            continue;
           }
           const markBefore = sceneFileMark(videoFile);
           const review = markBefore ? await reviewOwnScene(shot, videoFile, '') : null;
@@ -6690,6 +6723,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             fs.rmSync(stagingImageFile, { force: true });
             return { ok: false, error: 'Parado.' };
           }
+          // Freeze the image content hash BEFORE Gemini checks it so a concurrent swap never gets installed unreviewed.
+          const activeImgMarkBefore = sceneFileMark(activeImageFile);
           // its opening frame checked before its video (12/18/2026); promote staging ONLY after approval
           const chk = await checkShotImage(shot, s2, `${label} · escena ${i + 1} de ${total}`, activeImageFile, refFile, pctBase, isVertical);
           if (chk === 'stop' || spec.cancelled()) {
@@ -6704,6 +6739,14 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           if (chk === 'remake') {
             needFreshImage = true;
             continue;
+          }
+          if (!activeImgMarkBefore || sceneFileMark(activeImageFile) !== activeImgMarkBefore) {
+            if (activeImageFile === stagingImageFile && fs.existsSync(stagingImageFile)) {
+              keepCopyOut(stagingImageFile, povRejectDir);
+              fs.rmSync(stagingImageFile, { force: true });
+            }
+            failed.set(shot.n, `Escena ${shot.n}: la imagen cambió mientras Gemini la revisaba; se conserva aparte y no se instala.`);
+            break;
           }
           if (activeImageFile === stagingImageFile && fs.existsSync(stagingImageFile)) {
             if (fs.existsSync(imageFile)) keepCopyOut(imageFile, povRejectDir);
@@ -6839,8 +6882,13 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               break;
             }
             if (sceneFileMark(fresh) !== freshMarkBefore) {
-              fs.rmSync(fresh, { force: true });
-              failed.set(shot.n, `Escena ${shot.n}: el archivo cambió mientras Gemini lo revisaba; se descarta para no aprobar otro.`);
+              // Preserve the swapped file aside instead of deleting unknown content; discard only the verdict.
+              keepCopyOut(fresh, povRejectDir);
+              try {
+                const kept = path.join(outDir, `${base}.cambiado_${Date.now()}.mp4`);
+                fs.renameSync(fresh, kept);
+              } catch {}
+              failed.set(shot.n, `Escena ${shot.n}: el archivo cambió mientras Gemini lo revisaba; se guarda aparte y se descarta el veredicto.`);
               break;
             }
             if (review.verdict === 'bad') {
