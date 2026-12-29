@@ -14,6 +14,13 @@ interface VidsMockOptions {
   initialRes?: '720p' | '1080p';
   initialOrient?: 'Landscape' | 'Portrait';
   initialSec?: number;
+  initialFolded?: boolean;
+  initialBoxText?: string;
+  initialPreview?: boolean;
+  clearButtonMissing?: boolean;
+  boxFocusLabel?: string;
+  initialPanelLines?: string[];
+  onGenerateRefusalLine?: string;
   portraitDisabled?: boolean;
   portraitMissing?: boolean;
   resChangeResetsOrientToLandscape?: boolean;
@@ -26,14 +33,18 @@ function createVidsHarness(opts: VidsMockOptions = {}) {
   const src = fs.readFileSync(VIDS_PRODUCER_PATH, 'utf8');
   const logs: Array<{ event: string; data: any }> = [];
   const clicks: string[] = [];
+  let fakeNow = 1798520000000;
 
   const state = {
     url: 'https://docs.google.com/videos/d/1Kg2-8hAALVeMP7csgX1qbBF6tb6jRa_MlWM18uWVCsA/edit',
     ready: true,
     panel: true,
     mode: 'Animate',
-    boxText: '',
-    preview: false,
+    folded: Boolean(opts.initialFolded),
+    boxText: opts.initialBoxText ?? '',
+    preview: Boolean(opts.initialPreview),
+    activeLabel: '',
+    selectedAll: false,
     dialog: false,
     resMenuOpen: false,
     res: opts.initialRes ?? '720p',
@@ -41,6 +52,7 @@ function createVidsHarness(opts: VidsMockOptions = {}) {
     sec: opts.initialSec ?? 10,
     sliderFocused: false,
     generated: false,
+    panelLines: [...(opts.initialPanelLines || [])],
     videoHeld: false,
     inserted: false,
     holdCalled: false,
@@ -48,6 +60,8 @@ function createVidsHarness(opts: VidsMockOptions = {}) {
 
   // Distinct coordinates per UI control so Input.dispatchMouseEvent tests real clicking
   const COORDS: Record<string, { x: number; y: number }> = {
+    expandBtn: { x: 95, y: 195 },
+    clearBtn: { x: 102, y: 202 },
     addImage: { x: 110, y: 210 },
     settingsBtn: { x: 120, y: 220 },
     portraitRadio: { x: 130, y: 230 },
@@ -79,8 +93,27 @@ function createVidsHarness(opts: VidsMockOptions = {}) {
         };
       case 'addImageMenu':
         return false;
+      case 'removeImages': {
+        const had = state.preview ? 1 : 0;
+        state.preview = false;
+        return had;
+      }
+      case 'activeLabel':
+        return state.activeLabel;
+      case 'boxCenter':
+        return COORDS.promptBox;
       case 'find': {
-        if (q.by === 'label' && q.value === 'Add image') return { ...COORDS.addImage, label: 'Add image', text: 'Add image', disabled: false, checked: '' };
+        if (q.by === 'label' && q.value === 'Expand') {
+          return state.folded ? { ...COORDS.expandBtn, label: 'Expand', text: '', disabled: false, checked: '' } : null;
+        }
+        if (q.by === 'text' && q.value === 'Clear') {
+          if (state.folded || opts.clearButtonMissing) return null;
+          return state.preview || state.boxText ? { ...COORDS.clearBtn, label: '', text: 'Clear', disabled: false, checked: '' } : null;
+        }
+        if (q.by === 'label' && q.value === 'Add image') {
+          if (state.folded || state.preview) return null;
+          return { ...COORDS.addImage, label: 'Add image', text: 'Add image', disabled: false, checked: '' };
+        }
         if (q.by === 'labelStart' && q.value === 'Generation settings') {
           return { ...COORDS.settingsBtn, label: settingsLabel(), text: '', disabled: false, checked: '' };
         }
@@ -124,7 +157,7 @@ function createVidsHarness(opts: VidsMockOptions = {}) {
       case 'box':
         return COORDS.promptBox;
       case 'videos':
-        return state.generated
+        return state.generated && !opts.onGenerateRefusalLine
           ? [
               {
                 src: 'https://lh3.googleusercontent.com/fake-video.mp4',
@@ -138,11 +171,11 @@ function createVidsHarness(opts: VidsMockOptions = {}) {
             ]
           : [];
       case 'cards':
-        return state.generated ? ['1.Generated clip'] : [];
+        return state.generated && !opts.onGenerateRefusalLine ? ['1.Generated clip'] : [];
       case 'lines':
-        return [];
+        return [...state.panelLines];
       case 'insertFor':
-        return state.generated ? COORDS.insertBtn : null;
+        return state.generated && !opts.onGenerateRefusalLine ? COORDS.insertBtn : null;
       case 'insertNewScene':
         return null;
       case 'onCanvas':
@@ -176,7 +209,15 @@ function createVidsHarness(opts: VidsMockOptions = {}) {
           return {};
         }
         if (method === 'Input.insertText') {
-          state.boxText = String(params.text || '');
+          // Real contenteditable splices inserted text into existing content unless cleared first
+          const txt = String(params.text || '');
+          if (state.boxText) {
+            const mid = Math.floor(state.boxText.length / 2);
+            state.boxText = state.boxText.slice(0, mid) + txt + state.boxText.slice(mid);
+          } else {
+            state.boxText = txt;
+          }
+          state.selectedAll = false;
           return {};
         }
         if (method === 'Input.dispatchKeyEvent') {
@@ -189,6 +230,11 @@ function createVidsHarness(opts: VidsMockOptions = {}) {
               state.sec = Math.min(15, state.sec + 1);
             } else if (params.key === 'ArrowLeft' && state.sliderFocused) {
               state.sec = Math.max(3, state.sec - 1);
+            } else if (params.key === 'a' && Array.isArray(params.commands) && params.commands.includes('selectAll')) {
+              state.selectedAll = true;
+            } else if (params.key === 'Backspace' && state.selectedAll) {
+              state.boxText = '';
+              state.selectedAll = false;
             }
           }
           return {};
@@ -196,7 +242,14 @@ function createVidsHarness(opts: VidsMockOptions = {}) {
         if (method === 'Input.dispatchMouseEvent') {
           if (params.type === 'mouseReleased') {
             const match = (c: { x: number; y: number }) => params.x === c.x && params.y === c.y;
-            if (match(COORDS.addImage)) {
+            if (match(COORDS.expandBtn)) {
+              clicks.push('expandBtn');
+              state.folded = false;
+            } else if (match(COORDS.clearBtn)) {
+              clicks.push('clearBtn');
+              state.boxText = '';
+              state.preview = false;
+            } else if (match(COORDS.addImage)) {
               clicks.push('addImage');
             } else if (match(COORDS.settingsBtn)) {
               clicks.push('settingsBtn');
@@ -217,9 +270,13 @@ function createVidsHarness(opts: VidsMockOptions = {}) {
               if (opts.resChangeResetsOrientToLandscape) state.orient = 'Landscape';
             } else if (match(COORDS.promptBox)) {
               clicks.push('promptBox');
+              state.activeLabel = opts.boxFocusLabel ?? 'Specify how you want to animate your image';
             } else if (match(COORDS.generateBtn)) {
               clicks.push('generateBtn');
               state.generated = true;
+              if (opts.onGenerateRefusalLine) {
+                state.panelLines.push(state.boxText, '1 variation • 6s • 1080p', opts.onGenerateRefusalLine, 'Try again');
+              }
             } else if (match(COORDS.insertBtn)) {
               clicks.push('insertBtn');
               state.inserted = true;
@@ -257,9 +314,14 @@ function createVidsHarness(opts: VidsMockOptions = {}) {
     },
   };
 
+  const FakeDate: any = function (...args: any[]) {
+    return args.length ? new Date(...(args as [any])) : new Date(fakeNow);
+  };
+  FakeDate.now = () => fakeNow;
+
   const sandbox: any = {
     console,
-    Date,
+    Date: FakeDate,
     Math,
     Number,
     String,
@@ -276,7 +338,9 @@ function createVidsHarness(opts: VidsMockOptions = {}) {
     Uint8Array,
     setTimeout,
     clearTimeout,
-    sleep: async () => {},
+    sleep: async (ms: number) => {
+      fakeNow += Number(ms) || 0;
+    },
     chrome,
     huellasWorkTabs: new Set([77]),
     huellasOpenWorkTab: async () => ({ id: 77 }),
@@ -632,4 +696,179 @@ test('gemini-content.js watchGeminiVideoOrder rejects horizontal 1920x1080 outpu
   const goodLandscape = checkGuard('', 1920, 1080);
   assert.equal(goodLandscape.r, 'CONTINUED');
   assert.equal(goodLandscape.endedWith, null);
+});
+
+test('huellasVidsPromptMatches rejects stale Escena_01 prompts with identical 81-char prefix and spliced old+new prompts', () => {
+  const { sandbox } = createVidsHarness();
+  const prefix = 'Animate the attached image: it is the exact opening frame of this 6-second video. ';
+  const tail = ' Object permanence: keep exact objects and people across the clip. Single continuous take.';
+  const p1 = `${prefix}The whole vessel lurches sharply sideways while hanging blankets swing violently.${tail}`;
+  const p2 = `${prefix}Both brothers blink slowly upward as dust trembles from bunk slats in dim light.${tail}`;
+  const spliced = p1.slice(0, 90) + p2 + p1.slice(90);
+
+  assert.equal(sandbox.huellasVidsPromptMatches(p2, p2), true, 'exact match must pass');
+  assert.equal(sandbox.huellasVidsPromptMatches(p1, p2), false, 'stale Escena_01 must fail despite identical 81-char prefix');
+  assert.equal(sandbox.huellasVidsPromptMatches(spliced, p2), false, 'spliced old+new prompt must fail');
+  assert.equal(sandbox.huellasVidsPromptMatches('', p2), false);
+});
+
+test('huellasVidsNewLines uses multiset counts so repeated identical Vids refusals on attempt 2+ are detected without false positives', () => {
+  const { sandbox } = createVidsHarness();
+  const refusal = 'That request looks like it goes against our terms. Try asking something else.';
+
+  assert.deepEqual(
+    Array.from(sandbox.huellasVidsNewLines(['1 variation • 6s • 1080p'], ['1 variation • 6s • 1080p', refusal])),
+    [refusal],
+    '0 -> 1 must detect refusal'
+  );
+  assert.deepEqual(
+    Array.from(sandbox.huellasVidsNewLines(['1 variation • 6s • 1080p', refusal], ['1 variation • 6s • 1080p', refusal])),
+    [],
+    '1 -> 1 must NOT false-positive on prior failed card'
+  );
+  assert.deepEqual(
+    Array.from(
+      sandbox.huellasVidsNewLines(
+        ['1 variation • 6s • 1080p', refusal],
+        ['1 variation • 6s • 1080p', refusal, '1 variation • 6s • 1080p', refusal]
+      )
+    ),
+    ['1 variation • 6s • 1080p', refusal],
+    '1 -> 2 must detect repeated identical refusal on attempt 2'
+  );
+});
+
+test('huellasVidsMakeClip unfolds folded composer before Clear so Escena_02 never splices into Escena_01 prompt', async () => {
+  const prompt1 =
+    'Animate the attached image: it is the exact opening frame of this 6-second video. The whole vessel lurches sharply sideways while hanging blankets swing violently. Single continuous take.';
+  const prompt2 =
+    'Animate the attached image: it is the exact opening frame of this 6-second video. Both brothers blink slowly upward as dust trembles from wooden slats gently. Single continuous take.';
+
+  const { sandbox, state, clicks } = createVidsHarness({
+    initialRes: '1080p',
+    initialOrient: 'Portrait',
+    initialSec: 6,
+    initialFolded: true,
+    initialBoxText: prompt1,
+    initialPreview: true,
+    generatedW: 1080,
+    generatedH: 1920,
+    generatedDur: 6.02,
+  });
+
+  const out = await sandbox.huellasVidsMakeClip(
+    {
+      commandId: 'gprod-vids-folded-scene2',
+      aspectRatio: '9:16',
+      durationSec: 6,
+      vidsDocUrl: state.url,
+      attachPaths: ['/tmp/Escena_02_Imagen.jpg'],
+      prompt: prompt2,
+    },
+    {}
+  );
+
+  assert.equal(out.ok, true, `expected ok, got: ${out.error}`);
+  assert.ok(clicks.includes('expandBtn'), 'must unfold composer first');
+  assert.ok(clicks.includes('clearBtn'), 'must click Clear after unfolding');
+  assert.ok(clicks.indexOf('expandBtn') < clicks.indexOf('clearBtn'), 'Expand must run before Clear');
+  assert.equal(state.boxText, prompt2, 'prompt box must contain ONLY Escena_02 (never spliced with Escena_01)');
+});
+
+test('huellasVidsMakeClip clears leftover boxText via selectAll+Backspace when Clear button is missing, and fails closed if box cannot focus', async () => {
+  const prompt1 =
+    'Animate the attached image: it is the exact opening frame of this 6-second video. Old scene prompt that must never survive into scene two. Single continuous take.';
+  const prompt2 =
+    'Animate the attached image: it is the exact opening frame of this 6-second video. Brand new scene two prompt with steady natural framing. Single continuous take.';
+
+  // 1) Clear missing, focus succeeds -> selectAll + Backspace cleans box before insertText
+  const okRun = createVidsHarness({
+    initialRes: '1080p',
+    initialOrient: 'Portrait',
+    initialSec: 6,
+    initialFolded: true,
+    initialBoxText: prompt1,
+    initialPreview: true,
+    clearButtonMissing: true,
+    generatedW: 1080,
+    generatedH: 1920,
+    generatedDur: 6.02,
+  });
+  const outOk = await okRun.sandbox.huellasVidsMakeClip(
+    {
+      commandId: 'gprod-vids-noclear-ok',
+      aspectRatio: '9:16',
+      durationSec: 6,
+      vidsDocUrl: okRun.state.url,
+      attachPaths: ['/tmp/Escena_02_Imagen.jpg'],
+      prompt: prompt2,
+    },
+    {}
+  );
+  assert.equal(outOk.ok, true, `expected ok via selectAll+Backspace, got: ${outOk.error}`);
+  assert.equal(okRun.state.boxText, prompt2, 'prompt box must NOT concatenate old+new when Clear is missing');
+
+  // 2) Clear missing AND focus landed outside prompt box -> fail closed BEFORE Generate (never splice!)
+  const blockedRun = createVidsHarness({
+    initialRes: '1080p',
+    initialOrient: 'Portrait',
+    initialSec: 6,
+    initialFolded: true,
+    initialBoxText: prompt1,
+    initialPreview: true,
+    clearButtonMissing: true,
+    boxFocusLabel: 'Timeline canvas',
+  });
+  const ctxBlocked: any = {};
+  const outBlocked = await blockedRun.sandbox.huellasVidsMakeClip(
+    {
+      commandId: 'gprod-vids-noclear-blocked',
+      aspectRatio: '9:16',
+      durationSec: 6,
+      vidsDocUrl: blockedRun.state.url,
+      attachPaths: ['/tmp/Escena_02_Imagen.jpg'],
+      prompt: prompt2,
+    },
+    ctxBlocked
+  );
+  assert.equal(outBlocked.ok, false);
+  assert.match(String(outBlocked.error || ''), /vaciar el prompt anterior/i);
+  assert.ok(!blockedRun.clicks.includes('generateBtn'), 'must NEVER click Generate when old prompt could not be cleared');
+  assert.ok(!ctxBlocked.generated);
+});
+
+test('huellasVidsMakeClip detects Vids terms refusal immediately on attempt 1 AND repeated identical refusal on attempt 2 (no 9-min timeout)', async () => {
+  const refusal = 'That request looks like it goes against our terms. Try asking something else.';
+  const prompt2 =
+    'Animate the attached image: it is the exact opening frame of this 6-second video. Both brothers blink slowly upward as dust trembles from wooden slats gently. Single continuous take.';
+
+  // Simulate attempt 2 in the SAME Vids tab where the exact same refusal line already appeared on attempt 1
+  const { sandbox, state, clicks } = createVidsHarness({
+    initialRes: '1080p',
+    initialOrient: 'Portrait',
+    initialSec: 6,
+    initialFolded: true,
+    initialBoxText: prompt2,
+    initialPreview: true,
+    initialPanelLines: ['1 variation • 6s • 1080p', refusal, 'Try again'],
+    onGenerateRefusalLine: refusal,
+  });
+
+  const out = await sandbox.huellasVidsMakeClip(
+    {
+      commandId: 'gprod-vids-terms-attempt2',
+      aspectRatio: '9:16',
+      durationSec: 6,
+      vidsDocUrl: state.url,
+      attachPaths: ['/tmp/Escena_02_Imagen.jpg'],
+      prompt: prompt2,
+    },
+    {}
+  );
+
+  assert.equal(out.ok, false);
+  assert.equal(out.rateLimited, false, 'terms refusal must NOT be flagged as rateLimited');
+  assert.match(String(out.error || ''), /goes against our terms/i);
+  assert.ok(!/no termin[oó] el video en/i.test(String(out.error || '')), 'must fail fast on refusal instead of 9-min timeout');
+  assert.ok(clicks.includes('generateBtn'));
 });

@@ -19,7 +19,7 @@ const HUELLAS_VIDS_MAX_MS = 9 * 60 * 1000;
 const HUELLAS_VIDS_STALE_MS = 11 * 60 * 1000;
 // Vids saying no: sentences only (never a bare «policy» or «available»: the panel shows such notices by itself)
 const HUELLAS_VIDS_FAIL_RE =
-  /couldn.?t (?:generate|create|make)|can.?t (?:generate|create|make)|unable to (?:generate|create|make)|wasn.?t able to (?:generate|create|make)|something went wrong|failed to (?:generate|create)|violates?\b|usage limit|limit (?:reached|exceeded)|reached (?:your|the) (?:\w+ )?limit|out of (?:credits|generations)|too many requests|a lot of requests|no se pudo (?:generar|crear)|l[ií]mite de uso/i;
+  /couldn.?t (?:generate|create|make)|can.?t (?:generate|create|make)|unable to (?:generate|create|make)|wasn.?t able to (?:generate|create|make)|something went wrong|failed to (?:generate|create)|violates?\b|goes against (?:our )?(?:terms|policies|guidelines)|against (?:our )?(?:terms|policies|guidelines)|try asking something else|try (?:a different|another) prompt|usage limit|limit (?:reached|exceeded)|reached (?:your|the) (?:\w+ )?limit|out of (?:credits|generations)|too many requests|a lot of requests|no se pudo (?:generar|crear)|va contra (?:nuestras )?(?:condiciones|pol[ií]ticas)|l[ií]mite de uso/i;
 // …and of those, the ones about its usage limit (then the Mac makes the rest of the videos in Gemini)
 const HUELLAS_VIDS_LIMIT_RE =
   /usage limit|limit (?:reached|exceeded)|reached (?:your|the) (?:\w+ )?limit|out of (?:credits|generations)|no (?:more )?(?:credits|generations) left|quota|too many requests|a lot of requests|l[ií]mite de uso|cuota/i;
@@ -57,6 +57,42 @@ function huellasVidsVideoOrientationOk(w, h, rawAspectRatio) {
   if (!(width > 0 && height > 0)) return true;
   const orient = huellasVidsOrientationSpec(rawAspectRatio);
   return orient.isPortrait ? height > width : width > height;
+}
+
+function huellasVidsPromptMatches(boxText, prompt) {
+  const norm = (s) => String(s || '').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\s+/g, ' ').trim();
+  const actual = norm(boxText);
+  const expected = norm(prompt);
+  if (!actual || !expected) return false;
+  if (actual.length < Math.min(expected.length, 400) * 0.8) return false;
+  if (actual.length > expected.length * 1.15 + 40) return false;
+  const headLen = Math.min(240, expected.length, actual.length);
+  if (actual.slice(0, headLen) !== expected.slice(0, headLen)) return false;
+  if (expected.length > 240) {
+    const midPos = Math.floor(expected.length / 2);
+    const midEnd = Math.min(expected.length, midPos + 60);
+    if (actual.length >= midEnd && !actual.includes(expected.slice(midPos, midEnd))) return false;
+  }
+  return true;
+}
+
+function huellasVidsNewLines(beforeArr, afterArr) {
+  const counts = new Map();
+  for (const raw of beforeArr || []) {
+    const l = String(raw || '');
+    counts.set(l, (counts.get(l) || 0) + 1);
+  }
+  const added = [];
+  for (const raw of afterArr || []) {
+    const l = String(raw || '');
+    const rem = counts.get(l) || 0;
+    if (rem > 0) {
+      counts.set(l, rem - 1);
+    } else {
+      added.push(l);
+    }
+  }
+  return added;
 }
 
 const huellasVidsQueue = [];
@@ -337,7 +373,7 @@ function huellasVidsPage(q) {
         .split('\n')
         .map((l) => l.trim())
         .filter((l) => l.length > 3)
-        .slice(0, 400);
+        .slice(-5000);
     }
     case 'cards':
       // the result cards of the panel («4.Shot 1…»: their number, then the prompt)
@@ -673,12 +709,22 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
       }
       if (!st) return { ok: false, error: 'Vids no pasó al modo «Animate».', docUrl };
     }
+    // After a clip finishes, Vids folds the composer while keeping the textbox visible («Expand» visible, «Clear» &
+    // «Add image» hidden): unfold first so «Clear» actually wipes the previous clip's picture and prompt (12/29/2026)
+    const foldBtn = await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'label', value: 'Expand', inPanel: true });
+    if (foldBtn) {
+      await huellasVidsClickAt(tabId, foldBtn.x, foldBtn.y);
+      await sleep(400);
+      st = (await huellasVidsEval(tabId, huellasVidsPage, { op: 'state' }).catch(() => null)) || st;
+      step('unfolded', { boxLen: (st && st.boxText && st.boxText.length) || 0, preview: Boolean(st && st.preview) });
+    }
     // a clean box (the previous clip's picture and prompt)
     if (st.preview || st.boxText) {
       const clear = await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'text', value: 'Clear', inPanel: true });
       if (clear) {
         await huellasVidsClickAt(tabId, clear.x, clear.y);
-        await huellasVidsWaitFor(tabId, { op: 'state' }, 6000, (v) => v && !v.preview && !v.boxText);
+        const cleared = await huellasVidsWaitFor(tabId, { op: 'state' }, 6000, (v) => v && !v.preview && !v.boxText);
+        if (cleared) st = cleared;
       }
     }
 
@@ -691,8 +737,16 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
       const expand =
         (await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'label', value: 'Expand', inPanel: true })) ||
         (await huellasVidsEval(tabId, huellasVidsPage, { op: 'boxCenter' }));
-      if (expand) await huellasVidsClickAt(tabId, expand.x, expand.y);
+      if (expand) {
+        await huellasVidsClickAt(tabId, expand.x, expand.y);
+        await sleep(350);
+      }
       step('add-image-retry', { expand: Boolean(expand) });
+      const clearAfterExpand = await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'text', value: 'Clear', inPanel: true }).catch(() => null);
+      if (clearAfterExpand) {
+        await huellasVidsClickAt(tabId, clearAfterExpand.x, clearAfterExpand.y);
+        await huellasVidsWaitFor(tabId, { op: 'state' }, 4000, (v) => v && !v.preview && !v.boxText);
+      }
       // the previous clip's picture still in the box («Remove image»; not caught by «Clear»): take it out
       // (12/16/2026, clip 66 of Video 35)
       for (let k = 0; k < 3; k++) {
@@ -783,13 +837,27 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
       }
     }
 
-    // the prompt (one line; the box keeps what is typed into it)
+    // the prompt (one line; guarantee the box is empty first so a stale prompt can never splice with the new one)
     const boxAt = await huellasVidsEval(tabId, huellasVidsPage, { op: 'box' });
     if (!boxAt) return { ok: false, error: 'No encontré el cuadro del prompt en Vids.', docUrl };
     await huellasVidsClickAt(tabId, boxAt.x, boxAt.y);
     await sleep(250);
+    st = (await huellasVidsEval(tabId, huellasVidsPage, { op: 'state' }).catch(() => null)) || st;
+    if (st && st.boxText) {
+      const inBoxBefore = await huellasVidsEval(tabId, huellasVidsPage, { op: 'activeLabel' }).catch(() => '');
+      if (/^Add your image|describe|^Specify how/i.test(String(inBoxBefore || ''))) {
+        await huellasVidsKey(tabId, 'a', 'KeyA', 65, 4, ['selectAll']);
+        await huellasVidsKey(tabId, 'Backspace', 'Backspace', 8);
+        await sleep(250);
+        st = (await huellasVidsWaitFor(tabId, { op: 'state' }, 3000, (v) => v && !v.boxText)) || (await huellasVidsEval(tabId, huellasVidsPage, { op: 'state' }).catch(() => null)) || st;
+      }
+      if (st && st.boxText) {
+        step('prompt-clear-failed', { oldLen: st.boxText.length, focus: String(inBoxBefore || '').slice(0, 40) });
+        return { ok: false, error: 'No se pudo vaciar el prompt anterior en Vids.', docUrl };
+      }
+    }
     await huellasVidsCdp(tabId, 'Input.insertText', { text: prompt }, 10000);
-    const promptIn = (v) => v && v.boxText.length >= Math.min(prompt.length, 400) * 0.8;
+    const promptIn = (v) => Boolean(v && huellasVidsPromptMatches(v.boxText, prompt));
     st = await huellasVidsWaitFor(tabId, { op: 'state' }, 5000, promptIn);
     if (!st) {
       // the box was redrawn under the typing: empty it and type once more
@@ -799,12 +867,13 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
         await sleep(300);
         // emptied only when the typing goes to the prompt box itself: select-all elsewhere takes the document's scenes
         const inBox = await huellasVidsEval(tabId, huellasVidsPage, { op: 'activeLabel' }).catch(() => '');
+        const stBeforeRetype = await huellasVidsEval(tabId, huellasVidsPage, { op: 'state' }).catch(() => null);
         if (/^Add your image|describe|^Specify how/i.test(String(inBox || ''))) {
           await huellasVidsKey(tabId, 'a', 'KeyA', 65, 4, ['selectAll']);
           await huellasVidsKey(tabId, 'Backspace', 'Backspace', 8);
           await sleep(200);
-        } else if (String(inBox || '') !== '') {
-          step('prompt-retype-skipped', { focus: String(inBox).slice(0, 40) });
+        } else if (String(inBox || '') !== '' || (stBeforeRetype && stBeforeRetype.boxText)) {
+          step('prompt-retype-skipped', { focus: String(inBox).slice(0, 40), oldLen: (stBeforeRetype && stBeforeRetype.boxText && stBeforeRetype.boxText.length) || 0 });
           return { ok: false, error: 'El prompt no quedó escrito en Vids.', docUrl };
         }
         await huellasVidsCdp(tabId, 'Input.insertText', { text: prompt }, 10000);
@@ -818,7 +887,7 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
 
     const before = new Set(((await huellasVidsEval(tabId, huellasVidsPage, { op: 'videos' })) || []).map((v) => v.src));
     const cardsBefore = new Set((await huellasVidsEval(tabId, huellasVidsPage, { op: 'cards' })) || []);
-    const linesBefore = new Set((await huellasVidsEval(tabId, huellasVidsPage, { op: 'lines' })) || []);
+    const linesBefore = (await huellasVidsEval(tabId, huellasVidsPage, { op: 'lines' })) || [];
     const gen = await huellasVidsEval(tabId, huellasVidsPage, { op: 'find', by: 'label', value: 'Generate', inPanel: true });
     if (!gen || gen.disabled) return { ok: false, error: 'El botón «Generate» de Vids no está disponible.', docUrl };
     await huellasVidsHush(tabId, 'generate', false, step);
@@ -855,9 +924,8 @@ async function huellasVidsMakeClip(cmd, ctx = {}) {
         const k = l.replace(/[…\.]+$/, '').replace(/^\d+\.\s*/, '').replace(/\s+/g, ' ').toLowerCase().slice(0, 60);
         return k.length >= 12 && flat.includes(k);
       };
-      const lines = ((await huellasVidsEval(tabId, huellasVidsPage, { op: 'lines' }).catch(() => [])) || []).filter(
-        (l) => !linesBefore.has(l) && !isPromptText(l)
-      );
+      const currentLines = (await huellasVidsEval(tabId, huellasVidsPage, { op: 'lines' }).catch(() => [])) || [];
+      const lines = huellasVidsNewLines(linesBefore, currentLines).filter((l) => !isPromptText(l));
       const progress = lines.find((l) => /\d+\s*%/.test(l)) || '';
       if (progress && progress !== lastProgress && Date.now() - t0 > 10000) {
         lastProgress = progress;
