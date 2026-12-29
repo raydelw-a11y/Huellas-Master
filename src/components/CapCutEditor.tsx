@@ -1,6 +1,11 @@
 import { CHANNEL_SLOGAN, docPrimaryLanguage, isDocEnglish, usesNeutralGraphics, usesNeutralScreenGraphics } from '../utils/docLanguage';
 import { hasSlogan, isCustomSlogan, sloganWarning } from '../utils/officialSlogan';
 import { captionTextWords, shownCaptionWordStarts, spellOutCaptionTextNumbers } from '../utils/viralClipCuts';
+import {
+  opticalFlowVerificationKey,
+  shouldUseOpticalFlowInEditor,
+  stampClipMediaUrl,
+} from '../utils/clipMediaFreshness';
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import {
   Film,
@@ -3123,6 +3128,39 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
 
   // 4. Five Multi-Tracks State
   const [timelineClips, setTimelineClips] = useState<TimelineClipItem[]>([]);
+  // Server-verified SHA-256 status for pre-baked optical-flow slow-mo pairs (`videoUrl|opticalFlowUrl`).
+  // Fails closed: while unverified or mismatched, preview plays the original clip.
+  const [opticalFlowVerifiedByKey, setOpticalFlowVerifiedByKey] = useState<Record<string, boolean>>({});
+  const opticalFlowVerifyRequestedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const pending: Array<{ key: string; videoUrl: string; opticalFlowUrl: string }> = [];
+    for (const c of timelineClips) {
+      if (!c?.videoUrl || !c?.opticalFlowUrl || !/_of[234]/.test(c.opticalFlowUrl)) continue;
+      const key = opticalFlowVerificationKey(c.videoUrl, c.opticalFlowUrl);
+      if (!key || opticalFlowVerifyRequestedRef.current.has(key)) continue;
+      opticalFlowVerifyRequestedRef.current.add(key);
+      pending.push({ key, videoUrl: c.videoUrl, opticalFlowUrl: c.opticalFlowUrl });
+    }
+    if (pending.length === 0) return;
+    const base = getEditorPrimaryServerOrigin();
+    let cancelled = false;
+    fetch(`${base}/api/video/optical-flow/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pairs: pending }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !data?.ok || !data?.results) return;
+        setOpticalFlowVerifiedByKey((prev) => ({ ...prev, ...data.results }));
+      })
+      .catch(() => {
+        // Leave unverified (fails closed -> editor keeps showing the original clip).
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [timelineClips]);
   const [selectedClipId, setSelectedClipId] = useState<string | null>(
     () =>
       initialDocStateForInit?.selectedClipId ||
@@ -8849,10 +8887,12 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
             });
 
           const opticalFlowTs = getUrlTimestampMs(rewrittenOpticalFlowUrl);
+          const docSavedAtMs = Number(docClipMatch?.videoSavedAt || 0);
           const opticalFlowStillValid =
             Boolean(rewrittenOpticalFlowUrl) &&
             !isNewerDiskVideo &&
-            (freshTs === 0 || opticalFlowTs === 0 || opticalFlowTs >= freshTs - 1000);
+            (freshTs === 0 || (opticalFlowTs > 0 && opticalFlowTs >= freshTs)) &&
+            !(docSavedAtMs > 0 && (opticalFlowTs === 0 || opticalFlowTs < docSavedAtMs));
 
           const origMeta = extractEditorMediaUrlMeta(rewrittenOrigVideoUrl);
           const canReuseOrigUrl =
@@ -8881,7 +8921,12 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
                 ? true
                 : tc.reviewedForEditor)
           );
-          const effectiveVideoUrl = isClipReviewed ? rewriteMediaBridgeUrl(cleanBaseVideoUrl || freshVideoUrl) : '';
+          const effectiveVideoUrl = isClipReviewed
+            ? stampClipMediaUrl(
+                rewriteMediaBridgeUrl(cleanBaseVideoUrl || freshVideoUrl) || '',
+                docClipMatch?.videoSavedAt
+              )
+            : '';
           const baseOpticalFlowUrl = rewrittenOrigOpticalFlowUrl || rewrittenOpticalFlowUrl;
           const effectiveOpticalFlowUrl =
             opticalFlowStillValid &&
@@ -11647,7 +11692,12 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       clip.opticalFlowUrl &&
       /_of[234]/.test(clip.opticalFlowUrl) &&
       clip.smoothSlowMo !== false &&
-      Number(clip.speed ?? 1) < 0.99
+      Number(clip.speed ?? 1) < 0.99 &&
+      shouldUseOpticalFlowInEditor({
+        videoUrl: clip.videoUrl,
+        opticalFlowUrl: clip.opticalFlowUrl,
+        verifiedByKey: opticalFlowVerifiedByKey,
+      })
     ) {
       return decoratePlaybackPreviewUrl(rewriteMediaBridgeUrl(clip.opticalFlowUrl), quality);
     }
@@ -13144,6 +13194,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       trimEnd?: number;
       sourceDuration?: number;
       smoothSlowMo?: boolean;
+      videoUrl?: string;
       opticalFlowUrl?: string;
     },
     timelineSec: number
@@ -13175,12 +13226,17 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       };
     }
 
-    // If playing a pre-baked Optical Flow MP4 (_of2 / _of3), pace it across slotDur so it never freezes before the clip ends
+    // If playing a verified pre-baked Optical Flow MP4 (_of2 / _of3), pace it across slotDur so it never freezes before the clip ends
     const usingOpticalFlowVideo = Boolean(
       clip.opticalFlowUrl &&
         /_of[234]/.test(clip.opticalFlowUrl) &&
         clip.smoothSlowMo !== false &&
-        clip.speed < 0.99
+        clip.speed < 0.99 &&
+        shouldUseOpticalFlowInEditor({
+          videoUrl: clip.videoUrl,
+          opticalFlowUrl: clip.opticalFlowUrl,
+          verifiedByKey: opticalFlowVerifiedByKey,
+        })
     );
     if (usingOpticalFlowVideo) {
       const rawOptRatio = hasKnownVidDur ? safeVidStreamEnd / slotDur : 1;
@@ -16578,6 +16634,11 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
           data.opticalFlowUrl.startsWith('/') && base
             ? `${base}${data.opticalFlowUrl}`
             : data.opticalFlowUrl;
+        const verifiedKey = opticalFlowVerificationKey(clip.videoUrl, finalUrl);
+        if (verifiedKey && typeof data.sourceSha256 === 'string' && data.sourceSha256.length > 0) {
+          opticalFlowVerifyRequestedRef.current.add(verifiedKey);
+          setOpticalFlowVerifiedByKey((prev) => ({ ...prev, [verifiedKey]: true }));
+        }
         commitTimelineClipsUpdate(
           (prev) =>
             prev.map((c) =>

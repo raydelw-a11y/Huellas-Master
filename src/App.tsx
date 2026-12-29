@@ -368,6 +368,7 @@ import { bigGetItem, bigSetItem } from './utils/bigStore';
 import { useCommentReplies } from './utils/commentReplies';
 import { ScriptResearchCheck, VoiceCheckPanel } from './components/VoiceCheckPanel';
 import { stampBrandMarksOnThumbnail, HD_BADGE_EMPTY_CORNER_CLAUSE, LOGO_EMPTY_CORNER_CLAUSE } from './utils/hdBadge';
+import { clipSavedVersionSignature, replaceManagedBlobUrl, stampClipMediaUrl } from './utils/clipMediaFreshness';
 
 declare const __BUILD_TIMESTAMP__: string | undefined;
 type Stage1StepFailure = { docId: string; stage: number; message: string; at: number };
@@ -8312,6 +8313,24 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       .join('|');
   }, [activeDoc?.clips]);
 
+  const clipSavedVerSig = useMemo(
+    () => clipSavedVersionSignature(activeDoc?.clips),
+    [activeDoc?.clips]
+  );
+  const lastClipSavedVerRef = useRef<{ docId: string; sig: string }>({ docId: '', sig: '' });
+  useEffect(() => {
+    const docId = activeDoc?.id || '';
+    if (!docId) return;
+    if (lastClipSavedVerRef.current.docId !== docId) {
+      lastClipSavedVerRef.current = { docId, sig: clipSavedVerSig };
+      return;
+    }
+    if (lastClipSavedVerRef.current.sig !== clipSavedVerSig) {
+      lastClipSavedVerRef.current = { docId, sig: clipSavedVerSig };
+      void handleAutoLoadAllFolderMedia(true, false, { force: true });
+    }
+  }, [activeDoc?.id, clipSavedVerSig]);
+
   // Immediately move live-rejected clips out of capturedClipVideosMap (Stage 8) into discardedClipVideosMap (Stage 6 reference viewer) without waiting for poll
   useEffect(() => {
     if (!rejectedInMemoryClipsSig || !activeDoc?.clips?.length) return;
@@ -10571,7 +10590,12 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           }
         }
 
-        const objUrl = URL.createObjectURL(matchedFile);
+        const objUrl = replaceManagedBlobUrl(
+          folderBlobUrlCacheRef.current,
+          `${currentDoc?.id || ''}:05_Clips_Video:${matchedFile.name}`,
+          matchedFile,
+          clip.videoSavedAt
+        );
         setDiscardedClipVideosMap((prev) => {
           if (!(clip.clipNumber in prev)) return prev;
           const next = { ...prev };
@@ -10596,7 +10620,12 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       }
 
       if (matchedDiscardedFile) {
-        const discObjUrl = URL.createObjectURL(matchedDiscardedFile);
+        const discObjUrl = replaceManagedBlobUrl(
+          folderBlobUrlCacheRef.current,
+          `${currentDoc?.id || ''}:discarded:${matchedDiscardedFile.name}`,
+          matchedDiscardedFile,
+          clip.videoDiscardedAt
+        );
         setDiscardedClipVideosMap((prev) => ({
           ...prev,
           [clip.clipNumber]: discObjUrl,
@@ -12303,7 +12332,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         totalClipsInDoc > 0 &&
         authoredClipsInDoc < totalClipsInDoc &&
         !attemptedPromptHydrationRef.current.has(hydrationKey);
-      const queryParams = `docId=${encodeURIComponent(targetDocId)}&folderPath=${encodeURIComponent(folderPath)}&folderName=${encodeURIComponent(folderName)}&docTitle=${encodeURIComponent(docTitle)}&includePrompts=${needPromptsFromDisk ? '1' : '0'}`;
+      const queryParams = `docId=${encodeURIComponent(targetDocId)}&folderPath=${encodeURIComponent(folderPath)}&folderName=${encodeURIComponent(folderName)}&docTitle=${encodeURIComponent(docTitle)}&includePrompts=${needPromptsFromDisk ? '1' : '0'}${options?.force ? '&fresh=1' : ''}`;
 
       let apiBases = getMacMediaBridgeBases();
       if (
@@ -13097,21 +13126,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         }
 
         if (perm === 'granted') {
-          const getCachedBlobUrl = (cacheKey: string, file: File): string => {
-            const fp = `${file.size}:${file.lastModified}`;
-            const cached = folderBlobUrlCacheRef.current.get(cacheKey);
-            if (cached && cached.fingerprint === fp) {
-              return cached.url;
-            }
-            if (cached?.url) {
-              try {
-                URL.revokeObjectURL(cached.url);
-              } catch {}
-            }
-            const nextUrl = URL.createObjectURL(file);
-            folderBlobUrlCacheRef.current.set(cacheKey, { fingerprint: fp, url: nextUrl });
-            return nextUrl;
-          };
+          const getCachedBlobUrl = (cacheKey: string, file: File, versionHint?: number): string =>
+            replaceManagedBlobUrl(folderBlobUrlCacheRef.current, cacheKey, file, versionHint);
 
           const docClipByNumScan = new Map<number, DocumentaryClip>();
           const latestScanDoc =
@@ -13145,7 +13161,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
               newDiscardedClipMtime[num] = file.lastModified;
               newDiscardedClipUrls[num] = getCachedBlobUrl(
                 `${currentDoc?.id || ''}:${cacheScope}:${entryNameStr}`,
-                file
+                file,
+                docClip?.videoDiscardedAt
               );
             }
           };
@@ -13206,7 +13223,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                       bestFileIs4kByClip[num] = is4kCandidate;
                       newClipUrls[num] = getCachedBlobUrl(
                         `${currentDoc?.id || ''}:${sub}:${entryName}`,
-                        file
+                        file,
+                        docClip?.videoSavedAt
                       );
                       newClipFileNames[num] = String(entryName);
                     }
@@ -29214,13 +29232,19 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                 {(() => {
                                   const rawActiveVideoUrl = capturedClipVideosMap[clip.clipNumber];
                                   const activeVideoUrl = rawActiveVideoUrl
-                                    ? rewriteMediaBridgeUrl(rawActiveVideoUrl) || undefined
+                                    ? stampClipMediaUrl(
+                                        rewriteMediaBridgeUrl(rawActiveVideoUrl) || '',
+                                        clip.videoSavedAt
+                                      ) || undefined
                                     : undefined;
                                   const rawDiscardedVideoUrl = !activeVideoUrl
                                     ? discardedClipVideosMap[clip.clipNumber]
                                     : undefined;
                                   const discardedVideoUrl = rawDiscardedVideoUrl
-                                    ? rewriteMediaBridgeUrl(rawDiscardedVideoUrl) || undefined
+                                    ? stampClipMediaUrl(
+                                        rewriteMediaBridgeUrl(rawDiscardedVideoUrl) || '',
+                                        clip.videoDiscardedAt
+                                      ) || undefined
                                     : undefined;
                                   const isShowingDiscardedVideo = Boolean(
                                     !activeVideoUrl && discardedVideoUrl
@@ -29277,7 +29301,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                     return activeStage8VideoClipNum === clip.clipNumber ? (
                                       <>
                                         <video
-                                          key={`stage8-vid-${clip.clipNumber}-${isShowingDiscardedVideo ? 'disc' : 'act'}-r${retryCount}`}
+                                          key={`stage8-vid-${clip.clipNumber}-${isShowingDiscardedVideo ? 'disc' : 'act'}-v${clip.videoSavedAt || 0}-d${clip.videoDiscardedAt || 0}-r${retryCount}-${effectiveVideoSrc || ''}`}
                                           data-stage8-clip-video="true"
                                           data-clip-number={clip.clipNumber}
                                           src={effectiveVideoSrc}
