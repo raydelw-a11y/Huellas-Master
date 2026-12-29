@@ -540,6 +540,10 @@ export const CONTENT_REFUSAL_RE =
 export function isContentRefusalError(raw: unknown): boolean {
   return CONTENT_REFUSAL_RE.test(String(raw || ''));
 }
+
+export function isContentRefusalOutcome(out: { contentRefused?: boolean; error?: unknown } | null | undefined): boolean {
+  return Boolean(out?.contentRefused || isContentRefusalError(out?.error));
+}
 // Gemini makes one video at a time: an order sent while an earlier one still runs (after a stop or a timeout) is
 // refused with this; it is waited out, never taken for the usage limit
 const ONE_AT_A_TIME_RE = /one video at a time|un v[ií]deo a la vez|already (?:generating|creating) a video|ya (?:est[aá]s|estoy) (?:generando|creando) un v[ií]deo/i;
@@ -1044,6 +1048,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     text?: string;
     error?: string;
     limit?: boolean;
+    contentRefused?: boolean;
     vidsDocUrl?: string;
     /** the extension restarted while the order was in its hands: it is asked again at once */
     restarted?: boolean;
@@ -4923,7 +4928,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 say(job, `⏸️ Vids llegó a su límite de uso («${String(out.error || '').slice(0, 120)}»); este clip y los siguientes se hacen en Gemini.`);
                 continue;
               }
-              vidsFailsInARow = out.ok ? 0 : vidsFailsInARow + 1;
+              if (!isContentRefusalOutcome(out)) {
+                vidsFailsInARow = out.ok ? 0 : vidsFailsInARow + 1;
+              }
               if (vidsFailsInARow >= 2) {
                 vidsOff = true;
                 say(job, `⚠️ Vids falló dos veces seguidas («${String(out.error || '').slice(0, 120)}»); los videos siguientes se hacen en Gemini.`);
@@ -4943,6 +4950,12 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             if (stopNow()) return;
             if (!out.ok || !out.dataUrl) {
               if (giveUpOnLimit(out)) return;
+              if (isContentRefusalOutcome(out)) {
+                st.video = 'error';
+                st.note = `${useVids ? 'Vids' : 'Gemini'} rechazó el pedido por contenido («${String(out.error || '').slice(0, 140)}»); no se reintenta el mismo prompt.`;
+                say(job, `⚠️ Clip ${n}: ${st.note}`);
+                break;
+              }
               st.video = 'error';
               st.note = String(out.error || `${useVids ? 'Vids' : 'Gemini'} no devolvió el video.`).slice(0, 300);
               say(job, `⚠️ Clip ${n}: ${st.note}`);
@@ -6140,6 +6153,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       dataUrl: ok ? dataUrl : '',
       error: ok ? (/^data:(image|video)\//.test(dataUrl) ? '' : 'Llegó un archivo vacío.') : error || 'Gemini no lo hizo.',
       limit: req.body?.rateLimited === true || LIMIT_RE.test(error),
+      contentRefused: !ok && req.body?.contentRefused === true,
       vidsDocUrl: /^https:\/\/docs\.google\.com\/videos\/d\/[\w-]{20,}/.test(String(req.body?.vidsDocUrl || '')) ? String(req.body.vidsDocUrl) : '',
     });
     res.json({ ok: handled });
@@ -6775,7 +6789,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 own ? { aspectRatio: isVertical ? '9:16' : '16:9' } : {}
               );
               if (!out.ok || !out.dataUrl) {
-                if (!isLimit(out) && isContentRefusalError(out.error)) {
+                if (!isLimit(out) && isContentRefusalOutcome(out)) {
                   const errMsg = `Gemini rechazó la imagen por contenido («${String(out.error || '').slice(0, 140)}»); no se reintenta el mismo prompt.`;
                   if (own) {
                     failed.set(shot.n, `Escena ${shot.n}: ${errMsg}`);
@@ -6936,7 +6950,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               if (isLimit(out)) return { ok: false, error: `Gemini llegó a su límite de uso («${String(out.error || '').slice(0, 120)}»). Vuelve a intentarlo más tarde.` };
               s2.reviews = [...(s2.reviews || []), { verdict: 'bad', summary: String(out.error || 'no devolvió el video').slice(0, 200), at: Date.now() }].slice(-6);
               save();
-              if (isContentRefusalError(out.error)) {
+              if (isContentRefusalOutcome(out)) {
                 const who = useVids ? 'Vids' : 'Gemini';
                 const errMsg = `${who} rechazó el pedido por contenido («${String(out.error || '').slice(0, 140)}»); no se reintenta el mismo prompt.`;
                 if (own) {

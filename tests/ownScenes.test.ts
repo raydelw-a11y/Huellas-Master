@@ -21,7 +21,7 @@ const film = (n: number) => Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.fr
 const photo = `data:image/jpeg;base64,${Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(30_000, 7)]).toString('base64')}`;
 const says = (mark: string, cause = 'ninguna') => `Objetos: iguales\nPersonas: ninguna\nRESUMEN: Se ve ${mark}.\nVEREDICTO: ${mark}\nCAUSA: ${cause}`;
 
-type Answer = { text?: string; dataUrl?: string; error?: string; rateLimited?: boolean } | null;
+type Answer = { text?: string; dataUrl?: string; error?: string; rateLimited?: boolean; contentRefused?: boolean } | null;
 function setup(
   name: string,
   reply: (cmd: any, nth: number) => Answer | undefined,
@@ -324,4 +324,31 @@ test('Gemini IMAGE content/policy refusal stops that shot immediately (strictly 
   assert.equal(imgOrders.length, 1, 'must NOT retry a content/policy refusal on IMAGE');
   assert.equal(vidOrders.length, 0, 'must NOT proceed to VIDEO after refused IMAGE');
   assert.match(JSON.stringify(out.warnings || out.failed || out), /rechazó la imagen por contenido/i);
+});
+
+test('contentRefused: true from order-result stops immediately even with generic error text, and runJob guards retries + vidsFailsInARow', async () => {
+  const fake = makeFakeFlow({ ok: true, credits: 0 });
+  const r = setup(
+    'vids-content-refused-flag',
+    (cmd) => {
+      if (cmd.prodKind === 'VIDS') {
+        return { error: 'Vids: solicitud rechazada', contentRefused: true, rateLimited: false };
+      }
+      return undefined;
+    },
+    { openOwnFlowDriver: async () => fake.driver }
+  );
+  const out = await r.run(
+    [{ n: 1, hasPeople: true, imagePrompt: 'Vertical 9:16 portrait scene', videoPrompt: 'The character blinks' }],
+    'FLOW'
+  );
+  assert.equal(out.ok, true, out.error);
+  assert.equal(r.orders.filter((o) => o.prodKind === 'VIDS').length, 1, 'contentRefused flag must prevent retries');
+  assert.equal(fake.sentPrompts.length, 0, 'contentRefused flag must never escalate to Flow');
+  assert.match(JSON.stringify(out.warnings || out.failed || out), /rechazó el pedido por contenido/i);
+
+  const src = fs.readFileSync(path.join(process.cwd(), 'server/geminiProduction.ts'), 'utf8');
+  assert.match(src, /contentRefused: !ok && req\.body\?\.contentRefused === true/);
+  assert.match(src, /if \(!isContentRefusalOutcome\(out\)\) \{\s*vidsFailsInARow =/);
+  assert.match(src, /if \(giveUpOnLimit\(out\)\) return;\s*if \(isContentRefusalOutcome\(out\)\)/);
 });
