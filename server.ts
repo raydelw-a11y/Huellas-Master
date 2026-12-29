@@ -313,12 +313,13 @@ import { createShortReview, readMacMemoryPressure, readShortResult, resolveTrail
 import { changedSince, fileMark, freeVideoName, keepUnusedSong, setAside, songFault, takeSnapshot, type MountSnapshot } from './server/shortMount';
 import { fileContentSha256, parseScriptCheck, reviewOfThisVideo, scriptCheckPrompt, scriptMark, type ScriptVerdict } from './server/shortChecks';
 import {
+  captureOpticalFlowSourceMeta,
   computeFileSha256,
+  installOpticalFlowIfSourceUnchanged,
   isMutableClipPath,
   readOpticalFlowSourceMeta,
   shouldReuseCachedFd,
   shouldUseOpticalFlowForExport,
-  writeOpticalFlowSourceMeta,
 } from './server/clipFreshness';
 import { registerShortReviewRoutes } from './server/shortReviewRoutes';
 import { questionFieldsFor } from './server/shortReviewFields';
@@ -27195,6 +27196,7 @@ app.post('/api/video/optical-flow', async (req, res) => {
         actualSourceDuration: Number(actualSourceDur.toFixed(3)),
         targetDuration: effectiveTargetDur,
         smoothSlowMo: useOpticalFlow,
+        sourceSha256: currentSrcShaForOpt,
         opticalFlowUrl: `/api/flow/serve-folder-file?filePath=${encodeURIComponent(outFullPath)}&v=${Math.floor(st.mtimeMs)}`,
       });
       return;
@@ -27508,6 +27510,7 @@ app.post('/api/video/optical-flow', async (req, res) => {
       } catch {}
     };
 
+    let bakedInitialSourceMeta: ReturnType<typeof captureOpticalFlowSourceMeta> = null;
     const runBake = async () => {
       stopIfCancelled();
       // An export (the user's or the Viral Clips master) needs every core and the hardware encoder: the bake waits
@@ -27516,6 +27519,24 @@ app.post('/api/video/optical-flow', async (req, res) => {
         await new Promise((resolve) => setTimeout(resolve, 5000));
         stopIfCancelled();
       }
+      // Capture source fingerprint BEFORE processing begins so a mid-bake replacement discards the stale output.
+      const initialSourceMeta = captureOpticalFlowSourceMeta(sourceMp4);
+      if (!initialSourceMeta) {
+        throw new Error('El clip origen no está disponible para preparar la cámara lenta.');
+      }
+      bakedInitialSourceMeta = initialSourceMeta;
+      const installVerifiedResult = () => {
+        const installed = installOpticalFlowIfSourceUnchanged({
+          sourceFile: sourceMp4,
+          initialMeta: initialSourceMeta,
+          tmpOutPath,
+          outFullPath,
+        });
+        if (!installed) {
+          throw new Error('El clip origen cambió mientras se preparaba la cámara lenta; resultado descartado.');
+        }
+        removeUnusedVariants();
+      };
       removeStaleOpticalFlowTmpFiles(cacheDir);
       opticalFlowActiveTmpFiles.add(tmpOutPath);
       try {
@@ -27534,9 +27555,7 @@ app.post('/api/video/optical-flow', async (req, res) => {
           }
         }
         if (madeInParts) {
-          fs.renameSync(tmpOutPath, outFullPath);
-          writeOpticalFlowSourceMeta(outFullPath, sourceMp4);
-          removeUnusedVariants();
+          installVerifiedResult();
           return;
         }
         try {
@@ -27556,9 +27575,7 @@ app.post('/api/video/optical-flow', async (req, res) => {
           }
         }
 
-        fs.renameSync(tmpOutPath, outFullPath);
-        writeOpticalFlowSourceMeta(outFullPath, sourceMp4);
-        removeUnusedVariants();
+        installVerifiedResult();
       } finally {
         opticalFlowActiveTmpFiles.delete(tmpOutPath);
         try {
@@ -27645,6 +27662,7 @@ app.post('/api/video/optical-flow', async (req, res) => {
       actualSourceDuration: Number(actualSourceDur.toFixed(3)),
       targetDuration: effectiveTargetDur,
       smoothSlowMo: useOpticalFlow,
+      sourceSha256: bakedInitialSourceMeta?.sourceSha256 || '',
       opticalFlowUrl: `/api/flow/serve-folder-file?filePath=${encodeURIComponent(outFullPath)}&v=${Math.floor(st.mtimeMs)}`,
     });
   } catch (err: any) {
@@ -27653,6 +27671,43 @@ app.post('/api/video/optical-flow', async (req, res) => {
       ok: false,
       error: err?.message || 'Error procesando Smooth Slow Motion (Optical Flow).',
     });
+  }
+});
+
+// Verify pre-baked optical-flow MP4 files against the exact SHA-256 of their current source clip on disk.
+// Used by CapCutEditor so unverified/stale slow-mo files never play instead of the replaced original clip.
+app.post('/api/video/optical-flow/verify', (req, res) => {
+  try {
+    const rawPairs = Array.isArray(req.body?.pairs) ? req.body.pairs.slice(0, 64) : [];
+    const results: Record<string, boolean> = {};
+    const extractLocalPath = (rawUrl: string): string => {
+      const s = String(rawUrl || '').trim();
+      if (!s) return '';
+      try {
+        const parsed = new URL(s, 'http://localhost:4200');
+        const fp = parsed.searchParams.get('filePath') || '';
+        return fp ? isServableMediaPath.resolve(fp) || '' : '';
+      } catch {
+        return '';
+      }
+    };
+    for (const pair of rawPairs) {
+      const key = String(pair?.key || '').trim();
+      if (!key) continue;
+      const srcPath = extractLocalPath(String(pair?.videoUrl || ''));
+      const optPath = extractLocalPath(String(pair?.opticalFlowUrl || ''));
+      if (!srcPath || !optPath || !fs.existsSync(srcPath) || !fs.existsSync(optPath)) {
+        results[key] = false;
+        continue;
+      }
+      results[key] = shouldUseOpticalFlowForExport({
+        sourceSha256: computeFileSha256(srcPath),
+        optMeta: readOpticalFlowSourceMeta(optPath),
+      });
+    }
+    res.json({ ok: true, results });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || 'Error verificando huellas de cámara lenta.' });
   }
 });
 

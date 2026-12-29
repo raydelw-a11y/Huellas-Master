@@ -101,3 +101,25 @@ export function replaceManagedBlobUrl(
   }
   return nextUrl;
 }
+
+/** Canonical lookup key for a clip's verified `(videoUrl, opticalFlowUrl)` pair in the editor. */
+export function opticalFlowVerificationKey(videoUrl?: string, opticalFlowUrl?: string): string {
+  const src = String(videoUrl || '').trim();
+  const opt = String(opticalFlowUrl || '').trim();
+  if (!src || !opt) return '';
+  return `${src}|${opt}`;
+}
+
+/**
+ * Fails closed in the editor: a pre-baked optical-flow MP4 may ONLY be played instead of the
+ * original clip after the server confirmed its SHA-256 sidecar matches the current source clip.
+ */
+export function shouldUseOpticalFlowInEditor(opts: {
+  videoUrl?: string;
+  opticalFlowUrl?: string;
+  verifiedByKey?: Record<string, boolean | undefined> | null;
+}): boolean {
+  const key = opticalFlowVerificationKey(opts.videoUrl, opts.opticalFlowUrl);
+  if (!key || !opts.verifiedByKey) return false;
+  return opts.verifiedByKey[key] === true;
+}

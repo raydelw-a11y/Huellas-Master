@@ -7,13 +7,17 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   clipSavedVersionSignature,
+  opticalFlowVerificationKey,
   replaceManagedBlobUrl,
+  shouldUseOpticalFlowInEditor,
   stampClipMediaUrl,
   type ManagedBlobCacheEntry,
 } from '../src/utils/clipMediaFreshness';
 import {
   CACHED_FD_RECHECK_INTERVAL_MS,
+  captureOpticalFlowSourceMeta,
   computeFileSha256,
+  installOpticalFlowIfSourceUnchanged,
   isMutableClipPath,
   readOpticalFlowSourceMeta,
   shouldReuseCachedFd,
@@ -148,10 +152,57 @@ test('shouldUseOpticalFlowForExport requires existing source AND exact SHA-256 s
   }
 });
 
-test('CapCutEditor invalidates opticalFlowUrl on newer videoSavedAt without restamping stale slow-mo URL (Skeptic R1 #2)', () => {
+test('CapCutEditor invalidates opticalFlowUrl on newer videoSavedAt or missing opticalFlowTs and fails closed until SHA-256 verified (Skeptic R1 #2 & R2 #2)', () => {
   const editorSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/CapCutEditor.tsx'), 'utf8');
-  assert.match(editorSrc, /docSavedAtMs > 0 && opticalFlowTs > 0 && opticalFlowTs < docSavedAtMs/);
+  assert.match(editorSrc, /docSavedAtMs > 0 && \(opticalFlowTs === 0 \|\| opticalFlowTs < docSavedAtMs\)/);
+  assert.match(editorSrc, /\/api\/video\/optical-flow\/verify/);
   const block = editorSrc.match(/const effectiveOpticalFlowUrl =[\s\S]{0,300}/);
   assert.ok(block);
   assert.doesNotMatch(block[0], /stampClipMediaUrl/);
+
+  const videoUrl = '/api/flow/serve-folder-file?filePath=04_Clip.mp4&v=2000';
+  const optUrl = '/api/flow/serve-folder-file?filePath=.optical_flow_cache/04_Clip_of4.mp4';
+  const key = opticalFlowVerificationKey(videoUrl, optUrl);
+  // Unverified -> MUST NOT play slow-mo (falls back to original videoUrl)
+  assert.equal(shouldUseOpticalFlowInEditor({ videoUrl, opticalFlowUrl: optUrl, verifiedByKey: {} }), false);
+  // Verification failed -> MUST NOT play slow-mo
+  assert.equal(shouldUseOpticalFlowInEditor({ videoUrl, opticalFlowUrl: optUrl, verifiedByKey: { [key]: false } }), false);
+  // Verified SHA-256 match -> allowed
+  assert.equal(shouldUseOpticalFlowInEditor({ videoUrl, opticalFlowUrl: optUrl, verifiedByKey: { [key]: true } }), true);
+});
+
+test('installOpticalFlowIfSourceUnchanged discards mid-bake replacement output and never writes B hash on A slow-mo (Skeptic R2 #1)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'huellas-opt-race-'));
+  try {
+    const src = path.join(dir, '04_Clip.mp4');
+    const tmp = path.join(dir, '.tmp_bake.mp4');
+    const out = path.join(dir, '04_Clip_of4.mp4');
+
+    // Race case: start bake on clip A, replace clip A with B before bake finishes
+    fs.writeFileSync(src, 'clip-A-original');
+    const initialA = captureOpticalFlowSourceMeta(src);
+    assert.ok(initialA?.sourceSha256);
+    fs.writeFileSync(tmp, 'slowmo-rendered-from-A');
+    fs.writeFileSync(src, 'clip-B-replaced-mid-bake');
+
+    assert.equal(
+      installOpticalFlowIfSourceUnchanged({ sourceFile: src, initialMeta: initialA, tmpOutPath: tmp, outFullPath: out }),
+      false
+    );
+    assert.equal(fs.existsSync(tmp), false, 'stale tmp output must be deleted');
+    assert.equal(fs.existsSync(out), false, 'stale slow-mo must NOT be installed');
+    assert.equal(readOpticalFlowSourceMeta(out), null, 'B hash must NOT be written for A slow-mo');
+
+    // Clean case: clip unchanged during bake -> installs slow-mo and persists initial fingerprint
+    const initialB = captureOpticalFlowSourceMeta(src);
+    fs.writeFileSync(tmp, 'slowmo-rendered-from-B');
+    assert.equal(
+      installOpticalFlowIfSourceUnchanged({ sourceFile: src, initialMeta: initialB, tmpOutPath: tmp, outFullPath: out }),
+      true
+    );
+    assert.equal(fs.existsSync(out), true);
+    assert.equal(readOpticalFlowSourceMeta(out)?.sourceSha256, initialB?.sourceSha256);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

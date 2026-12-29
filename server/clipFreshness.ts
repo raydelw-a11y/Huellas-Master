@@ -43,19 +43,27 @@ export function computeFileSha256(filePath: string): string {
   }
 }
 
-export function writeOpticalFlowSourceMeta(optFile: string, sourceFile: string): boolean {
+export function captureOpticalFlowSourceMeta(sourceFile: string): OpticalFlowSourceMeta | null {
   try {
     const st = fs.statSync(sourceFile);
-    if (!st.isFile()) return false;
+    if (!st.isFile()) return null;
     const sha = computeFileSha256(sourceFile);
-    if (!sha) return false;
-    const meta: OpticalFlowSourceMeta = {
+    if (!sha) return null;
+    return {
       sourceSha256: sha,
       sourceSize: st.size,
       sourceMtimeMs: st.mtimeMs,
       sourcePath: sourceFile,
       createdAt: Date.now(),
     };
+  } catch {
+    return null;
+  }
+}
+
+export function writeOpticalFlowSourceMetaDirect(optFile: string, meta: OpticalFlowSourceMeta): boolean {
+  try {
+    if (!meta?.sourceSha256) return false;
     const sidecar = opticalFlowSidecarPath(optFile);
     const tmp = `${sidecar}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(meta));
@@ -64,6 +72,47 @@ export function writeOpticalFlowSourceMeta(optFile: string, sourceFile: string):
   } catch {
     return false;
   }
+}
+
+export function writeOpticalFlowSourceMeta(optFile: string, sourceFile: string): boolean {
+  const meta = captureOpticalFlowSourceMeta(sourceFile);
+  if (!meta) return false;
+  return writeOpticalFlowSourceMetaDirect(optFile, meta);
+}
+
+/**
+ * Verifies the source file still matches the fingerprint captured BEFORE processing started.
+ * Only if unchanged does it atomically install `tmpOutPath -> outFullPath` and persist `initialMeta`.
+ * If the source changed or disappeared mid-bake, discards `tmpOutPath` and returns `false`.
+ */
+export function installOpticalFlowIfSourceUnchanged(opts: {
+  sourceFile: string;
+  initialMeta: OpticalFlowSourceMeta | null;
+  tmpOutPath: string;
+  outFullPath: string;
+}): boolean {
+  const removeTmp = () => {
+    try {
+      if (fs.existsSync(opts.tmpOutPath)) fs.unlinkSync(opts.tmpOutPath);
+    } catch {}
+  };
+  if (!opts.initialMeta?.sourceSha256) {
+    removeTmp();
+    return false;
+  }
+  const afterSha = computeFileSha256(opts.sourceFile);
+  if (!afterSha || afterSha !== opts.initialMeta.sourceSha256) {
+    removeTmp();
+    return false;
+  }
+  fs.renameSync(opts.tmpOutPath, opts.outFullPath);
+  if (!writeOpticalFlowSourceMetaDirect(opts.outFullPath, opts.initialMeta)) {
+    try {
+      if (fs.existsSync(opts.outFullPath)) fs.unlinkSync(opts.outFullPath);
+    } catch {}
+    return false;
+  }
+  return true;
 }
 
 export function readOpticalFlowSourceMeta(optFile: string): OpticalFlowSourceMeta | null {
