@@ -1589,3 +1589,859 @@ export async function markShortPublishedIdempotent(opts: MarkPublishedInput): Pr
     item: updatedItem,
   };
 }
+
+// ---------------------------------------------------------------------------------------------------
+// 7. Measurements, capH minimum rule, and 1-sheet visual comparison against 2 published videos
+// ---------------------------------------------------------------------------------------------------
+
+export interface ShortTextBoxSpec {
+  kind: 'general' | 'dyk_label' | 'cover_poster';
+  text?: string;
+  capHPx: number;
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
+  onCover?: boolean;
+}
+
+export interface ShortSubtitleSpec {
+  alignment?: number; // Expected: 2 (bottom-center via MarginV), NEVER 5 (\an5\pos)
+  assTag?: string; // e.g. "\\an5\\pos(540,1536)"
+  fontSize?: number;
+  outline?: number;
+  shadow?: number;
+  centerY?: number;
+  marginV?: number;
+}
+
+export interface ShortMeasurementInput {
+  durationSec: number;
+  outW: number;
+  outH: number;
+  hdBadgePresent?: boolean;
+  subtitles?: ShortSubtitleSpec;
+  textBoxes?: ShortTextBoxSpec[];
+  faceBoxes?: Array<{ x: number; y: number; w: number; h: number; label?: string }>;
+  hasStraightShadowEdgeOnLightSky?: boolean;
+}
+
+export interface MeasurementIssue {
+  code:
+    | 'duration_under_62s'
+    | 'missing_hd_badge'
+    | 'globe_cropped'
+    | 'hd_badge_cropped'
+    | 'subtitle_alignment_an5'
+    | 'subtitle_shifted_down'
+    | 'subtitle_too_small'
+    | 'subtitle_outline_thin'
+    | 'micro_text'
+    | 'text_below_cap_h_min'
+    | 'text_over_face'
+    | 'text_over_globe'
+    | 'text_over_hd_badge'
+    | 'straight_shadow_edge_light_sky';
+  message: string;
+  detail?: string;
+}
+
+export interface ShortMeasurementResult {
+  ok: boolean;
+  boxes: ComputedLook916Boxes;
+  issues: MeasurementIssue[];
+  summary: {
+    durationSec: number;
+    resolution: string;
+    globe: string;
+    hdBadge: string;
+    subtitles: string;
+    minCapHRequiredPx: {
+      general: number;
+      dykLabel: number;
+      coverPoster: number;
+    };
+  };
+}
+
+function boxesOverlap(
+  a: { x: number; y: number; w: number; h: number },
+  b: { x: number; y: number; w: number; h: number }
+): boolean {
+  if (a.w <= 0 || a.h <= 0 || b.w <= 0 || b.h <= 0) return false;
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+/**
+ * Evaluates the key measurements from Hoja 2 §2 + `videos-verticales/SKILL.md` §2/§3:
+ * - Duration >= 62 s.
+ * - Globe and HD badge contained cleanly inside `9:16` and top `3:4` crop, HD present.
+ * - Subtitles size/border/vertical alignment (rejects `\an5` and dropped centerY).
+ * - Minimum `capH` rule (2.2% general, 2.6% DYK body label, 4.2% cover poster title).
+ * - Rejects micro-text (<= 30 px), text over faces / globe / HD badge, and straight shadow edge on light sky.
+ */
+export function evaluateShortMeasurements(spec: ShortMeasurementInput, look916: Look916Config): ShortMeasurementResult {
+  const outW = Math.max(1, Math.round(Number(spec.outW) || 1080));
+  const outH = Math.max(1, Math.round(Number(spec.outH) || 1920));
+  const boxes = computeLook916Boxes(look916, outW, outH);
+  const issues: MeasurementIssue[] = [];
+
+  // Duration >= 62 s (TikTok monetization rule)
+  if (!Number.isFinite(spec.durationSec) || spec.durationSec < SHORT_MIN_DURATION_SEC) {
+    issues.push({
+      code: 'duration_under_62s',
+      message: `La duración (${Number(spec.durationSec || 0).toFixed(2)} s) es menor al mínimo obligatorio de ${SHORT_MIN_DURATION_SEC} s.`,
+    });
+  }
+
+  // Globe and HD badge containment in both 9:16 and top 3:4
+  if (!isBoxInsideFrame(boxes.globe, outW, outH) || !isBoxInsideFrame(boxes.globe, outW, boxes.crop3x4H)) {
+    issues.push({
+      code: 'globe_cropped',
+      message: 'El globo dorado queda fuera o recortado en 9:16 o en el recorte 3:4.',
+    });
+  }
+  if (!isBoxInsideFrame(boxes.hdBadge, outW, outH) || !isBoxInsideFrame(boxes.hdBadge, outW, boxes.crop3x4H)) {
+    issues.push({
+      code: 'hd_badge_cropped',
+      message: 'El sello HD queda fuera o recortado en 9:16 o en el recorte 3:4.',
+    });
+  }
+  if (spec.hdBadgePresent === false) {
+    issues.push({
+      code: 'missing_hd_badge',
+      message: 'Falta el sello HD arriba a la derecha en la portada final.',
+    });
+  }
+
+  // Subtitles check (Alignment=2 / MarginV, never \an5 shifted down)
+  const subs = spec.subtitles;
+  const subTolerancePx = Math.max(24, Math.round(outH * 0.018)); // ~35 px @1920
+  if (subs) {
+    const tagStr = String(subs.assTag || '');
+    if (subs.alignment === 5 || /\\an5\b/i.test(tagStr)) {
+      issues.push({
+        code: 'subtitle_alignment_an5',
+        message: 'Los subtítulos usan alineación \\an5 (los baja y los tapa el texto de TikTok). Usar Alignment=2 y MarginV.',
+        detail: tagStr || 'alignment=5',
+      });
+    }
+    if (Number.isFinite(subs.centerY)) {
+      const cy = Number(subs.centerY);
+      if (cy > boxes.subtitles.expectedCenterY + subTolerancePx) {
+        issues.push({
+          code: 'subtitle_shifted_down',
+          message: `Los subtítulos están demasiado bajos (centro y=${cy}, esperado ~${boxes.subtitles.expectedCenterY} en ${outW}x${outH}).`,
+        });
+      }
+    }
+    if (Number.isFinite(subs.fontSize)) {
+      const fsPx = Number(subs.fontSize);
+      // Allow down to 78% of XL reference so scale=1.0 (93-95 @1080) warns cleanly if far below target
+      const minFontSize = Math.round(boxes.subtitles.expectedFontSize * 0.85);
+      if (fsPx < minFontSize) {
+        issues.push({
+          code: 'subtitle_too_small',
+          message: `Subtítulos muy pequeños (Fontsize=${fsPx}, referencia ~${boxes.subtitles.expectedFontSize} en ${outW}x${outH}).`,
+        });
+      }
+    }
+    if (Number.isFinite(subs.outline)) {
+      const olPx = Number(subs.outline);
+      const minOutline = Math.max(6, Math.round(boxes.subtitles.expectedOutline * 0.8));
+      if (olPx < minOutline) {
+        issues.push({
+          code: 'subtitle_outline_thin',
+          message: `Borde de subtítulos demasiado fino (Outline=${olPx}, referencia ${boxes.subtitles.expectedOutline} en ${outW}x${outH}).`,
+        });
+      }
+    }
+  }
+
+  // Minimum capH rules & micro-text / overlap rejection
+  const minCapH = {
+    general: Math.ceil(outH * CAP_H_MIN_FRAC.general),
+    dykLabel: Math.ceil(outH * CAP_H_MIN_FRAC.dykLabel),
+    coverPoster: Math.ceil(outH * CAP_H_MIN_FRAC.coverPoster),
+  };
+
+  const faceBoxes = Array.isArray(spec.faceBoxes) ? spec.faceBoxes : [];
+  for (const tb of spec.textBoxes || []) {
+    const capHPx = Number(tb.capHPx);
+    const label = tb.text ? `«${tb.text.slice(0, 40)}»` : tb.kind;
+    if (Number.isFinite(capHPx) && capHPx > 0 && capHPx <= MICRO_TEXT_MAX_PX) {
+      issues.push({
+        code: 'micro_text',
+        message: `Micro-texto ilegible (${capHPx} px <= ${MICRO_TEXT_MAX_PX} px) en ${label}.`,
+        detail: `${capHPx}px`,
+      });
+    } else if (Number.isFinite(capHPx) && capHPx > 0) {
+      const required =
+        tb.kind === 'cover_poster' ? minCapH.coverPoster : tb.kind === 'dyk_label' ? minCapH.dykLabel : minCapH.general;
+      if (capHPx < required) {
+        issues.push({
+          code: 'text_below_cap_h_min',
+          message: `Texto bajo el mínimo de lectura en ${label}: capH=${capHPx} px (mínimo ${required} px en ${outW}x${outH}).`,
+          detail: `${capHPx}<${required}`,
+        });
+      }
+    }
+
+    if (
+      Number.isFinite(tb.x) &&
+      Number.isFinite(tb.y) &&
+      Number.isFinite(tb.w) &&
+      Number.isFinite(tb.h) &&
+      Number(tb.w) > 0 &&
+      Number(tb.h) > 0
+    ) {
+      const rect = { x: Number(tb.x), y: Number(tb.y), w: Number(tb.w), h: Number(tb.h) };
+      if (boxesOverlap(rect, boxes.globe)) {
+        issues.push({
+          code: 'text_over_globe',
+          message: `El texto ${label} tapa o invade el globo dorado.`,
+        });
+      }
+      if (tb.onCover && boxesOverlap(rect, boxes.hdBadge)) {
+        issues.push({
+          code: 'text_over_hd_badge',
+          message: `El texto ${label} tapa o invade el sello HD en la portada.`,
+        });
+      }
+      for (const face of faceBoxes) {
+        if (boxesOverlap(rect, face)) {
+          issues.push({
+            code: 'text_over_face',
+            message: `El texto ${label} tapa un rostro${face.label ? ` (${face.label})` : ''}.`,
+          });
+          break;
+        }
+      }
+    }
+  }
+
+  if (spec.hasStraightShadowEdgeOnLightSky) {
+    issues.push({
+      code: 'straight_shadow_edge_light_sky',
+      message: 'Se detectó un borde recto de sombra sobre cielo claro; usar degradado continuo hasta alpha 0.',
+    });
+  }
+
+  return {
+    ok: issues.length === 0,
+    boxes,
+    issues,
+    summary: {
+      durationSec: Number(spec.durationSec) || 0,
+      resolution: `${outW}x${outH}`,
+      globe: `${boxes.globe.w}x${boxes.globe.h} @ (${boxes.globe.x},${boxes.globe.y})`,
+      hdBadge: `${boxes.hdBadge.w}x${boxes.hdBadge.h} @ (${boxes.hdBadge.x},${boxes.hdBadge.y}) [${boxes.hdBadge.source}]`,
+      subtitles: `Fontsize~${boxes.subtitles.expectedFontSize}, Outline~${boxes.subtitles.expectedOutline}, MarginV=${boxes.subtitles.marginV}, centerY~${boxes.subtitles.expectedCenterY}`,
+      minCapHRequiredPx: minCapH,
+    },
+  };
+}
+
+export interface PublishedReference {
+  label: string;
+  mp4Path: string;
+}
+
+export interface ResolveReferencesResult {
+  ok: boolean;
+  needsHelp: boolean;
+  references: PublishedReference[];
+  error?: string;
+}
+
+const DEFAULT_PUBLISHED_REF_CANDIDATES: Array<{ label: string; folderRe: RegExp; fileRe: RegExp }> = [
+  { label: 'Penicilina VC4', folderRe: /penicil/i, fileRe: /(viral.*clip.*0?4|vc\s*0?4)/i },
+  { label: 'Louvre VC9', folderRe: /louvre/i, fileRe: /(viral.*clip.*0?9|vc\s*0?9)/i },
+  { label: 'Tsunami VC2', folderRe: /tsunami.*2004/i, fileRe: /(viral.*clip.*0?2|vc\s*0?2)/i },
+];
+
+/**
+ * Finds 2 published reference videos among Penicilina VC4, Louvre VC9, and Tsunami VC2
+ * (or uses explicit `referenceVideos` passed by caller/tests).
+ */
+export function resolvePublishedReferences(opts: {
+  videosRoot?: string;
+  referenceVideos?: PublishedReference[];
+}): ResolveReferencesResult {
+  if (Array.isArray(opts.referenceVideos) && opts.referenceVideos.length > 0) {
+    const valid = opts.referenceVideos.filter((r) => r && r.mp4Path && fs.existsSync(r.mp4Path));
+    if (valid.length < 2) {
+      return {
+        ok: false,
+        needsHelp: true,
+        references: valid,
+        error: `Faltan los 2 videos publicados de referencia para comparar (solo se encontraron ${valid.length}).`,
+      };
+    }
+    return { ok: true, needsHelp: false, references: valid.slice(0, 2) };
+  }
+
+  const root = opts.videosRoot || '';
+  if (!root || !fs.existsSync(root)) {
+    return {
+      ok: false,
+      needsHelp: true,
+      references: [],
+      error: 'No se encontró la carpeta de videos para buscar los 2 publicados de referencia.',
+    };
+  }
+
+  let folders: string[] = [];
+  try {
+    folders = fs.readdirSync(root);
+  } catch {
+    folders = [];
+  }
+
+  const found: PublishedReference[] = [];
+  for (const cand of DEFAULT_PUBLISHED_REF_CANDIDATES) {
+    if (found.length >= 2) break;
+    const matchFolder = folders.find((f) => cand.folderRe.test(f));
+    if (!matchFolder) continue;
+    const vcDir = path.join(root, matchFolder, '07_Viral_Clips');
+    if (!fs.existsSync(vcDir)) continue;
+    let files: string[] = [];
+    try {
+      files = fs.readdirSync(vcDir).filter((n) => /\.mp4$/i.test(n) && cand.fileRe.test(n));
+    } catch {
+      files = [];
+    }
+    if (files.length === 0) continue;
+    // Prefer English master if multiple exist
+    files.sort((a, b) => {
+      const aEn = /_en_/i.test(a) || /\b(why|the|how|hawaii|drinkable|nobody)\b/i.test(a) ? 0 : 1;
+      const bEn = /_en_/i.test(b) || /\b(why|the|how|hawaii|drinkable|nobody)\b/i.test(b) ? 0 : 1;
+      return aEn - bEn || a.localeCompare(b);
+    });
+    found.push({ label: cand.label, mp4Path: path.join(vcDir, files[0]) });
+  }
+
+  if (found.length < 2) {
+    return {
+      ok: false,
+      needsHelp: true,
+      references: found,
+      error: `Faltan los 2 videos publicados de referencia (Penicilina VC4, Louvre VC9 o Tsunami VC2); encontrados: ${found.length}.`,
+    };
+  }
+  return { ok: true, needsHelp: false, references: found.slice(0, 2) };
+}
+
+export type ComparisonSheetBuilderFn = (opts: {
+  pieceMp4Path: string;
+  pieceCoverPath: string;
+  references: PublishedReference[];
+  outPath: string;
+}) => Promise<{ ok: boolean; outPath?: string; sizeBytes?: number; error?: string }>;
+
+/**
+ * Builds a single 3×3 comparison sheet (new piece vs 2 published references, at 360 px mobile width
+ * per cell: opening ~0.3 s, body ~50%, and final cover) with `taskpolicy -b` and `-threads 2`.
+ */
+export async function buildComparisonSheet(opts: {
+  pieceMp4Path: string;
+  pieceCoverPath: string;
+  references: PublishedReference[];
+  outPath: string;
+  ffmpegPath?: string;
+  builder?: ComparisonSheetBuilderFn;
+}): Promise<{ ok: boolean; needsHelp: boolean; outPath?: string; sizeBytes?: number; error?: string }> {
+  if (opts.references.length < 2) {
+    return { ok: false, needsHelp: true, error: 'Se necesitan 2 videos publicados de referencia para la lámina comparativa.' };
+  }
+  if (opts.builder) {
+    const res = await opts.builder({
+      pieceMp4Path: opts.pieceMp4Path,
+      pieceCoverPath: opts.pieceCoverPath,
+      references: opts.references.slice(0, 2),
+      outPath: opts.outPath,
+    });
+    if (!res.ok) return { ok: false, needsHelp: true, error: res.error || 'No se pudo generar la lámina comparativa.' };
+    return { ok: true, needsHelp: false, outPath: res.outPath || opts.outPath, sizeBytes: res.sizeBytes };
+  }
+
+  const ffmpegBin = opts.ffmpegPath || 'ffmpeg';
+  const cellW = 360;
+  const cellH = 640;
+  const dir = path.dirname(opts.outPath);
+  const tmpDir = path.join(dir, `.cmp-${process.pid}-${Date.now()}`);
+  fs.mkdirSync(tmpDir, { recursive: true });
+
+  const extractAt = (src: string, outImg: string, atArgs: string[]) =>
+    new Promise<boolean>((resolve) => {
+      execFile(
+        '/usr/sbin/taskpolicy',
+        [
+          '-b',
+          ffmpegBin,
+          '-y',
+          '-threads',
+          '2',
+          ...atArgs,
+          '-i',
+          src,
+          '-frames:v',
+          '1',
+          '-vf',
+          `scale=${cellW}:${cellH}:force_original_aspect_ratio=decrease,pad=${cellW}:${cellH}:(ow-iw)/2:(oh-ih)/2`,
+          '-q:v',
+          '3',
+          outImg,
+        ],
+        { timeout: 60_000 },
+        (err) => resolve(!err && fs.existsSync(outImg) && fs.statSync(outImg).size > 0)
+      );
+    });
+
+  try {
+    const sources = [opts.pieceMp4Path, opts.references[0].mp4Path, opts.references[1].mp4Path];
+    const cells: string[] = [];
+    for (let r = 0; r < sources.length; r++) {
+      const s = sources[r];
+      const fOpen = path.join(tmpDir, `r${r}_open.jpg`);
+      const fMid = path.join(tmpDir, `r${r}_mid.jpg`);
+      const fEnd = path.join(tmpDir, `r${r}_end.jpg`);
+      const okOpen = await extractAt(s, fOpen, ['-ss', '0.3']);
+      const okMid = await extractAt(s, fMid, ['-ss', '25']);
+      const okEnd =
+        r === 0 && opts.pieceCoverPath && fs.existsSync(opts.pieceCoverPath)
+          ? await extractAt(opts.pieceCoverPath, fEnd, [])
+          : await extractAt(s, fEnd, ['-sseof', '-0.15', '-update', '1']);
+      if (!okOpen || !okMid || !okEnd) {
+        return { ok: false, needsHelp: true, error: `No se pudieron extraer fotogramas de comparación (fila ${r + 1}).` };
+      }
+      cells.push(fOpen, fMid, fEnd);
+    }
+
+    fs.mkdirSync(dir, { recursive: true });
+    const inputs = cells.flatMap((c) => ['-i', c]);
+    const filter =
+      `[0:v][1:v][2:v]hstack=inputs=3[row0];` +
+      `[3:v][4:v][5:v]hstack=inputs=3[row1];` +
+      `[6:v][7:v][8:v]hstack=inputs=3[row2];` +
+      `[row0][row1][row2]vstack=inputs=3[sheet]`;
+
+    const built = await new Promise<boolean>((resolve) => {
+      execFile(
+        '/usr/sbin/taskpolicy',
+        ['-b', ffmpegBin, '-y', '-threads', '2', ...inputs, '-filter_complex', filter, '-map', '[sheet]', '-frames:v', '1', '-q:v', '3', opts.outPath],
+        { timeout: 60_000 },
+        (err) => resolve(!err && fs.existsSync(opts.outPath) && fs.statSync(opts.outPath).size > 0)
+      );
+    });
+    if (!built) {
+      return { ok: false, needsHelp: true, error: 'Falló el armado de la lámina comparativa 3x3.' };
+    }
+    return { ok: true, needsHelp: false, outPath: opts.outPath, sizeBytes: fs.statSync(opts.outPath).size };
+  } finally {
+    try {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    } catch {}
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// 8. Automatic `shortReview` enqueue with `reviewSha256` saved in `short-review/`
+// ---------------------------------------------------------------------------------------------------
+
+export interface ShortReviewShaRecord {
+  pieceId: string;
+  kind: 'viral' | 'trailer';
+  docId: string;
+  reviewSha256: string;
+  file: string;
+  enqueuedAt: string;
+  position: number;
+  already: boolean;
+  status: 'enqueued' | 'error';
+  error?: string;
+}
+
+function safePieceSlug(pieceId: string): string {
+  return String(pieceId || 'unknown').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 96);
+}
+
+export function shortReviewShaFile(storeRoot: string, pieceId: string): string {
+  return path.join(storeRoot, 'short-review', 'packages', `${safePieceSlug(pieceId)}.json`);
+}
+
+export function readShortReviewShaRecord(storeRoot: string, pieceId: string): ShortReviewShaRecord | null {
+  try {
+    const file = shortReviewShaFile(storeRoot, pieceId);
+    if (!fs.existsSync(file)) return null;
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return parsed && typeof parsed === 'object' ? (parsed as ShortReviewShaRecord) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeShortReviewShaRecord(storeRoot: string, record: ShortReviewShaRecord): string {
+  const file = shortReviewShaFile(storeRoot, record.pieceId);
+  writeFileAtomic(file, JSON.stringify(record, null, 2) + '\n');
+  return file;
+}
+
+export interface ShortReviewEnqueuer {
+  add: (piece: {
+    kind: 'viral' | 'trailer';
+    id: string;
+    docId: string;
+    lang: 'es' | 'en';
+    title: string;
+    file: string;
+    resultFile: string;
+    langAsked?: boolean;
+  }) => { ok: true; position: number; already: boolean } | { ok: false; status: number; error: string };
+}
+
+/**
+ * Enqueues the piece into `server/shortReview.ts` (720p automatic light copy, Gemini web only)
+ * and persists `reviewSha256` inside `<storeRoot>/short-review/packages/<id>.json`.
+ */
+export function enqueueShortPackageReview(opts: {
+  storeRoot: string;
+  pieceId: string;
+  kind: 'viral' | 'trailer';
+  docId: string;
+  lang: 'en' | 'es';
+  title: string;
+  mp4Path: string;
+  mp4Sha256: string;
+  resultFile: string;
+  shortReview: ShortReviewEnqueuer;
+}): { ok: boolean; needsHelp: boolean; record?: ShortReviewShaRecord; recordFile?: string; error?: string } {
+  const added = opts.shortReview.add({
+    kind: opts.kind,
+    id: opts.pieceId,
+    docId: opts.docId,
+    lang: opts.lang,
+    title: opts.title,
+    file: opts.mp4Path,
+    resultFile: opts.resultFile,
+    langAsked: true,
+  });
+
+  if (added.ok === false) {
+    const errText = added.error || 'No se pudo encolar la revisión en Gemini web.';
+    const record: ShortReviewShaRecord = {
+      pieceId: opts.pieceId,
+      kind: opts.kind,
+      docId: opts.docId,
+      reviewSha256: opts.mp4Sha256.toLowerCase(),
+      file: opts.mp4Path,
+      enqueuedAt: nowNyText(),
+      position: -1,
+      already: false,
+      status: 'error',
+      error: errText,
+    };
+    const recordFile = writeShortReviewShaRecord(opts.storeRoot, record);
+    return { ok: false, needsHelp: true, record, recordFile, error: errText };
+  }
+
+  const record: ShortReviewShaRecord = {
+    pieceId: opts.pieceId,
+    kind: opts.kind,
+    docId: opts.docId,
+    reviewSha256: opts.mp4Sha256.toLowerCase(),
+    file: opts.mp4Path,
+    enqueuedAt: nowNyText(),
+    position: added.position,
+    already: added.already,
+    status: 'enqueued',
+  };
+  const recordFile = writeShortReviewShaRecord(opts.storeRoot, record);
+  return { ok: true, needsHelp: false, record, recordFile };
+}
+
+// ---------------------------------------------------------------------------------------------------
+// 9. Full Package Orchestrator & Status Reader
+// ---------------------------------------------------------------------------------------------------
+
+export interface ShortPackageRunInput {
+  storeRoot: string;
+  colaDir?: string;
+  viralDir?: string;
+  videosRoot?: string;
+  actor: string;
+  pieceId: string;
+  kind?: 'viral' | 'trailer';
+  pieceType?: ShortPieceType;
+  lang?: 'en' | 'es';
+  title: string;
+  version?: string;
+  docLabel?: string;
+  slotLabel?: string;
+  order?: number;
+  mp4Path: string;
+  coversDir: string;
+  look916: Look916Config;
+  metadata: Omit<ShortColaMetadataInput, 'mp4Sha256'>;
+  provenance: ShortProvenanceRecord;
+  existingProvenanceRecords?: ShortProvenanceRecord[];
+  measurements?: Omit<ShortMeasurementInput, 'durationSec' | 'outW' | 'outH' | 'hdBadgePresent'>;
+  expectedW?: number;
+  expectedH?: number;
+  hdBadgePresent?: boolean;
+  referenceVideos?: PublishedReference[];
+  ffmpegPath?: string;
+  shortReview?: ShortReviewEnqueuer;
+  resultFile?: string;
+  extractor?: LastFrameExtractorFn;
+  comparisonBuilder?: ComparisonSheetBuilderFn;
+  notes?: string;
+  targetNetworks?: string[];
+}
+
+export interface ShortPackageRunResult {
+  ok: boolean;
+  statusCode: number;
+  skipped?: boolean;
+  reason?: string;
+  needsHelp: boolean;
+  helpReasons: string[];
+  mp4Sha256?: string;
+  provenance?: ProvenanceCheckResult;
+  covers?: ExtractCoversResult;
+  measurements?: ShortMeasurementResult;
+  cola?: UpsertColaResult;
+  comparison?: { ok: boolean; needsHelp: boolean; outPath?: string; sizeBytes?: number; references?: PublishedReference[]; error?: string };
+  review?: { ok: boolean; needsHelp: boolean; record?: ShortReviewShaRecord; recordFile?: string; error?: string };
+  error?: string;
+}
+
+/**
+ * Orchestrates the complete Hoja 2 post-render package:
+ * 1. Honors hot kill switch (`paquete-cortos-apagado`).
+ * 2. Computes exact `mp4Sha256`.
+ * 3. Runs provenance anti-repeat check (independent of file SHA).
+ * 4. Extracts `9:16` + top `3:4` covers via AVFoundation (`dur - 0.01 s`) and checks HD badge.
+ * 5. Evaluates key measurements (`>= 62 s`, globe, HD, subtitles, `capH` minimums, overlaps).
+ * 6. Upserts `cola.json` with complete metadata & content identity (never auto-approves).
+ * 7. Builds 1 comparison sheet against 2 published videos.
+ * 8. Enqueues automatic `shortReview` (`720p`) and saves `reviewSha256`.
+ */
+export async function runShortPackage(opts: ShortPackageRunInput): Promise<ShortPackageRunResult> {
+  if (isShortPackageDisabled(opts.storeRoot)) {
+    return {
+      ok: true,
+      statusCode: 200,
+      skipped: true,
+      reason: 'interruptor_apagado',
+      needsHelp: false,
+      helpReasons: [],
+    };
+  }
+
+  if (!opts.mp4Path || !fs.existsSync(opts.mp4Path)) {
+    return {
+      ok: false,
+      statusCode: 400,
+      needsHelp: true,
+      helpReasons: ['mp4_not_found'],
+      error: 'No existe el archivo MP4 para empaquetar.',
+    };
+  }
+
+  const helpReasons: string[] = [];
+  const mp4Sha256 = await computeFileSha256(opts.mp4Path);
+
+  // Step 3: Provenance anti-repeat check (independent of file SHA)
+  const prov = checkShortProvenance(opts.provenance, opts.existingProvenanceRecords || []);
+  if (prov.blocked) {
+    return {
+      ok: false,
+      statusCode: 409,
+      needsHelp: true,
+      helpReasons: prov.issues.map((i) => i.code),
+      mp4Sha256,
+      provenance: prov,
+      error: prov.issues.map((i) => i.message).join(' | '),
+    };
+  }
+
+  // Step 4: Covers via AVFoundation (`dur - 0.01 s`)
+  fs.mkdirSync(opts.coversDir, { recursive: true });
+  const slug = safePieceSlug(opts.pieceId);
+  const out9x16Path = path.join(opts.coversDir, `${slug}_portada_9x16_hd.jpg`);
+  const out3x4Path = path.join(opts.coversDir, `${slug}_portada_3x4_tiktok_hd.jpg`);
+  const covers = await extractShortCovers({
+    mp4Path: opts.mp4Path,
+    out9x16Path,
+    out3x4Path,
+    look916: opts.look916,
+    expectedW: opts.expectedW,
+    expectedH: opts.expectedH,
+    hdBadgePresent: opts.hdBadgePresent,
+    extractor: opts.extractor,
+  });
+  if (!covers.ok) {
+    if (covers.needsHelp) helpReasons.push(covers.code || 'covers_failed');
+    return {
+      ok: false,
+      statusCode: covers.code === 'missing_hd_badge' ? 400 : 500,
+      needsHelp: covers.needsHelp,
+      helpReasons,
+      mp4Sha256,
+      provenance: prov,
+      covers,
+      error: covers.error || 'No se pudieron extraer las portadas HD.',
+    };
+  }
+
+  // Step 5: Key measurements (`>= 62 s`, globe, HD, subtitles, `capH` minimums, overlaps)
+  const durationSec = Number(covers.durationSec) || 0;
+  const measurements = evaluateShortMeasurements(
+    {
+      durationSec,
+      outW: covers.width || opts.expectedW || 1080,
+      outH: covers.height || opts.expectedH || 1920,
+      hdBadgePresent: covers.hdBadgePresent,
+      ...(opts.measurements || {}),
+    },
+    opts.look916
+  );
+  if (!measurements.ok) {
+    return {
+      ok: false,
+      statusCode: 400,
+      needsHelp: false,
+      helpReasons: measurements.issues.map((i) => i.code),
+      mp4Sha256,
+      provenance: prov,
+      covers,
+      measurements,
+      error: measurements.issues.map((i) => i.message).join(' | '),
+    };
+  }
+
+  // Step 6: Comparison sheet against 2 published videos
+  const refs = resolvePublishedReferences({ videosRoot: opts.videosRoot, referenceVideos: opts.referenceVideos });
+  let comparison: ShortPackageRunResult['comparison'];
+  if (!refs.ok) {
+    helpReasons.push('missing_published_references');
+    comparison = { ok: false, needsHelp: true, references: refs.references, error: refs.error };
+  } else {
+    const sheetPath = path.join(opts.coversDir, `${slug}_comparacion_2pub.jpg`);
+    const built = await buildComparisonSheet({
+      pieceMp4Path: opts.mp4Path,
+      pieceCoverPath: out9x16Path,
+      references: refs.references,
+      outPath: sheetPath,
+      ffmpegPath: opts.ffmpegPath,
+      builder: opts.comparisonBuilder,
+    });
+    if (!built.ok) helpReasons.push('comparison_sheet_failed');
+    comparison = { ...built, references: refs.references };
+  }
+
+  // Step 7: Enqueue automatic shortReview & save reviewSha256
+  let review: ShortPackageRunResult['review'];
+  if (opts.shortReview) {
+    const defaultResultFile =
+      opts.resultFile ||
+      path.join(opts.viralDir || opts.storeRoot, 'revisiones', `${opts.kind || 'viral'}-${safePieceSlug(opts.pieceId)}.json`);
+    review = enqueueShortPackageReview({
+      storeRoot: opts.storeRoot,
+      pieceId: opts.pieceId,
+      kind: opts.kind || 'viral',
+      docId: opts.metadata.docId,
+      lang: opts.lang || 'en',
+      title: opts.title,
+      mp4Path: opts.mp4Path,
+      mp4Sha256,
+      resultFile: defaultResultFile,
+      shortReview: opts.shortReview,
+    });
+    if (!review.ok) helpReasons.push('short_review_enqueue_failed');
+  }
+
+  // Step 8: Upsert cola.json with complete metadata & content identity (never auto-approves!)
+  const cola = upsertColaWithContentIdentity({
+    colaDir: opts.colaDir,
+    id: opts.pieceId,
+    actor: opts.actor,
+    docId: opts.metadata.docId,
+    docLabel: opts.docLabel,
+    slotLabel: opts.slotLabel,
+    order: opts.order,
+    pieceType: opts.pieceType || (opts.kind === 'trailer' ? 'trailer' : 'viral'),
+    lang: opts.lang || 'en',
+    title: opts.title,
+    version: opts.version || 'v1',
+    status: 'pendiente_ok',
+    durationSec,
+    mp4Path: opts.mp4Path,
+    mp4Sha256,
+    cover9x16Path: out9x16Path,
+    cover3x4Path: out3x4Path,
+    comparisonSheetPath: comparison?.ok ? comparison.outPath : undefined,
+    metadata: { ...opts.metadata, mp4Sha256, title: opts.title },
+    provenance: {
+      clips: opts.provenance.clips,
+      voiceText: opts.provenance.voiceText,
+      musicTrackId: opts.provenance.musicTrackId,
+    },
+    reviewSha256: review?.ok ? mp4Sha256 : null,
+    targetNetworks: opts.targetNetworks,
+    notes: opts.notes,
+  });
+
+  if (!cola.ok) {
+    return {
+      ok: false,
+      statusCode: cola.statusCode || 400,
+      needsHelp: true,
+      helpReasons: [...helpReasons, 'cola_upsert_failed'],
+      mp4Sha256,
+      provenance: prov,
+      covers,
+      measurements,
+      comparison,
+      review,
+      cola,
+      error: cola.error,
+    };
+  }
+
+  const needsHelp = helpReasons.length > 0;
+  return {
+    ok: !needsHelp,
+    statusCode: needsHelp ? 207 : 200,
+    needsHelp,
+    helpReasons,
+    mp4Sha256,
+    provenance: prov,
+    covers,
+    measurements,
+    cola,
+    comparison,
+    review,
+  };
+}
+
+export function getShortPackageStatus(opts: { storeRoot: string; colaDir?: string; pieceId?: string }) {
+  const disabled = isShortPackageDisabled(opts.storeRoot);
+  if (!opts.pieceId) {
+    return { ok: true, disabled, killSwitchFile: path.join(opts.storeRoot, SHORT_PACKAGE_KILL_SWITCH_FILE) };
+  }
+  const colaDir = resolveColaDir(opts.colaDir);
+  const item = withColaLock(colaDir, () => readColaUnlocked(colaDir).items.find((x) => x.id === opts.pieceId) || null);
+  const reviewRecord = readShortReviewShaRecord(opts.storeRoot, opts.pieceId);
+  const shaValidity = item && item.mp4Sha256 ? evaluateShaValidity(item, item.mp4Sha256) : null;
+  return {
+    ok: true,
+    disabled,
+    killSwitchFile: path.join(opts.storeRoot, SHORT_PACKAGE_KILL_SWITCH_FILE),
+    pieceId: opts.pieceId,
+    item,
+    reviewRecord,
+    shaValidity,
+  };
+}

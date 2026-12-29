@@ -311,6 +311,7 @@ import { registerDocReviewRoutes } from './server/docReviewRoutes';
 import { createShortReview, readMacMemoryPressure } from './server/shortReview';
 import { changedSince, fileMark, freeVideoName, keepUnusedSong, setAside, songFault, takeSnapshot, type MountSnapshot } from './server/shortMount';
 import { registerShortReviewRoutes } from './server/shortReviewRoutes';
+import { registerShortPackageRoutes } from './server/shortPackageRoutes';
 import { questionFieldsFor } from './server/shortReviewFields';
 import { createSessionWorkWindowQueue, registerSessionWorkWindowRoutes } from './server/sessionWorkWindow';
 import { createLongAsks, registerLongAskRoutes } from './server/geminiLongAsks';
@@ -45200,6 +45201,52 @@ registerShortReviewRoutes(app, {
   docFolderOf: (docId: string) => {
     const doc = liveDocs.getDoc(docId)?.doc;
     return doc ? resolveLocalDocumentaryFolder(String(doc.downloadFolderPath || ''), String(doc.downloadFolderName || ''), String(doc.title || '')) || '' : '';
+  },
+});
+
+// Automated post-render short package (Hoja 2, server/shortPackage.ts + server/shortPackageRoutes.ts, 12/28/2026).
+// Isolated from geminiProduction.ts, flowCdpDriver.ts and viral/trailer recipes; never publishes or auto-approves.
+registerShortPackageRoutes(app, {
+  storeRoot: HUELLAS_STORE_ROOT,
+  viralDir: VIRAL_CLIPS_DIR,
+  videosRoot: path.join(os.homedir(), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', '0YouTube', 'Huellas de la Humanidad', 'Videos'),
+  ffmpegPath: () => getFfmpegPath(),
+  getLook916: (docId) => getViral916Look(docId),
+  shortReview,
+  isLocal: (req) => isOwnPageOrLocalTool(req, isDirectLocalRequest(req)),
+  applyLocalPublishedMark: async ({ docId, clipId, network, publishedAt, atMs }) => {
+    const markSlot = viralTrailerSlotOfMarkId(clipId);
+    if (markSlot) {
+      const tid = viralTrailerId(docId, markSlot);
+      const prev = viralTrailerPublished(tid);
+      const merged = normalizePublishedNetworks([...(prev.publishedNetworks || []), network]);
+      fs.mkdirSync(viralTrailerDirFor(tid), { recursive: true });
+      writeFileAtomicUtf8(
+        viralTrailerPublishedFile(tid),
+        JSON.stringify({
+          published: true,
+          publishedAt: prev.publishedAt || publishedAt,
+          publishedNetworks: merged,
+          publishedChangedAt: Math.max(atMs, (Number(prev.publishedChangedAt) || 0) + 1),
+        })
+      );
+      scheduleViralTrailerPublicCopy(tid, 3000);
+      return { ok: true, publishedNetworks: merged };
+    }
+    const f = viralSavedFileFor(docId);
+    if (!fs.existsSync(f)) return { ok: false, error: 'No existe la lista guardada de clips virales para ese documental.' };
+    const data = JSON.parse(fs.readFileSync(f, 'utf8'));
+    const clip = (Array.isArray(data?.clips) ? data.clips : []).find((c: any) => String(c?.id || '') === clipId);
+    if (!clip) return { ok: false, error: 'Ese clip no está en la lista guardada.' };
+    const merged = normalizePublishedNetworks([...(clip.publishedNetworks || []), network]);
+    clip.published = true;
+    clip.publishedAt = clip.publishedAt || publishedAt;
+    clip.publishedNetworks = merged;
+    clip.publishedChangedAt = Math.max(atMs, (Number(clip.publishedChangedAt) || 0) + 1);
+    data.savedAt = Date.now();
+    writeFileAtomicUtf8(f, JSON.stringify(data));
+    scheduleViralPublicCopy(docId);
+    return { ok: true, publishedNetworks: merged };
   },
 });
 
