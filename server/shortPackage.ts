@@ -18,6 +18,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { hasSlogan, repeatedRuns, REPEATED_WORDS } from './shortOriginals';
 
 // ---------------------------------------------------------------------------------------------------
@@ -573,11 +574,14 @@ function normalizeHttpUrl(raw: unknown): string {
 }
 
 function resolveRepoAsset(...parts: string[]): string {
-  const candidates = [
-    path.join(process.cwd(), ...parts),
-    path.resolve(__dirname, '..', ...parts),
-    path.resolve(__dirname, ...parts),
-  ];
+  const candidates = [path.join(process.cwd(), ...parts)];
+  let baseDir = '';
+  try {
+    baseDir = typeof __dirname === 'string' ? __dirname : path.dirname(fileURLToPath(import.meta.url));
+  } catch {}
+  if (baseDir) {
+    candidates.push(path.resolve(baseDir, '..', ...parts), path.resolve(baseDir, ...parts));
+  }
   return candidates.find((p) => fs.existsSync(p)) || candidates[0];
 }
 

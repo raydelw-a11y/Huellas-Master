@@ -164,7 +164,7 @@ test('Good 1: new >=62s short from SAME docId creates 9:16 + 3:4 covers, complet
           { kind: 'dyk_label', text: '1/3 · AIR WAVE', capHPx: 52, x: 100, y: 320, w: 720, h: 120 },
           { kind: 'general', text: 'DID YOU KNOW?', capHPx: 43, x: 300, y: 222, w: 480, h: 68 },
         ],
-        faceBoxes: [{ x: 320, y: 600, w: 320, h: 360, label: 'Captain' }],
+        faceBoxes: [{ x: 320, y: 720, w: 320, h: 360, label: 'Captain' }],
       },
       referenceVideos: [
         { label: 'Penicilina VC4', mp4Path: env.ref1 },
