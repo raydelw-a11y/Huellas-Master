@@ -343,6 +343,12 @@ import { createClipRemakeManager } from './server/clipRemakeStaging';
 import { registerClipRemakeRoutes } from './server/clipRemakeRoutes';
 import { registerFormatExplorerRoutes } from './server/formatExplorer';
 import { registerFormatFe001Routes } from './server/formatFe001Routes';
+import {
+  parseOriginalSceneAudioOptions,
+  registerViralOriginalRecipeRoute,
+  resolveOriginalSceneNatGain,
+  type OriginalSceneAudioOptions,
+} from './server/viralOriginalRecipe';
 import { questionFieldsFor } from './server/shortReviewFields';
 import { createSessionWorkWindowQueue, registerSessionWorkWindowRoutes } from './server/sessionWorkWindow';
 import { createLongAsks, registerLongAskRoutes } from './server/geminiLongAsks';
@@ -39544,7 +39550,7 @@ function viralOriginalSnapshot(doc: any, docId: string, clipId: string): MountSn
   });
 }
 
-async function renderViralOriginal(docId: string, clipId: string, lang: ViralLang, look: ViralOriginalLook, job: ViralTrailerJob, checked: MountSnapshot, forcedOverride?: ForcedOverrideInfo): Promise<void> {
+async function renderViralOriginal(docId: string, clipId: string, lang: ViralLang, look: ViralOriginalLook, job: ViralTrailerJob, checked: MountSnapshot, forcedOverride?: ForcedOverrideInfo, sceneAudio?: OriginalSceneAudioOptions): Promise<void> {
   const setStep = (step: string, pct: number) => {
     if (!job.cancelRequested) job.step = step;
     job.pct = pct;
@@ -39637,7 +39643,19 @@ async function renderViralOriginal(docId: string, clipId: string, lang: ViralLan
     for (const [i, seg] of shots.entries()) {
       stopIfAsked();
       setStep(`Encuadre de las escenas: ${i + 1} de ${shots.length}`, 32 + Math.floor((i / shots.length) * 6));
-      sources.push(await trailerShotSource({ seg, file: files.get(seg.clip)!, ffmpegBin, probes, whose: 'del viral', natGain: 0.18, focusX: 0.5, focusY: 0.5 }));
+      sources.push(
+        await trailerShotSource({
+          seg,
+          file: files.get(seg.clip)!,
+          ffmpegBin,
+          probes,
+          whose: 'del viral',
+          // Default muted (0) to prevent Vids screams/leaked voices (opt-in per scene or via sceneAudio).
+          natGain: resolveOriginalSceneNatGain({ shotNum: seg.clip, recipe, sceneAudio }),
+          focusX: 0.5,
+          focusY: 0.5,
+        })
+      );
     }
 
     // 3. Sound: the song from its start, kept under the voice, and the voice on its places
@@ -39797,8 +39815,8 @@ async function renderViralOriginal(docId: string, clipId: string, lang: ViralLan
     fs.rmSync(cleanFile, { force: true });
   }
 }
-function startViralOriginalRender(docId: string, clipId: string, lang: ViralLang, look: ViralOriginalLook, job: ViralTrailerJob, checked: MountSnapshot, forcedOverride?: ForcedOverrideInfo): void {
-  renderViralOriginal(docId, clipId, lang, look, job, checked, forcedOverride)
+function startViralOriginalRender(docId: string, clipId: string, lang: ViralLang, look: ViralOriginalLook, job: ViralTrailerJob, checked: MountSnapshot, forcedOverride?: ForcedOverrideInfo, sceneAudio?: OriginalSceneAudioOptions): void {
+  renderViralOriginal(docId, clipId, lang, look, job, checked, forcedOverride, sceneAudio)
     .then(() => {
       job.status = 'done';
       job.step = 'Listo';
@@ -40518,6 +40536,17 @@ app.post('/api/viral-clips/original/music', async (req, res) => {
     res.status(400).json({ ok: false, error });
   }
 });
+registerViralOriginalRecipeRoute(app, {
+  originalsDir: VIRAL_ORIGINALS_DIR,
+  docExists: (docId) => Boolean((readDocumentaries() || []).find((d: any) => d && d.id === docId)),
+  sanitizeText: (t) => sanitizeBrandSafeEditorialText(t),
+  authorize: (req) => {
+    if (isDirectLocalRequest(req)) return isOwnPageOrLocalTool(req, true);
+    const provided = String(req.headers['x-huellas-access'] || req.query?.hk || readCookieValue(req, 'huellas_hk') || '').trim();
+    return tunnelKeyMatches(provided, getExpectedTunnelAccessToken());
+  },
+});
+
 app.post('/api/viral-clips/original/render', async (req, res) => {
   try {
     const docId = String(req.body?.docId || '');
@@ -40605,6 +40634,7 @@ app.post('/api/viral-clips/original/render', async (req, res) => {
       captionsOff: raw.captionsOff === true,
       clipNumber: Math.round(num(raw.clipNumber, 0, 999, 0)),
     };
+    const sceneAudio = parseOriginalSceneAudioOptions(req.body?.sceneAudio);
     const job: ViralTrailerJob = { docId, status: 'running', step: styles ? 'Esperando que la Mac pida la canción' : 'En cola', pct: 0, startedAt: Date.now() };
     viralTrailerJobs.set(id, job);
     if (styles) {
@@ -40625,12 +40655,12 @@ app.post('/api/viral-clips/original/render', async (req, res) => {
         mountClip: () => {
           if (job.status !== 'running') return;
           job.step = 'En cola';
-          startViralOriginalRender(docId, clipId, lang, look, job, { ...checked, song: fileMark(viralOriginalSongFor(doc, recipe)) }, forcedOverride);
+          startViralOriginalRender(docId, clipId, lang, look, job, { ...checked, song: fileMark(viralOriginalSongFor(doc, recipe)) }, forcedOverride, sceneAudio);
         },
       });
       return res.json({ ok: true, started: true, waitingSong: true, job });
     }
-    startViralOriginalRender(docId, clipId, lang, look, job, checked, forcedOverride);
+    startViralOriginalRender(docId, clipId, lang, look, job, checked, forcedOverride, sceneAudio);
     res.json({ ok: true, started: true, job });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || 'No se pudo empezar el montaje.' });

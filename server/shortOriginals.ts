@@ -20,6 +20,7 @@ import {
   type TrailerVoiceLine,
 } from './viralTrailer';
 import { trailerTimePoint } from '../src/utils/trailerTime';
+import { checkTextsForForbiddenWords } from '../src/utils/brandSafeWords';
 
 /** An epic trailer cuts at least this many times (measured on the published ones; the rejected one had 12). */
 export const EPIC_MIN_CUTS = 40;
@@ -42,6 +43,8 @@ export function normalizeOwnShots(raw: unknown): TrailerOwnShot[] {
       image,
       motion: oneLine(sh?.motion, 700),
       hasPeople: sh?.hasPeople === true || /^(true|yes|s[ií])$/i.test(String(sh?.hasPeople ?? '')),
+      ...(sh?.keepAudio === true ? { keepAudio: true } : sh?.keepAudio === false ? { keepAudio: false } : {}),
+      ...(typeof sh?.natGain === 'number' && Number.isFinite(sh.natGain) && sh.natGain > 0 ? { natGain: Math.min(0.35, sh.natGain) } : {}),
       ...(Number(sh?.editedAt) > 0 ? { editedAt: Number(sh.editedAt) } : {}),
     });
   }
@@ -336,7 +339,7 @@ export function estimateTrailerPlan(recipe: TrailerRecipe, minTotalSec: number):
 }
 
 export interface ShortIssue {
-  code: 'documental' | 'frase' | 'eslogan' | 'cortes' | 'diseno' | 'escenas' | 'guion' | 'fechas';
+  code: 'documental' | 'frase' | 'eslogan' | 'palabras' | 'cortes' | 'diseno' | 'escenas' | 'guion' | 'fechas';
   text: string;
   /** It stops the montage (until it is put right, or it is asked for anyway) */
   stops: boolean;
@@ -366,14 +369,17 @@ function trailerTexts(recipe: TrailerRecipe): Array<{ where: string; text: strin
       { where: i < spoken.length ? `la frase ${i + 1} en inglés` : 'el cierre en inglés', text: l.en?.text || '' },
       { where: `el subtítulo de la frase ${i + 1}`, text: l.display || '' },
       { where: `el subtítulo en inglés de la frase ${i + 1}`, text: l.en?.display || '' },
+      { where: `el año de la frase ${i + 1}`, text: l.year || '' },
     ]),
     ...recipe.cards.flatMap((c, i) => [
       { where: `la pantalla negra ${i + 1}`, text: c.text },
       { where: `la pantalla negra ${i + 1} en inglés`, text: c.textEn || '' },
     ]),
     { where: 'la descripción', text: recipe.socialCaption || '' },
+    { where: 'los hashtags', text: recipe.hashtags || '' },
     { where: 'el comentario fijado', text: recipe.pinnedComment || '' },
     { where: 'la descripción en inglés', text: recipe.textsEn?.socialCaption || '' },
+    { where: 'los hashtags en inglés', text: recipe.textsEn?.hashtags || '' },
     { where: 'el comentario fijado en inglés', text: recipe.textsEn?.pinnedComment || '' },
   ].filter((t) => t.text.trim());
 }
@@ -400,8 +406,17 @@ export function trailerIssues(recipe: TrailerRecipe, ctx: { narration: string[];
   }
   // (a «Tú estás ahí» from before 12/28/2026 has no `originalAt`: it is only told, never stopped)
   const stops = Boolean(recipe.shots?.length || recipe.originalAt);
-  for (const t of trailerTexts(recipe)) {
+  const allTexts = trailerTexts(recipe);
+  for (const t of allTexts) {
     if (hasSlogan(t.text)) out.push({ code: 'eslogan', stops, must: stops, text: `Lleva el eslogan del canal en ${t.where}: los cortos van sin él.` });
+  }
+  for (const bad of checkTextsForForbiddenWords(allTexts)) {
+    out.push({
+      code: 'palabras',
+      stops: true,
+      must: true,
+      text: `Usa palabras prohibidas (${bad.words.join(', ')}) en ${bad.where}. Propuesta equivalente: «${bad.suggestion}».`,
+    });
   }
   if (sloganAcross(recipe.lines)) out.push({ code: 'eslogan', stops, must: stops, text: 'Lleva el eslogan del canal repartido entre dos frases: los cortos van sin él.' });
   out.push(...repeatedIssues(recipe.lines, ctx, stops, recipe.lines.length - 1));
@@ -481,6 +496,8 @@ export interface ViralOriginalRecipe {
   /** When Gemini wrote it (ms) and the folder of its scenes inside 07_Viral_Clips */
   originalAt?: number;
   shotsFolder?: string;
+  /** Default false/omitted: Vids scene base audio stays muted unless explicitly enabled. */
+  keepSceneAudio?: boolean;
 }
 
 /** TikTok only pays for videos of more than a minute */
@@ -537,6 +554,7 @@ export function normalizeViralOriginal(raw: any, safe: (t: string) => string = (
     ...(lost.size ? { lostScenes: [...lost] } : {}),
     ...(Number(raw?.originalAt) > 0 ? { originalAt: Number(raw.originalAt) } : {}),
     ...(isViralOriginalFolder(raw?.shotsFolder) ? { shotsFolder: String(raw.shotsFolder) } : {}),
+    ...(raw?.keepSceneAudio === true ? { keepSceneAudio: true } : {}),
   };
 }
 
@@ -589,11 +607,21 @@ export function viralOriginalIssues(r: ViralOriginalRecipe, ctx: { narration: st
     ['el título en inglés', r.textsEn?.title || ''],
     ...r.lines.flatMap((l, i): Array<[string, string]> => [[`la frase ${i + 1}`, l.text], [`la frase ${i + 1} en inglés`, l.en?.text || ''], [`el subtítulo de la frase ${i + 1}`, l.display || ''], [`el subtítulo en inglés de la frase ${i + 1}`, l.en?.display || '']]),
     ['la descripción', r.socialCaption],
+    ['los hashtags', r.hashtags],
     ['el comentario fijado', r.pinnedComment],
     ['la descripción en inglés', r.textsEn?.socialCaption || ''],
+    ['los hashtags en inglés', r.textsEn?.hashtags || ''],
     ['el comentario fijado en inglés', r.textsEn?.pinnedComment || ''],
   ];
   for (const [where, text] of texts) if (hasSlogan(text)) out.push({ code: 'eslogan', stops: true, must: true, text: `Lleva el eslogan del canal en ${where}: los cortos van sin él.` });
+  for (const bad of checkTextsForForbiddenWords(texts.map(([where, text]) => ({ where, text })))) {
+    out.push({
+      code: 'palabras',
+      stops: true,
+      must: true,
+      text: `Usa palabras prohibidas (${bad.words.join(', ')}) en ${bad.where}. Propuesta equivalente: «${bad.suggestion}».`,
+    });
+  }
   if (sloganAcross(r.lines)) out.push({ code: 'eslogan', stops: true, must: true, text: 'Lleva el eslogan del canal repartido entre dos frases: los cortos van sin él.' });
   out.push(...repeatedIssues(r.lines, ctx, true));
   if (r.lostScenes?.length) out.push({ code: 'escenas', stops: false, text: `La receta nombra escenas que no describe: ${r.lostScenes.join(', ')}.` });

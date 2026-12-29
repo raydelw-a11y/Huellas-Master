@@ -17,9 +17,9 @@ export interface ShortReviewRouteDeps {
 const kindOf = (v: unknown): ShortKind | '' => (v === 'viral' || v === 'trailer' ? v : v === 'tráiler' || v === 'trailer ' ? 'trailer' : '');
 
 export function registerShortReviewRoutes(app: any, deps: ShortReviewRouteDeps) {
-  const resolve = (kind: ShortKind, id: unknown, lang?: unknown, title?: unknown) =>
+  const resolve = (kind: ShortKind, id: unknown, lang?: unknown, title?: unknown, docId?: unknown) =>
     kind === 'viral'
-      ? resolveViralPiece({ viralDir: deps.viralDir, id: String(id || ''), lang, title, docFolderOf: deps.docFolderOf })
+      ? resolveViralPiece({ viralDir: deps.viralDir, id: String(id || ''), docId, lang, title, docFolderOf: deps.docFolderOf })
       : resolveTrailerPiece({ viralDir: deps.viralDir, id: String(id || ''), lang, title });
   const local = (req: any, res: any) => {
     if (deps.isLocal(req)) return true;
@@ -32,7 +32,7 @@ export function registerShortReviewRoutes(app: any, deps: ShortReviewRouteDeps) 
     if (!local(req, res)) return;
     const kind = kindOf(req.body?.kind);
     if (!kind) return res.status(400).json({ ok: false, error: 'kind tiene que ser «viral» o «trailer».' });
-    const r = resolve(kind, req.body?.id, req.body?.lang, req.body?.title);
+    const r = resolve(kind, req.body?.id, req.body?.lang, req.body?.title, req.body?.docId);
     if (r.ok === false) return res.status(r.status).json({ ok: false, error: r.error });
     const added = deps.review.add(r.piece);
     if (added.ok === false) return res.status(added.status).json({ ok: false, error: added.error });
@@ -50,8 +50,10 @@ export function registerShortReviewRoutes(app: any, deps: ShortReviewRouteDeps) 
     if (!local(req, res)) return;
     const kind = kindOf(req.query?.kind);
     if (!kind) return res.status(400).json({ ok: false, error: 'kind tiene que ser «viral» o «trailer».' });
-    const r = resolve(kind, req.query?.id);
-    if (r.ok === false && r.status !== 409) return res.status(r.status).json({ ok: false, error: r.error });
+    const r = resolve(kind, req.query?.id, undefined, undefined, req.query?.docId);
+    if (r.ok === false && (r.status !== 409 || /varios documentales/i.test(r.error))) {
+      return res.status(r.status).json({ ok: false, error: r.error });
+    }
     const where = deps.review.where(kind, String(req.query?.id || '').trim());
     res.json({ ok: true, ...where, result: r.ok === true ? readShortResult(r.piece.resultFile) : null });
   });

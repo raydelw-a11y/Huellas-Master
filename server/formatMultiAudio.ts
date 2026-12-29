@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import ffmpegStatic from 'ffmpeg-static';
 import { execFileText } from './childPriority';
+import { findForbiddenEditorialWords, suggestBrandSafeReplacement } from '../src/utils/brandSafeWords';
 import {
   ALLOWED_AUDIO_EXTENSIONS,
   ALLOWED_VIDEO_EXTENSIONS,
@@ -492,6 +493,16 @@ export async function renderMultiAudio(
         };
       }
       knownIntervals.push({ id, voiceId, startSec, endSec: e });
+    }
+    const text = String(seg.text || '').trim();
+    if (text) {
+      const badWords = findForbiddenEditorialWords(text);
+      if (badWords.length > 0) {
+        return {
+          ok: false,
+          error: `voiceSegments[${i}] («${id}»): usa palabras prohibidas (${badWords.join(', ')}). Propuesta equivalente: «${suggestBrandSafeReplacement(text)}».`,
+        };
+      }
     }
     if (seg.audioPath) {
       const pRes = resolveSafeConfinedPath(seg.audioPath, opts.allowedInputRoots, 'input');
