@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Compass, Dices, Bookmark, Copy, Plus, Save, CheckCircle2, AlertCircle, Trash2, Globe, Sparkles, Film, Layers } from 'lucide-react';
 import { getTunnelAccessToken } from '../utils/mediaBridge';
 import { reconcileSaveDraft } from '../utils/formatExplorerDraft';
+import { ViewerReviewCard } from './ViewerReviewCard';
 
 export interface FormatPiecesUI {
   opening: string;
@@ -1175,6 +1176,21 @@ export const FormatExplorerPanel: React.FC<{
                                     {job.status === 'done' && `Listo: output/${job.outputFileName} (${job.subtitlesCount || 0} subtítulos)`}
                                     {job.status === 'error' && `Error: ${job.error}`}
                                   </div>
+                                )}
+                                {((job?.status === 'done' && job.outputFileName) || (assets?.existingOutputs && assets.existingOutputs.length > 0)) && (
+                                  <ViewerReviewCard
+                                    kind="format_explorer"
+                                    runId={run.runId}
+                                    fileName={job?.status === 'done' && job.outputFileName ? job.outputFileName : assets?.existingOutputs?.[assets.existingOutputs.length - 1]}
+                                    title={`${run.runId}`}
+                                    api={api}
+                                    buildHeaders={() => {
+                                      const token = getTunnelAccessToken();
+                                      return token ? { 'X-Huellas-Access': token } : {};
+                                    }}
+                                    notify={toast}
+                                    compact
+                                  />
                                 )}
                               </div>
                             )}

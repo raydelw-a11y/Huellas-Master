@@ -5,6 +5,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { withTunnelAccessParam } from '../utils/mediaBridge';
+import { ViewerReviewCard } from './ViewerReviewCard';
 
 type Severity = 'grave' | 'aviso' | 'info';
 type Mark = 'arreglar' | 'dejar';
@@ -366,6 +367,18 @@ export default function DocReviewPanel(props: Props) {
         {(error || note) && (
           <div className={`px-4 py-2 text-[11px] border-b border-slate-800 ${error ? 'text-rose-200 bg-rose-950/40' : 'text-teal-100 bg-teal-950/30'}`}>{error || note}</div>
         )}
+
+        <div className="px-4 py-2 border-b border-slate-800">
+          <ViewerReviewCard
+            kind="documental"
+            docId={docId}
+            title={props.docTitle}
+            api={(p) => withTunnelAccessParam(api(p))}
+            showDocToggle
+            compact
+            disabledReason={!copy ? 'Primero haz la copia ligera del montaje.' : props.isRendering ? 'Hay una exportación en marcha.' : ''}
+          />
+        </div>
 
         <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-slate-800 text-[11px]">
           {(['todo', 'grave', 'aviso', 'info'] as const).map((k) => (

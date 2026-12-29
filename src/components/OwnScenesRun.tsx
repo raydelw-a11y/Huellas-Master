@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { ViewerReviewCard } from './ViewerReviewCard';
 
 export interface OwnScenesState {
   scenesJob?: { status: 'running' | 'done' | 'error'; step: string; pct: number; error?: string } | null;
@@ -204,6 +205,23 @@ export function ShortChecks(props: {
       ))}
       {video?.result && !seen && <p className="text-[11px] text-rose-200 break-words">⚠️ El video no se pudo revisar: {video.result.error}</p>}
       {video && !video.running && !video.result && <p className="text-[11px] text-amber-200">Gemini todavía no ha visto este video terminado.</p>}
+      {video && (
+        <div className="pt-1">
+          <ViewerReviewCard
+            kind={props.target.slot ? 'trailer' : 'viral'}
+            docId={props.target.docId}
+            pieceId={
+              props.target.slot
+                ? `${props.target.docId.replace(/[^a-zA-Z0-9_-]/g, '_')}${props.target.slot > 1 ? `_${props.target.slot}` : ''}`
+                : props.target.clipId
+            }
+            api={props.api}
+            notify={props.notify}
+            compact
+            showDocToggle
+          />
+        </div>
+      )}
     </div>
   );
 }

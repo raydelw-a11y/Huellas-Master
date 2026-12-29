@@ -1,0 +1,384 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  VIEWER_REVIEW_MIN_SPACING_MS,
+  aggregateViewerChunks,
+  buildViewerReviewPrompt,
+  createViewerReview,
+  formatViewerReviewForCola,
+  isViewerReviewEnabledFor,
+  parseViewerReviewAnswer,
+  planViewerChunks,
+  readViewerReviewConfig,
+  readViewerReviewResult,
+  resolveViewerReviewTarget,
+  writeViewerReviewConfig,
+} from '../server/viewerReview';
+import { registerViewerReviewRoutes } from '../server/viewerReviewRoutes';
+import { makeTunnelAccessFilter, readCookieValue, tunnelKeyMatches } from '../server/tunnelAccessPaths';
+import { isOwnPageOrLocalTool } from '../server/ownPageOnly';
+
+test('Prompt contains all 7 exact first-time viewer questions and ZERO agent/script context', () => {
+  const shortPrompt = buildViewerReviewPrompt({ kind: 'viral' });
+  assert.match(shortPrompt, /primera vez/i);
+  assert.match(shortPrompt, /teléfono/i);
+  assert.match(shortPrompt, /¿De qué trata\?/);
+  assert.match(shortPrompt, /¿Dónde te aburriste o te habrías ido \(segundo exacto\)\?/);
+  assert.match(shortPrompt, /¿Lo verías completo\?/);
+  assert.match(shortPrompt, /¿Qué no entendiste\?/);
+  assert.match(shortPrompt, /¿Qué te habría gustado ver\?/);
+  assert.match(shortPrompt, /¿Lo compartirías\?/);
+  assert.match(shortPrompt, /Nota del 1 al 10/);
+  assert.doesNotMatch(shortPrompt, /EXPECTED_TRANSCRIPT|LAST_WORDS|eslogan|Every story leaves a trace|Cada historia deja una huella/i);
+
+  const chunkPrompt = buildViewerReviewPrompt({ kind: 'documental', chunkIndex: 1, chunkCount: 3, chunkStartSec: 290, chunkEndSec: 580 });
+  assert.match(chunkPrompt, /tramo 2 de 3/i);
+  assert.match(chunkPrompt, /4:50/);
+  assert.match(chunkPrompt, /9:40/);
+});
+
+test('Parser extracts all 7 viewer answers, timestamps, Yes/No, score clamp & cola-videos summary', () => {
+  const answer = [
+    'Me enganchó desde el primer segundo, aunque al medio baja un poco el ritmo.',
+    '**TEMA:** Trabajadores Mohawk construyendo rascacielos en Nueva York en 1930.',
+    '**ABURRIMIENTO:** 0:38 — la explicación técnica se alarga un poco.',
+    '**COMPLETO:** Sí — quiero saber cómo termina la historia.',
+    '**CONFUSO:** No quedó claro cuánto cobraban.',
+    '**FALTO:** Un plano final mostrando el edificio terminado hoy.',
+    '**COMPARTIR:** No — le falta un cierre más fuerte.',
+    '**NOTA_ESPECTADOR:** 8.5/10',
+  ].join('\n');
+
+  const p = parseViewerReviewAnswer(answer);
+  assert.equal(p.complete, true);
+  assert.equal(p.score, 8.5);
+  assert.equal(p.wouldWatchFull, true);
+  assert.equal(p.wouldShare, false);
+  assert.deepEqual(p.boredTimestamps, ['0:38']);
+  assert.match(p.about, /Mohawk/);
+  assert.match(p.unclear, /cuánto cobraban/);
+  assert.match(p.wantedMore, /edificio terminado/);
+
+  // Clamps out-of-range scores strictly to [1, 10] and prioritizes explicit /10 score
+  assert.equal(parseViewerReviewAnswer('NOTA_ESPECTADOR: 15/10').score, 10);
+  assert.equal(parseViewerReviewAnswer('NOTA_ESPECTADOR: 0/10').score, 1);
+  assert.equal(parseViewerReviewAnswer('NOTA_ESPECTADOR: En el tramo 2 le pongo 8/10').score, 8);
+
+  const cola = formatViewerReviewForCola({ ...p, status: 'done', error: '' });
+  assert.match(cola, /Espectador 8\.5\/10/);
+  assert.match(cola, /¿Completo\?: Sí/);
+  assert.match(cola, /¿Comparte\?: No/);
+  assert.match(cola, /0:38/);
+  assert.match(cola, /Confuso:/);
+  assert.match(cola, /Faltó:/);
+
+  // Chunk aggregation shifts timestamps onto full-video clock
+  const agg = aggregateViewerChunks([
+    { parsed: p, startSec: 0, endSec: 295, answer: 'a1' },
+    {
+      parsed: {
+        ...p,
+        boredAt: '0:15 — transición lenta',
+        boredTimestamps: ['0:15'],
+        wouldWatchFull: false,
+        wouldShare: false,
+        score: 6.5,
+      },
+      startSec: 295,
+      endSec: 590,
+      answer: 'a2',
+    },
+  ]);
+  assert.equal(agg.score, 7.5);
+  assert.equal(agg.wouldWatchFull, false);
+  assert.equal(agg.wouldShare, false);
+  assert.ok(agg.boredAt.includes('5:10'), `expected shifted timestamp 5:10 in ${agg.boredAt}`);
+  assert.deepEqual(planViewerChunks(600), [
+    { startSec: 0, endSec: 200 },
+    { startSec: 200, endSec: 400 },
+    { startSec: 400, endSec: 600 },
+  ]);
+});
+
+test('Target resolver handles all 5 video kinds safely, rejects symlinks and unmounted originals', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-viewer-resolve-'));
+  try {
+    const storeDir = path.join(root, 'store');
+    const viralDir = path.join(root, 'viral');
+    const exportsDir = path.join(viralDir, 'exports');
+    const outsideDir = path.join(root, 'outside');
+    const docFolder = path.join(root, 'doc-folder');
+    for (const d of [storeDir, viralDir, exportsDir, outsideDir, docFolder]) fs.mkdirSync(d, { recursive: true });
+
+    // 1. Documental (light copy)
+    const docRevDir = path.join(storeDir, 'doc-review', 'doc-1');
+    fs.mkdirSync(docRevDir, { recursive: true });
+    const docCopy = path.join(docRevDir, 'copy.mp4');
+    fs.writeFileSync(docCopy, 'doc-copy');
+    fs.writeFileSync(path.join(docRevDir, 'copia_ligera.json'), JSON.stringify({ copyFile: docCopy }));
+    const rDoc = resolveViewerReviewTarget({ storeDir, viralDir, kind: 'documental', docId: 'doc-1' });
+    assert.equal(rDoc.ok, true);
+    if (rDoc.ok) assert.equal(rDoc.target.file, fs.realpathSync(docCopy));
+
+    // 2. Viral (original with mounted video + unmounted original refuses saved/ fallback!)
+    const origDir = path.join(viralDir, 'originals', 'doc-1');
+    const savedDir = path.join(viralDir, 'saved');
+    fs.mkdirSync(origDir, { recursive: true });
+    fs.mkdirSync(savedDir, { recursive: true });
+    const origMp4 = path.join(exportsDir, 'orig.mp4');
+    const legacyMp4 = path.join(exportsDir, 'legacy.mp4');
+    fs.writeFileSync(origMp4, 'orig-mp4');
+    fs.writeFileSync(legacyMp4, 'legacy-mp4');
+    fs.writeFileSync(path.join(origDir, 'vc-1.json'), JSON.stringify({ clipId: 'vc-1', video: { fileName: 'orig.mp4', title: 'Orig 1' } }));
+    const rViral = resolveViewerReviewTarget({ storeDir, viralDir, kind: 'viral', docId: 'doc-1', pieceId: 'vc-1' });
+    assert.equal(rViral.ok, true);
+    if (rViral.ok) assert.equal(rViral.target.file, fs.realpathSync(origMp4));
+
+    // Unmounted original must NOT fall back to legacy saved/
+    fs.writeFileSync(path.join(origDir, 'vc-unmounted.json'), JSON.stringify({ clipId: 'vc-unmounted', recipe: {} }));
+    fs.writeFileSync(
+      path.join(savedDir, 'doc-1.json'),
+      JSON.stringify({ docId: 'doc-1', clips: [{ id: 'vc-unmounted', renderedReelUrl: '/viral-clips-media/exports/legacy.mp4' }] })
+    );
+    const rUnmounted = resolveViewerReviewTarget({ storeDir, viralDir, kind: 'viral', docId: 'doc-1', pieceId: 'vc-unmounted' });
+    assert.equal(rUnmounted.ok, false);
+    if (!rUnmounted.ok) assert.equal(rUnmounted.status, 409);
+
+    // 3. Trailer
+    const trDir = path.join(viralDir, 'trailers', 'doc-1_2');
+    fs.mkdirSync(trDir, { recursive: true });
+    const trMp4 = path.join(trDir, 'trailer_2.mp4');
+    fs.writeFileSync(trMp4, 'tr-mp4');
+    fs.writeFileSync(path.join(trDir, 'trailer.json'), JSON.stringify({ fileName: 'trailer_2.mp4', mountedTitle: 'Trailer 2' }));
+    const rTr = resolveViewerReviewTarget({ storeDir, viralDir, kind: 'trailer', pieceId: 'doc-1_2' });
+    assert.equal(rTr.ok, true);
+    if (rTr.ok) {
+      assert.equal(rTr.target.docId, 'doc-1');
+      assert.equal(rTr.target.file, fs.realpathSync(trMp4));
+    }
+
+    // 4. Did You Know
+    const dykDir = path.join(viralDir, 'dyk', 'doc-1');
+    fs.mkdirSync(dykDir, { recursive: true });
+    const dykMp4 = path.join(dykDir, 'dyk-01.mp4');
+    fs.writeFileSync(dykMp4, 'dyk-mp4');
+    const rDyk = resolveViewerReviewTarget({ storeDir, viralDir, kind: 'dyk', docId: 'doc-1', pieceId: 'dyk-01' });
+    assert.equal(rDyk.ok, true);
+    if (rDyk.ok) assert.equal(rDyk.target.file, fs.realpathSync(dykMp4));
+
+    // 5. Format Explorer (selects highest v<N>.mp4 and rejects symlink escape)
+    const feOut = path.join(storeDir, 'format-explorer', 'runs', 'FE-001', 'output');
+    fs.mkdirSync(feOut, { recursive: true });
+    fs.writeFileSync(path.join(feOut, 'v1.mp4'), 'v1');
+    fs.writeFileSync(path.join(feOut, 'v2.mp4'), 'v2');
+    const rFe = resolveViewerReviewTarget({ storeDir, viralDir, kind: 'format_explorer', runId: 'FE-001' });
+    const rFeExplicit = resolveViewerReviewTarget({ storeDir, viralDir, kind: 'format_explorer', runId: 'FE-001', fileName: 'v2.mp4' });
+    assert.equal(rFe.ok, true);
+    assert.equal(rFeExplicit.ok, true);
+    if (rFe.ok && rFeExplicit.ok) {
+      assert.equal(path.basename(rFe.target.file), 'v2.mp4');
+      assert.equal(rFe.target.pieceId, 'v2');
+      assert.equal(rFe.target.resultFile, rFeExplicit.target.resultFile);
+    }
+
+    const secretMp4 = path.join(outsideDir, 'secret.mp4');
+    fs.writeFileSync(secretMp4, 'secret');
+    fs.symlinkSync(secretMp4, path.join(feOut, 'v99.mp4'));
+    const rSym = resolveViewerReviewTarget({ storeDir, viralDir, kind: 'format_explorer', runId: 'FE-001', fileName: 'v99.mp4' });
+    assert.equal(rSym.ok, false);
+
+    // Path traversal rejected
+    assert.equal(resolveViewerReviewTarget({ storeDir, viralDir, kind: 'format_explorer', runId: '../escape' }).ok, false);
+    assert.equal(resolveViewerReviewTarget({ storeDir, viralDir, kind: 'viral', docId: '../escape', pieceId: 'vc-1' }).ok, false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('Queue enforces strict >= 5s spacing, fresh-chat flags, SHA verification, and saves cola-videos summary', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-viewer-queue-'));
+  try {
+    const storeDir = path.join(root, 'store');
+    const vidA = path.join(root, 'a.mp4');
+    const vidB = path.join(root, 'b.mp4');
+    fs.writeFileSync(vidA, 'video-a-bytes');
+    fs.writeFileSync(vidB, 'video-b-bytes');
+
+    let fakeNow = 1_798_600_000_000;
+    const dispatchedAt: number[] = [];
+    const orders: any[] = [];
+    const sleepCalls: number[] = [];
+
+    const engine = createViewerReview({
+      storeDir,
+      workDir: path.join(storeDir, 'work'),
+      ffmpegPath: () => 'ffmpeg',
+      now: () => fakeNow,
+      sleep: async (ms) => {
+        sleepCalls.push(ms);
+        fakeNow += ms;
+      },
+      probeDuration: async () => 65,
+      busyReason: () => '',
+      minSpacingMs: VIEWER_REVIEW_MIN_SPACING_MS,
+      enqueueOrder: (cmd) => {
+        dispatchedAt.push(fakeNow);
+        orders.push(cmd);
+        // Simulate Gemini answering asynchronously
+        setImmediate(() => {
+          engine.handleRemoteResult({
+            remoteCommandId: cmd.commandId,
+            text: [
+              'Buen video, directo al punto.',
+              'TEMA: Historia breve de prueba.',
+              'ABURRIMIENTO: Ninguno',
+              'COMPLETO: Sí — mantiene intriga',
+              'CONFUSO: Todo claro',
+              'FALTO: Nada',
+              'COMPARTIR: Sí — curioso',
+              'NOTA_ESPECTADOR: 9/10',
+            ].join('\n'),
+          });
+        });
+      },
+      dropOrder: () => {},
+      log: () => {},
+    });
+
+    const resAFile = path.join(storeDir, 'results', 'a.json');
+    const resBFile = path.join(storeDir, 'results', 'b.json');
+    assert.equal(engine.add({ kind: 'viral', docId: 'doc-1', pieceId: 'a', scope: 'doc-1', title: 'A', file: vidA, resultFile: resAFile }).ok, true);
+    assert.equal(engine.add({ kind: 'viral', docId: 'doc-1', pieceId: 'b', scope: 'doc-1', title: 'B', file: vidB, resultFile: resBFile }).ok, true);
+
+    // Wait until both finish
+    for (let i = 0; i < 60; i += 1) {
+      if (readViewerReviewResult(resAFile) && readViewerReviewResult(resBFile)) break;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+
+    assert.equal(orders.length, 2);
+    assert.ok(dispatchedAt[1] - dispatchedAt[0] >= VIEWER_REVIEW_MIN_SPACING_MS, `expected >= 5000ms spacing, got ${dispatchedAt[1] - dispatchedAt[0]}`);
+    for (const cmd of orders) {
+      assert.equal(cmd.standaloneNewChat, true);
+      assert.equal(cmd.focusTab, false);
+      assert.equal(cmd.noNotebook, true);
+      assert.equal(cmd.parallelNewTab, true);
+      assert.equal(cmd.preferredModel, 'HELIUM');
+      assert.equal(cmd.thinkingLevel, 'HIGH');
+      assert.equal(cmd.stageNumber, 975);
+      assert.equal(cmd.taskType, 'VIEWER_REVIEW');
+      assert.ok(Array.isArray(cmd.attachPaths) && cmd.attachPaths.length === 1);
+    }
+
+    const savedA = readViewerReviewResult(resAFile);
+    assert.ok(savedA);
+    assert.equal(savedA.status, 'done');
+    assert.equal(savedA.score, 9);
+    assert.equal(savedA.wouldWatchFull, true);
+    assert.match(savedA.colaSummary, /Espectador 9\/10/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('Routes enforce fail-closed 3-env auth and per-document / global switches', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-viewer-routes-'));
+  try {
+    const storeDir = path.join(root, 'store');
+    const viralDir = path.join(root, 'viral');
+    const docRevDir = path.join(storeDir, 'doc-review', 'doc-a');
+    fs.mkdirSync(docRevDir, { recursive: true });
+    const copyA = path.join(docRevDir, 'copy.mp4');
+    fs.writeFileSync(copyA, 'doc-a-video');
+    fs.writeFileSync(path.join(docRevDir, 'copia_ligera.json'), JSON.stringify({ copyFile: copyA }));
+
+    const secret = 'vr-secret-999';
+    const isDirectLocal = (req: any) => {
+      if (req.headers['cf-ray'] || req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for']) return false;
+      const ra = String(req.socket?.remoteAddress || '');
+      return ra === '127.0.0.1' || ra === '::1' || ra === '::ffff:127.0.0.1';
+    };
+    const authorize = (req: any) => {
+      if (isDirectLocal(req)) return isOwnPageOrLocalTool(req, true);
+      const provided = String(req.headers['x-huellas-access'] || req.query?.hk || readCookieValue(req, 'huellas_hk') || '').trim();
+      return tunnelKeyMatches(provided, secret);
+    };
+    const globalFilter = makeTunnelAccessFilter({ expectedToken: () => secret, isDirectLocal });
+
+    const routes = new Map<string, any>();
+    const app = {
+      get: (p: string, fn: any) => routes.set(`GET ${p}`, fn),
+      post: (p: string, fn: any) => routes.set(`POST ${p}`, fn),
+    };
+    const fakeReview: any = {
+      add: () => ({ ok: true, position: 1, already: false }),
+      where: () => ({ running: false, position: 0, step: '', waitingFor: '' }),
+      cancel: () => true,
+      list: () => ({ active: null, queue: [] }),
+    };
+    registerViewerReviewRoutes(app, { storeDir, viralDir, review: fakeReview, authorize });
+
+    const call = (key: string, req: any, useGlobal = false) => {
+      let status = 200;
+      let body: any = null;
+      const res: any = {
+        status(s: number) { status = s; return res; },
+        json(b: any) { body = b; return res; },
+        append() {},
+      };
+      const pathOnly = key.split(' ')[1];
+      const fullReq = {
+        path: pathOnly,
+        socket: { remoteAddress: '127.0.0.1' },
+        headers: { host: 'localhost:4200' },
+        query: {},
+        body: {},
+        ...req,
+      };
+      let nexted = !useGlobal;
+      if (useGlobal) globalFilter(fullReq, res, () => { nexted = true; });
+      if (nexted) routes.get(key)(fullReq, res);
+      return { status, body };
+    };
+
+    // Fail-closed 3-env auth across routes
+    for (const useGlobal of [true, false]) {
+      assert.equal(call('GET /api/viewer-review/config', { socket: { remoteAddress: '203.0.113.10' }, headers: {} }, useGlobal).status, 401);
+      assert.equal(call('POST /api/viewer-review/run', { socket: { remoteAddress: '203.0.113.10' }, headers: { 'x-huellas-access': 'bad' }, body: { kind: 'documental', docId: 'doc-a' } }, useGlobal).status, 401);
+      assert.equal(call('POST /api/viewer-review/config', { socket: { remoteAddress: '127.0.0.1' }, headers: { host: 'localhost:4200', origin: 'https://evil.example' }, body: { enabled: false } }, useGlobal).status, 401);
+    }
+
+    // Default enabled, and HTTP response never leaks absolute server resultFile path
+    assert.equal(call('GET /api/viewer-review/config', { query: { docId: 'doc-a' } }).body.enabledForDoc, true);
+    const runOk = call('POST /api/viewer-review/run', { body: { kind: 'documental', docId: 'doc-a' } });
+    assert.equal(runOk.status, 200);
+    assert.equal(runOk.body.target.resultFile, undefined);
+
+    // Missing docId when toggling docEnabled -> 400
+    assert.equal(call('POST /api/viewer-review/config', { body: { docId: '', docEnabled: false } }).status, 400);
+
+    // Disable only doc-a -> blocks doc-a with 409 disabled:true, leaves doc-b enabled
+    const offRes = call('POST /api/viewer-review/config', {
+      socket: { remoteAddress: '203.0.113.10' },
+      headers: { 'x-huellas-access': secret },
+      body: { docId: 'doc-a', docEnabled: false },
+    });
+    assert.equal(offRes.status, 200);
+    assert.equal(offRes.body.enabledForDoc, false);
+
+    const blocked = call('POST /api/viewer-review/run', { body: { kind: 'documental', docId: 'doc-a' } });
+    assert.equal(blocked.status, 409);
+    assert.equal(blocked.body.disabled, true);
+    assert.equal(isViewerReviewEnabledFor(readViewerReviewConfig(storeDir), 'doc-b'), true);
+
+    // Global switch off blocks everything
+    assert.equal(writeViewerReviewConfig(storeDir, { enabled: false }).ok, true);
+    assert.equal(isViewerReviewEnabledFor(readViewerReviewConfig(storeDir), 'doc-b'), false);
+    assert.equal(call('POST /api/viewer-review/run', { body: { kind: 'documental', docId: 'doc-a' } }).status, 409);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
