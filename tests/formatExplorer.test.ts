@@ -3,7 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createFormatExplorerStore, FORMAT_EXPLORER_NETWORKS, registerFormatExplorerRoutes } from '../server/formatExplorer';
+import {
+  buildPieceLibrary,
+  buildResearchAndProposePrompt,
+  createFormatExplorerStore,
+  FORMAT_EXPLORER_NETWORKS,
+  parseGeminiJsonObject,
+  registerFormatExplorerRoutes,
+} from '../server/formatExplorer';
 
 test('FormatExplorer store enforces 9:16, >62s, English, 6 networks, real random draw, anti-repeat history, save & clone', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-fmt-exp-'));
@@ -170,6 +177,144 @@ test('registerFormatExplorerRoutes enforces authorization and serves full CRUD f
     const created = await call('POST /api/format-explorer/experiments', { body: {} });
     assert.equal(created.status, 201);
     assert.ok(created.body.experiment?.id);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('FormatExplorer runs, FE-001 agent import, piece library, and doc-free Gemini orchestration', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-fmt-ext-'));
+  try {
+    let seenPrompt = '';
+    const routes = new Map<string, (req: any, res: any) => any>();
+    const app = {
+      get: (p: string, fn: any) => routes.set(`GET ${p}`, fn),
+      post: (p: string, fn: any) => routes.set(`POST ${p}`, fn),
+      put: (p: string, fn: any) => routes.set(`PUT ${p}`, fn),
+      delete: (p: string, fn: any) => routes.set(`DELETE ${p}`, fn),
+    };
+    const store = registerFormatExplorerRoutes(app, {
+      dataDir: dir,
+      authorize: () => true,
+      askGemini: async (prompt) => {
+        seenPrompt = prompt;
+        return {
+          ok: true,
+          response: '```json\n' + JSON.stringify({
+            research: [{ network: 'YouTube', checked: true, observed: 'Cold map open works', notSeenReason: '', sourceNote: 'Shorts' }],
+            proposals: [
+              { formatName: 'Archive Pulse', topic: 'The Library of Ashurbanipal', durationSec: 70, ideaOrigin: 'YT', pieces: { opening: 'Clay tablet zoom', voice: 'Calm English' } },
+              { formatName: 'Map Flip', topic: 'Treaty of Tordesillas 1494', durationSec: 55, ideaOrigin: 'Too short - filtered', pieces: {} },
+            ],
+          }) + '\n```',
+        };
+      },
+    });
+
+    const call = async (key: string, req: any = {}) => {
+      const fn = routes.get(key);
+      assert.ok(fn, `Missing route ${key}`);
+      let status = 200;
+      let body: any = null;
+      const res = { status(s: number) { status = s; return res; }, json(b: any) { body = b; return res; } };
+      await fn(req, res);
+      return { status, body };
+    };
+
+    // Import exact Format Explorer agent FE-001 Spanish JSON schema
+    const imported = await call('POST /api/format-explorer/formats/import', {
+      body: {
+        id: 'FE-001',
+        nombreFormato: 'Silent Maritime Ledger',
+        estado: 'ficha_borrador',
+        tema: { titulo: 'SS Great Eastern Cable 1866', epocaLugar: 'Atlantic 1866', resumen: 'Transatlantic telegraph', datosComprobados: ['1866 landing'], fuentes: ['https://example.org'] },
+        investigacionRedes: {
+          youtube: { observado: 'Strong cold open', limitaciones: '', inspiracion: 'Map reveal' },
+          tiktok: { observado: '', limitaciones: 'Login wall', inspiracion: '' },
+        },
+        sorteo: { metodo: 'crypto.randomInt', candidatos: [{ id: 'c1', codename: 'Silent Maritime Ledger', tema: 'SS Great Eastern Cable 1866', resumen: 'Atlantic' }], elegidoId: 'c1' },
+        piezas: {
+          arranque: { tipo: 'mapa', duracionSeg: 3, descripcion: 'Route zoom' },
+          ritmoEscenas: { duracionTotalSeg: 74, numEscenas: 12, duracionMediaSeg: 6, curvaRitmo: 'fast-slow' },
+          estiloColor: { estiloVisual: 'ink engraving', paletaHex: ['#0f172a', '#d97706'], textura: 'paper' },
+          voz: { usaVoz: false, estilo: 'none', ritmo: 'slow', idioma: 'en' },
+          musicas: { cantidad: 1, pistas: [{ momento: '0-74s', estilo: 'minimal strings' }] },
+          efectosSonido: { lista: ['telegraph click', 'ocean wind'], intensidad: 'low' },
+          textoTipografia: { estiloFuente: 'monospace', posicion: 'center', tamano: 'md', modoAparicion: 'typewriter' },
+          transiciones: { tipoPrincipal: 'hard cut', variaciones: ['ink fade'] },
+          final: { tipoCierre: 'stat', descripcion: 'First telegram speed' },
+        },
+      },
+    });
+    assert.equal(imported.status, 201);
+    assert.equal(imported.body.format.id, 'FE-001');
+    assert.equal(imported.body.format.durationSec, 74);
+
+    // Piece library aggregates reusable pieces
+    const lib = buildPieceLibrary(store.getState().formats);
+    assert.equal(lib.opening.length, 1);
+    assert.match(lib.voice[0], /idioma: en/);
+
+    // Runs CRUD + guards (<63s rejected, path traversal outputDir rejected)
+    const run = await call('POST /api/format-explorer/runs', { body: { formatId: 'FE-001', topic: 'First cable test' } });
+    assert.equal(run.status, 201);
+    assert.equal(run.body.run.runId, 'FE-001-v1');
+    assert.equal(run.body.run.okRaydel, false);
+
+    const badRunDur = await call('PUT /api/format-explorer/runs/:runId', { params: { runId: 'FE-001-v1' }, body: { durationSec: 45 } });
+    assert.equal(badRunDur.status, 400);
+    const badRunDir = await call('PUT /api/format-explorer/runs/:runId', { params: { runId: 'FE-001-v1' }, body: { outputDir: '/etc/passwd' } });
+    assert.equal(badRunDir.status, 403);
+    const badRunId = await call('POST /api/format-explorer/runs', { body: { formatId: 'FE-001', runId: '../escape' } });
+    assert.equal(badRunId.status, 400);
+
+    const updRun = await call('PUT /api/format-explorer/runs/:runId', {
+      params: { runId: 'FE-001-v1' },
+      body: { estado: 'esperando_ok_video', colaVideoId: 'vc-1', metrics: { YouTube: { published: true, views: 1200, retentionPct: 68 } } },
+    });
+    assert.equal(updRun.status, 200);
+    assert.equal(updRun.body.run.metrics.YouTube.views, 1200);
+
+    // Gemini ask-gemini route: parses fenced JSON, filters <63s, NEVER leaks documentary list or auto-approves
+    const expRes = await call('POST /api/format-explorer/experiments', { body: {} });
+    const expId = expRes.body.experiment.id;
+    const gemRes = await call('POST /api/format-explorer/experiments/:id/ask-gemini', {
+      params: { id: expId },
+      body: { task: 'research_and_propose', hint: 'ancient science' },
+    });
+    assert.equal(gemRes.status, 200);
+    assert.equal(gemRes.body.parsed, true);
+    assert.equal(gemRes.body.proposalsCount, 1); // 55s proposal filtered out!
+    assert.equal(gemRes.body.experiment.status, 'researched'); // never auto-approved
+    assert.ok(seenPrompt.includes('>= 63s'));
+    assert.ok(!/Anne Bonny|Mary Read|documentaries\.json/i.test(seenPrompt));
+
+    // Parser helper tolerates garbage safely
+    assert.equal(parseGeminiJsonObject('no json here'), null);
+    assert.ok(buildResearchAndProposePrompt({ excludedTopics: ['Pompeii'] }).includes('Pompeii'));
+
+    // Symlink inside format-explorer/runs/ pointing outside must be rejected with 403
+    const runsDir = path.join(dir, 'format-explorer', 'runs');
+    const outsideDir = path.join(dir, 'outside');
+    fs.mkdirSync(runsDir, { recursive: true });
+    fs.mkdirSync(outsideDir, { recursive: true });
+    const linkPath = path.join(runsDir, 'escape-link');
+    fs.symlinkSync(outsideDir, linkPath);
+    const symRes = await call('PUT /api/format-explorer/runs/:runId', {
+      params: { runId: 'FE-001-v1' },
+      body: { outputDir: linkPath },
+    });
+    assert.equal(symRes.status, 403);
+
+    // Corrupt state.json fails closed (500) and preserves original bytes untouched
+    const statePath = path.join(dir, 'format-explorer', 'state.json');
+    const broken = '{broken-json';
+    fs.writeFileSync(statePath, broken, 'utf8');
+    const cFail = await call('POST /api/format-explorer/experiments', { body: {} });
+    assert.equal(cFail.status, 500);
+    const rFail = await call('POST /api/format-explorer/runs', { body: { formatId: 'FE-001' } });
+    assert.equal(rFail.status, 500);
+    assert.equal(fs.readFileSync(statePath, 'utf8'), broken);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Compass, Dices, Bookmark, Copy, Plus, Save, CheckCircle2, AlertCircle, Trash2 } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Compass, Dices, Bookmark, Copy, Plus, Save, CheckCircle2, AlertCircle, Trash2, Globe, Sparkles, Film, Layers } from 'lucide-react';
+import { getTunnelAccessToken } from '../utils/mediaBridge';
 
 export interface FormatPiecesUI {
   opening: string;
@@ -62,6 +63,7 @@ export interface SavedFormatUI {
   createdAt: number;
   updatedAt: number;
   sourceExperimentId?: string;
+  parentFormatId?: string;
   aspectRatio: '9:16';
   language: 'en';
   durationSec: number;
@@ -70,6 +72,23 @@ export interface SavedFormatUI {
   exampleNote: string;
   resultsNote: string;
   timesUsed: number;
+}
+
+export interface FormatRunUI {
+  runId: string;
+  formatId: string;
+  createdAt: number;
+  updatedAt: number;
+  estado: 'ficha_borrador' | 'esperando_ok_ficha' | 'aprobado_producir' | 'produciendo' | 'revisando_gemini' | 'esperando_ok_video' | 'publicado' | 'descartado';
+  topic: string;
+  epocaLugar: string;
+  resumen: string;
+  factCheckStatus: 'pending' | 'verified';
+  scriptText?: string;
+  durationSec?: number;
+  colaVideoId?: string;
+  okRaydel: boolean;
+  geminiReview?: { score?: number; veredicto?: string; resumen?: string; reviewedAt?: number };
 }
 
 const PIECE_FIELDS: Array<{ key: keyof FormatPiecesUI; label: string; placeholder: string }> = [
@@ -103,11 +122,18 @@ export const FormatExplorerPanel: React.FC<{
   const [subTab, setSubTab] = useState<'experiment' | 'formats'>('experiment');
   const [experiments, setExperiments] = useState<FormatExperimentUI[]>([]);
   const [formats, setFormats] = useState<SavedFormatUI[]>([]);
+  const [runs, setRuns] = useState<FormatRunUI[]>([]);
+  const [pieceLibrary, setPieceLibrary] = useState<Partial<Record<keyof FormatPiecesUI, string[]>>>({});
   const [selectedId, setSelectedId] = useState<string>('');
+  const selectedIdRef = useRef<string>('');
+  selectedIdRef.current = selectedId;
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [geminiHint, setGeminiHint] = useState('');
+  const [geminiOut, setGeminiOut] = useState<{ task: string; text: string } | null>(null);
   const [error, setError] = useState('');
   const [dirty, setDirty] = useState(false);
+  const [showLibrary, setShowLibrary] = useState(false);
 
   // Editable draft of the selected experiment
   const [draft, setDraft] = useState<FormatExperimentUI | null>(null);
@@ -117,19 +143,31 @@ export const FormatExplorerPanel: React.FC<{
     if (notify) notify(m);
   };
 
+  const feFetch = useCallback(
+    (pathname: string, init: RequestInit = {}) => {
+      const token = getTunnelAccessToken();
+      const headers = new Headers(init.headers);
+      if (token && !headers.has('x-huellas-token')) headers.set('x-huellas-token', token);
+      return fetch(api(pathname), { ...init, headers });
+    },
+    [api]
+  );
+
   const loadState = useCallback(
     async (preferExpId?: string) => {
       setLoading(true);
       setError('');
       try {
-        const resp = await fetch(api('/api/format-explorer/state'), { cache: 'no-store' });
+        const resp = await feFetch('/api/format-explorer/state', { cache: 'no-store' });
         const data = await resp.json();
         if (!resp.ok || !data?.ok) throw new Error(data?.error || 'No se pudo cargar Format Explorer.');
         const exps: FormatExperimentUI[] = Array.isArray(data.experiments) ? data.experiments : [];
         const fmts: SavedFormatUI[] = Array.isArray(data.formats) ? data.formats : [];
         setExperiments(exps);
         setFormats(fmts);
-        const targetId = preferExpId || selectedId || exps[0]?.id || '';
+        setRuns(Array.isArray(data.runs) ? data.runs : []);
+        setPieceLibrary(data.pieceLibrary && typeof data.pieceLibrary === 'object' ? data.pieceLibrary : {});
+        const targetId = preferExpId || selectedIdRef.current || exps[0]?.id || '';
         const found = exps.find((e) => e.id === targetId) || exps[0] || null;
         setSelectedId(found?.id || '');
         setDraft(found ? JSON.parse(JSON.stringify(found)) : null);
@@ -140,12 +178,87 @@ export const FormatExplorerPanel: React.FC<{
         setLoading(false);
       }
     },
-    [api, selectedId]
+    [feFetch]
   );
 
   useEffect(() => {
     void loadState();
   }, [loadState]);
+
+  const askGemini = async (task: 'research_and_propose' | 'script' | 'review') => {
+    if (!draft) return;
+    let current = draft;
+    if (dirty) {
+      const saved = await saveDraft();
+      if (!saved) return;
+      current = saved;
+    }
+    setBusy(true);
+    setError('');
+    setGeminiOut(null);
+    try {
+      const resp = await feFetch(`/api/format-explorer/experiments/${encodeURIComponent(current.id)}/ask-gemini`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ task, hint: geminiHint.trim() || undefined }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data?.ok) throw new Error(data?.error || 'Gemini Web no pudo responder.');
+      if (data.experiment) {
+        setDraft(JSON.parse(JSON.stringify(data.experiment)));
+        setExperiments((prev) => prev.map((e) => (e.id === data.experiment.id ? data.experiment : e)));
+      }
+      if (task === 'research_and_propose' && data.parsed) {
+        toast(`Gemini devolvió estudio de 6 redes y ${data.proposalsCount || 0} propuestas (>62 s, inglés, sin docs).`);
+      } else {
+        setGeminiOut({ task, text: String(data.rawResponse || '') });
+        toast(task === 'script' ? 'Guion generado por Gemini (revísalo y verifica fuentes).' : 'Revisión de Gemini lista.');
+      }
+    } catch (e: any) {
+      setError(String(e?.message || 'Error consultando Gemini Web.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const createRunForFormat = async (fmt: SavedFormatUI) => {
+    setBusy(true);
+    setError('');
+    try {
+      const resp = await feFetch('/api/format-explorer/runs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ formatId: fmt.id, topic: fmt.exampleTopic || '' }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data?.ok) throw new Error(data?.error || 'No se pudo crear la pieza.');
+      setRuns((prev) => [data.run, ...prev]);
+      toast(`Pieza ${data.run.runId} creada con el formato «${fmt.name}».`);
+    } catch (e: any) {
+      setError(String(e?.message || 'Error creando pieza.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const updateRunField = async (runId: string, patch: Record<string, unknown>) => {
+    setBusy(true);
+    setError('');
+    try {
+      const resp = await feFetch(`/api/format-explorer/runs/${encodeURIComponent(runId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data?.ok) throw new Error(data?.error || 'No se pudo actualizar la pieza.');
+      setRuns((prev) => prev.map((r) => (r.runId === runId ? data.run : r)));
+    } catch (e: any) {
+      setError(String(e?.message || 'Error actualizando pieza.'));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const selectExperiment = (exp: FormatExperimentUI) => {
     setSelectedId(exp.id);
@@ -158,7 +271,7 @@ export const FormatExplorerPanel: React.FC<{
     setBusy(true);
     setError('');
     try {
-      const resp = await fetch(api('/api/format-explorer/experiments'), {
+      const resp = await feFetch('/api/format-explorer/experiments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
@@ -180,7 +293,7 @@ export const FormatExplorerPanel: React.FC<{
     setBusy(true);
     setError('');
     try {
-      const resp = await fetch(api(`/api/format-explorer/experiments/${encodeURIComponent(draft.id)}`), {
+      const resp = await feFetch(`/api/format-explorer/experiments/${encodeURIComponent(draft.id)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -221,7 +334,7 @@ export const FormatExplorerPanel: React.FC<{
     setBusy(true);
     setError('');
     try {
-      const resp = await fetch(api(`/api/format-explorer/experiments/${encodeURIComponent(current.id)}/draw`), {
+      const resp = await feFetch(`/api/format-explorer/experiments/${encodeURIComponent(current.id)}/draw`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
@@ -251,7 +364,7 @@ export const FormatExplorerPanel: React.FC<{
     setBusy(true);
     setError('');
     try {
-      const resp = await fetch(api(`/api/format-explorer/experiments/${encodeURIComponent(current.id)}/save-format`), {
+      const resp = await feFetch(`/api/format-explorer/experiments/${encodeURIComponent(current.id)}/save-format`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -273,7 +386,7 @@ export const FormatExplorerPanel: React.FC<{
     setBusy(true);
     setError('');
     try {
-      const resp = await fetch(api(`/api/format-explorer/formats/${encodeURIComponent(formatId)}/clone`), {
+      const resp = await feFetch(`/api/format-explorer/formats/${encodeURIComponent(formatId)}/clone`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
@@ -296,7 +409,7 @@ export const FormatExplorerPanel: React.FC<{
     setBusy(true);
     setError('');
     try {
-      const resp = await fetch(api(`/api/format-explorer/formats/${encodeURIComponent(fmt.id)}/results`), {
+      const resp = await feFetch(`/api/format-explorer/formats/${encodeURIComponent(fmt.id)}/results`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(ed),
@@ -458,11 +571,81 @@ export const FormatExplorerPanel: React.FC<{
                         </button>
                       </div>
                     </div>
+                    <div className="border-t border-slate-800 pt-2 space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold text-slate-300 flex items-center gap-1">
+                          <Film className="w-3.5 h-3.5 text-amber-300" /> Piezas / videos ({runs.filter((r) => r.formatId === fmt.id).length})
+                        </span>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => createRunForFormat(fmt)}
+                          className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-200 text-[11px] font-bold cursor-pointer"
+                        >
+                          + Nuevo video
+                        </button>
+                      </div>
+                      {runs.filter((r) => r.formatId === fmt.id).map((run) => (
+                        <div key={run.runId} className="bg-slate-950/90 border border-slate-800 rounded-lg px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <span className="text-slate-200 font-bold truncate max-w-[180px]">{run.runId}{run.topic ? ` · ${run.topic}` : ''}</span>
+                          <div className="flex items-center gap-1.5">
+                            <select
+                              value={run.estado}
+                              onChange={(e) => void updateRunField(run.runId, { estado: e.target.value })}
+                              className="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-[10px] text-slate-200"
+                            >
+                              <option value="ficha_borrador">Borrador</option>
+                              <option value="esperando_ok_ficha">Espera OK ficha</option>
+                              <option value="aprobado_producir">Aprobado producir</option>
+                              <option value="produciendo">Produciendo</option>
+                              <option value="revisando_gemini">Revisando Gemini</option>
+                              <option value="esperando_ok_video">Espera OK video</option>
+                              <option value="publicado">Publicado</option>
+                              <option value="descartado">Descartado</option>
+                            </select>
+                            <label className="flex items-center gap-1 text-[10px] text-emerald-300 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(run.okRaydel)}
+                                onChange={(e) => void updateRunField(run.runId, { okRaydel: e.target.checked })}
+                              />
+                              OK
+                            </label>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 );
               })}
             </div>
           )}
+          <div className="bg-[#14110d] border border-slate-800 rounded-2xl p-4 space-y-2">
+            <button
+              type="button"
+              onClick={() => setShowLibrary((v) => !v)}
+              className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5 cursor-pointer"
+            >
+              <Layers className="w-4 h-4" /> Piezas reutilizables guardadas ({showLibrary ? 'ocultar' : 'ver'})
+            </button>
+            {showLibrary && (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2 pt-1 text-[11px]">
+                {PIECE_FIELDS.map(({ key, label }) => {
+                  const vals = pieceLibrary[key] || [];
+                  return (
+                    <div key={key} className="bg-slate-950/80 border border-slate-800 rounded-lg p-2 space-y-1">
+                      <div className="font-bold text-amber-300/90">{label} ({vals.length})</div>
+                      {vals.length === 0 ? (
+                        <div className="text-slate-500">Sin opciones todavía</div>
+                      ) : (
+                        vals.map((v, i) => <div key={i} className="text-slate-300 border-t border-slate-800/80 pt-1">{v}</div>)
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       ) : !draft ? (
         <div className="bg-[#14110d] border border-slate-800 rounded-2xl p-10 text-center space-y-3">
@@ -552,6 +735,58 @@ export const FormatExplorerPanel: React.FC<{
                 )}
               </div>
             </div>
+
+            {/* Gemini Web Orchestration Bar (doc-free, 5 s queue) */}
+            <div className="bg-[#14110d] border border-emerald-500/30 rounded-2xl p-3 flex flex-wrap items-center gap-2">
+              <Globe className="w-4 h-4 text-emerald-400 shrink-0" />
+              <input
+                type="text"
+                value={geminiHint}
+                onChange={(e) => setGeminiHint(e.target.value)}
+                placeholder="Ángulo histórico amplio opcional (nunca lista de documentales)..."
+                className="flex-1 min-w-[200px] bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200"
+              />
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void askGemini('research_and_propose')}
+                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1 cursor-pointer disabled:opacity-50"
+              >
+                <Sparkles className="w-3.5 h-3.5" /> {busy ? 'Trabajando…' : 'Investigar 6 redes + proponer'}
+              </button>
+              {draft.winner && (
+                <>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void askGemini('script')}
+                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/30 font-bold text-xs cursor-pointer disabled:opacity-50"
+                  >
+                    Generar guion (en)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void askGemini('review')}
+                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-200 border border-amber-500/30 font-bold text-xs cursor-pointer disabled:opacity-50"
+                  >
+                    Revisar ficha
+                  </button>
+                </>
+              )}
+            </div>
+
+            {geminiOut && (
+              <div className="bg-slate-950 border border-emerald-500/30 rounded-2xl p-3 space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-black text-emerald-300">
+                    {geminiOut.task === 'script' ? 'Guion borrador (Gemini Web · verifica datos antes de voz)' : 'Revisión de ficha (Gemini Web)'}
+                  </span>
+                  <button type="button" onClick={() => setGeminiOut(null)} className="text-slate-400 hover:text-white cursor-pointer">Cerrar</button>
+                </div>
+                <pre className="whitespace-pre-wrap break-words text-[11px] text-slate-200 max-h-[320px] overflow-y-auto font-sans">{geminiOut.text}</pre>
+              </div>
+            )}
 
             {/* 1. Six-network research */}
             <div className="bg-[#14110d] border border-slate-800 rounded-2xl p-4 space-y-3">

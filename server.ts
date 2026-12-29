@@ -46360,10 +46360,11 @@ registerShortReviewRoutes(app, {
   },
 });
 
-// Format Explorer — estudio 6 redes, sorteo al azar, ficha por piezas y biblioteca de formatos guardados
+// Format Explorer — estudio 6 redes, sorteo al azar, ficha por piezas, Gemini Web (sin docs) y formatos guardados
 registerFormatExplorerRoutes(app, {
   dataDir: HUELLAS_STORE_ROOT,
-  authorize: (req) => isOwnPageOrLocalTool(req, isDirectLocalRequest(req)),
+  authorize: (req) => !isDirectLocalRequest(req) || isOwnPageOrLocalTool(req, true),
+  askGemini: (prompt, timeoutMs) => runInternalSilentGeminiCarbonLow(prompt, timeoutMs),
 });
 
 // Remade clip staging, atomic swap ("Usar este") and rollback ("Volver al anterior")
