@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { isHuellasExtensionDetected, sendCommandToWebBridge } from '../utils/webStudioBridge';
 import type { MusicEngine } from '../types';
-import { DEFAULT_MUSIC_ENGINE, flowMusicPrompt, musicEngineName, requestSongVersions } from '../utils/musicEngine';
+import { DEFAULT_MUSIC_ENGINE, extensionSupportsSongVersions, flowMusicPrompt, musicEngineName, requestSongVersions } from '../utils/musicEngine';
 import { MusicEnginePicker } from './MusicEnginePicker';
 import { isLocalMediaRuntimeOrigin, subscribeMediaBridge } from '../utils/mediaBridge';
 import { HOOK_DECKS, HookDecks, announceHookChange, HookWordsOverlay, hookApi, hookMedia, hookPieceIndexAt, hookSceneBlobUrl, hookServerOrigin, hookUsedClipsKey, loadHookSceneBlob, subscribeHookSceneBlobs, syncHookDecks } from './HookLivePlayer';
@@ -1114,6 +1114,10 @@ export function HookBlockPanel(props: {
     const styles = String(songPromptText || '').trim();
     if (!styles) {
       notify('⚠️ Escribe el pedido de la canción (en inglés) antes de crearla.');
+      return;
+    }
+    if (!extensionSupportsSongVersions()) {
+      notify('⚠️ La extensión de Huellas en Chrome está desactualizada. Recárgala antes de pedir la canción para no gastar créditos ni cancelar otro pedido.');
       return;
     }
     const engineName = musicEngineName(songEngine);

@@ -41005,6 +41005,20 @@ app.post('/api/hook-block/music', async (req, res) => {
     if (req.body?.registerOrderId === true) {
       const oid = String(req.body?.orderId || '').trim().slice(0, 80);
       if (!oid) return res.status(400).json({ ok: false, error: 'Falta orderId.' });
+      // Do not invalidate another active in-flight order (< 15 min) unless caller explicitly confirms forceReplace.
+      if (req.body?.forceReplace !== true && fs.existsSync(activeOrderFile)) {
+        try {
+          const prevOrder = JSON.parse(fs.readFileSync(activeOrderFile, 'utf8'));
+          const ageMs = Date.now() - (Number(prevOrder?.at) || 0);
+          if (prevOrder?.orderId && prevOrder.orderId !== oid && ageMs >= 0 && ageMs < 15 * 60 * 1000) {
+            return res.status(409).json({
+              ok: false,
+              error: 'Ya hay otro pedido de canción en curso para este gancho. Espera a que termine antes de pedir uno nuevo.',
+              activeOrderId: prevOrder.orderId,
+            });
+          }
+        } catch {}
+      }
       writeFileAtomicUtf8(activeOrderFile, JSON.stringify({ orderId: oid, at: Date.now() }));
       return res.json({ ok: true, activeOrderId: oid });
     }
@@ -41030,29 +41044,34 @@ app.post('/api/hook-block/music', async (req, res) => {
     }
 
     const incomingOrderId = req.body?.orderId ? String(req.body.orderId).trim().slice(0, 80) : '';
-    if (incomingOrderId) {
-      if (!fs.existsSync(activeOrderFile)) {
-        return res.status(409).json({
-          ok: false,
-          error: 'Este pedido de canción fue cancelado o no tiene registro vigente. Se conservó la canción actual.',
-        });
-      }
-      let activeOrder: any = null;
-      try {
-        activeOrder = JSON.parse(fs.readFileSync(activeOrderFile, 'utf8'));
-      } catch {
-        return res.status(409).json({
-          ok: false,
-          error: 'El registro del pedido activo no se pudo leer. Se conservó la canción actual.',
-        });
-      }
-      const expired = !Number.isFinite(Number(activeOrder?.at)) || Date.now() - Number(activeOrder.at) > 60 * 60 * 1000;
-      if (!activeOrder?.orderId || expired || activeOrder.orderId !== incomingOrderId) {
-        return res.status(409).json({
-          ok: false,
-          error: 'Llegó una canción de un pedido anterior, cancelado o caducado. Se conservó la actual.',
-        });
-      }
+    // Require a registered, non-expired orderId for ANY save that replaces the hook song.
+    if (!incomingOrderId) {
+      return res.status(409).json({
+        ok: false,
+        error: 'Falta el identificador vigente del pedido (orderId). Recarga la pestaña antes de guardar la canción.',
+      });
+    }
+    if (!fs.existsSync(activeOrderFile)) {
+      return res.status(409).json({
+        ok: false,
+        error: 'Este pedido de canción fue cancelado o no tiene registro vigente. Se conservó la canción actual.',
+      });
+    }
+    let activeOrder: any = null;
+    try {
+      activeOrder = JSON.parse(fs.readFileSync(activeOrderFile, 'utf8'));
+    } catch {
+      return res.status(409).json({
+        ok: false,
+        error: 'El registro del pedido activo no se pudo leer. Se conservó la canción actual.',
+      });
+    }
+    const expired = !Number.isFinite(Number(activeOrder?.at)) || Date.now() - Number(activeOrder.at) > 60 * 60 * 1000;
+    if (!activeOrder?.orderId || expired || activeOrder.orderId !== incomingOrderId) {
+      return res.status(409).json({
+        ok: false,
+        error: 'Llegó una canción de un pedido anterior, cancelado o caducado. Se conservó la actual.',
+      });
     }
 
     const rawEntries: Array<{ version: number; dataUrl: string }> = Array.isArray(req.body?.versions)
@@ -41086,28 +41105,43 @@ app.post('/api/hook-block/music', async (req, res) => {
       if (!ext || data.length < 50000) continue;
       items.push({ version: entry.version, ext, data });
     }
+    const hookForLen = readHookBlock(docId);
+    const musicSlot = hookForLen?.audio.find((p) => p.kind === 'music');
+    const minRequiredSec = Math.max(8, Number(musicSlot?.durSec) || (hookForLen ? hookDurationSec(hookForLen) : 0) || 8);
     const expectedTotal = Math.max(rawEntries.length, Number(req.body?.expectedTotal) || 0, 1);
     const saved = saveHookSongPairAtomic({
       dir,
       items,
       expectedTotal,
       allowIncomplete: req.body?.allowIncomplete === true,
-      orderId: incomingOrderId || undefined,
+      orderId: incomingOrderId,
       isDecodable: (filePath) => {
         try {
           const ffBin = getFfmpegPath();
-          // Decode the ENTIRE audio track (not just 2 s) so truncated files are rejected before replacing.
+          // Decode the ENTIRE audio track so truncated files are rejected before replacing.
           execFileSync(ffBin, ['-v', 'error', '-i', filePath, '-f', 'null', '-'], {
             timeout: 45_000,
             stdio: 'ignore',
           });
-          const probeOut = execFileSync(
-            'ffprobe',
-            ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', filePath],
-            { encoding: 'utf8', timeout: 15_000, stdio: ['ignore', 'pipe', 'ignore'] }
-          );
-          const dur = Number(String(probeOut || '').trim());
-          return Number.isFinite(dur) && dur >= 8;
+          let dur = 0;
+          try {
+            const probeOut = execFileSync(
+              'ffprobe',
+              ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', filePath],
+              { encoding: 'utf8', timeout: 15_000, stdio: ['ignore', 'pipe', 'ignore'] }
+            );
+            dur = Number(String(probeOut || '').trim());
+          } catch {
+            // Fallback: read Duration from ffmpeg stderr if ffprobe is not in server PATH
+            try {
+              execFileSync(ffBin, ['-i', filePath], { timeout: 15_000, stdio: ['ignore', 'ignore', 'pipe'] });
+            } catch (ffErr: any) {
+              const stderr = String(ffErr?.stderr || '');
+              const m = stderr.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+              if (m) dur = Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+            }
+          }
+          return Number.isFinite(dur) && dur >= minRequiredSec;
         } catch {
           return false;
         }
@@ -41121,6 +41155,10 @@ app.post('/api/hook-block/music', async (req, res) => {
         expectedTotal: saved.expectedTotal,
       });
     }
+    // Clear activeOrderFile only after the new song pair was saved cleanly.
+    try {
+      if (fs.existsSync(activeOrderFile)) fs.unlinkSync(activeOrderFile);
+    } catch {}
     await updateHookMusicStartIfCurrent(docId, saved.meta.pairId, saved.meta.activeVersion);
     const info = readHookSongVersionsInfo(docId);
     res.json({
