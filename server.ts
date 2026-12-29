@@ -37737,9 +37737,12 @@ app.post('/api/viral-clips/checks/script', (req, res) => {
     if (before?.running && before.mark === mark) return res.json({ ok: true, alreadyRunning: true });
     const job = { mark, running: true, error: '' };
     scriptChecksJobs.set(id, job);
-    void runInternalSilentGeminiCarbonLow(
+    void askGeminiInDocChat(
+      doc.id,
       scriptCheckPrompt(recipe, { docTitle: String(doc.publishTitle || doc.title || ''), narration: viralDocNarration(doc).join(' ') }),
-      360000
+      360000,
+      'HELIUM',
+      { thinkingLevel: 'HIGH', newChat: true, probe: true, taskType: 'SHORT_SCRIPT_REVIEW' }
     )
       .then((r) => {
         const v = r.ok ? parseScriptCheck(String(r.response || '')) : null;
@@ -45287,7 +45290,7 @@ function askGeminiInDocChat(
   /** 'HELIUM': primary model across all orders since 12/20/2026 (Video 36 production test) */
   model: 'NEON' | 'HELIUM' = 'HELIUM',
   /** probe: a diagnosis question (no second try in the extension); newChat: asked in a new chat, not the documentary's */
-  opts: { probe?: boolean; newChat?: boolean; thinkingLevel?: 'LOW' | 'MEDIUM' | 'HIGH' } = {}
+  opts: { probe?: boolean; newChat?: boolean; thinkingLevel?: 'LOW' | 'MEDIUM' | 'HIGH'; taskType?: string } = {}
 ): Promise<{ ok: boolean; response?: string; error?: string; rateLimited?: boolean; heliumTried?: boolean }> {
   const cleanPrompt = String(prompt || '').trim();
   if (!cleanPrompt) return Promise.resolve({ ok: false, error: 'Prompt vacío.' });
@@ -45334,7 +45337,7 @@ function askGeminiInDocChat(
       action: 'SEND_PROMPT',
       prompt: cleanPrompt,
       stageNumber: DOC_CHAT_ASK_STAGE_NUMBER,
-      taskType: 'DOC_CHAT_ASK',
+      taskType: opts.taskType || 'DOC_CHAT_ASK',
       videoName: useDocChat ? String((doc as any).geminiChatTitle || doc.title || '') : '',
       deepResearchVideoName: '',
       geminiChatUrl: docChatUrl,

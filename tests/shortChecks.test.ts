@@ -59,3 +59,19 @@ test('the review of the video matches content SHA-256 and fails closed without i
   assert.equal(reviewOfThisVideo(r, path.join(dir, 'no.mp4')), null);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('POST /api/viral-clips/checks/script requests strict Helium High review (never CARBON_LOW / Neon)', () => {
+  const serverSrc = fs.readFileSync(path.join(process.cwd(), 'server.ts'), 'utf8');
+  const m = serverSrc.match(/app\.post\('\/api\/viral-clips\/checks\/script',[\s\S]{0,1200}/);
+  assert.ok(m, 'checks/script route must exist');
+  const block = m[0];
+  assert.doesNotMatch(block, /runInternalSilentGeminiCarbonLow|CARBON_LOW/);
+  assert.match(block, /askGeminiInDocChat\(/);
+  assert.match(block, /'HELIUM'/);
+  assert.match(block, /thinkingLevel:\s*'HIGH'/);
+  assert.match(block, /newChat:\s*true/);
+  assert.match(block, /probe:\s*true/);
+  assert.match(block, /taskType:\s*'SHORT_SCRIPT_REVIEW'/);
+  // Matches ext 2.9.123 isStrictReviewOrderObj (/REVIEW/i.test(taskType))
+  assert.match('SHORT_SCRIPT_REVIEW', /REVIEW/i);
+});

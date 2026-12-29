@@ -6506,7 +6506,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           return spec.engine;
         };
         const engine = resolveShotEngine(0);
-        const isVerticalFor = (eng: 'FLOW' | 'GEMINI' | 'VIDS') => Boolean(own && eng !== 'VIDS');
+        const isVerticalFor = (_eng: 'FLOW' | 'GEMINI' | 'VIDS') => Boolean(own);
         const key = povKey(shot, engine);
         const base = own ? `Escena_${pad(shot.n)}` : `POV_${pad(shot.n)}`;
         const st: any = state.shots[String(shot.n)] || {};
@@ -6698,9 +6698,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           }
           const shotEngine = resolveShotEngine(s2.attempts);
           const isVertical = isVerticalFor(shotEngine);
-          // Switching from horizontal Vids (attempts 1–2) to vertical Flow (attempt 3) needs a fresh 9:16 opening frame
+          // Switching from Vids (attempts 1–2) to Flow (attempt 3) needs a Flow-native opening frame (flowImgName)
           // WITHOUT deleting the previous Escena_NN_Imagen.jpg until the new one passes review.
-          if (own && shotEngine !== prevShotEngine && isVertical !== isVerticalFor(prevShotEngine)) {
+          if (own && shotEngine !== prevShotEngine && (isVertical !== isVerticalFor(prevShotEngine) || (shotEngine === 'FLOW' && !s2.flowImgName))) {
             needFreshImage = true;
             s2.imageChecks = 0;
           }
@@ -6886,6 +6886,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               out = useVids
                 ? await ask('VIDS', `Animate the attached image: it is the exact opening frame of this ${secs}-second ${own ? '' : 'first-person '}video. ${motion} Single continuous take: no cuts, no restart, no loop.`, [imageFile], VIDS_TIMEOUT_MS, {
                     durationSec: secs,
+                    aspectRatio: isVertical ? '9:16' : '16:9',
                     vidsDocUrl,
                     vidsDocTitle: `Huellas · ${label} · ${spec.docId}`.slice(0, 90),
                   })

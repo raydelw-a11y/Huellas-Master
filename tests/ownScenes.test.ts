@@ -235,7 +235,7 @@ test('Flow 9:16 stops without generating when 0 credits cannot be confirmed or a
   }
 });
 
-test('with people and engine FLOW: attempts 1 and 2 stay on Vids (wide 16:9), only attempt 3 tries Flow Lower Priority (0 cr)', async () => {
+test('with people and engine FLOW: attempts 1 and 2 stay on Vids (vertical 9:16), only attempt 3 tries Flow Lower Priority (0 cr)', async () => {
   const fake = makeFakeFlow({ ok: true, credits: 0 });
   let vidCount = 0;
   const r = setup(
@@ -256,8 +256,13 @@ test('with people and engine FLOW: attempts 1 and 2 stay on Vids (wide 16:9), on
   assert.equal(out.ok, true, out.error);
   const vidsOrders = r.orders.filter((o) => o.prodKind === 'VIDS');
   assert.equal(vidsOrders.length, 2, 'attempts 1 and 2 must run on Vids');
+  for (const vo of vidsOrders) {
+    assert.equal(vo.aspectRatio, '9:16', 'own short scenes on Vids must request vertical 9:16');
+  }
   const firstImgOrder = r.orders.find((o) => o.prodKind === 'IMAGE');
-  assert.match(firstImgOrder.promptText || firstImgOrder.prompt || JSON.stringify(firstImgOrder), /Landscape 16:9/);
+  const firstImgPrompt = String(firstImgOrder.promptText || firstImgOrder.prompt || JSON.stringify(firstImgOrder));
+  assert.match(firstImgPrompt, /Vertical 9:16/);
+  assert.doesNotMatch(firstImgPrompt, /Landscape 16:9/i);
   assert.equal(fake.sentPrompts.length, 2, 'attempt 3 runs fresh 9:16 image + video on Flow Lower Priority');
   assert.equal(fake.getCreditChecks(), 2);
 });
