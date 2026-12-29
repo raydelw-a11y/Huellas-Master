@@ -5936,7 +5936,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     if (!attachCheck.ok || !attachCheck.paths) {
       return res.status(400).json({ ok: false, error: attachCheck.error || 'attachPaths inválido.' });
     }
-    if (activeDocId || povActiveTid) {
+    // Hoja 1 (12/29/2026): Gemini web audits do not 409 while trailer scenes run in Vids/Flow.
+    if (activeDocId) {
       return res.status(409).json({ ok: false, busy: true, error: 'Hay una producción automática usando Gemini: vuelve a intentarlo cuando termine.' });
     }
     const externalBusy = deps.externalGeminiBusyReason?.() || '';
@@ -5947,7 +5948,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     const startedAt = Date.now();
     const auditReqId = `audit-${startedAt}-${crypto.randomBytes(4).toString('hex')}`;
     let clientAborted = false;
-    const stopped = () => clientAborted || Boolean(activeDocId || povActiveTid);
+    const stopped = () => clientAborted || Boolean(activeDocId);
     res.on?.('close', () => {
       if (res.writableEnded) return;
       clientAborted = true;

@@ -321,6 +321,7 @@ import {
 import { geminiTabsNow } from './server/macMemory';
 import { povFilesInUse, registerGeminiProductionRoutes, sceneFileMark, shotPromptMark, type OwnSceneVerdict, type PovRunSpec } from './server/geminiProduction';
 import { registerClipAvisoRoutes } from './server/clipAvisoRoutes';
+import { createThreeLaneDispatcher } from './server/threeLaneDispatcher';
 import { createTechReview, reviewCopyPathFor } from './server/docReview';
 import { createGeminiDocReview, copyInfoFromExport, saveCopyInfo } from './server/docReviewGemini';
 import { registerDocReviewRoutes } from './server/docReviewRoutes';
@@ -46527,6 +46528,17 @@ const geminiProdHandlers = registerGeminiProductionRoutes(app, {
 });
 // the automatic pushes to GitHub are spaced out while a production runs (server/githubPushGap.ts)
 isProductionRunning = () => geminiProdHandlers.anyRunning();
+
+// Hoja 1 — Reparto automático de 3 vías (Entrega 1, 0 cr, arranca en «Prueba» con interruptor de drenado limpio)
+const threeLaneDispatcher = createThreeLaneDispatcher({
+  baseDir: HUELLAS_STORE_ROOT,
+});
+app.get('/api/three-lane/status', (req, res) => {
+  if (!isDirectLocalRequest(req)) {
+    return res.status(403).json({ ok: false, error: 'Solo peticiones locales directas desde la Mac.' });
+  }
+  return res.status(200).json({ ok: true, ...threeLaneDispatcher.status() });
+});
 
 // Catálogo local AVISO de Video Auditor (631ae4c5, 0 cr, blocking: false)
 registerClipAvisoRoutes(app, {

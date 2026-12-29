@@ -1,0 +1,683 @@
+/**
+ * Hoja 1 — Reparto automático de las 3 vías de video (Entrega 1, 0 créditos).
+ *
+ * Alcance estricto:
+ * - 3 turnos independientes (`flow`, `vids`, `gemini`) con limpieza de huérfanos (sin `409` cruzado).
+ * - Cambio automático de vía libre SOLO para clips SIN personas (`0 cr`).
+ * - Clips CON personas: intentos 1–2 SIEMPRE en `vids` (esperan si ocupado); intento 3 pagado queda fuera de Entrega 1 y no altera historial.
+ * - Flow solo en `Lower Priority` + `Deep Thinking` + confirmación explícita de `0` créditos visibles en pantalla + separación por modo (`images`/`I2V`/`F2V`) + `/chat/new` cargado.
+ * - Vids siempre con documento nuevo (`freshDoc: true`) y texto corto (`<= MAX_VIDS_SHORT_PROMPT_CHARS`).
+ * - Gemini web: 1 reintento único ante error genérico suelto; al 2.º fallo salta a otra vía libre `0 cr` (solo sin personas).
+ * - Registro previo al envío (write-ahead journal) y emparejamiento exacto de descargas por `orderId` en `lane-downloads/<vía>/<taskKey>/`.
+ * - Interruptor `~/Library/Application Support/HuellasMaster/reparto-vias-activo` (por defecto solo «Prueba») con drenado limpio al apagar.
+ */
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+export type VideoLane = 'flow' | 'vids' | 'gemini';
+export type FlowBatchMode = 'images' | 'I2V' | 'F2V';
+
+export const DEFAULT_THREE_LANE_SWITCH_PATH = path.join(
+  os.homedir(),
+  'Library',
+  'Application Support',
+  'HuellasMaster',
+  'reparto-vias-activo'
+);
+export const MAX_VIDS_SHORT_PROMPT_CHARS = 600;
+
+const CAPTCHA_OR_LOGIN_RE =
+  /\b(captcha|verify\s+you\s+are\s+human|recaptcha|turnstile|sign\s+in|log\s+in|iniciar\s+sesi[oó]n|inicio\s+de\s+sesi[oó]n|2fa|two[- ]factor|verificaci[oó]n\s+en\s+dos\s+pasos)\b/i;
+
+export interface ThreeLaneSwitchState {
+  enabled: boolean;
+  allowedForDoc: boolean;
+  scope: 'off' | 'prueba_only' | 'custom' | 'all';
+}
+
+function isPruebaDoc(docId: string, docTitle?: string): boolean {
+  const id = String(docId || '').trim().toLowerCase();
+  const title = String(docTitle || '').trim().toLowerCase();
+  return id === 'prueba' || id.startsWith('prueba-') || id.startsWith('doc-prueba') || title === 'prueba';
+}
+
+/**
+ * Reads `reparto-vias-activo`. Fails closed (`enabled: false`) when absent or unreadable.
+ * Supported formats:
+ * - plain text: `prueba` / `1` / `on` (defaults to `prueba_only` unless JSON specifies `allowedDocs` or `allowAll: true`)
+ * - JSON: `{ "enabled": true, "allowedDocs": ["doc-..."] }` or `{ "enabled": true, "allowAll": true }`
+ */
+export function readThreeLaneSwitch(
+  switchPath: string = DEFAULT_THREE_LANE_SWITCH_PATH,
+  docId = '',
+  docTitle = ''
+): ThreeLaneSwitchState {
+  try {
+    if (!switchPath || !fs.existsSync(switchPath)) {
+      return { enabled: false, allowedForDoc: false, scope: 'off' };
+    }
+    const raw = fs.readFileSync(switchPath, 'utf8').trim();
+    if (!raw || /^(0|false|off|no)$/i.test(raw)) {
+      return { enabled: false, allowedForDoc: false, scope: 'off' };
+    }
+    if (raw.startsWith('{')) {
+      const parsed = JSON.parse(raw) as { enabled?: boolean; allowAll?: boolean; allowedDocs?: string[] };
+      if (parsed.enabled === false) return { enabled: false, allowedForDoc: false, scope: 'off' };
+      if (parsed.allowAll === true) return { enabled: true, allowedForDoc: true, scope: 'all' };
+      if (Array.isArray(parsed.allowedDocs) && parsed.allowedDocs.length > 0) {
+        const allowed = parsed.allowedDocs.includes(docId) || isPruebaDoc(docId, docTitle);
+        return { enabled: true, allowedForDoc: allowed, scope: 'custom' };
+      }
+      return { enabled: true, allowedForDoc: isPruebaDoc(docId, docTitle), scope: 'prueba_only' };
+    }
+    return { enabled: true, allowedForDoc: isPruebaDoc(docId, docTitle), scope: 'prueba_only' };
+  } catch {
+    return { enabled: false, allowedForDoc: false, scope: 'off' };
+  }
+}
+
+export interface LaneClaimOptions {
+  isAlive?: () => boolean;
+  ownerPid?: number;
+}
+
+export interface SingleLaneLock {
+  lane: VideoLane;
+  pruneOrphans: () => void;
+  busyReason: () => string;
+  activeOwner: () => string | null;
+  acquire: (owner: string, opts?: LaneClaimOptions) => { ok: boolean; busyReason?: string; release?: () => void };
+}
+
+function defaultIsPidAlive(pid: number): boolean {
+  if (!Number.isFinite(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err: any) {
+    return err?.code === 'EPERM';
+  }
+}
+
+export function createSingleLaneLock(
+  lane: VideoLane,
+  opts: { isPidAlive?: (pid: number) => boolean } = {}
+): SingleLaneLock {
+  const isPidAlive = opts.isPidAlive || defaultIsPidAlive;
+  let current: { owner: string; isAlive?: () => boolean; ownerPid?: number } | null = null;
+
+  const pruneOrphans = () => {
+    if (!current) return;
+    const deadCb = typeof current.isAlive === 'function' && current.isAlive() === false;
+    const deadPid = Number(current.ownerPid) > 0 && !isPidAlive(Number(current.ownerPid));
+    if (deadCb || deadPid) current = null;
+  };
+
+  const busyReason = (): string => {
+    pruneOrphans();
+    return current ? `vía ${lane} ocupada (${current.owner})` : '';
+  };
+
+  const activeOwner = (): string | null => {
+    pruneOrphans();
+    return current ? current.owner : null;
+  };
+
+  const acquire = (owner: string, claimOpts: LaneClaimOptions = {}) => {
+    const busy = busyReason();
+    if (busy) return { ok: false, busyReason: busy };
+    const claim = { owner, isAlive: claimOpts.isAlive, ownerPid: claimOpts.ownerPid };
+    current = claim;
+    return {
+      ok: true,
+      release: () => {
+        if (current === claim) current = null;
+      },
+    };
+  };
+
+  return { lane, pruneOrphans, busyReason, activeOwner, acquire };
+}
+
+export interface ClipRouteRequest {
+  docId: string;
+  docTitle?: string;
+  clipNumber: number;
+  prompt: string;
+  isPeopleClip: boolean;
+  peopleFailedAttempts?: number;
+  flowPaidFailed?: boolean;
+  preferredLanes?: VideoLane[];
+  flowMode?: FlowBatchMode;
+  activeFlowBatchMode?: FlowBatchMode | null;
+  flowChatNewLoaded?: boolean;
+  flowDeepThinkingOn?: boolean;
+  flowLowerPriorityOn?: boolean;
+  /** Must be strictly `0` before Flow may generate. Any other number, null, or undefined blocks generation. */
+  flowVisibleCredits?: number | null;
+  vidsFreshDoc?: boolean;
+}
+
+export type ClipLaneRoutingDecision =
+  | { action: 'dispatch'; lane: VideoLane }
+  | { action: 'wait'; lane: VideoLane; reason: string }
+  | { action: 'out_of_scope_paid'; reason: string }
+  | { action: 'no_free_lane'; reason: string };
+
+/**
+ * Pure routing policy for Entrega 1 (0 cr):
+ * - People clips: attempts 1–2 ALWAYS Vids (never reroute); attempt 3 paid Flow Omni is out of scope;
+ *   attempt 4+ or prior paid failure stays on Vids (0 cr).
+ * - Non-people clips: picks first free lane in preference order (flow Lower Priority <-> vids <-> gemini).
+ */
+export function chooseLaneForClip(
+  req: ClipRouteRequest,
+  isLaneBusy: (lane: VideoLane) => boolean,
+  excludedLanes: Set<VideoLane> = new Set()
+): ClipLaneRoutingDecision {
+  if (req.isPeopleClip) {
+    const failed = Math.max(0, Math.floor(Number(req.peopleFailedAttempts) || 0));
+    if (failed === 2 && !req.flowPaidFailed) {
+      return {
+        action: 'out_of_scope_paid',
+        reason: 'Intento 3 de clip con personas (Flow pagado) queda fuera de Entrega 1 gratuita; historial intacto.',
+      };
+    }
+    if (isLaneBusy('vids')) {
+      return { action: 'wait', lane: 'vids', reason: 'Clip con personas: espera a que quede libre Google Vids (no salta a otra vía).' };
+    }
+    return { action: 'dispatch', lane: 'vids' };
+  }
+
+  const order: VideoLane[] = req.preferredLanes && req.preferredLanes.length ? req.preferredLanes : ['flow', 'vids', 'gemini'];
+  for (const lane of order) {
+    if (excludedLanes.has(lane)) continue;
+    if (!isLaneBusy(lane)) return { action: 'dispatch', lane };
+  }
+  return { action: 'no_free_lane', reason: 'Las 3 vías de video están ocupadas o descartadas para este clip.' };
+}
+
+export interface LanePreSendValidation {
+  ok: boolean;
+  needsHelp?: boolean;
+  reason?: string;
+}
+
+export function validateLanePreSend(
+  lane: VideoLane,
+  req: ClipRouteRequest,
+  maxVidsShortPromptChars = MAX_VIDS_SHORT_PROMPT_CHARS
+): LanePreSendValidation {
+  if (lane === 'flow') {
+    if (req.flowDeepThinkingOn === false) {
+      return { ok: false, needsHelp: true, reason: 'Flow requiere Deep Thinking encendido antes de generar.' };
+    }
+    if (req.flowLowerPriorityOn === false) {
+      return { ok: false, needsHelp: true, reason: 'Flow en Entrega 1 solo puede usar Lower Priority (0 cr).' };
+    }
+    if (req.flowChatNewLoaded === false) {
+      return { ok: false, needsHelp: true, reason: 'Flow /chat/new no terminó de cargar; se detiene antes de generar.' };
+    }
+    if (req.activeFlowBatchMode && req.flowMode && req.activeFlowBatchMode !== req.flowMode) {
+      return {
+        ok: false,
+        needsHelp: true,
+        reason: `No se pueden mezclar modos en el mismo lote de Flow (${req.activeFlowBatchMode} vs ${req.flowMode}).`,
+      };
+    }
+    if (req.flowVisibleCredits !== 0) {
+      return {
+        ok: false,
+        needsHelp: true,
+        reason: `Flow no muestra explícitamente 0 créditos en pantalla (leído: ${String(req.flowVisibleCredits ?? 'desconocido')}); no se pulsa generar.`,
+      };
+    }
+  }
+  if (lane === 'vids') {
+    if (req.vidsFreshDoc === false) {
+      return { ok: false, needsHelp: true, reason: 'Vids requiere documento nuevo por clip (freshDoc).' };
+    }
+    const len = String(req.prompt || '').trim().length;
+    if (len > maxVidsShortPromptChars) {
+      return {
+        ok: false,
+        needsHelp: true,
+        reason: `Prompt demasiado largo para documento nuevo de Vids (${len} > ${maxVidsShortPromptChars} caracteres); se frena para acortarlo.`,
+      };
+    }
+  }
+  return { ok: true };
+}
+
+export interface WriteAheadJournalEntry {
+  orderId: string;
+  docId: string;
+  clipNumber: number;
+  lane: VideoLane;
+  status: 'sent' | 'completed' | 'failed' | 'cancelled';
+  sentAt: number;
+  resolvedAt?: number;
+  downloadDir: string;
+  pairedFile?: string;
+  pairedSha256?: string;
+  error?: string;
+}
+
+function writeJsonAtomic(filePath: string, payload: unknown): void {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const tmp = `${filePath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(payload, null, 2));
+  fs.renameSync(tmp, filePath);
+}
+
+function safeToken(v: string): string {
+  return String(v || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) || 'item';
+}
+
+export function buildIsolatedDownloadDir(baseDir: string, lane: VideoLane, docId: string, clipNumber: number, orderId: string): string {
+  const taskKey = `${safeToken(docId)}_clip${clipNumber}_${safeToken(orderId)}`;
+  return path.join(baseDir, 'lane-downloads', lane, taskKey);
+}
+
+export function recordOrderBeforeSend(journalDir: string, entry: WriteAheadJournalEntry): string {
+  const filePath = path.join(journalDir, `${safeToken(entry.orderId)}.json`);
+  writeJsonAtomic(filePath, entry);
+  return filePath;
+}
+
+export function readJournalEntry(journalDir: string, orderId: string): WriteAheadJournalEntry | null {
+  try {
+    const p = path.join(journalDir, `${safeToken(orderId)}.json`);
+    if (!fs.existsSync(p)) return null;
+    return JSON.parse(fs.readFileSync(p, 'utf8')) as WriteAheadJournalEntry;
+  } catch {
+    return null;
+  }
+}
+
+export function findInFlightOrder(journalDir: string, docId: string, clipNumber: number): WriteAheadJournalEntry | null {
+  try {
+    if (!fs.existsSync(journalDir)) return null;
+    const files = fs.readdirSync(journalDir).filter((f) => f.endsWith('.json'));
+    for (const f of files) {
+      try {
+        const entry = JSON.parse(fs.readFileSync(path.join(journalDir, f), 'utf8')) as WriteAheadJournalEntry;
+        if (entry.status === 'sent' && entry.docId === docId && entry.clipNumber === clipNumber) {
+          return entry;
+        }
+      } catch {}
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function markOrderResolved(
+  journalDir: string,
+  orderId: string,
+  update: { status: 'completed' | 'failed' | 'cancelled'; pairedFile?: string; pairedSha256?: string; error?: string }
+): WriteAheadJournalEntry | null {
+  const existing = readJournalEntry(journalDir, orderId);
+  if (!existing) return null;
+  const next: WriteAheadJournalEntry = {
+    ...existing,
+    ...update,
+    resolvedAt: Date.now(),
+  };
+  recordOrderBeforeSend(journalDir, next);
+  return next;
+}
+
+export interface IncomingDownloadPayload {
+  orderId: string;
+  fileName: string;
+  bytes: Buffer;
+}
+
+export interface PairedDownloadResult {
+  ok: boolean;
+  needsHelp?: boolean;
+  ignoredLate?: boolean;
+  savedPath?: string;
+  sha256?: string;
+  reason?: string;
+}
+
+/**
+ * Matches a downloaded video strictly to its `orderId` write-ahead entry and writes it into the order's
+ * isolated `lane-downloads/<lane>/<taskKey>/` folder. Never guesses by filename or mtime.
+ */
+export function pairDownloadToOrder(
+  journalDir: string,
+  payload: IncomingDownloadPayload
+): PairedDownloadResult {
+  const orderId = String(payload?.orderId || '').trim();
+  if (!orderId) {
+    return { ok: false, needsHelp: true, reason: 'Descarga sin orderId: no se puede casar con certeza con su pedido.' };
+  }
+  const entry = readJournalEntry(journalDir, orderId);
+  if (!entry) {
+    return { ok: false, needsHelp: true, reason: `No existe pedido registrado para orderId=${orderId}.` };
+  }
+  if (entry.status !== 'sent') {
+    return {
+      ok: false,
+      ignoredLate: true,
+      reason: `Respuesta tardía ignorada para orderId=${orderId} (estado actual: ${entry.status}).`,
+    };
+  }
+  if (!payload.bytes || payload.bytes.length === 0) {
+    return { ok: false, needsHelp: true, reason: `Archivo descargado vacío para orderId=${orderId}.` };
+  }
+  const sha256 = crypto.createHash('sha256').update(payload.bytes).digest('hex');
+  const cleanName = path.basename(String(payload.fileName || 'clip.mp4').replace(/[^a-zA-Z0-9._-]/g, '_')) || 'clip.mp4';
+  fs.mkdirSync(entry.downloadDir, { recursive: true });
+  const savedPath = path.join(entry.downloadDir, cleanName);
+  const tmp = `${savedPath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  fs.writeFileSync(tmp, payload.bytes);
+  fs.renameSync(tmp, savedPath);
+  markOrderResolved(journalDir, orderId, { status: 'completed', pairedFile: savedPath, pairedSha256: sha256 });
+  return { ok: true, savedPath, sha256 };
+}
+
+export interface LaneExecOutcome {
+  ok: boolean;
+  fileName?: string;
+  bytes?: Buffer;
+  error?: string;
+  rateLimited?: boolean;
+  captchaOrLogin?: boolean;
+}
+
+export type LaneExecutorFn = (
+  lane: VideoLane,
+  req: ClipRouteRequest,
+  orderId: string,
+  downloadDir: string
+) => Promise<LaneExecOutcome>;
+
+export interface ThreeLaneDispatcherOptions {
+  baseDir: string;
+  switchPath?: string;
+  maxVidsShortPromptChars?: number;
+  isPidAlive?: (pid: number) => boolean;
+}
+
+export interface DispatchClipResult {
+  ok: boolean;
+  lane?: VideoLane;
+  orderId?: string;
+  savedPath?: string;
+  sha256?: string;
+  draining?: boolean;
+  needsHelp?: boolean;
+  captchaOrLogin?: boolean;
+  waiting?: boolean;
+  outOfScopePaid?: boolean;
+  inFlightRecovered?: boolean;
+  retriesUsed?: number;
+  reason?: string;
+}
+
+export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
+  const switchPath = opts.switchPath ?? DEFAULT_THREE_LANE_SWITCH_PATH;
+  const journalDir = path.join(opts.baseDir, 'lane-journal');
+  const maxVidsChars = opts.maxVidsShortPromptChars ?? MAX_VIDS_SHORT_PROMPT_CHARS;
+
+  const lanes: Record<VideoLane, SingleLaneLock> = {
+    flow: createSingleLaneLock('flow', { isPidAlive: opts.isPidAlive }),
+    vids: createSingleLaneLock('vids', { isPidAlive: opts.isPidAlive }),
+    gemini: createSingleLaneLock('gemini', { isPidAlive: opts.isPidAlive }),
+  };
+
+  // Per-docId serialized write lock (prevents CAS races when two lanes save two clips of the same docId at once).
+  const docWriteTails = new Map<string, Promise<void>>();
+  const withDocWriteLock = <T>(docId: string, fn: () => Promise<T>): Promise<T> => {
+    const prev = docWriteTails.get(docId) || Promise.resolve();
+    const run = prev.then(fn, fn);
+    const tail = run.then(
+      () => {
+        if (docWriteTails.get(docId) === tail) docWriteTails.delete(docId);
+      },
+      () => {
+        if (docWriteTails.get(docId) === tail) docWriteTails.delete(docId);
+      }
+    );
+    docWriteTails.set(docId, tail);
+    return run;
+  };
+
+  const activeOrders = new Set<string>();
+  const activeCount = () => activeOrders.size;
+
+  const isDraining = (): boolean => {
+    const sw = readThreeLaneSwitch(switchPath);
+    return !sw.enabled && activeOrders.size > 0;
+  };
+
+  const status = () => {
+    const sw = readThreeLaneSwitch(switchPath);
+    return {
+      switchPath,
+      enabled: sw.enabled,
+      scope: sw.scope,
+      draining: !sw.enabled && activeOrders.size > 0,
+      activeOrders: activeOrders.size,
+      lanes: {
+        flow: lanes.flow.activeOwner(),
+        vids: lanes.vids.activeOwner(),
+        gemini: lanes.gemini.activeOwner(),
+      },
+    };
+  };
+
+  const isCaptchaOrLogin = (out: LaneExecOutcome): boolean =>
+    Boolean(out.captchaOrLogin || (out.error && CAPTCHA_OR_LOGIN_RE.test(out.error)));
+
+  /**
+   * Dispatches one clip across the 3 free lanes following every Entrega 1 invariant.
+   */
+  const dispatchClip = async (
+    req: ClipRouteRequest,
+    executeOnLane: LaneExecutorFn,
+    optsCall: {
+      onSaveClip?: (info: { docId: string; clipNumber: number; lane: VideoLane; savedPath: string; sha256: string }) => Promise<void>;
+      checkExistingInFlight?: (entry: WriteAheadJournalEntry) => Promise<{ delivered: boolean; fileName?: string; bytes?: Buffer }>;
+    } = {}
+  ): Promise<DispatchClipResult> => {
+    const sw = readThreeLaneSwitch(switchPath, req.docId, req.docTitle);
+    if (!sw.enabled) {
+      return {
+        ok: false,
+        draining: activeOrders.size > 0,
+        reason:
+          activeOrders.size > 0
+            ? 'Interruptor apagado: drenando los pedidos activos antes de volver al modo de uno en uno.'
+            : 'Reparto de 3 vías apagado (reparto-vias-activo inactivo).',
+      };
+    }
+    if (!sw.allowedForDoc) {
+      return {
+        ok: false,
+        reason: 'Reparto de 3 vías activo solo para «Prueba» (documental fuera del alcance del interruptor).',
+      };
+    }
+
+    // Write-ahead recovery check BEFORE re-sending or reassigning
+    const existingInFlight = findInFlightOrder(journalDir, req.docId, req.clipNumber);
+    if (existingInFlight) {
+      if (optsCall.checkExistingInFlight) {
+        const probe = await optsCall.checkExistingInFlight(existingInFlight);
+        if (probe.delivered && probe.bytes && probe.bytes.length > 0) {
+          const paired = pairDownloadToOrder(journalDir, {
+            orderId: existingInFlight.orderId,
+            fileName: probe.fileName || `clip_${req.clipNumber}.mp4`,
+            bytes: probe.bytes,
+          });
+          if (paired.ok && paired.savedPath && paired.sha256) {
+            if (optsCall.onSaveClip) {
+              await withDocWriteLock(req.docId, () =>
+                optsCall.onSaveClip!({
+                  docId: req.docId,
+                  clipNumber: req.clipNumber,
+                  lane: existingInFlight.lane,
+                  savedPath: paired.savedPath!,
+                  sha256: paired.sha256!,
+                })
+              );
+            }
+            return {
+              ok: true,
+              lane: existingInFlight.lane,
+              orderId: existingInFlight.orderId,
+              savedPath: paired.savedPath,
+              sha256: paired.sha256,
+              inFlightRecovered: true,
+            };
+          }
+        }
+      }
+      return {
+        ok: false,
+        needsHelp: true,
+        orderId: existingInFlight.orderId,
+        lane: existingInFlight.lane,
+        reason: `Ya existe un pedido en vuelo registrado (${existingInFlight.orderId} en ${existingInFlight.lane}) para ${req.docId}#${req.clipNumber}; no se duplica hasta comprobar su estado.`,
+      };
+    }
+
+    const excluded = new Set<VideoLane>();
+    let geminiRetries = 0;
+
+    for (let hop = 0; hop < 4; hop++) {
+      const route = chooseLaneForClip(req, (l) => Boolean(lanes[l].busyReason()), excluded);
+      if (route.action === 'out_of_scope_paid') {
+        return { ok: false, outOfScopePaid: true, reason: route.reason };
+      }
+      if (route.action === 'wait') {
+        return { ok: false, waiting: true, lane: route.lane, reason: route.reason };
+      }
+      if (route.action === 'no_free_lane') {
+        return { ok: false, needsHelp: hop > 0, reason: route.reason };
+      }
+
+      const lane = route.lane;
+      const pre = validateLanePreSend(lane, req, maxVidsChars);
+      if (!pre.ok) {
+        return { ok: false, lane, needsHelp: pre.needsHelp, reason: pre.reason };
+      }
+
+      const claim = lanes[lane].acquire(`${req.docId}#${req.clipNumber}`);
+      if (!claim.ok || !claim.release) {
+        excluded.add(lane);
+        continue;
+      }
+
+      const orderId = `ord-${lane}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+      const downloadDir = buildIsolatedDownloadDir(opts.baseDir, lane, req.docId, req.clipNumber, orderId);
+      activeOrders.add(orderId);
+
+      // Write-ahead: persist on disk BEFORE sending to Google
+      recordOrderBeforeSend(journalDir, {
+        orderId,
+        docId: req.docId,
+        clipNumber: req.clipNumber,
+        lane,
+        status: 'sent',
+        sentAt: Date.now(),
+        downloadDir,
+      });
+
+      let out: LaneExecOutcome;
+      try {
+        out = await executeOnLane(lane, req, orderId, downloadDir);
+      } catch (err: any) {
+        out = { ok: false, error: String(err?.message || err) };
+      } finally {
+        activeOrders.delete(orderId);
+        claim.release();
+      }
+
+      if (isCaptchaOrLogin(out)) {
+        markOrderResolved(journalDir, orderId, { status: 'failed', error: out.error || 'CAPTCHA/login' });
+        return {
+          ok: false,
+          lane,
+          orderId,
+          needsHelp: true,
+          captchaOrLogin: true,
+          reason: `CAPTCHA o inicio de sesión detectado en ${lane}: se frena limpio para intervención del dueño.`,
+        };
+      }
+
+      if (out.ok && out.bytes && out.bytes.length > 0) {
+        const paired = pairDownloadToOrder(journalDir, {
+          orderId,
+          fileName: out.fileName || `clip_${req.clipNumber}.mp4`,
+          bytes: out.bytes,
+        });
+        if (!paired.ok || !paired.savedPath || !paired.sha256) {
+          markOrderResolved(journalDir, orderId, { status: 'failed', error: paired.reason || 'pair_failed' });
+          return { ok: false, lane, orderId, needsHelp: true, reason: paired.reason };
+        }
+        if (optsCall.onSaveClip) {
+          await withDocWriteLock(req.docId, () =>
+            optsCall.onSaveClip!({
+              docId: req.docId,
+              clipNumber: req.clipNumber,
+              lane,
+              savedPath: paired.savedPath!,
+              sha256: paired.sha256!,
+            })
+          );
+        }
+        return {
+          ok: true,
+          lane,
+          orderId,
+          savedPath: paired.savedPath,
+          sha256: paired.sha256,
+          retriesUsed: geminiRetries,
+        };
+      }
+
+      markOrderResolved(journalDir, orderId, { status: 'failed', error: out.error || 'lane_failed' });
+
+      // People clips NEVER fail over to another lane in Entrega 1
+      if (req.isPeopleClip) {
+        return { ok: false, lane, orderId, needsHelp: true, reason: out.error || 'Falló la vía Vids en clip con personas.' };
+      }
+
+      // Gemini generic error: 1 unique retry before jumping to another free 0 cr lane
+      if (lane === 'gemini' && !out.rateLimited && geminiRetries < 1) {
+        geminiRetries += 1;
+        // Re-check switch before retrying (respects clean drain if turned off mid-flight)
+        if (!readThreeLaneSwitch(switchPath, req.docId, req.docTitle).enabled) {
+          return { ok: false, lane, orderId, draining: true, reason: 'Interruptor apagado antes del reintento de Gemini.' };
+        }
+        continue;
+      }
+
+      // 2nd Gemini failure, rate limit, or failure on flow/vids -> exclude lane and try another free 0 cr lane
+      excluded.add(lane);
+      if (!readThreeLaneSwitch(switchPath, req.docId, req.docTitle).enabled) {
+        return { ok: false, lane, orderId, draining: true, reason: 'Interruptor apagado durante el cambio de vía.' };
+      }
+    }
+
+    return { ok: false, needsHelp: true, reason: 'El clip falló sin vía gratuita alternativa disponible.' };
+  };
+
+  return {
+    lanes,
+    journalDir,
+    withDocWriteLock,
+    activeCount,
+    isDraining,
+    status,
+    dispatchClip,
+  };
+}
