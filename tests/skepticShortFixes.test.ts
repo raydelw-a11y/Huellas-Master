@@ -863,7 +863,7 @@ test('Skeptic D2, E (R1+R2 1.2, 2.2) & anyway (R2 1.5, 2.5): mandatory version/m
   // anyway (R2 1.5 & 2.5): bound confirmedReasons + deferred forcedOverride only on finished render
   assert.match(serverSrc, /allConfirmed = stopping\.every\(\(i\) => confirmedReasons\.includes\(i\.text\)\)/);
   assert.match(serverSrc, /startViralTrailerRender\(tid, recipe, job, save, forcedOverride\)/);
-  assert.match(serverSrc, /startViralOriginalRender\(docId, clipId, lang, look, job, checked, forcedOverride\)/);
+  assert.match(serverSrc, /startViralOriginalRender\(docId, clipId, lang, look, job, checked, forcedOverride(?:,\s*sceneAudio)?\)/);
   assert.match(origSrc, /confirmedReasons/);
   assert.match(trailerSrc, /confirmedReasons/);
 });
