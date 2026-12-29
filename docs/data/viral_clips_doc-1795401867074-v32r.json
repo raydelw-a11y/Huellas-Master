@@ -1,6 +1,6 @@
 {
   "docId": "doc-1795401867074-v32r",
-  "savedAt": 1798491254032,
+  "savedAt": 1798585615199,
   "selectedClipId": "vc-1796261037955-2",
   "selectedClipAt": 1796261489217,
   "youtubeUrl": "https://youtu.be/uTP3Y66RvMg",
@@ -234,7 +234,13 @@
           "pinnedComment": "🦅 Did you know about the key role Mohawk ironworkers played in building New York's skyscrapers?"
         }
       },
-      "lang": "en"
+      "lang": "en",
+      "published": true,
+      "publishedAt": "12/29/2026 6:06 PM",
+      "publishedNetworks": [
+        "rumble"
+      ],
+      "publishedChangedAt": 1798585615191
     },
     {
       "id": "vc-1796261037955-3",
