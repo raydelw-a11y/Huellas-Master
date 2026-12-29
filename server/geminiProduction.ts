@@ -283,16 +283,28 @@ export interface OwnSceneVerdict {
   summary: string;
   at: number;
 }
-/** Content SHA-256 fingerprint of a scene file: another file with the same size and mtime is still another scene. */
-export const sceneFileMark = (file: string): string => {
+export type SceneFileState =
+  | { status: 'missing' }
+  | { status: 'ok'; mark: string }
+  | { status: 'error'; error: string };
+
+/** Distinguishes a truly absent file (ENOENT) from an unreadable/errored file so errors fail closed instead of overwriting. */
+export const readSceneFileState = (file: string): SceneFileState => {
   try {
     const st = fs.statSync(file);
-    if (!st.isFile()) return '';
+    if (!st.isFile()) return { status: 'error', error: 'no es un archivo regular' };
     const h = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 24);
-    return `sha256:${h}:${st.size}`;
-  } catch {
-    return '';
+    return { status: 'ok', mark: `sha256:${h}:${st.size}` };
+  } catch (err: any) {
+    if (err?.code === 'ENOENT') return { status: 'missing' };
+    return { status: 'error', error: String(err?.code || err?.message || 'error de lectura') };
   }
+};
+
+/** Content SHA-256 fingerprint of a scene file: another file with the same size and mtime is still another scene. */
+export const sceneFileMark = (file: string): string => {
+  const st = readSceneFileState(file);
+  return st.status === 'ok' ? st.mark : '';
 };
 /** Content fingerprint of the image+video prompts reviewed by Gemini for a scene. */
 export const shotPromptMark = (shot: { imagePrompt?: string; videoPrompt?: string; image?: string; motion?: string }): string =>
@@ -6521,7 +6533,16 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             if (own) promptChangedNeedFreshImage = true;
             else fs.rmSync(imageFile, { force: true });
           }
-          state.shots[String(shot.n)] = { key, imagePrompt: cleanFlowPrompt(shot.imagePrompt), attempts: 0, imageAttempts: 0, reviews: [] };
+          const keepPending =
+            own && shot.reviewOnly && st.pendingFile
+              ? {
+                  pendingFile: st.pendingFile,
+                  pendingMark: st.pendingMark,
+                  pendingPromptMark: st.pendingPromptMark,
+                  baseMarkAtPending: st.baseMarkAtPending,
+                }
+              : {};
+          state.shots[String(shot.n)] = { key, imagePrompt: cleanFlowPrompt(shot.imagePrompt), attempts: 0, imageAttempts: 0, reviews: [], ...keepPending };
         }
         const s2: any = state.shots[String(shot.n)];
         save();
@@ -6530,16 +6551,27 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           // Pending scene (saved when Gemini couldn't answer before) is reviewed BEFORE the old file is ever touched.
           const pendingName = String(s2.pendingFile || '');
           const pendingPath = pendingName ? path.join(outDir, path.basename(pendingName)) : '';
-          const pendingMark = pendingPath ? sceneFileMark(pendingPath) : '';
           if (pendingName) {
-            const curVideoMark = sceneFileMark(videoFile);
+            const curVideoState = readSceneFileState(videoFile);
+            const pendingState = readSceneFileState(pendingPath);
+            if (curVideoState.status === 'error') {
+              failed.set(shot.n, `Escena ${shot.n}: no se pudo leer el archivo actual (${curVideoState.error}); se detiene sin sobrescribir ni borrar nada.`);
+              continue;
+            }
+            if (pendingState.status === 'error') {
+              failed.set(shot.n, `Escena ${shot.n}: no se pudo leer la escena pendiente (${pendingState.error}); se detiene sin sobrescribir ni borrar nada.`);
+              continue;
+            }
+            const curVideoMark = curVideoState.status === 'ok' ? curVideoState.mark : '';
+            const pendingMark = pendingState.status === 'ok' ? pendingState.mark : '';
             const incompatiblePending =
-              !pendingMark ||
+              pendingState.status === 'missing' ||
               (s2.pendingMark && pendingMark !== s2.pendingMark) ||
-              (s2.baseMarkAtPending !== undefined && curVideoMark !== s2.baseMarkAtPending);
+              (s2.baseMarkAtPending === '' && curVideoState.status !== 'missing') ||
+              (s2.baseMarkAtPending !== undefined && s2.baseMarkAtPending !== '' && curVideoMark !== s2.baseMarkAtPending);
             if (incompatiblePending) {
               // Move the incompatible pending file aside, clear pending metadata, and fall through to review the current file.
-              if (pendingPath && fs.existsSync(pendingPath)) {
+              if (pendingPath && pendingState.status === 'ok') {
                 keepCopyOut(pendingPath, povRejectDir);
                 fs.rmSync(pendingPath, { force: true });
               }
@@ -6556,14 +6588,15 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 failed.set(shot.n, `Escena ${shot.n} (pendiente): ${seenPending}`);
                 continue;
               }
-              if (sceneFileMark(pendingPath) !== pendingMark) {
-                keepCopyOut(pendingPath, povRejectDir);
+              const pendingAfter = readSceneFileState(pendingPath);
+              if (pendingAfter.status !== 'ok' || pendingAfter.mark !== pendingMark) {
+                if (pendingAfter.status === 'ok') keepCopyOut(pendingPath, povRejectDir);
                 delete s2.pendingFile;
                 delete s2.pendingMark;
                 delete s2.pendingPromptMark;
                 delete s2.baseMarkAtPending;
                 save();
-                failed.set(shot.n, `Escena ${shot.n}: la escena pendiente cambió mientras Gemini la revisaba; se conserva aparte y no se aprueba.`);
+                failed.set(shot.n, `Escena ${shot.n}: la escena pendiente cambió o no se pudo leer durante la revisión; se conserva aparte y no se aprueba.`);
                 continue;
               }
               if (seenPending.verdict === 'bad') {
@@ -6578,8 +6611,16 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 failed.set(shot.n, `Escena ${shot.n}: la pendiente fue rechazada («${String(seenPending.summary || '').slice(0, 140)}»); se conserva la anterior.`);
                 continue;
               }
-              const latestVideoMark = sceneFileMark(videoFile);
-              if (s2.baseMarkAtPending !== undefined && latestVideoMark !== s2.baseMarkAtPending) {
+              const latestVideoState = readSceneFileState(videoFile);
+              if (latestVideoState.status === 'error') {
+                failed.set(shot.n, `Escena ${shot.n}: no se pudo leer el archivo actual antes de instalar la pendiente (${latestVideoState.error}); se detiene sin sobrescribir.`);
+                continue;
+              }
+              const latestVideoMark = latestVideoState.status === 'ok' ? latestVideoState.mark : '';
+              if (
+                (s2.baseMarkAtPending === '' && latestVideoState.status !== 'missing') ||
+                (s2.baseMarkAtPending !== undefined && s2.baseMarkAtPending !== '' && latestVideoMark !== s2.baseMarkAtPending)
+              ) {
                 // Someone replaced the file while Gemini was reviewing pending: preserve theirs, set pending aside, clear pending.
                 keepCopyOut(pendingPath, povRejectDir);
                 fs.rmSync(pendingPath, { force: true });
@@ -6591,7 +6632,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 failed.set(shot.n, `Escena ${shot.n}: alguien cambió el archivo mientras esperaba revisión; se conserva el suyo y se aparta la pendiente.`);
                 continue;
               }
-              if (latestVideoMark) keepCopyOut(videoFile, povRejectDir);
+              if (latestVideoState.status === 'ok') keepCopyOut(videoFile, povRejectDir);
               fs.renameSync(pendingPath, videoFile);
               delete s2.pendingFile;
               delete s2.pendingMark;
@@ -6617,16 +6658,34 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         }
         const filesBefore = own ? sceneFileMark(videoFile) : '';
         const stagingImageFile = path.join(outDir, `${base}_Imagen.nueva.jpg`);
+        let stagingExpectedMark = '';
+        const safeCleanupStaging = () => {
+          const st = readSceneFileState(stagingImageFile);
+          if (st.status === 'missing') return;
+          if (st.status === 'error') {
+            // Never delete an unreadable staging file.
+            return;
+          }
+          if (stagingExpectedMark && st.mark === stagingExpectedMark) {
+            fs.rmSync(stagingImageFile, { force: true });
+            return;
+          }
+          // File changed externally (or unexpected staging): keep aside instead of deleting unknown bytes!
+          keepCopyOut(stagingImageFile, povRejectDir);
+          try {
+            fs.renameSync(stagingImageFile, path.join(outDir, `${base}_Imagen.cambiado_${Date.now()}.jpg`));
+          } catch {}
+        };
         let needFreshImage = Boolean(own && (filesBefore || promptChangedNeedFreshImage));
         const pctBase = 2 + Math.round((i / total) * 96);
         let prevShotEngine = engine;
         for (;;) {
           if (spec.cancelled()) {
-            fs.rmSync(stagingImageFile, { force: true });
+            safeCleanupStaging();
             return { ok: false, error: 'Parado.' };
           }
           if (s2.attempts >= POV_MAX_VIDEO_ATTEMPTS) {
-            fs.rmSync(stagingImageFile, { force: true });
+            safeCleanupStaging();
             const last = (s2.reviews || [])[s2.reviews.length - 1];
             if (own) {
               failed.set(shot.n, `Escena ${shot.n}: sigue mal tras ${s2.attempts} intentos${last?.summary ? ` («${String(last.summary).slice(0, 160)}»)` : ''}.`);
@@ -6669,7 +6728,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               const sendImg = await drv.sendPromptAndWait(imgOrder, {
                 timeoutMs: 6 * 60 * 1000,
                 shouldStop: spec.cancelled,
-                beforeClickCheck: () => drv.verifyZeroCreditsDisplayed({ requireLowerPriority: false }),
+                beforeClickCheck: (pt) => drv.verifyZeroCreditsDisplayed({ requireLowerPriority: false, ...(pt ? { point: pt } : {}) }),
               });
               if (sendImg.blocked) return { ok: false, error: sendImg.blockedReason || 'Google Flow pidió verificación en Chrome.' };
               if (drv.creditsRefused || drv.creditsExceededReason) {
@@ -6694,6 +6753,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               await writeMedia(outDir, targetImageBase, imgUrl, 'image');
               s2.flowImgName = flowImgName;
               activeImageFile = targetImageFile;
+              if (targetImageFile === stagingImageFile) stagingExpectedMark = sceneFileMark(stagingImageFile);
               save();
             } else {
               spec.progress(`${label} · escena ${i + 1} de ${total}: Gemini dibuja su primer fotograma…`, pctBase);
@@ -6715,12 +6775,13 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               }
               await writeMedia(outDir, targetImageBase, out.dataUrl, 'image');
               activeImageFile = targetImageFile;
+              if (targetImageFile === stagingImageFile) stagingExpectedMark = sceneFileMark(stagingImageFile);
               save();
             }
           }
           // Stop immediately if cancelled while the image was being generated (never review or promote staging).
           if (spec.cancelled()) {
-            fs.rmSync(stagingImageFile, { force: true });
+            safeCleanupStaging();
             return { ok: false, error: 'Parado.' };
           }
           // Freeze the image content hash BEFORE Gemini checks it so a concurrent swap never gets installed unreviewed.
@@ -6728,7 +6789,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           // its opening frame checked before its video (12/18/2026); promote staging ONLY after approval
           const chk = await checkShotImage(shot, s2, `${label} · escena ${i + 1} de ${total}`, activeImageFile, refFile, pctBase, isVertical);
           if (chk === 'stop' || spec.cancelled()) {
-            if (activeImageFile === stagingImageFile) fs.rmSync(stagingImageFile, { force: true });
+            if (activeImageFile === stagingImageFile) safeCleanupStaging();
             if (spec.cancelled()) return { ok: false, error: 'Parado.' };
             if (own) {
               failed.set(shot.n, `Escena ${shot.n}: no se pudo revisar la imagen nueva; la anterior se conserva.`);
@@ -6741,10 +6802,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             continue;
           }
           if (!activeImgMarkBefore || sceneFileMark(activeImageFile) !== activeImgMarkBefore) {
-            if (activeImageFile === stagingImageFile && fs.existsSync(stagingImageFile)) {
-              keepCopyOut(stagingImageFile, povRejectDir);
-              fs.rmSync(stagingImageFile, { force: true });
-            }
+            if (activeImageFile === stagingImageFile) safeCleanupStaging();
             failed.set(shot.n, `Escena ${shot.n}: la imagen cambió mientras Gemini la revisaba; se conserva aparte y no se instala.`);
             break;
           }
@@ -6779,7 +6837,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             const sendVid = await drv.sendPromptAndWait(vidOrder, {
               timeoutMs: 10 * 60 * 1000,
               shouldStop: spec.cancelled,
-              beforeClickCheck: () => drv.verifyZeroCreditsDisplayed({ requireLowerPriority: true }),
+              beforeClickCheck: (pt) => drv.verifyZeroCreditsDisplayed({ requireLowerPriority: true, ...(pt ? { point: pt } : {}) }),
             });
             if (sendVid.blocked) return { ok: false, error: sendVid.blockedReason || 'Google Flow pidió verificación en Chrome.' };
             if (drv.creditsRefused || drv.creditsExceededReason) {

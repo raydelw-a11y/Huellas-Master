@@ -9,6 +9,7 @@ import { FlowCdpDriver, verifyFlowZeroCreditsSnapshot } from '../server/flowCdpD
 import { createFlowLaneController } from '../server/flowLaneLock';
 import {
   GEMINI_PROD_REVIEW_STAGE,
+  readSceneFileState,
   registerGeminiProductionRoutes,
   sceneFileMark,
   shotPromptMark,
@@ -158,6 +159,16 @@ test('Skeptic A (R1+R2): verifyFlowZeroCreditsSnapshot reads ONLY button price a
   });
   assert.equal(missingMode.ok, false);
 
+  // Skeptic R3 #1: separate cleaning of buttonText vs buttonAriaLabel — "Generate 24 credits" + "Used: 0 credits" MUST FAIL!
+  const crossFieldSpoof = verifyFlowZeroCreditsSnapshot({
+    buttonText: 'Generate 24 credits',
+    buttonAriaLabel: 'Used: 0 credits',
+    selectedModeText: 'Veo 3.1 - Lite [Lower Priority]',
+    requireLowerPriority: true,
+  });
+  assert.equal(crossFieldSpoof.ok, false);
+  if (!crossFieldSpoof.ok) assert.equal(crossFieldSpoof.credits, 24);
+
   // Explicit 0 credits on button + unambiguous Lower Priority selected mode -> PASS
   const valid = verifyFlowZeroCreditsSnapshot({
     buttonText: 'Generate · 0 credits',
@@ -168,8 +179,9 @@ test('Skeptic A (R1+R2): verifyFlowZeroCreditsSnapshot reads ONLY button price a
   assert.deepEqual(valid, { ok: true, credits: 0 });
 });
 
-test('Skeptic A: sendPromptAndWait aborts BEFORE nativeClickPoint when beforeClickCheck rejects', async () => {
+test('Skeptic A & R3 #2: sendPromptAndWait passes exact click coordinates to beforeClickCheck and aborts BEFORE clicking', async () => {
   let clicked = false;
+  let checkedPoint: { x: number; y: number } | undefined;
   const drv = Object.create(FlowCdpDriver.prototype) as any;
   drv.runActiveOp = (fn: any) => fn();
   drv.maxCreditsPerItem = 0;
@@ -180,22 +192,80 @@ test('Skeptic A: sendPromptAndWait aborts BEFORE nativeClickPoint when beforeCli
   drv.creditsQuestionOpen = false;
   drv.ensureDeepThinkingOn = async () => {};
   drv.evalJson = async (expr: string) => {
-    if (expr.includes('ClipboardEvent')) return { ok: true, insertedLen: 100, rect: { x: 100, y: 200 } };
+    if (expr.includes('ClipboardEvent')) return { ok: true, insertedLen: 100, rect: { x: 333, y: 444 } };
     return 0;
   };
   drv.nativeClickPoint = async () => {
     clicked = true;
   };
   const res = await drv.sendPromptAndWait('Generate 1 vertical 9:16 video', {
-    beforeClickCheck: async () => ({
-      ok: false,
-      credits: 24,
-      reason: 'Flow muestra 24 créditos en el botón o modo seleccionado',
-    }),
+    beforeClickCheck: async (pt?: { x: number; y: number }) => {
+      checkedPoint = pt;
+      return {
+        ok: false,
+        credits: 24,
+        reason: 'Flow muestra 24 créditos en el botón o modo seleccionado',
+      };
+    },
   });
   assert.equal(res.ok, false);
   assert.equal(res.sent, false);
+  assert.deepEqual(checkedPoint, { x: 333, y: 444 }, 'beforeClickCheck must receive the exact coordinates being clicked');
   assert.equal(clicked, false, 'must NEVER click Start generation after beforeClickCheck fails');
+});
+
+test('Skeptic R3 #3: readSceneFileState distinguishes ENOENT from unreadable file; pending stops on unreadable target', async () => {
+  const missingState = readSceneFileState(path.join(base, 'truly-missing.mp4'));
+  assert.equal(missingState.status, 'missing');
+  // A directory at the video path simulates an unreadable non-file target without chmod side effects
+  let failRev = true;
+  const h = makeProdHarness('r3-unreadable', (cmd) => {
+    if (cmd.prodKind === 'REVIEW' && /Revisa el video adjunto/.test(JSON.stringify(cmd))) {
+      return { text: failRev ? 'Sin respuesta clara.' : says('✅') };
+    }
+    return undefined;
+  });
+  const vidDir = path.join(h.outDir, 'Escena_01.mp4');
+  const pendingFile = path.join(h.outDir, 'Escena_01.pendiente.mp4');
+  // Create real pending scene while target video is missing (baseMarkAtPending === '')
+  const parked = await h.run([{ n: 1 }]);
+  assert.equal(parked.ok, true, parked.error);
+  assert.equal(fs.existsSync(pendingFile), true);
+  assert.equal(h.readState().shots['1'].baseMarkAtPending, '');
+  // Now place an unreadable non-file (directory) at the target video path and retry reviewOnly
+  fs.mkdirSync(vidDir);
+  assert.equal(readSceneFileState(vidDir).status, 'error');
+  failRev = false;
+  const out = await h.run([{ n: 1, reviewOnly: true }]);
+  assert.equal(out.ok, true, out.error);
+  assert.equal(fs.statSync(vidDir).isDirectory(), true, 'unreadable target must NOT be overwritten');
+  assert.equal(fs.existsSync(pendingFile), true, 'pending file must remain intact on read error');
+  assert.match((out.warnings || []).join(' '), /no se pudo leer/i);
+});
+
+test('Skeptic R3 #4: cancelling after staging image was swapped preserves swapped bytes instead of deleting them', async () => {
+  const swappedImg = photoBuf(77);
+  const h = makeProdHarness('r3-cancel-keep-swap', (cmd, _nth, ctx) => {
+    if (cmd.prodKind === 'REVIEW' && !/Revisa el video adjunto/.test(JSON.stringify(cmd))) {
+      const staging = path.join(ctx.outDir, 'Escena_01_Imagen.nueva.jpg');
+      if (fs.existsSync(staging)) fs.writeFileSync(staging, swappedImg);
+      ctx.setCancel();
+      return { text: says('✅') };
+    }
+    return undefined;
+  });
+  const imgFile = path.join(h.outDir, 'Escena_01_Imagen.jpg');
+  const vidFile = path.join(h.outDir, 'Escena_01.mp4');
+  fs.writeFileSync(imgFile, photoBuf(12));
+  fs.writeFileSync(vidFile, film(2));
+  const origImgSha = fileContentSha256(imgFile);
+
+  const out = await h.run([{ n: 1 }]);
+  assert.equal(out.ok, false);
+  assert.equal(fileContentSha256(imgFile), origImgSha, 'original image must remain untouched');
+  const preserved = fs.readdirSync(h.outDir).filter((n) => n.startsWith('Escena_01_Imagen.cambiado_') && n.endsWith('.jpg'));
+  assert.equal(preserved.length, 1, 'swapped staging image must be preserved aside on cancel, never deleted');
+  assert.equal(fs.readFileSync(path.join(h.outDir, preserved[0])).equals(swappedImg), true);
 });
 
 test('Skeptic B1: cancelling a remake preserves existing Escena_01_Imagen.jpg and cleans staging', async () => {

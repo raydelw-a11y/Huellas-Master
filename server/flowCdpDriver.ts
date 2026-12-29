@@ -979,23 +979,29 @@ function extractCreditAmounts(raw: string): number[] {
   return out;
 }
 
+function cleanAndCheckCreditField(raw: string): { clean: string; amounts: number[]; positives: number[] } {
+  const normalized = String(raw || '').replace(/\s+/g, ' ').trim();
+  const clean = normalized.replace(FLOW_BALANCE_OR_USED_RE, ' ').replace(/\s+/g, ' ').trim();
+  const amounts = extractCreditAmounts(clean);
+  const positives = amounts.filter((v) => v > 0);
+  return { clean, amounts, positives };
+}
+
 /**
  * Hard safety check for the EXACT generation button about to be clicked in Flow:
- * - Reads ONLY the submit button's own text AND aria-label (NEVER parent containers with balances like "Balance: 0 credits").
- * - Strips balance/spent counters so they never spoof a 0-credit price.
- * - Rejects ANY positive credit amount found in button text, aria-label, or the selected mode text.
+ * - Cleans and checks buttonText, buttonAriaLabel, and selectedModeText EACH SEPARATELY so concatenating them
+ *   can never let a balance/used label swallow a real price (e.g. "Generate 24 credits" + "Used: 0 credits").
+ * - Rejects ANY positive credit amount found in any of the three fields.
+ * - Requires explicit "0 credits" inside buttonText OR buttonAriaLabel (never from containers or balances).
  * - When requireLowerPriority is true, checks ONLY the currently SELECTED mode text and rejects empty, ambiguous,
  *   or competing paid-mode labels (e.g. Omni/Fast/Quality alongside Lower Priority).
  */
 export function verifyFlowZeroCreditsSnapshot(snap: FlowZeroCreditSnapshot): FlowDisplayedCreditCheck {
-  const btnRaw = [snap.buttonText, snap.buttonAriaLabel]
-    .map((x) => String(x || '').replace(/\s+/g, ' ').trim())
-    .filter(Boolean)
-    .join(' ');
-  const btnPrices = btnRaw.replace(FLOW_BALANCE_OR_USED_RE, ' ');
-  const modeClean = String(snap.selectedModeText || '').replace(/\s+/g, ' ').trim().replace(FLOW_BALANCE_OR_USED_RE, ' ');
+  const textCheck = cleanAndCheckCreditField(snap.buttonText);
+  const ariaCheck = cleanAndCheckCreditField(snap.buttonAriaLabel);
+  const modeCheck = cleanAndCheckCreditField(snap.selectedModeText);
 
-  const allPositive = [...extractCreditAmounts(btnPrices), ...extractCreditAmounts(modeClean)].filter((v) => v > 0);
+  const allPositive = [...textCheck.positives, ...ariaCheck.positives, ...modeCheck.positives];
   if (allPositive.length > 0) {
     const maxPos = Math.max(...allPositive);
     return {
@@ -1004,8 +1010,8 @@ export function verifyFlowZeroCreditsSnapshot(snap: FlowZeroCreditSnapshot): Flo
       reason: `Flow muestra ${maxPos} créditos en el botón o modo seleccionado (se exige 0 créditos): se detiene sin generar.`,
     };
   }
-  const btnAmounts = extractCreditAmounts(btnPrices);
-  if (!btnAmounts.includes(0)) {
+  const hasExplicitZeroOnButton = textCheck.amounts.includes(0) || ariaCheck.amounts.includes(0);
+  if (!hasExplicitZeroOnButton) {
     return {
       ok: false,
       credits: null,
@@ -1013,6 +1019,7 @@ export function verifyFlowZeroCreditsSnapshot(snap: FlowZeroCreditSnapshot): Flo
     };
   }
   if (snap.requireLowerPriority) {
+    const modeClean = modeCheck.clean;
     if (!modeClean || !/lower\s+priority/i.test(modeClean)) {
       return {
         ok: false,
@@ -1881,14 +1888,14 @@ export class FlowCdpDriver {
   async sendPromptAndWait(
     promptText: string,
     /** `again`: the names in this order that Flow may already have something under, which is not what is wanted any more */
-    opts: { timeoutMs?: number; shouldStop?: () => boolean; again?: string[]; projectUrl?: string; maxTotalCredits?: number; maxCreditsPerItem?: number; beforeClickCheck?: () => Promise<FlowDisplayedCreditCheck> } = {}
+    opts: { timeoutMs?: number; shouldStop?: () => boolean; again?: string[]; projectUrl?: string; maxTotalCredits?: number; maxCreditsPerItem?: number; beforeClickCheck?: (point?: { x: number; y: number }) => Promise<FlowDisplayedCreditCheck> } = {}
   ): Promise<FlowSendResult> {
     return this.runActiveOp(() => this.sendPromptAndWaitInner(promptText, opts));
   }
 
   private async sendPromptAndWaitInner(
     promptText: string,
-    opts: { timeoutMs?: number; shouldStop?: () => boolean; again?: string[]; projectUrl?: string; maxTotalCredits?: number; maxCreditsPerItem?: number; beforeClickCheck?: () => Promise<FlowDisplayedCreditCheck> } = {}
+    opts: { timeoutMs?: number; shouldStop?: () => boolean; again?: string[]; projectUrl?: string; maxTotalCredits?: number; maxCreditsPerItem?: number; beforeClickCheck?: (point?: { x: number; y: number }) => Promise<FlowDisplayedCreditCheck> } = {}
   ): Promise<FlowSendResult> {
     promptText = flowSafeWords(promptText);
     const timeoutMs = opts.timeoutMs || 6 * 60 * 1000;
@@ -1958,9 +1965,9 @@ export class FlowCdpDriver {
       return { ok: false, error: pasted?.error || 'No se pudo pegar el prompt en Google Flow.', sent: false };
     }
 
-    // Re-verify free credit cost & mode IMMEDIATELY before clicking the button (after prompt paste).
+    // Re-verify free credit cost & mode on the EXACT button under pasted.rect IMMEDIATELY before clicking.
     if (opts.beforeClickCheck) {
-      const preClick = await opts.beforeClickCheck();
+      const preClick = await opts.beforeClickCheck(pasted.rect);
       if ('reason' in preClick) {
         return { ok: false, error: preClick.reason, sent: false };
       }
@@ -1979,6 +1986,12 @@ export class FlowCdpDriver {
       return r.width > 4 && r.height > 4 ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
     })()`).catch(() => null);
     if (retryPt) {
+      if (opts.beforeClickCheck) {
+        const preRetry = await opts.beforeClickCheck(retryPt);
+        if ('reason' in preRetry) {
+          return { ok: false, error: preRetry.reason, sent: true };
+        }
+      }
       await this.nativeClickPoint(retryPt.x, retryPt.y);
       await this.sleep(1500);
     }
@@ -3109,25 +3122,40 @@ export class FlowCdpDriver {
    * Reads BOTH text AND aria-label of the EXACT generation submit button plus the active model/mode selector
    * WITHOUT clicking generate. Never falls back to page-wide footer text.
    */
-  async verifyZeroCreditsDisplayed(opts: { requireLowerPriority?: boolean } = {}): Promise<FlowDisplayedCreditCheck> {
+  async verifyZeroCreditsDisplayed(opts: { requireLowerPriority?: boolean; point?: { x: number; y: number } } = {}): Promise<FlowDisplayedCreditCheck> {
     try {
+      const pt = opts.point && Number.isFinite(opts.point.x) && Number.isFinite(opts.point.y) ? opts.point : null;
       const snap = await this.evalJson<FlowZeroCreditSnapshot | null>(`(() => {
         const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
         const visible = (el) => {
           const r = el?.getBoundingClientRect?.();
           return Boolean(r && r.width >= 4 && r.height >= 4);
         };
-        const btn =
-          Array.from(document.querySelectorAll('button')).find((b) => visible(b) && /^start generation$/i.test(clean(b.getAttribute('aria-label')))) ||
-          Array.from(document.querySelectorAll('button')).find((b) => visible(b) && /\\bgenerate\\b/i.test(clean(b.getAttribute('aria-label')) + ' ' + clean(b.innerText)) && !/settings|download|approve|cancel/i.test(clean(b.getAttribute('aria-label')))) ||
-          Array.from(document.querySelectorAll('button')).find((b) => visible(b) && clean(b.innerText) === 'arrow_forward');
+        const pt = ${JSON.stringify(pt)};
+        let btn = null;
+        if (pt) {
+          const hit = document.elementFromPoint(pt.x, pt.y);
+          const candidate = hit?.closest?.('button') || (hit?.tagName === 'BUTTON' ? hit : null);
+          if (!candidate || !visible(candidate) || candidate.disabled) return null;
+          btn = candidate;
+        } else {
+          const candidates = Array.from(document.querySelectorAll('button')).filter((b) => visible(b) && !b.disabled && (
+            /^start generation$/i.test(clean(b.getAttribute('aria-label'))) ||
+            (/\\bgenerate\\b/i.test(clean(b.getAttribute('aria-label')) + ' ' + clean(b.innerText)) && !/settings|download|approve|cancel/i.test(clean(b.getAttribute('aria-label')))) ||
+            clean(b.innerText) === 'arrow_forward'
+          ));
+          // Fail closed if multiple generation buttons exist and no exact click coordinates were provided.
+          if (candidates.length !== 1) return null;
+          btn = candidates[0];
+        }
         if (!btn) return null;
         const buttonText = clean(btn.innerText || btn.textContent || '');
         const buttonAriaLabel = clean(btn.getAttribute('aria-label') || '');
         // Collect ONLY currently SELECTED mode/model controls (never unselected options or container balance text).
+        const scope = btn.closest('form, [role="dialog"], [data-composer], main') || document;
         const selectedParts = [];
         const isModelLabel = (t) => /lower\\s+priority|veo|nano\\s+banana|omni|\\bfast\\b|\\bquality\\b|\\bturbo\\b/i.test(t);
-        for (const el of document.querySelectorAll('[role="combobox"], [role="option"][aria-selected="true"], [role="radio"][aria-checked="true"], [aria-selected="true"], [aria-pressed="true"], [data-state="checked"], [data-state="active"]')) {
+        for (const el of scope.querySelectorAll('[role="combobox"], [role="option"][aria-selected="true"], [role="radio"][aria-checked="true"], [aria-selected="true"], [aria-pressed="true"], [data-state="checked"], [data-state="active"]')) {
           if (!visible(el)) continue;
           const t = clean(el.innerText || el.textContent || '') + ' ' + clean(el.getAttribute?.('aria-label') || '');
           if (t.length > 180) continue;
