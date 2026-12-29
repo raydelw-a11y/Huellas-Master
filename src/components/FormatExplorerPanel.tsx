@@ -439,11 +439,13 @@ export const FormatExplorerPanel: React.FC<{
       if (!resp.ok || !data?.ok) throw new Error(data?.error || 'No se pudo guardar.');
       const updated: FormatExperimentUI = data.experiment;
       setExperiments((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
-      if (selectedIdRef.current === reqExpId && draftVersionRef.current === reqVersion) {
-        bumpDraftVersion();
-        setDraft(JSON.parse(JSON.stringify(updated)));
-        setDirty(false);
+      if (selectedIdRef.current !== reqExpId || draftVersionRef.current !== reqVersion) {
+        toast('Ficha guardada; se conservaron tus cambios posteriores sin lanzar la siguiente acción.');
+        return null;
       }
+      bumpDraftVersion();
+      setDraft(JSON.parse(JSON.stringify(updated)));
+      setDirty(false);
       toast('Ficha del experimento guardada.');
       return updated;
     } catch (e: any) {
@@ -499,6 +501,7 @@ export const FormatExplorerPanel: React.FC<{
     }
     let overwrite = false;
     let baseFormatUpdatedAt: number | undefined;
+    let baseExperimentUpdatedAt: number | undefined;
     if (current.savedFormatId) {
       const existingFmt = formats.find((f) => f.id === current.savedFormatId);
       if (existingFmt) {
@@ -508,6 +511,7 @@ export const FormatExplorerPanel: React.FC<{
         if (!okReplace) return;
         overwrite = true;
         baseFormatUpdatedAt = existingFmt.updatedAt;
+        baseExperimentUpdatedAt = current.updatedAt;
       }
     }
     const reqExpId = current.id;
@@ -520,7 +524,7 @@ export const FormatExplorerPanel: React.FC<{
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: current.winner?.formatName || '',
-          ...(overwrite ? { overwrite: true, baseFormatUpdatedAt } : {}),
+          ...(overwrite ? { overwrite: true, baseFormatUpdatedAt, baseExperimentUpdatedAt } : {}),
         }),
       });
       const data = await resp.json();
@@ -594,18 +598,23 @@ export const FormatExplorerPanel: React.FC<{
   const saveFormatResultNotes = async (fmt: SavedFormatUI) => {
     const ed = formatEdits[fmt.id];
     if (!ed) return;
+    const sent = { exampleNote: ed.exampleNote, resultsNote: ed.resultsNote };
     setBusy(true);
     setError('');
     try {
       const resp = await feFetch(`/api/format-explorer/formats/${encodeURIComponent(fmt.id)}/results`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...ed, baseUpdatedAt: fmt.updatedAt }),
+        body: JSON.stringify({ ...sent, baseUpdatedAt: fmt.updatedAt }),
       });
       const data = await resp.json();
       if (!resp.ok || !data?.ok) throw new Error(data?.error || 'No se pudieron guardar los resultados.');
       setFormats((prev) => prev.map((f) => (f.id === fmt.id ? data.format : f)));
       setFormatEdits((prev) => {
+        const curEd = prev[fmt.id];
+        if (!curEd || curEd.exampleNote !== sent.exampleNote || curEd.resultsNote !== sent.resultsNote) {
+          return prev;
+        }
         const next = { ...prev };
         delete next[fmt.id];
         return next;
@@ -1211,27 +1220,41 @@ export const FormatExplorerPanel: React.FC<{
                     </div>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                    {PIECE_FIELDS.map(({ key, label, placeholder }) => (
-                      <div key={key} className="space-y-1">
-                        <label className="text-[11px] font-bold text-amber-300/90">{label}</label>
-                        <textarea
-                          rows={2}
-                          value={draft.winner!.pieces[key]}
-                          onChange={(e) => {
-                            setDraft({
-                              ...draft,
-                              winner: {
-                                ...draft.winner!,
-                                pieces: { ...draft.winner!.pieces, [key]: e.target.value },
-                              },
-                            });
-                            markDirty();
-                          }}
-                          placeholder={placeholder}
-                          className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200"
-                        />
-                      </div>
-                    ))}
+                    {PIECE_FIELDS.map(({ key, label, placeholder }) => {
+                      const val = draft.winner!.pieces[key] || '';
+                      const len = val.trim().length;
+                      const over = len > 1000;
+                      return (
+                        <div key={key} className="space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="text-[11px] font-bold text-amber-300/90">{label}</label>
+                            {len > 850 && (
+                              <span className={`text-[10px] font-bold ${over ? 'text-rose-400' : 'text-amber-400'}`}>
+                                {len}/1000
+                              </span>
+                            )}
+                          </div>
+                          <textarea
+                            rows={2}
+                            value={val}
+                            onChange={(e) => {
+                              setDraft({
+                                ...draft,
+                                winner: {
+                                  ...draft.winner!,
+                                  pieces: { ...draft.winner!.pieces, [key]: e.target.value },
+                                },
+                              });
+                              markDirty();
+                            }}
+                            placeholder={placeholder}
+                            className={`w-full bg-slate-950 border rounded-lg px-2.5 py-1.5 text-xs text-slate-200 ${
+                              over ? 'border-rose-500' : 'border-slate-800'
+                            }`}
+                          />
+                        </div>
+                      );
+                    })}
                   </div>
                   <div className="bg-slate-950/70 border border-amber-500/20 rounded-xl p-3 space-y-2">
                     <div className="text-xs font-black text-amber-200">

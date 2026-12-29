@@ -452,6 +452,10 @@ test('Skeptic regressions: auth fail-closed, import/format/draw protection, part
     const impStale = await call('POST /api/format-explorer/formats/import', { body: { card: { ...baseCard, nombreFormato: 'Stale' }, overwrite: true, baseUpdatedAt: origVer - 1 } });
     assert.equal(impStale.status, 409);
 
+    // Round 2 #1: string "false" must NEVER be treated as overwrite: true
+    const impStrFalse = await call('POST /api/format-explorer/formats/import', { body: { card: { ...baseCard, nombreFormato: 'StrFalse' }, overwrite: 'false', baseUpdatedAt: origVer } });
+    assert.equal(impStrFalse.status, 409);
+
     const impOk = await call('POST /api/format-explorer/formats/import', {
       body: { card: { id: 'FE-001', nombreFormato: 'Updated Format', tema: baseCard.tema, piezas: baseCard.piezas }, overwrite: true, baseUpdatedAt: origVer },
     });
@@ -504,6 +508,48 @@ test('Skeptic regressions: auth fail-closed, import/format/draw protection, part
     const overwriteBlocked = store.saveAsFormat(ce.experiment.id, { name: 'Format A2' });
     assert.equal(overwriteBlocked.ok, false);
     if (!overwriteBlocked.ok) assert.equal(overwriteBlocked.status, 409);
+
+    // Round 2 #1 & #2: strict overwrite === true and baseExperimentUpdatedAt required
+    const overwriteStrFalse = store.saveAsFormat(ce.experiment.id, {
+      name: 'Format A2',
+      overwrite: 'false' as any,
+      baseFormatUpdatedAt: saveA.format.updatedAt,
+      baseExperimentUpdatedAt: saveA.experiment.updatedAt,
+    });
+    assert.equal(overwriteStrFalse.ok, false);
+    if (!overwriteStrFalse.ok) assert.equal(overwriteStrFalse.status, 409);
+
+    const overwriteNoExpVer = store.saveAsFormat(ce.experiment.id, {
+      name: 'Format A2',
+      overwrite: true,
+      baseFormatUpdatedAt: saveA.format.updatedAt,
+    });
+    assert.equal(overwriteNoExpVer.ok, false);
+    if (!overwriteNoExpVer.ok) assert.equal(overwriteNoExpVer.status, 409);
+
+    const overwriteStaleExpVer = store.saveAsFormat(ce.experiment.id, {
+      name: 'Format A2',
+      overwrite: true,
+      baseFormatUpdatedAt: saveA.format.updatedAt,
+      baseExperimentUpdatedAt: saveA.experiment.updatedAt - 1,
+    });
+    assert.equal(overwriteStaleExpVer.ok, false);
+    if (!overwriteStaleExpVer.ok) assert.equal(overwriteStaleExpVer.status, 409);
+
+    const overwriteExact = store.saveAsFormat(ce.experiment.id, {
+      name: 'Format A',
+      overwrite: true,
+      baseFormatUpdatedAt: saveA.format.updatedAt,
+      baseExperimentUpdatedAt: saveA.experiment.updatedAt,
+    });
+    assert.equal(overwriteExact.ok, true);
+
+    // Round 2 #5: 1,100-char piece rejected with 400 (never silently truncated)
+    const tooLong = await call('PUT /api/format-explorer/experiments/:id', {
+      params: { id: ce.experiment.id },
+      body: { winner: { formatName: 'Format A', topic: 'Great Library of Alexandria', durationSec: 72, pieces: { opening: 'x'.repeat(1100) } } },
+    });
+    assert.equal(tooLong.status, 400);
 
     const dB = store.drawRandomWinner(ce.experiment.id);
     assert.equal(dB.ok, true);

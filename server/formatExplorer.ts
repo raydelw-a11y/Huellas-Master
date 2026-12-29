@@ -311,6 +311,67 @@ const emptyPieces = (): FormatPieces => ({
   ending: '',
 });
 
+function validateExperimentTextLimits(patch: any): string | null {
+  const checkStr = (label: string, v: unknown, max: number): string | null => {
+    if (v === undefined || v === null) return null;
+    const len = String(v).trim().length;
+    return len > max ? `${label} supera el máximo de ${max} caracteres (tiene ${len}). Acórtalo antes de guardar.` : null;
+  };
+  const checkPieces = (prefix: string, pieces: any): string | null => {
+    if (!pieces || typeof pieces !== 'object') return null;
+    for (const k of PIECE_KEYS) {
+      const err = checkStr(`${prefix} · ${k}`, pieces[k], 1000);
+      if (err) return err;
+    }
+    return null;
+  };
+  if (Array.isArray(patch?.research)) {
+    for (const r of patch.research) {
+      const net = String(r?.network || 'red');
+      const err =
+        checkStr(`Estudio ${net} (observado)`, r?.observed, 2000) ||
+        checkStr(`Estudio ${net} (motivo)`, r?.notSeenReason, 600) ||
+        checkStr(`Estudio ${net} (fuente)`, r?.sourceNote, 600);
+      if (err) return err;
+    }
+  }
+  if (Array.isArray(patch?.proposals)) {
+    for (let i = 0; i < patch.proposals.length; i += 1) {
+      const p = patch.proposals[i];
+      const lbl = `Propuesta ${i + 1}`;
+      const err =
+        checkStr(`${lbl} (nombre)`, p?.formatName, 160) ||
+        checkStr(`${lbl} (tema)`, p?.topic, 240) ||
+        checkStr(`${lbl} (origen)`, p?.ideaOrigin, 1000) ||
+        checkStr(`${lbl} (fact-check)`, p?.factCheckNotes, 1000) ||
+        checkPieces(lbl, p?.pieces);
+      if (err) return err;
+    }
+  }
+  if (patch?.winner && typeof patch.winner === 'object') {
+    const w = patch.winner;
+    const err =
+      checkStr('Ficha ganadora (nombre)', w.formatName, 160) ||
+      checkStr('Ficha ganadora (tema)', w.topic, 240) ||
+      checkStr('Ficha ganadora (origen)', w.ideaOrigin, 1000) ||
+      checkStr('Ficha ganadora (fact-check)', w.factCheckNotes, 1000) ||
+      checkPieces('Ficha ganadora', w.pieces);
+    if (err) return err;
+  }
+  const fcErr = checkStr('Fuentes de comprobación', patch?.factCheckSources, 2000);
+  if (fcErr) return fcErr;
+  if (Array.isArray(patch?.missingPageCapabilities)) {
+    if (patch.missingPageCapabilities.length > 30) {
+      return `Capacidades faltantes supera el máximo de 30 elementos (tiene ${patch.missingPageCapabilities.length}).`;
+    }
+    for (let i = 0; i < patch.missingPageCapabilities.length; i += 1) {
+      const err = checkStr(`Capacidad faltante ${i + 1}`, patch.missingPageCapabilities[i], 200);
+      if (err) return err;
+    }
+  }
+  return null;
+}
+
 const sanitizePieces = (raw: any): FormatPieces => {
   const src = raw && typeof raw === 'object' ? raw : {};
   const str = (v: unknown) => String(v ?? '').trim().slice(0, 1000);
@@ -801,7 +862,7 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
     const fIdx = st.formats.findIndex((f) => f.id === id);
     const eIdx = st.experiments.findIndex((e) => e.id === `fexp_${id}`);
     if (fIdx >= 0 || eIdx >= 0) {
-      if (!opts.overwrite) {
+      if (opts.overwrite !== true) {
         return { ok: false, status: 409, error: `Ya existe el formato/experimento "${id}". Para reemplazarlo envía overwrite: true con su baseUpdatedAt.` };
       }
       const refUpdatedAt = Math.max(
@@ -952,6 +1013,10 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
     if (patch?.language !== undefined && patch.language !== 'en') {
       return { ok: false, status: 400, error: 'Format Explorer exige siempre idioma inglés (en).' };
     }
+    const textLimitErr = validateExperimentTextLimits(patch);
+    if (textLimitErr) {
+      return { ok: false, status: 400, error: textLimitErr };
+    }
 
     const next: FormatExperiment = { ...cur };
     if (patch?.research !== undefined) next.research = sanitizeResearch(patch.research);
@@ -1078,7 +1143,14 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
 
   const saveAsFormat = (
     experimentId: string,
-    input: { name?: string; exampleNote?: string; resultsNote?: string; overwrite?: boolean; baseFormatUpdatedAt?: number } = {}
+    input: {
+      name?: string;
+      exampleNote?: string;
+      resultsNote?: string;
+      overwrite?: boolean;
+      baseFormatUpdatedAt?: number;
+      baseExperimentUpdatedAt?: number;
+    } = {}
   ): { ok: true; format: SavedFormat; experiment: FormatExperiment } | { ok: false; status: number; error: string } => {
     const stRes = readStateStrict();
     if (stRes.ok === false) return { ok: false, status: stRes.status, error: stRes.error };
@@ -1097,7 +1169,7 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
     let format: SavedFormat;
     if (existingIdx >= 0) {
       const prev = st.formats[existingIdx];
-      if (!input.overwrite) {
+      if (input.overwrite !== true) {
         return {
           ok: false,
           status: 409,
@@ -1106,6 +1178,9 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
       }
       if (input.baseFormatUpdatedAt === undefined || !Number.isFinite(Number(input.baseFormatUpdatedAt)) || Number(input.baseFormatUpdatedAt) !== prev.updatedAt) {
         return { ok: false, status: 409, error: `El formato guardado «${prev.name}» cambió en otra pestaña: recarga antes de reemplazar.` };
+      }
+      if (input.baseExperimentUpdatedAt === undefined || !Number.isFinite(Number(input.baseExperimentUpdatedAt)) || Number(input.baseExperimentUpdatedAt) !== cur.updatedAt) {
+        return { ok: false, status: 409, error: `La ficha del experimento cambió en otra pestaña: recarga antes de reemplazar «${prev.name}».` };
       }
       format = {
         ...prev,
@@ -1290,7 +1365,7 @@ export function registerFormatExplorerRoutes(app: any, deps: FormatExplorerRoute
     if (deny(req, res)) return;
     const card = req.body?.card ?? req.body;
     const r = store.importAgentFormatCard(card, {
-      overwrite: Boolean(req.body?.overwrite),
+      overwrite: req.body?.overwrite === true,
       baseUpdatedAt: req.body?.baseUpdatedAt !== undefined ? Number(req.body.baseUpdatedAt) : undefined,
     });
     if (isErr(r)) return res.status(r.status).json({ ok: false, error: r.error });
