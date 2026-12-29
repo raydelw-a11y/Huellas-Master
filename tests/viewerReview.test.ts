@@ -62,10 +62,23 @@ test('Parser extracts all 7 viewer answers, timestamps, Yes/No, score clamp & co
   assert.match(p.unclear, /cuánto cobraban/);
   assert.match(p.wantedMore, /edificio terminado/);
 
-  // Clamps out-of-range scores strictly to [1, 10] and prioritizes explicit /10 score
-  assert.equal(parseViewerReviewAnswer('NOTA_ESPECTADOR: 15/10').score, 10);
-  assert.equal(parseViewerReviewAnswer('NOTA_ESPECTADOR: 0/10').score, 1);
+  // Out-of-range scores and non-numeric range phrases are rejected as null (incomplete)
+  assert.equal(parseViewerReviewAnswer('NOTA_ESPECTADOR: 15/10').score, null);
+  assert.equal(parseViewerReviewAnswer('NOTA_ESPECTADOR: 0/10').score, null);
   assert.equal(parseViewerReviewAnswer('NOTA_ESPECTADOR: En el tramo 2 le pongo 8/10').score, 8);
+  assert.equal(parseViewerReviewAnswer('NOTA_ESPECTADOR: No puedo puntuar del 1 al 10').score, null);
+  assert.equal(parseViewerReviewAnswer('NOTA_ESPECTADOR: 8').score, 8);
+  const noScoreAllElse = parseViewerReviewAnswer([
+    'TEMA: Prueba.',
+    'ABURRIMIENTO: Ninguno',
+    'COMPLETO: Sí',
+    'CONFUSO: Todo claro',
+    'FALTO: Nada',
+    'COMPARTIR: Sí',
+    'NOTA_ESPECTADOR: No puedo puntuar del 1 al 10',
+  ].join('\n'));
+  assert.equal(noScoreAllElse.score, null);
+  assert.equal(noScoreAllElse.complete, false);
 
   const cola = formatViewerReviewForCola({ ...p, status: 'done', error: '' });
   assert.match(cola, /Espectador 8\.5\/10/);
@@ -113,12 +126,12 @@ test('Target resolver handles all 5 video kinds safely, rejects symlinks and unm
     const docFolder = path.join(root, 'doc-folder');
     for (const d of [storeDir, viralDir, exportsDir, outsideDir, docFolder]) fs.mkdirSync(d, { recursive: true });
 
-    // 1. Documental (light copy)
-    const docRevDir = path.join(storeDir, 'doc-review', 'doc-1');
-    fs.mkdirSync(docRevDir, { recursive: true });
-    const docCopy = path.join(docRevDir, 'copy.mp4');
+    // 1. Documental (real `<storeDir>/doc-review/<docId>.copia.json` schema)
+    const docRevRoot = path.join(storeDir, 'doc-review');
+    fs.mkdirSync(docRevRoot, { recursive: true });
+    const docCopy = path.join(docRevRoot, 'doc-1.mp4');
     fs.writeFileSync(docCopy, 'doc-copy');
-    fs.writeFileSync(path.join(docRevDir, 'copia_ligera.json'), JSON.stringify({ copyFile: docCopy }));
+    fs.writeFileSync(path.join(docRevRoot, 'doc-1.copia.json'), JSON.stringify({ docId: 'doc-1', at: Date.now() - 5000, copyFile: docCopy }));
     const rDoc = resolveViewerReviewTarget({ storeDir, viralDir, kind: 'documental', docId: 'doc-1' });
     assert.equal(rDoc.ok, true);
     if (rDoc.ok) assert.equal(rDoc.target.file, fs.realpathSync(docCopy));
@@ -289,11 +302,11 @@ test('Routes enforce fail-closed 3-env auth and per-document / global switches',
   try {
     const storeDir = path.join(root, 'store');
     const viralDir = path.join(root, 'viral');
-    const docRevDir = path.join(storeDir, 'doc-review', 'doc-a');
-    fs.mkdirSync(docRevDir, { recursive: true });
-    const copyA = path.join(docRevDir, 'copy.mp4');
+    const docRevRoot = path.join(storeDir, 'doc-review');
+    fs.mkdirSync(docRevRoot, { recursive: true });
+    const copyA = path.join(docRevRoot, 'doc-a.mp4');
     fs.writeFileSync(copyA, 'doc-a-video');
-    fs.writeFileSync(path.join(docRevDir, 'copia_ligera.json'), JSON.stringify({ copyFile: copyA }));
+    fs.writeFileSync(path.join(docRevRoot, 'doc-a.copia.json'), JSON.stringify({ docId: 'doc-a', at: Date.now() - 5000, copyFile: copyA }));
 
     const secret = 'vr-secret-999';
     const isDirectLocal = (req: any) => {
@@ -435,15 +448,40 @@ test('Skeptic fixes: strict ownership, stale light copy rejection, incomplete an
     assert.equal(trMismatch.ok, false);
     if (!trMismatch.ok) assert.equal(trMismatch.status, 400);
 
-    // #3: Documental copia_ligera.json with mismatched copySha256 is rejected with 409
-    const revA = path.join(storeDir, 'doc-review', 'doc-a');
-    fs.mkdirSync(revA, { recursive: true });
-    const copyA = path.join(revA, 'copy.mp4');
+    // #3: Documental <docId>.copia.json with mismatched copySha256 is rejected with 409
+    const revRoot = path.join(storeDir, 'doc-review');
+    fs.mkdirSync(revRoot, { recursive: true });
+    const copyA = path.join(revRoot, 'doc-a.mp4');
     fs.writeFileSync(copyA, 'newer-copy-bytes');
-    fs.writeFileSync(path.join(revA, 'copia_ligera.json'), JSON.stringify({ copyFile: copyA, copySha256: 'stale-sha-123' }));
+    fs.writeFileSync(path.join(revRoot, 'doc-a.copia.json'), JSON.stringify({ docId: 'doc-a', at: Date.now() - 5000, copyFile: copyA, copySha256: 'stale-sha-123' }));
     const staleCopy = resolveViewerReviewTarget({ storeDir, viralDir, kind: 'documental', docId: 'doc-a' });
     assert.equal(staleCopy.ok, false);
     if (!staleCopy.ok) assert.equal(staleCopy.status, 409);
+
+    // Skeptic r2 #2: documental copy rejected if newer MP4 exists in 06_Video_Final/ or sourceSha256 mismatches
+    const oldAt = Date.now() - 60_000;
+    const finalDir = path.join(docFolder, '06_Video_Final');
+    fs.mkdirSync(finalDir, { recursive: true });
+    const finalMp4 = path.join(finalDir, 'export_v2.mp4');
+    fs.writeFileSync(finalMp4, 'v2-export');
+    fs.writeFileSync(path.join(revRoot, 'doc-a.copia.json'), JSON.stringify({ docId: 'doc-a', at: oldAt, copyFile: copyA }));
+    const staleByNewerExport = resolveViewerReviewTarget({ storeDir, viralDir, kind: 'documental', docId: 'doc-a', docFolderOf: () => docFolder });
+    assert.equal(staleByNewerExport.ok, false);
+    if (!staleByNewerExport.ok) assert.equal(staleByNewerExport.status, 409);
+
+    fs.writeFileSync(path.join(revRoot, 'doc-a.copia.json'), JSON.stringify({ docId: 'doc-a', at: Date.now() + 5000, copyFile: copyA, sourceFile: finalMp4, sourceSha256: 'old-source-sha' }));
+    const staleBySourceSha = resolveViewerReviewTarget({ storeDir, viralDir, kind: 'documental', docId: 'doc-a', docFolderOf: () => docFolder });
+    assert.equal(staleBySourceSha.ok, false);
+    if (!staleBySourceSha.ok) assert.equal(staleBySourceSha.status, 409);
+
+    // Skeptic r2 #6: DYK metadata pointing to missing v2.mp4 returns 409 even when stale dyk-1.mp4 exists
+    const dykDocDir = path.join(viralDir, 'dyk', 'doc-a');
+    fs.mkdirSync(dykDocDir, { recursive: true });
+    fs.writeFileSync(path.join(dykDocDir, 'dyk-1.mp4'), 'stale-old-dyk');
+    fs.writeFileSync(path.join(dykDocDir, 'dyk-1.json'), JSON.stringify({ docId: 'doc-a', pieceId: 'dyk-1', fileName: 'v2.mp4' }));
+    const dykMissingV2 = resolveViewerReviewTarget({ storeDir, viralDir, kind: 'dyk', docId: 'doc-a', pieceId: 'dyk-1' });
+    assert.equal(dykMissingV2.ok, false);
+    if (!dykMissingV2.ok) assert.equal(dykMissingV2.status, 409);
 
     // #4, #5, #6 & #7: runtime engine guarantees
     const vid = path.join(root, 'clip.mp4');
@@ -554,6 +592,117 @@ test('Skeptic fixes: strict ownership, stale light copy rejection, incomplete an
     assert.equal(sendCount, prevSends, 'must NOT dispatch when per-doc switch was turned off');
     const afterOff = readViewerReviewResult(resultFile);
     assert.match(afterOff?.lastAttempt?.error || '', /desactivada/);
+
+    // Skeptic r2 #1: purgeDisabled drops already-enqueued pending command and isCommandAllowed returns false
+    writeViewerReviewConfig(storeDir, { docId: 'doc-a', docEnabled: true });
+    const droppedIds: string[] = [];
+    let pendingCmd: any = null;
+    const purgeEngine = createViewerReview({
+      storeDir,
+      workDir: path.join(storeDir, 'work'),
+      ffmpegPath: () => 'ffmpeg',
+      minSpacingMs: 0,
+      pollMs: 10,
+      busyReason: () => '',
+      probeDuration: async () => 60,
+      enqueueOrder: (cmd) => { pendingCmd = cmd; },
+      dropOrder: (id) => { droppedIds.push(id); },
+      log: () => {},
+    });
+    const purgeResFile = path.join(storeDir, 'viewer-review', 'results', 'viral', 'doc-a', 'p1.json');
+    purgeEngine.add({ kind: 'viral', docId: 'doc-a', pieceId: 'p1', scope: 'doc-a', title: 'P1', file: vid, resultFile: purgeResFile });
+    for (let i = 0; i < 40 && !pendingCmd; i += 1) await new Promise((r) => setTimeout(r, 10));
+    assert.ok(pendingCmd);
+    assert.equal(purgeEngine.isCommandAllowed(pendingCmd), true);
+    writeViewerReviewConfig(storeDir, { docId: 'doc-a', docEnabled: false });
+    assert.equal(purgeEngine.isCommandAllowed(pendingCmd), false);
+    assert.equal(purgeEngine.purgeDisabled('doc-a'), 1);
+    assert.deepEqual(droppedIds, [pendingCmd.commandId]);
+    await new Promise((r) => setTimeout(r, 30));
+
+    // Skeptic r2 #3: multi-chunk run aborts chunk 2 BEFORE enqueueOrder when source file changes mid-run
+    writeViewerReviewConfig(storeDir, { docId: 'doc-a', docEnabled: true });
+    const multiVid = path.join(root, 'multi.mp4');
+    fs.writeFileSync(multiVid, 'multi-v1');
+    let multiSends = 0;
+    const multiEngine = createViewerReview({
+      storeDir,
+      workDir: path.join(storeDir, 'work'),
+      ffmpegPath: () => 'ffmpeg',
+      minSpacingMs: 0,
+      pollMs: 10,
+      busyReason: () => '',
+      probeDuration: async () => 600,
+      splitChunks: async (src, wd) => {
+        const c1 = path.join(wd, 'mc1.mp4');
+        const c2 = path.join(wd, 'mc2.mp4');
+        fs.copyFileSync(src, c1);
+        fs.copyFileSync(src, c2);
+        return [{ file: c1, startSec: 0, endSec: 300 }, { file: c2, startSec: 300, endSec: 600 }];
+      },
+      enqueueOrder: (cmd) => {
+        multiSends += 1;
+        setImmediate(() => {
+          fs.writeFileSync(multiVid, 'multi-v2-swapped');
+          multiEngine.handleRemoteResult({
+            remoteCommandId: cmd.commandId,
+            text: ['TEMA: Tramo 1.', 'ABURRIMIENTO: Ninguno', 'COMPLETO: Sí', 'CONFUSO: Todo claro', 'FALTO: Nada', 'COMPARTIR: Sí', 'NOTA_ESPECTADOR: 8/10'].join('\n'),
+          });
+        });
+      },
+      dropOrder: () => {},
+      log: () => {},
+    });
+    const multiResFile = path.join(storeDir, 'viewer-review', 'results', 'viral', 'doc-a', 'm1.json');
+    multiEngine.add({ kind: 'viral', docId: 'doc-a', pieceId: 'm1', scope: 'doc-a', title: 'M1', file: multiVid, resultFile: multiResFile });
+    for (let i = 0; i < 60; i += 1) {
+      if (!multiEngine.list().active && multiEngine.list().queue.length === 0) break;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    assert.equal(multiSends, 1, 'chunk 2 must NOT be dispatched after source file changed');
+    assert.match(readViewerReviewResult(multiResFile)?.error || '', /cambió antes de enviar/);
+
+    // Skeptic r2 #4: oversized short (>70 MB) always generates light copy from snapshot, ignoring stale lightFile
+    const bigVid = path.join(root, 'big.mp4');
+    const staleLight = path.join(root, 'big_ligero.mp4');
+    fs.writeFileSync(staleLight, 'stale-wrong-video');
+    fs.writeFileSync(bigVid, '');
+    fs.truncateSync(bigVid, 71 * 1024 * 1024);
+    let lightMade = false;
+    let attachedPath = '';
+    const bigEngine = createViewerReview({
+      storeDir,
+      workDir: path.join(storeDir, 'work'),
+      ffmpegPath: () => 'ffmpeg',
+      minSpacingMs: 0,
+      pollMs: 10,
+      busyReason: () => '',
+      probeDuration: async () => 65,
+      makeLightCopy: async (_src, out) => {
+        lightMade = true;
+        fs.writeFileSync(out, 'fresh-light-copy');
+        return true;
+      },
+      enqueueOrder: (cmd) => {
+        attachedPath = cmd.attachPaths[0];
+        setImmediate(() => {
+          bigEngine.handleRemoteResult({
+            remoteCommandId: cmd.commandId,
+            text: ['TEMA: Big.', 'ABURRIMIENTO: Ninguno', 'COMPLETO: Sí', 'CONFUSO: Todo claro', 'FALTO: Nada', 'COMPARTIR: Sí', 'NOTA_ESPECTADOR: 8/10'].join('\n'),
+          });
+        });
+      },
+      dropOrder: () => {},
+      log: () => {},
+    });
+    const bigResFile = path.join(storeDir, 'viewer-review', 'results', 'viral', 'doc-a', 'big1.json');
+    bigEngine.add({ kind: 'viral', docId: 'doc-a', pieceId: 'big1', scope: 'doc-a', title: 'Big', file: bigVid, lightFile: staleLight, resultFile: bigResFile });
+    for (let i = 0; i < 80; i += 1) {
+      if (!bigEngine.list().active && bigEngine.list().queue.length === 0) break;
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    assert.equal(lightMade, true, 'must always regenerate light copy from immutable snapshot');
+    assert.notEqual(attachedPath, staleLight);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

@@ -57,6 +57,11 @@ export function registerViewerReviewRoutes(app: any, deps: ViewerReviewRouteDeps
       docEnabled: req.body?.docEnabled,
     });
     if (r.ok === false) return res.status(r.status).json({ ok: false, error: r.error });
+    if (req.body?.enabled === false) {
+      deps.review.purgeDisabled?.();
+    } else if (req.body?.docEnabled === false && rawDocId) {
+      deps.review.purgeDisabled?.(rawDocId);
+    }
     const docId = rawDocId || '';
     res.json({
       ok: true,

@@ -44453,6 +44453,10 @@ app.get('/api/extension/fingerprint', (req, res) => {
         pendingGeminiCommands.delete(k);
         continue;
       }
+      if (!viewerReview.isCommandAllowed(cmd)) {
+        pendingGeminiCommands.delete(k);
+        continue;
+      }
       if (cmd.remoteStage || cmd.action === 'SEND_PROMPT' || (cmd as any).noReclaim) {
         if (!cmd.claimedAt) pendingCommandsList.push(cmd);
         continue;
