@@ -386,6 +386,22 @@ test('saveHookSongPairAtomic preserves previous pair on incomplete upload, guard
   assert.equal(partial.meta.activeVersion, 2);
   assert.equal(partial.meta.incomplete, true);
   assert.deepEqual(fs.readFileSync(path.join(dir, 'musica.mp3')), bufB2);
+
+  // Per-version decodability: if v2 is short/corrupt, return 422 with validVersions: [1] without losing v1
+  const v2Short = saveHookSongPairAtomic({
+    dir,
+    items: [
+      { version: 1, ext: 'mp3', data: bufA },
+      { version: 2, ext: 'mp3', data: bufB },
+    ],
+    expectedTotal: 2,
+    isDecodable: (filePath) => !filePath.includes('v2.'),
+  });
+  assert.equal(v2Short.ok, false);
+  if (v2Short.ok === false) {
+    assert.equal(v2Short.status, 422);
+    assert.deepEqual(v2Short.validVersions, [1]);
+  }
 });
 
 test('patchHookMusicStartIfCurrent preserves concurrent edits and skips stale pairId', () => {

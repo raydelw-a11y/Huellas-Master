@@ -492,12 +492,53 @@ export function saveHookSongPairAtomic(opts: {
       expectedTotal,
     };
   }
-  if (validItems.length < expectedTotal && !opts.allowIncomplete) {
+  // Validate decodability/duration of EACH version separately so a single bad/short track
+  // never discards another valid track the user already paid credits for!
+  let usableItems = validItems;
+  if (opts.isDecodable) {
+    const tmpCheckDir = path.join(dir, `.chk-${process.pid}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`);
+    fs.mkdirSync(tmpCheckDir, { recursive: true });
+    const passed: typeof validItems = [];
+    const failedVersions: number[] = [];
+    try {
+      for (const it of validItems) {
+        const tmpCheck = path.join(tmpCheckDir, `v${it.version}.${it.ext}`);
+        writeFileAtomicBytes(tmpCheck, it.data);
+        if (opts.isDecodable(tmpCheck)) passed.push(it);
+        else failedVersions.push(it.version);
+      }
+    } finally {
+      try {
+        fs.rmSync(tmpCheckDir, { recursive: true, force: true });
+      } catch {}
+    }
+    if (passed.length === 0) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Ninguna de las versiones recibidas se pudo decodificar o cubrir la duración necesaria; se conservó la canción anterior.',
+        validVersions: [],
+        expectedTotal,
+      };
+    }
+    if (failedVersions.length > 0 && !opts.allowIncomplete) {
+      return {
+        ok: false,
+        status: 422,
+        error: `La versión ${failedVersions.map((v) => `v${v}`).join(', ')} salió dañada o demasiado corta, pero ${passed.map((v) => `v${v.version}`).join(', ')} sí es válida. Se conservó la canción anterior.`,
+        validVersions: passed.map((v) => v.version),
+        expectedTotal,
+      };
+    }
+    usableItems = passed;
+  }
+
+  if (usableItems.length < expectedTotal && !opts.allowIncomplete) {
     return {
       ok: false,
       status: 422,
-      error: `Llegó una pareja incompleta (${validItems.length} de ${expectedTotal} versiones válidas). Se conservó la canción anterior.`,
-      validVersions,
+      error: `Llegó una pareja incompleta (${usableItems.length} de ${expectedTotal} versiones válidas). Se conservó la canción anterior.`,
+      validVersions: usableItems.map((v) => v.version),
       expectedTotal,
     };
   }
@@ -506,7 +547,7 @@ export function saveHookSongPairAtomic(opts: {
   const pairId = `pair_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
   const stagedVerFiles: string[] = [];
   const savedVersions: HookSongVersionEntry[] = [];
-  const first = validItems[0];
+  const first = usableItems[0];
   const activeName = `musica.${first.ext}`;
   const activeTarget = path.join(dir, activeName);
   const activeTmp = path.join(dir, `musica.tmp.${pairId}.${first.ext}`);
@@ -515,8 +556,8 @@ export function saveHookSongPairAtomic(opts: {
   let activeInstalled = false;
 
   try {
-    // 1. Stage, verify integrity (size + SHA-256), AND optionally decode-check every new version file.
-    for (const it of validItems) {
+    // 1. Stage and verify integrity (size + SHA-256) of every usable version file.
+    for (const it of usableItems) {
       const verFile = `musica_v${it.version}_${pairId}.${it.ext}`;
       const verPath = path.join(dir, verFile);
       writeFileAtomicBytes(verPath, it.data);
@@ -526,9 +567,6 @@ export function saveHookSongPairAtomic(opts: {
         throw new Error(`No se pudo verificar la integridad de la versión ${it.version}.`);
       }
       stagedVerFiles.push(verPath);
-      if (opts.isDecodable && !opts.isDecodable(verPath)) {
-        throw new Error(`La versión ${it.version} no se puede decodificar como audio válido; se conservó la canción anterior.`);
-      }
       savedVersions.push({ version: it.version, file: verFile, sizeBytes: it.data.length, sha256: it.sha256 });
     }
 
@@ -551,7 +589,7 @@ export function saveHookSongPairAtomic(opts: {
       versions: savedVersions,
       activeVersion: first.version,
       expectedTotal,
-      ...(validItems.length < expectedTotal ? { incomplete: true } : {}),
+      ...(usableItems.length < expectedTotal ? { incomplete: true } : {}),
       at: Date.now(),
     };
     const metaBuf = Buffer.from(JSON.stringify(meta), 'utf8');
