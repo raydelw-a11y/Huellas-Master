@@ -141,6 +141,7 @@ test('createLongAsks honors 5 s gate on fresh sends, syncs peekPendingNew(canAtt
     });
 
     const a1 = asks.add({ prompt: 'First long question', model: 'HELIUM', level: 'HIGH', title: 'First' });
+    clock += 10;
     const a2 = asks.add({ prompt: 'Second long question', model: 'HELIUM', level: 'HIGH', title: 'Second' });
     assert.equal(a1.ok && a2.ok, true);
     if (!a1.ok || !a2.ok) return;
