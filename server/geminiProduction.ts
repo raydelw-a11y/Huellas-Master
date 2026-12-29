@@ -6721,13 +6721,15 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               const fReady = await ensureOwnFlow();
               if (!('driver' in fReady)) return { ok: false, error: fReady.error };
               const drv = fReady.driver;
-              const zeroImg = await drv.verifyZeroCreditsDisplayed({ requireLowerPriority: false });
+              const zeroImg = await drv.verifyZeroCreditsDisplayed({ requireLowerPriority: false, allowDisabledWhenEmpty: true });
               if ('reason' in zeroImg) return { ok: false, error: zeroImg.reason };
               flowImgName = `Short_${shortTag}_Img_${shot.n}_t${s2.imageAttempts}`;
               const imgOrder = `Generate 1 vertical 9:16 image using Nano Banana 3 (0 credits, Deep Thinking ON). Exact media name: ${flowImgName}\n${imgPromptText} Story: ${own.about}. ${ownLook}`;
               const sendImg = await drv.sendPromptAndWait(imgOrder, {
                 timeoutMs: 6 * 60 * 1000,
                 shouldStop: spec.cancelled,
+                maxTotalCredits: 0,
+                maxCreditsPerItem: 0,
                 beforeClickCheck: (pt) => drv.verifyZeroCreditsDisplayed({ requireLowerPriority: false, ...(pt ? { point: pt } : {}) }),
               });
               if (sendImg.blocked) return { ok: false, error: sendImg.blockedReason || 'Google Flow pidió verificación en Chrome.' };
@@ -6763,7 +6765,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   ? `${imgPromptText} Story: ${own.about}. ${ownLook}`
                   : `Attached image 1 shows ONLY how the hands, skin and sleeves of the person whose eyes this is look: keep that look identical (and their clothes when seen), but do NOT copy its pose, framing or gaze. ${imgPromptText} First-person point of view from their eyes, at the eye height of someone standing unless this scene says they sit, kneel or lie, looking where this scene's action is (ahead, up, to the side, or at what the hands are doing). Only the hands and forearms that act come into the frame, usually from its bottom edge; their legs, lap and feet are NOT seen unless this scene says they look down at them. Their face is never seen. Hands with exactly five fingers. Landscape 16:9, photorealistic, cinematic, no text.`,
                 own ? [] : [refFile],
-                IMAGE_TIMEOUT_MS
+                IMAGE_TIMEOUT_MS,
+                own ? { aspectRatio: isVertical ? '9:16' : '16:9' } : {}
               );
               if (!out.ok || !out.dataUrl) {
                 if (own && !isLimit(out) && s2.imageAttempts >= 3) {
@@ -6825,7 +6828,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               return { ok: false, error: fReady.error };
             }
             const drv = fReady.driver;
-            const zeroVid = await drv.verifyZeroCreditsDisplayed({ requireLowerPriority: true });
+            const zeroVid = await drv.verifyZeroCreditsDisplayed({ requireLowerPriority: true, allowDisabledWhenEmpty: true });
             if ('reason' in zeroVid) {
               s2.attempts -= 1;
               save();
@@ -6837,6 +6840,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             const sendVid = await drv.sendPromptAndWait(vidOrder, {
               timeoutMs: 10 * 60 * 1000,
               shouldStop: spec.cancelled,
+              maxTotalCredits: 0,
+              maxCreditsPerItem: 0,
               beforeClickCheck: (pt) => drv.verifyZeroCreditsDisplayed({ requireLowerPriority: true, ...(pt ? { point: pt } : {}) }),
             });
             if (sendVid.blocked) return { ok: false, error: sendVid.blockedReason || 'Google Flow pidió verificación en Chrome.' };
@@ -6891,7 +6896,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                     vidsDocTitle: `Huellas · ${label} · ${spec.docId}`.slice(0, 90),
                   })
                 : own
-                ? await ask('VIDEO', `Attached image 1 is the exact opening frame of this video. ${motion}`, [imageFile], VIDEO_TIMEOUT_MS)
+                ? await ask('VIDEO', `Attached image 1 is the exact opening frame of this video. ${motion}`, [imageFile], VIDEO_TIMEOUT_MS, {
+                    aspectRatio: isVertical ? '9:16' : '16:9',
+                  })
                 : await ask('VIDEO', `Attached image 1 is the exact opening frame of this first-person video; image 2 is the reference of the person's own hands and clothes. ${motion}`, [imageFile, refFile], VIDEO_TIMEOUT_MS);
             } finally {
               povLane?.release();

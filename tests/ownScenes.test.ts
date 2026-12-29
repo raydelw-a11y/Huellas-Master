@@ -266,3 +266,16 @@ test('with people and engine FLOW: attempts 1 and 2 stay on Vids (vertical 9:16)
   assert.equal(fake.sentPrompts.length, 2, 'attempt 3 runs fresh 9:16 image + video on Flow Lower Priority');
   assert.equal(fake.getCreditChecks(), 2);
 });
+
+test('own vertical short on Gemini passes aspectRatio 9:16 on both IMAGE and VIDEO orders', async () => {
+  const r = setup('gemini-own-916', () => undefined);
+  const out = await r.run(
+    [{ n: 1, imagePrompt: 'Vertical 9:16 brass astrolabe on dark wood', videoPrompt: 'Slow push toward the astrolabe' }],
+    'GEMINI'
+  );
+  assert.equal(out.ok, true, out.error);
+  const imgOrder = r.orders.find((o) => o.prodKind === 'IMAGE');
+  const vidOrder = r.orders.find((o) => o.prodKind === 'VIDEO');
+  assert.equal(imgOrder?.aspectRatio, '9:16');
+  assert.equal(vidOrder?.aspectRatio, '9:16');
+});

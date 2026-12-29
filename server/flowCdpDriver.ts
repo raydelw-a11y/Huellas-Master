@@ -603,7 +603,7 @@ async function startDedicatedFlowChrome(openUrl: string, opts: FlowChromeLaunchO
     cdpPort: FLOW_DEDICATED_CDP_PORT,
     profileDir,
     openUrl,
-    windowBounds: detectLeftMonitorBounds(),
+    windowBounds: detectLeftMonitorBounds({ force: true }),
   });
   let gone = '';
   for (let tries = 0; tries < 2; tries++) {
@@ -1048,10 +1048,18 @@ export type FlowDisplayedCreditCheck =
   | { ok: true; credits: 0 }
   | { ok: false; credits: number | null; reason: string };
 
+export const FLOW_EDITOR_EXCLUDE_SELECTOR = '[role="textbox"], [contenteditable="true"], textarea, input';
+
 export interface FlowZeroCreditSnapshot {
   buttonText: string;
   buttonAriaLabel: string;
   selectedModeText: string;
+  /** Visible hover tooltip text on Flow's `Start generation` button (e.g. "Generating will use 0 credits"). */
+  buttonTooltipText?: string;
+  /** Visible text of Flow Direct Prompting's `Settings trigger` overlay panel (e.g. "... Generating will use 0 credits"). */
+  settingsPopupText?: string;
+  /** Diagnostic flag ONLY (never authorizes generation): true when Flow is in Agent mode with no visible price control. */
+  inAgentModeWithoutPrice?: boolean;
   requireLowerPriority?: boolean;
 }
 
@@ -1090,28 +1098,45 @@ function cleanAndCheckCreditField(raw: string): { clean: string; amounts: number
 
 /**
  * Hard safety check for the EXACT generation button about to be clicked in Flow:
- * - Cleans and checks buttonText, buttonAriaLabel, and selectedModeText EACH SEPARATELY, stripping prefix counters
- *   ("Used: 0 credits") BEFORE suffix counters ("0 credits used") per line so a label can never swallow a real price.
+ * - Cleans and checks buttonText, buttonAriaLabel, buttonTooltipText, settingsPopupText, and selectedModeText
+ *   EACH SEPARATELY, stripping prefix counters ("Used: 0 credits") BEFORE suffix counters ("0 credits used") per line
+ *   so a label can never swallow a real price.
  * - Rejects ANY positive credit amount or ANY ambiguous multi-price reading (>1 distinct amount).
- * - Requires explicit "0 credits" inside buttonText OR buttonAriaLabel (never from containers or balances).
- * - When requireLowerPriority is true, checks ONLY the currently SELECTED mode text and rejects empty, ambiguous,
- *   or competing paid-mode labels (e.g. Omni/Fast/Quality alongside Lower Priority).
+ * - Requires explicit "0 credits" inside buttonText, buttonAriaLabel, buttonTooltipText, OR settingsPopupText
+ *   (never from selectedModeText alone, containers, balances, or prompt editor text).
+ * - NEVER bypasses the explicit 0-credit check in Agent mode.
+ * - When requireLowerPriority is true, checks ONLY the currently SELECTED mode text (plus settings popup if read)
+ *   and rejects empty, ambiguous, or competing paid-mode labels (e.g. Omni/Fast/Quality/Turbo).
  */
 export function verifyFlowZeroCreditsSnapshot(snap: FlowZeroCreditSnapshot): FlowDisplayedCreditCheck {
   const textCheck = cleanAndCheckCreditField(snap.buttonText);
   const ariaCheck = cleanAndCheckCreditField(snap.buttonAriaLabel);
+  const tooltipCheck = cleanAndCheckCreditField(snap.buttonTooltipText || '');
+  const popupCheck = cleanAndCheckCreditField(snap.settingsPopupText || '');
   const modeCheck = cleanAndCheckCreditField(snap.selectedModeText);
 
-  const allPositive = [...textCheck.positives, ...ariaCheck.positives, ...modeCheck.positives];
+  const allPositive = [
+    ...textCheck.positives,
+    ...ariaCheck.positives,
+    ...tooltipCheck.positives,
+    ...popupCheck.positives,
+    ...modeCheck.positives,
+  ];
   if (allPositive.length > 0) {
     const maxPos = Math.max(...allPositive);
     return {
       ok: false,
       credits: maxPos,
-      reason: `Flow muestra ${maxPos} créditos en el botón o modo seleccionado (se exige 0 créditos): se detiene sin generar.`,
+      reason: `Flow muestra ${maxPos} créditos en el botón, aviso o modo seleccionado (se exige 0 créditos): se detiene sin generar.`,
     };
   }
-  const distinctAmounts = new Set([...textCheck.amounts, ...ariaCheck.amounts, ...modeCheck.amounts]);
+  const distinctAmounts = new Set([
+    ...textCheck.amounts,
+    ...ariaCheck.amounts,
+    ...tooltipCheck.amounts,
+    ...popupCheck.amounts,
+    ...modeCheck.amounts,
+  ]);
   if (distinctAmounts.size > 1) {
     return {
       ok: false,
@@ -1119,12 +1144,24 @@ export function verifyFlowZeroCreditsSnapshot(snap: FlowZeroCreditSnapshot): Flo
       reason: 'Flow muestra más de un importe de créditos distinto (precio ambiguo): se detiene sin generar.',
     };
   }
-  const hasExplicitZeroOnButton = textCheck.amounts.includes(0) || ariaCheck.amounts.includes(0);
-  if (!hasExplicitZeroOnButton) {
+  const hasExplicitZero =
+    textCheck.amounts.includes(0) ||
+    ariaCheck.amounts.includes(0) ||
+    tooltipCheck.amounts.includes(0) ||
+    popupCheck.amounts.includes(0);
+  if (!hasExplicitZero) {
+    if (snap.inAgentModeWithoutPrice === true) {
+      return {
+        ok: false,
+        credits: null,
+        reason:
+          'Flow está en modo Agent y no muestra «0 créditos» antes de generar: cambia a modo directo (/image, /video o /animate) con Lower Priority para confirmar 0 créditos. Se detiene por seguridad sin generar.',
+      };
+    }
     return {
       ok: false,
       credits: null,
-      reason: 'No se pudo confirmar «0 créditos» en el botón exacto de generación de Flow: se detiene por seguridad sin generar.',
+      reason: 'No se pudo confirmar «0 créditos» en el botón o panel de generación de Flow: se detiene por seguridad sin generar.',
     };
   }
   if (snap.requireLowerPriority) {
@@ -1141,6 +1178,13 @@ export function verifyFlowZeroCreditsSnapshot(snap: FlowZeroCreditSnapshot): Flo
         ok: false,
         credits: null,
         reason: 'El modo seleccionado en Flow es ambiguo o incluye una opción de pago (Omni/Fast/Quality): se detiene por seguridad sin generar.',
+      };
+    }
+    if (popupCheck.clean && /\b(?:omni|fast|quality|turbo)\b/i.test(popupCheck.clean)) {
+      return {
+        ok: false,
+        credits: null,
+        reason: 'El panel de ajustes de Flow muestra una opción de pago (Omni/Fast/Quality): se detiene por seguridad sin generar.',
       };
     }
   }
@@ -3228,62 +3272,206 @@ export class FlowCdpDriver {
   }
 
   /**
-   * Reads BOTH text AND aria-label of the EXACT generation submit button plus the active model/mode selector
-   * WITHOUT clicking generate. Never falls back to page-wide footer text.
+   * Reads text, aria-label, hover tooltip, and (in Direct Prompting `/image`, `/video`, `/animate`) the `Settings trigger`
+   * overlay of the EXACT generation submit button plus the active model/mode selector WITHOUT clicking generate.
+   * Excludes all prompt editor elements (`[role="textbox"]`, `[contenteditable="true"]`, `textarea`, `input`) and
+   * descendants from EVERY scan so prompt text can never spoof a price or mode. Never bypasses Agent mode.
    */
-  async verifyZeroCreditsDisplayed(opts: { requireLowerPriority?: boolean; point?: { x: number; y: number } } = {}): Promise<FlowDisplayedCreditCheck> {
+  async verifyZeroCreditsDisplayed(opts: {
+    requireLowerPriority?: boolean;
+    point?: { x: number; y: number };
+    /** Allow the exact composer button to be disabled ONLY during pre-paste check while the prompt textbox is empty. */
+    allowDisabledWhenEmpty?: boolean;
+  } = {}): Promise<FlowDisplayedCreditCheck> {
     try {
       const pt = opts.point && Number.isFinite(opts.point.x) && Number.isFinite(opts.point.y) ? opts.point : null;
-      const snap = await this.evalJson<FlowZeroCreditSnapshot | null>(`(() => {
+      const allowDisabledWhenEmpty = Boolean(!pt && opts.allowDisabledWhenEmpty);
+      const rawSnap = await this.evalJson<{
+        buttonText: string;
+        buttonAriaLabel: string;
+        selectedModeText: string;
+        btnCenter: { x: number; y: number } | null;
+        btnDisabled: boolean;
+        settingsTriggerCenter: { x: number; y: number } | null;
+        inAgentModeWithoutPrice: boolean;
+      } | null>(`(() => {
         const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
         const visible = (el) => {
           const r = el?.getBoundingClientRect?.();
           return Boolean(r && r.width >= 4 && r.height >= 4);
         };
+        const editorSel = ${JSON.stringify(FLOW_EDITOR_EXCLUDE_SELECTOR)};
+        const isInsideEditor = (el) => Boolean(el && (el.matches?.(editorSel) || el.closest?.(editorSel)));
         const pt = ${JSON.stringify(pt)};
+        const allowDisabledWhenEmpty = ${JSON.stringify(allowDisabledWhenEmpty)};
+        const isComposerSubmitBtn = (b) => {
+          const aria = clean(b.getAttribute('aria-label'));
+          const txt = clean(b.innerText);
+          return (
+            /^start generation$/i.test(aria) ||
+            (/\\bgenerate\\b/i.test(aria + ' ' + txt) && !/settings|download|approve|cancel/i.test(aria)) ||
+            txt === 'arrow_forward'
+          );
+        };
         let btn = null;
         if (pt) {
           const hit = document.elementFromPoint(pt.x, pt.y);
           const candidate = hit?.closest?.('button') || (hit?.tagName === 'BUTTON' ? hit : null);
-          if (!candidate || !visible(candidate) || candidate.disabled) return null;
+          if (!candidate || !visible(candidate) || candidate.disabled || isInsideEditor(candidate)) return null;
           btn = candidate;
         } else {
-          const candidates = Array.from(document.querySelectorAll('button')).filter((b) => visible(b) && !b.disabled && (
-            /^start generation$/i.test(clean(b.getAttribute('aria-label'))) ||
-            (/\\bgenerate\\b/i.test(clean(b.getAttribute('aria-label')) + ' ' + clean(b.innerText)) && !/settings|download|approve|cancel/i.test(clean(b.getAttribute('aria-label')))) ||
-            clean(b.innerText) === 'arrow_forward'
-          ));
+          const candidates = Array.from(document.querySelectorAll('button')).filter((b) => {
+            if (!visible(b) || isInsideEditor(b) || !isComposerSubmitBtn(b)) return false;
+            if (!b.disabled) return true;
+            if (!allowDisabledWhenEmpty) return false;
+            const bScope = b.closest('form, flow-base-prompt-box, [role="dialog"], [data-composer], main') || document;
+            const localBox = bScope.querySelector('[role="textbox"][contenteditable="true"]');
+            return Boolean(localBox && clean(localBox.innerText || localBox.textContent || '').length === 0);
+          });
           // Fail closed if multiple generation buttons exist and no exact click coordinates were provided.
           if (candidates.length !== 1) return null;
           btn = candidates[0];
         }
         if (!btn) return null;
+        const bRect = btn.getBoundingClientRect();
         const buttonText = clean(btn.innerText || btn.textContent || '');
         const buttonAriaLabel = clean(btn.getAttribute('aria-label') || '');
-        // Collect ONLY currently SELECTED mode/model controls (never unselected options or container balance text).
-        const scope = btn.closest('form, [role="dialog"], [data-composer], main') || document;
+        const scope = btn.closest('flow-base-prompt-box, form, [role="dialog"], [data-composer], main') || document;
         const selectedParts = [];
+        const seenParts = new Set();
         const isModelLabel = (t) => /lower\\s+priority|veo|nano\\s+banana|omni|\\bfast\\b|\\bquality\\b|\\bturbo\\b/i.test(t);
-        for (const el of scope.querySelectorAll('[role="combobox"], [role="option"][aria-selected="true"], [role="radio"][aria-checked="true"], [aria-selected="true"], [aria-pressed="true"], [data-state="checked"], [data-state="active"]')) {
-          if (!visible(el)) continue;
-          const t = clean(el.innerText || el.textContent || '') + ' ' + clean(el.getAttribute?.('aria-label') || '');
-          if (t.length > 180) continue;
-          if (isModelLabel(t)) selectedParts.push(t.trim());
+        const pushPart = (raw) => {
+          const t = clean(raw);
+          if (!t || t.length > 180 || seenParts.has(t)) return;
+          if (isModelLabel(t)) {
+            seenParts.add(t);
+            selectedParts.push(t);
+          }
+        };
+        const settingsTrigger = Array.from(scope.querySelectorAll('button[aria-label]')).find(
+          (el) => visible(el) && !isInsideEditor(el) && /^settings trigger$/i.test(clean(el.getAttribute('aria-label') || ''))
+        ) || null;
+        if (settingsTrigger) {
+          pushPart(settingsTrigger.innerText || settingsTrigger.textContent || '');
         }
+        for (const el of scope.querySelectorAll('[role="combobox"], [role="option"][aria-selected="true"], [role="radio"][aria-checked="true"], [aria-selected="true"], [aria-pressed="true"], [data-state="checked"], [data-state="active"]')) {
+          if (!visible(el) || isInsideEditor(el)) continue;
+          pushPart((el.innerText || el.textContent || '') + ' ' + (el.getAttribute?.('aria-label') || ''));
+        }
+        const hasVisibleAgentSettings = Array.from(scope.querySelectorAll('button[aria-label]')).some(
+          (el) => visible(el) && !isInsideEditor(el) && /^agent settings\\b/i.test(clean(el.getAttribute('aria-label') || ''))
+        );
+        const stRect = settingsTrigger ? settingsTrigger.getBoundingClientRect() : null;
         return {
           buttonText,
           buttonAriaLabel,
           selectedModeText: selectedParts.join(' | '),
+          btnCenter: bRect.width >= 4 && bRect.height >= 4 ? { x: bRect.left + bRect.width / 2, y: bRect.top + bRect.height / 2 } : null,
+          btnDisabled: Boolean(btn.disabled),
+          settingsTriggerCenter: stRect && stRect.width >= 4 && stRect.height >= 4 ? { x: stRect.left + stRect.width / 2, y: stRect.top + stRect.height / 2 } : null,
+          inAgentModeWithoutPrice: Boolean(hasVisibleAgentSettings && !settingsTrigger),
         };
       })()`);
-      if (!snap) {
+      if (!rawSnap) {
         return {
           ok: false,
           credits: null,
           reason: 'No se encontró el botón de generación en Flow para comprobar «0 créditos»: se detiene sin generar.',
         };
       }
-      return verifyFlowZeroCreditsSnapshot({ ...snap, requireLowerPriority: opts.requireLowerPriority });
+      const inlineHasCredits =
+        extractCreditAmounts(stripFlowBalanceCounters(rawSnap.buttonText)).length > 0 ||
+        extractCreditAmounts(stripFlowBalanceCounters(rawSnap.buttonAriaLabel)).length > 0;
+      let buttonTooltipText = '';
+      let settingsPopupText = '';
+      let selectedModeText = rawSnap.selectedModeText;
+      if (!inlineHasCredits && rawSnap.settingsTriggerCenter && this.cdp) {
+        const readOverlaysJs = (mode: 'tooltip' | 'popup') => `(() => {
+          const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+          const visible = (el) => {
+            const r = el?.getBoundingClientRect?.();
+            return Boolean(r && r.width >= 4 && r.height >= 4);
+          };
+          const editorSel = ${JSON.stringify(FLOW_EDITOR_EXCLUDE_SELECTOR)};
+          const isInsideEditor = (el) => Boolean(el && (el.matches?.(editorSel) || el.closest?.(editorSel)));
+          const sel = ${JSON.stringify(
+            mode === 'tooltip'
+              ? '[role="tooltip"], .mdc-tooltip--shown, .mat-mdc-tooltip, .cdk-overlay-pane'
+              : '.cdk-overlay-pane'
+          )};
+          const texts = [];
+          const modelTexts = [];
+          for (const el of document.querySelectorAll(sel)) {
+            if (!visible(el) || isInsideEditor(el)) continue;
+            if (el.querySelector?.('.flow-model-picker-panel') || el.matches?.('[role="menu"], .flow-model-picker-panel')) continue;
+            const clone = el.cloneNode(true);
+            if (clone?.querySelectorAll) {
+              for (const ed of clone.querySelectorAll(editorSel)) ed.remove();
+            }
+            const t = clean(clone?.textContent || el.innerText || '');
+            if (t && !texts.includes(t)) texts.push(t);
+            if (${JSON.stringify(mode === 'popup')}) {
+              const fam = el.querySelector?.('button[aria-label="Select model family"]');
+              if (fam && visible(fam) && !isInsideEditor(fam)) {
+                const ft = clean(fam.innerText || fam.textContent || '');
+                if (ft && !modelTexts.includes(ft)) modelTexts.push(ft);
+              }
+            }
+          }
+          return { text: texts.join(' | ').slice(0, 600), modelText: modelTexts.join(' | ').slice(0, 180) };
+        })()`;
+        if (!rawSnap.btnDisabled && rawSnap.btnCenter) {
+          try {
+            await this.cdp.send(
+              'Input.dispatchMouseEvent',
+              { type: 'mouseMoved', x: rawSnap.btnCenter.x, y: rawSnap.btnCenter.y, button: 'none', clickCount: 0 },
+              this.sessionId
+            );
+            await this.sleep(450);
+            const tip = await this.evalJson<{ text: string; modelText: string }>(readOverlaysJs('tooltip'));
+            buttonTooltipText = String(tip?.text || '').trim();
+          } catch {} finally {
+            await this.cdp
+              .send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1, button: 'none', clickCount: 0 }, this.sessionId)
+              .catch(() => {});
+          }
+        }
+        const tooltipHasCredits = extractCreditAmounts(stripFlowBalanceCounters(buttonTooltipText)).length > 0;
+        if (!tooltipHasCredits) {
+          try {
+            await this.nativeClickPoint(rawSnap.settingsTriggerCenter.x, rawSnap.settingsTriggerCenter.y);
+            await this.sleep(350);
+            const pop = await this.evalJson<{ text: string; modelText: string }>(readOverlaysJs('popup'));
+            settingsPopupText = String(pop?.text || '').trim();
+            if (pop?.modelText && !selectedModeText.includes(pop.modelText)) {
+              selectedModeText = selectedModeText ? `${selectedModeText} | ${pop.modelText}` : pop.modelText;
+            }
+          } finally {
+            for (let attempt = 0; attempt < 2; attempt++) {
+              await this.cdp
+                .send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, this.sessionId)
+                .catch(() => {});
+              await this.cdp
+                .send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, this.sessionId)
+                .catch(() => {});
+              await this.sleep(200);
+              const stillOpen = await this.evalJson<boolean>(
+                `Array.from(document.querySelectorAll('.cdk-overlay-pane')).some((el) => { const r = el.getBoundingClientRect(); return r.width >= 4 && r.height >= 4 && !el.querySelector?.('[role="tooltip"], .mdc-tooltip--shown'); })`
+              ).catch(() => false);
+              if (!stillOpen) break;
+            }
+          }
+        }
+      }
+      return verifyFlowZeroCreditsSnapshot({
+        buttonText: rawSnap.buttonText,
+        buttonAriaLabel: rawSnap.buttonAriaLabel,
+        selectedModeText,
+        buttonTooltipText,
+        settingsPopupText,
+        inAgentModeWithoutPrice: rawSnap.inAgentModeWithoutPrice,
+        requireLowerPriority: opts.requireLowerPriority,
+      });
     } catch (e: any) {
       return {
         ok: false,

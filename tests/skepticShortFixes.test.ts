@@ -199,6 +199,133 @@ test('Skeptic A (R1+R2): verifyFlowZeroCreditsSnapshot reads ONLY button price a
   assert.deepEqual(valid, { ok: true, credits: 0 });
 });
 
+test('Skeptic Flow 0-cr v2: rejects Agent mode without visible price, accepts Direct Prompting tooltip/popup 0 cr, excludes editor DOM', () => {
+  // 1. Agent mode without any visible 0-credit text MUST FAIL (both image and Lower Priority video)
+  const agentVid = verifyFlowZeroCreditsSnapshot({
+    buttonText: 'arrow_forward',
+    buttonAriaLabel: 'Start generation',
+    selectedModeText: '',
+    inAgentModeWithoutPrice: true,
+    requireLowerPriority: true,
+  });
+  assert.equal(agentVid.ok, false);
+  if (!agentVid.ok) assert.match(agentVid.reason, /modo Agent/i);
+
+  const agentImg = verifyFlowZeroCreditsSnapshot({
+    buttonText: 'arrow_forward',
+    buttonAriaLabel: 'Start generation',
+    selectedModeText: '',
+    inAgentModeWithoutPrice: true,
+    requireLowerPriority: false,
+  });
+  assert.equal(agentImg.ok, false);
+  if (!agentImg.ok) assert.match(agentImg.reason, /modo Agent/i);
+
+  // 2. Direct Prompting /video with hover tooltip "Generating will use 0 credits" -> PASS
+  assert.deepEqual(
+    verifyFlowZeroCreditsSnapshot({
+      buttonText: 'arrow_forward',
+      buttonAriaLabel: 'Start generation',
+      selectedModeText: 'Veo 3.1 - Lite [Lower Priority] crop_9_16 6s x1',
+      buttonTooltipText: 'Generating will use 0 credits',
+      requireLowerPriority: true,
+    }),
+    { ok: true, credits: 0 }
+  );
+
+  // 3. Direct Prompting /video with Settings trigger popup -> PASS
+  assert.deepEqual(
+    verifyFlowZeroCreditsSnapshot({
+      buttonText: 'arrow_forward',
+      buttonAriaLabel: 'Start generation',
+      selectedModeText: 'Veo 3.1 - Lite [Lower Priority] crop_9_16 6s x1',
+      settingsPopupText: 'crop_16_9 16:9 crop_9_16 9:16 Veo 3.1 - Lite [Lower Priority] arrow_drop_down 4s 6s 8s x1 x2 x3 x4 Generating will use 0 credits',
+      requireLowerPriority: true,
+    }),
+    { ok: true, credits: 0 }
+  );
+
+  // 4. Direct Prompting /image with Nano Banana 3 and popup 0 cr -> PASS
+  assert.deepEqual(
+    verifyFlowZeroCreditsSnapshot({
+      buttonText: 'arrow_forward',
+      buttonAriaLabel: 'Start generation',
+      selectedModeText: 'Nano Banana 3 crop_9_16 x1',
+      settingsPopupText: '9:16 arrow_drop_down Nano Banana 3 arrow_drop_down 1k 2k x1 x2 x3 x4 Generating will use 0 credits',
+      requireLowerPriority: false,
+    }),
+    { ok: true, credits: 0 }
+  );
+
+  // 5. Reject positive credits in tooltip or popup
+  const paidTip = verifyFlowZeroCreditsSnapshot({
+    buttonText: 'arrow_forward',
+    buttonAriaLabel: 'Start generation',
+    selectedModeText: 'Veo 3.1 - Lite [Lower Priority] crop_9_16 6s x1',
+    buttonTooltipText: 'Generating will use 20 credits',
+    requireLowerPriority: true,
+  });
+  assert.equal(paidTip.ok, false);
+  if (!paidTip.ok) assert.equal(paidTip.credits, 20);
+
+  const paidPopup = verifyFlowZeroCreditsSnapshot({
+    buttonText: 'arrow_forward',
+    buttonAriaLabel: 'Start generation',
+    selectedModeText: 'Omni 1.2 Flash crop_9_16 6s x1',
+    settingsPopupText: 'Omni 1.2 Flash Generating will use 24 credits',
+    requireLowerPriority: true,
+  });
+  assert.equal(paidPopup.ok, false);
+  if (!paidPopup.ok) assert.equal(paidPopup.credits, 24);
+
+  // 6. Reject Veo 3.1 - Lite WITHOUT [Lower Priority] even if popup says 0 credits
+  const nonLower = verifyFlowZeroCreditsSnapshot({
+    buttonText: 'arrow_forward',
+    buttonAriaLabel: 'Start generation',
+    selectedModeText: 'Veo 3.1 - Lite crop_9_16 6s x1',
+    settingsPopupText: 'Veo 3.1 - Lite Generating will use 0 credits',
+    requireLowerPriority: true,
+  });
+  assert.equal(nonLower.ok, false);
+
+  // 7. Reject ambiguous multi-amount between tooltip and popup
+  const mixed = verifyFlowZeroCreditsSnapshot({
+    buttonText: 'arrow_forward',
+    buttonAriaLabel: 'Start generation',
+    selectedModeText: 'Veo 3.1 - Lite [Lower Priority]',
+    buttonTooltipText: 'Generating will use 0 credits',
+    settingsPopupText: 'Generating will use 12 credits',
+    requireLowerPriority: true,
+  });
+  assert.equal(mixed.ok, false);
+
+  // 8. Reject "0 credits" when ONLY in selectedModeText (never a real price field)
+  const modeOnly = verifyFlowZeroCreditsSnapshot({
+    buttonText: 'arrow_forward',
+    buttonAriaLabel: 'Start generation',
+    selectedModeText: 'Veo 3.1 - Lite [Lower Priority] (0 credits)',
+    requireLowerPriority: true,
+  });
+  assert.equal(modeOnly.ok, false);
+
+  // 9. Reject paid model label appearing in settingsPopupText
+  const paidModelPopup = verifyFlowZeroCreditsSnapshot({
+    buttonText: 'arrow_forward',
+    buttonAriaLabel: 'Start generation',
+    selectedModeText: 'Veo 3.1 - Lite [Lower Priority]',
+    settingsPopupText: 'Omni 1.2 Flash Generating will use 0 credits',
+    requireLowerPriority: true,
+  });
+  assert.equal(paidModelPopup.ok, false);
+
+  // 10. Source guard: verifyZeroCreditsDisplayed excludes editor elements everywhere and has NO agent bypass
+  const driverSrc = fs.readFileSync(path.join(process.cwd(), 'server/flowCdpDriver.ts'), 'utf8');
+  assert.match(driverSrc, /export const FLOW_EDITOR_EXCLUDE_SELECTOR = '\[role="textbox"\], \[contenteditable="true"\], textarea, input';/);
+  assert.match(driverSrc, /isInsideEditor\(el\)/);
+  assert.doesNotMatch(driverSrc, /enforceZeroCreditApprovalGuard/);
+  assert.doesNotMatch(driverSrc, /snap\.agentMode === true/);
+});
+
 test('Skeptic A & R3 #2: sendPromptAndWait passes exact click coordinates to beforeClickCheck and aborts BEFORE clicking', async () => {
   let clicked = false;
   let checkedPoint: { x: number; y: number } | undefined;

@@ -73,5 +73,5 @@ test('FlowCdpDriver.open and startDedicatedFlowChrome default keepBehind to true
   const src = fs.readFileSync(path.join(process.cwd(), 'server/flowCdpDriver.ts'), 'utf8');
   assert.match(src, /const keepBehind = opts\.keepBehind !== false;/);
   assert.match(src, /launchDedicatedFlowChrome\('https:\/\/flow\.google\.com\/', \{ keepBehind: opts\.keepBehind !== false \}\)/);
-  assert.match(src, /windowBounds: detectLeftMonitorBounds\(\)/);
+  assert.match(src, /windowBounds: detectLeftMonitorBounds\(\{ force: true \}\)/);
 });
