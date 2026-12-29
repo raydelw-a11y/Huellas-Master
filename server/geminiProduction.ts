@@ -6511,10 +6511,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             if (own && shotEngine === 'FLOW') {
               spec.progress(`${label} · escena ${i + 1} de ${total}: Flow (Nano Banana 3 · 0 cr) dibuja el primer fotograma 9:16…`, pctBase);
               const fReady = await ensureOwnFlow();
-              if (!fReady.ok) return { ok: false, error: fReady.error };
+              if (!('driver' in fReady)) return { ok: false, error: fReady.error };
               const drv = fReady.driver;
               const zeroImg = await drv.verifyZeroCreditsDisplayed();
-              if (!zeroImg.ok) return { ok: false, error: zeroImg.reason };
+              if ('reason' in zeroImg) return { ok: false, error: zeroImg.reason };
               flowImgName = `Short_${shortTag}_Img_${shot.n}_t${s2.imageAttempts}`;
               const imgOrder = `Generate 1 vertical 9:16 image using Nano Banana 3 (0 credits, Deep Thinking ON). Exact media name: ${flowImgName}\n${imgPromptText} Story: ${own.about}. ${ownLook}`;
               const sendImg = await drv.sendPromptAndWait(imgOrder, { timeoutMs: 6 * 60 * 1000, shouldStop: spec.cancelled });
@@ -6574,14 +6574,14 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           if (own && shotEngine === 'FLOW') {
             spec.progress(`${label} · escena ${i + 1} de ${total}: Flow (Lower Priority · 9:16 · 0 cr) crea el video (intento ${s2.attempts})…`, pctBase + 1);
             const fReady = await ensureOwnFlow();
-            if (!fReady.ok) {
+            if (!('driver' in fReady)) {
               s2.attempts -= 1;
               save();
               return { ok: false, error: fReady.error };
             }
             const drv = fReady.driver;
             const zeroVid = await drv.verifyZeroCreditsDisplayed();
-            if (!zeroVid.ok) {
+            if ('reason' in zeroVid) {
               s2.attempts -= 1;
               save();
               return { ok: false, error: zeroVid.reason };

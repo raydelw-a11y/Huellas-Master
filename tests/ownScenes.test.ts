@@ -219,10 +219,11 @@ test('Flow 9:16 Lower Priority checks visible 0 cr before image and video, prese
 });
 
 test('Flow 9:16 stops without generating when 0 credits cannot be confirmed or a positive charge appears', async () => {
-  for (const [label, check] of [
-    ['unreadable', { ok: false as const, credits: null, reason: 'No se pudo leer «0 créditos»' }],
-    ['24cr', { ok: false as const, credits: 24, reason: 'Flow muestra 24 créditos' }],
-  ]) {
+  const creditStops: Array<[string, { ok: false; credits: number | null; reason: string }]> = [
+    ['unreadable', { ok: false, credits: null, reason: 'No se pudo leer «0 créditos»' }],
+    ['24cr', { ok: false, credits: 24, reason: 'Flow muestra 24 créditos' }],
+  ];
+  for (const [label, check] of creditStops) {
     const fake = makeFakeFlow(check);
     const r = setup(`flow-stop-${label}`, () => undefined, { openOwnFlowDriver: async () => fake.driver });
     const out = await r.run([{ n: 1 }], 'FLOW');

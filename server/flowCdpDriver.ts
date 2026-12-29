@@ -1245,7 +1245,7 @@ export class FlowCdpDriver {
   /** Non-empty when Flow asked for more credits than expected and the prompt was declined to ask the owner. */
   creditsExceededReason = '';
   /** Credit budget inferred for the order currently being sent/waited on. */
-  private activeOrderBudget?: FlowOrderCreditBudget;
+  activeOrderBudget?: FlowOrderCreditBudget;
   /** Avoid spamming logs if Flow changes its UI and the Deep Thinking control is absent. */
   private deepThinkingMissingLogged = false;
   /** Optional logger override (defaults to flowChromeLog, useful in unit tests). */
