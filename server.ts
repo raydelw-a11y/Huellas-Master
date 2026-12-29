@@ -323,6 +323,7 @@ import {
   shouldUseOpticalFlowForExport,
 } from './server/clipFreshness';
 import { registerShortReviewRoutes } from './server/shortReviewRoutes';
+import { registerShortPackageRoutes } from './server/shortPackageRoutes';
 import { questionFieldsFor } from './server/shortReviewFields';
 import { createSessionWorkWindowQueue, registerSessionWorkWindowRoutes } from './server/sessionWorkWindow';
 import { createLongAsks, registerLongAskRoutes } from './server/geminiLongAsks';
@@ -45902,6 +45903,109 @@ registerShortReviewRoutes(app, {
   docFolderOf: (docId: string) => {
     const doc = liveDocs.getDoc(docId)?.doc;
     return doc ? resolveLocalDocumentaryFolder(String(doc.downloadFolderPath || ''), String(doc.downloadFolderName || ''), String(doc.title || '')) || '' : '';
+  },
+});
+
+// Automated post-render short package (Hoja 2, server/shortPackage.ts + server/shortPackageRoutes.ts, 12/28/2026).
+// Isolated from geminiProduction.ts, flowCdpDriver.ts and viral/trailer recipes; never publishes or auto-approves.
+registerShortPackageRoutes(app, {
+  storeRoot: HUELLAS_STORE_ROOT,
+  viralDir: VIRAL_CLIPS_DIR,
+  videosRoot: path.join(os.homedir(), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', '0YouTube', 'Huellas de la Humanidad', 'Videos'),
+  ffmpegPath: () => getFfmpegPath(),
+  getLook916: (docId) => getViral916Look(docId),
+  shortReview,
+  isLocal: (req) => isOwnPageOrLocalTool(req, isDirectLocalRequest(req)),
+  applyLocalPublishedMark: async ({ docId, clipId, network, publishedAt, atMs }) => {
+    const markSlot = viralTrailerSlotOfMarkId(clipId);
+    if (markSlot) {
+      const tid = viralTrailerId(docId, markSlot);
+      const prev = viralTrailerPublished(tid);
+      if (atMs <= (Number(prev.publishedChangedAt) || 0)) {
+        return { ok: false, error: 'Confirmación antigua anterior al último cambio de publicación; rechazada.' };
+      }
+      const merged = normalizePublishedNetworks([...(prev.publishedNetworks || []), network]);
+      const prevHadNet = (prev.publishedNetworks || []).includes(network);
+      fs.mkdirSync(viralTrailerDirFor(tid), { recursive: true });
+      writeFileAtomicUtf8(
+        viralTrailerPublishedFile(tid),
+        JSON.stringify({
+          published: true,
+          publishedAt: prev.publishedAt || publishedAt,
+          publishedNetworks: merged,
+          publishedChangedAt: atMs,
+        })
+      );
+      scheduleViralTrailerPublicCopy(tid, 3000);
+      return {
+        ok: true,
+        publishedNetworks: merged,
+        rollback: async () => {
+          if (prevHadNet) return;
+          // Re-read the freshest state and remove ONLY our own network mark, preserving concurrent networks (e.g. TikTok).
+          const cur = viralTrailerPublished(tid);
+          const remaining = normalizePublishedNetworks((cur.publishedNetworks || []).filter((n) => n !== network));
+          const stillPublished = remaining.length > 0;
+          writeFileAtomicUtf8(
+            viralTrailerPublishedFile(tid),
+            JSON.stringify({
+              published: stillPublished,
+              publishedAt: stillPublished ? cur.publishedAt || prev.publishedAt || '' : '',
+              ...(remaining.length > 0 ? { publishedNetworks: remaining } : {}),
+              publishedChangedAt: Math.max(atMs + 1, (Number(cur.publishedChangedAt) || 0) + 1),
+            })
+          );
+          scheduleViralTrailerPublicCopy(tid, 3000);
+        },
+      };
+    }
+    const f = viralSavedFileFor(docId);
+    if (!fs.existsSync(f)) return { ok: false, error: 'No existe la lista guardada de clips virales para ese documental.' };
+    const data = JSON.parse(fs.readFileSync(f, 'utf8'));
+    const clip = (Array.isArray(data?.clips) ? data.clips : []).find((c: any) => String(c?.id || '') === clipId);
+    if (!clip) return { ok: false, error: 'Ese clip no está en la lista guardada.' };
+    if (atMs <= (Number(clip.publishedChangedAt) || 0)) {
+      return { ok: false, error: 'Confirmación antigua anterior al último cambio de publicación; rechazada.' };
+    }
+    const prevSnapshot = {
+      publishedNetworks: normalizePublishedNetworks(clip.publishedNetworks || []),
+    };
+    const prevHadNet = prevSnapshot.publishedNetworks.includes(network);
+    const merged = normalizePublishedNetworks([...prevSnapshot.publishedNetworks, network]);
+    clip.published = true;
+    clip.publishedAt = clip.publishedAt || publishedAt;
+    clip.publishedNetworks = merged;
+    clip.publishedChangedAt = atMs;
+    data.savedAt = Date.now();
+    writeFileAtomicUtf8(f, JSON.stringify(data));
+    scheduleViralPublicCopy(docId);
+    return {
+      ok: true,
+      publishedNetworks: merged,
+      rollback: async () => {
+        if (prevHadNet) return;
+        if (!fs.existsSync(f)) return;
+        // Re-read freshest file and remove ONLY our own network mark, preserving concurrent networks added meanwhile.
+        const cur = JSON.parse(fs.readFileSync(f, 'utf8'));
+        const c = (Array.isArray(cur?.clips) ? cur.clips : []).find((x: any) => String(x?.id || '') === clipId);
+        if (!c) return;
+        const remaining = normalizePublishedNetworks(
+          normalizePublishedNetworks(c.publishedNetworks || []).filter((n) => n !== network)
+        );
+        c.published = remaining.length > 0;
+        if (c.published && c.publishedAt) {
+          c.publishedAt = c.publishedAt;
+        } else {
+          delete c.publishedAt;
+        }
+        if (remaining.length > 0) c.publishedNetworks = remaining;
+        else delete c.publishedNetworks;
+        c.publishedChangedAt = Math.max(atMs + 1, (Number(c.publishedChangedAt) || 0) + 1);
+        cur.savedAt = Date.now();
+        writeFileAtomicUtf8(f, JSON.stringify(cur));
+        scheduleViralPublicCopy(docId);
+      },
+    };
   },
 });
 
