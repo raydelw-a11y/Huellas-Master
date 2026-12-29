@@ -61,6 +61,7 @@ interface PendingMoved { originalPath: string; tempPath: string; backupCopyPath:
 export interface ClipRemakeDeps {
   storeDir: string; allowedSourceRoots: string[]; ffmpegPath: () => string;
   resolveDocContext: (args: DocTargetRef) => Promise<ResolveDocRes>;
+  peekDocClipTxId?: (docId: string, clipNumber: number) => string | undefined;
   withClipLock: <T>(docRoot: string, clipNumber: number, fn: () => Promise<T>) => Promise<T>;
   matchVideoClipNumber: (entry: string) => number;
   matchFrameClipNumber: (entry: string) => { clipNumber: number; tier: number };
@@ -136,10 +137,11 @@ interface StoredBackup extends Omit<ClipRemakeVersionSummary, 'videoUrl' | 'post
   posterBackupFileName: string; clipRawLines?: StoredRawLines; previousClipSnapshot: Record<string, any>;
 }
 interface StoredState { docId: string; clipNumber: number; updatedAt: number; current: ClipRemakeCurrentMeta | null; }
+interface PendingPlaced { path: string; expectedSha: string; }
 interface PendingTx {
   txId: string; docId: string; docRoot: string; clipsDir: string; clipNumber: number;
   action: 'approve' | 'rollback'; backupId: string; backupDir: string; stagingDir?: string;
-  stage: 'moving' | 'doc_committed'; promptsPatched?: boolean; movedPrev: PendingMoved[]; partPaths: string[]; placedPaths: string[];
+  stage: 'moving' | 'doc_committed'; promptsPatched?: boolean; movedPrev: PendingMoved[]; partPaths: string[]; placedFiles: PendingPlaced[];
   clipRawLines?: StoredRawLines; textSnapshot: ClipRemakeTextPatch;
 }
 interface ActiveScan { ok: true; videos: Array<{ entry: string; fullPath: string }>; frames: Array<{ entry: string; fullPath: string; tier: number }>; }
@@ -523,8 +525,8 @@ function extractClipRawLines(rawText: string | undefined, clipNumber: number): S
   return out.image || out.video ? out : undefined;
 }
 
-function patchPromptsTxt(docRoot: string, clipNumber: number, patch: { imageLine?: string; videoLine?: string }): void {
-  if (!patch.imageLine && !patch.videoLine) return;
+function patchPromptsTxt(docRoot: string, clipNumber: number, patch: { imageLine?: string; videoLine?: string }): { ok: true } | { ok: false; error: string } {
+  if (!patch.imageLine && !patch.videoLine) return { ok: true };
   for (const sub of PROMPTS_DIRS) {
     const dir = path.join(docRoot, sub);
     if (!fs.existsSync(dir)) continue;
@@ -535,9 +537,12 @@ function patchPromptsTxt(docRoot: string, clipNumber: number, patch: { imageLine
         const cur = fs.readFileSync(p, 'utf8');
         const next = updateRawClipLines(cur, clipNumber, patch);
         if (next && next !== cur) writeUtf8Atomic(p, next);
-      } catch {}
+      } catch (err: any) {
+        return { ok: false, error: `No se pudo actualizar ${name}: ${err?.message || err}` };
+      }
     }
   }
+  return { ok: true };
 }
 
 const buildRestorePatch = (lines: StoredRawLines | undefined, snap: ClipRemakeTextPatch) => ({
@@ -736,10 +741,36 @@ export function createClipRemakeManager(deps: ClipRemakeDeps): ClipRemakeManager
     return { ok: true, videos, frames };
   };
 
-  const restoreMovedPrev = (movedPrev: PendingMoved[], placedPaths: string[], partPaths: string[]): string[] => {
+  const restoreMovedPrev = (movedPrev: PendingMoved[], placedFiles: PendingPlaced[], partPaths: string[]): string[] => {
     const failed: string[] = [];
+    const placedShaByLower = new Map<string, string>();
+    const movedShaByLower = new Map<string, string>();
+    for (const pl of placedFiles) placedShaByLower.set(path.resolve(pl.path).toLowerCase(), pl.expectedSha);
+    for (const m of movedPrev) movedShaByLower.set(path.resolve(m.originalPath).toLowerCase(), m.expectedSha);
+
+    // First verify NO foreign file was installed at any target/original path before touching disk.
+    for (const pl of placedFiles) {
+      if (!fs.existsSync(pl.path)) continue;
+      if (verifyShaSync(pl.path, pl.expectedSha)) continue;
+      const origSha = movedShaByLower.get(path.resolve(pl.path).toLowerCase());
+      if (origSha && verifyShaSync(pl.path, origSha)) continue;
+      failed.push(`${path.basename(pl.path)} (versión distinta en disco)`);
+    }
+    for (const m of movedPrev) {
+      if (!fs.existsSync(m.originalPath)) continue;
+      if (verifyShaSync(m.originalPath, m.expectedSha)) continue;
+      const ownPlacedSha = placedShaByLower.get(path.resolve(m.originalPath).toLowerCase());
+      if (ownPlacedSha && verifyShaSync(m.originalPath, ownPlacedSha)) continue;
+      failed.push(`${path.basename(m.originalPath)} (versión ajena en disco)`);
+    }
+    if (failed.length > 0) return [...new Set(failed)];
+
     for (const p of partPaths) tryUnlink(p);
-    for (const p of placedPaths) tryUnlink(p);
+    for (const pl of placedFiles) {
+      if (!fs.existsSync(pl.path)) continue;
+      const origSha = movedShaByLower.get(path.resolve(pl.path).toLowerCase());
+      if (verifyShaSync(pl.path, pl.expectedSha) && pl.expectedSha !== origSha) tryUnlink(pl.path);
+    }
     for (const m of movedPrev) {
       if (fs.existsSync(m.originalPath) && verifyShaSync(m.originalPath, m.expectedSha)) continue;
       let restored = false;
@@ -754,33 +785,63 @@ export function createClipRemakeManager(deps: ClipRemakeDeps): ClipRemakeManager
     return failed;
   };
 
-  /** Single WAL recovery handler for both `approve` and `rollback` (never rolls back `doc_committed`). */
-  const recoverPendingTx = (slotDir: string): void => {
-    const txPath = path.join(slotDir, 'tx-pending.json');
-    if (!fs.existsSync(txPath)) return;
-    const tx = readJson<PendingTx>(txPath);
-    if (!tx) throw new Error('tx-pending.json corrupto; se conserva para revisión manual.');
+  const finalizeRecovery = (slotDir: string, txPath: string, tx: PendingTx, docCommittedMatch: boolean): void => {
+    if (docCommittedMatch && tx.stage !== 'doc_committed') {
+      tx.stage = 'doc_committed';
+      writeJsonAtomic(txPath, tx);
+    }
     if (tx.stage === 'doc_committed') {
       for (const p of tx.partPaths || []) tryUnlink(p);
       for (const m of tx.movedPrev || []) tryUnlink(m.tempPath);
       tryUnlink(txPath);
       return;
     }
-    const failed = restoreMovedPrev(tx.movedPrev || [], tx.placedPaths || [], tx.partPaths || []);
+    const failed = restoreMovedPrev(tx.movedPrev || [], tx.placedFiles || [], tx.partPaths || []);
     if (failed.length > 0) {
       throw new Error(`No se pudo recuperar automáticamente (${failed.join(', ')}); la copia de respaldo y tx-pending.json se conservaron en ${tx.backupDir}.`);
     }
     for (const m of tx.movedPrev || []) tryUnlink(m.tempPath);
-    try {
-      if (tx.promptsPatched && (tx.clipRawLines || Object.keys(tx.textSnapshot || {}).length > 0)) {
-        patchPromptsTxt(tx.docRoot, tx.clipNumber, buildRestorePatch(tx.clipRawLines, tx.textSnapshot || {}));
+    if (tx.promptsPatched && (tx.clipRawLines || Object.keys(tx.textSnapshot || {}).length > 0)) {
+      const pr = patchPromptsTxt(tx.docRoot, tx.clipNumber, buildRestorePatch(tx.clipRawLines, tx.textSnapshot || {}));
+      if (isErr(pr)) {
+        throw new Error(`${pr.error}; tx-pending.json y respaldo se conservaron para reintentar la recuperación.`);
       }
-    } catch {}
+    }
     if (tx.backupDir && fs.existsSync(tx.backupDir)) {
       try { archiveDir(slotDir, `recovered_${tx.backupId}`, tx.backupDir); } catch {}
     }
     tryUnlink(txPath);
     try { deps.invalidateDirCache?.(tx.clipsDir); } catch {}
+  };
+
+  /** Single WAL recovery handler for both `approve` and `rollback` (never rolls back committed docs). */
+  const recoverPendingTxSync = (slotDir: string): void => {
+    const txPath = path.join(slotDir, 'tx-pending.json');
+    if (!fs.existsSync(txPath)) return;
+    const tx = readJson<PendingTx>(txPath);
+    if (!tx) throw new Error('tx-pending.json corrupto; se conserva para revisión manual.');
+    const docTxId = tx.stage === 'moving' && tx.txId && deps.peekDocClipTxId ? deps.peekDocClipTxId(tx.docId, tx.clipNumber) : undefined;
+    finalizeRecovery(slotDir, txPath, tx, Boolean(docTxId && docTxId === tx.txId));
+  };
+
+  const recoverPendingTx = async (slotDir: string): Promise<void> => {
+    const txPath = path.join(slotDir, 'tx-pending.json');
+    if (!fs.existsSync(txPath)) return;
+    const tx = readJson<PendingTx>(txPath);
+    if (!tx) throw new Error('tx-pending.json corrupto; se conserva para revisión manual.');
+    let matched = false;
+    if (tx.stage === 'moving' && tx.txId) {
+      const peek = deps.peekDocClipTxId ? deps.peekDocClipTxId(tx.docId, tx.clipNumber) : undefined;
+      if (peek === tx.txId) matched = true;
+      else {
+        try {
+          const ctx = await deps.resolveDocContext({ docId: tx.docId, folderPath: tx.docRoot });
+          const clip = ctx.ok && Array.isArray(ctx.doc?.clips) ? ctx.doc.clips.find((c: any) => Number(c?.clipNumber) === tx.clipNumber) : null;
+          matched = Boolean(clip && String(clip.remakeTxId || '') === tx.txId);
+        } catch {}
+      }
+    }
+    finalizeRecovery(slotDir, txPath, tx, matched);
   };
 
   const recoverAllPendingTxs = (): void => {
@@ -791,7 +852,7 @@ export function createClipRemakeManager(deps: ClipRemakeDeps): ClipRemakeManager
       if (!fs.statSync(docDir).isDirectory()) continue;
       for (const slotName of fs.readdirSync(docDir)) {
         if (!/^clip-\d+$/.test(slotName)) continue;
-        try { recoverPendingTx(path.join(docDir, slotName)); } catch {}
+        try { recoverPendingTxSync(path.join(docDir, slotName)); } catch {}
       }
     }
   };
@@ -866,6 +927,18 @@ export function createClipRemakeManager(deps: ClipRemakeDeps): ClipRemakeManager
   }): Promise<{ ok: true; backupId: string; appliedAt: number; fileName: string; url: string; frameFileName: string; frameUrl: string; sha256: string; updatedClip: any; slot: ClipRemakeSlotSummary } | { ok: false; status: number; error: string; rolledBack: boolean; backupId?: string }> => {
     const { docId, docRoot, clipsDir, doc } = args.ctx;
     fs.mkdirSync(clipsDir, { recursive: true });
+    // Guard against overwriting any occupied file in clipsDir that was NOT backed up for this clip.
+    const backedUpLower = new Set([
+      ...args.active.videos.map((v) => path.resolve(v.fullPath).toLowerCase()),
+      ...args.active.frames.map((f) => path.resolve(f.fullPath).toLowerCase()),
+    ]);
+    for (const spec of args.incoming) {
+      const finalPath = path.join(clipsDir, spec.targetName);
+      if (!isInsideDir(finalPath, clipsDir)) return { ok: false, status: 400, error: `Ruta destino inválida (${spec.targetName}).`, rolledBack: false };
+      if (fs.existsSync(finalPath) && !backedUpLower.has(path.resolve(finalPath).toLowerCase())) {
+        return { ok: false, status: 409, error: `El destino ${spec.targetName} ya existe y no pertenece al respaldo del clip ${args.clipNumber}.`, rolledBack: false };
+      }
+    }
     const bkp = await createClipBackup({
       slotDir: args.slotDir, docId, clipNumber: args.clipNumber, existingClip: args.existingClip,
       rawClipsText: typeof doc?.rawClipsText === 'string' ? doc.rawClipsText : undefined,
@@ -877,12 +950,16 @@ export function createClipRemakeManager(deps: ClipRemakeDeps): ClipRemakeManager
     const txPath = path.join(args.slotDir, 'tx-pending.json');
     const staged: Array<SwapFile & { partPath: string; finalPath: string; sha: string }> = [];
     const partPaths: string[] = [];
-    const placedPaths: string[] = [];
+    let placedFiles: PendingPlaced[] = [];
     const movedPrev: PendingMoved[] = [];
     let backupArchived = false;
+    let docCommitted = false;
 
     const failAndRollback = (errMsg: string, status = 500) => {
-      const failedFiles = restoreMovedPrev(movedPrev, placedPaths, partPaths);
+      if (docCommitted) {
+        return { ok: false as const, status, error: errMsg, rolledBack: false, backupId: bkp.record.backupId };
+      }
+      const failedFiles = restoreMovedPrev(movedPrev, placedFiles, partPaths);
       for (const m of movedPrev) tryUnlink(m.tempPath);
       if (failedFiles.length > 0) {
         return {
@@ -915,7 +992,8 @@ export function createClipRemakeManager(deps: ClipRemakeDeps): ClipRemakeManager
       const primaryVidSpec = staged.find((s) => s.kind === 'primary_video')!;
       const primaryFrmSpec = staged.find((s) => s.kind === 'frame');
 
-      // Phase 2: Move existing active clip files to temp names (recording backup fallback SHAs)
+      // Phase 2: Pre-register all target paths & expected SHAs in WAL BEFORE moving/renaming!
+      placedFiles = staged.map((s) => ({ path: s.finalPath, expectedSha: s.sha }));
       const oldEntries = [
         ...args.active.videos.map((v, i) => ({ full: v.fullPath, bkpCopy: path.join(bkp.dir, i === 0 ? bkp.record.videoBackupFileName : bkp.record.extraVideos[i - 1]?.backupName || ''), sha: i === 0 ? bkp.record.videoSha256 : bkp.record.extraVideos[i - 1]?.sha256 || '' })),
         ...args.active.frames.map((f, i) => ({ full: f.fullPath, bkpCopy: path.join(bkp.dir, bkp.record.frames[i]?.backupName || ''), sha: bkp.record.frames[i]?.sha256 || '' })),
@@ -924,7 +1002,7 @@ export function createClipRemakeManager(deps: ClipRemakeDeps): ClipRemakeManager
         txId, docId, docRoot, clipsDir, clipNumber: args.clipNumber,
         action: args.backupReason === 'replaced_by_approve' ? 'approve' : 'rollback',
         backupId: bkp.record.backupId, backupDir: bkp.dir, stagingDir: args.stagingDir,
-        stage: 'moving', movedPrev, partPaths, placedPaths,
+        stage: 'moving', movedPrev, partPaths, placedFiles,
         clipRawLines: bkp.record.clipRawLines, textSnapshot: bkp.record.textSnapshot,
       };
       for (let i = 0; i < oldEntries.length; i++) {
@@ -942,11 +1020,9 @@ export function createClipRemakeManager(deps: ClipRemakeDeps): ClipRemakeManager
         });
       }
 
-      // Phase 3: Atomic commit renames + persist placedPaths in WAL + SHA verification
+      // Phase 3: Atomic commit renames + SHA verification (all targets already in tx.placedFiles!)
       for (const s of staged) {
         fs.renameSync(s.partPath, s.finalPath);
-        placedPaths.push(s.finalPath);
-        writeJsonAtomic(txPath, tx);
         clearHidden(s.finalPath);
         touchNow(s.finalPath);
       }
@@ -960,32 +1036,31 @@ export function createClipRemakeManager(deps: ClipRemakeDeps): ClipRemakeManager
         : verifyShaSync(primaryVidSpec.finalPath, primaryVidSpec.sha);
       if (!shaOk) return failAndRollback('La verificación SHA-256 del video final falló; se restauró el anterior.');
 
-      // Phase 4: Patch documentary JSON + ONLY this clip's lines in Prompts_Clips_Flow.txt under doc lock
+      // Phase 4: Patch documentary JSON WITH `remakeTxId: txId` under doc lock
       const appliedAt = nextMonotonicTs(args.slotDir, docId);
       const upd = args.buildUpdate({ appliedAt, primaryFramePath: primaryFrmSpec?.finalPath || '' });
       const docRes = await withDocLock(docId, async () => {
         const freshCtx = await deps.resolveDocContext({ docId, folderPath: docRoot });
         const curRaw = freshCtx.ok && typeof freshCtx.doc?.rawClipsText === 'string' ? freshCtx.doc.rawClipsText : (typeof doc?.rawClipsText === 'string' ? doc.rawClipsText : undefined);
         const nextRaw = args.rawLinePatch ? updateRawClipLines(curRaw, args.clipNumber, args.rawLinePatch) : undefined;
-        const r = await deps.applyDocClipUpdate({
-          docId, docRoot, clipNumber: args.clipNumber, clipPatch: upd.clipPatch,
+        return deps.applyDocClipUpdate({
+          docId, docRoot, clipNumber: args.clipNumber, clipPatch: { ...upd.clipPatch, remakeTxId: txId },
           ...(nextRaw !== undefined ? { rawClipsText: nextRaw } : {}), syncPromptsTxt: upd.syncPromptsTxt,
         });
-        if (r.ok && upd.syncPromptsTxt && args.rawLinePatch) {
-          tx.promptsPatched = true;
-          writeJsonAtomic(txPath, tx);
-          patchPromptsTxt(docRoot, args.clipNumber, args.rawLinePatch);
-        }
-        return r;
       });
       if (isErr(docRes)) {
-        if (tx.promptsPatched) { try { patchPromptsTxt(docRoot, args.clipNumber, buildRestorePatch(bkp.record.clipRawLines, bkp.record.textSnapshot)); } catch {} }
         return failAndRollback(docRes.error || 'No se pudo actualizar el documental; se restauró el clip anterior.');
       }
 
-      // Phase 5: Mark `doc_committed` — from here on, post-commit cleanup failures NEVER roll back disk!
+      // Phase 5: Mark `doc_committed` immediately — from here on, NOTHING rolls back disk files!
+      docCommitted = true;
       tx.stage = 'doc_committed';
       writeJsonAtomic(txPath, tx);
+      if (upd.syncPromptsTxt && args.rawLinePatch) {
+        tx.promptsPatched = true;
+        try { writeJsonAtomic(txPath, tx); } catch {}
+        try { patchPromptsTxt(docRoot, args.clipNumber, args.rawLinePatch); } catch {}
+      }
       for (const m of movedPrev) tryUnlink(m.tempPath);
       const fin = args.buildFinalize({ appliedAt, backupId: bkp.record.backupId, primaryFrameName: primaryFrmSpec?.targetName || '' });
       try { writeJsonAtomic(path.join(args.slotDir, 'state.json'), { docId, clipNumber: args.clipNumber, updatedAt: appliedAt, current: fin.currentMeta } satisfies StoredState); } catch {}
@@ -1031,7 +1106,7 @@ export function createClipRemakeManager(deps: ClipRemakeDeps): ClipRemakeManager
 
     const stagedOut = await withSafeSlotLock(ctx.docRoot, ctx.docId, n, async (): Promise<StageRes> => {
       const slotDir = slotDirPath(deps.storeDir, ctx.docId, n);
-      recoverPendingTx(slotDir);
+      await recoverPendingTx(slotDir);
       const existingClip = Array.isArray(ctx.doc?.clips) ? ctx.doc.clips.find((c: any) => Number(c?.clipNumber) === n) : null;
       if (!existingClip) return { ok: false, status: 404, error: `No se encontró el clip ${n} en el documental.` };
 
@@ -1096,7 +1171,7 @@ export function createClipRemakeManager(deps: ClipRemakeDeps): ClipRemakeManager
 
     return withSafeSlotLock(ctx.docRoot, ctx.docId, n, async () => {
       const slotDir = slotDirPath(deps.storeDir, ctx.docId, n);
-      recoverPendingTx(slotDir);
+      await recoverPendingTx(slotDir);
       const cand = readCand(slotDir, ctx.docId);
       if (!cand) return { ok: false, status: 404, error: 'No hay prueba pendiente para aprobar.', rolledBack: false };
       if (cand.candidateId !== reqCandId) return { ok: false, status: 409, error: 'La prueba indicada ya no es la activa (posible reemplazo); recarga y vuelve a revisar.', rolledBack: false };
@@ -1126,6 +1201,9 @@ export function createClipRemakeManager(deps: ClipRemakeDeps): ClipRemakeManager
       if (isErr(active)) return { ok: false, status: active.status, error: active.error, rolledBack: false };
 
       const targetVidName = cand.hasExplicitProposedName ? cand.proposedFileName : (active.videos[0]?.entry || cand.proposedFileName);
+      if (deps.matchVideoClipNumber(targetVidName) !== n) {
+        return { ok: false, status: 400, error: `El nombre propuesto "${targetVidName}" no corresponde al clip ${n}.`, rolledBack: false };
+      }
       const targetFrmName = active.frames[0]?.entry || `${padClip(n)}_Imagen_Inicial_${slugify(targetVidName.replace(/\.[^.]+$/, ''), 32)}.jpg`;
       const mergedPatch: ClipRemakeTextPatch = { ...(cand.textPatch || {}), ...(sanitizeTextPatch(input.textPatch) || {}) };
       if (!fs.existsSync(candPoster)) {
@@ -1186,7 +1264,7 @@ export function createClipRemakeManager(deps: ClipRemakeDeps): ClipRemakeManager
 
     return withSafeSlotLock(ctx.docRoot, ctx.docId, n, async () => {
       const slotDir = slotDirPath(deps.storeDir, ctx.docId, n);
-      recoverPendingTx(slotDir);
+      await recoverPendingTx(slotDir);
       const target = readBackups(slotDir, ctx.docId).find((b) => b.backupId === reqBkpId);
       if (!target) return { ok: false, status: 404, error: 'No se encontró la copia de respaldo solicitada.', rolledBack: false };
       const existingClip = Array.isArray(ctx.doc?.clips) ? ctx.doc.clips.find((c: any) => Number(c?.clipNumber) === n) : null;
@@ -1207,13 +1285,20 @@ export function createClipRemakeManager(deps: ClipRemakeDeps): ClipRemakeManager
       if (isErr(active)) return { ok: false, status: active.status, error: active.error, rolledBack: false };
 
       const incoming: SwapFile[] = [{ kind: 'primary_video', srcPath: vidPath, targetName: target.videoFileName, expectedSha: target.videoSha256, minSizeBytes: minVideoBytes }];
+      // Skeptic #5: verify EVERY backed-up extra video and frame exists, is local, and matches its SHA-256 BEFORE moving active files!
       for (const ev of target.extraVideos || []) {
         const p = path.join(bkpDir, ev.backupName);
-        if (fs.existsSync(p)) incoming.push({ kind: 'extra_video', srcPath: p, targetName: ev.originalName, expectedSha: ev.sha256 });
+        if (!fs.existsSync(p)) return { ok: false, status: 409, error: `Falta el video adicional del respaldo (${ev.originalName}); restauración abortada.`, rolledBack: false };
+        if (deps.isDatalessStub?.(ev.backupName, fs.statSync(p))) return { ok: false, status: 503, error: `El respaldo (${ev.originalName}) está en iCloud sin descargar.`, rolledBack: false };
+        if (!verifyShaSync(p, ev.sha256)) return { ok: false, status: 409, error: `La huella del respaldo (${ev.originalName}) no coincide; restauración abortada.`, rolledBack: false };
+        incoming.push({ kind: 'extra_video', srcPath: p, targetName: ev.originalName, expectedSha: ev.sha256 });
       }
       for (const fr of target.frames || []) {
         const p = path.join(bkpDir, fr.backupName);
-        if (fs.existsSync(p)) incoming.push({ kind: 'frame', srcPath: p, targetName: fr.originalName, expectedSha: fr.sha256, minSizeBytes: 100 });
+        if (!fs.existsSync(p)) return { ok: false, status: 409, error: `Falta la imagen del respaldo (${fr.originalName}); restauración abortada.`, rolledBack: false };
+        if (deps.isDatalessStub?.(fr.backupName, fs.statSync(p))) return { ok: false, status: 503, error: `La imagen del respaldo (${fr.originalName}) está en iCloud sin descargar.`, rolledBack: false };
+        if (!verifyShaSync(p, fr.sha256)) return { ok: false, status: 409, error: `La huella de la imagen del respaldo (${fr.originalName}) no coincide; restauración abortada.`, rolledBack: false };
+        incoming.push({ kind: 'frame', srcPath: p, targetName: fr.originalName, expectedSha: fr.sha256, minSizeBytes: 100 });
       }
       const rawLinePatch = buildRestorePatch(target.clipRawLines, target.textSnapshot);
 
@@ -1265,7 +1350,7 @@ export function createClipRemakeManager(deps: ClipRemakeDeps): ClipRemakeManager
     if (isErr(ctx)) return { ok: false, status: ctx.status, error: ctx.error };
     return withSafeSlotLock(ctx.docRoot, ctx.docId, n, async () => {
       const slotDir = slotDirPath(deps.storeDir, ctx.docId, n);
-      recoverPendingTx(slotDir);
+      await recoverPendingTx(slotDir);
       const cand = readCand(slotDir, ctx.docId);
       if (!cand) return { ok: false, status: 404, error: 'No hay prueba pendiente para descartar.' };
       if (input.candidateId && cand.candidateId !== cleanToken(input.candidateId)) {
@@ -1288,7 +1373,6 @@ export function createClipRemakeManager(deps: ClipRemakeDeps): ClipRemakeManager
     if (input.clipNumber !== undefined) {
       const n = parseClipNumber(input.clipNumber);
       if (!n) return { ok: false, status: 400, error: 'Número de clip inválido.' };
-      try { recoverPendingTx(slotDirPath(deps.storeDir, ctx.docId, n)); } catch {}
       const slot = readSlot(deps.storeDir, ctx.docId, n);
       return { ok: true, status: 200, docId: ctx.docId, slots: [slot], byClip: { [n]: slot }, slot };
     }
@@ -1299,7 +1383,6 @@ export function createClipRemakeManager(deps: ClipRemakeDeps): ClipRemakeManager
     const slots: ClipRemakeSlotSummary[] = [];
     const byClip: Record<number, ClipRemakeSlotSummary> = {};
     for (const n of nums) {
-      try { recoverPendingTx(slotDirPath(deps.storeDir, ctx.docId, n)); } catch {}
       const s = readSlot(deps.storeDir, ctx.docId, n);
       if (s.candidate || s.current || s.backups.length > 0) { slots.push(s); byClip[n] = s; }
     }
