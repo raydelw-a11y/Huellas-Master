@@ -84,8 +84,8 @@ export function normalizeRefTag(raw: unknown): string {
   return clean ? `@${clean}` : '';
 }
 
-/** Collision-safe filename slug for a docId (never allows path traversal). */
-export function safeDocKey(docId: string): string {
+/** Legacy unhashed slug used before 12/29/2026 (only for exact-case checked migration/reads). */
+export function legacySafeDocKey(docId: string): string {
   const raw = String(docId || '').trim();
   if (!raw || raw.includes('..') || raw.includes('/') || raw.includes('\\') || raw.includes('\0')) {
     throw new Error('docId inválido para ref-cache.');
@@ -93,6 +93,21 @@ export function safeDocKey(docId: string): string {
   const slug = raw.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 72);
   if (slug === raw) return slug;
   const hash = crypto.createHash('sha1').update(raw).digest('hex').slice(0, 8);
+  return `${slug}_${hash}`;
+}
+
+/**
+ * Collision-safe filename slug for a docId (never allows path traversal).
+ * Always appends a SHA-1 hash of the original docId so case-insensitive filesystems
+ * (e.g. macOS APFS) never merge `Video36` and `video36` into the same directory.
+ */
+export function safeDocKey(docId: string): string {
+  const raw = String(docId || '').trim();
+  if (!raw || raw.includes('..') || raw.includes('/') || raw.includes('\\') || raw.includes('\0')) {
+    throw new Error('docId inválido para ref-cache.');
+  }
+  const slug = raw.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 64);
+  const hash = crypto.createHash('sha1').update(raw).digest('hex').slice(0, 12);
   return `${slug}_${hash}`;
 }
 
@@ -150,6 +165,33 @@ export function refCacheDirFor(storeRoot: string, docId: string): string {
   const rel = path.relative(base, dir);
   if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
     throw new Error('Ruta de ref-cache fuera del directorio permitido.');
+  }
+  return dir;
+}
+
+/**
+ * Returns the exact-case legacy unhashed ref-cache directory if it exists on disk.
+ * Checks `readdirSync` for an exact filename match so APFS case-folding never confuses
+ * `Video36` with `video36`.
+ */
+export function legacyRefCacheDirFor(storeRoot: string, docId: string): string | null {
+  const base = resolveRealAncestor(path.join(storeRoot, 'ref-cache'));
+  if (!fs.existsSync(base)) return null;
+  const legacyKey = legacySafeDocKey(docId);
+  try {
+    const names = fs.readdirSync(base);
+    if (!names.includes(legacyKey)) return null;
+  } catch {
+    return null;
+  }
+  const dir = resolveRealAncestor(path.join(base, legacyKey));
+  const rel = path.relative(base, dir);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return null;
+  try {
+    const st = fs.lstatSync(dir);
+    if (!st.isDirectory() || st.isSymbolicLink()) return null;
+  } catch {
+    return null;
   }
   return dir;
 }
@@ -221,29 +263,70 @@ function emptyIndex(docId: string): RefCacheIndex {
   return { schemaVersion: 1, docId, updatedAt: new Date().toISOString(), entries: {} };
 }
 
-function readRefCacheIndexStrict(storeRoot: string, docId: string): { ok: true; index: RefCacheIndex } | { ok: false; error: string } {
-  const file = path.join(refCacheDirFor(storeRoot, docId), REF_CACHE_INDEX_FILE);
-  if (!fs.existsSync(file)) return { ok: true, index: emptyIndex(docId) };
-  if (!isReadableLocalFile(file)) {
-    return { ok: false, error: 'El índice refs-canon.json no es legible localmente (stub o enlace).' };
+type StrictIndexResult =
+  | { ok: true; exists: boolean; index: RefCacheIndex }
+  | { ok: false; reason: 'unreadable' | 'invalid' | 'owner-mismatch'; error: string };
+
+function readIndexFromDirStrict(dir: string, expectedDocId: string): StrictIndexResult {
+  const file = path.join(dir, REF_CACHE_INDEX_FILE);
+  let hasEntry = false;
+  try {
+    fs.lstatSync(file);
+    hasEntry = true;
+  } catch (err: any) {
+    if (err?.code === 'ENOENT') {
+      return { ok: true, exists: false, index: emptyIndex(expectedDocId) };
+    }
+    return {
+      ok: false,
+      reason: 'unreadable',
+      error: 'No se pudo comprobar refs-canon.json; lectura y escritura bloqueadas.',
+    };
+  }
+  if (!hasEntry || !isReadableLocalFile(file)) {
+    return {
+      ok: false,
+      reason: 'unreadable',
+      error: 'El índice refs-canon.json no es legible localmente (stub o enlace).',
+    };
   }
   try {
     const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
     if (!isPlainObject(parsed) || !isPlainObject(parsed.entries)) {
-      return { ok: false, error: 'El índice refs-canon.json tiene formato inválido; no se sobrescribirá.' };
+      return {
+        ok: false,
+        reason: 'invalid',
+        error: 'El índice refs-canon.json tiene formato inválido; no se sobrescribirá.',
+      };
+    }
+    if (typeof parsed.docId !== 'string' || parsed.docId !== expectedDocId) {
+      return {
+        ok: false,
+        reason: 'owner-mismatch',
+        error: 'El índice refs-canon.json pertenece a otro documental o no declara docId; lectura y escritura bloqueadas.',
+      };
     }
     return {
       ok: true,
+      exists: true,
       index: {
         schemaVersion: 1,
-        docId: String(parsed.docId || docId),
+        docId: parsed.docId,
         updatedAt: String(parsed.updatedAt || ''),
         entries: parsed.entries,
       },
     };
   } catch {
-    return { ok: false, error: 'No se pudo leer refs-canon.json; se conserva intacto para no perder entradas.' };
+    return {
+      ok: false,
+      reason: 'invalid',
+      error: 'No se pudo leer refs-canon.json; se conserva intacto para no perder entradas.',
+    };
   }
+}
+
+function readRefCacheIndexStrict(storeRoot: string, docId: string): StrictIndexResult {
+  return readIndexFromDirStrict(refCacheDirFor(storeRoot, docId), docId);
 }
 
 /** Reads `refs-canon.json` safely; returns an empty index if missing or unreadable. */
@@ -283,7 +366,12 @@ export async function saveRefToCache(opts: SaveRefOptions): Promise<SaveRefResul
       if (!isInsideDir(outPath, dir)) {
         return { ok: false, error: 'Ruta de destino de ficha fuera de ref-cache.' };
       }
-      fs.mkdirSync(dir, { recursive: true });
+
+      const idxRes = readRefCacheIndexStrict(opts.storeRoot, opts.docId);
+      if (idxRes.ok === false) {
+        return { ok: false, error: idxRes.error };
+      }
+      const idx = idxRes.index;
 
       let inputBytes: Buffer | null = null;
       if (opts.data && opts.data.length > 0) {
@@ -306,11 +394,7 @@ export async function saveRefToCache(opts: SaveRefOptions): Promise<SaveRefResul
         return { ok: false, error: 'El contenido no es una imagen válida (JPEG, PNG o WebP); no se guarda en ref-cache.' };
       }
 
-      const idxRes = readRefCacheIndexStrict(opts.storeRoot, opts.docId);
-      if (idxRes.ok === false) {
-        return { ok: false, error: idxRes.error };
-      }
-      const idx = idxRes.index;
+      fs.mkdirSync(dir, { recursive: true });
 
       // Convert WebP inputs to JPG cleanly so all downstream tools see standard JPEGs.
       if (looksLikeWebp(inputBytes)) {
@@ -406,7 +490,13 @@ function findInCacheDir(storeRoot: string, docId: string, tag: string): { filePa
   if (!fs.existsSync(dir)) return null;
   const norm = normalizeRefTag(tag);
   if (!norm) return null;
-  const idx = readRefCacheIndex(storeRoot, docId);
+  const idxRes = readIndexFromDirStrict(dir, docId);
+  if (idxRes.ok === false) {
+    // Refuse all lookups (including direct filename fallback) when index is corrupt,
+    // unreadable, or owned by a different docId.
+    return null;
+  }
+  const idx = idxRes.index;
   const entry =
     idx.entries[norm] ||
     Object.values(idx.entries).find((e) => e && normalizeRefTag(e.tag).toLowerCase() === norm.toLowerCase());
@@ -416,7 +506,7 @@ function findInCacheDir(storeRoot: string, docId: string, tag: string): { filePa
       return { filePath: candidate, entry };
     }
   }
-  // Fallback direct lookup by `<safeTag>.jpg` or `<@Tag>.jpg`
+  // Fallback direct lookup by `<safeTag>.jpg` or `<@Tag>.jpg` only within the verified doc dir.
   const directNames = [`${safeTagKey(norm)}.jpg`, `${norm}.jpg`, `${norm.slice(1)}.jpg`];
   for (const fn of directNames) {
     const candidate = path.join(dir, fn);
@@ -451,21 +541,210 @@ export function resolveRefFile(opts: ResolveRefOptions): ResolvedRefFile {
   return res || { ok: false };
 }
 
-/** Lists readable manual sheets inside `<storeRoot>/ref-cache/<docKey>/fichas_individuales/` without touching them. */
+function listIndivSheetsInDir(docDir: string, docId: string): string[] {
+  const idxRes = readIndexFromDirStrict(docDir, docId);
+  if (idxRes.ok === false) return [];
+  const indivDir = path.join(docDir, 'fichas_individuales');
+  if (!fs.existsSync(indivDir) || !isInsideDir(indivDir, docDir)) return [];
+  return fs
+    .readdirSync(indivDir)
+    .filter((n) => !n.startsWith('._') && /\.(jpe?g|png|webp)$/i.test(n))
+    .map((n) => path.join(indivDir, n))
+    .filter((p) => isInsideDir(p, docDir) && Boolean(isReadableLocalFile(p)))
+    .sort();
+}
+
+/**
+ * Lists readable manual sheets inside `fichas_individuales/` without touching them.
+ * Checks the hashed doc directory first, and falls back to an exact-case legacy unhashed
+ * directory only when its `refs-canon.json` (if present) strictly matches `docId`.
+ */
 export function listManualIndividualSheets(storeRoot: string, docId: string): string[] {
   try {
     const docDir = refCacheDirFor(storeRoot, docId);
-    const indivDir = path.join(docDir, 'fichas_individuales');
-    if (!fs.existsSync(indivDir) || !isInsideDir(indivDir, docDir)) return [];
-    return fs
-      .readdirSync(indivDir)
-      .filter((n) => !n.startsWith('._') && /\.(jpe?g|png|webp)$/i.test(n))
-      .map((n) => path.join(indivDir, n))
-      .filter((p) => isInsideDir(p, docDir) && Boolean(isReadableLocalFile(p)))
-      .sort();
+    const hashed = listIndivSheetsInDir(docDir, docId);
+    if (hashed.length > 0) return hashed;
+    const legacyDir = legacyRefCacheDirFor(storeRoot, docId);
+    if (!legacyDir || legacyDir === docDir) return [];
+    return listIndivSheetsInDir(legacyDir, docId);
   } catch {
     return [];
   }
+}
+
+export interface MigrateLegacyRefCacheOptions {
+  storeRoot: string;
+  docId: string;
+  dryRun?: boolean;
+  /** Default true: also copies readable manual subdirs (`fichas_individuales/`, `crops_origen/`). */
+  copySubdirs?: boolean;
+}
+
+export interface MigrateLegacyRefCacheResult {
+  ok: boolean;
+  status: 'migrated' | 'dry-run' | 'no-legacy' | 'refused';
+  legacyDir?: string;
+  targetDir?: string;
+  copiedFiles: string[];
+  skippedFiles: string[];
+  conflicts: string[];
+  error?: string;
+}
+
+function sha256OfBuffer(buf: Buffer): string {
+  return crypto.createHash('sha256').update(buf).digest('hex');
+}
+
+function copyVerifiedFile(
+  srcPath: string,
+  dstPath: string,
+  dryRun: boolean
+): { status: 'copied' | 'skipped' | 'conflict' } {
+  const st = isReadableLocalFile(srcPath);
+  if (!st || st.size > REF_CACHE_MAX_BYTES) return { status: 'skipped' };
+  const srcBytes = fs.readFileSync(srcPath);
+  if (!isSupportedImageBytes(srcBytes)) return { status: 'skipped' };
+  const srcHash = sha256OfBuffer(srcBytes);
+
+  if (fs.existsSync(dstPath)) {
+    const dstSt = isReadableLocalFile(dstPath);
+    if (!dstSt) return { status: 'conflict' };
+    const dstHash = sha256OfBuffer(fs.readFileSync(dstPath));
+    return dstHash === srcHash ? { status: 'skipped' } : { status: 'conflict' };
+  }
+  if (dryRun) return { status: 'copied' };
+
+  writeBytesAtomic(dstPath, srcBytes);
+  const writtenSt = isReadableLocalFile(dstPath);
+  if (!writtenSt || writtenSt.size !== srcBytes.length) {
+    throw new Error(`No se pudo verificar el tamaño copiado de ${path.basename(srcPath)}.`);
+  }
+  const writtenHash = sha256OfBuffer(fs.readFileSync(dstPath));
+  if (writtenHash !== srcHash) {
+    throw new Error(`Verificación SHA-256 falló al migrar ${path.basename(srcPath)}.`);
+  }
+  return { status: 'copied' };
+}
+
+/**
+ * Safely migrates a pre-hash legacy ref-cache folder (`ref-cache/<legacySlug>/`) into the
+ * collision-safe hashed folder (`ref-cache/<slug>_<hash12>/`) with exact-case matching,
+ * strict `docId` ownership verification, and SHA-256 copy verification.
+ * Never deletes the legacy folder.
+ */
+export async function migrateLegacyRefCacheDir(opts: MigrateLegacyRefCacheOptions): Promise<MigrateLegacyRefCacheResult> {
+  const empty = (
+    status: MigrateLegacyRefCacheResult['status'],
+    extra: Partial<MigrateLegacyRefCacheResult> = {}
+  ): MigrateLegacyRefCacheResult => ({
+    ok: status !== 'refused',
+    status,
+    copiedFiles: [],
+    skippedFiles: [],
+    conflicts: [],
+    ...extra,
+  });
+
+  let targetDir = '';
+  let legacyDir: string | null = null;
+  try {
+    targetDir = refCacheDirFor(opts.storeRoot, opts.docId);
+    legacyDir = legacyRefCacheDirFor(opts.storeRoot, opts.docId);
+  } catch (err: any) {
+    return empty('refused', { error: err?.message || 'docId inválido para migración.' });
+  }
+  if (!legacyDir || legacyDir === targetDir) {
+    return empty('no-legacy', { targetDir });
+  }
+
+  return withDocLock(targetDir, async () => {
+    const legacyIdxRes = readIndexFromDirStrict(legacyDir as string, opts.docId);
+    if (legacyIdxRes.ok === false) {
+      return empty('refused', { legacyDir: legacyDir as string, targetDir, error: legacyIdxRes.error });
+    }
+    const targetIdxRes = readIndexFromDirStrict(targetDir, opts.docId);
+    if (targetIdxRes.ok === false) {
+      return empty('refused', { legacyDir: legacyDir as string, targetDir, error: targetIdxRes.error });
+    }
+
+    const dryRun = Boolean(opts.dryRun);
+    const copySubdirs = opts.copySubdirs !== false;
+    const copiedFiles: string[] = [];
+    const skippedFiles: string[] = [];
+    const conflicts: string[] = [];
+
+    try {
+      const topEntries = fs.readdirSync(legacyDir as string, { withFileTypes: true });
+      for (const ent of topEntries) {
+        if (ent.name.startsWith('._') || ent.name === REF_CACHE_INDEX_FILE) continue;
+        const srcFull = path.join(legacyDir as string, ent.name);
+        if (!isInsideDir(srcFull, legacyDir as string)) continue;
+        if (ent.isFile() && /\.(jpe?g|png|webp)$/i.test(ent.name)) {
+          const dstFull = path.join(targetDir, ent.name);
+          if (!isInsideDir(dstFull, targetDir)) continue;
+          const r = copyVerifiedFile(srcFull, dstFull, dryRun);
+          if (r.status === 'copied') copiedFiles.push(ent.name);
+          else if (r.status === 'skipped') skippedFiles.push(ent.name);
+          else conflicts.push(ent.name);
+        } else if (copySubdirs && ent.isDirectory() && (ent.name === 'fichas_individuales' || ent.name === 'crops_origen')) {
+          const subEntries = fs.readdirSync(srcFull, { withFileTypes: true });
+          for (const sub of subEntries) {
+            if (!sub.isFile() || sub.name.startsWith('._') || !/\.(jpe?g|png|webp)$/i.test(sub.name)) continue;
+            const subSrc = path.join(srcFull, sub.name);
+            const subDst = path.join(targetDir, ent.name, sub.name);
+            if (!isInsideDir(subSrc, legacyDir as string) || !isInsideDir(subDst, targetDir)) continue;
+            const relLabel = path.join(ent.name, sub.name);
+            const r = copyVerifiedFile(subSrc, subDst, dryRun);
+            if (r.status === 'copied') copiedFiles.push(relLabel);
+            else if (r.status === 'skipped') skippedFiles.push(relLabel);
+            else conflicts.push(relLabel);
+          }
+        }
+      }
+
+      if (!dryRun && (legacyIdxRes.exists || copiedFiles.length > 0 || targetIdxRes.exists)) {
+        const mergedEntries: Record<string, RefCacheEntry> = { ...targetIdxRes.index.entries };
+        for (const [k, v] of Object.entries(legacyIdxRes.index.entries)) {
+          if (mergedEntries[k]) continue;
+          if (!v || typeof v !== 'object') continue;
+          const fileName = path.basename(String(v.file || ''));
+          const dstFile = path.join(targetDir, fileName);
+          if (!fileName || !isInsideDir(dstFile, targetDir) || !isReadableLocalFile(dstFile)) continue;
+          if (conflicts.includes(fileName)) continue;
+          mergedEntries[k] = v;
+        }
+        const mergedIndex: RefCacheIndex = {
+          schemaVersion: 1,
+          docId: opts.docId,
+          updatedAt: new Date().toISOString(),
+          entries: mergedEntries,
+        };
+        writeBytesAtomic(
+          path.join(targetDir, REF_CACHE_INDEX_FILE),
+          Buffer.from(JSON.stringify(mergedIndex, null, 2) + '\n', 'utf8')
+        );
+      }
+
+      return {
+        ok: true,
+        status: dryRun ? 'dry-run' : 'migrated',
+        legacyDir: legacyDir as string,
+        targetDir,
+        copiedFiles,
+        skippedFiles,
+        conflicts,
+      };
+    } catch (err: any) {
+      return empty('refused', {
+        legacyDir: legacyDir as string,
+        targetDir,
+        copiedFiles,
+        skippedFiles,
+        conflicts,
+        error: err?.message || 'Error migrando carpeta legacy de ref-cache.',
+      });
+    }
+  });
 }
 
 export interface ContinuitySheetAuditInput {
@@ -495,6 +774,7 @@ export interface ContinuitySheetAuditResult {
   shipIssues: Array<{ tag: string; issues: string[] }>;
   blockedClips: number[];
   warningBanner: string;
+  indexError?: string;
 }
 
 /**
@@ -506,8 +786,13 @@ export interface ContinuitySheetAuditResult {
  */
 export function auditDocumentContinuitySheets(input: ContinuitySheetAuditInput): ContinuitySheetAuditResult {
   const killSwitchActive = isContinuityHoldDisabled(input.storeRoot);
-  const idx = readRefCacheIndex(input.storeRoot, input.docId);
-  const hasPopulatedCache = Object.keys(idx.entries).length > 0;
+  let idxRes: StrictIndexResult;
+  try {
+    idxRes = readRefCacheIndexStrict(input.storeRoot, input.docId);
+  } catch (err: any) {
+    idxRes = { ok: false, reason: 'invalid', error: err?.message || 'Ruta de ref-cache inválida.' };
+  }
+  const indexError = idxRes.ok === false ? idxRes.error : undefined;
 
   const wantedSet = new Set<string>();
   for (const row of input.clipTags || []) {
@@ -562,8 +847,9 @@ export function auditDocumentContinuitySheets(input: ContinuitySheetAuditInput):
         )].sort((a, b) => a - b)
       : [];
 
-  const warningBanner =
-    missingTags.length > 0
+  const warningBanner = indexError
+    ? indexError
+    : missingTags.length > 0
       ? `Faltan ${missingTags.length} ficha${missingTags.length === 1 ? '' : 's'} de continuidad (${missingTags.slice(0, 5).join(', ')}${missingTags.length > 5 ? '…' : ''}).`
       : shipIssues.length > 0
         ? `Hay ${shipIssues.length} ficha${shipIssues.length === 1 ? '' : 's'} de barco incompleta${shipIssues.length === 1 ? '' : 's'}.`
@@ -578,5 +864,6 @@ export function auditDocumentContinuitySheets(input: ContinuitySheetAuditInput):
     shipIssues,
     blockedClips,
     warningBanner,
+    ...(indexError ? { indexError } : {}),
   };
 }

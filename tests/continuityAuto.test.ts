@@ -19,10 +19,13 @@ import {
   CONTINUITY_HOLD_KILL_SWITCH_FILE,
   REF_CACHE_INDEX_FILE,
   auditDocumentContinuitySheets,
+  legacySafeDocKey,
   listManualIndividualSheets,
+  migrateLegacyRefCacheDir,
   readRefCacheIndex,
   refCacheDirFor,
   resolveRefFile,
+  safeDocKey,
   saveRefToCache,
 } from '../server/refCache';
 import {
@@ -316,6 +319,125 @@ test('refCache saves atomically, coexists with Doc 36 manual dirs, converts WebP
     });
     assert.equal(ksAudit.mode, 'legacy-warn');
     assert.deepEqual(ksAudit.blockedClips, []);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------------------------------------------
+// 2b. Skeptic blocker regression: APFS case-insensitive docId collision, strict owner check & migration
+// ---------------------------------------------------------------------------------------------------
+test('refCache isolates case-differing docIds, blocks foreign docId indexes on read/write, and safely migrates legacy dirs', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-refcache-owner-'));
+  try {
+    const storeRoot = path.join(root, 'store');
+    const jpgA = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(1024, 21)]);
+    const jpgB = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(1024, 42)]);
+
+    // Always append hash so Video36 and video36 never share a folder even on APFS
+    assert.notEqual(safeDocKey('Video36'), safeDocKey('video36'));
+    const dirUpper = refCacheDirFor(storeRoot, 'Video36');
+    const dirLower = refCacheDirFor(storeRoot, 'video36');
+    assert.notEqual(dirUpper.toLowerCase(), dirLower.toLowerCase());
+
+    const saveUpper = await saveRefToCache({
+      storeRoot,
+      docId: 'Video36',
+      tag: '@Capitan',
+      category: 'persona',
+      source: 'flow',
+      data: jpgA,
+    });
+    const saveLower = await saveRefToCache({
+      storeRoot,
+      docId: 'video36',
+      tag: '@Capitan',
+      category: 'persona',
+      source: 'flow',
+      data: jpgB,
+    });
+    assert.equal(saveUpper.ok && saveLower.ok, true);
+    assert.notEqual(saveUpper.entry?.sha256, saveLower.entry?.sha256);
+
+    const resUpper = resolveRefFile({ storeRoot, docId: 'Video36', tag: '@Capitan' });
+    const resLower = resolveRefFile({ storeRoot, docId: 'video36', tag: '@Capitan' });
+    assert.equal(resUpper.ok && resLower.ok, true);
+    assert.deepEqual(fs.readFileSync(resUpper.filePath!), jpgA);
+    assert.deepEqual(fs.readFileSync(resLower.filePath!), jpgB);
+
+    // Foreign refs-canon.json (different docId) blocks BOTH read (no direct fallback!) and write
+    const victimId = 'victim-doc';
+    const victimDir = refCacheDirFor(storeRoot, victimId);
+    fs.mkdirSync(victimDir, { recursive: true });
+    fs.writeFileSync(path.join(victimDir, 'Capitan.jpg'), jpgA);
+    fs.writeFileSync(
+      path.join(victimDir, REF_CACHE_INDEX_FILE),
+      JSON.stringify({ schemaVersion: 1, docId: 'other-doc', updatedAt: '', entries: {} })
+    );
+
+    const leakedRead = resolveRefFile({ storeRoot, docId: victimId, tag: '@Capitan' });
+    assert.equal(leakedRead.ok, false);
+    const blockedWrite = await saveRefToCache({
+      storeRoot,
+      docId: victimId,
+      tag: '@Capitan',
+      category: 'persona',
+      source: 'flow',
+      data: jpgB,
+    });
+    assert.equal(blockedWrite.ok, false);
+    assert.deepEqual(fs.readFileSync(path.join(victimDir, 'Capitan.jpg')), jpgA);
+    const auditOwner = auditDocumentContinuitySheets({
+      docId: victimId,
+      storeRoot,
+      references: [],
+      clipTags: [{ clipNumber: 1, tags: ['@Capitan'] }],
+    });
+    assert.ok(auditOwner.indexError);
+    assert.match(auditOwner.warningBanner, /otro documental/i);
+
+    // Legacy migration: exact-case matching + SHA-256 verification + preserves legacy folder
+    const legacyDocId = 'doc-1797699974934-35rs';
+    const legacyDir = path.join(storeRoot, 'ref-cache', legacySafeDocKey(legacyDocId));
+    fs.mkdirSync(path.join(legacyDir, 'fichas_individuales'), { recursive: true });
+    fs.writeFileSync(path.join(legacyDir, 'Canon_Test.jpg'), jpgA);
+    fs.writeFileSync(path.join(legacyDir, 'fichas_individuales', 'Ficha_1.jpg'), jpgB);
+
+    // Wrong casing must NOT see or migrate the lowercase legacy folder on APFS
+    const wrongCase = await migrateLegacyRefCacheDir({ storeRoot, docId: 'DOC-1797699974934-35RS' });
+    assert.equal(wrongCase.status, 'no-legacy');
+    assert.deepEqual(listManualIndividualSheets(storeRoot, 'DOC-1797699974934-35RS'), []);
+    assert.equal(listManualIndividualSheets(storeRoot, legacyDocId).length, 1);
+
+    const dry = await migrateLegacyRefCacheDir({ storeRoot, docId: legacyDocId, dryRun: true });
+    assert.equal(dry.ok, true);
+    assert.equal(dry.status, 'dry-run');
+    assert.equal(dry.copiedFiles.length, 2);
+
+    const mig = await migrateLegacyRefCacheDir({ storeRoot, docId: legacyDocId });
+    assert.equal(mig.ok, true);
+    assert.equal(mig.status, 'migrated');
+    assert.equal(mig.copiedFiles.length, 2);
+    // Legacy folder stays intact
+    assert.equal(fs.existsSync(path.join(legacyDir, 'Canon_Test.jpg')), true);
+    // New hashed folder has verified copies and strict ownership index
+    const newDir = refCacheDirFor(storeRoot, legacyDocId);
+    assert.deepEqual(fs.readFileSync(path.join(newDir, 'Canon_Test.jpg')), jpgA);
+    assert.deepEqual(fs.readFileSync(path.join(newDir, 'fichas_individuales', 'Ficha_1.jpg')), jpgB);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(newDir, REF_CACHE_INDEX_FILE), 'utf8')).docId, legacyDocId);
+
+    // Legacy folder owned by a different docId must be refused
+    const foreignLegacyId = 'legacy-foreign';
+    const foreignLegacyDir = path.join(storeRoot, 'ref-cache', legacySafeDocKey(foreignLegacyId));
+    fs.mkdirSync(foreignLegacyDir, { recursive: true });
+    fs.writeFileSync(path.join(foreignLegacyDir, 'Capitan.jpg'), jpgA);
+    fs.writeFileSync(
+      path.join(foreignLegacyDir, REF_CACHE_INDEX_FILE),
+      JSON.stringify({ schemaVersion: 1, docId: 'someone-else', updatedAt: '', entries: {} })
+    );
+    const refusedLegacy = await migrateLegacyRefCacheDir({ storeRoot, docId: foreignLegacyId });
+    assert.equal(refusedLegacy.ok, false);
+    assert.equal(refusedLegacy.status, 'refused');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
