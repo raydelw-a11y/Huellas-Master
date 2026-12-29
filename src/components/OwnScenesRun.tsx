@@ -19,7 +19,7 @@ export function OwnScenesRun(props: {
   notify: (text: string) => void;
   reload: () => unknown;
 }) {
-  const [engine, setEngine] = useState<'GEMINI' | 'VIDS'>('GEMINI');
+  const [engine, setEngine] = useState<'FLOW' | 'GEMINI' | 'VIDS'>('FLOW');
   const [busy, setBusy] = useState(false);
   const { state, missing } = props;
   const job = state.scenesJob || null;
@@ -80,11 +80,12 @@ export function OwnScenesRun(props: {
             {(missing.length > 0 || bad.length > 0) && (
               <label className="text-[10px] text-slate-400 flex items-center gap-1">
                 Sin personas en
-                <select value={engine} onChange={(e) => setEngine(e.target.value === 'VIDS' ? 'VIDS' : 'GEMINI')} className="bg-slate-950 border border-slate-700 rounded px-1 py-0.5 text-slate-200">
-                  <option value="GEMINI">Gemini</option>
-                  <option value="VIDS">Vids</option>
+                <select value={engine} onChange={(e) => setEngine(e.target.value === 'VIDS' ? 'VIDS' : e.target.value === 'GEMINI' ? 'GEMINI' : 'FLOW')} className="bg-slate-950 border border-slate-700 rounded px-1 py-0.5 text-slate-200">
+                  <option value="FLOW">Flow (9:16 · 0 cr)</option>
+                  <option value="GEMINI">Gemini (9:16)</option>
+                  <option value="VIDS">Vids (16:9 reserva)</option>
                 </select>
-                · con personas, siempre Vids. Gratis.
+                · con personas, primero Vids. Gratis.
               </label>
             )}
           </>

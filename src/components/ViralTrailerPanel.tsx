@@ -1789,7 +1789,7 @@ export function ViralTrailerPanel(props: {
                     <label className="font-normal text-slate-400 flex items-center gap-1">
                       <input type="checkbox" checked={sh.hasPeople} onChange={(e) => edit((r) => void (r.shots![k].hasPeople = e.target.checked))} /> con personas
                     </label>
-                    {sceneChanged(sh) && (
+                    {sceneChanged(sh) && !(info?.ownScenes?.missing || []).some((m) => m.n === sh.n) && (
                       <button type="button" className="font-normal text-amber-300 underline" onClick={() => edit((r) => void (r.shots![k].sceneOk = true))}>
                         ✏️ Cambiada: hay que hacerla otra vez. ¿La que hay sigue valiendo?
                       </button>

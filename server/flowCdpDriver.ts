@@ -955,6 +955,47 @@ export interface ParsedFlowCreditsPrompt {
   perItem: number | null;
 }
 
+export type FlowDisplayedCreditCheck =
+  | { ok: true; credits: 0 }
+  | { ok: false; credits: number | null; reason: string };
+
+/**
+ * Hard safety check for free Flow Lower Priority / Nano Banana 3 steps: reads the credit badge shown on screen
+ * and allows generation ONLY when an explicit 0-credit cost is visible and no positive credit cost appears.
+ */
+export function classifyFlowDisplayedCreditCost(text: string): FlowDisplayedCreditCheck {
+  const s = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!s) {
+    return {
+      ok: false,
+      credits: null,
+      reason: 'No se pudo leer «0 créditos» en la pantalla de Flow: se detiene por seguridad sin generar.',
+    };
+  }
+  const amounts: number[] = [];
+  for (const m of s.matchAll(/\b(\d+(?:[.,]\d+)?)\s*(?:cr[eé]ditos?|credits?|cr)\b/gi)) {
+    const val = Number(m[1].replace(',', '.'));
+    if (Number.isFinite(val) && val >= 0) amounts.push(val);
+  }
+  const positives = amounts.filter((v) => v > 0);
+  if (positives.length > 0) {
+    const maxPos = Math.max(...positives);
+    return {
+      ok: false,
+      credits: maxPos,
+      reason: `Flow muestra ${maxPos} créditos en pantalla (se exige 0 créditos en Lower Priority): se detiene sin generar.`,
+    };
+  }
+  if (amounts.includes(0)) {
+    return { ok: true, credits: 0 };
+  }
+  return {
+    ok: false,
+    credits: null,
+    reason: 'No se pudo leer «0 créditos» en la pantalla de Flow: se detiene por seguridad sin generar.',
+  };
+}
+
 /** Parses Flow's credit confirmation message (e.g. «Generate 2 videos, costing 48 credits?»). */
 export function parseFlowCreditsPrompt(text: string): ParsedFlowCreditsPrompt | null {
   const s = String(text || '').replace(/\s+/g, ' ').trim();
@@ -2987,6 +3028,51 @@ export class FlowCdpDriver {
         shouldStop: opts.shouldStop,
       });
     });
+  }
+
+  /**
+   * Reads the visible credit indicator in Flow's composer/settings/footer area WITHOUT clicking generate.
+   * Returns ok: true ONLY if an explicit 0-credit cost is readable and no positive cost appears.
+   */
+  async verifyZeroCreditsDisplayed(): Promise<FlowDisplayedCreditCheck> {
+    try {
+      const text = await this.evalJson<string>(`(() => {
+        const parts = [];
+        const seen = new Set();
+        const add = (el) => {
+          if (!el || seen.has(el)) return;
+          const r = el.getBoundingClientRect?.();
+          if (!r || r.width < 4 || r.height < 4) return;
+          const t = String(el.innerText || el.textContent || el.getAttribute?.('aria-label') || '').replace(/\\s+/g, ' ').trim();
+          if (!t || !/\\b(?:cr[eé]ditos?|credits?|cr)\\b/i.test(t)) return;
+          if (t.length > 300) return;
+          seen.add(el);
+          parts.push(t);
+        };
+        for (const sel of [
+          'form',
+          'footer',
+          '[role="toolbar"]',
+          '[data-testid*="credit" i]',
+          'button[aria-label*="Settings" i]',
+          'button[aria-label*="Generate" i]',
+          'button[aria-label*="credit" i]',
+        ]) {
+          for (const root of document.querySelectorAll(sel)) {
+            add(root);
+            for (const child of root.querySelectorAll('button, span, div, [role="status"], [aria-label]')) add(child);
+          }
+        }
+        return parts.join(' | ');
+      })()`);
+      return classifyFlowDisplayedCreditCost(text || '');
+    } catch (e: any) {
+      return {
+        ok: false,
+        credits: null,
+        reason: `No se pudo leer el costo en pantalla de Flow (${String(e?.message || e).slice(0, 120)}): se detiene sin generar.`,
+      };
+    }
   }
 }
 

@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { GEMINI_PROD_REVIEW_STAGE, registerGeminiProductionRoutes, sceneFileMark, wideSceneOrder } from '../server/geminiProduction';
+import { classifyFlowDisplayedCreditCost } from '../server/flowCdpDriver';
 
 const base = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'huellas-escenas-'));
 after(() => fs.rmSync(base, { recursive: true, force: true }));
@@ -21,7 +22,11 @@ const photo = `data:image/jpeg;base64,${Buffer.concat([Buffer.from([0xff, 0xd8, 
 const says = (mark: string, cause = 'ninguna') => `Objetos: iguales\nPersonas: ninguna\nRESUMEN: Se ve ${mark}.\nVEREDICTO: ${mark}\nCAUSA: ${cause}`;
 
 type Answer = { text?: string; dataUrl?: string; error?: string; rateLimited?: boolean } | null;
-function setup(name: string, reply: (cmd: any, nth: number) => Answer | undefined) {
+function setup(
+  name: string,
+  reply: (cmd: any, nth: number) => Answer | undefined,
+  extraDeps: Record<string, any> = {}
+) {
   const routes = new Map<string, any>();
   const add = (m: string) => (url: string, fn: any) => void routes.set(`${m} ${url}`, fn);
   const orders: any[] = [];
@@ -53,10 +58,11 @@ function setup(name: string, reply: (cmd: any, nth: number) => Answer | undefine
       ffmpegPath: () => ffmpeg,
       orderClaimedAt: () => 1,
       isLocalCaller: () => true,
+      ...extraDeps,
     }
   );
   const stateFile = path.join(base, name, 'estado.json');
-  const run = (shots: any[], engine: 'GEMINI' | 'VIDS' = 'GEMINI') =>
+  const run = (shots: any[], engine: 'FLOW' | 'GEMINI' | 'VIDS' = 'GEMINI') =>
     api.runPovShots({
       tid: 'doc-x#c1', docId: 'doc-x', engine, own: { label: 'Viral', about: 'A storm at sea in 1622' }, outDir, stateFile, refPrompt: '', person: '',
       shots: shots.map((s) => ({ imagePrompt: `Image of scene ${s.n}: grey waves over a reef`, videoPrompt: 'The waves break slowly', seconds: 8, ...s })),
@@ -141,4 +147,114 @@ test('a script that says «vertical 9:16» is asked for as a wide picture, and n
   assert.equal(wideSceneOrder('Vertical 9:16 photorealistic close-up of a pocket watch'), 'Photorealistic close-up of a pocket watch');
   assert.equal(wideSceneOrder('A reef at dawn, 9:16 vertical framing, calm sky'), 'A reef at dawn, calm sky');
   assert.equal(wideSceneOrder('Steep vertical cliffs over the sea'), 'Steep vertical cliffs over the sea');
+});
+
+test('classifyFlowDisplayedCreditCost allows ONLY explicit 0 credits with no positive charge', () => {
+  assert.deepEqual(classifyFlowDisplayedCreditCost('Veo 3.1 - Lite [Lower Priority] · 0 credits'), { ok: true, credits: 0 });
+  assert.deepEqual(classifyFlowDisplayedCreditCost('0 cr · Nano Banana 3'), { ok: true, credits: 0 });
+  assert.equal(classifyFlowDisplayedCreditCost('Generate video · 24 credits').ok, false);
+  assert.equal(classifyFlowDisplayedCreditCost('0 credits free, total 20 cr').ok, false);
+  assert.equal(classifyFlowDisplayedCreditCost('Veo 3.1 - Lite [Lower Priority]').ok, false);
+  assert.equal(classifyFlowDisplayedCreditCost('').ok, false);
+});
+
+function makeFakeFlow(creditResult: { ok: true; credits: 0 } | { ok: false; credits: number | null; reason: string }) {
+  const sentPrompts: string[] = [];
+  const aspects: string[] = [];
+  let creditChecks = 0;
+  let closed = false;
+  let dlCount = 0;
+  const driver: any = {
+    refuseCredits: false,
+    approveOnce: false,
+    activeOrderBudget: undefined,
+    creditsRefused: false,
+    creditsExceededReason: '',
+    attachToFlowTab: async () => ({ targetId: 't1', url: 'https://flow.google.com/project/p1' }),
+    ensureProject: async (_title: string, aspect: string) => {
+      aspects.push(aspect);
+      return { projectUrl: 'https://flow.google.com/project/p1', chatUrl: 'https://flow.google.com/project/p1/chat/c1' };
+    },
+    verifyZeroCreditsDisplayed: async () => {
+      creditChecks += 1;
+      return creditResult;
+    },
+    sendPromptAndWait: async (prompt: string) => {
+      sentPrompts.push(prompt);
+      return { ok: true, projectUrl: 'https://flow.google.com/project/p1', chatUrl: 'https://flow.google.com/project/p1/chat/c1' };
+    },
+    waitForMediaItemsReady: async () => ({ found: new Set(), missing: [] }),
+    fetchMediaImageDataUrl: async () => photo,
+    downloadVideo1080p: async (_name: string, dlDir: string) => {
+      const f = path.join(dlDir, `flow_${++dlCount}.mp4`);
+      fs.writeFileSync(f, film(dlCount));
+      return { ok: true, filePath: f };
+    },
+    close: () => {
+      closed = true;
+    },
+  };
+  return { driver, sentPrompts, aspects, getCreditChecks: () => creditChecks, isClosed: () => closed };
+}
+
+test('Flow 9:16 Lower Priority checks visible 0 cr before image and video, preserves vertical prompt, and reviews both in Gemini', async () => {
+  const fake = makeFakeFlow({ ok: true, credits: 0 });
+  const r = setup('flow-ok', () => undefined, { openOwnFlowDriver: async () => fake.driver });
+  const out = await r.run(
+    [{ n: 1, imagePrompt: 'Vertical 9:16 close-up of an old brass compass', videoPrompt: 'Vertical 9:16 slow push toward the needle' }],
+    'FLOW'
+  );
+  assert.equal(out.ok, true, out.error);
+  assert.deepEqual(fake.aspects, ['9:16']);
+  assert.equal(fake.driver.refuseCredits, true);
+  assert.equal(fake.getCreditChecks(), 2);
+  assert.equal(fake.sentPrompts.length, 2);
+  assert.match(fake.sentPrompts[0], /Vertical 9:16/);
+  assert.doesNotMatch(fake.sentPrompts[0], /Landscape 16:9/i);
+  assert.match(fake.sentPrompts[1], /Lower Priority/i);
+  assert.match(fake.sentPrompts[1], /Vertical 9:16/);
+  assert.equal(r.kinds(), 'REVIEW REVIEW');
+  assert.equal(r.verdicts()['1'].verdict, 'ok');
+  assert.equal(fake.isClosed(), true);
+});
+
+test('Flow 9:16 stops without generating when 0 credits cannot be confirmed or a positive charge appears', async () => {
+  for (const [label, check] of [
+    ['unreadable', { ok: false as const, credits: null, reason: 'No se pudo leer «0 créditos»' }],
+    ['24cr', { ok: false as const, credits: 24, reason: 'Flow muestra 24 créditos' }],
+  ]) {
+    const fake = makeFakeFlow(check);
+    const r = setup(`flow-stop-${label}`, () => undefined, { openOwnFlowDriver: async () => fake.driver });
+    const out = await r.run([{ n: 1 }], 'FLOW');
+    assert.equal(out.ok, false);
+    assert.equal(fake.sentPrompts.length, 0, `${label}: no debe enviar prompts`);
+    assert.equal(fake.isClosed(), true);
+  }
+});
+
+test('with people and engine FLOW: attempts 1 and 2 stay on Vids (wide 16:9), only attempt 3 tries Flow Lower Priority (0 cr)', async () => {
+  const fake = makeFakeFlow({ ok: true, credits: 0 });
+  let vidCount = 0;
+  const r = setup(
+    'flow-people',
+    (cmd) => {
+      if (cmd.prodKind === 'REVIEW' && /Revisa el video adjunto/.test(JSON.stringify(cmd))) {
+        vidCount += 1;
+        return { text: says(vidCount <= 2 ? '❌' : '✅', vidCount <= 2 ? 'video' : 'ninguna') };
+      }
+      return undefined;
+    },
+    { openOwnFlowDriver: async () => fake.driver }
+  );
+  const out = await r.run(
+    [{ n: 1, hasPeople: true, imagePrompt: 'Vertical 9:16 portrait of a sailor at the helm', videoPrompt: 'Vertical 9:16 the sailor looks ahead' }],
+    'FLOW'
+  );
+  assert.equal(out.ok, true, out.error);
+  const vidsOrders = r.orders.filter((o) => o.prodKind === 'VIDS');
+  assert.equal(vidsOrders.length, 2, 'attempts 1 and 2 must run on Vids');
+  const firstImgOrder = r.orders.find((o) => o.prodKind === 'IMAGE');
+  assert.match(firstImgOrder.promptText || firstImgOrder.prompt || JSON.stringify(firstImgOrder), /Landscape 16:9/);
+  assert.equal(fake.sentPrompts.length, 2, 'attempt 3 runs fresh 9:16 image + video on Flow Lower Priority');
+  assert.equal(fake.getCreditChecks(), 2);
 });
