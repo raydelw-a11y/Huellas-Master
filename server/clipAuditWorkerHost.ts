@@ -2,11 +2,23 @@
  * Single-lane Worker host for CPU-heavy local AVISO analyzers (`audio_v2`, `edge_mirror`).
  * Guarantees at most 1 Worker runs at a time across the process and enforces a hard timeout via `worker.terminate()`.
  */
+import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { Worker, type TransferListItem } from 'node:worker_threads';
 
-const DEFAULT_WORKER_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), 'clipAuditWorker.mjs');
+function resolveDefaultWorkerPath(): string {
+  const fromCwd = path.resolve(process.cwd(), 'server', 'clipAuditWorker.mjs');
+  if (fs.existsSync(fromCwd)) return fromCwd;
+  if (typeof __dirname === 'string' && __dirname) {
+    const direct = path.resolve(__dirname, 'clipAuditWorker.mjs');
+    if (fs.existsSync(direct)) return direct;
+    const fromDist = path.resolve(__dirname, '..', 'server', 'clipAuditWorker.mjs');
+    if (fs.existsSync(fromDist)) return fromDist;
+  }
+  return fromCwd;
+}
+
+const DEFAULT_WORKER_PATH = resolveDefaultWorkerPath();
 const DEFAULT_TIMEOUT_MS = 25_000;
 
 let laneTail: Promise<void> = Promise.resolve();
