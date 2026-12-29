@@ -1,0 +1,275 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import {
+  buildSlidingWindowPairs,
+  evaluateAudioV2Avisos,
+  evaluateDupPairAvisos,
+  evaluateEdgeMirrorAvisos,
+  evaluateMotionFaceAvisos,
+  evaluateOcrAvisos,
+  evaluatePromptHygieneAvisos,
+  evaluateSceneTypePeopleAvisos,
+  evaluateStillPanAvisos,
+  type AudioV2Metrics,
+  type MotionFacePerson,
+} from '../server/clipAvisoCatalog';
+
+function allAvisosNonBlocking(items: Array<{ severity: string; blocking: boolean }>) {
+  for (const x of items) {
+    assert.equal(x.severity, 'aviso');
+    assert.equal(x.blocking, false);
+  }
+}
+
+const baseAudio: AudioV2Metrics = {
+  durSec: 8,
+  rmsDb: -32,
+  effRmsDb: -22,
+  peakDb: -6,
+  clipSamples: 0,
+  subTiltDb: 10,
+  subSustainedRatio: 0.2,
+  maxPromDb: 13.7,
+  maxPromHz: 1500,
+  maxPromAt: 2.1,
+  maxStreak18Sec: 0,
+  tonal16Sec: 0,
+  tonal20Sec: 0,
+  shortBurstCount: 0,
+  burstTimes: [],
+  lowMaxPromDb: 12,
+  lowMaxPromHz: 120,
+  lowStreak16Sec: 0,
+  lowTonal16Sec: 0,
+  maxImpPromDb: 8,
+  impulseCount: 2,
+  periodicPairs: 0,
+  impulseTimes: [],
+  sighCount: 0,
+  sighDurSec: 0,
+  brDynDb: 8,
+  speechModRatio: 0.1,
+  spur3938Ratio: 0,
+};
+
+test('audio_v2 detects whistle #243 and ignores clean #243', () => {
+  assert.deepEqual(evaluateAudioV2Avisos(baseAudio), []);
+  const whistle = evaluateAudioV2Avisos({
+    ...baseAudio,
+    maxPromDb: 37.9,
+    maxPromHz: 1500,
+    maxStreak18Sec: 1.4,
+    tonal20Sec: 1.8,
+  });
+  assert.equal(whistle.length, 1);
+  assert.equal(whistle[0].code, 'whistle_sustained');
+  assert.equal(whistle[0].level, 'strong');
+  allAvisosNonBlocking(whistle);
+});
+
+test('still_pan full clip + final window #217/#235 and excludes static B-roll', () => {
+  assert.deepEqual(
+    evaluateStillPanAvisos(
+      { n: 8, ne12: 0.005, maxBlk: 15.72, medMaxBlk: 12.1 },
+      { n: 5, ne12: 0.0035, maxBlk: 8.17, medMaxBlk: 7.5 },
+      { isStaticBroll: true }
+    ),
+    []
+  );
+  // #235: whole clip passes (0.0381/71.66) but final window flags (0.0175/20.61)
+  const f235 = evaluateStillPanAvisos(
+    { n: 8, ne12: 0.0381, maxBlk: 71.66, medMaxBlk: 50 },
+    { n: 5, ne12: 0.0175, maxBlk: 28, medMaxBlk: 20.61 }
+  );
+  assert.equal(f235.length, 1);
+  assert.equal(f235[0].code, 'final_window_still');
+  allAvisosNonBlocking(f235);
+
+  // #206 v4 clean motion (medMaxBlk=48.28)
+  const clean206 = evaluateStillPanAvisos(
+    { n: 8, ne12: 0.0814, maxBlk: 52.03, medMaxBlk: 40 },
+    { n: 5, ne12: 0.025, maxBlk: 60, medMaxBlk: 48.28 }
+  );
+  assert.deepEqual(clean206, []);
+});
+
+test('dup_pair uses sliding window ±4 and soft/strong bands (#237/#240 vs #240 v2)', () => {
+  const pairs = buildSlidingWindowPairs(
+    [
+      { clipNumber: 235, path: '/a/235.mp4' },
+      { clipNumber: 237, path: '/a/237.mp4' },
+      { clipNumber: 240, path: '/a/240.mp4' },
+      { clipNumber: 245, path: '/a/245.mp4' },
+    ],
+    4
+  );
+  assert.deepEqual(
+    pairs.map((p) => p.label),
+    ['235-237', '237-240']
+  );
+
+  const hits = evaluateDupPairAvisos([
+    { label: '150-151', clipA: 150, clipB: 151, pathA: '150.mp4', pathB: '151.mp4', distance: 0.21 },
+    { label: '237-240', clipA: 237, clipB: 240, pathA: '237.mp4', pathB: '240.mp4', distance: 0.6173 },
+    { label: '237-240-v2', clipA: 237, clipB: 240, pathA: '237.mp4', pathB: '240v2.mp4', distance: 0.8806 },
+    { label: '100-110', clipA: 100, clipB: 110, pathA: '100.mp4', pathB: '110.mp4', distance: 0.1 }, // outside ±4
+  ]);
+  assert.equal(hits.length, 2);
+  assert.equal(hits[0].level, 'strong');
+  assert.equal(hits[1].level, 'soft');
+  allAvisosNonBlocking(hits);
+});
+
+test('ocr addenda cover #206 v3 duplicate/new lines, #176 contradiction, and #206/#216/#240 blank doc', () => {
+  const res = evaluateOcrAvisos(
+    {
+      status: 'OK',
+      totalF0Chars: 18,
+      frames: [
+        { label: 'f0', boxes: [{ text: 'ROYAL PARDON', conf: 0.9 }, { text: 'Enemies of the Crown', conf: 0.9 }] },
+        {
+          label: 'mid',
+          boxes: [
+            { text: 'ROYAL PARDON', conf: 0.9 },
+            { text: 'ROYAL PARDON', conf: 0.88 },
+            { text: 'Additional Royal Decree', conf: 0.85 },
+          ],
+        },
+      ],
+    },
+    { narration: 'The governor offered a full pardon to every pirate.' }
+  );
+  const codes = res.map((x) => x.code);
+  assert.ok(codes.includes('duplicate_line_growth'));
+  assert.ok(codes.includes('new_line_appeared'));
+  assert.ok(codes.includes('narration_text_contradiction'));
+  allAvisosNonBlocking(res);
+
+  const blank = evaluateOcrAvisos(
+    { status: 'OK', totalF0Chars: 0, frames: [] },
+    { imagePrompt: 'Extreme close-up of a weathered parchment proclamation on a wooden desk' }
+  );
+  assert.equal(blank.length, 1);
+  assert.equal(blank[0].code, 'blank_document_f0');
+});
+
+test('motion_face #218 v2 filters seated sailors and flags real treadmill & blink', () => {
+  const basePerson: MotionFacePerson = {
+    seenSec: 4.0,
+    legSteps: 14,
+    medBodyH: 0.34,
+    legMotionPerSec: 0.08,
+    ankleMotionPerSec: 0.07,
+    stepRatePerSec: 0.9,
+    bgShiftPerSec: 0.005,
+    bgZoomOverTrack: 0.01,
+    effectiveAdvancePerSec: 0.01,
+    legToAdvWorldRatio: 5.0,
+  };
+  const seatedSailor: MotionFacePerson = { ...basePerson, medBodyH: 0.22, ankleMotionPerSec: 0.03 };
+  const repSeated = evaluateMotionFaceAvisos({
+    blinkSummary: { maxBlinks: 3, maxIn1s: 1, maxBpm: 20 },
+    treadmillSummary: { persons: [seatedSailor] },
+  });
+  assert.deepEqual(repSeated, []);
+
+  const repBad = evaluateMotionFaceAvisos({
+    blinkSummary: { maxBlinks: 9, maxIn1s: 3, maxBpm: 62 },
+    treadmillSummary: { persons: [basePerson] },
+  });
+  assert.deepEqual(repBad.map((x) => x.code), ['excessive_blink', 'treadmill_walk']);
+  allAvisosNonBlocking(repBad);
+});
+
+test('scene_type_people covers #104 mismatch, trailer low people ratio, and #267 appearance', () => {
+  const res = evaluateSceneTypePeopleAvisos(
+    {
+      framesSampled: 3,
+      shotPeopleRatio: 0.0,
+      frames: [
+        { timeSec: 1.2, humanUpperCount: 5, humanUpperMaxConf: 0.9, humanUpperMaxArea: 0.08, faceCount: 5, faceMaxConf: 0.9, faceMaxArea: 0.02 },
+        { timeSec: 4.0, humanUpperCount: 4, humanUpperMaxConf: 0.9, humanUpperMaxArea: 0.08, faceCount: 4, faceMaxConf: 0.9, faceMaxArea: 0.02 },
+        { timeSec: 6.8, humanUpperCount: 6, humanUpperMaxConf: 0.9, humanUpperMaxArea: 0.08, faceCount: 6, faceMaxConf: 0.9, faceMaxArea: 0.02 },
+      ],
+    },
+    { sceneType: 'objetos', isTrailerOrDyk: true }
+  );
+  const codes = res.map((x) => x.code);
+  assert.ok(codes.includes('unexpected_people_in_objects'));
+  assert.ok(codes.includes('mid_clip_person_appearance'));
+  assert.ok(codes.includes('short_low_people_ratio'));
+  allAvisosNonBlocking(res);
+});
+
+test('edge_mirror flags symmetric lateral borders and passes clean clips', () => {
+  assert.deepEqual(
+    evaluateEdgeMirrorAvisos({
+      flaggedFrames: 0,
+      mirrorDetected: false,
+      peak: { side: 'left', seamX: 30, seamPct: 6.3, stripWidthPx: 28, corrI: 0.2, corrGxAnti: 0.18, score: 0.181, bandsStrong: 0 },
+    }),
+    []
+  );
+  const hit = evaluateEdgeMirrorAvisos({
+    flaggedFrames: 3,
+    mirrorDetected: true,
+    peakFrameTimeSec: 0.5,
+    peak: { side: 'right', seamX: 430, seamPct: 89.6, stripWidthPx: 40, corrI: 0.98, corrGxAnti: 0.97, score: 0.962, bandsStrong: 3 },
+  });
+  assert.equal(hit.length, 1);
+  assert.equal(hit[0].code, 'lateral_mirror_padding');
+  allAvisosNonBlocking(hit);
+});
+
+test('prompt_hygiene covers all Video Auditor rules without false positives on negated/diverse prompts', () => {
+  const dirty = evaluatePromptHygieneAvisos({
+    imagePrompt: 'Wide shot of five judges behind a blank parchment ledger, shot on Kodak Vision3 250D with flag in distance',
+    videoPrompt: 'Iron shot flies, rain sheeting down while seagulls fly overhead as the judge opens the book, stands up from the chair, pulls rope, writes with a quill, cannon fire blasts, camera pulls back over the wooden scaffold. The two women watch.',
+    narration: 'Anne Bonny and Mary Read waited in court.',
+    expectedCharacterNames: ['Anne Bonny', 'Mary Read'],
+  });
+  const codes = new Set(dirty.map((x) => x.code));
+  for (const expected of [
+    'blank_document_ban',
+    'quill_writing_risk',
+    'unnamed_recurring_characters',
+    'active_rope_scarf',
+    'cloned_extras_risk',
+    'film_border_keywords',
+    'rain_waterfall_risk',
+    'flying_iron_shot',
+    'seagulls_audio_visual_risk',
+    'book_physics_risk',
+    'solid_clip_risk',
+    'wood_pullback_risk',
+    'cannon_muzzle_required',
+    'distant_flag_crop_hint',
+  ]) {
+    assert.ok(codes.has(expected), `Missing prompt hygiene aviso: ${expected}`);
+  }
+  allAvisosNonBlocking(dirty);
+
+  const clean = evaluatePromptHygieneAvisos({
+    imagePrompt: 'Three distinct sailors with different ages, skin tones, beards, and clothing standing on a weathered deck with zero people behind them; handwritten ink proclamation on desk.',
+    videoPrompt: 'Gentle push-in while cannon muzzles inside visible gunports recoil slightly.',
+  });
+  // Verify stateless PLURAL_PEOPLE_RE on repeated calls
+  assert.deepEqual(clean, []);
+  const repeated = evaluatePromptHygieneAvisos({ imagePrompt: 'Three judges in wigs.' });
+  const repeated2 = evaluatePromptHygieneAvisos({ imagePrompt: 'Three judges in wigs.' });
+  assert.equal(repeated.some((x) => x.code === 'cloned_extras_risk'), true);
+  assert.equal(repeated2.some((x) => x.code === 'cloned_extras_risk'), true);
+});
+
+test('swift scripts copied into scripts/clip-audit are hardened with -nostdin and nullDevice (and no clone_extras_check)', () => {
+  const dir = path.join(process.cwd(), 'scripts', 'clip-audit');
+  assert.equal(fs.existsSync(path.join(dir, 'clone_extras_check.swift')), false);
+  for (const f of ['ocr_check.swift', 'still_pan_check.swift', 'motion_face_check.swift', 'scene_type_people.swift', 'dup_pair_check.swift']) {
+    const src = fs.readFileSync(path.join(dir, f), 'utf8');
+    assert.equal(src.includes('-nostdin'), true, `${f} missing -nostdin`);
+    assert.equal(src.includes('standardInput = FileHandle.nullDevice'), true, `${f} missing nullDevice stdin`);
+    assert.equal(src.includes('/Users/raydelsantana/'), false, `${f} still has hardcoded user path`);
+  }
+});

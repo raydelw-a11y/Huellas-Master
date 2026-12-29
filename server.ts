@@ -320,6 +320,7 @@ import {
 } from './server/langVersions';
 import { geminiTabsNow } from './server/macMemory';
 import { povFilesInUse, registerGeminiProductionRoutes, sceneFileMark, shotPromptMark, type OwnSceneVerdict, type PovRunSpec } from './server/geminiProduction';
+import { registerClipAvisoRoutes } from './server/clipAvisoRoutes';
 import { createTechReview, reviewCopyPathFor } from './server/docReview';
 import { createGeminiDocReview, copyInfoFromExport, saveCopyInfo } from './server/docReviewGemini';
 import { registerDocReviewRoutes } from './server/docReviewRoutes';
@@ -46423,6 +46424,21 @@ const geminiProdHandlers = registerGeminiProductionRoutes(app, {
 });
 // the automatic pushes to GitHub are spaced out while a production runs (server/githubPushGap.ts)
 isProductionRunning = () => geminiProdHandlers.anyRunning();
+
+// Catálogo local AVISO de Video Auditor (631ae4c5, 0 cr, blocking: false)
+registerClipAvisoRoutes(app, {
+  isDirectLocalRequest: (req) => isDirectLocalRequest(req),
+  ffmpegPath: () => getFfmpegPath(),
+  auditAttachRoots: [
+    path.join(process.cwd(), 'Videos'),
+    path.join(os.homedir(), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', '0YouTube'),
+    ...parseExtraDocFolderRoots(ENV_DOC_FOLDER_ROOTS),
+    path.join(os.homedir(), 'claude', 'fallos-clips'),
+    path.join(os.homedir(), '.gemini', 'antigravity', 'brain'),
+    os.tmpdir(),
+    '/tmp',
+  ],
+});
 
 // Voice check (server/voiceCheck.ts): the recorded voice against its script, and "Corregir frase"
 registerVoiceCheckRoutes(app, {
