@@ -219,6 +219,7 @@ test('runPovShots 9:16 dispatches 2 Vids scenes concurrently in separate freshDo
     for (const c of vidsCmds) {
       assert.equal(c.aspectRatio, '9:16');
       assert.equal(c.freshDoc, true, 'parallel Vids orders must each open a fresh Vids document');
+      assert.equal(c.maxConcurrent, 2, 'parallel Vids orders must pass server maxConcurrent cap to extension');
       assert.equal(c.vidsDocUrl, '', 'parallel Vids orders must never share a cached vidsDocUrl');
     }
 

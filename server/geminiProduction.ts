@@ -2970,12 +2970,14 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 job.current = { kind: 'video', clip: n, since: Date.now() };
                 say(job, `🎬 Clip ${n} (con personas · intento ${routeOf(c).attemptNumber}): Google Vids gratis (0 cr)…`);
                 let out: OrderOutcome = { ok: false, error: 'Parado.' };
-                const vidsMulti = vidsConcurrencyNow() > 1;
+                const vidsLimitNow = vidsConcurrencyNow();
+                const vidsMulti = vidsLimitNow > 1;
                 for (let restartTry = 0; restartTry <= 2; restartTry++) {
                   if (stopNow()) return 'stop';
                   out = await sendOrder('VIDS', job.docId, vidsPromptFor(c, dur), [readyImg], VIDS_TIMEOUT_MS, {
                     durationSec: dur,
                     freshDoc: vidsMulti,
+                    maxConcurrent: vidsLimitNow,
                     vidsDocUrl: vidsMulti ? '' : job.vidsDocUrl || '',
                     vidsDocTitle: `Huellas · ${String(doc.title || job.docId).slice(0, 80)} · clips`,
                     ownerTag: `doc:${job.docId}`,
@@ -5088,12 +5090,14 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 await pause(15_000);
                 continue;
               }
-              const vidsMulti = vidsConcurrencyNow() > 1;
+              const vidsLimitNow = vidsConcurrencyNow();
+              const vidsMulti = vidsLimitNow > 1;
               try {
                 say(job, `🎬 Clip ${n}: Vids está creando el video de ${fallbackSec} s a 1080p (intento ${st.videoAttempts}; tarda 1-2 min)…`);
                 out = await orderWithPatience('VIDS', vidsPromptFor(clip, fallbackSec), [await vidsReadyImage(imagePath)], VIDS_TIMEOUT_MS, {
                   durationSec: fallbackSec,
                   freshDoc: vidsMulti,
+                  maxConcurrent: vidsLimitNow,
                   vidsDocUrl: vidsMulti ? '' : job.vidsDocUrl || '',
                   vidsDocTitle: `Huellas · ${String(doc.title || job.docId).slice(0, 80)} · clips`,
                 });
@@ -7170,7 +7174,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 await new Promise((r) => setTimeout(r, 500));
               }
             }
-            const vidsFresh = useVids && vidsConcurrencyNow() > 1;
+            const vidsLimitNow = useVids ? vidsConcurrencyNow() : 1;
+            const vidsFresh = useVids && vidsLimitNow > 1;
             let out: OrderOutcome;
             try {
               out = useVids
@@ -7178,6 +7183,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                     durationSec: secs,
                     aspectRatio: isVertical ? '9:16' : '16:9',
                     freshDoc: vidsFresh,
+                    maxConcurrent: vidsLimitNow,
                     vidsDocUrl: vidsFresh ? '' : vidsDocUrl,
                     vidsDocTitle: `Huellas · ${label} · ${spec.docId}${vidsFresh ? ` · #${shot.n}` : ''}`.slice(0, 90),
                   })
