@@ -1457,6 +1457,10 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   }, [macBackTick, exportedDocsTick, documentaries.length]);
   // Viral Clips, Tráileres o Format Explorer (12/29/2026)
   const [viralSection, setViralSection] = useState<'clips' | 'trailers' | 'explorer'>('clips');
+  const [explorerMounted, setExplorerMounted] = useState(false);
+  useEffect(() => {
+    if (viralSection === 'explorer') setExplorerMounted(true);
+  }, [viralSection]);
   // A documentary that is not exported yet has no viral clips, but its trailers can be made (12/18/2026, the user's
   // choice): the trailers section lists every documentary, in the list's usual order (12/19/2026: the newest one still
   // unpublished first, the finished ones at the bottom; it had put the not exported ones after every other one)
@@ -4338,6 +4342,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 title={section === 'clips' && selectedDocId && !isDocExported(selectedDocId) ? 'Este documental aún no está exportado: se abren los clips del primero de la lista' : tip}
                 onClick={() => {
                   if (section === 'explorer') {
+                    setExplorerMounted(true);
                     setViralSection('explorer');
                     return;
                   }
@@ -4364,7 +4369,11 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             ))}
           </div>
         )}
-        {viralSection === 'explorer' && <FormatExplorerPanel api={viralApi} notify={setActionToast} />}
+        {explorerMounted && (
+          <div className={viralSection === 'explorer' ? '' : 'hidden'}>
+            <FormatExplorerPanel api={viralApi} notify={setActionToast} />
+          </div>
+        )}
         {viralSection !== 'explorer' && (
           <>
         {/* STEP 1 & 2: VIDEO SOURCE + OPUSCLIP AI SETTINGS */}

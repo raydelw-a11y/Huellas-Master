@@ -11,6 +11,8 @@ import {
   parseGeminiJsonObject,
   registerFormatExplorerRoutes,
 } from '../server/formatExplorer';
+import { makeTunnelAccessFilter, readCookieValue, tunnelKeyMatches } from '../server/tunnelAccessPaths';
+import { isOwnPageOrLocalTool } from '../server/ownPageOnly';
 
 test('FormatExplorer store enforces 9:16, >62s, English, 6 networks, real random draw, anti-repeat history, save & clone', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-fmt-exp-'));
@@ -350,6 +352,187 @@ test('FormatExplorer runs, FE-001 agent import, piece library, and doc-free Gemi
     const rFail = await call('POST /api/format-explorer/runs', { body: { formatId: 'FE-001' } });
     assert.equal(rFail.status, 500);
     assert.equal(fs.readFileSync(statePath, 'utf8'), broken);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Skeptic regressions: auth fail-closed, import/format/draw protection, partial metrics merge, corrupt schema & >20 proposals', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-fmt-skeptic-'));
+  try {
+    // (A) Auth: global makeTunnelAccessFilter AND self-contained authorize (non-local without/wrong/valid key, foreign Origin, local own page)
+    const secret = 'test-tunnel-key-xyz';
+    const isDirectLocal = (req: any) => {
+      if (req.headers['cf-ray'] || req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for']) return false;
+      const ra = String(req.socket?.remoteAddress || '');
+      return ra === '127.0.0.1' || ra === '::1' || ra === '::ffff:127.0.0.1';
+    };
+    const authorize = (req: any) => {
+      if (isDirectLocal(req)) return isOwnPageOrLocalTool(req, true);
+      const provided = String(req.headers['x-huellas-access'] || req.query?.hk || readCookieValue(req, 'huellas_hk') || '').trim();
+      return tunnelKeyMatches(provided, secret);
+    };
+    const globalFilter = makeTunnelAccessFilter({ expectedToken: () => secret, isDirectLocal });
+
+    const runPipeline = async (req: any, useGlobal: boolean) => {
+      const routes = new Map<string, any>();
+      const app = {
+        get: (p: string, fn: any) => routes.set(`GET ${p}`, fn),
+        post: (p: string, fn: any) => routes.set(`POST ${p}`, fn),
+        put: (p: string, fn: any) => routes.set(`PUT ${p}`, fn),
+        delete: (p: string, fn: any) => routes.set(`DELETE ${p}`, fn),
+      };
+      registerFormatExplorerRoutes(app, { dataDir: dir, authorize });
+      let status = 200;
+      let body: any = null;
+      const res: any = {
+        status(s: number) { status = s; return res; },
+        json(b: any) { body = b; return res; },
+        append() {},
+      };
+      let nexted = !useGlobal;
+      if (useGlobal) {
+        globalFilter(req, res, () => { nexted = true; });
+      }
+      if (nexted) {
+        await routes.get('GET /api/format-explorer/state')(req, res);
+      }
+      return { status, body };
+    };
+
+    const mkReq = (remoteAddress: string, headers: Record<string, string> = {}) => ({
+      path: '/api/format-explorer/state',
+      socket: { remoteAddress },
+      headers,
+      query: {},
+    });
+
+    // Both WITH global filter and WITHOUT global filter (standalone authorize)
+    for (const useGlobal of [true, false]) {
+      assert.equal((await runPipeline(mkReq('203.0.113.5'), useGlobal)).status, 401);
+      assert.equal((await runPipeline(mkReq('203.0.113.5', { 'x-huellas-access': 'wrong' }), useGlobal)).status, 401);
+      assert.equal((await runPipeline(mkReq('203.0.113.5', { 'x-huellas-access': secret }), useGlobal)).status, 200);
+      assert.equal((await runPipeline(mkReq('127.0.0.1', { host: 'localhost:4200', 'x-forwarded-for': '8.8.8.8' }), useGlobal)).status, 401);
+      assert.equal((await runPipeline(mkReq('127.0.0.1', { host: 'localhost:4200', origin: 'https://evil.example' }), useGlobal)).status, 401);
+      assert.equal((await runPipeline(mkReq('127.0.0.1', { host: 'localhost:4200', origin: 'http://localhost:4200', 'sec-fetch-site': 'same-origin' }), useGlobal)).status, 200);
+    }
+
+    const routes = new Map<string, any>();
+    const app = {
+      get: (p: string, fn: any) => routes.set(`GET ${p}`, fn),
+      post: (p: string, fn: any) => routes.set(`POST ${p}`, fn),
+      put: (p: string, fn: any) => routes.set(`PUT ${p}`, fn),
+      delete: (p: string, fn: any) => routes.set(`DELETE ${p}`, fn),
+    };
+    const store = createFormatExplorerStore({ dataDir: dir, randomInt: (_min, max) => max - 1 });
+    registerFormatExplorerRoutes(app, { dataDir: dir, authorize: () => true });
+    const call = async (key: string, req: any = {}) => {
+      let status = 200;
+      let body: any = null;
+      const res = { status(s: number) { status = s; return res; }, json(b: any) { body = b; return res; } };
+      await routes.get(key)(req, res);
+      return { status, body };
+    };
+
+    // (B1) Import protection: duplicate id -> 409 unless overwrite: true + matching baseUpdatedAt; preserves resultsNote
+    const baseCard = {
+      id: 'FE-001',
+      nombreFormato: 'Original Format',
+      resultados: '50k views',
+      tema: { titulo: 'Original Topic', fuentes: ['https://example.org'] },
+      piezas: { ritmoEscenas: { duracionTotalSeg: 70 }, voz: { idioma: 'en' } },
+    };
+    const imp1 = await call('POST /api/format-explorer/formats/import', { body: baseCard });
+    assert.equal(imp1.status, 201);
+    const origVer = imp1.body.format.updatedAt;
+
+    const impDup = await call('POST /api/format-explorer/formats/import', { body: { ...baseCard, nombreFormato: 'Overwrite Attempt' } });
+    assert.equal(impDup.status, 409);
+
+    const impStale = await call('POST /api/format-explorer/formats/import', { body: { card: { ...baseCard, nombreFormato: 'Stale' }, overwrite: true, baseUpdatedAt: origVer - 1 } });
+    assert.equal(impStale.status, 409);
+
+    const impOk = await call('POST /api/format-explorer/formats/import', {
+      body: { card: { id: 'FE-001', nombreFormato: 'Updated Format', tema: baseCard.tema, piezas: baseCard.piezas }, overwrite: true, baseUpdatedAt: origVer },
+    });
+    assert.equal(impOk.status, 201);
+    assert.equal(impOk.body.format.name, 'Updated Format');
+    assert.equal(impOk.body.format.resultsNote, '50k views');
+
+    // (B3) updateFormatResults requires exact baseUpdatedAt (missing/stale -> 409)
+    const fmtNow = impOk.body.format;
+    assert.equal((await call('POST /api/format-explorer/formats/:id/results', { params: { id: 'FE-001' }, body: { resultsNote: 'no ver' } })).status, 409);
+    assert.equal((await call('POST /api/format-explorer/formats/:id/results', { params: { id: 'FE-001' }, body: { resultsNote: 'stale', baseUpdatedAt: 1 } })).status, 409);
+    const resOk = await call('POST /api/format-explorer/formats/:id/results', { params: { id: 'FE-001' }, body: { resultsNote: '80k views', baseUpdatedAt: fmtNow.updatedAt } });
+    assert.equal(resOk.status, 200);
+    assert.equal(resOk.body.format.resultsNote, '80k views');
+
+    // (B4) Partial run metrics merge preserves omitted fields & published flag
+    const run = await call('POST /api/format-explorer/runs', { body: { formatId: 'FE-001', runId: 'FE-001-m1' } });
+    assert.equal(run.status, 201);
+    const m1 = await call('PUT /api/format-explorer/runs/:runId', {
+      params: { runId: 'FE-001-m1' },
+      body: { metrics: { YouTube: { published: true, url: 'https://yt.example/1', views: 50000, likes: 800 } } },
+    });
+    assert.equal(m1.status, 200);
+    const m2 = await call('PUT /api/format-explorer/runs/:runId', {
+      params: { runId: 'FE-001-m1' },
+      body: { metrics: { YouTube: { likes: 950 } } },
+    });
+    assert.equal(m2.status, 200);
+    assert.equal(m2.body.run.metrics.YouTube.published, true);
+    assert.equal(m2.body.run.metrics.YouTube.url, 'https://yt.example/1');
+    assert.equal(m2.body.run.metrics.YouTube.views, 50000);
+    assert.equal(m2.body.run.metrics.YouTube.likes, 950);
+
+    // (B5) Re-drawing unlinks savedFormatId so saving new winner B never overwrites format A;
+    //      saving an already-linked experiment without overwrite -> 409.
+    const ce = store.createExperiment();
+    assert.equal(ce.ok, true);
+    if (!ce.ok) return;
+    store.updateExperiment(ce.experiment.id, {
+      proposals: [
+        { id: 'pa', formatName: 'Format A', topic: 'Siege of Tyre 332 BC', durationSec: 70, pieces: {} },
+        { id: 'pb', formatName: 'Format B', topic: 'Great Library of Alexandria', durationSec: 72, pieces: {} },
+      ],
+    });
+    const dA = store.drawRandomWinner(ce.experiment.id);
+    assert.equal(dA.ok, true);
+    const saveA = store.saveAsFormat(ce.experiment.id, { name: 'Format A', resultsNote: 'Keep me' });
+    assert.equal(saveA.ok, true);
+    if (!saveA.ok) return;
+    const overwriteBlocked = store.saveAsFormat(ce.experiment.id, { name: 'Format A2' });
+    assert.equal(overwriteBlocked.ok, false);
+    if (!overwriteBlocked.ok) assert.equal(overwriteBlocked.status, 409);
+
+    const dB = store.drawRandomWinner(ce.experiment.id);
+    assert.equal(dB.ok, true);
+    if (!dB.ok) return;
+    assert.equal(dB.experiment.savedFormatId, undefined);
+    const saveB = store.saveAsFormat(ce.experiment.id, { name: 'Format B' });
+    assert.equal(saveB.ok, true);
+    if (!saveB.ok) return;
+    assert.notEqual(saveB.format.id, saveA.format.id);
+    const allFmts = store.getState().formats;
+    assert.equal(allFmts.find((f) => f.id === saveA.format.id)?.name, 'Format A');
+    assert.equal(allFmts.find((f) => f.id === saveA.format.id)?.resultsNote, 'Keep me');
+
+    // (C3) Reject >20 proposals with 400 (never slice silently)
+    const many = Array.from({ length: 21 }, (_, i) => ({ id: `p${i}`, formatName: `F${i}`, topic: `Topic ${i}`, durationSec: 68, pieces: {} }));
+    const tooMany = await call('PUT /api/format-explorer/experiments/:id', { params: { id: ce.experiment.id }, body: { proposals: many } });
+    assert.equal(tooMany.status, 400);
+
+    // (B2) Incompatible state.json schema (formats as object or version 2) fails closed 500 without touching file
+    const statePath = path.join(dir, 'format-explorer', 'state.json');
+    for (const badContent of [
+      JSON.stringify({ version: 1, experiments: [], formats: { 'FE-001': {} }, runs: [] }),
+      JSON.stringify({ version: 2, experiments: [], formats: [], runs: [] }),
+    ]) {
+      fs.writeFileSync(statePath, badContent, 'utf8');
+      assert.equal((await call('GET /api/format-explorer/state')).status, 500);
+      assert.equal((await call('POST /api/format-explorer/experiments', { body: {} })).status, 500);
+      assert.equal(fs.readFileSync(statePath, 'utf8'), badContent);
+    }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

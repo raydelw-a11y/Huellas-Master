@@ -358,7 +358,7 @@ import { anyStaleStage3Job, staleStage3Job } from './server/remoteStageExpiry';
 import { serverFullReads } from './server/fullReadCounter';
 import { memoryStatusMB } from './server/memoryStatus';
 import { DocLooker, docExists, docIdsOf, fillFolderHints, findDocIndexForFolder, gatherTtsOwnership, pipelineContextFromDocs } from './server/docLooks';
-import { makeTunnelAccessFilter } from './server/tunnelAccessPaths';
+import { makeTunnelAccessFilter, readCookieValue, tunnelKeyMatches } from './server/tunnelAccessPaths';
 import { compareAudioAtPoints } from './server/audioMatch';
 import {
   readSpanishTrack,
@@ -46363,7 +46363,11 @@ registerShortReviewRoutes(app, {
 // Format Explorer — estudio 6 redes, sorteo al azar, ficha por piezas, Gemini Web (sin docs) y formatos guardados
 registerFormatExplorerRoutes(app, {
   dataDir: HUELLAS_STORE_ROOT,
-  authorize: (req) => !isDirectLocalRequest(req) || isOwnPageOrLocalTool(req, true),
+  authorize: (req) => {
+    if (isDirectLocalRequest(req)) return isOwnPageOrLocalTool(req, true);
+    const provided = String(req.headers['x-huellas-access'] || req.query?.hk || readCookieValue(req, 'huellas_hk') || '').trim();
+    return tunnelKeyMatches(provided, getExpectedTunnelAccessToken());
+  },
   askGemini: (prompt, timeoutMs) => runInternalSilentGeminiCarbonLow(prompt, timeoutMs),
 });
 

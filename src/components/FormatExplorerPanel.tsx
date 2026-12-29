@@ -205,6 +205,10 @@ export const FormatExplorerPanel: React.FC<{
   const [selectedId, setSelectedId] = useState<string>('');
   const selectedIdRef = useRef<string>('');
   selectedIdRef.current = selectedId;
+  const draftVersionRef = useRef<number>(0);
+  const bumpDraftVersion = () => {
+    draftVersionRef.current += 1;
+  };
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [geminiHint, setGeminiHint] = useState('');
@@ -218,6 +222,22 @@ export const FormatExplorerPanel: React.FC<{
   const [draft, setDraft] = useState<FormatExperimentUI | null>(null);
   const [formatEdits, setFormatEdits] = useState<Record<string, { exampleNote: string; resultsNote: string }>>({});
 
+  const markDirty = () => {
+    bumpDraftVersion();
+    setDirty(true);
+  };
+
+  const hasDirtyFormatEdits = Object.entries(formatEdits).some(([fmtId, ed]) => {
+    const orig = formats.find((f) => f.id === fmtId);
+    if (!orig) return false;
+    return ed.exampleNote !== (orig.exampleNote || '') || ed.resultsNote !== (orig.resultsNote || '');
+  });
+
+  const confirmDiscardIfDirty = (): boolean => {
+    if (!dirty && !hasDirtyFormatEdits) return true;
+    return window.confirm('Tienes cambios sin guardar. ¿Descartarlos?');
+  };
+
   const toast = (m: string) => {
     if (notify) notify(m);
   };
@@ -226,7 +246,7 @@ export const FormatExplorerPanel: React.FC<{
     (pathname: string, init: RequestInit = {}) => {
       const token = getTunnelAccessToken();
       const headers = new Headers(init.headers);
-      if (token && !headers.has('x-huellas-token')) headers.set('x-huellas-token', token);
+      if (token && !headers.has('X-Huellas-Access')) headers.set('X-Huellas-Access', token);
       return fetch(api(pathname), { ...init, headers });
     },
     [api]
@@ -248,6 +268,7 @@ export const FormatExplorerPanel: React.FC<{
         setPieceLibrary(data.pieceLibrary && typeof data.pieceLibrary === 'object' ? data.pieceLibrary : {});
         const targetId = preferExpId || selectedIdRef.current || exps[0]?.id || '';
         const found = exps.find((e) => e.id === targetId) || exps[0] || null;
+        bumpDraftVersion();
         setSelectedId(found?.id || '');
         setDraft(found ? JSON.parse(JSON.stringify(found)) : null);
         setDirty(false);
@@ -272,11 +293,13 @@ export const FormatExplorerPanel: React.FC<{
       if (!saved) return;
       current = saved;
     }
+    const reqExpId = current.id;
+    const reqVersion = draftVersionRef.current;
     setBusy(true);
     setError('');
     setGeminiOut(null);
     try {
-      const resp = await feFetch(`/api/format-explorer/experiments/${encodeURIComponent(current.id)}/ask-gemini`, {
+      const resp = await feFetch(`/api/format-explorer/experiments/${encodeURIComponent(reqExpId)}/ask-gemini`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ task, hint: geminiHint.trim() || undefined }),
@@ -284,8 +307,17 @@ export const FormatExplorerPanel: React.FC<{
       const data = await resp.json();
       if (!resp.ok || !data?.ok) throw new Error(data?.error || 'Gemini Web no pudo responder.');
       if (data.experiment) {
-        setDraft(JSON.parse(JSON.stringify(data.experiment)));
         setExperiments((prev) => prev.map((e) => (e.id === data.experiment.id ? data.experiment : e)));
+      }
+      const sameActiveDraft = selectedIdRef.current === reqExpId && draftVersionRef.current === reqVersion;
+      if (data.experiment && sameActiveDraft) {
+        bumpDraftVersion();
+        setDraft(JSON.parse(JSON.stringify(data.experiment)));
+        setDirty(false);
+      }
+      if (!sameActiveDraft) {
+        toast('Gemini respondió para otro experimento; tu borrador actual se conservó intacto.');
+        return;
       }
       if (task === 'research_and_propose' && data.parsed) {
         toast(`Gemini devolvió estudio de 6 redes y ${data.proposalsCount || 0} propuestas (>62 s, inglés, sin docs).`);
@@ -340,7 +372,8 @@ export const FormatExplorerPanel: React.FC<{
   };
 
   const selectExperiment = (exp: FormatExperimentUI) => {
-    if (dirty && exp.id !== selectedIdRef.current && !window.confirm('Tienes cambios sin guardar. ¿Descartarlos?')) return;
+    if (!confirmDiscardIfDirty()) return;
+    bumpDraftVersion();
     setSelectedId(exp.id);
     setDraft(JSON.parse(JSON.stringify(exp)));
     setDirty(false);
@@ -348,6 +381,8 @@ export const FormatExplorerPanel: React.FC<{
   };
 
   const createNewExperiment = async () => {
+    if (!confirmDiscardIfDirty()) return;
+    const reqVersion = draftVersionRef.current;
     setBusy(true);
     setError('');
     try {
@@ -358,9 +393,16 @@ export const FormatExplorerPanel: React.FC<{
       });
       const data = await resp.json();
       if (!resp.ok || !data?.ok) throw new Error(data?.error || 'No se pudo crear el experimento.');
+      const created: FormatExperimentUI = data.experiment;
+      setExperiments((prev) => [created, ...prev.filter((e) => e.id !== created.id)]);
+      if (draftVersionRef.current === reqVersion) {
+        bumpDraftVersion();
+        setSelectedId(created.id);
+        setDraft(JSON.parse(JSON.stringify(created)));
+        setDirty(false);
+        setSubTab('experiment');
+      }
       toast('Nuevo experimento creado (9:16 · >62 s · Inglés).');
-      await loadState(data.experiment.id);
-      setSubTab('experiment');
     } catch (e: any) {
       setError(String(e?.message || 'Error creando experimento.'));
     } finally {
@@ -370,10 +412,16 @@ export const FormatExplorerPanel: React.FC<{
 
   const saveDraft = async (): Promise<FormatExperimentUI | null> => {
     if (!draft) return null;
+    if (draft.proposals.length > 20) {
+      setError(`Máximo 20 propuestas por experimento (tienes ${draft.proposals.length}). Quita alguna antes de guardar.`);
+      return null;
+    }
+    const reqExpId = draft.id;
+    const reqVersion = draftVersionRef.current;
     setBusy(true);
     setError('');
     try {
-      const resp = await feFetch(`/api/format-explorer/experiments/${encodeURIComponent(draft.id)}`, {
+      const resp = await feFetch(`/api/format-explorer/experiments/${encodeURIComponent(reqExpId)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -390,9 +438,12 @@ export const FormatExplorerPanel: React.FC<{
       const data = await resp.json();
       if (!resp.ok || !data?.ok) throw new Error(data?.error || 'No se pudo guardar.');
       const updated: FormatExperimentUI = data.experiment;
-      setDraft(JSON.parse(JSON.stringify(updated)));
       setExperiments((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
-      setDirty(false);
+      if (selectedIdRef.current === reqExpId && draftVersionRef.current === reqVersion) {
+        bumpDraftVersion();
+        setDraft(JSON.parse(JSON.stringify(updated)));
+        setDirty(false);
+      }
       toast('Ficha del experimento guardada.');
       return updated;
     } catch (e: any) {
@@ -411,10 +462,12 @@ export const FormatExplorerPanel: React.FC<{
       if (!saved) return;
       current = saved;
     }
+    const reqExpId = current.id;
+    const reqVersion = draftVersionRef.current;
     setBusy(true);
     setError('');
     try {
-      const resp = await feFetch(`/api/format-explorer/experiments/${encodeURIComponent(current.id)}/draw`, {
+      const resp = await feFetch(`/api/format-explorer/experiments/${encodeURIComponent(reqExpId)}/draw`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
@@ -422,9 +475,12 @@ export const FormatExplorerPanel: React.FC<{
       const data = await resp.json();
       if (!resp.ok || !data?.ok) throw new Error(data?.error || 'No se pudo sortear.');
       const updated: FormatExperimentUI = data.experiment;
-      setDraft(JSON.parse(JSON.stringify(updated)));
       setExperiments((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
-      setDirty(false);
+      if (selectedIdRef.current === reqExpId && draftVersionRef.current === reqVersion) {
+        bumpDraftVersion();
+        setDraft(JSON.parse(JSON.stringify(updated)));
+        setDirty(false);
+      }
       toast(`Sorteo al azar listo: ganó «${data.winner?.formatName}» (${data.winner?.topic}).`);
     } catch (e: any) {
       setError(String(e?.message || 'Error en el sorteo al azar.'));
@@ -441,20 +497,60 @@ export const FormatExplorerPanel: React.FC<{
       if (!saved) return;
       current = saved;
     }
+    let overwrite = false;
+    let baseFormatUpdatedAt: number | undefined;
+    if (current.savedFormatId) {
+      const existingFmt = formats.find((f) => f.id === current.savedFormatId);
+      if (existingFmt) {
+        const okReplace = window.confirm(
+          `Este experimento ya está vinculado al formato guardado «${existingFmt.name}». ¿Reemplazarlo con esta ficha?`
+        );
+        if (!okReplace) return;
+        overwrite = true;
+        baseFormatUpdatedAt = existingFmt.updatedAt;
+      }
+    }
+    const reqExpId = current.id;
+    const reqVersion = draftVersionRef.current;
     setBusy(true);
     setError('');
     try {
-      const resp = await feFetch(`/api/format-explorer/experiments/${encodeURIComponent(current.id)}/save-format`, {
+      const resp = await feFetch(`/api/format-explorer/experiments/${encodeURIComponent(reqExpId)}/save-format`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: current.winner?.formatName || '',
+          ...(overwrite ? { overwrite: true, baseFormatUpdatedAt } : {}),
         }),
       });
       const data = await resp.json();
       if (!resp.ok || !data?.ok) throw new Error(data?.error || 'No se pudo guardar el formato.');
-      toast(`Formato «${data.format?.name}» guardado para reutilizar.`);
-      await loadState(current.id);
+      const savedFmt: SavedFormatUI = data.format;
+      const savedExp: FormatExperimentUI = data.experiment;
+      setFormats((prev) => {
+        const idx = prev.findIndex((f) => f.id === savedFmt.id);
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = savedFmt;
+          return next;
+        }
+        return [savedFmt, ...prev];
+      });
+      setExperiments((prev) => prev.map((e) => (e.id === savedExp.id ? savedExp : e)));
+      if (selectedIdRef.current === reqExpId && draftVersionRef.current === reqVersion) {
+        bumpDraftVersion();
+        setDraft(JSON.parse(JSON.stringify(savedExp)));
+        setDirty(false);
+      }
+      // Refresh pieceLibrary silently without wiping draft or unsaved formatEdits
+      try {
+        const stResp = await feFetch('/api/format-explorer/state', { cache: 'no-store' });
+        const stData = await stResp.json();
+        if (stResp.ok && stData?.ok && stData.pieceLibrary && typeof stData.pieceLibrary === 'object') {
+          setPieceLibrary(stData.pieceLibrary);
+        }
+      } catch {}
+      toast(`Formato «${savedFmt.name}» guardado para reutilizar.`);
     } catch (e: any) {
       setError(String(e?.message || 'Error al guardar formato.'));
     } finally {
@@ -463,6 +559,8 @@ export const FormatExplorerPanel: React.FC<{
   };
 
   const cloneSavedFormat = async (formatId: string) => {
+    if (!confirmDiscardIfDirty()) return;
+    const reqVersion = draftVersionRef.current;
     setBusy(true);
     setError('');
     try {
@@ -473,9 +571,19 @@ export const FormatExplorerPanel: React.FC<{
       });
       const data = await resp.json();
       if (!resp.ok || !data?.ok) throw new Error(data?.error || 'No se pudo clonar el formato.');
+      const cloned: FormatExperimentUI = data.experiment;
+      setExperiments((prev) => [cloned, ...prev.filter((e) => e.id !== cloned.id)]);
+      setFormats((prev) =>
+        prev.map((f) => (f.id === formatId ? { ...f, timesUsed: (Number(f.timesUsed) || 0) + 1 } : f))
+      );
+      if (draftVersionRef.current === reqVersion) {
+        bumpDraftVersion();
+        setSelectedId(cloned.id);
+        setDraft(JSON.parse(JSON.stringify(cloned)));
+        setDirty(false);
+        setSubTab('experiment');
+      }
       toast('Nuevo experimento listo con el mismo formato («Hacer otro igual»).');
-      await loadState(data.experiment.id);
-      setSubTab('experiment');
     } catch (e: any) {
       setError(String(e?.message || 'Error al clonar formato.'));
     } finally {
@@ -492,11 +600,16 @@ export const FormatExplorerPanel: React.FC<{
       const resp = await feFetch(`/api/format-explorer/formats/${encodeURIComponent(fmt.id)}/results`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(ed),
+        body: JSON.stringify({ ...ed, baseUpdatedAt: fmt.updatedAt }),
       });
       const data = await resp.json();
       if (!resp.ok || !data?.ok) throw new Error(data?.error || 'No se pudieron guardar los resultados.');
       setFormats((prev) => prev.map((f) => (f.id === fmt.id ? data.format : f)));
+      setFormatEdits((prev) => {
+        const next = { ...prev };
+        delete next[fmt.id];
+        return next;
+      });
       toast(`Resultados de «${fmt.name}» guardados.`);
     } catch (e: any) {
       setError(String(e?.message || 'Error guardando resultados.'));
@@ -507,6 +620,10 @@ export const FormatExplorerPanel: React.FC<{
 
   const addProposal = () => {
     if (!draft) return;
+    if (draft.proposals.length >= 20) {
+      setError('Máximo 20 propuestas por experimento. Quita alguna antes de añadir otra.');
+      return;
+    }
     const nextProp: FormatProposalUI = {
       id: `prop_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
       formatName: '',
@@ -517,13 +634,13 @@ export const FormatExplorerPanel: React.FC<{
       pieces: EMPTY_PIECES(),
     };
     setDraft({ ...draft, proposals: [...draft.proposals, nextProp] });
-    setDirty(true);
+    markDirty();
   };
 
   const removeProposal = (propId: string) => {
     if (!draft) return;
     setDraft({ ...draft, proposals: draft.proposals.filter((p) => p.id !== propId) });
-    setDirty(true);
+    markDirty();
   };
 
   return (
@@ -786,7 +903,7 @@ export const FormatExplorerPanel: React.FC<{
                   value={draft.status}
                   onChange={(e) => {
                     setDraft({ ...draft, status: e.target.value as FormatExperimentUI['status'] });
-                    setDirty(true);
+                    markDirty();
                   }}
                   className="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-200"
                 >
@@ -898,7 +1015,7 @@ export const FormatExplorerPanel: React.FC<{
                             const next = [...draft.research];
                             next[idx] = { ...entry, checked: e.target.checked };
                             setDraft({ ...draft, research: next });
-                            setDirty(true);
+                            markDirty();
                           }}
                         />
                         Revisada de verdad
@@ -911,7 +1028,7 @@ export const FormatExplorerPanel: React.FC<{
                         const next = [...draft.research];
                         next[idx] = { ...entry, observed: e.target.value };
                         setDraft({ ...draft, research: next });
-                        setDirty(true);
+                        markDirty();
                       }}
                       placeholder={`Qué se vio en ${entry.network} (patrones, ganchos, ritmo)...`}
                       className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2 py-1 text-xs text-slate-200"
@@ -924,7 +1041,7 @@ export const FormatExplorerPanel: React.FC<{
                           const next = [...draft.research];
                           next[idx] = { ...entry, notSeenReason: e.target.value };
                           setDraft({ ...draft, research: next });
-                          setDirty(true);
+                          markDirty();
                         }}
                         placeholder="Por qué no se pudo ver (no inventar)..."
                         className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2 py-1 text-[11px] text-amber-200/90"
@@ -943,8 +1060,10 @@ export const FormatExplorerPanel: React.FC<{
                 </div>
                 <button
                   type="button"
+                  disabled={draft.proposals.length >= 20}
+                  title={draft.proposals.length >= 20 ? 'Máximo 20 propuestas por experimento' : 'Añadir propuesta'}
                   onClick={addProposal}
-                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-200 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-200 text-xs font-bold flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <Plus className="w-3.5 h-3.5" /> Añadir propuesta
                 </button>
@@ -975,7 +1094,7 @@ export const FormatExplorerPanel: React.FC<{
                               const next = [...draft.proposals];
                               next[idx] = { ...prop, formatName: e.target.value };
                               setDraft({ ...draft, proposals: next });
-                              setDirty(true);
+                              markDirty();
                             }}
                             placeholder="Nombre del formato nuevo..."
                             className="flex-1 min-w-[160px] bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1 text-xs font-bold text-slate-100"
@@ -987,7 +1106,7 @@ export const FormatExplorerPanel: React.FC<{
                               const next = [...draft.proposals];
                               next[idx] = { ...prop, topic: e.target.value };
                               setDraft({ ...draft, proposals: next });
-                              setDirty(true);
+                              markDirty();
                             }}
                             placeholder="Tema histórico (inglés)..."
                             className="flex-1 min-w-[180px] bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1 text-xs text-slate-200"
@@ -1001,7 +1120,7 @@ export const FormatExplorerPanel: React.FC<{
                                 const next = [...draft.proposals];
                                 next[idx] = { ...prop, durationSec: Math.max(63, Number(e.target.value) || 63) };
                                 setDraft({ ...draft, proposals: next });
-                                setDirty(true);
+                                markDirty();
                               }}
                               className="w-16 bg-slate-900 border border-slate-800 rounded-lg px-2 py-1 text-xs text-slate-200"
                             />
@@ -1023,7 +1142,7 @@ export const FormatExplorerPanel: React.FC<{
                             const next = [...draft.proposals];
                             next[idx] = { ...prop, ideaOrigin: e.target.value };
                             setDraft({ ...draft, proposals: next });
-                            setDirty(true);
+                            markDirty();
                           }}
                           placeholder="De dónde salió la idea (qué red/patrón inspiró el formato)..."
                           className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1 text-[11px] text-slate-300"
@@ -1059,7 +1178,7 @@ export const FormatExplorerPanel: React.FC<{
                       value={draft.winner.formatName}
                       onChange={(e) => {
                         setDraft({ ...draft, winner: { ...draft.winner!, formatName: e.target.value } });
-                        setDirty(true);
+                        markDirty();
                       }}
                       placeholder="Nombre del formato"
                       className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs font-bold text-amber-200"
@@ -1069,7 +1188,7 @@ export const FormatExplorerPanel: React.FC<{
                       value={draft.winner.topic}
                       onChange={(e) => {
                         setDraft({ ...draft, winner: { ...draft.winner!, topic: e.target.value } });
-                        setDirty(true);
+                        markDirty();
                       }}
                       placeholder="Tema histórico elegido"
                       className="bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-100"
@@ -1084,7 +1203,7 @@ export const FormatExplorerPanel: React.FC<{
                             ...draft,
                             winner: { ...draft.winner!, durationSec: Math.max(63, Number(e.target.value) || 63) },
                           });
-                          setDirty(true);
+                          markDirty();
                         }}
                         className="w-20 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-100"
                       />
@@ -1106,7 +1225,7 @@ export const FormatExplorerPanel: React.FC<{
                                 pieces: { ...draft.winner!.pieces, [key]: e.target.value },
                               },
                             });
-                            setDirty(true);
+                            markDirty();
                           }}
                           placeholder={placeholder}
                           className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200"
@@ -1130,7 +1249,7 @@ export const FormatExplorerPanel: React.FC<{
                         value={draft.factCheckStatus}
                         onChange={(e) => {
                           setDraft({ ...draft, factCheckStatus: e.target.value as 'pending' | 'verified' });
-                          setDirty(true);
+                          markDirty();
                         }}
                         className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-200"
                       >
@@ -1143,7 +1262,7 @@ export const FormatExplorerPanel: React.FC<{
                       value={draft.factCheckSources}
                       onChange={(e) => {
                         setDraft({ ...draft, factCheckSources: e.target.value });
-                        setDirty(true);
+                        markDirty();
                       }}
                       placeholder="Fuentes comprobadas / notas del Fact Checker..."
                       className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200"

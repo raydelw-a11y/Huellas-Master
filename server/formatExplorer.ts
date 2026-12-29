@@ -449,28 +449,47 @@ function isConfinedPath(candidate: string, root: string): boolean {
   }
 }
 
-function sanitizeRunMetrics(raw: any): Partial<Record<FormatExplorerNetwork, FormatRunMetricsEntry>> {
-  const out: Partial<Record<FormatExplorerNetwork, FormatRunMetricsEntry>> = {};
-  if (!raw || typeof raw !== 'object') return out;
+function mergeRunMetrics(
+  existing: Partial<Record<FormatExplorerNetwork, FormatRunMetricsEntry>> | undefined,
+  raw: any
+): Partial<Record<FormatExplorerNetwork, FormatRunMetricsEntry>> {
+  const out: Partial<Record<FormatExplorerNetwork, FormatRunMetricsEntry>> = { ...(existing || {}) };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   for (const net of FORMAT_EXPLORER_NETWORKS) {
     const src = raw[net] ?? raw[net.toLowerCase()];
-    if (!src || typeof src !== 'object') continue;
-    const entry: FormatRunMetricsEntry = { published: Boolean(src.published ?? src.publicado) };
-    const url = String(src.url ?? '').trim();
-    if (url && /^https?:\/\//i.test(url)) entry.url = url.slice(0, 500);
-    const num = (v: unknown) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : undefined);
-    const views = num(src.views ?? src.vistas);
-    const retention = num(src.retentionPct ?? src.retencionPct);
-    const likes = num(src.likes);
-    const saves = num(src.saves ?? src.guardados);
-    if (views !== undefined) entry.views = Math.floor(views);
-    if (retention !== undefined) entry.retentionPct = Math.min(100, retention);
-    if (likes !== undefined) entry.likes = Math.floor(likes);
-    if (saves !== undefined) entry.saves = Math.floor(saves);
-    if (typeof (src.notas ?? src.notes) === 'string' && String(src.notas ?? src.notes).trim()) {
-      entry.notas = String(src.notas ?? src.notes).trim().slice(0, 400);
+    if (!src || typeof src !== 'object' || Array.isArray(src)) continue;
+    const prev: FormatRunMetricsEntry = { ...(out[net] || { published: false }) };
+    if (src.published !== undefined || src.publicado !== undefined) {
+      prev.published = Boolean(src.published ?? src.publicado);
     }
-    out[net] = entry;
+    if (src.url !== undefined) {
+      const url = String(src.url ?? '').trim();
+      if (!url) delete prev.url;
+      else if (/^https?:\/\//i.test(url)) prev.url = url.slice(0, 500);
+    }
+    const num = (v: unknown) => (v !== null && v !== '' && Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : undefined);
+    if (src.views !== undefined || src.vistas !== undefined) {
+      const views = num(src.views ?? src.vistas);
+      if (views !== undefined) prev.views = Math.floor(views);
+    }
+    if (src.retentionPct !== undefined || src.retencionPct !== undefined) {
+      const retention = num(src.retentionPct ?? src.retencionPct);
+      if (retention !== undefined) prev.retentionPct = Math.min(100, retention);
+    }
+    if (src.likes !== undefined) {
+      const likes = num(src.likes);
+      if (likes !== undefined) prev.likes = Math.floor(likes);
+    }
+    if (src.saves !== undefined || src.guardados !== undefined) {
+      const saves = num(src.saves ?? src.guardados);
+      if (saves !== undefined) prev.saves = Math.floor(saves);
+    }
+    if (src.notas !== undefined || src.notes !== undefined) {
+      const nota = String(src.notas ?? src.notes ?? '').trim();
+      if (nota) prev.notas = nota.slice(0, 400);
+      else delete prev.notas;
+    }
+    out[net] = prev;
   }
   return out;
 }
@@ -534,6 +553,18 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
       const parsed = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
         return { ok: false, status: 500, error: 'state.json está dañado o ilegible; se conserva intacto sin sobrescribir.' };
+      }
+      if (parsed.version !== undefined && parsed.version !== 1) {
+        return { ok: false, status: 500, error: `Versión de state.json no compatible (${String(parsed.version)}); se conserva intacto sin sobrescribir.` };
+      }
+      if (parsed.experiments !== undefined && !Array.isArray(parsed.experiments)) {
+        return { ok: false, status: 500, error: 'state.json tiene "experiments" con formato incompatible; se conserva intacto sin sobrescribir.' };
+      }
+      if (parsed.formats !== undefined && !Array.isArray(parsed.formats)) {
+        return { ok: false, status: 500, error: 'state.json tiene "formats" con formato incompatible; se conserva intacto sin sobrescribir.' };
+      }
+      if (parsed.runs !== undefined && !Array.isArray(parsed.runs)) {
+        return { ok: false, status: 500, error: 'state.json tiene "runs" con formato incompatible; se conserva intacto sin sobrescribir.' };
       }
       return {
         ok: true,
@@ -706,7 +737,7 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
         reviewedAt: Number(patch.geminiReview.reviewedAt) || Date.now(),
       };
     }
-    if (patch?.metrics !== undefined) next.metrics = { ...cur.metrics, ...sanitizeRunMetrics(patch.metrics) };
+    if (patch?.metrics !== undefined) next.metrics = mergeRunMetrics(cur.metrics, patch.metrics);
     next.updatedAt = Date.now();
     st.runs[idx] = next;
     saveState(st);
@@ -714,7 +745,10 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
   };
 
   /** Imports a Format Explorer agent `FE-001` JSON card matching its exact Spanish schema. */
-  const importAgentFormatCard = (raw: any): { ok: true; format: SavedFormat; experiment: FormatExperiment } | { ok: false; status: number; error: string } => {
+  const importAgentFormatCard = (
+    raw: any,
+    opts: { overwrite?: boolean; baseUpdatedAt?: number } = {}
+  ): { ok: true; format: SavedFormat; experiment: FormatExperiment } | { ok: false; status: number; error: string } => {
     if (!raw || typeof raw !== 'object') return { ok: false, status: 400, error: 'Ficha JSON inválida.' };
     const id = String(raw.id || `FE-${Date.now()}`).trim();
     if (!isSafeId(id)) return { ok: false, status: 400, error: 'id de ficha inválido.' };
@@ -764,24 +798,42 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
     const stRes = readStateStrict();
     if (stRes.ok === false) return { ok: false, status: stRes.status, error: stRes.error };
     const st = stRes.state;
+    const fIdx = st.formats.findIndex((f) => f.id === id);
+    const eIdx = st.experiments.findIndex((e) => e.id === `fexp_${id}`);
+    if (fIdx >= 0 || eIdx >= 0) {
+      if (!opts.overwrite) {
+        return { ok: false, status: 409, error: `Ya existe el formato/experimento "${id}". Para reemplazarlo envía overwrite: true con su baseUpdatedAt.` };
+      }
+      const refUpdatedAt = Math.max(
+        fIdx >= 0 ? Number(st.formats[fIdx].updatedAt || 0) : 0,
+        eIdx >= 0 ? Number(st.experiments[eIdx].updatedAt || 0) : 0
+      );
+      if (opts.baseUpdatedAt === undefined || !Number.isFinite(Number(opts.baseUpdatedAt)) || Number(opts.baseUpdatedAt) !== refUpdatedAt) {
+        return { ok: false, status: 409, error: `La versión de "${id}" cambió o falta baseUpdatedAt: recarga antes de reemplazar.` };
+      }
+    }
+    const existingFmt = fIdx >= 0 ? st.formats[fIdx] : undefined;
+    const hasResults = raw.resultados !== undefined;
+    const hasExampleNote = raw.ejemploVideoPath !== undefined || raw.exampleNote !== undefined;
     const format: SavedFormat = {
       id,
       name,
-      createdAt: Number(raw.createdAt) || now,
+      createdAt: existingFmt?.createdAt || Number(raw.createdAt) || now,
       updatedAt: now,
       sourceExperimentId: `fexp_${id}`,
       aspectRatio: '9:16',
       language: 'en',
       durationSec: dur,
       pieces,
-      ...(designRationale ? { designRationale } : {}),
+      ...(designRationale ? { designRationale } : existingFmt?.designRationale ? { designRationale: existingFmt.designRationale } : {}),
       exampleTopic: topic,
-      exampleNote: String(raw.ejemploVideoPath ?? raw.exampleNote ?? '').trim().slice(0, 1000),
-      resultsNote: typeof raw.resultados === 'string' ? raw.resultados.slice(0, 1000) : raw.resultados ? JSON.stringify(raw.resultados).slice(0, 1000) : '',
-      timesUsed: 1,
+      exampleNote: hasExampleNote ? String(raw.ejemploVideoPath ?? raw.exampleNote ?? '').trim().slice(0, 1000) : (existingFmt?.exampleNote || ''),
+      resultsNote: hasResults
+        ? (typeof raw.resultados === 'string' ? raw.resultados.slice(0, 1000) : raw.resultados ? JSON.stringify(raw.resultados).slice(0, 1000) : '')
+        : (existingFmt?.resultsNote || ''),
+      timesUsed: Math.max(1, existingFmt?.timesUsed || 1),
     };
-    const fIdx = st.formats.findIndex((f) => f.id === id);
-    if (fIdx >= 0) st.formats[fIdx] = { ...st.formats[fIdx], ...format, timesUsed: Math.max(1, st.formats[fIdx].timesUsed) };
+    if (fIdx >= 0) st.formats[fIdx] = format;
     else st.formats.unshift(format);
 
     const experiment: FormatExperiment = {
@@ -803,8 +855,8 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
       factCheckSources: sources.slice(0, 2000),
       missingPageCapabilities: [],
     };
-    const eIdx = st.experiments.findIndex((e) => e.id === experiment.id);
-    if (eIdx >= 0) st.experiments[eIdx] = experiment;
+    const eIdxAfter = st.experiments.findIndex((e) => e.id === experiment.id);
+    if (eIdxAfter >= 0) st.experiments[eIdxAfter] = experiment;
     else st.experiments.unshift(experiment);
     saveState(st);
     return { ok: true, format, experiment };
@@ -905,7 +957,14 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
     if (patch?.research !== undefined) next.research = sanitizeResearch(patch.research);
     if (patch?.proposals !== undefined) {
       if (!Array.isArray(patch.proposals)) return { ok: false, status: 400, error: 'proposals debe ser una lista.' };
-      const sanitized = patch.proposals.slice(0, 20).map((p: any) => sanitizeProposal(p));
+      if (patch.proposals.length > 20) {
+        return {
+          ok: false,
+          status: 400,
+          error: `Máximo 20 propuestas por experimento (recibidas ${patch.proposals.length}). Quita alguna antes de guardar.`,
+        };
+      }
+      const sanitized = patch.proposals.map((p: any) => sanitizeProposal(p));
       for (const p of sanitized) {
         if (p.durationSec < FORMAT_EXPLORER_MIN_DURATION_SEC) {
           return {
@@ -1008,6 +1067,10 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
       },
       updatedAt: now,
     };
+    // A new random draw must never cause a subsequent "Guardar formato" to overwrite an already-saved format.
+    if (cur.savedFormatId) {
+      delete next.savedFormatId;
+    }
     st.experiments[idx] = next;
     saveState(st);
     return { ok: true, experiment: next, winner };
@@ -1015,7 +1078,7 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
 
   const saveAsFormat = (
     experimentId: string,
-    input: { name?: string; exampleNote?: string; resultsNote?: string } = {}
+    input: { name?: string; exampleNote?: string; resultsNote?: string; overwrite?: boolean; baseFormatUpdatedAt?: number } = {}
   ): { ok: true; format: SavedFormat; experiment: FormatExperiment } | { ok: false; status: number; error: string } => {
     const stRes = readStateStrict();
     if (stRes.ok === false) return { ok: false, status: stRes.status, error: stRes.error };
@@ -1034,6 +1097,16 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
     let format: SavedFormat;
     if (existingIdx >= 0) {
       const prev = st.formats[existingIdx];
+      if (!input.overwrite) {
+        return {
+          ok: false,
+          status: 409,
+          error: `Este experimento ya está vinculado al formato guardado «${prev.name}». Confirma reemplazo con overwrite: true y baseFormatUpdatedAt.`,
+        };
+      }
+      if (input.baseFormatUpdatedAt === undefined || !Number.isFinite(Number(input.baseFormatUpdatedAt)) || Number(input.baseFormatUpdatedAt) !== prev.updatedAt) {
+        return { ok: false, status: 409, error: `El formato guardado «${prev.name}» cambió en otra pestaña: recarga antes de reemplazar.` };
+      }
       format = {
         ...prev,
         name,
@@ -1074,7 +1147,7 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
 
   const updateFormatResults = (
     formatId: string,
-    input: { name?: string; exampleNote?: string; resultsNote?: string }
+    input: { name?: string; exampleNote?: string; resultsNote?: string; baseUpdatedAt?: number }
   ): { ok: true; format: SavedFormat } | { ok: false; status: number; error: string } => {
     const stRes = readStateStrict();
     if (stRes.ok === false) return { ok: false, status: stRes.status, error: stRes.error };
@@ -1082,6 +1155,9 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
     const idx = st.formats.findIndex((f) => f.id === formatId);
     if (idx < 0) return { ok: false, status: 404, error: 'Formato guardado no encontrado.' };
     const prev = st.formats[idx];
+    if (input.baseUpdatedAt === undefined || !Number.isFinite(Number(input.baseUpdatedAt)) || Number(input.baseUpdatedAt) !== prev.updatedAt) {
+      return { ok: false, status: 409, error: 'Este formato cambió en otra pestaña o falta baseUpdatedAt: recarga antes de guardar.' };
+    }
     const next: SavedFormat = {
       ...prev,
       ...(input.name !== undefined && String(input.name).trim() ? { name: String(input.name).trim().slice(0, 160) } : {}),
@@ -1212,7 +1288,11 @@ export function registerFormatExplorerRoutes(app: any, deps: FormatExplorerRoute
 
   app.post('/api/format-explorer/formats/import', (req: any, res: any) => {
     if (deny(req, res)) return;
-    const r = store.importAgentFormatCard(req.body?.card ?? req.body);
+    const card = req.body?.card ?? req.body;
+    const r = store.importAgentFormatCard(card, {
+      overwrite: Boolean(req.body?.overwrite),
+      baseUpdatedAt: req.body?.baseUpdatedAt !== undefined ? Number(req.body.baseUpdatedAt) : undefined,
+    });
     if (isErr(r)) return res.status(r.status).json({ ok: false, error: r.error });
     return res.status(201).json({ ok: true, format: r.format, experiment: r.experiment });
   });
