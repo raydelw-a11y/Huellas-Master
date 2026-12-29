@@ -215,6 +215,13 @@ const huellasVidsQueue = [];
 let huellasVidsActiveCount = 0;
 let huellasVidsBusy = false;
 const huellasVidsActiveTabIds = new Set();
+// Tabs with an in-flight or unfinished close (e.g. timed out past 12 s on «Leave site?»): excluded from reuse until confirmed closed.
+const huellasVidsClosingTabIds = new Set();
+if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.onRemoved && typeof chrome.tabs.onRemoved.addListener === 'function') {
+  chrome.tabs.onRemoved.addListener((removedTabId) => {
+    huellasVidsClosingTabIds.delete(removedTabId);
+  });
+}
 const huellasVidsActiveDocIds = new Set();
 const huellasVidsActiveCommandIds = new Set();
 const huellasVidsActiveCaps = new Map();
@@ -313,6 +320,8 @@ async function huellasVidsRunWorker(cmd, slot = {}) {
   let ranInParallel = Boolean((slot && slot.startedInParallel) || huellasVidsActiveCount > 1);
   let ctx = { docUrl: '', reservedTabIds, createdTabIds, closedTabIds, ownedDocIds, tabClosed: false };
   let out = { ok: false, error: 'Vids no hizo el video.' };
+  let hasVideoToDeliver = false;
+  let postDelivered = false;
   try {
     ownsFreshTab = Boolean(cmd && cmd.freshDoc) || !huellasVidsDocIdOf(cmd && cmd.vidsDocUrl);
     const willCloseOnFinish = Boolean((cmd && (cmd.freshDoc || cmd.closeTabAfter)) || (ownsFreshTab && ranInParallel));
@@ -363,6 +372,7 @@ async function huellasVidsRunWorker(cmd, slot = {}) {
     const docInvalidated = Boolean(out.contentRefused);
     const cancelled = Boolean(out.cancelled);
     const parts = out.ok && Array.isArray(out.parts) ? out.parts : null;
+    hasVideoToDeliver = Boolean(parts && parts.length);
     // Deliver the result to the Mac BEFORE closing created tabs so a slow «Leave site?» prompt on tab close
     // can NEVER block or delay handing over an already-read MP4.
     huellasDebugLog('vids:order-end', {
@@ -379,27 +389,40 @@ async function huellasVidsRunWorker(cmd, slot = {}) {
       parallel: ranInParallel,
       ms: Date.now() - t0,
     });
-    await huellasVidsPostResult(
-      {
-        commandId: String(cmd.commandId || ''),
-        docId: String(cmd.docId || ''),
-        kind: 'VIDS',
-        ok: Boolean(parts && parts.length),
-        error: parts ? '' : String(out.error || 'Vids no hizo el video.'),
-        rateLimited: Boolean(out.rateLimited),
-        contentRefused: Boolean(out.contentRefused),
-        cancelled,
-        vidsDocInvalidated: docInvalidated,
-        vidsDocUrl: docInvalidated || cancelled ? '' : docUrl,
-      },
-      parts
+    postDelivered = Boolean(
+      await huellasVidsPostResult(
+        {
+          commandId: String(cmd.commandId || ''),
+          docId: String(cmd.docId || ''),
+          kind: 'VIDS',
+          ok: hasVideoToDeliver,
+          error: hasVideoToDeliver ? '' : String(out.error || 'Vids no hizo el video.'),
+          rateLimited: Boolean(out.rateLimited),
+          contentRefused: Boolean(out.contentRefused),
+          cancelled,
+          vidsDocInvalidated: docInvalidated,
+          vidsDocUrl: docInvalidated || cancelled ? '' : docUrl,
+        },
+        parts
+      )
     );
+    if (hasVideoToDeliver && !postDelivered) {
+      huellasDebugLog('vids:post-failed-tab-kept', {
+        commandId: cmd.commandId,
+        docUrl,
+        tabIds: Array.from(createdTabIds),
+        bytes: out.size || 0,
+      });
+    }
   } finally {
     const docInvalidatedFinal = Boolean(out && out.contentRefused);
     const cancelledFinal = Boolean(out && out.cancelled);
-    const shouldCloseFinal = Boolean((cmd && (cmd.freshDoc || cmd.closeTabAfter)) || docInvalidatedFinal || cancelledFinal || (ownsFreshTab && ranInParallel));
-    // Close ONLY work tabs CREATED by this worker (via huellasCloseWorkTab + bounded timeout) AFTER delivering order-result,
-    // freeing Chrome memory without ever closing a pre-existing tab opened by another task or a user tab.
+    const deliveryUnconfirmed = hasVideoToDeliver && !postDelivered;
+    const shouldCloseFinal =
+      !deliveryUnconfirmed &&
+      Boolean((cmd && (cmd.freshDoc || cmd.closeTabAfter)) || docInvalidatedFinal || cancelledFinal || (ownsFreshTab && ranInParallel));
+    // Close ONLY work tabs CREATED by this worker (via huellasCloseWorkTab + bounded timeout) AFTER the Mac confirms receipt
+    // of any generated video, freeing Chrome memory without ever losing an undelivered clip or closing another task's tab.
     if (shouldCloseFinal && createdTabIds.size > 0) {
       const closedIds = [];
       const closeOutcomes = {};
@@ -527,22 +550,33 @@ function huellasVidsDisarmBeforeUnload() {
 // Close a Vids work tab safely without ever hanging on «Leave site?» (beforeunload):
 // prefers work-tabs.js's huellasCloseWorkTab(id) (clears beforeunload + accepts dialog via debugger),
 // falls back to chrome.tabs.remove only when work-tabs.js is absent (e.g. isolated unit tests),
-// and always caps wait time with a clearable timeout so a stuck dialog can never freeze the worker.
+// and keeps the tab excluded in huellasVidsClosingTabIds until closure is actually confirmed so a late close
+// past timeout can NEVER interrupt another worker that might otherwise reuse the tab.
 async function huellasVidsCloseTab(tabId, timeoutMs = HUELLAS_VIDS_CLOSE_TAB_TIMEOUT_MS) {
   const id = Number(tabId) || 0;
   if (!(id > 0)) return 'invalid';
+  huellasVidsClosingTabIds.add(id);
   let timer = null;
   const closePromise = (async () => {
+    let outcome = 'unavailable';
     if (typeof huellasCloseWorkTab === 'function') {
-      return await huellasCloseWorkTab(id).catch(() => 'error');
-    }
-    if (typeof chrome !== 'undefined' && chrome.tabs && typeof chrome.tabs.remove === 'function') {
-      return await chrome.tabs
+      outcome = await huellasCloseWorkTab(id).catch(() => 'error');
+    } else if (typeof chrome !== 'undefined' && chrome.tabs && typeof chrome.tabs.remove === 'function') {
+      outcome = await chrome.tabs
         .remove(id)
         .then(() => 'closed')
         .catch(() => 'error');
     }
-    return 'unavailable';
+    if (outcome === 'closed' || outcome === 'closed-after-question') {
+      huellasVidsClosingTabIds.delete(id);
+    } else {
+      const stillThere =
+        typeof chrome !== 'undefined' && chrome.tabs && typeof chrome.tabs.get === 'function'
+          ? await chrome.tabs.get(id).catch(() => null)
+          : null;
+      if (!stillThere) huellasVidsClosingTabIds.delete(id);
+    }
+    return outcome;
   })();
   try {
     return await Promise.race([
@@ -1122,22 +1156,30 @@ async function huellasVidsTab(docUrl, opts = {}) {
   const acquired = await huellasVidsWithTabAcquireLock(async () => {
     const reuseTabId = Number(opts && opts.reuseTabId) || 0;
     if (reuseTabId > 0) {
-      const existing = await chrome.tabs.get(reuseTabId).catch(() => null);
-      if (existing && existing.id && /docs\.google\.com\/videos/.test(String(existing.url || ''))) {
-        huellasVidsActiveTabIds.add(existing.id);
-        return {
-          tabId: existing.id,
-          created: false,
-          isNew: !/\/videos\/d\/[\w-]{20,}/.test(String(existing.url || '')),
-          waitUrlRe: null,
-        };
+      if (!huellasVidsClosingTabIds.has(reuseTabId)) {
+        const existing = await chrome.tabs.get(reuseTabId).catch(() => null);
+        if (existing && existing.id && !huellasVidsClosingTabIds.has(existing.id) && /docs\.google\.com\/videos/.test(String(existing.url || ''))) {
+          huellasVidsActiveTabIds.add(existing.id);
+          return {
+            tabId: existing.id,
+            created: false,
+            isNew: !/\/videos\/d\/[\w-]{20,}/.test(String(existing.url || '')),
+            waitUrlRe: null,
+          };
+        }
       }
       huellasVidsActiveTabIds.delete(reuseTabId);
     }
     const m = opts && opts.freshDoc ? null : String(docUrl || '').match(/\/videos\/d\/([\w-]{20,})/);
     if (m) {
       const open = await chrome.tabs.query({ url: 'https://docs.google.com/videos/*' });
-      const same = open.find((t) => t && !huellasVidsActiveTabIds.has(t.id) && String(t.url || '').includes(`/videos/d/${m[1]}`));
+      const same = open.find(
+        (t) =>
+          t &&
+          !huellasVidsActiveTabIds.has(t.id) &&
+          !huellasVidsClosingTabIds.has(t.id) &&
+          String(t.url || '').includes(`/videos/d/${m[1]}`)
+      );
       if (same) {
         huellasVidsActiveTabIds.add(same.id);
         return { tabId: same.id, created: false, isNew: false, waitUrlRe: null };
@@ -1157,8 +1199,11 @@ async function huellasVidsTab(docUrl, opts = {}) {
     try {
       await huellasVidsWaitUrl(acquired.tabId, acquired.waitUrlRe, 60000);
     } catch (e) {
-      huellasVidsActiveTabIds.delete(acquired.tabId);
-      await huellasVidsCloseTab(acquired.tabId);
+      try {
+        await huellasVidsCloseTab(acquired.tabId);
+      } finally {
+        huellasVidsActiveTabIds.delete(acquired.tabId);
+      }
       throw e;
     }
   }

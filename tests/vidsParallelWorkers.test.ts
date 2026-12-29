@@ -47,6 +47,7 @@ function createParallelVidsHarness(opts: {
   isOrderAlive?: (commandId: string, checkNum: number) => boolean;
   onSleep?: (ms: number) => void;
   closeWorkTab?: (tabId: number) => Promise<string>;
+  failPostForCmd?: (commandId: string) => boolean;
 } = {}) {
   const src = fs.readFileSync(VIDS_PRODUCER_PATH, 'utf8');
   let nextTabId = 100;
@@ -421,7 +422,7 @@ function createParallelVidsHarness(opts: {
 
   const readState = () =>
     vm.runInContext(
-      '({ activeCount: huellasVidsActiveCount, busy: huellasVidsBusy, activeTabs: huellasVidsActiveTabIds.size, activeDocs: huellasVidsActiveDocIds.size })',
+      '({ activeCount: huellasVidsActiveCount, busy: huellasVidsBusy, activeTabs: huellasVidsActiveTabIds.size, closingTabs: huellasVidsClosingTabIds.size, closingTabList: Array.from(huellasVidsClosingTabIds), activeDocs: huellasVidsActiveDocIds.size })',
       sandbox
     );
 
@@ -472,6 +473,9 @@ function createParallelVidsHarness(opts: {
       const parsed = JSON.parse(rawText);
       // Verify huellasVidsBusy is still true while POSTing (protects against mid-upload extension reload)
       timelineEvents.push(`post:${parsed.commandId}`);
+      if (opts.failPostForCmd && opts.failPostForCmd(String(parsed.commandId || ''))) {
+        return { ok: false, status: 503, json: async () => ({ ok: false }) };
+      }
       postedResults.push({ ...parsed, busyDuringPost: readState().busy });
       return { ok: true, status: 200, json: async () => ({ ok: true }) };
     },
@@ -1125,4 +1129,119 @@ test('Live-bug fix (v2.9.129): delivers huellasVidsPostResult BEFORE closing tab
   assert.equal(hStuck.readState().activeCount, 0);
   assert.equal(hStuck.readState().activeTabs, 0);
   assert.equal(hStuck.readState().activeDocs, 0);
+});
+
+test('Skeptic cierre #1: timed-out tab close stays excluded in huellasVidsClosingTabIds until confirmed closed so a subsequent worker opens a new tab and is NEVER interrupted', async () => {
+  const sharedDocId = '1LateCloseDocIdProtected123456';
+  const sharedDocUrl = `https://docs.google.com/videos/d/${sharedDocId}/edit`;
+  let finishSlowClose: ((v: string) => void) | null = null;
+  let closeAttempt = 0;
+  let worker2Started = false;
+  let resolvedMidFlight = false;
+
+  const h = createParallelVidsHarness({
+    genPollsByImage: { Slow1: 1, Safe2: 2 },
+    closeWorkTab: () => {
+      closeAttempt += 1;
+      if (closeAttempt === 1) {
+        return new Promise<string>((resolve) => {
+          finishSlowClose = resolve;
+        });
+      }
+      return Promise.resolve('closed');
+    },
+    onSleep: () => {
+      // Trigger the delayed close of tab #1 right in the middle of Worker 2's run on tab #2!
+      if (worker2Started && !resolvedMidFlight && finishSlowClose) {
+        resolvedMidFlight = true;
+        finishSlowClose('closed-after-question');
+      }
+    },
+  });
+  vm.runInContext('HUELLAS_VIDS_CLOSE_TAB_TIMEOUT_MS = 40;', h.sandbox);
+
+  // Worker 1 opens tab #101 for sharedDocUrl (created: true), finishes POST, and times out closing #101
+  h.sandbox.huellasRunVidsOrder({
+    commandId: 'cmd-late-1',
+    docId: 'doc-shared',
+    vidsDocUrl: sharedDocUrl,
+    closeTabAfter: true,
+    aspectRatio: '16:9',
+    durationSec: 8,
+    attachPaths: ['/tmp/Slow1.jpg'],
+    prompt: 'Animate scene 1 whose tab close times out past 12s while still closing in background.',
+  });
+  await h.sandbox.huellasVidsDrain();
+
+  assert.equal(h.tabs.size, 1);
+  const firstTabId = Array.from(h.tabs.keys())[0];
+  assert.equal(h.tabs.get(firstTabId)?.closed, false, 'first tab is still closing in background after timeout');
+  assert.deepEqual(
+    h.readState().closingTabList,
+    [firstTabId],
+    'timed-out closing tab MUST remain in huellasVidsClosingTabIds until closure is confirmed'
+  );
+
+  // Worker 2 arrives for the EXACT SAME vidsDocUrl while firstTabId is still open + closing in background
+  worker2Started = true;
+  h.sandbox.huellasRunVidsOrder({
+    commandId: 'cmd-safe-2',
+    docId: 'doc-shared',
+    vidsDocUrl: sharedDocUrl,
+    aspectRatio: '16:9',
+    durationSec: 8,
+    attachPaths: ['/tmp/Safe2.jpg'],
+    prompt: 'Animate scene 2 on same doc URL while old tab is still closing; must open a brand-new tab.',
+  });
+
+  await h.sandbox.huellasVidsDrain();
+  assert.equal(resolvedMidFlight, true, 'delayed close must have fired mid-flight during Worker 2');
+
+  assert.equal(h.debuggerCollisions.length, 0);
+  assert.equal(h.tabs.size, 2, 'Worker 2 MUST NOT reuse closing firstTabId — must open a brand-new tab');
+  assert.equal(h.tabs.get(firstTabId)?.closed, true, 'delayed close of firstTabId eventually completed');
+  const secondTab = Array.from(h.tabs.values()).find((t) => t.id !== firstTabId)!;
+  assert.equal(secondTab.closed, false, 'Worker 2 new tab must not be interrupted or closed by firstTabId late close');
+  assert.equal(h.readState().closingTabs, 0, 'closingTabIds must clear once delayed close confirms tab closed');
+  const res2 = h.postedResults.find((r) => r.commandId === 'cmd-safe-2');
+  assert.equal(res2?.ok, true, 'Worker 2 must finish cleanly without interruption');
+  assert.equal(decodeMarker(res2.dataUrl), 'Safe2');
+});
+
+test('Skeptic cierre #2: if Mac loses connection and huellasVidsPostResult fails for a generated MP4, the worker NEVER closes its tab so the clip is preserved', async () => {
+  const h = createParallelVidsHarness({
+    genPollsByImage: { UnconfirmedClip: 1 },
+    closeWorkTab: async () => 'closed',
+    failPostForCmd: (cid) => cid === 'cmd-post-fail',
+  });
+
+  h.sandbox.huellasRunVidsOrder({
+    commandId: 'cmd-post-fail',
+    docId: 'doc-prueba',
+    freshDoc: true,
+    closeTabAfter: true,
+    aspectRatio: '9:16',
+    durationSec: 6,
+    attachPaths: ['/tmp/UnconfirmedClip.jpg'],
+    prompt: 'Animate vertical clip whose POST fails due to Mac connection drop; tab must stay open.',
+  });
+
+  await h.sandbox.huellasVidsDrain();
+
+  assert.equal(h.debuggerCollisions.length, 0);
+  assert.equal(h.postedResults.length, 0, 'POST failed all 5 attempts');
+  assert.equal(h.closeWorkTabCalls.length, 0, 'MUST NEVER call huellasCloseWorkTab when video delivery was not confirmed');
+  assert.equal(h.rawTabsRemoveCalls.length, 0, 'MUST NEVER call chrome.tabs.remove when video delivery was not confirmed');
+  assert.equal(h.tabs.size, 1);
+  const onlyTab = Array.from(h.tabs.values())[0];
+  assert.equal(onlyTab.closed, false, 'tab holding the undelivered generated clip MUST stay open');
+  assert.equal(onlyTab.attached, false, 'debugger must still detach cleanly');
+  assert.ok(
+    h.logs.some((l) => l.event === 'vids:post-failed-tab-kept' && l.data.commandId === 'cmd-post-fail'),
+    'must log vids:post-failed-tab-kept when delivery fails'
+  );
+  assert.equal(h.readState().busy, false);
+  assert.equal(h.readState().activeCount, 0);
+  assert.equal(h.readState().activeTabs, 0);
+  assert.equal(h.readState().activeDocs, 0);
 });
