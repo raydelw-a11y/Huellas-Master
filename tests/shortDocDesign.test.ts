@@ -14,6 +14,7 @@ import { viralStyleFromDocDesign } from '../src/utils/sharedDocDesign';
 import {
   buildUniqueAutoDocDesign,
   resolveDocIdByFolder,
+  resolveDocIdByFolderDetailed,
   summarizeDocDesign,
 } from '../server/shortDocDesign';
 
@@ -63,7 +64,7 @@ test('distinct documentaries keep their own unique ViralDocStyle (Tsunami 2004 v
   assert.equal(summarizeDocDesign(null), null);
 });
 
-test('buildUniqueAutoDocDesign recovers legacy viral docStyle when doc has no docGraphicsDesign', () => {
+test('buildUniqueAutoDocDesign recovers legacy viral docStyle intact even if another doc already shares its signature (Skeptic #2)', () => {
   const legacy = {
     titleFont: 'special_elite',
     captionFont: 'barlow_condensed',
@@ -81,11 +82,15 @@ test('buildUniqueAutoDocDesign recovers legacy viral docStyle when doc has no do
     captionEdge: 'classic',
     source: 'gemini',
   };
-  const built = buildUniqueAutoDocDesign('doc-penicilina', [], legacy);
-  assert.equal(built.recoveredFromLegacy, true);
-  assert.equal(built.design.posterFont, 'special_elite');
-  assert.equal(built.design.textFont, 'barlow_condensed');
-  assert.equal(built.design.accent, '#F0B429');
+  const builtWithoutCollision = buildUniqueAutoDocDesign('doc-penicilina', [], legacy);
+  const existingSame = [{ id: 'doc-older', docGraphicsDesign: builtWithoutCollision.design }];
+  const builtWithCollision = buildUniqueAutoDocDesign('doc-penicilina', existingSame, legacy);
+  assert.equal(builtWithCollision.recoveredFromLegacy, true);
+  assert.equal(builtWithCollision.changed, false);
+  assert.deepEqual(builtWithCollision.design.look, builtWithoutCollision.design.look);
+  assert.equal(builtWithCollision.design.posterFont, 'special_elite');
+  assert.equal(builtWithCollision.design.textFont, 'barlow_condensed');
+  assert.equal(builtWithCollision.design.accent, '#F0B429');
 });
 
 test('buildUniqueAutoDocDesign creates non-colliding designs for docs without one', () => {
@@ -121,14 +126,27 @@ test('resolveDocIdByFolder prioritizes exact full path, rejects ambiguous basena
     { id: 'doc-dup-a', downloadFolderPath: '/rootA/Shared Name', downloadFolderName: 'Shared Name' },
     { id: 'doc-dup-b', downloadFolderPath: '/rootB/Shared Name', downloadFolderName: 'Shared Name' },
   ];
-  assert.equal(resolveDocIdByFolder(docs, 'doc-tsunami', '/iCloud/Video 31 Empire State'), 'doc-tsunami');
+  // Contradictory docId (doc-tsunami) + docRootFolder (doc-empire) MUST be flagged as conflict!
+  assert.deepEqual(resolveDocIdByFolderDetailed(docs, 'doc-tsunami', '/iCloud/Video 31 Empire State'), {
+    docId: '',
+    conflict: true,
+    folderDocId: 'doc-empire',
+  });
+  assert.equal(resolveDocIdByFolder(docs, 'doc-tsunami', '/iCloud/Video 31 Empire State'), '');
+  // Matching docId + docRootFolder passes cleanly
+  assert.deepEqual(resolveDocIdByFolderDetailed(docs, 'doc-tsunami', '/iCloud/Ep. 07 Tsunami 2004'), {
+    docId: 'doc-tsunami',
+    conflict: false,
+    folderDocId: 'doc-tsunami',
+  });
   assert.equal(resolveDocIdByFolder(docs, '', '/iCloud/Ep. 07 Tsunami 2004'), 'doc-tsunami');
   assert.equal(resolveDocIdByFolder(docs, '', '/other/Video 31 Empire State/'), 'doc-empire');
   // Windows-style separators resolve cleanly
   assert.equal(resolveDocIdByFolder(docs, '', 'C:\\iCloud\\Video 31 Empire State\\'), 'doc-empire');
   // Exact full path wins over earlier doc sharing the same basename
   assert.equal(resolveDocIdByFolder(docs, '', '/rootB/Shared Name'), 'doc-dup-b');
-  // Ambiguous basename alone returns ''
+  // Ambiguous basename alone is flagged as conflict and returns ''
+  assert.equal(resolveDocIdByFolderDetailed(docs, '', '/other/Shared Name').conflict, true);
   assert.equal(resolveDocIdByFolder(docs, '', '/other/Shared Name'), '');
   // Degenerate tokens return ''
   assert.equal(resolveDocIdByFolder(docs, '', '.'), '');
@@ -136,9 +154,12 @@ test('resolveDocIdByFolder prioritizes exact full path, rejects ambiguous basena
   assert.equal(resolveDocIdByFolder(docs, '', '/other/Unknown Folder'), '');
 });
 
-test('server.ts wires ensureDocDesignForShort safely (confined cover-candidates, both GET summaries, propagated docId/design, legacy_unreadable abort)', () => {
+test('server.ts wires ensureDocDesignForShort safely (conflict abort, confined cover-candidates, both GET summaries, propagated docId/design, legacy_unreadable abort)', () => {
   const srv = fs.readFileSync(path.join(process.cwd(), 'server.ts'), 'utf8');
   assert.match(srv, /function ensureDocDesignForShort\(/);
+  assert.match(srv, /resolveDocIdByFolderDetailed\(list, resolvedDocId, docRootFolder\)/);
+  const conflictGuards = srv.match(/error === 'doc_folder_conflict'/g) || [];
+  assert.equal(conflictGuards.length, 4, 'All 4 callers (render, cover, trailer, original) must reject doc/folder conflicts');
   assert.match(srv, /const ensuredDesign = ensureDocDesignForShort\(requestedDocId, docRootFolder\)/);
   assert.match(srv, /confineDocFolder\(body\.docRootFolder\.trim\(\)\)/);
   assert.match(srv, /ensureDocDesignForShort\(String\(body\.docId \|\| ''\), safeCoverFolder, \{ persist: false \}\)/);

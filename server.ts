@@ -141,7 +141,7 @@ import {
 import { sanitizeDocGraphics, DEFAULT_GRAPHICS_SFX_VOLUME_PCT, mergeDocGraphicsAuto, mergeDocGraphicsLists, mergeClipFaces, faceBoxesFromDetections, type DocGraphic } from './src/utils/docGraphics';
 import { docGraphicsDesignOf, makeDocGraphicsDesignUnique, mergeDocGraphicsDesign, normalizeDocGraphicsDesign, parseDocGraphicsDesignAnswer, usedDocGraphicsSignatures } from './src/utils/docGraphicsDesign';
 import { docGraphicsDesignFromViralStyle, hookWordsLook, viralClipsGraphicsDesign, viralStyleFromDocDesign, viralStyleWithDocDesign } from './src/utils/sharedDocDesign';
-import { buildUniqueAutoDocDesign, resolveDocIdByFolder, summarizeDocDesign } from './server/shortDocDesign';
+import { buildUniqueAutoDocDesign, resolveDocIdByFolderDetailed, summarizeDocDesign } from './server/shortDocDesign';
 import { trailerTextLookFor } from './src/utils/trailerLook';
 import { findPeopleInClip, reframeFromPeople } from './server/visionSubjects';
 import { planViralClipGraphics, mapGraphicToClip, viralCaptionHeightFrac, archiveCreditGraphics } from './src/utils/viralGraphics';
@@ -29233,7 +29233,14 @@ function ensureDocDesignForShort(
   let resolvedDocId = String(rawDocId || '').trim();
   try {
     const list = readDocumentaries() || [];
-    resolvedDocId = resolveDocIdByFolder(list, resolvedDocId, docRootFolder);
+    const resolved = resolveDocIdByFolderDetailed(list, resolvedDocId, docRootFolder);
+    if (resolved.conflict) {
+      console.warn(
+        `[DocDesign] Conflicto entre docId (${resolvedDocId || 'vacío'}) y carpeta (${String(docRootFolder || '')} → ${resolved.folderDocId || 'ambigua'}).`
+      );
+      return { docId: '', design: null, created: false, error: 'doc_folder_conflict' };
+    }
+    resolvedDocId = resolved.docId;
     if (!resolvedDocId) return { docId: '', design: null, created: false };
 
     const idx = list.findIndex((d: any) => d && d.id === resolvedDocId);
@@ -32255,6 +32262,9 @@ async function renderViralClipMp4Internal(params: {
   // (the clip's copy goes into the documentary's 07_Viral_Clips: only into one of the documentaries' folders)
   const docRootFolder = askedDocRootFolder ? confineDocFolder(String(askedDocRootFolder)) : '';
   const ensuredDesign = ensureDocDesignForShort(requestedDocId, docRootFolder);
+  if (ensuredDesign.error === 'doc_folder_conflict') {
+    throw new Error('El identificador del documental y la carpeta enviada no coinciden; se detuvo el montaje para no usar el diseño de otro documental.');
+  }
   if (ensuredDesign.error === 'legacy_unreadable') {
     throw new Error('No se pudo leer el diseño guardado de los cortos de este documental; se detuvo el montaje para no usar un aspecto genérico.');
   }
@@ -35980,6 +35990,15 @@ app.post('/api/viral-clips/cover-candidates', async (req, res) => {
         ? confineDocFolder(body.docRootFolder.trim())
         : '';
     const ensuredCover = ensureDocDesignForShort(String(body.docId || ''), safeCoverFolder, { persist: false });
+    if (ensuredCover.error === 'doc_folder_conflict') {
+      res.status(409).json({
+        ok: false,
+        error: 'El identificador del documental y la carpeta enviada no coinciden.',
+        candidates: [],
+        bestClipSec: null,
+      });
+      return;
+    }
     const coverDocId = ensuredCover.docId || String(body.docId || '');
     const look = getViral916Look(coverDocId);
     const coverStyle = ensuredCover.design
@@ -38362,6 +38381,9 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   const outW = 1440;
   const outH = 2560;
   const ensuredTrailer = ensureDocDesignForShort(docId, viralTrailerDocRoot(doc));
+  if (ensuredTrailer.error === 'doc_folder_conflict') {
+    throw new Error('El identificador del documental y la carpeta enviada no coinciden; se detuvo el montaje para no usar el diseño de otro documental.');
+  }
   if (ensuredTrailer.error === 'legacy_unreadable') {
     throw new Error('No se pudo leer el diseño guardado de los cortos de este documental; se detuvo el montaje para no usar un aspecto genérico.');
   }
@@ -39319,6 +39341,9 @@ async function renderViralOriginal(docId: string, clipId: string, lang: ViralLan
     );
   }
   const ensuredOriginal = ensureDocDesignForShort(docId, own.dir);
+  if (ensuredOriginal.error === 'doc_folder_conflict') {
+    throw new Error('El identificador del documental y la carpeta enviada no coinciden; se detuvo el montaje para no usar el diseño de otro documental.');
+  }
   if (ensuredOriginal.error === 'legacy_unreadable') {
     throw new Error('No se pudo leer el diseño guardado de los cortos de este documental; se detuvo el montaje para no usar un aspecto genérico.');
   }

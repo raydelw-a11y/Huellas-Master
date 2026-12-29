@@ -88,49 +88,88 @@ const safeBaseName = (normPath: string): string => {
   return base;
 };
 
+export interface DocIdResolution {
+  docId: string;
+  conflict: boolean;
+  folderDocId: string;
+}
+
+/**
+ * Resolves a documentary id from `docId` and/or `docRootFolder`, explicitly flagging contradictions:
+ * - If `docId` matches doc A and `docRootFolder` matches doc B (B !== A): `{ docId: '', conflict: true, folderDocId: B }`.
+ * - If `docRootFolder` has an ambiguous basename collision across multiple docs: `{ docId: '', conflict: true, folderDocId: '' }`.
+ * - Exact normalized full path match beats basename match.
+ */
+export function resolveDocIdByFolderDetailed(
+  docs: DocLikeForDesign[],
+  docId?: string,
+  docRootFolder?: string
+): DocIdResolution {
+  const list = Array.isArray(docs) ? docs : [];
+  const cleanId = String(docId || '').trim();
+  const idKnown = Boolean(cleanId && list.some((d) => d && d.id === cleanId));
+
+  const cleanFolder = normFolderToken(String(docRootFolder || ''));
+  let folderDocId = '';
+  let folderAmbiguous = false;
+
+  if (cleanFolder && cleanFolder !== '.' && cleanFolder !== '..') {
+    const baseName = safeBaseName(cleanFolder);
+    const exactMatches = new Set<string>();
+    for (const d of list) {
+      if (!d?.id) continue;
+      const fp = normFolderToken(String(d.downloadFolderPath || ''));
+      if (fp && fp === cleanFolder) exactMatches.add(String(d.id));
+    }
+    if (exactMatches.size === 1) {
+      folderDocId = [...exactMatches][0];
+    } else if (exactMatches.size > 1) {
+      folderAmbiguous = true;
+    } else if (baseName) {
+      const baseMatches = new Set<string>();
+      for (const d of list) {
+        if (!d?.id) continue;
+        const fpBase = safeBaseName(normFolderToken(String(d.downloadFolderPath || '')));
+        const fn = normFolderToken(String(d.downloadFolderName || ''));
+        const fnBase = safeBaseName(fn);
+        if (fpBase === baseName || fn === baseName || fnBase === baseName) {
+          baseMatches.add(String(d.id));
+        }
+      }
+      if (baseMatches.size === 1) {
+        folderDocId = [...baseMatches][0];
+      } else if (baseMatches.size > 1) {
+        folderAmbiguous = true;
+      }
+    }
+  }
+
+  if (folderAmbiguous) {
+    return { docId: '', conflict: true, folderDocId: '' };
+  }
+  if (idKnown && folderDocId && folderDocId !== cleanId) {
+    return { docId: '', conflict: true, folderDocId };
+  }
+  if (idKnown) {
+    return { docId: cleanId, conflict: false, folderDocId };
+  }
+  if (folderDocId) {
+    return { docId: folderDocId, conflict: false, folderDocId };
+  }
+  return { docId: cleanId, conflict: false, folderDocId: '' };
+}
+
 /**
  * Resolves a documentary id even when a caller only passed `docRootFolder` (manual/legacy render calls).
- * Precedence: exact `docId` -> unique full `downloadFolderPath` match -> unique `basename`/`downloadFolderName` match.
- * Returns `''` on ambiguous basename collisions or degenerate folder tokens (`.`, `..`).
+ * Returns `''` on contradictory `docId`/`docRootFolder` pairs or ambiguous basename collisions.
  */
 export function resolveDocIdByFolder(
   docs: DocLikeForDesign[],
   docId?: string,
   docRootFolder?: string
 ): string {
-  const list = Array.isArray(docs) ? docs : [];
-  const cleanId = String(docId || '').trim();
-  if (cleanId && list.some((d) => d && d.id === cleanId)) return cleanId;
-
-  const cleanFolder = normFolderToken(String(docRootFolder || ''));
-  if (!cleanFolder || cleanFolder === '.' || cleanFolder === '..') return cleanId;
-  const baseName = safeBaseName(cleanFolder);
-
-  // Pass 1: exact normalized full path match
-  const exactMatches = new Set<string>();
-  for (const d of list) {
-    if (!d?.id) continue;
-    const fp = normFolderToken(String(d.downloadFolderPath || ''));
-    if (fp && fp === cleanFolder) exactMatches.add(String(d.id));
-  }
-  if (exactMatches.size === 1) return [...exactMatches][0];
-  if (exactMatches.size > 1) return cleanId;
-
-  // Pass 2: basename / downloadFolderName match ONLY when unambiguous
-  if (baseName) {
-    const baseMatches = new Set<string>();
-    for (const d of list) {
-      if (!d?.id) continue;
-      const fpBase = safeBaseName(normFolderToken(String(d.downloadFolderPath || '')));
-      const fn = normFolderToken(String(d.downloadFolderName || ''));
-      const fnBase = safeBaseName(fn);
-      if (fpBase === baseName || fn === baseName || fnBase === baseName) {
-        baseMatches.add(String(d.id));
-      }
-    }
-    if (baseMatches.size === 1) return [...baseMatches][0];
-  }
-  return cleanId;
+  const res = resolveDocIdByFolderDetailed(docs, docId, docRootFolder);
+  return res.conflict ? '' : res.docId;
 }
 
 /**
@@ -148,15 +187,16 @@ export function buildUniqueAutoDocDesign(
   const parsedLegacy = normalizeViralStyle(legacyViralStyle);
   const fromLegacy = parsedLegacy ? docGraphicsDesignFromViralStyle(parsedLegacy) : null;
   if (fromLegacy) {
-    const uniq = makeDocGraphicsDesignUnique(fromLegacy, used);
+    // Preserve designs recovered from previous shorts EXACTLY intact (even if two older docs shared a look).
+    // Automatic uniqueness adjustment applies ONLY to newly generated designs.
     return {
       design: {
-        ...uniq.design,
-        source: uniq.design.source || 'clips',
-        reason: uniq.design.reason || 'Diseño recuperado de los cortos anteriores de este documental.',
+        ...fromLegacy,
+        source: fromLegacy.source || 'clips',
+        reason: fromLegacy.reason || 'Diseño recuperado de los cortos anteriores de este documental.',
       },
       recoveredFromLegacy: true,
-      changed: uniq.changed,
+      changed: false,
     };
   }
 
