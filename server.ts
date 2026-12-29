@@ -141,6 +141,7 @@ import {
 import { sanitizeDocGraphics, DEFAULT_GRAPHICS_SFX_VOLUME_PCT, mergeDocGraphicsAuto, mergeDocGraphicsLists, mergeClipFaces, faceBoxesFromDetections, type DocGraphic } from './src/utils/docGraphics';
 import { docGraphicsDesignOf, makeDocGraphicsDesignUnique, mergeDocGraphicsDesign, normalizeDocGraphicsDesign, parseDocGraphicsDesignAnswer, usedDocGraphicsSignatures } from './src/utils/docGraphicsDesign';
 import { docGraphicsDesignFromViralStyle, hookWordsLook, viralClipsGraphicsDesign, viralStyleFromDocDesign, viralStyleWithDocDesign } from './src/utils/sharedDocDesign';
+import { buildUniqueAutoDocDesign, resolveDocIdByFolderDetailed, summarizeDocDesign } from './server/shortDocDesign';
 import { trailerTextLookFor } from './src/utils/trailerLook';
 import { findPeopleInClip, reframeFromPeople } from './server/visionSubjects';
 import { planViralClipGraphics, mapGraphicToClip, viralCaptionHeightFrac, archiveCreditGraphics } from './src/utils/viralGraphics';
@@ -29382,6 +29383,102 @@ function docDesignForDoc(docId: string) {
   }
 }
 /**
+ * Ensures a documentary short always renders with that documentary's own unique design:
+ * - Resolves `docId` from `docRootFolder` when a legacy/manual caller omitted `docId`.
+ * - Keeps any existing `docGraphicsDesign` untouched (zero writes).
+ * - When `persist` is false (read-only preview endpoints), never writes to `docStore`.
+ * - If missing, recovers any legacy `saved.docStyle` (reporting `legacy_unreadable` on corrupt file)
+ *   or generates a unique non-colliding design against the latest documentary list, and persists it
+ *   via `writeDocumentaries` only when `docsWritesAccepted()` and not locked/raced.
+ */
+function ensureDocDesignForShort(
+  rawDocId: string,
+  docRootFolder?: string,
+  opts: { persist?: boolean } = {}
+): { docId: string; design: ReturnType<typeof docGraphicsDesignOf>; created: boolean; error?: string } {
+  const persist = opts.persist !== false;
+  let resolvedDocId = String(rawDocId || '').trim();
+  try {
+    const list = readDocumentaries() || [];
+    const resolved = resolveDocIdByFolderDetailed(list, resolvedDocId, docRootFolder);
+    if (resolved.conflict) {
+      console.warn(
+        `[DocDesign] Conflicto entre docId (${resolvedDocId || 'vacío'}) y carpeta (${String(docRootFolder || '')} → ${resolved.folderDocId || 'ambigua'}).`
+      );
+      return { docId: '', design: null, created: false, error: 'doc_folder_conflict' };
+    }
+    resolvedDocId = resolved.docId;
+    if (!resolvedDocId) return { docId: '', design: null, created: false };
+
+    const idx = list.findIndex((d: any) => d && d.id === resolvedDocId);
+    if (idx === -1) return { docId: resolvedDocId, design: null, created: false };
+    const existing = docGraphicsDesignOf(list[idx]);
+    if (existing) return { docId: resolvedDocId, design: existing, created: false };
+
+    let legacyDocStyle: unknown = null;
+    const savedFile = viralSavedFileFor(resolvedDocId);
+    try {
+      const raw = fs.readFileSync(savedFile, 'utf8');
+      legacyDocStyle = JSON.parse(raw)?.docStyle || null;
+    } catch (readErr: any) {
+      if (readErr?.code !== 'ENOENT') {
+        console.warn(`[DocDesign] No se pudo leer el diseño legado de ${resolvedDocId}:`, readErr?.message || readErr);
+        return { docId: resolvedDocId, design: null, created: false, error: 'legacy_unreadable' };
+      }
+    }
+
+    if (!persist || !docsWritesAccepted()) {
+      const preview = buildUniqueAutoDocDesign(resolvedDocId, list, legacyDocStyle);
+      return { docId: resolvedDocId, design: preview.design, created: false };
+    }
+
+    // Re-read right before persisting so signature uniqueness and existing-design race checks use the freshest state.
+    const latestList = readDocumentaries() || [];
+    const latestIdx = latestList.findIndex((d: any) => d && d.id === resolvedDocId);
+    if (latestIdx === -1) return { docId: resolvedDocId, design: null, created: false };
+    const winner = docGraphicsDesignOf(latestList[latestIdx]);
+    if (winner) return { docId: resolvedDocId, design: winner, created: false };
+
+    const built = buildUniqueAutoDocDesign(resolvedDocId, latestList, legacyDocStyle);
+    const now = Date.now();
+    const nextList = latestList.slice();
+    const savedDesign = { ...built.design, editedAt: now };
+    nextList[latestIdx] = {
+      ...latestList[latestIdx],
+      docGraphicsDesign: savedDesign,
+      updatedAt: new Date(now).toISOString(),
+    };
+    writeDocumentaries(nextList);
+    console.log(
+      `[DocDesign] ${resolvedDocId}: creado y guardado (${savedDesign.posterFont}/${savedDesign.textFont}, ` +
+        `${savedDesign.accent}/${savedDesign.paper}` +
+        `${built.recoveredFromLegacy ? ', recuperado de cortos' : ''}` +
+        `${built.changed ? ', ajustado para no repetir firma' : ''})`
+    );
+    return { docId: resolvedDocId, design: savedDesign, created: true };
+  } catch (err) {
+    console.warn('[DocDesign] No se pudo asegurar el diseño del documental:', err);
+    let fallback: ReturnType<typeof docGraphicsDesignOf> = null;
+    try {
+      fallback = resolvedDocId ? docDesignForDoc(resolvedDocId) : null;
+    } catch {}
+    return { docId: resolvedDocId, design: fallback, created: false };
+  }
+}
+
+/** Read-only summary of a documentary's effective design for GET /original and GET /trailer. */
+function effectiveDocDesignSummaryForRead(docId: string) {
+  const existing = docDesignForDoc(docId);
+  if (existing) return summarizeDocDesign(existing);
+  try {
+    const raw = fs.readFileSync(viralSavedFileFor(docId), 'utf8');
+    const legacy = normalizeViralStyle(JSON.parse(raw)?.docStyle || null);
+    return summarizeDocDesign(legacy ? docGraphicsDesignFromViralStyle(legacy) : null);
+  } catch {
+    return null;
+  }
+}
+/**
  * One design per documentary (Etapa 12, 12/13/2026): the clips and trailers of a documentary with a design are drawn
  * with it, exactly (whatever the page sends). Without a design: `style` as is (plain white letters).
  */
@@ -32324,23 +32421,37 @@ async function renderViralClipMp4Internal(params: {
     titleStyle = 'poster_gold',
     showYoutubeNotice = true,
     showCover = true,
-    docId = '',
+    docId: requestedDocId = '',
     clipNumber = 0,
     sourceIsViralMaster = false,
     viralMasterSkipRanges = [],
   } = params;
   // (the clip's copy goes into the documentary's 07_Viral_Clips: only into one of the documentaries' folders)
   const docRootFolder = askedDocRootFolder ? confineDocFolder(String(askedDocRootFolder)) : '';
+  const ensuredDesign = ensureDocDesignForShort(requestedDocId, docRootFolder);
+  if (ensuredDesign.error === 'doc_folder_conflict') {
+    throw new Error('El identificador del documental y la carpeta enviada no coinciden; se detuvo el montaje para no usar el diseño de otro documental.');
+  }
+  if (ensuredDesign.error === 'legacy_unreadable') {
+    throw new Error('No se pudo leer el diseño guardado de los cortos de este documental; se detuvo el montaje para no usar un aspecto genérico.');
+  }
+  const docId = ensuredDesign.docId || requestedDocId;
+  const resolvedClipDesign = ensuredDesign.design || docDesignForDoc(docId);
   const look916 = getViral916Look(docId);
   const throwIfCancelled = () => {
     if (params.cancel?.cancelled) throw new Error(VIRAL_RENDER_CANCELLED_MESSAGE);
   };
-  // The documentary's design. Without one, everything below draws exactly the classic look.
-  // The design sent by the page; an older page does not send it, so the documentary's saved one is used;
-  // a documentary with no design gets plain white letters
-  const docStyle: ViralDocStyle = viralStyleForDoc(normalizeViralStyle(params.docStyle) || viralSavedDocStyle(docId) || VIRAL_PLAIN_STYLE, docId);
+  // Always use the documentary's own unique design (existing, recovered from legacy shorts, or newly created & saved).
+  const docStyle: ViralDocStyle = resolvedClipDesign
+    ? viralStyleFromDocDesign(resolvedClipDesign)
+    : viralStyleForDoc(normalizeViralStyle(params.docStyle) || viralSavedDocStyle(docId) || VIRAL_PLAIN_STYLE, docId);
+  if (resolvedClipDesign) {
+    console.log(
+      `[ViralClips] Diseño del documental ${docId}: ${resolvedClipDesign.posterFont}/${resolvedClipDesign.textFont} (${resolvedClipDesign.accent} / ${resolvedClipDesign.paper})`
+    );
+  }
   // The captions' size is the design's (Etapa 12, Viral Clips part); the page's value only without a design
-  const fontSizeScale = docDesignForDoc(docId)?.formats.clips.captionScale ?? fontSizeScaleAsked;
+  const fontSizeScale = resolvedClipDesign?.formats?.clips?.captionScale ?? fontSizeScaleAsked;
   const titleDrawLook = docStyle ? viralTitleDrawLookFor(docStyle) : undefined;
   const titleFontDef = docStyle ? viralFontById(docStyle.titleFont) : null;
   const titleWidthFactor = titleFontDef ? titleFontDef.widthFactor : 1;
@@ -36041,8 +36152,25 @@ app.post('/api/viral-clips/title-faces', async (req, res) => {
 app.post('/api/viral-clips/cover-candidates', async (req, res) => {
   try {
     const body = req.body || {};
-    const look = getViral916Look(String(body.docId || ''));
-    const coverStyle = viralStyleForDoc(normalizeViralStyle(body.docStyle) || viralSavedDocStyle(String(body.docId || '')) || VIRAL_PLAIN_STYLE, String(body.docId || ''));
+    const safeCoverFolder =
+      typeof body.docRootFolder === 'string' && body.docRootFolder.trim()
+        ? confineDocFolder(body.docRootFolder.trim())
+        : '';
+    const ensuredCover = ensureDocDesignForShort(String(body.docId || ''), safeCoverFolder, { persist: false });
+    if (ensuredCover.error === 'doc_folder_conflict') {
+      res.status(409).json({
+        ok: false,
+        error: 'El identificador del documental y la carpeta enviada no coinciden.',
+        candidates: [],
+        bestClipSec: null,
+      });
+      return;
+    }
+    const coverDocId = ensuredCover.docId || String(body.docId || '');
+    const look = getViral916Look(coverDocId);
+    const coverStyle = ensuredCover.design
+      ? viralStyleFromDocDesign(ensuredCover.design)
+      : viralStyleForDoc(normalizeViralStyle(body.docStyle) || viralSavedDocStyle(coverDocId) || VIRAL_PLAIN_STYLE, coverDocId);
     const coverFont = coverStyle ? viralFontById(coverStyle.titleFont) : null;
     const result = await listViralCoverCandidates(
       viralFrameSourceFromBody(body),
@@ -38419,11 +38547,23 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
 
   const outW = 1440;
   const outH = 2560;
-  const look916 = getViral916Look(docId);
-  const docStyle = viralStyleForDoc(viralSavedDocStyle(docId), docId);
-  // The documentary's one design (Etapa 12): the black cards in its poster letters and «Papel», the years in
-  // «Destacado», the captions and the end title as its clips'; without a design, the classic trailer
-  const trailerDesign = docDesignForDoc(docId);
+  const ensuredTrailer = ensureDocDesignForShort(docId, viralTrailerDocRoot(doc));
+  if (ensuredTrailer.error === 'doc_folder_conflict') {
+    throw new Error('El identificador del documental y la carpeta enviada no coinciden; se detuvo el montaje para no usar el diseño de otro documental.');
+  }
+  if (ensuredTrailer.error === 'legacy_unreadable') {
+    throw new Error('No se pudo leer el diseño guardado de los cortos de este documental; se detuvo el montaje para no usar un aspecto genérico.');
+  }
+  const trailerDocId = ensuredTrailer.docId || docId;
+  const look916 = getViral916Look(trailerDocId);
+  // The documentary's one design (Etapa 12): existing, recovered from legacy shorts, or newly created & saved.
+  const trailerDesign = ensuredTrailer.design || docDesignForDoc(trailerDocId);
+  const docStyle = trailerDesign ? viralStyleFromDocDesign(trailerDesign) : viralStyleForDoc(viralSavedDocStyle(trailerDocId), trailerDocId);
+  if (trailerDesign) {
+    console.log(
+      `[Tráiler] Diseño del documental ${trailerDocId}: ${trailerDesign.posterFont}/${trailerDesign.textFont} (${trailerDesign.accent} / ${trailerDesign.paper})`
+    );
+  }
   const trailerTextLook = trailerTextLookFor(trailerDesign);
 
   // 3. Where each shot is taken from its scene's file
@@ -39050,6 +39190,7 @@ app.get('/api/viral-clips/trailer', async (req, res) => {
         }
       : null,
     checks: shortChecksView(tid, shownRecipe),
+    docDesign: effectiveDocDesignSummaryForRead(docId),
     texts: viralTrailerTexts(tid),
     textsEn: viralTrailerTexts(tid, 'en'),
     published: viralTrailerPublished(tid),
@@ -39366,6 +39507,19 @@ async function renderViralOriginal(docId: string, clipId: string, lang: ViralLan
       `Faltan ${own.missing.length} escenas de este viral (${own.missing.map(ownShotFileName).slice(0, 12).join(', ')}${own.missing.length > 12 ? '…' : ''}): van en 07_Viral_Clips/${path.basename(own.dir)}.`
     );
   }
+  const ensuredOriginal = ensureDocDesignForShort(docId, own.dir);
+  if (ensuredOriginal.error === 'doc_folder_conflict') {
+    throw new Error('El identificador del documental y la carpeta enviada no coinciden; se detuvo el montaje para no usar el diseño de otro documental.');
+  }
+  if (ensuredOriginal.error === 'legacy_unreadable') {
+    throw new Error('No se pudo leer el diseño guardado de los cortos de este documental; se detuvo el montaje para no usar un aspecto genérico.');
+  }
+  const origDocId = ensuredOriginal.docId || docId;
+  if (ensuredOriginal.design) {
+    console.log(
+      `[Viral] Diseño del documental ${origDocId}: ${ensuredOriginal.design.posterFont}/${ensuredOriginal.design.textFont} (${ensuredOriginal.design.accent} / ${ensuredOriginal.design.paper})`
+    );
+  }
   const lines = recipe.lines.map((l) => (lang === 'en' ? { clips: l.clips, text: l.en?.text || '', display: l.en?.display } : { clips: l.clips, text: l.text, display: l.display }));
   if (lines.some((l) => !l.text)) throw new Error('Esta receta no trae la versión en inglés entera: pídela otra vez.');
   const title = (lang === 'en' && recipe.textsEn?.title) || recipe.title;
@@ -39536,8 +39690,9 @@ async function renderViralOriginal(docId: string, clipId: string, lang: ViralLan
       sourceIsViralMaster: true,
       viralMasterSkipRanges: [],
       ownVideo: true,
-      docId,
+      docId: origDocId,
       docRootFolder: viralTrailerDocRoot(doc),
+      ...(ensuredOriginal.design ? { docStyle: viralStyleFromDocDesign(ensuredOriginal.design) } : {}),
       clipTitle: title,
       hookBannerText: title,
       startSec: 0,
@@ -40205,6 +40360,7 @@ app.get('/api/viral-clips/original', async (req, res) => {
       job: viralTrailerJobs.get(viralOriginalJobId(docId, clipId)) || null,
       video: viralOriginalVideoView(saved),
       checks: shortChecksView(viralOriginalJobId(docId, clipId), recipe),
+      docDesign: effectiveDocDesignSummaryForRead(docId),
     });
   } catch (err: any) {
     res.status(500).json({ ok: false, error: err?.message || 'No se pudo leer la receta.' });
