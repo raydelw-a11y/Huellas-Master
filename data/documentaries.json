@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-29T06:40:29.471Z",
+    "updatedAt": "2026-12-29T06:42:35.413Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -10946,9 +10946,9 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoSavedFileName": "249_Clip_Flow_1080p_one_anonymous_man_46_4K.mp4",
-        "videoSavedAt": 1798233668174,
-        "videoDiscardOverriddenAt": 1798233668174,
+        "videoSavedFileName": "249_Gemini_candid_35mm_historical_documentary_4K.mp4",
+        "videoSavedAt": 1798526555412,
+        "videoDiscardOverriddenAt": 1798526555412,
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reframe9x16Mode": "manual",
@@ -10960,7 +10960,8 @@
         "endImagePrompt": "Image 249_END: Create an image in 16-9 horizontal aspect ratio a moment later in the same walk with the same one anonymous man, the 46-year-old white English-born militia major with short greying brown hair tied back, in the dark navy-blue wool coat with red lapels and red cuffs over the red waistcoat, dark breeches and tall black boots, the black gold-laced tricorn hat on his head, still walking along the same road at the head of the same file, his left hand on the hilt of the sheathed sword on the far side and his right arm swinging free with the hand empty, the same size in the frame, the same camera height and 35mm lens, now seen from his RIGHT side in clean profile, walking toward the RIGHT of the frame; the same road now crosses the whole frame from its left edge to its right edge, LEVEL, under their feet; behind him, in the LEFT half of the frame, follow him in the same single file, also in profile and walking the same way, the same four prisoners, weathered white English and Irish sailors with sunburnt, bearded faces, bareheaded and barefoot, in worn linen shirts, short dark sea jackets and wide canvas sailor's trousers, wrists loosely tied in front with hemp rope, and, closing the file, the same two militiamen in plain undyed brown homespun coats, knee-length breeches and wide-brimmed felt hats with their muskets on their shoulders, each in his same place; exactly seven men in the whole picture; beyond the road, from edge to edge of the frame, the same tall unbroken wall of green sugarcane, LEVEL; the ridge and the planter's house are out of the frame, beyond its LEFT edge, and the savanna is now behind the camera; still a bright hazy sky, soft even light over the whole road, only a faint soft shadow right under each of them, no camera operator shadow and no shadow cast across the foreground by anyone outside the frame, with zero bandaged limb, anonymous reenactment actor, portrayed by anonymous mature adult historical reenactment actors in authentic period costume, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Final_249_create_an_image_in_16_9",
         "userReframed9x16": true,
         "promptUpdatedAt": 1798525851532,
-        "reframeUpdatedAt": 1798233668174
+        "reframeUpdatedAt": 1798233668174,
+        "videoAuditStatus": "idle"
       },
       {
         "id": "clip-250-1797829971206-250",
@@ -19544,7 +19545,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798525727197
+    "rev": 1798525727198
   },
   {
     "id": "doc-1795401867074-v32r",
