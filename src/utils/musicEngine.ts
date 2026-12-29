@@ -85,6 +85,11 @@ export interface SongVersionsResult {
   expectedTotal: number;
 }
 
+export function extensionSupportsSongVersions(): boolean {
+  if (typeof document === 'undefined') return true;
+  return document.documentElement?.getAttribute?.('data-huellas-song-versions') === '1';
+}
+
 /**
  * Asks for a song and keeps up to two distinct versions keyed by `versionIndex` (e.g. Suno generates 2 tracks).
  * Strictly binds BOTH audio captures and errors to a unique `orderId` so late messages or unrelated errors can
@@ -99,6 +104,11 @@ export function requestSongVersions(
   },
   onNote?: (text: string) => void
 ): Promise<SongVersionsResult> {
+  if (!extensionSupportsSongVersions()) {
+    return Promise.reject(
+      'La extensión de Huellas en Chrome está desactualizada (no soporta versiones ni identificador de pedido). Recarga la extensión antes de pedir la canción para no gastar créditos.'
+    );
+  }
   const name = musicEngineName(order.engine);
   const wantTwo = Boolean(order.captureBothVersions);
   const orderId =

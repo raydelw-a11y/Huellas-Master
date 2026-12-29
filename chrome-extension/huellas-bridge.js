@@ -17,6 +17,7 @@
 
   try {
     document.documentElement.setAttribute('data-huellas-extension', 'installed');
+    document.documentElement.setAttribute('data-huellas-song-versions', '1');
   } catch {}
 
   let lastPingAt = 0;

@@ -1130,7 +1130,11 @@ export function HookBlockPanel(props: {
     try {
       const orderId = `hook_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
       // Register this orderId on the server so a late response from an older request can never overwrite it.
-      await postJson(api('/api/hook-block/music'), { docId, registerOrderId: true, orderId }).catch(() => {});
+      await fetch(hookApi('/api/hook-block/music'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId, registerOrderId: true, orderId }),
+      }).catch(() => {});
       const res = await requestSongVersions(
         {
           action: 'SEND_PROMPT',
@@ -1242,7 +1246,11 @@ export function HookBlockPanel(props: {
       await fetch(hookApi('/api/hook-block/music'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docId, remove: true }),
+        body: JSON.stringify({
+          docId,
+          remove: true,
+          ...(server?.songPairId ? { pairId: server.songPairId } : {}),
+        }),
       });
       await load(false);
       announceHookChange(docId, hookRef.current);
