@@ -1177,21 +1177,36 @@ export const FormatExplorerPanel: React.FC<{
                                     {job.status === 'error' && `Error: ${job.error}`}
                                   </div>
                                 )}
-                                {((job?.status === 'done' && job.outputFileName) || (assets?.existingOutputs && assets.existingOutputs.length > 0)) && (
-                                  <ViewerReviewCard
-                                    kind="format_explorer"
-                                    runId={run.runId}
-                                    fileName={job?.status === 'done' && job.outputFileName ? job.outputFileName : assets?.existingOutputs?.[assets.existingOutputs.length - 1]}
-                                    title={`${run.runId}`}
-                                    api={api}
-                                    buildHeaders={() => {
-                                      const token = getTunnelAccessToken();
-                                      return token ? { 'X-Huellas-Access': token } : {};
-                                    }}
-                                    notify={toast}
-                                    compact
-                                  />
-                                )}
+                                {((job?.status === 'done' && job.outputFileName) || (assets?.existingOutputs && assets.existingOutputs.length > 0)) && (() => {
+                                  const pickLatest = (files: string[]): string | undefined => {
+                                    if (!files.length) return undefined;
+                                    const sorted = [...files].sort((a, b) => {
+                                      const va = /^v(\d+)\.mp4$/i.exec(a);
+                                      const vb = /^v(\d+)\.mp4$/i.exec(b);
+                                      if (va && vb) return Number(vb[1]) - Number(va[1]);
+                                      if (va) return -1;
+                                      if (vb) return 1;
+                                      return b.localeCompare(a);
+                                    });
+                                    return sorted[0];
+                                  };
+                                  const chosen = job?.status === 'done' && job.outputFileName ? job.outputFileName : pickLatest(assets?.existingOutputs || []);
+                                  return (
+                                    <ViewerReviewCard
+                                      kind="format_explorer"
+                                      runId={run.runId}
+                                      fileName={chosen}
+                                      title={`${run.runId}`}
+                                      api={api}
+                                      buildHeaders={() => {
+                                        const token = getTunnelAccessToken();
+                                        return token ? { 'X-Huellas-Access': token } : {};
+                                      }}
+                                      notify={toast}
+                                      compact
+                                    />
+                                  );
+                                })()}
                               </div>
                             )}
                           </div>

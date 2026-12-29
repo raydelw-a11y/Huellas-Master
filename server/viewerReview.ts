@@ -366,6 +366,14 @@ export function parseViewerReviewAnswer(rawText: string): ViewerReviewParsed {
 // Result storage & `cola-videos` summary formatter
 // ---------------------------------------------------------------------------
 
+export interface ViewerReviewLastAttempt {
+  at: number;
+  atText: string;
+  status: 'failed' | 'limit';
+  error: string;
+  fileSha256: string;
+}
+
 export interface ViewerReviewResult extends ViewerReviewParsed {
   kind: ViewerReviewKind;
   docId: string;
@@ -384,6 +392,7 @@ export interface ViewerReviewResult extends ViewerReviewParsed {
   error: string;
   answer: string;
   colaSummary: string;
+  lastAttempt?: ViewerReviewLastAttempt;
   history?: Array<{ at: number; atText: string; status: string; score: number | null; wouldWatchFull: boolean | null }>;
 }
 
@@ -430,7 +439,43 @@ export function writeViewerReviewResult(file: string, r: ViewerReviewResult): vo
   const history = prev
     ? [{ at: prev.at, atText: prev.atText, status: prev.status, score: prev.score, wouldWatchFull: prev.wouldWatchFull }, ...(prev.history || [])].slice(0, 10)
     : [];
-  writeJsonAtomicSync(file, { ...r, history });
+  // When saving a new valid completed review, clear any stale lastAttempt.
+  const { lastAttempt: _oldAttempt, ...cleanNext } = r;
+  writeJsonAtomicSync(file, { ...cleanNext, ...(r.status === 'done' ? {} : r.lastAttempt ? { lastAttempt: r.lastAttempt } : {}), history });
+}
+
+/**
+ * Records a failed/limit attempt WITHOUT overwriting an existing valid `status: 'done'` review.
+ */
+export function recordViewerReviewFailure(
+  file: string,
+  failureResult: ViewerReviewResult
+): void {
+  const prev = readViewerReviewResult(file);
+  if (prev && prev.status === 'done' && prev.complete) {
+    const attempt: ViewerReviewLastAttempt = {
+      at: failureResult.at,
+      atText: failureResult.atText,
+      status: failureResult.status === 'limit' ? 'limit' : 'failed',
+      error: failureResult.error,
+      fileSha256: failureResult.fileSha256,
+    };
+    writeJsonAtomicSync(file, { ...prev, lastAttempt: attempt });
+    return;
+  }
+  writeViewerReviewResult(file, failureResult);
+}
+
+function missingViewerFields(p: ViewerReviewParsed): string[] {
+  const missing: string[] = [];
+  if (!p.about) missing.push('TEMA');
+  if (!p.boredAt) missing.push('ABURRIMIENTO');
+  if (p.wouldWatchFull === null) missing.push('COMPLETO');
+  if (!p.unclear) missing.push('CONFUSO');
+  if (!p.wantedMore) missing.push('FALTO');
+  if (p.wouldShare === null) missing.push('COMPARTIR');
+  if (p.score === null) missing.push('NOTA_ESPECTADOR');
+  return missing;
 }
 
 // ---------------------------------------------------------------------------
@@ -552,6 +597,19 @@ export function resolveViewerReviewTarget(opts: {
     const copyInfo = readJsonSafe(path.join(docReviewDir, 'copia_ligera.json'));
     if (copyInfo?.copyFile && isRegularFileInside(docReviewDir, String(copyInfo.copyFile))) {
       const realCopy = fs.realpathSync(path.resolve(String(copyInfo.copyFile)));
+      // Reject stale light copies if copia_ligera.json recorded an expected copySha256 that no longer matches.
+      if (typeof copyInfo.copySha256 === 'string' && copyInfo.copySha256.trim()) {
+        if (sha256OfFile(realCopy) !== copyInfo.copySha256.trim()) {
+          return {
+            ok: false,
+            status: 409,
+            error: 'La copia ligera registrada no coincide con su huella: vuelve a generarla antes de revisar.',
+            resultFile,
+            docId: rawDocId,
+            pieceId: rawDocId,
+          };
+        }
+      }
       return {
         ok: true,
         target: {
@@ -565,17 +623,6 @@ export function resolveViewerReviewTarget(opts: {
           resultFile,
         },
       };
-    }
-    const docFolder = opts.docFolderOf ? opts.docFolderOf(rawDocId) : '';
-    if (rawFileName && docFolder && isSafeDir(docFolder)) {
-      const base = path.basename(rawFileName);
-      const cand = path.join(docFolder, base);
-      if (isRegularFileInside(docFolder, cand)) {
-        return {
-          ok: true,
-          target: { kind, docId: rawDocId, pieceId: rawDocId, scope: rawDocId, title: rawTitle || rawDocId, file: fs.realpathSync(cand), resultFile },
-        };
-      }
     }
     return {
       ok: false,
@@ -664,14 +711,21 @@ export function resolveViewerReviewTarget(opts: {
     if (!SAFE_TRAILER_ID_RE.test(rawPieceId)) {
       return { ok: false, status: 400, error: 'pieceId de tráiler inválido (esperado doc-…).' };
     }
-    const derivedDocId = rawDocId && isSafeId(rawDocId) ? rawDocId : rawPieceId.replace(/_\d+$/, '');
-    const resultFile = viewerReviewResultFile(opts.storeDir, kind, derivedDocId, rawPieceId);
     const root = path.join(opts.viralDir, 'trailers');
     const dir = path.join(root, rawPieceId);
     if (!isSafeDir(root) || !isSafeDir(dir)) {
-      return { ok: false, status: 404, error: 'No se encontró ese tráiler.', resultFile, docId: derivedDocId, pieceId: rawPieceId };
+      const fallbackDocId = rawPieceId.replace(/_\d+$/, '');
+      return { ok: false, status: 404, error: 'No se encontró ese tráiler.', resultFile: viewerReviewResultFile(opts.storeDir, kind, fallbackDocId, rawPieceId), docId: fallbackDocId, pieceId: rawPieceId };
     }
     const state = readJsonSafe(path.join(dir, 'trailer.json'));
+    const ownerDocId = String(state?.docId || rawPieceId.replace(/_\d+$/, '')).trim();
+    if (!isSafeId(ownerDocId)) {
+      return { ok: false, status: 400, error: 'No se pudo determinar el documental propietario del tráiler.' };
+    }
+    if (rawDocId && rawDocId !== ownerDocId) {
+      return { ok: false, status: 400, error: 'El tráiler solicitado no pertenece a ese documental.' };
+    }
+    const resultFile = viewerReviewResultFile(opts.storeDir, kind, ownerDocId, rawPieceId);
     const fileName = path.basename(String(state?.fileName || ''));
     const file = fileName ? path.join(dir, fileName) : '';
     if (!file || !isRegularFileInside(dir, file)) {
@@ -680,7 +734,7 @@ export function resolveViewerReviewTarget(opts: {
         status: 409,
         error: 'Ese tráiler todavía no está montado.',
         resultFile,
-        docId: derivedDocId,
+        docId: ownerDocId,
         pieceId: rawPieceId,
       };
     }
@@ -691,9 +745,9 @@ export function resolveViewerReviewTarget(opts: {
       ok: true,
       target: {
         kind,
-        docId: derivedDocId,
+        docId: ownerDocId,
         pieceId: rawPieceId,
-        scope: derivedDocId,
+        scope: ownerDocId,
         title: rawTitle || String(state?.mountedTitle || state?.recipe?.title || rawPieceId).trim(),
         file: realTrFile,
         ...(lightFile ? { lightFile } : {}),
@@ -706,38 +760,37 @@ export function resolveViewerReviewTarget(opts: {
     if (!isSafeId(rawDocId)) return { ok: false, status: 400, error: 'docId inválido para Did You Know.' };
     if (!isSafeClipId(rawPieceId)) return { ok: false, status: 400, error: 'pieceId inválido para Did You Know.' };
     const resultFile = viewerReviewResultFile(opts.storeDir, kind, rawDocId, rawPieceId);
-    const docFolder = opts.docFolderOf ? opts.docFolderOf(rawDocId) : '';
-    const searchRoots = [
-      path.join(opts.viralDir, 'dyk', rawDocId),
-      path.join(opts.viralDir, 'exports'),
-      ...(docFolder ? [path.join(docFolder, '07_Viral_Clips')] : []),
-    ];
-    if (rawFileName) {
-      const base = path.basename(rawFileName);
-      if (/\.mp4$/i.test(base)) {
-        for (const r of searchRoots) {
-          const cand = path.join(r, base);
-          if (isRegularFileInside(r, cand)) {
-            return {
-              ok: true,
-              target: { kind, docId: rawDocId, pieceId: rawPieceId, scope: rawDocId, title: rawTitle || rawPieceId, file: fs.realpathSync(cand), resultFile },
-            };
+    const slug = safeSlug(rawPieceId);
+    const dykDocDir = path.join(opts.viralDir, 'dyk', rawDocId);
+    // 1. Registered DYK record in the doc's own folder (`dyk/<docId>/<pieceId>.json`).
+    const metaPath = path.join(dykDocDir, `${slug}.json`);
+    if (isSafeDir(dykDocDir) && isRegularFileInside(dykDocDir, metaPath, false)) {
+      const meta = readJsonSafe(metaPath);
+      if (meta && String(meta.docId || '') === rawDocId && String(meta.pieceId || '') === rawPieceId && meta.fileName) {
+        const base = path.basename(String(meta.fileName));
+        if (/\.mp4$/i.test(base)) {
+          const exportsDir = path.join(opts.viralDir, 'exports');
+          for (const root of [dykDocDir, exportsDir]) {
+            const cand = path.join(root, base);
+            if (isRegularFileInside(root, cand)) {
+              return {
+                ok: true,
+                target: { kind, docId: rawDocId, pieceId: rawPieceId, scope: rawDocId, title: rawTitle || String(meta.title || rawPieceId).trim(), file: fs.realpathSync(cand), resultFile },
+              };
+            }
           }
         }
       }
-    } else {
-      const base = `${safeSlug(rawPieceId)}.mp4`;
-      for (const r of searchRoots) {
-        const cand = path.join(r, base);
-        if (isRegularFileInside(r, cand)) {
-          return {
-            ok: true,
-            target: { kind, docId: rawDocId, pieceId: rawPieceId, scope: rawDocId, title: rawTitle || rawPieceId, file: fs.realpathSync(cand), resultFile },
-          };
-        }
-      }
     }
-    return { ok: false, status: 404, error: 'No se encontró el video Did You Know montado.', resultFile, docId: rawDocId, pieceId: rawPieceId };
+    // 2. Doc-owned canonical file (`dyk/<docId>/<pieceId>.mp4`) — never scan shared exports/ by client fileName.
+    const ownFile = path.join(dykDocDir, `${slug}.mp4`);
+    if (isSafeDir(dykDocDir) && isRegularFileInside(dykDocDir, ownFile)) {
+      return {
+        ok: true,
+        target: { kind, docId: rawDocId, pieceId: rawPieceId, scope: rawDocId, title: rawTitle || rawPieceId, file: fs.realpathSync(ownFile), resultFile },
+      };
+    }
+    return { ok: false, status: 404, error: 'No se encontró un video Did You Know registrado para ese documental y pieza.', resultFile, docId: rawDocId, pieceId: rawPieceId };
   }
 
   // format_explorer
@@ -904,6 +957,9 @@ export function createViewerReview(deps: ViewerReviewDeps) {
   const askFreshChat = async (job: ActiveJob, prompt: string, file: string) => {
     const spaced = await waitSpacing(() => job.cancelled);
     if (!spaced) return { ok: false, error: 'Cancelado.' };
+    if (!isEnabledNow(job.target.docId)) {
+      return { ok: false, error: 'Revisión como espectador desactivada antes del envío.' };
+    }
     const commandId = `${VIEWER_REVIEW_COMMAND_PREFIX}${now()}-${crypto.randomBytes(3).toString('hex')}`;
     job.commandId = commandId;
     lastDispatchAt = now();
@@ -998,9 +1054,12 @@ export function createViewerReview(deps: ViewerReviewDeps) {
       colaSummary: '',
     };
     res.colaSummary = formatViewerReviewForCola(res);
-    writeViewerReviewResult(t.resultFile, res);
+    recordViewerReviewFailure(t.resultFile, res);
     log(`[Espectador] ${targetKey(t)}: ✗ ${error}`);
   };
+
+  const isEnabledNow = (docId?: string): boolean =>
+    isViewerReviewEnabledFor(readViewerReviewConfig(deps.storeDir), docId || undefined);
 
   const runJob = async (job: ActiveJob) => {
     const t = job.target;
@@ -1010,6 +1069,10 @@ export function createViewerReview(deps: ViewerReviewDeps) {
     try {
       const waitUntil = now() + VIEWER_REVIEW_WAIT_MAX_MS;
       for (let why = deps.busyReason(); why && !stopped(); why = deps.busyReason()) {
+        if (!isEnabledNow(t.docId)) {
+          saveFailure(t, t0, 'failed', 'Revisión como espectador desactivada antes del envío.');
+          return;
+        }
         job.step = 'esperando';
         job.waitingFor = why;
         if (now() >= waitUntil) {
@@ -1021,6 +1084,12 @@ export function createViewerReview(deps: ViewerReviewDeps) {
       job.waitingFor = '';
       if (stopped()) return;
 
+      // Re-check global & per-document switches right after waiting for turn!
+      if (!isEnabledNow(t.docId)) {
+        saveFailure(t, t0, 'failed', 'Revisión como espectador desactivada antes del envío.');
+        return;
+      }
+
       if (!fs.existsSync(t.file)) {
         saveFailure(t, t0, 'failed', 'El video ya no está en la carpeta.');
         return;
@@ -1031,21 +1100,30 @@ export function createViewerReview(deps: ViewerReviewDeps) {
         return;
       }
 
+      // Take an immutable local snapshot in workDir so mid-flight replacements never affect this review.
       job.step = 'preparando';
+      fs.mkdirSync(deps.workDir, { recursive: true });
+      const snapshotFile = path.join(deps.workDir, `vr-snap-${safeSlug(t.pieceId)}-${now()}-${crypto.randomBytes(3).toString('hex')}.mp4`);
+      fs.copyFileSync(t.file, snapshotFile);
+      madeFiles.push(snapshotFile);
+      if (sha256OfFile(snapshotFile) !== expectedSha) {
+        saveFailure(t, t0, 'failed', 'El video cambió al crear la copia de trabajo: pídela otra vez.');
+        return;
+      }
+
       const ffmpeg = deps.ffmpegPath();
       const durationSec = deps.probeDuration
-        ? await deps.probeDuration(t.file, stopped)
-        : await probeVideoDurationSec(ffmpeg, t.file, stopped);
+        ? await deps.probeDuration(snapshotFile, stopped)
+        : await probeVideoDurationSec(ffmpeg, snapshotFile, stopped);
       if (stopped()) return;
 
-      const size = fs.statSync(t.file).size;
+      const size = fs.statSync(snapshotFile).size;
       let sendEntries: Array<{ file: string; startSec: number; endSec: number }> = [];
       let sentKind: ViewerReviewResult['sent'] = 'original';
 
       if (durationSec > VIEWER_REVIEW_MAX_SINGLE_SEC) {
-        fs.mkdirSync(deps.workDir, { recursive: true });
         if (deps.splitChunks) {
-          sendEntries = await deps.splitChunks(t.file, deps.workDir, durationSec, stopped);
+          sendEntries = await deps.splitChunks(snapshotFile, deps.workDir, durationSec, stopped);
           for (const entry of sendEntries) {
             if (isRegularFileInside(deps.workDir, entry.file)) madeFiles.push(entry.file);
           }
@@ -1059,7 +1137,7 @@ export function createViewerReview(deps: ViewerReviewDeps) {
             const dur = Math.max(1, plan[i].endSec - plan[i].startSec);
             const r = await runLow(
               ffmpeg,
-              ['-hide_banner', '-nostdin', '-y', '-ss', plan[i].startSec.toFixed(2), '-i', t.file, '-t', dur.toFixed(2), '-vf', 'scale=-2:720', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '28', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', outChunk],
+              ['-hide_banner', '-nostdin', '-y', '-ss', plan[i].startSec.toFixed(2), '-i', snapshotFile, '-t', dur.toFixed(2), '-vf', 'scale=-2:720', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '28', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', outChunk],
               20 * 60 * 1000,
               stopped,
               priority
@@ -1073,27 +1151,29 @@ export function createViewerReview(deps: ViewerReviewDeps) {
         }
         sentKind = 'tramos';
       } else if (size > VIEWER_REVIEW_LIGHT_OVER_BYTES) {
+        // Only reuse an existing light copy if a verified `.source.sha256` sidecar matches `expectedSha`.
+        // Otherwise always regenerate from the immutable snapshot so stale copies are never sent.
         let usableLight = '';
         if (t.lightFile) {
           try {
+            const sidecarPath = `${t.lightFile}.source.sha256`;
             const lst = fs.lstatSync(t.lightFile);
-            const tst = fs.statSync(t.file);
-            if (lst.isFile() && !lst.isSymbolicLink() && lst.mtimeMs >= tst.mtimeMs) {
-              usableLight = t.lightFile;
+            if (lst.isFile() && !lst.isSymbolicLink() && fs.existsSync(sidecarPath)) {
+              const recorded = fs.readFileSync(sidecarPath, 'utf8').trim();
+              if (recorded && recorded === expectedSha) usableLight = t.lightFile;
             }
           } catch {}
         }
         if (usableLight) {
           sendEntries = [{ file: usableLight, startSec: 0, endSec: durationSec }];
         } else {
-          fs.mkdirSync(deps.workDir, { recursive: true });
           const outLight = path.join(deps.workDir, `vr-light-${safeSlug(t.pieceId)}-${now()}.mp4`);
           madeFiles.push(outLight);
           const ok = deps.makeLightCopy
-            ? await deps.makeLightCopy(t.file, outLight, stopped)
+            ? await deps.makeLightCopy(snapshotFile, outLight, stopped)
             : (await runLow(
                 ffmpeg,
-                ['-hide_banner', '-nostdin', '-y', '-i', t.file, '-vf', 'scale=-2:720', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '28', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', outLight],
+                ['-hide_banner', '-nostdin', '-y', '-i', snapshotFile, '-vf', 'scale=-2:720', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '28', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', outLight],
                 30 * 60 * 1000,
                 stopped,
                 deps.utilityOk?.() ? 'utility' : 'background'
@@ -1106,12 +1186,17 @@ export function createViewerReview(deps: ViewerReviewDeps) {
         }
         sentKind = 'copia ligera';
       } else {
-        sendEntries = [{ file: t.file, startSec: 0, endSec: durationSec }];
+        sendEntries = [{ file: snapshotFile, startSec: 0, endSec: durationSec }];
       }
 
       const chunkResults: Array<{ parsed: ViewerReviewParsed; startSec: number; endSec: number; answer: string }> = [];
       for (let i = 0; i < sendEntries.length; i += 1) {
         if (stopped()) return;
+        // Re-check global & per-doc switches before EVERY chunk dispatch!
+        if (!isEnabledNow(t.docId)) {
+          saveFailure(t, t0, 'failed', 'Revisión como espectador desactivada antes del envío.', sentKind);
+          return;
+        }
         job.step = 'preguntando';
         const prompt = buildViewerReviewPrompt({
           kind: t.kind,
@@ -1127,10 +1212,26 @@ export function createViewerReview(deps: ViewerReviewDeps) {
           return;
         }
         const parsed = parseViewerReviewAnswer(out.text || '');
+        if (!parsed.complete) {
+          const miss = missingViewerFields(parsed).join(', ');
+          saveFailure(t, t0, 'failed', `Gemini no respondió las 7 preguntas completas (falta: ${miss}).`, sentKind);
+          return;
+        }
         chunkResults.push({ parsed, startSec: sendEntries[i].startSec, endSec: sendEntries[i].endSec, answer: out.text || '' });
       }
 
       const merged = aggregateViewerChunks(chunkResults);
+      if (!merged.complete) {
+        saveFailure(t, t0, 'failed', 'La respuesta combinada no contiene las 7 preguntas completas.', sentKind);
+        return;
+      }
+
+      // Re-verify the live source file right before saving `status: 'done'`!
+      if (!fs.existsSync(t.file) || sha256OfFile(t.file) !== expectedSha) {
+        saveFailure(t, t0, 'failed', 'El video cambió mientras Gemini respondía; vuelve a pedir la revisión.', sentKind);
+        return;
+      }
+
       const combinedAnswer =
         chunkResults.length === 1
           ? chunkResults[0].answer
@@ -1180,9 +1281,17 @@ export function createViewerReview(deps: ViewerReviewDeps) {
       pumpTimer.unref?.();
       return;
     }
-    const next = queue.shift()!;
-    active = { target: next, step: 'en-cola', waitingFor: '', since: now(), cancelled: false, commandId: '' };
-    void runJob(active);
+    // Drop queued jobs whose global or per-document switch was turned off while waiting.
+    while (queue.length > 0) {
+      const next = queue.shift()!;
+      if (!isEnabledNow(next.docId)) {
+        saveFailure(next, now(), 'failed', 'Revisión como espectador desactivada mientras esperaba turno.');
+        continue;
+      }
+      active = { target: next, step: 'en-cola', waitingFor: '', since: now(), cancelled: false, commandId: '' };
+      void runJob(active);
+      return;
+    }
   };
 
   return {

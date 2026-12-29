@@ -136,7 +136,7 @@ export function registerViewerReviewRoutes(app: any, deps: ViewerReviewRouteDeps
       : errRes?.resultFile || (scope && pieceId ? viewerReviewResultFile(deps.storeDir, kindRaw, scope, pieceId) : '');
     const saved = resultFile ? readViewerReviewResult(resultFile) : null;
     const currentSha = okTarget ? sha256OfFile(okTarget.file) : '';
-    const matchesCurrentVideo = Boolean(saved && saved.fileSha256 && currentSha && saved.fileSha256 === currentSha);
+    const matchesCurrentVideo = Boolean(saved && saved.status === 'done' && saved.complete && saved.fileSha256 && currentSha && saved.fileSha256 === currentSha);
     const where = scope && pieceId ? deps.review.where(kindRaw, scope, pieceId) : { running: false, position: 0, step: '', waitingFor: '' };
     res.json({
       ok: true,
@@ -147,7 +147,7 @@ export function registerViewerReviewRoutes(app: any, deps: ViewerReviewRouteDeps
       ...where,
       result: saved,
       matchesCurrentVideo,
-      colaSummary: saved ? saved.colaSummary || formatViewerReviewForCola(saved) : '',
+      colaSummary: saved && matchesCurrentVideo ? (saved.colaSummary || formatViewerReviewForCola(saved)) : '',
     });
   });
 

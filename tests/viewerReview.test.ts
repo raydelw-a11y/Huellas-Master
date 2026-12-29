@@ -378,6 +378,182 @@ test('Routes enforce fail-closed 3-env auth and per-document / global switches',
     assert.equal(writeViewerReviewConfig(storeDir, { enabled: false }).ok, true);
     assert.equal(isViewerReviewEnabledFor(readViewerReviewConfig(storeDir), 'doc-b'), false);
     assert.equal(call('POST /api/viewer-review/run', { body: { kind: 'documental', docId: 'doc-a' } }).status, 409);
+
+    // Status clears colaSummary when video SHA no longer matches (prevents copying stale review)
+    const staleResFile = path.join(storeDir, 'viewer-review', 'results', 'documental', 'doc-a', 'doc-a.json');
+    fs.mkdirSync(path.dirname(staleResFile), { recursive: true });
+    fs.writeFileSync(
+      staleResFile,
+      JSON.stringify({
+        kind: 'documental',
+        docId: 'doc-a',
+        pieceId: 'doc-a',
+        file: 'copy.mp4',
+        fileSha256: 'deadbeef-old-sha',
+        via: 'Gemini web (espectador)',
+        status: 'done',
+        complete: true,
+        score: 9,
+        colaSummary: 'Espectador 9/10',
+      })
+    );
+    const staleStatus = call('GET /api/viewer-review/status', { query: { kind: 'documental', docId: 'doc-a' } });
+    assert.equal(staleStatus.status, 200);
+    assert.equal(staleStatus.body.matchesCurrentVideo, false);
+    assert.equal(staleStatus.body.colaSummary, '');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('Skeptic fixes: strict ownership, stale light copy rejection, incomplete answers, mid-flight swap, preserve valid review & switch re-check', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-viewer-skeptic-'));
+  try {
+    const storeDir = path.join(root, 'store');
+    const viralDir = path.join(root, 'viral');
+    const exportsDir = path.join(viralDir, 'exports');
+    const docFolder = path.join(root, 'doc-folder');
+    for (const d of [storeDir, viralDir, exportsDir, docFolder]) fs.mkdirSync(d, { recursive: true });
+
+    // #1: DYK must NOT accept arbitrary fileName from shared exports/ of another doc
+    fs.writeFileSync(path.join(exportsDir, 'docB_secret.mp4'), 'doc-b');
+    const dykLeak = resolveViewerReviewTarget({ storeDir, viralDir, kind: 'dyk', docId: 'doc-a', pieceId: 'dyk-1', fileName: 'docB_secret.mp4' });
+    assert.equal(dykLeak.ok, false);
+
+    // #1: Documental must NOT accept arbitrary MP4 from docFolder without registered copia_ligera.json
+    fs.writeFileSync(path.join(docFolder, 'random.mp4'), 'random');
+    const docLeak = resolveViewerReviewTarget({ storeDir, viralDir, kind: 'documental', docId: 'doc-a', fileName: 'random.mp4', docFolderOf: () => docFolder });
+    assert.equal(docLeak.ok, false);
+    if (!docLeak.ok) assert.equal(docLeak.status, 409);
+
+    // #2: Trailer owned by doc-B must reject request claiming docId: doc-A
+    const trB = path.join(viralDir, 'trailers', 'doc-B_2');
+    fs.mkdirSync(trB, { recursive: true });
+    fs.writeFileSync(path.join(trB, 'tr.mp4'), 'tr-b');
+    fs.writeFileSync(path.join(trB, 'trailer.json'), JSON.stringify({ docId: 'doc-B', fileName: 'tr.mp4' }));
+    const trMismatch = resolveViewerReviewTarget({ storeDir, viralDir, kind: 'trailer', docId: 'doc-A', pieceId: 'doc-B_2' });
+    assert.equal(trMismatch.ok, false);
+    if (!trMismatch.ok) assert.equal(trMismatch.status, 400);
+
+    // #3: Documental copia_ligera.json with mismatched copySha256 is rejected with 409
+    const revA = path.join(storeDir, 'doc-review', 'doc-a');
+    fs.mkdirSync(revA, { recursive: true });
+    const copyA = path.join(revA, 'copy.mp4');
+    fs.writeFileSync(copyA, 'newer-copy-bytes');
+    fs.writeFileSync(path.join(revA, 'copia_ligera.json'), JSON.stringify({ copyFile: copyA, copySha256: 'stale-sha-123' }));
+    const staleCopy = resolveViewerReviewTarget({ storeDir, viralDir, kind: 'documental', docId: 'doc-a' });
+    assert.equal(staleCopy.ok, false);
+    if (!staleCopy.ok) assert.equal(staleCopy.status, 409);
+
+    // #4, #5, #6 & #7: runtime engine guarantees
+    const vid = path.join(root, 'clip.mp4');
+    fs.writeFileSync(vid, 'v1-content');
+    const resultFile = path.join(storeDir, 'viewer-review', 'results', 'viral', 'doc-a', 'c1.json');
+
+    let mode: 'good' | 'incomplete' | 'limit' | 'swap_midflight' | 'disable_before_send' = 'good';
+    let sendCount = 0;
+    const engine = createViewerReview({
+      storeDir,
+      workDir: path.join(storeDir, 'work'),
+      ffmpegPath: () => 'ffmpeg',
+      minSpacingMs: 0,
+      pollMs: 10,
+      busyReason: () => '',
+      probeDuration: async () => 60,
+      enqueueOrder: (cmd) => {
+        sendCount += 1;
+        setImmediate(() => {
+          if (mode === 'good') {
+            engine.handleRemoteResult({
+              remoteCommandId: cmd.commandId,
+              text: [
+                'TEMA: Historia inicial.',
+                'ABURRIMIENTO: Ninguno',
+                'COMPLETO: Sí — claro',
+                'CONFUSO: Todo claro',
+                'FALTO: Nada',
+                'COMPARTIR: Sí — bueno',
+                'NOTA_ESPECTADOR: 8/10',
+              ].join('\n'),
+            });
+          } else if (mode === 'incomplete') {
+            engine.handleRemoteResult({
+              remoteCommandId: cmd.commandId,
+              text: 'Me pareció interesante y bien editado, con buen ritmo en general y buenas imágenes.',
+            });
+          } else if (mode === 'limit') {
+            engine.handleRemoteResult({
+              remoteCommandId: cmd.commandId,
+              rateLimited: true,
+              text: 'Demasiadas solicitudes',
+            });
+          } else if (mode === 'swap_midflight') {
+            fs.writeFileSync(vid, 'v2-replaced-midflight');
+            engine.handleRemoteResult({
+              remoteCommandId: cmd.commandId,
+              text: [
+                'TEMA: Video viejo.',
+                'ABURRIMIENTO: Ninguno',
+                'COMPLETO: Sí — bueno',
+                'CONFUSO: Todo claro',
+                'FALTO: Nada',
+                'COMPARTIR: Sí — bueno',
+                'NOTA_ESPECTADOR: 9/10',
+              ].join('\n'),
+            });
+          }
+        });
+      },
+      dropOrder: () => {},
+      log: () => {},
+    });
+
+    const waitIdle = async () => {
+      for (let i = 0; i < 60; i += 1) {
+        if (!engine.list().active && engine.list().queue.length === 0) break;
+        await new Promise((r) => setTimeout(r, 10));
+      }
+    };
+
+    // Seed valid `done` review first
+    engine.add({ kind: 'viral', docId: 'doc-a', pieceId: 'c1', scope: 'doc-a', title: 'C1', file: vid, resultFile });
+    await waitIdle();
+    const first = readViewerReviewResult(resultFile);
+    assert.ok(first && first.status === 'done' && first.complete && first.score === 8);
+
+    // #5: Incomplete answer (missing 7 fields) must NOT be saved as `done` and MUST preserve `first`
+    mode = 'incomplete';
+    engine.add({ kind: 'viral', docId: 'doc-a', pieceId: 'c1', scope: 'doc-a', title: 'C1', file: vid, resultFile });
+    await waitIdle();
+    const afterInc = readViewerReviewResult(resultFile);
+    assert.ok(afterInc && afterInc.status === 'done' && afterInc.score === 8);
+    assert.match(afterInc.lastAttempt?.error || '', /7 preguntas completas/);
+
+    // #6: Rate-limit failure preserves entire valid review intact and records `lastAttempt`
+    mode = 'limit';
+    engine.add({ kind: 'viral', docId: 'doc-a', pieceId: 'c1', scope: 'doc-a', title: 'C1', file: vid, resultFile });
+    await waitIdle();
+    const afterLim = readViewerReviewResult(resultFile);
+    assert.ok(afterLim && afterLim.status === 'done' && afterLim.score === 8 && afterLim.about === 'Historia inicial.');
+    assert.equal(afterLim.lastAttempt?.status, 'limit');
+
+    // #4: Mid-flight video swap refuses to save `done` for the replaced file
+    mode = 'swap_midflight';
+    engine.add({ kind: 'viral', docId: 'doc-a', pieceId: 'c1', scope: 'doc-a', title: 'C1', file: vid, resultFile });
+    await waitIdle();
+    const afterSwap = readViewerReviewResult(resultFile);
+    assert.ok(afterSwap && afterSwap.status === 'done' && afterSwap.score === 8);
+    assert.match(afterSwap.lastAttempt?.error || '', /cambió mientras Gemini respondía/);
+
+    // #7: Turning doc switch OFF before dispatch blocks sending completely
+    const prevSends = sendCount;
+    writeViewerReviewConfig(storeDir, { docId: 'doc-a', docEnabled: false });
+    mode = 'disable_before_send';
+    engine.add({ kind: 'viral', docId: 'doc-a', pieceId: 'c1', scope: 'doc-a', title: 'C1', file: vid, resultFile });
+    await waitIdle();
+    assert.equal(sendCount, prevSends, 'must NOT dispatch when per-doc switch was turned off');
+    const afterOff = readViewerReviewResult(resultFile);
+    assert.match(afterOff?.lastAttempt?.error || '', /desactivada/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

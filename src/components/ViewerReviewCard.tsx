@@ -18,6 +18,8 @@ interface ViewerReviewResultUI {
   answer: string;
   colaSummary: string;
   chunksCount: number;
+  complete: boolean;
+  lastAttempt?: { atText: string; status: 'failed' | 'limit'; error: string };
 }
 
 interface ViewerReviewStatusUI {
@@ -58,6 +60,7 @@ export function ViewerReviewCard(props: ViewerReviewCardProps): React.ReactEleme
   const alive = useRef(true);
   const reqIdRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
+  const identityRef = useRef('');
 
   useEffect(() => {
     alive.current = true;
@@ -84,19 +87,24 @@ export function ViewerReviewCard(props: ViewerReviewCardProps): React.ReactEleme
     return sp.toString();
   }, [kind, docId, pieceId, runId, fileName]);
 
-  const load = useCallback(async () => {
+  const currentIdentity = query();
+  identityRef.current = currentIdentity;
+
+  const load = useCallback(async (expectedIdentity?: string) => {
+    const qStr = expectedIdentity ?? identityRef.current;
+    if (expectedIdentity && identityRef.current !== expectedIdentity) return;
     const reqId = (reqIdRef.current += 1);
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const resp = await fetch(api(`/api/viewer-review/status?${query()}`), {
+      const resp = await fetch(api(`/api/viewer-review/status?${qStr}`), {
         headers: headers(false),
         cache: 'no-store',
         signal: controller.signal,
       });
       const data = await resp.json().catch(() => null);
-      if (!alive.current || reqId !== reqIdRef.current) return;
+      if (!alive.current || reqId !== reqIdRef.current || identityRef.current !== qStr) return;
       if (!resp.ok || !data?.ok) {
         if (resp.status === 401) setError('Sesión no autorizada para consultar la opinión de espectador.');
         return;
@@ -114,22 +122,28 @@ export function ViewerReviewCard(props: ViewerReviewCardProps): React.ReactEleme
         colaSummary: String(data.colaSummary || ''),
       });
     } catch {}
-  }, [api, query, headers]);
+  }, [api, headers]);
 
   useEffect(() => {
+    reqIdRef.current += 1;
+    abortRef.current?.abort();
     setError('');
+    setBusy(false);
+    setShowFull(false);
+    setCopied(false);
     setStatus(null);
-    void load();
-  }, [load]);
+    void load(currentIdentity);
+  }, [currentIdentity, load]);
 
   const inFlight = Boolean(status && (status.running || status.position > 0));
   useEffect(() => {
     if (!inFlight) return;
-    const id = window.setInterval(() => void load(), 5000);
+    const id = window.setInterval(() => void load(currentIdentity), 5000);
     return () => window.clearInterval(id);
-  }, [inFlight, load]);
+  }, [inFlight, currentIdentity, load]);
 
   const run = async () => {
+    const opIdentity = identityRef.current;
     setError('');
     setBusy(true);
     try {
@@ -146,6 +160,7 @@ export function ViewerReviewCard(props: ViewerReviewCardProps): React.ReactEleme
         }),
       });
       const data = await resp.json().catch(() => ({}));
+      if (!alive.current || identityRef.current !== opIdentity) return;
       if (!resp.ok || !data?.ok) {
         const msg = String(data?.error || 'No se pudo pedir la opinión como espectador.');
         setError(msg);
@@ -154,14 +169,17 @@ export function ViewerReviewCard(props: ViewerReviewCardProps): React.ReactEleme
         props.notify?.('👁️ Revisión como espectador en marcha (chat limpio en Gemini).');
       }
     } catch {
-      setError('No se pudo conectar con la Mac.');
+      if (alive.current && identityRef.current === opIdentity) setError('No se pudo conectar con la Mac.');
     } finally {
-      setBusy(false);
-      void load();
+      if (alive.current && identityRef.current === opIdentity) {
+        setBusy(false);
+        void load(opIdentity);
+      }
     }
   };
 
   const cancel = async () => {
+    const opIdentity = identityRef.current;
     setBusy(true);
     try {
       await fetch(api('/api/viewer-review/cancel'), {
@@ -177,13 +195,16 @@ export function ViewerReviewCard(props: ViewerReviewCardProps): React.ReactEleme
       });
     } catch {}
     finally {
-      setBusy(false);
-      void load();
+      if (alive.current && identityRef.current === opIdentity) {
+        setBusy(false);
+        void load(opIdentity);
+      }
     }
   };
 
   const toggleDoc = async (enabled: boolean) => {
     if (!docId) return;
+    const opIdentity = identityRef.current;
     setError('');
     try {
       const resp = await fetch(api('/api/viewer-review/config'), {
@@ -192,15 +213,17 @@ export function ViewerReviewCard(props: ViewerReviewCardProps): React.ReactEleme
         body: JSON.stringify({ docId, docEnabled: enabled }),
       });
       const data = await resp.json().catch(() => ({}));
+      if (!alive.current || identityRef.current !== opIdentity) return;
       if (!resp.ok || !data?.ok) setError(String(data?.error || 'No se pudo guardar el interruptor.'));
-      else void load();
+      else void load(opIdentity);
     } catch {
-      setError('No se pudo conectar con la Mac.');
+      if (alive.current && identityRef.current === opIdentity) setError('No se pudo conectar con la Mac.');
     }
   };
 
   const copyForCola = async () => {
-    const text = status?.colaSummary || status?.result?.colaSummary || '';
+    if (!status?.matchesCurrentVideo || !status?.result?.complete || status.result.status !== 'done') return;
+    const text = status.colaSummary || '';
     if (!text) return;
     try {
       await navigator.clipboard.writeText(text);
@@ -300,8 +323,19 @@ export function ViewerReviewCard(props: ViewerReviewCardProps): React.ReactEleme
         <div className="text-[11px] text-rose-200 break-words">⚠️ {error || res?.error}</div>
       )}
 
+      {done && res?.lastAttempt && (
+        <div className="text-[10px] text-amber-200 break-words">
+          ⚠️ Último intento fallido ({res.lastAttempt.atText}): {res.lastAttempt.error} (se conserva la revisión válida anterior).
+        </div>
+      )}
+
       {done && (
         <div className="space-y-1 text-[11px] text-slate-200">
+          {!status?.matchesCurrentVideo && (
+            <div className="text-[10px] text-amber-200">
+              ⚠️ Esta opinión corresponde a un video anterior. Vuelve a pedirla para el video actual antes de enviarla a la cola.
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1 bg-slate-950/60 border border-slate-800/80 rounded-lg p-2">
             <div><span className="text-slate-400 font-bold">¿De qué trata?:</span> {done.about || '—'}</div>
             <div><span className="text-slate-400 font-bold">¿Dónde se aburrió?:</span> {done.boredAt || 'Ninguno'}</div>
@@ -319,7 +353,7 @@ export function ViewerReviewCard(props: ViewerReviewCardProps): React.ReactEleme
             <div><span className="text-slate-400 font-bold">¿Qué le faltó ver?:</span> {done.wantedMore || '—'}</div>
           </div>
           <div className="flex items-center gap-2 flex-wrap pt-0.5">
-            {done.colaSummary && (
+            {done.complete && status?.matchesCurrentVideo && status?.colaSummary && (
               <button
                 type="button"
                 onClick={() => void copyForCola()}
