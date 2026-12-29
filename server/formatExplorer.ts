@@ -106,6 +106,29 @@ export interface NetworkResearchEntry {
   sourceNote: string;
 }
 
+export type DesignEvidenceType = 'observed' | 'mixed' | 'hypothesis';
+
+export interface DesignDetailRationale {
+  /** Título corto legible en español */
+  label: string;
+  /** Por qué se escogió */
+  whyChosen: string;
+  /** De dónde viene (red/patrón) */
+  origin: string;
+  /** Por qué está en tendencia (separando qué se vio directo vs. patrón/hipótesis) */
+  whyTrending: string;
+  /** Por qué tiene posibilidades de irse viral */
+  viralPotential: string;
+  /** Nivel de evidencia: observado directo, mixto o hipótesis */
+  evidenceType: DesignEvidenceType;
+  /** Enlace directo al ejemplo o fuente real cuando exista */
+  exampleUrl?: string;
+  /** Nota sobre el ejemplo o motivo si no hay enlace */
+  exampleNote?: string;
+}
+
+export type DesignRationaleMap = Record<string, DesignDetailRationale>;
+
 export interface FormatProposal {
   id: string;
   formatName: string;
@@ -114,6 +137,7 @@ export interface FormatProposal {
   ideaOrigin: string;
   factCheckNotes: string;
   pieces: FormatPieces;
+  designRationale?: DesignRationaleMap;
 }
 
 export interface FormatDrawRecord {
@@ -156,6 +180,7 @@ export interface SavedFormat {
   language: 'en';
   durationSec: number;
   pieces: FormatPieces;
+  designRationale?: DesignRationaleMap;
   exampleTopic: string;
   exampleNote: string;
   resultsNote: string;
@@ -234,8 +259,9 @@ export function buildResearchAndProposePrompt(opts: { hint?: string; excludedTop
     `{`,
     `  "research": [{"network":"YouTube","checked":true,"observed":"...","notSeenReason":"","sourceNote":"..."}, ... all 6 networks],`,
     `  "proposals": [${count} completely different format+topic proposals, each with:`,
-    `    {"formatName":"...","topic":"...","durationSec":72,"ideaOrigin":"...","factCheckNotes":"...","pieces":{"opening":"...","pacing":"...","visualStyle":"...","voice":"...","music":"...","sfx":"...","typography":"...","transitions":"...","ending":"..."}}`,
+    `    {"formatName":"...","topic":"...","durationSec":72,"ideaOrigin":"...","factCheckNotes":"...","pieces":{"opening":"...","pacing":"...","visualStyle":"...","voice":"...","music":"...","sfx":"...","typography":"...","transitions":"...","ending":"..."},"designRationale":{"opening":{"label":"Arranque","whyChosen":"...","origin":"...","whyTrending":"...","viralPotential":"...","evidenceType":"observed|mixed|hypothesis","exampleUrl":"","exampleNote":"..."}}}`,
     `  ]`,
+    `For every key design detail in designRationale (include the 9 pieces plus any key visual/duration/audio choice), write concise Spanish explanations: why chosen, where it comes from, why trending (honestly separating observed vs hypothesis), why viral potential. NEVER invent fake exampleUrl links.`,
     `}`,
   ].filter(Boolean).join('\n');
 }
@@ -339,8 +365,43 @@ const normalizeTopicKey = (topic: string): string =>
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 
+function sanitizeDesignRationale(raw: any): DesignRationaleMap | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const out: DesignRationaleMap = {};
+  const entries = Object.entries(raw).slice(0, 30);
+  const str = (v: unknown, max = 1200) => String(v ?? '').trim().slice(0, max);
+  const validEvidence = new Set<DesignEvidenceType>(['observed', 'mixed', 'hypothesis']);
+  for (const [rawKey, rawVal] of entries) {
+    const key = String(rawKey || '').trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
+    if (!key || !rawVal || typeof rawVal !== 'object' || Array.isArray(rawVal)) continue;
+    const v = rawVal as any;
+    const evRaw = String(v.evidenceType ?? v.tipoEvidencia ?? '').trim().toLowerCase();
+    const evidenceType: DesignEvidenceType = validEvidence.has(evRaw as DesignEvidenceType)
+      ? (evRaw as DesignEvidenceType)
+      : 'hypothesis';
+    const rawUrl = str(v.exampleUrl ?? v.urlEjemplo, 500);
+    const safeUrl = rawUrl && /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
+    const exampleNote = str(v.exampleNote ?? v.notaEjemplo, 600);
+    const item: DesignDetailRationale = {
+      label: str(v.label ?? v.titulo, 120) || key,
+      whyChosen: str(v.whyChosen ?? v.elegidoPor),
+      origin: str(v.origin ?? v.origen),
+      whyTrending: str(v.whyTrending ?? v.tendencia),
+      viralPotential: str(v.viralPotential ?? v.potencialViral),
+      evidenceType,
+      ...(safeUrl ? { exampleUrl: safeUrl } : {}),
+      ...(exampleNote ? { exampleNote } : {}),
+    };
+    if (item.whyChosen || item.origin || item.whyTrending || item.viralPotential || item.exampleUrl || item.exampleNote) {
+      out[key] = item;
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 const sanitizeProposal = (raw: any, fallbackId?: string): FormatProposal => {
   const dur = Math.floor(Number(raw?.durationSec) || FORMAT_EXPLORER_MIN_DURATION_SEC);
+  const designRationale = sanitizeDesignRationale(raw?.designRationale ?? raw?.explicacionesDiseno);
   return {
     id: String(raw?.id || fallbackId || `prop_${crypto.randomBytes(4).toString('hex')}`).trim().slice(0, 64),
     formatName: String(raw?.formatName ?? '').trim().slice(0, 160),
@@ -349,6 +410,7 @@ const sanitizeProposal = (raw: any, fallbackId?: string): FormatProposal => {
     ideaOrigin: String(raw?.ideaOrigin ?? '').trim().slice(0, 1000),
     factCheckNotes: String(raw?.factCheckNotes ?? '').trim().slice(0, 1000),
     pieces: sanitizePieces(raw?.pieces),
+    ...(designRationale ? { designRationale } : {}),
   };
 };
 
@@ -509,6 +571,21 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
     return map;
   };
 
+  const getStateStrict = () => {
+    const r = readStateStrict();
+    if (r.ok === false) return r;
+    const st = r.state;
+    return {
+      ok: true as const,
+      networks: [...FORMAT_EXPLORER_NETWORKS],
+      minDurationSec: FORMAT_EXPLORER_MIN_DURATION_SEC,
+      experiments: st.experiments,
+      formats: st.formats,
+      runs: st.runs,
+      pieceLibrary: buildPieceLibrary(st.formats),
+    };
+  };
+
   const getState = () => {
     const st = readState();
     return {
@@ -549,8 +626,13 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
     if (st.runs.some((r) => r.runId === rawRunId)) {
       return { ok: false, status: 409, error: `Ya existe una pieza con runId "${rawRunId}".` };
     }
-    if (input.durationSec !== undefined && Math.floor(Number(input.durationSec)) < FORMAT_EXPLORER_MIN_DURATION_SEC) {
-      return { ok: false, status: 400, error: `La duración debe ser mayor a 62 s (mínimo ${FORMAT_EXPLORER_MIN_DURATION_SEC} s).` };
+    let resolvedDurationSec = fmt.durationSec;
+    if (input.durationSec !== undefined) {
+      const d = Math.floor(Number(input.durationSec));
+      if (!Number.isFinite(d) || d < FORMAT_EXPLORER_MIN_DURATION_SEC) {
+        return { ok: false, status: 400, error: `La duración debe ser mayor a 62 s (mínimo ${FORMAT_EXPLORER_MIN_DURATION_SEC} s).` };
+      }
+      resolvedDurationSec = d;
     }
     const now = Date.now();
     const runsRoot = path.join(storeDir, 'runs');
@@ -568,7 +650,7 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
       fuentes: Array.isArray(input.fuentes) ? input.fuentes.map((x) => String(x || '').trim()).filter(Boolean).slice(0, 25) : [],
       factCheckStatus: 'pending',
       ...(input.scriptText ? { scriptText: String(input.scriptText).slice(0, 40_000) } : {}),
-      durationSec: input.durationSec ? Math.max(FORMAT_EXPLORER_MIN_DURATION_SEC, Math.floor(Number(input.durationSec))) : fmt.durationSec,
+      durationSec: resolvedDurationSec,
       outputDir,
       okRaydel: false,
       metrics: {},
@@ -645,6 +727,7 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
     const lang = String(raw.piezas?.voz?.idioma ?? raw.language ?? 'en').trim().toLowerCase();
     if (lang !== 'en') return { ok: false, status: 400, error: 'Format Explorer exige siempre idioma inglés (en).' };
     const pieces = convertAgentPiezas(raw.piezas ?? raw.pieces);
+    const designRationale = sanitizeDesignRationale(raw.designRationale ?? raw.explicacionesDiseno);
     const topic = String(raw.tema?.titulo ?? raw.exampleTopic ?? '').trim().slice(0, 240);
     const sources = Array.isArray(raw.tema?.fuentes) ? raw.tema.fuentes.map(String).join('\n') : String(raw.factCheckSources ?? '');
     const researchObj = raw.investigacionRedes;
@@ -676,6 +759,7 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
       ideaOrigin: String(raw.tema?.resumen ?? '').trim(),
       factCheckNotes: Array.isArray(raw.tema?.datosComprobados) ? raw.tema.datosComprobados.join(' | ') : '',
       pieces,
+      ...(designRationale ? { designRationale } : {}),
     });
     const stRes = readStateStrict();
     if (stRes.ok === false) return { ok: false, status: stRes.status, error: stRes.error };
@@ -690,6 +774,7 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
       language: 'en',
       durationSec: dur,
       pieces,
+      ...(designRationale ? { designRationale } : {}),
       exampleTopic: topic,
       exampleNote: String(raw.ejemploVideoPath ?? raw.exampleNote ?? '').trim().slice(0, 1000),
       resultsNote: typeof raw.resultados === 'string' ? raw.resultados.slice(0, 1000) : raw.resultados ? JSON.stringify(raw.resultados).slice(0, 1000) : '',
@@ -731,6 +816,7 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
     const st = stRes.state;
     const now = Date.now();
     let clonedPieces = emptyPieces();
+    let clonedRationale: DesignRationaleMap | undefined;
     let clonedName = '';
     let clonedDur = FORMAT_EXPLORER_MIN_DURATION_SEC;
     let cloneOfFormatId: string | undefined;
@@ -739,6 +825,7 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
       const fmt = st.formats.find((f) => f.id === input.cloneOfFormatId);
       if (!fmt) return { ok: false, status: 404, error: 'No se encontró ese formato guardado.' };
       clonedPieces = sanitizePieces(fmt.pieces);
+      clonedRationale = sanitizeDesignRationale(fmt.designRationale);
       clonedName = fmt.name;
       clonedDur = Math.max(FORMAT_EXPLORER_MIN_DURATION_SEC, fmt.durationSec || FORMAT_EXPLORER_MIN_DURATION_SEC);
       cloneOfFormatId = fmt.id;
@@ -766,6 +853,7 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
               ideaOrigin: `Clonado del formato guardado «${clonedName}» (Hacer otro igual).`,
               factCheckNotes: '',
               pieces: clonedPieces,
+              ...(clonedRationale ? { designRationale: clonedRationale } : {}),
             },
           ]
         : [],
@@ -779,6 +867,7 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
               ideaOrigin: `Clonado del formato guardado «${clonedName}» (Hacer otro igual).`,
               factCheckNotes: '',
               pieces: clonedPieces,
+              ...(clonedRationale ? { designRationale: clonedRationale } : {}),
             },
           }
         : {}),
@@ -941,6 +1030,7 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
     const now = Date.now();
 
     const existingIdx = cur.savedFormatId ? st.formats.findIndex((f) => f.id === cur.savedFormatId) : -1;
+    const nextRationale = sanitizeDesignRationale(winner.designRationale);
     let format: SavedFormat;
     if (existingIdx >= 0) {
       const prev = st.formats[existingIdx];
@@ -950,6 +1040,7 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
         updatedAt: now,
         durationSec: Math.max(FORMAT_EXPLORER_MIN_DURATION_SEC, winner.durationSec),
         pieces: sanitizePieces(winner.pieces),
+        ...(nextRationale ? { designRationale: nextRationale } : prev.designRationale ? { designRationale: prev.designRationale } : {}),
         exampleTopic: winner.topic || prev.exampleTopic,
         exampleNote: input.exampleNote !== undefined ? String(input.exampleNote).trim().slice(0, 1000) : prev.exampleNote,
         resultsNote: input.resultsNote !== undefined ? String(input.resultsNote).trim().slice(0, 1000) : prev.resultsNote,
@@ -966,6 +1057,7 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
         language: 'en',
         durationSec: Math.max(FORMAT_EXPLORER_MIN_DURATION_SEC, winner.durationSec),
         pieces: sanitizePieces(winner.pieces),
+        ...(nextRationale ? { designRationale: nextRationale } : {}),
         exampleTopic: winner.topic,
         exampleNote: String(input.exampleNote ?? '').trim().slice(0, 1000),
         resultsNote: String(input.resultsNote ?? '').trim().slice(0, 1000),
@@ -1015,6 +1107,7 @@ export function createFormatExplorerStore(opts: FormatExplorerStoreOptions) {
 
   return {
     getState,
+    getStateStrict,
     getExcludedTopics,
     createExperiment,
     updateExperiment,
@@ -1047,7 +1140,9 @@ export function registerFormatExplorerRoutes(app: any, deps: FormatExplorerRoute
 
   app.get('/api/format-explorer/state', (req: any, res: any) => {
     if (deny(req, res)) return;
-    return res.json({ ok: true, ...store.getState() });
+    const stRes = store.getStateStrict();
+    if (isErr(stRes)) return res.status(stRes.status).json({ ok: false, error: stRes.error });
+    return res.json(stRes);
   });
 
   app.post('/api/format-explorer/experiments', (req: any, res: any) => {
@@ -1129,8 +1224,9 @@ export function registerFormatExplorerRoutes(app: any, deps: FormatExplorerRoute
     }
     const id = String(req.params?.id || '');
     const task = String(req.body?.task || 'research_and_propose').trim();
-    const st = store.getState();
-    const exp = st.experiments.find((e) => e.id === id);
+    const stRes = store.getStateStrict();
+    if (isErr(stRes)) return res.status(stRes.status).json({ ok: false, error: stRes.error });
+    const exp = stRes.experiments.find((e) => e.id === id);
     if (!exp) return res.status(404).json({ ok: false, error: 'Experimento no encontrado.' });
 
     let prompt = '';
@@ -1167,6 +1263,7 @@ export function registerFormatExplorerRoutes(app: any, deps: FormatExplorerRoute
         .map((p: any) => sanitizeProposal(p))
         .filter((p: FormatProposal) => p.durationSec >= FORMAT_EXPLORER_MIN_DURATION_SEC);
       const upd = store.updateExperiment(id, {
+        baseUpdatedAt: exp.updatedAt,
         status: exp.status === 'draft' ? 'researched' : exp.status,
         ...(Array.isArray(parsed.research) ? { research: parsed.research } : {}),
         ...(validProps.length ? { proposals: validProps } : {}),

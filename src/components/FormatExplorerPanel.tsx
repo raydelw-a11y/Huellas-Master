@@ -22,6 +22,21 @@ export interface NetworkResearchUI {
   sourceNote: string;
 }
 
+export type DesignEvidenceTypeUI = 'observed' | 'mixed' | 'hypothesis';
+
+export interface DesignDetailRationaleUI {
+  label: string;
+  whyChosen: string;
+  origin: string;
+  whyTrending: string;
+  viralPotential: string;
+  evidenceType: DesignEvidenceTypeUI;
+  exampleUrl?: string;
+  exampleNote?: string;
+}
+
+export type DesignRationaleMapUI = Record<string, DesignDetailRationaleUI>;
+
 export interface FormatProposalUI {
   id: string;
   formatName: string;
@@ -30,6 +45,7 @@ export interface FormatProposalUI {
   ideaOrigin: string;
   factCheckNotes: string;
   pieces: FormatPiecesUI;
+  designRationale?: DesignRationaleMapUI;
 }
 
 export interface FormatExperimentUI {
@@ -68,6 +84,7 @@ export interface SavedFormatUI {
   language: 'en';
   durationSec: number;
   pieces: FormatPiecesUI;
+  designRationale?: DesignRationaleMapUI;
   exampleTopic: string;
   exampleNote: string;
   resultsNote: string;
@@ -115,6 +132,67 @@ const EMPTY_PIECES = (): FormatPiecesUI => ({
   ending: '',
 });
 
+const EVIDENCE_META: Record<DesignEvidenceTypeUI, { label: string; cls: string }> = {
+  observed: { label: 'Visto directo', cls: 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300' },
+  mixed: { label: 'Mixto (visto + hipótesis)', cls: 'bg-amber-500/15 border-amber-500/40 text-amber-300' },
+  hypothesis: { label: 'Hipótesis / patrón', cls: 'bg-slate-800 border-slate-600 text-slate-300' },
+};
+
+const isSafeHttpUrl = (url?: string): boolean => Boolean(url && /^https?:\/\//i.test(url.trim()));
+
+const RationaleCardsView: React.FC<{ rationale?: DesignRationaleMapUI }> = ({ rationale }) => {
+  const entries = rationale ? Object.entries(rationale) : [];
+  if (entries.length === 0) {
+    return (
+      <p className="text-[11px] text-slate-400">
+        Aún sin explicación por detalle. Incluye por qué se escogió, de dónde viene, por qué está en tendencia y su potencial viral.
+      </p>
+    );
+  }
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+      {entries.map(([key, item]) => {
+        const meta = EVIDENCE_META[item.evidenceType] || EVIDENCE_META.hypothesis;
+        return (
+          <div key={key} className="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 space-y-1.5 text-[11px]">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="font-black text-amber-200">{item.label || key}</span>
+              <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${meta.cls}`}>{meta.label}</span>
+            </div>
+            {item.whyChosen && (
+              <div><span className="text-slate-400 font-bold">Por qué se escogió: </span><span className="text-slate-200">{item.whyChosen}</span></div>
+            )}
+            {item.origin && (
+              <div><span className="text-slate-400 font-bold">De dónde viene: </span><span className="text-slate-200">{item.origin}</span></div>
+            )}
+            {item.whyTrending && (
+              <div><span className="text-slate-400 font-bold">Por qué está en tendencia: </span><span className="text-slate-200">{item.whyTrending}</span></div>
+            )}
+            {item.viralPotential && (
+              <div><span className="text-slate-400 font-bold">Potencial viral: </span><span className="text-emerald-200/95">{item.viralPotential}</span></div>
+            )}
+            {(isSafeHttpUrl(item.exampleUrl) || item.exampleNote) && (
+              <div className="pt-0.5 flex flex-wrap items-center gap-2 text-[10px]">
+                {isSafeHttpUrl(item.exampleUrl) && (
+                  <a
+                    href={item.exampleUrl!.trim()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-amber-300 underline hover:text-amber-200 font-bold"
+                  >
+                    Ver ejemplo
+                  </a>
+                )}
+                {item.exampleNote && <span className="text-slate-400">{item.exampleNote}</span>}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
 export const FormatExplorerPanel: React.FC<{
   api: (pathname: string) => string;
   notify?: (msg: string) => void;
@@ -134,6 +212,7 @@ export const FormatExplorerPanel: React.FC<{
   const [error, setError] = useState('');
   const [dirty, setDirty] = useState(false);
   const [showLibrary, setShowLibrary] = useState(false);
+  const [expandedRationaleFmtId, setExpandedRationaleFmtId] = useState<string>('');
 
   // Editable draft of the selected experiment
   const [draft, setDraft] = useState<FormatExperimentUI | null>(null);
@@ -261,6 +340,7 @@ export const FormatExplorerPanel: React.FC<{
   };
 
   const selectExperiment = (exp: FormatExperimentUI) => {
+    if (dirty && exp.id !== selectedIdRef.current && !window.confirm('Tienes cambios sin guardar. ¿Descartarlos?')) return;
     setSelectedId(exp.id);
     setDraft(JSON.parse(JSON.stringify(exp)));
     setDirty(false);
@@ -545,6 +625,18 @@ export const FormatExplorerPanel: React.FC<{
                         ) : null
                       )}
                     </div>
+                    {fmt.designRationale && Object.keys(fmt.designRationale).length > 0 && (
+                      <div className="border-t border-slate-800 pt-2 space-y-2">
+                        <button
+                          type="button"
+                          onClick={() => setExpandedRationaleFmtId((cur) => (cur === fmt.id ? '' : fmt.id))}
+                          className="text-[11px] font-bold text-amber-300 hover:text-amber-200 cursor-pointer"
+                        >
+                          {expandedRationaleFmtId === fmt.id ? '▾' : '▸'} Por qué se escogió cada detalle ({Object.keys(fmt.designRationale).length})
+                        </button>
+                        {expandedRationaleFmtId === fmt.id && <RationaleCardsView rationale={fmt.designRationale} />}
+                      </div>
+                    )}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                       <input
                         type="text"
@@ -1021,6 +1113,12 @@ export const FormatExplorerPanel: React.FC<{
                         />
                       </div>
                     ))}
+                  </div>
+                  <div className="bg-slate-950/70 border border-amber-500/20 rounded-xl p-3 space-y-2">
+                    <div className="text-xs font-black text-amber-200">
+                      Por qué se escogió cada detalle del diseño ({Object.keys(draft.winner.designRationale || {}).length})
+                    </div>
+                    <RationaleCardsView rationale={draft.winner.designRationale} />
                   </div>
                   <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-2">
                     <div className="flex items-center justify-between">

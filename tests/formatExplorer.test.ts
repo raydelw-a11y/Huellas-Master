@@ -244,11 +244,42 @@ test('FormatExplorer runs, FE-001 agent import, piece library, and doc-free Gemi
           transiciones: { tipoPrincipal: 'hard cut', variaciones: ['ink fade'] },
           final: { tipoCierre: 'stat', descripcion: 'First telegram speed' },
         },
+        designRationale: {
+          opening: {
+            label: 'Arranque (mapa)',
+            whyChosen: 'Hook visual inmediato sin depender de voz.',
+            origin: 'YouTube Shorts de cartografía histórica',
+            whyTrending: 'Alto retención inicial observado en los primeros 3 s.',
+            viralPotential: 'Invita a repetir para leer el trazado completo.',
+            evidenceType: 'observed',
+            exampleUrl: 'https://example.org/ref',
+            exampleNote: 'Referencia pública',
+          },
+          badLink: {
+            label: 'Prueba XSS',
+            whyChosen: 'Debe limpiar URL insegura.',
+            origin: 'Test',
+            whyTrending: 'N/A',
+            viralPotential: 'N/A',
+            evidenceType: 'invalid_value',
+            exampleUrl: 'javascript:alert(1)',
+          },
+        },
       },
     });
     assert.equal(imported.status, 201);
     assert.equal(imported.body.format.id, 'FE-001');
     assert.equal(imported.body.format.durationSec, 74);
+    assert.equal(imported.body.format.designRationale.opening.evidenceType, 'observed');
+    assert.equal(imported.body.format.designRationale.opening.exampleUrl, 'https://example.org/ref');
+    assert.equal(imported.body.format.designRationale.badLink.evidenceType, 'hypothesis');
+    assert.equal(imported.body.format.designRationale.badLink.exampleUrl, undefined);
+    assert.equal(imported.body.experiment.winner.designRationale.opening.label, 'Arranque (mapa)');
+
+    // Clone preserves designRationale
+    const clonedFe = await call('POST /api/format-explorer/formats/:id/clone', { params: { id: 'FE-001' } });
+    assert.equal(clonedFe.status, 201);
+    assert.equal(clonedFe.body.experiment.winner.designRationale.opening.label, 'Arranque (mapa)');
 
     // Piece library aggregates reusable pieces
     const lib = buildPieceLibrary(store.getState().formats);
@@ -263,6 +294,8 @@ test('FormatExplorer runs, FE-001 agent import, piece library, and doc-free Gemi
 
     const badRunDur = await call('PUT /api/format-explorer/runs/:runId', { params: { runId: 'FE-001-v1' }, body: { durationSec: 45 } });
     assert.equal(badRunDur.status, 400);
+    const nanRunDur = await call('POST /api/format-explorer/runs', { body: { formatId: 'FE-001', runId: 'FE-001-nan', durationSec: 'abc' } });
+    assert.equal(nanRunDur.status, 400);
     const badRunDir = await call('PUT /api/format-explorer/runs/:runId', { params: { runId: 'FE-001-v1' }, body: { outputDir: '/etc/passwd' } });
     assert.equal(badRunDir.status, 403);
     const badRunId = await call('POST /api/format-explorer/runs', { body: { formatId: 'FE-001', runId: '../escape' } });
@@ -312,6 +345,8 @@ test('FormatExplorer runs, FE-001 agent import, piece library, and doc-free Gemi
     fs.writeFileSync(statePath, broken, 'utf8');
     const cFail = await call('POST /api/format-explorer/experiments', { body: {} });
     assert.equal(cFail.status, 500);
+    const gFail = await call('GET /api/format-explorer/state');
+    assert.equal(gFail.status, 500);
     const rFail = await call('POST /api/format-explorer/runs', { body: { formatId: 'FE-001' } });
     assert.equal(rFail.status, 500);
     assert.equal(fs.readFileSync(statePath, 'utf8'), broken);
