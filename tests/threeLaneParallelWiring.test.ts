@@ -260,3 +260,49 @@ test('Hoja 1 Entrega A: apagar interruptor a mitad de vuelo no corta los trabajo
     await h.cleanup();
   }
 });
+
+test('Hoja 1 Entrega A Skeptic #1: con interruptor APAGADO no aplica nueva espera de 5 s ni reserva candado gemini', async () => {
+  // Use a large gap (5000ms) with switch OFF -> must NOT wait 5s and must NOT hold gemini lane!
+  const h = setupHarness(null, { geminiOrderGapMs: 5000 });
+  try {
+    await h.app.call('POST', '/api/gemini-prod/engine', { body: { docId: 'doc-prueba', engine: 'GEMINI' } });
+    const t0 = Date.now();
+    const startRes = await h.app.call('POST', '/api/gemini-prod/start', { body: { docId: 'doc-prueba', scope: 'clips' } });
+    assert.equal(startRes.status, 200);
+    await h.waitForOrder((c) => c.ownerTag === 'doc:doc-prueba');
+    assert.ok(Date.now() - t0 < 1000, 'switch OFF must not incur new 5s delay');
+    assert.equal(h.disp.lanes.gemini.activeOwner(), null, 'switch OFF must not reserve gemini lane');
+    await h.app.call('POST', '/api/gemini-prod/stop', { body: { docId: 'doc-prueba' } });
+  } finally {
+    await h.cleanup();
+  }
+});
+
+test('Hoja 1 Entrega A Skeptic #2: «Parar» cancela de inmediato un corto esperando turno en Gemini sin esperar al documental', async () => {
+  const h = setupHarness(JSON.stringify({ enabled: true, allowAll: true }));
+  const cancelShort = { v: false };
+  try {
+    await h.app.call('POST', '/api/gemini-prod/engine', { body: { docId: 'doc-36', engine: 'GEMINI' } });
+    const startDoc = await h.app.call('POST', '/api/gemini-prod/start', { body: { docId: 'doc-36', scope: 'clips' } });
+    assert.equal(startDoc.status, 200);
+    await h.waitForOrder((c) => c.ownerTag === 'doc:doc-36');
+
+    // Short enters queue behind doc on gemini lane
+    const povPromise = h.handlers.runPovShots(h.makePovSpec('doc-prueba', 'tid-cancel-waiter', cancelShort));
+    await new Promise((r) => setTimeout(r, 30));
+
+    // Cancel short WHILE doc still holds the gemini lane -> short MUST exit immediately (< 300ms)!
+    const tCancel = Date.now();
+    cancelShort.v = true;
+    h.handlers.stopPovShots('tid-cancel-waiter');
+    const povRes = await povPromise;
+    assert.equal(povRes.ok, false);
+    assert.ok(Date.now() - tCancel < 300, `expected immediate cancel of queued waiter, took ${Date.now() - tCancel}ms`);
+    // Doc is still alive and unaffected
+    assert.equal(h.handlers.liveLaneState().activeDocId, 'doc-36');
+
+    await h.app.call('POST', '/api/gemini-prod/stop', { body: { docId: 'doc-36' } });
+  } finally {
+    await h.cleanup();
+  }
+});

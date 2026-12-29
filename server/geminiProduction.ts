@@ -1129,13 +1129,18 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     }
   >();
 
-  // Hoja 1 (Entrega A): global 5-second spacing between Gemini web dispatches (IMAGE/VIDEO/REVIEW), never blocking VIDS.
+  // Hoja 1 (Entrega A): global 5-second spacing between Gemini web dispatches (IMAGE/VIDEO/REVIEW), active ONLY when
+  // reparto-vias-activo is enabled or draining a parallel session (Skeptic #1: zero behavior change when switch is OFF).
   const threeLaneSwitchPath = deps.threeLaneSwitchPath ?? DEFAULT_THREE_LANE_SWITCH_PATH;
   const geminiOrderGapMs = Math.max(0, Number(deps.geminiOrderGapMs ?? 0));
+  let parallelSessionActive = false;
+  const isThreeLaneActiveForRuntime = (): boolean =>
+    parallelSessionActive || readThreeLaneSwitch(threeLaneSwitchPath).enabled;
+
   let lastGeminiDispatchAt = 0;
   let geminiDispatchChain: Promise<void> = Promise.resolve();
   const reserveGeminiDispatchSlot = (shouldStop?: () => boolean): Promise<boolean> => {
-    if (geminiOrderGapMs <= 0) return Promise.resolve(!shouldStop?.());
+    if (geminiOrderGapMs <= 0 || !isThreeLaneActiveForRuntime()) return Promise.resolve(!shouldStop?.());
     const runSlot = geminiDispatchChain.then(async () => {
       if (shouldStop?.()) return false;
       const waitMs = Math.max(0, lastGeminiDispatchAt + geminiOrderGapMs - Date.now());
@@ -1155,61 +1160,95 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     return runSlot;
   };
 
-  // Hoja 1 (Entrega A): serialized Gemini web media lane (IMAGE/VIDEO) so documentary and short 9:16 never collide on Chrome :9222.
+  // Hoja 1 (Entrega A): cancellable FIFO Gemini web media lane (IMAGE/VIDEO) active ONLY when reparto-vias-activo is ON or draining.
+  // Skeptic #2: cancellation via «Parar» wakes queued waiters immediately while preserving FIFO order, and the 10-min cap starts on entry.
+  interface GeminiMediaWaiter {
+    owner: string;
+    shouldStop?: () => boolean;
+    isAlive?: () => boolean;
+    deadline: number;
+    resolve: (release: (() => void) | null) => void;
+  }
+  let geminiMediaBusy = false;
   let geminiMediaOwner = '';
-  let geminiMediaTail: Promise<void> = Promise.resolve();
+  const geminiMediaQueue: GeminiMediaWaiter[] = [];
+  let geminiMediaPumpTimer: NodeJS.Timeout | null = null;
   const GEMINI_MEDIA_WAIT_MAX_MS = 10 * 60 * 1000;
+
+  const stopGeminiMediaPumpTimer = () => {
+    if (geminiMediaPumpTimer) {
+      clearInterval(geminiMediaPumpTimer);
+      geminiMediaPumpTimer = null;
+    }
+  };
+
+  const pumpGeminiMediaQueue = () => {
+    const now = Date.now();
+    // 1) Immediately cancel/expire any waiter without waiting for the active holder, preserving FIFO order of the rest.
+    for (let i = geminiMediaQueue.length - 1; i >= 0; i--) {
+      const w = geminiMediaQueue[i];
+      if (w.shouldStop?.() || now >= w.deadline) {
+        geminiMediaQueue.splice(i, 1);
+        w.resolve(null);
+      }
+    }
+    // 2) Grant turn to head of queue if lane is free.
+    while (!geminiMediaBusy && geminiMediaQueue.length > 0) {
+      const head = geminiMediaQueue[0];
+      if (head.shouldStop?.() || Date.now() >= head.deadline) {
+        geminiMediaQueue.shift();
+        head.resolve(null);
+        continue;
+      }
+      let extRelease: (() => void) | undefined;
+      if (deps.acquireGeminiLane) {
+        const claim = deps.acquireGeminiLane(head.owner, { isAlive: head.isAlive });
+        if (!claim.ok) break;
+        extRelease = claim.release;
+      }
+      geminiMediaQueue.shift();
+      geminiMediaBusy = true;
+      geminiMediaOwner = head.owner;
+      let released = false;
+      head.resolve(() => {
+        if (released) return;
+        released = true;
+        geminiMediaBusy = false;
+        if (geminiMediaOwner === head.owner) geminiMediaOwner = '';
+        try {
+          extRelease?.();
+        } catch {}
+        pumpGeminiMediaQueue();
+      });
+    }
+    if (geminiMediaQueue.length === 0) {
+      stopGeminiMediaPumpTimer();
+    } else if (!geminiMediaPumpTimer) {
+      geminiMediaPumpTimer = setInterval(pumpGeminiMediaQueue, 150);
+      geminiMediaPumpTimer.unref?.();
+    }
+  };
+
   const takeGeminiMediaTurn = (
     owner: string,
     shouldStop?: () => boolean,
     isAlive?: () => boolean
   ): Promise<(() => void) | null> => {
-    let releaseTail!: () => void;
-    const prev = geminiMediaTail;
-    geminiMediaTail = new Promise<void>((r) => {
-      releaseTail = r;
-    });
-    return prev.then(async () => {
-      if (shouldStop?.()) {
-        releaseTail();
-        return null;
-      }
-      let extRelease: (() => void) | undefined;
-      if (deps.acquireGeminiLane) {
-        const deadline = Date.now() + GEMINI_MEDIA_WAIT_MAX_MS;
-        let acquired = false;
-        while (!shouldStop?.() && Date.now() < deadline) {
-          const claim = deps.acquireGeminiLane(owner, { isAlive });
-          if (claim.ok) {
-            extRelease = claim.release;
-            acquired = true;
-            break;
-          }
-          await new Promise((r) => setTimeout(r, 250));
-        }
-        if (!acquired || shouldStop?.()) {
-          try {
-            extRelease?.();
-          } catch {}
-          releaseTail();
-          return null;
-        }
-      }
-      geminiMediaOwner = owner;
-      let released = false;
-      return () => {
-        if (released) return;
-        released = true;
-        if (geminiMediaOwner === owner) geminiMediaOwner = '';
-        try {
-          extRelease?.();
-        } catch {}
-        releaseTail();
-      };
+    // Skeptic #1: when switch is OFF and not draining, zero new serialization or lane reservation.
+    if (!isThreeLaneActiveForRuntime()) return Promise.resolve(() => {});
+    if (shouldStop?.()) return Promise.resolve(null);
+    return new Promise<(() => void) | null>((resolve) => {
+      geminiMediaQueue.push({
+        owner,
+        shouldStop,
+        isAlive,
+        deadline: Date.now() + GEMINI_MEDIA_WAIT_MAX_MS,
+        resolve,
+      });
+      pumpGeminiMediaQueue();
     });
   };
 
-  let parallelSessionActive = false;
   const canRunParallelDocAndShort = (docId: string, docTitle?: string): boolean => {
     const sw = readThreeLaneSwitch(threeLaneSwitchPath, docId, docTitle);
     return sw.enabled && sw.allowedForDoc;
@@ -1224,6 +1263,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     extra: Record<string, any> = {},
     shouldStop?: () => boolean
   ): Promise<OrderOutcome> => {
+    const applyGap = kind !== 'VIDS' && geminiOrderGapMs > 0 && isThreeLaneActiveForRuntime();
     const dispatchNow = () => {
       const now = Date.now();
       const commandId = `gprod-${kind.toLowerCase()}-${now}-${Math.random().toString(36).slice(2, 7)}`;
@@ -1232,7 +1272,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           resolve({ ok: false, error: 'Parado.' });
           return;
         }
-        if (kind !== 'VIDS' && geminiOrderGapMs > 0) lastGeminiDispatchAt = now;
+        if (applyGap) lastGeminiDispatchAt = now;
         const timer = setTimeout(() => {
           pendingOrders.delete(commandId);
           deps.dropGeminiOrder(commandId);
@@ -1298,7 +1338,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         });
       });
     };
-    if (kind !== 'VIDS' && geminiOrderGapMs > 0) {
+    if (applyGap) {
       return reserveGeminiDispatchSlot(shouldStop).then((ok) => (ok ? dispatchNow() : { ok: false, error: 'Parado.' }));
     }
     return dispatchNow();
@@ -1800,6 +1840,14 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           });
           preAnimateAttempted.add(`${n}|${initial.fp}`);
           const t0 = Date.now();
+          // Skeptic #3: re-check batch closure, sequence, clip validity, and temp attachment existence right before enqueueing.
+          const preAnimateCancelled = () =>
+            stopNow() ||
+            runFinished ||
+            Boolean(pOpts.isClosed?.()) ||
+            preAnimateSeq.get(n) !== seq ||
+            job.clips[String(n)] !== st ||
+            attach.some((p) => !fs.existsSync(p));
           const p1Res = await sendOrder('REVIEW', job.docId, p1Prompt, attach, IMAGE_REVIEW_TIMEOUT_MS, {
             preferredModel: 'HELIUM',
             thinkingLevel: 'MEDIUM',
@@ -1812,7 +1860,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             preAnimate: true,
             preAnimateDocId: job.docId,
             ownerTag: `doc:${job.docId}`,
-          }, stopNow);
+          }, preAnimateCancelled);
           const ms = Date.now() - t0;
           if (stopNow() || runFinished || pOpts.isClosed?.() || preAnimateSeq.get(n) !== seq || job.clips[String(n)] !== st) return;
           const after = readLivePreAnimate(n, item.clip, pOpts);
@@ -5834,6 +5882,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         deps.dropGeminiOrder(id);
         w.resolve({ ok: false, error: 'Parado.' });
       }
+      pumpGeminiMediaQueue();
     }
     res.json(summary(job));
   });
@@ -7279,6 +7328,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         deps.dropGeminiOrder(id);
         w.resolve({ ok: false, error: 'Parado.' });
       }
+      pumpGeminiMediaQueue();
     },
     /**
      * The extension's background started again. The orders it had taken before are lost: all of them after a reload
