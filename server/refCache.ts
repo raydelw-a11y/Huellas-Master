@@ -84,18 +84,6 @@ export function normalizeRefTag(raw: unknown): string {
   return clean ? `@${clean}` : '';
 }
 
-/** Legacy unhashed slug used before 12/29/2026 (only for exact-case checked migration/reads). */
-export function legacySafeDocKey(docId: string): string {
-  const raw = String(docId || '').trim();
-  if (!raw || raw.includes('..') || raw.includes('/') || raw.includes('\\') || raw.includes('\0')) {
-    throw new Error('docId inválido para ref-cache.');
-  }
-  const slug = raw.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 72);
-  if (slug === raw) return slug;
-  const hash = crypto.createHash('sha1').update(raw).digest('hex').slice(0, 8);
-  return `${slug}_${hash}`;
-}
-
 /**
  * Collision-safe filename slug for a docId (never allows path traversal).
  * Always appends a SHA-1 hash of the original docId so case-insensitive filesystems
@@ -165,33 +153,6 @@ export function refCacheDirFor(storeRoot: string, docId: string): string {
   const rel = path.relative(base, dir);
   if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
     throw new Error('Ruta de ref-cache fuera del directorio permitido.');
-  }
-  return dir;
-}
-
-/**
- * Returns the exact-case legacy unhashed ref-cache directory if it exists on disk.
- * Checks `readdirSync` for an exact filename match so APFS case-folding never confuses
- * `Video36` with `video36`.
- */
-export function legacyRefCacheDirFor(storeRoot: string, docId: string): string | null {
-  const base = resolveRealAncestor(path.join(storeRoot, 'ref-cache'));
-  if (!fs.existsSync(base)) return null;
-  const legacyKey = legacySafeDocKey(docId);
-  try {
-    const names = fs.readdirSync(base);
-    if (!names.includes(legacyKey)) return null;
-  } catch {
-    return null;
-  }
-  const dir = resolveRealAncestor(path.join(base, legacyKey));
-  const rel = path.relative(base, dir);
-  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return null;
-  try {
-    const st = fs.lstatSync(dir);
-    if (!st.isDirectory() || st.isSymbolicLink()) return null;
-  } catch {
-    return null;
   }
   return dir;
 }
@@ -555,196 +516,16 @@ function listIndivSheetsInDir(docDir: string, docId: string): string[] {
 }
 
 /**
- * Lists readable manual sheets inside `fichas_individuales/` without touching them.
- * Checks the hashed doc directory first, and falls back to an exact-case legacy unhashed
- * directory only when its `refs-canon.json` (if present) strictly matches `docId`.
+ * Lists readable manual sheets inside `<storeRoot>/ref-cache/<docKey>/fichas_individuales/` without touching them.
+ * Only inspects the hashed directory owned by `docId` (strict `refs-canon.json` ownership check when present).
  */
 export function listManualIndividualSheets(storeRoot: string, docId: string): string[] {
   try {
     const docDir = refCacheDirFor(storeRoot, docId);
-    const hashed = listIndivSheetsInDir(docDir, docId);
-    if (hashed.length > 0) return hashed;
-    const legacyDir = legacyRefCacheDirFor(storeRoot, docId);
-    if (!legacyDir || legacyDir === docDir) return [];
-    return listIndivSheetsInDir(legacyDir, docId);
+    return listIndivSheetsInDir(docDir, docId);
   } catch {
     return [];
   }
-}
-
-export interface MigrateLegacyRefCacheOptions {
-  storeRoot: string;
-  docId: string;
-  dryRun?: boolean;
-  /** Default true: also copies readable manual subdirs (`fichas_individuales/`, `crops_origen/`). */
-  copySubdirs?: boolean;
-}
-
-export interface MigrateLegacyRefCacheResult {
-  ok: boolean;
-  status: 'migrated' | 'dry-run' | 'no-legacy' | 'refused';
-  legacyDir?: string;
-  targetDir?: string;
-  copiedFiles: string[];
-  skippedFiles: string[];
-  conflicts: string[];
-  error?: string;
-}
-
-function sha256OfBuffer(buf: Buffer): string {
-  return crypto.createHash('sha256').update(buf).digest('hex');
-}
-
-function copyVerifiedFile(
-  srcPath: string,
-  dstPath: string,
-  dryRun: boolean
-): { status: 'copied' | 'skipped' | 'conflict' } {
-  const st = isReadableLocalFile(srcPath);
-  if (!st || st.size > REF_CACHE_MAX_BYTES) return { status: 'skipped' };
-  const srcBytes = fs.readFileSync(srcPath);
-  if (!isSupportedImageBytes(srcBytes)) return { status: 'skipped' };
-  const srcHash = sha256OfBuffer(srcBytes);
-
-  if (fs.existsSync(dstPath)) {
-    const dstSt = isReadableLocalFile(dstPath);
-    if (!dstSt) return { status: 'conflict' };
-    const dstHash = sha256OfBuffer(fs.readFileSync(dstPath));
-    return dstHash === srcHash ? { status: 'skipped' } : { status: 'conflict' };
-  }
-  if (dryRun) return { status: 'copied' };
-
-  writeBytesAtomic(dstPath, srcBytes);
-  const writtenSt = isReadableLocalFile(dstPath);
-  if (!writtenSt || writtenSt.size !== srcBytes.length) {
-    throw new Error(`No se pudo verificar el tamaño copiado de ${path.basename(srcPath)}.`);
-  }
-  const writtenHash = sha256OfBuffer(fs.readFileSync(dstPath));
-  if (writtenHash !== srcHash) {
-    throw new Error(`Verificación SHA-256 falló al migrar ${path.basename(srcPath)}.`);
-  }
-  return { status: 'copied' };
-}
-
-/**
- * Safely migrates a pre-hash legacy ref-cache folder (`ref-cache/<legacySlug>/`) into the
- * collision-safe hashed folder (`ref-cache/<slug>_<hash12>/`) with exact-case matching,
- * strict `docId` ownership verification, and SHA-256 copy verification.
- * Never deletes the legacy folder.
- */
-export async function migrateLegacyRefCacheDir(opts: MigrateLegacyRefCacheOptions): Promise<MigrateLegacyRefCacheResult> {
-  const empty = (
-    status: MigrateLegacyRefCacheResult['status'],
-    extra: Partial<MigrateLegacyRefCacheResult> = {}
-  ): MigrateLegacyRefCacheResult => ({
-    ok: status !== 'refused',
-    status,
-    copiedFiles: [],
-    skippedFiles: [],
-    conflicts: [],
-    ...extra,
-  });
-
-  let targetDir = '';
-  let legacyDir: string | null = null;
-  try {
-    targetDir = refCacheDirFor(opts.storeRoot, opts.docId);
-    legacyDir = legacyRefCacheDirFor(opts.storeRoot, opts.docId);
-  } catch (err: any) {
-    return empty('refused', { error: err?.message || 'docId inválido para migración.' });
-  }
-  if (!legacyDir || legacyDir === targetDir) {
-    return empty('no-legacy', { targetDir });
-  }
-
-  return withDocLock(targetDir, async () => {
-    const legacyIdxRes = readIndexFromDirStrict(legacyDir as string, opts.docId);
-    if (legacyIdxRes.ok === false) {
-      return empty('refused', { legacyDir: legacyDir as string, targetDir, error: legacyIdxRes.error });
-    }
-    const targetIdxRes = readIndexFromDirStrict(targetDir, opts.docId);
-    if (targetIdxRes.ok === false) {
-      return empty('refused', { legacyDir: legacyDir as string, targetDir, error: targetIdxRes.error });
-    }
-
-    const dryRun = Boolean(opts.dryRun);
-    const copySubdirs = opts.copySubdirs !== false;
-    const copiedFiles: string[] = [];
-    const skippedFiles: string[] = [];
-    const conflicts: string[] = [];
-
-    try {
-      const topEntries = fs.readdirSync(legacyDir as string, { withFileTypes: true });
-      for (const ent of topEntries) {
-        if (ent.name.startsWith('._') || ent.name === REF_CACHE_INDEX_FILE) continue;
-        const srcFull = path.join(legacyDir as string, ent.name);
-        if (!isInsideDir(srcFull, legacyDir as string)) continue;
-        if (ent.isFile() && /\.(jpe?g|png|webp)$/i.test(ent.name)) {
-          const dstFull = path.join(targetDir, ent.name);
-          if (!isInsideDir(dstFull, targetDir)) continue;
-          const r = copyVerifiedFile(srcFull, dstFull, dryRun);
-          if (r.status === 'copied') copiedFiles.push(ent.name);
-          else if (r.status === 'skipped') skippedFiles.push(ent.name);
-          else conflicts.push(ent.name);
-        } else if (copySubdirs && ent.isDirectory() && (ent.name === 'fichas_individuales' || ent.name === 'crops_origen')) {
-          const subEntries = fs.readdirSync(srcFull, { withFileTypes: true });
-          for (const sub of subEntries) {
-            if (!sub.isFile() || sub.name.startsWith('._') || !/\.(jpe?g|png|webp)$/i.test(sub.name)) continue;
-            const subSrc = path.join(srcFull, sub.name);
-            const subDst = path.join(targetDir, ent.name, sub.name);
-            if (!isInsideDir(subSrc, legacyDir as string) || !isInsideDir(subDst, targetDir)) continue;
-            const relLabel = path.join(ent.name, sub.name);
-            const r = copyVerifiedFile(subSrc, subDst, dryRun);
-            if (r.status === 'copied') copiedFiles.push(relLabel);
-            else if (r.status === 'skipped') skippedFiles.push(relLabel);
-            else conflicts.push(relLabel);
-          }
-        }
-      }
-
-      if (!dryRun && (legacyIdxRes.exists || copiedFiles.length > 0 || targetIdxRes.exists)) {
-        const mergedEntries: Record<string, RefCacheEntry> = { ...targetIdxRes.index.entries };
-        for (const [k, v] of Object.entries(legacyIdxRes.index.entries)) {
-          if (mergedEntries[k]) continue;
-          if (!v || typeof v !== 'object') continue;
-          const fileName = path.basename(String(v.file || ''));
-          const dstFile = path.join(targetDir, fileName);
-          if (!fileName || !isInsideDir(dstFile, targetDir) || !isReadableLocalFile(dstFile)) continue;
-          if (conflicts.includes(fileName)) continue;
-          mergedEntries[k] = v;
-        }
-        const mergedIndex: RefCacheIndex = {
-          schemaVersion: 1,
-          docId: opts.docId,
-          updatedAt: new Date().toISOString(),
-          entries: mergedEntries,
-        };
-        writeBytesAtomic(
-          path.join(targetDir, REF_CACHE_INDEX_FILE),
-          Buffer.from(JSON.stringify(mergedIndex, null, 2) + '\n', 'utf8')
-        );
-      }
-
-      return {
-        ok: true,
-        status: dryRun ? 'dry-run' : 'migrated',
-        legacyDir: legacyDir as string,
-        targetDir,
-        copiedFiles,
-        skippedFiles,
-        conflicts,
-      };
-    } catch (err: any) {
-      return empty('refused', {
-        legacyDir: legacyDir as string,
-        targetDir,
-        copiedFiles,
-        skippedFiles,
-        conflicts,
-        error: err?.message || 'Error migrando carpeta legacy de ref-cache.',
-      });
-    }
-  });
 }
 
 export interface ContinuitySheetAuditInput {

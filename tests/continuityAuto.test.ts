@@ -19,9 +19,7 @@ import {
   CONTINUITY_HOLD_KILL_SWITCH_FILE,
   REF_CACHE_INDEX_FILE,
   auditDocumentContinuitySheets,
-  legacySafeDocKey,
   listManualIndividualSheets,
-  migrateLegacyRefCacheDir,
   readRefCacheIndex,
   refCacheDirFor,
   resolveRefFile,
@@ -325,9 +323,9 @@ test('refCache saves atomically, coexists with Doc 36 manual dirs, converts WebP
 });
 
 // ---------------------------------------------------------------------------------------------------
-// 2b. Skeptic blocker regression: APFS case-insensitive docId collision, strict owner check & migration
+// 2b. Skeptic blocker regression: APFS case-insensitive docId collision & strict owner check
 // ---------------------------------------------------------------------------------------------------
-test('refCache isolates case-differing docIds, blocks foreign docId indexes on read/write, and safely migrates legacy dirs', async () => {
+test('refCache isolates case-differing docIds and blocks foreign docId indexes on read/write', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-refcache-owner-'));
   try {
     const storeRoot = path.join(root, 'store');
@@ -396,48 +394,13 @@ test('refCache isolates case-differing docIds, blocks foreign docId indexes on r
     assert.ok(auditOwner.indexError);
     assert.match(auditOwner.warningBanner, /otro documental/i);
 
-    // Legacy migration: exact-case matching + SHA-256 verification + preserves legacy folder
-    const legacyDocId = 'doc-1797699974934-35rs';
-    const legacyDir = path.join(storeRoot, 'ref-cache', legacySafeDocKey(legacyDocId));
-    fs.mkdirSync(path.join(legacyDir, 'fichas_individuales'), { recursive: true });
-    fs.writeFileSync(path.join(legacyDir, 'Canon_Test.jpg'), jpgA);
-    fs.writeFileSync(path.join(legacyDir, 'fichas_individuales', 'Ficha_1.jpg'), jpgB);
-
-    // Wrong casing must NOT see or migrate the lowercase legacy folder on APFS
-    const wrongCase = await migrateLegacyRefCacheDir({ storeRoot, docId: 'DOC-1797699974934-35RS' });
-    assert.equal(wrongCase.status, 'no-legacy');
-    assert.deepEqual(listManualIndividualSheets(storeRoot, 'DOC-1797699974934-35RS'), []);
-    assert.equal(listManualIndividualSheets(storeRoot, legacyDocId).length, 1);
-
-    const dry = await migrateLegacyRefCacheDir({ storeRoot, docId: legacyDocId, dryRun: true });
-    assert.equal(dry.ok, true);
-    assert.equal(dry.status, 'dry-run');
-    assert.equal(dry.copiedFiles.length, 2);
-
-    const mig = await migrateLegacyRefCacheDir({ storeRoot, docId: legacyDocId });
-    assert.equal(mig.ok, true);
-    assert.equal(mig.status, 'migrated');
-    assert.equal(mig.copiedFiles.length, 2);
-    // Legacy folder stays intact
-    assert.equal(fs.existsSync(path.join(legacyDir, 'Canon_Test.jpg')), true);
-    // New hashed folder has verified copies and strict ownership index
-    const newDir = refCacheDirFor(storeRoot, legacyDocId);
-    assert.deepEqual(fs.readFileSync(path.join(newDir, 'Canon_Test.jpg')), jpgA);
-    assert.deepEqual(fs.readFileSync(path.join(newDir, 'fichas_individuales', 'Ficha_1.jpg')), jpgB);
-    assert.equal(JSON.parse(fs.readFileSync(path.join(newDir, REF_CACHE_INDEX_FILE), 'utf8')).docId, legacyDocId);
-
-    // Legacy folder owned by a different docId must be refused
-    const foreignLegacyId = 'legacy-foreign';
-    const foreignLegacyDir = path.join(storeRoot, 'ref-cache', legacySafeDocKey(foreignLegacyId));
-    fs.mkdirSync(foreignLegacyDir, { recursive: true });
-    fs.writeFileSync(path.join(foreignLegacyDir, 'Capitan.jpg'), jpgA);
-    fs.writeFileSync(
-      path.join(foreignLegacyDir, REF_CACHE_INDEX_FILE),
-      JSON.stringify({ schemaVersion: 1, docId: 'someone-else', updatedAt: '', entries: {} })
-    );
-    const refusedLegacy = await migrateLegacyRefCacheDir({ storeRoot, docId: foreignLegacyId });
-    assert.equal(refusedLegacy.ok, false);
-    assert.equal(refusedLegacy.status, 'refused');
+    // Unhashed folders are never read implicitly (no legacy fallback)
+    const unhashedDir = path.join(storeRoot, 'ref-cache', 'doc-unhashed-manual');
+    fs.mkdirSync(path.join(unhashedDir, 'fichas_individuales'), { recursive: true });
+    fs.writeFileSync(path.join(unhashedDir, 'Capitan.jpg'), jpgA);
+    fs.writeFileSync(path.join(unhashedDir, 'fichas_individuales', 'Ficha_1.jpg'), jpgB);
+    assert.equal(resolveRefFile({ storeRoot, docId: 'doc-unhashed-manual', tag: '@Capitan' }).ok, false);
+    assert.deepEqual(listManualIndividualSheets(storeRoot, 'doc-unhashed-manual'), []);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
