@@ -22,6 +22,7 @@ interface VidsMockOptions {
   truncateInsertedAt?: number;
   initialPanelLines?: string[];
   onGenerateRefusalLine?: string;
+  onGenerateExtraLines?: string[];
   onGenerateReplaceInPlace?: boolean;
   onGenerateAlertTransient?: boolean;
   portraitDisabled?: boolean;
@@ -316,13 +317,16 @@ function createVidsHarness(opts: VidsMockOptions = {}) {
                     });
                   }
                 } else {
-                  state.panelLines.push(state.boxText, '1 variation • 6s • 1080p', opts.onGenerateRefusalLine, 'Try again');
+                  const extra = Array.isArray(opts.onGenerateExtraLines) ? opts.onGenerateExtraLines : [];
+                  state.panelLines.push(state.boxText, '1 variation • 6s • 1080p', ...extra, opts.onGenerateRefusalLine, 'Try again');
                   if (state.watchActive) {
-                    state.mutatedEvents.push({
-                      line: opts.onGenerateRefusalLine,
-                      at: fakeNow,
-                      isAlert: Boolean(opts.onGenerateAlertTransient),
-                    });
+                    for (const line of [...extra, opts.onGenerateRefusalLine]) {
+                      state.mutatedEvents.push({
+                        line,
+                        at: fakeNow,
+                        isAlert: Boolean(opts.onGenerateAlertTransient),
+                      });
+                    }
                   }
                 }
               }
@@ -1044,4 +1048,85 @@ test('Skeptic #2: detects in-place replaced identical refusal (count stays 1 -> 
   assert.equal(outToast.ok, false);
   assert.equal(outToast.contentRefused, true);
   assert.match(String(outToast.error || ''), /Try a different prompt/i);
+});
+
+test('Skeptic R2 #1: content refusal wins over generic error ("Something went wrong" + "Try a different prompt" -> contentRefused: true)', async () => {
+  const prompt2 =
+    'Animate the attached image: it is the exact opening frame of this 6-second video. Both brothers blink slowly upward as dust trembles from wooden slats gently. Single continuous take.';
+
+  const { sandbox } = createVidsHarness();
+  const tracker = sandbox.huellasVidsCreateLineTracker([]);
+  const inspected = sandbox.huellasVidsInspectGenerationLines(
+    tracker,
+    ['Something went wrong', 'Try a different prompt'],
+    [],
+    () => false
+  );
+  assert.equal(inspected.fail, 'Try a different prompt');
+  assert.equal(inspected.contentRefused, true);
+  assert.equal(inspected.rateLimited, false);
+
+  const run = createVidsHarness({
+    initialRes: '1080p',
+    initialOrient: 'Portrait',
+    initialSec: 6,
+    onGenerateExtraLines: ['Something went wrong'],
+    onGenerateRefusalLine: 'Try a different prompt',
+  });
+  const out = await run.sandbox.huellasVidsMakeClip(
+    {
+      commandId: 'gprod-vids-policy-over-generic',
+      aspectRatio: '9:16',
+      durationSec: 6,
+      vidsDocUrl: run.state.url,
+      attachPaths: ['/tmp/Escena_02_Imagen.jpg'],
+      prompt: prompt2,
+    },
+    {}
+  );
+  assert.equal(out.ok, false);
+  assert.equal(out.contentRefused, true, 'policy refusal MUST take priority over generic error');
+  assert.equal(out.rateLimited, false);
+  assert.match(String(out.error || ''), /Try a different prompt/i);
+});
+
+test('Skeptic R2 #2: explicit refusal wins even when frozen progress ("Generating 80%") is simultaneously present', async () => {
+  const prompt2 =
+    'Animate the attached image: it is the exact opening frame of this 6-second video. Both brothers blink slowly upward as dust trembles from wooden slats gently. Single continuous take.';
+
+  const { sandbox } = createVidsHarness();
+  const tracker = sandbox.huellasVidsCreateLineTracker([]);
+  const inspected = sandbox.huellasVidsInspectGenerationLines(
+    tracker,
+    ['Generating 80%', 'Try a different prompt'],
+    [],
+    () => false
+  );
+  assert.equal(inspected.progress, 'Generating 80%');
+  assert.equal(inspected.fail, 'Try a different prompt');
+  assert.equal(inspected.contentRefused, true);
+
+  const run = createVidsHarness({
+    initialRes: '1080p',
+    initialOrient: 'Portrait',
+    initialSec: 6,
+    onGenerateExtraLines: ['Generating 80%'],
+    onGenerateRefusalLine: 'Try a different prompt',
+  });
+  const out = await run.sandbox.huellasVidsMakeClip(
+    {
+      commandId: 'gprod-vids-refusal-over-progress',
+      aspectRatio: '9:16',
+      durationSec: 6,
+      vidsDocUrl: run.state.url,
+      attachPaths: ['/tmp/Escena_02_Imagen.jpg'],
+      prompt: prompt2,
+    },
+    {}
+  );
+  assert.equal(out.ok, false);
+  assert.equal(out.contentRefused, true, 'content refusal MUST NOT be hidden by frozen progress percentage');
+  assert.equal(out.rateLimited, false);
+  assert.match(String(out.error || ''), /Try a different prompt/i);
+  assert.ok(!/no termin[oó] el video en/i.test(String(out.error || '')), 'must stop fast instead of 9-min timeout');
 });
