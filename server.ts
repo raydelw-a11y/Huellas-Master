@@ -33,7 +33,7 @@ import { makeUserContentHeaders } from './server/userContentHeaders';
 import { parseBase64DataUrl } from './server/dataUrl';
 import { createVidsLaneController, DEFAULT_VIDS_POOL_SWITCH_NAME } from './server/vidsLaneLock';
 import { createFlowLaneController } from './server/flowLaneLock';
-import { ShortLaneQueue, readMacLoadGateFromTelemetry, type ShortLane } from './server/shortLaneQueue';
+import { ShortLaneQueue, extractBusyTargets, readMacLoadGateFromTelemetry, type ShortLane } from './server/shortLaneQueue';
 import {
   acquireColaCacheStream,
   approveColaVideoItem,
@@ -37984,6 +37984,19 @@ function launchOwnScenesJob(
   const running = ownScenesJobs.get(t.id);
   if (running?.status === 'running') return { ok: true, alreadyRunning: true, job: running };
   if (viralTrailerJobs.get(t.id)?.status === 'running') return { ok: false, statusCode: 409, error: 'Se está montando ahora: espera a que termine.' };
+  // Skeptic R1 #1 (rotation): enforce no-two-same-doc-at-once at the common launcher too (manual & queue), except reviews.
+  if (!review) {
+    const activeDocIds = getActiveGenerationDocIds(t.id);
+    if (activeDocIds.has(t.docId)) {
+      return {
+        ok: false,
+        statusCode: 409,
+        conflict: true,
+        deferred: true,
+        error: 'Ya hay otra pieza de ese mismo documental generando escenas en otra vía: espera a que termine.',
+      };
+    }
+  }
   const own = viralTrailerOwnFiles(t.doc, t.recipe);
   if (!own.dir) return { ok: false, statusCode: 400, error: 'No se encontró la carpeta del documental en esta Mac.' };
   const seen = ownSceneVerdicts(t.id, t.recipe, own.files);
@@ -38036,7 +38049,14 @@ function launchOwnScenesJob(
   fs.mkdirSync(path.dirname(stateFile), { recursive: true });
   if (state && state.folder !== t.recipe.shotsFolder) fs.renameSync(stateFile, freeFileName(stateFile.replace(/\.json$/, `_${Date.now()}.json`)));
   if (!state || state.folder !== t.recipe.shotsFolder) writeFileAtomicUtf8(stateFile, JSON.stringify({ folder: t.recipe.shotsFolder }));
-  const job: ViralTrailerJob = { docId: t.docId, status: 'running', step: 'En cola', pct: 0, startedAt: Date.now() };
+  const job: ViralTrailerJob & { reviewOnly?: boolean } = {
+    docId: t.docId,
+    status: 'running',
+    step: 'En cola',
+    pct: 0,
+    startedAt: Date.now(),
+    reviewOnly: review,
+  };
   ownScenesJobs.set(t.id, job);
   const waitCompletion = geminiProdHandlers
     .runPovShots({
@@ -47051,6 +47071,7 @@ const geminiProdHandlers = registerGeminiProductionRoutes(app, {
   isDirectLocalRequest: (req) => isDirectLocalRequest(req),
   auditAttachRoots: [
     path.join(process.cwd(), 'Videos'),
+    VIRAL_CLIPS_DIR,
     path.join(os.homedir(), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', '0YouTube'),
     ...parseExtraDocFolderRoots(ENV_DOC_FOLDER_ROOTS),
     path.join(os.homedir(), 'claude', 'fallos-clips'),
@@ -47134,7 +47155,71 @@ app.get('/api/three-lane/status', (req, res) => {
 });
 
 // Auto-refill 3-lane short queue (Raydel 12/30/2026 11:13 AM — OFF by default via cola-tres-vias-activa)
+// Fixed 9-doc rotation order (Raydel 12/30/2026 02:35 PM + 04:07 PM):
+// 15 Krakatoa, 16 Titanic, 33 Flota de Indias, 35 Flota 1715, 31 Empire State, Ep.07 Tsunami 2004, Mariel, Alcatraz, Normandía.
+const DEFAULT_FIXED_SHORT_DOC_ORDER = [
+  'doc-1797190220439-beac', // Video 15 Tsunami 1883 (Krakatoa)
+  'doc-1797014275797-0d88', // Video 16 Construcción del Titanic
+  'doc-1796304464154-ixuz', // Video 33 La Flota de Indias
+  'doc-1797317860301-2lxy', // Video 35 1715 Treasure Fleet
+  'doc-1795401867074-v32r', // Video 31 Construcción del Empire State
+  'doc-1798053715725-3e1a', // Ep. 07 Tsunami 2004
+  'texto-mariel',           // Mariel (1980, texto-only)
+  'texto-alcatraz',         // Alcatraz (1962, texto-only)
+  'texto-normandia',        // Normandía (1944, texto-only)
+] as const;
+
+function getActiveGenerationDocIds(excludeTid?: string): Set<string> {
+  const out = new Set<string>();
+  const reviewTids = new Set<string>();
+  for (const [tid, j] of ownScenesJobs.entries()) {
+    if (j.status !== 'running') continue;
+    if ((j as any).reviewOnly) {
+      reviewTids.add(tid);
+      continue;
+    }
+    if (excludeTid && tid === excludeTid) continue;
+    if (j.docId) out.add(j.docId);
+  }
+  const addFromOwner = (owner: string | null | undefined) => {
+    for (const target of extractBusyTargets(owner)) {
+      if (target.isReview) continue;
+      // Skeptic R2 #2: compare COMPLETE `tid` strictly (never substring `.includes`), so Trailer 1 (`doc-15`)
+      // never masks viral `doc-15#vc-1` or Trailer 2 (`doc-15_2`) of the same documentary!
+      if (excludeTid && target.tid === excludeTid) continue;
+      if (reviewTids.has(target.tid)) continue;
+      if (target.docId) out.add(target.docId);
+    }
+  };
+  try {
+    // Include ALL active multi-slot Vids owners even when free Vids slots remain!
+    const vSt = vidsLane.status();
+    if (Array.isArray(vSt.activeOwners)) {
+      for (const owner of vSt.activeOwners) addFromOwner(owner);
+    }
+  } catch {}
+  try {
+    addFromOwner(flowLane.busyReason());
+  } catch {}
+  try {
+    const st = threeLaneDispatcher.status();
+    addFromOwner(st.lanes.flow);
+    addFromOwner(st.lanes.vids);
+    addFromOwner(st.lanes.gemini);
+  } catch {}
+  try {
+    const live = geminiProdHandlers.liveLaneState();
+    addFromOwner(live.povActiveByEngine.FLOW);
+    addFromOwner(live.povActiveByEngine.VIDS);
+    addFromOwner(live.povActiveByEngine.GEMINI);
+    addFromOwner(live.geminiMediaOwner);
+  } catch {}
+  return out;
+}
+
 const shortLaneQueue = new ShortLaneQueue({
+  defaultDocOrder: DEFAULT_FIXED_SHORT_DOC_ORDER,
+  getActiveDocIds: () => [...getActiveGenerationDocIds()],
   getLaneBusy: (lane) => {
     const st = threeLaneDispatcher.status();
     const live = geminiProdHandlers.liveLaneState();
@@ -47685,6 +47770,7 @@ registerClipAvisoRoutes(app, {
   ffmpegPath: () => getFfmpegPath(),
   auditAttachRoots: [
     path.join(process.cwd(), 'Videos'),
+    VIRAL_CLIPS_DIR,
     path.join(os.homedir(), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', '0YouTube'),
     ...parseExtraDocFolderRoots(ENV_DOC_FOLDER_ROOTS),
     path.join(os.homedir(), 'claude', 'fallos-clips'),

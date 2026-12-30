@@ -41,6 +41,7 @@ import {
   runMusicBedCheck,
   runVerticalCaptionCheck,
   runVerticalTitleCheck,
+  runVoiceMusicBalanceCheck,
 } from './verticalQualityChecks';
 
 const sha256OfFile = (file: string): string => {
@@ -1192,6 +1193,25 @@ export function createShortReview(deps: ShortReviewDeps) {
           : []),
       ];
       const musicIsSilent = Array.isArray(musicBedCheck.reasons) && musicBedCheck.reasons.includes('nearly_silent_audio');
+      const voiceMusicBalanceCheck = await runVoiceMusicBalanceCheck(piece.file, { mode: 'mp4' }).catch((err: any) => ({
+        ok: true,
+        skipped: true,
+        musicTooLoud: false,
+        severity: null as 'alta' | 'media' | null,
+        mode: 'mp4' as const,
+        estimatedVoiceOverMusicDb: null as number | null,
+        minDb: 14,
+        warnings: [] as string[],
+        error: String(err?.message || err || 'error inesperado').slice(0, 160),
+      }));
+      const voiceMusicBalanceWarnings = [
+        ...voiceMusicBalanceCheck.warnings,
+        ...(voiceMusicBalanceCheck.skipped && !(musicIsSilent && (voiceMusicBalanceCheck as any).reason === 'nearly_silent_audio')
+          ? [
+              `AVISO (balance voz-música sin comprobar): no se pudo medir la separación voz-música (${voiceMusicBalanceCheck.error || 'comprobador no disponible'}).`,
+            ]
+          : []),
+      ];
       const captionSplitCheck = Array.isArray(captionCheck.raw?.captionCues)
         ? checkSplitCaptionBreaks(captionCheck.raw.captionCues)
         : { ok: true, flagged: false, cueCount: 0, affectedCueCount: 0, issueCount: 0, issues: [], warnings: [] as string[] };
@@ -1244,6 +1264,20 @@ export function createShortReview(deps: ShortReviewDeps) {
               ? 'Revisar la mezcla de audio (voz y música) porque el video casi no tiene señal audible (comprobación local en modo AVISO).'
               : 'Usar una pista musical real (p. ej. Suno) en lugar de un dron o zumbido sintético (comprobación local en modo AVISO).',
         })),
+        ...voiceMusicBalanceWarnings.map((w) => ({
+          t: 0,
+          at: '0:00',
+          type: voiceMusicBalanceCheck.skipped
+            ? 'balance_voz_musica_sin_comprobar'
+            : voiceMusicBalanceCheck.severity === 'alta'
+              ? 'musica_demasiado_alta'
+              : 'musica_algo_alta',
+          severity: 'aviso' as ReviewSeverity,
+          sees: w,
+          should: voiceMusicBalanceCheck.skipped
+            ? 'Verificar por qué no se pudo medir la separación voz-música (comprobación local en modo AVISO).'
+            : 'Bajar la música de fondo o aplicar sidechain ducking para mantener al menos ~14 dB bajo la voz narrativa (comprobación local en modo AVISO).',
+        })),
         ...captionSplitFailures,
       ];
       writeShortResult(piece.resultFile, {
@@ -1259,6 +1293,7 @@ export function createShortReview(deps: ShortReviewDeps) {
         ...(titleCheck.warnings.length ? { localTitleWarnings: titleCheck.warnings } : {}),
         ...(captionCheck.warnings.length ? { localCaptionWarnings: captionCheck.warnings } : {}),
         ...(musicBedWarnings.length ? { localMusicBedWarnings: musicBedWarnings } : {}),
+        ...(voiceMusicBalanceWarnings.length ? { localVoiceMusicWarnings: voiceMusicBalanceWarnings } : {}),
         ...(captionSplitCheck.warnings.length ? { localCaptionSplitWarnings: captionSplitCheck.warnings } : {}),
         complete: parsed.complete,
         answer: String(out.text || '').slice(0, 30_000),

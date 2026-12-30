@@ -68,6 +68,22 @@ export interface MusicBedCheckResult {
   error?: string;
 }
 
+export interface VoiceMusicBalanceCheckResult {
+  ok: boolean;
+  skipped?: boolean;
+  musicTooLoud: boolean;
+  severity: 'alta' | 'media' | null;
+  mode: 'stems' | 'mp4';
+  estimatedVoiceOverMusicDb: number | null;
+  minDb: number;
+  method?: string;
+  reason?: string;
+  metrics?: Record<string, number | null>;
+  warnings: string[];
+  raw?: any;
+  error?: string;
+}
+
 export interface SplitCaptionIssue {
   kind: 'mid_cue_sentence_break' | 'leading_dash_fragment' | 'split_short_quote';
   t: string;
@@ -955,6 +971,207 @@ export const DEFAULT_MUSIC_BED_CHECK_SCRIPT = path.join(
   'prototipos',
   'music_bed_check.mjs'
 );
+
+export const DEFAULT_VOICE_MUSIC_BALANCE_SCRIPT = path.join(
+  os.homedir(),
+  'claude',
+  'fallos-clips',
+  'prototipos',
+  'voice_music_balance_check.mjs'
+);
+
+/**
+ * Advisory-only (`AVISO`, 0 cr, < 1 s) local Mid/Side + stems check for music overpowering narration voice
+ * (`voice_music_balance_check.mjs`, Video Auditor 12/30/2026 03:42 PM for FE-003 v4).
+ * Supports `--mode mp4 <video>` (post-render) and `--mode stems <voice> <music>` (pre-render).
+ * Runs under `taskpolicy -c utility` using `process.execPath` (node-arm64). Never throws and never hard-blocks.
+ */
+export function runVoiceMusicBalanceCheck(
+  mediaPath: string,
+  opts: {
+    mode?: 'stems' | 'mp4';
+    musicPath?: string;
+    musicGain?: number;
+    minDb?: number;
+    scriptPath?: string;
+    nodeBin?: string;
+    timeoutMs?: number;
+  } = {}
+): Promise<VoiceMusicBalanceCheckResult> {
+  const mode: 'stems' | 'mp4' = opts.mode || (opts.musicPath ? 'stems' : 'mp4');
+  const minDb = Number.isFinite(Number(opts.minDb)) && Number(opts.minDb) > 0 ? Number(opts.minDb) : 14.0;
+  const script = opts.scriptPath || DEFAULT_VOICE_MUSIC_BALANCE_SCRIPT;
+  const nodeBin = opts.nodeBin || process.execPath;
+  const emptySkip = (error: string): VoiceMusicBalanceCheckResult => ({
+    ok: true,
+    skipped: true,
+    musicTooLoud: false,
+    severity: null,
+    mode,
+    estimatedVoiceOverMusicDb: null,
+    minDb,
+    warnings: [],
+    error,
+  });
+  if (!mediaPath || !fs.existsSync(mediaPath)) {
+    return Promise.resolve(emptySkip('archivo multimedia no encontrado'));
+  }
+  if (mode === 'stems' && (!opts.musicPath || !fs.existsSync(opts.musicPath))) {
+    return Promise.resolve(emptySkip('pista musical no encontrada para modo stems'));
+  }
+  if (!fs.existsSync(script)) {
+    return Promise.resolve(emptySkip('comprobador voice_music_balance_check.mjs no encontrado'));
+  }
+  const resolvedMedia = path.resolve(mediaPath);
+  const resolvedMusic = mode === 'stems' && opts.musicPath ? path.resolve(opts.musicPath) : '';
+  const scriptArgs =
+    mode === 'stems'
+      ? [
+          script,
+          '--mode',
+          'stems',
+          resolvedMedia,
+          resolvedMusic,
+          ...(opts.musicGain !== undefined && Number.isFinite(Number(opts.musicGain)) && Number(opts.musicGain) >= 0
+            ? ['--music-gain', String(Number(opts.musicGain))]
+            : []),
+          '--min-db',
+          String(minDb),
+        ]
+      : [script, '--mode', 'mp4', resolvedMedia, '--min-db', String(minDb)];
+  const useTp = process.platform === 'darwin' && fs.existsSync('/usr/sbin/taskpolicy');
+  const cmd = useTp ? '/usr/sbin/taskpolicy' : nodeBin;
+  const args = useTp ? ['-c', 'utility', nodeBin, ...scriptArgs] : scriptArgs;
+  const timeoutMs = Math.max(3000, opts.timeoutMs ?? 30_000);
+
+  return new Promise((resolve) => {
+    let settled = false;
+    let stdout = '';
+    const finish = (res: VoiceMusicBalanceCheckResult) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(res);
+    };
+    const child = spawn(cmd, args, {
+      detached: process.platform !== 'win32',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    const killGroup = () => {
+      if (!child.pid) return;
+      try {
+        if (process.platform !== 'win32') process.kill(-child.pid, 'SIGKILL');
+        else child.kill('SIGKILL');
+      } catch {
+        try {
+          child.kill('SIGKILL');
+        } catch {}
+      }
+    };
+    const timer = setTimeout(() => {
+      killGroup();
+      finish(emptySkip(`timeout after ${timeoutMs}ms`));
+    }, timeoutMs);
+    child.stdout?.on('data', (chunk) => {
+      if (stdout.length < 2 * 1024 * 1024) stdout += String(chunk || '');
+    });
+    child.on('error', (err) => {
+      killGroup();
+      finish(emptySkip(String(err?.message || err).slice(0, 200)));
+    });
+    child.on('close', (code) => {
+      if (code !== 0) {
+        finish(emptySkip(`exit ${code}`));
+        return;
+      }
+      try {
+        const text = String(stdout || '').trim();
+        const jsonStart = text.indexOf('{');
+        const parsed = jsonStart >= 0 ? JSON.parse(text.slice(jsonStart)) : null;
+        if (!parsed || typeof parsed !== 'object' || parsed.ok !== true) {
+          finish(emptySkip('respuesta sin ok:true del comprobador de balance voz-música'));
+          return;
+        }
+        const reason = typeof parsed.reason === 'string' && parsed.reason.trim() ? parsed.reason.trim() : undefined;
+        if (reason === 'nearly_silent_audio' || reason === 'insufficient_speech_frames') {
+          finish({
+            ok: true,
+            skipped: true,
+            musicTooLoud: false,
+            severity: null,
+            mode,
+            estimatedVoiceOverMusicDb: null,
+            minDb,
+            reason,
+            warnings: [],
+            raw: parsed,
+            error: reason,
+          });
+          return;
+        }
+        // Skeptic R1 #3: require explicit boolean `flagged` and finite numeric `estimatedVoiceOverMusicDb`
+        if (typeof parsed.flagged !== 'boolean' || typeof parsed.estimatedVoiceOverMusicDb !== 'number' || !Number.isFinite(parsed.estimatedVoiceOverMusicDb)) {
+          finish(emptySkip('respuesta incompleta del comprobador de balance voz-música (faltan flagged o medición dB)'));
+          return;
+        }
+        const estDb = parsed.estimatedVoiceOverMusicDb;
+        // Skeptic R1 #1 + R2 #1: envelope-gap fallback cannot reliably separate voice from music (mono or <10 centered speech frames) -> indeterminate
+        if (mode === 'mp4' && parsed.method === 'envelope_gap_fallback') {
+          finish({
+            ok: true,
+            skipped: true,
+            musicTooLoud: false,
+            severity: null,
+            mode,
+            estimatedVoiceOverMusicDb: estDb,
+            minDb,
+            method: 'envelope_gap_fallback',
+            reason: 'cannot_separate_voice_music',
+            ...(parsed.metrics && typeof parsed.metrics === 'object' ? { metrics: parsed.metrics } : {}),
+            warnings: [],
+            raw: parsed,
+            error: 'No se pudo separar con suficiente fiabilidad la voz de la música',
+          });
+          return;
+        }
+        const flagged = parsed.flagged;
+        const severity: 'alta' | 'media' | null = !flagged
+          ? null
+          : parsed.severity === 'alta' || estDb < minDb - 4.0
+            ? 'alta'
+            : 'media';
+        const warnings: string[] = [];
+        if (flagged) {
+          const dbText = `${estDb.toFixed(1)} dB`;
+          const duckVal = parsed.metrics?.duckDb;
+          const duckNote =
+            typeof duckVal === 'number' && Number.isFinite(duckVal) && duckVal > 0.5
+              ? ` (la música aumenta +${duckVal.toFixed(1)} dB durante la narración)`
+              : '';
+          warnings.push(
+            severity === 'alta'
+              ? `AVISO ALTA (música demasiado alta sobre la voz): separación voz-música de solo ${dbText} (objetivo >= ${minDb} dB)${duckNote}; baja la música o aplica sidechain ducking.`
+              : `AVISO MEDIA (música algo alta sobre la voz): separación voz-música de ${dbText} (objetivo >= ${minDb} dB)${duckNote}; conviene revisar la mezcla.`
+          );
+        }
+        finish({
+          ok: warnings.length === 0,
+          musicTooLoud: flagged,
+          severity,
+          mode,
+          estimatedVoiceOverMusicDb: estDb,
+          minDb,
+          ...(typeof parsed.method === 'string' ? { method: parsed.method } : {}),
+          ...(parsed.metrics && typeof parsed.metrics === 'object' ? { metrics: parsed.metrics } : {}),
+          warnings,
+          raw: parsed,
+        });
+      } catch (parseErr: any) {
+        finish(emptySkip(String(parseErr?.message || parseErr).slice(0, 200)));
+      }
+    });
+  });
+}
 
 /**
  * Advisory-only (`AVISO`, 0 cr, < 1 s) local FFT check for synthetic drone/hum vs real music (`music_bed_check.mjs`,

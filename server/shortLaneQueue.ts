@@ -149,11 +149,15 @@ export interface ShortLaneQueueDeps {
   queueFile?: string;
   enableSwitchPath?: string;
   killSwitchPath?: string;
+  /** Default fixed documentary rotation order applied automatically whenever persisted `docOrder` is empty. */
+  defaultDocOrder?: readonly string[];
   idleAlertMs?: number;
   retryCooldownMs?: number;
   watchdogMs?: number;
   now?: () => number;
   getLaneBusy: (lane: ShortLane) => string | null;
+  /** Optional structured source of all documentary IDs currently generating scenes across all lanes (including multi-slot Vids). */
+  getActiveDocIds?: () => string[];
   checkMacLoad: () => MacLoadGateSnapshot;
   dispatchToLane: (
     item: ShortLaneQueueItem,
@@ -245,7 +249,7 @@ export function emptyShortQueueWheel(): ShortQueueWheelState {
   };
 }
 
-export function planNextWheelSlot(wheel: ShortQueueWheelState): ShortQueueWheelPlan {
+export function planNextWheelSlot(wheel: ShortQueueWheelState, runningDocIds?: ReadonlySet<string>): ShortQueueWheelPlan {
   const idx = ((Math.floor(Number(wheel?.nextIndex) || 0) % SHORT_QUEUE_WHEEL_KINDS.length) + SHORT_QUEUE_WHEEL_KINDS.length) % SHORT_QUEUE_WHEEL_KINDS.length;
   const expectedKind = SHORT_QUEUE_WHEEL_KINDS[idx];
   const rawSlot = Math.floor(Number(wheel?.nextTrailerSlot) || 1);
@@ -255,11 +259,14 @@ export function planNextWheelSlot(wheel: ShortQueueWheelState): ShortQueueWheelP
   const avoidDocId = String(wheel?.lastDocId || '').trim() || null;
   const remaining = docs.filter((d) => !usedSet.has(d));
   const effectiveRemaining = remaining.length > 0 ? remaining : docs;
+  const notRunning = runningDocIds && runningDocIds.size > 0
+    ? effectiveRemaining.filter((d) => !runningDocIds.has(d))
+    : effectiveRemaining;
   let nextDocId: string | null = null;
-  if (effectiveRemaining.length > 0) {
+  if (notRunning.length > 0) {
     nextDocId =
-      effectiveRemaining.find((d) => !avoidDocId || effectiveRemaining.length === 1 || d !== avoidDocId) ||
-      effectiveRemaining[0];
+      notRunning.find((d) => !avoidDocId || notRunning.length === 1 || d !== avoidDocId) ||
+      notRunning[0];
   }
   return {
     wheelIndex: idx,
@@ -279,6 +286,49 @@ export function targetKeyOfItem(item: Pick<ShortLaneQueueItem, 'docId' | 'clipId
   if (clipId) return `${docId}#${clipId}`;
   const slot = Number(item.slot);
   return `${docId}~${Number.isInteger(slot) && slot >= 1 ? slot : 1}`;
+}
+
+export interface ExtractedBusyTarget {
+  docId: string;
+  tid: string;
+  isReview: boolean;
+}
+
+/**
+ * Extracts ALL structured documentary targets (`doc-...` or `texto-...`, with optional `#clipId` / `~slot` / `_slot`
+ * and optional `:REVIEW`/`:VIDEO`/`:IMAGE` suffix) from a lane busy string, enabling exact `tid` comparison
+ * (so Trailer 1 `doc-15` never collides with viral `doc-15#vc-1` or Trailer 2 `doc-15_2`) and accurate `:REVIEW` filtering.
+ */
+export function extractBusyTargets(busyReason: string | null | undefined): ExtractedBusyTarget[] {
+  const s = String(busyReason || '').trim();
+  if (!s) return [];
+  const out: ExtractedBusyTarget[] = [];
+  const re = /\b((?:doc|texto)-[A-Za-z0-9_-]+(?:[#~][A-Za-z0-9_.-]+)?)(:[A-Za-z0-9_-]+)?/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(s)) !== null) {
+    const tid = m[1];
+    const suffix = m[2] || '';
+    const isReview = /^:REVIEW$/i.test(suffix);
+    const docId = tid.replace(/[#~].*$/, '').replace(/_\d+$/, '');
+    out.push({ docId, tid, isReview });
+  }
+  return out;
+}
+
+/**
+ * Extracts ALL non-review documentary IDs (`doc-...` or `texto-...`) from a lane busy string
+ * (including multi-slot Vids strings and trailer-1 forms like `pov:doc-15:REVIEW`).
+ */
+export function extractBusyDocIds(busyReason: string | null | undefined): string[] {
+  const out = new Set<string>();
+  for (const t of extractBusyTargets(busyReason)) {
+    if (!t.isReview && t.docId) out.add(t.docId);
+  }
+  return [...out];
+}
+
+export function extractBusyDocId(busyReason: string | null | undefined): string | null {
+  return extractBusyDocIds(busyReason)[0] || null;
 }
 
 export function dedupKeyOfItem(item: Pick<ShortLaneQueueItem, 'docId' | 'clipId' | 'slot' | 'baseAt' | 'what' | 'only'>): string {
@@ -410,7 +460,14 @@ export class ShortLaneQueue {
     this.state = this.loadStateOnBoot();
   }
 
+  private normalizedDefaultDocOrder(): string[] {
+    if (!Array.isArray(this.deps.defaultDocOrder)) return [];
+    return Array.from(new Set<string>(this.deps.defaultDocOrder.map((d) => String(d || '').trim()).filter(Boolean)));
+  }
+
   private emptyState(): ShortLaneQueuePersist {
+    const wheel = emptyShortQueueWheel();
+    wheel.docOrder = this.normalizedDefaultDocOrder();
     return {
       version: 1,
       pausedLanes: {
@@ -418,7 +475,7 @@ export class ShortLaneQueue {
         VIDS: { paused: false, reason: '', updatedAt: 0 },
         GEMINI: { paused: false, reason: '', updatedAt: 0 },
       },
-      wheel: emptyShortQueueWheel(),
+      wheel,
       items: [],
       alerts: [],
     };
@@ -484,9 +541,10 @@ export class ShortLaneQueue {
         const w = parsed.wheel;
         const rawIdx = Math.floor(Number(w.nextIndex) || 0);
         const rawTs = Math.floor(Number(w.nextTrailerSlot) || 1);
-        const docOrder: string[] = Array.isArray(w.docOrder)
+        const rawDocOrder: string[] = Array.isArray(w.docOrder)
           ? Array.from(new Set<string>(w.docOrder.map((d: any) => String(d || '').trim()).filter(Boolean)))
           : [];
+        const docOrder: string[] = rawDocOrder.length > 0 ? rawDocOrder : this.normalizedDefaultDocOrder();
         const docOrderSet = new Set<string>(docOrder);
         const docsUsedInCycle: string[] = Array.isArray(w.docsUsedInCycle)
           ? Array.from(
@@ -917,7 +975,8 @@ export class ShortLaneQueue {
   }
 
   wheelStatus() {
-    return { ok: true, wheel: this.state.wheel, next: planNextWheelSlot(this.state.wheel) };
+    const running = this.activeRunningDocIds();
+    return { ok: true, wheel: this.state.wheel, next: planNextWheelSlot(this.state.wheel, running), runningDocIds: [...running] };
   }
 
   private advanceWheelForLaunchedItem(item: ShortLaneQueueItem): void {
@@ -928,7 +987,12 @@ export class ShortLaneQueue {
     if (kind === 'format_explorer') return;
     const tKey = targetKeyOfItem(item);
     const w = this.state.wheel;
-    if (w.countedTargets.includes(tKey)) return;
+    // Skeptic R1 #3 (rotation): a continuation still records lastDocId so two continuations of the same doc don't run
+    // back-to-back when another doc is available, without consuming another wheel slot or doc cycle turn.
+    if (w.countedTargets.includes(tKey)) {
+      w.lastDocId = item.docId;
+      return;
+    }
     w.countedTargets = [...w.countedTargets, tKey].slice(-MAX_TERMINAL_ITEMS);
     w.lastDocId = item.docId;
     // Advance wheel type pointer: if item matched a fallback type ahead in the 5-slot wheel, advance past that slot; else +1
@@ -962,6 +1026,38 @@ export class ShortLaneQueue {
     }
   }
 
+  private activeRunningDocIds(): Set<string> {
+    const docIds = new Set<string>();
+    const reviewTargetKeys = new Set<string>();
+    for (const it of this.state.items) {
+      if (it.status !== 'running') continue;
+      if (it.what === 'review') {
+        reviewTargetKeys.add(targetKeyOfItem(it));
+        continue;
+      }
+      if (it.docId) docIds.add(it.docId);
+    }
+    for (const tKey of this.dispatchingTargets) {
+      if (reviewTargetKeys.has(tKey)) continue;
+      const cut = tKey.search(/[#~]/);
+      const docId = (cut >= 0 ? tKey.slice(0, cut) : tKey).trim();
+      if (docId) docIds.add(docId);
+    }
+    if (this.deps.getActiveDocIds) {
+      for (const rawDocId of this.deps.getActiveDocIds()) {
+        const d = String(rawDocId || '').trim();
+        if (d) docIds.add(d);
+      }
+    } else {
+      for (const lane of ALL_SHORT_LANES) {
+        for (const busyDocId of extractBusyDocIds(this.deps.getLaneBusy(lane))) {
+          docIds.add(busyDocId);
+        }
+      }
+    }
+    return docIds;
+  }
+
   private pickNextGlobalDispatch(
     freeLanes: ShortLane[],
     nowMs: number,
@@ -972,6 +1068,7 @@ export class ShortLaneQueue {
     for (const it of this.state.items) {
       if (it.status === 'running') runningTargets.add(targetKeyOfItem(it));
     }
+    const runningDocIds = this.activeRunningDocIds();
 
     const allReadyQueued: ShortLaneQueueItem[] = [];
     const eligibleItems: Array<{ item: ShortLaneQueueItem; compatibleLanes: ShortLane[] }> = [];
@@ -988,6 +1085,8 @@ export class ShortLaneQueue {
       }
       if (it.retryAfterMs && nowMs < it.retryAfterMs) continue;
       if (runningTargets.has(targetKeyOfItem(it))) continue;
+      // Hard rule (Raydel 12/30 04:07 PM): NEVER run two pieces of the same documentary simultaneously across lanes!
+      if (it.what !== 'review' && runningDocIds.has(it.docId)) continue;
       allReadyQueued.push(it);
       const compatibleLanes = freeLanes.filter(
         (l) => it.allowedLanes.includes(l) && !(deferredPairs && deferredPairs.has(`${l}|${it.id}`))
@@ -999,19 +1098,24 @@ export class ShortLaneQueue {
     if (!eligibleItems.length) return null;
 
     const w = this.state.wheel;
-    const plan = planNextWheelSlot(w);
+    const plan = planNextWheelSlot(w, runningDocIds);
     const countedSet = new Set(w.countedTargets);
     const usedInCycleSet = new Set(w.docsUsedInCycle);
     const docOrderSet = new Set(w.docOrder);
     const isContinuationOrReview = (it: ShortLaneQueueItem) => it.what === 'review' || countedSet.has(targetKeyOfItem(it));
     const isFormatExplorer = (it: ShortLaneQueueItem) => inferPieceKindOfItem(it) === 'format_explorer';
-    // Skeptic R1 #1 + R6 #1: whenever docOrder is configured (>=1 doc), NEW wheel pieces MUST belong to docOrder
-    // (and when >=2 docs, never repeat a doc already used in the current cycle or avoidDocId)
+    // Skeptic R1 #1 + R6 #1 + R2 #1 + R3 #1 (rotation): whenever docOrder is configured (>=1 doc), NEW wheel pieces
+    // MUST belong to docOrder; never repeat a doc already used in the current cycle, and avoid `avoidDocId` whenever
+    // more than one FREE (non-running) remaining doc exists in the cycle.
+    const freeRemainingDocsCount = plan.remainingDocsInCycle.filter((d) => !runningDocIds.has(d)).length;
     const blockedByDocCycle = (it: ShortLaneQueueItem) =>
       !isFormatExplorer(it) &&
       !isContinuationOrReview(it) &&
       w.docOrder.length >= 1 &&
-      (!docOrderSet.has(it.docId) || (w.docOrder.length >= 2 && (usedInCycleSet.has(it.docId) || it.docId === plan.avoidDocId)));
+      (!docOrderSet.has(it.docId) ||
+        (w.docOrder.length >= 2 &&
+          (usedInCycleSet.has(it.docId) ||
+            (freeRemainingDocsCount > 1 && it.docId === plan.avoidDocId))));
 
     const wheelKindDistance = (it: ShortLaneQueueItem): number => {
       const kind = inferPieceKindOfItem(it);
@@ -1063,14 +1167,21 @@ export class ShortLaneQueue {
       return idx >= 0 ? idx : 5000;
     };
 
-    // Skeptic R1 #1: pick globally by Format Explorer -> continuation/review -> fixed doc order -> 5-type wheel -> priority -> FIFO,
-    // THEN pick the best compatible free lane for that chosen item!
+    // Skeptic R1 #1 + R1 #3 (rotation): pick globally by Format Explorer -> non-repeating continuation/review ->
+    // fixed doc order -> 5-type wheel -> repeating continuation (only if no other doc available) -> priority -> FIFO.
+    const isFreshContinuationOrReview = (it: ShortLaneQueueItem) =>
+      it.what === 'review' || (isContinuationOrReview(it) && (!plan.avoidDocId || it.docId !== plan.avoidDocId));
+    const isRepeatingContinuation = (it: ShortLaneQueueItem) =>
+      it.what !== 'review' && isContinuationOrReview(it) && Boolean(plan.avoidDocId) && it.docId === plan.avoidDocId;
     pool.sort((a, b) => {
       const aFe = isFormatExplorer(a.item) ? 0 : 1;
       const bFe = isFormatExplorer(b.item) ? 0 : 1;
       if (aFe !== bFe) return aFe - bFe;
-      const aCont = isContinuationOrReview(a.item) ? 0 : 1;
-      const bCont = isContinuationOrReview(b.item) ? 0 : 1;
+      const aRep = isRepeatingContinuation(a.item) ? 1 : 0;
+      const bRep = isRepeatingContinuation(b.item) ? 1 : 0;
+      if (aRep !== bRep) return aRep - bRep;
+      const aCont = isFreshContinuationOrReview(a.item) ? 0 : 1;
+      const bCont = isFreshContinuationOrReview(b.item) ? 0 : 1;
       if (aCont !== bCont) return aCont - bCont;
       const da = docRank(a.item.docId);
       const db = docRank(b.item.docId);
@@ -1319,8 +1430,9 @@ export class ShortLaneQueue {
       lastSkipReason: this.lastSkipReason,
       idleAlertMinutes: Math.round(this.idleAlertMs / 60_000),
       lanes,
+      runningDocIds: [...this.activeRunningDocIds()],
       wheel: this.state.wheel,
-      nextWheel: planNextWheelSlot(this.state.wheel),
+      nextWheel: planNextWheelSlot(this.state.wheel, this.activeRunningDocIds()),
       counts: {
         queued: this.state.items.filter((i) => i.status === 'queued').length,
         running: this.state.items.filter((i) => i.status === 'running').length,
