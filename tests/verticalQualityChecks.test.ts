@@ -352,6 +352,15 @@ test('checkSplitCaptionBreaks flags FE-003 v3 sentence/dash/quote breaks and ign
   ]);
   assert.equal(esBreak.ok, false);
   assert.equal(esBreak.affectedCueCount, 2);
+
+  // Skeptic R2 #3/#4: middle cue closes one short quote and opens a second short quote -> BOTH detected, all 3 cues counted
+  const chainedQuotes = checkSplitCaptionBreaks([
+    '[0:01.0] “Buenos',
+    '[0:02.0] días” y “Hasta',
+    '[0:03.0] mañana”',
+  ]);
+  assert.equal(chainedQuotes.issues.filter((i) => i.kind === 'split_short_quote').length, 2);
+  assert.equal(chainedQuotes.affectedCueCount, 3);
 });
 
 test('runMusicBedCheck parses synthetic drone vs nearly_silent_audio vs real music JSON in AVISO mode and skips cleanly when missing', async () => {

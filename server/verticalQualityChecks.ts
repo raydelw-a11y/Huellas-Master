@@ -977,8 +977,11 @@ export function runMusicBedCheck(
     warnings: [],
     ...(error ? { error } : {}),
   });
-  if (!mediaPath || !fs.existsSync(mediaPath) || !fs.existsSync(script)) {
-    return Promise.resolve(emptySkip());
+  if (!mediaPath || !fs.existsSync(mediaPath)) {
+    return Promise.resolve(emptySkip('archivo multimedia no encontrado'));
+  }
+  if (!fs.existsSync(script)) {
+    return Promise.resolve(emptySkip('comprobador music_bed_check.mjs no encontrado'));
   }
   const useTp = process.platform === 'darwin' && fs.existsSync('/usr/sbin/taskpolicy');
   const cmd = useTp ? '/usr/sbin/taskpolicy' : nodeBin;
@@ -1030,7 +1033,7 @@ export function runMusicBedCheck(
         const jsonStart = text.indexOf('{');
         const parsed = jsonStart >= 0 ? JSON.parse(text.slice(jsonStart)) : null;
         if (!parsed || typeof parsed !== 'object' || parsed.ok !== true) {
-          finish(emptySkip());
+          finish(emptySkip('respuesta sin ok:true del comprobador musical'));
           return;
         }
         const flagged = Boolean(parsed.flagged === true);
@@ -1094,7 +1097,9 @@ export function checkSplitCaptionBreaks(
   const issues: SplitCaptionIssue[] = [];
   const affectedCueIndices = new Set<number>();
   const n = cues.length;
-  let inQuote = false;
+  // Skeptic R2 #3/#4: track exact quote open/close across every quote character (even when a cue closes one quote and opens another)
+  let openQuote: { startCueIdx: number; startT: string; startText: string; words: number } | null = null;
+  const countWords = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
   for (let i = 0; i < n; i++) {
     const txt = cues[i].text;
     if (!txt) continue;
@@ -1113,36 +1118,21 @@ export function checkSplitCaptionBreaks(
       affectedCueIndices.add(i);
     }
 
-    const qMatches = txt.match(DOUBLE_QUOTE_RE);
-    if (qMatches && qMatches.length % 2 === 1) {
-      if (!inQuote) {
-        // Opening quote: check if closed within next 1-2 cues with <= 6 words inside
-        inQuote = true;
-        const parts = txt.split(/["\u201c\u201d]/);
-        const afterQ = (parts[parts.length - 1] || '').trim();
-        let spanWords = afterQ ? afterQ.split(/\s+/).length : 0;
-        let closedSoon = false;
-        let nextTxt = '';
-        for (let j = i + 1; j < Math.min(n, i + 3); j++) {
-          const nt = cues[j].text;
-          if (/["\u201c\u201d]/.test(nt)) {
-            const beforeClose = (nt.split(/["\u201c\u201d]/)[0] || '').trim();
-            spanWords += beforeClose ? beforeClose.split(/\s+/).length : 0;
-            if (spanWords <= 6) {
-              closedSoon = true;
-              nextTxt = nt;
-            }
-            break;
+    const segments = txt.split(DOUBLE_QUOTE_RE);
+    for (let sIdx = 0; sIdx < segments.length; sIdx++) {
+      if (openQuote) {
+        openQuote.words += countWords(segments[sIdx]);
+      }
+      if (sIdx < segments.length - 1) {
+        if (!openQuote) {
+          openQuote = { startCueIdx: i, startT: t, startText: txt, words: 0 };
+        } else {
+          if (openQuote.startCueIdx !== i && i - openQuote.startCueIdx <= 2 && openQuote.words <= 6) {
+            issues.push({ kind: 'split_short_quote', t: openQuote.startT, text: `${openQuote.startText}  |  ${txt}` });
+            for (let k = openQuote.startCueIdx; k <= i; k++) affectedCueIndices.add(k);
           }
-          spanWords += nt ? nt.split(/\s+/).length : 0;
+          openQuote = null;
         }
-        if (closedSoon) {
-          issues.push({ kind: 'split_short_quote', t, text: `${txt}  |  ${nextTxt}` });
-          affectedCueIndices.add(i);
-        }
-      } else {
-        // Closing quote of an already-open quotation: never pair with a new quote in the next cue!
-        inQuote = false;
       }
     }
   }

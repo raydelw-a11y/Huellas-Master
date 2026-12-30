@@ -1187,17 +1187,18 @@ export function createShortReview(deps: ShortReviewDeps) {
       }));
       const musicBedWarnings = [
         ...musicBedCheck.warnings,
-        ...(musicBedCheck.skipped && musicBedCheck.error
-          ? [`AVISO (música sin comprobar): no se pudo analizar la cama musical (${musicBedCheck.error}).`]
+        ...(musicBedCheck.skipped
+          ? [`AVISO (música sin comprobar): no se pudo analizar la cama musical (${musicBedCheck.error || 'comprobador no disponible'}).`]
           : []),
       ];
+      const musicIsSilent = Array.isArray(musicBedCheck.reasons) && musicBedCheck.reasons.includes('nearly_silent_audio');
       const captionSplitCheck = Array.isArray(captionCheck.raw?.captionCues)
         ? checkSplitCaptionBreaks(captionCheck.raw.captionCues)
         : { ok: true, flagged: false, cueCount: 0, affectedCueCount: 0, issueCount: 0, issues: [], warnings: [] as string[] };
       if (expectedSha && sha256OfFile(piece.file) !== expectedSha) {
         return fail('failed', 'El video cambió mientras se comprobaban títulos, subtítulos y música: el resultado se descarta para no aprobar otro archivo.', sent);
       }
-      const captionSplitFailures = captionSplitCheck.issues.slice(0, 6).map((iss) => {
+      const captionSplitFailures = captionSplitCheck.issues.map((iss) => {
         const sec = toSec(iss.t);
         const validSec = Number.isFinite(sec) && sec >= 0 ? sec : 0;
         return {
@@ -1230,10 +1231,18 @@ export function createShortReview(deps: ShortReviewDeps) {
         ...musicBedWarnings.map((w) => ({
           t: 0,
           at: '0:00',
-          type: musicBedCheck.skipped && musicBedCheck.error ? 'musica_sin_comprobar' : 'musica_sintetica',
+          type: musicBedCheck.skipped
+            ? 'musica_sin_comprobar'
+            : musicIsSilent
+              ? 'audio_casi_silencioso'
+              : 'musica_sintetica',
           severity: 'aviso' as ReviewSeverity,
           sees: w,
-          should: 'Usar una pista musical real (p. ej. Suno) y confirmar que la mezcla de audio se pudo analizar (comprobación local en modo AVISO).',
+          should: musicBedCheck.skipped
+            ? 'Verificar por qué falló el comprobador local de cama musical (comprobación local en modo AVISO).'
+            : musicIsSilent
+              ? 'Revisar la mezcla de audio (voz y música) porque el video casi no tiene señal audible (comprobación local en modo AVISO).'
+              : 'Usar una pista musical real (p. ej. Suno) en lugar de un dron o zumbido sintético (comprobación local en modo AVISO).',
         })),
         ...captionSplitFailures,
       ];
