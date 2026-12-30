@@ -7,6 +7,7 @@
  * mode) and from P2 by the stale-echo rule and auto-over-user; until a doc is indexed those checks skip and count.
  */
 import { pathKey, type Path } from '../../src/sync/core/paths';
+import type { OpKind } from '../../src/sync/core/leaves';
 import type { JournalLine, MidChange, Origin } from './journal';
 
 export interface LeafIndexEntry {
@@ -15,6 +16,7 @@ export interface LeafIndexEntry {
   ph: string;
   nh: string;
   originKey: string;
+  k?: OpKind;
   lin?: string;
   lseq?: number;
   src?: string;
@@ -70,7 +72,7 @@ export class LeafIndex {
         list = [];
         paths.set(key, list);
       }
-      const entry: LeafIndexEntry = { rev: line.rev, at: line.at, ph: op.ph, nh: op.nh, originKey };
+      const entry: LeafIndexEntry = { rev: line.rev, at: line.at, ph: op.ph, nh: op.nh, originKey, k: op.k };
       if (line.origin?.lin) entry.lin = line.origin.lin;
       if (typeof line.origin?.lseq === 'number') entry.lseq = line.origin.lseq;
       if (line.origin?.src) entry.src = line.origin.src;
@@ -197,6 +199,29 @@ export class LeafIndex {
   /** Changes of a path with rev > afterRev, oldest first. */
   entriesAfter(docId: string, path: Path, afterRev: number): LeafIndexEntry[] {
     return this.entries(docId, path).filter((e) => e.rev > afterRev);
+  }
+
+  /**
+   * Membership changes for a keyed collection field (insert/remove under the collection, or whole-container replacement),
+   * sorted oldest first by rev. Used by P6.1 `auto-over-user` checks when re-created elements get fresh ids.
+   */
+  membershipEntries(docId: string, field: string): LeafIndexEntry[] {
+    const paths = this.byDoc.get(docId);
+    if (!paths) return [];
+    const base = pathKey([field]);
+    const prefix = `${base}/`;
+    const out: LeafIndexEntry[] = [];
+    for (const [key, list] of paths) {
+      if (key === base) {
+        for (const e of list) out.push(e);
+      } else if (key.startsWith(prefix)) {
+        for (const e of list) {
+          if (e.k === 'insert' || e.k === 'remove') out.push(e);
+        }
+      }
+    }
+    out.sort((a, b) => a.rev - b.rev);
+    return out;
   }
 
   dropDoc(docId: string) {

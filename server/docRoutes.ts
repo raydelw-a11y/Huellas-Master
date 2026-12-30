@@ -39,13 +39,20 @@ import type { ConflictEntry, ConflictQuery } from './docStore/conflictStore';
 import { reapplyOps } from './docStore/reapply';
 import { parseTxPath, planGroup, promptsSaidBy, withPromptFollowers, type TxGroupIn } from './docStore/tx';
 import {
+  AutoVsUserGuard,
+  buildCatchUp,
+  buildStoredDiffs,
+  type LegacyMergers,
+} from './docStore/p61Ops';
+import type { LeafIndex } from './docStore/index';
+import {
   SHADOW_MAX_BODY_BYTES,
   validateShadowPost,
   type DayShadowSummary,
   type DiagnosticsShadowSummary,
   type ShadowPost,
 } from './docStore/clientShadow';
-import type { ClientOpsMode } from './docStore/flags';
+import { echoMode, type ClientOpsMode, type SyncFlags } from './docStore/flags';
 
 // Kept importable from here (tests and earlier callers).
 export { foreignLabel, tailLines } from './docConflictsView';
@@ -69,6 +76,8 @@ export interface DocRoutesStore {
   readonly degraded: string;
   readonly tombstones: { has(id: unknown): boolean };
   peek(id: string): Readonly<Doc> | undefined;
+  peekAll?(): ReadonlyArray<Readonly<Doc>>;
+  readonly index?: LeafIndex;
   getDoc(id: string): { rev: number; doc: Readonly<Doc>; docHash: string } | null;
   isUnavailable(id: string): boolean;
   docIndex(): DocIndexEntry[];
@@ -134,6 +143,12 @@ export interface DocRoutesDeps {
     getDaySummary(day?: string): DayShadowSummary | null;
     diagnosticsSummary(): DiagnosticsShadowSummary;
   };
+  /** P6.1: per-request sync flags reader (`sync.autoVsUser`, default 'log') */
+  flagsReader?: { read(): SyncFlags };
+  /** P6.1: PUT's per-container merge functions injected from server.ts for `legacySet` */
+  legacyMergers?: LegacyMergers;
+  /** P6.1: optional injected guard (tests); defaults to a per-router instance */
+  autoVsUserGuard?: AutoVsUserGuard;
   now?: () => number;
   log?: (msg: string) => void;
 }
@@ -286,6 +301,7 @@ function parseRev(raw: unknown): number | null {
 export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
   const now = () => (deps.now ? deps.now() : Date.now());
   const log = (msg: string) => (deps.log || ((m: string) => console.error(m)))(`[DocRoutes] ${msg}`);
+  const autoVsUserGuard = deps.autoVsUserGuard || new AutoVsUserGuard();
   const foreignDir = path.join(deps.storeRoot, 'foreign');
   const storeIfOn = (): DocRoutesStore | null => (deps.live.storeOn ? deps.live.store : null);
   const storeOff = (res: Response) => fail(res, 503, 'store-off', MSG_STORE_OFF);
@@ -565,16 +581,34 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
     const origin = originFromCtx(currentRequestCtx(), 'agent');
     const results: Array<Record<string, unknown>> = [];
     const allDropped: string[] = [];
+    const allSentValues: Array<{ path: Path; value: unknown }> = [];
     let applied = false;
     const prompts = promptsSaidBy(groups);
+    const avuMode = deps.flagsReader ? echoMode(deps.flagsReader.read(), 'autoVsUser') : 'log';
+    const allDocs = typeof store.peekAll === 'function' ? store.peekAll() : undefined;
+    const txNow = now();
     for (let gi = 0; gi < groups.length; gi++) {
       const group = groups[gi];
       const g = typeof group?.g === 'string' && group.g ? group.g : `g${gi + 1}`;
       const current = store.peek(id);
       if (!current) return fail(res, 404, 'not-found', MSG_NOT_FOUND);
+      const curRev = store.getDoc(id)?.rev ?? 0;
       let plan;
       try {
-        plan = planGroup(current as Record<string, unknown>, group, valueAtBase, { prompts });
+        plan = planGroup(current as Record<string, unknown>, group, valueAtBase, {
+          prompts,
+          now: txNow,
+          derive: true,
+          docId: id,
+          allDocs,
+          legacyContext: {
+            docId: id,
+            currentRev: curRev,
+            index: store.index,
+            docAtRev: typeof store.docAtRev === 'function' ? (dId, rev, opts) => store.docAtRev!(dId, rev, opts) : undefined,
+            mergers: deps.legacyMergers,
+          },
+        });
       } catch (err) {
         if (isTooMuchHistory(err)) return fail(res, 422, 'too-much-history', tooMuchMessage(err));
         throw err;
@@ -600,13 +634,32 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
         });
         continue;
       }
+      const src = typeof group.src === 'string' && /^[\w:.-]{1,60}$/.test(group.src) ? group.src : 'agent:cli';
+      if (avuMode !== 'off' && src.startsWith('auto:')) {
+        const avu = autoVsUserGuard.check({
+          docId: id,
+          src,
+          clientId,
+          sources: group.sources,
+          ops: plan.ops,
+          index: store.index,
+          nowMs: txNow,
+        });
+        if (avu.reasons.length) {
+          if (avuMode === 'enforce') {
+            results.push({ g, status: 'rejected', reasons: avu.reasons, conflicts: [] });
+            continue;
+          }
+          log(`autoVsUser (log) ${id} ${g} [${avu.reasons.join(',')}]: ${avu.paths.map(formatPathArg).join(', ')}`);
+        }
+      }
       if (body.dryRun === true) {
         results.push({ g, status: 'would-apply', ops: plan.ops.map(compactOp) });
         continue;
       }
-      const src = typeof group.src === 'string' && /^[\w:.-]{1,60}$/.test(group.src) ? group.src : 'agent:cli';
+      const originKind: OriginKind = src === 'user' || src.startsWith('auto:') ? 'tab' : 'agent';
       const ctx: CommitCtx = {
-        origin: { ...origin, kind: 'agent', src: group.force ? `${src}+force` : src, lin: clientId, lseq: clientSeq },
+        origin: { ...origin, kind: originKind, src: group.force ? `${src}+force` : src, lin: clientId, lseq: clientSeq },
         txId,
         g: [g],
       };
@@ -619,6 +672,7 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
       }
       if (result.status === 'applied') {
         applied = true;
+        if (plan.sentValues?.length) allSentValues.push(...plan.sentValues);
         afterDirectCommit(result, ctx);
         results.push({ g, status: 'applied', rev: result.rev, ops: plan.ops.length });
       } else if (result.status === 'noop') {
@@ -637,7 +691,22 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
       return;
     }
     lastSeq.set(clientId, Math.max(clientSeq, lastSeq.get(clientId) ?? 0));
-    const reply = { ok: true, docId: id, rev: store.getDoc(id)?.rev, applied, results, ...(allDropped.length ? { dropped: allDropped } : {}) };
+    const storedDoc = store.peek(id) as Record<string, unknown> | undefined;
+    const stored = buildStoredDiffs(allSentValues, storedDoc);
+    const catchUpRes =
+      baseRev !== null
+        ? buildCatchUp((dId, opts) => store.historyScan(dId, opts), id, baseRev)
+        : {};
+    const reply = {
+      ok: true,
+      docId: id,
+      rev: store.getDoc(id)?.rev,
+      applied,
+      results,
+      ...(stored.length ? { stored } : {}),
+      ...catchUpRes,
+      ...(allDropped.length ? { dropped: allDropped } : {}),
+    };
     txResults.set(`${id}|${txId}`, { at: now(), body: reply });
     res.json(reply);
   }));

@@ -22,12 +22,22 @@ import {
   type GroupIntent,
   type GroupReason,
 } from '../../src/sync/core/validate';
+import {
+  applyFlowEngineDerivation,
+  applyLegacySetOp,
+  applyLegacyStampDerivations,
+  applyMirrorDerivations,
+  applySpliceOp,
+  validateCrossDocOwnership,
+  type ExplicitOpTouch,
+  type LegacySetContext,
+} from './p61Ops';
 import { reapplyOps } from './reapply';
 
 type AnyObj = Record<string, unknown>;
 
 export interface TxOpIn {
-  op: 'set' | 'del' | 'line';
+  op: 'set' | 'del' | 'line' | 'setLine' | 'splice' | 'legacySet';
   /** a CLI path (`clips#12.videoPrompt`) or the JSON array form */
   path: unknown;
   value?: unknown;
@@ -36,6 +46,14 @@ export interface TxOpIn {
   prevAbsent?: boolean;
   /** hashValue of the value the caller read */
   prevHash?: string;
+  /** P6.1 `splice` fields */
+  start?: number;
+  deleteCount?: number;
+  insert?: string;
+  afterHash?: string;
+  /** P6.1 `legacySet` source rev & copy stamp */
+  srcRev?: number;
+  stamp?: unknown;
 }
 
 export interface TxGroupIn {
@@ -43,6 +61,8 @@ export interface TxGroupIn {
   src?: string;
   label?: string;
   intent?: GroupIntent;
+  /** P6.1: auto:* groups declare the source paths they were derived from (for auto-over-user) */
+  sources?: Path[];
   /** no prev check (logged as override); the CLI's --force */
   force?: boolean;
   /** use the value at this moment as prev (the CLI's --prev-current) */
@@ -58,7 +78,13 @@ export interface TxConflict {
 }
 
 export type GroupPlan =
-  | { status: 'ops'; ops: LeafOp[]; dropped: Path[]; noops: number }
+  | {
+      status: 'ops';
+      ops: LeafOp[];
+      dropped: Path[];
+      noops: number;
+      sentValues?: Array<{ path: Path; value: unknown }>;
+    }
   | { status: 'noop'; dropped: Path[] }
   | { status: 'rejected'; reasons: Array<GroupReason | 'prev'>; conflicts: TxConflict[]; dropped: Path[] }
   | { status: 'invalid'; error: string };
@@ -245,12 +271,24 @@ export function planGroup(
   valueAtBase: (p: Path) => { value: unknown } | null,
   /** With `prompts`, a clip's new prompt also changes its line of the prompts' text and its time, but for what the transaction
    *  says itself. Only for the edits of the API: what comes from GitHub arrives leaf by leaf, the line in its own. */
-  opts: { prompts?: PromptsSaid; now?: number } = {}
+  opts: {
+    prompts?: PromptsSaid;
+    now?: number;
+    /** P6.1: run mirror, legacy stamp, and flow engine derivations (enabled on API tx route) */
+    derive?: boolean;
+    /** P6.1: context for `legacySet` stale-echo filtering and per-container merges */
+    legacyContext?: LegacySetContext;
+    /** P6.1: all live docs for read-only cross-doc ownership validation */
+    allDocs?: ReadonlyArray<AnyObj>;
+    docId?: string;
+  } = {}
 ): GroupPlan {
   if (!group || !Array.isArray(group.ops) || !group.ops.length) return { status: 'invalid', error: 'un grupo sin operaciones' };
   const dropped: Path[] = [];
   const conflicts: TxConflict[] = [];
   const reasons = new Set<GroupReason | 'prev'>();
+  const touches: ExplicitOpTouch[] = [];
+  const sentValues: Array<{ path: Path; value: unknown }> = [];
   let working: AnyObj = current;
   let noops = 0;
   let changed = 0;
@@ -258,7 +296,10 @@ export function planGroup(
   const prompts: ChangedPrompt[] = [];
   for (let i = 0; i < group.ops.length; i++) {
     const op = group.ops[i];
-    if (!op || !['set', 'del', 'line'].includes(op.op)) return { status: 'invalid', error: `operación ${i}: tipo desconocido` };
+    if (!op || !['set', 'del', 'line', 'setLine', 'splice', 'legacySet'].includes(op.op)) {
+      return { status: 'invalid', error: `operación ${i}: tipo desconocido` };
+    }
+    const isLineOp = op.op === 'line' || op.op === 'setLine';
     let p: Path;
     try {
       p = parseTxPath(op.path);
@@ -266,11 +307,36 @@ export function planGroup(
       return { status: 'invalid', error: `operación ${i}: ${(err as Error).message}` };
     }
     if (!p.length) return { status: 'invalid', error: `operación ${i}: ruta vacía` };
-    if (op.op === 'line' && !(p[0] === RAW_CLIPS_FIELD && p.length === 2 && isLineSelector(p[1]))) {
+    if (isLineOp && !(p[0] === RAW_CLIPS_FIELD && p.length === 2 && isLineSelector(p[1]))) {
       return { status: 'invalid', error: `operación ${i}: una línea va en rawClipsText["Image N"]` };
     }
     if (isServerOwnedOpPath(p)) {
       dropped.push(p);
+      continue;
+    }
+    if (op.op === 'legacySet') {
+      if (p.length !== 1 || typeof p[0] !== 'string') {
+        return { status: 'invalid', error: `operación ${i}: legacySet requiere una ruta de contenedor de nivel superior` };
+      }
+      if (!('value' in op)) return { status: 'invalid', error: `operación ${i}: falta value` };
+      const leg = applyLegacySetOp(working, p[0], op.value, {
+        srcRev: op.srcRev,
+        stamp: op.stamp,
+        intent: group.intent,
+        ctx: opts.legacyContext,
+      });
+      if (leg.ok === false) {
+        return { status: 'invalid', error: `operación ${i}: ${leg.error}` };
+      }
+      if (sameValue(getLeafValue(working, p), getLeafValue(leg.doc, p))) {
+        noops++;
+        continue;
+      }
+      working = leg.doc;
+      touches.push({ path: p, op: 'legacySet' });
+      // Keep raw incoming value so `stored` reports any stale-echo/merge adjustments back to the client.
+      sentValues.push({ path: p, value: op.value });
+      changed++;
       continue;
     }
     const resolved = resolveClipPath(working, p, op.op === 'set' && p.length === 2);
@@ -279,11 +345,43 @@ export function planGroup(
       continue;
     }
     p = resolved.path;
+    const cur = getLeafValue(working, p);
+    if (op.op === 'splice') {
+      const sp = applySpliceOp(cur, op);
+      if (sp.ok === false) {
+        if (sp.kind === 'conflict') {
+          conflicts.push({ i, path: p, current: sp.current, currentHash: sp.currentHash });
+          reasons.add('prev');
+          continue;
+        }
+        return { status: 'invalid', error: `operación ${i}: ${sp.error}` };
+      }
+      if (sameValue(cur, sp.value)) {
+        noops++;
+        continue;
+      }
+      if (p[0] === RAW_CLIPS_FIELD && p.length === 2 && isLineSelector(p[1])) {
+        try {
+          working = withLine(working, (p[1] as { line: string }).line, sp.value);
+        } catch (err) {
+          return { status: 'invalid', error: `operación ${i}: ${(err as Error).message}` };
+        }
+      } else {
+        const plan = reapplyOps(working, p, sp.value);
+        if ('why' in plan) return { status: 'invalid', error: `operación ${i}: no se puede escribir en esa ruta (${plan.why})` };
+        const res = applyOps(working, plan.ops);
+        if (res.skipped.length) return { status: 'invalid', error: `operación ${i}: no se pudo aplicar` };
+        working = res.doc as AnyObj;
+      }
+      touches.push({ path: p, op: 'splice' });
+      sentValues.push({ path: p, value: sp.value });
+      changed++;
+      continue;
+    }
     const target = op.op === 'del' ? undefined : op.value;
     if (op.op !== 'del' && target === undefined) return { status: 'invalid', error: `operación ${i}: falta value` };
-    const cur = getLeafValue(working, p);
     // (a line's own end is not part of what the caller writes)
-    const sameLine = op.op === 'line' && typeof cur === 'string' && typeof target === 'string' && cur.replace(/(\r?\n)+$/, '') === target.replace(/(\r?\n)+$/, '');
+    const sameLine = isLineOp && typeof cur === 'string' && typeof target === 'string' && cur.replace(/(\r?\n)+$/, '') === target.replace(/(\r?\n)+$/, '');
     if (sameLine || sameValue(cur, target)) {
       noops++;
       continue;
@@ -322,6 +420,8 @@ export function planGroup(
       if (res.skipped.length) return { status: 'invalid', error: `operación ${i}: no se pudo aplicar` };
       working = res.doc as AnyObj;
     }
+    touches.push({ path: p, op: op.op });
+    sentValues.push({ path: p, value: target });
     if (opts.prompts && op.op === 'set' && p[0] === 'clips' && p.length === 3 && typeof target === 'string' && PROMPT_LINE[String(p[2])]) {
       const own = `${PROMPT_LINE[String(p[2])]} ${Number((p[1] as { n?: number })?.n)}`;
       const says = promptLabelKey(target);
@@ -350,11 +450,25 @@ export function planGroup(
     }
     working = res.doc;
   }
+  if (opts.derive) {
+    const mir = applyMirrorDerivations(current, working, touches);
+    if (mir.ok === false) {
+      return { status: 'rejected', reasons: [mir.reason], conflicts: [], dropped };
+    }
+    working = mir.doc;
+    working = applyLegacyStampDerivations(current, working, touches, group.intent || {}, opts.now ?? Date.now());
+    working = applyFlowEngineDerivation(current, working, touches);
+  }
   const ops = diffLeaves(current, working);
   if (!ops.length) return { status: 'noop', dropped };
   const invalid = validateGroup(current, ops, group.intent || {});
-  if (invalid.length) return { status: 'rejected', reasons: invalid, conflicts: [], dropped };
-  return { status: 'ops', ops, dropped, noops };
+  const crossDoc =
+    opts.allDocs && opts.docId
+      ? validateCrossDocOwnership(opts.docId, current, working, ops, opts.allDocs)
+      : [];
+  const allReasons = [...new Set([...invalid, ...crossDoc])];
+  if (allReasons.length) return { status: 'rejected', reasons: allReasons, conflicts: [], dropped };
+  return { status: 'ops', ops, dropped, noops, sentValues };
 }
 
 /** Same as canonicalJson for display: the CLI prints values with it. */

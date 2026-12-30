@@ -4010,6 +4010,37 @@ for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {
 registerDocRoutes(app, {
   live: liveDocs,
   clientShadow: clientShadowStore,
+  flagsReader: { read: () => liveDocs.syncFlags() },
+  legacyMergers: {
+    mergeClips: (incoming, currentDoc, { allowExplicitClear, engine }) => {
+      const merged = mergeServerClipsPreservingAuthored(
+        incoming,
+        currentDoc?.clips,
+        allowExplicitClear,
+        engine
+      );
+      if (!Array.isArray(merged) || !Array.isArray(currentDoc?.clips)) return merged;
+      const diskReframeByNum = new Map<number, any>();
+      for (const dc of currentDoc.clips as any[]) {
+        if (dc && Number(dc.reframeUpdatedAt) > 0) diskReframeByNum.set(Number(dc.clipNumber), dc);
+      }
+      if (diskReframeByNum.size === 0) return merged;
+      return merged.map((c: any) => {
+        const dc = c ? diskReframeByNum.get(Number(c.clipNumber)) : undefined;
+        if (!dc || Number(c.reframeUpdatedAt || 0) >= Number(dc.reframeUpdatedAt)) return c;
+        return {
+          ...c,
+          reframe9x16Mode: dc.reframe9x16Mode,
+          reframeFocusXStart: dc.reframeFocusXStart,
+          reframeFocusXEnd: dc.reframeFocusXEnd,
+          reframeFocusY: dc.reframeFocusY,
+          reframeReason: dc.reframeReason,
+          userReframed9x16: dc.userReframed9x16,
+          reframeUpdatedAt: dc.reframeUpdatedAt,
+        };
+      });
+    },
+  },
   isLocal: isDirectLocalRequest,
   storeRoot: HUELLAS_STORE_ROOT,
   docBackups,

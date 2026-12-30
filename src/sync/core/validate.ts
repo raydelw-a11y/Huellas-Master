@@ -85,13 +85,22 @@ export type GroupReason =
   | 'needs-intent'
   | 'clip-missing'
   | 'clip-replaced'
-  | 'ambiguous-selector';
+  | 'ambiguous-selector'
+  | 'mirror-mismatch'
+  | 'auto-over-user'
+  | 'auto-loop'
+  | 'foreign-clip'
+  | 'foreign-voice'
+  | 'duplicate-design'
+  | 'foreign-folder';
 
 export interface GroupIntent {
   /** fields the group may empty (needs-intent) */
   clear?: string[];
   /** a group that turns PRODUCTION_LOCKED off */
   unlock?: boolean;
+  /** P6.1: marks an explicit Stage 1 clear (stamps STAGE1_CLEARED_AT) */
+  stage1Clear?: boolean;
 }
 
 type AnyObj = Record<string, unknown>;
