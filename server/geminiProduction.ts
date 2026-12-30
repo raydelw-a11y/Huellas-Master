@@ -7362,8 +7362,14 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               await drv.ensureDirectPromptMode?.({ projectUrl: flowProjectUrl, mode: 'image', aspectRatio: '9:16' });
               const zeroImg = await drv.verifyZeroCreditsDisplayed({ requireLowerPriority: false, allowDisabledWhenEmpty: true });
               if ('reason' in zeroImg) return { ok: false, error: zeroImg.reason };
+              const useDirectGalleryImg =
+                typeof drv.snapshotDirectGalleryKeys === 'function' &&
+                typeof drv.waitAndFetchNewDirectImage === 'function';
+              const beforeImgKeys = useDirectGalleryImg ? await drv.snapshotDirectGalleryKeys(flowProjectUrl) : [];
               flowImgName = `Short_${shortTag}_Img_${shot.n}_t${s2.imageAttempts}`;
-              const imgOrder = `Generate 1 vertical 9:16 image using Nano Banana 3 (0 credits, Deep Thinking ON). Exact media name: ${flowImgName}\n${imgPromptText} Story: ${own.about}. ${ownLook}`;
+              const imgOrder = useDirectGalleryImg
+                ? `${imgPromptText} Story: ${own.about}. ${ownLook}`
+                : `Generate 1 vertical 9:16 image using Nano Banana 3 (0 credits, Deep Thinking ON). Exact media name: ${flowImgName}\n${imgPromptText} Story: ${own.about}. ${ownLook}`;
               const sendImg = await drv.sendPromptAndWait(imgOrder, {
                 timeoutMs: 6 * 60 * 1000,
                 shouldStop: spec.cancelled,
@@ -7383,8 +7389,29 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 }
                 continue;
               }
-              await drv.waitForMediaItemsReady([flowImgName], { projectUrl: flowProjectUrl, timeoutMs: 6 * 60 * 1000, shouldStop: spec.cancelled });
-              const imgUrl = await drv.fetchMediaImageDataUrl(flowImgName, flowProjectUrl);
+              let imgUrl = '';
+              if (useDirectGalleryImg) {
+                const fetched = await drv.waitAndFetchNewDirectImage(beforeImgKeys, {
+                  projectUrl: flowProjectUrl,
+                  timeoutMs: 6 * 60 * 1000,
+                  shouldStop: spec.cancelled,
+                });
+                if ('error' in fetched) {
+                  if (fetched.ambiguous) {
+                    return { ok: false, error: fetched.error, flowCreditsSpent: Number(state.flowCreditsSpent || 0) };
+                  }
+                  if (s2.imageAttempts >= 3) {
+                    failed.set(shot.n, `Escena ${shot.n}: ${fetched.error}`);
+                    break;
+                  }
+                  continue;
+                }
+                imgUrl = fetched.dataUrl;
+                flowImgName = fetched.label || flowImgName;
+              } else {
+                await drv.waitForMediaItemsReady([flowImgName], { projectUrl: flowProjectUrl, timeoutMs: 6 * 60 * 1000, shouldStop: spec.cancelled });
+                imgUrl = await drv.fetchMediaImageDataUrl(flowImgName, flowProjectUrl);
+              }
               if (!imgUrl) {
                 if (s2.imageAttempts >= 3) {
                   failed.set(shot.n, `Escena ${shot.n}: Flow no devolvió la imagen ${flowImgName}.`);
@@ -7531,10 +7558,15 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               return { ok: false, error: vidBudget.reason, flowCreditsSpent: Number(state.flowCreditsSpent || 0) };
             }
             const observedPreCredits = Number(vidBudget.credits ?? 0);
+            const useDirectGalleryVid =
+              typeof drv.snapshotDirectGalleryKeys === 'function' &&
+              typeof drv.waitAndDownloadNewDirectVideo1080p === 'function';
+            const beforeVidKeys = useDirectGalleryVid ? await drv.snapshotDirectGalleryKeys(flowProjectUrl) : [];
             const flowVidName = `Short_${shortTag}_Vid_${shot.n}_t${s2.attempts}`;
             const motion = `${vidPromptText} ${VIDEO_STABILITY_RULES} Vertical 9:16 portrait framing, no black bars.`;
-            const vidOrder =
-              observedPreCredits === 0
+            const vidOrder = useDirectGalleryVid
+              ? motion
+              : observedPreCredits === 0
                 ? `Generate 1 vertical 9:16 video using Veo 3.1 - Lite [Lower Priority] (0 credits, Deep Thinking ON)${flowImgName ? ` using ${flowImgName} as the exact opening frame` : ''}. Exact media name: ${flowVidName}\n${motion}`
                 : `Generate 1 vertical 9:16 video (Deep Thinking ON, max ${remainingShotBudget} credits)${flowImgName ? ` using ${flowImgName} as the exact opening frame` : ''}. Exact media name: ${flowVidName}\n${motion}`;
             // Skeptic #2 & R2 #1: reserve & persist credit spend BEFORE the click; recalculate remaining budget BEFORE EVERY click and FORBID a 2nd paid click while a reservation is unresolved!
@@ -7587,6 +7619,14 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               };
             }
             if (!sendVid.ok) {
+              if (reservedCredits > 0) {
+                // Despachador rule: NEVER resend a paid order after it was sent/reserved; stop cleanly with credits recorded!
+                return {
+                  ok: false,
+                  error: `El pedido de pago (${reservedCredits} cr) en Flow no confirmó salida (${String(sendVid.error || 'sin respuesta').slice(0, 160)}): se detiene sin reenviar.`,
+                  flowCreditsSpent: Number(state.flowCreditsSpent || 0),
+                };
+              }
               s2.reviews = [...(s2.reviews || []), { verdict: 'bad', summary: String(sendVid.error || 'Flow no devolvió el video').slice(0, 200), at: Date.now() }].slice(-6);
               save();
               continue;
@@ -7597,12 +7637,31 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 pctBase + 2
               );
             }
-            await drv.waitForMediaItemsReady([flowVidName], { projectUrl: flowProjectUrl, timeoutMs: 10 * 60 * 1000, shouldStop: spec.cancelled });
             const dlDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-own-flow-'));
             try {
-              const dl = await drv.downloadVideo1080p(flowVidName, dlDir, { projectUrl: flowProjectUrl, timeoutMs: 5 * 60 * 1000, shouldStop: spec.cancelled });
-              if (!dl.ok || !dl.filePath || !fs.existsSync(dl.filePath)) {
-                s2.reviews = [...(s2.reviews || []), { verdict: 'bad', summary: String(dl.error || 'no se pudo descargar el video de Flow').slice(0, 200), at: Date.now() }].slice(-6);
+              const dl = useDirectGalleryVid
+                ? await drv.waitAndDownloadNewDirectVideo1080p(beforeVidKeys, dlDir, {
+                    projectUrl: flowProjectUrl,
+                    timeoutMs: 10 * 60 * 1000,
+                    shouldStop: spec.cancelled,
+                  })
+                : await (async () => {
+                    await drv.waitForMediaItemsReady([flowVidName], { projectUrl: flowProjectUrl, timeoutMs: 10 * 60 * 1000, shouldStop: spec.cancelled });
+                    return drv.downloadVideo1080p(flowVidName, dlDir, { projectUrl: flowProjectUrl, timeoutMs: 5 * 60 * 1000, shouldStop: spec.cancelled });
+                  })();
+              if (!dl.ok || !('filePath' in dl) || !dl.filePath || !fs.existsSync(dl.filePath)) {
+                const errText = String(('error' in dl && dl.error) || 'no se pudo descargar el video de Flow').slice(0, 200);
+                if (('ambiguous' in dl && dl.ambiguous) || reservedCredits > 0) {
+                  // Despachador rule: stop immediately on ambiguous card OR if a paid order's card did not arrive (NEVER resend paid order!).
+                  return {
+                    ok: false,
+                    error: reservedCredits > 0
+                      ? `Pedido de pago (${reservedCredits} cr) sin tarjeta descargada (${errText}): se detiene sin reenviar.`
+                      : errText,
+                    flowCreditsSpent: Number(state.flowCreditsSpent || 0),
+                  };
+                }
+                s2.reviews = [...(s2.reviews || []), { verdict: 'bad', summary: errText, at: Date.now() }].slice(-6);
                 save();
                 continue;
               }

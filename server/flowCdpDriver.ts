@@ -1044,6 +1044,72 @@ export interface ParsedFlowCreditsPrompt {
   perItem: number | null;
 }
 
+export interface DirectGalleryTileSnapshot {
+  /** Stable media identity key (normalized media URL or tile id). */
+  key: string;
+  /** Visible tile label / aria-label used to locate and download the card. */
+  label: string;
+  /** Detected media kind on the tile. */
+  kind: 'image' | 'video' | 'unknown';
+  /** True only once the tile has finished rendering (not loading/pending). */
+  ready: boolean;
+  /** Direct image URL when kind === 'image'. */
+  imgSrc?: string;
+}
+
+export type DirectGalleryPickResult =
+  | { status: 'waiting' }
+  | { status: 'ok'; item: DirectGalleryTileSnapshot }
+  | { status: 'ambiguous'; reason: string; newKeys: string[] };
+
+/**
+ * Pure gallery-diff picker for Flow Direct Prompting mode.
+ * - NEVER picks any tile whose key was already present in `beforeKeys`.
+ * - Stops with `ambiguous` (never guesses) if >1 new tile appears, or if the single ready new tile has a missing key or wrong/unknown kind.
+ */
+export function pickUniqueNewDirectGalleryItem(
+  beforeKeys: ReadonlySet<string>,
+  afterTiles: DirectGalleryTileSnapshot[],
+  expectedKind: 'image' | 'video'
+): DirectGalleryPickResult {
+  const seen = new Set<string>();
+  const newTiles: DirectGalleryTileSnapshot[] = [];
+  for (const tile of afterTiles) {
+    const k = String(tile?.key || '').trim();
+    if (!k) {
+      if (tile?.ready) {
+        return {
+          status: 'ambiguous',
+          reason: 'Apareció una tarjeta nueva sin identificador verificable en Flow: se detiene sin adivinar.',
+          newKeys: [],
+        };
+      }
+      continue;
+    }
+    if (beforeKeys.has(k) || seen.has(k)) continue;
+    seen.add(k);
+    newTiles.push(tile);
+  }
+  if (newTiles.length === 0) return { status: 'waiting' };
+  if (newTiles.length > 1) {
+    return {
+      status: 'ambiguous',
+      reason: `Aparecieron ${newTiles.length} tarjetas nuevas en Flow a la vez: se detiene sin adivinar cuál corresponde a este pedido.`,
+      newKeys: newTiles.map((t) => t.key),
+    };
+  }
+  const only = newTiles[0];
+  if (!only.ready) return { status: 'waiting' };
+  if (only.kind !== expectedKind) {
+    return {
+      status: 'ambiguous',
+      reason: `La tarjeta nueva en Flow es de tipo «${only.kind}» y se esperaba «${expectedKind}»: se detiene sin adivinar.`,
+      newKeys: [only.key],
+    };
+  }
+  return { status: 'ok', item: only };
+}
+
 export type FlowDisplayedCreditCheck =
   | { ok: true; credits: number }
   | { ok: false; credits: number | null; reason: string };
@@ -2455,6 +2521,17 @@ export class FlowCdpDriver {
       await this.sleep(1500);
     }
 
+    if (opts.preferDirectMode) {
+      // Direct Prompting mode does not produce a Flow Agent chat "Summary · N" message.
+      // Confirm no CAPTCHA/login gate or credit refusal appeared after submit, then let the direct gallery watcher pick the single new card.
+      await this.sleep(1200);
+      const gate = await this.checkGateOrLogin();
+      if (gate.blocked) return { ok: false, blocked: true, blockedReason: gate.reason, sent: true };
+      if (this.creditsExceededReason) return { ok: false, blocked: true, blockedReason: this.creditsExceededReason, sent: true };
+      if (this.creditsQuestionOpen) return { ok: false, blocked: true, blockedReason: CREDITS_QUESTION_OPEN, sent: true };
+      return { ok: true, sent: true };
+    }
+
     // Wait for Flow Agent to finish working
     const startMs = Date.now();
     let sawWorking = false;
@@ -3007,6 +3084,141 @@ export class FlowCdpDriver {
       }
     }
     await this.dismissWelcomePopups();
+  }
+
+  /** Reads all visible media tiles in Flow's project gallery for direct-mode before/after diffing. */
+  async readDirectGalleryTiles(projectUrl?: string): Promise<DirectGalleryTileSnapshot[]> {
+    if (projectUrl) {
+      const curUrl = await this.evalJson<string>(`(() => location.href)()`).catch(() => '');
+      if (/\/chat\//i.test(curUrl)) await this.openAllMedia(projectUrl);
+    }
+    const tiles = await this.evalJson<DirectGalleryTileSnapshot[]>(`(() => {
+      const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+      const visible = (el) => {
+        if (!el || !el.isConnected) return false;
+        const cs = getComputedStyle(el);
+        if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
+        const r = el.getBoundingClientRect?.();
+        return Boolean(r && r.width >= 40 && r.height >= 40);
+      };
+      const out = [];
+      const seen = new Set();
+      const candidates = Array.from(document.querySelectorAll('button[aria-label], [role="gridcell"] button, [data-tile-id], article'));
+      for (const el of candidates) {
+        if (!visible(el)) continue;
+        const img = el.querySelector('img[src]');
+        const vid = el.querySelector('video');
+        if (!img && !vid) continue;
+        const label = clean(el.getAttribute('aria-label') || el.innerText || '');
+        const imgSrc = img ? String(img.currentSrc || img.getAttribute('src') || '').trim() : '';
+        const vidSrc = vid ? String(vid.currentSrc || vid.getAttribute('src') || vid.getAttribute('poster') || '').trim() : '';
+        const rawKey = (vidSrc || imgSrc).split('#')[0];
+        if (!rawKey || seen.has(rawKey)) continue;
+        seen.add(rawKey);
+        const hasSpinner = Boolean(
+          el.querySelector('[role="progressbar"], mat-spinner, mat-progress-bar, .spinner, .loading') ||
+          /\\b(?:generating|generando|creating|creando|queued|en cola|\\d+%)\\b/i.test(clean(el.innerText || ''))
+        );
+        const isVideo = Boolean(
+          vid ||
+          el.querySelector('[aria-label*="play" i], [data-icon="play_arrow"], .video-duration') ||
+          /\\b(?:play_arrow|videocam|0:\\d{2})\\b/i.test(clean(el.innerText || ''))
+        );
+        const imgLoaded = !img || (img.complete && img.naturalWidth >= 64 && img.naturalHeight >= 64);
+        const ready = !hasSpinner && (isVideo ? Boolean(vidSrc || imgLoaded) : imgLoaded);
+        out.push({
+          key: rawKey,
+          label: label || rawKey.slice(-32),
+          kind: isVideo ? 'video' : img ? 'image' : 'unknown',
+          ready,
+          ...(imgSrc ? { imgSrc } : {}),
+        });
+      }
+      return out;
+    })()`).catch(() => []);
+    return Array.isArray(tiles) ? tiles : [];
+  }
+
+  /** Captures existing gallery tile keys BEFORE clicking Generate in Direct Prompting mode. */
+  async snapshotDirectGalleryKeys(projectUrl?: string): Promise<string[]> {
+    const tiles = await this.readDirectGalleryTiles(projectUrl);
+    return tiles.map((t) => t.key).filter(Boolean);
+  }
+
+  /** Waits for exactly ONE new image tile (not in beforeKeys) and fetches its Data URL inside Flow. */
+  async waitAndFetchNewDirectImage(
+    beforeKeys: string[],
+    opts: { projectUrl?: string; timeoutMs?: number; shouldStop?: () => boolean } = {}
+  ): Promise<{ ok: true; dataUrl: string; label: string; key: string } | { ok: false; ambiguous?: boolean; error: string }> {
+    const beforeSet = new Set(beforeKeys.map((k) => String(k || '').trim()).filter(Boolean));
+    const timeoutMs = opts.timeoutMs || 6 * 60 * 1000;
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (opts.shouldStop?.()) return { ok: false, error: 'Parado.' };
+      const gate = await this.checkGateOrLogin();
+      if (gate.blocked) return { ok: false, error: gate.reason || 'Google Flow pidió verificación en Chrome.' };
+      const tiles = await this.readDirectGalleryTiles(opts.projectUrl);
+      const pick = pickUniqueNewDirectGalleryItem(beforeSet, tiles, 'image');
+      if (pick.status === 'ambiguous') {
+        return { ok: false, ambiguous: true, error: pick.reason };
+      }
+      if (pick.status === 'ok') {
+        const src = pick.item.imgSrc || pick.item.key;
+        const dataUrl = await this.evalJson<string>(`(async () => {
+          try {
+            const resp = await fetch(${JSON.stringify(src)}, { credentials: 'include' });
+            if (!resp.ok) return '';
+            const blob = await resp.blob();
+            return await new Promise((resolve) => {
+              const r = new FileReader();
+              r.onload = () => resolve(typeof r.result === 'string' ? r.result : '');
+              r.onerror = () => resolve('');
+              r.readAsDataURL(blob);
+            });
+          } catch { return ''; }
+        })()`).catch(() => '');
+        if (dataUrl && dataUrl.startsWith('data:image/')) {
+          return { ok: true, dataUrl, label: pick.item.label, key: pick.item.key };
+        }
+        return { ok: false, error: `No se pudo leer la imagen nueva de Flow (${pick.item.label}).` };
+      }
+      await this.sleep(2000);
+    }
+    return { ok: false, error: 'Flow no devolvió ninguna imagen nueva en modo directo dentro del tiempo límite.' };
+  }
+
+  /** Waits for exactly ONE new video tile (not in beforeKeys) and downloads it in 1080p. */
+  async waitAndDownloadNewDirectVideo1080p(
+    beforeKeys: string[],
+    dlDir: string,
+    opts: { projectUrl?: string; timeoutMs?: number; shouldStop?: () => boolean } = {}
+  ): Promise<{ ok: true; filePath: string; label: string; key: string } | { ok: false; ambiguous?: boolean; error: string }> {
+    const beforeSet = new Set(beforeKeys.map((k) => String(k || '').trim()).filter(Boolean));
+    const timeoutMs = opts.timeoutMs || 10 * 60 * 1000;
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (opts.shouldStop?.()) return { ok: false, error: 'Parado.' };
+      const gate = await this.checkGateOrLogin();
+      if (gate.blocked) return { ok: false, error: gate.reason || 'Google Flow pidió verificación en Chrome.' };
+      const tiles = await this.readDirectGalleryTiles(opts.projectUrl);
+      const pick = pickUniqueNewDirectGalleryItem(beforeSet, tiles, 'video');
+      if (pick.status === 'ambiguous') {
+        return { ok: false, ambiguous: true, error: pick.reason };
+      }
+      if (pick.status === 'ok') {
+        const dl = await this.downloadVideo1080p(pick.item.label, dlDir, {
+          projectUrl: opts.projectUrl,
+          timeoutMs: 5 * 60 * 1000,
+          shouldStop: opts.shouldStop,
+        });
+        if (!dl.ok || !dl.filePath) {
+          return { ok: false, error: dl.error || `No se pudo descargar el video nuevo de Flow (${pick.item.label}).` };
+        }
+        return { ok: true, filePath: dl.filePath, label: pick.item.label, key: pick.item.key };
+      }
+      await this.sleep(3000);
+    }
+    return { ok: false, error: 'Flow no devolvió ningún video nuevo en modo directo dentro del tiempo límite.' };
   }
 
   /**
