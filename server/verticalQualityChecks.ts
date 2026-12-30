@@ -56,6 +56,33 @@ export interface VerticalCaptionCheckResult {
   error?: string;
 }
 
+export interface MusicBedCheckResult {
+  ok: boolean;
+  skipped?: boolean;
+  noRealMusicBed: boolean;
+  mode: 'stem' | 'mp4';
+  reasons: string[];
+  metrics?: Record<string, number>;
+  warnings: string[];
+  raw?: any;
+  error?: string;
+}
+
+export interface SplitCaptionIssue {
+  kind: 'mid_cue_sentence_break' | 'leading_dash_fragment' | 'split_short_quote';
+  t: string;
+  text: string;
+}
+
+export interface SplitCaptionCheckResult {
+  ok: boolean;
+  flagged: boolean;
+  cueCount: number;
+  issueCount: number;
+  issues: SplitCaptionIssue[];
+  warnings: string[];
+}
+
 const EN_SMALL: Record<string, number> = {
   zero: 0, oh: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
   ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
@@ -918,4 +945,203 @@ export function runVerticalCaptionCheck(
       }
     });
   });
+}
+
+export const DEFAULT_MUSIC_BED_CHECK_SCRIPT = path.join(
+  os.homedir(),
+  'claude',
+  'fallos-clips',
+  'prototipos',
+  'music_bed_check.mjs'
+);
+
+/**
+ * Advisory-only (`AVISO`, 0 cr, < 1 s) local FFT check for synthetic drone/hum vs real music (`music_bed_check.mjs`,
+ * Video Auditor 12/30/2026 for FE-003 v3). Supports `--mode stem` (standalone music file) and `--mode mp4` (mixed video).
+ * Runs under `taskpolicy -c utility` using `process.execPath` (node-arm64). Never throws and never hard-blocks.
+ */
+export function runMusicBedCheck(
+  mediaPath: string,
+  opts: { mode?: 'stem' | 'mp4'; scriptPath?: string; nodeBin?: string; timeoutMs?: number } = {}
+): Promise<MusicBedCheckResult> {
+  const mode: 'stem' | 'mp4' = opts.mode || (/\.(mp4|mov|mkv|webm)$/i.test(String(mediaPath || '')) ? 'mp4' : 'stem');
+  const script = opts.scriptPath || DEFAULT_MUSIC_BED_CHECK_SCRIPT;
+  const nodeBin = opts.nodeBin || process.execPath;
+  const emptySkip = (error?: string): MusicBedCheckResult => ({
+    ok: true,
+    skipped: true,
+    noRealMusicBed: false,
+    mode,
+    reasons: [],
+    warnings: [],
+    ...(error ? { error } : {}),
+  });
+  if (!mediaPath || !fs.existsSync(mediaPath) || !fs.existsSync(script)) {
+    return Promise.resolve(emptySkip());
+  }
+  const useTp = process.platform === 'darwin' && fs.existsSync('/usr/sbin/taskpolicy');
+  const cmd = useTp ? '/usr/sbin/taskpolicy' : nodeBin;
+  const args = useTp ? ['-c', 'utility', nodeBin, script, '--mode', mode, mediaPath] : [script, '--mode', mode, mediaPath];
+  const timeoutMs = Math.max(3000, opts.timeoutMs ?? 30_000);
+
+  return new Promise((resolve) => {
+    let settled = false;
+    let stdout = '';
+    const finish = (res: MusicBedCheckResult) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(res);
+    };
+    const child = spawn(cmd, args, {
+      detached: process.platform !== 'win32',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    const killGroup = () => {
+      if (!child.pid) return;
+      try {
+        if (process.platform !== 'win32') process.kill(-child.pid, 'SIGKILL');
+        else child.kill('SIGKILL');
+      } catch {
+        try {
+          child.kill('SIGKILL');
+        } catch {}
+      }
+    };
+    const timer = setTimeout(() => {
+      killGroup();
+      finish(emptySkip(`timeout after ${timeoutMs}ms`));
+    }, timeoutMs);
+    child.stdout?.on('data', (chunk) => {
+      if (stdout.length < 2 * 1024 * 1024) stdout += String(chunk || '');
+    });
+    child.on('error', (err) => {
+      killGroup();
+      finish(emptySkip(String(err?.message || err).slice(0, 200)));
+    });
+    child.on('close', (code) => {
+      if (code !== 0) {
+        finish(emptySkip(`exit ${code}`));
+        return;
+      }
+      try {
+        const text = String(stdout || '').trim();
+        const jsonStart = text.indexOf('{');
+        const parsed = jsonStart >= 0 ? JSON.parse(text.slice(jsonStart)) : null;
+        if (!parsed || typeof parsed !== 'object' || parsed.ok !== true) {
+          finish(emptySkip());
+          return;
+        }
+        const flagged = Boolean(parsed.flagged === true);
+        const reasons: string[] = Array.isArray(parsed.reasons)
+          ? parsed.reasons.map((r: any) => String(r || '').trim()).filter(Boolean)
+          : parsed.reason
+            ? [String(parsed.reason)]
+            : [];
+        const warnings: string[] = [];
+        if (flagged) {
+          const detail = reasons.length ? ` (${reasons.join(', ')})` : '';
+          warnings.push(
+            `AVISO (sin música real / zumbido sintético): la cama musical parece un dron/zumbido estático sin melodía real${detail}; verifica que se usó una pista real (Suno).`
+          );
+        }
+        finish({
+          ok: warnings.length === 0,
+          noRealMusicBed: flagged,
+          mode,
+          reasons,
+          ...(parsed.metrics && typeof parsed.metrics === 'object' ? { metrics: parsed.metrics } : {}),
+          warnings,
+          raw: parsed,
+        });
+      } catch (parseErr: any) {
+        finish(emptySkip(String(parseErr?.message || parseErr).slice(0, 200)));
+      }
+    });
+  });
+}
+
+const CAPTION_ABBREV_RE = /\b(St|Mr|Mrs|Dr|vs|c|ca|Apr|Oct|Nov|Dec|Jan|Feb|Mar|Aug|Sept|Fig|No)\.\s+/gi;
+const MID_CUE_SENTENCE_BREAK_RE = /[.!?]["\u201d']?\s+[A-Za-z"\u201c\u2018]/;
+const LEADING_DASH_RE = /^[—–]\s+\S/;
+const DOUBLE_QUOTE_RE = /["\u201c\u201d]/g;
+
+/**
+ * Pure deterministic (`AVISO`, 0 cr, < 1 ms) port of Video Auditor's `caption_split_check.py` (12/30/2026 for FE-003 v3):
+ * detects multi-word caption cards that split a sentence mid-cue (`alone." Graveley, England.`), start with a dangling
+ * em/en dash (`— and no`), or split a short double-quoted phrase (<= 6 words) across 1–2 adjacent cards.
+ */
+export function checkSplitCaptionBreaks(
+  rawCues: Array<string | { t?: string | number; start?: string | number; text?: string }>
+): SplitCaptionCheckResult {
+  const cues: Array<{ t: string; text: string }> = [];
+  for (const item of Array.isArray(rawCues) ? rawCues : []) {
+    if (typeof item === 'string') {
+      const m = /^\[([^\]]+)\]\s*(.+)$/.exec(item.trim());
+      cues.push({ t: m ? m[1] : '', text: (m ? m[2] : item).trim() });
+    } else if (item && typeof item === 'object') {
+      cues.push({ t: String(item.t ?? item.start ?? ''), text: String(item.text || '').trim() });
+    }
+  }
+  const issues: SplitCaptionIssue[] = [];
+  const n = cues.length;
+  for (let i = 0; i < n; i++) {
+    const txt = cues[i].text;
+    if (!txt) continue;
+    const t = cues[i].t;
+
+    if (MID_CUE_SENTENCE_BREAK_RE.test(txt)) {
+      const cleaned = txt.replace(CAPTION_ABBREV_RE, '$1 ');
+      if (MID_CUE_SENTENCE_BREAK_RE.test(cleaned)) {
+        issues.push({ kind: 'mid_cue_sentence_break', t, text: txt });
+      }
+    }
+
+    if (LEADING_DASH_RE.test(txt)) {
+      issues.push({ kind: 'leading_dash_fragment', t, text: txt });
+    }
+
+    const qMatches = txt.match(DOUBLE_QUOTE_RE);
+    if (qMatches && qMatches.length % 2 === 1) {
+      const parts = txt.split(/["\u201c\u201d]/);
+      const afterQ = (parts[parts.length - 1] || '').trim();
+      let spanWords = afterQ ? afterQ.split(/\s+/).length : 0;
+      let closedSoon = false;
+      let nextTxt = '';
+      for (let j = i + 1; j < Math.min(n, i + 3); j++) {
+        const nt = cues[j].text;
+        if (/["\u201c\u201d]/.test(nt)) {
+          const beforeClose = (nt.split(/["\u201c\u201d]/)[0] || '').trim();
+          spanWords += beforeClose ? beforeClose.split(/\s+/).length : 0;
+          if (spanWords <= 6) {
+            closedSoon = true;
+            nextTxt = nt;
+          }
+          break;
+        }
+        spanWords += nt ? nt.split(/\s+/).length : 0;
+      }
+      if (closedSoon) {
+        issues.push({ kind: 'split_short_quote', t, text: `${txt}  |  ${nextTxt}` });
+      }
+    }
+  }
+  const warnings: string[] = [];
+  if (issues.length > 0) {
+    const sample = issues
+      .slice(0, 3)
+      .map((x) => `«${x.text.slice(0, 60)}»`)
+      .join(', ');
+    warnings.push(
+      `AVISO (subtítulos partidos / puntuación mezclada): ${issues.length} tarjeta(s) rompen frase, comillas cortas o empiezan con guion suelto (${sample}).`
+    );
+  }
+  return {
+    ok: issues.length === 0,
+    flagged: issues.length > 0,
+    cueCount: n,
+    issueCount: issues.length,
+    issues,
+    warnings,
+  };
 }

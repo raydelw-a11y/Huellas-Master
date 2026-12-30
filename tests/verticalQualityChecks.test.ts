@@ -6,8 +6,10 @@ import assert from 'node:assert/strict';
 import {
   canonicalizeParityTokens,
   checkCaptionFontOldstyle,
+  checkSplitCaptionBreaks,
   checkVoiceCaptionParity,
   extractVisibleAssTokens,
+  runMusicBedCheck,
   runVerticalCaptionCheck,
   verifyAssSubtitlesCoverWords,
 } from '../server/verticalQualityChecks';
@@ -301,6 +303,68 @@ test('runVerticalCaptionCheck parses smallCaptionDigits JSON in AVISO mode and s
     assert.equal(cleanRes.warnings.length, 0);
 
     const missingRes = await runVerticalCaptionCheck(path.join(tmpDir, 'nope.mp4'), { scriptPath: flaggedScript });
+    assert.equal(missingRes.ok, true);
+    assert.equal(missingRes.skipped, true);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('checkSplitCaptionBreaks flags FE-003 v3 sentence/dash/quote breaks and ignores abbreviations & clean cues', () => {
+  const bad = checkSplitCaptionBreaks([
+    '[0:01.0] "We are all',
+    '[0:02.0] alone." Graveley, England.',
+    '[0:03.0] — and no',
+    '[0:04.0] No relations! No',
+    '[0:05.0] — "George and',
+    '[0:06.0] Charles" — to',
+  ]);
+  assert.equal(bad.ok, false);
+  assert.equal(bad.flagged, true);
+  assert.ok(bad.issues.some((i) => i.kind === 'split_short_quote'));
+  assert.ok(bad.issues.some((i) => i.kind === 'mid_cue_sentence_break'));
+  assert.ok(bad.issues.some((i) => i.kind === 'leading_dash_fragment'));
+  assert.match(bad.warnings[0], /AVISO/);
+
+  const clean = checkSplitCaptionBreaks([
+    { t: '0:01', text: 'St. Botolph Church, c. 1873.' },
+    { t: '0:02', text: 'Mr. Smith walked home.' },
+    { t: '0:03', text: '"We are all alone."' },
+    { t: '0:04', text: 'Titanic' },
+  ]);
+  assert.equal(clean.ok, true);
+  assert.equal(clean.flagged, false);
+  assert.equal(clean.issues.length, 0);
+});
+
+test('runMusicBedCheck parses synthetic drone vs real music JSON in AVISO mode and skips cleanly when missing', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-mbc-'));
+  try {
+    const dummyVideo = path.join(tmpDir, 'dummy.mp4');
+    fs.writeFileSync(dummyVideo, 'fake');
+    const flaggedScript = path.join(tmpDir, 'flagged.mjs');
+    fs.writeFileSync(
+      flaggedScript,
+      `console.log(JSON.stringify({ ok: true, file: "dummy.mp4", mode: "mp4", flagged: true, reasons: ["pause_bed_mostly_subbass", "narrow_mono_drone_bed"], metrics: { lowPct: 95.2, midPct: 3.0 } }));\n`
+    );
+    const cleanScript = path.join(tmpDir, 'clean.mjs');
+    fs.writeFileSync(
+      cleanScript,
+      `console.log(JSON.stringify({ ok: true, file: "dummy.mp4", mode: "mp4", flagged: false, reasons: [], metrics: { lowPct: 38.0, midPct: 48.0 } }));\n`
+    );
+
+    const flaggedRes = await runMusicBedCheck(dummyVideo, { mode: 'mp4', scriptPath: flaggedScript });
+    assert.equal(flaggedRes.ok, false);
+    assert.equal(flaggedRes.noRealMusicBed, true);
+    assert.deepEqual(flaggedRes.reasons, ['pause_bed_mostly_subbass', 'narrow_mono_drone_bed']);
+    assert.match(flaggedRes.warnings[0], /AVISO/);
+
+    const cleanRes = await runMusicBedCheck(dummyVideo, { mode: 'mp4', scriptPath: cleanScript });
+    assert.equal(cleanRes.ok, true);
+    assert.equal(cleanRes.noRealMusicBed, false);
+    assert.equal(cleanRes.warnings.length, 0);
+
+    const missingRes = await runMusicBedCheck(path.join(tmpDir, 'nope.mp4'), { mode: 'mp4', scriptPath: flaggedScript });
     assert.equal(missingRes.ok, true);
     assert.equal(missingRes.skipped, true);
   } finally {

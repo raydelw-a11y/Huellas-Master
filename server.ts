@@ -38953,9 +38953,10 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     'utf8'
   );
   // The credits of the real archive images: while each of their shots is on screen, the documentary's small
-  // line at the top right (12% down, clear of the logo on the left)
+  // line at the top right (12% down, clear of the logo on the left).
+  // NEVER inherit documentary archive credits when the trailer renders its own newly generated scenes (`ownScenes`)!
   try {
-    const creditTexts = archiveCreditTextsOf(doc);
+    const creditTexts = ownScenes ? new Map<number, string>() : archiveCreditTextsOf(doc);
     const credits =
       creditTexts.size > 0
         ? archiveCreditGraphics(

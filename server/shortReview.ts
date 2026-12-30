@@ -36,7 +36,12 @@ import {
   type QuestionFields,
 } from './shortReviewPrompts';
 import { viralLangFromFile, type QuestionFor, type ShortQuestion } from './shortReviewFields';
-import { runVerticalCaptionCheck, runVerticalTitleCheck } from './verticalQualityChecks';
+import {
+  checkSplitCaptionBreaks,
+  runMusicBedCheck,
+  runVerticalCaptionCheck,
+  runVerticalTitleCheck,
+} from './verticalQualityChecks';
 
 const sha256OfFile = (file: string): string => {
   try {
@@ -1169,9 +1174,21 @@ export function createShortReview(deps: ShortReviewDeps) {
         medianInkRatio: null as number | null,
         mixedSampleCount: 0,
         warnings: [] as string[],
+        raw: null as any,
       }));
+      const musicBedCheck = await runMusicBedCheck(piece.file, { mode: 'mp4' }).catch(() => ({
+        ok: true,
+        skipped: true,
+        noRealMusicBed: false,
+        mode: 'mp4' as const,
+        reasons: [] as string[],
+        warnings: [] as string[],
+      }));
+      const captionSplitCheck = Array.isArray(captionCheck.raw?.captionCues)
+        ? checkSplitCaptionBreaks(captionCheck.raw.captionCues)
+        : { ok: true, flagged: false, cueCount: 0, issueCount: 0, issues: [], warnings: [] as string[] };
       if (expectedSha && sha256OfFile(piece.file) !== expectedSha) {
-        return fail('failed', 'El video cambió mientras se comprobaban títulos y subtítulos: el resultado se descarta para no aprobar otro archivo.', sent);
+        return fail('failed', 'El video cambió mientras se comprobaban títulos, subtítulos y música: el resultado se descarta para no aprobar otro archivo.', sent);
       }
       const combinedFailures = [
         ...parsed.failures,
@@ -1191,6 +1208,22 @@ export function createShortReview(deps: ShortReviewDeps) {
           sees: w,
           should: 'Usar una fuente con cifras alineadas si los números de subtítulos se ven demasiado pequeños (comprobación local en modo AVISO).',
         })),
+        ...musicBedCheck.warnings.map((w) => ({
+          t: 0,
+          at: '0:00',
+          type: 'musica_sintetica',
+          severity: 'aviso' as ReviewSeverity,
+          sees: w,
+          should: 'Usar una pista musical real (p. ej. Suno) en lugar de un dron o zumbido sintético (comprobación local en modo AVISO).',
+        })),
+        ...captionSplitCheck.warnings.map((w) => ({
+          t: 0,
+          at: '0:00',
+          type: 'subtitulo_partido',
+          severity: 'aviso' as ReviewSeverity,
+          sees: w,
+          should: 'Respetar signos de puntuación, comillas cortas y guiones al partir las tarjetas de subtítulos (comprobación local en modo AVISO).',
+        })),
       ];
       writeShortResult(piece.resultFile, {
         ...base(piece, t0),
@@ -1204,6 +1237,8 @@ export function createShortReview(deps: ShortReviewDeps) {
         failures: combinedFailures,
         ...(titleCheck.warnings.length ? { localTitleWarnings: titleCheck.warnings } : {}),
         ...(captionCheck.warnings.length ? { localCaptionWarnings: captionCheck.warnings } : {}),
+        ...(musicBedCheck.warnings.length ? { localMusicBedWarnings: musicBedCheck.warnings } : {}),
+        ...(captionSplitCheck.warnings.length ? { localCaptionSplitWarnings: captionSplitCheck.warnings } : {}),
         complete: parsed.complete,
         answer: String(out.text || '').slice(0, 30_000),
       });
