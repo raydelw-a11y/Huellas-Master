@@ -37913,9 +37913,12 @@ function ownScenesTarget(body: any): { id: string; docId: string; doc: any; reci
 }
 let onShortScenesLaneFinished: ((engine: ShortLane) => void) | null = null;
 
-function launchOwnScenesJob(body: any):
+function launchOwnScenesJob(
+  body: any,
+  opts?: { pausedLanes?: Record<ShortLane, boolean> }
+):
   | { ok: true; alreadyRunning?: boolean; job: ViralTrailerJob; scenes?: number; waitCompletion?: Promise<{ ok: boolean; error?: string }> }
-  | { ok: false; statusCode: number; conflict?: boolean; error: string } {
+  | { ok: false; statusCode: number; conflict?: boolean; deferred?: boolean; error: string } {
   const t = ownScenesTarget(body);
   const review = body?.what === 'review';
   const asked = (Array.isArray(body?.only) ? body.only : []).map(Number).filter((n: number) => n > 0);
@@ -37952,13 +37955,23 @@ function launchOwnScenesJob(body: any):
   const shots = new Map(normalizeOwnShots(t.recipe.shots).map((sh) => [sh.n, sh]));
   const nameless = todo.filter((n) => !shots.has(n));
   if (nameless.length) return { ok: false, statusCode: 400, error: `El guion nombra escenas que no describe: ${nameless.join(', ')}.` };
+  const engine: ShortLane = body?.engine === 'VIDS' ? 'VIDS' : body?.engine === 'GEMINI' ? 'GEMINI' : 'FLOW';
+  // Skeptic R3 #1 & #3: check ONLY the actual pending `todo` scenes across ANY non-VIDS engine (FLOW or GEMINI);
+  // if VIDS is paused and any pending scene has people (which resolveShotEngine routes to VIDS first), defer cleanly!
+  if (!review && opts?.pausedLanes?.VIDS && engine !== 'VIDS' && todo.some((n) => Boolean(shots.get(n)?.hasPeople))) {
+    return {
+      ok: false,
+      statusCode: 423,
+      deferred: true,
+      error: 'VIDS está pausado y hay escenas pendientes con personas (los primeros intentos van por VIDS).',
+    };
+  }
   const stateFile = ownScenesStateFile(t.id);
   // Another script's scenes are other scenes: what was noted of them is put aside
   const state = readJsonSafe(stateFile);
   fs.mkdirSync(path.dirname(stateFile), { recursive: true });
   if (state && state.folder !== t.recipe.shotsFolder) fs.renameSync(stateFile, freeFileName(stateFile.replace(/\.json$/, `_${Date.now()}.json`)));
   if (!state || state.folder !== t.recipe.shotsFolder) writeFileAtomicUtf8(stateFile, JSON.stringify({ folder: t.recipe.shotsFolder }));
-  const engine: ShortLane = body?.engine === 'VIDS' ? 'VIDS' : body?.engine === 'GEMINI' ? 'GEMINI' : 'FLOW';
   const job: ViralTrailerJob = { docId: t.docId, status: 'running', step: 'En cola', pct: 0, startedAt: Date.now() };
   ownScenesJobs.set(t.id, job);
   const waitCompletion = geminiProdHandlers
@@ -46890,35 +46903,22 @@ const shortLaneQueue = new ShortLaneQueue({
   },
   dispatchToLane: async (item, lane, ctx) => {
     try {
-      // Skeptic R2 note: if VIDS is paused and this FLOW item has people shots (which runPovShots routes to VIDS first),
-      // defer cleanly until VIDS is unpaused rather than bypassing the VIDS pause.
-      if (lane === 'FLOW' && ctx.pausedLanes.VIDS) {
-        try {
-          const t = ownScenesTarget({
-            docId: item.docId,
-            ...(item.clipId ? { clipId: item.clipId } : { slot: item.slot }),
-          });
-          const shots = normalizeOwnShots(t.recipe?.shots);
-          const subset = item.only?.length ? shots.filter((sh) => item.only!.includes(sh.n)) : shots;
-          if (subset.some((sh) => sh.hasPeople)) {
-            return {
-              ok: false,
-              deferred: true,
-              error: 'VIDS está pausado y esta pieza tiene escenas con personas (primeros 2 intentos van por VIDS).',
-            };
-          }
-        } catch {}
-      }
-      const out = launchOwnScenesJob({
-        docId: item.docId,
-        ...(item.clipId ? { clipId: item.clipId } : { slot: item.slot }),
-        ...(item.only ? { only: item.only } : {}),
-        ...(item.what ? { what: item.what } : {}),
-        ...(item.baseAt !== undefined ? { baseAt: item.baseAt } : {}),
-        ...(item.expectedMarks ? { expectedMarks: item.expectedMarks } : {}),
-        engine: lane,
-      });
+      const out = launchOwnScenesJob(
+        {
+          docId: item.docId,
+          ...(item.clipId ? { clipId: item.clipId } : { slot: item.slot }),
+          ...(item.only ? { only: item.only } : {}),
+          ...(item.what ? { what: item.what } : {}),
+          ...(item.baseAt !== undefined ? { baseAt: item.baseAt } : {}),
+          ...(item.expectedMarks ? { expectedMarks: item.expectedMarks } : {}),
+          engine: lane,
+        },
+        { pausedLanes: ctx.pausedLanes }
+      );
       if (out.ok === false) {
+        if (out.deferred) {
+          return { ok: false, deferred: true, error: out.error };
+        }
         // 400/409 validation conflicts are non-retryable so they go straight to needs_attention
         return { ok: false, error: out.error, retryable: out.statusCode >= 500 };
       }

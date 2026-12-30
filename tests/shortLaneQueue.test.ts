@@ -80,9 +80,17 @@ test('Skeptic #3, #4, #9: ShortLaneQueue starts OFF, rejects unauthorized/missin
     false
   );
 
-  // Skeptic R2 #6: unknown `what` (e.g. 'REVIEW') MUST be rejected (never silently turned into generation)
+  // Skeptic R2 #6 & R3 #4: unknown or empty `what` ('REVIEW', '', ' ') MUST be rejected!
   assert.equal(
     q.enqueue({ docId: 'doc-1', clipId: 'vc-1', baseAt: 1000, what: 'REVIEW' as any, authorized: true, authorizedBy: 'Despachador' }).ok,
+    false
+  );
+  assert.equal(
+    q.enqueue({ docId: 'doc-1', clipId: 'vc-1', baseAt: 1000, what: '' as any, authorized: true, authorizedBy: 'Despachador' }).ok,
+    false
+  );
+  assert.equal(
+    q.enqueue({ docId: 'doc-1', clipId: 'vc-1', baseAt: 1000, what: ' ' as any, authorized: true, authorizedBy: 'Despachador' }).ok,
     false
   );
 

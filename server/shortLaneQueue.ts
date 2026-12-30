@@ -532,11 +532,11 @@ export class ShortLaneQueue {
       };
     }
 
-    // Skeptic R2 #6: reject any unknown `what` value (e.g. 'REVIEW') so a review can NEVER silently become generation
+    // Skeptic R2 #6 & R3 #4: if `what` is present at all (even '' or ' '), require strictly `'review'`
     let what: 'review' | undefined;
-    if (input.what !== undefined && String(input.what).trim() !== '') {
+    if (input.what !== undefined) {
       if (input.what !== 'review') {
-        return { ok: false, statusCode: 400, error: `Valor de what inválido: «${String(input.what)}» (solo se admite 'review' u omitido).` };
+        return { ok: false, statusCode: 400, error: `Valor de what inválido: «${String(input.what)}» (solo se admite 'review' o campo omitido).` };
       }
       what = 'review';
     }
@@ -674,7 +674,7 @@ export class ShortLaneQueue {
     void this.tick();
   }
 
-  private pickNextItemForLane(lane: ShortLane, nowMs: number): ShortLaneQueueItem | null {
+  private pickNextItemForLane(lane: ShortLane, nowMs: number, excludeIds?: ReadonlySet<string>): ShortLaneQueueItem | null {
     const runningTargets = new Set<string>(this.dispatchingTargets);
     for (const it of this.state.items) {
       if (it.status === 'running') runningTargets.add(targetKeyOfItem(it));
@@ -683,6 +683,7 @@ export class ShortLaneQueue {
     const candidates: ShortLaneQueueItem[] = [];
     for (const it of this.state.items) {
       if (it.status !== 'queued') continue;
+      if (excludeIds && excludeIds.has(it.id)) continue;
       // Skeptic #7: re-validate authorization, baseAt, and attempt cap before dispatch
       const valid = this.isItemDispatchValid(it);
       if (valid.ok === false) {
@@ -778,91 +779,102 @@ export class ShortLaneQueue {
           this.idleSinceMs[lane] = null;
           continue;
         }
-        const item = this.pickNextItemForLane(lane, this.now());
-        if (!item) continue;
+        // Skeptic R3 #2: if the top item is deferred (e.g. people-shot waiting for paused VIDS),
+        // exclude it for this tick and keep searching for the next compatible item on this lane!
+        const deferredIds = new Set<string>();
+        while (true) {
+          if (!this.isEnabled()) {
+            this.lastSkipReason = 'interruptor apagado durante el despacho';
+            break;
+          }
+          const item = this.pickNextItemForLane(lane, this.now(), deferredIds);
+          if (!item) break;
 
-        const targetKey = targetKeyOfItem(item);
-        const prevStatus = item.status;
-        const prevAttempts = item.attempts;
-        const prevAssignedLane = item.assignedLane;
-        const prevStartedAt = item.startedAt;
+          const targetKey = targetKeyOfItem(item);
+          const prevStatus = item.status;
+          const prevAttempts = item.attempts;
+          const prevAssignedLane = item.assignedLane;
+          const prevStartedAt = item.startedAt;
 
-        item.status = 'running';
-        item.assignedLane = lane;
-        item.attempts += 1;
-        item.startedAt = this.now();
-        item.lastError = undefined;
+          item.status = 'running';
+          item.assignedLane = lane;
+          item.attempts += 1;
+          item.startedAt = this.now();
+          item.lastError = undefined;
 
-        // Skeptic #5: MUST persist `running` state cleanly BEFORE launching so a crash/restart can never re-run it!
-        if (!this.persist()) {
-          item.status = prevStatus;
-          item.attempts = prevAttempts;
-          item.assignedLane = prevAssignedLane;
-          item.startedAt = prevStartedAt;
-          this.lastSkipReason = 'no se pudo guardar estado running en disco antes de lanzar';
-          break;
-        }
-
-        this.dispatchingLanes.add(lane);
-        this.dispatchingTargets.add(targetKey);
-        this.idleSinceMs[lane] = null;
-
-        const pausedLanes: Record<ShortLane, boolean> = {
-          FLOW: Boolean(this.state.pausedLanes.FLOW?.paused),
-          VIDS: Boolean(this.state.pausedLanes.VIDS?.paused),
-          GEMINI: Boolean(this.state.pausedLanes.GEMINI?.paused),
-        };
-        let launchRes: Awaited<ReturnType<ShortLaneQueueDeps['dispatchToLane']>>;
-        try {
-          launchRes = await this.deps.dispatchToLane(item, lane, { pausedLanes });
-        } catch (err: any) {
-          launchRes = { ok: false, error: String(err?.message || err || 'Error al arrancar pedido.'), retryable: lane !== 'FLOW' };
-        }
-
-        if (launchRes.ok === false) {
-          this.dispatchingLanes.delete(lane);
-          this.dispatchingTargets.delete(targetKey);
-          if (launchRes.deferred) {
-            // Deferred before launching anything (e.g. people-shot waiting for paused VIDS): revert cleanly without consuming an attempt
+          // Skeptic #5: MUST persist `running` state cleanly BEFORE launching so a crash/restart can never re-run it!
+          if (!this.persist()) {
             item.status = prevStatus;
             item.attempts = prevAttempts;
             item.assignedLane = prevAssignedLane;
             item.startedAt = prevStartedAt;
-            this.persist();
-            this.lastSkipReason = launchRes.error;
-            continue;
+            this.lastSkipReason = 'no se pudo guardar estado running en disco antes de lanzar';
+            break;
           }
-          this.handleItemFailure(item, launchRes.error, launchRes.retryable !== false && lane !== 'FLOW');
-          continue;
-        }
 
-        // Wait asynchronously for completion; release lane & immediately refill when done!
-        void launchRes.waitCompletion
-          .then(
-            (fin) => fin,
-            (err: any) => ({
-              ok: false,
-              error: String(err?.message || err || 'Excepción en la ejecución de escenas.'),
-              nonRetryable: lane === 'FLOW',
-            })
-          )
-          .then((fin) => {
+          this.dispatchingLanes.add(lane);
+          this.dispatchingTargets.add(targetKey);
+          this.idleSinceMs[lane] = null;
+
+          const pausedLanes: Record<ShortLane, boolean> = {
+            FLOW: Boolean(this.state.pausedLanes.FLOW?.paused),
+            VIDS: Boolean(this.state.pausedLanes.VIDS?.paused),
+            GEMINI: Boolean(this.state.pausedLanes.GEMINI?.paused),
+          };
+          let launchRes: Awaited<ReturnType<ShortLaneQueueDeps['dispatchToLane']>>;
+          try {
+            launchRes = await this.deps.dispatchToLane(item, lane, { pausedLanes });
+          } catch (err: any) {
+            launchRes = { ok: false, error: String(err?.message || err || 'Error al arrancar pedido.'), retryable: lane !== 'FLOW' };
+          }
+
+          if (launchRes.ok === false) {
             this.dispatchingLanes.delete(lane);
             this.dispatchingTargets.delete(targetKey);
-            if (item.status === 'cancelled') {
+            if (launchRes.deferred) {
+              // Deferred before launching anything: revert cleanly and try the NEXT compatible item in the same tick
+              item.status = prevStatus;
+              item.attempts = prevAttempts;
+              item.assignedLane = prevAssignedLane;
+              item.startedAt = prevStartedAt;
               this.persist();
-            } else if (fin.ok) {
-              item.status = 'done';
-              item.finishedAt = this.now();
-              item.lastError = undefined;
-              this.persist();
-            } else {
-              // Skeptic #2: NEVER auto-retry a FLOW execution that started (could have charged credits or be uncertain)
-              const allowRetry = fin.nonRetryable !== true && lane !== 'FLOW';
-              this.handleItemFailure(item, fin.error || 'Falló la generación de escenas.', allowRetry);
+              this.lastSkipReason = launchRes.error;
+              deferredIds.add(item.id);
+              continue;
             }
-            this.notifyLaneReleased(lane);
-          });
+            this.handleItemFailure(item, launchRes.error, launchRes.retryable !== false && lane !== 'FLOW');
+            break;
+          }
+
+          // Wait asynchronously for completion; release lane & immediately refill when done!
+          void launchRes.waitCompletion
+            .then(
+              (fin) => fin,
+              (err: any) => ({
+                ok: false,
+                error: String(err?.message || err || 'Excepción en la ejecución de escenas.'),
+                nonRetryable: lane === 'FLOW',
+              })
+            )
+            .then((fin) => {
+              this.dispatchingLanes.delete(lane);
+              this.dispatchingTargets.delete(targetKey);
+              if (item.status === 'cancelled') {
+                this.persist();
+              } else if (fin.ok) {
+                item.status = 'done';
+                item.finishedAt = this.now();
+                item.lastError = undefined;
+                this.persist();
+              } else {
+                // Skeptic #2: NEVER auto-retry a FLOW execution that started (could have charged credits or be uncertain)
+                const allowRetry = fin.nonRetryable !== true && lane !== 'FLOW';
+                this.handleItemFailure(item, fin.error || 'Falló la generación de escenas.', allowRetry);
+              }
+              this.notifyLaneReleased(lane);
+            });
+          break;
+        }
       }
 
       this.checkIdleAlerts(this.now(), this.isEnabled());
