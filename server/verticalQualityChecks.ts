@@ -1022,19 +1022,21 @@ export function runVoiceMusicBalanceCheck(
   if (!fs.existsSync(script)) {
     return Promise.resolve(emptySkip('comprobador voice_music_balance_check.mjs no encontrado'));
   }
+  const resolvedMedia = path.resolve(mediaPath);
+  const resolvedMusic = mode === 'stems' && opts.musicPath ? path.resolve(opts.musicPath) : '';
   const scriptArgs =
     mode === 'stems'
       ? [
           script,
           '--mode',
           'stems',
-          mediaPath,
-          opts.musicPath!,
+          resolvedMedia,
+          resolvedMusic,
           ...(Number.isFinite(Number(opts.musicGain)) && Number(opts.musicGain) > 0 ? ['--music-gain', String(opts.musicGain)] : []),
           '--min-db',
           String(minDb),
         ]
-      : [script, '--mode', 'mp4', mediaPath, '--min-db', String(minDb)];
+      : [script, '--mode', 'mp4', resolvedMedia, '--min-db', String(minDb)];
   const useTp = process.platform === 'darwin' && fs.existsSync('/usr/sbin/taskpolicy');
   const cmd = useTp ? '/usr/sbin/taskpolicy' : nodeBin;
   const args = useTp ? ['-c', 'utility', nodeBin, ...scriptArgs] : scriptArgs;

@@ -1206,7 +1206,7 @@ export function createShortReview(deps: ShortReviewDeps) {
       }));
       const voiceMusicBalanceWarnings = [
         ...voiceMusicBalanceCheck.warnings,
-        ...(voiceMusicBalanceCheck.skipped
+        ...(voiceMusicBalanceCheck.skipped && !(musicIsSilent && (voiceMusicBalanceCheck as any).reason === 'nearly_silent_audio')
           ? [
               `AVISO (balance voz-música sin comprobar): no se pudo medir la separación voz-música (${voiceMusicBalanceCheck.error || 'comprobador no disponible'}).`,
             ]
