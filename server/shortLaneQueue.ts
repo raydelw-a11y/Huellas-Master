@@ -1012,9 +1012,34 @@ export class ShortLaneQueue {
       w.docOrder.length >= 2 &&
       (!docOrderSet.has(it.docId) || usedInCycleSet.has(it.docId) || it.docId === plan.avoidDocId);
 
-    // Skeptic R2 #2 + R3 #3: strictly require `plan.nextDocId` when fixed docOrder has >=2 docs, so doc-B never
-    // jumps ahead of doc-A (neither when doc-A's lane is busy nor when doc-B was enqueued before doc-A).
+    const wheelKindDistance = (it: ShortLaneQueueItem): number => {
+      const kind = inferPieceKindOfItem(it);
+      if (kind === 'format_explorer') return -2;
+      for (let off = 0; off < SHORT_QUEUE_WHEEL_KINDS.length; off++) {
+        if (SHORT_QUEUE_WHEEL_KINDS[(plan.wheelIndex + off) % SHORT_QUEUE_WHEEL_KINDS.length] === kind) {
+          // Skeptic R1 #3 + R3 #4: unified trailerSlotToType matching for both primary and fallback trailer slots
+          if (kind === 'trailer') {
+            return trailerSlotToType(it.slot) === w.nextTrailerSlot ? off : off + 0.5;
+          }
+          return off;
+        }
+      }
+      return 10;
+    };
+
+    // Skeptic R2 #2 + R3 #3 + R4 #2: determine BOTH requiredNextDocId AND its best available wheel type across ALL
+    // ready queued items BEFORE filtering by freeLanes, so a fallback type on FLOW never jumps ahead of the
+    // expected type waiting for busy VIDS!
     const requiredNextDocId = w.docOrder.length >= 2 ? plan.nextDocId : null;
+    let requiredMinKindDist: number | null = null;
+    if (requiredNextDocId) {
+      const docReadyNew = allReadyQueued.filter(
+        (it) => !isFormatExplorer(it) && !isContinuationOrReview(it) && !blockedByDocCycle(it) && it.docId === requiredNextDocId
+      );
+      if (docReadyNew.length > 0) {
+        requiredMinKindDist = Math.min(...docReadyNew.map(wheelKindDistance));
+      }
+    }
 
     let pool = eligibleItems;
     if (w.docOrder.length >= 2) {
@@ -1022,6 +1047,7 @@ export class ShortLaneQueue {
         if (isFormatExplorer(item) || isContinuationOrReview(item)) return true;
         if (blockedByDocCycle(item)) return false;
         if (requiredNextDocId && item.docId !== requiredNextDocId) return false;
+        if (requiredMinKindDist !== null && wheelKindDistance(item) > requiredMinKindDist) return false;
         return true;
       });
       if (!pool.length) return null;
@@ -1036,21 +1062,6 @@ export class ShortLaneQueue {
       if (!w.docOrder.length) return 9999;
       const idx = plan.remainingDocsInCycle.indexOf(docId);
       return idx >= 0 ? idx : 5000;
-    };
-
-    const wheelKindDistance = (it: ShortLaneQueueItem): number => {
-      const kind = inferPieceKindOfItem(it);
-      if (kind === 'format_explorer') return -2;
-      for (let off = 0; off < SHORT_QUEUE_WHEEL_KINDS.length; off++) {
-        if (SHORT_QUEUE_WHEEL_KINDS[(plan.wheelIndex + off) % SHORT_QUEUE_WHEEL_KINDS.length] === kind) {
-          // Skeptic R1 #3 + R3 #4: unified trailerSlotToType matching for both primary and fallback trailer slots
-          if (kind === 'trailer') {
-            return trailerSlotToType(it.slot) === w.nextTrailerSlot ? off : off + 0.5;
-          }
-          return off;
-        }
-      }
-      return 10;
     };
 
     // Skeptic R1 #1: pick globally by Format Explorer -> continuation/review -> fixed doc order -> 5-type wheel -> priority -> FIFO,

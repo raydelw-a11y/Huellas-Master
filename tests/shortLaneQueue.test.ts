@@ -452,9 +452,38 @@ test('shortLaneQueue wheel: full doc-by-doc cycle (no repeat until all pass), 5-
     'declarative authorizedBy=Raydel MUST be rejected without server-side approval'
   );
   q4.enqueue({ id: 'b-early', docId: 'doc-B', clipId: 'cb', pieceKind: 'viral_clip', baseAt: 100, allowedLanes: ['FLOW'], authorized: true, authorizedBy: 'Raydel' });
+  // Skeptic R4 #1 & Duda: approve at enqueue, revoke before dispatch -> MUST move to needs_attention with 0 launches
+  serverApprovedFe = true;
+  assert.equal(
+    q4.enqueue({ id: 'fe-revoked', docId: 'doc-A', clipId: 'fe2', pieceKind: 'format_explorer', baseAt: 100, allowedLanes: ['FLOW'], authorized: true, authorizedBy: 'Raydel' }).ok,
+    true
+  );
+  serverApprovedFe = false;
   fs.writeFileSync(onFile4, '1');
   await q4.tick();
-  assert.deepEqual(launched4, [], 'doc-B enqueued before doc-A MUST wait for doc-A under strict plan.nextDocId');
+  assert.deepEqual(launched4, [], 'revoked format_explorer and early doc-B MUST NOT launch');
+  assert.equal(q4.status().items.find((x) => x.id === 'fe-revoked')?.status, 'needs_attention');
+
+  // Skeptic R4 #2: when doc-A has a viral_clip waiting for busy VIDS, doc-A trailer on free FLOW MUST NOT skip the viral_clip
+  const onFile5 = path.join(dir, 'on5');
+  const launched5: string[] = [];
+  const q5 = new ShortLaneQueue({
+    queueFile: path.join(dir, 'queue5.json'),
+    enableSwitchPath: onFile5,
+    killSwitchPath: killFile,
+    getLaneBusy: (lane) => (lane === 'VIDS' ? 'busy-vids' : null),
+    checkMacLoad: () => ({ ok: true }),
+    dispatchToLane: async (item) => {
+      launched5.push(item.id);
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  q5.configureWheel({ docOrder: ['doc-A', 'doc-B'], nextIndex: 0 });
+  q5.enqueue({ id: 'a-viral-vids', docId: 'doc-A', clipId: 'va', pieceKind: 'viral_clip', baseAt: 100, allowedLanes: ['VIDS'], authorized: true, authorizedBy: 'Raydel' });
+  q5.enqueue({ id: 'a-trailer-flow', docId: 'doc-A', slot: 1, pieceKind: 'trailer', baseAt: 100, allowedLanes: ['FLOW'], authorized: true, authorizedBy: 'Raydel' });
+  fs.writeFileSync(onFile5, '1');
+  await q5.tick();
+  assert.deepEqual(launched5, [], 'doc-A trailer on free FLOW MUST NOT skip doc-A viral_clip waiting on busy VIDS');
 
   fs.rmSync(dir, { recursive: true, force: true });
 });

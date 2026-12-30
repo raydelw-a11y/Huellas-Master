@@ -47151,21 +47151,20 @@ const shortLaneQueue = new ShortLaneQueue({
     if (!orig?.recipe) {
       return { ok: false, reason: `No existe receta original guardada para ${item.docId}#${item.clipId || ''}.` };
     }
-    // Skeptic R3 #1 & #2: verify declared non-viral pieceKind matches server-recorded recipe format/approval on disk
-    if (kind === 'pov_contemplative' || kind === 'did_you_know' || kind === 'format_explorer') {
-      const recordedKind = String((orig as any).pieceKind || (orig.recipe as any)?.pieceKind || '').trim();
-      if (recordedKind !== kind) {
-        return {
-          ok: false,
-          reason: `La receta guardada en disco no está registrada como ${kind} (actual: ${recordedKind || 'viral_clip'}).`,
-        };
-      }
-      if (kind === 'format_explorer' && (orig as any).raydelApproved !== true) {
-        return {
-          ok: false,
-          reason: 'format_explorer requiere aprobación de Raydel registrada en el servidor para esa pieza.',
-        };
-      }
+    // Skeptic R3 #1/#2 + R4 #1: derive real kind from disk FIRST, enforce exact match for ALL kinds (including viral_clip),
+    // and check Raydel's server-side approval against the real recorded kind on disk.
+    const recordedKind = String((orig as any).pieceKind || (orig.recipe as any)?.pieceKind || 'viral_clip').trim();
+    if (recordedKind !== kind) {
+      return {
+        ok: false,
+        reason: `La receta guardada en disco corresponde a ${recordedKind}, no a ${kind}.`,
+      };
+    }
+    if (recordedKind === 'format_explorer' && (orig as any).raydelApproved !== true) {
+      return {
+        ok: false,
+        reason: 'format_explorer requiere aprobación de Raydel registrada en el servidor para esa pieza.',
+      };
     }
     return { ok: true };
   },
