@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ShortLaneQueue,
+  extractBusyDocId,
   isShortLaneQueueEnabled,
   readMacLoadGateFromTelemetry,
   type ShortLane,
@@ -490,6 +491,99 @@ test('shortLaneQueue wheel: full doc-by-doc cycle (no repeat until all pass), 5-
   q5.enqueue({ id: 'b-outsider-flow', docId: 'doc-B', clipId: 'vb', pieceKind: 'viral_clip', baseAt: 100, allowedLanes: ['FLOW'], authorized: true, authorizedBy: 'Raydel' });
   await q5.tick();
   assert.deepEqual(launched5, [], 'single-doc docOrder MUST block both trailer skip and outsider doc-B on free FLOW');
+
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('extractBusyDocId parses doc- and texto- ids from lane busy strings', () => {
+  assert.equal(
+    extractBusyDocId('hay otro trabajo activo en Google Flow (flow-own:doc-1797014275797-0d88#vc-1797017770710-2)'),
+    'doc-1797014275797-0d88'
+  );
+  assert.equal(extractBusyDocId('doc-1797014275797-0d88#vc-1797017770711-3'), 'doc-1797014275797-0d88');
+  assert.equal(extractBusyDocId('pov:doc-1797190220439-beac#vc-1797445877403-3:VIDEO'), 'doc-1797190220439-beac');
+  assert.equal(extractBusyDocId('texto-mariel#vc-1'), 'texto-mariel');
+  assert.equal(extractBusyDocId(null), null);
+  assert.equal(extractBusyDocId('cola-3-vias'), null);
+});
+
+test('ShortLaneQueue seeds defaultDocOrder on empty boot and NEVER launches two pieces of the same documentary simultaneously', async () => {
+  const dir = makeTmpDir('hm-slq-rot-');
+  const qFile = path.join(dir, 'queue.json');
+  const onFile = path.join(dir, 'on');
+  const killFile = path.join(dir, 'kill');
+  fs.writeFileSync(onFile, '1');
+  // Simulate persisted state with empty docOrder (the exact 04:07 PM Titanic incident)
+  fs.writeFileSync(
+    qFile,
+    JSON.stringify({
+      version: 1,
+      pausedLanes: { FLOW: { paused: false, reason: '', updatedAt: 0 }, VIDS: { paused: false, reason: '', updatedAt: 0 }, GEMINI: { paused: false, reason: '', updatedAt: 0 } },
+      wheel: { nextIndex: 0, nextTrailerSlot: 1, docOrder: [], docsUsedInCycle: [], nextDocIndex: 0, lastDocId: '', countedTargets: ['doc-16#vc-a', 'doc-16#vc-b'] },
+      items: [],
+      alerts: [],
+    })
+  );
+
+  const launched: Array<{ id: string; docId: string; lane: string }> = [];
+  const resolvers = new Map<string, () => void>();
+  const busy: Record<ShortLane, string | null> = { FLOW: null, VIDS: null, GEMINI: null };
+
+  const q = new ShortLaneQueue({
+    queueFile: qFile,
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    defaultDocOrder: ['doc-15', 'doc-16', 'doc-33', 'texto-mariel'],
+    getLaneBusy: (l) => busy[l],
+    checkMacLoad: () => ({ ok: true }),
+    dispatchToLane: async (item, lane) => {
+      launched.push({ id: item.id, docId: item.docId, lane });
+      busy[lane] = `${item.docId}#${item.clipId || item.slot}`;
+      return {
+        ok: true,
+        waitCompletion: new Promise((resolve) => {
+          resolvers.set(item.id, () => {
+            busy[lane] = null;
+            resolve({ ok: true });
+          });
+        }),
+      };
+    },
+  });
+
+  // 1) defaultDocOrder MUST be seeded automatically on boot
+  assert.deepEqual(q.wheelStatus().wheel.docOrder, ['doc-15', 'doc-16', 'doc-33', 'texto-mariel']);
+
+  // 2) Two continuations of the SAME doc (doc-16) on different lanes MUST NEVER run simultaneously!
+  q.enqueue({ id: 't16-flow', docId: 'doc-16', clipId: 'vc-a', pieceKind: 'viral_clip', baseAt: 100, allowedLanes: ['FLOW'], authorized: true, authorizedBy: 'Raydel' });
+  q.enqueue({ id: 't16-vids', docId: 'doc-16', clipId: 'vc-b', pieceKind: 'viral_clip', baseAt: 100, allowedLanes: ['VIDS'], authorized: true, authorizedBy: 'Raydel' });
+  await q.tick();
+  assert.equal(launched.length, 1, 'Only ONE piece of doc-16 may run at a time even for continuations');
+  assert.equal(launched[0].id, 't16-flow');
+
+  // 3) While doc-16 runs in FLOW, doc-15 (next in defaultDocOrder) CAN run in VIDS, and doc-33 in GEMINI
+  q.enqueue({ id: 'd15-vids', docId: 'doc-15', clipId: 'vc-15', pieceKind: 'viral_clip', baseAt: 100, allowedLanes: ['VIDS'], authorized: true, authorizedBy: 'Raydel' });
+  q.enqueue({ id: 'd33-gem', docId: 'doc-33', clipId: 'vc-33', pieceKind: 'viral_clip', baseAt: 100, allowedLanes: ['GEMINI'], authorized: true, authorizedBy: 'Raydel' });
+  await q.tick();
+  assert.equal(launched.length, 3);
+  assert.deepEqual(
+    launched.map((x) => x.docId),
+    ['doc-16', 'doc-15', 'doc-33']
+  );
+
+  // 4) External busy lane (not in queue state) ALSO blocks same docId from launching on another lane
+  resolvers.get('t16-flow')?.();
+  resolvers.get('d15-vids')?.();
+  resolvers.get('d33-gem')?.();
+  await new Promise((r) => setTimeout(r, 20));
+  busy.FLOW = 'flow-own:texto-mariel#vc-ext';
+  q.enqueue({ id: 'mariel-vids', docId: 'texto-mariel', clipId: 'vc-m2', pieceKind: 'viral_clip', baseAt: 100, allowedLanes: ['VIDS'], authorized: true, authorizedBy: 'Raydel' });
+  await q.tick();
+  assert.equal(
+    launched.some((x) => x.id === 'mariel-vids'),
+    false,
+    'External lane busy on texto-mariel MUST block another texto-mariel piece on VIDS'
+  );
 
   fs.rmSync(dir, { recursive: true, force: true });
 });

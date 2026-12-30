@@ -47118,7 +47118,22 @@ app.get('/api/three-lane/status', (req, res) => {
 });
 
 // Auto-refill 3-lane short queue (Raydel 12/30/2026 11:13 AM — OFF by default via cola-tres-vias-activa)
+// Fixed 9-doc rotation order (Raydel 12/30/2026 02:35 PM + 04:07 PM):
+// 15 Krakatoa, 16 Titanic, 33 Flota de Indias, 35 Flota 1715, 31 Empire State, Ep.07 Tsunami 2004, Mariel, Alcatraz, Normandía.
+const DEFAULT_FIXED_SHORT_DOC_ORDER = [
+  'doc-1797190220439-beac', // Video 15 Tsunami 1883 (Krakatoa)
+  'doc-1797014275797-0d88', // Video 16 Construcción del Titanic
+  'doc-1796304464154-ixuz', // Video 33 La Flota de Indias
+  'doc-1797317860301-2lxy', // Video 35 1715 Treasure Fleet
+  'doc-1795401867074-v32r', // Video 31 Construcción del Empire State
+  'doc-1798053715725-3e1a', // Ep. 07 Tsunami 2004
+  'texto-mariel',           // Mariel (1980, texto-only)
+  'texto-alcatraz',         // Alcatraz (1962, texto-only)
+  'texto-normandia',        // Normandía (1944, texto-only)
+] as const;
+
 const shortLaneQueue = new ShortLaneQueue({
+  defaultDocOrder: DEFAULT_FIXED_SHORT_DOC_ORDER,
   getLaneBusy: (lane) => {
     const st = threeLaneDispatcher.status();
     const live = geminiProdHandlers.liveLaneState();
