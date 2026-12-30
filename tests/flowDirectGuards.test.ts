@@ -78,7 +78,7 @@ test('Skeptic R1 #1 & R2 #4/#5: attachApprovedOpeningImageDirect uses unique tem
       if (uploadPolls === 1) return { ready: false, count: 1, cx: 0, cy: 0, uploading: true };
       return { ready: true, count: 1, cx: 360, cy: 144, uploading: false };
     }
-    if (expr.includes('!beforeSet.has(src)')) {
+    if (expr.includes('beforeSet.has(src)')) {
       checkedNewPreviewNotBeforeSet = true;
       // Simulate only pre-existing End frame present -> MUST fail confirmation!
       return { ok: false, stillEmptyStart: true, newCount: 0 };

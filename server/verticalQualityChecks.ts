@@ -119,16 +119,17 @@ function tokenizeForParity(raw: string, lang: 'es' | 'en'): string[] {
     .replace(/[’`]/g, "'");
 
   if (lang === 'en') {
-    // In EN, comma groups thousands (46,000; 1,234.56) while dot is decimal (38.9; 3.141)
-    s = s.replace(/\b\d{1,3}(?:,\d{3})+(?=\.\d|\b|[^\d,])/g, (m) => m.replace(/,/g, ''));
+    // In EN, comma groups thousands (46,000; 1,234.56; NEVER leading zero like 0,005) while dot is decimal (38.9; 3.141)
+    s = s.replace(/\b[1-9]\d{0,2}(?:,\d{3})+(?=\.\d|\b|[^\d,])/g, (m) => m.replace(/,/g, ''));
   } else {
-    // In ES, dot groups thousands (46.000; 1.234,56); multi-group comma (1,000,000) or comma+dot (1,234.56) are thousands;
-    // single-group `1-3 digits,3 digits` (e.g. "46,000" or "3,141") is preserved as `A~B` for exact disambiguation.
+    // In ES, dot groups thousands (46.000; 1.234,56; NEVER leading zero like 0.005 — Skeptic R3 #4);
+    // multi-group comma (1,000,000) or comma+dot (1,234.56) are thousands;
+    // single-group `[1-9]\d{0,2},d{3}` (e.g. "46,000" or "3,141") is preserved as `A~B` for exact disambiguation.
     s = s
-      .replace(/\b\d{1,3}(?:\.\d{3})+(?=,\d|\b|[^\d.])/g, (m) => m.replace(/\./g, ''))
-      .replace(/\b\d{1,3}(?:,\d{3})+(?=\.\d)/g, (m) => m.replace(/,/g, ''))
-      .replace(/\b\d{1,3}(?:,\d{3}){2,}(?=\b|[^\d,])/g, (m) => m.replace(/,/g, ''))
-      .replace(/\b(\d{1,3}),(\d{3})(?=\b|[^\d,])/g, '$1~$2');
+      .replace(/\b[1-9]\d{0,2}(?:\.\d{3})+(?=,\d|\b|[^\d.])/g, (m) => m.replace(/\./g, ''))
+      .replace(/\b[1-9]\d{0,2}(?:,\d{3})+(?=\.\d)/g, (m) => m.replace(/,/g, ''))
+      .replace(/\b[1-9]\d{0,2}(?:,\d{3}){2,}(?=\b|[^\d,])/g, (m) => m.replace(/,/g, ''))
+      .replace(/\b([1-9]\d{0,2}),(\d{3})(?=\b|[^\d,])/g, '$1~$2');
   }
 
   const normalized = s

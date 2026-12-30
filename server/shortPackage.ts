@@ -1425,24 +1425,25 @@ export function resolveColaItemClipId(item: Partial<ColaItem> | null | undefined
     return true;
   };
 
+  // Skeptic R2 #1/#2 & R3 #3: gather ALL identifiers (root `clipId`, root `trailerSlot`, notes `clipId=`,
+  // `trailerSlot=`, and trailer `slotLabel`) into ONE set and require strictly ONE unique compatible ID.
+  const allIds = new Set<string>();
   const direct = String(item.clipId || '').trim();
-  const rootTrailerId =
-    item.trailerSlot !== undefined && item.trailerSlot !== null && Number.isInteger(Number(item.trailerSlot)) && Number(item.trailerSlot) >= 1
-      ? `trailer-${Number(item.trailerSlot)}`
-      : '';
-  if (direct && rootTrailerId && direct !== rootTrailerId) return '';
-  if (direct) return compatibleWithType(direct) ? direct : '';
-  if (rootTrailerId) return compatibleWithType(rootTrailerId) ? rootTrailerId : '';
+  if (direct) {
+    if (!validClipIdRe.test(direct)) return '';
+    allIds.add(direct);
+  }
+  if (item.trailerSlot !== undefined && item.trailerSlot !== null) {
+    const slotNum = Number(item.trailerSlot);
+    if (!Number.isInteger(slotNum) || slotNum < 1) return '';
+    allIds.add(`trailer-${slotNum}`);
+  }
 
-  // Skeptic R2 #1 & #2: gather ALL legacy identifiers (notes `clipId=`, `trailerSlot=`, and trailer `slotLabel`),
-  // strip trailing sentence punctuation (e.g. `clipId=vc-nuevo.`), reject malformed/empty tokens,
-  // and require strictly ONE unique compatible identifier across every source.
   const combinedNotes = `${String(item.geminiNote || '')}\n${String(item.notes || '')}`;
-  const legacyIds = new Set<string>();
   for (const m of combinedNotes.matchAll(/(?:^|[\s|,;(\[])clipId=([^\s|,;)\]]*)/g)) {
     const cleaned = String(m[1] || '').trim().replace(/[.:!?]+$/, '');
     if (!cleaned || !validClipIdRe.test(cleaned)) return '';
-    legacyIds.add(cleaned);
+    allIds.add(cleaned);
   }
 
   if (pieceType === 'trailer') {
@@ -1451,7 +1452,7 @@ export function resolveColaItemClipId(item: Partial<ColaItem> | null | undefined
       if (!/^\d{1,2}$/.test(cleaned)) return '';
       const n = Number(cleaned);
       if (n < 1 || n > 20) return '';
-      legacyIds.add(`trailer-${n}`);
+      allIds.add(`trailer-${n}`);
     }
     const slotLabel = String(item.slotLabel || '').trim();
     const labelMatch =
@@ -1460,12 +1461,12 @@ export function resolveColaItemClipId(item: Partial<ColaItem> | null | undefined
       /^(\d{1,2})$/.exec(slotLabel);
     if (labelMatch) {
       const n = Number(labelMatch[1]);
-      if (n >= 1 && n <= 20) legacyIds.add(`trailer-${n}`);
+      if (n >= 1 && n <= 20) allIds.add(`trailer-${n}`);
     }
   }
 
-  if (legacyIds.size !== 1) return '';
-  const only = [...legacyIds][0];
+  if (allIds.size !== 1) return '';
+  const only = [...allIds][0];
   return compatibleWithType(only) ? only : '';
 }
 

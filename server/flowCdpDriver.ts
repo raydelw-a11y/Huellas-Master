@@ -2367,7 +2367,7 @@ export class FlowCdpDriver {
         }
         return visible(document.querySelector('button[aria-label="Settings trigger"]'));
       })()`);
-      const cfg = await this.evalJson<{ hasSettings: boolean; modeConfirmed: boolean; framesConfirmed: boolean; lowerSelected: boolean }>(`(async () => {
+      const cfg = await this.evalJson<{ hasSettings: boolean; modeConfirmed: boolean; framesConfirmed: boolean; x1Confirmed: boolean; lowerSelected: boolean }>(`(async () => {
         const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
         const visible = (el) => {
           if (!el || !el.isConnected) return false;
@@ -2486,11 +2486,21 @@ export class FlowCdpDriver {
             }
           }
         }
-        // Always enforce single output (x1) in direct mode so Flow never generates 2 or 4 tiles at once!
-        const x1El = panelItems().find((e) => /^x\\s*1$/i.test(clean(e.innerText || e.textContent || '')));
-        if (x1El && !isSelected(x1El)) {
-          x1El.click();
-          await new Promise(r => setTimeout(r, 200));
+        // Always enforce single output (x1) in direct mode so Flow never generates 2 or 4 tiles at once (Skeptic R3 #1)
+        const countControls = panelItems().filter((e) => /^x\\s*[1-4]$/i.test(clean(e.innerText || e.textContent || '')));
+        const x1El = countControls.find((e) => /^x\\s*1$/i.test(clean(e.innerText || e.textContent || '')));
+        let x1Confirmed = false;
+        if (x1El) {
+          if (!isSelected(x1El)) {
+            x1El.click();
+            await new Promise(r => setTimeout(r, 250));
+          }
+          const recheckX1 = panelItems().find((e) => /^x\\s*1$/i.test(clean(e.innerText || e.textContent || '')));
+          x1Confirmed = Boolean((recheckX1 && isSelected(recheckX1)) || isSelected(x1El));
+        } else if (countControls.length === 0) {
+          // No count selector in panel: confirm Settings trigger label does not show x2/x3/x4
+          const stTxt = clean(stBtn.innerText || stBtn.textContent || '');
+          x1Confirmed = /\\bx1\\b/i.test(stTxt) || !/\\bx[2-9]\\b/i.test(stTxt);
         }
         let lowerSelected = false;
         if (${Boolean(opts.preferLowerPriority)}) {
@@ -2517,10 +2527,18 @@ export class FlowCdpDriver {
         else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
         await new Promise(r => setTimeout(r, 200));
         for (const pane of document.querySelectorAll('[data-hm-pre-direct]')) pane.removeAttribute('data-hm-pre-direct');
-        return { hasSettings: true, modeConfirmed, framesConfirmed, lowerSelected };
+        // Final check on Settings trigger button after closing overlay: must never show x2/x3/x4
+        const finalStTxt = clean(stBtn.innerText || stBtn.textContent || '');
+        if (/\\bx[2-9]\\b/i.test(finalStTxt)) x1Confirmed = false;
+        return { hasSettings: true, modeConfirmed, framesConfirmed, x1Confirmed, lowerSelected };
       })()`);
       await this.ensureDeepThinkingOn();
-      const allConfirmed = Boolean(cfg?.hasSettings && cfg?.modeConfirmed && (opts.mode !== 'video' || cfg?.framesConfirmed));
+      const allConfirmed = Boolean(
+        cfg?.hasSettings &&
+          cfg?.modeConfirmed &&
+          cfg?.x1Confirmed !== false &&
+          (opts.mode !== 'video' || cfg?.framesConfirmed)
+      );
       return {
         ok: allConfirmed,
         directMode: Boolean(cfg?.hasSettings),
@@ -2531,7 +2549,9 @@ export class FlowCdpDriver {
             ? { reason: 'No se encontró el panel de modo directo (Settings trigger) en Flow.' }
             : !cfg?.modeConfirmed
               ? { reason: `No se pudo confirmar la selección de modo ${opts.mode} en el panel de Flow.` }
-              : { reason: 'No se pudo confirmar el modo Frames (fotograma inicial) en el panel de Flow: se detiene sin generar.' }),
+              : cfg?.x1Confirmed === false
+                ? { reason: 'No se pudo confirmar la salida única (x1) en el panel de Flow: se detiene para no generar 4 tarjetas.' }
+                : { reason: 'No se pudo confirmar el modo Frames (fotograma inicial) en el panel de Flow: se detiene sin generar.' }),
       };
     } catch (e: any) {
       return { ok: false, directMode: false, lowerPrioritySelected: false, reason: String(e?.message || e).slice(0, 160) };
@@ -3460,10 +3480,12 @@ export class FlowCdpDriver {
           await this.cdp.send('Page.setInterceptFileChooserDialog', { enabled: false }, this.sessionId).catch(() => {});
         }
         // Wait for the uniquely named uploaded file (`uniqueUploadName`) to finish uploading in the Start picker
-        // (for 2K JPEGs ~3-4 MB, Flow may close the picker during upload or show the row before its thumbnail loads;
-        // if the picker closed, re-open Start; do NOT click until `!disabled` AND its thumbnail `<img>` has loaded!)
+        // (for 2K JPEGs ~3-4 MB, Flow may close the picker during upload or show "Uploading ..." before finishing;
+        // Skeptic R3 #2: verify elementFromPoint(cx, cy) hits the EXACT matched button right before clicking, and
+        // capture its `/asb/` asset prefix if rendered so step 3 can confirm the exact uploaded asset in Start).
         let pickedUploaded = false;
         let ambiguousMatch = false;
+        let expectedAssetPrefix = '';
         for (let i = 0; i < 90; i += 1) {
           await this.sleep(500);
           const pickRes = await this.evalJson<{
@@ -3473,6 +3495,7 @@ export class FlowCdpDriver {
             cy: number;
             uploading: boolean;
             overlayOpen: boolean;
+            assetPrefix: string;
           }>(`(() => {
             const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
             const visible = (el) => {
@@ -3485,33 +3508,47 @@ export class FlowCdpDriver {
             const target = ${JSON.stringify(uniqueUploadName)}.toLowerCase();
             const btns = Array.from(document.querySelectorAll('.cdk-overlay-container button')).filter(visible);
             if (btns.length === 0) {
-              // Picker closed during upload: re-click Start chip to re-open it
               const startChip = Array.from(document.querySelectorAll('button.empty-chip'))
                 .find((b) => visible(b) && clean(b.innerText || '') === 'Start');
               if (startChip) startChip.click();
-              return { ready: false, count: 0, cx: 0, cy: 0, uploading: false, overlayOpen: false };
+              return { ready: false, count: 0, cx: 0, cy: 0, uploading: false, overlayOpen: false, assetPrefix: '' };
             }
             const matches = btns.filter((b) => clean(b.innerText || b.getAttribute('aria-label') || '').toLowerCase().includes(target));
-            if (matches.length === 0) return { ready: false, count: 0, cx: 0, cy: 0, uploading: false, overlayOpen: true };
-            if (matches.length > 1) return { ready: false, count: matches.length, cx: 0, cy: 0, uploading: false, overlayOpen: true };
+            if (matches.length === 0) return { ready: false, count: 0, cx: 0, cy: 0, uploading: false, overlayOpen: true, assetPrefix: '' };
+            if (matches.length > 1) return { ready: false, count: matches.length, cx: 0, cy: 0, uploading: false, overlayOpen: true, assetPrefix: '' };
             const btn = matches[0];
             const btnText = clean(btn.innerText || btn.getAttribute('aria-label') || '');
             const isDisabled = Boolean(btn.disabled || btn.getAttribute('aria-disabled') === 'true');
             const isUploading = /\\buploading\\b/i.test(btnText);
             if (isDisabled || isUploading) {
-              return { ready: false, count: 1, cx: 0, cy: 0, uploading: true, overlayOpen: true };
+              return { ready: false, count: 1, cx: 0, cy: 0, uploading: true, overlayOpen: true, assetPrefix: '' };
+            }
+            const thumbImg = btn.querySelector('img');
+            // If Flow rendered an <img> inside the row, wait until it actually finishes loading
+            if (thumbImg && (!thumbImg.complete || thumbImg.naturalWidth < 16)) {
+              return { ready: false, count: 1, cx: 0, cy: 0, uploading: true, overlayOpen: true, assetPrefix: '' };
             }
             const r = btn.getBoundingClientRect();
-            return { ready: true, count: 1, cx: Math.round(r.left + r.width / 2), cy: Math.round(r.top + r.height / 2), uploading: false, overlayOpen: true };
-          })()`).catch(() => ({ ready: false, count: 0, cx: 0, cy: 0, uploading: false, overlayOpen: false }));
+            const cx = Math.round(r.left + r.width / 2);
+            const cy = Math.round(r.top + r.height / 2);
+            // Verify the exact matched button is under (cx, cy) so a gallery reorder cannot misclick another asset
+            const hitBtn = document.elementFromPoint(cx, cy)?.closest?.('button');
+            if (hitBtn !== btn) {
+              return { ready: false, count: 1, cx: 0, cy: 0, uploading: true, overlayOpen: true, assetPrefix: '' };
+            }
+            const rawSrc = String(thumbImg?.currentSrc || thumbImg?.getAttribute('src') || '').trim();
+            const asbM = /\\/asb\\/([^=?&#/]+)/i.exec(rawSrc);
+            const assetPrefix = asbM ? asbM[1].slice(0, 24) : '';
+            // Click directly on the verified DOM node synchronously so no reorder can occur between read and click
+            btn.click();
+            return { ready: true, count: 1, cx, cy, uploading: false, overlayOpen: true, assetPrefix };
+          })()`).catch(() => ({ ready: false, count: 0, cx: 0, cy: 0, uploading: false, overlayOpen: false, assetPrefix: '' }));
           if (pickRes?.count > 1) {
             ambiguousMatch = true;
             break;
           }
-          if (pickRes?.ready && pickRes.cx > 0 && pickRes.cy > 0) {
-            await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pickRes.cx, y: pickRes.cy, button: 'none' }, this.sessionId);
-            await this.cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: pickRes.cx, y: pickRes.cy, button: 'left', clickCount: 1 }, this.sessionId);
-            await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pickRes.cx, y: pickRes.cy, button: 'left', clickCount: 1 }, this.sessionId);
+          if (pickRes?.ready) {
+            expectedAssetPrefix = String(pickRes.assetPrefix || '');
             pickedUploaded = true;
             break;
           }
@@ -3522,8 +3559,8 @@ export class FlowCdpDriver {
         if (!pickedUploaded) {
           return { ok: false, error: `La imagen subida (${baseName}) no terminó de cargarse en el selector Start de Flow: se detiene sin pagar.` };
         }
-        // 3) Confirm the attachment actually populated the Start slot (no longer empty-chip + a NEW loaded preview image
-        // not already present before upload, so a pre-existing End thumbnail can NEVER falsely confirm Start)
+        // 3) Confirm the attachment actually populated the Start slot (no longer empty-chip + strictly 1 NEW loaded preview
+        // image not already present before upload, matching expectedAssetPrefix when known)
         let confirmed = false;
         let lastDiag = '';
         for (let i = 0; i < 30; i += 1) {
@@ -3538,6 +3575,7 @@ export class FlowCdpDriver {
               return Boolean(r && r.width >= 4 && r.height >= 4);
             };
             const beforeSet = new Set(${JSON.stringify(beforeComposerImgs)});
+            const expectedPrefix = ${JSON.stringify(expectedAssetPrefix)};
             const box = document.querySelector('[role="textbox"][contenteditable="true"]');
             const composer = box?.closest?.('flow-base-prompt-box, form, [data-composer]') || document.querySelector('flow-base-prompt-box');
             if (!composer) return { ok: false, stillEmptyStart: true, newCount: 0 };
@@ -3547,9 +3585,11 @@ export class FlowCdpDriver {
               .filter((img) => {
                 if (img.naturalWidth < 16) return false;
                 const src = String(img.currentSrc || img.getAttribute('src') || '').trim();
-                return Boolean(src) && !beforeSet.has(src);
+                if (!src || beforeSet.has(src)) return false;
+                if (expectedPrefix && !src.includes(expectedPrefix)) return false;
+                return true;
               });
-            return { ok: !stillEmptyStart && newPreviewImgs.length >= 1, stillEmptyStart, newCount: newPreviewImgs.length };
+            return { ok: !stillEmptyStart && newPreviewImgs.length === 1, stillEmptyStart, newCount: newPreviewImgs.length };
           })()`).catch(() => ({ ok: false, stillEmptyStart: true, newCount: 0 }));
           lastDiag = `stillEmptyStart=${check?.stillEmptyStart} newImgs=${check?.newCount}`;
           if (check?.ok) {

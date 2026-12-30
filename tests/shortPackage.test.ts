@@ -771,6 +771,15 @@ test('markShortPublishedIdempotent resolves clipId from legacy geminiNote (v16-v
   );
   // Skeptic #1 & R2 #1/#2: contradictory clipIds (including trailing period), conflicting trailer slotLabel,
   // or trailer clipId on a viral piece MUST return '' (triggering 409)
+  // Skeptic R3 #3: root clipId contradicting geminiNote clipId MUST return '' (409)
+  assert.equal(
+    resolveColaItemClipId({
+      pieceType: 'viral',
+      clipId: 'vc-antiguo',
+      geminiNote: 'clipId=vc-nuevo',
+    }),
+    ''
+  );
   assert.equal(
     resolveColaItemClipId({
       pieceType: 'viral',
