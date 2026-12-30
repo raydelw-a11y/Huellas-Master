@@ -383,3 +383,148 @@ test('Skeptic #1 & #2: 24 cr cap includes retries (never 48 cr), write-ahead res
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('Skeptic R2 #1/#2/#3: forbids 2nd paid click with unresolved reservation, rejects submit/Crear video buttons with exact selector allowlist, and keeps per-shot spent ledger across prompt/duration edits', async () => {
+  // Skeptic R2 #2: submit buttons and "Crear video" NEVER match; only explicit selector controls with exact allowed labels pass
+  assert.equal(isSafeDirectModeOption('Crear video', '', 'video', { tagName: 'button', type: 'submit' }), false);
+  assert.equal(isSafeDirectModeOption('Crear video', '', 'video', { tagName: 'button', type: 'button', hasSelectionAttr: true }), false);
+  assert.equal(isSafeDirectModeOption('Video', '', 'video', { tagName: 'button', type: 'submit' }), false);
+  assert.equal(isSafeDirectModeOption('Video', '', 'video', { tagName: 'button', type: '' }), false);
+  assert.equal(isSafeDirectModeOption('Video', '', 'video', { tagName: 'div', role: 'tab' }), true);
+  assert.equal(isSafeDirectModeOption('Frames to Video', '', 'video', { tagName: 'button', type: 'button', hasSelectionAttr: true }), true);
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-flow-skr2-'));
+  const dir1 = path.join(root, 'double-click');
+  const dir2 = path.join(root, 'edit-resume');
+  for (const d of [dir1, dir2]) {
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, 'Escena_01_Imagen.jpg'), FAKE_JPG);
+  }
+
+  const flowLane = createFlowLaneController();
+  const routes = new Map<string, (req: any, res: any) => any>();
+  const app = { get: (p: string, fn: any) => routes.set(`GET ${p}`, fn), post: (p: string, fn: any) => routes.set(`POST ${p}`, fn) };
+
+  let doubleClickMode = true;
+  let secondClickCheckResult: any = null;
+  let paidVideoSends = 0;
+
+  const handlers = registerGeminiProductionRoutes(app, {
+    dataDir: root,
+    port: 4200,
+    ffmpegPath: () => '/usr/bin/true',
+    readDocumentaries: () => [{ id: 'doc-prueba', title: 'Prueba', downloadFolderPath: root, clips: [] }],
+    resolveDocFolder: () => root,
+    extensionSeenAgoMs: () => 500,
+    enqueueGeminiOrder: (cmd: any) => {
+      if (cmd.prodKind === 'REVIEW') {
+        setImmediate(() =>
+          handlers.handleRemoteResult({
+            stageNumber: cmd.stageNumber,
+            remoteCommandId: cmd.commandId,
+            text: 'RESUMEN: ok.\nVEREDICTO: ✅\nCAUSA: ninguna',
+          })
+        );
+      }
+    },
+    dropGeminiOrder: () => {},
+    acquireFlowLane: (owner, opts) => flowLane.acquire(owner, opts),
+    openOwnFlowDriver: async () =>
+      ({
+        refuseCredits: true,
+        approveOnce: true,
+        activeOrderBudget: null,
+        creditsRefused: false,
+        creditsExceededReason: '',
+        attachToFlowTab: async () => {},
+        ensureProject: async () => ({ projectUrl: 'https://flow.google.com/project/skr2' }),
+        ensureDirectPromptMode: async () => ({ ok: true, directMode: true, lowerPrioritySelected: false }),
+        verifyZeroCreditsDisplayed: async () => ({ ok: true, credits: 0 }),
+        verifyCreditsDisplayed: async (opts: any) => {
+          const max = opts?.maxCredits ?? 0;
+          if (max < 24) return { ok: false, credits: 24, reason: `Flow pide 24 créditos (máximo autorizado: ${max} cr).` };
+          return { ok: true, credits: 24 };
+        },
+        sendPromptAndWait: async (_prompt: string, opts: any) => {
+          if (opts?.beforeClickCheck) {
+            const first = await opts.beforeClickCheck({ x: 100, y: 100 });
+            if (!first.ok) return { ok: false, error: first.reason, sent: false };
+            if (doubleClickMode && (opts?.maxCreditsPerItem ?? 0) > 0) {
+              // Simulate driver attempting a 2nd click while 1st reservation is unresolved!
+              secondClickCheckResult = await opts.beforeClickCheck({ x: 100, y: 100 });
+              return { ok: false, error: secondClickCheckResult.reason || 'blocked', sent: true };
+            }
+          }
+          if ((opts?.maxCreditsPerItem ?? 0) > 0) paidVideoSends += 1;
+          return { ok: true, sent: true };
+        },
+        waitForMediaItemsReady: async () => ({ ok: true }),
+        fetchMediaImageDataUrl: async () => `data:image/jpeg;base64,${FAKE_JPG.toString('base64')}`,
+        downloadVideo1080p: async (_name: string, dlDir: string) => {
+          fs.mkdirSync(dlDir, { recursive: true });
+          const target = path.join(dlDir, 'flow_clip.mp4');
+          fs.writeFileSync(target, makeFakeMp4Buffer('FLOW_R2'));
+          return { ok: true, filePath: target };
+        },
+        close: () => {},
+      } as any),
+  });
+
+  try {
+    // Skeptic R2 #1: 2nd beforeClickCheck while reservation is unresolved MUST be rejected!
+    await handlers.runPovShots({
+      tid: 'tid-r2-doubleclick',
+      docId: 'doc-prueba',
+      outDir: dir1,
+      stateFile: path.join(dir1, 'state.json'),
+      person: '',
+      refPrompt: '',
+      engine: 'FLOW',
+      own: { label: 'R2-1', about: 'R2-1' },
+      shots: [{ n: 1, seconds: 6, imagePrompt: 'Img', videoPrompt: 'Vid' }],
+      cancelled: () => false,
+      progress: () => {},
+    });
+    assert.equal(secondClickCheckResult?.ok, false, '2nd paid click with unresolved reservation MUST be blocked');
+    assert.match(String(secondClickCheckResult?.reason), /reserva sin resolver/);
+
+    // Skeptic R2 #3: Spend 24 cr on Scene 1, then edit prompt + duration and resume -> budget MUST stay 0 (NO refund!)
+    doubleClickMode = false;
+    const firstRun = await handlers.runPovShots({
+      tid: 'tid-r2-edit',
+      docId: 'doc-prueba',
+      outDir: dir2,
+      stateFile: path.join(dir2, 'state.json'),
+      person: '',
+      refPrompt: '',
+      engine: 'FLOW',
+      own: { label: 'R2-3', about: 'R2-3' },
+      shots: [{ n: 1, seconds: 6, imagePrompt: 'Original Img', videoPrompt: 'Original Vid' }],
+      cancelled: () => false,
+      progress: () => {},
+    });
+    assert.equal(firstRun.ok, true);
+    assert.equal(paidVideoSends, 1);
+
+    // Edit prompt & duration of Scene 1 and resume on same stateFile
+    const editedRun = await handlers.runPovShots({
+      tid: 'tid-r2-edit',
+      docId: 'doc-prueba',
+      outDir: dir2,
+      stateFile: path.join(dir2, 'state.json'),
+      person: '',
+      refPrompt: '',
+      engine: 'FLOW',
+      own: { label: 'R2-3', about: 'R2-3' },
+      shots: [{ n: 1, seconds: 8, imagePrompt: 'Edited Img', videoPrompt: 'Edited Vid' }],
+      cancelled: () => false,
+      progress: () => {},
+    });
+    assert.equal(editedRun.ok, false, 'resuming edited Scene 1 after spending 24 cr MUST NOT refund budget');
+    assert.equal(paidVideoSends, 1, 'no second paid video send allowed for Scene 1');
+    const stEdit = JSON.parse(fs.readFileSync(path.join(dir2, 'state.json'), 'utf8'));
+    assert.equal(stEdit.flowShotCredits['1'], 24);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -1092,26 +1092,64 @@ export interface FlowZeroCreditSnapshot {
   requireVideoMode?: boolean;
 }
 
+const ALLOWED_DIRECT_IMAGE_MODE_LABELS = new Set([
+  'image',
+  'images',
+  'imagen',
+  'imágenes',
+  'imagenes',
+  'text to image',
+]);
+const ALLOWED_DIRECT_VIDEO_MODE_LABELS = new Set([
+  'video',
+  'videos',
+  'frames to video',
+  'image to video',
+  'text to video',
+  'video from frames',
+]);
+
 /**
- * Skeptic #4: pure guard ensuring direct-mode option selection inside the opened Settings popup
- * NEVER matches a submit/generate button (e.g. "Generate video", "Start generation", "arrow_forward").
+ * Skeptic R2 #2: pure guard ensuring direct-mode option selection inside the opened Settings popup
+ * ONLY accepts explicit selector controls (NEVER submit buttons) with EXACT match against allowed mode labels.
  */
 export function isSafeDirectModeOption(
   text: string,
   ariaLabel: string,
-  mode: 'image' | 'video'
+  mode: 'image' | 'video',
+  controlMeta?: { tagName?: string; type?: string; role?: string; hasSelectionAttr?: boolean }
 ): boolean {
   const txt = String(text || '').replace(/\s+/g, ' ').trim();
   const aria = String(ariaLabel || '').replace(/\s+/g, ' ').trim();
   const combined = `${txt} ${aria}`.trim();
-  if (!combined) return false;
-  if (/\b(?:generate|start\s+generation|arrow_forward|send|submit|download|delete|settings\s+trigger)\b/i.test(combined)) {
+  if (!txt) return false;
+  if (/\b(?:generate|crear|start\s+generation|arrow_forward|send|submit|download|delete|settings\s+trigger)\b/i.test(combined)) {
     return false;
   }
-  if (mode === 'image') {
-    return /\bimage\b/i.test(txt) && !/\b(?:video|frames?\s+to\s+video|image\s+to\s+video)\b/i.test(txt);
+  if (controlMeta) {
+    const tag = String(controlMeta.tagName || '').toLowerCase();
+    const type = String(controlMeta.type || '').toLowerCase();
+    const role = String(controlMeta.role || '').toLowerCase();
+    if (tag === 'button' && (type === 'submit' || type === '')) {
+      // A <button> without type defaults to submit in forms; allow ONLY if explicitly marked as selector role or selection state.
+      const isSelectorRole = role === 'tab' || role === 'radio' || role === 'option' || role === 'menuitemradio' || role === 'menuitem';
+      if (!isSelectorRole && !controlMeta.hasSelectionAttr) return false;
+      if (type === 'submit') return false;
+    }
+    if (type === 'submit') return false;
+    const isAllowedSelector =
+      role === 'tab' ||
+      role === 'radio' ||
+      role === 'option' ||
+      role === 'menuitemradio' ||
+      role === 'menuitem' ||
+      (tag === 'button' && type === 'button' && Boolean(controlMeta.hasSelectionAttr));
+    if (!isAllowedSelector) return false;
   }
-  return /\b(?:video|frames?\s+to\s+video|image\s+to\s+video|text\s+to\s+video)\b/i.test(txt);
+  const normalized = txt.toLowerCase();
+  return mode === 'image'
+    ? ALLOWED_DIRECT_IMAGE_MODE_LABELS.has(normalized)
+    : ALLOWED_DIRECT_VIDEO_MODE_LABELS.has(normalized);
 }
 
 // Strictly line-scoped ([ \t], never crossing \r\n): prefix labels ("Used: 0 credits") MUST be stripped BEFORE suffix labels ("0 credits used")
@@ -2213,7 +2251,19 @@ export class FlowCdpDriver {
         };
         const isForbiddenBtn = (el) => {
           const combined = clean((el.innerText || el.textContent || '') + ' ' + (el.getAttribute?.('aria-label') || ''));
-          return /\\b(?:generate|start\\s+generation|arrow_forward|send|submit|download|delete|settings\\s+trigger)\\b/i.test(combined);
+          if (/\\b(?:generate|crear|start\\s+generation|arrow_forward|send|submit|download|delete|settings\\s+trigger)\\b/i.test(combined)) return true;
+          const tag = String(el.tagName || '').toLowerCase();
+          const type = String(el.getAttribute?.('type') || '').toLowerCase();
+          if (type === 'submit') return true;
+          const role = String(el.getAttribute?.('role') || '').toLowerCase();
+          const isRoleSel = role === 'tab' || role === 'radio' || role === 'option' || role === 'menuitemradio' || role === 'menuitem';
+          const hasSelAttr =
+            el.hasAttribute?.('aria-selected') ||
+            el.hasAttribute?.('aria-checked') ||
+            el.hasAttribute?.('aria-pressed') ||
+            el.hasAttribute?.('data-state');
+          if (!isRoleSel && !(tag === 'button' && type === 'button' && hasSelAttr)) return true;
+          return false;
         };
         const isSelected = (el) =>
           el.getAttribute?.('aria-selected') === 'true' ||
@@ -2223,7 +2273,7 @@ export class FlowCdpDriver {
           el.getAttribute?.('data-state') === 'checked';
         const stBtn = document.querySelector('button[aria-label="Settings trigger"]');
         if (!stBtn || !visible(stBtn)) return { hasSettings: false, modeConfirmed: false, lowerSelected: false };
-        // Skeptic #4: tag pre-existing overlays so we ONLY search inside the newly opened Settings panel!
+        // Skeptic #4 & R2 #2: tag pre-existing overlays so we ONLY search selector controls inside the newly opened Settings panel!
         const preTag = 'hm_pre_direct_' + Date.now();
         for (const pane of document.querySelectorAll('.cdk-overlay-pane, [role="menu"], [role="listbox"], [role="dialog"]')) {
           pane.setAttribute('data-hm-pre-direct', preTag);
@@ -2235,18 +2285,18 @@ export class FlowCdpDriver {
             .filter((p) => visible(p) && p.getAttribute('data-hm-pre-direct') !== preTag);
           const out = [];
           for (const p of panes) {
-            for (const el of p.querySelectorAll('button, [role="menuitem"], [role="option"], [role="tab"], [role="radio"]')) {
+            for (const el of p.querySelectorAll('[role="tab"], [role="radio"], [role="option"], [role="menuitemradio"], [role="menuitem"], button[type="button"][aria-selected], button[type="button"][aria-pressed], button[type="button"][aria-checked], button[type="button"][data-state]')) {
               if (visible(el) && !el.disabled && !isForbiddenBtn(el)) out.push(el);
             }
           }
           return out;
         };
-        const isTargetMode = (txt) =>
-          ${
-            opts.mode === 'image'
-              ? '/\\bimage\\b/i.test(txt) && !/\\b(?:video|frames?\\s+to\\s+video|image\\s+to\\s+video)\\b/i.test(txt)'
-              : '/\\b(?:video|frames?\\s+to\\s+video|image\\s+to\\s+video|text\\s+to\\s+video)\\b/i.test(txt)'
-          };
+        const allowedModeLabels = new Set(${JSON.stringify(
+          opts.mode === 'image'
+            ? [...ALLOWED_DIRECT_IMAGE_MODE_LABELS]
+            : [...ALLOWED_DIRECT_VIDEO_MODE_LABELS]
+        )});
+        const isTargetMode = (txt) => allowedModeLabels.has(clean(txt).toLowerCase());
         let modeConfirmed = false;
         const modeEl = panelItems().find((e) => isTargetMode(clean(e.innerText || e.textContent || '')));
         if (modeEl) {
