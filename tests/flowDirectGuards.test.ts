@@ -24,7 +24,7 @@ test('Skeptic R2 #1: ensureDirectPromptMode from Agent /chat/ URL navigates clea
     if (call === 2) return true; // inAgentNow = true
     if (expr.includes('contenteditable="true"')) return true; // ready after navigate
     if (expr.includes('Direct generation')) return true; // slash command
-    return { hasSettings: true, modeConfirmed: true, framesConfirmed: true, lowerSelected: true };
+    return { hasSettings: true, modeConfirmed: true, framesConfirmed: true, x1Confirmed: true, lowerSelected: true };
   };
 
   const res = await fakeDrv.ensureDirectPromptMode({
@@ -74,9 +74,9 @@ test('Skeptic R1 #1 & R2 #4/#5: attachApprovedOpeningImageDirect uses unique tem
     if (expr.includes('Upload media')) return { x: 700, y: 90 };
     if (expr.includes('matches.length > 1')) {
       uploadPolls += 1;
-      // First poll: still uploading (no loaded thumb yet) -> MUST wait! Second poll: ready with loaded thumb!
-      if (uploadPolls === 1) return { ready: false, count: 1, cx: 0, cy: 0, uploading: true };
-      return { ready: true, count: 1, cx: 360, cy: 144, uploading: false };
+      // First poll: still uploading -> wait; Second poll: ready with verified assetId!
+      if (uploadPolls === 1) return { ready: false, count: 1, cx: 0, cy: 0, uploading: true, needsRefresh: false, overlayOpen: true, assetId: '' };
+      return { ready: true, count: 1, cx: 360, cy: 144, uploading: false, needsRefresh: false, overlayOpen: true, assetId: 'AEOJRH_VERIFIED_START' };
     }
     if (expr.includes('beforeSet.has(src)')) {
       checkedNewPreviewNotBeforeSet = true;
