@@ -379,7 +379,9 @@ export function povFilesInUse(spec: Pick<PovRunSpec, 'engine' | 'outDir' | 'stat
   }
   return [...files];
 }
-export type PovRunResult = { ok: true; files: Record<number, string>; warnings?: string[] } | { ok: false; error: string };
+export type PovRunResult =
+  | { ok: true; files: Record<number, string>; warnings?: string[]; flowCreditsSpent?: number }
+  | { ok: false; error: string; flowCreditsSpent?: number };
 
 export interface GeminiProdDeps {
   dataDir: string;
@@ -7318,6 +7320,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               const fReady = await ensureOwnFlow();
               if (!('driver' in fReady)) return { ok: false, error: fReady.error };
               const drv = fReady.driver;
+              await drv.ensureDirectPromptMode?.({ projectUrl: flowProjectUrl, mode: 'image', aspectRatio: '9:16' });
               const zeroImg = await drv.verifyZeroCreditsDisplayed({ requireLowerPriority: false, allowDisabledWhenEmpty: true });
               if ('reason' in zeroImg) return { ok: false, error: zeroImg.reason };
               flowImgName = `Short_${shortTag}_Img_${shot.n}_t${s2.imageAttempts}`;
@@ -7327,6 +7330,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 shouldStop: spec.cancelled,
                 maxTotalCredits: 0,
                 maxCreditsPerItem: 0,
+                preferDirectMode: true,
                 beforeClickCheck: (pt) => drv.verifyZeroCreditsDisplayed({ requireLowerPriority: false, ...(pt ? { point: pt } : {}) }),
               });
               if (sendImg.blocked) return { ok: false, error: sendImg.blockedReason || 'Google Flow pidió verificación en Chrome.' };
@@ -7425,7 +7429,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           const secs = Math.max(3, Math.min(15, Math.round(shot.seconds)));
           const fresh = path.join(outDir, `${base}.nuevo.mp4`);
           if (own && shotEngine === 'FLOW') {
-            spec.progress(`${label} · escena ${i + 1} de ${total}: Flow (Lower Priority · 9:16 · 0 cr) crea el video (intento ${s2.attempts})…`, pctBase + 1);
+            spec.progress(`${label} · escena ${i + 1} de ${total}: Flow (9:16 · Lower Priority primero, tope ${FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO} cr) crea el video (intento ${s2.attempts})…`, pctBase + 1);
             const fReady = await ensureOwnFlow();
             if (!('driver' in fReady)) {
               s2.attempts -= 1;
@@ -7433,32 +7437,75 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               return { ok: false, error: fReady.error };
             }
             const drv = fReady.driver;
-            const zeroVid = await drv.verifyZeroCreditsDisplayed({ requireLowerPriority: true, allowDisabledWhenEmpty: true });
-            if ('reason' in zeroVid) {
+            await drv.ensureDirectPromptMode?.({
+              projectUrl: flowProjectUrl,
+              mode: 'video',
+              preferLowerPriority: true,
+              aspectRatio: '9:16',
+            });
+            const checkVidBudget = (extra: { point?: { x: number; y: number }; allowDisabledWhenEmpty?: boolean }) =>
+              typeof drv.verifyCreditsDisplayed === 'function'
+                ? drv.verifyCreditsDisplayed({
+                    maxCredits: FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO,
+                    requireLowerPriority: false,
+                    ...extra,
+                  })
+                : drv.verifyZeroCreditsDisplayed({ requireLowerPriority: true, ...extra });
+            const vidBudget = await checkVidBudget({ allowDisabledWhenEmpty: true });
+            if ('reason' in vidBudget) {
               s2.attempts -= 1;
               save();
-              return { ok: false, error: zeroVid.reason };
+              return { ok: false, error: vidBudget.reason, flowCreditsSpent: Number(state.flowCreditsSpent || 0) };
             }
+            let observedVideoCredits = Number(vidBudget.credits ?? 0);
             const flowVidName = `Short_${shortTag}_Vid_${shot.n}_t${s2.attempts}`;
             const motion = `${vidPromptText} ${VIDEO_STABILITY_RULES} Vertical 9:16 portrait framing, no black bars.`;
-            const vidOrder = `Generate 1 vertical 9:16 video using Veo 3.1 - Lite [Lower Priority] (0 credits, Deep Thinking ON)${flowImgName ? ` using ${flowImgName} as the exact opening frame` : ''}. Exact media name: ${flowVidName}\n${motion}`;
-            const sendVid = await drv.sendPromptAndWait(vidOrder, {
-              timeoutMs: 10 * 60 * 1000,
-              shouldStop: spec.cancelled,
-              maxTotalCredits: 0,
-              maxCreditsPerItem: 0,
-              beforeClickCheck: (pt) => drv.verifyZeroCreditsDisplayed({ requireLowerPriority: true, ...(pt ? { point: pt } : {}) }),
-            });
-            if (sendVid.blocked) return { ok: false, error: sendVid.blockedReason || 'Google Flow pidió verificación en Chrome.' };
+            const vidOrder =
+              observedVideoCredits === 0
+                ? `Generate 1 vertical 9:16 video using Veo 3.1 - Lite [Lower Priority] (0 credits, Deep Thinking ON)${flowImgName ? ` using ${flowImgName} as the exact opening frame` : ''}. Exact media name: ${flowVidName}\n${motion}`
+                : `Generate 1 vertical 9:16 video (Deep Thinking ON, max ${FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO} credits)${flowImgName ? ` using ${flowImgName} as the exact opening frame` : ''}. Exact media name: ${flowVidName}\n${motion}`;
+            const prevRefuseCredits = drv.refuseCredits;
+            let sendVid: Awaited<ReturnType<typeof drv.sendPromptAndWait>>;
+            try {
+              drv.refuseCredits = false;
+              sendVid = await drv.sendPromptAndWait(vidOrder, {
+                timeoutMs: 10 * 60 * 1000,
+                shouldStop: spec.cancelled,
+                maxTotalCredits: FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO,
+                maxCreditsPerItem: FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO,
+                preferDirectMode: true,
+                beforeClickCheck: async (pt) => {
+                  const res = await checkVidBudget(pt ? { point: pt } : {});
+                  if (res.ok && typeof res.credits === 'number') observedVideoCredits = res.credits;
+                  return res;
+                },
+              });
+            } finally {
+              drv.refuseCredits = prevRefuseCredits;
+            }
+            if (sendVid.blocked) return { ok: false, error: sendVid.blockedReason || 'Google Flow pidió verificación en Chrome.', flowCreditsSpent: Number(state.flowCreditsSpent || 0) };
             if (drv.creditsRefused || drv.creditsExceededReason) {
               s2.attempts -= 1;
               save();
-              return { ok: false, error: drv.creditsExceededReason || 'Flow intentó cobrar créditos en Lower Priority (0 créditos): se detuvo sin generar.' };
+              return {
+                ok: false,
+                error: drv.creditsExceededReason || `Flow pidió más de ${FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO} créditos: se detuvo sin generar.`,
+                flowCreditsSpent: Number(state.flowCreditsSpent || 0),
+              };
             }
             if (!sendVid.ok) {
               s2.reviews = [...(s2.reviews || []), { verdict: 'bad', summary: String(sendVid.error || 'Flow no devolvió el video').slice(0, 200), at: Date.now() }].slice(-6);
               save();
               continue;
+            }
+            if (observedVideoCredits > 0) {
+              state.flowCreditsSpent = (Number(state.flowCreditsSpent) || 0) + observedVideoCredits;
+              s2.flowCreditsSpent = (Number(s2.flowCreditsSpent) || 0) + observedVideoCredits;
+              save();
+              spec.progress(
+                `${label} · escena ${i + 1} de ${total}: Flow generó el video (${observedVideoCredits} cr · acumulado en esta pieza: ${state.flowCreditsSpent} cr).`,
+                pctBase + 2
+              );
             }
             await drv.waitForMediaItemsReady([flowVidName], { projectUrl: flowProjectUrl, timeoutMs: 10 * 60 * 1000, shouldStop: spec.cancelled });
             const dlDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-own-flow-'));
@@ -7779,9 +7826,21 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         }
       }
       const warnings = [...warningOf.entries(), ...failed.entries()].sort((x, y) => x[0] - y[0]).map(([, w]) => w);
-      spec.progress(warnings.length ? `${label}: escenas terminadas (${warnings.length} con aviso: ${warnings[0]})` : `${label}: todas las escenas listas.`, 99);
+      const totalCreditsSpent = Number(state.flowCreditsSpent || 0);
+      const creditSuffix = totalCreditsSpent > 0 ? ` (${totalCreditsSpent} cr en Flow)` : '';
+      spec.progress(
+        warnings.length
+          ? `${label}: escenas terminadas${creditSuffix} (${warnings.length} con aviso: ${warnings[0]})`
+          : `${label}: todas las escenas listas${creditSuffix}.`,
+        99
+      );
       for (const w of warnings) console.log(`[Tráiler 3] ${spec.tid} ⚠️ ${w}`);
-      return { ok: true, files, ...(warnings.length ? { warnings } : {}) };
+      return {
+        ok: true,
+        files,
+        ...(warnings.length ? { warnings } : {}),
+        ...(totalCreditsSpent > 0 ? { flowCreditsSpent: totalCreditsSpent } : {}),
+      };
       } finally {
         if (flowDriver) {
           try {
