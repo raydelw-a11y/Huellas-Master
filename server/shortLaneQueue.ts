@@ -1027,14 +1027,14 @@ export class ShortLaneQueue {
       return 10;
     };
 
-    // Skeptic R2 #2 + R3 #3 + R4 #2: determine BOTH requiredNextDocId AND its best available wheel type across ALL
-    // ready queued items BEFORE filtering by freeLanes, so a fallback type on FLOW never jumps ahead of the
-    // expected type waiting for busy VIDS!
+    // Skeptic R2 #2 + R3 #3 + R4 #2 + R5 #1: determine requiredNextDocId (when docOrder has >=1 doc) AND its best
+    // available wheel type across ALL ready queued items BEFORE filtering by freeLanes, even for a single-doc docOrder!
     const requiredNextDocId = w.docOrder.length >= 2 ? plan.nextDocId : null;
+    const typeTargetDocId = w.docOrder.length >= 1 ? plan.nextDocId : null;
     let requiredMinKindDist: number | null = null;
-    if (requiredNextDocId) {
+    if (typeTargetDocId) {
       const docReadyNew = allReadyQueued.filter(
-        (it) => !isFormatExplorer(it) && !isContinuationOrReview(it) && !blockedByDocCycle(it) && it.docId === requiredNextDocId
+        (it) => !isFormatExplorer(it) && !isContinuationOrReview(it) && !blockedByDocCycle(it) && it.docId === typeTargetDocId
       );
       if (docReadyNew.length > 0) {
         requiredMinKindDist = Math.min(...docReadyNew.map(wheelKindDistance));
@@ -1051,11 +1051,21 @@ export class ShortLaneQueue {
         return true;
       });
       if (!pool.length) return null;
-    } else if (plan.avoidDocId) {
-      const nonSameDoc = eligibleItems.filter(
-        ({ item }) => isFormatExplorer(item) || isContinuationOrReview(item) || item.docId !== plan.avoidDocId
-      );
-      if (nonSameDoc.length > 0) pool = nonSameDoc;
+    } else {
+      if (requiredMinKindDist !== null && typeTargetDocId) {
+        pool = pool.filter(({ item }) => {
+          if (isFormatExplorer(item) || isContinuationOrReview(item)) return true;
+          if (item.docId === typeTargetDocId && wheelKindDistance(item) > requiredMinKindDist!) return false;
+          return true;
+        });
+        if (!pool.length) return null;
+      }
+      if (plan.avoidDocId) {
+        const nonSameDoc = pool.filter(
+          ({ item }) => isFormatExplorer(item) || isContinuationOrReview(item) || item.docId !== plan.avoidDocId
+        );
+        if (nonSameDoc.length > 0) pool = nonSameDoc;
+      }
     }
 
     const docRank = (docId: string): number => {

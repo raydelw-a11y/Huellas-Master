@@ -47151,9 +47151,17 @@ const shortLaneQueue = new ShortLaneQueue({
     if (!orig?.recipe) {
       return { ok: false, reason: `No existe receta original guardada para ${item.docId}#${item.clipId || ''}.` };
     }
-    // Skeptic R3 #1/#2 + R4 #1: derive real kind from disk FIRST, enforce exact match for ALL kinds (including viral_clip),
-    // and check Raydel's server-side approval against the real recorded kind on disk.
-    const recordedKind = String((orig as any).pieceKind || (orig.recipe as any)?.pieceKind || 'viral_clip').trim();
+    // Skeptic R3 #1/#2 + R4 #1 + R5 #2: derive real kind from disk FIRST, fail closed if root & recipe disagree,
+    // enforce exact match for ALL kinds (including viral_clip), and check Raydel's approval against the real kind.
+    const rootKind = String((orig as any).pieceKind || '').trim();
+    const recipeKind = String((orig.recipe as any)?.pieceKind || '').trim();
+    if (rootKind && recipeKind && rootKind !== recipeKind) {
+      return {
+        ok: false,
+        reason: `La receta en disco tiene tipos contradictorios (${rootKind} vs ${recipeKind}): se detiene.`,
+      };
+    }
+    const recordedKind = rootKind || recipeKind || 'viral_clip';
     if (recordedKind !== kind) {
       return {
         ok: false,
