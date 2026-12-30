@@ -424,5 +424,37 @@ test('shortLaneQueue wheel: full doc-by-doc cycle (no repeat until all pass), 5-
   await q3.tick();
   assert.deepEqual(launched3, [], 'doc-B MUST NOT jump ahead of doc-A while doc-A waits for busy VIDS');
 
+  // Skeptic R3 #1/#3: strict plan.nextDocId blocks doc-B when doc-A is not enqueued yet, and validateItem runs on enqueue + dispatch
+  const onFile4 = path.join(dir, 'on4');
+  const launched4: string[] = [];
+  let serverApprovedFe = false;
+  const q4 = new ShortLaneQueue({
+    queueFile: path.join(dir, 'queue4.json'),
+    enableSwitchPath: onFile4,
+    killSwitchPath: killFile,
+    getLaneBusy: () => null,
+    checkMacLoad: () => ({ ok: true }),
+    validateItem: (item) => {
+      if (item.pieceKind === 'format_explorer' && !serverApprovedFe) {
+        return { ok: false, reason: 'format_explorer requiere aprobación de Raydel registrada en el servidor.' };
+      }
+      return { ok: true };
+    },
+    dispatchToLane: async (item) => {
+      launched4.push(item.id);
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  q4.configureWheel({ docOrder: ['doc-A', 'doc-B'], nextIndex: 0 });
+  assert.equal(
+    q4.enqueue({ id: 'fe-unapproved', docId: 'doc-A', clipId: 'fe1', pieceKind: 'format_explorer', baseAt: 100, allowedLanes: ['FLOW'], authorized: true, authorizedBy: 'Raydel' }).ok,
+    false,
+    'declarative authorizedBy=Raydel MUST be rejected without server-side approval'
+  );
+  q4.enqueue({ id: 'b-early', docId: 'doc-B', clipId: 'cb', pieceKind: 'viral_clip', baseAt: 100, allowedLanes: ['FLOW'], authorized: true, authorizedBy: 'Raydel' });
+  fs.writeFileSync(onFile4, '1');
+  await q4.tick();
+  assert.deepEqual(launched4, [], 'doc-B enqueued before doc-A MUST wait for doc-A under strict plan.nextDocId');
+
   fs.rmSync(dir, { recursive: true, force: true });
 });

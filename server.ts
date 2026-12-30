@@ -41006,6 +41006,12 @@ app.post('/api/viral-clips/original/order-from-text', (req, res) => {
             for (let n = 2; fs.existsSync(path.join(VIRAL_TEXT_SOURCES_DIR, `${candidate}.json`)) && n < 500; n++) {
               candidate = `${slug}-${n + 1}`;
             }
+            if (fs.existsSync(path.join(VIRAL_TEXT_SOURCES_DIR, `${candidate}.json`))) {
+              return res.status(409).json({
+                ok: false,
+                error: 'Demasiadas fuentes guardadas con ese mismo título: usa un título distinto o indica sourceId.',
+              });
+            }
             slug = candidate;
             sourceId = `texto-${slug}`;
           }
@@ -47145,10 +47151,20 @@ const shortLaneQueue = new ShortLaneQueue({
     if (!orig?.recipe) {
       return { ok: false, reason: `No existe receta original guardada para ${item.docId}#${item.clipId || ''}.` };
     }
-    if (kind === 'format_explorer') {
-      const auth = String(item.authorizedBy || '').trim();
-      if (!/^raydel\b/i.test(auth) || /\b(?:sin|no)\b/i.test(auth)) {
-        return { ok: false, reason: 'format_explorer solo se admite cuando lo autoriza directamente Raydel.' };
+    // Skeptic R3 #1 & #2: verify declared non-viral pieceKind matches server-recorded recipe format/approval on disk
+    if (kind === 'pov_contemplative' || kind === 'did_you_know' || kind === 'format_explorer') {
+      const recordedKind = String((orig as any).pieceKind || (orig.recipe as any)?.pieceKind || '').trim();
+      if (recordedKind !== kind) {
+        return {
+          ok: false,
+          reason: `La receta guardada en disco no está registrada como ${kind} (actual: ${recordedKind || 'viral_clip'}).`,
+        };
+      }
+      if (kind === 'format_explorer' && (orig as any).raydelApproved !== true) {
+        return {
+          ok: false,
+          reason: 'format_explorer requiere aprobación de Raydel registrada en el servidor para esa pieza.',
+        };
       }
     }
     return { ok: true };

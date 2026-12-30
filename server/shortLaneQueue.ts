@@ -222,6 +222,11 @@ export function normalizeShortPieceKind(raw: unknown): ShortPieceKind | null {
   return null;
 }
 
+export function trailerSlotToType(slot: unknown): ShortTrailerType {
+  const n = Math.floor(Number(slot));
+  return Number.isInteger(n) && n >= 1 ? ((((n - 1) % 4) + 1) as ShortTrailerType) : 1;
+}
+
 export function inferPieceKindOfItem(item: Pick<ShortLaneQueueItem, 'pieceKind' | 'clipId' | 'slot'>): ShortPieceKind {
   if (item.pieceKind) return item.pieceKind;
   if (!item.clipId && Number.isInteger(Number(item.slot)) && Number(item.slot) >= 1) return 'trailer';
@@ -451,6 +456,10 @@ export class ShortLaneQueue {
     }
     if (it.preferredLane !== 'auto' && !it.allowedLanes.includes(it.preferredLane)) {
       return { ok: false, reason: 'preferredLane incompatible con allowedLanes.' };
+    }
+    if (this.deps.validateItem) {
+      const vr = this.deps.validateItem(it as ShortLaneQueueItem);
+      if (vr.ok === false) return { ok: false, reason: vr.reason };
     }
     return { ok: true };
   }
@@ -932,10 +941,11 @@ export class ShortLaneQueue {
     }
     w.nextIndex = (w.nextIndex + matchedOffset + 1) % SHORT_QUEUE_WHEEL_KINDS.length;
     if (kind === 'trailer') {
-      // Skeptic R1 #3 + R2 #4: advance from the trailer type actually executed (mapped 1->2->3->4->1)
-      const rawSlot = Number(item.slot);
+      // Skeptic R1 #3 + R3 #4: single canonical trailerSlotToType mapping used for both selection and advancing
       const executedType =
-        Number.isInteger(rawSlot) && rawSlot >= 1 ? ((((rawSlot - 1) % 4) + 1) as ShortTrailerType) : w.nextTrailerSlot;
+        Number.isInteger(Number(item.slot)) && Number(item.slot) >= 1
+          ? trailerSlotToType(item.slot)
+          : w.nextTrailerSlot;
       w.nextTrailerSlot = ((executedType % 4) + 1) as ShortTrailerType;
     }
     if (w.docOrder.includes(item.docId)) {
@@ -1002,17 +1012,9 @@ export class ShortLaneQueue {
       w.docOrder.length >= 2 &&
       (!docOrderSet.has(it.docId) || usedInCycleSet.has(it.docId) || it.docId === plan.avoidDocId);
 
-    // Skeptic R2 #2: determine the next documentary in fixed docOrder BEFORE filtering by freeLanes so doc-B never jumps
-    // ahead of doc-A just because doc-A's lane is temporarily busy!
-    let requiredNextDocId: string | null = null;
-    if (w.docOrder.length >= 2) {
-      const queuedDocsInCycle = new Set(
-        allReadyQueued
-          .filter((it) => !isFormatExplorer(it) && !isContinuationOrReview(it) && !blockedByDocCycle(it))
-          .map((it) => it.docId)
-      );
-      requiredNextDocId = plan.remainingDocsInCycle.find((d) => queuedDocsInCycle.has(d)) || null;
-    }
+    // Skeptic R2 #2 + R3 #3: strictly require `plan.nextDocId` when fixed docOrder has >=2 docs, so doc-B never
+    // jumps ahead of doc-A (neither when doc-A's lane is busy nor when doc-B was enqueued before doc-A).
+    const requiredNextDocId = w.docOrder.length >= 2 ? plan.nextDocId : null;
 
     let pool = eligibleItems;
     if (w.docOrder.length >= 2) {
@@ -1041,9 +1043,9 @@ export class ShortLaneQueue {
       if (kind === 'format_explorer') return -2;
       for (let off = 0; off < SHORT_QUEUE_WHEEL_KINDS.length; off++) {
         if (SHORT_QUEUE_WHEEL_KINDS[(plan.wheelIndex + off) % SHORT_QUEUE_WHEEL_KINDS.length] === kind) {
-          // Skeptic R1 #3: apply trailer slot rotation preference whether trailer is the primary OR fallback type
+          // Skeptic R1 #3 + R3 #4: unified trailerSlotToType matching for both primary and fallback trailer slots
           if (kind === 'trailer') {
-            return (Number(it.slot) || 1) === w.nextTrailerSlot ? off : off + 0.5;
+            return trailerSlotToType(it.slot) === w.nextTrailerSlot ? off : off + 0.5;
           }
           return off;
         }
