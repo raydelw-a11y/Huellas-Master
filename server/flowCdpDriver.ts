@@ -3536,7 +3536,7 @@ export class FlowCdpDriver {
             }
             const rawSrc = String(thumbImg.currentSrc || thumbImg.getAttribute('src') || '').trim();
             const asbM = /\\/asb\\/([^=?&#/]+)/i.exec(rawSrc);
-            const assetId = asbM ? asbM[1].slice(0, 24) : rawSrc;
+            const assetId = asbM ? asbM[1] : rawSrc;
             if (!assetId) {
               return { ready: false, count: 1, cx: 0, cy: 0, uploading: true, needsRefresh: false, overlayOpen: true, assetId: '' };
             }
@@ -3597,15 +3597,20 @@ export class FlowCdpDriver {
             const stillEmptyStart = Array.from(composer.querySelectorAll('button.empty-chip'))
               .some((b) => visible(b) && clean(b.innerText || '') === 'Start');
             const swapBtn = composer.querySelector('button[aria-label="Swap first and last frames"]');
-            const swapLeft = swapBtn && visible(swapBtn) ? swapBtn.getBoundingClientRect().left : Number.POSITIVE_INFINITY;
+            if (!swapBtn || !visible(swapBtn)) return { ok: false, stillEmptyStart: true, newCount: 0 };
+            const swapLeft = swapBtn.getBoundingClientRect().left;
+            const extractAssetId = (s) => {
+              const m = /\\/asb\\/([^=?&#/]+)/i.exec(s);
+              return m ? m[1] : s;
+            };
             const startMatchedImgs = Array.from(composer.querySelectorAll('img[src^="blob:"], img[src^="data:image/"], img[src*="/asb/"]'))
               .filter((img) => {
-                if (img.naturalWidth < 16) return false;
+                if (!visible(img) || img.naturalWidth < 16) return false;
                 const r = img.getBoundingClientRect?.();
-                if (!r || r.left >= swapLeft) return false; // Must sit in Start slot (left of Swap), NEVER End!
+                if (!r || r.right > swapLeft + 2) return false; // Must sit visibly in Start slot (strictly left of visible Swap), NEVER End!
                 const src = String(img.currentSrc || img.getAttribute('src') || '').trim();
                 if (!src || beforeSet.has(src)) return false;
-                return src.includes(expectedId);
+                return extractAssetId(src) === expectedId;
               });
             return { ok: !stillEmptyStart && startMatchedImgs.length === 1, stillEmptyStart, newCount: startMatchedImgs.length };
           })()`).catch(() => ({ ok: false, stillEmptyStart: true, newCount: 0 }));
