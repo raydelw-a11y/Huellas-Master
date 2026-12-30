@@ -39,6 +39,7 @@ import { viralLangFromFile, type QuestionFor, type ShortQuestion } from './short
 import {
   checkSplitCaptionBreaks,
   runMusicBedCheck,
+  runTrailingBlackCheck,
   runVerticalCaptionCheck,
   runVerticalTitleCheck,
   runVoiceMusicBalanceCheck,
@@ -1212,6 +1213,25 @@ export function createShortReview(deps: ShortReviewDeps) {
             ]
           : []),
       ];
+      const trailingBlackCheck = await runTrailingBlackCheck(piece.file).catch((err: any) => ({
+        ok: true,
+        skipped: true,
+        trailingBlack: false,
+        severity: null as 'alta' | 'media' | null,
+        trailingBlackSec: null as number | null,
+        blackStartSec: null as number | null,
+        maxAllowedSec: 0.5,
+        warnings: [] as string[],
+        error: String(err?.message || err || 'error inesperado').slice(0, 160),
+      }));
+      const trailingBlackWarnings = [
+        ...trailingBlackCheck.warnings,
+        ...(trailingBlackCheck.skipped
+          ? [
+              `AVISO (final en negro sin comprobar): no se pudo analizar el tramo final del video (${trailingBlackCheck.error || 'comprobador no disponible'}).`,
+            ]
+          : []),
+      ];
       const captionSplitCheck = Array.isArray(captionCheck.raw?.captionCues)
         ? checkSplitCaptionBreaks(captionCheck.raw.captionCues)
         : { ok: true, flagged: false, cueCount: 0, affectedCueCount: 0, issueCount: 0, issues: [], warnings: [] as string[] };
@@ -1278,6 +1298,24 @@ export function createShortReview(deps: ShortReviewDeps) {
             ? 'Verificar por qué no se pudo medir la separación voz-música (comprobación local en modo AVISO).'
             : 'Bajar la música de fondo o aplicar sidechain ducking para mantener al menos ~14 dB bajo la voz narrativa (comprobación local en modo AVISO).',
         })),
+        ...trailingBlackWarnings.map((w) => {
+          const hasStart =
+            !trailingBlackCheck.skipped &&
+            typeof trailingBlackCheck.blackStartSec === 'number' &&
+            Number.isFinite(trailingBlackCheck.blackStartSec) &&
+            trailingBlackCheck.blackStartSec >= 0;
+          const tSec = hasStart ? trailingBlackCheck.blackStartSec! : 0;
+          return {
+            t: tSec,
+            at: hasStart ? clock(tSec) : trailingBlackCheck.skipped ? '0:00' : 'final',
+            type: trailingBlackCheck.skipped ? 'final_en_negro_sin_comprobar' : 'final_en_negro',
+            severity: 'aviso' as ReviewSeverity,
+            sees: w,
+            should: trailingBlackCheck.skipped
+              ? 'Verificar por qué no se pudo analizar si el video termina en negro (comprobación local en modo AVISO).'
+              : 'Evitar que el corto termine en negro más de 0,5 s: recortar el fundido a negro o cerrar sobre una escena iluminada (comprobación local en modo AVISO).',
+          };
+        }),
         ...captionSplitFailures,
       ];
       writeShortResult(piece.resultFile, {
@@ -1294,6 +1332,7 @@ export function createShortReview(deps: ShortReviewDeps) {
         ...(captionCheck.warnings.length ? { localCaptionWarnings: captionCheck.warnings } : {}),
         ...(musicBedWarnings.length ? { localMusicBedWarnings: musicBedWarnings } : {}),
         ...(voiceMusicBalanceWarnings.length ? { localVoiceMusicWarnings: voiceMusicBalanceWarnings } : {}),
+        ...(trailingBlackWarnings.length ? { localTrailingBlackWarnings: trailingBlackWarnings } : {}),
         ...(captionSplitCheck.warnings.length ? { localCaptionSplitWarnings: captionSplitCheck.warnings } : {}),
         complete: parsed.complete,
         answer: String(out.text || '').slice(0, 30_000),
