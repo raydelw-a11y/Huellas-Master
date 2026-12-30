@@ -43,6 +43,23 @@ import { NO_SHEET_NOTE, closeLookPrompt, goesAlong, isFramePairClip, joinFullTur
 import { CLOSE_LOOK_ON, closeLookQuestion, enlargedPieces } from './closeLook';
 import { asksForCameraTurns, cameraTurnOf, cameraTurnOfText, turnOfSomebodyIdle } from '../src/utils/cameraTurns';
 import { asksForCloseUps } from '../src/utils/objectCloseUps';
+import { resolveRefFile } from './refCache';
+import {
+  buildContinuityPreAnimatePrompt,
+  computeContinuityPreAnimateFingerprint,
+  selectPreAnimateAttachments,
+  selectVideoReviewAttachments,
+} from './continuityCheck';
+import {
+  appendContinuityAddendumToPrompt,
+  defaultRefCacheStoreRoot,
+  evaluateDocContinuityGate,
+  isRefCacheWiringEnabled,
+  persistDataUrlRefToCache,
+  persistFileRefToCache,
+  prepareClipRefStrip,
+  resolveClipContinuityRefs,
+} from './refCacheWiring';
 import {
   REVIEW_COPY_MAX_BYTES,
   REVIEW_MAX_SECONDS,
@@ -907,7 +924,12 @@ export function imageReviewPrompt(o: {
 export function reviewPromptFor(
   clip: any,
   frameTimes: number[],
-  opts: { durationSec?: number; contactSheet?: boolean; localNotes?: string[] } = {}
+  opts: {
+    durationSec?: number;
+    contactSheet?: boolean;
+    localNotes?: string[];
+    continuityRefs?: Array<{ tag: string; category?: string }>;
+  } = {}
 ): string {
   const secs = Math.max(1, Math.round(Number(opts.durationSec) || clipSeconds(clip, 10)));
   const useSheet = Boolean(opts.contactSheet || frameTimes.length >= 9);
@@ -916,9 +938,11 @@ export function reviewPromptFor(
       ? ` y 1 hoja de contacto 4×4 (${frameTimes.length} fotogramas de izquierda a derecha y de arriba abajo en los segundos ${frameTimes.map((t) => t.toFixed(1)).join(', ')})`
       : ` y ${frameTimes.length} fotogramas sacados del video en los segundos ${frameTimes.map((t) => t.toFixed(1)).join(', ')}`
     : '';
-  return [
+  const hasStrip = Boolean(opts.continuityRefs && opts.continuityRefs.length > 0);
+  const stripDesc = hasStrip ? ' y 1 tira de fichas de referencia' : '';
+  const basePrompt = [
     `Revisa el video adjunto (un solo clip de ${secs} segundos para un documental histórico) contra el prompt con el que se creó.`,
-    `Adjuntos, en este orden: el video, su imagen inicial${attachDesc}.`,
+    `Adjuntos, en este orden: el video, su imagen inicial${attachDesc}${stripDesc}.`,
     'Primero, para cada toma (un corte de cámara empieza una toma nueva), revisa objetos y personas desde el PRIMER fotograma hasta el ÚLTIMO aplicando física irreversible y persistencia de daño: si el prompt pide que algo se rompa, caiga, arda o dispare, ese cambio ES deseado pero DEBE seguir roto, caído o quemado hasta el último fotograma (si se regenera intacto es ❌). En cambio, cualquier objeto que aparezca o desaparezca sin causa física ni orden del prompt (p. ej. un botafuegos o herramienta que desaparece de la mano), cambie de forma o se duplique es ❌.',
     'Después escribe una línea que empiece por «Personas:» con, para cada toma, cuántas personas se ven en el primer fotograma, cuántas en el último y cuántas pide el prompt. Cuéntalas de una en una en la hoja de contacto / fotogramas adjuntos. Es ❌ si en algún momento hay menos o más personas de las que pide el prompt, si alguien desaparece/sale del cuadro/aparece de la nada, si hay personas congeladas o rígidas como maniquíes cuando el prompt pide acción viva, o si hay gemelos/clones con la misma cara, barba o ropa repetida entre personajes distintos (salvo uniforme idéntico pedido expresamente).',
     ...((turn) => (turn ? [turnReviewNote(turn)] : []))(cameraTurnOf(clip)),
@@ -934,6 +958,7 @@ export function reviewPromptFor(
     'VEREDICTO: ✅ si está bien, ⚠️ si hay un detalle menor que el usuario debe decidir, ❌ si hay que regenerarlo.',
     'CAUSA: imagen si el fallo ya está en la imagen inicial, video si aparece al animar, ninguna si no hay fallo.',
   ].join('\n');
+  return hasStrip ? appendContinuityAddendumToPrompt(basePrompt, opts.continuityRefs || []) : basePrompt;
 }
 
 const run = (bin: string, args: string[], timeoutMs = 30000) =>
@@ -963,6 +988,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   const dir = path.join(deps.dataDir, 'gemini-production');
   /** the second look at the camera turns (closeLook.ts) is only made while this file is there: no restart is needed */
   const closeLookIsOn = () => fs.existsSync(path.join(dir, CLOSE_LOOK_ON));
+  /** Hoja 3 hot switch (off by default; on with `ref-cache-activo`, immediately killed by `ref-cache-apagado`). */
+  const refCacheRoot = defaultRefCacheStoreRoot();
+  const refCacheOn = () => isRefCacheWiringEnabled(refCacheRoot);
   fs.mkdirSync(dir, { recursive: true });
   const fileFor = (docId: string) => path.join(dir, `${docId.replace(/[^a-zA-Z0-9_-]/g, '_')}.json`);
   const jobs = new Map<string, ProdJob>();
@@ -1435,11 +1463,31 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   // ---------------------------------------------------------------- prompts
   // The sheets of the characters of a picture (`who`: who that person is in its text), and what its prompt names with an @Tag
   interface Attached { tag: string; file: string; who?: string }
-  const refAttachments = (prompt: string, refsDir: string, sheets: PictureSheet[] = [], without: PictureSheet[] = []) => {
+  const refAttachments = (
+    prompt: string,
+    refsDir: string,
+    sheets: PictureSheet[] = [],
+    without: PictureSheet[] = [],
+    cacheOpts?: { docId: string; docFolder?: string; preferCache?: boolean }
+  ) => {
     const files = listDir(refsDir);
+    const useCache = Boolean(cacheOpts?.docId && refCacheOn());
     const attached: Attached[] = [];
     for (const { tag, who } of [...sheets, ...tagsInPrompt(prompt).map((t): { tag: string; who?: string } => ({ tag: t }))]) {
       if ([...attached, ...without].some((a) => a.tag.toLowerCase() === tag.toLowerCase())) continue;
+      if (useCache && cacheOpts) {
+        const hit = resolveRefFile({
+          storeRoot: refCacheRoot,
+          docId: cacheOpts.docId,
+          tag,
+          docFolder: cacheOpts.docFolder,
+          preferCache: cacheOpts.preferCache,
+        });
+        if (hit.ok && hit.filePath) {
+          attached.push({ tag, file: hit.filePath, ...(who ? { who } : {}) });
+          continue;
+        }
+      }
       const f = referenceFileOf(files, tag);
       if (f) attached.push({ tag, file: path.join(refsDir, f), ...(who ? { who } : {}) });
     }
@@ -1729,6 +1777,22 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             : ''
         }`
       );
+      if (refCacheOn()) {
+        const hasRendered = listDir(clipsDir).some((f) => /\.mp4$/i.test(f));
+        const gate = evaluateDocContinuityGate({
+          storeRoot: refCacheRoot,
+          docId: job.docId,
+          docFolder: root,
+          references: Array.isArray(doc.references) ? doc.references : [],
+          clipTags: clips.map((c) => ({ clipNumber: Number(c.clipNumber), tags: tagsOf(c) })),
+          hasExistingRenderedClips: hasRendered,
+        });
+        if (gate.indexError) {
+          say(job, `⚠️ ref-cache (${job.docId}): ${gate.indexError}`);
+        } else if (gate.mode === 'strict-hold' && gate.blockedClips.length > 0) {
+          say(job, `🛑 Continuidad (compuerta progresiva): ${gate.warningBanner} Clips señalados: ${gate.blockedClips.join(', ')}.`);
+        }
+      }
     };
 
     // Single non-waiting warning-only FIFO queue (paso1-antes, 12/27/2026) shared by FLOW_AUTO, GEMINI, VIDS.
@@ -1813,10 +1877,45 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         const videoPrompt = latestClip?.isStaticBroll ? '' : String(latestClip?.videoPrompt || '');
         const imagePrompt = String(latestClip?.imagePrompt || '');
         const narration = clipNarrationText(latestClip);
-        const fp = computePreAnimateFingerprint({ imageHash, videoPrompt, imagePrompt, narration, prevClipHash });
+        const refPaths = refCacheOn()
+          ? resolveClipContinuityRefs({
+              storeRoot: refCacheRoot,
+              docId: job.docId,
+              docFolder: root,
+              docReferences: Array.isArray(doc.references) ? doc.references : [],
+              clip: latestClip,
+              extraTags: tagsOf(latestClip),
+            }).map((r) => r.filePath)
+          : [];
+        const fp = refPaths.length
+          ? computeContinuityPreAnimateFingerprint({ imageHash, videoPrompt, imagePrompt, narration, prevClipHash, refPaths })
+          : computePreAnimateFingerprint({ imageHash, videoPrompt, imagePrompt, narration, prevClipHash });
         return { fp, imageHash, imgFile, imgPath, prevPath, videoPrompt, imagePrompt, narration };
       }
-      return clipPreAnimateFingerprint(clipsDir, files, latestClip);
+      const baseRes = clipPreAnimateFingerprint(clipsDir, files, latestClip);
+      if (!baseRes || !refCacheOn()) return baseRes;
+      const refPaths = resolveClipContinuityRefs({
+        storeRoot: refCacheRoot,
+        docId: job.docId,
+        docFolder: root,
+        docReferences: Array.isArray(doc.references) ? doc.references : [],
+        clip: latestClip,
+        extraTags: tagsOf(latestClip),
+      }).map((r) => r.filePath);
+      if (!refPaths.length) return baseRes;
+      const prevFile = n > 1 ? clipVideoOf(files, n - 1) : '';
+      const prevClipHash = prevFile ? fileStatSig(path.join(clipsDir, prevFile)) : '';
+      return {
+        ...baseRes,
+        fp: computeContinuityPreAnimateFingerprint({
+          imageHash: baseRes.imageHash,
+          videoPrompt: baseRes.videoPrompt,
+          imagePrompt: baseRes.imagePrompt,
+          narration: baseRes.narration,
+          prevClipHash,
+          refPaths,
+        }),
+      };
     };
     const finishPreAnimateQueue = () => {
       runFinished = true;
@@ -1860,13 +1959,43 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             }
             return;
           }
-          const attach = nbFile && fs.existsSync(nbFile) ? [initial.imgPath, nbFile] : [initial.imgPath];
-          const p1Prompt = buildPreAnimateImagePrompt({
+          let attach = nbFile && fs.existsSync(nbFile) ? [initial.imgPath, nbFile] : [initial.imgPath];
+          let p1Prompt = buildPreAnimateImagePrompt({
             videoPrompt: initial.videoPrompt,
             imagePrompt: initial.imagePrompt,
             narration: initial.narration,
             hasPrevFrame: attach.length > 1,
           });
+          if (refCacheOn()) {
+            if (!preTmp) preTmp = fs.mkdtempSync(path.join(os.tmpdir(), `hm-p1-${n}-`));
+            const strip = await prepareClipRefStrip({
+              storeRoot: refCacheRoot,
+              docId: job.docId,
+              docFolder: root,
+              docReferences: Array.isArray(doc.references) ? doc.references : [],
+              clip: item.clip,
+              extraTags: tagsOf(item.clip),
+              outJpgPath: path.join(preTmp, 'tira_refs.jpg'),
+              ffmpegBin: deps.ffmpegPath(),
+            });
+            if (strip.stripPath) {
+              const sel = selectPreAnimateAttachments({
+                initialImagePath: initial.imgPath,
+                prevClipLastFramePath: nbFile || undefined,
+                refStripPath: strip.stripPath,
+              });
+              if (sel.paths.length > 0) {
+                attach = sel.paths;
+                p1Prompt = buildContinuityPreAnimatePrompt({
+                  videoPrompt: initial.videoPrompt,
+                  imagePrompt: initial.imagePrompt,
+                  narration: initial.narration,
+                  hasPrevFrame: sel.roles.includes('prev'),
+                  refs: strip.refs,
+                });
+              }
+            }
+          }
           // Skeptic #3: re-check batch closure, sequence, clip validity, and temp attachment existence right before enqueueing.
           const preAnimateCancelled = () =>
             stopNow() ||
@@ -2057,9 +2186,44 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         const out: Array<{ who: string; file: string }> = [];
         for (const { tag, who } of list) {
           if (!sheetFiles.has(tag)) {
-            const dataUrl = await driver.fetchMediaImageDataUrl(tag, job.flowProjectUrl).catch(() => '');
-            sheetFiles.set(tag, dataUrl ? await writeTempImageFromDataUrl(dataUrl, `ficha_${tag.slice(1)}`) : '');
-            if (!sheetFiles.get(tag)) say(job, `⚠️ No se pudo traer de Flow la ficha de ${humanName(tag)}: Gemini revisa sus imágenes sin compararlas con ella.`);
+            if (refCacheOn()) {
+              const cached = resolveRefFile({
+                storeRoot: refCacheRoot,
+                docId: job.docId,
+                tag,
+                docFolder: root,
+                preferCache: true,
+              });
+              if (cached.ok && cached.filePath) {
+                sheetFiles.set(tag, cached.filePath);
+              }
+            }
+            if (!sheetFiles.has(tag)) {
+              const dataUrl = await driver.fetchMediaImageDataUrl(tag, job.flowProjectUrl).catch(() => '');
+              if (dataUrl && refCacheOn()) {
+                const refMeta = (Array.isArray(doc.references) ? doc.references : []).find(
+                  (r: any) => `@${String(r?.tag || '').trim().replace(/^@+/, '').replace(/[^\p{L}\p{N}_-]+/gu, '_')}`.toLowerCase() === tag.toLowerCase()
+                );
+                const saved = await persistDataUrlRefToCache({
+                  storeRoot: refCacheRoot,
+                  docId: job.docId,
+                  tag,
+                  category: refMeta?.category,
+                  source: 'flow',
+                  dataUrl,
+                  ffmpegBin: deps.ffmpegPath(),
+                });
+                if (saved.ok && saved.filePath) {
+                  sheetFiles.set(tag, saved.filePath);
+                } else if (saved.error) {
+                  say(job, `⚠️ ref-cache (${tag}): ${saved.error}`);
+                }
+              }
+              if (!sheetFiles.has(tag)) {
+                sheetFiles.set(tag, dataUrl ? await writeTempImageFromDataUrl(dataUrl, `ficha_${tag.slice(1)}`) : '');
+              }
+              if (!sheetFiles.get(tag)) say(job, `⚠️ No se pudo traer de Flow la ficha de ${humanName(tag)}: Gemini revisa sus imágenes sin compararlas con ella.`);
+            }
           }
           const file = sheetFiles.get(tag);
           if (file) out.push({ who, file });
@@ -2184,6 +2348,19 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                         failedRedo.push({ ref: r, reason: redoReasonFrom(parsed) });
                       } else {
                         job.refs[r.tag] = { tag: r.tag, status: 'done', note: parsed.summary.slice(0, 200), updatedAt: Date.now() };
+                        if (refCacheOn()) {
+                          const saved = await persistFileRefToCache({
+                            storeRoot: refCacheRoot,
+                            docId: job.docId,
+                            tag: r.tag,
+                            category: r.category,
+                            source: 'flow',
+                            sourcePath: tmpFile,
+                            ffmpegBin: deps.ffmpegPath(),
+                          });
+                          if (saved.ok && saved.filePath) sheetFiles.set(r.tag, saved.filePath);
+                          else if (saved.error) say(job, `⚠️ ref-cache (${r.tag}): ${saved.error}`);
+                        }
                       }
                     }
                   } finally {
@@ -2196,6 +2373,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   }
                   break;
                 }
+                for (const item of failedRedo) sheetFiles.delete(item.ref.tag);
                 say(job, `🔁 Flow: borrando ${failedRedo.length} @Referencia(s) con ❌ y regenerando con Nano Banana 3 (0 cr)…`);
                 const redoPrompt = buildFlowDeleteAndRedoPrompt(
                   failedRedo.map((x) => ({
@@ -2235,6 +2413,22 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             } else {
               for (const r of came) {
                 job.refs[r.tag] = { tag: r.tag, status: 'done', note: 'Creada en Flow (Nano Banana 3 · 0 cr)', updatedAt: Date.now() };
+                if (refCacheOn() && !imageChecksOff()) {
+                  const dataUrl = await driver.fetchMediaImageDataUrl(r.tag, job.flowProjectUrl).catch(() => '');
+                  if (dataUrl) {
+                    const saved = await persistDataUrlRefToCache({
+                      storeRoot: refCacheRoot,
+                      docId: job.docId,
+                      tag: r.tag,
+                      category: r.category,
+                      source: 'flow',
+                      dataUrl,
+                      ffmpegBin: deps.ffmpegPath(),
+                    });
+                    if (saved.ok && saved.filePath) sheetFiles.set(r.tag, saved.filePath);
+                    else if (saved.error) say(job, `⚠️ ref-cache (${r.tag}): ${saved.error}`);
+                  }
+                }
               }
             }
             saveJob(job);
@@ -3806,11 +4000,38 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 });
                 const frameTimes = frames.flatMap((f) => f.times || [f.t]);
                 const initTmp = tempImgFiles.get(n);
-                const reviewFiles = [savedFull, ...(initTmp && fs.existsSync(initTmp) ? [initTmp] : []), ...frames.map((f) => f.file)];
+                let reviewFiles = [savedFull, ...(initTmp && fs.existsSync(initTmp) ? [initTmp] : []), ...frames.map((f) => f.file)];
+                let continuityRefs: Array<{ tag: string; category?: string }> | undefined;
+                if (refCacheOn()) {
+                  const strip = await prepareClipRefStrip({
+                    storeRoot: refCacheRoot,
+                    docId: job.docId,
+                    docFolder: root,
+                    docReferences: Array.isArray(doc.references) ? doc.references : [],
+                    clip: c,
+                    extraTags: tagsOf(c),
+                    preferCache: true,
+                    outJpgPath: path.join(framesDir, 'tira_refs.jpg'),
+                    ffmpegBin: deps.ffmpegPath(),
+                  });
+                  if (strip.stripPath) {
+                    const sel = selectVideoReviewAttachments({
+                      videoPath: savedFull,
+                      initialImagePath: initTmp && fs.existsSync(initTmp) ? initTmp : undefined,
+                      contactSheetPath: frames[0]?.file,
+                      refStripPath: strip.stripPath,
+                    });
+                    if (sel.paths.length > 0) {
+                      reviewFiles = sel.paths;
+                      continuityRefs = strip.refs;
+                    }
+                  }
+                }
                 const revPrompt = reviewPromptFor(c, frameTimes, {
                   durationSec: clipDur,
                   contactSheet: frames.some((f) => f.contactSheet),
                   localNotes: prefilter.notes,
+                  continuityRefs,
                 });
                 const clipVideoFile = labelFile;
                 pendingVideoReviews.push(
@@ -4691,6 +4912,17 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         if (existing) {
           st.status = 'done';
           st.file = existing;
+          if (refCacheOn()) {
+            await persistFileRefToCache({
+              storeRoot: refCacheRoot,
+              docId: job.docId,
+              tag: tagKey,
+              category: String(ref?.category || ''),
+              source: job.engine === 'VIDS' ? 'vids' : 'gemini',
+              sourcePath: path.join(refsDir, existing),
+              ffmpegBin: deps.ffmpegPath(),
+            });
+          }
           continue;
         }
         st.status = 'working';
@@ -4710,6 +4942,18 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           st.status = 'done';
           st.file = saved.fileName;
           st.updatedAt = Date.now();
+          if (refCacheOn()) {
+            const cached = await persistFileRefToCache({
+              storeRoot: refCacheRoot,
+              docId: job.docId,
+              tag: tagKey,
+              category: String(ref?.category || ''),
+              source: job.engine === 'VIDS' ? 'vids' : 'gemini',
+              sourcePath: saved.savedPath || path.join(refsDir, saved.fileName),
+              ffmpegBin: deps.ffmpegPath(),
+            });
+            if (!cached.ok && cached.error) say(job, `⚠️ ref-cache (${tagKey}): ${cached.error}`);
+          }
           say(job, `✅ Referencia ${tagKey} guardada.`);
         } catch (e: any) {
           st.status = 'error';
@@ -4787,7 +5031,14 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     if (withPeople.length) {
       const inFolder = () => {
         const files = listDir(refsDir);
-        return new Set(withPeople.flatMap(tagsOf).filter((tag) => referenceFileOf(files, tag)));
+        return new Set(
+          withPeople.flatMap(tagsOf).filter((tag) => {
+            if (refCacheOn()) {
+              return resolveRefFile({ storeRoot: refCacheRoot, docId: job.docId, tag, docFolder: root, preferCache: false }).ok;
+            }
+            return Boolean(referenceFileOf(files, tag));
+          })
+        );
       };
       const there = inFolder();
       const known = seenInClips();
@@ -4808,11 +5059,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       const slug = slugFor(clip);
       for (let round = 0; round < 3; round++) {
         const bare = round === 2;
-        if (bare && !refAttachments('', refsDir, peopleOf(clip)).length) break;
+        if (bare && !refAttachments('', refsDir, peopleOf(clip), [], { docId: job.docId, docFolder: root }).length) break;
         if (round > 0) await pause(30_000);
         if (stopNow()) return 'stop';
         if (bare) say(job, `🔁 Clip ${n}: su imagen no sale con la ficha del personaje; se pide sin ella…`);
-        const attached = refAttachments(clip.imagePrompt, refsDir, bare ? [] : peopleOf(clip), bare ? peopleOf(clip) : []).slice(0, 8);
+        const attached = refAttachments(clip.imagePrompt, refsDir, bare ? [] : peopleOf(clip), bare ? peopleOf(clip) : [], { docId: job.docId, docFolder: root }).slice(0, 8);
         st.image = 'working';
         st.imageAttempts += 1;
         say(
@@ -4893,7 +5144,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           // the cap holds whatever picture turns up (never a third check in a run)
           if ((st.imageChecks || 0) >= MAX_IMAGE_CHECKS) return 'ok';
           st.imageChecks = (st.imageChecks || 0) + 1;
-          const refs = refAttachments(clip.imagePrompt, refsDir, st.noSheet ? [] : peopleOf(clip), st.noSheet ? peopleOf(clip) : []).slice(0, 4);
+          const refs = refAttachments(clip.imagePrompt, refsDir, st.noSheet ? [] : peopleOf(clip), st.noSheet ? peopleOf(clip) : [], { docId: job.docId, docFolder: root }).slice(0, 4);
           const prompt = imageReviewPrompt({
             what: `el primer fotograma de un clip de ${clipSeconds(clip, fallbackSec)} segundos de un documental histórico`,
             imagePrompt: clip.imagePrompt || '',
@@ -5127,7 +5378,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               clip.imagePrompt,
               refsDir,
               st.noSheet ? [] : [...peopleOf(clip), ...sheetsInText(clip.videoPrompt, allSheets, { previous: beforeClipPrompt })],
-              st.noSheet ? peopleOf(clip) : []
+              st.noSheet ? peopleOf(clip) : [],
+              { docId: job.docId, docFolder: root }
             );
             const docPeopleTags = (Array.isArray(doc.references) ? doc.references : [])
               .filter((r: any) => r?.category === 'persona')
@@ -5485,15 +5737,42 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               durationSec: clipDur,
             });
             const frameTimes = frames.flatMap((f) => f.times || [f.t]);
-            const reviewFiles = [
+            let reviewFiles = [
               clipVideoFull,
               ...(imageFile ? [path.join(clipsDir, imageFile)] : []),
               ...frames.map((f) => f.file),
             ];
+            let continuityRefs: Array<{ tag: string; category?: string }> | undefined;
+            if (refCacheOn()) {
+              const strip = await prepareClipRefStrip({
+                storeRoot: refCacheRoot,
+                docId: job.docId,
+                docFolder: root,
+                docReferences: Array.isArray(doc.references) ? doc.references : [],
+                clip,
+                extraTags: tagsOf(clip),
+                preferCache: false,
+                outJpgPath: path.join(clipFramesDir, 'tira_refs.jpg'),
+                ffmpegBin: deps.ffmpegPath(),
+              });
+              if (strip.stripPath) {
+                const sel = selectVideoReviewAttachments({
+                  videoPath: clipVideoFull,
+                  initialImagePath: imageFile ? path.join(clipsDir, imageFile) : undefined,
+                  contactSheetPath: frames[0]?.file,
+                  refStripPath: strip.stripPath,
+                });
+                if (sel.paths.length > 0) {
+                  reviewFiles = sel.paths;
+                  continuityRefs = strip.refs;
+                }
+              }
+            }
             const revPrompt = reviewPromptFor(clip, frameTimes, {
               durationSec: clipDur,
               contactSheet: frames.some((f) => f.contactSheet),
               localNotes: prefilter.notes,
+              continuityRefs,
             });
             let rev: OrderOutcome;
             try {
@@ -6142,7 +6421,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   // its question is tried on known clips before it is trusted.
   type Closer = { only: boolean; walks?: boolean; year?: number };
   type Answer = { status: number; body: Record<string, any> };
-  const reviewFile = async (fr: FileReview, file: string, clip: any, request: string, closer?: Closer): Promise<Answer> => {
+  const reviewFile = async (fr: FileReview, file: string, clip: any, request: string, closer?: Closer, docForRefs?: any, docFolderForRefs?: string): Promise<Answer> => {
     const work = path.join(fileReviewDir, fr.id);
     const stopped = () => Boolean(fr.cancelled);
     const failed = (status: number, error: string, more: Record<string, any> = {}) => ({ status, body: { ok: false, error, ...more } });
@@ -6206,6 +6485,30 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       const frames = await reviewFrames(ffmpeg, copy, path.join(work, 'fotogramas'), low, { durationSec: seconds });
       if (stopped()) return letGo();
       const frameTimes = frames.flatMap((f) => f.times || [f.t]);
+      let continuityRefs: Array<{ tag: string; category?: string }> | undefined;
+      let reviewAttachments = [copy, ...frames.map((f) => f.file)];
+      if (refCacheOn() && docForRefs) {
+        const strip = await prepareClipRefStrip({
+          storeRoot: refCacheRoot,
+          docId: fr.docId,
+          docFolder: docFolderForRefs,
+          docReferences: Array.isArray(docForRefs.references) ? docForRefs.references : [],
+          clip,
+          outJpgPath: path.join(work, 'tira_refs.jpg'),
+          ffmpegBin: ffmpeg,
+        });
+        if (strip.stripPath) {
+          const sel = selectVideoReviewAttachments({
+            videoPath: copy,
+            contactSheetPath: frames[0]?.file,
+            refStripPath: strip.stripPath,
+          });
+          if (sel.paths.length > 0) {
+            reviewAttachments = sel.paths;
+            continuityRefs = strip.refs;
+          }
+        }
+      }
       const prompt = fileReviewPrompt({
         request,
         portal: isPortalClip(clip),
@@ -6213,8 +6516,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         seconds,
         frameTimes,
         contactSheet: frames.some((f) => f.contactSheet),
+        continuityRefs,
       });
-      const a = await ask(prompt, [copy, ...frames.map((f) => f.file)]);
+      const a = await ask(prompt, reviewAttachments);
       if ('status' in a) return a;
       const { review } = a;
       const body: Record<string, any> = {
@@ -6316,7 +6620,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     console.log(`[GeminiProd] ${clock()} ${docId}: 🔍 revisión de un archivo del clip ${n} (${fr.fileName})`);
     let out: { status: number; body: Record<string, any> };
     try {
-      out = await reviewFile(fr, chk.file, clip, request, closer);
+      out = await reviewFile(fr, chk.file, clip, request, closer, doc, root);
     } finally {
       fr.step = 'terminada';
       fileReviews.delete(fr);

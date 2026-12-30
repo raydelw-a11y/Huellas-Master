@@ -10,6 +10,7 @@ import { spawn } from 'child_process';
 import { isPortalClip, portalPlatesOf } from './portalClip';
 import { agreeOnPeople, turnReviewNote } from './turnScenes';
 import { cameraTurnOf } from '../src/utils/cameraTurns';
+import { appendContinuityAddendumToPrompt } from './refCacheWiring';
 
 /** What Gemini is given: never more than this. */
 export const REVIEW_COPY_MAX_BYTES = 40 * 1000 * 1000;
@@ -210,6 +211,7 @@ export function fileReviewPrompt(o: {
   frameTimes: number[];
   contactSheet?: boolean;
   localNotes?: string[];
+  continuityRefs?: Array<{ tag: string; category?: string }>;
 }): string {
   const secs = Math.max(1, Math.round(o.seconds));
   const useSheet = Boolean(o.contactSheet || o.frameTimes.length >= 9);
@@ -218,9 +220,11 @@ export function fileReviewPrompt(o: {
       ? ` y 1 hoja de contacto 4×4 (${o.frameTimes.length} fotogramas de izquierda a derecha y de arriba abajo en los segundos ${o.frameTimes.map((t) => t.toFixed(1)).join(', ')})`
       : ` y ${o.frameTimes.length} fotogramas sacados del video en los segundos ${o.frameTimes.map((t) => t.toFixed(1)).join(', ')}`
     : '';
-  return [
+  const hasStrip = Boolean(o.continuityRefs && o.continuityRefs.length > 0);
+  const stripDesc = hasStrip ? ' y 1 tira de fichas de referencia' : '';
+  const basePrompt = [
     `Revisa el video adjunto (una sola escena de ${secs} segundos, ya montada, para un documental histórico) contra lo que pide su escena.`,
-    `Adjuntos, en este orden: el video${attachDesc}. Es una copia ligera en 1080p sin sonido: no juzgues la nitidez ni la falta de audio.`,
+    `Adjuntos, en este orden: el video${attachDesc}${stripDesc}. Es una copia ligera en 1080p sin sonido: no juzgues la nitidez ni la falta de audio.`,
     o.portal
       ? 'La escena es una transición «portal»: la cámara atraviesa un cristal, un espejo, un ojo, el agua o una cerradura y sale en otro lugar. El cambio de un lugar al otro en ese momento es lo que se busca, no un fallo. Juzga que el paso sea limpio (sin salto, sin cortes en negro, sin bordes ni costuras a la vista) y que cada lugar sea estable antes y después: dentro de un mismo lugar, cualquier objeto o persona que aparezca, desaparezca, cambie de forma o se duplique es un fallo ❌.'
       : o.turn
@@ -240,4 +244,5 @@ export function fileReviewPrompt(o: {
     'VEREDICTO: ✅ si está bien, ⚠️ si hay un detalle menor que el usuario debe decidir, ❌ si hay que rehacerlo.',
     'CAUSA: imagen si el fallo ya se ve en el primer fotograma, video si aparece con el movimiento, ninguna si no hay fallo.',
   ].join('\n');
+  return hasStrip ? appendContinuityAddendumToPrompt(basePrompt, o.continuityRefs || []) : basePrompt;
 }
