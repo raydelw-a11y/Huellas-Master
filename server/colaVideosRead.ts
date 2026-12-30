@@ -218,15 +218,20 @@ export function resolveAllowedColaMediaFile(mp4Path: unknown, allowedRoots: read
 const shaCache = new Map<string, { size: number; mtimeMs: number; sha256: string }>();
 const shaInFlight = new Map<string, Promise<string>>();
 
-export async function computeFileSha256Async(realFilePath: string): Promise<string> {
+export async function computeFileSha256Async(
+  realFilePath: string,
+  opts?: { bypassCache?: boolean }
+): Promise<string> {
   try {
     const st = await fs.promises.stat(realFilePath);
     if (!st.isFile()) return '';
-    const cached = shaCache.get(realFilePath);
-    if (cached && cached.size === st.size && cached.mtimeMs === st.mtimeMs) {
-      return cached.sha256;
+    if (!opts?.bypassCache) {
+      const cached = shaCache.get(realFilePath);
+      if (cached && cached.size === st.size && cached.mtimeMs === st.mtimeMs) {
+        return cached.sha256;
+      }
     }
-    const key = `${realFilePath}|${st.size}|${st.mtimeMs}`;
+    const key = `${realFilePath}|${st.size}|${st.mtimeMs}|${opts?.bypassCache ? 'fresh' : 'cached'}`;
     const existing = shaInFlight.get(key);
     if (existing) return existing;
 
@@ -359,13 +364,17 @@ export async function readColaVideosSnapshot(opts: {
           const targetNetworks = normalizeColaNetworks(it.targetNetworks);
           const validMedia = resolveAllowedColaMediaFile(it.mp4Path, opts.allowedRoots);
           const hasVideo = Boolean(validMedia);
-          const videoSha256 = validMedia ? await computeFileSha256Async(validMedia) : '';
+          const rawMappedStatus = mapColaRawStatus(it.status);
+          // Skeptic R5 #1: ALWAYS recompute real file SHA-256 (bypassCache: true) when validating an active approval!
+          const videoSha256 = validMedia
+            ? await computeFileSha256Async(validMedia, { bypassCache: rawMappedStatus === 'aprobado' })
+            : '';
           const version = String(it.version || '').trim();
           const filename = String(it.filename || (validMedia ? path.basename(validMedia) : '')).trim();
 
-          // Skeptic R1 #2 + R2 #3: strict full-equality check on sha256, version, filename, AND networks.
+          // Skeptic R1 #2 + R2 #3 + R5 #1: strict full-equality check on sha256, version, filename, AND networks.
           // Any missing/mismatched field invalidates BOTH in view AND persistently in `cola.json` under flock!
-          let viewStatus = mapColaRawStatus(it.status);
+          let viewStatus = rawMappedStatus;
           let approvalInvalidated = false;
           if (viewStatus === 'aprobado') {
             const approvedSha = String(it.approvedSha256 || '').trim().toLowerCase();
@@ -596,6 +605,40 @@ const withLightBuildLock = async <T>(fn: () => Promise<T>): Promise<T> => {
   }
 };
 
+const MAX_CACHE_FILES = 20;
+const MAX_CACHE_AGE_MS = 24 * 60 * 60 * 1000;
+const ACTIVE_GRACE_MS = 15 * 60 * 1000;
+
+async function pruneColaMediaCache(cacheDir: string, keepPath?: string): Promise<void> {
+  try {
+    const names = await fs.promises.readdir(cacheDir);
+    const entries: Array<{ full: string; mtimeMs: number }> = [];
+    const nowMs = Date.now();
+    for (const n of names) {
+      if (!/^cola-(?:orig|light)-[0-9a-f]+\.mp4$/.test(n)) continue;
+      const full = path.join(cacheDir, n);
+      if (keepPath && full === keepPath) continue;
+      try {
+        const st = await fs.promises.stat(full);
+        if (!st.isFile()) continue;
+        // Never remove files recently touched (active playback grace window)
+        if (nowMs - st.mtimeMs < ACTIVE_GRACE_MS) continue;
+        if (nowMs - st.mtimeMs > MAX_CACHE_AGE_MS) {
+          await fs.promises.rm(full, { force: true }).catch(() => {});
+          continue;
+        }
+        entries.push({ full, mtimeMs: st.mtimeMs });
+      } catch {}
+    }
+    if (entries.length > MAX_CACHE_FILES) {
+      entries.sort((a, b) => a.mtimeMs - b.mtimeMs);
+      for (const old of entries.slice(0, entries.length - MAX_CACHE_FILES)) {
+        await fs.promises.rm(old.full, { force: true }).catch(() => {});
+      }
+    }
+  } catch {}
+}
+
 /**
  * Skeptic R4 #1: serves the original MP4 from a sha256-verified immutable cache copy (`cola-orig-<sha24>.mp4`)
  * so concurrent file replacements on disk can NEVER mix chunks across Range requests.
@@ -661,6 +704,7 @@ export async function ensureColaImmutableOriginal(opts: {
           return { ok: false, status: 409, error: 'El video cambió mientras se preparaba; recarga la lista.' };
         }
         await fs.promises.rename(tmpCopy, cachedPath);
+        void pruneColaMediaCache(opts.cacheDir, cachedPath);
         return { ok: true, filePath: cachedPath };
       } finally {
         try {
@@ -832,6 +876,7 @@ export async function ensureColaLightVideo(opts: {
 
         if (ok && fs.existsSync(tmpOut) && fs.statSync(tmpOut).size >= 20_000) {
           await fs.promises.rename(tmpOut, cachedPath);
+          void pruneColaMediaCache(opts.cacheDir, cachedPath);
           return { ok: true, filePath: cachedPath };
         }
         return { ok: false, status: 500, error: 'No se pudo generar la copia ligera para el teléfono.' };

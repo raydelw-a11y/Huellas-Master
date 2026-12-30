@@ -47473,7 +47473,7 @@ app.get('/api/cola-videos/media/:id', async (req, res) => {
   if (!sourceStatBefore || !sourceStatBefore.isFile()) {
     return res.status(404).json({ ok: false, error: 'Video no encontrado.' });
   }
-  const sourceSha256 = await computeFileSha256Async(resolved.filePath);
+  const sourceSha256 = await computeFileSha256Async(resolved.filePath, { bypassCache: true });
   if (aborted) return;
   if (!sourceSha256) {
     return res.status(500).json({ ok: false, error: 'No se pudo verificar la huella del video.' });
