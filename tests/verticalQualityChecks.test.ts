@@ -11,6 +11,7 @@ import {
   extractVisibleAssTokens,
   runMusicBedCheck,
   runVerticalCaptionCheck,
+  runVoiceMusicBalanceCheck,
   verifyAssSubtitlesCoverWords,
 } from '../server/verticalQualityChecks';
 
@@ -402,6 +403,64 @@ test('runMusicBedCheck parses synthetic drone vs nearly_silent_audio vs real mus
     const missingRes = await runMusicBedCheck(path.join(tmpDir, 'nope.mp4'), { mode: 'mp4', scriptPath: flaggedScript });
     assert.equal(missingRes.ok, true);
     assert.equal(missingRes.skipped, true);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('runVoiceMusicBalanceCheck parses alta/media/clean/silent JSON in AVISO mode and skips cleanly with reason when missing', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-vmb-'));
+  try {
+    const dummyVideo = path.join(tmpDir, 'dummy.mp4');
+    fs.writeFileSync(dummyVideo, 'fake');
+    const altaScript = path.join(tmpDir, 'alta.mjs');
+    fs.writeFileSync(
+      altaScript,
+      `console.log(JSON.stringify({ ok: true, mode: "mp4", file: "dummy.mp4", method: "calibrated_mid_side", minDb: 14, flagged: true, severity: "alta", estimatedVoiceOverMusicDb: 4.3, metrics: { duckDb: 2.7 } }));\n`
+    );
+    const mediaScript = path.join(tmpDir, 'media.mjs');
+    fs.writeFileSync(
+      mediaScript,
+      `console.log(JSON.stringify({ ok: true, mode: "mp4", file: "dummy.mp4", method: "calibrated_mid_side", minDb: 14, flagged: true, severity: "media", estimatedVoiceOverMusicDb: 12.8, metrics: { duckDb: -1.2 } }));\n`
+    );
+    const cleanScript = path.join(tmpDir, 'clean.mjs');
+    fs.writeFileSync(
+      cleanScript,
+      `console.log(JSON.stringify({ ok: true, mode: "mp4", file: "dummy.mp4", method: "calibrated_mid_side", minDb: 14, flagged: false, severity: null, estimatedVoiceOverMusicDb: 16.9, metrics: { duckDb: -1.4 } }));\n`
+    );
+    const silentScript = path.join(tmpDir, 'silent.mjs');
+    fs.writeFileSync(
+      silentScript,
+      `console.log(JSON.stringify({ ok: true, mode: "mp4", file: "dummy.mp4", flagged: false, reason: "nearly_silent_audio" }));\n`
+    );
+
+    const altaRes = await runVoiceMusicBalanceCheck(dummyVideo, { mode: 'mp4', scriptPath: altaScript });
+    assert.equal(altaRes.ok, false);
+    assert.equal(altaRes.musicTooLoud, true);
+    assert.equal(altaRes.severity, 'alta');
+    assert.equal(altaRes.estimatedVoiceOverMusicDb, 4.3);
+    assert.match(altaRes.warnings[0], /AVISO ALTA/);
+    assert.match(altaRes.warnings[0], /sin ducking/);
+
+    const mediaRes = await runVoiceMusicBalanceCheck(dummyVideo, { mode: 'mp4', scriptPath: mediaScript });
+    assert.equal(mediaRes.ok, false);
+    assert.equal(mediaRes.severity, 'media');
+    assert.match(mediaRes.warnings[0], /AVISO MEDIA/);
+
+    const cleanRes = await runVoiceMusicBalanceCheck(dummyVideo, { mode: 'mp4', scriptPath: cleanScript });
+    assert.equal(cleanRes.ok, true);
+    assert.equal(cleanRes.musicTooLoud, false);
+    assert.equal(cleanRes.warnings.length, 0);
+
+    const silentRes = await runVoiceMusicBalanceCheck(dummyVideo, { mode: 'mp4', scriptPath: silentScript });
+    assert.equal(silentRes.ok, true);
+    assert.equal(silentRes.skipped, true);
+    assert.equal(silentRes.reason, 'nearly_silent_audio');
+
+    const missingRes = await runVoiceMusicBalanceCheck(path.join(tmpDir, 'nope.mp4'), { mode: 'mp4', scriptPath: altaScript });
+    assert.equal(missingRes.ok, true);
+    assert.equal(missingRes.skipped, true);
+    assert.ok(missingRes.error);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
