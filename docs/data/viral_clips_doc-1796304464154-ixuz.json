@@ -1,7 +1,7 @@
 {
   "docId": "doc-1796304464154-ixuz",
-  "savedAt": 1798656162276,
-  "selectedClipId": "vc-1796603235473-3",
+  "savedAt": 1798657827855,
+  "selectedClipId": "vc-1796603235473-4",
   "selectedClipAt": 1798653364965,
   "youtubeUrl": "https://youtu.be/Jt44pw0ulMM",
   "docStyle": {
@@ -269,7 +269,7 @@
     {
       "id": "vc-1796603235473-4",
       "rank": 5,
-      "title": "Cómo la plata hispanoamericana acabó en China y inspiró al dólar",
+      "title": "How Spanish American Silver Reached China and Inspired the Dollar",
       "viralityScore": 96,
       "scoreBreakdown": {
         "hook": 95,
@@ -280,12 +280,12 @@
       "viralityReason": "Conecta a Martín de Azpilcueta (1556), el Galeón de Manila, China y el origen directo del dólar estadounidense de 1792.",
       "structureMode": "continuous",
       "startSec": 1617.83,
-      "endSec": 1706.52,
-      "durationSec": 88.7,
-      "hookBannerText": "1556 A 1857: DE POTOSÍ A CHINA Y AL DÓLAR",
-      "socialCaption": "En 1556, Martín de Azpilcueta ya advertía en Salamanca que la abundancia de plata americana disparaba los precios en España. Mientras tanto, cerca de un tercio de todo ese metal terminó en China por sedas y porcelanas, y el real de a ocho se convirtió en la primera divisa global, sirviendo de referencia al dólar estadounidense hasta 1857. ¿Qué tesoro de aquella época acaba de reaparecer hoy en el fondo del Caribe?",
-      "hashtags": "#RealOcho #GaleonManila #OrigenDolar #PlataChina #HistoriaMoneda",
-      "pinnedComment": "💵 ¿Sabías que la moneda española de plata tuvo curso legal en Estados Unidos hasta 1857? ¿Qué te parece más increíble: su viaje a China o su vínculo con el dólar?",
+      "endSec": 1716.08,
+      "durationSec": 98.3,
+      "hookBannerText": "1556 TO 1857: FROM POTOSÍ TO CHINA AND THE DOLLAR",
+      "socialCaption": "In 1556, Martín de Azpilcueta was already warning in Salamanca that the flood of American silver was pushing up prices in Spain. Meanwhile, about a third of all that silver went to China in exchange for silk and porcelain, and the Spanish 'piece of eight' became the first global currency, serving as a benchmark for the U.S. dollar until 1857. What treasure from that era has just resurfaced on the Caribbean seabed?",
+      "hashtags": "#SilverCoin #ManilaGalleon #DollarOrigins #ChinaTrade #MonetaryHistory",
+      "pinnedComment": "💵 Did you know Spanish silver coins were legal tender in the United States until 1857? What amazes you more: their trip to China or their link to the dollar?",
       "wordsSource": "real",
       "reframeMode": "center_fill",
       "focusX": 50,
@@ -306,7 +306,8 @@
           "hashtags": "#SilverCoin #ManilaGalleon #DollarOrigins #ChinaTrade #MonetaryHistory",
           "pinnedComment": "💵 Did you know Spanish silver coins were legal tender in the United States until 1857? What amazes you more: their trip to China or their link to the dollar?"
         }
-      }
+      },
+      "lang": "en"
     },
     {
       "id": "vc-1796603235474-5",
