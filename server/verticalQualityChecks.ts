@@ -78,6 +78,7 @@ export interface SplitCaptionCheckResult {
   ok: boolean;
   flagged: boolean;
   cueCount: number;
+  affectedCueCount: number;
   issueCount: number;
   issues: SplitCaptionIssue[];
   warnings: string[];
@@ -1041,9 +1042,15 @@ export function runMusicBedCheck(
         const warnings: string[] = [];
         if (flagged) {
           const detail = reasons.length ? ` (${reasons.join(', ')})` : '';
-          warnings.push(
-            `AVISO (sin música real / zumbido sintético): la cama musical parece un dron/zumbido estático sin melodía real${detail}; verifica que se usó una pista real (Suno).`
-          );
+          if (reasons.includes('nearly_silent_audio')) {
+            warnings.push(
+              `AVISO (audio casi silencioso): el archivo casi no tiene audio audible${detail}; revisa la mezcla de voz y música.`
+            );
+          } else {
+            warnings.push(
+              `AVISO (sin música real / zumbido sintético): la cama musical parece un dron/zumbido estático sin melodía real${detail}; verifica que se usó una pista real (Suno).`
+            );
+          }
         }
         finish({
           ok: warnings.length === 0,
@@ -1062,14 +1069,15 @@ export function runMusicBedCheck(
 }
 
 const CAPTION_ABBREV_RE = /\b(St|Mr|Mrs|Dr|vs|c|ca|Apr|Oct|Nov|Dec|Jan|Feb|Mar|Aug|Sept|Fig|No)\.\s+/gi;
-const MID_CUE_SENTENCE_BREAK_RE = /[.!?]["\u201d']?\s+[A-Za-z"\u201c\u2018]/;
+const MID_CUE_SENTENCE_BREAK_RE = /[.!?]["\u201d']?\s+[\p{L}"\u201c\u2018¿¡]/u;
 const LEADING_DASH_RE = /^[—–]\s+\S/;
 const DOUBLE_QUOTE_RE = /["\u201c\u201d]/g;
 
 /**
  * Pure deterministic (`AVISO`, 0 cr, < 1 ms) port of Video Auditor's `caption_split_check.py` (12/30/2026 for FE-003 v3):
- * detects multi-word caption cards that split a sentence mid-cue (`alone." Graveley, England.`), start with a dangling
- * em/en dash (`— and no`), or split a short double-quoted phrase (<= 6 words) across 1–2 adjacent cards.
+ * detects multi-word caption cards that split a sentence mid-cue (`alone." Graveley, England.`, `Terminó. Él volvió`),
+ * start with a dangling em/en dash (`— and no`), or split a short double-quoted phrase (<= 6 words) across 1–2 adjacent cards.
+ * Tracks real quote open/close state across cues so a closing quote followed by a new opening quote is never misflagged.
  */
 export function checkSplitCaptionBreaks(
   rawCues: Array<string | { t?: string | number; start?: string | number; text?: string }>
@@ -1084,7 +1092,9 @@ export function checkSplitCaptionBreaks(
     }
   }
   const issues: SplitCaptionIssue[] = [];
+  const affectedCueIndices = new Set<number>();
   const n = cues.length;
+  let inQuote = false;
   for (let i = 0; i < n; i++) {
     const txt = cues[i].text;
     if (!txt) continue;
@@ -1094,35 +1104,45 @@ export function checkSplitCaptionBreaks(
       const cleaned = txt.replace(CAPTION_ABBREV_RE, '$1 ');
       if (MID_CUE_SENTENCE_BREAK_RE.test(cleaned)) {
         issues.push({ kind: 'mid_cue_sentence_break', t, text: txt });
+        affectedCueIndices.add(i);
       }
     }
 
     if (LEADING_DASH_RE.test(txt)) {
       issues.push({ kind: 'leading_dash_fragment', t, text: txt });
+      affectedCueIndices.add(i);
     }
 
     const qMatches = txt.match(DOUBLE_QUOTE_RE);
     if (qMatches && qMatches.length % 2 === 1) {
-      const parts = txt.split(/["\u201c\u201d]/);
-      const afterQ = (parts[parts.length - 1] || '').trim();
-      let spanWords = afterQ ? afterQ.split(/\s+/).length : 0;
-      let closedSoon = false;
-      let nextTxt = '';
-      for (let j = i + 1; j < Math.min(n, i + 3); j++) {
-        const nt = cues[j].text;
-        if (/["\u201c\u201d]/.test(nt)) {
-          const beforeClose = (nt.split(/["\u201c\u201d]/)[0] || '').trim();
-          spanWords += beforeClose ? beforeClose.split(/\s+/).length : 0;
-          if (spanWords <= 6) {
-            closedSoon = true;
-            nextTxt = nt;
+      if (!inQuote) {
+        // Opening quote: check if closed within next 1-2 cues with <= 6 words inside
+        inQuote = true;
+        const parts = txt.split(/["\u201c\u201d]/);
+        const afterQ = (parts[parts.length - 1] || '').trim();
+        let spanWords = afterQ ? afterQ.split(/\s+/).length : 0;
+        let closedSoon = false;
+        let nextTxt = '';
+        for (let j = i + 1; j < Math.min(n, i + 3); j++) {
+          const nt = cues[j].text;
+          if (/["\u201c\u201d]/.test(nt)) {
+            const beforeClose = (nt.split(/["\u201c\u201d]/)[0] || '').trim();
+            spanWords += beforeClose ? beforeClose.split(/\s+/).length : 0;
+            if (spanWords <= 6) {
+              closedSoon = true;
+              nextTxt = nt;
+            }
+            break;
           }
-          break;
+          spanWords += nt ? nt.split(/\s+/).length : 0;
         }
-        spanWords += nt ? nt.split(/\s+/).length : 0;
-      }
-      if (closedSoon) {
-        issues.push({ kind: 'split_short_quote', t, text: `${txt}  |  ${nextTxt}` });
+        if (closedSoon) {
+          issues.push({ kind: 'split_short_quote', t, text: `${txt}  |  ${nextTxt}` });
+          affectedCueIndices.add(i);
+        }
+      } else {
+        // Closing quote of an already-open quotation: never pair with a new quote in the next cue!
+        inQuote = false;
       }
     }
   }
@@ -1133,13 +1153,14 @@ export function checkSplitCaptionBreaks(
       .map((x) => `«${x.text.slice(0, 60)}»`)
       .join(', ');
     warnings.push(
-      `AVISO (subtítulos partidos / puntuación mezclada): ${issues.length} tarjeta(s) rompen frase, comillas cortas o empiezan con guion suelto (${sample}).`
+      `AVISO (subtítulos partidos / puntuación mezclada): ${issues.length} hallazgo(s) en ${affectedCueIndices.size} tarjeta(s) (${sample}).`
     );
   }
   return {
     ok: issues.length === 0,
     flagged: issues.length > 0,
     cueCount: n,
+    affectedCueCount: affectedCueIndices.size,
     issueCount: issues.length,
     issues,
     warnings,

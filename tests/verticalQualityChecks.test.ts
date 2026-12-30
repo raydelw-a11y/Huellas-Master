@@ -335,9 +335,26 @@ test('checkSplitCaptionBreaks flags FE-003 v3 sentence/dash/quote breaks and ign
   assert.equal(clean.ok, true);
   assert.equal(clean.flagged, false);
   assert.equal(clean.issues.length, 0);
+
+  // Skeptic R1 #3 & Duda: closing quote followed by a brand-new opening quote MUST NOT be flagged as split_short_quote,
+  // and Spanish accented/inverted-punctuation breaks MUST be caught!
+  const twoQuotes = checkSplitCaptionBreaks([
+    '[0:01.0] "This is a long quotation that spans across',
+    '[0:02.0] several words and ends cleanly here."',
+    '[0:03.0] "And here starts another long quotation that also',
+    '[0:04.0] spans more than six words before ending."',
+  ]);
+  assert.equal(twoQuotes.issues.some((i) => i.kind === 'split_short_quote'), false);
+
+  const esBreak = checkSplitCaptionBreaks([
+    '[0:05.0] Terminó. Él volvió',
+    '[0:06.0] ¿Qué pasó? ¿Por qué?',
+  ]);
+  assert.equal(esBreak.ok, false);
+  assert.equal(esBreak.affectedCueCount, 2);
 });
 
-test('runMusicBedCheck parses synthetic drone vs real music JSON in AVISO mode and skips cleanly when missing', async () => {
+test('runMusicBedCheck parses synthetic drone vs nearly_silent_audio vs real music JSON in AVISO mode and skips cleanly when missing', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-mbc-'));
   try {
     const dummyVideo = path.join(tmpDir, 'dummy.mp4');
@@ -346,6 +363,11 @@ test('runMusicBedCheck parses synthetic drone vs real music JSON in AVISO mode a
     fs.writeFileSync(
       flaggedScript,
       `console.log(JSON.stringify({ ok: true, file: "dummy.mp4", mode: "mp4", flagged: true, reasons: ["pause_bed_mostly_subbass", "narrow_mono_drone_bed"], metrics: { lowPct: 95.2, midPct: 3.0 } }));\n`
+    );
+    const silentScript = path.join(tmpDir, 'silent.mjs');
+    fs.writeFileSync(
+      silentScript,
+      `console.log(JSON.stringify({ ok: true, file: "dummy.mp4", mode: "mp4", flagged: true, reason: "nearly_silent_audio" }));\n`
     );
     const cleanScript = path.join(tmpDir, 'clean.mjs');
     fs.writeFileSync(
@@ -357,7 +379,11 @@ test('runMusicBedCheck parses synthetic drone vs real music JSON in AVISO mode a
     assert.equal(flaggedRes.ok, false);
     assert.equal(flaggedRes.noRealMusicBed, true);
     assert.deepEqual(flaggedRes.reasons, ['pause_bed_mostly_subbass', 'narrow_mono_drone_bed']);
-    assert.match(flaggedRes.warnings[0], /AVISO/);
+    assert.match(flaggedRes.warnings[0], /zumbido sintético/i);
+
+    const silentRes = await runMusicBedCheck(dummyVideo, { mode: 'mp4', scriptPath: silentScript });
+    assert.equal(silentRes.ok, false);
+    assert.match(silentRes.warnings[0], /casi silencioso/i);
 
     const cleanRes = await runMusicBedCheck(dummyVideo, { mode: 'mp4', scriptPath: cleanScript });
     assert.equal(cleanRes.ok, true);

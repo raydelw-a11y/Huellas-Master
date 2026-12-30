@@ -1176,20 +1176,39 @@ export function createShortReview(deps: ShortReviewDeps) {
         warnings: [] as string[],
         raw: null as any,
       }));
-      const musicBedCheck = await runMusicBedCheck(piece.file, { mode: 'mp4' }).catch(() => ({
+      const musicBedCheck = await runMusicBedCheck(piece.file, { mode: 'mp4' }).catch((err: any) => ({
         ok: true,
         skipped: true,
         noRealMusicBed: false,
         mode: 'mp4' as const,
         reasons: [] as string[],
         warnings: [] as string[],
+        error: String(err?.message || err || 'error inesperado').slice(0, 160),
       }));
+      const musicBedWarnings = [
+        ...musicBedCheck.warnings,
+        ...(musicBedCheck.skipped && musicBedCheck.error
+          ? [`AVISO (música sin comprobar): no se pudo analizar la cama musical (${musicBedCheck.error}).`]
+          : []),
+      ];
       const captionSplitCheck = Array.isArray(captionCheck.raw?.captionCues)
         ? checkSplitCaptionBreaks(captionCheck.raw.captionCues)
-        : { ok: true, flagged: false, cueCount: 0, issueCount: 0, issues: [], warnings: [] as string[] };
+        : { ok: true, flagged: false, cueCount: 0, affectedCueCount: 0, issueCount: 0, issues: [], warnings: [] as string[] };
       if (expectedSha && sha256OfFile(piece.file) !== expectedSha) {
         return fail('failed', 'El video cambió mientras se comprobaban títulos, subtítulos y música: el resultado se descarta para no aprobar otro archivo.', sent);
       }
+      const captionSplitFailures = captionSplitCheck.issues.slice(0, 6).map((iss) => {
+        const sec = toSec(iss.t);
+        const validSec = Number.isFinite(sec) && sec >= 0 ? sec : 0;
+        return {
+          t: validSec,
+          at: clock(validSec),
+          type: 'subtitulo_partido',
+          severity: 'aviso' as ReviewSeverity,
+          sees: `AVISO (${iss.kind}): «${iss.text.slice(0, 90)}»`,
+          should: 'Respetar signos de puntuación, comillas cortas y guiones al partir las tarjetas de subtítulos (comprobación local en modo AVISO).',
+        };
+      });
       const combinedFailures = [
         ...parsed.failures,
         ...titleCheck.warnings.map((w) => ({
@@ -1208,22 +1227,15 @@ export function createShortReview(deps: ShortReviewDeps) {
           sees: w,
           should: 'Usar una fuente con cifras alineadas si los números de subtítulos se ven demasiado pequeños (comprobación local en modo AVISO).',
         })),
-        ...musicBedCheck.warnings.map((w) => ({
+        ...musicBedWarnings.map((w) => ({
           t: 0,
           at: '0:00',
-          type: 'musica_sintetica',
+          type: musicBedCheck.skipped && musicBedCheck.error ? 'musica_sin_comprobar' : 'musica_sintetica',
           severity: 'aviso' as ReviewSeverity,
           sees: w,
-          should: 'Usar una pista musical real (p. ej. Suno) en lugar de un dron o zumbido sintético (comprobación local en modo AVISO).',
+          should: 'Usar una pista musical real (p. ej. Suno) y confirmar que la mezcla de audio se pudo analizar (comprobación local en modo AVISO).',
         })),
-        ...captionSplitCheck.warnings.map((w) => ({
-          t: 0,
-          at: '0:00',
-          type: 'subtitulo_partido',
-          severity: 'aviso' as ReviewSeverity,
-          sees: w,
-          should: 'Respetar signos de puntuación, comillas cortas y guiones al partir las tarjetas de subtítulos (comprobación local en modo AVISO).',
-        })),
+        ...captionSplitFailures,
       ];
       writeShortResult(piece.resultFile, {
         ...base(piece, t0),
@@ -1237,7 +1249,7 @@ export function createShortReview(deps: ShortReviewDeps) {
         failures: combinedFailures,
         ...(titleCheck.warnings.length ? { localTitleWarnings: titleCheck.warnings } : {}),
         ...(captionCheck.warnings.length ? { localCaptionWarnings: captionCheck.warnings } : {}),
-        ...(musicBedCheck.warnings.length ? { localMusicBedWarnings: musicBedCheck.warnings } : {}),
+        ...(musicBedWarnings.length ? { localMusicBedWarnings: musicBedWarnings } : {}),
         ...(captionSplitCheck.warnings.length ? { localCaptionSplitWarnings: captionSplitCheck.warnings } : {}),
         complete: parsed.complete,
         answer: String(out.text || '').slice(0, 30_000),
