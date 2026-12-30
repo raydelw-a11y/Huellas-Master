@@ -601,6 +601,7 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
           prompts,
           now: txNow,
           derive: avuMode === 'enforce',
+          crossDocMode: avuMode,
           docId: id,
           allDocs,
           legacyContext: {
@@ -636,6 +637,9 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
         });
         continue;
       }
+      if (plan.crossDocWarnings?.length) {
+        log(`crossDoc (log) ${id} ${g} [${plan.crossDocWarnings.join(',')}]`);
+      }
       if (avuMode !== 'off' && src.startsWith('auto:')) {
         const avu = autoVsUserGuard.check({
           docId: id,
@@ -663,7 +667,14 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
       }
       const originKind: OriginKind = src === 'user' || src.startsWith('auto:') ? 'tab' : 'agent';
       const ctx: CommitCtx = {
-        origin: { ...origin, kind: originKind, src: group.force ? `${src}+force` : src, lin: clientId, lseq: clientSeq },
+        origin: {
+          ...origin,
+          kind: originKind,
+          src,
+          ...(group.force ? { forced: true as const } : {}),
+          lin: clientId,
+          lseq: clientSeq,
+        },
         txId,
         g: [g],
       };
@@ -676,7 +687,10 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
       }
       if (result.status === 'applied') {
         applied = true;
-        if (avuMode !== 'off' && src.startsWith('auto:')) {
+        if (plan.crossDocWarnings?.length) {
+        log(`crossDoc (log) ${id} ${g} [${plan.crossDocWarnings.join(',')}]`);
+      }
+      if (avuMode !== 'off' && src.startsWith('auto:')) {
           autoVsUserGuard.recordCommitted({
             docId: id,
             src,

@@ -31,6 +31,8 @@ export interface Origin {
   lin?: string;
   lseq?: number;
   src?: string;
+  /** True when the write used `force: true` (kept separate so `src: 'user'` stays intact). */
+  forced?: true;
   deviceKey?: string;
   route?: string;
   actor?: string;

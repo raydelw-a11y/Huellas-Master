@@ -224,6 +224,24 @@ export class LeafIndex {
     return out;
   }
 
+  /**
+   * All indexed changes strictly under `path` (descendants), sorted oldest first by rev.
+   * Used by P6.1 `auto-over-user` so removing/replacing a container or element never wipes recent manual edits to its fields.
+   */
+  descendantEntries(docId: string, path: Path): LeafIndexEntry[] {
+    const paths = this.byDoc.get(docId);
+    if (!paths) return [];
+    const prefix = `${pathKey(path)}/`;
+    const out: LeafIndexEntry[] = [];
+    for (const [key, list] of paths) {
+      if (key.startsWith(prefix)) {
+        for (const e of list) out.push(e);
+      }
+    }
+    out.sort((a, b) => a.rev - b.rev);
+    return out;
+  }
+
   dropDoc(docId: string) {
     this.byDoc.delete(docId);
     this.building.delete(docId);

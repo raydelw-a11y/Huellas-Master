@@ -1006,3 +1006,188 @@ test('Skeptic P2#3: malformed tts-files URL in another doc never breaks saving v
   assert.equal(r.body.results[0].status, 'applied');
   assert.equal((env.store.peek('doc-a') as any).masterAudioUrl, 'tts-files/voice-doc-a-v2.mp3');
 });
+
+// -------------------------------------------------------------------------------------------------------------------
+// Skeptic P6.1 R2 — 1 dedicated regression test per finding (~/claude/autonomia/skeptic-p61-2.md)
+// -------------------------------------------------------------------------------------------------------------------
+
+test('Skeptic R2 P1#1: auto-over-user ignores unrelated spoofed sources (thumbnailTextOverlay cannot bypass publishTitle)', async (t) => {
+  const env = await makeEnv({ autoVsUser: 'enforce' });
+  t.after(env.close);
+
+  const u = await env.tx('doc-a', 'tab-user', [
+    { src: 'user', prevCurrent: true, ops: [{ op: 'set', path: 'publishTitle', value: 'Título manual aprobado' }] },
+  ]);
+  assert.equal(u.body.results[0].status, 'applied');
+
+  // An unrelated field changes afterwards
+  await env.tx('doc-a', 'tab-other', [
+    { src: 'user', prevCurrent: true, ops: [{ op: 'set', path: 'thumbnailTextOverlay', value: 'NUEVO TEXTO' }] },
+  ]);
+
+  const blocked = await env.tx('doc-a', 'tab-auto', [
+    {
+      src: 'auto:seo',
+      sources: [['thumbnailTextOverlay']],
+      prevCurrent: true,
+      ops: [{ op: 'set', path: 'publishTitle', value: 'Título automático' }],
+    },
+  ]);
+  assert.equal(blocked.body.results[0].status, 'rejected');
+  assert.deepEqual(blocked.body.results[0].reasons, ['auto-over-user']);
+  assert.equal((env.store.peek('doc-a') as any).publishTitle, 'Título manual aprobado');
+});
+
+test('Skeptic R2 P1#2: forced user write preserves origin.src="user" with forced:true and stays protected', async (t) => {
+  const env = await makeEnv({ autoVsUser: 'enforce' });
+  t.after(env.close);
+
+  const forcedUser = await env.tx('doc-a', 'tab-1', [
+    { src: 'user', force: true, ops: [{ op: 'set', path: 'title', value: 'Título forzado manual' }] },
+  ]);
+  assert.equal(forcedUser.body.results[0].status, 'applied');
+
+  const h = env.store.history('doc-a', { path: ['title'], limit: 1 });
+  assert.equal(h[0].origin.src, 'user');
+  assert.equal(h[0].origin.forced, true);
+
+  const autoAttempt = await env.tx('doc-a', 'tab-2', [
+    { src: 'auto:title', prevCurrent: true, ops: [{ op: 'set', path: 'title', value: 'Pisado por auto' }] },
+  ]);
+  assert.equal(autoAttempt.body.results[0].status, 'rejected');
+  assert.deepEqual(autoAttempt.body.results[0].reasons, ['auto-over-user']);
+  assert.equal((env.store.peek('doc-a') as any).title, 'Título forzado manual');
+});
+
+test('Skeptic R2 P1#3: mirror derivation never resurrects a deliberately cleared mirror target', async (t) => {
+  const env = await makeEnv({
+    autoVsUser: 'enforce',
+    docs: [makeDoc({ topic: 'Título original', promptConfig: { TEMA_VIDEO: 'Título anterior' } })],
+  });
+  t.after(env.close);
+
+  // Deliberately clear topic (without touching TEMA_VIDEO)
+  env.store.commitDocOps(
+    'doc-a',
+    [{ k: 'set', p: ['topic'], pv: 'Título original', nv: '' }],
+    { origin: { kind: 'tab', src: 'user', lin: 'tab-user' } },
+    { mode: 'force' }
+  );
+  assert.equal((env.store.peek('doc-a') as any).topic, '');
+
+  // Auto update to TEMA_VIDEO must NOT resurrect cleared topic
+  const r = await env.tx('doc-a', 'tab-auto', [
+    { src: 'auto:meta', prevCurrent: true, ops: [{ op: 'set', path: 'promptConfig.TEMA_VIDEO', value: 'Título revivido' }] },
+  ]);
+  assert.equal(r.body.results[0].status, 'rejected');
+  assert.deepEqual(r.body.results[0].reasons, ['prev']);
+  assert.equal(r.body.results[0].conflicts[0].path, 'topic');
+  assert.equal((env.store.peek('doc-a') as any).topic, '');
+});
+
+test('Skeptic R2 P1#4: auto:* removing a keyed element is blocked when user recently edited its descendant field', async (t) => {
+  const env = await makeEnv({ autoVsUser: 'enforce' });
+  t.after(env.close);
+
+  const editDesc = await env.tx('doc-a', 'tab-user', [
+    {
+      src: 'user',
+      prevCurrent: true,
+      ops: [{ op: 'set', path: ['references', { id: 'ref-1' }, 'description'], value: 'Descripción manual corregida' }],
+    },
+  ]);
+  assert.equal(editDesc.body.results[0].status, 'applied');
+
+  const removeEl = await env.tx('doc-a', 'tab-auto', [
+    {
+      src: 'auto:ref-sync',
+      prevCurrent: true,
+      ops: [{ op: 'del', path: ['references', { id: 'ref-1' }] }],
+    },
+  ]);
+  assert.equal(removeEl.body.results[0].status, 'rejected');
+  assert.deepEqual(removeEl.body.results[0].reasons, ['auto-over-user']);
+  assert.equal(
+    (env.store.peek('doc-a') as any).references.find((r: any) => r.id === 'ref-1')?.description,
+    'Descripción manual corregida'
+  );
+});
+
+test('Skeptic R2 P2#1: cross-doc foreign-folder only logs in log/off mode and rejects in enforce', async (t) => {
+  const env = await makeEnv({ autoVsUser: 'log' });
+  t.after(env.close);
+
+  const inLog = await env.tx('doc-a', 'tab-1', [
+    { prevCurrent: true, ops: [{ op: 'set', path: 'downloadFolderName', value: 'Grecia_Folder' }] },
+  ]);
+  assert.equal(inLog.body.results[0].status, 'applied', 'log mode must not reject foreign-folder');
+  assert.equal((env.store.peek('doc-a') as any).downloadFolderName, 'Grecia_Folder');
+
+  // Switch back to distinct folder, then enforce mode rejects duplicate
+  await env.tx('doc-a', 'tab-1', [
+    { prevCurrent: true, ops: [{ op: 'set', path: 'downloadFolderName', value: 'Roma_Folder' }] },
+  ]);
+  env.flags.autoVsUser = 'enforce';
+  const inEnforce = await env.tx('doc-a', 'tab-1', [
+    { prevCurrent: true, ops: [{ op: 'set', path: 'downloadFolderName', value: 'Grecia_Folder' }] },
+  ]);
+  assert.equal(inEnforce.body.results[0].status, 'rejected');
+  assert.deepEqual(inEnforce.body.results[0].reasons, ['foreign-folder']);
+});
+
+test('Skeptic R2 P2#2: splice on clip videoPrompt syncs rawClipsText and promptUpdatedAt like set', async (t) => {
+  const env = await makeEnv({ autoVsUser: 'enforce' });
+  t.after(env.close);
+
+  const vp = (env.store.peek('doc-a') as any).clips[1].videoPrompt as string; // 'Clip 2: steady shot.'
+  const start = vp.indexOf('steady');
+  assert.ok(start >= 0);
+  const r = await env.tx('doc-a', 'tab-1', [
+    {
+      ops: [
+        {
+          op: 'splice',
+          path: 'clips#2.videoPrompt',
+          prevHash: hashValue(vp),
+          start,
+          deleteCount: 'steady'.length,
+          insert: 'gliding',
+        },
+      ],
+    },
+  ]);
+  assert.equal(r.body.results[0].status, 'applied', JSON.stringify(r.body));
+  const d = env.store.peek('doc-a') as any;
+  assert.equal(d.clips[1].videoPrompt, 'Clip 2: gliding shot.');
+  assert.match(d.rawClipsText, /Clip 2: gliding shot\./, 'rawClipsText must stay in sync after splice');
+  assert.ok(Number(d.clips[1].promptUpdatedAt) > 0, 'promptUpdatedAt updated after splice');
+});
+
+test('Skeptic R2 P2#3: explicit no-op splice mirror contradiction (topic:"B" + splice A->A on TEMA_VIDEO) rejects mirror-mismatch', async (t) => {
+  const env = await makeEnv({
+    autoVsUser: 'enforce',
+    docs: [makeDoc({ topic: 'A', promptConfig: { TEMA_VIDEO: 'A' } })],
+  });
+  t.after(env.close);
+
+  const r = await env.tx('doc-a', 'tab-1', [
+    {
+      prevCurrent: true,
+      ops: [
+        { op: 'set', path: 'topic', value: 'B' },
+        {
+          op: 'splice',
+          path: 'promptConfig.TEMA_VIDEO',
+          prevHash: hashValue('A'),
+          start: 0,
+          deleteCount: 1,
+          insert: 'A',
+        },
+      ],
+    },
+  ]);
+  assert.equal(r.body.results[0].status, 'rejected');
+  assert.deepEqual(r.body.results[0].reasons, ['mirror-mismatch']);
+  assert.equal((env.store.peek('doc-a') as any).topic, 'A');
+  assert.equal((env.store.peek('doc-a') as any).promptConfig.TEMA_VIDEO, 'A');
+});

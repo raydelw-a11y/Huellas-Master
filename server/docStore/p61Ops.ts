@@ -133,7 +133,7 @@ export function applyMirrorDerivations(
   current: AnyObj,
   working: AnyObj,
   touches: ReadonlyArray<ExplicitOpTouch>,
-  opts: { checkConflicts?: boolean } = {}
+  opts: { checkConflicts?: boolean; index?: LeafIndex; docId?: string } = {}
 ):
   | { ok: true; doc: AnyObj }
   | { ok: false; reason: 'mirror-mismatch' }
@@ -154,6 +154,12 @@ export function applyMirrorDerivations(
   };
   const checkConflicts = opts.checkConflicts !== false;
   const origPc = isPlainObject(current.promptConfig) ? (current.promptConfig as AnyObj) : {};
+  // Distinguish "never existed" from "existed earlier and was deliberately cleared/emptied".
+  const wasEverClearedOrPresent = (targetPath: Path, docKey?: string): boolean => {
+    if (docKey && Number(origPc[`FIELD_CLEARED_AT_${docKey}`] || 0) > 0) return true;
+    if (opts.index && opts.docId && opts.index.entries(opts.docId, targetPath).length > 0) return true;
+    return false;
+  };
   for (const pair of MIRROR_PAIRS) {
     const pcTouched = touchedPc.has(pair.pcKey);
     const docTouched = touchedTop.has(pair.docKey);
@@ -171,9 +177,10 @@ export function applyMirrorDerivations(
       const origPcVal = origPc[pair.pcKey];
       const origDocVal = current[pair.docKey];
       const hasOrigDoc = origDocVal !== undefined && origDocVal !== null && String(origDocVal).trim() !== '';
+      const docPreviouslyExisted = !hasOrigDoc && wasEverClearedOrPresent([pair.docKey], pair.docKey);
       if (
         checkConflicts &&
-        hasOrigDoc &&
+        (hasOrigDoc || docPreviouslyExisted) &&
         !mirrorPairMatches(origPcVal, origDocVal, pair.numericDoc) &&
         !mirrorPairMatches(pcVal, origDocVal, pair.numericDoc)
       ) {
@@ -210,9 +217,10 @@ export function applyMirrorDerivations(
       const origPcVal = origPc[pair.pcKey];
       const origDocVal = current[pair.docKey];
       const hasOrigPc = origPcVal !== undefined && origPcVal !== null && String(origPcVal).trim() !== '';
+      const pcPreviouslyExisted = !hasOrigPc && wasEverClearedOrPresent(['promptConfig', pair.pcKey]);
       if (
         checkConflicts &&
-        hasOrigPc &&
+        (hasOrigPc || pcPreviouslyExisted) &&
         !mirrorPairMatches(origPcVal, origDocVal, pair.numericDoc) &&
         !mirrorPairMatches(origPcVal, docVal, pair.numericDoc)
       ) {
@@ -697,15 +705,39 @@ export function sameLineagePrefix(entryLin: string | undefined, clientId: string
   return Boolean(eTab && cTab && eTab === cTab);
 }
 
+// Server-side allowlist of legitimate source paths for automatic derivations.
+// Prevents an auto:* writer from claiming an unrelated changed field (e.g. thumbnailTextOverlay) to bypass
+// a manual correction (e.g. publishTitle). Targets absent from this map cannot be bypassed by `sources`.
+const ALLOWED_AUTO_SOURCES: Readonly<Record<string, ReadonlySet<string>>> = {
+  references: new Set(['rawReferencePrompts']),
+  sunoTracks: new Set(['rawSunoText']),
+  clips: new Set(['rawClipsText', 'timelineFormattedText']),
+  docGraphics: new Set(['voiceoverScript', 'timelineFormattedText', 'correctedSrt']),
+  timelineSentences: new Set(['voiceoverScript']),
+  timelineFormattedText: new Set(['voiceoverScript']),
+};
+
+function isUserSource(src: string | undefined): boolean {
+  return src === 'user' || (typeof src === 'string' && src.startsWith('user+'));
+}
+
 function sourceChangedAfter(
   index: LeafIndex,
   docId: string,
+  targetPath: Path,
   sources: ReadonlyArray<Path> | undefined,
   afterRev: number
 ): boolean {
   if (!Array.isArray(sources) || !sources.length) return false;
+  const targetTop = typeof targetPath[0] === 'string' ? targetPath[0] : '';
+  const allowed = targetTop ? ALLOWED_AUTO_SOURCES[targetTop] : undefined;
+  if (!allowed) return false;
+  const targetKey = pathKey(targetPath);
   for (const sp of sources) {
     if (!Array.isArray(sp) || !sp.length) continue;
+    if (pathKey(sp) === targetKey) continue;
+    const srcTop = typeof sp[0] === 'string' ? sp[0] : '';
+    if (!srcTop || !allowed.has(srcTop)) continue;
     const entries = index.entries(docId, sp);
     if (entries.some((e) => e.rev > afterRev)) return true;
   }
@@ -717,11 +749,12 @@ function isBlockingUserEntry(
   nowMs: number,
   index: LeafIndex,
   docId: string,
+  targetPath: Path,
   sources: ReadonlyArray<Path> | undefined
 ): boolean {
-  if (!entry || entry.src !== 'user') return false;
+  if (!entry || !isUserSource(entry.src)) return false;
   if (nowMs - entry.at >= AUTO_OVER_USER_WINDOW_MS) return false;
-  if (sourceChangedAfter(index, docId, sources, entry.rev)) return false;
+  if (sourceChangedAfter(index, docId, targetPath, sources, entry.rev)) return false;
   return true;
 }
 
@@ -771,20 +804,34 @@ export class AutoVsUserGuard {
         // Direct path auto-over-user (protects user edit regardless of tab/client prefix)
         const entries = index.entries(docId, op.p);
         const last = entries.length ? entries[entries.length - 1] : undefined;
-        if (isBlockingUserEntry(last, nowMs, index, docId, sources)) {
+        if (isBlockingUserEntry(last, nowMs, index, docId, op.p, sources)) {
           reasons.add('auto-over-user');
           flagged.push(op.p);
           opBlockedByUser = true;
         }
 
-        // Membership form for keyed collections (re-created items with fresh ids)
+        // Descendant protection: removing or replacing a container/element must never wipe recent user edits to its fields
         const topField = typeof op.p[0] === 'string' ? op.p[0] : '';
+        const mayWipeDescendants =
+          (op.k === 'remove' || op.k === 'set') &&
+          (op.p.length === 1 || (op.p.length === 2 && KEYED_FIELDS.has(topField)));
+        if (!opBlockedByUser && mayWipeDescendants) {
+          const desc = index.descendantEntries(docId, op.p);
+          const lastUserDesc = [...desc].reverse().find((e) => isUserSource(e.src));
+          if (isBlockingUserEntry(lastUserDesc, nowMs, index, docId, op.p, sources)) {
+            reasons.add('auto-over-user');
+            flagged.push(op.p);
+            opBlockedByUser = true;
+          }
+        }
+
+        // Membership form for keyed collections (re-created items with fresh ids)
         const isMembershipOp = op.k === 'insert' || op.k === 'remove' || op.p.length === 1;
         if (topField && KEYED_FIELDS.has(topField) && !checkedKeyed.has(topField) && isMembershipOp) {
           checkedKeyed.add(topField);
           const mEntries = index.membershipEntries(docId, topField);
           const lastM = mEntries.length ? mEntries[mEntries.length - 1] : undefined;
-          if (isBlockingUserEntry(lastM, nowMs, index, docId, sources)) {
+          if (isBlockingUserEntry(lastM, nowMs, index, docId, [topField], sources)) {
             reasons.add('auto-over-user');
             flagged.push([topField]);
             opBlockedByUser = true;

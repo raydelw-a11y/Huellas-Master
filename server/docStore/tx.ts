@@ -84,6 +84,7 @@ export type GroupPlan =
       dropped: Path[];
       noops: number;
       sentValues?: Array<{ path: Path; value: unknown }>;
+      crossDocWarnings?: GroupReason[];
     }
   | { status: 'noop'; dropped: Path[] }
   | { status: 'rejected'; reasons: Array<GroupReason | 'prev'>; conflicts: TxConflict[]; dropped: Path[] }
@@ -281,6 +282,8 @@ export function planGroup(
     /** P6.1: all live docs for read-only cross-doc ownership validation */
     allDocs?: ReadonlyArray<AnyObj>;
     docId?: string;
+    /** P6.1: effective mode for cross-doc checks (defaults to 'enforce' when omitted for direct planGroup calls) */
+    crossDocMode?: 'off' | 'log' | 'enforce';
   } = {}
 ): GroupPlan {
   if (!group || !Array.isArray(group.ops) || !group.ops.length) return { status: 'invalid', error: 'un grupo sin operaciones' };
@@ -361,6 +364,8 @@ export function planGroup(
         }
         return { status: 'invalid', error: `operación ${i}: ${sp.error}` };
       }
+      // Record explicitly requested splice field BEFORE no-op skipping so mirror contradictions are caught.
+      touches.push({ path: p, op: 'splice' });
       if (sameValue(cur, sp.value)) {
         noops++;
         continue;
@@ -378,8 +383,13 @@ export function planGroup(
         if (res.skipped.length) return { status: 'invalid', error: `operación ${i}: no se pudo aplicar` };
         working = res.doc as AnyObj;
       }
-      touches.push({ path: p, op: 'splice' });
       sentValues.push({ path: p, value: sp.value });
+      if (opts.prompts && p[0] === 'clips' && p.length === 3 && PROMPT_LINE[String(p[2])]) {
+        const own = `${PROMPT_LINE[String(p[2])]} ${Number((p[1] as { n?: number })?.n)}`;
+        const says = promptLabelKey(sp.value);
+        if (says && clipOfLabel(says) !== own) return { status: 'invalid', error: `operación ${i}: el texto empieza con el rótulo «${says}» y va en «${own}»` };
+        prompts.push({ path: p, field: String(p[2]), value: sp.value });
+      }
       changed++;
       continue;
     }
@@ -458,7 +468,11 @@ export function planGroup(
     working = res.doc;
   }
   if (opts.derive) {
-    const mir = applyMirrorDerivations(current, working, touches, { checkConflicts: !group.force });
+    const mir = applyMirrorDerivations(current, working, touches, {
+      checkConflicts: !group.force,
+      index: opts.legacyContext?.index,
+      docId: opts.docId,
+    });
     if (mir.ok === false) {
       if (mir.reason === 'prev') {
         return {
@@ -477,13 +491,16 @@ export function planGroup(
   const ops = diffLeaves(current, working);
   if (!ops.length) return { status: 'noop', dropped };
   const invalid = validateGroup(current, ops, group.intent || {});
+  const crossDocMode = opts.crossDocMode ?? 'enforce';
   const crossDoc =
-    opts.allDocs && opts.docId
+    crossDocMode !== 'off' && opts.allDocs && opts.docId
       ? validateCrossDocOwnership(opts.docId, current, working, ops, opts.allDocs)
       : [];
-  const allReasons = [...new Set([...invalid, ...crossDoc])];
+  const blockingReasons = crossDocMode === 'enforce' ? [...invalid, ...crossDoc] : invalid;
+  const allReasons = [...new Set(blockingReasons)];
   if (allReasons.length) return { status: 'rejected', reasons: allReasons, conflicts: [], dropped };
-  return { status: 'ops', ops, dropped, noops, sentValues };
+  const crossDocWarnings = crossDocMode === 'log' && crossDoc.length ? crossDoc : undefined;
+  return { status: 'ops', ops, dropped, noops, sentValues, ...(crossDocWarnings ? { crossDocWarnings } : {}) };
 }
 
 /** Same as canonicalJson for display: the CLI prints values with it. */
