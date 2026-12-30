@@ -37,6 +37,7 @@ import { ShortLaneQueue, readMacLoadGateFromTelemetry, type ShortLane } from './
 import {
   approveColaVideoItem,
   computeFileSha256Async,
+  ensureColaImmutableOriginal,
   ensureColaLightVideo,
   normalizeColaNetworks,
   parseByteRange,
@@ -47486,18 +47487,17 @@ app.get('/api/cola-videos/media/:id', async (req, res) => {
     return res.status(409).json({ ok: false, error: 'El video cambió en disco; recarga la lista para ver la versión actual.' });
   }
   const etag = `"${sourceSha256.slice(0, 16)}"`;
+  // Skeptic R4 #3 (RFC 9110 §13.1.5): if If-Range does not match ETag, ignore Range and serve full 200 representation
   const ifRange = String(req.headers['if-range'] || '').trim();
-  if (ifRange && ifRange !== etag) {
-    return res.status(409).json({ ok: false, error: 'El video cambió durante la reproducción; recarga.' });
-  }
+  const ignoreRangeHeader = Boolean(ifRange && ifRange !== etag);
 
-  let servePath = resolved.filePath;
+  const cacheDir = path.join(HUELLAS_STORE_ROOT, 'cola-videos-light');
+  let servePath = '';
   if (String(req.query?.light || '') === '1') {
-    // Skeptic R2 #4 & #5: NEVER mix original and light files across Range requests on `?light=1`!
     const lightRes = await ensureColaLightVideo({
       sourcePath: resolved.filePath,
       sourceSha256,
-      cacheDir: path.join(HUELLAS_STORE_ROOT, 'cola-videos-light'),
+      cacheDir,
       ffmpegBin: getFfmpegPath(),
       isAborted: () => aborted,
     });
@@ -47507,18 +47507,29 @@ app.get('/api/cola-videos/media/:id', async (req, res) => {
       return res.status(lightRes.status).json({ ok: false, error: lightRes.error });
     }
     servePath = lightRes.filePath;
+  } else {
+    // Skeptic R4 #1: serve original from a sha256-verified immutable copy so disk edits can never mix chunks
+    const origRes = await ensureColaImmutableOriginal({
+      sourcePath: resolved.filePath,
+      sourceSha256,
+      cacheDir,
+      isAborted: () => aborted,
+    });
+    if (aborted) return;
+    if (origRes.ok === false) {
+      if (origRes.status === 503) res.setHeader('Retry-After', '3');
+      return res.status(origRes.status).json({ ok: false, error: origRes.error });
+    }
+    servePath = origRes.filePath;
   }
   let st: fs.Stats;
   try {
     st = await fs.promises.stat(servePath);
     if (!st.isFile()) return res.status(404).json({ ok: false, error: 'Video no encontrado.' });
-    if (servePath === resolved.filePath && (st.size !== sourceStatBefore.size || st.mtimeMs !== sourceStatBefore.mtimeMs)) {
-      return res.status(409).json({ ok: false, error: 'El archivo original cambió mientras se preparaba; recarga.' });
-    }
   } catch {
     return res.status(404).json({ ok: false, error: 'Video no encontrado.' });
   }
-  const rng = parseByteRange(req.headers.range, st.size);
+  const rng = parseByteRange(ignoreRangeHeader ? undefined : req.headers.range, st.size);
   if (!rng.ok) {
     res.setHeader('Content-Range', `bytes */${st.size}`);
     return res.status(416).end();

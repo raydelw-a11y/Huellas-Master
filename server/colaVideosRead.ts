@@ -361,7 +361,7 @@ export async function readColaVideosSnapshot(opts: {
           const hasVideo = Boolean(validMedia);
           const videoSha256 = validMedia ? await computeFileSha256Async(validMedia) : '';
           const version = String(it.version || '').trim();
-          const filename = String(it.filename || '').trim();
+          const filename = String(it.filename || (validMedia ? path.basename(validMedia) : '')).trim();
 
           // Skeptic R1 #2 + R2 #3: strict full-equality check on sha256, version, filename, AND networks.
           // Any missing/mismatched field invalidates BOTH in view AND persistently in `cola.json` under flock!
@@ -595,6 +595,83 @@ const withLightBuildLock = async <T>(fn: () => Promise<T>): Promise<T> => {
     release();
   }
 };
+
+/**
+ * Skeptic R4 #1: serves the original MP4 from a sha256-verified immutable cache copy (`cola-orig-<sha24>.mp4`)
+ * so concurrent file replacements on disk can NEVER mix chunks across Range requests.
+ */
+export async function ensureColaImmutableOriginal(opts: {
+  sourcePath: string;
+  sourceSha256: string;
+  cacheDir: string;
+  isAborted?: () => boolean;
+}): Promise<{ ok: true; filePath: string } | { ok: false; status: number; error: string }> {
+  const shaKey = String(opts.sourceSha256 || '').trim().toLowerCase().slice(0, 24);
+  if (!/^[0-9a-f]{24}$/.test(shaKey)) {
+    return { ok: false, status: 409, error: 'No se pudo verificar la huella del video.' };
+  }
+  const cachedPath = path.join(opts.cacheDir, `cola-orig-${shaKey}.mp4`);
+  try {
+    const cst = await fs.promises.stat(cachedPath);
+    if (cst.isFile() && cst.size >= 1024) return { ok: true, filePath: cachedPath };
+  } catch {}
+
+  if (pendingLightBuilds >= MAX_PENDING_LIGHT_BUILDS) {
+    return { ok: false, status: 503, error: 'Preparando otro video; reintenta en unos segundos.' };
+  }
+  pendingLightBuilds += 1;
+  try {
+    return await withLightBuildLock(async () => {
+      if (opts.isAborted?.()) return { ok: false, status: 499, error: 'Cancelado.' };
+      try {
+        const cst = await fs.promises.stat(cachedPath);
+        if (cst.isFile() && cst.size >= 1024) return { ok: true, filePath: cachedPath };
+      } catch {}
+      await fs.promises.mkdir(opts.cacheDir, { recursive: true });
+      const unique = `${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 6)}`;
+      const tmpCopy = path.join(opts.cacheDir, `.orig-${shaKey}-${unique}.mp4`);
+      try {
+        const actualSha = await new Promise<string>((resolve) => {
+          const h = crypto.createHash('sha256');
+          const rs = fs.createReadStream(opts.sourcePath, { highWaterMark: 1024 * 1024 });
+          const ws = fs.createWriteStream(tmpCopy, { mode: 0o600 });
+          let done = false;
+          const fail = () => {
+            if (done) return;
+            done = true;
+            rs.destroy();
+            ws.destroy();
+            resolve('');
+          };
+          rs.on('data', (chunk) => {
+            if (opts.isAborted?.()) return fail();
+            h.update(chunk);
+          });
+          rs.on('error', fail);
+          ws.on('error', fail);
+          ws.on('finish', () => {
+            if (done) return;
+            done = true;
+            resolve(h.digest('hex').toLowerCase());
+          });
+          rs.pipe(ws);
+        });
+        if (opts.isAborted?.()) return { ok: false, status: 499, error: 'Cancelado.' };
+        if (!actualSha || actualSha !== opts.sourceSha256.trim().toLowerCase()) {
+          return { ok: false, status: 409, error: 'El video cambió mientras se preparaba; recarga la lista.' };
+        }
+        await fs.promises.rename(tmpCopy, cachedPath);
+        return { ok: true, filePath: cachedPath };
+      } finally {
+        try {
+          await fs.promises.rm(tmpCopy, { force: true });
+        } catch {}
+      }
+    });
+  } finally {
+    pendingLightBuilds = Math.max(0, pendingLightBuilds - 1);
+  }
+}
 
 export async function ensureColaLightVideo(opts: {
   sourcePath: string;
