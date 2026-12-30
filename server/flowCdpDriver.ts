@@ -2309,20 +2309,64 @@ export class FlowCdpDriver {
       const targetProjectUrl = String(opts.projectUrl || currentUrl || '').replace(/\/chat\/.*$/i, '').trim();
       const inAgentNow = await this.evalJson<boolean>(`(() => {
         const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
-        const hasSettings = Boolean(document.querySelector('button[aria-label="Settings trigger"]'));
-        const hasAgent = Array.from(document.querySelectorAll('button[aria-label]')).some((el) => /^agent settings\\b/i.test(clean(el.getAttribute('aria-label') || '')));
-        return location.href.includes('/chat/') || (hasAgent && !hasSettings);
+        const visible = (el) => {
+          if (!el || !el.isConnected) return false;
+          const cs = getComputedStyle(el);
+          if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
+          const r = el.getBoundingClientRect?.();
+          return Boolean(r && r.width >= 4 && r.height >= 4);
+        };
+        const st = document.querySelector('button[aria-label="Settings trigger"]');
+        const hasVisibleSettings = visible(st);
+        const hasAgent = Array.from(document.querySelectorAll('button[aria-label]')).some((el) => visible(el) && /^agent settings\\b/i.test(clean(el.getAttribute('aria-label') || '')));
+        return location.href.includes('/chat/') || (hasAgent && !hasVisibleSettings);
       })()`);
-      if (inAgentNow && targetProjectUrl && /^https:\/\/flow\.google\.com\/project\//i.test(targetProjectUrl)) {
+      if (inAgentNow && location.href !== targetProjectUrl && targetProjectUrl && /^https:\/\/flow\.google\.com\/project\//i.test(targetProjectUrl) && currentUrl.includes('/chat/')) {
         await this.cdp.send('Page.navigate', { url: targetProjectUrl }, this.sessionId);
         for (let i = 0; i < 15; i += 1) {
           await this.sleep(1000);
           const ready = await this.evalJson<boolean>(
-            `(() => Boolean(document.querySelector('button[aria-label="Settings trigger"]') && document.querySelector('[role="textbox"][contenteditable="true"]')))()`
+            `(() => Boolean(document.querySelector('[role="textbox"][contenteditable="true"]')))()`
           );
           if (ready) break;
         }
       }
+      // Live Flow 2026: new /project/<id> pages start in Agent chat with Settings trigger hidden (`display: none`).
+      // Typing "/" in the textbox opens the "Direct generation · skips agent" menu (/image, /video, /animate).
+      const slashCmd = opts.mode === 'image' ? '/image' : '/animate';
+      await this.evalJson<boolean>(`(async () => {
+        const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+        const visible = (el) => {
+          if (!el || !el.isConnected) return false;
+          const cs = getComputedStyle(el);
+          if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
+          const r = el.getBoundingClientRect?.();
+          return Boolean(r && r.width >= 4 && r.height >= 4);
+        };
+        const stNow = document.querySelector('button[aria-label="Settings trigger"]');
+        if (visible(stNow)) return true;
+        const tb = document.querySelector('[role="textbox"][contenteditable="true"]');
+        if (!tb || !visible(tb)) return false;
+        tb.focus();
+        document.execCommand('selectAll', false);
+        document.execCommand('insertText', false, '/');
+        for (let i = 0; i < 12; i += 1) {
+          await new Promise(r => setTimeout(r, 150));
+          const optsList = Array.from(document.querySelectorAll('button[role="option"], [role="menuitem"]')).filter(visible);
+          const pick =
+            optsList.find((b) => clean(b.innerText || '').toLowerCase().includes(${JSON.stringify(slashCmd)})) ||
+            optsList.find((b) => clean(b.innerText || '').toLowerCase().includes(${JSON.stringify(opts.mode === 'image' ? '/image' : '/video')}));
+          if (pick) {
+            pick.click();
+            for (let j = 0; j < 15; j += 1) {
+              await new Promise(r => setTimeout(r, 200));
+              if (visible(document.querySelector('button[aria-label="Settings trigger"]'))) return true;
+            }
+            return visible(document.querySelector('button[aria-label="Settings trigger"]'));
+          }
+        }
+        return visible(document.querySelector('button[aria-label="Settings trigger"]'));
+      })()`);
       const cfg = await this.evalJson<{ hasSettings: boolean; modeConfirmed: boolean; framesConfirmed: boolean; lowerSelected: boolean }>(`(async () => {
         const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
         const visible = (el) => {
@@ -2355,19 +2399,33 @@ export class FlowCdpDriver {
           el.getAttribute?.('data-state') === 'active' ||
           el.getAttribute?.('data-state') === 'checked';
         const stBtn = document.querySelector('button[aria-label="Settings trigger"]');
-        if (!stBtn || !visible(stBtn)) return { hasSettings: false, modeConfirmed: false, lowerSelected: false };
-        // Skeptic #4 & R2 #2: tag pre-existing overlays so we ONLY search selector controls inside the newly opened Settings panel!
+        if (!stBtn || !visible(stBtn)) return { hasSettings: false, modeConfirmed: false, framesConfirmed: false, lowerSelected: false };
+        const isSettingsModePane = (p) => {
+          if (!visible(p)) return false;
+          const radios = Array.from(p.querySelectorAll('[role="radio"], [role="tab"]')).filter(visible);
+          return radios.some((r) => /\\b(?:image|video)\\b/i.test(clean(r.innerText || r.textContent || '')));
+        };
+        // If Settings trigger panel is already open, NEVER click stBtn (clicking toggles it closed in Angular CDK!).
         const preTag = 'hm_pre_direct_' + Date.now();
-        for (const pane of document.querySelectorAll('.cdk-overlay-pane, [role="menu"], [role="listbox"], [role="dialog"]')) {
-          pane.setAttribute('data-hm-pre-direct', preTag);
+        const alreadyOpenPane = Array.from(document.querySelectorAll('.cdk-overlay-pane, [role="menu"], [role="listbox"], [role="dialog"]')).find(isSettingsModePane);
+        if (!alreadyOpenPane) {
+          for (const pane of document.querySelectorAll('.cdk-overlay-pane, [role="menu"], [role="listbox"], [role="dialog"]')) {
+            pane.setAttribute('data-hm-pre-direct', preTag);
+          }
+          stBtn.click();
+          for (let i = 0; i < 8; i += 1) {
+            await new Promise(r => setTimeout(r, 150));
+            const found = Array.from(document.querySelectorAll('.cdk-overlay-pane, [role="menu"], [role="listbox"], [role="dialog"]'))
+              .some((p) => p.getAttribute('data-hm-pre-direct') !== preTag && isSettingsModePane(p));
+            if (found) break;
+          }
         }
-        stBtn.click();
-        await new Promise(r => setTimeout(r, 350));
+        const activePanes = () =>
+          Array.from(document.querySelectorAll('.cdk-overlay-pane, [role="menu"], [role="listbox"], [role="dialog"]'))
+            .filter((p) => visible(p) && p.getAttribute('data-hm-pre-direct') !== preTag && isSettingsModePane(p));
         const panelItems = () => {
-          const panes = Array.from(document.querySelectorAll('.cdk-overlay-pane, [role="menu"], [role="listbox"], [role="dialog"]'))
-            .filter((p) => visible(p) && p.getAttribute('data-hm-pre-direct') !== preTag);
           const out = [];
-          for (const p of panes) {
+          for (const p of activePanes()) {
             for (const el of p.querySelectorAll('[role="tab"], [role="radio"], [role="option"], [role="menuitemradio"], [role="menuitem"], button[type="button"][aria-selected], button[type="button"][aria-pressed], button[type="button"][aria-checked], button[type="button"][data-state]')) {
               if (visible(el) && !el.disabled && !isForbiddenBtn(el)) out.push(el);
             }
@@ -2409,8 +2467,24 @@ export class FlowCdpDriver {
           }
         }
         if (${JSON.stringify(opts.aspectRatio || '')}) {
-          const arEl = panelItems().find((e) => clean(e.innerText || '').includes(${JSON.stringify(opts.aspectRatio || '')}));
-          if (arEl && !isSelected(arEl)) { arEl.click(); await new Promise(r => setTimeout(r, 200)); }
+          const wantedAr = ${JSON.stringify(opts.aspectRatio || '')};
+          const arEl = panelItems().find((e) => clean(e.innerText || '').includes(wantedAr));
+          if (arEl) {
+            if (!isSelected(arEl)) { arEl.click(); await new Promise(r => setTimeout(r, 200)); }
+          } else {
+            // Image mode uses a dropdown button[aria-label^="Aspect ratio:"]
+            for (const p of activePanes()) {
+              const arBtn = p.querySelector('button[aria-label^="Aspect ratio:"]');
+              if (arBtn && visible(arBtn) && !clean(arBtn.getAttribute('aria-label') || '').includes(wantedAr)) {
+                arBtn.click();
+                await new Promise(r => setTimeout(r, 250));
+                const arOpt = Array.from(document.querySelectorAll('.cdk-overlay-pane [role="option"], .cdk-overlay-pane [role="menuitem"], .cdk-overlay-pane button'))
+                  .find((el) => visible(el) && clean(el.innerText || '').includes(wantedAr) && !isForbiddenBtn(el));
+                if (arOpt) { arOpt.click(); await new Promise(r => setTimeout(r, 200)); }
+                break;
+              }
+            }
+          }
         }
         let lowerSelected = false;
         if (${Boolean(opts.preferLowerPriority)}) {
@@ -2421,9 +2495,7 @@ export class FlowCdpDriver {
             await new Promise(r => setTimeout(r, 250));
           } else {
             // Live Flow DOM: model selector is a button[aria-label="Select model family"] showing "Veo 3.1 - Lite [Lower Priority] arrow_drop_down"
-            const panes = Array.from(document.querySelectorAll('.cdk-overlay-pane, [role="menu"], [role="listbox"], [role="dialog"]'))
-              .filter((p) => visible(p) && p.getAttribute('data-hm-pre-direct') !== preTag);
-            for (const p of panes) {
+            for (const p of activePanes()) {
               const modelBtn = p.querySelector('button[aria-label="Select model family"]');
               if (modelBtn && /lower\\s+priority/i.test(clean(modelBtn.innerText || ''))) {
                 lowerSelected = true;
@@ -2432,7 +2504,11 @@ export class FlowCdpDriver {
             }
           }
         }
-        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+        // Cleanly close the Angular CDK overlay (backdrop click or toggle stBtn if still open)
+        const backdrop = document.querySelector('.cdk-overlay-backdrop');
+        if (backdrop && visible(backdrop)) backdrop.click();
+        else if (activePanes().length > 0) stBtn.click();
+        else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
         await new Promise(r => setTimeout(r, 200));
         for (const pane of document.querySelectorAll('[data-hm-pre-direct]')) pane.removeAttribute('data-hm-pre-direct');
         return { hasSettings: true, modeConfirmed, framesConfirmed, lowerSelected };
@@ -3285,10 +3361,10 @@ export class FlowCdpDriver {
       })()`);
       await this.sleep(300);
       // 2) Skeptic #1 & #2: locate strictly ONE visible `button.empty-chip` ("Start") inside the active composer,
-      // click ONLY it, and bind ONLY the single newly opened / Start-scoped file input (NEVER any unrelated or End input)!
-      const preTag = `hm_pre_start_${Date.now()}`;
-      const targetTok = `hm_start_input_${Date.now()}`;
-      const startOpen = await this.evalJson<{ ok: boolean; error?: string }>(`(async () => {
+      // open its picker via native CDP click, intercept `Page.fileChooserOpened` on `Upload media`, upload `absPath`,
+      // and click the uploaded item matching `path.basename(absPath)` inside the Start picker.
+      const baseName = path.basename(absPath);
+      const startBtnPos = await this.evalJson<{ ok: boolean; x?: number; y?: number; error?: string }>(`(() => {
         const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
         const visible = (el) => {
           if (!el || !el.isConnected) return false;
@@ -3308,79 +3384,115 @@ export class FlowCdpDriver {
             error: 'Se esperaba exactamente 1 control Start (empty-chip) visible en el compositor activo y aparecieron ' + startChips.length + ': se detiene sin adjuntar.',
           };
         }
-        // Tag pre-existing overlays and pre-existing file inputs BEFORE clicking Start
-        for (const p of document.querySelectorAll('.cdk-overlay-pane, [role="dialog"], [role="menu"]')) {
-          p.setAttribute('data-hm-pre-start', ${JSON.stringify(preTag)});
-        }
-        for (const inp of document.querySelectorAll('input[type="file"]')) {
-          inp.setAttribute('data-hm-pre-file', ${JSON.stringify(preTag)});
-        }
-        startChips[0].click();
-        await new Promise((r) => setTimeout(r, 450));
-        // Search ONLY inside newly opened Start picker overlays or newly mounted inputs inside Start chip
-        const candidates = [];
-        const newPanes = Array.from(document.querySelectorAll('.cdk-overlay-pane, [role="dialog"], [role="menu"]'))
-          .filter((p) => visible(p) && p.getAttribute('data-hm-pre-start') !== ${JSON.stringify(preTag)});
-        for (const p of newPanes) {
-          for (const inp of p.querySelectorAll('input[type="file"]')) candidates.push(inp);
-        }
-        for (const inp of composer.querySelectorAll('input[type="file"]')) {
-          if (inp.getAttribute('data-hm-pre-file') !== ${JSON.stringify(preTag)} && !candidates.includes(inp)) {
-            candidates.push(inp);
-          }
-        }
-        const unique = Array.from(new Set(candidates));
-        if (unique.length !== 1) {
-          return {
-            ok: false,
-            error: 'Se esperaba exactamente 1 selector de archivo asociado al fotograma inicial Start y aparecieron ' + unique.length + ': se detiene sin pagar.',
-          };
-        }
-        unique[0].setAttribute('data-hm-start-file-target', ${JSON.stringify(targetTok)});
-        return { ok: true };
+        const r = startChips[0].getBoundingClientRect();
+        return { ok: true, x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
       })()`);
-      if (!startOpen?.ok) {
-        return { ok: false, error: startOpen?.error || 'No se pudo abrir el selector de archivo del fotograma inicial Start.' };
+      if (!startBtnPos?.ok || typeof startBtnPos.x !== 'number' || typeof startBtnPos.y !== 'number') {
+        return { ok: false, error: startBtnPos?.error || 'No se encontró el control Start en Flow.' };
       }
-      const docNode = await this.cdp.send('DOM.getDocument', { depth: -1, pierce: true }, this.sessionId);
-      const q = await this.cdp.send(
-        'DOM.querySelector',
-        { nodeId: docNode.root.nodeId, selector: `input[data-hm-start-file-target="${targetTok}"]` },
-        this.sessionId
-      );
-      if (!q?.nodeId) {
-        return { ok: false, error: 'No se pudo enlazar el selector de archivo del fotograma inicial Start vía CDP.' };
+      await this.nativeClickPoint(startBtnPos.x, startBtnPos.y);
+      let uploadBtnPt: { x: number; y: number } | null = null;
+      for (let i = 0; i < 10; i += 1) {
+        await this.sleep(200);
+        uploadBtnPt = await this.evalJson<{ x: number; y: number } | null>(`(() => {
+          const visible = (el) => {
+            if (!el || !el.isConnected) return false;
+            const cs = getComputedStyle(el);
+            if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
+            const r = el.getBoundingClientRect?.();
+            return Boolean(r && r.width >= 4 && r.height >= 4);
+          };
+          const b = document.querySelector('.cdk-overlay-pane button[aria-label="Upload media"], .cdk-overlay-container button[aria-label="Upload media"]');
+          if (!b || !visible(b)) return null;
+          const r = b.getBoundingClientRect();
+          return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+        })()`).catch(() => null);
+        if (uploadBtnPt) break;
       }
-      await this.cdp.send('DOM.setFileInputFiles', { nodeId: q.nodeId, files: [absPath] }, this.sessionId);
-      const baseName = path.basename(absPath);
-      // 3) Confirm the attachment actually populated the Start slot (no longer empty-chip + preview image + matching file.name)
+      if (!uploadBtnPt) {
+        return { ok: false, error: 'No apareció el botón «Upload media» dentro del selector Start de Flow: se detiene sin pagar.' };
+      }
+      await this.cdp.send('Page.setInterceptFileChooserDialog', { enabled: true }, this.sessionId);
+      let chooserParams: any = null;
+      let offChooser: (() => void) | null = null;
+      try {
+        const chooserPromise = new Promise<any>((resolve) => {
+          const timer = setTimeout(() => resolve(null), 6000);
+          offChooser = this.cdp!.on('Page.fileChooserOpened', (params: any, sid?: string) => {
+            if (sid && this.sessionId && sid !== this.sessionId) return;
+            clearTimeout(timer);
+            resolve(params);
+          });
+        });
+        await this.nativeClickPoint(uploadBtnPt.x, uploadBtnPt.y);
+        chooserParams = await chooserPromise;
+        if (!chooserParams?.backendNodeId) {
+          return { ok: false, error: 'Flow no abrió el selector de archivo al pulsar Upload media en Start: se detiene sin pagar.' };
+        }
+        await this.cdp.send(
+          'DOM.setFileInputFiles',
+          { backendNodeId: chooserParams.backendNodeId, files: [absPath] },
+          this.sessionId
+        );
+      } finally {
+        offChooser?.();
+        await this.cdp.send('Page.setInterceptFileChooserDialog', { enabled: false }, this.sessionId).catch(() => {});
+      }
+      // Wait for the uploaded file (`baseName`) to appear in the Start picker and click it
+      let pickedUploaded = false;
+      for (let i = 0; i < 30; i += 1) {
+        await this.sleep(500);
+        const pickRes = await this.evalJson<{ clicked: boolean }>(`(() => {
+          const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+          const visible = (el) => {
+            if (!el || !el.isConnected) return false;
+            const cs = getComputedStyle(el);
+            if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
+            const r = el.getBoundingClientRect?.();
+            return Boolean(r && r.width >= 4 && r.height >= 4);
+          };
+          const target = ${JSON.stringify(baseName)}.toLowerCase();
+          const btns = Array.from(document.querySelectorAll('.cdk-overlay-container button')).filter(visible);
+          const match = btns.find((b) => clean(b.innerText || b.getAttribute('aria-label') || '').toLowerCase().includes(target));
+          if (!match) return { clicked: false };
+          match.click();
+          return { clicked: true };
+        })()`).catch(() => ({ clicked: false }));
+        if (pickRes?.clicked) {
+          pickedUploaded = true;
+          break;
+        }
+      }
+      if (!pickedUploaded) {
+        return { ok: false, error: `La imagen subida (${baseName}) no apareció en el selector Start de Flow: se detiene sin pagar.` };
+      }
+      // 3) Confirm the attachment actually populated the Start slot (no longer empty-chip + loaded preview image)
       let confirmed = false;
       for (let i = 0; i < 12; i += 1) {
         await this.sleep(500);
         const check = await this.evalJson<{ ok: boolean }>(`(() => {
           const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+          const visible = (el) => {
+            if (!el || !el.isConnected) return false;
+            const cs = getComputedStyle(el);
+            if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
+            const r = el.getBoundingClientRect?.();
+            return Boolean(r && r.width >= 4 && r.height >= 4);
+          };
           const box = document.querySelector('[role="textbox"][contenteditable="true"]');
           const composer = box?.closest?.('flow-base-prompt-box, form, [data-composer]') || document.querySelector('flow-base-prompt-box');
           if (!composer) return { ok: false };
           const stillEmptyStart = Array.from(composer.querySelectorAll('button.empty-chip'))
-            .some((b) => clean(b.innerText || '') === 'Start');
-          const inp = document.querySelector('input[data-hm-start-file-target=' + JSON.stringify(${JSON.stringify(targetTok)}) + ']');
-          const fileMatch = Boolean(inp && inp.files && inp.files.length === 1 && inp.files[0].name === ${JSON.stringify(baseName)});
-          const previewImgs = composer.querySelectorAll('img[src^="blob:"], img[src^="data:image/"], img[src*="/asb/"]');
-          return { ok: !stillEmptyStart && fileMatch && previewImgs.length >= 1 };
+            .some((b) => visible(b) && clean(b.innerText || '') === 'Start');
+          const previewImgs = Array.from(composer.querySelectorAll('img[src^="blob:"], img[src^="data:image/"], img[src*="/asb/"]'))
+            .filter((img) => img.naturalWidth >= 16);
+          return { ok: !stillEmptyStart && previewImgs.length >= 1 };
         })()`).catch(() => ({ ok: false }));
         if (check?.ok) {
           confirmed = true;
           break;
         }
       }
-      await this.evalJson(`(() => {
-        for (const el of document.querySelectorAll('[data-hm-pre-start],[data-hm-pre-file],[data-hm-start-file-target]')) {
-          el.removeAttribute('data-hm-pre-start');
-          el.removeAttribute('data-hm-pre-file');
-          el.removeAttribute('data-hm-start-file-target');
-        }
-      })()`).catch(() => {});
       if (!confirmed) {
         return { ok: false, error: `No se pudo confirmar que la imagen aprobada (${baseName}) quedó adjunta en el compositor de Flow: se detiene sin pagar.` };
       }
@@ -3404,34 +3516,75 @@ export class FlowCdpDriver {
     if (!cleanKey) return { ok: false, error: 'Falta identificador verificado de la tarjeta de video para descargar.' };
     const read = await this.readDirectGalleryTiles(opts.projectUrl);
     if ('error' in read) return { ok: false, error: read.error };
-    const matchesByKey = read.tiles.filter((t) => t.key === cleanKey);
+    const matchesByKey = read.tiles.filter((t) => t.key === cleanKey || (Array.isArray(t.altKeys) && t.altKeys.includes(cleanKey)));
     if (matchesByKey.length !== 1) {
       return { ok: false, error: `Se esperaban 1 tarjeta con el identificador verificado y aparecieron ${matchesByKey.length}: se detiene sin descargar.` };
+    }
+    // Primary path for Flow 2026 Direct Prompting: locate the exact `<flow-video-tile>` by its verified unique `cleanKey`
+    // and click its `button[aria-label="Download"]` directly (works in background without stealing focus and never matches duplicates).
+    if (this.cdp) {
+      fs.mkdirSync(dlDir, { recursive: true });
+      const beforeFiles = new Set(fs.readdirSync(dlDir));
+      await this.cdp
+        .send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: dlDir, eventsEnabled: false })
+        .catch(() => {});
+      await this.cdp
+        .send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: dlDir }, this.sessionId)
+        .catch(() => {});
+      const triggered = await this.evalJson<{ ok: boolean; clicked1080p?: boolean; reason?: string }>(`(async () => {
+        const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+        const visible = (el) => {
+          if (!el || !el.isConnected) return false;
+          const cs = getComputedStyle(el);
+          if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
+          const r = el.getBoundingClientRect?.();
+          return Boolean(r && r.width >= 4 && r.height >= 4);
+        };
+        const targetKey = ${JSON.stringify(cleanKey)};
+        const tiles = Array.from(document.querySelectorAll('flow-video-tile, flow-media-tile, [data-tile-id]'));
+        const matched = tiles.filter((el) => {
+          const permId = clean(el.getAttribute('data-tile-id') || el.getAttribute('data-asset-id') || el.getAttribute('data-media-id') || '');
+          const img = el.querySelector('img[src]');
+          const vid = el.querySelector('video');
+          const imgSrc = img ? String(img.currentSrc || img.getAttribute('src') || '').trim().split('#')[0] : '';
+          const vidSrc = vid ? String(vid.currentSrc || vid.getAttribute('src') || '').trim().split('#')[0] : '';
+          const vidPoster = vid ? String(vid.getAttribute('poster') || '').trim().split('#')[0] : '';
+          return permId === targetKey || imgSrc === targetKey || vidSrc === targetKey || vidPoster === targetKey;
+        });
+        if (matched.length !== 1) return { ok: false, reason: 'matched=' + matched.length };
+        const dlBtn = matched[0].querySelector('button[aria-label="Download"]');
+        if (!dlBtn) return { ok: false, reason: 'no-download-btn' };
+        dlBtn.click();
+        await new Promise((r) => setTimeout(r, 450));
+        // If Flow opened a resolution menu (e.g. 720p / 1080p), pick 1080p; otherwise download already started directly.
+        const menuItems = Array.from(document.querySelectorAll('.cdk-overlay-pane button, .cdk-overlay-pane [role="menuitem"]')).filter(visible);
+        const opt1080 = menuItems.find((b) => /1080p|upscaled/i.test(clean(b.innerText || '')));
+        if (opt1080) {
+          opt1080.click();
+          return { ok: true, clicked1080p: true };
+        }
+        return { ok: true, clicked1080p: false };
+      })()`).catch(() => ({ ok: false, reason: 'eval-error' }));
+
+      if (triggered?.ok) {
+        const deadline = Date.now() + Math.min(opts.timeoutMs || 5 * 60 * 1000, 3 * 60 * 1000);
+        while (Date.now() < deadline) {
+          if (opts.shouldStop?.()) return { ok: false, error: 'Parado.' };
+          await this.sleep(1000);
+          const nowFiles = fs.readdirSync(dlDir);
+          const finished = nowFiles.find(
+            (f) => !beforeFiles.has(f) && /\.mp4$/i.test(f) && !f.endsWith('.crdownload') && fs.statSync(path.join(dlDir, f)).size > 20_000
+          );
+          if (finished) {
+            return { ok: true, filePath: path.join(dlDir, finished) };
+          }
+        }
+        return { ok: false, error: `Tiempo agotado esperando la descarga del video verificado (${cleanKey.slice(-24)}).` };
+      }
     }
     const cleanLabel = String(tileLabel || '').trim();
     const matchesByLabel = cleanLabel ? read.tiles.filter((t) => t.label === cleanLabel) : [];
     if (matchesByLabel.length > 1) {
-      // Duplicate label ("Video"): fetch the video stream directly by its verified unique media URL key inside the authenticated tab!
-      if (/^https?:\/\//i.test(cleanKey) || /^blob:/i.test(cleanKey)) {
-        const b64 = await this.evalJson<string>(`(async () => {
-          try {
-            const resp = await fetch(${JSON.stringify(cleanKey)}, { credentials: 'include' });
-            if (!resp.ok) return '';
-            const buf = await resp.arrayBuffer();
-            const bytes = new Uint8Array(buf);
-            let bin = '';
-            const chunk = 0x8000;
-            for (let i = 0; i < bytes.length; i += chunk) bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
-            return btoa(bin);
-          } catch { return ''; }
-        })()`).catch(() => '');
-        if (b64 && b64.length > 20000) {
-          fs.mkdirSync(dlDir, { recursive: true });
-          const outFile = path.join(dlDir, `flow_direct_${Date.now()}.mp4`);
-          fs.writeFileSync(outFile, Buffer.from(b64, 'base64'));
-          return { ok: true, filePath: outFile };
-        }
-      }
       return { ok: false, error: `Etiqueta duplicada «${cleanLabel}» en la galería de Flow y no se pudo descargar directamente por identificador único: se detiene sin descargar.` };
     }
     const dl = await this.downloadVideo1080p(cleanLabel || cleanKey, dlDir, {
