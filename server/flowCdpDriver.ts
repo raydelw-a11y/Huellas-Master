@@ -1179,9 +1179,10 @@ export function doesFlowSettingsTriggerMatchMode(text: string, mode: 'image' | '
   if (!s) return false;
   const withoutTransition = s.replace(/\b(?:frames?|image)\s+to\s+video\b/gi, 'video');
   const hasImage = /\b(?:nano\s+banana|imagen|image)\b/i.test(withoutTransition);
-  const hasVideo = /\b(?:video|veo|omni|lower\s+priority)\b/i.test(withoutTransition);
-  if (mode === 'image') return hasImage && !hasVideo;
-  return hasVideo && !hasImage;
+  const hasVideoModel = /\b(?:video|veo|omni)\b/i.test(withoutTransition);
+  const hasVideoConflict = hasVideoModel || /\blower\s+priority\b/i.test(withoutTransition);
+  if (mode === 'image') return hasImage && !hasVideoConflict;
+  return hasVideoModel && !hasImage;
 }
 
 const ALLOWED_DIRECT_IMAGE_MODE_LABELS = new Set([
@@ -1392,28 +1393,19 @@ function checkFlowRequiredMode(
       reason: 'Configuración contradictoria de modo Imagen y Video en Flow: se detiene sin generar.',
     };
   }
-  const withoutTransitionPhrase = modeClean.replace(/\b(?:frames?|image)\s+to\s+video\b/gi, 'video');
-  if (snap.requireVideoMode) {
-    const isVideoConfirmed = /\b(?:video|veo|omni)\b/i.test(withoutTransitionPhrase);
-    const hasImageConflict = /\b(?:nano\s+banana|imagen|image)\b/i.test(withoutTransitionPhrase);
-    if (!isVideoConfirmed || hasImageConflict) {
-      return {
-        ok: false,
-        credits,
-        reason: 'No se pudo confirmar modo Video seleccionado en Flow antes de autorizar créditos: se detiene sin generar.',
-      };
-    }
+  if (snap.requireVideoMode && !doesFlowSettingsTriggerMatchMode(modeClean, 'video')) {
+    return {
+      ok: false,
+      credits,
+      reason: 'No se pudo confirmar modo Video seleccionado en Flow antes de autorizar créditos: se detiene sin generar.',
+    };
   }
-  if (snap.requireImageMode) {
-    const isImageConfirmed = /\b(?:nano\s+banana|imagen|image)\b/i.test(withoutTransitionPhrase);
-    const hasVideoConflict = /\b(?:video|veo|omni|lower\s+priority)\b/i.test(withoutTransitionPhrase);
-    if (!isImageConfirmed || hasVideoConflict) {
-      return {
-        ok: false,
-        credits,
-        reason: 'No se pudo confirmar modo Imagen (Nano Banana) seleccionado en Flow antes de generar: se detiene sin generar.',
-      };
-    }
+  if (snap.requireImageMode && !doesFlowSettingsTriggerMatchMode(modeClean, 'image')) {
+    return {
+      ok: false,
+      credits,
+      reason: 'No se pudo confirmar modo Imagen (Nano Banana) seleccionado en Flow antes de generar: se detiene sin generar.',
+    };
   }
   return null;
 }
@@ -2577,14 +2569,15 @@ export class FlowCdpDriver {
         else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
         await new Promise(r => setTimeout(r, 200));
         for (const pane of document.querySelectorAll('[data-hm-pre-direct]')) pane.removeAttribute('data-hm-pre-direct');
-        // Final positive check on Settings trigger button after closing overlay: must never show x2..x9 and must match target mode
-        const finalStTxt = clean(stBtn.innerText || stBtn.textContent || '');
+        // Final positive check on freshly queried visible Settings trigger after closing overlay: must never show x2..x9 and must carry recognizable target mode
+        const freshStBtn = document.querySelector('button[aria-label="Settings trigger"]');
+        const finalStTxt = freshStBtn && visible(freshStBtn) ? clean(freshStBtn.innerText || freshStBtn.textContent || '') : '';
         if (/\\bx\\s*[2-9]\\b/i.test(finalStTxt)) x1Confirmed = false;
         return { hasSettings: true, modeConfirmed, framesConfirmed, x1Confirmed, lowerSelected, finalStTxt };
       })()`);
       let cfg = await runConfigureAttempt();
       const triggerMatchesMode = (c: typeof cfg) =>
-        !c?.finalStTxt || doesFlowSettingsTriggerMatchMode(c.finalStTxt, opts.mode);
+        Boolean(c?.finalStTxt) && doesFlowSettingsTriggerMatchMode(c.finalStTxt, opts.mode);
       if (
         cfg?.hasSettings &&
         (!cfg.modeConfirmed || !triggerMatchesMode(cfg) || cfg.x1Confirmed !== true || (opts.mode === 'video' && !cfg.framesConfirmed))
@@ -3952,7 +3945,9 @@ export class FlowCdpDriver {
     const beforeSet = new Set(beforeKeys.map((k) => String(k || '').trim()).filter(Boolean));
     const timeoutMs = opts.timeoutMs || 6 * 60 * 1000;
     const deadline = Date.now() + timeoutMs;
-    let wrongKindStreak = { key: '', count: 0 };
+    let observedWrongKindKey = '';
+    let wrongKindCount = 0;
+    let stableImageKey = '';
     while (Date.now() < deadline) {
       if (opts.shouldStop?.()) return { ok: false, error: 'Parado.' };
       const gate = await this.checkGateOrLogin();
@@ -3967,16 +3962,36 @@ export class FlowCdpDriver {
         const isSingleWrongKind = pick.newKeys.length === 1 && /es de tipo «(?:image|video|unknown)» y se esperaba/.test(pick.reason);
         if (isSingleWrongKind) {
           const k = pick.newKeys[0];
-          wrongKindStreak = wrongKindStreak.key === k ? { key: k, count: wrongKindStreak.count + 1 } : { key: k, count: 1 };
-          if (wrongKindStreak.count < 3) {
+          if (observedWrongKindKey && observedWrongKindKey !== k) {
+            return { ok: false, ambiguous: true, error: 'Apareció otra tarjeta distinta durante la espera en Flow: se detiene sin adivinar.' };
+          }
+          observedWrongKindKey = k;
+          wrongKindCount += 1;
+          if (wrongKindCount < 3) {
             await this.sleep(3000);
             continue;
           }
         }
         return { ok: false, ambiguous: true, error: pick.reason };
       }
-      wrongKindStreak = { key: '', count: 0 };
       if (pick.status === 'ok') {
+        const sameAsObserved =
+          !observedWrongKindKey ||
+          pick.item.key === observedWrongKindKey ||
+          Boolean(pick.item.altKeys?.includes(observedWrongKindKey));
+        if (!sameAsObserved) {
+          return {
+            ok: false,
+            ambiguous: true,
+            error: 'Apareció una tarjeta distinta después de otra con tipo inesperado en Flow: se detiene sin adivinar.',
+          };
+        }
+        // Skeptic R1 #3: require 1 short stability re-poll (2 s) so a video thumbnail that briefly looks like an image is never downloaded as an image.
+        if (stableImageKey !== pick.item.key) {
+          stableImageKey = pick.item.key;
+          await this.sleep(2000);
+          continue;
+        }
         // Prefer full-res download button (2K PNG/JPG, never <20 KB dark-scene thumbnails); fall back to imgSrc fetch.
         let dataUrl = await this.downloadDirectImageFullResDataUrl(pick.item.key, {
           timeoutMs: 30_000,
@@ -4017,7 +4032,8 @@ export class FlowCdpDriver {
     const beforeSet = new Set(beforeKeys.map((k) => String(k || '').trim()).filter(Boolean));
     const timeoutMs = opts.timeoutMs || 10 * 60 * 1000;
     const deadline = Date.now() + timeoutMs;
-    let wrongKindStreak = { key: '', count: 0 };
+    let observedWrongKindKey = '';
+    let wrongKindCount = 0;
     while (Date.now() < deadline) {
       if (opts.shouldStop?.()) return { ok: false, error: 'Parado.' };
       const gate = await this.checkGateOrLogin();
@@ -4033,16 +4049,30 @@ export class FlowCdpDriver {
         const isSingleWrongKind = pick.newKeys.length === 1 && /es de tipo «(?:image|video|unknown)» y se esperaba/.test(pick.reason);
         if (isSingleWrongKind) {
           const k = pick.newKeys[0];
-          wrongKindStreak = wrongKindStreak.key === k ? { key: k, count: wrongKindStreak.count + 1 } : { key: k, count: 1 };
-          if (wrongKindStreak.count < 3) {
+          if (observedWrongKindKey && observedWrongKindKey !== k) {
+            return { ok: false, ambiguous: true, error: 'Apareció otra tarjeta distinta durante la espera en Flow: se detiene sin adivinar.' };
+          }
+          observedWrongKindKey = k;
+          wrongKindCount += 1;
+          if (wrongKindCount < 3) {
             await this.sleep(3000);
             continue;
           }
         }
         return { ok: false, ambiguous: true, error: pick.reason };
       }
-      wrongKindStreak = { key: '', count: 0 };
       if (pick.status === 'ok') {
+        const sameAsObserved =
+          !observedWrongKindKey ||
+          pick.item.key === observedWrongKindKey ||
+          Boolean(pick.item.altKeys?.includes(observedWrongKindKey));
+        if (!sameAsObserved) {
+          return {
+            ok: false,
+            ambiguous: true,
+            error: 'Apareció una tarjeta distinta después de otra con tipo inesperado en Flow: se detiene sin adivinar.',
+          };
+        }
         const dl = await this.downloadVideoByDirectKey1080p(pick.item.key, pick.item.label, dlDir, {
           projectUrl: opts.projectUrl,
           timeoutMs: 5 * 60 * 1000,

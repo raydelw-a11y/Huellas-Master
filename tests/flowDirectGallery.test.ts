@@ -639,25 +639,50 @@ test('flow-mode-guard: doesFlowSettingsTriggerMatchMode, requireImageMode reject
     true
   );
 
+  assert.equal(doesFlowSettingsTriggerMatchMode('Lower Priority · x1', 'video'), false, 'Lower Priority alone without video/veo/omni MUST NOT confirm video');
+  assert.equal(doesFlowSettingsTriggerMatchMode('', 'image'), false);
+
   // ensureDirectPromptMode retries once when closed Settings trigger still shows old mode, then succeeds on 2nd attempt
   const retryDrv = Object.create(FlowCdpDriver.prototype);
-  retryDrv.sleep = async () => {};
+  const sleepCalls: number[] = [];
+  retryDrv.sleep = async (ms: number) => {
+    sleepCalls.push(ms);
+  };
   retryDrv.ensureDeepThinkingOn = async () => ({ ok: true });
   let cfgCalls = 0;
   retryDrv.evalJson = async (expr: string) => {
+    if (expr.includes('hm_pre_direct_')) {
+      cfgCalls += 1;
+      if (cfgCalls === 1) {
+        return { hasSettings: true, modeConfirmed: true, framesConfirmed: true, x1Confirmed: true, lowerSelected: false, finalStTxt: 'Veo 3.1 - Lite [Lower Priority] x1' };
+      }
+      return { hasSettings: true, modeConfirmed: true, framesConfirmed: true, x1Confirmed: true, lowerSelected: false, finalStTxt: 'Nano Banana 3 x1' };
+    }
     if (expr.includes('hasAgent')) return false;
     if (expr.includes('location.href')) return 'https://flow.google.com/project/p1';
-    cfgCalls += 1;
-    if (cfgCalls === 1) {
-      return { hasSettings: true, modeConfirmed: true, framesConfirmed: true, x1Confirmed: true, lowerSelected: false, finalStTxt: 'Veo 3.1 - Lite [Lower Priority] x1' };
-    }
-    return { hasSettings: true, modeConfirmed: true, framesConfirmed: true, x1Confirmed: true, lowerSelected: false, finalStTxt: 'Nano Banana 3 x1' };
+    return true;
   };
   const retryRes = await retryDrv.ensureDirectPromptMode({ projectUrl: 'https://flow.google.com/project/p1', mode: 'image', aspectRatio: '9:16' });
   assert.equal(retryRes.ok, true);
   assert.equal(cfgCalls, 2);
+  assert.ok(sleepCalls.includes(400), 'retry MUST wait 400 ms before second configure attempt');
 
-  // Hydration tolerance: video tile initially looks like image for 1 poll then mounts <video> on poll 2 -> succeeds
+  // Empty finalStTxt fails closed (never confirms mode without reading visible Settings trigger text)
+  const emptyTrigDrv = Object.create(FlowCdpDriver.prototype);
+  emptyTrigDrv.sleep = async () => {};
+  emptyTrigDrv.ensureDeepThinkingOn = async () => ({ ok: true });
+  emptyTrigDrv.evalJson = async (expr: string) => {
+    if (expr.includes('hm_pre_direct_')) {
+      return { hasSettings: true, modeConfirmed: true, framesConfirmed: true, x1Confirmed: true, lowerSelected: false, finalStTxt: '' };
+    }
+    if (expr.includes('hasAgent')) return false;
+    if (expr.includes('location.href')) return 'https://flow.google.com/project/p1';
+    return true;
+  };
+  const emptyRes = await emptyTrigDrv.ensureDirectPromptMode({ projectUrl: 'https://flow.google.com/project/p1', mode: 'image', aspectRatio: '9:16' });
+  assert.equal(emptyRes.ok, false);
+
+  // Hydration tolerance: video tile initially looks like image for 1 poll then mounts <video> on poll 2 (same key) -> succeeds
   const hydDrv = Object.create(FlowCdpDriver.prototype);
   hydDrv.sleep = async () => {};
   hydDrv.checkGateOrLogin = async () => ({ blocked: false });
@@ -681,6 +706,50 @@ test('flow-mode-guard: doesFlowSettingsTriggerMatchMode, requireImageMode reject
   const hydRes = await hydDrv.waitAndDownloadNewDirectVideo1080p(['https://flow.test/old-1.png'], '/tmp');
   assert.equal(hydRes.ok, true);
   assert.equal(polls, 2);
+
+  // Skeptic R1 #1: Card A (wrong kind) disappears and Card B (expected kind) appears -> MUST abort ambiguous (never download B)
+  const swapDrv = Object.create(FlowCdpDriver.prototype);
+  swapDrv.sleep = async () => {};
+  swapDrv.checkGateOrLogin = async () => ({ blocked: false });
+  let swapPolls = 0;
+  let swapDlCalled = false;
+  swapDrv.readDirectGalleryTiles = async () => {
+    swapPolls += 1;
+    if (swapPolls === 1) {
+      return { ok: true, tiles: [{ key: 'https://flow.test/card-A', label: 'A', kind: 'image', ready: true }] };
+    }
+    return { ok: true, tiles: [{ key: 'https://flow.test/card-B', label: 'B', kind: 'video', ready: true }] };
+  };
+  swapDrv.downloadVideoByDirectKey1080p = async () => {
+    swapDlCalled = true;
+    return { ok: true, filePath: '/tmp/wrong.mp4' };
+  };
+  const swapRes = await swapDrv.waitAndDownloadNewDirectVideo1080p([], '/tmp');
+  assert.equal(swapRes.ok, false);
+  assert.equal((swapRes as any).ambiguous, true);
+  assert.equal(swapDlCalled, false, 'MUST NOT download a different card B after wrong-kind card A');
+
+  // Skeptic R1 #3: waitAndFetchNewDirectImage requires 1 stability re-poll so a video thumbnail briefly seen as image is NOT downloaded as image
+  const imgThumbDrv = Object.create(FlowCdpDriver.prototype);
+  imgThumbDrv.sleep = async () => {};
+  imgThumbDrv.checkGateOrLogin = async () => ({ blocked: false });
+  let imgPolls = 0;
+  let imgDlCalled = false;
+  imgThumbDrv.readDirectGalleryTiles = async () => {
+    imgPolls += 1;
+    return {
+      ok: true,
+      tiles: [{ key: 'https://flow.test/vid-thumb-1', label: 'V', kind: imgPolls === 1 ? 'image' : 'video', ready: true }],
+    };
+  };
+  imgThumbDrv.downloadDirectImageFullResDataUrl = async () => {
+    imgDlCalled = true;
+    return 'data:image/jpeg;base64,AAAA';
+  };
+  const imgThumbRes = await imgThumbDrv.waitAndFetchNewDirectImage([]);
+  assert.equal(imgThumbRes.ok, false);
+  assert.equal((imgThumbRes as any).ambiguous, true);
+  assert.equal(imgDlCalled, false, 'MUST NOT download a video thumbnail that turns into video on the 2 s stability re-poll');
 
   // Persistent wrong kind (3 consecutive polls still image when expecting video) -> still aborts cleanly with ambiguous:true
   const badDrv = Object.create(FlowCdpDriver.prototype);
