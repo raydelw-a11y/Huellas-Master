@@ -1,5 +1,12 @@
 import type { TrailerMusicDrop, TrailerScoreSection, TrailerSfxEvent } from './trailerSound';
 import {
+  buildArchiveCreditAss,
+  buildArchivePhotoMotionFilter,
+  type ArchiveMotionPreset,
+  type VerticalArchiveDisclosure,
+  type VerticalArchiveItem,
+} from './verticalArchive';
+import {
   TRAILER_CARD_FADE_OUT_MS,
   trailerCardLeagueSize,
   trailerCardMotion,
@@ -110,6 +117,10 @@ export interface TrailerRecipe {
   shotsFolder?: string;
   /** When Gemini wrote it, or its scenes (ms). For good: a recipe that has it never goes back to the documentary's scenes */
   originalAt?: number;
+  /** Verified real archive images (2 required per vertical video unless Historian disclosure is recorded) */
+  archiveImages?: VerticalArchiveItem[];
+  /** Explicit Historian-confirmed disclosure when fewer than 2 real archive images exist for this topic/era */
+  archiveDisclosure?: VerticalArchiveDisclosure;
   /** A song older than this is another script's (none: `originalAt`) */
   songSince?: number;
   /** «Línea del tiempo» only: scenes of the run of years before the climax, in story order */
@@ -1496,6 +1507,36 @@ export interface TrailerShotSource {
   /** Where the vertical frame looks, 0–1 across and down the scene */
   focusX: number;
   focusY: number;
+  /** True when this shot is a real archive still photograph (rendered unaltered with gentle motion + credit) */
+  isArchiveImage?: boolean;
+  /** On-screen archive credit text (e.g. "Library of Congress · 1906") */
+  archiveCredit?: string;
+  /** Gentle motion preset for unaltered archive photos (default 'zoom_in') */
+  archiveMotion?: ArchiveMotionPreset;
+}
+
+/**
+ * Generates on-screen archive credit ASS events aligned to every archive-photo segment in the trailer timeline.
+ */
+export function trailerArchiveCreditAss(
+  timeline: TrailerTimeline,
+  sources: TrailerShotSource[],
+  outW = 1080,
+  outH = 1920
+): string {
+  const cues: Array<{ startSec: number; endSec: number; credit: string }> = [];
+  let cursor = 0;
+  let shotIdx = 0;
+  for (const seg of timeline.segments) {
+    if (seg.type !== 'black') {
+      const src = sources[shotIdx++];
+      if (src?.isArchiveImage && src.archiveCredit) {
+        cues.push({ startSec: cursor, endSec: cursor + seg.durSec, credit: src.archiveCredit });
+      }
+    }
+    cursor += seg.durSec;
+  }
+  return buildArchiveCreditAss(cues, outW, outH);
 }
 
 /**
@@ -1610,40 +1651,58 @@ export function buildTrailerFfmpeg(input: TrailerGraphInput, audioOnly: boolean)
         parts.push(`anullsrc=r=48000:cl=stereo,atrim=0:${seg.durSec.toFixed(4)}[a${k}]`);
       } else {
         const src = input.sources[shotIdx++];
-        args.push('-ss', src.fromSec.toFixed(3), '-t', (src.srcDurSec + 0.25).toFixed(3), '-i', src.file);
-        const slow = seg.durSec / Math.max(0.2, src.srcDurSec);
-        const w2 = 2 * Math.round((outW * seg.zoom) / 2);
-        const h2 = 2 * Math.round((outH * seg.zoom) / 2);
-        const fx = Math.max(0, Math.min(1, src.focusX)).toFixed(4);
-        const fy = Math.max(0, Math.min(1, src.focusY)).toFixed(4);
-        const look =
-          timeline.look === 'plain'
-            ? ''
-            : seg.role === 'end'
-            ? // The end card is darkened so the title reads on any picture
-              `,eq=contrast=1.06:saturation=0.9:brightness=-0.05,drawbox=x=0:y=0:w=iw:h=ih:color=black@0.42:t=fill`
-            : timeline.look === 'dark'
-              ? // «El misterio»: darker and colder, the corners sinking into black
-                `,eq=contrast=1.1:saturation=0.62:brightness=-0.06,vignette=angle=PI/4.2`
-              : `,eq=contrast=1.06:saturation=0.94`;
-        parts.push(
-          `[${idx}:v]setpts=${slow > 1.01 ? `${slow.toFixed(4)}*` : ''}(PTS-STARTPTS),fps=${TRAILER_FPS},` +
-            `scale=${w2}:${h2}:force_original_aspect_ratio=increase:flags=lanczos,` +
-            `crop=${outW}:${outH}:'(iw-ow)*${fx}':'(ih-oh)*${fy}',tpad=stop_mode=clone:stop_duration=1,` +
-            `trim=end_frame=${frames},setpts=PTS-STARTPTS,format=yuv420p,${timeline.look === 'plain' ? '' : `${TRAILER_CRUSH_BLACKS}${look},`}` +
-            `format=yuv420p,setsar=1[v${k}]`
-        );
         const d = seg.durSec;
-        if (src.hasAudio && src.natGain > 0.001 && slow <= 1.01) {
+        if (src.isArchiveImage) {
+          // Real archive photo: rendered with gentle Ken Burns motion WITHOUT altering the photograph (no crush/eq/vignette)
+          args.push('-loop', '1', '-framerate', String(TRAILER_FPS), '-t', d.toFixed(3), '-i', src.file);
           parts.push(
-            `[${idx}:a]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,` +
-              `volume=${src.natGain.toFixed(3)},afade=t=in:st=0:d=0.03,afade=t=out:st=${Math.max(0, d - 0.06).toFixed(3)}:d=0.06,` +
-              `apad,atrim=0:${d.toFixed(4)},asetpts=PTS-STARTPTS[a${k}]`
+            buildArchivePhotoMotionFilter({
+              inputIdx: idx,
+              outW,
+              outH,
+              fps: TRAILER_FPS,
+              durSec: d,
+              motion: src.archiveMotion,
+              outLabel: `v${k}`,
+            })
           );
-        } else {
           parts.push(`anullsrc=r=48000:cl=stereo,atrim=0:${d.toFixed(4)}[a${k}]`);
+          idx++;
+        } else {
+          args.push('-ss', src.fromSec.toFixed(3), '-t', (src.srcDurSec + 0.25).toFixed(3), '-i', src.file);
+          const slow = seg.durSec / Math.max(0.2, src.srcDurSec);
+          const w2 = 2 * Math.round((outW * seg.zoom) / 2);
+          const h2 = 2 * Math.round((outH * seg.zoom) / 2);
+          const fx = Math.max(0, Math.min(1, src.focusX)).toFixed(4);
+          const fy = Math.max(0, Math.min(1, src.focusY)).toFixed(4);
+          const look =
+            timeline.look === 'plain'
+              ? ''
+              : seg.role === 'end'
+              ? // The end card is darkened so the title reads on any picture
+                `,eq=contrast=1.06:saturation=0.9:brightness=-0.05,drawbox=x=0:y=0:w=iw:h=ih:color=black@0.42:t=fill`
+              : timeline.look === 'dark'
+                ? // «El misterio»: darker and colder, the corners sinking into black
+                  `,eq=contrast=1.1:saturation=0.62:brightness=-0.06,vignette=angle=PI/4.2`
+                : `,eq=contrast=1.06:saturation=0.94`;
+          parts.push(
+            `[${idx}:v]setpts=${slow > 1.01 ? `${slow.toFixed(4)}*` : ''}(PTS-STARTPTS),fps=${TRAILER_FPS},` +
+              `scale=${w2}:${h2}:force_original_aspect_ratio=increase:flags=lanczos,` +
+              `crop=${outW}:${outH}:'(iw-ow)*${fx}':'(ih-oh)*${fy}',tpad=stop_mode=clone:stop_duration=1,` +
+              `trim=end_frame=${frames},setpts=PTS-STARTPTS,format=yuv420p,${timeline.look === 'plain' ? '' : `${TRAILER_CRUSH_BLACKS}${look},`}` +
+              `format=yuv420p,setsar=1[v${k}]`
+          );
+          if (src.hasAudio && src.natGain > 0.001 && slow <= 1.01) {
+            parts.push(
+              `[${idx}:a]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,` +
+                `volume=${src.natGain.toFixed(3)},afade=t=in:st=0:d=0.03,afade=t=out:st=${Math.max(0, d - 0.06).toFixed(3)}:d=0.06,` +
+                `apad,atrim=0:${d.toFixed(4)},asetpts=PTS-STARTPTS[a${k}]`
+            );
+          } else {
+            parts.push(`anullsrc=r=48000:cl=stereo,atrim=0:${d.toFixed(4)}[a${k}]`);
+          }
+          idx++;
         }
-        idx++;
       }
       pieceLabels.push(`[v${k}][a${k}]`);
     });

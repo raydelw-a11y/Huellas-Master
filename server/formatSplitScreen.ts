@@ -15,12 +15,25 @@ import path from 'node:path';
 import ffmpegStatic from 'ffmpeg-static';
 import { execFileText } from './childPriority';
 import { findForbiddenEditorialWords, suggestBrandSafeReplacement } from '../src/utils/brandSafeWords';
+import {
+  buildArchivePhotoMotionFilter,
+  validateVerticalArchiveRequirement,
+  type ArchiveMotionPreset,
+  type VerticalArchiveDisclosure,
+  type VerticalArchiveItem,
+} from './verticalArchive';
 
 export interface SplitScreenClip {
   path: string;
   durationSec: number;
   startSec?: number;
   isImage?: boolean;
+  /** True when this still is a verified real archive photograph (gentle motion, unaltered photo, on-screen credit). */
+  isArchivePhoto?: boolean;
+  /** On-screen archive credit text (e.g. "Library of Congress · 1906"). */
+  archiveCredit?: string;
+  /** Gentle motion preset for unaltered archive photos (default 'zoom_in'). */
+  archiveMotion?: ArchiveMotionPreset;
 }
 
 export interface DividerKeyframe {
@@ -84,6 +97,12 @@ export interface SplitScreenSpec {
   shutterBlinks?: ShutterBlink[];
   outputPath: string;
   allowShortForTest?: boolean;
+  /** Verified real archive images (2 required per vertical video unless Historian disclosure is provided). */
+  archiveImages?: VerticalArchiveItem[];
+  /** Explicit Historian-confirmed disclosure when fewer than 2 real archive images exist. */
+  archiveDisclosure?: VerticalArchiveDisclosure;
+  /** When true, enforces 2 verified archive images (or Historian-confirmed disclosure) at preflight. */
+  requireArchiveImages?: boolean;
 }
 
 export interface SplitScreenExecOptions {
@@ -494,12 +513,16 @@ export function validateSplitScreenSpec(
       }
       const pRes = resolveSafeConfinedPath(c?.path, opts.allowedInputRoots, 'input');
       if (pRes.ok === false) return pRes;
+      const isStill = Boolean(c?.isImage || c?.isArchivePhoto);
       const extErr = assertAllowedMediaExtension(
         pRes.path,
-        c?.isImage ? ALLOWED_IMAGE_EXTENSIONS : ALLOWED_VIDEO_EXTENSIONS,
-        c?.isImage ? 'imagen' : 'video'
+        isStill ? ALLOWED_IMAGE_EXTENSIONS : ALLOWED_VIDEO_EXTENSIONS,
+        isStill ? 'imagen' : 'video'
       );
       if (extErr) return { ok: false as const, error: `${side}[${i}]: ${extErr}` };
+      if (c?.isArchivePhoto && !String(c?.archiveCredit || '').trim()) {
+        return { ok: false as const, error: `${side}[${i}]: toda imagen de archivo real exige archiveCredit para mostrar su crédito en pantalla.` };
+      }
       resolved.push({ ...c, durationSec: dur, startSec, resolvedPath: pRes.path });
     }
     return { ok: true as const, resolved };
@@ -514,6 +537,17 @@ export function validateSplitScreenSpec(
   if (outRes.ok === false) return outRes;
   const outExtErr = assertAllowedMediaExtension(outRes.path, new Set(['.mp4']), 'salida de video');
   if (outExtErr) return { ok: false, error: outExtErr };
+
+  if (spec.requireArchiveImages || spec.archiveImages !== undefined || spec.archiveDisclosure !== undefined) {
+    const archiveAudit = validateVerticalArchiveRequirement({
+      archiveImages: spec.archiveImages,
+      archiveDisclosure: spec.archiveDisclosure,
+      enforce: Boolean(spec.requireArchiveImages),
+      kind: 'format_explorer',
+    });
+    const blocker = archiveAudit.issues.find((x) => x.stops);
+    if (blocker) return { ok: false, error: blocker.text };
+  }
 
   const allowedFontRoots = [
     ...(opts.allowedInputRoots || []),
@@ -703,17 +737,31 @@ export function buildSplitScreenPlan(
   const addClipInput = (clip: SplitScreenClip & { resolvedPath: string }, targetW: number, targetH: number, prefix: string, idx: number) => {
     const label = `${prefix}${idx}`;
     args.push('-protocol_whitelist', 'file');
-    if (clip.isImage) {
-      args.push('-loop', '1', '-t', fmtNum(clip.durationSec), '-i', clip.resolvedPath);
+    if (clip.isImage || clip.isArchivePhoto) {
+      args.push('-loop', '1', '-framerate', String(v.fps), '-t', fmtNum(clip.durationSec), '-i', clip.resolvedPath);
     } else {
       if (clip.startSec && clip.startSec > 0) {
         args.push('-ss', fmtNum(clip.startSec));
       }
       args.push('-t', fmtNum(clip.durationSec), '-i', clip.resolvedPath);
     }
-    filters.push(
-      `[${inputIdx}:v]scale=${targetW}:${targetH}:force_original_aspect_ratio=increase,crop=${targetW}:${targetH},fps=${v.fps},setsar=1,trim=duration=${fmtNum(clip.durationSec)},setpts=PTS-STARTPTS,format=yuv420p[${label}]`
-    );
+    if (clip.isArchivePhoto) {
+      filters.push(
+        buildArchivePhotoMotionFilter({
+          inputIdx,
+          outW: targetW,
+          outH: targetH,
+          fps: v.fps,
+          durSec: clip.durationSec,
+          motion: clip.archiveMotion,
+          outLabel: label,
+        })
+      );
+    } else {
+      filters.push(
+        `[${inputIdx}:v]scale=${targetW}:${targetH}:force_original_aspect_ratio=increase,crop=${targetW}:${targetH},fps=${v.fps},setsar=1,trim=duration=${fmtNum(clip.durationSec)},setpts=PTS-STARTPTS,format=yuv420p[${label}]`
+      );
+    }
     inputIdx += 1;
     return `[${label}]`;
   };
@@ -784,6 +832,36 @@ export function buildSplitScreenPlan(
       `[${currentLabel}]drawtext=fontfile='${escFfmpegFilterPath(cue.fontFile)}':textfile='${escFfmpegFilterPath(textFilePath)}':reload=0:expansion=none:fontsize=${cue.fontSizePx}:fontcolor=${cue.colorHex}:x=(w-text_w)/2:y=${textY}:enable='${enableExpr}'[${textLabel}]`
     );
     currentLabel = textLabel;
+  }
+
+  // Automatic on-screen archive credit for every real archive photo clip (via textfile + expansion=none).
+  const archiveCreditCues: Array<{ startSec: number; endSec: number; credit: string }> = [];
+  for (const track of [v.topClips, v.bottomClips]) {
+    let cursor = 0;
+    for (const c of track) {
+      if (c.isArchivePhoto && c.archiveCredit && c.archiveCredit.trim()) {
+        const label = /^archivo\s*:/i.test(c.archiveCredit.trim())
+          ? c.archiveCredit.trim()
+          : `Archivo: ${c.archiveCredit.trim()}`;
+        archiveCreditCues.push({ startSec: cursor, endSec: cursor + c.durationSec, credit: label });
+      }
+      cursor += c.durationSec;
+    }
+  }
+  const creditFontSize = Math.max(22, Math.round(v.height * 0.0155));
+  const creditFont = defaultSubtitleFont('VOICE_A');
+  const creditX = Math.round(v.width * 0.05);
+  const creditY = Math.round(v.height * 0.065);
+  for (let i = 0; i < archiveCreditCues.length; i += 1) {
+    const ac = archiveCreditCues[i];
+    const creditFilePath = path.join(textDir, `arch_credit_${i}.txt`);
+    textFilesToWrite.push({ filePath: creditFilePath, content: ac.credit });
+    const enableExpr = `between(t,${fmtNum(ac.startSec)},${fmtNum(ac.endSec)})`;
+    const nextLabel = `archc${stepIdx++}`;
+    filters.push(
+      `[${currentLabel}]drawtext=fontfile='${escFfmpegFilterPath(creditFont)}':textfile='${escFfmpegFilterPath(creditFilePath)}':reload=0:expansion=none:fontsize=${creditFontSize}:fontcolor=#F2F2F2:box=1:boxcolor=#000000@0.58:boxborderw=8:x=${creditX}:y=${creditY}:enable='${enableExpr}'[${nextLabel}]`
+    );
+    currentLabel = nextLabel;
   }
 
   // Mobile-legible subtitles (capH >= 2.6% H, rendered via textfile + expansion=none, kept visible on freezes).
