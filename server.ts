@@ -34,6 +34,17 @@ import { parseBase64DataUrl } from './server/dataUrl';
 import { createVidsLaneController, DEFAULT_VIDS_POOL_SWITCH_NAME } from './server/vidsLaneLock';
 import { createFlowLaneController } from './server/flowLaneLock';
 import { ShortLaneQueue, readMacLoadGateFromTelemetry, type ShortLane } from './server/shortLaneQueue';
+import {
+  approveColaVideoItem,
+  ensureColaLightVideo,
+  parseByteRange,
+  readColaVideosSnapshot,
+  requestChangesColaVideoItem,
+  resolveColaVideoMediaById,
+  resolveColaVideosDir,
+  type LiveQueueJobHint,
+} from './server/colaVideosRead';
+import { createColaHumanSessionManager, verifySameOriginRequest } from './server/colaHumanSession';
 import { currentRssMB, formatVideoSaveErrorLog, removeVideoRescueCopy, saveVideoRescueCopy } from './server/videoRescue';
 import multer from 'multer';
 import dotenv from 'dotenv';
@@ -47287,6 +47298,244 @@ app.post('/api/short-lane-queue/wheel', (req, res) => {
   const r = shortLaneQueue.configureWheel(req.body || {});
   if (r.ok === false) return res.status(400).json({ ok: false, error: r.error });
   return res.json(r);
+});
+
+// ============================================================================
+// Cola de Videos compartida en Viral Clips (Raydel 12/30/2026 04:24–04:26 PM)
+// - Fuente única: ~/Library/Application Support/HuellasMaster/cola-videos/cola.json
+// - Lectura y video (con copia ligera para teléfono): Mac local o sesión privada de túnel (nunca GitHub Pages)
+// - Escritura (OK, subir / Pedir arreglo): SOLO sesión humana con contraseña de Acceso Privado
+//   (HttpOnly cookie + clave HMAC efímera en RAM + CSRF + same-origin; CERO bypass por localhost o agentes).
+// ============================================================================
+const colaHumanSession = createColaHumanSessionManager({
+  getExpectedPassword: () => String(process.env.STUDIO_ACCESS_PASSWORD || ''),
+});
+
+const colaAllowedMediaRoots = (): string[] => [
+  path.join(process.cwd(), 'Videos'),
+  VIRAL_CLIPS_DIR,
+  HUELLAS_STORE_ROOT,
+  path.join(os.homedir(), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', '0YouTube'),
+  ...parseExtraDocFolderRoots(ENV_DOC_FOLDER_ROOTS),
+  path.join(os.homedir(), 'claude', 'fallos-clips'),
+  path.join(os.homedir(), '.gemini', 'antigravity', 'brain'),
+];
+
+const authorizeColaRead = (req: express.Request): boolean => {
+  const originChk = verifySameOriginRequest(req);
+  if (!originChk.ok) return false;
+  if (isDirectLocalRequest(req)) return true;
+  const provided = String(req.headers['x-huellas-access'] || req.query?.hk || readCookieValue(req, 'huellas_hk') || '').trim();
+  return tunnelKeyMatches(provided, getExpectedTunnelAccessToken());
+};
+
+function notifyColaPageApproval(info: {
+  id: string;
+  title: string;
+  docLabel: string;
+  version: string;
+  approvedAt: string;
+  approvedSha256: string;
+  approvedNetworks: string[];
+}): void {
+  try {
+    const noticeLine = JSON.stringify({
+      at: new Date().toISOString(),
+      by: 'Raydel (página)',
+      target: ['Social Media Manager', 'Despachador (Claude)', 'Despachador (Antigravity)'],
+      ...info,
+    });
+    const avisoFile = path.join(resolveColaVideosDir(), 'avisos-pagina.jsonl');
+    fs.mkdirSync(path.dirname(avisoFile), { recursive: true });
+    fs.appendFileSync(avisoFile, `${noticeLine}\n`, 'utf8');
+  } catch {}
+  try {
+    const puenteBin = path.join(os.homedir(), 'claude', 'tools', 'puente');
+    if (fs.existsSync(puenteBin)) {
+      const nets = info.approvedNetworks.length ? info.approvedNetworks.join(', ') : 'redes destino';
+      const msg = [
+        `OK DESDE LA PÁGINA (solo para SMM y Despachadores; sube solo SMM):`,
+        `Pieza: ${info.title} (${info.id}) · ${info.docLabel || 'sin doc'}`,
+        `Versión: ${info.version || 'actual'} · SHA256: ${info.approvedSha256.slice(0, 12)} · Hora: ${info.approvedAt}`,
+        `Redes autorizadas: ${nets}`,
+      ].join('\n');
+      const child = spawn(puenteBin, ['to-claude', 'Despachador', msg, '--from-id', 'pagina-cola'], {
+        stdio: 'ignore',
+        detached: true,
+      });
+      child.unref();
+    }
+  } catch {}
+}
+
+app.get('/api/cola-videos', (req, res) => {
+  if (!authorizeColaRead(req)) {
+    return res.status(403).json({ ok: false, error: 'Acceso privado requerido.' });
+  }
+  const liveJobs: LiveQueueJobHint[] = [];
+  const seenLive = new Set<string>();
+  try {
+    const qSt = shortLaneQueue.status();
+    for (const it of qSt.items || []) {
+      if (it.status !== 'running' && it.status !== 'queued') continue;
+      seenLive.add(it.id);
+      const docTitle = String(liveDocs.getDoc(it.docId)?.doc?.title || '');
+      liveJobs.push({
+        id: it.id,
+        docId: it.docId,
+        docLabel: docTitle || it.docId,
+        title: it.label || `${docTitle || it.docId} (${it.clipId || `Tráiler ${it.slot || 1}`})`,
+        pieceType: !it.clipId && it.slot ? 'trailer' : 'viral',
+        status: it.status,
+        lane: it.assignedLane || (it.preferredLane !== 'auto' ? it.preferredLane : ''),
+        step: it.status === 'running' ? 'Generando escenas' : 'En cola 3 vías',
+        startedAt: it.startedAt,
+        enqueuedAt: it.enqueuedAt,
+      });
+    }
+  } catch {}
+  try {
+    for (const [tid, job] of ownScenesJobs.entries()) {
+      if (job.status !== 'running') continue;
+      if (seenLive.has(tid)) continue;
+      const docTitle = String(liveDocs.getDoc(job.docId)?.doc?.title || '');
+      liveJobs.push({
+        id: tid,
+        docId: job.docId,
+        docLabel: docTitle || job.docId,
+        title: `${docTitle || job.docId} · ${tid}`,
+        pieceType: tid.includes('#') ? 'viral' : 'trailer',
+        status: 'running',
+        step: job.step || 'Generando escenas',
+        startedAt: job.startedAt,
+      });
+    }
+  } catch {}
+
+  const snap = readColaVideosSnapshot({
+    allowedRoots: colaAllowedMediaRoots(),
+    liveJobs,
+  });
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json(snap);
+});
+
+app.get('/api/cola-videos/media/:id', async (req, res) => {
+  if (!authorizeColaRead(req)) {
+    return res.status(403).json({ ok: false, error: 'Acceso privado requerido.' });
+  }
+  const resolved = resolveColaVideoMediaById(String(req.params.id || ''), {
+    allowedRoots: colaAllowedMediaRoots(),
+  });
+  if (resolved.ok === false) {
+    return res.status(resolved.status).json({ ok: false, error: resolved.error });
+  }
+  let servePath = resolved.filePath;
+  if (String(req.query?.light || '') === '1') {
+    try {
+      servePath = await ensureColaLightVideo({
+        sourcePath: resolved.filePath,
+        cacheDir: path.join(HUELLAS_STORE_ROOT, 'cola-videos-light'),
+        ffmpegBin: getFfmpegPath(),
+      });
+    } catch {
+      servePath = resolved.filePath;
+    }
+  }
+  let st: fs.Stats;
+  try {
+    st = fs.statSync(servePath);
+    if (!st.isFile()) return res.status(404).json({ ok: false, error: 'Video no encontrado.' });
+  } catch {
+    return res.status(404).json({ ok: false, error: 'Video no encontrado.' });
+  }
+  const rng = parseByteRange(req.headers.range, st.size);
+  if (!rng.ok) {
+    res.setHeader('Content-Range', `bytes */${st.size}`);
+    return res.status(416).end();
+  }
+  const chunkLen = rng.end - rng.start + 1;
+  res.setHeader('Content-Type', 'video/mp4');
+  res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('Content-Length', String(chunkLen));
+  res.setHeader('Cache-Control', 'no-store');
+  if (rng.partial) {
+    res.setHeader('Content-Range', `bytes ${rng.start}-${rng.end}/${st.size}`);
+    res.status(206);
+  } else {
+    res.status(200);
+  }
+  const stream = fs.createReadStream(servePath, { start: rng.start, end: rng.end });
+  stream.on('error', () => {
+    if (!res.headersSent) res.status(500).end();
+    else res.end();
+  });
+  stream.pipe(res);
+});
+
+app.get('/api/cola-videos/session', (req, res) => {
+  if (!authorizeColaRead(req)) {
+    return res.status(403).json({ ok: false, error: 'Acceso privado requerido.' });
+  }
+  const sess = colaHumanSession.getValidSession(req);
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({
+    ok: true,
+    unlocked: Boolean(sess),
+    ...(sess ? { csrfToken: sess.csrfToken, expiresAt: sess.expiresAt } : {}),
+  });
+});
+
+app.post('/api/cola-videos/session/unlock', (req, res) => {
+  if (!authorizeColaRead(req)) {
+    return res.status(403).json({ ok: false, error: 'Acceso privado requerido.' });
+  }
+  const out = colaHumanSession.unlock(req, res, req.body?.password);
+  res.setHeader('Cache-Control', 'no-store');
+  if (out.ok === false) return res.status(out.status).json({ ok: false, error: out.error });
+  return res.json({ ok: true, csrfToken: out.csrfToken, expiresAt: out.expiresAt });
+});
+
+app.post('/api/cola-videos/session/logout', (req, res) => {
+  colaHumanSession.logout(req, res);
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({ ok: true });
+});
+
+app.post('/api/cola-videos/approve', async (req, res) => {
+  // Strictly requires human Acceso Privado session cookie + CSRF + same-origin (ZERO localhost/agent bypass!)
+  const auth = colaHumanSession.requireWriteSession(req);
+  if (auth.ok === false) return res.status(auth.status).json({ ok: false, error: auth.error });
+
+  const id = String(req.body?.id || '').trim();
+  const expectedVersion = String(req.body?.expectedVersion ?? '');
+  const expectedSha256 = String(req.body?.expectedSha256 || '').trim().toLowerCase();
+  if (!id || !expectedSha256) {
+    return res.status(400).json({ ok: false, error: 'Faltan id o huella sha256 del video.' });
+  }
+  const out = await approveColaVideoItem({
+    allowedRoots: colaAllowedMediaRoots(),
+    id,
+    expectedVersion,
+    expectedSha256,
+  });
+  res.setHeader('Cache-Control', 'no-store');
+  if (out.ok === false) return res.status(out.status).json({ ok: false, error: out.error });
+  notifyColaPageApproval(out);
+  return res.json(out);
+});
+
+app.post('/api/cola-videos/request-changes', async (req, res) => {
+  // Strictly requires human Acceso Privado session cookie + CSRF + same-origin (ZERO localhost/agent bypass!)
+  const auth = colaHumanSession.requireWriteSession(req);
+  if (auth.ok === false) return res.status(auth.status).json({ ok: false, error: auth.error });
+
+  const id = String(req.body?.id || '').trim();
+  const note = String(req.body?.note || '').trim();
+  const out = await requestChangesColaVideoItem({ id, note });
+  res.setHeader('Cache-Control', 'no-store');
+  if (out.ok === false) return res.status(out.status).json({ ok: false, error: out.error });
+  return res.json(out);
 });
 
 // Catálogo local AVISO de Video Auditor (631ae4c5, 0 cr, blocking: false)

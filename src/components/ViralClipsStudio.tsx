@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { ViralColaVideosPanel } from './ViralColaVideosPanel';
 import { HASHTAG_COUNT, SAVED_HASHTAG_MAX, limitHashtags } from '../utils/hashtags';
 import {
   computeViralClipCuts,
@@ -1510,13 +1511,18 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
       alive = false;
     };
   }, [macBackTick, exportedDocsTick, documentaries.length]);
-  // Viral Clips, Tráileres, Format Explorer o POV Contemplativo (12/30/2026)
-  const [viralSection, setViralSection] = useState<'clips' | 'trailers' | 'explorer' | 'pov_contemplative'>('clips');
+  // Viral Clips, Tráileres, Format Explorer, POV Contemplativo o Cola de Videos (12/30/2026)
+  // Cola de Videos is ONLY shown on the local app or private phone tunnel — NEVER on public GitHub Pages!
+  const canShowColaVideosTab =
+    typeof window !== 'undefined' && !window.location.hostname.toLowerCase().endsWith('.github.io');
+  const [viralSection, setViralSection] = useState<'clips' | 'trailers' | 'explorer' | 'pov_contemplative' | 'cola'>('clips');
   const [explorerMounted, setExplorerMounted] = useState(false);
   const [povContemplativeMounted, setPovContemplativeMounted] = useState(false);
+  const [colaMounted, setColaMounted] = useState(false);
   useEffect(() => {
     if (viralSection === 'explorer') setExplorerMounted(true);
     if (viralSection === 'pov_contemplative') setPovContemplativeMounted(true);
+    if (viralSection === 'cola') setColaMounted(true);
   }, [viralSection]);
   // A documentary that is not exported yet has no viral clips, but its trailers can be made (12/18/2026, the user's
   // choice): the trailers section lists every documentary, in the list's usual order (12/19/2026: the newest one still
@@ -4383,13 +4389,19 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
         {/* Viral Clips or Tráileres (12/10/2026): each shows only its own options; the page opens each documentary in
             the one used last there */}
         {sourceMode === 'doc' && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-[#14110d] border border-amber-500/25 rounded-2xl p-2" role="tablist">
+          <div
+            className={`grid grid-cols-2 ${canShowColaVideosTab ? 'sm:grid-cols-5' : 'sm:grid-cols-4'} gap-2 bg-[#14110d] border border-amber-500/25 rounded-2xl p-2`}
+            role="tablist"
+          >
             {(
               [
                 ['clips', '⚡ Viral Clips', 'Los clips del documental: elegirlos, ajustarlos y guardarlos'],
                 ['trailers', '🎬 Tráileres', 'Los cuatro tráileres del documental: guion, vista previa y guardar'],
                 ['pov_contemplative', '👁️ POV Contemplativo', 'Video vertical 9:16 contemplativo de 70 s (7 escenas × 10 s), sin voz ni música, un único texto inicial'],
                 ['explorer', '🧭 Format Explorer', 'Experimentos de formatos nuevos (9:16, >62 s, inglés): estudio 6 redes, sorteo al azar y formatos guardados'],
+                ...(canShowColaVideosTab
+                  ? ([['cola', '📋 Cola de Videos', 'Cola compartida en vivo: producción, en cola, por aprobar (OK, subir), aprobados y publicados']] as const)
+                  : []),
               ] as const
             ).map(([section, label, tip]) => (
               <button
@@ -4399,6 +4411,11 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 aria-selected={viralSection === section}
                 title={section === 'clips' && selectedDocId && !isDocExported(selectedDocId) ? 'Este documental aún no está exportado: se abren los clips del primero de la lista' : tip}
                 onClick={() => {
+                  if (section === 'cola') {
+                    setColaMounted(true);
+                    setViralSection('cola');
+                    return;
+                  }
                   if (section === 'explorer') {
                     setExplorerMounted(true);
                     setViralSection('explorer');
@@ -4452,7 +4469,12 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
             />
           </div>
         )}
-        {viralSection !== 'explorer' && viralSection !== 'pov_contemplative' && (
+        {colaMounted && canShowColaVideosTab && (
+          <div className={viralSection === 'cola' ? '' : 'hidden'}>
+            <ViralColaVideosPanel active={viralSection === 'cola'} />
+          </div>
+        )}
+        {viralSection !== 'explorer' && viralSection !== 'pov_contemplative' && viralSection !== 'cola' && (
           <>
         {/* STEP 1 & 2: VIDEO SOURCE + OPUSCLIP AI SETTINGS */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
