@@ -253,6 +253,8 @@ export interface ViralClipSuggestion {
     builtAt: number;
     url: string;
     lightUrl?: string;
+    ofThisRecipe?: boolean;
+    savedInDocFolder?: boolean;
   };
   /** Who picked this clip: Gemini Web or the local engine (lists saved before this field count as local). */
   origin?: 'gemini' | 'local';
@@ -1048,6 +1050,12 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   // 5. Video Preview Player State
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [origPlayerState, setOrigPlayerState] = useState<{ key: string; useFull: boolean; failed: boolean; retry: number }>({
+    key: '',
+    useFull: false,
+    failed: false,
+    retry: 0,
+  });
   const [playheadSec, setPlayheadSec] = useState<number>(0);
   const [actionToast, setActionToast] = useState<string>('');
 
@@ -5156,7 +5164,15 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                                 🆕 Original
                               </span>
                             )}
-                            {(clip.originalVideo || clip.renderedReelUrl || clip.downloaded) && (
+                            {clip.originalVideo?.ofThisRecipe === false && (
+                              <span
+                                className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-[9px] font-black text-amber-200"
+                                title="La receta cambió después de generar este video"
+                              >
+                                ⚠️ Receta anterior
+                              </span>
+                            )}
+                            {(clip.originalVideo?.savedInDocFolder || clip.renderedReelUrl || clip.downloaded) && (
                               <ViralDownloadedBadge size="xs" title="Descargado en 07_Viral_Clips" />
                             )}
                             <ViralPublishedIconsSummary
@@ -5211,11 +5227,21 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 <span className="font-black text-amber-300">
                   {selectedClip.originalVideo ? '📱 Visor 9:16 · Video Original' : '📱 Visor 9:16 en Vivo'}
                 </span>
-                {selectedClip.originalVideo && selectedClip.originalVideo.durationSec > 0 && (
-                  <span className="font-mono text-[11px] font-bold text-emerald-300">
-                    {formatMMSS(selectedClip.originalVideo.durationSec)} ({Math.round(selectedClip.originalVideo.durationSec)}s)
-                  </span>
-                )}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {selectedClip.originalVideo?.ofThisRecipe === false && (
+                    <span
+                      className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-[10px] font-black text-amber-200"
+                      title="La receta cambió después de generar este video"
+                    >
+                      ⚠️ Receta anterior
+                    </span>
+                  )}
+                  {selectedClip.originalVideo && selectedClip.originalVideo.durationSec > 0 && (
+                    <span className="font-mono text-[11px] font-bold text-emerald-300">
+                      {formatMMSS(selectedClip.originalVideo.durationSec)} ({Math.round(selectedClip.originalVideo.durationSec)}s)
+                    </span>
+                  )}
+                </div>
               </div>
               {selectedClip.originalVideo?.title && (
                 <div className="w-full text-center text-xs font-black text-amber-100 leading-snug">
@@ -5231,24 +5257,50 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 {selectedClip.originalVideo ? (
                   (() => {
                     const orig = selectedClip.originalVideo;
+                    const origKey = `${selectedClip.id}|${orig.builtAt}|${orig.lightUrl || ''}|${orig.url}`;
+                    const pState =
+                      origPlayerState.key === origKey
+                        ? origPlayerState
+                        : { key: origKey, useFull: false, failed: false, retry: 0 };
                     const canServeOrig = !isRemoteViralDevice || Boolean(getViralServerOrigin());
-                    const origSrc = canServeOrig ? viralMedia(orig.lightUrl || orig.url) : '';
+                    const chosenRaw = !pState.useFull && orig.lightUrl ? orig.lightUrl : orig.url;
+                    const origSrc = canServeOrig && !pState.failed ? viralMedia(chosenRaw) : '';
                     return origSrc ? (
                       <video
-                        key={origSrc}
+                        key={`${origSrc}#r${pState.retry}`}
                         controls
                         playsInline
                         preload="metadata"
                         src={origSrc}
+                        onError={() => {
+                          if (!pState.useFull && orig.lightUrl && orig.url && orig.lightUrl !== orig.url) {
+                            setOrigPlayerState({ key: origKey, useFull: true, failed: false, retry: pState.retry });
+                          } else {
+                            setOrigPlayerState({ key: origKey, useFull: true, failed: true, retry: pState.retry });
+                          }
+                        }}
                         className="w-full h-full object-cover bg-black"
                       />
                     ) : (
-                      <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-b from-slate-900 via-slate-950 to-black">
-                        <Film className="w-10 h-10 text-emerald-400/70 mb-2" />
+                      <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-b from-slate-900 via-slate-950 to-black space-y-2">
+                        <Film className="w-10 h-10 text-emerald-400/70" />
                         <p className="text-xs font-bold text-emerald-200">{orig.title || selectedClip.title}</p>
-                        <p className="text-[11px] text-slate-400 mt-1">
-                          Video original listo ({Math.round(orig.durationSec)}s). Conecta con la Mac para reproducirlo aquí.
+                        <p className="text-[11px] text-slate-400">
+                          {pState.failed
+                            ? `No se pudo cargar el video original (${Math.round(orig.durationSec)}s). Verifica la conexión con la Mac.`
+                            : `Video original listo (${Math.round(orig.durationSec)}s). Conecta con la Mac para reproducirlo aquí.`}
                         </p>
+                        {pState.failed && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOrigPlayerState({ key: origKey, useFull: false, failed: false, retry: pState.retry + 1 })
+                            }
+                            className="px-3 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-[11px] font-bold text-amber-200 hover:bg-amber-500/30"
+                          >
+                            Reintentar
+                          </button>
+                        )}
                       </div>
                     );
                   })()
@@ -5913,7 +5965,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
                       <span className="text-[11px] font-bold text-slate-300">📣 Estado de este clip:</span>
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        {(selectedClip.originalVideo || selectedClip.renderedReelUrl || selectedClip.downloaded) && (
+                        {(selectedClip.originalVideo?.savedInDocFolder || selectedClip.renderedReelUrl || selectedClip.downloaded) && (
                           <ViralDownloadedBadge size="sm" title="Descargado en 07_Viral_Clips" />
                         )}
                         {selectedClip.published && (

@@ -29279,14 +29279,16 @@ const viralPublicCopyTimers = new Map<string, NodeJS.Timeout>();
 const viralPublicCopyLastHash = new Map<string, string>();
 function attachOriginalVideoSummary(docId: string, clip: any): any {
   if (!clip || typeof clip !== 'object') return clip;
-  const clipId = String(clip.id || '').trim();
-  if (!docId || !clipId) return clip;
+  // Skeptic #5: strip any stale `originalVideo` up front so a removed MP4 never leaves old metadata behind
+  const { originalVideo: _dropOrig, ...baseClip } = clip;
+  const clipId = String(baseClip.id || '').trim();
+  if (!docId || !clipId) return baseClip;
   try {
     const savedOrig = readViralOriginal(docId, clipId);
     const v = viralOriginalVideoView(savedOrig);
-    if (!v) return clip;
+    if (!v) return baseClip;
     return {
-      ...clip,
+      ...baseClip,
       originalVideo: {
         title: String(v.title || '').trim(),
         durationSec: Number(v.durationSec) || 0,
@@ -29294,10 +29296,12 @@ function attachOriginalVideoSummary(docId: string, clip: any): any {
         builtAt: Number(v.builtAt) || 0,
         url: v.url,
         ...(v.lightUrl ? { lightUrl: v.lightUrl } : {}),
+        ofThisRecipe: Boolean(v.ofThisRecipe),
+        savedInDocFolder: Boolean(v.savedInDocFolder),
       },
     };
   } catch {
-    return clip;
+    return baseClip;
   }
 }
 
@@ -29310,8 +29314,9 @@ function buildViralPublicCopy(docId: string): string | null {
       // Not needed away from the Mac, and they carry its folder paths
       const { words, transcriptExcerpt, savedDocFolderPath, renderedReelUrl, originalVideo: _dropOrig, ...rest } = c || {};
       const withOrig = attachOriginalVideoSummary(docId, rest);
-      // "Descargado" still shows with the Mac off: whether the clip's MP4 was saved (or has an original video), without its Mac path
-      return renderedReelUrl || withOrig?.originalVideo ? { ...withOrig, downloaded: true } : withOrig;
+      // Skeptic #4: "Descargado" means saved to 07_Viral_Clips (never claim downloaded if original wasn't copied there)
+      const isDownloaded = Boolean(renderedReelUrl || withOrig?.originalVideo?.savedInDocFolder);
+      return isDownloaded ? { ...withOrig, downloaded: true } : withOrig;
     });
     if (clips.length === 0) return null;
     // (the look comes from the documentary's design; older pages on the phone still read it here)
@@ -39919,7 +39924,10 @@ async function renderViralOriginal(docId: string, clipId: string, lang: ViralLan
     job.stopExport = undefined;
     const fileName = path.basename(result.outputFilePath);
     fs.rmSync(path.join(VIRAL_EXPORTS_DIR, lightVideoName(fileName)), { force: true });
-    void ensureHookLightVideo(VIRAL_EXPORTS_DIR, fileName);
+    // Skeptic #2: once the light preview finishes converting, schedule a fresh public copy so GitHub Pages gets lightUrl too
+    void ensureHookLightVideo(VIRAL_EXPORTS_DIR, fileName).then((lightReady) => {
+      if (lightReady) scheduleViralPublicCopy(docId, 5000);
+    });
     // (a new recipe may have come meanwhile: only its video is written, with the recipe it was made from)
     const kept = readViralOriginal(docId, clipId);
     writeViralOriginal(docId, clipId, {
