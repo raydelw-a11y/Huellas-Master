@@ -62,7 +62,7 @@ const ES_SMALL: Record<string, number> = {
   cuatrocientos: 400, cuatrocientas: 400, quinientos: 500, quinientas: 500, seiscientos: 600, seiscientas: 600,
   setecientos: 700, setecientas: 700, ochocientos: 800, ochocientas: 800, novecientos: 900, novecientas: 900,
 };
-const ES_MULT: Record<string, number> = { mil: 1000, millon: 1_000_000, millones: 1_000_000, billon: 1_000_000_000, billones: 1_000_000_000 };
+const ES_MULT: Record<string, number> = { mil: 1000, millon: 1_000_000, millones: 1_000_000, billon: 1_000_000_000_000, billones: 1_000_000_000_000 };
 
 function tokenizeForParity(raw: string): string[] {
   // Preserve meaningful internal apostrophes (e.g. "we're" !== "were", "it's" !== "its"),
@@ -142,19 +142,37 @@ function parseNumberSpan(tokens: string[], start: number, lang: 'es' | 'en'): { 
     }
   }
 
+  let lastSmallVal = -1;
+  let lastMultVal = 0;
+
   while (i < tokens.length) {
     const tok = tokens[i];
     if (tok === joiner && consumed) {
-      // Only consume "and"/"y" if followed by another number word
       const nxt = tokens[i + 1];
-      if (nxt && (small[nxt] !== undefined || mult[nxt] !== undefined)) {
-        i += 1;
-        continue;
+      const nxtSmall = nxt ? small[nxt] : undefined;
+      if (lang === 'es') {
+        // Spanish "y" ONLY joins tens (30..90) with units (1..9), NEVER ranges like "entre dos y tres"
+        if (lastSmallVal >= 30 && lastSmallVal <= 90 && lastSmallVal % 10 === 0 && nxtSmall !== undefined && nxtSmall >= 1 && nxtSmall <= 9) {
+          i += 1;
+          continue;
+        }
+      } else {
+        // English "and" ONLY joins >= 100 ("one hundred and twenty") with < 100, NEVER "between two and three"
+        if ((lastMultVal >= 100 || (total >= 100 && current === 0)) && nxtSmall !== undefined && nxtSmall > 0 && nxtSmall < 100) {
+          i += 1;
+          continue;
+        }
       }
       break;
     }
     if (small[tok] !== undefined) {
-      current += small[tok];
+      const v = small[tok];
+      // Prevent merging two unrelated standalone small numbers (e.g. "dos tres")
+      if (consumed && lastMultVal === 0 && v >= 10 && lastSmallVal < 100) break;
+      if (consumed && lastMultVal === 0 && v < 10 && lastSmallVal < 20) break;
+      current += v;
+      lastSmallVal = v;
+      lastMultVal = 0;
       consumed = true;
       i += 1;
       continue;
@@ -163,11 +181,18 @@ function parseNumberSpan(tokens: string[], start: number, lang: 'es' | 'en'): { 
       const m = mult[tok];
       if (m === 100) {
         current = (current === 0 ? 1 : current) * 100;
+      } else if (m >= 1_000_000 && total > 0 && total < m) {
+        // Hierarchical multiplier: e.g. Spanish "mil millones" -> (1000 + 0) * 1_000_000 = 1_000_000_000
+        total = (total + current) * m;
+        current = 0;
+        hadBig = true;
       } else {
         total += (current === 0 ? 1 : current) * m;
         current = 0;
         if (m >= 1_000_000) hadBig = true;
       }
+      lastMultVal = m;
+      lastSmallVal = -1;
       consumed = true;
       i += 1;
       continue;
@@ -375,7 +400,8 @@ export function extractVisibleAssTokens(rawText: string): string[] {
  */
 export function verifyAssSubtitlesCoverWords(
   assContent: string,
-  expectedWords: ReadonlyArray<{ word: string }>
+  expectedWords: ReadonlyArray<{ word: string }>,
+  opts: { maxDurSec?: number } = {}
 ): AssCoverageResult {
   const expected: string[] = [];
   for (const w of expectedWords || []) {
@@ -384,11 +410,20 @@ export function verifyAssSubtitlesCoverWords(
   }
   if (expected.length === 0) return { ok: true, missingWords: [], message: '' };
 
-  // Group contiguous Dialogue lines that represent the same visual chunk (identical token sequence)
-  // so repeated highlights of a 2-3 word chunk count as ONE chunk of tokens, while genuinely repeated
-  // words ("never never again") MUST appear twice inside the chunk (or across consecutive chunks)!
-  const chunkTokenLists: string[][] = [];
-  let prevKey = '';
+  const maxDurSec = typeof opts.maxDurSec === 'number' && Number.isFinite(opts.maxDurSec) && opts.maxDurSec > 0
+    ? opts.maxDurSec
+    : Number.POSITIVE_INFINITY;
+
+  // Skeptic R2 #1, #2, #5:
+  // - Reject any event whose start lies outside the actual video duration (`startSec >= maxDurSec - 0.01`).
+  // - Track temporal contiguity (`startSec <= prevEndSec + 0.08`):
+  //   * Two events separated in time (e.g. "NO" at 1 s and "NO" at 5 s) are distinct blocks -> both counted!
+  //   * Contiguous events within one visual block where `lineToks` equals or extends `prevToks` (progressive reveal
+  //     like `["never"]` -> `["never", "again"]`) contribute ONLY the newly revealed suffix (`lineToks.slice(prevToks.length)`),
+  //     so words staying on screen are NEVER double-counted!
+  const paintedStream: string[] = [];
+  let prevToks: string[] = [];
+  let prevEndSec = -1;
   for (const line of String(assContent || '').split(/\r?\n/)) {
     if (!line.startsWith('Dialogue:')) continue;
     const body = line.slice('Dialogue:'.length).trim();
@@ -401,19 +436,31 @@ export function verifyAssSubtitlesCoverWords(
     const startSec = parseAssTimeToSec(parts[1]);
     const endSec = parseAssTimeToSec(parts[2]);
     if (!Number.isFinite(startSec) || !Number.isFinite(endSec) || endSec <= startSec) continue;
+    if (startSec >= maxDurSec - 0.01) continue;
     const rawText = parts.slice(9).join(',');
     const lineToks = extractVisibleAssTokens(rawText);
     if (lineToks.length === 0) continue;
-    const k = lineToks.join(' ');
-    if (k !== prevKey) {
-      chunkTokenLists.push(lineToks);
-      prevKey = k;
+
+    const isContiguous = prevEndSec >= 0 && startSec <= prevEndSec + 0.08;
+    const isPrefixExtension =
+      isContiguous &&
+      prevToks.length > 0 &&
+      lineToks.length >= prevToks.length &&
+      prevToks.every((t, idx) => lineToks[idx] === t);
+
+    if (isPrefixExtension) {
+      // Only emit the newly revealed suffix words (0 if identical highlight transition of the same chunk)
+      for (let k = prevToks.length; k < lineToks.length; k += 1) {
+        paintedStream.push(lineToks[k]);
+      }
+    } else {
+      for (const t of lineToks) paintedStream.push(t);
     }
+    prevToks = lineToks;
+    prevEndSec = endSec;
   }
 
-  // Flatten consecutive distinct chunk token lists and match `expected` as an ordered subsequence,
-  // consuming each painted occurrence strictly ONCE (never reusing the same word twice!).
-  const paintedStream: string[] = chunkTokenLists.flat();
+  // Match `expected` as an ordered subsequence, consuming each newly painted occurrence strictly ONCE.
   const missingWords: string[] = [];
   let cursor = 0;
   for (const w of expected) {

@@ -32095,16 +32095,25 @@ function buildOpusClipAssSubtitles(params: {
       docStyle && capAnim === 'slant' ? Math.round(VIRAL_CAPTION_ANIM.slant * 0.8 * baseFontSize * Math.min(1, shrink)) : 0;
 
     const MIN_VISIBLE_WORD_SEC = 0.04;
-    let prevEndSec = -1;
+    const maxClipEnd = Math.max(MIN_VISIBLE_WORD_SEC, totalClipDurSec || Number.POSITIVE_INFINITY);
+    // Skeptic R2 #5: pre-compute monotonic >=40 ms slots clamped strictly inside [0, totalClipDurSec]
+    // so the final word(s) can NEVER be pushed past the end of the video!
+    const neededSpan = chunk.length * MIN_VISIBLE_WORD_SEC;
+    const clampedStart = Math.max(0, Math.min(chunk[0].start, maxClipEnd - neededSpan));
+    const slotBounds: Array<[number, number]> = [];
+    let prevEndSec = clampedStart;
+    for (let k = 0; k < chunk.length; k++) {
+      const remWords = chunk.length - k;
+      const latestStart = Math.max(0, maxClipEnd - remWords * MIN_VISIBLE_WORD_SEC);
+      const s = Math.min(latestStart, Math.max(prevEndSec, chunk[k].start));
+      const rawEnd = k + 1 < chunk.length ? chunk[k + 1].start : chunk[k].end;
+      const maxThisEnd = Math.max(s + MIN_VISIBLE_WORD_SEC, maxClipEnd - (remWords - 1) * MIN_VISIBLE_WORD_SEC);
+      const e = Math.min(maxThisEnd, Math.max(s + MIN_VISIBLE_WORD_SEC, rawEnd));
+      slotBounds.push([s, e]);
+      prevEndSec = e;
+    }
     for (let activeIdx = 0; activeIdx < chunk.length; activeIdx++) {
-      const rawStart = chunk[activeIdx].start;
-      const rawEnd =
-        activeIdx + 1 < chunk.length ? chunk[activeIdx + 1].start : chunk[activeIdx].end;
-      // Skeptic R1 #6: guarantee at least one full 30 fps frame (>= 40 ms) for every word and
-      // advance monotonically when consecutive words share a timestamp so libass paints 100% of them.
-      const wStart = prevEndSec > rawStart ? prevEndSec : rawStart;
-      const wEnd = rawEnd >= wStart + MIN_VISIBLE_WORD_SEC ? rawEnd : Math.max(chunk[activeIdx].end, wStart + MIN_VISIBLE_WORD_SEC);
-      prevEndSec = wEnd;
+      const [wStart, wEnd] = slotBounds[activeIdx];
 
       const formattedTokens = chunk.map((tokenObj, j) => {
         const cleanWord = String(tokenObj.word || '')
@@ -32934,7 +32943,7 @@ async function renderViralClipMp4Internal(params: {
   });
 
   if (params.captionsOff !== true && captionWords.length > 0) {
-    const assCoverage = verifyAssSubtitlesCoverWords(assContent, captionWords);
+    const assCoverage = verifyAssSubtitlesCoverWords(assContent, captionWords, { maxDurSec: totalClipDurSec });
     if (!assCoverage.ok) {
       throw new Error(`Subtítulos incompletos al montar: ${assCoverage.message}`);
     }

@@ -53,24 +53,61 @@ test('Skeptic #1, #2, #3: checkVoiceCaptionParity validates exact numeric values
 
   assert.deepEqual(canonicalizeParityTokens('A thousand ships', 'en'), ['#1000', 'ships']);
   assert.deepEqual(canonicalizeParityTokens('Dos millones de personas', 'es'), ['#2000000', 'personas']);
+  // Skeptic R2 #3: ranges ("entre dos y tres días" / "between two and three days") MUST NOT sum to 5!
+  assert.deepEqual(canonicalizeParityTokens('Entre dos y tres días', 'es'), ['entre', '#2', 'y', '#3', 'dias']);
+  assert.deepEqual(canonicalizeParityTokens('Between two and three days', 'en'), ['between', '#2', 'and', '#3', 'days']);
+  assert.equal(
+    checkVoiceCaptionParity({ lines: [{ text: 'Entre dos y tres días.', display: 'Entre 2 y 3 días.' }] }).ok,
+    true
+  );
+  assert.equal(
+    checkVoiceCaptionParity({ lines: [{ text: 'Entre dos y tres días.', display: 'Entre 5 días.' }] }).ok,
+    false
+  );
+  // Skeptic R2 #4: Spanish long scale ("mil millones" = 1e9, "un billón" = 1e12)
+  assert.deepEqual(canonicalizeParityTokens('Mil millones de reales', 'es'), ['#1000000000', 'reales']);
+  assert.deepEqual(canonicalizeParityTokens('Un billón', 'es'), ['#1000000000000']);
+  assert.equal(
+    checkVoiceCaptionParity({ lines: [{ text: 'Mil millones de reales.', display: '1 000 000 000 reales.' }] }).ok,
+    true
+  );
 });
 
-test('Skeptic #4 & #5: verifyAssSubtitlesCoverWords enforces multiplicity, layer >= 2, and cumulative alpha visibility', () => {
+test('Skeptic #4/#5 & R2 #1/#2/#5: verifyAssSubtitlesCoverWords handles reveal suffix, distinct same-text blocks, and maxDurSec', () => {
   // Cumulative alpha: `{\alpha&HFF&}{\b1}HIDDEN` MUST stay invisible!
   assert.deepEqual(
     extractVisibleAssTokens('{\\an2}WATCHED {\\alpha&HFF&}{\\b1}HIDDEN {\\alpha&H00&}SILVER'),
     ['watched', 'silver']
   );
 
-  // Repeated word "never never again": single "NEVER AGAIN" MUST fail (Skeptic #4)
+  // Skeptic R2 #1: progressive reveal "NEVER" -> "NEVER AGAIN" MUST NOT satisfy "never never again"
   const repWords = [{ word: 'never' }, { word: 'never' }, { word: 'again' }];
-  const singleNeverAss = [
+  const revealAss = [
     '[Events]',
-    'Dialogue: 2,0:00:01.00,0:00:02.00,OpusMain,,0,0,0,,{\\an2}NEVER AGAIN',
+    'Dialogue: 2,0:00:01.00,0:00:01.50,OpusMain,,0,0,0,,{\\an2}NEVER {\\alpha&HFF&}AGAIN',
+    'Dialogue: 2,0:00:01.50,0:00:02.00,OpusMain,,0,0,0,,{\\an2}NEVER AGAIN',
   ].join('\n');
-  const repRes = verifyAssSubtitlesCoverWords(singleNeverAss, repWords);
+  const repRes = verifyAssSubtitlesCoverWords(revealAss, repWords);
   assert.equal(repRes.ok, false);
   assert.deepEqual(repRes.missingWords, ['never']);
+
+  // Skeptic R2 #2: two independent "NO" blocks at 1 s and 5 s MUST both be counted!
+  const twoNosAss = [
+    '[Events]',
+    'Dialogue: 2,0:00:01.00,0:00:01.50,OpusMain,,0,0,0,,{\\an2}NO',
+    'Dialogue: 2,0:00:05.00,0:00:05.50,OpusMain,,0,0,0,,{\\an2}NO',
+  ].join('\n');
+  assert.equal(verifyAssSubtitlesCoverWords(twoNosAss, [{ word: 'no' }, { word: 'no' }]).ok, true);
+
+  // Skeptic R2 #5: a word starting after maxDurSec (10.02 s in a 10.0 s video) MUST NOT count as painted!
+  const pastEndAss = [
+    '[Events]',
+    'Dialogue: 2,0:00:09.90,0:00:10.00,OpusMain,,0,0,0,,{\\an2}WATCHED',
+    'Dialogue: 2,0:00:10.02,0:00:10.06,OpusMain,,0,0,0,,{\\an2}SILVER',
+  ].join('\n');
+  const pastRes = verifyAssSubtitlesCoverWords(pastEndAss, [{ word: 'watched' }, { word: 'silver' }], { maxDurSec: 10.0 });
+  assert.equal(pastRes.ok, false);
+  assert.deepEqual(pastRes.missingWords, ['silver']);
 
   // Layer 1 (underlay) or hidden alpha MUST NOT count as visible (Skeptic #5)
   const hiddenAss = [
