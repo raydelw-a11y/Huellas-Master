@@ -351,7 +351,8 @@ import {
 } from './server/viralOriginalRecipe';
 import { createViewerReview } from './server/viewerReview';
 import { registerViewerReviewRoutes } from './server/viewerReviewRoutes';
-import { questionFieldsFor } from './server/shortReviewFields';
+import { registerPovContemplativeRoutes } from './server/povContemplative';
+import { CHANNEL_NAME as SHORT_CHANNEL_NAME, questionFieldsFor } from './server/shortReviewFields';
 import { createSessionWorkWindowQueue, registerSessionWorkWindowRoutes } from './server/sessionWorkWindow';
 import { createLongAsks, registerLongAskRoutes } from './server/geminiLongAsks';
 import {
@@ -46141,7 +46142,7 @@ function askGeminiInDocChat(
   /** 'HELIUM': primary model across all orders since 12/20/2026 (Video 36 production test) */
   model: 'NEON' | 'HELIUM' = 'HELIUM',
   /** probe: a diagnosis question (no second try in the extension); newChat: asked in a new chat, not the documentary's */
-  opts: { probe?: boolean; newChat?: boolean; thinkingLevel?: 'LOW' | 'MEDIUM' | 'HIGH'; taskType?: string } = {}
+  opts: { probe?: boolean; newChat?: boolean; thinkingLevel?: 'LOW' | 'MEDIUM' | 'HIGH'; taskType?: string; attachPaths?: string[] } = {}
 ): Promise<{ ok: boolean; response?: string; error?: string; rateLimited?: boolean; heliumTried?: boolean }> {
   const cleanPrompt = String(prompt || '').trim();
   if (!cleanPrompt) return Promise.resolve({ ok: false, error: 'Prompt vacío.' });
@@ -46212,6 +46213,7 @@ function askGeminiInDocChat(
       createdAt: now,
       remoteStage: true,
       remoteCommandId: commandId,
+      ...(opts.attachPaths?.length ? { attachPaths: opts.attachPaths } : {}),
       ...(supersedesCommandId ? { supersedesCommandId } : {}),
       // A diagnosis question is answered as it comes: no Helium retry and no resend in the extension
       ...(opts.probe ? { __heliumTried: true, __phantomRetries: 2 } : {}),
@@ -46394,13 +46396,23 @@ const shortReview = createShortReview({
   memoryPressure: readMacMemoryPressure,
   // (Antigravity's own questions, filled with what is kept of the piece as it was mounted)
   questionFor: (piece) => {
+    if (piece.kind === 'pov_contemplative') {
+      return {
+        question: 'pov_contemplative',
+        title: piece.title,
+        fields: {
+          CHANNEL_NAME: SHORT_CHANNEL_NAME,
+          ...(piece.questionFields || {}),
+        },
+      };
+    }
     const q = questionFieldsFor(
       {
         viralDir: VIRAL_CLIPS_DIR,
         docTitleOf: (docId: string) => String(liveDocs.getDoc(docId)?.doc?.title || ''),
         onScreenTitle: (text, lang) => viralOnScreenNumbers(text, lang),
       },
-      piece
+      { ...piece, kind: piece.kind === 'viral' ? 'viral' : 'trailer' }
     );
     return piece.id.startsWith('nuevo-') ? { ...q, title: q.title || piece.title, fields: { ...q.fields, ...newViralQuestionFields(piece) } } : q;
   },
@@ -46481,6 +46493,30 @@ registerViewerReviewRoutes(app, {
     const doc = liveDocs.getDoc(docId)?.doc;
     return doc ? resolveLocalDocumentaryFolder(String(doc.downloadFolderPath || ''), String(doc.downloadFolderName || ''), String(doc.title || '')) || '' : '';
   },
+});
+
+// POV Contemplativo — vertical 9:16 (7 escenas x 10 s = 70 s, sin voz ni música, único texto inicial; 12/30/2026)
+registerPovContemplativeRoutes(app, {
+  storeDir: HUELLAS_STORE_ROOT,
+  authorize: authorizeFormatExplorer,
+  getDoc: (docId: string) => liveDocs.getDoc(docId)?.doc || (readDocumentaries() || []).find((d: any) => d && d.id === docId) || null,
+  docFolderOf: (docId: string) => {
+    const doc = liveDocs.getDoc(docId)?.doc || (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+    return doc ? resolveLocalDocumentaryFolder(String(doc.downloadFolderPath || ''), String(doc.downloadFolderName || ''), String(doc.title || '')) || '' : '';
+  },
+  docNarrationOf: (doc: any) => viralDocNarration(doc).join(' ').slice(0, 3000),
+  askGemini: (docId, prompt, timeoutMs, opts) =>
+    askGeminiInDocChat(docId, prompt, timeoutMs || 300_000, 'HELIUM', {
+      newChat: opts?.newChat ?? true,
+      thinkingLevel: 'HIGH',
+      taskType: opts?.taskType || 'POV_CONTEMPLATIVE',
+      ...(opts?.attachPaths?.length ? { attachPaths: opts.attachPaths } : {}),
+    }),
+  runPovShots: (spec) => geminiProdHandlers.runPovShots(spec),
+  stopPovShots: (tid) => geminiProdHandlers.stopPovShots(tid),
+  shortReview,
+  viewerReview,
+  ffmpegBin: () => getFfmpegPath(),
 });
 
 // Remade clip staging, atomic swap ("Usar este") and rollback ("Volver al anterior")

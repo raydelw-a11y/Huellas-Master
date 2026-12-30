@@ -22,7 +22,7 @@ import path from 'node:path';
 import { runLow, type RunPriority } from './docReview';
 import { DOC_REVIEW_GEMINI_STAGE, isGeminiLimitText, isGeminiShortFailure } from './docReviewGemini';
 
-export type ViewerReviewKind = 'documental' | 'viral' | 'trailer' | 'dyk' | 'format_explorer';
+export type ViewerReviewKind = 'documental' | 'viral' | 'trailer' | 'dyk' | 'format_explorer' | 'pov_contemplative';
 
 export const VIEWER_REVIEW_KINDS: readonly ViewerReviewKind[] = [
   'documental',
@@ -30,6 +30,7 @@ export const VIEWER_REVIEW_KINDS: readonly ViewerReviewKind[] = [
   'trailer',
   'dyk',
   'format_explorer',
+  'pov_contemplative',
 ] as const;
 
 export const VIEWER_REVIEW_COMMAND_PREFIX = 'viewerrev-';
@@ -888,7 +889,7 @@ export function resolveViewerReviewTarget(opts: {
   docFolderOf?: (docId: string) => string;
 }): ResolveViewerTargetResult {
   if (!isViewerReviewKind(opts.kind)) {
-    return { ok: false, status: 400, error: 'kind debe ser documental, viral, trailer, dyk o format_explorer.' };
+    return { ok: false, status: 400, error: 'kind debe ser documental, viral, trailer, dyk, format_explorer o pov_contemplative.' };
   }
   const kind = opts.kind;
   const rawDocId = String(opts.docId ?? '').trim();
@@ -1161,6 +1162,71 @@ export function resolveViewerReviewTarget(opts: {
       };
     }
     return { ok: false, status: 404, error: 'No se encontró un video Did You Know registrado para ese documental y pieza.', resultFile, docId: rawDocId, pieceId: rawPieceId };
+  }
+
+  if (kind === 'pov_contemplative') {
+    if (!isSafeId(rawDocId)) return { ok: false, status: 400, error: 'docId inválido para POV Contemplativo.' };
+    const pieceId = rawPieceId && isSafeId(rawPieceId) ? rawPieceId : 'pov';
+    const resultFile = viewerReviewResultFile(opts.storeDir, kind, rawDocId, pieceId);
+    const docFolder = opts.docFolderOf ? opts.docFolderOf(rawDocId) : '';
+    if (!docFolder) {
+      return {
+        ok: false,
+        status: 409,
+        error: 'No se encontró la carpeta del documental en esta Mac.',
+        resultFile,
+        docId: rawDocId,
+        pieceId,
+      };
+    }
+    const outputDir = path.join(docFolder, '07_Viral_Clips', 'POV_Contemplativo', 'output');
+    if (!isSafeDir(outputDir)) {
+      return {
+        ok: false,
+        status: 409,
+        error: 'Todavía no hay un video POV Contemplativo montado.',
+        resultFile,
+        docId: rawDocId,
+        pieceId,
+      };
+    }
+    let candidate = '';
+    if (rawFileName) {
+      if (!/^v\d+\.mp4$/i.test(rawFileName)) {
+        return { ok: false, status: 400, error: 'fileName inválido para POV Contemplativo.' };
+      }
+      candidate = path.join(outputDir, rawFileName);
+    } else {
+      try {
+        const versions = fs
+          .readdirSync(outputDir)
+          .filter((n) => /^v\d+\.mp4$/i.test(n))
+          .sort((a, b) => Number(b.slice(1, -4)) - Number(a.slice(1, -4)));
+        if (versions.length > 0) candidate = path.join(outputDir, versions[0]);
+      } catch {}
+    }
+    if (!candidate || !isRegularFileInside(outputDir, candidate, true)) {
+      return {
+        ok: false,
+        status: 409,
+        error: 'No se encontró el archivo montado de POV Contemplativo.',
+        resultFile,
+        docId: rawDocId,
+        pieceId,
+      };
+    }
+    return {
+      ok: true,
+      target: {
+        kind,
+        docId: rawDocId,
+        pieceId,
+        scope: rawDocId,
+        title: rawTitle || `POV Contemplativo ${rawDocId}`,
+        file: fs.realpathSync(candidate),
+        resultFile,
+      },
+    };
   }
 
   // format_explorer

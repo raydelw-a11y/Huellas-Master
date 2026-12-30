@@ -275,6 +275,8 @@ export interface PovShotOrder {
   hasPeople?: boolean;
   /** Its file is already there: it is only reviewed, never made again nor taken away */
   reviewOnly?: boolean;
+  /** Stop after generating and reviewing the opening image (used by POV Contemplativo group image review before animating) */
+  imageOnly?: boolean;
 }
 /** What Gemini said of a scene, tied to the very file bytes and prompt it saw. */
 export interface OwnSceneVerdict {
@@ -7420,6 +7422,12 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           }
           needFreshImage = false;
           activeImageFile = imageFile;
+          if (own && shot.imageOnly) {
+            files[shot.n] = imageFile;
+            s2.imagePrompt = cleanFlowPrompt(shot.imagePrompt);
+            save();
+            return null;
+          }
           s2.attempts += 1;
           save();
           const secs = Math.max(3, Math.min(15, Math.round(shot.seconds)));

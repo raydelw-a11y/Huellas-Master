@@ -1,0 +1,1475 @@
+/**
+ * «POV Contemplativo» — vertical 9:16 short format (12/30/2026).
+ *
+ * Ordered by Raydel (12/30 ~1:00 AM; spec at ~/claude/autonomia/encargo-pov-contemplativo.md):
+ * - 1 per documentary, completely separate from Tráiler 3 (`Trailer3_POV`).
+ * - 7 contemplative scenes x 10 s (~70 s), 9:16 vertical, eye-level camera (slow or still).
+ * - NO voice, NO music, NO subtitles, NO end notice/CTA, NO channel globe/logo in v1.
+ * - ONE opening text overlay (~4 s) describing what the video is about.
+ * - Continuous ambient sound across scenes with smooth crossfades.
+ * - Editable Gemini web recipe -> 7 opening images (0 cr) -> group consistency review of ALL 7
+ *   images together (hard gate before animating) -> 7 animated 10 s vertical videos (riskiest scene
+ *   first, default Vids 0 cr; people follow Vids 1-2 -> Flow Lower Priority 3) -> wordless assembly
+ *   -> technical + fresh-chat viewer Gemini reviews -> ready summary for Cola de Videos (Raydel OK).
+ */
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import ffmpegStatic from 'ffmpeg-static';
+import { checkTextsForForbiddenWords } from '../src/utils/brandSafeWords';
+import type { PovRunResult, PovRunSpec } from './geminiProduction';
+import type { ShortPiece, ShortReviewResult } from './shortReview';
+import type { ViewerReviewResult, ViewerReviewTarget } from './viewerReview';
+
+export const POV_CONTEMPLATIVE_SCENE_COUNT = 7;
+export const POV_CONTEMPLATIVE_SCENE_SEC = 10;
+export const POV_CONTEMPLATIVE_TOTAL_SEC = POV_CONTEMPLATIVE_SCENE_COUNT * POV_CONTEMPLATIVE_SCENE_SEC;
+export const POV_CONTEMPLATIVE_TITLE_SEC = 4;
+export const POV_CONTEMPLATIVE_MIN_SCENE_SEC = 9.5;
+export const POV_CONTEMPLATIVE_CROSSFADE_SEC = 0.4;
+export const POV_CONTEMPLATIVE_WIDTH = 1080;
+export const POV_CONTEMPLATIVE_HEIGHT = 1920;
+export const POV_CONTEMPLATIVE_FPS = 30;
+export const POV_CONTEMPLATIVE_FOLDER = 'POV_Contemplativo';
+
+const SAFE_ID_RE = /^[A-Za-z0-9_-]{1,120}$/;
+const SAFE_OUTPUT_FILE_RE = /^v\d+\.mp4$/;
+const SAFE_IMAGE_FILE_RE = /^Escena_0[1-7]_Imagen\.jpg$/;
+const SAFE_VIDEO_FILE_RE = /^Escena_0[1-7]\.mp4$/;
+const SLOGAN_RE = /\b(every story leaves a trace|cada historia deja una huella|follow its trail|in the next few minutes|en los pr[oó]ximos minutos|full documentary out now|documental completo)\b/i;
+
+export type PovContemplativeEngine = 'VIDS' | 'FLOW' | 'GEMINI';
+
+export interface PovContemplativeScene {
+  n: number;
+  image: string;
+  motion: string;
+  interaction: string;
+  hasPeople: boolean;
+  sound: string;
+  risky?: boolean;
+  editedAt?: number;
+}
+
+export interface PovContemplativeRecipe {
+  place: string;
+  dayArc: string;
+  openingText: string;
+  openingTextSec: number;
+  riskyFirst: number | null;
+  scenes: PovContemplativeScene[];
+  notes?: string;
+  updatedAt: number;
+  version: number;
+}
+
+export interface PovContemplativeGroupReview {
+  ok: boolean;
+  verdict: 'ok' | 'warn' | 'bad';
+  summary: string;
+  inconsistentScenes: number[];
+  notes: string[];
+  imageMarks: Record<string, string>;
+  recipeVersion: number;
+  at: number;
+}
+
+export interface PovContemplativeRenderMeta {
+  version: number;
+  fileName: string;
+  filePath: string;
+  fileSha256: string;
+  durationSec: number;
+  width: number;
+  height: number;
+  audioStream: boolean;
+  renderedAt: number;
+  recipeVersion: number;
+}
+
+export interface PovContemplativeState {
+  docId: string;
+  recipe: PovContemplativeRecipe | null;
+  groupReview: PovContemplativeGroupReview | null;
+  renders: PovContemplativeRenderMeta[];
+  updatedAt: number;
+}
+
+export interface PovContemplativeClipProbe {
+  exists: boolean;
+  seconds: number;
+  width: number;
+  height: number;
+  hasAudio: boolean;
+}
+
+export interface PovContemplativeJob {
+  docId: string;
+  kind: 'images' | 'scenes' | 'render';
+  status: 'running' | 'done' | 'error';
+  step: string;
+  pct: number;
+  startedAt: number;
+  finishedAt?: number;
+  error?: string;
+  cancelRequested?: boolean;
+}
+
+export interface PovContemplativeRouteDeps {
+  storeDir: string;
+  authorize: (req: any) => boolean;
+  getDoc: (docId: string) => any | null;
+  docFolderOf: (docId: string) => string;
+  docNarrationOf?: (doc: any) => string;
+  askGemini: (
+    docId: string,
+    prompt: string,
+    timeoutMs?: number,
+    opts?: { newChat?: boolean; attachPaths?: string[]; taskType?: string }
+  ) => Promise<{ ok: boolean; response?: string; error?: string }>;
+  runPovShots: (spec: PovRunSpec) => Promise<PovRunResult>;
+  stopPovShots: (tid: string) => void;
+  shortReview: {
+    add: (piece: ShortPiece) => { ok: true; position: number; already: boolean } | { ok: false; status: number; error: string };
+    where?: (kind: ShortPiece['kind'], id: string) => { running: boolean; step: string; waitingFor: string; position: number };
+  };
+  viewerReview: {
+    add: (target: ViewerReviewTarget) => { ok: true; position: number; already: boolean } | { ok: false; status: number; error: string };
+    where?: (kind: ViewerReviewTarget['kind'], scope: string, pieceId: string) => { running: boolean; step: string; waitingFor: string; position: number };
+  };
+  readShortReviewResult?: (file: string) => ShortReviewResult | null;
+  readViewerReviewResult?: (file: string) => ViewerReviewResult | null;
+  ffmpegBin?: () => string;
+  now?: () => number;
+  /** Test seam overrides for render tolerances */
+  minSceneSec?: number;
+  sceneSec?: number;
+  crossfadeSec?: number;
+}
+
+// ---------------------------------------------------------------------------
+// Path & filesystem safety helpers
+// ---------------------------------------------------------------------------
+
+export const isSafeDocId = (v: unknown): v is string =>
+  typeof v === 'string' && SAFE_ID_RE.test(v.trim());
+
+export const isSafeOutputFileName = (v: unknown): v is string =>
+  typeof v === 'string' && SAFE_OUTPUT_FILE_RE.test(v.trim());
+
+export const isSafeMediaFileName = (v: unknown): v is string => {
+  const s = String(v ?? '').trim();
+  return SAFE_IMAGE_FILE_RE.test(s) || SAFE_VIDEO_FILE_RE.test(s) || SAFE_OUTPUT_FILE_RE.test(s);
+};
+
+export function sceneImageFileName(n: number): string {
+  return `Escena_${String(n).padStart(2, '0')}_Imagen.jpg`;
+}
+
+export function sceneVideoFileName(n: number): string {
+  return `Escena_${String(n).padStart(2, '0')}.mp4`;
+}
+
+export function sha256File(file: string): string {
+  try {
+    const st = fs.lstatSync(file);
+    if (!st.isFile() || st.isSymbolicLink()) return '';
+    return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Ensures `targetDir` is inside `rootDir` with NO symlinks along any ancestor segment created/traversed.
+ */
+export function ensureSafeDirectoryChain(rootDir: string, targetDir: string): string {
+  const absRoot = path.resolve(rootDir);
+  const absTarget = path.resolve(targetDir);
+  const rel = path.relative(absRoot, absTarget);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) {
+    throw new Error('Ruta fuera de la carpeta permitida.');
+  }
+  fs.mkdirSync(absRoot, { recursive: true });
+  const rootStat = fs.lstatSync(absRoot);
+  if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) {
+    throw new Error('La carpeta raíz no es un directorio regular seguro.');
+  }
+  const realRoot = fs.realpathSync(absRoot);
+  let cursor = absRoot;
+  if (rel) {
+    for (const seg of rel.split(path.sep)) {
+      if (!seg || seg === '.') continue;
+      if (seg === '..') throw new Error('Ruta inválida.');
+      cursor = path.join(cursor, seg);
+      if (fs.existsSync(cursor)) {
+        const st = fs.lstatSync(cursor);
+        if (!st.isDirectory() || st.isSymbolicLink()) {
+          throw new Error('Se rechazó un enlace simbólico o archivo en la ruta de salida.');
+        }
+      } else {
+        fs.mkdirSync(cursor, { recursive: false });
+      }
+    }
+  }
+  const realTarget = fs.realpathSync(absTarget);
+  const realRel = path.relative(realRoot, realTarget);
+  if (realRel.startsWith('..') || path.isAbsolute(realRel)) {
+    throw new Error('La ruta real escapa de la carpeta permitida.');
+  }
+  return realTarget;
+}
+
+export function isRegularFileConfined(rootDir: string, candidate: string): boolean {
+  try {
+    const absRoot = path.resolve(rootDir);
+    const absCand = path.resolve(candidate);
+    const rst = fs.lstatSync(absRoot);
+    if (!rst.isDirectory() || rst.isSymbolicLink()) return false;
+    const cst = fs.lstatSync(absCand);
+    if (!cst.isFile() || cst.isSymbolicLink()) return false;
+    const realRoot = fs.realpathSync(absRoot);
+    const realCand = fs.realpathSync(absCand);
+    const rel = path.relative(realRoot, realCand);
+    return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+  } catch {
+    return false;
+  }
+}
+
+function writeJsonAtomic(file: string, data: unknown): void {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  const fd = fs.openSync(tmp, 'w');
+  try {
+    fs.writeFileSync(fd, JSON.stringify(data, null, 2), 'utf8');
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+  fs.renameSync(tmp, file);
+}
+
+function readJsonSafe(file: string): any | null {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Publishes `tmpFile` into `outputDir/v<N>.mp4` exclusively (never overwrites an existing version).
+ * Uses `fs.linkSync` (EEXIST-safe) and removes `tmpFile` afterward.
+ */
+export function publishExclusiveVersionFile(outputDir: string, tmpFile: string): { version: number; fileName: string; filePath: string } {
+  let maxV = 0;
+  try {
+    for (const entry of fs.readdirSync(outputDir)) {
+      const m = /^v(\d+)\.mp4$/.exec(entry);
+      if (m) maxV = Math.max(maxV, Number(m[1]));
+    }
+  } catch {}
+  let next = maxV + 1;
+  for (let tries = 0; tries < 200; tries++) {
+    const fileName = `v${next}.mp4`;
+    const dest = path.join(outputDir, fileName);
+    try {
+      fs.linkSync(tmpFile, dest);
+      fs.rmSync(tmpFile, { force: true });
+      return { version: next, fileName, filePath: dest };
+    } catch (err: any) {
+      if (err?.code === 'EEXIST') {
+        next += 1;
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw new Error('No se pudo asignar un número de versión libre para el render.');
+}
+
+// ---------------------------------------------------------------------------
+// Recipe normalization, prompts & parsers
+// ---------------------------------------------------------------------------
+
+const oneLine = (v: unknown, max: number): string =>
+  String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+
+export function normalizeContemplativeRecipe(
+  raw: unknown,
+  prevRecipe: PovContemplativeRecipe | null = null,
+  now = Date.now()
+): PovContemplativeRecipe {
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, any>) : {};
+  const place = oneLine(obj.place, 160);
+  const dayArc = oneLine(obj.dayArc, 160) || 'De amanecer a atardecer';
+  const openingText = oneLine(obj.openingText, 200);
+  const openingTextSecRaw = Number(obj.openingTextSec);
+  const openingTextSec = Number.isFinite(openingTextSecRaw)
+    ? Math.max(2, Math.min(8, Math.round(openingTextSecRaw * 10) / 10))
+    : POV_CONTEMPLATIVE_TITLE_SEC;
+  const notes = oneLine(obj.notes, 400);
+
+  if (place.length < 3) throw new Error('Falta el lugar en la receta POV Contemplativo.');
+  if (openingText.length < 8) throw new Error('Falta el texto único inicial (mínimo 8 caracteres).');
+  if (SLOGAN_RE.test(openingText)) {
+    throw new Error('El texto único inicial no puede llevar el eslogan del canal ni avisos finales.');
+  }
+
+  const rawScenes = Array.isArray(obj.scenes) ? obj.scenes : [];
+  if (rawScenes.length !== POV_CONTEMPLATIVE_SCENE_COUNT) {
+    throw new Error(`La receta debe tener exactamente ${POV_CONTEMPLATIVE_SCENE_COUNT} escenas (llegaron ${rawScenes.length}).`);
+  }
+
+  const prevByN = new Map((prevRecipe?.scenes || []).map((s) => [s.n, s]));
+  const seen = new Set<number>();
+  const scenes: PovContemplativeScene[] = [];
+  for (let i = 0; i < rawScenes.length; i++) {
+    const r = rawScenes[i] || {};
+    const n = Number(r.n ?? i + 1);
+    if (!Number.isInteger(n) || n < 1 || n > POV_CONTEMPLATIVE_SCENE_COUNT || seen.has(n)) {
+      throw new Error(`Número de escena inválido o repetido: ${r.n}.`);
+    }
+    seen.add(n);
+    const image = oneLine(r.image, 900);
+    const motion = oneLine(r.motion, 700);
+    const interaction = oneLine(r.interaction, 260) || 'No';
+    const sound = oneLine(r.sound, 260);
+    const hasPeople =
+      r.hasPeople === true || /^(true|yes|s[ií])$/i.test(String(r.hasPeople ?? ''));
+    const risky = r.risky === true || /^(true|yes|s[ií])$/i.test(String(r.risky ?? ''));
+
+    if (image.length < 12) throw new Error(`La escena ${n} necesita una descripción de imagen más clara.`);
+    if (motion.length < 8) throw new Error(`La escena ${n} necesita una descripción de movimiento.`);
+    if (sound.length < 3) throw new Error(`La escena ${n} necesita describir su sonido ambiente.`);
+
+    const prev = prevByN.get(n);
+    const changed = Boolean(prev && (prev.image !== image || prev.motion !== motion));
+    const editedAt = changed ? now : prev?.editedAt;
+    scenes.push({
+      n,
+      image,
+      motion,
+      interaction,
+      hasPeople,
+      sound,
+      ...(risky ? { risky: true } : {}),
+      ...(editedAt ? { editedAt } : {}),
+    });
+  }
+  scenes.sort((a, b) => a.n - b.n);
+
+  const brandFindings = checkTextsForForbiddenWords([{ where: 'openingText', text: openingText }]);
+  if (brandFindings.length > 0) {
+    const words = brandFindings.flatMap((f) => f.words);
+    throw new Error(`El texto inicial contiene palabras no seguras para redes: ${words.join(', ')}.`);
+  }
+
+  let riskyFirst: number | null = null;
+  if (obj.riskyFirst !== undefined && obj.riskyFirst !== null && obj.riskyFirst !== '') {
+    const rf = Number(obj.riskyFirst);
+    if (Number.isInteger(rf) && rf >= 1 && rf <= POV_CONTEMPLATIVE_SCENE_COUNT) riskyFirst = rf;
+  }
+  if (riskyFirst === null) {
+    const flagged = scenes.find((s) => s.risky);
+    riskyFirst = flagged ? flagged.n : null;
+  }
+
+  return {
+    place,
+    dayArc,
+    openingText,
+    openingTextSec,
+    riskyFirst,
+    scenes,
+    ...(notes ? { notes } : {}),
+    updatedAt: now,
+    version: (prevRecipe?.version || 0) + 1,
+  };
+}
+
+/** Moves `riskyFirst` scene to index 0 so the hardest scene is attempted first; preserves ascending order for the rest. */
+export function orderScenesRiskyFirst<T extends { n: number }>(scenes: readonly T[], riskyFirst: number | null | undefined): T[] {
+  const sorted = [...scenes].sort((a, b) => a.n - b.n);
+  if (!riskyFirst) return sorted;
+  const idx = sorted.findIndex((s) => s.n === riskyFirst);
+  if (idx <= 0) return sorted;
+  const [picked] = sorted.splice(idx, 1);
+  return [picked, ...sorted];
+}
+
+export function buildContemplativeRecipePrompt(opts: {
+  docTitle: string;
+  narrationSummary: string;
+  placeHint?: string;
+}): string {
+  const cleanTitle = oneLine(opts.docTitle, 140).replace(/[|"]/g, "'");
+  const cleanSummary = oneLine(opts.narrationSummary, 3000).replace(/[|"]/g, "'");
+  const hint = opts.placeHint ? `Suggested place/moment: "${oneLine(opts.placeHint, 160)}".` : '';
+  return [
+    `Design a NEW vertical 9:16 "POV Contemplativo" short video based ONLY on the historical facts of the documentary "${cleanTitle}".`,
+    hint,
+    `FORMAT (UNBREAKABLE):`,
+    `- Exactly ${POV_CONTEMPLATIVE_SCENE_COUNT} contemplative scenes of ${POV_CONTEMPLATIVE_SCENE_SEC} seconds each (${POV_CONTEMPLATIVE_TOTAL_SEC} s total).`,
+    `- NO voice narration, NO music, NO subtitles, NO end notice/CTA, NO channel slogan.`,
+    `- ONE single opening text ("openingText", English, max 160 chars, shown for ~${POV_CONTEMPLATIVE_TITLE_SEC} s at 0:00 describing the place/date/tension). If an exact day is uncertain in the facts, write only month/year.`,
+    `- Camera is strictly first-person eye-level (slow or still, NO violent pans or impossible angles).`,
+    `- Scene 1 MUST be the strongest visual hook (since there is no voice).`,
+    `- Some people may interact through GESTURES ONLY (nodding, gesturing aside, offering an item) — ZERO intelligible spoken words.`,
+    `- Hands may appear only when the scene requires it, with consistent skin tone and sleeve fabric.`,
+    `- All 7 scenes share the EXACT same place, historical period, weather, architecture, and a coherent single-day light arc (e.g. dawn to dusk).`,
+    `- Zero modern objects, zero violence/blood/disasters, zero text/signs/watermarks inside images.`,
+    `- Mark the single hardest/riskiest scene (e.g. hands handing an object) with "risky": true and set "riskyFirst" to its scene number.`,
+    `- Every image and motion prompt MUST be completely NEW (never repeat any shot from the documentary).`,
+    `Return ONLY valid JSON (no markdown, no commentary):`,
+    `{"povContemplative":{"place":"...","dayArc":"...","openingText":"...","openingTextSec":4,"riskyFirst":3,"scenes":[{"n":1,"image":"English 25-45 words, vertical 9:16 opening frame, period-accurate","motion":"English 12-25 words, slow contemplative POV motion, ambient action, no speech","interaction":"No or short Spanish description of gesture","hasPeople":false,"sound":"Spanish description of ambient place sound only","risky":false}]}}`,
+    `DOCUMENTARY FACTS (do NOT repeat wording or framing): ${cleanSummary || cleanTitle}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+export function extractJsonObject(text: string): any {
+  const raw = String(text || '').trim();
+  if (!raw) throw new Error('Gemini devolvió una respuesta vacía.');
+  const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced ? fenced[1].trim() : raw;
+  try {
+    return JSON.parse(candidate);
+  } catch {}
+  const start = candidate.indexOf('{');
+  const end = candidate.lastIndexOf('}');
+  if (start >= 0 && end > start) {
+    return JSON.parse(candidate.slice(start, end + 1));
+  }
+  throw new Error('No se encontró JSON válido en la respuesta de Gemini.');
+}
+
+export function parseContemplativeRecipeAnswer(
+  text: string,
+  prevRecipe: PovContemplativeRecipe | null = null,
+  now = Date.now()
+): PovContemplativeRecipe {
+  const parsed = extractJsonObject(text);
+  const payload = parsed?.povContemplative ?? parsed;
+  return normalizeContemplativeRecipe(payload, prevRecipe, now);
+}
+
+export function buildGroupImagesReviewPrompt(recipe: PovContemplativeRecipe): string {
+  const list = recipe.scenes
+    .map((s) => `Imagen ${s.n}: ${s.image}${s.interaction && s.interaction !== 'No' ? ` (interacción: ${s.interaction})` : ''}`)
+    .join('\n');
+  return [
+    `Estás revisando las 7 imágenes iniciales JUNTAS (en orden 1 a 7) de un video vertical 9:16 «POV Contemplativo» ambientado en: "${recipe.place}" (${recipe.dayArc}).`,
+    `Antes de animarlas, comprueba la coherencia visual DEL CONJUNTO:`,
+    `1. ¿Pertenecen todas al MISMO lugar, arquitectura, clima y época histórica (sin saltos raros de ciudad ni edificios modernos)?`,
+    `2. ¿El arco de luz / hora del día fluye de forma creíble de la imagen 1 a la 7?`,
+    `3. ¿Las manos, mangas y vestuario (cuando aparecen) se ven compatibles entre sí y realistas?`,
+    `4. ¿La imagen 1 es un gancho visual fuerte (recuerda que el video NO lleva voz ni música)?`,
+    `5. ¿Hay texto colado, marcas de agua, objetos modernos o deformaciones graves en alguna?`,
+    '',
+    'Escenas esperadas:',
+    list,
+    '',
+    'Responde en español claro y termina EXACTAMENTE con estas 4 líneas (sin markdown):',
+    'VEREDICTO | OK  (o AVISOS o MAL)',
+    'INCONSISTENTES | ninguno  (o números separados por coma, ej: 3, 6)',
+    'RESUMEN | una o dos frases',
+    'NOTAS | detalles breves a vigilar antes de animar',
+  ].join('\n');
+}
+
+export function parseGroupImagesReviewAnswer(
+  text: string,
+  imageMarks: Record<string, string>,
+  recipeVersion: number,
+  now = Date.now()
+): PovContemplativeGroupReview {
+  const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  let verdict: 'ok' | 'warn' | 'bad' = 'warn';
+  let sawVerdict = false;
+  let inconsistentScenes: number[] = [];
+  let summary = '';
+  const notes: string[] = [];
+
+  for (const line of lines) {
+    const clean = line.replace(/^[«"'*]+|[»"'*]+$/g, '').trim();
+    const vm = /^VEREDICTO\s*[|:]\s*(OK|AVISOS?|WARN|MAL|BAD)\b/i.exec(clean);
+    if (vm) {
+      const token = vm[1].toUpperCase();
+      verdict = token === 'OK' ? 'ok' : token === 'MAL' || token === 'BAD' ? 'bad' : 'warn';
+      sawVerdict = true;
+      continue;
+    }
+    const im = /^INCONSISTENTES\s*[|:]\s*(.+)$/i.exec(clean);
+    if (im) {
+      if (!/ningun/i.test(im[1])) {
+        inconsistentScenes = [...new Set((im[1].match(/[1-7]/g) || []).map(Number))].sort((a, b) => a - b);
+      }
+      continue;
+    }
+    const sm = /^RESUMEN\s*[|:]\s*(.+)$/i.exec(clean);
+    if (sm) {
+      summary = oneLine(sm[1], 360);
+      continue;
+    }
+    const nm = /^NOTAS\s*[|:]\s*(.+)$/i.exec(clean);
+    if (nm && !/ningun/i.test(nm[1])) {
+      notes.push(oneLine(nm[1], 360));
+    }
+  }
+  if (!sawVerdict) {
+    return {
+      ok: false,
+      verdict: 'bad',
+      summary: 'Gemini contestó sin veredicto claro para las 7 imágenes: repite la revisión.',
+      inconsistentScenes: [],
+      notes: [],
+      imageMarks,
+      recipeVersion,
+      at: now,
+    };
+  }
+  if (inconsistentScenes.length > 0 && verdict === 'ok') verdict = 'warn';
+  return {
+    ok: verdict !== 'bad',
+    verdict,
+    summary: summary || (verdict === 'ok' ? 'Las 7 imágenes son coherentes entre sí.' : 'Hay detalles a revisar en el conjunto.'),
+    inconsistentScenes,
+    notes,
+    imageMarks,
+    recipeVersion,
+    at: now,
+  };
+}
+
+export function isGroupReviewValidFor(
+  review: PovContemplativeGroupReview | null,
+  recipe: PovContemplativeRecipe | null,
+  currentMarks: Record<string, string>
+): boolean {
+  if (!review || !recipe) return false;
+  if (!review.ok || review.verdict === 'bad') return false;
+  if (review.recipeVersion !== recipe.version) return false;
+  for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
+    const k = String(n);
+    const cur = currentMarks[k];
+    if (!cur || review.imageMarks[k] !== cur) return false;
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// FFmpeg probe, validation & wordless contemplative assembly
+// ---------------------------------------------------------------------------
+
+export function resolveContemplativeFfmpegBin(explicit?: string): string {
+  const candidates = [
+    explicit || '',
+    String(ffmpegStatic || ''),
+    '/opt/homebrew/bin/ffmpeg',
+    '/usr/local/bin/ffmpeg',
+    'ffmpeg',
+  ].filter(Boolean);
+  for (const c of candidates) {
+    if (c === 'ffmpeg' || fs.existsSync(c)) return c;
+  }
+  return 'ffmpeg';
+}
+
+export function resolveContemplativeFontFile(): string {
+  const candidates = [
+    '/System/Library/Fonts/Supplemental/Georgia.ttf',
+    '/System/Library/Fonts/Supplemental/Times New Roman.ttf',
+    '/System/Library/Fonts/Supplemental/Arial Bold.ttf',
+    '/System/Library/Fonts/Supplemental/Arial.ttf',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
+  }
+  return '';
+}
+
+function escFilterPath(p: string): string {
+  return String(p || '')
+    .replace(/\\/g, '/')
+    .replace(/:/g, '\\:')
+    .replace(/'/g, "'\\\\\\''");
+}
+
+function execFileStderr(bin: string, args: string[], timeoutMs = 60_000): Promise<{ code: number; stderr: string }> {
+  return new Promise((resolve) => {
+    execFile(bin, args, { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 }, (err: any, _stdout, stderr) => {
+      resolve({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, stderr: String(stderr || '') });
+    });
+  });
+}
+
+export async function probeContemplativeClip(ffmpegBin: string, file: string): Promise<PovContemplativeClipProbe> {
+  if (!file || !fs.existsSync(file)) {
+    return { exists: false, seconds: 0, width: 0, height: 0, hasAudio: false };
+  }
+  const r = await execFileStderr(ffmpegBin, ['-hide_banner', '-nostdin', '-i', file], 30_000);
+  const dm = r.stderr.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+  const seconds = dm ? Number(dm[1]) * 3600 + Number(dm[2]) * 60 + Number(dm[3]) : 0;
+  const vm = r.stderr.match(/Stream #[^\n]*Video:[^\n]*?\b(\d{2,5})x(\d{2,5})\b/);
+  const width = vm ? Number(vm[1]) : 0;
+  const height = vm ? Number(vm[2]) : 0;
+  const hasAudio = /Stream #[^\n]*Audio:/.test(r.stderr);
+  return { exists: true, seconds: Math.round(seconds * 100) / 100, width, height, hasAudio };
+}
+
+export function validateContemplativeClip(
+  probe: PovContemplativeClipProbe,
+  minSec = POV_CONTEMPLATIVE_MIN_SCENE_SEC
+): { ok: boolean; errors: string[]; warnings: string[] } {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  if (!probe.exists) {
+    return { ok: false, errors: ['Falta el archivo de video.'], warnings };
+  }
+  if (!probe.width || !probe.height) {
+    errors.push('No se pudo leer la resolución del video.');
+  } else if (probe.height <= probe.width) {
+    errors.push(`No es vertical 9:16 (${probe.width}x${probe.height}).`);
+  }
+  if (probe.seconds < minSec) {
+    errors.push(`Dura ${probe.seconds.toFixed(1)} s (mínimo ${minSec.toFixed(1)} s).`);
+  }
+  if (!probe.hasAudio) {
+    warnings.push('No trae pista de sonido ambiente; se usará silencio en ese tramo.');
+  }
+  return { ok: errors.length === 0, errors, warnings };
+}
+
+export function wrapOpeningText(text: string, maxChars = 30): string {
+  const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return '';
+  const lines: string[] = [];
+  let cur = '';
+  for (const w of words) {
+    if (!cur) cur = w;
+    else if (cur.length + 1 + w.length <= maxChars) cur += ` ${w}`;
+    else {
+      lines.push(cur);
+      cur = w;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines.join('\n');
+}
+
+export interface ContemplativeFfmpegPlan {
+  args: string[];
+  filterComplex: string;
+  totalDurationSec: number;
+  drawtextCount: number;
+}
+
+/**
+ * Pure FFmpeg plan builder for POV Contemplativo:
+ * - ONLY the 7 scene videos (ZERO voice, ZERO music, ZERO subtitles, ZERO CTA, ZERO logo).
+ * - ONE single drawtext overlay strictly at `[0, openingTextSec]`.
+ * - Smooth `xfade` + `acrossfade` between consecutive scenes (injects `anullsrc` if a scene lacks audio).
+ */
+export function buildContemplativeFfmpegPlan(opts: {
+  clips: Array<{ filePath: string; hasAudio: boolean; durationSec?: number }>;
+  openingText: string;
+  openingTextFilePath: string;
+  openingTextSec?: number;
+  fontFilePath?: string;
+  sceneSec?: number;
+  crossfadeSec?: number;
+  width?: number;
+  height?: number;
+  fps?: number;
+}): ContemplativeFfmpegPlan {
+  if (opts.clips.length !== POV_CONTEMPLATIVE_SCENE_COUNT) {
+    throw new Error(`Se necesitan exactamente ${POV_CONTEMPLATIVE_SCENE_COUNT} clips para montar POV Contemplativo.`);
+  }
+  const W = opts.width ?? POV_CONTEMPLATIVE_WIDTH;
+  const H = opts.height ?? POV_CONTEMPLATIVE_HEIGHT;
+  const fps = opts.fps ?? POV_CONTEMPLATIVE_FPS;
+  const targetSceneSec = opts.sceneSec ?? POV_CONTEMPLATIVE_SCENE_SEC;
+  const fade = Math.max(0, Math.min(1.5, opts.crossfadeSec ?? POV_CONTEMPLATIVE_CROSSFADE_SEC));
+  const textSec = Math.max(2, Math.min(8, opts.openingTextSec ?? POV_CONTEMPLATIVE_TITLE_SEC));
+
+  const durations = opts.clips.map((c) => {
+    const raw = Number(c.durationSec);
+    return Number.isFinite(raw) && raw > 0 ? Math.min(targetSceneSec, raw) : targetSceneSec;
+  });
+
+  const args: string[] = [];
+  for (const c of opts.clips) {
+    args.push('-i', c.filePath);
+  }
+
+  const filters: string[] = [];
+  for (let i = 0; i < opts.clips.length; i++) {
+    const d = durations[i];
+    filters.push(
+      `[${i}:v]trim=0:${d.toFixed(3)},setpts=PTS-STARTPTS,scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=${fps},format=yuv420p[v${i}]`
+    );
+    if (opts.clips[i].hasAudio) {
+      filters.push(
+        `[${i}:a]atrim=0:${d.toFixed(3)},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a${i}]`
+      );
+    } else {
+      filters.push(
+        `anullsrc=r=48000:cl=stereo,atrim=0:${d.toFixed(3)},asetpts=PTS-STARTPTS[a${i}]`
+      );
+    }
+  }
+
+  // Chain video (xfade) and ambient audio (acrossfade) in lockstep
+  let curV = 'v0';
+  let curA = 'a0';
+  let timelineLen = durations[0];
+  for (let i = 1; i < opts.clips.length; i++) {
+    const nextV = `vx${i}`;
+    const nextA = `ax${i}`;
+    const effectiveFade = Math.min(fade, Math.max(0.05, Math.min(durations[i - 1], durations[i]) * 0.25));
+    const offset = Math.max(0, timelineLen - effectiveFade);
+    filters.push(`[${curV}][v${i}]xfade=transition=fade:duration=${effectiveFade.toFixed(3)}:offset=${offset.toFixed(3)}[${nextV}]`);
+    filters.push(`[${curA}][a${i}]acrossfade=d=${effectiveFade.toFixed(3)}:c1=tri:c2=tri[${nextA}]`);
+    curV = nextV;
+    curA = nextA;
+    timelineLen = offset + durations[i];
+  }
+
+  const fadeOutStart = Math.max(0.5, timelineLen - 1.0);
+  filters.push(
+    `[${curA}]afade=t=in:st=0:d=0.6,afade=t=out:st=${fadeOutStart.toFixed(3)}:d=1.0,loudnorm=I=-18:TP=-1.5:LRA=11[aout]`
+  );
+
+  // EXACTLY ONE text overlay: the opening text for ~4 s
+  const fontSize = Math.round(W * 0.044);
+  const fadeTxt = 0.45;
+  const fadeOutTxt = Math.max(0.5, textSec - fadeTxt);
+  const alphaExpr = `if(lt(t,${fadeTxt}),t/${fadeTxt},if(lt(t,${fadeOutTxt.toFixed(3)}),1,if(lt(t,${textSec.toFixed(3)}),(${textSec.toFixed(3)}-t)/${fadeTxt},0)))`;
+  const fontPart = opts.fontFilePath ? `fontfile='${escFilterPath(opts.fontFilePath)}':` : '';
+  filters.push(
+    `[${curV}]drawtext=${fontPart}textfile='${escFilterPath(opts.openingTextFilePath)}':reload=0:expansion=none:fontsize=${fontSize}:fontcolor=white:line_spacing=${Math.round(fontSize * 0.32)}:borderw=3:bordercolor=black@0.75:shadowx=2:shadowy=3:shadowcolor=black@0.65:box=1:boxcolor=black@0.32:boxborderw=22:x=(w-text_w)/2:y=(h-text_h)*0.40:alpha='${alphaExpr}':enable='between(t,0,${textSec.toFixed(3)})'[vout]`
+  );
+
+  const filterComplex = filters.join(';');
+  args.push(
+    '-filter_complex',
+    filterComplex,
+    '-map',
+    '[vout]',
+    '-map',
+    '[aout]',
+    '-c:v',
+    'libx264',
+    '-preset',
+    'veryfast',
+    '-crf',
+    '20',
+    '-pix_fmt',
+    'yuv420p',
+    '-c:a',
+    'aac',
+    '-b:a',
+    '192k',
+    '-ar',
+    '48000',
+    '-ac',
+    '2',
+    '-movflags',
+    '+faststart'
+  );
+
+  return {
+    args,
+    filterComplex,
+    totalDurationSec: Math.round(timelineLen * 100) / 100,
+    drawtextCount: 1,
+  };
+}
+
+export async function renderContemplativeVideo(opts: {
+  outputDir: string;
+  clips: Array<{ filePath: string; hasAudio: boolean; durationSec?: number }>;
+  openingText: string;
+  openingTextSec?: number;
+  ffmpegBin?: string;
+  fontFilePath?: string;
+  sceneSec?: number;
+  crossfadeSec?: number;
+  width?: number;
+  height?: number;
+  fps?: number;
+  recipeVersion: number;
+  now?: () => number;
+}): Promise<PovContemplativeRenderMeta> {
+  const ffmpeg = resolveContemplativeFfmpegBin(opts.ffmpegBin);
+  const fontFile = opts.fontFilePath !== undefined ? opts.fontFilePath : resolveContemplativeFontFile();
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-povc-'));
+  const textFile = path.join(tmpDir, 'opening.txt');
+  const tmpOut = path.join(opts.outputDir, `.render_${process.pid}_${crypto.randomBytes(4).toString('hex')}.mp4`);
+  try {
+    fs.writeFileSync(textFile, wrapOpeningText(opts.openingText, 30), 'utf8');
+    const plan = buildContemplativeFfmpegPlan({
+      clips: opts.clips,
+      openingText: opts.openingText,
+      openingTextFilePath: textFile,
+      openingTextSec: opts.openingTextSec,
+      fontFilePath: fontFile,
+      sceneSec: opts.sceneSec,
+      crossfadeSec: opts.crossfadeSec,
+      width: opts.width,
+      height: opts.height,
+      fps: opts.fps,
+    });
+    const res = await execFileStderr(ffmpeg, ['-hide_banner', '-y', ...plan.args, tmpOut], 10 * 60 * 1000);
+    if (res.code !== 0 || !fs.existsSync(tmpOut) || fs.statSync(tmpOut).size < 10_000) {
+      throw new Error(`Falló el montaje FFmpeg: ${res.stderr.slice(-400)}`);
+    }
+    const probe = await probeContemplativeClip(ffmpeg, tmpOut);
+    if (!probe.exists || probe.height <= probe.width) {
+      throw new Error('El video montado no salió en vertical 9:16 válido.');
+    }
+    const published = publishExclusiveVersionFile(opts.outputDir, tmpOut);
+    return {
+      version: published.version,
+      fileName: published.fileName,
+      filePath: published.filePath,
+      fileSha256: sha256File(published.filePath),
+      durationSec: probe.seconds || plan.totalDurationSec,
+      width: probe.width,
+      height: probe.height,
+      audioStream: probe.hasAudio,
+      renderedAt: (opts.now || Date.now)(),
+      recipeVersion: opts.recipeVersion,
+    };
+  } finally {
+    try {
+      fs.rmSync(tmpOut, { force: true });
+    } catch {}
+    try {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    } catch {}
+  }
+}
+
+export function buildContemplativeColaSummary(
+  state: PovContemplativeState,
+  docTitle: string,
+  techReview: ShortReviewResult | null,
+  viewerReview: ViewerReviewResult | null
+): string {
+  const latest = state.renders[state.renders.length - 1] || null;
+  if (!latest || !state.recipe) return '';
+  const techLine =
+    techReview && techReview.status === 'done'
+      ? `Técnica Gemini: ${techReview.score ?? 's/n'}/10 (${techReview.verdict || 'sin veredicto'})`
+      : 'Técnica Gemini: pendiente';
+  const viewerLine =
+    viewerReview && viewerReview.status === 'done'
+      ? `Espectador: ${viewerReview.score ?? 's/n'}/10`
+      : 'Espectador: pendiente';
+  return [
+    `POV Contemplativo — ${docTitle || state.docId} (${state.recipe.place})`,
+    `Texto inicial: «${state.recipe.openingText}»`,
+    `Archivo: ${latest.fileName} (${latest.width}x${latest.height}, ${latest.durationSec.toFixed(1)} s, sin voz ni música, solo ambiente)`,
+    `${techLine} | ${viewerLine}`,
+    `Estado: Pendiente de OK de Raydel antes de publicar.`,
+  ].join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Express Routes
+// ---------------------------------------------------------------------------
+
+export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeRouteDeps): void {
+  const nowFn = deps.now || Date.now;
+  const jobs = new Map<string, PovContemplativeJob>();
+  let renderingDocId = '';
+
+  const stateFileFor = (docId: string): string =>
+    path.join(deps.storeDir, 'pov-contemplative', docId, 'state.json');
+
+  const techResultFileFor = (docId: string): string =>
+    path.join(deps.storeDir, 'pov-contemplative', docId, 'review_technical.json');
+
+  const viewerResultFileFor = (docId: string): string =>
+    path.join(deps.storeDir, 'viewer-review', 'results', 'pov_contemplative', docId, 'pov.json');
+
+  const loadState = (docId: string): PovContemplativeState => {
+    const raw = readJsonSafe(stateFileFor(docId));
+    if (raw && raw.docId === docId) {
+      return {
+        docId,
+        recipe: raw.recipe || null,
+        groupReview: raw.groupReview || null,
+        renders: Array.isArray(raw.renders) ? raw.renders : [],
+        updatedAt: Number(raw.updatedAt) || 0,
+      };
+    }
+    return { docId, recipe: null, groupReview: null, renders: [], updatedAt: 0 };
+  };
+
+  const saveState = (st: PovContemplativeState): void => {
+    st.updatedAt = nowFn();
+    writeJsonAtomic(stateFileFor(st.docId), st);
+  };
+
+  const guard = (req: any, res: any): boolean => {
+    if (deps.authorize(req)) return true;
+    res.status(401).json({ ok: false, error: 'Acceso no autorizado.' });
+    return false;
+  };
+
+  const requireDoc = (req: any, res: any): { docId: string; doc: any } | null => {
+    const docId = String(req.params?.docId || '').trim();
+    if (!isSafeDocId(docId)) {
+      res.status(400).json({ ok: false, error: 'docId inválido.' });
+      return null;
+    }
+    const doc = deps.getDoc(docId);
+    if (!doc) {
+      res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
+      return null;
+    }
+    return { docId, doc };
+  };
+
+  const getContemplativeDir = (docId: string, create = false): { root: string; dir: string; outputDir: string } | { error: string; status: number } => {
+    const folder = deps.docFolderOf(docId);
+    if (!folder) return { status: 409, error: 'No se encontró la carpeta del documental en esta Mac.' };
+    const viralRoot = path.join(folder, '07_Viral_Clips');
+    const dir = path.join(viralRoot, POV_CONTEMPLATIVE_FOLDER);
+    const outputDir = path.join(dir, 'output');
+    if (create) {
+      try {
+        ensureSafeDirectoryChain(folder, viralRoot);
+        ensureSafeDirectoryChain(viralRoot, dir);
+        ensureSafeDirectoryChain(dir, outputDir);
+      } catch (err: any) {
+        return { status: 403, error: err?.message || 'Ruta de salida insegura.' };
+      }
+    }
+    return { root: folder, dir, outputDir };
+  };
+
+  const readImageMarks = (dir: string): Record<string, string> => {
+    const marks: Record<string, string> = {};
+    for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
+      const f = path.join(dir, sceneImageFileName(n));
+      if (isRegularFileConfined(dir, f)) {
+        const m = sha256File(f);
+        if (m) marks[String(n)] = m;
+      }
+    }
+    return marks;
+  };
+
+  const buildPayload = async (docId: string, doc: any) => {
+    const state = loadState(docId);
+    const dirs = getContemplativeDir(docId, false);
+    const hasDir = !('error' in dirs);
+    const ffmpeg = resolveContemplativeFfmpegBin(deps.ffmpegBin ? deps.ffmpegBin() : undefined);
+    const minSec = deps.minSceneSec ?? POV_CONTEMPLATIVE_MIN_SCENE_SEC;
+    const imageMarks = hasDir ? readImageMarks(dirs.dir) : {};
+    const scenesStatus = [];
+    for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
+      const imgExists = Boolean(imageMarks[String(n)]);
+      const vidFile = hasDir ? path.join(dirs.dir, sceneVideoFileName(n)) : '';
+      const vidSafe = Boolean(hasDir && isRegularFileConfined(dirs.dir, vidFile));
+      const probe = vidSafe
+        ? await probeContemplativeClip(ffmpeg, vidFile)
+        : { exists: false, seconds: 0, width: 0, height: 0, hasAudio: false };
+      const check = vidSafe ? validateContemplativeClip(probe, minSec) : { ok: false, errors: ['Falta el video.'], warnings: [] };
+      scenesStatus.push({
+        n,
+        hasImage: imgExists,
+        imageFile: imgExists ? sceneImageFileName(n) : null,
+        imageMark: imageMarks[String(n)] || '',
+        hasVideo: vidSafe && probe.exists,
+        videoFile: vidSafe && probe.exists ? sceneVideoFileName(n) : null,
+        probe,
+        valid: check.ok,
+        errors: check.errors,
+        warnings: check.warnings,
+      });
+    }
+    const groupReviewValid = isGroupReviewValidFor(state.groupReview, state.recipe, imageMarks);
+    const techReview = deps.readShortReviewResult
+      ? deps.readShortReviewResult(techResultFileFor(docId))
+      : (readJsonSafe(techResultFileFor(docId)) as ShortReviewResult | null);
+    const viewerReview = deps.readViewerReviewResult
+      ? deps.readViewerReviewResult(viewerResultFileFor(docId))
+      : (readJsonSafe(viewerResultFileFor(docId)) as ViewerReviewResult | null);
+    const techWhere = deps.shortReview.where ? deps.shortReview.where('pov_contemplative', docId) : null;
+    const viewerWhere = deps.viewerReview.where ? deps.viewerReview.where('pov_contemplative', docId, 'pov') : null;
+    return {
+      ok: true,
+      docId,
+      docTitle: String(doc.publishTitle || doc.title || ''),
+      hasFolder: hasDir,
+      folder: hasDir ? `07_Viral_Clips/${POV_CONTEMPLATIVE_FOLDER}` : '',
+      recipe: state.recipe,
+      groupReview: state.groupReview,
+      groupReviewValid,
+      scenesStatus,
+      allImagesReady: scenesStatus.every((s) => s.hasImage),
+      allVideosReady: scenesStatus.every((s) => s.hasVideo && s.valid),
+      renders: state.renders,
+      job: jobs.get(docId) || null,
+      reviews: {
+        technical: { where: techWhere, result: techReview },
+        viewer: { where: viewerWhere, result: viewerReview },
+      },
+      colaSummary: buildContemplativeColaSummary(state, String(doc.publishTitle || doc.title || ''), techReview, viewerReview),
+    };
+  };
+
+  app.get('/api/pov-contemplative/:docId', async (req: any, res: any) => {
+    if (!guard(req, res)) return;
+    const ctx = requireDoc(req, res);
+    if (!ctx) return;
+    try {
+      res.json(await buildPayload(ctx.docId, ctx.doc));
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err?.message || 'No se pudo leer POV Contemplativo.' });
+    }
+  });
+
+  app.post('/api/pov-contemplative/:docId/recipe/generate', async (req: any, res: any) => {
+    if (!guard(req, res)) return;
+    const ctx = requireDoc(req, res);
+    if (!ctx) return;
+    const beforeState = loadState(ctx.docId);
+    const baseVersion = beforeState.recipe?.version || 0;
+    const narration = deps.docNarrationOf
+      ? deps.docNarrationOf(ctx.doc)
+      : String(ctx.doc.rawClipsText || ctx.doc.script || '').slice(0, 3000);
+    const prompt = buildContemplativeRecipePrompt({
+      docTitle: String(ctx.doc.publishTitle || ctx.doc.title || ''),
+      narrationSummary: narration,
+      placeHint: typeof req.body?.placeHint === 'string' ? req.body.placeHint : undefined,
+    });
+    const out = await deps.askGemini(ctx.docId, prompt, 300_000, { newChat: true, taskType: 'POV_CONTEMPLATIVE_RECIPE' });
+    if (!out.ok || !out.response) {
+      return res.status(502).json({ ok: false, error: out.error || 'Gemini no devolvió la receta.' });
+    }
+    try {
+      const latest = loadState(ctx.docId);
+      if ((latest.recipe?.version || 0) !== baseVersion) {
+        return res.status(409).json({ ok: false, error: 'La receta cambió mientras Gemini respondía: recarga antes de reemplazarla.' });
+      }
+      const recipe = parseContemplativeRecipeAnswer(out.response, latest.recipe, nowFn());
+      latest.recipe = recipe;
+      latest.groupReview = null;
+      saveState(latest);
+      res.json(await buildPayload(ctx.docId, ctx.doc));
+    } catch (err: any) {
+      res.status(400).json({ ok: false, error: err?.message || 'La receta de Gemini no es válida.' });
+    }
+  });
+
+  app.put('/api/pov-contemplative/:docId/recipe', async (req: any, res: any) => {
+    if (!guard(req, res)) return;
+    const ctx = requireDoc(req, res);
+    if (!ctx) return;
+    const state = loadState(ctx.docId);
+    if (req.body?.baseVersion !== undefined && Number(req.body.baseVersion) !== (state.recipe?.version || 0)) {
+      return res.status(409).json({ ok: false, conflict: true, error: 'La receta cambió en otra pestaña: recarga antes de guardar.' });
+    }
+    try {
+      const prevImgs = (state.recipe?.scenes || []).map((s) => `${s.n}:${s.image}`).join('|');
+      const next = normalizeContemplativeRecipe(req.body?.recipe ?? req.body, state.recipe, nowFn());
+      const nextImgs = next.scenes.map((s) => `${s.n}:${s.image}`).join('|');
+      state.recipe = next;
+      if (prevImgs !== nextImgs) state.groupReview = null;
+      saveState(state);
+      res.json(await buildPayload(ctx.docId, ctx.doc));
+    } catch (err: any) {
+      res.status(400).json({ ok: false, error: err?.message || 'Receta inválida.' });
+    }
+  });
+
+  app.post('/api/pov-contemplative/:docId/images/generate', (req: any, res: any) => {
+    if (!guard(req, res)) return;
+    const ctx = requireDoc(req, res);
+    if (!ctx) return;
+    const state = loadState(ctx.docId);
+    if (!state.recipe) return res.status(400).json({ ok: false, error: 'Primero pide o guarda la receta de 7 escenas.' });
+    const running = jobs.get(ctx.docId);
+    if (running?.status === 'running') return res.json({ ok: true, alreadyRunning: true, job: running });
+    const dirs = getContemplativeDir(ctx.docId, true);
+    if ('error' in dirs) return res.status(dirs.status).json({ ok: false, error: dirs.error });
+
+    const onlyRaw = Array.isArray(req.body?.only) ? req.body.only.map(Number).filter((n: number) => n >= 1 && n <= POV_CONTEMPLATIVE_SCENE_COUNT) : [];
+    const requested = onlyRaw.length > 0 ? state.recipe.scenes.filter((s) => onlyRaw.includes(s.n)) : state.recipe.scenes;
+    const ordered = orderScenesRiskyFirst(requested, state.recipe.riskyFirst);
+    const engine: PovContemplativeEngine =
+      req.body?.engine === 'FLOW' ? 'FLOW' : req.body?.engine === 'GEMINI' ? 'GEMINI' : 'VIDS';
+    const tid = `povc-${ctx.docId}`;
+    const stateFile = path.join(dirs.dir, 'escenas_estado.json');
+
+    const job: PovContemplativeJob = { docId: ctx.docId, kind: 'images', status: 'running', step: 'Creando las 7 imágenes iniciales…', pct: 0, startedAt: nowFn() };
+    jobs.set(ctx.docId, job);
+
+    void deps
+      .runPovShots({
+        tid,
+        docId: ctx.docId,
+        engine,
+        own: { label: 'POV Contemplativo (imágenes)', about: `${state.recipe.place}`.slice(0, 120) },
+        outDir: dirs.dir,
+        stateFile,
+        refPrompt: '',
+        person: '',
+        shots: ordered.map((s) => ({
+          n: s.n,
+          imagePrompt: s.image,
+          videoPrompt: s.motion,
+          seconds: POV_CONTEMPLATIVE_SCENE_SEC,
+          hasPeople: s.hasPeople,
+          imageOnly: true,
+        })),
+        progress: (step, pct) => {
+          if (!job.cancelRequested) job.step = step;
+          if (pct >= 0) job.pct = pct;
+        },
+        cancelled: () => Boolean(job.cancelRequested),
+      })
+      .then(
+        (r) => ('error' in r ? { error: r.error } : { warnings: r.warnings || [] }),
+        (e: any) => ({ error: String(e?.message || 'No se pudieron crear las imágenes.') })
+      )
+      .then((r: { error?: string; warnings?: string[] }) => {
+        job.finishedAt = nowFn();
+        job.status = r.error ? 'error' : 'done';
+        if (r.error) job.error = r.error;
+        else {
+          job.pct = 100;
+          job.step = r.warnings?.length ? `Imágenes listas con avisos: ${r.warnings.join(' ')}`.slice(0, 400) : '7 imágenes listas para revisión conjunta';
+        }
+      });
+
+    res.json({ ok: true, job });
+  });
+
+  app.post('/api/pov-contemplative/:docId/images/review-group', async (req: any, res: any) => {
+    if (!guard(req, res)) return;
+    const ctx = requireDoc(req, res);
+    if (!ctx) return;
+    const state = loadState(ctx.docId);
+    if (!state.recipe) return res.status(400).json({ ok: false, error: 'Primero pide o guarda la receta.' });
+    const dirs = getContemplativeDir(ctx.docId, false);
+    if ('error' in dirs) return res.status(dirs.status).json({ ok: false, error: dirs.error });
+
+    const marksBefore = readImageMarks(dirs.dir);
+    const missing = [];
+    const paths: string[] = [];
+    for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
+      if (!marksBefore[String(n)]) missing.push(n);
+      else paths.push(path.join(dirs.dir, sceneImageFileName(n)));
+    }
+    if (missing.length > 0) {
+      return res.status(409).json({ ok: false, error: `Faltan las imágenes iniciales de las escenas: ${missing.join(', ')}.` });
+    }
+    const recipeVersion = state.recipe.version;
+    const prompt = buildGroupImagesReviewPrompt(state.recipe);
+    const out = await deps.askGemini(ctx.docId, prompt, 300_000, {
+      newChat: true,
+      attachPaths: paths,
+      taskType: 'POV_CONTEMPLATIVE_GROUP_IMAGES',
+    });
+    if (!out.ok || !out.response) {
+      return res.status(502).json({ ok: false, error: out.error || 'Gemini no respondió a la revisión conjunta.' });
+    }
+    const marksAfter = readImageMarks(dirs.dir);
+    const changed = Object.keys(marksBefore).some((k) => marksBefore[k] !== marksAfter[k]);
+    const latest = loadState(ctx.docId);
+    if (changed || (latest.recipe?.version || 0) !== recipeVersion) {
+      return res.status(409).json({ ok: false, error: 'Una imagen o la receta cambió durante la revisión conjunta: vuelve a revisarla.' });
+    }
+    latest.groupReview = parseGroupImagesReviewAnswer(out.response, marksBefore, recipeVersion, nowFn());
+    saveState(latest);
+    res.json(await buildPayload(ctx.docId, ctx.doc));
+  });
+
+  app.post('/api/pov-contemplative/:docId/scenes/generate', (req: any, res: any) => {
+    if (!guard(req, res)) return;
+    const ctx = requireDoc(req, res);
+    if (!ctx) return;
+    const state = loadState(ctx.docId);
+    if (!state.recipe) return res.status(400).json({ ok: false, error: 'Primero pide o guarda la receta.' });
+    const running = jobs.get(ctx.docId);
+    if (running?.status === 'running') return res.json({ ok: true, alreadyRunning: true, job: running });
+    const dirs = getContemplativeDir(ctx.docId, true);
+    if ('error' in dirs) return res.status(dirs.status).json({ ok: false, error: dirs.error });
+
+    // HARD GATE: require all 7 images present AND passing group review with matching SHA-256 marks
+    const currentMarks = readImageMarks(dirs.dir);
+    const missingImages = [];
+    for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
+      if (!currentMarks[String(n)]) missingImages.push(n);
+    }
+    if (missingImages.length > 0) {
+      return res.status(409).json({ ok: false, error: `Faltan imágenes iniciales (${missingImages.join(', ')}): créalas antes de animar.` });
+    }
+    if (!isGroupReviewValidFor(state.groupReview, state.recipe, currentMarks)) {
+      return res.status(409).json({
+        ok: false,
+        error: 'Primero ejecuta «Revisar las 7 imágenes juntas» y confirma coherencia con las imágenes y receta actuales.',
+      });
+    }
+
+    const onlyRaw = Array.isArray(req.body?.only) ? req.body.only.map(Number).filter((n: number) => n >= 1 && n <= POV_CONTEMPLATIVE_SCENE_COUNT) : [];
+    const requested = onlyRaw.length > 0 ? state.recipe.scenes.filter((s) => onlyRaw.includes(s.n)) : state.recipe.scenes;
+    const ordered = orderScenesRiskyFirst(requested, state.recipe.riskyFirst);
+    const engine: PovContemplativeEngine =
+      req.body?.engine === 'FLOW' ? 'FLOW' : req.body?.engine === 'GEMINI' ? 'GEMINI' : 'VIDS';
+    const tid = `povc-${ctx.docId}`;
+    const stateFile = path.join(dirs.dir, 'escenas_estado.json');
+
+    const job: PovContemplativeJob = {
+      docId: ctx.docId,
+      kind: 'scenes',
+      status: 'running',
+      step: ordered[0] ? `Animando escena ${ordered[0].n} primero (${engine})…` : 'Animando escenas…',
+      pct: 0,
+      startedAt: nowFn(),
+    };
+    jobs.set(ctx.docId, job);
+
+    void deps
+      .runPovShots({
+        tid,
+        docId: ctx.docId,
+        engine,
+        own: { label: 'POV Contemplativo', about: `${state.recipe.place}`.slice(0, 120) },
+        outDir: dirs.dir,
+        stateFile,
+        refPrompt: '',
+        person: '',
+        shots: ordered.map((s) => ({
+          n: s.n,
+          imagePrompt: s.image,
+          videoPrompt: s.motion,
+          seconds: POV_CONTEMPLATIVE_SCENE_SEC,
+          hasPeople: s.hasPeople,
+          imageOnly: false,
+        })),
+        progress: (step, pct) => {
+          if (!job.cancelRequested) job.step = step;
+          if (pct >= 0) job.pct = pct;
+        },
+        cancelled: () => Boolean(job.cancelRequested),
+      })
+      .then(
+        (r) => ('error' in r ? { error: r.error } : { warnings: r.warnings || [] }),
+        (e: any) => ({ error: String(e?.message || 'No se pudieron animar las escenas.') })
+      )
+      .then((r: { error?: string; warnings?: string[] }) => {
+        job.finishedAt = nowFn();
+        job.status = r.error ? 'error' : 'done';
+        if (r.error) job.error = r.error;
+        else {
+          job.pct = 100;
+          job.step = r.warnings?.length ? `Escenas listas con avisos: ${r.warnings.join(' ')}`.slice(0, 400) : '7 escenas animadas';
+        }
+      });
+
+    res.json({ ok: true, job, order: ordered.map((s) => s.n), engine });
+  });
+
+  app.post('/api/pov-contemplative/:docId/scenes/stop', (req: any, res: any) => {
+    if (!guard(req, res)) return;
+    const docId = String(req.params?.docId || '').trim();
+    if (!isSafeDocId(docId)) return res.status(400).json({ ok: false, error: 'docId inválido.' });
+    const job = jobs.get(docId);
+    if (job?.status === 'running') {
+      job.cancelRequested = true;
+      job.step = 'Parando…';
+      deps.stopPovShots(`povc-${docId}`);
+    }
+    res.json({ ok: true, job: job || null });
+  });
+
+  app.post('/api/pov-contemplative/:docId/render', async (req: any, res: any) => {
+    if (!guard(req, res)) return;
+    const ctx = requireDoc(req, res);
+    if (!ctx) return;
+    if (renderingDocId && renderingDocId !== ctx.docId) {
+      return res.status(409).json({ ok: false, error: 'Ya hay otro montaje POV Contemplativo en marcha: espera a que termine.' });
+    }
+    const state = loadState(ctx.docId);
+    if (!state.recipe) return res.status(400).json({ ok: false, error: 'Primero pide o guarda la receta.' });
+    const dirs = getContemplativeDir(ctx.docId, true);
+    if ('error' in dirs) return res.status(dirs.status).json({ ok: false, error: dirs.error });
+
+    const ffmpeg = resolveContemplativeFfmpegBin(deps.ffmpegBin ? deps.ffmpegBin() : undefined);
+    const minSec = deps.minSceneSec ?? POV_CONTEMPLATIVE_MIN_SCENE_SEC;
+    const clips: Array<{ filePath: string; hasAudio: boolean; durationSec: number }> = [];
+    const problems: string[] = [];
+    for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
+      const f = path.join(dirs.dir, sceneVideoFileName(n));
+      if (!isRegularFileConfined(dirs.dir, f)) {
+        problems.push(`Escena ${n}: falta el archivo ${sceneVideoFileName(n)}.`);
+        continue;
+      }
+      const probe = await probeContemplativeClip(ffmpeg, f);
+      const check = validateContemplativeClip(probe, minSec);
+      if (!check.ok) {
+        problems.push(`Escena ${n}: ${check.errors.join(' ')}`);
+        continue;
+      }
+      clips.push({ filePath: fs.realpathSync(f), hasAudio: probe.hasAudio, durationSec: probe.seconds });
+    }
+    if (problems.length > 0) {
+      return res.status(409).json({ ok: false, error: problems.join(' | '), problems });
+    }
+
+    renderingDocId = ctx.docId;
+    const job: PovContemplativeJob = { docId: ctx.docId, kind: 'render', status: 'running', step: 'Montando video sin voz ni música…', pct: 20, startedAt: nowFn() };
+    jobs.set(ctx.docId, job);
+    try {
+      const rendered = await renderContemplativeVideo({
+        outputDir: dirs.outputDir,
+        clips,
+        openingText: state.recipe.openingText,
+        openingTextSec: state.recipe.openingTextSec,
+        ffmpegBin: ffmpeg,
+        sceneSec: deps.sceneSec,
+        crossfadeSec: deps.crossfadeSec,
+        recipeVersion: state.recipe.version,
+        now: nowFn,
+      });
+      const latest = loadState(ctx.docId);
+      latest.renders.push(rendered);
+      saveState(latest);
+      job.status = 'done';
+      job.pct = 100;
+      job.step = `Listo: ${rendered.fileName} (${rendered.durationSec.toFixed(1)} s)`;
+      job.finishedAt = nowFn();
+      res.json({ ok: true, render: rendered, payload: await buildPayload(ctx.docId, ctx.doc) });
+    } catch (err: any) {
+      job.status = 'error';
+      job.error = String(err?.message || 'Falló el montaje.');
+      job.finishedAt = nowFn();
+      res.status(500).json({ ok: false, error: job.error });
+    } finally {
+      if (renderingDocId === ctx.docId) renderingDocId = '';
+    }
+  });
+
+  app.post('/api/pov-contemplative/:docId/review/technical', (req: any, res: any) => {
+    if (!guard(req, res)) return;
+    const ctx = requireDoc(req, res);
+    if (!ctx) return;
+    const state = loadState(ctx.docId);
+    const latest = state.renders[state.renders.length - 1];
+    if (!latest || !state.recipe) {
+      return res.status(409).json({ ok: false, error: 'Primero monta el video final POV Contemplativo.' });
+    }
+    const dirs = getContemplativeDir(ctx.docId, false);
+    if ('error' in dirs) return res.status(dirs.status).json({ ok: false, error: dirs.error });
+    if (!isRegularFileConfined(dirs.outputDir, latest.filePath)) {
+      return res.status(403).json({ ok: false, error: 'El archivo montado no está dentro de la carpeta segura.' });
+    }
+    const scenesText = state.recipe.scenes
+      .map((s) => `- Escena ${s.n} (~10 s): ${s.image} | Interacción: ${s.interaction} | Sonido: ${s.sound}`)
+      .join('\n');
+    const added = deps.shortReview.add({
+      kind: 'pov_contemplative',
+      id: ctx.docId,
+      docId: ctx.docId,
+      lang: 'en',
+      title: `POV Contemplativo — ${state.recipe.place}`,
+      file: latest.filePath,
+      resultFile: techResultFileFor(ctx.docId),
+      langAsked: true,
+      questionFields: {
+        DURATION_SEC: String(Math.round(latest.durationSec || POV_CONTEMPLATIVE_TOTAL_SEC)),
+        DOC_TITLE: String(ctx.doc.publishTitle || ctx.doc.title || ctx.docId),
+        PLACE: state.recipe.place,
+        OPENING_TEXT: state.recipe.openingText,
+        EXPECTED_SCENES_LIST: scenesText,
+      },
+    });
+    if (added.ok === false) return res.status(added.status).json({ ok: false, error: added.error });
+    res.json({ ok: true, position: added.position, already: added.already });
+  });
+
+  app.post('/api/pov-contemplative/:docId/review/viewer', (req: any, res: any) => {
+    if (!guard(req, res)) return;
+    const ctx = requireDoc(req, res);
+    if (!ctx) return;
+    const state = loadState(ctx.docId);
+    const latest = state.renders[state.renders.length - 1];
+    if (!latest || !state.recipe) {
+      return res.status(409).json({ ok: false, error: 'Primero monta el video final POV Contemplativo.' });
+    }
+    const dirs = getContemplativeDir(ctx.docId, false);
+    if ('error' in dirs) return res.status(dirs.status).json({ ok: false, error: dirs.error });
+    if (!isRegularFileConfined(dirs.outputDir, latest.filePath)) {
+      return res.status(403).json({ ok: false, error: 'El archivo montado no está dentro de la carpeta segura.' });
+    }
+    const added = deps.viewerReview.add({
+      kind: 'pov_contemplative',
+      docId: ctx.docId,
+      pieceId: 'pov',
+      scope: ctx.docId,
+      title: `POV Contemplativo — ${state.recipe.place}`,
+      file: latest.filePath,
+      resultFile: viewerResultFileFor(ctx.docId),
+    });
+    if (added.ok === false) return res.status(added.status).json({ ok: false, error: added.error });
+    res.json({ ok: true, position: added.position, already: added.already });
+  });
+
+  app.get('/api/pov-contemplative/:docId/media/:fileName', (req: any, res: any) => {
+    if (!guard(req, res)) return;
+    const ctx = requireDoc(req, res);
+    if (!ctx) return;
+    const fileName = String(req.params?.fileName || '').trim();
+    if (!isSafeMediaFileName(fileName)) {
+      return res.status(400).json({ ok: false, error: 'Nombre de archivo inválido.' });
+    }
+    const dirs = getContemplativeDir(ctx.docId, false);
+    if ('error' in dirs) return res.status(dirs.status).json({ ok: false, error: dirs.error });
+    const isOutput = isSafeOutputFileName(fileName);
+    const baseDir = isOutput ? dirs.outputDir : dirs.dir;
+    const target = path.join(baseDir, fileName);
+    if (!isRegularFileConfined(baseDir, target)) {
+      return res.status(404).json({ ok: false, error: 'Archivo no encontrado.' });
+    }
+    const stat = fs.statSync(target);
+    const contentType = fileName.endsWith('.jpg') ? 'image/jpeg' : 'video/mp4';
+    const range = req.headers?.range;
+    if (range && contentType === 'video/mp4') {
+      const m = /^bytes=(\d*)-(\d*)$/.exec(String(range));
+      if (m) {
+        const start = m[1] ? Number(m[1]) : 0;
+        const end = m[2] ? Math.min(stat.size - 1, Number(m[2])) : stat.size - 1;
+        if (start <= end && start < stat.size) {
+          res.writeHead(206, {
+            'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+            'Accept-Ranges': 'bytes',
+            'Content-Length': end - start + 1,
+            'Content-Type': contentType,
+          });
+          fs.createReadStream(target, { start, end }).pipe(res);
+          return;
+        }
+      }
+    }
+    res.writeHead(200, {
+      'Content-Length': stat.size,
+      'Content-Type': contentType,
+      'Accept-Ranges': 'bytes',
+    });
+    fs.createReadStream(target).pipe(res);
+  });
+}

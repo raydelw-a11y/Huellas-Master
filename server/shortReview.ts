@@ -27,6 +27,7 @@ import {
   POV_TRAILER_PROMPT,
   TIMELINE_TRAILER_PROMPT,
   OTHER_TRAILER_PROMPT,
+  POV_CONTEMPLATIVE_PROMPT,
   BACKGROUND_QUESTION,
   PROGRAM_LINES,
   LIGHT_COPY_NOTE,
@@ -104,7 +105,7 @@ export function readMacMemoryPressure(opts?: {
   return level;
 }
 
-export type ShortKind = 'viral' | 'trailer';
+export type ShortKind = 'viral' | 'trailer' | 'pov_contemplative';
 export type ShortLang = 'es' | 'en';
 export type ShortVerdict = 'publicar' | 'arreglar' | 'rehacer' | '';
 
@@ -203,6 +204,7 @@ const TEMPLATES: Record<ShortQuestion, string> = {
   pov: POV_TRAILER_PROMPT,
   timeline: TIMELINE_TRAILER_PROMPT,
   trailer: OTHER_TRAILER_PROMPT,
+  pov_contemplative: POV_CONTEMPLATIVE_PROMPT,
 };
 
 /** The question for one piece: Antigravity's, word for word, with its fields filled in; then the one about the

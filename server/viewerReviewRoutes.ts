@@ -117,7 +117,7 @@ export function registerViewerReviewRoutes(app: any, deps: ViewerReviewRouteDeps
     if (!guard(req, res)) return;
     const kindRaw = req.query?.kind;
     if (!isViewerReviewKind(kindRaw)) {
-      return res.status(400).json({ ok: false, error: 'kind debe ser documental, viral, trailer, dyk o format_explorer.' });
+      return res.status(400).json({ ok: false, error: 'kind debe ser documental, viral, trailer, dyk, format_explorer o pov_contemplative.' });
     }
     const config = readViewerReviewConfig(deps.storeDir);
     const resolved = resolveViewerReviewTarget({
@@ -169,7 +169,7 @@ export function registerViewerReviewRoutes(app: any, deps: ViewerReviewRouteDeps
     if (!guard(req, res)) return;
     const kindRaw = req.body?.kind;
     if (!isViewerReviewKind(kindRaw)) {
-      return res.status(400).json({ ok: false, error: 'kind debe ser documental, viral, trailer, dyk o format_explorer.' });
+      return res.status(400).json({ ok: false, error: 'kind debe ser documental, viral, trailer, dyk, format_explorer o pov_contemplative.' });
     }
     const resolved = resolveViewerReviewTarget({
       storeDir: deps.storeDir,

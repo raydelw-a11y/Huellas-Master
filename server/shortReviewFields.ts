@@ -10,7 +10,7 @@ import { CHANNEL_NAME as CHANNEL_NAMES } from '../src/utils/docLanguage';
 import type { QuestionFields } from './shortReviewPrompts';
 
 /** Antigravity's four questions, and «trailer»: the epic one adapted to a template with no question of its own (mystery). */
-export type ShortQuestion = 'viral' | 'epic' | 'pov' | 'timeline' | 'trailer';
+export type ShortQuestion = 'viral' | 'epic' | 'pov' | 'timeline' | 'trailer' | 'pov_contemplative';
 type Lang = 'es' | 'en';
 
 /** The channel's name on screen: the same in every language (server/langVersions.ts never translates it). */

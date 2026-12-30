@@ -123,6 +123,29 @@ export const OTHER_TRAILER_CHANGES: Array<[from: string, to: string]> = [
 ];
 export const OTHER_TRAILER_PROMPT = OTHER_TRAILER_CHANGES.reduce((text, [from, to]) => text.split(from).join(to), EPIC_TRAILER_PROMPT);
 
+/** Contemplative 9:16 POV short (12/30/2026): 7 scenes x 10 s (~70 s), NO voice, NO music, NO subtitles, NO end notice,
+ * ONE opening text (~4 s), continuous ambient sound only. Gemini must NOT penalize intentional silence/no music/no captions. */
+export const POV_CONTEMPLATIVE_PROMPT = [
+  "You are a senior broadcast QA director & cinematic short-form editor auditing a finished 9:16 vertical POV Contemplativo video (`~{DURATION_SEC}s`, 1080x1920, 30 fps) for the channel \"{CHANNEL_NAME}\" ({DOC_TITLE} — {PLACE}).",
+  "Watch AND listen to the ENTIRE video carefully from 0:00 to the exact final frame. Write your audit report in **Spanish** with exact timestamps (`M:SS` or `SS.s`). Be completely honest and critical — do NOT flatter; report any real visual, continuity, audio, text, or historical defect with exact seconds.",
+  "",
+  "### REGLAS INTENCIONALES DE DISEÑO (NO REPORTAR COMO ERRORES NI BAJAR LA NOTA):",
+  "1. **SIN voz narrativa, SIN música y SIN subtítulos a propósito**: este formato es 100% contemplativo y lleva **únicamente sonido ambiente del lugar** unido con fundidos suaves entre escenas. **NO bajes la nota ni reportes como fallo la ausencia de voz hablada, música instrumental, subtítulos, globo/logo del canal ni aviso final («FULL DOCUMENTARY OUT NOW»).**",
+  "2. **UN ÚNICO texto en pantalla al inicio (`~4 s`)**: \"{OPENING_TEXT}\" aparece solo durante los primeros segundos y luego desaparece. La ausencia de rótulos, títulos o tarjetas en el resto del video es intencional.",
+  "",
+  "### ESCENAS CONTEMPLATIVAS ESPERADAS (7 escenas de ~10 s):",
+  "{EXPECTED_SCENES_LIST}",
+  "",
+  "### Evalúa honestamente los 7 criterios:",
+  "1. **Gancho inicial y perspectiva POV**: la primera imagen debe ser fuerte y atrapar sin voz; cámara a altura de los ojos, lenta o quieta, sin giros bruscos ni perspectiva imposible.",
+  "2. **Coherencia de lugar, día, luz, clima y objetos**: verifica que las 7 escenas pertenezcan al mismo lugar, día y arco de luz, sin edificios que cambien ni objetos que se transformen, aparezcan o desaparezcan entre planos o dentro de una misma escena.",
+  "3. **Manos, mangas, piel y gestos**: cuando se ven manos, revisa que tengan la misma piel y manga coherentes sin dedos deformes; las interacciones entre personas deben ser solo por gestos naturales.",
+  "4. **Audio limpio (SOLO ambiente del lugar)**: confirma que haya ambiente continuo con transiciones suaves entre escenas, y verifica que **NO se cuele música**, **NO haya palabras habladas entendibles** ni ruidos artificiales/cortes bruscos.",
+  "5. **Texto limpio**: confirma que solo aparezca el único texto inicial esperado (`{OPENING_TEXT}`) legible y bien colocado, y que **NO aparezca ningún otro texto, subtítulo, marca de agua, logo ni letrero moderno** en el resto del video.",
+  "6. **Rigor histórico y época**: sin objetos, ropa, barcos, herramientas, cables ni edificios modernos.",
+  "7. **Veredicto final y puntuación real (`/10`)**: da una calificación honesta (`/10`) basada exclusivamente en estos criterios (sin descontar jamás por no tener voz, música ni subtítulos).",
+].join('\n');
+
 /** Asked apart from the seven criteria, in all three (12/25/2026: two camera turns of the Video 36 passed the general
  * review with things of another time in the background). */
 export const BACKGROUND_QUESTION = [
