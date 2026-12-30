@@ -243,7 +243,18 @@
         "tiktok",
         "rumble"
       ],
-      "publishedChangedAt": 1798587075601
+      "publishedChangedAt": 1798587075601,
+      "originalVideo": {
+        "title": "Empire State, 1930: Mohawk Ironworkers From Kahnawake",
+        "durationSec": 103.133,
+        "lang": "en",
+        "builtAt": 1798584379211,
+        "url": "/viral-clips-media/exports/Video_31_Viral_Clip_01_Empire_State_1930_Mohawk_Ironworkers_From_Kahnawake_Nuevo_EN_3.mp4?v=1798584379211",
+        "lightUrl": "/viral-clips-media/exports/Video_31_Viral_Clip_01_Empire_State_1930_Mohawk_Ironworkers_From_Kahnawake_Nuevo_EN_3_ligero.mp4?v=1798584379211",
+        "ofThisRecipe": true,
+        "savedInDocFolder": true
+      },
+      "downloaded": true
     },
     {
       "id": "vc-1796261037955-3",
