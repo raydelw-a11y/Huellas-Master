@@ -29285,7 +29285,7 @@ function attachOriginalVideoSummary(docId: string, clip: any): any {
   if (!docId || !clipId) return baseClip;
   try {
     const savedOrig = readViralOriginal(docId, clipId);
-    const v = viralOriginalVideoView(savedOrig);
+    const v = viralOriginalVideoView(savedOrig, { ensureLight: false });
     if (!v) return baseClip;
     return {
       ...baseClip,
@@ -29311,8 +29311,8 @@ function buildViralPublicCopy(docId: string): string | null {
     if (!fs.existsSync(f)) return null;
     const data = JSON.parse(fs.readFileSync(f, 'utf8'));
     const clips = (Array.isArray(data?.clips) ? data.clips : []).map((c: any) => {
-      // Not needed away from the Mac, and they carry its folder paths
-      const { words, transcriptExcerpt, savedDocFolderPath, renderedReelUrl, originalVideo: _dropOrig, ...rest } = c || {};
+      // Not needed away from the Mac, and they carry its folder paths; strip stale `downloaded` & `originalVideo`
+      const { words, transcriptExcerpt, savedDocFolderPath, renderedReelUrl, downloaded: _dropDownloaded, originalVideo: _dropOrig, ...rest } = c || {};
       const withOrig = attachOriginalVideoSummary(docId, rest);
       // Skeptic #4: "Descargado" means saved to 07_Viral_Clips (never claim downloaded if original wasn't copied there)
       const isDownloaded = Boolean(renderedReelUrl || withOrig?.originalVideo?.savedInDocFolder);
@@ -29968,10 +29968,10 @@ app.post('/api/viral-clips/saved', (req, res) => {
       f,
       JSON.stringify({
         docId,
-        // Never persist transient `originalVideo` computed from `readViralOriginal` (always attached fresh on read)
+        // Never persist transient `originalVideo` or `downloaded` computed on read/public-copy
         clips: clips.map((c: any) => {
-          if (!c || typeof c !== 'object' || !('originalVideo' in c)) return c;
-          const { originalVideo: _dropOrig, ...clean } = c;
+          if (!c || typeof c !== 'object' || (!('originalVideo' in c) && !('downloaded' in c))) return c;
+          const { originalVideo: _dropOrig, downloaded: _dropDownloaded, ...clean } = c;
           return clean;
         }),
         selectedClipId,
@@ -37099,6 +37099,8 @@ function saveViralOriginal(docId: string, clipId: string, raw: any): number {
     writeFileAtomicUtf8(path.join(oldDir, `${path.basename(file, '.json')}_${Number(previous.at) || at}.json`), JSON.stringify(previous));
   }
   writeViralOriginal(docId, clipId, { clipId, recipe, at, ...(previous?.video ? { video: previous.video } : {}), ...(previous?.olderVideos ? { olderVideos: previous.olderVideos } : {}) });
+  // Skeptic R2 #1: if an older rendered video exists, sync public copy so `ofThisRecipe: false` reaches GitHub Pages
+  if (previous?.video) scheduleViralPublicCopy(docId, 5000);
   console.log(`[Viral] Receta con material nuevo de ${docId} · ${clipId}: ${recipe.lines.length} frases, ${recipe.shots.length} escenas`);
   return at;
 }
@@ -40534,12 +40536,15 @@ app.post('/api/viral-clips/trailer/cover', (req, res) => {
 });
 
 /** The video mounted, as the page plays it: its light copy as soon as there is one (the whole one is too much for an iPhone). */
-function viralOriginalVideoView(saved: ViralOriginalSaved | null): (ViralOriginalVideo & { url: string; lightUrl: string; ofThisRecipe: boolean }) | null {
+function viralOriginalVideoView(
+  saved: ViralOriginalSaved | null,
+  opts?: { ensureLight?: boolean }
+): (ViralOriginalVideo & { url: string; lightUrl: string; ofThisRecipe: boolean }) | null {
   const v = saved?.video;
   if (!v?.fileName || !fs.existsSync(path.join(VIRAL_EXPORTS_DIR, v.fileName))) return null;
   const light = lightVideoName(v.fileName);
   const lightOk = fs.existsSync(path.join(VIRAL_EXPORTS_DIR, light));
-  if (!lightOk) void ensureHookLightVideo(VIRAL_EXPORTS_DIR, v.fileName);
+  if (!lightOk && opts?.ensureLight !== false) void ensureHookLightVideo(VIRAL_EXPORTS_DIR, v.fileName);
   const urlOf = (name: string) => `/viral-clips-media/exports/${encodeURIComponent(name)}?v=${v.builtAt}`;
   return { ...v, url: urlOf(v.fileName), lightUrl: lightOk ? urlOf(light) : '', ofThisRecipe: v.recipeAt === (Number(saved?.at) || 0) };
 }
