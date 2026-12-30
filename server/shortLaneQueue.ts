@@ -25,6 +25,52 @@ import path from 'node:path';
 export type ShortLane = 'FLOW' | 'VIDS' | 'GEMINI';
 export const ALL_SHORT_LANES: readonly ShortLane[] = ['FLOW', 'VIDS', 'GEMINI'] as const;
 
+export type ShortPieceKind =
+  | 'viral_clip'
+  | 'trailer'
+  | 'pov_contemplative'
+  | 'did_you_know'
+  | 'format_explorer';
+
+/**
+ * 5-slot repeating wheel (Raydel 12/30/2026 02:15 PM + 02:27 PM):
+ * 1) viral_clip  2) viral_clip  3) trailer (rotates 1->2->3->4->1)  4) pov_contemplative  5) did_you_know
+ * Format Explorer stays outside the wheel (jumps next when Raydel asks for one).
+ * Documentaries rotate one-by-one: never two new pieces in a row from the same documentary.
+ */
+export const SHORT_QUEUE_WHEEL_KINDS: readonly Exclude<ShortPieceKind, 'format_explorer'>[] = [
+  'viral_clip',
+  'viral_clip',
+  'trailer',
+  'pov_contemplative',
+  'did_you_know',
+] as const;
+
+export type ShortTrailerType = 1 | 2 | 3 | 4;
+
+export interface ShortQueueWheelState {
+  nextIndex: number;
+  nextTrailerSlot: ShortTrailerType;
+  /** Fixed documentary rotation list (Raydel 12/30/2026 02:35 PM): every doc gets 1 vertical before any doc repeats. */
+  docOrder: string[];
+  /** Docs that already had their turn in the current full cycle; resets once every doc in `docOrder` has run. */
+  docsUsedInCycle: string[];
+  nextDocIndex: number;
+  lastDocId: string;
+  countedTargets: string[];
+}
+
+export interface ShortQueueWheelPlan {
+  wheelIndex: number;
+  turnPositionLabel: string;
+  expectedKind: Exclude<ShortPieceKind, 'format_explorer'>;
+  expectedTrailerSlot: ShortTrailerType | null;
+  nextDocId: string | null;
+  avoidDocId: string | null;
+  remainingDocsInCycle: string[];
+  wheelOrder: readonly Exclude<ShortPieceKind, 'format_explorer'>[];
+}
+
 export type ShortLaneQueueStatus = 'queued' | 'running' | 'done' | 'needs_attention' | 'cancelled';
 
 export interface ShortLaneQueueItem {
@@ -32,6 +78,7 @@ export interface ShortLaneQueueItem {
   docId: string;
   clipId?: string;
   slot?: number;
+  pieceKind?: ShortPieceKind;
   label?: string;
   only?: number[];
   what?: 'review';
@@ -75,6 +122,7 @@ export interface MacLoadGateSnapshot {
 export interface ShortLaneQueuePersist {
   version: 1;
   pausedLanes: Record<ShortLane, { paused: boolean; reason: string; updatedAt: number }>;
+  wheel: ShortQueueWheelState;
   items: ShortLaneQueueItem[];
   alerts: ShortLaneQueueAlert[];
 }
@@ -84,6 +132,7 @@ export interface EnqueueShortLaneInput {
   docId: string;
   clipId?: string;
   slot?: number;
+  pieceKind?: ShortPieceKind;
   label?: string;
   only?: number[];
   what?: 'review';
@@ -159,6 +208,62 @@ function normalizeLane(raw: unknown): ShortLane | null {
   const s = String(raw || '').trim().toUpperCase();
   if (s === 'FLOW' || s === 'VIDS' || s === 'GEMINI') return s;
   return null;
+}
+
+export function normalizeShortPieceKind(raw: unknown): ShortPieceKind | null {
+  const s = String(raw || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (s === 'viral_clip' || s === 'viral' || s === 'clip') return 'viral_clip';
+  if (s === 'trailer' || s === 'tráiler') return 'trailer';
+  if (s === 'pov_contemplative' || s === 'pov' || s === 'pov_contemplativo') return 'pov_contemplative';
+  if (s === 'did_you_know' || s === 'dyk' || s === 'sabias_que') return 'did_you_know';
+  if (s === 'format_explorer' || s === 'explorer') return 'format_explorer';
+  return null;
+}
+
+export function inferPieceKindOfItem(item: Pick<ShortLaneQueueItem, 'pieceKind' | 'clipId' | 'slot'>): ShortPieceKind {
+  if (item.pieceKind) return item.pieceKind;
+  if (!item.clipId && Number.isInteger(Number(item.slot)) && Number(item.slot) >= 1) return 'trailer';
+  return 'viral_clip';
+}
+
+export function emptyShortQueueWheel(): ShortQueueWheelState {
+  return {
+    nextIndex: 0,
+    nextTrailerSlot: 1,
+    docOrder: [],
+    docsUsedInCycle: [],
+    nextDocIndex: 0,
+    lastDocId: '',
+    countedTargets: [],
+  };
+}
+
+export function planNextWheelSlot(wheel: ShortQueueWheelState): ShortQueueWheelPlan {
+  const idx = ((Math.floor(Number(wheel?.nextIndex) || 0) % SHORT_QUEUE_WHEEL_KINDS.length) + SHORT_QUEUE_WHEEL_KINDS.length) % SHORT_QUEUE_WHEEL_KINDS.length;
+  const expectedKind = SHORT_QUEUE_WHEEL_KINDS[idx];
+  const rawSlot = Math.floor(Number(wheel?.nextTrailerSlot) || 1);
+  const trailerSlot: ShortTrailerType = rawSlot >= 1 && rawSlot <= 4 ? (rawSlot as ShortTrailerType) : 1;
+  const docs = Array.isArray(wheel?.docOrder) ? wheel.docOrder.filter((d) => typeof d === 'string' && d.trim()) : [];
+  const usedSet = new Set(Array.isArray(wheel?.docsUsedInCycle) ? wheel.docsUsedInCycle.map((d) => String(d || '').trim()).filter(Boolean) : []);
+  const avoidDocId = String(wheel?.lastDocId || '').trim() || null;
+  const remaining = docs.filter((d) => !usedSet.has(d));
+  const effectiveRemaining = remaining.length > 0 ? remaining : docs;
+  let nextDocId: string | null = null;
+  if (effectiveRemaining.length > 0) {
+    nextDocId =
+      effectiveRemaining.find((d) => !avoidDocId || effectiveRemaining.length === 1 || d !== avoidDocId) ||
+      effectiveRemaining[0];
+  }
+  return {
+    wheelIndex: idx,
+    turnPositionLabel: `${idx + 1}/${SHORT_QUEUE_WHEEL_KINDS.length}`,
+    expectedKind,
+    expectedTrailerSlot: expectedKind === 'trailer' ? trailerSlot : null,
+    nextDocId,
+    avoidDocId,
+    remainingDocsInCycle: effectiveRemaining,
+    wheelOrder: SHORT_QUEUE_WHEEL_KINDS,
+  };
 }
 
 export function targetKeyOfItem(item: Pick<ShortLaneQueueItem, 'docId' | 'clipId' | 'slot'>): string {
@@ -306,6 +411,7 @@ export class ShortLaneQueue {
         VIDS: { paused: false, reason: '', updatedAt: 0 },
         GEMINI: { paused: false, reason: '', updatedAt: 0 },
       },
+      wheel: emptyShortQueueWheel(),
       items: [],
       alerts: [],
     };
@@ -362,6 +468,36 @@ export class ShortLaneQueue {
             updatedAt: Number(p.updatedAt) || 0,
           };
         }
+      }
+      if (parsed.wheel && typeof parsed.wheel === 'object') {
+        const w = parsed.wheel;
+        const rawIdx = Math.floor(Number(w.nextIndex) || 0);
+        const rawTs = Math.floor(Number(w.nextTrailerSlot) || 1);
+        const docOrder: string[] = Array.isArray(w.docOrder)
+          ? Array.from(new Set<string>(w.docOrder.map((d: any) => String(d || '').trim()).filter(Boolean)))
+          : [];
+        const docOrderSet = new Set<string>(docOrder);
+        const docsUsedInCycle: string[] = Array.isArray(w.docsUsedInCycle)
+          ? Array.from(
+              new Set<string>(
+                w.docsUsedInCycle
+                  .map((d: any) => String(d || '').trim())
+                  .filter((d: string) => Boolean(d) && (!docOrder.length || docOrderSet.has(d)))
+              )
+            )
+          : [];
+        const rawDocIdx = Math.floor(Number(w.nextDocIndex) || 0);
+        base.wheel = {
+          nextIndex: ((rawIdx % SHORT_QUEUE_WHEEL_KINDS.length) + SHORT_QUEUE_WHEEL_KINDS.length) % SHORT_QUEUE_WHEEL_KINDS.length,
+          nextTrailerSlot: rawTs >= 1 && rawTs <= 4 ? (rawTs as ShortTrailerType) : 1,
+          docOrder,
+          docsUsedInCycle: docOrder.length && docsUsedInCycle.length >= docOrder.length ? [] : docsUsedInCycle,
+          nextDocIndex: docOrder.length ? ((rawDocIdx % docOrder.length) + docOrder.length) % docOrder.length : 0,
+          lastDocId: String(w.lastDocId || '').trim(),
+          countedTargets: Array.isArray(w.countedTargets)
+            ? Array.from(new Set<string>(w.countedTargets.map((t: any) => String(t || '').trim()).filter(Boolean))).slice(-MAX_TERMINAL_ITEMS)
+            : [],
+        };
       }
       const rawItems = Array.isArray(parsed.items) ? parsed.items : [];
       let recoveredAny = false;
@@ -541,10 +677,20 @@ export class ShortLaneQueue {
       what = 'review';
     }
 
+    let pieceKind: ShortPieceKind | undefined;
+    if (input.pieceKind !== undefined && String(input.pieceKind).trim() !== '') {
+      const normKind = normalizeShortPieceKind(input.pieceKind);
+      if (!normKind) {
+        return { ok: false, statusCode: 400, error: `pieceKind inválido: «${String(input.pieceKind)}».` };
+      }
+      pieceKind = normKind;
+    }
+
     const item: ShortLaneQueueItem = {
       id: String(input.id || `slq_${this.now()}_${Math.random().toString(36).slice(2, 7)}`).trim(),
       docId,
       ...(clipId ? { clipId } : { slot }),
+      ...(pieceKind ? { pieceKind } : {}),
       ...(input.label ? { label: String(input.label).trim().slice(0, 120) } : {}),
       ...(only ? { only } : {}),
       ...(what ? { what } : {}),
@@ -674,6 +820,96 @@ export class ShortLaneQueue {
     void this.tick();
   }
 
+  configureWheel(opts: {
+    docOrder?: string[];
+    docsUsedInCycle?: string[];
+    nextIndex?: number;
+    nextTrailerSlot?: number;
+    lastDocId?: string;
+    resetCountedTargets?: boolean;
+  }): { ok: true; wheel: ShortQueueWheelState; next: ShortQueueWheelPlan } | { ok: false; error: string } {
+    const w = this.state.wheel;
+    if (opts.docOrder !== undefined) {
+      if (!Array.isArray(opts.docOrder)) return { ok: false, error: 'docOrder debe ser una lista de docId.' };
+      w.docOrder = [...new Set(opts.docOrder.map((d) => String(d || '').trim()).filter(Boolean))];
+      const set = new Set(w.docOrder);
+      w.docsUsedInCycle = w.docsUsedInCycle.filter((d) => set.has(d));
+      if (w.docOrder.length > 0 && w.docsUsedInCycle.length >= w.docOrder.length) w.docsUsedInCycle = [];
+      const firstUnused = w.docOrder.findIndex((d) => !w.docsUsedInCycle.includes(d));
+      w.nextDocIndex = firstUnused >= 0 ? firstUnused : 0;
+    }
+    if (opts.docsUsedInCycle !== undefined) {
+      if (!Array.isArray(opts.docsUsedInCycle)) return { ok: false, error: 'docsUsedInCycle debe ser una lista de docId.' };
+      const set = new Set(w.docOrder);
+      w.docsUsedInCycle = [...new Set(opts.docsUsedInCycle.map((d) => String(d || '').trim()).filter((d) => d && (!w.docOrder.length || set.has(d))))];
+      if (w.docOrder.length > 0 && w.docsUsedInCycle.length >= w.docOrder.length) w.docsUsedInCycle = [];
+      const firstUnused = w.docOrder.findIndex((d) => !w.docsUsedInCycle.includes(d));
+      w.nextDocIndex = firstUnused >= 0 ? firstUnused : 0;
+    }
+    if (opts.nextIndex !== undefined) {
+      const idx = Math.floor(Number(opts.nextIndex));
+      if (!Number.isInteger(idx) || idx < 0 || idx >= SHORT_QUEUE_WHEEL_KINDS.length) {
+        return { ok: false, error: `nextIndex debe estar entre 0 y ${SHORT_QUEUE_WHEEL_KINDS.length - 1}.` };
+      }
+      w.nextIndex = idx;
+    }
+    if (opts.nextTrailerSlot !== undefined) {
+      const ts = Math.floor(Number(opts.nextTrailerSlot));
+      if (!Number.isInteger(ts) || ts < 1 || ts > 4) {
+        return { ok: false, error: 'nextTrailerSlot debe estar entre 1 y 4.' };
+      }
+      w.nextTrailerSlot = ts as ShortTrailerType;
+    }
+    if (opts.lastDocId !== undefined) {
+      w.lastDocId = String(opts.lastDocId || '').trim();
+    }
+    if (opts.resetCountedTargets) {
+      w.countedTargets = [];
+    }
+    if (!this.persist()) return { ok: false, error: 'No se pudo guardar el estado de la rueda en disco.' };
+    void this.tick();
+    return { ok: true, wheel: w, next: planNextWheelSlot(w) };
+  }
+
+  wheelStatus() {
+    return { ok: true, wheel: this.state.wheel, next: planNextWheelSlot(this.state.wheel) };
+  }
+
+  private advanceWheelForLaunchedItem(item: ShortLaneQueueItem): void {
+    const kind = inferPieceKindOfItem(item);
+    // Format Explorer jumps ahead without disturbing the 5-slot wheel or full documentary cycle
+    if (kind === 'format_explorer') return;
+    const tKey = targetKeyOfItem(item);
+    const w = this.state.wheel;
+    if (w.countedTargets.includes(tKey)) return;
+    w.countedTargets = [...w.countedTargets, tKey].slice(-MAX_TERMINAL_ITEMS);
+    w.lastDocId = item.docId;
+    // Advance wheel type pointer: if item matched a fallback type ahead in the 5-slot wheel, advance past that slot; else +1
+    let matchedOffset = 0;
+    for (let off = 0; off < SHORT_QUEUE_WHEEL_KINDS.length; off++) {
+      if (SHORT_QUEUE_WHEEL_KINDS[(w.nextIndex + off) % SHORT_QUEUE_WHEEL_KINDS.length] === kind) {
+        matchedOffset = off;
+        break;
+      }
+    }
+    w.nextIndex = (w.nextIndex + matchedOffset + 1) % SHORT_QUEUE_WHEEL_KINDS.length;
+    if (kind === 'trailer') {
+      w.nextTrailerSlot = ((w.nextTrailerSlot % 4) + 1) as ShortTrailerType;
+    }
+    if (w.docOrder.includes(item.docId)) {
+      if (!w.docsUsedInCycle.includes(item.docId)) {
+        w.docsUsedInCycle = [...w.docsUsedInCycle, item.docId];
+      }
+      if (w.docsUsedInCycle.length >= w.docOrder.length) {
+        w.docsUsedInCycle = [];
+        w.nextDocIndex = 0;
+      } else {
+        const firstUnused = w.docOrder.findIndex((d) => !w.docsUsedInCycle.includes(d));
+        w.nextDocIndex = firstUnused >= 0 ? firstUnused : 0;
+      }
+    }
+  }
+
   private pickNextItemForLane(lane: ShortLane, nowMs: number, excludeIds?: ReadonlySet<string>): ShortLaneQueueItem | null {
     const runningTargets = new Set<string>(this.dispatchingTargets);
     for (const it of this.state.items) {
@@ -700,14 +936,76 @@ export class ShortLaneQueue {
     }
 
     if (!candidates.length) return null;
-    candidates.sort((a, b) => {
+
+    const w = this.state.wheel;
+    const plan = planNextWheelSlot(w);
+    const countedSet = new Set(w.countedTargets);
+    const usedInCycleSet = new Set(w.docsUsedInCycle);
+    const isContinuation = (it: ShortLaneQueueItem) => countedSet.has(targetKeyOfItem(it));
+    const isFormatExplorer = (it: ShortLaneQueueItem) => inferPieceKindOfItem(it) === 'format_explorer';
+    const docAlreadyUsedInCycle = (it: ShortLaneQueueItem) =>
+      !isFormatExplorer(it) &&
+      !isContinuation(it) &&
+      w.docOrder.length >= 2 &&
+      w.docOrder.includes(it.docId) &&
+      (usedInCycleSet.has(it.docId) || it.docId === plan.avoidDocId);
+
+    // Full-cycle documentary rotation (Raydel 12/30/2026 02:35 PM):
+    // When docOrder has >=2 documentaries, NO documentary repeats a NEW piece until EVERY documentary in docOrder has had its turn.
+    let pool = candidates;
+    if (w.docOrder.length >= 2) {
+      pool = candidates.filter((it) => !docAlreadyUsedInCycle(it));
+      if (!pool.length) return null;
+    } else if (plan.avoidDocId) {
+      const nonSameDoc = candidates.filter((it) => isFormatExplorer(it) || isContinuation(it) || it.docId !== plan.avoidDocId);
+      if (nonSameDoc.length > 0) pool = nonSameDoc;
+    }
+
+    const docRank = (docId: string): number => {
+      if (!w.docOrder.length) return 9999;
+      const idx = plan.remainingDocsInCycle.indexOf(docId);
+      return idx >= 0 ? idx : 5000;
+    };
+
+    const wheelKindDistance = (it: ShortLaneQueueItem): number => {
+      const kind = inferPieceKindOfItem(it);
+      if (kind === 'format_explorer') return -2;
+      for (let off = 0; off < SHORT_QUEUE_WHEEL_KINDS.length; off++) {
+        if (SHORT_QUEUE_WHEEL_KINDS[(plan.wheelIndex + off) % SHORT_QUEUE_WHEEL_KINDS.length] === kind) {
+          if (off === 0 && kind === 'trailer' && plan.expectedTrailerSlot !== null) {
+            return (Number(it.slot) || 1) === plan.expectedTrailerSlot ? 0 : 0.5;
+          }
+          return off;
+        }
+      }
+      return 10;
+    };
+
+    pool.sort((a, b) => {
+      // 1) Format Explorer jumps ahead of the wheel when Raydel asks for one
+      const aFe = isFormatExplorer(a) ? 0 : 1;
+      const bFe = isFormatExplorer(b) ? 0 : 1;
+      if (aFe !== bFe) return aFe - bFe;
+      // 2) Finish remaining scenes of an already-started piece before starting a brand-new one
+      const aCont = isContinuation(a) ? 0 : 1;
+      const bCont = isContinuation(b) ? 0 : 1;
+      if (aCont !== bCont) return aCont - bCont;
+      // 3) Strict documentary rotation order (1st unused doc in docOrder goes next!)
+      const da = docRank(a.docId);
+      const db = docRank(b.docId);
+      if (da !== db) return da - db;
+      // 4) 5-type wheel order (if that doc doesn't have the exact type, take the next type in the wheel!)
+      const ka = wheelKindDistance(a);
+      const kb = wheelKindDistance(b);
+      if (ka !== kb) return ka - kb;
+      // 5) Lane preference, manual priority, FIFO
       const aPref = a.preferredLane === lane ? 1 : 0;
       const bPref = b.preferredLane === lane ? 1 : 0;
       if (aPref !== bPref) return bPref - aPref;
       if (a.priority !== b.priority) return b.priority - a.priority;
       return a.enqueuedAt - b.enqueuedAt;
     });
-    return candidates[0];
+    return pool[0];
   }
 
   private checkIdleAlerts(nowMs: number, enabled: boolean): void {
@@ -847,6 +1145,8 @@ export class ShortLaneQueue {
 
           // Skeptic R4 #2: clear idleSinceMs ONLY after the lane actually accepted and started the job!
           this.idleSinceMs[lane] = null;
+          this.advanceWheelForLaunchedItem(item);
+          this.persist();
 
           // Wait asynchronously for completion; release lane & immediately refill when done!
           void launchRes.waitCompletion
@@ -937,6 +1237,8 @@ export class ShortLaneQueue {
       lastSkipReason: this.lastSkipReason,
       idleAlertMinutes: Math.round(this.idleAlertMs / 60_000),
       lanes,
+      wheel: this.state.wheel,
+      nextWheel: planNextWheelSlot(this.state.wheel),
       counts: {
         queued: this.state.items.filter((i) => i.status === 'queued').length,
         running: this.state.items.filter((i) => i.status === 'running').length,

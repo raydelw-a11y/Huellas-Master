@@ -840,8 +840,30 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   downloadFolderPath,
   downloadFolderName,
 }) => {
-  // 1. Source Selection ('doc' | 'upload' | 'youtube')
-  const [sourceMode, setSourceMode] = useState<'doc' | 'upload' | 'youtube'>('doc');
+  // 1. Source Selection ('doc' | 'text' | 'upload' | 'youtube')
+  const [sourceMode, setSourceMode] = useState<'doc' | 'text' | 'upload' | 'youtube'>('doc');
+  // Title + narration text recipe state (Raydel 12/30/2026 02:27 PM: Mariel, Alcatraz, Normandía — 100% new material, no folder import)
+  const [textSources, setTextSources] = useState<Array<{ id: string; slug: string; title: string; storyText: string; lineCount?: number; updatedAt?: number }>>([]);
+  const [textRecipeTitle, setTextRecipeTitle] = useState<string>('');
+  const [textRecipeClipTitle, setTextRecipeClipTitle] = useState<string>('');
+  const [textRecipeStory, setTextRecipeStory] = useState<string>('');
+  const [textRecipePrompt, setTextRecipePrompt] = useState<string>('');
+  const [textRecipeMeta, setTextRecipeMeta] = useState<{ lineCount: number; sourceId: string; clipId: string } | null>(null);
+  const [textRecipeBusy, setTextRecipeBusy] = useState<boolean>(false);
+  const [textRecipeErr, setTextRecipeErr] = useState<string>('');
+  useEffect(() => {
+    if (sourceMode !== 'text') return;
+    let cancelled = false;
+    fetch(viralApi('/api/viral-clips/text-sources'), { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!cancelled && d?.ok && Array.isArray(d.sources)) setTextSources(d.sources);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [sourceMode]);
   // What is being typed in "Lugar de la historia" (null = showing the saved value or the guess)
   const [storyPlaceDraft, setStoryPlaceDraft] = useState<string | null>(null);
   const [storyPlaceDraftDocId, setStoryPlaceDraftDocId] = useState<string>('');
@@ -4442,6 +4464,17 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 </button>
                 <button
                   type="button"
+                  onClick={() => setSourceMode('text')}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer transition ${
+                    sourceMode === 'text'
+                      ? 'bg-amber-500 text-slate-950 shadow'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  📝 Título + Texto
+                </button>
+                <button
+                  type="button"
                   onClick={() => setSourceMode('upload')}
                   className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer transition ${
                     sourceMode === 'upload'
@@ -4581,6 +4614,138 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   <Globe className="w-3.5 h-3.5" />
                   <span>{isLoadingSource ? 'Descargando...' : 'Cargar de YouTube'}</span>
                 </button>
+              </div>
+            )}
+
+            {sourceMode === 'text' && (
+              <div className="space-y-3 bg-slate-950/70 border border-amber-500/30 rounded-xl p-3.5">
+                <div className="text-[11px] text-amber-200/90 leading-relaxed">
+                  Pide una receta 100 % nueva (escenas, voz y música nuevas) pegando solo el <strong>título</strong> y el{' '}
+                  <strong>texto de la voz narrativa</strong> (también acepta subtítulos <code>.srt</code>). No importa ni copia carpetas.
+                </div>
+                {textSources.length > 0 && (
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[11px] font-bold text-slate-300">Textos guardados:</span>
+                    <select
+                      value=""
+                      onChange={(e) => {
+                        const chosen = textSources.find((s) => s.id === e.target.value);
+                        if (!chosen) return;
+                        setTextRecipeTitle(chosen.title);
+                        setTextRecipeStory(chosen.storyText);
+                        setTextRecipePrompt('');
+                        setTextRecipeErr('');
+                      }}
+                      className="flex-1 min-w-[200px] bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-amber-200 outline-none"
+                    >
+                      <option value="">— Elegir un texto guardado ({textSources.length}) —</option>
+                      {textSources.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.title} ({s.lineCount || 0} frases)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    value={textRecipeTitle}
+                    onChange={(e) => setTextRecipeTitle(e.target.value)}
+                    placeholder="Título del documental o tema (ej. Ep. 04 Alcatraz)"
+                    className="bg-slate-900 border border-slate-700 focus:border-amber-400 rounded-xl px-3 py-2 text-xs text-slate-100 outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={textRecipeClipTitle}
+                    onChange={(e) => setTextRecipeClipTitle(e.target.value)}
+                    placeholder="Ángulo o título del clip (opcional)"
+                    className="bg-slate-900 border border-slate-700 focus:border-amber-400 rounded-xl px-3 py-2 text-xs text-slate-100 outline-none"
+                  />
+                </div>
+                <textarea
+                  rows={6}
+                  value={textRecipeStory}
+                  onChange={(e) => setTextRecipeStory(e.target.value)}
+                  placeholder="Pega aquí el texto de la voz narrativa o el contenido de un archivo .srt..."
+                  className="w-full bg-slate-900 border border-slate-700 focus:border-amber-400 rounded-xl px-3 py-2 text-xs text-slate-100 outline-none font-mono"
+                />
+                {textRecipeErr && (
+                  <div className="text-xs font-bold text-rose-300 bg-rose-950/50 border border-rose-500/40 rounded-lg px-3 py-2">
+                    {textRecipeErr}
+                  </div>
+                )}
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    disabled={textRecipeBusy}
+                    onClick={async () => {
+                      setTextRecipeErr('');
+                      setTextRecipeBusy(true);
+                      try {
+                        const r = await fetch(viralApi('/api/viral-clips/original/order-from-text'), {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            docTitle: textRecipeTitle,
+                            clipTitle: textRecipeClipTitle,
+                            storyText: textRecipeStory,
+                          }),
+                        });
+                        const data = await r.json().catch(() => null);
+                        if (!r.ok || !data?.ok) {
+                          setTextRecipeErr(data?.error || 'No se pudo preparar la receta.');
+                        } else {
+                          setTextRecipePrompt(String(data.prompt || ''));
+                          setTextRecipeMeta({
+                            lineCount: Number(data.lineCount) || 0,
+                            sourceId: String(data.sourceId || ''),
+                            clipId: String(data.clipId || ''),
+                          });
+                          setActionToast(`✅ Receta lista (${data.lineCount} frases)`);
+                          fetch(viralApi('/api/viral-clips/text-sources'), { cache: 'no-store' })
+                            .then((res) => (res.ok ? res.json() : null))
+                            .then((d) => {
+                              if (d?.ok && Array.isArray(d.sources)) setTextSources(d.sources);
+                            })
+                            .catch(() => {});
+                        }
+                      } catch {
+                        setTextRecipeErr('No se pudo conectar con la Mac para preparar la receta.');
+                      } finally {
+                        setTextRecipeBusy(false);
+                      }
+                    }}
+                    className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer disabled:opacity-50"
+                  >
+                    {textRecipeBusy ? 'Preparando...' : '✨ Preparar receta 100 % nueva'}
+                  </button>
+                  {textRecipePrompt && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(textRecipePrompt).catch(() => {});
+                        setActionToast('📋 Pedido copiado para pegar en Gemini');
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-200 font-bold text-xs cursor-pointer"
+                    >
+                      📋 Copiar pedido para Gemini
+                    </button>
+                  )}
+                  {textRecipeMeta && (
+                    <span className="text-[11px] text-emerald-300 font-mono">
+                      {textRecipeMeta.lineCount} frases limpias listas
+                    </span>
+                  )}
+                </div>
+                {textRecipePrompt && (
+                  <textarea
+                    readOnly
+                    rows={5}
+                    value={textRecipePrompt}
+                    className="w-full bg-black/70 border border-emerald-500/30 rounded-xl p-2.5 text-[11px] text-emerald-100 font-mono outline-none"
+                  />
+                )}
               </div>
             )}
 

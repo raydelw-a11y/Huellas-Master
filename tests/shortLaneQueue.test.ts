@@ -282,3 +282,78 @@ test('Skeptic #5, #6, #7: boot recovery blocks unauthorized queued items, fails 
   fs.writeFileSync(path.join(cargaDir, fname), '{bad json\n');
   assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, false);
 });
+
+test('shortLaneQueue wheel: full doc-by-doc cycle (no repeat until all pass), 5-type wheel with trailer 1->4, and Format Explorer jumps ahead without disturbing wheel', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-slq-wheel-'));
+  const queueFile = path.join(dir, 'queue.json');
+  const onFile = path.join(dir, 'on');
+  const killFile = path.join(dir, 'kill');
+  fs.writeFileSync(onFile, '1');
+
+  const launched: Array<{ id: string; docId: string; kind?: string; lane: string }> = [];
+  const resolvers: Array<() => void> = [];
+
+  const q = new ShortLaneQueue({
+    queueFile,
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    getLaneBusy: () => null,
+    checkMacLoad: () => ({ ok: true }),
+    dispatchToLane: async (item, lane) => {
+      launched.push({ id: item.id, docId: item.docId, kind: item.pieceKind, lane });
+      return {
+        ok: true,
+        waitCompletion: new Promise((resolve) => {
+          resolvers.push(() => resolve({ ok: true }));
+        }),
+      };
+    },
+  });
+
+  // Pause 2 lanes so we observe exact sequential dispatch order one-by-one on VIDS
+  q.setLanePaused('FLOW', true, 'test');
+  q.setLanePaused('GEMINI', true, 'test');
+  const cfg = q.configureWheel({ docOrder: ['doc-1', 'doc-2', 'doc-3'] });
+  assert.equal(cfg.ok, true);
+
+  // Enqueue two viral clips for doc-1, one viral clip for doc-2, one trailer (slot 1) for doc-3, and a Format Explorer
+  q.enqueue({ id: 'd1-v1', docId: 'doc-1', clipId: 'c1', pieceKind: 'viral_clip', baseAt: 100, allowedLanes: ['VIDS'], authorized: true, authorizedBy: 'Raydel' });
+  q.enqueue({ id: 'd1-v2', docId: 'doc-1', clipId: 'c2', pieceKind: 'viral_clip', baseAt: 100, allowedLanes: ['VIDS'], authorized: true, authorizedBy: 'Raydel' });
+  q.enqueue({ id: 'd2-v1', docId: 'doc-2', clipId: 'c1', pieceKind: 'viral_clip', baseAt: 100, allowedLanes: ['VIDS'], authorized: true, authorizedBy: 'Raydel' });
+  q.enqueue({ id: 'd3-t1', docId: 'doc-3', slot: 1, pieceKind: 'trailer', baseAt: 100, allowedLanes: ['VIDS'], authorized: true, authorizedBy: 'Raydel' });
+
+  await q.tick();
+  // 1st launch: doc-1 viral_clip (index 0 -> 1)
+  assert.equal(launched.length, 1);
+  assert.equal(launched[0].id, 'd1-v1');
+
+  // Now Raydel asks for a Format Explorer -> MUST jump ahead next without disturbing wheel or doc cycle!
+  q.enqueue({ id: 'fe-1', docId: 'doc-1', clipId: 'fe1', pieceKind: 'format_explorer', baseAt: 100, allowedLanes: ['VIDS'], authorized: true, authorizedBy: 'Raydel' });
+  resolvers.shift()?.();
+  await new Promise((r) => setTimeout(r, 20));
+  await q.tick();
+  assert.equal(launched[1]?.id, 'fe-1');
+  assert.equal(q.wheelStatus().wheel.nextIndex, 1, 'Format Explorer MUST NOT advance wheel nextIndex');
+
+  // Next launch: MUST be doc-2 (NOT d1-v2, because doc-1 already ran in this cycle!)
+  resolvers.shift()?.();
+  await new Promise((r) => setTimeout(r, 20));
+  await q.tick();
+  assert.equal(launched[2]?.id, 'd2-v1');
+
+  // Next launch: MUST be doc-3 trailer slot 1 (advances nextTrailerSlot 1 -> 2 and completes full 3-doc cycle!)
+  resolvers.shift()?.();
+  await new Promise((r) => setTimeout(r, 20));
+  await q.tick();
+  assert.equal(launched[3]?.id, 'd3-t1');
+  assert.equal(q.wheelStatus().wheel.nextTrailerSlot, 2, 'Trailer launch MUST advance nextTrailerSlot 1 -> 2');
+  assert.deepEqual(q.wheelStatus().wheel.docsUsedInCycle, [], 'Full 3-doc cycle completed -> docsUsedInCycle resets');
+
+  // Now new cycle starts at doc-1 -> d1-v2 is now eligible!
+  resolvers.shift()?.();
+  await new Promise((r) => setTimeout(r, 20));
+  await q.tick();
+  assert.equal(launched[4]?.id, 'd1-v2');
+
+  fs.rmSync(dir, { recursive: true, force: true });
+});

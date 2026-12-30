@@ -40879,6 +40879,130 @@ app.post('/api/viral-clips/original/order', (req, res) => {
   }
 });
 
+const VIRAL_TEXT_SOURCES_DIR = path.join(DATA_DIR, 'viral-clips', 'text-sources');
+
+/**
+ * Strips SRT sequence numbers & timestamp lines (`00:00:01,000 --> 00:00:04,500`) and splits raw narration
+ * into clean story lines for `buildViralOriginalOrder` without importing documentary folders or media.
+ */
+function parseStoryLinesFromRawText(rawText: string): string[] {
+  const cleaned = String(rawText || '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/^\uFEFF/, '');
+  const rawLines = cleaned.split('\n');
+  const textBlocks: string[] = [];
+  for (const line of rawLines) {
+    const t = line.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!t) continue;
+    if (/^\d{1,5}$/.test(t)) continue;
+    if (/^\d{1,2}:\d{2}:\d{2}[,.]\d{3}\s*-->\s*\d{1,2}:\d{2}:\d{2}[,.]\d{3}/.test(t)) continue;
+    textBlocks.push(t);
+  }
+  const joined = textBlocks.join(' ').replace(/\s+/g, ' ').trim();
+  if (!joined) return [];
+  // Prefer natural sentence boundaries when the input is a continuous paragraph or SRT cue stream
+  const sentences = joined
+    .split(/(?<=[.!?¿¡])\s+/)
+    .map((s) => s.replace(/\s+/g, ' ').replace(/\|/g, '/').trim())
+    .filter((s) => s.length >= 8);
+  if (sentences.length >= 5) return sentences.slice(0, 600);
+  // Fallback: chunk by ~160 chars on word boundaries if punctuation is sparse
+  const words = joined.split(' ');
+  const chunks: string[] = [];
+  let cur = '';
+  for (const w of words) {
+    if ((cur + ' ' + w).trim().length > 160 && cur) {
+      chunks.push(cur.trim());
+      cur = w;
+    } else {
+      cur = (cur + ' ' + w).trim();
+    }
+  }
+  if (cur.trim()) chunks.push(cur.trim());
+  return chunks.slice(0, 600);
+}
+
+function safeTextSourceSlug(title: string): string {
+  const base = String(title || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
+  return base || `tema-${Date.now()}`;
+}
+
+app.get('/api/viral-clips/text-sources', (_req, res) => {
+  try {
+    if (!fs.existsSync(VIRAL_TEXT_SOURCES_DIR)) return res.json({ ok: true, sources: [] });
+    const files = fs.readdirSync(VIRAL_TEXT_SOURCES_DIR).filter((f) => f.endsWith('.json'));
+    const sources = files
+      .map((f) => readJsonSafe(path.join(VIRAL_TEXT_SOURCES_DIR, f)))
+      .filter((s: any) => s && typeof s === 'object' && s.id && s.title && s.storyText)
+      .sort((a: any, b: any) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0))
+      .slice(0, 60);
+    res.json({ ok: true, sources });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || 'No se pudieron listar los textos guardados.' });
+  }
+});
+
+// Raydel 12/30/2026 02:27 PM: build a 100%-new recipe from ONLY title + narration text (no iCloud folder import)
+app.post('/api/viral-clips/original/order-from-text', (req, res) => {
+  try {
+    const docTitle = String(req.body?.docTitle || req.body?.title || '').trim().slice(0, 180);
+    const clipTitle = String(req.body?.clipTitle || '').trim().slice(0, 180) || docTitle;
+    const storyText = String(req.body?.storyText || '').trim();
+    const topic = String(req.body?.topic || '').trim().slice(0, 300);
+    const hook = String(req.body?.hook || '').trim().slice(0, 240);
+    const saveSource = req.body?.saveSource !== false;
+    if (docTitle.length < 3) {
+      return res.status(400).json({ ok: false, error: 'Escribe el título del documental o tema (mínimo 3 caracteres).' });
+    }
+    if (storyText.length < 80) {
+      return res.status(400).json({ ok: false, error: 'Pega el texto de la voz narrativa (mínimo 80 caracteres; acepta texto plano o .srt).' });
+    }
+    const story = parseStoryLinesFromRawText(storyText);
+    if (story.length < 5) {
+      return res.status(400).json({ ok: false, error: 'El texto es demasiado corto para armar una receta (se necesitan al menos 5 frases).' });
+    }
+    const slug = safeTextSourceSlug(docTitle);
+    const sourceId = `texto-${slug}`;
+    const rawClipId = String(req.body?.clipId || '').trim().slice(0, 120);
+    const clipId = rawClipId && /^[\w.:~-]+$/.test(rawClipId) ? rawClipId : `vc-txt-${slug}-${Date.now()}`;
+    if (saveSource) {
+      fs.mkdirSync(VIRAL_TEXT_SOURCES_DIR, { recursive: true });
+      writeFileAtomicUtf8(
+        path.join(VIRAL_TEXT_SOURCES_DIR, `${slug}.json`),
+        JSON.stringify({
+          id: sourceId,
+          slug,
+          title: docTitle,
+          storyText: storyText.slice(0, 120_000),
+          lineCount: story.length,
+          updatedAt: Date.now(),
+        })
+      );
+    }
+    const prompt = buildViralOriginalOrder({
+      clipId,
+      token: viralGeminiAsked.ask(sourceId, 'viral', clipId).token,
+      docTitle,
+      topic,
+      title: clipTitle,
+      hook,
+      now: '',
+      story,
+      others: viralOtherShorts(sourceId, '', clipId),
+      wordRules: `${properNamesRule('English')} ${BRAND_SAFETY_LEXICAL_RULE_EN}`,
+    });
+    res.json({ ok: true, prompt, sourceId, clipId, title: docTitle, lineCount: story.length });
+  } catch (err: any) {
+    res.status(400).json({ ok: false, error: err?.message || 'No se pudo preparar la receta desde el texto.' });
+  }
+});
+
 app.post('/api/viral-clips/trailer/render', (req, res) => {
   const docId = String(req.body?.docId || '');
   if (!docId) return res.status(400).json({ ok: false, error: 'Falta el documental.' });
@@ -47054,6 +47178,22 @@ app.post('/api/short-lane-queue/pause-lane', (req, res) => {
     return res.status(403).json({ ok: false, error: 'Solo peticiones locales directas desde la Mac.' });
   }
   const r = shortLaneQueue.setLanePaused(String(req.body?.lane || ''), Boolean(req.body?.paused), String(req.body?.reason || ''));
+  if (r.ok === false) return res.status(400).json({ ok: false, error: r.error });
+  return res.json(r);
+});
+
+app.get('/api/short-lane-queue/wheel', (req, res) => {
+  if (!isDirectLocalRequest(req)) {
+    return res.status(403).json({ ok: false, error: 'Solo peticiones locales directas desde la Mac.' });
+  }
+  return res.json(shortLaneQueue.wheelStatus());
+});
+
+app.post('/api/short-lane-queue/wheel', (req, res) => {
+  if (!isDirectLocalRequest(req)) {
+    return res.status(403).json({ ok: false, error: 'Solo peticiones locales directas desde la Mac.' });
+  }
+  const r = shortLaneQueue.configureWheel(req.body || {});
   if (r.ok === false) return res.status(400).json({ ok: false, error: r.error });
   return res.json(r);
 });
