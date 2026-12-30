@@ -288,20 +288,41 @@ export function targetKeyOfItem(item: Pick<ShortLaneQueueItem, 'docId' | 'clipId
   return `${docId}~${Number.isInteger(slot) && slot >= 1 ? slot : 1}`;
 }
 
+export interface ExtractedBusyTarget {
+  docId: string;
+  tid: string;
+  isReview: boolean;
+}
+
 /**
- * Extracts ALL documentary IDs (`doc-...` or `texto-...`) from a lane busy string (including multi-slot Vids
- * strings that list multiple owners), skipping review-only markers (`:REVIEW`).
+ * Extracts ALL structured documentary targets (`doc-...` or `texto-...`, with optional `#clipId` / `~slot` / `_slot`
+ * and optional `:REVIEW`/`:VIDEO`/`:IMAGE` suffix) from a lane busy string, enabling exact `tid` comparison
+ * (so Trailer 1 `doc-15` never collides with viral `doc-15#vc-1` or Trailer 2 `doc-15_2`) and accurate `:REVIEW` filtering.
  */
-export function extractBusyDocIds(busyReason: string | null | undefined): string[] {
+export function extractBusyTargets(busyReason: string | null | undefined): ExtractedBusyTarget[] {
   const s = String(busyReason || '').trim();
   if (!s) return [];
-  const out = new Set<string>();
-  const re = /\b((?:doc|texto)-[A-Za-z0-9_-]+)(?:[#~][^\s,)]*)?/g;
+  const out: ExtractedBusyTarget[] = [];
+  const re = /\b((?:doc|texto)-[A-Za-z0-9_-]+(?:[#~][A-Za-z0-9_.-]+)?)(:[A-Za-z0-9_-]+)?/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(s)) !== null) {
-    const full = m[0];
-    if (/:REVIEW\b/i.test(full)) continue;
-    out.add(m[1]);
+    const tid = m[1];
+    const suffix = m[2] || '';
+    const isReview = /^:REVIEW$/i.test(suffix);
+    const docId = tid.replace(/[#~].*$/, '').replace(/_\d+$/, '');
+    out.push({ docId, tid, isReview });
+  }
+  return out;
+}
+
+/**
+ * Extracts ALL non-review documentary IDs (`doc-...` or `texto-...`) from a lane busy string
+ * (including multi-slot Vids strings and trailer-1 forms like `pov:doc-15:REVIEW`).
+ */
+export function extractBusyDocIds(busyReason: string | null | undefined): string[] {
+  const out = new Set<string>();
+  for (const t of extractBusyTargets(busyReason)) {
+    if (!t.isReview && t.docId) out.add(t.docId);
   }
   return [...out];
 }
@@ -1083,13 +1104,17 @@ export class ShortLaneQueue {
     const docOrderSet = new Set(w.docOrder);
     const isContinuationOrReview = (it: ShortLaneQueueItem) => it.what === 'review' || countedSet.has(targetKeyOfItem(it));
     const isFormatExplorer = (it: ShortLaneQueueItem) => inferPieceKindOfItem(it) === 'format_explorer';
-    // Skeptic R1 #1 + R6 #1: whenever docOrder is configured (>=1 doc), NEW wheel pieces MUST belong to docOrder
-    // (and when >=2 docs, never repeat a doc already used in the current cycle or avoidDocId)
+    // Skeptic R1 #1 + R6 #1 + R2 #1 (rotation): whenever docOrder is configured (>=1 doc), NEW wheel pieces MUST belong
+    // to docOrder; never repeat a doc already used in the current cycle, and avoid `avoidDocId` whenever another doc
+    // remains in the cycle (allow the last remaining doc so the cycle can never deadlock after a continuation!).
     const blockedByDocCycle = (it: ShortLaneQueueItem) =>
       !isFormatExplorer(it) &&
       !isContinuationOrReview(it) &&
       w.docOrder.length >= 1 &&
-      (!docOrderSet.has(it.docId) || (w.docOrder.length >= 2 && (usedInCycleSet.has(it.docId) || it.docId === plan.avoidDocId)));
+      (!docOrderSet.has(it.docId) ||
+        (w.docOrder.length >= 2 &&
+          (usedInCycleSet.has(it.docId) ||
+            (plan.remainingDocsInCycle.length > 1 && it.docId === plan.avoidDocId))));
 
     const wheelKindDistance = (it: ShortLaneQueueItem): number => {
       const kind = inferPieceKindOfItem(it);

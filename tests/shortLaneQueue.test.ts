@@ -7,6 +7,7 @@ import {
   ShortLaneQueue,
   extractBusyDocId,
   extractBusyDocIds,
+  extractBusyTargets,
   isShortLaneQueueEnabled,
   readMacLoadGateFromTelemetry,
   type ShortLane,
@@ -496,7 +497,7 @@ test('shortLaneQueue wheel: full doc-by-doc cycle (no repeat until all pass), 5-
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('extractBusyDocIds parses multiple doc-/texto- ids (multi-slot Vids) and skips :REVIEW', () => {
+test('extractBusyDocIds & extractBusyTargets handle multi-slot Vids, trailer-1 :REVIEW, and exact tid matching', () => {
   assert.equal(
     extractBusyDocId('hay otro trabajo activo en Google Flow (flow-own:doc-1797014275797-0d88#vc-1797017770710-2)'),
     'doc-1797014275797-0d88'
@@ -506,6 +507,16 @@ test('extractBusyDocIds parses multiple doc-/texto- ids (multi-slot Vids) and sk
     ['doc-15', 'doc-16']
   );
   assert.deepEqual(extractBusyDocIds('pov:doc-15#vc-1:REVIEW'), []);
+  // Skeptic R2 #3: trailer-1 without # or ~ with :REVIEW MUST NOT count as generation
+  assert.deepEqual(extractBusyDocIds('pov:doc-15:REVIEW'), []);
+  // Skeptic R2 #2: exact tid parsing keeps trailer-1 `doc-15` distinct from `doc-15#vc-1` and `doc-15_2`
+  const targets = extractBusyTargets('Google Vids al tope (2/2: doc-15, doc-15#vc-1, doc-15_2:VIDEO, pov:doc-15:REVIEW)');
+  assert.deepEqual(targets, [
+    { docId: 'doc-15', tid: 'doc-15', isReview: false },
+    { docId: 'doc-15', tid: 'doc-15#vc-1', isReview: false },
+    { docId: 'doc-15', tid: 'doc-15_2', isReview: false },
+    { docId: 'doc-15', tid: 'doc-15', isReview: true },
+  ]);
   assert.equal(extractBusyDocId('doc-1797014275797-0d88#vc-1797017770711-3'), 'doc-1797014275797-0d88');
   assert.equal(extractBusyDocId('pov:doc-1797190220439-beac#vc-1797445877403-3:VIDEO'), 'doc-1797190220439-beac');
   assert.equal(extractBusyDocId('texto-mariel#vc-1'), 'texto-mariel');
@@ -644,6 +655,44 @@ test('Back-to-back continuation of same doc yields to another available doc in c
   fs.writeFileSync(onFile, '1');
   await q.tick();
   assert.deepEqual(launched, ['d15-new'], 'doc-15 MUST run before repeating a doc-16 continuation when lastDocId is doc-16');
+
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('Skeptic R2 #1: sole remaining doc in cycle MUST NOT deadlock when it also equals lastDocId after a continuation', async () => {
+  const dir = makeTmpDir('hm-slq-last-');
+  const qFile = path.join(dir, 'queue.json');
+  const onFile = path.join(dir, 'on');
+  const killFile = path.join(dir, 'kill');
+  // doc-15 already ran in cycle, then a doc-16 continuation set lastDocId='doc-16'; doc-16 is the ONLY remaining doc in cycle!
+  fs.writeFileSync(
+    qFile,
+    JSON.stringify({
+      version: 1,
+      pausedLanes: { FLOW: { paused: false, reason: '', updatedAt: 0 }, VIDS: { paused: false, reason: '', updatedAt: 0 }, GEMINI: { paused: false, reason: '', updatedAt: 0 } },
+      wheel: { nextIndex: 0, nextTrailerSlot: 1, docOrder: ['doc-15', 'doc-16'], docsUsedInCycle: ['doc-15'], nextDocIndex: 1, lastDocId: 'doc-16', countedTargets: ['doc-15#vc-15', 'doc-16#vc-old'] },
+      items: [],
+      alerts: [],
+    })
+  );
+
+  const launched: string[] = [];
+  const q = new ShortLaneQueue({
+    queueFile: qFile,
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    getLaneBusy: () => null,
+    checkMacLoad: () => ({ ok: true }),
+    dispatchToLane: async (item) => {
+      launched.push(item.id);
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+
+  q.enqueue({ id: 'd16-new', docId: 'doc-16', clipId: 'vc-new', pieceKind: 'viral_clip', baseAt: 100, allowedLanes: ['FLOW'], authorized: true, authorizedBy: 'Raydel' });
+  fs.writeFileSync(onFile, '1');
+  await q.tick();
+  assert.deepEqual(launched, ['d16-new'], 'Sole remaining doc-16 MUST launch to finish the cycle instead of deadlocking');
 
   fs.rmSync(dir, { recursive: true, force: true });
 });

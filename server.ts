@@ -33,7 +33,7 @@ import { makeUserContentHeaders } from './server/userContentHeaders';
 import { parseBase64DataUrl } from './server/dataUrl';
 import { createVidsLaneController, DEFAULT_VIDS_POOL_SWITCH_NAME } from './server/vidsLaneLock';
 import { createFlowLaneController } from './server/flowLaneLock';
-import { ShortLaneQueue, extractBusyDocIds, readMacLoadGateFromTelemetry, type ShortLane } from './server/shortLaneQueue';
+import { ShortLaneQueue, extractBusyTargets, readMacLoadGateFromTelemetry, type ShortLane } from './server/shortLaneQueue';
 import { currentRssMB, formatVideoSaveErrorLog, removeVideoRescueCopy, saveVideoRescueCopy } from './server/videoRescue';
 import multer from 'multer';
 import dotenv from 'dotenv';
@@ -47165,13 +47165,14 @@ function getActiveGenerationDocIds(excludeTid?: string): Set<string> {
     if (j.docId) out.add(j.docId);
   }
   const addFromOwner = (owner: string | null | undefined) => {
-    const s = String(owner || '').trim();
-    if (!s) return;
-    if (excludeTid && s.includes(excludeTid)) return;
-    for (const rtid of reviewTids) {
-      if (s.includes(rtid)) return;
+    for (const target of extractBusyTargets(owner)) {
+      if (target.isReview) continue;
+      // Skeptic R2 #2: compare COMPLETE `tid` strictly (never substring `.includes`), so Trailer 1 (`doc-15`)
+      // never masks viral `doc-15#vc-1` or Trailer 2 (`doc-15_2`) of the same documentary!
+      if (excludeTid && target.tid === excludeTid) continue;
+      if (reviewTids.has(target.tid)) continue;
+      if (target.docId) out.add(target.docId);
     }
-    for (const d of extractBusyDocIds(s)) out.add(d);
   };
   try {
     // Include ALL active multi-slot Vids owners even when free Vids slots remain!
