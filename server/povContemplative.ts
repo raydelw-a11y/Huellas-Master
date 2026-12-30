@@ -105,10 +105,20 @@ export interface PovContemplativeRenderMeta {
   recipeVersion: number;
 }
 
+export interface PovContemplativeGroupWarnOverride {
+  at: number;
+  by: string;
+  reason: string;
+  reviewAt: number;
+  summary: string;
+  recipeVersion: number;
+}
+
 export interface PovContemplativeState {
   docId: string;
   recipe: PovContemplativeRecipe | null;
   groupReview: PovContemplativeGroupReview | null;
+  groupWarnOverride?: PovContemplativeGroupWarnOverride | null;
   clipReviews: Record<string, PovContemplativeClipReview>;
   renders: PovContemplativeRenderMeta[];
   updatedAt: number;
@@ -748,6 +758,45 @@ export function isGroupReviewValidFor(
   return true;
 }
 
+/**
+ * Despachador 12/30/2026 12:05 PM:
+ * A `warn` group review can be overridden ONLY via explicit `anyway: true` + `confirmedBy` + `confirmedReason` + `confirmedReviewAt`
+ * when there are ZERO `bad` verdicts, ZERO `inconsistentScenes`, all 7 images were seen, and every SHA-256 mark & recipeVersion match.
+ * A `bad` verdict or any inconsistent scene is NEVER eligible for override.
+ */
+export function isGroupReviewWarnEligibleFor(
+  review: PovContemplativeGroupReview | null,
+  recipe: PovContemplativeRecipe | null,
+  currentMarks: Record<string, string>
+): boolean {
+  if (!review || !recipe) return false;
+  if (review.verdict !== 'warn') return false;
+  if (Array.isArray(review.inconsistentScenes) && review.inconsistentScenes.length > 0) return false;
+  if (!Array.isArray(review.imagesSeen) || ![1, 2, 3, 4, 5, 6, 7].every((n) => review.imagesSeen.includes(n))) return false;
+  if (review.recipeVersion !== recipe.version) return false;
+  for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
+    const k = String(n);
+    const cur = currentMarks[k];
+    if (!cur || review.imageMarks[k] !== cur) return false;
+  }
+  return true;
+}
+
+export function isGroupReviewApprovedWithOverride(
+  review: PovContemplativeGroupReview | null,
+  override: PovContemplativeGroupWarnOverride | null | undefined,
+  recipe: PovContemplativeRecipe | null,
+  currentMarks: Record<string, string>
+): boolean {
+  if (isGroupReviewValidFor(review, recipe, currentMarks)) return true;
+  if (!override || !review || !recipe) return false;
+  if (!isGroupReviewWarnEligibleFor(review, recipe, currentMarks)) return false;
+  if (override.reviewAt !== review.at) return false;
+  if (override.recipeVersion !== recipe.version) return false;
+  if (!String(override.by || '').trim() || String(override.reason || '').trim().length < 10) return false;
+  return true;
+}
+
 // ---------------------------------------------------------------------------
 // FFmpeg probe, validation & wordless contemplative assembly
 // ---------------------------------------------------------------------------
@@ -1208,7 +1257,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         warnings: check.warnings,
       });
     }
-    const groupReviewValid = isGroupReviewValidFor(state.groupReview, state.recipe, imageMarks);
+    const groupReviewValid = isGroupReviewApprovedWithOverride(state.groupReview, state.groupWarnOverride, state.recipe, imageMarks);
     const techReview = deps.readShortReviewResult
       ? deps.readShortReviewResult(techResultFileFor(docId))
       : (readJsonSafe(techResultFileFor(docId)) as ShortReviewResult | null);
@@ -1480,11 +1529,45 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     if (missingImages.length > 0) {
       return res.status(409).json({ ok: false, error: `Faltan imágenes iniciales (${missingImages.join(', ')}): créalas antes de animar.` });
     }
-    if (!isGroupReviewValidFor(state.groupReview, state.recipe, currentMarks)) {
-      return res.status(409).json({
-        ok: false,
-        error: 'Primero ejecuta «Revisar las 7 imágenes juntas» y confirma coherencia con las imágenes y receta actuales.',
-      });
+    if (!isGroupReviewApprovedWithOverride(state.groupReview, state.groupWarnOverride, state.recipe, currentMarks)) {
+      const warnEligible = isGroupReviewWarnEligibleFor(state.groupReview, state.recipe, currentMarks);
+      if (warnEligible && req.body?.anyway === true) {
+        const confirmedBy = String(req.body?.confirmedBy || '').trim().slice(0, 120);
+        const confirmedReason = String(req.body?.confirmedReason || '').trim().slice(0, 500);
+        const confirmedReviewAt = Number(req.body?.confirmedReviewAt);
+        if (!confirmedBy || confirmedReason.length < 10) {
+          return res.status(400).json({
+            ok: false,
+            error: 'Para continuar con un warn de revisión conjunta debes indicar confirmedBy y confirmedReason (mín. 10 caracteres tras leer el aviso y revisar las imágenes).',
+          });
+        }
+        if (!Number.isFinite(confirmedReviewAt) || confirmedReviewAt !== state.groupReview!.at) {
+          return res.status(409).json({
+            ok: false,
+            conflict: true,
+            reviewAt: state.groupReview!.at,
+            error: 'confirmedReviewAt no coincide con la revisión conjunta actual: lee el motivo actual del warn antes de confirmar.',
+          });
+        }
+        state.groupWarnOverride = {
+          at: nowFn(),
+          by: confirmedBy,
+          reason: confirmedReason,
+          reviewAt: state.groupReview!.at,
+          summary: String(state.groupReview!.summary || '').slice(0, 300),
+          recipeVersion: state.recipe.version,
+        };
+        saveState(state);
+      } else {
+        return res.status(409).json({
+          ok: false,
+          warnEligible,
+          ...(warnEligible ? { reviewAt: state.groupReview!.at, reviewSummary: state.groupReview!.summary } : {}),
+          error: warnEligible
+            ? 'La revisión conjunta dio «warn» (0 escenas inconsistentes): lee el motivo, revisa las imágenes y confirma con anyway: true + confirmedBy + confirmedReason + confirmedReviewAt, o rehace la imagen si es fallo real.'
+            : 'Primero ejecuta «Revisar las 7 imágenes juntas» y confirma coherencia con las imágenes y receta actuales.',
+        });
+      }
     }
 
     const onlyRaw = Array.isArray(req.body?.only) ? req.body.only.map(Number).filter((n: number) => n >= 1 && n <= POV_CONTEMPLATIVE_SCENE_COUNT) : [];
@@ -1575,7 +1658,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     if ('error' in dirs) return res.status(dirs.status).json({ ok: false, error: dirs.error });
 
     const currentMarks = readImageMarks(dirs.dir);
-    if (!isGroupReviewValidFor(state.groupReview, state.recipe, currentMarks)) {
+    if (!isGroupReviewApprovedWithOverride(state.groupReview, state.groupWarnOverride, state.recipe, currentMarks)) {
       return res.status(409).json({ ok: false, error: 'La revisión conjunta de las 7 imágenes no está vigente.' });
     }
     const onlyRaw = Array.isArray(req.body?.only) ? req.body.only.map(Number).filter((n: number) => n >= 1 && n <= POV_CONTEMPLATIVE_SCENE_COUNT) : [];
@@ -1645,8 +1728,8 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
       const ffmpeg = resolveContemplativeFfmpegBin(deps.ffmpegBin ? deps.ffmpegBin() : undefined);
       const minSec = deps.minSceneSec ?? POV_CONTEMPLATIVE_MIN_SCENE_SEC;
       const currentMarks = readImageMarks(dirs.dir);
-      // Skeptic #4: require valid, approved groupReview (verdict === 'ok', 0 inconsistent, 7 seen, matching marks & recipeVersion) before mounting!
-      if (!isGroupReviewValidFor(state.groupReview, state.recipe, currentMarks)) {
+      // Skeptic #4: require valid, approved groupReview (or explicitly confirmed warn with 0 inconsistent scenes) before mounting!
+      if (!isGroupReviewApprovedWithOverride(state.groupReview, state.groupWarnOverride, state.recipe, currentMarks)) {
         job.status = 'error';
         job.error = 'La revisión conjunta de las 7 imágenes no está vigente o no está en OK: repítela antes de montar.';
         job.finishedAt = nowFn();

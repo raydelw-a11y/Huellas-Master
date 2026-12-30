@@ -28,6 +28,7 @@ import {
   resolveContemplativeFfmpegBin,
   sceneImageFileName,
   sceneVideoFileName,
+  sha256File,
   validateContemplativeClip,
   type PovContemplativeRecipe,
 } from '../server/povContemplative';
@@ -889,4 +890,124 @@ test('Server #5: concurrent group reviews reject the 2nd with 409 so an older OK
   releaseFirst();
   const firstResp = await firstPromise;
   assert.equal(firstResp.status, 200);
+});
+
+test('POV Contemplativo groupReview warn override: requires anyway+confirmedBy+confirmedReason+confirmedReviewAt, records override, and NEVER bypasses bad or inconsistentScenes', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-pov-warn-'));
+  const storeDir = path.join(root, 'store');
+  const docFolder = path.join(root, 'doc');
+  const povDir = path.join(docFolder, '07_Viral_Clips', 'POV_Contemplativo');
+  fs.mkdirSync(path.join(povDir, 'output'), { recursive: true });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const marks: Record<string, string> = {};
+  for (let n = 1; n <= 7; n++) {
+    const f = path.join(povDir, sceneImageFileName(n));
+    fs.writeFileSync(f, Buffer.from(`warn-img-${n}`));
+    marks[String(n)] = sceneFileMark(f);
+  }
+  const recipe = normalizeContemplativeRecipe(makeRawRecipe(), null, 1000);
+  const stDir = path.join(storeDir, 'pov-contemplative', 'doc-35');
+  fs.mkdirSync(stDir, { recursive: true });
+  const writeState = (verdict: 'warn' | 'bad', inconsistentScenes: number[]) => {
+    fs.writeFileSync(
+      path.join(stDir, 'state.json'),
+      JSON.stringify({
+        docId: 'doc-35',
+        recipe,
+        groupReview: {
+          ok: false,
+          verdict,
+          summary: 'Muy coherente, ligero brillo en manga.',
+          imagesSeen: [1, 2, 3, 4, 5, 6, 7],
+          inconsistentScenes,
+          notes: '',
+          imageMarks: marks,
+          recipeVersion: recipe.version,
+          at: 20261230,
+        },
+        clipReviews: {},
+        renders: [],
+        updatedAt: 20261230,
+      })
+    );
+  };
+
+  let startedCount = 0;
+  const app = express();
+  app.use(express.json());
+  registerPovContemplativeRoutes(app, {
+    storeDir,
+    authorize: () => true,
+    getDoc: () => ({ id: 'doc-35', title: 'Flota 1715' }),
+    docFolderOf: () => docFolder,
+    askGemini: async () => ({ ok: true, response: '' }),
+    runPovShots: async () => {
+      startedCount += 1;
+      return { ok: true, files: {} };
+    },
+    stopPovShots: () => {},
+    shortReview: { add: () => ({ ok: true, position: 1, already: false }) },
+    viewerReview: { add: () => ({ ok: true, position: 1, already: false }) },
+  });
+  const srv = http.createServer(app);
+  await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise<void>((resolve) => srv.close(() => resolve())));
+  const base = `http://127.0.0.1:${(srv.address() as { port: number }).port}`;
+
+  // 1) bad verdict with anyway: true MUST STILL return 409
+  writeState('bad', []);
+  const rBad = await fetch(`${base}/api/pov-contemplative/doc-35/scenes/generate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ anyway: true, confirmedBy: 'Viral Clips', confirmedReason: 'Revisadas las 7 imágenes manualmente.', confirmedReviewAt: 20261230 }),
+  });
+  assert.equal(rBad.status, 409);
+
+  // 2) warn with inconsistentScenes: [3] MUST STILL return 409
+  writeState('warn', [3]);
+  const rInc = await fetch(`${base}/api/pov-contemplative/doc-35/scenes/generate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ anyway: true, confirmedBy: 'Viral Clips', confirmedReason: 'Revisadas las 7 imágenes manualmente.', confirmedReviewAt: 20261230 }),
+  });
+  assert.equal(rInc.status, 409);
+
+  // 3) warn with 0 inconsistentScenes without anyway -> 409 with warnEligible: true
+  writeState('warn', []);
+  const rNoAnyway = await fetch(`${base}/api/pov-contemplative/doc-35/scenes/generate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+  assert.equal(rNoAnyway.status, 409);
+  assert.equal((await rNoAnyway.json()).warnEligible, true);
+
+  // 4) warn with anyway: true but missing reason -> 400
+  const rNoReason = await fetch(`${base}/api/pov-contemplative/doc-35/scenes/generate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ anyway: true, confirmedBy: 'Viral Clips', confirmedReason: 'ok', confirmedReviewAt: 20261230 }),
+  });
+  assert.equal(rNoReason.status, 400);
+
+  // 5) warn with stale confirmedReviewAt -> 409
+  const rStale = await fetch(`${base}/api/pov-contemplative/doc-35/scenes/generate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ anyway: true, confirmedBy: 'Viral Clips', confirmedReason: 'Revisadas las 7 imágenes manualmente.', confirmedReviewAt: 999 }),
+  });
+  assert.equal(rStale.status, 409);
+
+  // 6) warn with complete confirmation -> 200 and persisted groupWarnOverride!
+  const rOk = await fetch(`${base}/api/pov-contemplative/doc-35/scenes/generate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ anyway: true, confirmedBy: 'Viral Clips', confirmedReason: 'OK histórico 7/7 e imágenes revisadas visualmente sin fallos reales.', confirmedReviewAt: 20261230 }),
+  });
+  assert.equal(rOk.status, 200);
+  const saved = JSON.parse(fs.readFileSync(path.join(stDir, 'state.json'), 'utf8'));
+  assert.equal(saved.groupWarnOverride?.by, 'Viral Clips');
+  assert.equal(saved.groupWarnOverride?.reviewAt, 20261230);
+  assert.equal(startedCount, 1);
 });
