@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-30T06:14:02.904Z",
+    "updatedAt": "2026-12-30T06:15:23.729Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -10220,7 +10220,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -10236,7 +10236,8 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.92,
         "reframeReason": "Persona detectada (Vision): ventana sobre ella (53%)",
-        "promptUpdatedAt": 1798533755835
+        "promptUpdatedAt": 1798533755835,
+        "reviewedUpdatedAt": 1798611323395
       },
       {
         "id": "clip-228-1797829971204-228",
@@ -19548,7 +19549,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798610192622
+    "rev": 1798610192623
   },
   {
     "id": "doc-1795222673241-r5vg",
