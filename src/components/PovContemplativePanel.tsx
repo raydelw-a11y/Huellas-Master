@@ -34,6 +34,8 @@ interface SceneStatusUI {
   videoFile: string | null;
   probe: { exists: boolean; seconds: number; width: number; height: number; hasAudio: boolean };
   valid: boolean;
+  clipReview?: { ok: boolean; verdict: string; hasVoice: boolean; hasMusic: boolean; hasExtraText: boolean; summary: string } | null;
+  clipReviewValid?: boolean;
   errors: string[];
   warnings: string[];
 }
@@ -58,6 +60,7 @@ interface PovContemplativePayloadUI {
   scenesStatus: SceneStatusUI[];
   allImagesReady: boolean;
   allVideosReady: boolean;
+  allClipsApproved?: boolean;
   renders: Array<{
     version: number;
     fileName: string;
@@ -589,7 +592,15 @@ export function PovContemplativePanel(props: {
               </button>
               <button
                 type="button"
-                disabled={busy !== '' || jobRunning || !data.allVideosReady}
+                disabled={busy !== '' || jobRunning || !data.allVideosReady || !data.groupReviewValid}
+                onClick={() => void triggerAction('clip-rev', '/scenes/review', {}, '✅ Audio y contenido de las escenas revisados.')}
+                className="px-3 py-1.5 rounded-lg bg-sky-600/20 border border-sky-500/40 text-sky-200 text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {busy === 'clip-rev' ? 'Revisando clips…' : '🎧 Revisar audio y texto (7)'}
+              </button>
+              <button
+                type="button"
+                disabled={busy !== '' || jobRunning || !data.allClipsApproved}
                 onClick={() => void triggerAction('render', '/render', {}, '✅ Video POV Contemplativo montado.')}
                 className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black cursor-pointer disabled:opacity-50"
               >

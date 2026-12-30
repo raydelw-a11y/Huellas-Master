@@ -9,12 +9,17 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 import {
+  buildClipAudioVisualReviewPrompt,
   buildContemplativeFfmpegPlan,
+  buildContemplativeMotionPrompt,
   buildContemplativeRecipePrompt,
   buildGroupImagesReviewPrompt,
+  contemplativeScenePromptMark,
+  isClipReviewValidFor,
   isGroupReviewValidFor,
   normalizeContemplativeRecipe,
   orderScenesRiskyFirst,
+  parseClipAudioVisualReviewAnswer,
   parseContemplativeRecipeAnswer,
   parseGroupImagesReviewAnswer,
   probeContemplativeClip,
@@ -331,14 +336,14 @@ test('HTTP routes enforce fail-closed auth, recipe conflict, group review hard g
   assert.equal((await req('POST', '/api/pov-contemplative/doc-35/scenes/generate', { engine: 'VIDS' })).status, 409);
 
   // Group review returning MAL still blocks scenes/generate
-  geminiReply = 'VEREDICTO | MAL\nINCONSISTENTES | 3, 6\nRESUMEN | Luz distinta en escena 3 y 6.\nNOTAS | Corregir';
+  geminiReply = 'IMAGENES_VISTAS | 1, 2, 3, 4, 5, 6, 7\nVEREDICTO | MAL\nINCONSISTENTES | 3, 6\nRESUMEN | Luz distinta en escena 3 y 6.\nNOTAS | Corregir';
   const badRev = await req('POST', '/api/pov-contemplative/doc-35/images/review-group', {});
   assert.equal(badRev.status, 200);
   assert.equal(badRev.json.groupReview.verdict, 'bad');
   assert.equal((await req('POST', '/api/pov-contemplative/doc-35/scenes/generate', { engine: 'VIDS' })).status, 409);
 
   // Group review returning OK unlocks scenes/generate
-  geminiReply = 'VEREDICTO | OK\nINCONSISTENTES | ninguno\nRESUMEN | Todo coherente.\nNOTAS | ninguna';
+  geminiReply = 'IMAGENES_VISTAS | 1, 2, 3, 4, 5, 6, 7\nVEREDICTO | OK\nINCONSISTENTES | ninguno\nRESUMEN | Todo coherente.\nNOTAS | ninguna';
   const okRev = await req('POST', '/api/pov-contemplative/doc-35/images/review-group', {});
   assert.equal(okRev.status, 200);
   assert.equal(okRev.json.groupReviewValid, true);
@@ -381,7 +386,11 @@ test('HTTP routes enforce fail-closed auth, recipe conflict, group review hard g
   // Verify group review helpers directly
   const gPrompt = buildGroupImagesReviewPrompt(gen.json.recipe as PovContemplativeRecipe);
   assert.match(gPrompt, /7 imágenes iniciales JUNTAS/);
-  const parsedWarn = parseGroupImagesReviewAnswer('VEREDICTO | AVISOS\nINCONSISTENTES | 2\nRESUMEN | Revisar 2\nNOTAS | luz', { '1': 'a' }, 1);
+  const parsedWarn = parseGroupImagesReviewAnswer(
+    'IMAGENES_VISTAS | 1, 2, 3, 4, 5, 6, 7\nVEREDICTO | AVISOS\nINCONSISTENTES | 2\nRESUMEN | Revisar 2\nNOTAS | luz',
+    { '1': 'a' },
+    1
+  );
   assert.equal(parsedWarn.verdict, 'warn');
   assert.deepEqual(parsedWarn.inconsistentScenes, [2]);
   assert.equal(isGroupReviewValidFor(parsedWarn, gen.json.recipe as PovContemplativeRecipe, { '1': 'a' }), false, 'incomplete marks invalid');
@@ -485,7 +494,7 @@ test('Skeptic #2: scenes/generate passes exact sceneFileMark approvedImageMark f
     docFolderOf: () => docFolder,
     askGemini: async (_id, prompt) =>
       prompt.includes('7 imágenes iniciales JUNTAS')
-        ? { ok: true, response: 'VEREDICTO | OK\nINCONSISTENTES | ninguno\nRESUMEN | Ok.\nNOTAS | ninguna' }
+        ? { ok: true, response: 'IMAGENES_VISTAS | 1, 2, 3, 4, 5, 6, 7\nVEREDICTO | OK\nINCONSISTENTES | ninguno\nRESUMEN | Ok.\nNOTAS | ninguna' }
         : { ok: true, response: JSON.stringify({ povContemplative: makeRawRecipe() }) },
     runPovShots: async (spec) => {
       capturedShots = spec.shots;
@@ -636,4 +645,248 @@ test('Skeptic #4: v1.mp4 technical & viewer reviews do NOT show as current once 
   assert.equal(r2.reviews.viewer.matchesCurrentVideo, false);
   assert.equal(r2.reviews.viewer.result, null);
   assert.match(r2.colaSummary, /pendiente para esta versión/);
+});
+
+// ───────────────────────────────────────────────────────────────────────────
+// Skeptic Server R2 regression tests (6/6 points — 1 dedicated test each)
+// ───────────────────────────────────────────────────────────────────────────
+
+test('Server #1: VEREDICTO OK with INCONSISTENTES 3, 6 becomes warn/ok:false and blocks animation', () => {
+  const recipe = normalizeContemplativeRecipe(makeRawRecipe(), null, 1000);
+  const marks = Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((n) => [String(n), `sha256:${n}:100`]));
+  const parsed = parseGroupImagesReviewAnswer(
+    'IMAGENES_VISTAS | 1, 2, 3, 4, 5, 6, 7\nVEREDICTO | OK\nINCONSISTENTES | 3, 6\nRESUMEN | 3 y 6 no casan.\nNOTAS | revisar luz',
+    marks,
+    recipe.version
+  );
+  assert.equal(parsed.verdict, 'warn');
+  assert.equal(parsed.ok, false, 'inconsistent scenes must NEVER be marked ok:true');
+  assert.deepEqual(parsed.inconsistentScenes, [3, 6]);
+  assert.equal(isGroupReviewValidFor(parsed, recipe, marks), false);
+
+  // Even a manually forged verdict:'ok' with inconsistentScenes must be rejected
+  assert.equal(isGroupReviewValidFor({ ...parsed, ok: true, verdict: 'ok' }, recipe, marks), false);
+});
+
+test('Server #2: truncated or ambiguous group-review answers fail closed (must confirm all 7 images)', () => {
+  const recipe = normalizeContemplativeRecipe(makeRawRecipe(), null, 1000);
+  const marks = Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((n) => [String(n), `sha256:${n}:100`]));
+
+  // Truncated after VEREDICTO | OK
+  const truncated = parseGroupImagesReviewAnswer('VEREDICTO | OK', marks, recipe.version);
+  assert.equal(truncated.ok, false);
+  assert.equal(truncated.verdict, 'bad');
+  assert.equal(isGroupReviewValidFor(truncated, recipe, marks), false);
+
+  // Missing image 7 in IMAGENES_VISTAS
+  const missing7 = parseGroupImagesReviewAnswer(
+    'IMAGENES_VISTAS | 1, 2, 3, 4, 5, 6\nVEREDICTO | OK\nINCONSISTENTES | ninguno\nRESUMEN | Bien.\nNOTAS | ninguna',
+    marks,
+    recipe.version
+  );
+  assert.equal(missing7.ok, false);
+  assert.equal(missing7.verdict, 'bad');
+
+  // Duplicate/ambiguous verdicts
+  const dupVerdict = parseGroupImagesReviewAnswer(
+    'IMAGENES_VISTAS | 1, 2, 3, 4, 5, 6, 7\nVEREDICTO | OK\nVEREDICTO | MAL\nINCONSISTENTES | ninguno\nRESUMEN | Bien.\nNOTAS | ninguna',
+    marks,
+    recipe.version
+  );
+  assert.equal(dupVerdict.ok, false);
+  assert.equal(dupVerdict.verdict, 'bad');
+});
+
+test('Server #3: scenes/generate sends the SAVED groupReview imageMarks directly (never recomputes changed file)', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-povc-s3-'));
+  const storeDir = path.join(root, 'store');
+  const docFolder = path.join(root, 'doc-35');
+  const povDir = path.join(docFolder, '07_Viral_Clips', 'POV_Contemplativo');
+  fs.mkdirSync(path.join(povDir, 'output'), { recursive: true });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  for (let n = 1; n <= 7; n++) {
+    fs.writeFileSync(path.join(povDir, sceneImageFileName(n)), Buffer.from(`saved-img-${n}`));
+  }
+  const savedRecipe = normalizeContemplativeRecipe(makeRawRecipe(), null, 1000);
+  let capturedShots: any[] = [];
+
+  const app = express();
+  app.use(express.json());
+  registerPovContemplativeRoutes(app, {
+    storeDir,
+    authorize: () => true,
+    getDoc: () => ({ id: 'doc-35', title: 'Flota 1715' }),
+    docFolderOf: () => docFolder,
+    askGemini: async () => ({
+      ok: true,
+      response: 'IMAGENES_VISTAS | 1, 2, 3, 4, 5, 6, 7\nVEREDICTO | OK\nINCONSISTENTES | ninguno\nRESUMEN | Todo bien.\nNOTAS | ninguna',
+    }),
+    runPovShots: async (spec) => {
+      capturedShots = spec.shots;
+      return { ok: true, files: {} };
+    },
+    stopPovShots: () => {},
+    shortReview: { add: () => ({ ok: true, position: 1, already: false }) },
+    viewerReview: { add: () => ({ ok: true, position: 1, already: false }) },
+  });
+
+  const stDir = path.join(storeDir, 'pov-contemplative', 'doc-35');
+  fs.mkdirSync(stDir, { recursive: true });
+  fs.writeFileSync(path.join(stDir, 'state.json'), JSON.stringify({ docId: 'doc-35', recipe: savedRecipe, groupReview: null, clipReviews: {}, renders: [], updatedAt: 1000 }));
+
+  const srv = http.createServer(app);
+  await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise<void>((resolve) => srv.close(() => resolve())));
+  const base = `http://127.0.0.1:${(srv.address() as { port: number }).port}`;
+
+  const rev = await (await fetch(`${base}/api/pov-contemplative/doc-35/images/review-group`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json() as any;
+  const savedMarks = rev.groupReview.imageMarks;
+  assert.match(savedMarks['3'], /^sha256:/, 'groupReview stores unified sceneFileMark format');
+
+  const gen = await fetch(`${base}/api/pov-contemplative/doc-35/scenes/generate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ engine: 'VIDS' }) });
+  assert.equal(gen.status, 200);
+  for (const sh of capturedShots) {
+    assert.equal(sh.approvedImageMark, savedMarks[String(sh.n)]);
+  }
+});
+
+test('Server #4 & #6: /render rejects clips without current groupReview, recipe match, or clean ambient-only audio review; motion prompt includes s.sound', async (t) => {
+  // Motion prompt MUST embed s.sound and explicit no-speech/no-music/no-text rules
+  const s3 = sampleScenes()[2];
+  const motionPrompt = buildContemplativeMotionPrompt(s3);
+  assert.match(motionPrompt, /Mercado y murmullo suave/);
+  assert.match(motionPrompt, /NO spoken words/);
+  assert.match(motionPrompt, /NO music/);
+  assert.match(motionPrompt, /NO subtitles/);
+
+  // Clip review parser MUST fail closed if voice, music, extra text, or missing line
+  const clipPrompt = buildClipAudioVisualReviewPrompt(s3);
+  assert.match(clipPrompt, /VOZ \| NO/);
+  const baseMeta = { n: 3, videoMark: 'sha256:v:1', imageMark: 'sha256:i:1', promptMark: contemplativeScenePromptMark(s3), recipeVersion: 1 };
+  assert.equal(parseClipAudioVisualReviewAnswer('VEREDICTO | OK\nVOZ | SI\nMUSICA | NO\nTEXTO_EXTRA | NO\nRESUMEN | Se oye voz.', baseMeta).ok, false);
+  assert.equal(parseClipAudioVisualReviewAnswer('VEREDICTO | OK\nVOZ | NO\nMUSICA | SI\nTEXTO_EXTRA | NO\nRESUMEN | Se oye música.', baseMeta).ok, false);
+  assert.equal(parseClipAudioVisualReviewAnswer('VEREDICTO | OK\nVOZ | NO\nMUSICA | NO\nTEXTO_EXTRA | SI\nRESUMEN | Hay texto.', baseMeta).ok, false);
+  assert.equal(parseClipAudioVisualReviewAnswer('VEREDICTO | OK', baseMeta).ok, false);
+  const goodClip = parseClipAudioVisualReviewAnswer('VEREDICTO | OK\nVOZ | NO\nMUSICA | NO\nTEXTO_EXTRA | NO\nRESUMEN | Solo ambiente limpio.', baseMeta);
+  assert.equal(goodClip.ok, true);
+  assert.equal(isClipReviewValidFor(goodClip, baseMeta), true);
+  assert.equal(isClipReviewValidFor(goodClip, { ...baseMeta, recipeVersion: 2 }), false, 'older recipe rejected');
+
+  // HTTP /render blocks old/unreviewed MP4s even when vertical & long enough
+  const ffmpeg = resolveContemplativeFfmpegBin();
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-povc-s46-'));
+  const storeDir = path.join(root, 'store');
+  const docFolder = path.join(root, 'doc-35');
+  const povDir = path.join(docFolder, '07_Viral_Clips', 'POV_Contemplativo');
+  fs.mkdirSync(path.join(povDir, 'output'), { recursive: true });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  for (let n = 1; n <= 7; n++) {
+    fs.writeFileSync(path.join(povDir, sceneImageFileName(n)), Buffer.from(`img-${n}`));
+    execFileSync(
+      ffmpeg,
+      ['-hide_banner', '-y', '-f', 'lavfi', '-i', 'color=c=navy:s=180x320:d=1.2:r=30', '-f', 'lavfi', '-i', 'sine=frequency=220:duration=1.2', '-shortest', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', path.join(povDir, sceneVideoFileName(n))],
+      { stdio: 'ignore' }
+    );
+  }
+  const app = express();
+  app.use(express.json());
+  registerPovContemplativeRoutes(app, {
+    storeDir,
+    authorize: () => true,
+    getDoc: () => ({ id: 'doc-35', title: 'Flota 1715' }),
+    docFolderOf: () => docFolder,
+    askGemini: async (_id, prompt) =>
+      prompt.includes('7 imágenes iniciales JUNTAS')
+        ? { ok: true, response: 'IMAGENES_VISTAS | 1, 2, 3, 4, 5, 6, 7\nVEREDICTO | OK\nINCONSISTENTES | ninguno\nRESUMEN | Ok.\nNOTAS | ninguna' }
+        : prompt.includes('VOZ | NO')
+        ? { ok: true, response: 'VEREDICTO | OK\nVOZ | NO\nMUSICA | NO\nTEXTO_EXTRA | NO\nRESUMEN | Ambiente limpio.' }
+        : { ok: true, response: JSON.stringify({ povContemplative: makeRawRecipe() }) },
+    runPovShots: async () => ({ ok: true, files: {} }),
+    stopPovShots: () => {},
+    shortReview: { add: () => ({ ok: true, position: 1, already: false }) },
+    viewerReview: { add: () => ({ ok: true, position: 1, already: false }) },
+    ffmpegBin: () => ffmpeg,
+    minSceneSec: 1.0,
+    sceneSec: 1.2,
+    crossfadeSec: 0.2,
+  });
+  const srv = http.createServer(app);
+  await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise<void>((resolve) => srv.close(() => resolve())));
+  const base = `http://127.0.0.1:${(srv.address() as { port: number }).port}`;
+
+  await fetch(`${base}/api/pov-contemplative/doc-35/recipe/generate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  // Without group review: /render MUST fail 409
+  assert.equal((await fetch(`${base}/api/pov-contemplative/doc-35/render`, { method: 'POST' })).status, 409);
+
+  // With group review OK but WITHOUT audio/content clip reviews: /render MUST fail 409
+  await fetch(`${base}/api/pov-contemplative/doc-35/images/review-group`, { method: 'POST' });
+  assert.equal((await fetch(`${base}/api/pov-contemplative/doc-35/render`, { method: 'POST' })).status, 409);
+
+  // Run /scenes/review -> all 7 clips approved -> /render succeeds!
+  const crev = await fetch(`${base}/api/pov-contemplative/doc-35/scenes/review`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  assert.equal(crev.status, 200);
+  const okRender = await fetch(`${base}/api/pov-contemplative/doc-35/render`, { method: 'POST' });
+  assert.equal(okRender.status, 200);
+
+  // Now edit recipe scene 3 -> invalidates groupReview & clipReviews -> /render MUST fail 409!
+  const edited = makeRawRecipe();
+  edited.scenes[2].motion = 'Slow different gesture of vendor offering fruit without speech.';
+  await fetch(`${base}/api/pov-contemplative/doc-35/recipe`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ recipe: edited }) });
+  assert.equal((await fetch(`${base}/api/pov-contemplative/doc-35/render`, { method: 'POST' })).status, 409);
+});
+
+test('Server #5: concurrent group reviews reject the 2nd with 409 so an older OK can never overwrite a rejection', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-povc-s5-'));
+  const storeDir = path.join(root, 'store');
+  const docFolder = path.join(root, 'doc-35');
+  const povDir = path.join(docFolder, '07_Viral_Clips', 'POV_Contemplativo');
+  fs.mkdirSync(path.join(povDir, 'output'), { recursive: true });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  for (let n = 1; n <= 7; n++) {
+    fs.writeFileSync(path.join(povDir, sceneImageFileName(n)), Buffer.from(`s5-img-${n}`));
+  }
+  let releaseFirst!: () => void;
+  const firstGate = new Promise<void>((res) => { releaseFirst = res; });
+  let firstStarted!: () => void;
+  const startedGate = new Promise<void>((res) => { firstStarted = res; });
+
+  const stDir = path.join(storeDir, 'pov-contemplative', 'doc-35');
+  fs.mkdirSync(stDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(stDir, 'state.json'),
+    JSON.stringify({ docId: 'doc-35', recipe: normalizeContemplativeRecipe(makeRawRecipe(), null, 1000), groupReview: null, clipReviews: {}, renders: [], updatedAt: 1000 })
+  );
+
+  const app = express();
+  registerPovContemplativeRoutes(app, {
+    storeDir,
+    authorize: () => true,
+    getDoc: () => ({ id: 'doc-35', title: 'Flota 1715' }),
+    docFolderOf: () => docFolder,
+    askGemini: async () => {
+      firstStarted();
+      await firstGate;
+      return { ok: true, response: 'IMAGENES_VISTAS | 1, 2, 3, 4, 5, 6, 7\nVEREDICTO | MAL\nINCONSISTENTES | 2\nRESUMEN | Rechazada.\nNOTAS | corregir' };
+    },
+    runPovShots: async () => ({ ok: true, files: {} }),
+    stopPovShots: () => {},
+    shortReview: { add: () => ({ ok: true, position: 1, already: false }) },
+    viewerReview: { add: () => ({ ok: true, position: 1, already: false }) },
+  });
+  const srv = http.createServer(app);
+  await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise<void>((resolve) => srv.close(() => resolve())));
+  const base = `http://127.0.0.1:${(srv.address() as { port: number }).port}`;
+
+  const firstPromise = fetch(`${base}/api/pov-contemplative/doc-35/images/review-group`, { method: 'POST' });
+  await startedGate;
+  const secondResp = await fetch(`${base}/api/pov-contemplative/doc-35/images/review-group`, { method: 'POST' });
+  assert.equal(secondResp.status, 409, '2nd concurrent group review must be rejected with 409');
+  releaseFirst();
+  const firstResp = await firstPromise;
+  assert.equal(firstResp.status, 200);
 });

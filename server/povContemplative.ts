@@ -69,9 +69,25 @@ export interface PovContemplativeGroupReview {
   ok: boolean;
   verdict: 'ok' | 'warn' | 'bad';
   summary: string;
+  imagesSeen: number[];
   inconsistentScenes: number[];
   notes: string[];
   imageMarks: Record<string, string>;
+  recipeVersion: number;
+  at: number;
+}
+
+export interface PovContemplativeClipReview {
+  n: number;
+  ok: boolean;
+  verdict: 'ok' | 'warn' | 'bad';
+  hasVoice: boolean;
+  hasMusic: boolean;
+  hasExtraText: boolean;
+  summary: string;
+  videoMark: string;
+  imageMark: string;
+  promptMark: string;
   recipeVersion: number;
   at: number;
 }
@@ -93,6 +109,7 @@ export interface PovContemplativeState {
   docId: string;
   recipe: PovContemplativeRecipe | null;
   groupReview: PovContemplativeGroupReview | null;
+  clipReviews: Record<string, PovContemplativeClipReview>;
   renders: PovContemplativeRenderMeta[];
   updatedAt: number;
 }
@@ -458,6 +475,149 @@ export function parseContemplativeRecipeAnswer(
   return normalizeContemplativeRecipe(payload, prevRecipe, now);
 }
 
+export function buildContemplativeMotionPrompt(scene: Pick<PovContemplativeScene, 'motion' | 'sound'>): string {
+  const motion = oneLine(scene.motion, 700);
+  const sound = oneLine(scene.sound, 260);
+  return `${motion} Ambient sound only: ${sound}. NO spoken words, NO intelligible speech, NO narration, NO music, NO singing, NO subtitles, NO on-screen text, NO logos.`.trim();
+}
+
+export function contemplativeScenePromptMark(scene: Pick<PovContemplativeScene, 'image' | 'motion' | 'sound'>): string {
+  return crypto
+    .createHash('sha256')
+    .update(JSON.stringify([oneLine(scene.image, 900), buildContemplativeMotionPrompt(scene)]))
+    .digest('hex')
+    .slice(0, 24);
+}
+
+export function buildClipAudioVisualReviewPrompt(scene: PovContemplativeScene): string {
+  return [
+    `Revisa con audio y video completos este clip de la escena ${scene.n} de «POV Contemplativo» (~10 s, vertical 9:16).`,
+    `Debe contener ÚNICAMENTE sonido ambiente: "${scene.sound}".`,
+    `Comprueba estrictamente:`,
+    `1. ¿Se oye alguna voz hablada entendible o narración?`,
+    `2. ¿Se oye música, melodía o canto?`,
+    `3. ¿Aparecen subtítulos, textos, marcas de agua o logotipos incrustados en el video?`,
+    `4. ¿Se ven manos/objetos deformados o saltos raros?`,
+    '',
+    'Responde en español claro y termina EXACTAMENTE con estas 5 líneas (sin markdown):',
+    'VEREDICTO | OK  (o AVISOS o MAL)',
+    'VOZ | NO  (o SI)',
+    'MUSICA | NO  (o SI)',
+    'TEXTO_EXTRA | NO  (o SI)',
+    'RESUMEN | una frase concreta sobre lo que se ve y se oye',
+  ].join('\n');
+}
+
+export function parseClipAudioVisualReviewAnswer(
+  text: string,
+  meta: { n: number; videoMark: string; imageMark: string; promptMark: string; recipeVersion: number; now?: number }
+): PovContemplativeClipReview {
+  const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  let verdictCount = 0;
+  let verdict: 'ok' | 'warn' | 'bad' = 'bad';
+  let sawVoice = false;
+  let sawMusic = false;
+  let sawExtraText = false;
+  let sawSummary = false;
+  let hasVoice = true;
+  let hasMusic = true;
+  let hasExtraText = true;
+  let summary = '';
+
+  const parseBool = (raw: string): boolean | null => {
+    const t = raw.trim().toUpperCase();
+    if (/^(NO)\b/.test(t)) return false;
+    if (/^(S[IÍ]|YES)\b/.test(t)) return true;
+    return null;
+  };
+
+  for (const line of lines) {
+    const clean = line.replace(/^[«"'*]+|[»"'*]+$/g, '').trim();
+    const vm = /^VEREDICTO\s*[|:]\s*(OK|AVISOS?|WARN|MAL|BAD)\b/i.exec(clean);
+    if (vm) {
+      verdictCount += 1;
+      const token = vm[1].toUpperCase();
+      verdict = token === 'OK' ? 'ok' : token === 'MAL' || token === 'BAD' ? 'bad' : 'warn';
+      continue;
+    }
+    const vox = /^VOZ\s*[|:]\s*(.+)$/i.exec(clean);
+    if (vox) {
+      const b = parseBool(vox[1]);
+      if (b !== null) { sawVoice = true; hasVoice = b; }
+      continue;
+    }
+    const mus = /^MUSICA\s*[|:]\s*(.+)$/i.exec(clean);
+    if (mus) {
+      const b = parseBool(mus[1]);
+      if (b !== null) { sawMusic = true; hasMusic = b; }
+      continue;
+    }
+    const txt = /^TEXTO_EXTRA\s*[|:]\s*(.+)$/i.exec(clean);
+    if (txt) {
+      const b = parseBool(txt[1]);
+      if (b !== null) { sawExtraText = true; hasExtraText = b; }
+      continue;
+    }
+    const sm = /^RESUMEN\s*[|:]\s*(.+)$/i.exec(clean);
+    if (sm && sm[1].trim()) {
+      sawSummary = true;
+      summary = oneLine(sm[1], 300);
+    }
+  }
+
+  const complete = verdictCount === 1 && sawVoice && sawMusic && sawExtraText && sawSummary;
+  if (!complete) {
+    return {
+      n: meta.n,
+      ok: false,
+      verdict: 'bad',
+      hasVoice,
+      hasMusic,
+      hasExtraText,
+      summary: 'Revisión de clip incompleta o ambigua: repite la revisión de audio y contenido.',
+      videoMark: meta.videoMark,
+      imageMark: meta.imageMark,
+      promptMark: meta.promptMark,
+      recipeVersion: meta.recipeVersion,
+      at: meta.now ?? Date.now(),
+    };
+  }
+  const cleanAudioAndText = !hasVoice && !hasMusic && !hasExtraText;
+  if (!cleanAudioAndText) verdict = 'bad';
+  return {
+    n: meta.n,
+    ok: verdict === 'ok' && cleanAudioAndText,
+    verdict,
+    hasVoice,
+    hasMusic,
+    hasExtraText,
+    summary,
+    videoMark: meta.videoMark,
+    imageMark: meta.imageMark,
+    promptMark: meta.promptMark,
+    recipeVersion: meta.recipeVersion,
+    at: meta.now ?? Date.now(),
+  };
+}
+
+export function isClipReviewValidFor(
+  review: PovContemplativeClipReview | undefined | null,
+  params: { videoMark: string; imageMark: string; promptMark: string; recipeVersion: number }
+): boolean {
+  if (!review) return false;
+  if (!review.ok || review.verdict !== 'ok') return false;
+  if (review.hasVoice || review.hasMusic || review.hasExtraText) return false;
+  if (review.recipeVersion !== params.recipeVersion) return false;
+  return Boolean(
+    params.videoMark &&
+    params.imageMark &&
+    params.promptMark &&
+    review.videoMark === params.videoMark &&
+    review.imageMark === params.imageMark &&
+    review.promptMark === params.promptMark
+  );
+}
+
 export function buildGroupImagesReviewPrompt(recipe: PovContemplativeRecipe): string {
   const list = recipe.scenes
     .map((s) => `Imagen ${s.n}: ${s.image}${s.interaction && s.interaction !== 'No' ? ` (interacción: ${s.interaction})` : ''}`)
@@ -474,11 +634,12 @@ export function buildGroupImagesReviewPrompt(recipe: PovContemplativeRecipe): st
     'Escenas esperadas:',
     list,
     '',
-    'Responde en español claro y termina EXACTAMENTE con estas 4 líneas (sin markdown):',
+    'Responde en español claro y termina EXACTAMENTE con estas 5 líneas (sin markdown):',
+    'IMAGENES_VISTAS | 1, 2, 3, 4, 5, 6, 7',
     'VEREDICTO | OK  (o AVISOS o MAL)',
     'INCONSISTENTES | ninguno  (o números separados por coma, ej: 3, 6)',
     'RESUMEN | una o dos frases',
-    'NOTAS | detalles breves a vigilar antes de animar',
+    'NOTAS | detalles breves a vigilar antes de animar (o ninguna)',
   ].join('\n');
 }
 
@@ -489,55 +650,78 @@ export function parseGroupImagesReviewAnswer(
   now = Date.now()
 ): PovContemplativeGroupReview {
   const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  let verdict: 'ok' | 'warn' | 'bad' = 'warn';
-  let sawVerdict = false;
+  let verdict: 'ok' | 'warn' | 'bad' = 'bad';
+  let verdictCount = 0;
+  let sawImagesSeen = false;
+  let imagesSeen: number[] = [];
+  let sawInconsistent = false;
   let inconsistentScenes: number[] = [];
+  let sawSummary = false;
   let summary = '';
+  let sawNotes = false;
   const notes: string[] = [];
 
   for (const line of lines) {
     const clean = line.replace(/^[«"'*]+|[»"'*]+$/g, '').trim();
+    const imgLine = /^IMAGENES_VISTAS\s*[|:]\s*(.+)$/i.exec(clean);
+    if (imgLine) {
+      sawImagesSeen = true;
+      imagesSeen = [...new Set((imgLine[1].match(/\b[1-7]\b/g) || []).map(Number))].sort((a, b) => a - b);
+      continue;
+    }
     const vm = /^VEREDICTO\s*[|:]\s*(OK|AVISOS?|WARN|MAL|BAD)\b/i.exec(clean);
     if (vm) {
+      verdictCount += 1;
       const token = vm[1].toUpperCase();
       verdict = token === 'OK' ? 'ok' : token === 'MAL' || token === 'BAD' ? 'bad' : 'warn';
-      sawVerdict = true;
       continue;
     }
     const im = /^INCONSISTENTES\s*[|:]\s*(.+)$/i.exec(clean);
     if (im) {
+      sawInconsistent = true;
       if (!/ningun/i.test(im[1])) {
-        inconsistentScenes = [...new Set((im[1].match(/[1-7]/g) || []).map(Number))].sort((a, b) => a - b);
+        inconsistentScenes = [...new Set((im[1].match(/\b[1-7]\b/g) || []).map(Number))].sort((a, b) => a - b);
+      } else {
+        inconsistentScenes = [];
       }
       continue;
     }
     const sm = /^RESUMEN\s*[|:]\s*(.+)$/i.exec(clean);
-    if (sm) {
+    if (sm && sm[1].trim()) {
+      sawSummary = true;
       summary = oneLine(sm[1], 360);
       continue;
     }
     const nm = /^NOTAS\s*[|:]\s*(.+)$/i.exec(clean);
-    if (nm && !/ningun/i.test(nm[1])) {
-      notes.push(oneLine(nm[1], 360));
+    if (nm && nm[1].trim()) {
+      sawNotes = true;
+      if (!/ningun/i.test(nm[1])) notes.push(oneLine(nm[1], 360));
     }
   }
-  if (!sawVerdict) {
+
+  const sawAllSeven = [1, 2, 3, 4, 5, 6, 7].every((n) => imagesSeen.includes(n));
+  if (verdictCount !== 1 || !sawImagesSeen || !sawAllSeven || !sawInconsistent || !sawSummary || !sawNotes) {
     return {
       ok: false,
       verdict: 'bad',
-      summary: 'Gemini contestó sin veredicto claro para las 7 imágenes: repite la revisión.',
-      inconsistentScenes: [],
-      notes: [],
+      summary: 'La respuesta de Gemini llegó incompleta, ambigua o sin confirmar las 7 imágenes: repite la revisión conjunta.',
+      imagesSeen,
+      inconsistentScenes,
+      notes,
       imageMarks,
       recipeVersion,
       at: now,
     };
   }
-  if (inconsistentScenes.length > 0 && verdict === 'ok') verdict = 'warn';
+  if (inconsistentScenes.length > 0 && verdict === 'ok') {
+    verdict = 'warn';
+  }
+  const ok = verdict === 'ok' && inconsistentScenes.length === 0;
   return {
-    ok: verdict !== 'bad',
+    ok,
     verdict,
-    summary: summary || (verdict === 'ok' ? 'Las 7 imágenes son coherentes entre sí.' : 'Hay detalles a revisar en el conjunto.'),
+    summary,
+    imagesSeen,
     inconsistentScenes,
     notes,
     imageMarks,
@@ -552,7 +736,9 @@ export function isGroupReviewValidFor(
   currentMarks: Record<string, string>
 ): boolean {
   if (!review || !recipe) return false;
-  if (!review.ok || review.verdict === 'bad') return false;
+  if (!review.ok || review.verdict !== 'ok') return false;
+  if (Array.isArray(review.inconsistentScenes) && review.inconsistentScenes.length > 0) return false;
+  if (!Array.isArray(review.imagesSeen) || ![1, 2, 3, 4, 5, 6, 7].every((n) => review.imagesSeen.includes(n))) return false;
   if (review.recipeVersion !== recipe.version) return false;
   for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
     const k = String(n);
@@ -891,6 +1077,9 @@ export function buildContemplativeColaSummary(
 export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeRouteDeps): void {
   const nowFn = deps.now || Date.now;
   const jobs = new Map<string, PovContemplativeJob>();
+  const activeGroupReviews = new Map<string, number>();
+  const groupReviewSeq = new Map<string, number>();
+  const activeClipReviews = new Set<string>();
   let renderingDocId = '';
 
   const stateFileFor = (docId: string): string =>
@@ -909,11 +1098,12 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         docId,
         recipe: raw.recipe || null,
         groupReview: raw.groupReview || null,
+        clipReviews: raw.clipReviews && typeof raw.clipReviews === 'object' ? raw.clipReviews : {},
         renders: Array.isArray(raw.renders) ? raw.renders : [],
         updatedAt: Number(raw.updatedAt) || 0,
       };
     }
-    return { docId, recipe: null, groupReview: null, renders: [], updatedAt: 0 };
+    return { docId, recipe: null, groupReview: null, clipReviews: {}, renders: [], updatedAt: 0 };
   };
 
   const saveState = (st: PovContemplativeState): void => {
@@ -959,12 +1149,13 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     return { root: folder, dir, outputDir };
   };
 
+  /** Unified image fingerprint format matching `runPovShots` (`sceneFileMark`). */
   const readImageMarks = (dir: string): Record<string, string> => {
     const marks: Record<string, string> = {};
     for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
       const f = path.join(dir, sceneImageFileName(n));
       if (isRegularFileConfined(dir, f)) {
-        const m = sha256File(f);
+        const m = sceneFileMark(f);
         if (m) marks[String(n)] = m;
       }
     }
@@ -987,6 +1178,21 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         ? await probeContemplativeClip(ffmpeg, vidFile)
         : { exists: false, seconds: 0, width: 0, height: 0, hasAudio: false };
       const check = vidSafe ? validateContemplativeClip(probe, minSec) : { ok: false, errors: ['Falta el video.'], warnings: [] };
+      const vidMark = vidSafe && probe.exists ? sceneFileMark(vidFile) : '';
+      const sceneDef = state.recipe?.scenes.find((s) => s.n === n) || null;
+      const clipReview = state.clipReviews[String(n)] || null;
+      const clipReviewValid = Boolean(
+        sceneDef &&
+        state.recipe &&
+        vidMark &&
+        imageMarks[String(n)] &&
+        isClipReviewValidFor(clipReview, {
+          videoMark: vidMark,
+          imageMark: imageMarks[String(n)],
+          promptMark: contemplativeScenePromptMark(sceneDef),
+          recipeVersion: state.recipe.version,
+        })
+      );
       scenesStatus.push({
         n,
         hasImage: imgExists,
@@ -996,6 +1202,8 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         videoFile: vidSafe && probe.exists ? sceneVideoFileName(n) : null,
         probe,
         valid: check.ok,
+        clipReview,
+        clipReviewValid,
         errors: check.errors,
         warnings: check.warnings,
       });
@@ -1040,6 +1248,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
       scenesStatus,
       allImagesReady: scenesStatus.every((s) => s.hasImage),
       allVideosReady: scenesStatus.every((s) => s.hasVideo && s.valid),
+      allClipsApproved: groupReviewValid && scenesStatus.every((s) => s.hasVideo && s.valid && s.clipReviewValid),
       renders: state.renders,
       job: jobs.get(docId) || null,
       reviews: {
@@ -1090,6 +1299,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
       const recipe = parseContemplativeRecipeAnswer(out.response, latest.recipe, nowFn());
       latest.recipe = recipe;
       latest.groupReview = null;
+      latest.clipReviews = {};
       saveState(latest);
       res.json(await buildPayload(ctx.docId, ctx.doc));
     } catch (err: any) {
@@ -1107,10 +1317,13 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     }
     try {
       const prevImgs = (state.recipe?.scenes || []).map((s) => `${s.n}:${s.image}`).join('|');
+      const prevPrompts = (state.recipe?.scenes || []).map((s) => `${s.n}:${s.image}|${s.motion}|${s.sound}`).join('||');
       const next = normalizeContemplativeRecipe(req.body?.recipe ?? req.body, state.recipe, nowFn());
       const nextImgs = next.scenes.map((s) => `${s.n}:${s.image}`).join('|');
+      const nextPrompts = next.scenes.map((s) => `${s.n}:${s.image}|${s.motion}|${s.sound}`).join('||');
       state.recipe = next;
       if (prevImgs !== nextImgs) state.groupReview = null;
+      if (prevPrompts !== nextPrompts) state.clipReviews = {};
       saveState(state);
       res.json(await buildPayload(ctx.docId, ctx.doc));
     } catch (err: any) {
@@ -1159,7 +1372,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         shots: ordered.map((s) => ({
           n: s.n,
           imagePrompt: s.image,
-          videoPrompt: s.motion,
+          videoPrompt: buildContemplativeMotionPrompt(s),
           seconds: POV_CONTEMPLATIVE_SCENE_SEC,
           hasPeople: s.hasPeople,
           imageOnly: true,
@@ -1191,6 +1404,10 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     if (!guard(req, res)) return;
     const ctx = requireDoc(req, res);
     if (!ctx) return;
+    // Skeptic #5: strictly ONE active group review per documentary so an old OK can never overwrite a newer rejection.
+    if (activeGroupReviews.has(ctx.docId)) {
+      return res.status(409).json({ ok: false, error: 'Ya hay una revisión conjunta en curso para este documental: espera a que termine.' });
+    }
     const state = loadState(ctx.docId);
     if (!state.recipe) return res.status(400).json({ ok: false, error: 'Primero pide o guarda la receta.' });
     const dirs = getContemplativeDir(ctx.docId, false);
@@ -1207,24 +1424,34 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
       return res.status(409).json({ ok: false, error: `Faltan las imágenes iniciales de las escenas: ${missing.join(', ')}.` });
     }
     const recipeVersion = state.recipe.version;
-    const prompt = buildGroupImagesReviewPrompt(state.recipe);
-    const out = await deps.askGemini(ctx.docId, prompt, 300_000, {
-      newChat: true,
-      attachPaths: paths,
-      taskType: 'POV_CONTEMPLATIVE_GROUP_IMAGES',
-    });
-    if (!out.ok || !out.response) {
-      return res.status(502).json({ ok: false, error: out.error || 'Gemini no respondió a la revisión conjunta.' });
+    const mySeq = (groupReviewSeq.get(ctx.docId) || 0) + 1;
+    groupReviewSeq.set(ctx.docId, mySeq);
+    activeGroupReviews.set(ctx.docId, mySeq);
+    try {
+      const prompt = buildGroupImagesReviewPrompt(state.recipe);
+      const out = await deps.askGemini(ctx.docId, prompt, 300_000, {
+        newChat: true,
+        attachPaths: paths,
+        taskType: 'POV_CONTEMPLATIVE_GROUP_IMAGES',
+      });
+      if (!out.ok || !out.response) {
+        return res.status(502).json({ ok: false, error: out.error || 'Gemini no respondió a la revisión conjunta.' });
+      }
+      if (groupReviewSeq.get(ctx.docId) !== mySeq) {
+        return res.status(409).json({ ok: false, error: 'Se descartó esta revisión porque había una solicitud más reciente.' });
+      }
+      const marksAfter = readImageMarks(dirs.dir);
+      const changed = Object.keys(marksBefore).some((k) => marksBefore[k] !== marksAfter[k]);
+      const latest = loadState(ctx.docId);
+      if (changed || (latest.recipe?.version || 0) !== recipeVersion) {
+        return res.status(409).json({ ok: false, error: 'Una imagen o la receta cambió durante la revisión conjunta: vuelve a revisarla.' });
+      }
+      latest.groupReview = parseGroupImagesReviewAnswer(out.response, marksBefore, recipeVersion, nowFn());
+      saveState(latest);
+      res.json(await buildPayload(ctx.docId, ctx.doc));
+    } finally {
+      if (activeGroupReviews.get(ctx.docId) === mySeq) activeGroupReviews.delete(ctx.docId);
     }
-    const marksAfter = readImageMarks(dirs.dir);
-    const changed = Object.keys(marksBefore).some((k) => marksBefore[k] !== marksAfter[k]);
-    const latest = loadState(ctx.docId);
-    if (changed || (latest.recipe?.version || 0) !== recipeVersion) {
-      return res.status(409).json({ ok: false, error: 'Una imagen o la receta cambió durante la revisión conjunta: vuelve a revisarla.' });
-    }
-    latest.groupReview = parseGroupImagesReviewAnswer(out.response, marksBefore, recipeVersion, nowFn());
-    saveState(latest);
-    res.json(await buildPayload(ctx.docId, ctx.doc));
   });
 
   app.post('/api/pov-contemplative/:docId/scenes/generate', (req: any, res: any) => {
@@ -1291,11 +1518,12 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         shots: ordered.map((s) => ({
           n: s.n,
           imagePrompt: s.image,
-          videoPrompt: s.motion,
+          videoPrompt: buildContemplativeMotionPrompt(s),
           seconds: POV_CONTEMPLATIVE_SCENE_SEC,
           hasPeople: s.hasPeople,
           imageOnly: false,
-          approvedImageMark: sceneFileMark(path.join(dirs.dir, sceneImageFileName(s.n))),
+          // Skeptic #3: pass the SAVED mark from the approved groupReview directly (never recompute after validation!).
+          approvedImageMark: state.groupReview!.imageMarks[String(s.n)],
         })),
         progress: (step, pct) => {
           if (!job.cancelRequested) job.step = step;
@@ -1333,6 +1561,67 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     res.json({ ok: true, job: job || null });
   });
 
+  // Skeptic #6: review each animated MP4 for audio cleanliness (ambient ONLY: NO voice, NO music) and NO extra text/subtitles.
+  app.post('/api/pov-contemplative/:docId/scenes/review', async (req: any, res: any) => {
+    if (!guard(req, res)) return;
+    const ctx = requireDoc(req, res);
+    if (!ctx) return;
+    if (activeClipReviews.has(ctx.docId)) {
+      return res.status(409).json({ ok: false, error: 'Ya se están revisando las escenas de este documental: espera a que termine.' });
+    }
+    const state = loadState(ctx.docId);
+    if (!state.recipe) return res.status(400).json({ ok: false, error: 'Primero pide o guarda la receta.' });
+    const dirs = getContemplativeDir(ctx.docId, false);
+    if ('error' in dirs) return res.status(dirs.status).json({ ok: false, error: dirs.error });
+
+    const currentMarks = readImageMarks(dirs.dir);
+    if (!isGroupReviewValidFor(state.groupReview, state.recipe, currentMarks)) {
+      return res.status(409).json({ ok: false, error: 'La revisión conjunta de las 7 imágenes no está vigente.' });
+    }
+    const onlyRaw = Array.isArray(req.body?.only) ? req.body.only.map(Number).filter((n: number) => n >= 1 && n <= POV_CONTEMPLATIVE_SCENE_COUNT) : [];
+    const targetScenes = onlyRaw.length > 0 ? state.recipe.scenes.filter((s) => onlyRaw.includes(s.n)) : state.recipe.scenes;
+    const recipeVersion = state.recipe.version;
+    activeClipReviews.add(ctx.docId);
+    try {
+      for (const s of targetScenes) {
+        const vidFile = path.join(dirs.dir, sceneVideoFileName(s.n));
+        if (!isRegularFileConfined(dirs.dir, vidFile)) continue;
+        const vidMarkBefore = sceneFileMark(vidFile);
+        const imgMarkBefore = state.groupReview!.imageMarks[String(s.n)];
+        const promptMark = contemplativeScenePromptMark(s);
+        const existing = state.clipReviews[String(s.n)];
+        if (onlyRaw.length === 0 && isClipReviewValidFor(existing, { videoMark: vidMarkBefore, imageMark: imgMarkBefore, promptMark, recipeVersion })) {
+          continue;
+        }
+        const out = await deps.askGemini(ctx.docId, buildClipAudioVisualReviewPrompt(s), 300_000, {
+          newChat: true,
+          attachPaths: [vidFile],
+          taskType: 'POV_CONTEMPLATIVE_CLIP_REVIEW',
+        });
+        if (!out.ok || !out.response) {
+          return res.status(502).json({ ok: false, error: `Escena ${s.n}: ${out.error || 'Gemini no respondió a la revisión del clip.'}` });
+        }
+        const vidMarkAfter = sceneFileMark(vidFile);
+        const latest = loadState(ctx.docId);
+        if ((latest.recipe?.version || 0) !== recipeVersion || vidMarkAfter !== vidMarkBefore) {
+          return res.status(409).json({ ok: false, error: `La escena ${s.n} o la receta cambió durante la revisión: vuelve a revisar.` });
+        }
+        latest.clipReviews[String(s.n)] = parseClipAudioVisualReviewAnswer(out.response, {
+          n: s.n,
+          videoMark: vidMarkBefore,
+          imageMark: imgMarkBefore,
+          promptMark,
+          recipeVersion,
+          now: nowFn(),
+        });
+        saveState(latest);
+      }
+      res.json(await buildPayload(ctx.docId, ctx.doc));
+    } finally {
+      activeClipReviews.delete(ctx.docId);
+    }
+  });
+
   app.post('/api/pov-contemplative/:docId/render', async (req: any, res: any) => {
     if (!guard(req, res)) return;
     const ctx = requireDoc(req, res);
@@ -1355,11 +1644,20 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     try {
       const ffmpeg = resolveContemplativeFfmpegBin(deps.ffmpegBin ? deps.ffmpegBin() : undefined);
       const minSec = deps.minSceneSec ?? POV_CONTEMPLATIVE_MIN_SCENE_SEC;
+      const currentMarks = readImageMarks(dirs.dir);
+      // Skeptic #4: require valid, approved groupReview (verdict === 'ok', 0 inconsistent, 7 seen, matching marks & recipeVersion) before mounting!
+      if (!isGroupReviewValidFor(state.groupReview, state.recipe, currentMarks)) {
+        job.status = 'error';
+        job.error = 'La revisión conjunta de las 7 imágenes no está vigente o no está en OK: repítela antes de montar.';
+        job.finishedAt = nowFn();
+        return res.status(409).json({ ok: false, error: job.error });
+      }
       const clips: Array<{ filePath: string; hasAudio: boolean; durationSec: number }> = [];
       const problems: string[] = [];
       for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
+        const sceneDef = state.recipe.scenes.find((s) => s.n === n);
         const f = path.join(dirs.dir, sceneVideoFileName(n));
-        if (!isRegularFileConfined(dirs.dir, f)) {
+        if (!sceneDef || !isRegularFileConfined(dirs.dir, f)) {
           problems.push(`Escena ${n}: falta el archivo ${sceneVideoFileName(n)}.`);
           continue;
         }
@@ -1367,6 +1665,16 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         const check = validateContemplativeClip(probe, minSec);
         if (!check.ok) {
           problems.push(`Escena ${n}: ${check.errors.join(' ')}`);
+          continue;
+        }
+        const vidMark = sceneFileMark(f);
+        const imgMark = state.groupReview!.imageMarks[String(n)];
+        const promptMark = contemplativeScenePromptMark(sceneDef);
+        const clipRev = state.clipReviews[String(n)];
+        if (!isClipReviewValidFor(clipRev, { videoMark: vidMark, imageMark: imgMark, promptMark, recipeVersion: state.recipe.version })) {
+          problems.push(
+            `Escena ${n}: falta revisión vigente de audio/contenido sin voz, música ni texto para la receta e imagen actuales.`
+          );
           continue;
         }
         clips.push({ filePath: fs.realpathSync(f), hasAudio: probe.hasAudio, durationSec: probe.seconds });
