@@ -1088,6 +1088,30 @@ export interface FlowZeroCreditSnapshot {
   /** Diagnostic flag ONLY (never authorizes generation): true when Flow is in Agent mode with no visible price control. */
   inAgentModeWithoutPrice?: boolean;
   requireLowerPriority?: boolean;
+  /** Skeptic #3: when true, requires confirmed Video mode in selectedModeText (never Image / Nano Banana). */
+  requireVideoMode?: boolean;
+}
+
+/**
+ * Skeptic #4: pure guard ensuring direct-mode option selection inside the opened Settings popup
+ * NEVER matches a submit/generate button (e.g. "Generate video", "Start generation", "arrow_forward").
+ */
+export function isSafeDirectModeOption(
+  text: string,
+  ariaLabel: string,
+  mode: 'image' | 'video'
+): boolean {
+  const txt = String(text || '').replace(/\s+/g, ' ').trim();
+  const aria = String(ariaLabel || '').replace(/\s+/g, ' ').trim();
+  const combined = `${txt} ${aria}`.trim();
+  if (!combined) return false;
+  if (/\b(?:generate|start\s+generation|arrow_forward|send|submit|download|delete|settings\s+trigger)\b/i.test(combined)) {
+    return false;
+  }
+  if (mode === 'image') {
+    return /\bimage\b/i.test(txt) && !/\b(?:video|frames?\s+to\s+video|image\s+to\s+video)\b/i.test(txt);
+  }
+  return /\b(?:video|frames?\s+to\s+video|image\s+to\s+video|text\s+to\s+video)\b/i.test(txt);
 }
 
 // Strictly line-scoped ([ \t], never crossing \r\n): prefix labels ("Used: 0 credits") MUST be stripped BEFORE suffix labels ("0 credits used")
@@ -1284,6 +1308,19 @@ export function verifyFlowCreditsBudgetSnapshot(
         ok: false,
         credits: cost,
         reason: 'No se pudo confirmar «Lower Priority» como el modo SELECCIONADO en Flow: se detiene por seguridad sin generar.',
+      };
+    }
+  }
+  if (snap.requireVideoMode) {
+    const modeClean = modeCheck.clean;
+    const withoutTransitionPhrase = modeClean.replace(/\b(?:frames?|image)\s+to\s+video\b/gi, 'video');
+    const isVideoConfirmed = /\b(?:video|veo|omni)\b/i.test(withoutTransitionPhrase);
+    const hasImageConflict = /\b(?:nano\s+banana|imagen|image)\b/i.test(withoutTransitionPhrase);
+    if (!isVideoConfirmed || hasImageConflict) {
+      return {
+        ok: false,
+        credits: cost,
+        reason: 'No se pudo confirmar modo Video seleccionado en Flow antes de autorizar créditos: se detiene sin generar.',
       };
     }
   }
@@ -2165,23 +2202,68 @@ export class FlowCdpDriver {
           if (ready) break;
         }
       }
-      const cfg = await this.evalJson<{ hasSettings: boolean; lowerSelected: boolean }>(`(async () => {
+      const cfg = await this.evalJson<{ hasSettings: boolean; modeConfirmed: boolean; lowerSelected: boolean }>(`(async () => {
         const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+        const visible = (el) => {
+          if (!el || !el.isConnected) return false;
+          const cs = getComputedStyle(el);
+          if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
+          const r = el.getBoundingClientRect?.();
+          return Boolean(r && r.width >= 4 && r.height >= 4);
+        };
+        const isForbiddenBtn = (el) => {
+          const combined = clean((el.innerText || el.textContent || '') + ' ' + (el.getAttribute?.('aria-label') || ''));
+          return /\\b(?:generate|start\\s+generation|arrow_forward|send|submit|download|delete|settings\\s+trigger)\\b/i.test(combined);
+        };
+        const isSelected = (el) =>
+          el.getAttribute?.('aria-selected') === 'true' ||
+          el.getAttribute?.('aria-checked') === 'true' ||
+          el.getAttribute?.('aria-pressed') === 'true' ||
+          el.getAttribute?.('data-state') === 'active' ||
+          el.getAttribute?.('data-state') === 'checked';
         const stBtn = document.querySelector('button[aria-label="Settings trigger"]');
-        if (!stBtn) return { hasSettings: false, lowerSelected: false };
+        if (!stBtn || !visible(stBtn)) return { hasSettings: false, modeConfirmed: false, lowerSelected: false };
+        // Skeptic #4: tag pre-existing overlays so we ONLY search inside the newly opened Settings panel!
+        const preTag = 'hm_pre_direct_' + Date.now();
+        for (const pane of document.querySelectorAll('.cdk-overlay-pane, [role="menu"], [role="listbox"], [role="dialog"]')) {
+          pane.setAttribute('data-hm-pre-direct', preTag);
+        }
         stBtn.click();
         await new Promise(r => setTimeout(r, 350));
-        const items = () => Array.from(document.querySelectorAll('button, [role="menuitem"], [role="option"], [role="tab"], [role="radio"]'));
-        const modeRe = ${opts.mode === 'image' ? '/\\bimage\\b/i' : '/\\bvideo\\b|\\bframes to video\\b/i'};
-        const modeEl = items().find((e) => modeRe.test(clean(e.innerText || e.textContent || '')) && !/settings|download|delete/i.test(clean(e.getAttribute?.('aria-label') || '')));
-        if (modeEl) { modeEl.click(); await new Promise(r => setTimeout(r, 250)); }
+        const panelItems = () => {
+          const panes = Array.from(document.querySelectorAll('.cdk-overlay-pane, [role="menu"], [role="listbox"], [role="dialog"]'))
+            .filter((p) => visible(p) && p.getAttribute('data-hm-pre-direct') !== preTag);
+          const out = [];
+          for (const p of panes) {
+            for (const el of p.querySelectorAll('button, [role="menuitem"], [role="option"], [role="tab"], [role="radio"]')) {
+              if (visible(el) && !el.disabled && !isForbiddenBtn(el)) out.push(el);
+            }
+          }
+          return out;
+        };
+        const isTargetMode = (txt) =>
+          ${
+            opts.mode === 'image'
+              ? '/\\bimage\\b/i.test(txt) && !/\\b(?:video|frames?\\s+to\\s+video|image\\s+to\\s+video)\\b/i.test(txt)'
+              : '/\\b(?:video|frames?\\s+to\\s+video|image\\s+to\\s+video|text\\s+to\\s+video)\\b/i.test(txt)'
+          };
+        let modeConfirmed = false;
+        const modeEl = panelItems().find((e) => isTargetMode(clean(e.innerText || e.textContent || '')));
+        if (modeEl) {
+          if (!isSelected(modeEl)) {
+            modeEl.click();
+            await new Promise(r => setTimeout(r, 250));
+          }
+          const recheck = panelItems().find((e) => isTargetMode(clean(e.innerText || e.textContent || '')));
+          modeConfirmed = Boolean((recheck && isSelected(recheck)) || isSelected(modeEl));
+        }
         if (${JSON.stringify(opts.aspectRatio || '')}) {
-          const arEl = items().find((e) => clean(e.innerText || '').includes(${JSON.stringify(opts.aspectRatio || '')}));
+          const arEl = panelItems().find((e) => clean(e.innerText || '').includes(${JSON.stringify(opts.aspectRatio || '')}));
           if (arEl) { arEl.click(); await new Promise(r => setTimeout(r, 200)); }
         }
         let lowerSelected = false;
         if (${Boolean(opts.preferLowerPriority)}) {
-          const lpEl = items().find((e) => /lower\\s+priority/i.test(clean(e.innerText || e.textContent || '')));
+          const lpEl = panelItems().find((e) => /lower\\s+priority/i.test(clean(e.innerText || e.textContent || '')));
           if (lpEl) {
             lpEl.click();
             lowerSelected = true;
@@ -2190,14 +2272,19 @@ export class FlowCdpDriver {
         }
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
         await new Promise(r => setTimeout(r, 200));
-        return { hasSettings: true, lowerSelected };
+        for (const pane of document.querySelectorAll('[data-hm-pre-direct]')) pane.removeAttribute('data-hm-pre-direct');
+        return { hasSettings: true, modeConfirmed, lowerSelected };
       })()`);
       await this.ensureDeepThinkingOn();
       return {
-        ok: Boolean(cfg?.hasSettings),
+        ok: Boolean(cfg?.hasSettings && cfg?.modeConfirmed),
         directMode: Boolean(cfg?.hasSettings),
         lowerPrioritySelected: Boolean(cfg?.lowerSelected),
-        ...(cfg?.hasSettings ? {} : { reason: 'No se encontró el panel de modo directo (Settings trigger) en Flow.' }),
+        ...(cfg?.hasSettings
+          ? cfg.modeConfirmed
+            ? {}
+            : { reason: `No se pudo confirmar la selección de modo ${opts.mode} en el panel de Flow.` }
+          : { reason: 'No se encontró el panel de modo directo (Settings trigger) en Flow.' }),
       };
     } catch (e: any) {
       return { ok: false, directMode: false, lowerPrioritySelected: false, reason: String(e?.message || e).slice(0, 160) };
@@ -3462,6 +3549,7 @@ export class FlowCdpDriver {
   async verifyCreditsDisplayed(opts: {
     maxCredits?: number;
     requireLowerPriority?: boolean;
+    requireVideoMode?: boolean;
     point?: { x: number; y: number };
     allowDisabledWhenEmpty?: boolean;
   } = {}): Promise<FlowDisplayedCreditCheck> {
@@ -3747,6 +3835,7 @@ export class FlowCdpDriver {
           settingsPopupText,
           inAgentModeWithoutPrice: rawSnap.inAgentModeWithoutPrice,
           requireLowerPriority,
+          requireVideoMode: Boolean(opts.requireVideoMode),
         },
         { maxCredits: opts.maxCredits ?? 0 }
       );

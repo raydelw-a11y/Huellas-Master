@@ -7429,25 +7429,41 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           const secs = Math.max(3, Math.min(15, Math.round(shot.seconds)));
           const fresh = path.join(outDir, `${base}.nuevo.mp4`);
           if (own && shotEngine === 'FLOW') {
-            spec.progress(`${label} · escena ${i + 1} de ${total}: Flow (9:16 · Lower Priority primero, tope ${FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO} cr) crea el video (intento ${s2.attempts})…`, pctBase + 1);
+            // Skeptic #1: cap is 24 cr PER CLIP INCLUDING ALL RETRIES — subtract already spent/reserved credits on this scene!
+            const spentOnShot = Math.max(0, Number(s2.flowCreditsSpent || 0));
+            const remainingShotBudget = Math.max(0, FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO - spentOnShot);
+            spec.progress(
+              `${label} · escena ${i + 1} de ${total}: Flow (9:16 · Lower Priority primero, saldo clip ${remainingShotBudget}/${FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO} cr) crea el video (intento ${s2.attempts})…`,
+              pctBase + 1
+            );
             const fReady = await ensureOwnFlow();
             if (!('driver' in fReady)) {
               s2.attempts -= 1;
               save();
-              return { ok: false, error: fReady.error };
+              return { ok: false, error: fReady.error, flowCreditsSpent: Number(state.flowCreditsSpent || 0) };
             }
             const drv = fReady.driver;
-            await drv.ensureDirectPromptMode?.({
+            const dm = await drv.ensureDirectPromptMode?.({
               projectUrl: flowProjectUrl,
               mode: 'video',
               preferLowerPriority: true,
               aspectRatio: '9:16',
             });
+            if (dm && !dm.ok) {
+              s2.attempts -= 1;
+              save();
+              return {
+                ok: false,
+                error: dm.reason || 'No se pudo confirmar modo directo Video en Flow: se detiene sin generar.',
+                flowCreditsSpent: Number(state.flowCreditsSpent || 0),
+              };
+            }
             const checkVidBudget = (extra: { point?: { x: number; y: number }; allowDisabledWhenEmpty?: boolean }) =>
               typeof drv.verifyCreditsDisplayed === 'function'
                 ? drv.verifyCreditsDisplayed({
-                    maxCredits: FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO,
+                    maxCredits: remainingShotBudget,
                     requireLowerPriority: false,
+                    requireVideoMode: true,
                     ...extra,
                   })
                 : drv.verifyZeroCreditsDisplayed({ requireLowerPriority: true, ...extra });
@@ -7457,31 +7473,45 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               save();
               return { ok: false, error: vidBudget.reason, flowCreditsSpent: Number(state.flowCreditsSpent || 0) };
             }
-            let observedVideoCredits = Number(vidBudget.credits ?? 0);
+            const observedPreCredits = Number(vidBudget.credits ?? 0);
             const flowVidName = `Short_${shortTag}_Vid_${shot.n}_t${s2.attempts}`;
             const motion = `${vidPromptText} ${VIDEO_STABILITY_RULES} Vertical 9:16 portrait framing, no black bars.`;
             const vidOrder =
-              observedVideoCredits === 0
+              observedPreCredits === 0
                 ? `Generate 1 vertical 9:16 video using Veo 3.1 - Lite [Lower Priority] (0 credits, Deep Thinking ON)${flowImgName ? ` using ${flowImgName} as the exact opening frame` : ''}. Exact media name: ${flowVidName}\n${motion}`
-                : `Generate 1 vertical 9:16 video (Deep Thinking ON, max ${FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO} credits)${flowImgName ? ` using ${flowImgName} as the exact opening frame` : ''}. Exact media name: ${flowVidName}\n${motion}`;
+                : `Generate 1 vertical 9:16 video (Deep Thinking ON, max ${remainingShotBudget} credits)${flowImgName ? ` using ${flowImgName} as the exact opening frame` : ''}. Exact media name: ${flowVidName}\n${motion}`;
+            // Skeptic #2: reserve & persist credit spend BEFORE the click; release ONLY if confirmed sent === false!
+            let reservedCredits = 0;
             const prevRefuseCredits = drv.refuseCredits;
             let sendVid: Awaited<ReturnType<typeof drv.sendPromptAndWait>>;
             try {
-              drv.refuseCredits = false;
+              drv.refuseCredits = remainingShotBudget <= 0;
               sendVid = await drv.sendPromptAndWait(vidOrder, {
                 timeoutMs: 10 * 60 * 1000,
                 shouldStop: spec.cancelled,
-                maxTotalCredits: FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO,
-                maxCreditsPerItem: FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO,
+                maxTotalCredits: remainingShotBudget,
+                maxCreditsPerItem: remainingShotBudget,
                 preferDirectMode: true,
                 beforeClickCheck: async (pt) => {
                   const res = await checkVidBudget(pt ? { point: pt } : {});
-                  if (res.ok && typeof res.credits === 'number') observedVideoCredits = res.credits;
+                  if (res.ok && typeof res.credits === 'number' && res.credits > 0 && reservedCredits === 0) {
+                    reservedCredits = res.credits;
+                    state.flowCreditsSpent = (Number(state.flowCreditsSpent) || 0) + reservedCredits;
+                    s2.flowCreditsSpent = (Number(s2.flowCreditsSpent) || 0) + reservedCredits;
+                    save();
+                  }
                   return res;
                 },
               });
             } finally {
               drv.refuseCredits = prevRefuseCredits;
+            }
+            // Skeptic #2: release reserved credits ONLY when Flow confirms the order was NOT sent (sent === false).
+            if (reservedCredits > 0 && sendVid.sent === false) {
+              state.flowCreditsSpent = Math.max(0, (Number(state.flowCreditsSpent) || 0) - reservedCredits);
+              s2.flowCreditsSpent = Math.max(0, (Number(s2.flowCreditsSpent) || 0) - reservedCredits);
+              reservedCredits = 0;
+              save();
             }
             if (sendVid.blocked) return { ok: false, error: sendVid.blockedReason || 'Google Flow pidió verificación en Chrome.', flowCreditsSpent: Number(state.flowCreditsSpent || 0) };
             if (drv.creditsRefused || drv.creditsExceededReason) {
@@ -7489,7 +7519,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               save();
               return {
                 ok: false,
-                error: drv.creditsExceededReason || `Flow pidió más de ${FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO} créditos: se detuvo sin generar.`,
+                error: drv.creditsExceededReason || `Flow pidió más de ${remainingShotBudget} créditos restantes para este clip: se detuvo sin generar.`,
                 flowCreditsSpent: Number(state.flowCreditsSpent || 0),
               };
             }
@@ -7498,12 +7528,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               save();
               continue;
             }
-            if (observedVideoCredits > 0) {
-              state.flowCreditsSpent = (Number(state.flowCreditsSpent) || 0) + observedVideoCredits;
-              s2.flowCreditsSpent = (Number(s2.flowCreditsSpent) || 0) + observedVideoCredits;
-              save();
+            if (reservedCredits > 0) {
               spec.progress(
-                `${label} · escena ${i + 1} de ${total}: Flow generó el video (${observedVideoCredits} cr · acumulado en esta pieza: ${state.flowCreditsSpent} cr).`,
+                `${label} · escena ${i + 1} de ${total}: Flow generó el video (${reservedCredits} cr · acumulado en esta pieza: ${state.flowCreditsSpent} cr).`,
                 pctBase + 2
               );
             }
