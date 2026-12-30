@@ -45,6 +45,17 @@ export interface VerticalTitleCheckResult {
   error?: string;
 }
 
+export interface VerticalCaptionCheckResult {
+  ok: boolean;
+  skipped?: boolean;
+  smallCaptionDigits: boolean;
+  medianInkRatio: number | null;
+  mixedSampleCount: number;
+  warnings: string[];
+  raw?: any;
+  error?: string;
+}
+
 const EN_SMALL: Record<string, number> = {
   zero: 0, oh: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
   ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
@@ -64,18 +75,36 @@ const ES_SMALL: Record<string, number> = {
 };
 const ES_MULT: Record<string, number> = { mil: 1000, millon: 1_000_000, millones: 1_000_000, billon: 1_000_000_000_000, billones: 1_000_000_000_000 };
 
-function tokenizeForParity(raw: string): string[] {
+function tokenizeForParity(raw: string, lang: 'es' | 'en'): string[] {
   // Preserve meaningful internal apostrophes (e.g. "we're" !== "were", "it's" !== "its"),
-  // collapse thousands separators in digits ("46,000" / "2 000 000" -> "46000" / "2000000"),
+  // collapse language-appropriate thousands separators ("46,000" / "1,234.56" in EN; "46.000" / "1.234,56" in ES; "2 000 000"),
+  // preserve decimal numbers ("38,9" / "38.9" -> "38.9"),
   // and keep punctuation boundaries (`|` sentinel) so adjacent numbers across a comma ("diez, dos millones") never merge!
-  const normalized = String(raw || '')
+  let s = String(raw || '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
-    .replace(/[’`]/g, "'")
-    .replace(/(\d)[.,\s](?=\d{3}(?:\b|[^\d]))/g, '$1')
-    .replace(/[,.;:!?—–]+/g, ' | ')
-    .replace(/[^a-z0-9'|]+/g, ' ')
+    .replace(/[’`]/g, "'");
+
+  if (lang === 'en') {
+    // In EN, comma groups thousands (46,000; 1,234.56) while dot is decimal (38.9; 3.141)
+    s = s.replace(/\b\d{1,3}(?:,\d{3})+(?=\.\d|\b|[^\d,])/g, (m) => m.replace(/,/g, ''));
+  } else {
+    // In ES, dot groups thousands (46.000; 1.234,56) and comma is decimal (38,9; 3,141);
+    // also collapse comma thousands if followed by dot decimal (1,234.56) or 2+ groups (1,000,000).
+    s = s
+      .replace(/\b\d{1,3}(?:\.\d{3})+(?=,\d|\b|[^\d.])/g, (m) => m.replace(/\./g, ''))
+      .replace(/\b\d{1,3}(?:,\d{3})+(?=\.\d)/g, (m) => m.replace(/,/g, ''))
+      .replace(/\b\d{1,3}(?:,\d{3}){2,}(?=\b|[^\d,])/g, (m) => m.replace(/,/g, ''));
+  }
+
+  const normalized = s
+    .replace(/(\d) (?=\d{3}(?:\b|[^\d]))/g, '$1')
+    // Normalize decimal comma between digits (e.g. "38,9" -> "38.9") while leaving "38, 9" as punctuation
+    .replace(/(?<=\d),(?=\d)/g, '.')
+    // Keep sentence/clause punctuation as boundary sentinels, without breaking decimal dots inside digits
+    .replace(/(?<!\d)\.(?!\d)|(?<=\d)\.(?!\d)|(?<!\d)\.(?=\d)|[,;:!?—–]+/g, ' | ')
+    .replace(/[^a-z0-9'.|]+/g, ' ')
     .replace(/(^|\s)'+|'+(\s|$)/g, ' ')
     .trim();
   if (!normalized) return [];
@@ -83,22 +112,106 @@ function tokenizeForParity(raw: string): string[] {
 }
 
 /**
+ * Parses spoken fractional digits after a decimal word ("point" in EN, "coma"/"punto" in ES).
+ * Supports both digit-by-digit ("three point one four" -> "14", "zero point zero five" -> "05")
+ * and compound spoken decimals ("thirty-eight point nine" -> "9", "treinta y ocho coma veinticinco" -> "25").
+ */
+function parseSpokenDecimalFraction(
+  tokens: string[],
+  start: number,
+  lang: 'es' | 'en'
+): { fracStr: string; end: number } | null {
+  const first = tokens[start];
+  if (!first) return null;
+  if (/^\d+$/.test(first)) {
+    return { fracStr: first, end: start + 1 };
+  }
+  const small = lang === 'en' ? EN_SMALL : ES_SMALL;
+  const joiner = lang === 'en' ? 'and' : 'y';
+  const zeroWord = (w: string) => (lang === 'en' ? w === 'zero' || w === 'oh' : w === 'cero');
+
+  let i = start;
+  let leadingZeros = '';
+  while (i < tokens.length && zeroWord(tokens[i])) {
+    leadingZeros += '0';
+    i += 1;
+  }
+  if (i >= tokens.length || small[tokens[i]] === undefined) {
+    return leadingZeros ? { fracStr: leadingZeros, end: i } : null;
+  }
+
+  // If followed by consecutive single-digit words (0..9), e.g. "one four" -> "14"
+  if (small[tokens[i]] >= 0 && small[tokens[i]] <= 9) {
+    const nextTok = tokens[i + 1];
+    if (nextTok && (zeroWord(nextTok) || (small[nextTok] !== undefined && small[nextTok] >= 0 && small[nextTok] <= 9))) {
+      let digits = leadingZeros;
+      while (i < tokens.length && small[tokens[i]] !== undefined && small[tokens[i]] >= 0 && small[tokens[i]] <= 9) {
+        digits += String(small[tokens[i]]);
+        i += 1;
+      }
+      return { fracStr: digits, end: i };
+    }
+  }
+
+  // Otherwise parse a single compound number < 1000 (e.g. "veinticinco" -> "25", "ninety five" -> "95")
+  let fracVal = 0;
+  let lastSmall = -1;
+  let consumed = false;
+  while (i < tokens.length) {
+    const tok = tokens[i];
+    if (tok === joiner && consumed) {
+      const nxt = tokens[i + 1];
+      const nxtSmall = nxt ? small[nxt] : undefined;
+      if (lang === 'es' && lastSmall >= 30 && lastSmall <= 90 && lastSmall % 10 === 0 && nxtSmall !== undefined && nxtSmall >= 1 && nxtSmall <= 9) {
+        i += 1;
+        continue;
+      }
+      break;
+    }
+    if (small[tok] !== undefined) {
+      const v = small[tok];
+      if (consumed && v >= 10 && lastSmall < 100) break;
+      if (consumed && v < 10 && lastSmall < 20) break;
+      fracVal += v;
+      lastSmall = v;
+      consumed = true;
+      i += 1;
+      continue;
+    }
+    break;
+  }
+  if (!consumed) return leadingZeros ? { fracStr: leadingZeros, end: i } : null;
+  return { fracStr: `${leadingZeros}${fracVal}`, end: i };
+}
+
+/**
  * Parses a language-specific spoken or written number phrase starting at `tokens[start]`
- * into its exact numeric value (`#1910`, `#1000`, `#2000000`), handling:
+ * into its exact numeric value (`#1910`, `#38.9`, `#1000`, `#2000000`), handling:
  * - EN years ("nineteen ten" -> 1910, "seventeen sixteen" -> 1716, "eighteen oh five" -> 1805)
  * - EN "a thousand" / "a hundred" / "a million" -> 1000 / 100 / 1000000
  * - ES "mil setecientos quince" -> 1715, "dos millones de" -> 2000000 (optional trailing "de" before noun)
+ * - Decimals in EN ("thirty-eight point nine" -> 38.9) and ES ("treinta y ocho coma/punto nueve" -> 38.9)
  */
 function parseNumberSpan(tokens: string[], start: number, lang: 'es' | 'en'): { value: number; end: number; hadMillionOrBillion: boolean } | null {
   const first = tokens[start];
   if (!first) return null;
 
-  // Already a numeric token (e.g. "1910", "46000")
-  if (/^\d+$/.test(first)) {
+  const multMap = lang === 'en' ? EN_MULT : ES_MULT;
+  const isDecimalWord = (w: string | undefined) =>
+    Boolean(w && (lang === 'en' ? w === 'point' : w === 'coma' || w === 'punto'));
+
+  // Already a numeric token (e.g. "1910", "46000", "38.9")
+  if (/^\d+(?:\.\d+)?$/.test(first)) {
     let val = Number(first);
     let idx = start + 1;
     let hadBig = val >= 1_000_000;
-    const multMap = lang === 'en' ? EN_MULT : ES_MULT;
+    if (!first.includes('.') && isDecimalWord(tokens[idx])) {
+      const frac = parseSpokenDecimalFraction(tokens, idx + 1, lang);
+      if (frac) {
+        val = Number(`${first}.${frac.fracStr}`);
+        idx = frac.end;
+      }
+    }
     if (tokens[idx] && multMap[tokens[idx]]) {
       const m = multMap[tokens[idx]];
       val *= m;
@@ -109,7 +222,7 @@ function parseNumberSpan(tokens: string[], start: number, lang: 'es' | 'en'): { 
   }
 
   const small = lang === 'en' ? EN_SMALL : ES_SMALL;
-  const mult = lang === 'en' ? EN_MULT : ES_MULT;
+  const mult = multMap;
   const joiner = lang === 'en' ? 'and' : 'y';
 
   // EN "a hundred" / "a thousand" / "a million"
@@ -201,7 +314,22 @@ function parseNumberSpan(tokens: string[], start: number, lang: 'es' | 'en'): { 
   }
 
   if (!consumed) return null;
-  return { value: total + current, end: i, hadMillionOrBillion: hadBig };
+  let value = total + current;
+  // Handle spoken decimals like "treinta y ocho coma nueve" (38.9) or "one point five million" (1500000)
+  if (isDecimalWord(tokens[i])) {
+    const frac = parseSpokenDecimalFraction(tokens, i + 1, lang);
+    if (frac) {
+      value = Number(`${value}.${frac.fracStr}`);
+      i = frac.end;
+      if (tokens[i] && mult[tokens[i]]) {
+        const m = mult[tokens[i]];
+        value *= m;
+        if (m >= 1_000_000) hadBig = true;
+        i += 1;
+      }
+    }
+  }
+  return { value, end: i, hadMillionOrBillion: hadBig };
 }
 
 /**
@@ -210,7 +338,7 @@ function parseNumberSpan(tokens: string[], start: number, lang: 'es' | 'en'): { 
  * and spoken numbers like "a thousand" or "dos millones de" normalize to `#1000` / `#2000000`.
  */
 export function canonicalizeParityTokens(raw: string, lang: 'es' | 'en'): string[] {
-  const tokens = tokenizeForParity(raw);
+  const tokens = tokenizeForParity(raw, lang);
   const out: string[] = [];
   let i = 0;
   while (i < tokens.length) {
@@ -306,33 +434,51 @@ export function checkVoiceCaptionParity(recipe: any): VoiceCaptionParityResult {
   return { ok: mismatches.length === 0, mismatches };
 }
 
+// CoreText audit of all 46 fonts in data/fonts/ (Video Auditor 12/30/2026):
+// 9 TTF files use oldstyle/short digits (minR <= 0.84, with 3/4/5/7/9 hanging below baseline):
+// IMFeENsc28P.ttf (0.56), CinzelDecorative-Bold.ttf (0.66), UncialAntiqua-Regular.ttf (0.72),
+// PlayfairDisplay-Bold.ttf (0.74), Almendra-Bold.ttf (0.76), Georgia.ttf / Georgia-Bold.ttf (0.78),
+// ZillaSlab-Bold.ttf (0.80), Metamorphous-Regular.ttf (0.84).
 const OLDSTYLE_FIGURE_FONTS = new Set([
   'im_fell',
   'im_fell_english',
+  'im_fell_english_sc',
   'im_fell_dw_pica',
-  'im fell',
-  'eb_garamond',
-  'eb garamond',
-  'cormorant',
-  'cormorant_garamond',
+  'imfeensc28p',
+  'cinzel_decorative',
+  'cinzeldecorative_bold',
+  'uncial_antiqua',
+  'uncialantiqua_regular',
   'playfair',
   'playfair_display',
+  'playfairdisplay_bold',
+  'almendra',
+  'almendra_bold',
+  'georgia',
+  'georgia_bold',
+  'zilla_slab',
+  'zillaslab_bold',
+  'metamorphous',
+  'metamorphous_regular',
+  'eb_garamond',
+  'cormorant',
+  'cormorant_garamond',
 ]);
 
 export function checkCaptionFontOldstyle(captionFont: unknown): CaptionFontWarning {
   const font = String(captionFont || '').trim();
-  const norm = font.toLowerCase().replace(/[\s-]+/g, '_');
+  const base = font.replace(/\.(?:ttf|otf|woff2?)$/i, '');
+  const norm = base.toLowerCase().replace(/[\s-]+/g, '_');
   const isOldstyle = Boolean(
     norm &&
       (OLDSTYLE_FIGURE_FONTS.has(norm) ||
-        OLDSTYLE_FIGURE_FONTS.has(font.toLowerCase()) ||
         norm.startsWith('im_fell'))
   );
   if (!isOldstyle) return { ok: true, font, warning: '' };
   return {
     ok: false,
     font,
-    warning: `La fuente de subtítulos «${font}» usa cifras oldstyle diminutas (difíciles de leer en fechas y números): cambia a una fuente con cifras alineadas (p. ej. fjalla_one, bebas_neue o cinzel).`,
+    warning: `AVISO (cifras oldstyle): la fuente de subtítulos «${font}» usa cifras oldstyle/cortas (difíciles de leer en fechas y números); considera cambiar a una fuente con cifras alineadas (p. ej. fjalla_one, bebas_neue o cinzel).`,
   };
 }
 
@@ -571,6 +717,81 @@ export function runVerticalTitleCheck(
           warnings: [],
           error: String(parseErr?.message || parseErr).slice(0, 200),
         });
+      }
+    });
+  });
+}
+
+export const DEFAULT_VERTICAL_CAPTION_CHECK_SCRIPT = path.join(
+  os.homedir(),
+  'claude',
+  'fallos-clips',
+  'prototipos',
+  'vertical_caption_check.py'
+);
+
+/**
+ * Advisory-only (`AVISO`) local OCR check for small/oldstyle caption digits (`vertical_caption_check.py`).
+ * Runs under `taskpolicy -c utility` (0 cr, <15 s). Never throws and never hard-blocks.
+ */
+export function runVerticalCaptionCheck(
+  videoPath: string,
+  opts: { scriptPath?: string; pythonBin?: string; timeoutMs?: number } = {}
+): Promise<VerticalCaptionCheckResult> {
+  const script = opts.scriptPath || DEFAULT_VERTICAL_CAPTION_CHECK_SCRIPT;
+  const pythonBin = opts.pythonBin || 'python3';
+  const emptySkip = (error?: string): VerticalCaptionCheckResult => ({
+    ok: true,
+    skipped: true,
+    smallCaptionDigits: false,
+    medianInkRatio: null,
+    mixedSampleCount: 0,
+    warnings: [],
+    ...(error ? { error } : {}),
+  });
+  if (!videoPath || !fs.existsSync(videoPath) || !fs.existsSync(script)) {
+    return Promise.resolve(emptySkip());
+  }
+  const useTp = process.platform === 'darwin' && fs.existsSync('/usr/sbin/taskpolicy');
+  const cmd = useTp ? '/usr/sbin/taskpolicy' : pythonBin;
+  const args = useTp ? ['-c', 'utility', pythonBin, script, videoPath] : [script, videoPath];
+  const timeoutMs = Math.max(5000, opts.timeoutMs ?? 90_000);
+
+  return new Promise((resolve) => {
+    execFile(cmd, args, { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
+      if (err) {
+        resolve(emptySkip(String(err?.message || err).slice(0, 200)));
+        return;
+      }
+      try {
+        const text = String(stdout || '').trim();
+        const jsonStart = text.indexOf('{');
+        const parsed = jsonStart >= 0 ? JSON.parse(text.slice(jsonStart)) : null;
+        if (!parsed || typeof parsed !== 'object' || parsed.skipped) {
+          resolve(emptySkip());
+          return;
+        }
+        const sd = parsed.smallCaptionDigits || {};
+        const flagged = Boolean(sd.flagged === true);
+        const medianInkRatio = typeof sd.medianInkRatio === 'number' && Number.isFinite(sd.medianInkRatio) ? sd.medianInkRatio : null;
+        const mixedSampleCount = typeof sd.mixedSampleCount === 'number' && Number.isFinite(sd.mixedSampleCount) ? sd.mixedSampleCount : 0;
+        const warnings: string[] = [];
+        if (flagged) {
+          const ratioStr = medianInkRatio !== null ? ` (relación mediana ${medianInkRatio.toFixed(3)} en ${mixedSampleCount} líneas mixtas)` : '';
+          warnings.push(
+            `AVISO (cifras pequeñas en subtítulos): los números quemados en pantalla se ven más bajos que las letras${ratioStr}; revisa la fuente de subtítulos.`
+          );
+        }
+        resolve({
+          ok: warnings.length === 0,
+          smallCaptionDigits: flagged,
+          medianInkRatio,
+          mixedSampleCount,
+          warnings,
+          raw: parsed,
+        });
+      } catch (parseErr: any) {
+        resolve(emptySkip(String(parseErr?.message || parseErr).slice(0, 200)));
       }
     });
   });

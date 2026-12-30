@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -5,6 +8,7 @@ import {
   checkCaptionFontOldstyle,
   checkVoiceCaptionParity,
   extractVisibleAssTokens,
+  runVerticalCaptionCheck,
   verifyAssSubtitlesCoverWords,
 } from '../server/verticalQualityChecks';
 
@@ -127,7 +131,133 @@ test('Skeptic #4/#5 & R2 #1/#2/#5: verifyAssSubtitlesCoverWords handles reveal s
   assert.equal(verifyAssSubtitlesCoverWords(goodAss, repWords).ok, true);
 });
 
-test('checkCaptionFontOldstyle warns on im_fell and accepts aligned fonts', () => {
-  assert.equal(checkCaptionFontOldstyle('im_fell').ok, false);
-  assert.equal(checkCaptionFontOldstyle('fjalla_one').ok, true);
+test('checkVoiceCaptionParity supports spoken/written decimals in ES (coma/punto) and EN (point)', () => {
+  // Exact real-world case reported by Viral Clips on #9 San José v2 (Line 3)
+  const sanJoseRes = checkVoiceCaptionParity({
+    lines: [
+      {
+        text: 'El galeón medía treinta y ocho coma nueve metros de eslora.',
+        display: 'El galeón medía 38,9 metros de eslora.',
+        en: {
+          text: 'The galleon measured thirty-eight point nine meters long.',
+          display: 'The galleon measured 38.9 meters long.',
+        },
+      },
+      {
+        text: 'Costó uno punto cinco millones de reales y cero coma cero cinco gramos.',
+        display: 'Costó 1,5 millones de reales y 0,05 gramos.',
+        en: {
+          text: 'It weighed three point one four tons and one point five million coins.',
+          display: 'It weighed 3.14 tons and 1.5 million coins.',
+        },
+      },
+    ],
+  });
+  assert.equal(sanJoseRes.ok, true, `unexpected decimal mismatches: ${JSON.stringify(sanJoseRes.mismatches)}`);
+
+  // Wrong decimal digit MUST still fail!
+  assert.equal(
+    checkVoiceCaptionParity({
+      lines: [
+        {
+          text: 'Medía treinta y ocho coma nueve metros.',
+          display: 'Medía 38,8 metros.',
+        },
+      ],
+    }).ok,
+    false
+  );
+  assert.equal(
+    checkVoiceCaptionParity({
+      lines: [
+        {
+          text: 'ok',
+          display: 'ok',
+          en: { text: 'It was thirty-eight point nine meters.', display: 'It was 38.7 meters.' },
+        },
+      ],
+    }).ok,
+    false
+  );
+  // Non-numeric "point" / "punto" MUST stay as a real word (never silently dropped)
+  assert.equal(
+    checkVoiceCaptionParity({
+      lines: [
+        {
+          text: 'En ese punto salió.',
+          display: 'En ese momento salió.',
+          en: { text: 'At that point he left.', display: 'At that moment he left.' },
+        },
+      ],
+    }).ok,
+    false
+  );
+});
+
+test('checkCaptionFontOldstyle warns on all 9 Video Auditor CoreText oldstyle fonts and accepts aligned fonts', () => {
+  const oldstyleCases = [
+    'im_fell',
+    'IMFeENsc28P.ttf',
+    'cinzel_decorative',
+    'CinzelDecorative-Bold.ttf',
+    'uncial_antiqua',
+    'UncialAntiqua-Regular.ttf',
+    'playfair',
+    'PlayfairDisplay-Bold.ttf',
+    'almendra',
+    'Almendra-Bold.ttf',
+    'georgia',
+    'Georgia.ttf',
+    'Georgia-Bold.ttf',
+    'zilla_slab',
+    'ZillaSlab-Bold.ttf',
+    'metamorphous',
+    'Metamorphous-Regular.ttf',
+  ];
+  for (const font of oldstyleCases) {
+    const res = checkCaptionFontOldstyle(font);
+    assert.equal(res.ok, false, `expected oldstyle warning for ${font}`);
+    assert.match(res.warning, /AVISO/i);
+  }
+  // Aligned lining-figure fonts (including regular cinzel, distinct from cinzel_decorative!) MUST pass
+  for (const okFont of ['fjalla_one', 'bebas_neue', 'cinzel', 'Cinzel-Bold.ttf', 'montserrat']) {
+    assert.equal(checkCaptionFontOldstyle(okFont).ok, true, `unexpected warning for ${okFont}`);
+  }
+});
+
+test('runVerticalCaptionCheck parses smallCaptionDigits JSON in AVISO mode and skips cleanly when missing', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-vcc-'));
+  try {
+    const dummyVideo = path.join(tmpDir, 'dummy.mp4');
+    fs.writeFileSync(dummyVideo, 'fake');
+    const flaggedScript = path.join(tmpDir, 'flagged.py');
+    fs.writeFileSync(
+      flaggedScript,
+      `import json\nprint(json.dumps({"ok": True, "file": "dummy.mp4", "smallCaptionDigits": {"flagged": True, "threshold": 0.8, "mixedSampleCount": 5, "medianInkRatio": 0.537}}))\n`
+    );
+    const cleanScript = path.join(tmpDir, 'clean.py');
+    fs.writeFileSync(
+      cleanScript,
+      `import json\nprint(json.dumps({"ok": True, "file": "dummy.mp4", "smallCaptionDigits": {"flagged": False, "threshold": 0.8, "mixedSampleCount": 5, "medianInkRatio": 1.0}}))\n`
+    );
+
+    const flaggedRes = await runVerticalCaptionCheck(dummyVideo, { scriptPath: flaggedScript });
+    assert.equal(flaggedRes.ok, false);
+    assert.equal(flaggedRes.smallCaptionDigits, true);
+    assert.equal(flaggedRes.medianInkRatio, 0.537);
+    assert.equal(flaggedRes.mixedSampleCount, 5);
+    assert.equal(flaggedRes.warnings.length, 1);
+    assert.match(flaggedRes.warnings[0], /AVISO/);
+
+    const cleanRes = await runVerticalCaptionCheck(dummyVideo, { scriptPath: cleanScript });
+    assert.equal(cleanRes.ok, true);
+    assert.equal(cleanRes.smallCaptionDigits, false);
+    assert.equal(cleanRes.warnings.length, 0);
+
+    const missingRes = await runVerticalCaptionCheck(path.join(tmpDir, 'nope.mp4'), { scriptPath: flaggedScript });
+    assert.equal(missingRes.ok, true);
+    assert.equal(missingRes.skipped, true);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

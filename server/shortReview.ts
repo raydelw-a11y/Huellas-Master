@@ -36,7 +36,7 @@ import {
   type QuestionFields,
 } from './shortReviewPrompts';
 import { viralLangFromFile, type QuestionFor, type ShortQuestion } from './shortReviewFields';
-import { runVerticalTitleCheck } from './verticalQualityChecks';
+import { runVerticalCaptionCheck, runVerticalTitleCheck } from './verticalQualityChecks';
 
 const sha256OfFile = (file: string): string => {
   try {
@@ -1154,7 +1154,7 @@ export function createShortReview(deps: ShortReviewDeps) {
         return fail('failed', 'El video cambió mientras Gemini lo revisaba: el resultado se descarta para no aprobar otro archivo.', sent);
       }
       const parsed = parseShortAnswer(out.text || '');
-      // Advisory-only (AVISO, 0 cr) local Vision/OCR check for vertical title-over-face and missing top title
+      // Advisory-only (AVISO, 0 cr) local Vision/OCR checks for vertical title-over-face, missing top title, and small caption digits
       const titleCheck = await runVerticalTitleCheck(piece.file).catch(() => ({
         ok: true,
         skipped: true,
@@ -1162,8 +1162,16 @@ export function createShortReview(deps: ShortReviewDeps) {
         missingTopTitle: false,
         warnings: [] as string[],
       }));
+      const captionCheck = await runVerticalCaptionCheck(piece.file).catch(() => ({
+        ok: true,
+        skipped: true,
+        smallCaptionDigits: false,
+        medianInkRatio: null as number | null,
+        mixedSampleCount: 0,
+        warnings: [] as string[],
+      }));
       if (expectedSha && sha256OfFile(piece.file) !== expectedSha) {
-        return fail('failed', 'El video cambió mientras se comprobaban los títulos: el resultado se descarta para no aprobar otro archivo.', sent);
+        return fail('failed', 'El video cambió mientras se comprobaban títulos y subtítulos: el resultado se descarta para no aprobar otro archivo.', sent);
       }
       const combinedFailures = [
         ...parsed.failures,
@@ -1174,6 +1182,14 @@ export function createShortReview(deps: ShortReviewDeps) {
           severity: 'aviso' as ReviewSeverity,
           sees: w,
           should: 'Revisar el título inicial y el título superior persistente antes de publicar (comprobación local en modo AVISO).',
+        })),
+        ...captionCheck.warnings.map((w) => ({
+          t: 0,
+          at: '0:00',
+          type: 'cifras_subtitulo',
+          severity: 'aviso' as ReviewSeverity,
+          sees: w,
+          should: 'Usar una fuente con cifras alineadas si los números de subtítulos se ven demasiado pequeños (comprobación local en modo AVISO).',
         })),
       ];
       writeShortResult(piece.resultFile, {
@@ -1187,6 +1203,7 @@ export function createShortReview(deps: ShortReviewDeps) {
         summary: parsed.summary,
         failures: combinedFailures,
         ...(titleCheck.warnings.length ? { localTitleWarnings: titleCheck.warnings } : {}),
+        ...(captionCheck.warnings.length ? { localCaptionWarnings: captionCheck.warnings } : {}),
         complete: parsed.complete,
         answer: String(out.text || '').slice(0, 30_000),
       });

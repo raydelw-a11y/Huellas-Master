@@ -1407,6 +1407,43 @@ export function checkShortProvenance(
 // ---------------------------------------------------------------------------------------------------
 
 /**
+ * Resolves a verifiable clipId for a `cola.json` entry without trusting arbitrary caller input:
+ * 1) Root `item.clipId`
+ * 2) Root `item.trailerSlot` -> `trailer-<N>`
+ * 3) `clipId=<id>` embedded in `item.geminiNote` or `item.notes` (legacy entries created before root `clipId`)
+ * 4) For `pieceType === 'trailer'`, `trailerSlot=<N>` in notes or `slotLabel` (`T#N`, `Tráiler N`, or pure `N`).
+ */
+export function resolveColaItemClipId(item: Partial<ColaItem> | null | undefined): string {
+  if (!item || typeof item !== 'object') return '';
+  const direct = String(item.clipId || '').trim();
+  if (direct) return direct;
+  if (item.trailerSlot !== undefined && item.trailerSlot !== null) {
+    const slotNum = Number(item.trailerSlot);
+    if (Number.isInteger(slotNum) && slotNum >= 1) return `trailer-${slotNum}`;
+  }
+  const combinedNotes = `${String(item.geminiNote || '')}\n${String(item.notes || '')}`;
+  const noteClipMatch = /(?:^|[\s|,;(\[])clipId=([A-Za-z0-9_-]+(?:[.:][A-Za-z0-9_-]+)*)/.exec(combinedNotes);
+  if (noteClipMatch && noteClipMatch[1]) {
+    return noteClipMatch[1].trim();
+  }
+  if (String(item.pieceType || '').trim().toLowerCase() === 'trailer') {
+    const noteSlotMatch = /(?:^|[\s|,;(\[])trailerSlot=(\d{1,2})\b/.exec(combinedNotes);
+    if (noteSlotMatch && Number(noteSlotMatch[1]) >= 1) {
+      return `trailer-${Number(noteSlotMatch[1])}`;
+    }
+    const slotLabel = String(item.slotLabel || '').trim();
+    const labelMatch =
+      /^T#?(\d{1,2})\b/i.exec(slotLabel) ||
+      /\btr[aá]iler\s*#?(\d{1,2})\b/i.exec(slotLabel) ||
+      /^(\d{1,2})$/.exec(slotLabel);
+    if (labelMatch && Number(labelMatch[1]) >= 1 && Number(labelMatch[1]) <= 20) {
+      return `trailer-${Number(labelMatch[1])}`;
+    }
+  }
+  return '';
+}
+
+/**
  * Marks a single confirmed network as published across both `:4200` and `cola.json`.
  * - Rejects `youtube` (400) and any unknown network (400).
  * - Requires confirmation proof (`publishedUrl` or `publishedPostId`, 400).
@@ -1490,7 +1527,7 @@ export async function markShortPublishedIdempotent(opts: MarkPublishedInput): Pr
     }
 
     const expectedDocId = String(item.docId || '').trim();
-    const expectedClipId = String(item.clipId || (item.trailerSlot ? `trailer-${item.trailerSlot}` : '')).trim();
+    const expectedClipId = resolveColaItemClipId(item);
     if (!expectedDocId || !expectedClipId) {
       return {
         ok: false as const,
@@ -1694,6 +1731,15 @@ export async function markShortPublishedIdempotent(opts: MarkPublishedInput): Pr
         if (lUrlConflict || lPostIdConflict || lNoMatch) {
           staleInLock = true;
           throw new Error('Confirmación simultánea contradictoria o sin referencia coincidente para esta red.');
+        }
+      }
+      // Backfill root clipId / trailerSlot only once :4200 has verified & marked that clipId
+      if (server4200Done && !item.clipId && check.clipId) {
+        const trailerMatch = /^trailer-(\d+)$/.exec(check.clipId);
+        if (trailerMatch) {
+          if (!item.trailerSlot) item.trailerSlot = Number(trailerMatch[1]);
+        } else {
+          item.clipId = check.clipId;
         }
       }
       if (!item.publishedSync) item.publishedSync = {};

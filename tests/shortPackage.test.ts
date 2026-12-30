@@ -15,6 +15,7 @@ import {
   markShortPublishedIdempotent,
   readShortReviewShaRecord,
   recordShortReviewCompletedSha,
+  resolveColaItemClipId,
   runAvFoundationLastFrame,
   runShortPackage,
   upsertColaWithContentIdentity,
@@ -748,6 +749,99 @@ test('Kill switch skips safely and missing references or AVFoundation failure re
     assert.equal(noRefs.needsHelp, true);
     assert.ok(noRefs.helpReasons.includes('missing_published_references'));
     assert.equal(noRefs.cola?.item?.status, 'pendiente_ok');
+  } finally {
+    fs.rmSync(env.root, { recursive: true, force: true });
+  }
+});
+
+test('markShortPublishedIdempotent resolves clipId from legacy geminiNote (v16-vc2-titanic-lifeboats pattern) and backfills root clipId', async () => {
+  assert.equal(
+    resolveColaItemClipId({
+      pieceType: 'viral',
+      geminiNote: 'v2 100 % desde :4200. clipId=vc-1797017770709-1 | sha256=ad29d219',
+    }),
+    'vc-1797017770709-1'
+  );
+  assert.equal(
+    resolveColaItemClipId({
+      pieceType: 'trailer',
+      slotLabel: 'Tráiler 5 (Timeline)',
+    }),
+    'trailer-5'
+  );
+  assert.equal(
+    resolveColaItemClipId({
+      pieceType: 'viral',
+      geminiNote: 'sin identificador de clip',
+    }),
+    ''
+  );
+
+  const env = makeTempEnv('hm-legacy-clipid-');
+  try {
+    const mp4 = path.join(env.root, 'titanic_v2.mp4');
+    fs.writeFileSync(mp4, 'titanic-v2-approved-bytes');
+    const sha = await computeFileSha256(mp4);
+
+    // Write a legacy cola.json entry matching v16-vc2-titanic-lifeboats (NO root clipId, only clipId=... in geminiNote)
+    fs.mkdirSync(env.colaDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(env.colaDir, 'cola.json'),
+      JSON.stringify({
+        version: 1,
+        items: [
+          {
+            id: 'v16-vc2-titanic-lifeboats',
+            docId: 'doc-1797014275797-0d88',
+            pieceType: 'viral',
+            slotLabel: 'VC#2 EN',
+            version: 'v2',
+            status: 'aprobado',
+            mp4Path: mp4,
+            mp4Sha256: sha,
+            approvedAt: '12/30 10:02 AM',
+            approvedSha256: sha,
+            approvedVersion: 'v2',
+            geminiNote: 'v2 ok. clipId=vc-1797017770709-1 | sha256=' + sha,
+            networks: {},
+          },
+        ],
+      })
+    );
+
+    const markedCalls: Array<{ docId: string; clipId: string; network: string }> = [];
+    const res = await markShortPublishedIdempotent({
+      colaDir: env.colaDir,
+      pieceId: 'v16-vc2-titanic-lifeboats',
+      network: 'tiktok',
+      publishedUrl: 'https://www.tiktok.com/@huellas_de_la_humanidad/video/7725122009629232415',
+      mp4Path: mp4,
+      applyLocalPublishedMark: async ({ docId, clipId, network }) => {
+        markedCalls.push({ docId, clipId, network });
+        return { ok: true, publishedNetworks: [network] };
+      },
+    });
+    assert.equal(res.ok, true, `expected 200 for legacy geminiNote clipId, got: ${res.error}`);
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(markedCalls, [
+      { docId: 'doc-1797014275797-0d88', clipId: 'vc-1797017770709-1', network: 'tiktok' },
+    ]);
+    // Root clipId must be backfilled in cola.json
+    const saved = JSON.parse(fs.readFileSync(path.join(env.colaDir, 'cola.json'), 'utf8'));
+    assert.equal(saved.items[0].clipId, 'vc-1797017770709-1');
+
+    // Caller passing a conflicting clipId MUST still get 409!
+    const mismatch = await markShortPublishedIdempotent({
+      colaDir: env.colaDir,
+      pieceId: 'v16-vc2-titanic-lifeboats',
+      clipId: 'vc-wrong-999',
+      network: 'rumble',
+      publishedUrl: 'https://rumble.com/shorts/v7kuhmc',
+      mp4Path: mp4,
+      applyLocalPublishedMark: async () => ({ ok: true, publishedNetworks: ['rumble'] }),
+    });
+    assert.equal(mismatch.ok, false);
+    assert.equal(mismatch.statusCode, 409);
   } finally {
     fs.rmSync(env.root, { recursive: true, force: true });
   }
