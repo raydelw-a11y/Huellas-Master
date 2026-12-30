@@ -33,6 +33,7 @@ import { makeUserContentHeaders } from './server/userContentHeaders';
 import { parseBase64DataUrl } from './server/dataUrl';
 import { createVidsLaneController, DEFAULT_VIDS_POOL_SWITCH_NAME } from './server/vidsLaneLock';
 import { createFlowLaneController } from './server/flowLaneLock';
+import { ShortLaneQueue, readMacLoadGateFromTelemetry, type ShortLane } from './server/shortLaneQueue';
 import { currentRssMB, formatVideoSaveErrorLog, removeVideoRescueCopy, saveVideoRescueCopy } from './server/videoRescue';
 import multer from 'multer';
 import dotenv from 'dotenv';
@@ -37910,86 +37911,103 @@ function ownScenesTarget(body: any): { id: string; docId: string; doc: any; reci
   // (a scene of a viral clip lasts as long as half a sentence; a trailer's are shorter)
   return { id, docId, doc, recipe, recipeAt, label: clipId ? 'Viral' : `Tráiler ${slot}`, seconds: clipId ? 8 : 6 };
 }
-app.post('/api/viral-clips/scenes/run', async (req, res) => {
-  try {
-    const t = ownScenesTarget(req.body);
-    const review = req.body?.what === 'review';
-    const asked = (Array.isArray(req.body?.only) ? req.body.only : []).map(Number).filter((n: number) => n > 0);
-    // Stale-tab protection: version is MANDATORY when remaking existing scenes (and rejected whenever mismatched).
-    if ((!review && asked.length > 0 && req.body?.baseAt === undefined) || (req.body?.baseAt !== undefined && Number(req.body.baseAt) !== Number(t.recipeAt || 0))) {
-      return res.status(409).json({ ok: false, conflict: true, error: 'La receta guardada cambió o falta su versión: recarga antes de rehacer o crear escenas.' });
-    }
-    const running = ownScenesJobs.get(t.id);
-    if (running?.status === 'running') return res.json({ ok: true, alreadyRunning: true, job: running });
-    if (viralTrailerJobs.get(t.id)?.status === 'running') return res.status(409).json({ ok: false, error: 'Se está montando ahora: espera a que termine.' });
-    const own = viralTrailerOwnFiles(t.doc, t.recipe);
-    if (!own.dir) return res.status(400).json({ ok: false, error: 'No se encontró la carpeta del documental en esta Mac.' });
-    const seen = ownSceneVerdicts(t.id, t.recipe, own.files);
-    const pendingNums = ownScenePendingNumbers(t.id, t.recipe);
-    if (!review && asked.length > 0) {
-      const expectedMarks = req.body?.expectedMarks && typeof req.body.expectedMarks === 'object' ? req.body.expectedMarks : null;
-      for (const n of asked) {
-        if (!own.files.has(n)) continue;
-        const curVerdict = seen.get(n);
-        if (!curVerdict || curVerdict.verdict !== 'bad') {
-          return res.status(409).json({ ok: false, conflict: true, error: `La escena ${n} ya no tiene un rechazo vigente en la versión actual: recarga para verla.` });
-        }
-        const wantedMark = expectedMarks ? String(expectedMarks[String(n)] || '') : '';
-        if (!wantedMark || curVerdict.mark !== wantedMark) {
-          return res.status(409).json({ ok: false, conflict: true, error: `El archivo de la escena ${n} cambió desde que abriste esta pestaña: recarga antes de rehacerla.` });
-        }
+let onShortScenesLaneFinished: ((engine: ShortLane) => void) | null = null;
+
+function launchOwnScenesJob(body: any):
+  | { ok: true; alreadyRunning?: boolean; job: ViralTrailerJob; scenes?: number; waitCompletion?: Promise<{ ok: boolean; error?: string }> }
+  | { ok: false; statusCode: number; conflict?: boolean; error: string } {
+  const t = ownScenesTarget(body);
+  const review = body?.what === 'review';
+  const asked = (Array.isArray(body?.only) ? body.only : []).map(Number).filter((n: number) => n > 0);
+  // Stale-tab protection: version is MANDATORY when remaking existing scenes (and rejected whenever mismatched).
+  if ((!review && asked.length > 0 && body?.baseAt === undefined) || (body?.baseAt !== undefined && Number(body.baseAt) !== Number(t.recipeAt || 0))) {
+    return { ok: false, statusCode: 409, conflict: true, error: 'La receta guardada cambió o falta su versión: recarga antes de rehacer o crear escenas.' };
+  }
+  const running = ownScenesJobs.get(t.id);
+  if (running?.status === 'running') return { ok: true, alreadyRunning: true, job: running };
+  if (viralTrailerJobs.get(t.id)?.status === 'running') return { ok: false, statusCode: 409, error: 'Se está montando ahora: espera a que termine.' };
+  const own = viralTrailerOwnFiles(t.doc, t.recipe);
+  if (!own.dir) return { ok: false, statusCode: 400, error: 'No se encontró la carpeta del documental en esta Mac.' };
+  const seen = ownSceneVerdicts(t.id, t.recipe, own.files);
+  const pendingNums = ownScenePendingNumbers(t.id, t.recipe);
+  if (!review && asked.length > 0) {
+    const expectedMarks = body?.expectedMarks && typeof body.expectedMarks === 'object' ? body.expectedMarks : null;
+    for (const n of asked) {
+      if (!own.files.has(n)) continue;
+      const curVerdict = seen.get(n);
+      if (!curVerdict || curVerdict.verdict !== 'bad') {
+        return { ok: false, statusCode: 409, conflict: true, error: `La escena ${n} ya no tiene un rechazo vigente en la versión actual: recarga para verla.` };
+      }
+      const wantedMark = expectedMarks ? String(expectedMarks[String(n)] || '') : '';
+      if (!wantedMark || curVerdict.mark !== wantedMark) {
+        return { ok: false, statusCode: 409, conflict: true, error: `El archivo de la escena ${n} cambió desde que abriste esta pestaña: recarga antes de rehacerla.` };
       }
     }
-    const reviewPool = [...new Set([...own.files.keys(), ...pendingNums])];
-    const todo = (review ? reviewPool.filter((n) => asked.includes(n) || !seen.has(n) || pendingNums.includes(n)) : [...own.missing, ...asked.filter((n: number) => own.files.has(n))])
-      .filter((n) => !asked.length || asked.includes(n))
-      .sort((a, b) => a - b);
-    if (!todo.length) return res.status(400).json({ ok: false, error: review ? 'Todas las escenas que hay están revisadas.' : 'No falta ninguna escena.' });
-    const shots = new Map(normalizeOwnShots(t.recipe.shots).map((sh) => [sh.n, sh]));
-    const nameless = todo.filter((n) => !shots.has(n));
-    if (nameless.length) return res.status(400).json({ ok: false, error: `El guion nombra escenas que no describe: ${nameless.join(', ')}.` });
-    const stateFile = ownScenesStateFile(t.id);
-    // Another script's scenes are other scenes: what was noted of them is put aside
-    const state = readJsonSafe(stateFile);
-    fs.mkdirSync(path.dirname(stateFile), { recursive: true });
-    if (state && state.folder !== t.recipe.shotsFolder) fs.renameSync(stateFile, freeFileName(stateFile.replace(/\.json$/, `_${Date.now()}.json`)));
-    if (!state || state.folder !== t.recipe.shotsFolder) writeFileAtomicUtf8(stateFile, JSON.stringify({ folder: t.recipe.shotsFolder }));
-    const job: ViralTrailerJob = { docId: t.docId, status: 'running', step: 'En cola', pct: 0, startedAt: Date.now() };
-    ownScenesJobs.set(t.id, job);
-    void geminiProdHandlers
-      .runPovShots({
-        tid: t.id,
-        docId: t.docId,
-        engine: req.body?.engine === 'VIDS' ? 'VIDS' : req.body?.engine === 'GEMINI' ? 'GEMINI' : 'FLOW',
-        own: { label: t.label, about: String(t.doc.publishTitle || t.doc.title || t.recipe.title || '').slice(0, 200) },
-        outDir: own.dir,
-        stateFile,
-        refPrompt: '',
-        person: '',
-        shots: todo.map((n) => {
-          const sh = shots.get(n)!;
-          return { n, imagePrompt: sh.image, videoPrompt: sh.motion, seconds: t.seconds, hasPeople: sh.hasPeople, reviewOnly: review };
-        }),
-        progress: (step, pct) => {
-          if (!job.cancelRequested) job.step = step;
-          if (pct >= 0) job.pct = pct;
-        },
-        cancelled: () => Boolean(job.cancelRequested),
-      })
-      .then(
-        (r) => ('error' in r ? { error: r.error } : { warnings: r.warnings || [] }),
-        (e: any) => ({ error: String(e?.message || 'No se pudieron hacer las escenas.') })
-      )
-      .then((r: { error?: string; warnings?: string[] }) => {
-        job.finishedAt = Date.now();
-        job.status = r.error ? 'error' : 'done';
-        if (r.error) job.error = r.error;
-        else {
-          job.pct = 100;
-          job.step = r.warnings?.length ? `Terminado, con avisos: ${r.warnings.join(' ')}`.slice(0, 1500) : 'Terminado';
-        }
-      });
-    res.json({ ok: true, job, scenes: todo.length });
+  }
+  const reviewPool = [...new Set([...own.files.keys(), ...pendingNums])];
+  const todo = (review ? reviewPool.filter((n) => asked.includes(n) || !seen.has(n) || pendingNums.includes(n)) : [...own.missing, ...asked.filter((n: number) => own.files.has(n))])
+    .filter((n) => !asked.length || asked.includes(n))
+    .sort((a, b) => a - b);
+  if (!todo.length) return { ok: false, statusCode: 400, error: review ? 'Todas las escenas que hay están revisadas.' : 'No falta ninguna escena.' };
+  const shots = new Map(normalizeOwnShots(t.recipe.shots).map((sh) => [sh.n, sh]));
+  const nameless = todo.filter((n) => !shots.has(n));
+  if (nameless.length) return { ok: false, statusCode: 400, error: `El guion nombra escenas que no describe: ${nameless.join(', ')}.` };
+  const stateFile = ownScenesStateFile(t.id);
+  // Another script's scenes are other scenes: what was noted of them is put aside
+  const state = readJsonSafe(stateFile);
+  fs.mkdirSync(path.dirname(stateFile), { recursive: true });
+  if (state && state.folder !== t.recipe.shotsFolder) fs.renameSync(stateFile, freeFileName(stateFile.replace(/\.json$/, `_${Date.now()}.json`)));
+  if (!state || state.folder !== t.recipe.shotsFolder) writeFileAtomicUtf8(stateFile, JSON.stringify({ folder: t.recipe.shotsFolder }));
+  const engine: ShortLane = body?.engine === 'VIDS' ? 'VIDS' : body?.engine === 'GEMINI' ? 'GEMINI' : 'FLOW';
+  const job: ViralTrailerJob = { docId: t.docId, status: 'running', step: 'En cola', pct: 0, startedAt: Date.now() };
+  ownScenesJobs.set(t.id, job);
+  const waitCompletion = geminiProdHandlers
+    .runPovShots({
+      tid: t.id,
+      docId: t.docId,
+      engine,
+      own: { label: t.label, about: String(t.doc.publishTitle || t.doc.title || t.recipe.title || '').slice(0, 200) },
+      outDir: own.dir,
+      stateFile,
+      refPrompt: '',
+      person: '',
+      shots: todo.map((n) => {
+        const sh = shots.get(n)!;
+        return { n, imagePrompt: sh.image, videoPrompt: sh.motion, seconds: t.seconds, hasPeople: sh.hasPeople, reviewOnly: review };
+      }),
+      progress: (step, pct) => {
+        if (!job.cancelRequested) job.step = step;
+        if (pct >= 0) job.pct = pct;
+      },
+      cancelled: () => Boolean(job.cancelRequested),
+    })
+    .then(
+      (r) => ('error' in r ? { error: r.error } : { warnings: r.warnings || [] }),
+      (e: any) => ({ error: String(e?.message || 'No se pudieron hacer las escenas.') })
+    )
+    .then((r: { error?: string; warnings?: string[] }) => {
+      job.finishedAt = Date.now();
+      job.status = r.error ? 'error' : 'done';
+      if (r.error) job.error = r.error;
+      else {
+        job.pct = 100;
+        job.step = r.warnings?.length ? `Terminado, con avisos: ${r.warnings.join(' ')}`.slice(0, 1500) : 'Terminado';
+      }
+      try {
+        onShortScenesLaneFinished?.(engine);
+      } catch {}
+      return r.error ? { ok: false, error: r.error } : { ok: true };
+    });
+  return { ok: true, job, scenes: todo.length, waitCompletion };
+}
+
+app.post('/api/viral-clips/scenes/run', async (req, res) => {
+  try {
+    const out = launchOwnScenesJob(req.body);
+    if (out.ok === false) {
+      return res.status(out.statusCode).json({ ok: false, ...(out.conflict ? { conflict: true } : {}), error: out.error });
+    }
+    res.json({ ok: true, ...(out.alreadyRunning ? { alreadyRunning: true } : {}), job: out.job, ...(out.scenes !== undefined ? { scenes: out.scenes } : {}) });
   } catch (err: any) {
     res.status(400).json({ ok: false, error: err?.message || 'No se pudieron empezar las escenas.' });
   }
@@ -46833,6 +46851,98 @@ app.get('/api/three-lane/status', (req, res) => {
     },
     vidsPool: vidsLane.status(),
   });
+});
+
+// Auto-refill 3-lane short queue (Raydel 12/30/2026 11:13 AM — OFF by default via cola-tres-vias-activa)
+const shortLaneQueue = new ShortLaneQueue({
+  getLaneBusy: (lane) => {
+    const st = threeLaneDispatcher.status();
+    const live = geminiProdHandlers.liveLaneState();
+    if (lane === 'FLOW') return flowLane.busyReason() || live.povActiveByEngine.FLOW || st.lanes.flow || null;
+    if (lane === 'VIDS') return vidsLane.busyReason() || live.povActiveByEngine.VIDS || st.lanes.vids || null;
+    return live.geminiMediaOwner || live.povActiveByEngine.GEMINI || st.lanes.gemini || null;
+  },
+  checkMacLoad: () => {
+    let blenderRunning = false;
+    try {
+      const out = spawnSync('pgrep', ['-x', 'Blender'], { encoding: 'utf8', timeout: 1000 });
+      blenderRunning = out.status === 0;
+    } catch {}
+    return readMacLoadGateFromTelemetry(undefined, Date.now(), blenderRunning);
+  },
+  dispatchToLane: async (item, lane) => {
+    try {
+      const out = launchOwnScenesJob({
+        docId: item.docId,
+        ...(item.clipId ? { clipId: item.clipId } : { slot: item.slot }),
+        ...(item.only ? { only: item.only } : {}),
+        ...(item.what ? { what: item.what } : {}),
+        ...(item.baseAt !== undefined ? { baseAt: item.baseAt } : {}),
+        ...(item.expectedMarks ? { expectedMarks: item.expectedMarks } : {}),
+        engine: lane,
+      });
+      if (out.ok === false) {
+        // 400/409 validation conflicts are non-retryable so they go straight to needs_attention
+        return { ok: false, error: out.error, retryable: out.statusCode >= 500 };
+      }
+      if (out.alreadyRunning || !out.waitCompletion) {
+        return { ok: false, error: 'Esa pieza ya está corriendo en otra vía.', retryable: true };
+      }
+      return { ok: true, waitCompletion: out.waitCompletion };
+    } catch (err: any) {
+      return { ok: false, error: String(err?.message || err || 'Error arrancando escenas.'), retryable: false };
+    }
+  },
+  log: (msg) => console.log(msg),
+});
+onShortScenesLaneFinished = (engine) => shortLaneQueue.notifyLaneReleased(engine);
+shortLaneQueue.startWatchdog();
+
+app.get('/api/short-lane-queue/status', (req, res) => {
+  if (!isDirectLocalRequest(req)) {
+    return res.status(403).json({ ok: false, error: 'Solo peticiones locales directas desde la Mac.' });
+  }
+  return res.json(shortLaneQueue.status());
+});
+
+app.post('/api/short-lane-queue/enqueue', (req, res) => {
+  if (!isDirectLocalRequest(req)) {
+    return res.status(403).json({ ok: false, error: 'Solo peticiones locales directas desde la Mac.' });
+  }
+  const r = shortLaneQueue.enqueue(req.body || {});
+  if (r.ok === false) return res.status(r.statusCode).json({ ok: false, error: r.error });
+  return res.json({ ok: true, item: r.item, enabled: shortLaneQueue.isEnabled() });
+});
+
+app.post('/api/short-lane-queue/cancel', (req, res) => {
+  if (!isDirectLocalRequest(req)) {
+    return res.status(403).json({ ok: false, error: 'Solo peticiones locales directas desde la Mac.' });
+  }
+  const id = String(req.body?.id || '').trim();
+  if (!id) return res.status(400).json({ ok: false, error: 'Falta id.' });
+  const r = shortLaneQueue.cancel(id);
+  if (r.ok === false) return res.status(r.statusCode).json({ ok: false, error: r.error });
+  return res.json({ ok: true, item: r.item });
+});
+
+app.post('/api/short-lane-queue/retry', (req, res) => {
+  if (!isDirectLocalRequest(req)) {
+    return res.status(403).json({ ok: false, error: 'Solo peticiones locales directas desde la Mac.' });
+  }
+  const id = String(req.body?.id || '').trim();
+  if (!id) return res.status(400).json({ ok: false, error: 'Falta id.' });
+  const r = shortLaneQueue.retry(id);
+  if (r.ok === false) return res.status(r.statusCode).json({ ok: false, error: r.error });
+  return res.json({ ok: true, item: r.item });
+});
+
+app.post('/api/short-lane-queue/pause-lane', (req, res) => {
+  if (!isDirectLocalRequest(req)) {
+    return res.status(403).json({ ok: false, error: 'Solo peticiones locales directas desde la Mac.' });
+  }
+  const r = shortLaneQueue.setLanePaused(String(req.body?.lane || ''), Boolean(req.body?.paused), String(req.body?.reason || ''));
+  if (r.ok === false) return res.status(400).json({ ok: false, error: r.error });
+  return res.json(r);
 });
 
 // Catálogo local AVISO de Video Auditor (631ae4c5, 0 cr, blocking: false)
