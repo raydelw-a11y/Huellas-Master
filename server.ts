@@ -23,6 +23,7 @@ import { resolveAlignedWordTimes } from './server/viralAlignSpoken';
 import { computeHookBannerTopPct, computeViralSmallTitleTopY } from './server/viralTitleLogoGuard';
 import { ffprobeVideoFieldArgs, toLinear16RawArgs, wavToMp3Args } from './server/noShell';
 import { makeTtsWavFallback } from './server/ttsFilePaths';
+import { checkCaptionFontOldstyle } from './server/verticalQualityChecks';
 import { makeServableMediaPathCheck } from './server/servableMediaPath';
 import { describeFolderWriteRefusal, isPlainFileName, makeDocFolderWriteCheck, parseExtraDocFolderRoots } from './server/docFolderWrites';
 import { describeFolderOutside, makeFolderConfiner } from './server/docFolderConfine';
@@ -40442,6 +40443,10 @@ function viralOriginalVideoView(saved: ViralOriginalSaved | null): (ViralOrigina
 async function viralOriginalIssuesNow(doc: any, clipId: string, recipe: ViralOriginalRecipe): Promise<ShortIssue[]> {
   const docId = String(doc.id);
   const issues = viralOriginalIssues(recipe, { narration: viralDocNarration(doc), otherShorts: viralOtherShortLines(docId, '', clipId) });
+  const fontWarn = checkCaptionFontOldstyle(doc?.design?.captionFont);
+  if (!fontWarn.ok && fontWarn.warning) {
+    issues.push({ code: 'diseno', stops: false, text: fontWarn.warning });
+  }
   const own = viralTrailerOwnFiles(doc, recipe);
   issues.push(...scriptCheckIssues(viralOriginalJobId(docId, clipId), recipe), ...ownSceneIssues(viralOriginalJobId(docId, clipId), recipe, own));
   if (own.files.size > 0) issues.push(...reusedSceneIssues(await viralTrailerReusedFiles(doc, own.files)));

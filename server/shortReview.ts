@@ -36,6 +36,7 @@ import {
   type QuestionFields,
 } from './shortReviewPrompts';
 import { viralLangFromFile, type QuestionFor, type ShortQuestion } from './shortReviewFields';
+import { runVerticalTitleCheck } from './verticalQualityChecks';
 
 const sha256OfFile = (file: string): string => {
   try {
@@ -1153,6 +1154,25 @@ export function createShortReview(deps: ShortReviewDeps) {
         return fail('failed', 'El video cambió mientras Gemini lo revisaba: el resultado se descarta para no aprobar otro archivo.', sent);
       }
       const parsed = parseShortAnswer(out.text || '');
+      // Advisory-only (AVISO, 0 cr) local Vision/OCR check for vertical title-over-face and missing top title
+      const titleCheck = await runVerticalTitleCheck(piece.file).catch(() => ({
+        ok: true,
+        skipped: true,
+        titleOverFace: false,
+        missingTopTitle: false,
+        warnings: [] as string[],
+      }));
+      const combinedFailures = [
+        ...parsed.failures,
+        ...titleCheck.warnings.map((w) => ({
+          t: 0,
+          at: '0:00',
+          type: 'titulo_vertical',
+          severity: 'aviso' as ReviewSeverity,
+          sees: w,
+          should: 'Revisar el título inicial y el título superior persistente antes de publicar (comprobación local en modo AVISO).',
+        })),
+      ];
       writeShortResult(piece.resultFile, {
         ...base(piece, t0),
         ...asking,
@@ -1162,7 +1182,8 @@ export function createShortReview(deps: ShortReviewDeps) {
         score: parsed.score,
         verdict: parsed.verdict,
         summary: parsed.summary,
-        failures: parsed.failures,
+        failures: combinedFailures,
+        ...(titleCheck.warnings.length ? { localTitleWarnings: titleCheck.warnings } : {}),
         complete: parsed.complete,
         answer: String(out.text || '').slice(0, 30_000),
       });

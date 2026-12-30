@@ -21,6 +21,7 @@ import {
 } from './viralTrailer';
 import { trailerTimePoint } from '../src/utils/trailerTime';
 import { checkTextsForForbiddenWords } from '../src/utils/brandSafeWords';
+import { checkVoiceCaptionParity } from './verticalQualityChecks';
 import {
   normalizeVerticalArchiveDisclosure,
   normalizeVerticalArchiveImages,
@@ -499,6 +500,15 @@ export function trailerIssues(
     });
     out.push(...archiveAudit.issues);
   }
+  const parity = checkVoiceCaptionParity(recipe);
+  for (const m of parity.mismatches) {
+    out.push({
+      code: 'guion',
+      stops: true,
+      must: true,
+      text: `${m.message} La voz y el subtítulo deben decir exactamente las mismas palabras (solo se permite convertir números a cifras).`,
+    });
+  }
   return out;
 }
 
@@ -687,6 +697,15 @@ export function viralOriginalIssues(
       kind: ctx.kind || 'viral',
     });
     out.push(...archiveAudit.issues);
+  }
+  const parity = checkVoiceCaptionParity(r);
+  for (const m of parity.mismatches) {
+    out.push({
+      code: 'guion',
+      stops: true,
+      must: true,
+      text: `${m.message} La voz y el subtítulo deben decir exactamente las mismas palabras (solo se permite convertir números a cifras).`,
+    });
   }
   return out;
 }
